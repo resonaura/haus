@@ -31,6 +31,8 @@ gpui::actions!(
         MinimizeWindow,
         /// Toggle the focused window between its standard and zoomed size.
         ZoomWindow,
+        /// Toggle native fullscreen on the focused window.
+        ToggleFullScreen,
         /// Close the focused window.
         CloseWindow,
     ]
@@ -38,14 +40,15 @@ gpui::actions!(
 
 /// Binds the standard macOS shortcuts, registers the app-level handlers, and
 /// installs the menu bar. The window-level actions (`MinimizeWindow`,
-/// `ZoomWindow`, `CloseWindow`) are handled by the root element in
-/// `GpuixView::render`, which is the only place a `Window` exists.
+/// `ZoomWindow`, `ToggleFullScreen`, `CloseWindow`) are handled by the root
+/// element in `GpuixView::render`, which is the only place a `Window` exists.
 pub(crate) fn init(app_name: &str, cx: &mut App) {
     cx.bind_keys([
         gpui::KeyBinding::new("cmd-q", Quit, None),
         gpui::KeyBinding::new("cmd-h", Hide, None),
         gpui::KeyBinding::new("cmd-alt-h", HideOthers, None),
         gpui::KeyBinding::new("cmd-m", MinimizeWindow, None),
+        gpui::KeyBinding::new("ctrl-cmd-f", ToggleFullScreen, None),
         gpui::KeyBinding::new("cmd-w", CloseWindow, None),
     ]);
 

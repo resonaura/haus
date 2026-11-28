@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
+import { powerHapticAction } from '@haus/haptics';
 import { stripOutlets } from '../../model/device-relationships';
 import { type ReactNode, type Ref } from 'react';
 import { colorToken, mixColor, rgba, transparentColor } from '@haus/ui';
@@ -169,6 +170,13 @@ export function AccessoryTile({
       }
       quickDisabled={isQuickDisabled}
       onQuick={onQuick}
+      quickDeviceAction={powerHapticAction(
+        a.state.state,
+        !a.managementUrl &&
+          !a.powerStrip &&
+          a.capabilities.includes('toggle') &&
+          a.state.entity_id.split('.')[0] !== 'automation',
+      )}
       onOpen={onOpen}
       onMorePress={
         showMore

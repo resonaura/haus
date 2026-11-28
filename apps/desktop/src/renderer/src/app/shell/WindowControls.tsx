@@ -6,19 +6,37 @@
  */
 
 import { useEffect, useState } from 'react';
-import { Box, Pressable } from '@haus/ui';
+import {
+  Box,
+  DESKTOP_SIDEBAR_CHROME,
+  DESKTOP_TRAFFIC_LIGHT_GAP_PX,
+  DESKTOP_TRAFFIC_LIGHT_POSITION,
+  Pressable,
+} from '@haus/ui';
 import { X, Minus, Square, Copy } from 'lucide-react';
 import type { WindowChrome } from '../../../../shared/native';
 export function WindowControls() {
   const [state, setState] = useState<WindowChrome>();
   useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty('--traffic-light-x', `${DESKTOP_TRAFFIC_LIGHT_POSITION.x}px`);
+    root.style.setProperty('--traffic-light-y', `${DESKTOP_TRAFFIC_LIGHT_POSITION.y}px`);
+    root.style.setProperty('--traffic-light-gap', `${DESKTOP_TRAFFIC_LIGHT_GAP_PX}px`);
+    root.style.setProperty('--window-handle-height', `${DESKTOP_SIDEBAR_CHROME.handleHeightPx}px`);
+    root.style.setProperty(
+      '--window-scroll-top-gap',
+      `${DESKTOP_SIDEBAR_CHROME.trafficLightScrollTopPx}px`,
+    );
+    root.style.setProperty(
+      '--window-fullscreen-handle-height',
+      `${DESKTOP_SIDEBAR_CHROME.fullscreenHandleHeightPx}px`,
+    );
     const api = window.hausNative;
     if (!api?.getWindowChrome) return;
     let active = true;
     const update = (next: WindowChrome) => {
       if (!active) return;
       setState(next);
-      const root = document.documentElement;
       root.dataset.windowControls = next.controls;
       root.dataset.windowMaximized = String(next.maximized || next.fullscreen);
       root.dataset.windowFullscreen = String(next.fullscreen);

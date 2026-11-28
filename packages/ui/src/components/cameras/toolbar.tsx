@@ -63,7 +63,7 @@ export function CameraToolButton({
       }}
     >
       <Box style={{ pointerEvents: 'none' }}>
-        <UiIcon name={icon} size={19} color="#ffffff" />
+        <UiIcon name={icon} size={17} color="#ffffff" />
       </Box>
     </Pressable>
   );
@@ -92,14 +92,14 @@ export function CameraToolbar({
   readonly extras?: ReactNode;
   readonly fullscreen?: boolean;
   readonly onTogglePlay?: () => void;
-  readonly onToggleMute: () => void;
+  readonly onToggleMute?: () => void;
   readonly onToggleFill: () => void;
   readonly onToggleFullscreen?: () => void;
 }) {
   return (
     <Row
       className={className}
-      gapPx={0}
+      gapPx={2}
       style={{
         layout: { padding: insets(3), flexShrink: 0 },
         material: cameraGlass(0.5),
@@ -120,8 +120,8 @@ export function CameraToolbar({
         id="camera-mute-toggle"
         icon={muted || muteDisabled ? 'volume-x' : 'volume-2'}
         label={muteLabel ?? (muted ? 'Unmute camera' : 'Mute camera')}
-        disabled={muteDisabled}
-        onPress={onToggleMute}
+        disabled={muteDisabled || !onToggleMute}
+        onPress={() => onToggleMute?.()}
       />
       <CameraToolButton
         id="camera-fill-toggle"

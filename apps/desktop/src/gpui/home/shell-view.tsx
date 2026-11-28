@@ -224,6 +224,7 @@ export const WorkspaceShellView = memo(function WorkspaceShellView(p: WorkspaceS
       footer={settingsLink}
       contextual={p.activeServerSidebar}
       expandedWidth={p.width > 760 && p.width <= 1180 ? 215 : undefined}
+      fullscreen={p.platform?.isFullscreen?.() ?? false}
     >
       <Stack gapPx={0} style={{ layout: { height: pct(100) } }}>
         <DesktopTopbar

@@ -705,6 +705,7 @@ export interface HostProps {
    * Moving without resizing reports nothing. Supported on `div` and `text`.
    */
   onLayout?: (event: EventPayload) => void
+  onLoad?: (event: EventPayload) => void
 
   // ── File drop (Finder / OS paths) ───────────────────────────────
   onFileDrop?: (event: EventPayload) => void
@@ -961,6 +962,8 @@ export type NativeRenderer = MutationHost &
       | "clearSelection"
       | "getPaintedHighlights"
       | "getWindowSize"
+      | "isWindowFullscreen"
+      | "isWindowMaximized"
       | "getWindowInsets"
       | "setWindowTitle"
       | "notify"

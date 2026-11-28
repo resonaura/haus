@@ -21,6 +21,7 @@ import { useHausStyles } from './context.js';
 import { Box, Pressable, RangeInput, Row, Stack, Text } from './elements.js';
 
 export interface HausButtonProps {
+  readonly deviceAction?: import('../controls/haptics.js').DeviceHapticAction;
   readonly id?: string;
   readonly label?: string;
   readonly variant?: HausButtonVariant;
@@ -46,6 +47,7 @@ export interface HausButtonProps {
 }
 
 export function HausButton({
+  deviceAction,
   id,
   label,
   variant = 'primary',
@@ -80,6 +82,7 @@ export function HausButton({
 
   return (
     <Pressable
+      deviceAction={deviceAction}
       id={id}
       type={type}
       form={form}
@@ -105,6 +108,7 @@ export function HausButton({
 }
 
 export interface HausSwitchProps {
+  readonly deviceAction?: import('../controls/haptics.js').DeviceHapticAction;
   readonly id?: string;
   readonly checked?: boolean;
   readonly isSelected?: boolean;
@@ -121,6 +125,7 @@ export interface HausSwitchProps {
 }
 
 export function HausSwitch({
+  deviceAction,
   id,
   checked,
   isSelected,
@@ -146,6 +151,7 @@ export function HausSwitch({
 
   const control = (
     <Pressable
+      deviceAction={deviceAction}
       id={id}
       role="switch"
       ariaChecked={active}
@@ -156,7 +162,7 @@ export function HausSwitch({
       style={composeStyles(styles.track, style)}
       onActivate={() => onChange?.(!active)}
     >
-      <Box style={styles.thumb} />
+      <Box id={id && `${id}-thumb`} style={styles.thumb} />
     </Pressable>
   );
 
@@ -228,7 +234,7 @@ export function HausSlider({
       <Box style={styles.trackHost}>
         <Box style={styles.track}>
           <Box style={styles.fill}>
-            <Box style={styles.thumb} />
+            <Box id={id && `${id}-thumb`} style={styles.thumb} />
           </Box>
           <Box style={styles.spacer} />
         </Box>

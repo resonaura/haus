@@ -7,77 +7,12 @@
 /// decoded frame while the next source decodes (no black flash) and supports
 /// native GPU cross-fading via `transitionMs`.
 use super::img_cache::{
-    decode_data_url_to_render_image, new_shared_cache, DecodedImageCache, ImageCacheKey,
-    ImageSourceKind, SharedImgCache,
+    DecodedImageCache, ImageCacheKey, ImageSourceKind, SharedImgCache,
+    decode_data_url_to_render_image, new_shared_cache,
 };
 use super::{CustomElement, CustomElementFactory, CustomRenderContext};
-use base64::Engine as _;
 use std::sync::Arc;
 use web_time::Instant;
-
-pub struct ImgFactory {
-    cache: SharedImgCache,
-}
-
-impl ImgFactory {
-    pub fn new(cache: SharedImgCache) -> Self {
-        Self { cache }
-    }
-}
-
-pub struct SvgFactory;
-
-impl CustomElementFactory for SvgFactory {
-    fn element_type(&self) -> &str {
-        "svg"
-    }
-
-    fn create(&self, _id: u64) -> Box<dyn CustomElement> {
-        Box::new(SvgElement::default())
-    }
-}
-
-impl CustomElementFactory for ImgFactory {
-    fn element_type(&self) -> &str {
-        "img"
-    }
-
-    fn create(&self, _id: u64) -> Box<dyn CustomElement> {
-        Box::new(ImgElement::new(self.cache.clone()))
-    }
-}
-
-#[derive(Debug, Clone, Default)]
-enum ImgObjectFit {
-    Fill,
-    #[default]
-    Contain,
-    Cover,
-    ScaleDown,
-    None,
-}
-
-impl ImgObjectFit {
-    fn from_str(value: &str) -> Self {
-        match value {
-            "fill" => Self::Fill,
-            "cover" => Self::Cover,
-            "scaleDown" => Self::ScaleDown,
-            "none" => Self::None,
-            _ => Self::Contain,
-        }
-    }
-
-    fn as_gpui(&self) -> gpui::ObjectFit {
-        match self {
-            Self::Fill => gpui::ObjectFit::Fill,
-            Self::Contain => gpui::ObjectFit::Contain,
-            Self::Cover => gpui::ObjectFit::Cover,
-            Self::ScaleDown => gpui::ObjectFit::ScaleDown,
-            Self::None => gpui::ObjectFit::None,
-        }
-    }
-}
 
 type AsyncImageOutcome =
     Arc<parking_lot::Mutex<Option<std::result::Result<Arc<gpui::RenderImage>, String>>>>;
@@ -118,6 +53,7 @@ pub struct ImgElement {
     object_fit: ImgObjectFit,
     alt: String,
     destroyed: bool,
+    reported_image: Option<gpui::ImageId>,
 }
 
 impl Default for ImgElement {
@@ -148,6 +84,7 @@ impl ImgElement {
             object_fit: ImgObjectFit::default(),
             alt: String::new(),
             destroyed: false,
+            reported_image: None,
         }
     }
 
@@ -363,85 +300,6 @@ pub fn init(cx: &mut gpui::App) {
     let _ = cx;
 }
 
-fn apply_pixel_aspect_ratio<E: gpui::Styled>(mut el: E, style: &crate::style::StyleDesc) -> E {
-    // Preserve explicit pixel box ratio over GPUI's intrinsic image aspect override.
-    if let (
-        Some(crate::style::DimensionValue::Pixels(width)),
-        Some(crate::style::DimensionValue::Pixels(height)),
-    ) = (style.width.as_ref(), style.height.as_ref())
-    {
-        if *width > 0.0 && *height > 0.0 {
-            el = el.aspect_ratio((*width as f32) / (*height as f32));
-        }
-    }
-    el
-}
-
-fn apply_img_corners<E: gpui::Styled>(mut el: E, style: Option<&crate::style::StyleDesc>) -> E {
-    let Some(style) = style else {
-        return el;
-    };
-    if let Some(radius) = style.border_radius {
-        el = el.rounded(gpui::px(radius as f32));
-    }
-    if let Some(radius) = style.border_top_left_radius {
-        el = el.rounded_tl(gpui::px(radius as f32));
-    }
-    if let Some(radius) = style.border_top_right_radius {
-        el = el.rounded_tr(gpui::px(radius as f32));
-    }
-    if let Some(radius) = style.border_bottom_left_radius {
-        el = el.rounded_bl(gpui::px(radius as f32));
-    }
-    if let Some(radius) = style.border_bottom_right_radius {
-        el = el.rounded_br(gpui::px(radius as f32));
-    }
-    if let Some(smoothing) = style.corner_smoothing {
-        if smoothing.is_finite() {
-            el = el.corner_smoothing((smoothing as f32).clamp(0.0, 1.0));
-        }
-    }
-    el
-}
-
-fn img_fallback(ctx: &CustomRenderContext, alt: &str, message: &str) -> gpui::AnyElement {
-    use gpui::prelude::*;
-
-    let mut fallback = super::custom_surface(
-        gpui::div()
-            .id(gpui::SharedString::from(format!("__gpuix_img_{}", ctx.id)))
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(gpui::rgba(0x1f2230ff))
-            .border(gpui::px(1.0))
-            .border_color(gpui::rgba(0x5d6481ff))
-            .text_color(gpui::rgba(0xa4accdff)),
-        ctx,
-    );
-    fallback =
-        crate::accessibility::apply_accessibility(fallback, ctx.props, Some(gpui::Role::Image));
-    fallback = crate::accessibility::apply_image_label(fallback, ctx.props, alt);
-    fallback
-        .child(ctx.chrome_text(message.to_string(), None))
-        .into_any_element()
-}
-
-fn img_loading_placeholder(ctx: &CustomRenderContext, alt: &str) -> gpui::AnyElement {
-    use gpui::prelude::*;
-
-    let element_id = gpui::SharedString::from(format!("__gpuix_img_{}", ctx.id));
-    let mut el = gpui::div().id(element_id);
-    if let Some(style) = ctx.style {
-        el = crate::renderer::apply_interactive_styles(el, style);
-        el = apply_pixel_aspect_ratio(el, style);
-    }
-    let mut el = crate::accessibility::apply_accessibility(el, ctx.props, Some(gpui::Role::Image));
-    el = crate::accessibility::apply_image_label(el, ctx.props, alt);
-    let el = super::wire_standard_events(el, ctx);
-    crate::automation::track_own_bounds(el, ctx.id).into_any_element()
-}
-
 impl CustomElement for ImgElement {
     fn render(
         &mut self,
@@ -467,6 +325,18 @@ impl CustomElement for ImgElement {
             }
             return img_fallback(&ctx, &self.alt, "img: no src");
         };
+
+        if ctx.events.contains("load")
+            && self.pending.is_none()
+            && self.reported_image != Some(current.image.id)
+        {
+            self.reported_image = Some(current.image.id);
+            let size = current.image.size(0);
+            crate::renderer::emit_event_full(&ctx.event_callback, ctx.id, "load", |payload| {
+                payload.width = Some(size.width.0 as f64);
+                payload.height = Some(size.height.0 as f64);
+            });
+        }
 
         let element_id = gpui::SharedString::from(format!("__gpuix_img_{}", ctx.id));
         if let (Some(alpha), Some(prev)) = (fade_alpha, &self.previous) {
@@ -494,8 +364,11 @@ impl CustomElement for ImgElement {
                 outer = crate::renderer::apply_interactive_styles(outer, style);
                 outer = apply_pixel_aspect_ratio(outer, style);
             }
-            outer =
-                crate::accessibility::apply_accessibility(outer, ctx.props, Some(gpui::Role::Image));
+            outer = crate::accessibility::apply_accessibility(
+                outer,
+                ctx.props,
+                Some(gpui::Role::Image),
+            );
             outer = crate::accessibility::apply_image_label(outer, ctx.props, &self.alt);
             let outer = super::wire_standard_events(outer, &ctx)
                 .child(underlay)
@@ -558,7 +431,7 @@ impl CustomElement for ImgElement {
     }
 
     fn supported_events(&self) -> &'static [&'static str] {
-        &["click", "mouseEnter", "mouseLeave", "fileDrop"]
+        &["click", "mouseEnter", "mouseLeave", "fileDrop", "load"]
     }
 
     fn destroy(&mut self) {
@@ -570,6 +443,10 @@ impl CustomElement for ImgElement {
             .as_ref()
             .filter(|active| active.key.is_none())
             .map(|active| active.image.clone())
+    }
+
+    fn has_active_transition_or_load(&self) -> bool {
+        self.pending.is_some() || self.previous.is_some()
     }
 
     fn take_dropped_image(&mut self) -> Option<Arc<gpui::RenderImage>> {
@@ -603,305 +480,18 @@ impl CustomElement for ImgElement {
     }
 }
 
-/// Byte order of a packed `setImagePixels` buffer. Alpha is straight in both.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PixelFormat {
-    Rgba,
-    /// GPUI's own `RenderImage` order, so the upload skips the swizzle pass.
-    Bgra,
-}
-
-impl PixelFormat {
-    pub fn parse(format: Option<&str>) -> std::result::Result<Self, String> {
-        match format {
-            None | Some("rgba") => Ok(Self::Rgba),
-            Some("bgra") => Ok(Self::Bgra),
-            Some(other) => Err(format!(
-                "Unknown pixel format {other:?}, expected \"rgba\" or \"bgra\""
-            )),
-        }
-    }
-
-    fn name(self) -> &'static str {
-        match self {
-            Self::Rgba => "RGBA",
-            Self::Bgra => "BGRA",
-        }
-    }
-}
-
-pub fn render_image_from_pixels(
-    width: u32,
-    height: u32,
-    mut bytes: Vec<u8>,
-    format: PixelFormat,
-) -> std::result::Result<Arc<gpui::RenderImage>, String> {
-    let name = format.name();
-    let expected = (width as u64)
-        .checked_mul(height as u64)
-        .and_then(|pixels| pixels.checked_mul(4))
-        .and_then(|bytes| usize::try_from(bytes).ok())
-        .ok_or_else(|| format!("{name} pixel buffer {width}x{height} is too large"))?;
-    if bytes.len() != expected {
-        return Err(format!(
-            "{name} pixel buffer length {} does not match {width}x{height} ({expected} bytes)",
-            bytes.len()
-        ));
-    }
-    if format == PixelFormat::Rgba {
-        for pixel in bytes.chunks_exact_mut(4) {
-            pixel.swap(0, 2);
-        }
-    }
-    gpui::RenderImage::from_bgra(width, height, bytes)
-        .map(Arc::new)
-        .ok_or_else(|| format!("{name} pixel buffer is not a valid image"))
-}
-
-pub fn render_image_from_encoded(
-    bytes: Vec<u8>,
-    svg_renderer: gpui::SvgRenderer,
-) -> std::result::Result<Arc<gpui::RenderImage>, String> {
-    let format =
-        sniff_image_format(&bytes).ok_or_else(|| "unrecognized image format".to_string())?;
-    gpui::Image::from_bytes(format, bytes)
-        .to_image_data(svg_renderer)
-        .map_err(|error| error.to_string())
-}
-
-fn sniff_image_format(bytes: &[u8]) -> Option<gpui::ImageFormat> {
-    if bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
-        Some(gpui::ImageFormat::Png)
-    } else if bytes.starts_with(&[0xFF, 0xD8]) {
-        Some(gpui::ImageFormat::Jpeg)
-    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
-        Some(gpui::ImageFormat::Gif)
-    } else if bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP" {
-        Some(gpui::ImageFormat::Webp)
-    } else if bytes.starts_with(b"BM") {
-        Some(gpui::ImageFormat::Bmp)
-    } else if bytes.starts_with(&[0x49, 0x49, 0x2A, 0x00])
-        || bytes.starts_with(&[0x4D, 0x4D, 0x00, 0x2A])
-    {
-        Some(gpui::ImageFormat::Tiff)
-    } else if bytes.starts_with(&[0x00, 0x00, 0x01, 0x00]) {
-        Some(gpui::ImageFormat::Ico)
-    } else if bytes.starts_with(b"P1")
-        || bytes.starts_with(b"P2")
-        || bytes.starts_with(b"P3")
-        || bytes.starts_with(b"P4")
-        || bytes.starts_with(b"P5")
-        || bytes.starts_with(b"P6")
-    {
-        Some(gpui::ImageFormat::Pnm)
-    } else if looks_like_svg(bytes) {
-        Some(gpui::ImageFormat::Svg)
-    } else {
-        None
-    }
-}
-
-fn looks_like_svg(bytes: &[u8]) -> bool {
-    let start = std::str::from_utf8(bytes)
-        .ok()
-        .map(|text| text.trim_start())
-        .unwrap_or("");
-    start.starts_with("<svg") || start.starts_with("<?xml")
-}
-
-#[derive(Debug, Clone, Default)]
-pub struct SvgElement {
-    src: String,
-    bytes: Option<(Arc<[u8]>, gpui::SharedString)>,
-    source: String,
-    source_cached: Option<(Arc<[u8]>, gpui::SharedString)>,
-    element_id: Option<gpui::SharedString>,
-}
-
-fn cache_svg_bytes(bytes: Vec<u8>) -> (Arc<[u8]>, gpui::SharedString) {
-    use std::hash::{Hash, Hasher};
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    bytes.as_slice().hash(&mut hasher);
-    let path = gpui::SharedString::from(format!("__binary_svg__{}", hasher.finish()));
-    (Arc::from(bytes), path)
-}
-
-impl SvgElement {
-    fn load_src(&mut self, src: String) {
-        self.bytes = svg_bytes(&src).map(cache_svg_bytes);
-        self.src = src;
-    }
-
-    fn set_source(&mut self, source: String) {
-        self.source_cached = (!source.trim().is_empty())
-            .then(|| cache_svg_bytes(source.as_bytes().to_vec()));
-        self.source = source;
-    }
-}
-
-fn svg_bytes(src: &str) -> Option<Vec<u8>> {
-    if src.starts_with("data:") {
-        let (format, bytes) = decode_image_data_url(src)?;
-        return (format == gpui::ImageFormat::Svg).then_some(bytes);
-    }
-    #[cfg(target_family = "wasm")]
-    return None;
-    #[cfg(not(target_family = "wasm"))]
-    std::fs::read(src).ok()
-}
-
-pub(super) fn decode_image_data_url(src: &str) -> Option<(gpui::ImageFormat, Vec<u8>)> {
-    let (metadata, data) = src.strip_prefix("data:")?.split_once(',')?;
-    let mut parts = metadata.split(';');
-    let mime_type = parts.next()?.to_ascii_lowercase();
-    let format = gpui::ImageFormat::from_mime_type(&mime_type)?;
-    let is_base64 = parts.any(|part| part.eq_ignore_ascii_case("base64"));
-    let bytes = if is_base64 {
-        base64::engine::general_purpose::STANDARD
-            .decode(data)
-            .ok()?
-    } else {
-        percent_decode(data)
-    };
-    Some((format, bytes))
-}
-
-fn percent_decode(input: &str) -> Vec<u8> {
-    let bytes = input.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        if bytes[index] == b'%' && index + 2 < bytes.len() {
-            if let Ok(value) = u8::from_str_radix(
-                std::str::from_utf8(&bytes[index + 1..index + 3]).unwrap_or(""),
-                16,
-            ) {
-                out.push(value);
-                index += 3;
-                continue;
-            }
-        }
-        out.push(bytes[index]);
-        index += 1;
-    }
-    out
-}
-
-impl CustomElement for SvgElement {
-    fn render(
-        &mut self,
-        ctx: CustomRenderContext,
-        window: &mut gpui::Window,
-        _cx: &mut gpui::Context<crate::renderer::GpuixView>,
-    ) -> gpui::AnyElement {
-        use gpui::prelude::*;
-
-        let cached = self.source_cached.as_ref().or(self.bytes.as_ref());
-        let element_id = self
-            .element_id
-            .get_or_insert_with(|| gpui::SharedString::from(format!("__gpuix_svg_{}", ctx.id)))
-            .clone();
-        let Some((data, data_path)) = cached else {
-            let empty = super::custom_surface(gpui::div().id(element_id), &ctx);
-            return empty.into_any_element();
-        };
-
-        let tint = ctx
-            .style
-            .and_then(|style| style.color.as_deref())
-            .and_then(crate::color::parse_color_rgba)
-            .unwrap_or_else(|| gpui::rgb(0xe2e2e2).into());
-        let mut icon = gpui::svg()
-            .data_with_path(data.clone(), data_path.clone())
-            .flex_none()
-            .text_color(tint)
-            .id(element_id);
-        if let Some(style) = ctx.style {
-            icon = crate::renderer::apply_interactive_styles(icon, style);
-        }
-        if window.is_a11y_active() {
-            icon = crate::accessibility::apply_accessibility(icon, ctx.props, None);
-        }
-        let icon = super::wire_standard_events(icon, &ctx);
-        crate::automation::track_own_bounds(icon, ctx.id).into_any_element()
-    }
-
-    fn set_prop(&mut self, key: &str, value: serde_json::Value) {
-        match key {
-            "src" => self.load_src(value.as_str().unwrap_or_default().to_string()),
-            "source" => self.set_source(value.as_str().unwrap_or_default().to_string()),
-            _ => {}
-        }
-    }
-
-    fn supported_props(&self) -> &'static [&'static str] {
-        &["src", "source"]
-    }
-
-    fn supported_events(&self) -> &'static [&'static str] {
-        &["click", "mouseEnter", "mouseLeave", "fileDrop"]
-    }
-
-    fn destroy(&mut self) {}
-}
-
+mod encoded;
+mod pixels;
+mod surface;
+mod svg;
 #[cfg(test)]
-mod tests {
-    use super::*;
+mod tests;
 
-    fn test_render_image(width: u32, height: u32) -> Arc<gpui::RenderImage> {
-        let len = (width as usize) * (height as usize) * 4;
-        Arc::new(gpui::RenderImage::from_bgra(width, height, vec![255u8; len]).unwrap())
-    }
-
-    #[test]
-    fn only_http_urls_become_uri_sources() {
-        assert!(http_image_uri("https://example.test/a.png").is_some());
-        assert!(http_image_uri("HTTP://localhost:9/a.png").is_some());
-        assert!(http_image_uri("HTTPS://example.test/a.png").is_some());
-        assert!(http_image_uri("/tmp/a.png").is_none());
-        assert!(http_image_uri("data:image/png;base64,xx").is_none());
-        assert!(http_image_uri("file:///tmp/a.png").is_none());
-        assert!(http_image_uri("https://").is_none());
-        assert!(http_image_uri("http://").is_none());
-    }
-
-    #[test]
-    fn preserves_displayed_image_while_next_src_loads() {
-        let cache = new_shared_cache();
-        let mut el = ImgElement::new(cache.clone());
-        let first_key = ImageCacheKey::new(ImageSourceKind::Data, "data:image/jpeg;base64,frame1");
-        let first_img = cache
-            .borrow_mut()
-            .insert_or_acquire(first_key, test_render_image(32, 32));
-        el.displayed = Some(ActiveImg {
-            key: Some(first_key),
-            image: first_img.clone(),
-        });
-        el.src_raw_key = Some(first_key);
-
-        el.set_prop("src", serde_json::json!("data:image/jpeg;base64,frame2"));
-        assert!(el.displayed.is_some());
-        assert_eq!(el.displayed.as_ref().unwrap().image.id, first_img.id);
-        assert!(el.pending.is_some());
-        assert!(!el.empty_src);
-        assert!(!el.load_failed);
-    }
-
-    #[test]
-    fn destroy_releases_displayed_image_to_pending_drops() {
-        let cache = new_shared_cache();
-        let mut el = ImgElement::new(cache.clone());
-        let key = ImageCacheKey::new(ImageSourceKind::Data, "data:image/jpeg;base64,bigframe");
-        let img = cache
-            .borrow_mut()
-            .insert_or_acquire(key, test_render_image(512, 512));
-        el.displayed = Some(ActiveImg {
-            key: Some(key),
-            image: img,
-        });
-        el.destroy();
-        assert_eq!(cache.borrow().len(), 0);
-        assert_eq!(cache.borrow().pending_drop_count(), 1);
-    }
-}
+pub(super) use encoded::decode_image_data_url;
+pub use pixels::{PixelFormat, render_image_from_encoded, render_image_from_pixels};
+use surface::{apply_img_corners, apply_pixel_aspect_ratio, img_fallback, img_loading_placeholder};
+pub use svg::SvgElement;
+mod fit;
+use fit::ImgObjectFit;
+mod factory;
+pub use factory::{ImgFactory, SvgFactory};

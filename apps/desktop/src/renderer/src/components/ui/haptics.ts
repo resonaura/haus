@@ -18,6 +18,5 @@ export function triggerHaptic(pattern: HapticPattern = 'alignment'): void {
 }
 
 export function sliderHasDetents(min: number, max: number, step: number): boolean {
-  const positions = step > 0 ? (max - min) / step : Infinity;
-  return Number.isFinite(positions) && positions > 1 && positions <= 96;
+  return [min, max, step].every(Number.isFinite) && max > min && step > 0;
 }

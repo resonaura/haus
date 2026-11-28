@@ -32,7 +32,12 @@ export async function rememberAssignment(
 }
 
 export async function syncContinuity(host: NvrCameraSessionsHost, force = false): Promise<void> {
-  if (host.continuityBusy || host.stopped || !host.registry().states?.length) return;
+  if (host.continuityBusy || host.stopped) return;
+  const initialRegistry = host.registry();
+  const hasStandaloneCameras = initialRegistry.cameras.some((camera) =>
+    Boolean(camera.nativeProvider || camera.independentSource),
+  );
+  if (!initialRegistry.states?.length && !hasStandaloneCameras) return;
   host.continuityBusy = true;
   try {
     const registry = host.registry();

@@ -33,6 +33,7 @@ export interface HausCalendarProps {
   readonly maxDate?: string;
   /** Dates (`YYYY-MM-DD`) that display a recorded activity indicator dot. */
   readonly markedDates?: ReadonlySet<string>;
+  readonly dayShape?: 'circle' | 'rounded';
   readonly ariaLabel?: string;
   readonly onChange: (day: string) => void;
   readonly onMonthChange?: (yearMonth: string) => void;
@@ -45,6 +46,7 @@ export function HausCalendar({
   value,
   maxDate,
   markedDates,
+  dayShape = 'rounded',
   ariaLabel = 'Calendar',
   onChange,
   onMonthChange,
@@ -154,64 +156,70 @@ export function HausCalendar({
           const marked = markedDates?.has(cell.ymd) ?? false;
           const disabled = Boolean(maxDate && cell.ymd > maxDate);
           return (
-            <Pressable
+            <Box
               key={cell.key}
-              disabled={disabled}
-              ariaPressed={selected}
-              ariaLabel={cell.ymd}
-              style={{
-                layout: {
-                  display: 'flex',
-                  direction: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  height: px(32),
-                  gap: px(2),
-                  padding: insets(2),
-                },
-                material: selected
-                  ? new SolidMaterial(theme.color('accent'))
-                  : new SolidMaterial(rgba(0, 0, 0, 0)),
-                corners: corners(10, 'superellipse', 1.4),
-                border: { width: 0, style: 'none', color: rgba(0, 0, 0, 0) },
-                typography: {
-                  size: 12,
-                  weight: selected ? 700 : 500,
-                  color: selected ? colorToken('accentForeground') : colorToken('textPrimary'),
-                },
-                opacity: disabled ? 0.35 : 1,
-                cursor: disabled ? 'not-allowed' : 'pointer',
-                states: {
-                  hover: selected
-                    ? undefined
-                    : { material: new SolidMaterial(rgba(128, 128, 128, 0.14)) },
-                },
-              }}
-              onActivate={() => onChange(cell.ymd!)}
+              style={{ layout: { alignItems: 'center', justifyContent: 'center' } }}
             >
-              <Text
-                size={12}
-                weight={selected ? 700 : 500}
+              <Pressable
+                disabled={disabled}
+                ariaPressed={selected}
+                ariaLabel={cell.ymd}
                 style={{
+                  layout: {
+                    display: 'flex',
+                    direction: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    height: px(32),
+                    width: dayShape === 'circle' ? px(32) : undefined,
+                    gap: px(2),
+                    padding: insets(2),
+                  },
+                  material: selected
+                    ? new SolidMaterial(theme.color('accent'))
+                    : new SolidMaterial(rgba(0, 0, 0, 0)),
+                  corners:
+                    dayShape === 'circle' ? corners(16, 'round') : corners(10, 'superellipse', 1.4),
+                  border: { width: 0, style: 'none', color: rgba(0, 0, 0, 0) },
                   typography: {
+                    size: 12,
+                    weight: selected ? 700 : 500,
                     color: selected ? colorToken('accentForeground') : colorToken('textPrimary'),
                   },
+                  opacity: disabled ? 0.35 : 1,
+                  cursor: disabled ? 'not-allowed' : 'pointer',
+                  states: {
+                    hover: selected
+                      ? undefined
+                      : { material: new SolidMaterial(rgba(128, 128, 128, 0.14)) },
+                  },
                 }}
+                onActivate={() => onChange(cell.ymd!)}
               >
-                {cell.day}
-              </Text>
-              {marked && (
-                <Box
+                <Text
+                  size={12}
+                  weight={selected ? 700 : 500}
                   style={{
-                    layout: { width: px(4), height: px(4) },
-                    material: new SolidMaterial(
-                      selected ? colorToken('accentForeground') : theme.color('accent'),
-                    ),
-                    corners: corners(999, 'round'),
+                    typography: {
+                      color: selected ? colorToken('accentForeground') : colorToken('textPrimary'),
+                    },
                   }}
-                />
-              )}
-            </Pressable>
+                >
+                  {cell.day}
+                </Text>
+                {marked && (
+                  <Box
+                    style={{
+                      layout: { width: px(4), height: px(4) },
+                      material: new SolidMaterial(
+                        selected ? colorToken('accentForeground') : theme.color('accent'),
+                      ),
+                      corners: corners(999, 'round'),
+                    }}
+                  />
+                )}
+              </Pressable>
+            </Box>
           );
         })}
       </Grid>

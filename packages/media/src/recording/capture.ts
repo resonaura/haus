@@ -55,7 +55,7 @@ export function spawnRecordingCapture({
     '-probesize',
     '8000000',
     '-fflags',
-    '+discardcorrupt',
+    '+genpts+discardcorrupt',
     ...mediaInputArguments(profile),
     ...(token ? ['-headers', `Authorization: Bearer ${token}\r\n`] : []),
     '-i',

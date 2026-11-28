@@ -5,7 +5,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { CameraAmbilight } from './CameraAmbilight';
 import { CameraTalk } from './CameraTalk';
 import { CameraPtzControls } from './CameraPtzControls';
 import { SnapshotAge, CameraOfflineIndicator, cameraImage } from './CameraCard';
@@ -17,9 +16,8 @@ import {
   HausButton as Button,
   HausModalOverlay as Modal,
   Text,
-  VideoSurface,
 } from '@haus/ui';
-import { Video, LoaderCircle } from 'lucide-react';
+import { Video } from 'lucide-react';
 import { useCameraLiveStream } from './useCameraLiveStream';
 import { useCameraHandoff, useRetainedLive } from './useCameraHandoff';
 const CameraDeviceSettings = lazy(() =>
@@ -29,6 +27,10 @@ import { type HassEntity, type HausAccessory } from '../../model';
 import { message, type Action } from '../../hooks/useHaus';
 import {
   CameraStageBackdrop,
+  CameraMediaStage,
+  cameraStageMediaStyle,
+  CameraFloatingPanel,
+  CameraVideo,
   CameraToolbar,
   CameraToolButton,
   CameraSurfaceTheme,
@@ -36,7 +38,6 @@ import {
   type CameraViewMode,
 } from '@haus/ui/components';
 import { insets } from '@haus/ui/ir';
-import { SmoothImage } from '@haus/ui/web';
 import { useDelayedPending } from '../../hooks/useDelayedPending';
 import { CameraTimeline, type CameraEvent } from './CameraTimeline';
 import { canPlayOriginalImmediately, recordingSeek } from '../../model/camera-history';
@@ -228,12 +229,10 @@ export function CameraModal({
     else element.requestVideoFrameCallback(presented);
   };
   const [still, setStill] = useState('');
-  const [cachedStill, setCachedStill] = useState(false);
   const freshStill = useRef(false);
   useEffect(() => {
     if (!sourceAvailable) {
       freshStill.current = false;
-      setCachedStill(true);
     }
   }, [sourceAvailable]);
   useEffect(() => {
@@ -245,7 +244,6 @@ export function CameraModal({
           if (active && frame && !freshStill.current) {
             setStill((old) => old || frame.image);
             setStillUpdatedAt(frame.receivedAt);
-            setCachedStill(true);
           }
         })
         .catch(() => {});
@@ -254,11 +252,6 @@ export function CameraModal({
     };
   }, [entity.entity_id, demo]);
   const [stillUpdatedAt, setStillUpdatedAt] = useState(0);
-  const displayedStill = useRef('');
-  useEffect(() => {
-    if (sourceAvailable && freshStill.current && displayedStill.current === still)
-      setCachedStill(false);
-  }, [sourceAvailable, still, stillUpdatedAt]);
   useCameraLiveStream({
     entityId: entity.entity_id,
     enabled: liveEnabled,
@@ -363,29 +356,57 @@ export function CameraModal({
                 )}
                 {(view === 'live' || recording) && (
                   <Box className="camera-live-panel">
-                    {!fill && (
-                      <CameraAmbilight
-                        video={recording ? recordedVideo : video}
-                        still={
-                          recording ? undefined : still || (demo ? cameraImage(entity) : undefined)
-                        }
-                      />
-                    )}
-                    <Box
+                    <CameraMediaStage
                       className={`camera-player ${recording ? 'is-history' : ''}`}
                       dataAttrs={{ 'data-live-running': liveEnabled || undefined }}
+                      poster={
+                        recording
+                          ? `haus-media://recordings/${recording.id}/thumbnail`
+                          : still || (demo ? cameraImage(entity) : undefined)
+                      }
+                      ready={recording ? recordingReady : !demo && liveEnabled && videoReady}
+                      loading={
+                        slowRecording || (!recording && streamState.startsWith('Connecting'))
+                      }
+                      loadingLabel={
+                        recording ? 'Preparing your recording…' : 'Connecting to your camera…'
+                      }
+                      fill={fill}
+                      ambilight
+                      retainFrame={
+                        handoff.captured && (Boolean(recording) || streamState !== 'Snapshot')
+                      }
+                      foreground={
+                        !recording &&
+                        (demo || streamState === 'Snapshot') && (
+                          <Text className="player-tag">
+                            {demo ? (
+                              'DEMO · STILL IMAGE'
+                            ) : streamState === 'Snapshot' ? (
+                              <SnapshotAge updatedAt={stillUpdatedAt} />
+                            ) : (
+                              streamState
+                            )}
+                          </Text>
+                        )
+                      }
+                      onPosterLoad={() => {
+                        if (recording || demo) return;
+                        if (freshStill.current) setStillUpdatedAt(Date.now());
+                      }}
                     >
                       {recording && (
-                        <VideoSurface
+                        <CameraVideo
+                          mode="recording"
+                          style={cameraStageMediaStyle}
+                          ambilight
+                          fill={fill}
                           key={recording.id}
                           videoRef={recordedVideo}
                           className="camera-recorded-video"
                           src={`haus-media://recordings/${recording.id}/video?format=1${canPlayOriginalImmediately(recording) && !preparedPlaybackIds.has(recording.id) ? '&original=1' : ''}`}
                           poster={`haus-media://recordings/${recording.id}/thumbnail`}
                           autoPlay={pendingSeek.current?.playing ?? desiredPlayback.current}
-                          preload="auto"
-                          playsInline
-                          controls={false}
                           muted={muted}
                           onTimeUpdate={({ currentTime, duration }) => {
                             setPlayback((old) =>
@@ -467,14 +488,14 @@ export function CameraModal({
                           }}
                         />
                       )}
-                      {demo ? (
-                        <SmoothImage src={cameraImage(entity)} alt="Demo camera still" />
-                      ) : (
+                      {!demo && (
                         <>
-                          <VideoSurface
+                          <CameraVideo
+                            mode="live"
+                            fill={fill}
+                            style={cameraStageMediaStyle}
+                            ambilight={!recording && liveTransport === 'rtc'}
                             videoRef={rtcVideo}
-                            autoPlay
-                            playsInline
                             muted={liveTransport === 'rtc' ? liveMuted.current : true}
                             dataAttrs={{
                               'data-transport': 'rtc',
@@ -486,10 +507,12 @@ export function CameraModal({
                                 undefined,
                             }}
                           />
-                          <VideoSurface
+                          <CameraVideo
+                            mode="live"
+                            fill={fill}
+                            style={cameraStageMediaStyle}
+                            ambilight={!recording && liveTransport === 'hls'}
                             videoRef={relayVideo}
-                            autoPlay
-                            playsInline
                             muted={liveTransport === 'hls' ? liveMuted.current : true}
                             dataAttrs={{
                               'data-transport': 'hls',
@@ -501,19 +524,6 @@ export function CameraModal({
                                 undefined,
                             }}
                           />
-                          {still && (
-                            <SmoothImage
-                              className={`camera-still ${cachedStill || !sourceAvailable ? 'is-cached-preview' : ''} ${recording || (liveEnabled && videoReady && streamState !== 'Snapshot') ? 'is-obscured' : ''}`}
-                              src={still}
-                              alt="Latest camera snapshot"
-                              onLoad={(source) => {
-                                if (source !== still) return;
-                                displayedStill.current = still;
-                                setCachedStill(!freshStill.current || !sourceAvailable);
-                                if (freshStill.current) setStillUpdatedAt(Date.now());
-                              }}
-                            />
-                          )}
                         </>
                       )}
                       <CanvasSurface
@@ -530,30 +540,7 @@ export function CameraModal({
                             undefined,
                         }}
                       />
-                      {!recording && streamState.startsWith('Connecting') && (
-                        <Box className="camera-loading">
-                          <LoaderCircle size={26} className="spin" />
-                          <Text>Connecting to your camera…</Text>
-                        </Box>
-                      )}
-                      {slowRecording && (
-                        <Box className="camera-loading">
-                          <LoaderCircle size={24} className="spin" />
-                          <Text>Preparing your recording…</Text>
-                        </Box>
-                      )}
-                      {!recording && (demo || streamState === 'Snapshot') && (
-                        <Text className="player-tag">
-                          {demo ? (
-                            'DEMO · STILL IMAGE'
-                          ) : streamState === 'Snapshot' ? (
-                            <SnapshotAge updatedAt={stillUpdatedAt} />
-                          ) : (
-                            streamState
-                          )}
-                        </Text>
-                      )}
-                    </Box>
+                    </CameraMediaStage>
                     <CameraToolbar
                       className="camera-toolbar"
                       fill={fill}
@@ -703,14 +690,8 @@ export function CameraModal({
                   </Button>
                 </Box>
               )}
-              {controlsOpen && (
-                <Suspense
-                  fallback={
-                    <Box semantic="aside" className="camera-settings-drawer" role="status">
-                      Loading camera controls…
-                    </Box>
-                  }
-                >
+              <CameraFloatingPanel open={controlsOpen} className="camera-settings-drawer">
+                <Suspense fallback={<Box role="status">Loading camera controls…</Box>}>
                   <CameraDeviceSettings
                     entity={entity}
                     related={related}
@@ -723,7 +704,7 @@ export function CameraModal({
                     onError={(reason) => setError(message(reason))}
                   />
                 </Suspense>
-              )}
+              </CameraFloatingPanel>
             </Modal.Body>
           </Modal.Dialog>
         </Modal.Container>

@@ -18,7 +18,7 @@
 }
 .camera-player > .camera-recorded-video {
   object-fit: contain;
-  background: #080808;
+  background: transparent;
   animation: image-reveal 300ms ease-out;
 }
 .camera-timeline-inline {
@@ -241,14 +241,6 @@
   padding: 4px;
   color: #fff;
 }
-.history-seek {
-  display: block;
-  width: 100%;
-  height: 3px;
-  accent-color: #fff;
-  margin: 7px 0;
-  cursor: pointer;
-}
 :root .is-overlay .recording-ruler {
   height: 28px;
   margin: 0 4px 5px;
@@ -270,68 +262,6 @@
 .history-filmstrip-viewport.is-overlay {
   overflow: hidden;
   mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent);
-}
-.history-canvas-viewport {
-  position: relative;
-  width: 100%;
-  min-height: 48px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
-  overscroll-behavior-x: contain;
-  scroll-behavior: smooth;
-  touch-action: pan-x;
-  overflow-anchor: none;
-}
-.history-canvas-viewport::-webkit-scrollbar {
-  display: none;
-}
-.history-canvas-stage {
-  position: relative;
-  height: 48px;
-}
-.history-canvas-shell > canvas {
-  display: block;
-  opacity: 0;
-  animation: history-canvas-arrive 220ms ease-out forwards;
-  will-change: transform;
-}
-.history-canvas-hit-target,
-.history-canvas-offline-label {
-  position: absolute;
-  top: 5px;
-  height: 37px;
-  z-index: 1;
-}
-.history-canvas-hit-target {
-  padding: 0;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  cursor: pointer;
-}
-.history-canvas-hit-target:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: 2px;
-}
-.history-canvas-offline-label {
-  pointer-events: none;
-}
-@keyframes history-canvas-arrive {
-  to {
-    opacity: 1;
-  }
-}
-.history-filmstrip {
-  position: relative;
-  width: 100%;
-  overflow-x: auto;
-  scrollbar-width: none;
-  overscroll-behavior-x: contain;
-  scroll-behavior: smooth;
-}
-.history-filmstrip::-webkit-scrollbar {
-  display: none;
 }
 .is-overlay .recording-events {
   gap: 4px;
@@ -392,17 +322,6 @@
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 1px 4px #0008;
-}
-.recording-offline-band {
-  position: absolute;
-  top: 12px;
-  height: 18px;
-  background: repeating-linear-gradient(120deg, #ffffff15 0 3px, #ffffff50 3px 4px);
-  border-radius: 2px;
-}
-.is-overlay .recording-offline-band {
-  top: 4px;
-  height: 11px;
 }
 .history-availability-key {
   color: var(--muted-ink);
@@ -484,24 +403,7 @@
     display: none;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .history-filmstrip {
-    scroll-behavior: auto;
-  }
-}
 
-.history-canvas-shell {
-  position: relative;
-  min-width: 0;
-  overflow: hidden;
-}
-.history-canvas-shell > canvas {
-  position: absolute;
-  left: 0;
-  top: 0;
-  pointer-events: none;
-  contain: strict;
-}
 .camera-calendar-host {
   position: absolute;
   left: 50%;
@@ -549,14 +451,17 @@
 :root .camera-timeline.is-overlay {
   display: grid;
   animation: history-overlay-arrive 220ms ease-out;
-  grid-template-columns: 0px minmax(0, 1fr) 42px;
-  gap: 0;
+  grid-template-columns: 0px minmax(0, 1fr) auto;
+  column-gap: 9px;
+  row-gap: 0;
   align-items: center;
-  padding: 3px 8px;
+  min-height: 54px;
+  padding: 2px 9px;
+  border-radius: 19px;
   transition: grid-template-columns 220ms cubic-bezier(0.2, 0.75, 0.25, 1);
 }
 :root .camera-timeline.is-overlay[data-playback] {
-  grid-template-columns: 42px minmax(0, 1fr) 42px;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
 }
 .is-overlay .recording-toolbar {
   display: contents;
@@ -569,7 +474,8 @@
 }
 .is-overlay .history-play {
   width: 34px;
-  height: 48px;
+  height: 34px;
+  border-radius: 9px;
   align-items: center;
   justify-content: center;
   animation: history-controls-arrive 220ms ease-out;
@@ -578,9 +484,13 @@
   grid-column: 3;
   grid-row: 1;
   justify-self: end;
-  padding-inline: 6px;
-  width: 42px;
-  min-width: 42px;
+  height: 34px;
+  min-width: 54px;
+  width: auto;
+  padding-inline: 14px;
+  border-radius: 9px;
+  font-size: 11.5px;
+  font-weight: 600;
 }
 .is-overlay .recording-toolbar > .recording-day {
   grid-column: 1 / -1;
@@ -644,9 +554,6 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .history-canvas-viewport {
-    scroll-behavior: auto;
-  }
   :root .camera-timeline.is-overlay,
   .is-overlay .history-play,
   .recording-start-button.button {
@@ -661,17 +568,6 @@
   padding-block: 12px;
   cursor: pointer;
   color: var(--muted-ink);
-}
-.camera-talk-error {
-  display: block !important;
-  position: absolute;
-  right: 0;
-  top: calc(100% + 7px);
-  width: min(280px, 60vw);
-  padding: 10px;
-  border-radius: 12px;
-  background: #111e;
-  font-size: 12px;
 }
 .camera-toolbar [aria-pressed='true'] {
   background: #fff2;
@@ -791,29 +687,6 @@
     transition: none !important;
   }
 }
-
-.camera-talk-waveform {
-  display: inline-flex;
-  height: 20px;
-  width: 33px;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-}
-.camera-talk-waveform > i {
-  display: block;
-  width: 2px;
-  height: 3px;
-  border-radius: 2px;
-  background: currentColor;
-  transition: height 65ms linear;
-}
-.camera-toolbar .button[aria-pressed='true']:has(.camera-talk-waveform) {
-  color: var(--danger);
-  background: color-mix(in srgb, var(--danger) 12%, transparent);
-  width: 48px;
-}
-
 .smooth-image.is-cached-preview > img,
 :root .camera-card .smooth-image.is-cached-preview > img {
   filter: blur(14px);

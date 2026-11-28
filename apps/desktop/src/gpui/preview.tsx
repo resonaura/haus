@@ -9,11 +9,7 @@ import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
 import { applyDemoAction } from '@haus/ha/view/demo/action';
 import type { SidebarBackdrop } from '../platform/sidebar.js';
 import type { GpuiPlatform } from './platform.js';
-import {
-  availableDeviceActions,
-  shouldTriggerControlHaptic,
-  updateFavorite,
-} from './home/model.js';
+import { availableDeviceActions, updateFavorite } from './home/model.js';
 import type { HomeSessionStatusInfo } from './home/settings-view.js';
 import { HomeWorkspace } from './home/workspace.js';
 
@@ -92,7 +88,6 @@ export function Preview({
           }
           return { ...value, manualUsage };
         });
-        if (shouldTriggerControlHaptic(intent)) platform.hapticFeedback?.('alignment');
       }}
       onFavorite={(id, favorite) =>
         setPreferences((value) => updateFavorite(snapshot, value, id, favorite) ?? value)

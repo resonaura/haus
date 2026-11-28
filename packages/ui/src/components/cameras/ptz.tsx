@@ -2,7 +2,8 @@
 
 import { corners, insets, pct, px, rgba } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
-import { Box, Pressable, Row, Stack, Text } from '../../primitives/index.js';
+import { Box, Pressable, Row, Stack, Text, useHausUi } from '../../primitives/index.js';
+import { cameraGlass } from './surfaces.js';
 import { UiIcon } from '../icon.js';
 import type { UiIconName } from '../icons.js';
 
@@ -18,7 +19,10 @@ export interface CameraPtzControlAvailability {
 }
 
 const PTZ_LABELS: Readonly<
-  Record<keyof CameraPtzControlAvailability, { readonly id: string; readonly icon: UiIconName; readonly label: string }>
+  Record<
+    keyof CameraPtzControlAvailability,
+    { readonly id: string; readonly icon: UiIconName; readonly label: string }
+  >
 > = {
   up: { id: 'up', icon: 'chevron-up', label: 'Tilt up' },
   down: { id: 'down', icon: 'chevron-down', label: 'Tilt down' },
@@ -39,6 +43,7 @@ export function CameraPtzPanel({
   readonly disabled: boolean;
   readonly onPress: (control: keyof CameraPtzControlAvailability) => void;
 }) {
+  const { viewport } = useHausUi();
   const hasAny =
     controls.up ||
     controls.down ||
@@ -81,7 +86,11 @@ export function CameraPtzPanel({
         }}
       >
         <Box style={{ pointerEvents: 'none' }}>
-          <UiIcon name={spec.icon} size={sizePx <= 32 ? 14 : 16} color="rgba(255, 255, 255, 0.94)" />
+          <UiIcon
+            name={spec.icon}
+            size={sizePx <= 32 ? 14 : 16}
+            color="rgba(255, 255, 255, 0.94)"
+          />
         </Box>
       </Pressable>
     );
@@ -92,9 +101,15 @@ export function CameraPtzPanel({
   return (
     <Stack
       gapPx={11}
+      motion={{
+        initial: { opacity: 0, y: -5 },
+        animate: { opacity: 1, y: 0 },
+        durationMs: viewport.reducedMotion ? 0 : 180,
+        ease: 'easeOut',
+      }}
       style={{
         layout: { width: px(208), padding: insets(13) },
-        material: new SolidMaterial(rgba(20, 20, 20, 0.88)),
+        material: cameraGlass(0.7, 24),
         border: { width: 1, color: rgba(255, 255, 255, 0.14) },
         corners: corners(21),
       }}

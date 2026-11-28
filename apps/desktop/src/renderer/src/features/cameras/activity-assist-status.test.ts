@@ -62,13 +62,13 @@ it('distinguishes node outages, capacity waiting and an unsupported host', () =>
 
 it('selects Stream only by default when recording is false, omitted, or still loading, and switches to Stream & record when enabled', () => {
   const selectedStreamOnly =
-    /<button\b(?=[^>]* aria-pressed="true")(?=[^>]* data-haus-variant="primary")[^>]*>Stream only<\/button>/;
+    /<button\b(?=[^>]* aria-pressed="true")(?=[^>]* id="camera-policy-stream")[^>]*><span\b[^>]*>Stream only<\/span><\/button>/;
   const unselectedStreamOnly =
-    /<button\b(?=[^>]* aria-pressed="false")(?=[^>]* data-haus-variant="secondary")[^>]*>Stream only<\/button>/;
+    /<button\b(?=[^>]* aria-pressed="false")(?=[^>]* id="camera-policy-stream")[^>]*><span\b[^>]*>Stream only<\/span><\/button>/;
   const selectedRecord =
-    /<button\b(?=[^>]* aria-pressed="true")(?=[^>]* data-haus-variant="primary")[^>]*>Stream &amp; record<\/button>/;
+    /<button\b(?=[^>]* aria-pressed="true")(?=[^>]* id="camera-policy-record")[^>]*><span\b[^>]*>Stream &amp; record<\/span><\/button>/;
   const unselectedRecord =
-    /<button\b(?=[^>]* aria-pressed="false")(?=[^>]* data-haus-variant="secondary")[^>]*>Stream &amp; record<\/button>/;
+    /<button\b(?=[^>]* aria-pressed="false")(?=[^>]* id="camera-policy-record")[^>]*><span\b[^>]*>Stream &amp; record<\/span><\/button>/;
 
   mockedCamera = undefined;
   const loadingHtml = renderToStaticMarkup(
@@ -76,6 +76,7 @@ it('selects Stream only by default when recording is false, omitted, or still lo
   );
   expect(loadingHtml).toMatch(selectedStreamOnly);
   expect(loadingHtml).toMatch(unselectedRecord);
+  expect(loadingHtml).toMatch(/<button\b(?=[^>]* id="camera-policy-record")[^>]* disabled=""/);
 
   mockedCamera = { id: 'camera.guinea' };
   const omittedHtml = renderToStaticMarkup(

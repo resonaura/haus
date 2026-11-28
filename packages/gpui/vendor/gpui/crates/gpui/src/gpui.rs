@@ -393,6 +393,31 @@ mod incremental_state {
             BACKDROP_CACHE_HITS.swap(0, Ordering::Relaxed),
         )
     }
+
+    static ACTIVE_STYLE_EPOCH: std::sync::atomic::AtomicU64 =
+        std::sync::atomic::AtomicU64::new(0);
+
+    #[inline]
+    pub fn bump_active_style_epoch() {
+        ACTIVE_STYLE_EPOCH.fetch_add(1, Ordering::Relaxed);
+    }
+
+    #[inline]
+    pub fn active_style_epoch() -> u64 {
+        ACTIVE_STYLE_EPOCH.load(Ordering::Relaxed)
+    }
+}
+
+/// Increments the global `:active` pseudo-style epoch when GPUI `ElementClickedState` changes.
+#[inline]
+pub fn bump_active_style_epoch() {
+    incremental_state::bump_active_style_epoch();
+}
+
+/// Returns the current `:active` pseudo-style epoch for incremental subtree cache keys.
+#[inline]
+pub fn active_style_epoch() -> u64 {
+    incremental_state::active_style_epoch()
 }
 
 /// Returns whether incremental layout, subtree replay, and backdrop caching are enabled.

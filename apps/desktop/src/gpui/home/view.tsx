@@ -10,7 +10,6 @@ import type { SidebarBackdrop } from '../../platform/sidebar.js';
 import { createGpuiCameraApi } from '../camera/transport.js';
 import type { GpuiPlatform } from '../platform.js';
 import { Preview } from '../preview.js';
-import { shouldTriggerControlHaptic } from './model.js';
 import { HomeWorkspace } from './workspace.js';
 import type { HomeSessionStatusInfo } from './settings-view.js';
 import type { GpuiHomeRuntime } from './runtime.js';
@@ -135,6 +134,7 @@ export function LiveHome({
           mode={dark ? 'dark' : 'light'}
           reducedTransparency={reducedTransparency}
           contentHost={GPUIX_CONTENT_HOST}
+          haptics={platform.haptics}
         >
           <CompactDashboard title="Manage connection">
             {notice}
@@ -215,7 +215,6 @@ export function LiveHome({
         notice={notice}
         onControl={(id, intent, value) => {
           if (state.busy || state.offline) return;
-          if (shouldTriggerControlHaptic(intent)) platform.hapticFeedback?.('alignment');
           void runtime.controlDevice(id, intent, value);
         }}
         onFavorite={(id, favorite) => void runtime.setFavorite(id, favorite)}
@@ -239,6 +238,7 @@ export function LiveHome({
       mode={dark ? 'dark' : 'light'}
       reducedTransparency={reducedTransparency}
       contentHost={GPUIX_CONTENT_HOST}
+      haptics={platform.haptics}
     >
       <CompactDashboard
         title={

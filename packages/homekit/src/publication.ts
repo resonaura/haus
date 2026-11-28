@@ -2,15 +2,22 @@
 
 import type { HausDevice } from '@haus/core';
 import { HAPBridge, type BridgedAccessorySummary } from './bridge.js';
-import { HAPStandalone } from './standalone.js';
+import { ManagedStandaloneAccessories } from './standalone.js';
 import { HomeKitCategory } from './types.js';
-import { encodeHomeKitSetupUri } from './setup-payload.js';
 import {
   auditPublicationGraph,
   evaluatePublicationRoute,
   type PublicationGraphAuditReport,
 } from './publication-graph.js';
 import { mapDeviceToHap, type DeviceHapMapping } from './mapping.js';
+import {
+  ManagedHomeKitBridges,
+  generateHapPin,
+  generateHapSetupId,
+  type HomeKitBridgeOverview,
+} from './bridges-manager.js';
+
+export type { HomeKitBridgeOverview } from './bridges-manager.js';
 
 export interface HomeKitPairedController {
   readonly id: string;
@@ -27,6 +34,7 @@ export interface HomeKitBridgeIdentity {
   readonly port: number;
   readonly configNumber: number;
   readonly pairedControllers: readonly HomeKitPairedController[];
+  readonly userCreated?: boolean;
 }
 
 export interface HomeKitStandaloneIdentity {
@@ -43,7 +51,12 @@ export interface HomeKitStandaloneIdentity {
 
 export interface HomeKitPublicationStorage {
   getBridgeIdentity(id?: string): Promise<HomeKitBridgeIdentity | null>;
+  listBridgeIdentities?(): Promise<readonly HomeKitBridgeIdentity[]>;
   saveBridgeIdentity(identity: HomeKitBridgeIdentity): Promise<void>;
+  deleteBridgeIdentity?(id: string): Promise<void>;
+  getBridgeDeviceIds?(id: string): Promise<readonly string[]>;
+  saveBridgeDeviceIds?(id: string, deviceIds: readonly string[]): Promise<void>;
+  deleteBridgeDeviceIds?(id: string): Promise<void>;
   getStandaloneIdentity(id: string): Promise<HomeKitStandaloneIdentity | null>;
   listStandaloneIdentities(): Promise<readonly HomeKitStandaloneIdentity[]>;
   saveStandaloneIdentity(identity: HomeKitStandaloneIdentity): Promise<void>;
@@ -81,16 +94,28 @@ export interface PublishedAccessoryOverview {
 export class HomeKitPublicationManager {
   private readonly storage: HomeKitPublicationStorage;
   private bridgeIdentity!: HomeKitBridgeIdentity;
-  private readonly standaloneIdentities = new Map<string, HomeKitStandaloneIdentity>();
+  private readonly standalone: ManagedStandaloneAccessories;
   private hapBridge!: HAPBridge;
-  private readonly hapStandalone = new HAPStandalone();
   private readonly bridgedDevices = new Map<string, HausDevice>();
+  private readonly bridges: ManagedHomeKitBridges;
 
   constructor(options: { storage: HomeKitPublicationStorage }) {
     this.storage = options.storage;
+    this.standalone = new ManagedStandaloneAccessories(this.storage);
+    this.bridges = new ManagedHomeKitBridges(
+      this.storage,
+      () => new Set(this.standalone.identities.keys()),
+      () =>
+        new Set<number>([
+          this.bridgeIdentity?.port ?? 51826,
+          ...[...this.standalone.identities.values()].map((s) => s.port),
+        ]),
+    );
   }
 
-  public async initialize(): Promise<void> {
+  public async initialize(
+    resolveDevice?: (id: string) => Promise<HausDevice | null> | HausDevice | null,
+  ): Promise<void> {
     // 1. Load or initialize bridge identity
     let loadedBridge = await this.storage.getBridgeIdentity('haus-bridge');
     if (!loadedBridge) {
@@ -115,21 +140,77 @@ export class HomeKitPublicationManager {
       username: this.bridgeIdentity.username,
       port: this.bridgeIdentity.port,
     });
+    await this.hapBridge.start();
+    this.bridges.registerEntry(this.bridgeIdentity, this.hapBridge, this.bridgedDevices);
 
     // 2. Load standalone identities
-    const standaloneList = await this.storage.listStandaloneIdentities();
-    for (const item of standaloneList) {
-      this.standaloneIdentities.set(item.id, item);
-      this.hapStandalone.register({
-        id: item.id,
-        name: item.name,
-        category: item.category,
-        pin: item.pin,
-        setupId: item.setupId,
-        username: item.username,
-        port: item.port,
-      });
+    await this.standalone.load();
+
+    // 3. Load user-created bridges and reattach persisted devices
+    await this.bridges.loadExtraBridges(resolveDevice);
+  }
+
+  private syncDefaultBridgeEntry(): void {
+    this.bridges.registerEntry(this.bridgeIdentity, this.hapBridge, this.bridgedDevices);
+  }
+
+  public listBridges(): readonly HomeKitBridgeOverview[] {
+    return this.bridges.listActiveBridges();
+  }
+
+  public getNamedBridge(bridgeId: string): HomeKitBridgeOverview | null {
+    return this.bridges.getBridgeOverview(bridgeId);
+  }
+
+  public findBridgeIdForDevice(deviceId: string): string | undefined {
+    return this.bridges.findBridgeIdForDevice(deviceId);
+  }
+
+  public createBridge(input: {
+    readonly name: string;
+    readonly devices?: readonly HausDevice[];
+    readonly port?: number;
+  }): Promise<HomeKitBridgeOverview> {
+    return this.bridges.createBridge(input);
+  }
+
+  public async updateBridge(
+    bridgeId: string,
+    patch: { readonly name?: string; readonly devices?: readonly HausDevice[] },
+  ): Promise<HomeKitBridgeOverview> {
+    const updated = await this.bridges.updateBridge(bridgeId, patch);
+    if (bridgeId === 'haus-bridge') {
+      const entry = this.bridges.getEntry('haus-bridge');
+      if (entry) {
+        this.bridgeIdentity = entry.identity;
+        this.hapBridge = entry.hapBridge;
+      }
     }
+    return updated;
+  }
+
+  public async resetNamedBridgePairing(bridgeId: string): Promise<HomeKitBridgeOverview> {
+    const updated = await this.bridges.resetBridgePairing(bridgeId);
+    if (bridgeId === 'haus-bridge') {
+      const entry = this.bridges.getEntry('haus-bridge');
+      if (entry) {
+        this.bridgeIdentity = entry.identity;
+        this.hapBridge = entry.hapBridge;
+      }
+    }
+    return updated;
+  }
+
+  public async deleteBridge(bridgeId: string): Promise<boolean> {
+    const deleted = await this.bridges.deleteBridge(bridgeId);
+    if (bridgeId === 'haus-bridge') {
+      const entry = this.bridges.getEntry('haus-bridge');
+      if (entry) {
+        this.bridgeIdentity = entry.identity;
+        this.hapBridge = entry.hapBridge;
+      }
+    }
+    return deleted;
   }
 
   public getBridgeSetupData(): HomeKitSetupData {
@@ -157,8 +238,11 @@ export class HomeKitPublicationManager {
     this.bridgeIdentity = {
       ...this.bridgeIdentity,
       configNumber: this.bridgeIdentity.configNumber + 1,
+      userCreated: true,
     };
+    this.syncDefaultBridgeEntry();
     await this.storage.saveBridgeIdentity(this.bridgeIdentity);
+    await this.storage.saveBridgeDeviceIds?.('haus-bridge', [...this.bridgedDevices.keys()]);
 
     return summary;
   }
@@ -172,7 +256,9 @@ export class HomeKitPublicationManager {
         ...this.bridgeIdentity,
         configNumber: this.bridgeIdentity.configNumber + 1,
       };
+      this.syncDefaultBridgeEntry();
       await this.storage.saveBridgeIdentity(this.bridgeIdentity);
+      await this.storage.saveBridgeDeviceIds?.('haus-bridge', [...this.bridgedDevices.keys()]);
       return true;
     }
     return false;
@@ -182,7 +268,7 @@ export class HomeKitPublicationManager {
     devices: readonly HausDevice[],
   ): Promise<PublicationGraphAuditReport> {
     const candidateIds = new Set(devices.map((d) => d.id));
-    const standaloneIds = new Set(this.standaloneIdentities.keys());
+    const standaloneIds = new Set(this.standalone.identities.keys());
 
     const audit = auditPublicationGraph(devices, {
       bridgeDeviceIds: candidateIds,
@@ -210,15 +296,18 @@ export class HomeKitPublicationManager {
     this.bridgeIdentity = {
       ...this.bridgeIdentity,
       configNumber: this.bridgeIdentity.configNumber + 1,
+      userCreated: devices.length > 0 || this.bridgeIdentity.userCreated,
     };
+    this.syncDefaultBridgeEntry();
     await this.storage.saveBridgeIdentity(this.bridgeIdentity);
+    await this.storage.saveBridgeDeviceIds?.('haus-bridge', [...this.bridgedDevices.keys()]);
 
     return audit;
   }
 
   public async resetBridgePairing(): Promise<HomeKitSetupData> {
-    const nextSetupId = this.generateSetupId();
-    const nextPin = this.generatePin();
+    const nextSetupId = generateHapSetupId();
+    const nextPin = generateHapPin();
 
     this.bridgeIdentity = {
       ...this.bridgeIdentity,
@@ -237,11 +326,13 @@ export class HomeKitPublicationManager {
       username: this.bridgeIdentity.username,
       port: this.bridgeIdentity.port,
     });
+    await this.hapBridge.start();
 
     // Re-bridge existing devices
     for (const device of this.bridgedDevices.values()) {
       await this.hapBridge.addDevice(device);
     }
+    this.syncDefaultBridgeEntry();
 
     return this.getBridgeSetupData();
   }
@@ -260,153 +351,63 @@ export class HomeKitPublicationManager {
     return this.bridgeIdentity;
   }
 
-  public async publishStandaloneCamera(
+  public publishStandaloneCamera(
     device: HausDevice,
     port = 51830,
   ): Promise<HomeKitStandaloneIdentity> {
-    const existing = this.standaloneIdentities.get(device.id);
-    if (existing) {
-      return existing;
-    }
-
-    const pin = this.generatePin();
-    const setupId = this.generateSetupId();
-    const macSuffix = Math.floor(Math.random() * 256)
-      .toString(16)
-      .padStart(2, '0');
-    const username = `00:11:22:33:44:${macSuffix}`.toUpperCase();
-
-    const identity: HomeKitStandaloneIdentity = {
-      id: device.id,
-      name: device.name,
-      category: HomeKitCategory.IP_CAMERA,
-      username,
-      pin,
-      setupId,
-      port,
-      configNumber: 1,
-      pairedControllers: [],
-    };
-
-    this.hapStandalone.registerDevice(device, {
-      pin,
-      setupId,
-      username,
-      port,
-    });
-
-    this.standaloneIdentities.set(device.id, identity);
-    await this.storage.saveStandaloneIdentity(identity);
-
-    return identity;
+    return this.standalone.publishCamera(device, port);
   }
 
-  public async unpublishStandalone(id: string): Promise<boolean> {
-    await this.hapStandalone.stop(id);
-    const deleted = this.standaloneIdentities.delete(id);
-    if (deleted) {
-      await this.storage.deleteStandaloneIdentity(id);
-    }
-    return deleted;
+  public unpublishStandalone(id: string): Promise<boolean> {
+    return this.standalone.unpublish(id);
   }
 
   public getStandaloneSetupData(id: string): HomeKitSetupData | null {
-    const identity = this.standaloneIdentities.get(id);
-    if (!identity) return null;
-
-    const setupUri = encodeHomeKitSetupUri({
-      pin: identity.pin,
-      setupId: identity.setupId,
-      category: identity.category,
-    });
-
-    return {
-      id: identity.id,
-      name: identity.name,
-      username: identity.username,
-      pin: identity.pin,
-      setupId: identity.setupId,
-      setupUri,
-      paired: identity.pairedControllers.length > 0,
-      controllerCount: identity.pairedControllers.length,
-      category: identity.category,
-    };
+    return this.standalone.getSetupData(id);
   }
 
-  public async resetStandalonePairing(id: string): Promise<HomeKitSetupData> {
-    const identity = this.standaloneIdentities.get(id);
-    if (!identity) {
-      throw new Error(`Standalone accessory not found: ${id}`);
-    }
-
-    const nextPin = this.generatePin();
-    const nextSetupId = this.generateSetupId();
-
-    const updated: HomeKitStandaloneIdentity = {
-      ...identity,
-      pin: nextPin,
-      setupId: nextSetupId,
-      configNumber: identity.configNumber + 1,
-      pairedControllers: [],
-    };
-
-    this.standaloneIdentities.set(id, updated);
-    await this.storage.saveStandaloneIdentity(updated);
-
-    this.hapStandalone.register({
-      id: updated.id,
-      name: updated.name,
-      category: updated.category,
-      pin: updated.pin,
-      setupId: updated.setupId,
-      username: updated.username,
-      port: updated.port,
-    });
-
-    const setupData = this.getStandaloneSetupData(id);
-    if (!setupData) throw new Error(`Failed to generate setup data for ${id}`);
-    return setupData;
+  public resetStandalonePairing(id: string): Promise<HomeKitSetupData> {
+    return this.standalone.resetPairing(id);
   }
 
-  public async reauthorizeStandalone(
+  public reauthorizeStandalone(
     id: string,
     allowedControllerIds: readonly string[],
   ): Promise<HomeKitStandaloneIdentity> {
-    const identity = this.standaloneIdentities.get(id);
-    if (!identity) {
-      throw new Error(`Standalone accessory not found: ${id}`);
-    }
-
-    const allowedSet = new Set(allowedControllerIds);
-    const retained = identity.pairedControllers.filter((c) => allowedSet.has(c.id));
-
-    const updated: HomeKitStandaloneIdentity = {
-      ...identity,
-      pairedControllers: retained,
-    };
-
-    this.standaloneIdentities.set(id, updated);
-    await this.storage.saveStandaloneIdentity(updated);
-    return updated;
+    return this.standalone.reauthorize(id, allowedControllerIds);
   }
 
   public listPublishedAccessories(): readonly PublishedAccessoryOverview[] {
     const list: PublishedAccessoryOverview[] = [];
 
-    // Add bridge
-    const bridgeSetup = this.getBridgeSetupData();
-    list.push({
-      id: bridgeSetup.id,
-      name: bridgeSetup.name,
-      kind: 'bridge',
-      paired: bridgeSetup.paired,
-      controllerCount: bridgeSetup.controllerCount,
-      setupUri: bridgeSetup.setupUri,
-      mapping: null,
-    });
+    const activeBridges = this.bridges.listActiveBridges();
+    if (activeBridges.length === 0) {
+      const bridgeSetup = this.getBridgeSetupData();
+      list.push({
+        id: bridgeSetup.id,
+        name: bridgeSetup.name,
+        kind: 'bridge',
+        paired: bridgeSetup.paired,
+        controllerCount: bridgeSetup.controllerCount,
+        setupUri: bridgeSetup.setupUri,
+        mapping: null,
+      });
+    } else {
+      for (const bridge of activeBridges) {
+        list.push({
+          id: bridge.id,
+          name: bridge.name,
+          kind: 'bridge',
+          paired: bridge.paired,
+          controllerCount: bridge.controllerCount,
+          setupUri: bridge.setupUri,
+          mapping: null,
+        });
+      }
+    }
 
     // Add standalone accessories
-    for (const identity of this.standaloneIdentities.values()) {
+    for (const identity of this.standalone.identities.values()) {
       const setup = this.getStandaloneSetupData(identity.id);
       list.push({
         id: identity.id,
@@ -424,19 +425,5 @@ export class HomeKitPublicationManager {
 
   public getDeviceMapping(device: HausDevice): DeviceHapMapping {
     return mapDeviceToHap(device);
-  }
-
-  private generatePin(): string {
-    const n = Math.floor(10000000 + Math.random() * 90000000).toString();
-    return `${n.slice(0, 3)}-${n.slice(3, 5)}-${n.slice(5, 8)}`;
-  }
-
-  private generateSetupId(): string {
-    const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-    let res = '';
-    for (let i = 0; i < 4; i++) {
-      res += chars[Math.floor(Math.random() * chars.length)];
-    }
-    return res;
   }
 }

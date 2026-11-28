@@ -24,6 +24,7 @@ import {
   resolveGpuiLocalBrandSource,
   resolveGpuiLocalBrandTile,
 } from './brand-service.js';
+import { getSharedGpuiCameraSnapshotWorker } from '../camera/snapshot-worker.js';
 import type { HomeAssistantConnection } from '../../main/connection.js';
 import { HausHelper } from '../../main/helper.js';
 import type { HubSessionManagerDependencies } from '../../main/hub-session.js';
@@ -249,7 +250,22 @@ export async function readGpuiCameraSnapshot(
   hubConnection: HubConnection,
   haConnection: HomeAssistantConnection | undefined,
   entityId: string,
+  allowWorker = false,
 ): Promise<string | null> {
+  if (sessionKind === 'haus-hub' && allowWorker) {
+    const token = hubConnection.getBearerToken();
+    const url = hubConnection.serverUrl;
+    const homeId = hubConnection.credentialScope;
+    if (token && url && homeId) {
+      const workerResult = await getSharedGpuiCameraSnapshotWorker().fetchSnapshot(
+        url,
+        token,
+        homeId,
+        entityId,
+      );
+      if (workerResult) return workerResult.filePath;
+    }
+  }
   const frame =
     sessionKind === 'home-assistant' && haConnection
       ? await haConnection.cameraLastSnapshot(entityId)

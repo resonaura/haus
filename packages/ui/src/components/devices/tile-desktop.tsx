@@ -65,6 +65,7 @@ export interface DesktopTileRenderProps {
   readonly indicators?: ReactNode;
   readonly actions?: ReactNode;
   readonly details?: ReactNode;
+  readonly quickDeviceAction?: import('../../controls/haptics.js').DeviceHapticAction;
   readonly quickLabel?: string;
   readonly quickDisabled?: boolean;
   readonly onQuick?: () => void;
@@ -248,6 +249,7 @@ export function DesktopDeviceTile(props: DesktopTileRenderProps) {
           ariaLabel={quickLabel}
           disabled={quickDisabled}
           onQuick={onQuick}
+          deviceAction={props.quickDeviceAction}
           renderIcon={(orbColor) => {
             if (icon) return icon;
             const resolvedColor = resolveColorToCss(orbColor, theme, false);

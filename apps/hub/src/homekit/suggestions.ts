@@ -45,9 +45,13 @@ function integrationGroup(device: HausDevice): string | undefined {
     .join(' ');
 }
 
-export function suggestBridges(devices: readonly HausDevice[]): readonly BridgeSuggestion[] {
+export function suggestBridges(
+  devices: readonly HausDevice[],
+  excludedDeviceIds: ReadonlySet<string> = new Set(),
+): readonly BridgeSuggestion[] {
   const byIntegration = new Map<string, SuggestedDevice[]>();
   for (const device of devices) {
+    if (excludedDeviceIds.has(device.id)) continue;
     if (!evaluatePublicationRoute(device).eligibleForBridge) continue;
     const group = integrationGroup(device);
     if (!group || !mapDeviceToHap(device).characteristics.length) continue;

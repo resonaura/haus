@@ -3,15 +3,7 @@
 import type { ReactNode } from 'react';
 import { corners, insets, pct, px, rgba } from '../../ir/geometry.js';
 import { BackdropMaterial, GradientMaterial, SolidMaterial } from '../../ir/materials.js';
-import {
-  Box,
-  HausUiThemeScope,
-  Pressable,
-  ProgressiveBlur,
-  Row,
-  Text,
-} from '../../primitives/index.js';
-import { cameraStageBlurStyle, cameraStageCorners } from './surfaces.js';
+import { Box, HausUiThemeScope, Pressable, Row, Text } from '../../primitives/index.js';
 
 export type CameraViewMode = 'live' | 'events';
 
@@ -97,28 +89,24 @@ export function CameraViewPicker({
 
 export function CameraStageBackdrop() {
   return (
-    <>
-      <ProgressiveBlur maxRadius={12} style={cameraStageBlurStyle} />
-      <Box
-        ariaHidden
-        style={{
-          layout: {
-            position: 'absolute',
-            inset: { left: px(0), right: px(0), bottom: px(0) },
-            height: pct(35),
-            maxHeight: px(220),
-          },
-          pointerEvents: 'none',
-          corners: { ...cameraStageCorners, topLeft: 0, topRight: 0 },
-          material: new GradientMaterial(
-            [
-              { offset: 0, color: rgba(0, 0, 0, 0) },
-              { offset: 1, color: rgba(0, 0, 0, 0.56) },
-            ],
-            180,
-          ),
-        }}
-      />
-    </>
+    <Box
+      ariaHidden
+      style={{
+        layout: {
+          position: 'absolute',
+          inset: { left: px(0), right: px(0), bottom: px(0) },
+          height: pct(35),
+          maxHeight: px(220),
+        },
+        pointerEvents: 'none',
+        material: new GradientMaterial(
+          [
+            { offset: 0, color: rgba(0, 0, 0, 0) },
+            { offset: 1, color: rgba(0, 0, 0, 0.56) },
+          ],
+          180,
+        ),
+      }}
+    />
   );
 }

@@ -1,20 +1,65 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import { formatEventKindLabel, recordingStart, type CameraEvent } from '@haus/core/transport';
+import { formatDuration } from '../../formatters/index.js';
+import { useMemo } from 'react';
+import type { HostCameraFilmstripProps } from '../../renderers/camera/filmstrip.js';
+import { CameraFilmstrip } from './filmstrip.js';
 import { corners, insets, pct, px, rgba } from '../../ir/geometry.js';
 import { GradientMaterial, SolidMaterial } from '../../ir/materials.js';
-import { Box, Image, Pressable, Row, Stack, Text } from '../../primitives/index.js';
+import { Box, Pressable, Row, Stack, Text } from '../../primitives/index.js';
+import { cameraGlass } from './surfaces.js';
 import { UiIcon } from '../icon.js';
 
 export interface PortableCameraEventItem {
   readonly id: string;
   readonly startAt: number;
   readonly endAt: number;
+  readonly mediaStartAt?: number;
+  readonly duration?: number;
   readonly timeLabel: string;
   readonly durationLabel: string;
   readonly kinds: readonly string[];
+  readonly rawKinds?: readonly string[];
   readonly status: string;
   readonly selected?: boolean;
   readonly thumbnailSrc?: string;
+}
+
+export function cameraEventItems(
+  events: readonly CameraEvent[],
+  selectedId?: string,
+  thumbnail?: (event: CameraEvent, index: number) => string,
+): PortableCameraEventItem[] {
+  return events.map((event, index) => ({
+    id: event.id,
+    startAt: event.startAt,
+    endAt: event.endAt,
+    duration: event.duration,
+    mediaStartAt: event.mediaStartAt,
+    timeLabel: new Date(event.startAt).toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+    }),
+    durationLabel: formatDuration(event.duration),
+    kinds: event.kinds.map(formatEventKindLabel),
+    rawKinds: event.kinds,
+    status: event.status,
+    selected: selectedId === event.id,
+    thumbnailSrc: thumbnail?.(event, index),
+  }));
+}
+
+export function cameraRecordingClock(
+  event: Pick<CameraEvent, 'startAt' | 'mediaStartAt'> | undefined,
+  seconds: number,
+) {
+  if (!event) return undefined;
+  const at = new Date(recordingStart(event) + seconds * 1000);
+  return {
+    time: at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+    day: at.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }),
+  };
 }
 
 export function CameraOverlayTimeline({
@@ -27,6 +72,11 @@ export function CameraOverlayTimeline({
   onTogglePlay,
   onBackToLive,
   onSelectEvent,
+  onScrubEvent,
+  onScrubStart,
+  playbackSeconds = 0,
+  readPlaybackClock,
+  thumbnailSource,
 }: {
   readonly events: readonly PortableCameraEventItem[];
   readonly hasSelection: boolean;
@@ -36,8 +86,24 @@ export function CameraOverlayTimeline({
   readonly unavailableMessage?: string;
   readonly onTogglePlay?: () => void;
   readonly onBackToLive: () => void;
+  readonly playbackSeconds?: number;
+  readonly onScrubEvent?: HostCameraFilmstripProps['onScrub'];
+  readonly onScrubStart?: () => void;
+  readonly readPlaybackClock?: HostCameraFilmstripProps['readPlaybackClock'];
+  readonly thumbnailSource?: HostCameraFilmstripProps['thumbnailSource'];
   readonly onSelectEvent: (id: string) => void;
 }) {
+  const offline = useMemo(() => [], []);
+  const clips = useMemo(
+    () =>
+      events.map((item) => ({
+        ...item,
+        duration: item.duration ?? Math.max(0.01, (item.endAt - item.startAt) / 1000),
+        kinds: [...(item.rawKinds ?? item.kinds)],
+      })),
+    [events],
+  );
+  const selected = clips.find((item) => item.selected);
   return (
     <Stack align="center" gapPx={8} style={{ layout: { width: pct(100) } }}>
       {hasSelection && selectedTimeClock && (
@@ -50,10 +116,7 @@ export function CameraOverlayTimeline({
             {selectedTimeClock}
           </Text>
           {selectedDayClock && (
-            <Text
-              size={11}
-              style={{ typography: { size: 11, color: rgba(255, 255, 255, 0.72) } }}
-            >
+            <Text size={11} style={{ typography: { size: 11, color: rgba(255, 255, 255, 0.72) } }}>
               {selectedDayClock}
             </Text>
           )}
@@ -62,20 +125,35 @@ export function CameraOverlayTimeline({
 
       <Row
         align="center"
-        gapPx={8}
+        gapPx={9}
         style={{
-          layout: { width: pct(100), maxWidth: px(860), padding: insets(5, 8) },
-          material: new GradientMaterial(
-            [
-              { offset: 0, color: rgba(24, 24, 24, 0.84) },
-              { offset: 1, color: rgba(8, 8, 8, 0.78) },
-            ],
-            130,
-          ),
+          layout: {
+            position: 'relative',
+            width: pct(100),
+            maxWidth: px(860),
+            minHeight: px(54),
+            padding: insets(2, 9),
+          },
+          material: cameraGlass(0, 22),
           border: { width: 1, color: rgba(255, 255, 255, 0.12) },
-          corners: corners(18),
+          corners: corners(19),
         }}
       >
+        <Box
+          ariaHidden
+          style={{
+            layout: { position: 'absolute', inset: insets(0) },
+            pointerEvents: 'none',
+            corners: corners(19),
+            material: new GradientMaterial(
+              [
+                { offset: 0, color: rgba(24, 24, 24, 0.84) },
+                { offset: 1, color: rgba(8, 8, 8, 0.78) },
+              ],
+              130,
+            ),
+          }}
+        />
         {hasSelection && onTogglePlay && (
           <Pressable
             id="camera-overlay-play"
@@ -83,13 +161,13 @@ export function CameraOverlayTimeline({
             onActivate={onTogglePlay}
             style={{
               layout: {
-                width: px(32),
-                height: px(36),
+                width: px(34),
+                height: px(34),
                 alignItems: 'center',
                 justifyContent: 'center',
                 flexShrink: 0,
               },
-              corners: corners(10),
+              corners: corners(9),
               states: { hover: { material: new SolidMaterial(rgba(255, 255, 255, 0.1)) } },
             }}
           >
@@ -100,108 +178,44 @@ export function CameraOverlayTimeline({
         )}
 
         {events.length > 0 ? (
-          <Box
+          <Box style={{ layout: { flexGrow: 1, minWidth: px(0), overflow: 'hidden' } }}>
+            <CameraFilmstrip
+              events={clips}
+              offline={offline}
+              selected={selected}
+              playback={{
+                seconds: playbackSeconds,
+                duration: selected?.duration ?? 0,
+                playing: Boolean(playing),
+              }}
+              readPlaybackClock={readPlaybackClock}
+              onScrubStart={onScrubStart}
+              thumbnailSource={
+                thumbnailSource ??
+                ((id) => events.find((item) => item.id === id)?.thumbnailSrc ?? '')
+              }
+              onSelect={onSelectEvent}
+              onScrub={onScrubEvent ?? ((id) => onSelectEvent(id))}
+            />
+          </Box>
+        ) : (
+          <Stack
+            gapPx={1}
+            justify="center"
             style={{
               layout: {
                 flexGrow: 1,
                 minWidth: px(0),
-                position: 'relative',
-                overflowX: 'scroll',
-                padding: insets(2, 4),
+                minHeight: px(48),
+                padding: insets(0, 6),
               },
             }}
           >
-            <Row align="center" gapPx={5}>
-              {events.map((event) => (
-                <Pressable
-                  key={event.id}
-                  id={`camera-strip-event-${event.id}`}
-                  disabled={event.status !== 'ready'}
-                  onActivate={() => onSelectEvent(event.id)}
-                  style={{
-                    layout: {
-                      width: px(86),
-                      height: px(38),
-                      flexShrink: 0,
-                      position: 'relative',
-                      overflow: 'hidden',
-                      justifyContent: 'end',
-                      padding: insets(4, 5),
-                    },
-                    material: new SolidMaterial(rgba(25, 25, 28, 0.9)),
-                    border: {
-                      width: event.selected ? 2 : 1,
-                      color: rgba(255, 255, 255, event.selected ? 0.95 : 0.16),
-                    },
-                    corners: corners(7),
-                  }}
-                >
-                  {event.thumbnailSrc && (
-                    <Box
-                      ariaHidden
-                      style={{
-                        layout: { position: 'absolute', inset: insets(0), width: pct(100), height: pct(100) },
-                        pointerEvents: 'none',
-                      }}
-                    >
-                      <Image
-                        src={event.thumbnailSrc}
-                        alt=""
-                        ariaHidden
-                        objectFit="cover"
-                        style={{ layout: { width: pct(100), height: pct(100) } }}
-                      />
-                    </Box>
-                  )}
-                  <Box
-                    ariaHidden
-                    style={{
-                      layout: { position: 'absolute', inset: insets(0), width: pct(100), height: pct(100) },
-                      pointerEvents: 'none',
-                      material: new GradientMaterial(
-                        [
-                          { offset: 0.25, color: rgba(0, 0, 0, 0) },
-                          { offset: 1, color: rgba(0, 0, 0, 0.84) },
-                        ],
-                        180,
-                      ),
-                    }}
-                  />
-                  <Text
-                    size={8}
-                    weight={700}
-                    style={{
-                      pointerEvents: 'none',
-                      typography: { size: 8, weight: 700, color: rgba(255, 255, 255, 0.96) },
-                    }}
-                  >
-                    {event.timeLabel}
-                  </Text>
-                </Pressable>
-              ))}
-            </Row>
-            {hasSelection && (
-              <Row
-                justify="center"
-                style={{
-                  layout: { position: 'absolute', inset: insets(0), width: pct(100), height: pct(100) },
-                  pointerEvents: 'none',
-                }}
-              >
-                <Box
-                  style={{
-                    layout: { width: px(2), height: pct(100) },
-                    material: new SolidMaterial(rgba(255, 255, 255, 0.92)),
-                    corners: corners(2),
-                    pointerEvents: 'none',
-                  }}
-                />
-              </Row>
-            )}
-          </Box>
-        ) : (
-          <Stack gapPx={1} style={{ layout: { flexGrow: 1, minWidth: px(0), padding: insets(4, 6) } }}>
-            <Text size={11} weight={600} style={{ typography: { color: rgba(255, 255, 255, 0.94) } }}>
+            <Text
+              size={11}
+              weight={600}
+              style={{ typography: { color: rgba(255, 255, 255, 0.94) } }}
+            >
               Your home has a memory.
             </Text>
             <Text size={9.5} style={{ typography: { color: rgba(255, 255, 255, 0.62) } }}>
@@ -216,26 +230,26 @@ export function CameraOverlayTimeline({
           onActivate={onBackToLive}
           style={{
             layout: {
-              minWidth: px(46),
-              height: px(28),
-              padding: insets(0, 10),
+              minWidth: px(54),
+              height: px(34),
+              padding: insets(0, 14),
               alignItems: 'center',
               justifyContent: 'center',
               flexShrink: 0,
             },
-            corners: corners(10),
+            corners: corners(9),
             material: new SolidMaterial(
               hasSelection ? rgba(255, 255, 255, 0.14) : rgba(255, 255, 255, 0.96),
             ),
           }}
         >
           <Text
-            size={10}
+            size={11.5}
             weight={600}
             style={{
               pointerEvents: 'none',
               typography: {
-                size: 10,
+                size: 11.5,
                 weight: 600,
                 color: hasSelection ? rgba(255, 255, 255, 0.96) : rgba(23, 23, 23, 1),
               },

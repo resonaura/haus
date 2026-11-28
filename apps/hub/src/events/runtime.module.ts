@@ -40,11 +40,13 @@ import {
 import { activityProviders } from './activity.js';
 import { maintenanceProviders } from './maintenance.js';
 import { stopRecordingRuntime } from '../runtime/recording.js';
-import { defaults } from '../runtime/appliance-config.js';
+import { defaults, loadHubOptions, type HubOptions } from '../runtime/appliance-config.js';
 import { CatalogLifetime } from '../storage/lifetime.js';
 import { CATALOG_TRANSACTIONS } from '../storage/storage.module.js';
 import type { Transactions } from '../storage/transactions.js';
 import { RecordingStore } from './recording.store.js';
+import { LIVE_SERVICE } from '../live/tokens.js';
+import type { LiveService } from '../live/types.js';
 
 export {
   RECORDING_BACKUPS,
@@ -82,7 +84,16 @@ export class RecordingRuntimeModule {
       providers: [
         {
           provide: RECORDING_CONFIG,
-          useValue: { ...defaults, data, media, eufy_ws_url: eufyWsUrl, standalone: true },
+          useFactory: async () => {
+            const options = await loadHubOptions(data).catch(() => defaults);
+            return {
+              ...options,
+              data,
+              media,
+              ...(eufyWsUrl ? { eufy_ws_url: eufyWsUrl } : {}),
+              standalone: true,
+            };
+          },
         },
         {
           provide: RECORDING_BACKUPS,
@@ -149,6 +160,7 @@ export class RecordingRuntimeModule {
             RECORDING_CLUSTER,
             CameraCatalog,
             RECORDING_CAMERAS,
+            RECORDING_CONFIG,
           ],
           useFactory: (
             lifetime: CatalogLifetime,
@@ -156,9 +168,10 @@ export class RecordingRuntimeModule {
             cluster: Cluster,
             catalog: CameraCatalog,
             cameras: () => ReturnType<NativeCameraSources['merge']>,
+            config: HubOptions,
           ): NvrCameraSessions => {
             const sessions = new NvrCameraSessions({
-              config: { ...defaults },
+              config,
               store,
               catalog,
               cluster,
@@ -175,15 +188,24 @@ export class RecordingRuntimeModule {
         },
         {
           provide: Recorder,
-          inject: [CatalogLifetime, RecordingStore, RECORDING_CLUSTER, RECORDING_SESSIONS],
+          inject: [
+            CatalogLifetime,
+            RecordingStore,
+            RECORDING_CLUSTER,
+            RECORDING_SESSIONS,
+            RECORDING_CONFIG,
+            { token: LIVE_SERVICE, optional: true },
+          ],
           useFactory: (
             lifetime: CatalogLifetime,
             store: RecordingStore,
             cluster: Cluster,
             sessions: NvrCameraSessions,
+            config: HubOptions & { data: string; media: string },
+            live?: LiveService,
           ): Recorder => {
             const recorder = new Recorder(
-              { ...defaults, data, media },
+              config,
               {
                 recordingInput: async (camera) => {
                   const source = nvrCameraSource(
@@ -201,7 +223,9 @@ export class RecordingRuntimeModule {
                 },
               },
               store,
-              undefined,
+              () => {
+                live?.publish('cameras');
+              },
               {
                 prepareRemote: (event, options) => cluster.preparePlayback(event, options),
                 capture: sessions,

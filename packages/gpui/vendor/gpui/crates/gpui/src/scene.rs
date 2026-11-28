@@ -588,26 +588,293 @@ impl Scene {
         }
     }
 
+    pub fn replay_translated(
+        &mut self,
+        range: Range<usize>,
+        prev_scene: &Scene,
+        delta_px: Point<Pixels>,
+        delta_sp: Point<ScaledPixels>,
+        old_outer_mask: Bounds<ScaledPixels>,
+        new_outer_mask: Bounds<ScaledPixels>,
+    ) {
+        self.paint_operations.reserve(range.len());
+        let mut culled_filter_depth = 0usize;
+        let mut culled_span_depth = 0usize;
+        for operation in &prev_scene.paint_operations[range] {
+            match operation {
+                PaintOperation::Primitive(primitive) => {
+                    if culled_filter_depth == 0 {
+                        self.insert_primitive(primitive.translated(
+                            delta_sp,
+                            old_outer_mask,
+                            new_outer_mask,
+                        ));
+                    }
+                }
+                PaintOperation::StartLayer(bounds) => {
+                    if culled_filter_depth == 0 {
+                        self.push_layer(Bounds {
+                            origin: bounds.origin + delta_sp,
+                            size: bounds.size,
+                        });
+                    }
+                }
+                PaintOperation::EndLayer => {
+                    if culled_filter_depth == 0 {
+                        self.pop_layer();
+                    }
+                }
+                PaintOperation::StartFilter(
+                    source_bounds,
+                    clip_bounds,
+                    transform_origin,
+                    content_mask,
+                    filter,
+                ) => {
+                    if culled_filter_depth > 0 {
+                        culled_filter_depth += 1;
+                    } else {
+                        let new_source = Bounds {
+                            origin: source_bounds.origin + delta_sp,
+                            size: source_bounds.size,
+                        };
+                        let new_clip = Bounds {
+                            origin: clip_bounds.origin + delta_sp,
+                            size: clip_bounds.size,
+                        };
+                        let new_origin = *transform_origin + delta_sp;
+                        let new_mask = if *content_mask == old_outer_mask {
+                            new_outer_mask
+                        } else {
+                            Bounds {
+                                origin: content_mask.origin + delta_sp,
+                                size: content_mask.size,
+                            }
+                            .intersect(&new_outer_mask)
+                        };
+                        if filter
+                            .transform_bounds(new_source, new_origin)
+                            .intersect(&new_mask)
+                            .is_empty()
+                        {
+                            culled_filter_depth = 1;
+                        } else {
+                            self.push_filter(new_source, new_clip, new_origin, new_mask, *filter);
+                        }
+                    }
+                }
+                PaintOperation::EndFilter => {
+                    if culled_filter_depth > 0 {
+                        culled_filter_depth -= 1;
+                    } else {
+                        self.pop_filter();
+                    }
+                }
+                PaintOperation::StartSpan(id, bounds) => {
+                    if culled_filter_depth > 0 {
+                        culled_span_depth += 1;
+                    } else {
+                        self.push_span(
+                            *id,
+                            Bounds {
+                                origin: bounds.origin + delta_px,
+                                size: bounds.size,
+                            },
+                        );
+                    }
+                }
+                PaintOperation::EndSpan => {
+                    if culled_span_depth > 0 {
+                        culled_span_depth -= 1;
+                    } else {
+                        self.pop_span();
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn range_translatable_axes(
+        &self,
+        range: Range<usize>,
+        outer_mask: Bounds<ScaledPixels>,
+    ) -> (bool, bool) {
+        #[inline]
+        fn check_axes(
+            outer: Bounds<ScaledPixels>,
+            inner: Bounds<ScaledPixels>,
+            ok_x: &mut bool,
+            ok_y: &mut bool,
+        ) {
+            if inner.is_empty() {
+                return;
+            }
+            if inner.left().0 < outer.left().0 || inner.right().0 > outer.right().0 {
+                *ok_x = false;
+            }
+            if inner.top().0 < outer.top().0 || inner.bottom().0 > outer.bottom().0 {
+                *ok_y = false;
+            }
+        }
+
+        if range.start > range.end || range.end > self.paint_operations.len() {
+            return (false, false);
+        }
+        let mut ok_x = true;
+        let mut ok_y = true;
+        for op in &self.paint_operations[range] {
+            match op {
+                PaintOperation::Primitive(prim) => match prim {
+                    Primitive::Surface(_) => return (false, false),
+                    other => {
+                        check_axes(
+                            outer_mask,
+                            other.bounds().dilate(ScaledPixels(1.0)),
+                            &mut ok_x,
+                            &mut ok_y,
+                        );
+                    }
+                },
+                PaintOperation::StartLayer(bounds) => {
+                    check_axes(outer_mask, *bounds, &mut ok_x, &mut ok_y);
+                }
+                PaintOperation::StartFilter(source_bounds, _, transform_origin, _, filter) => {
+                    let dst = filter
+                        .transform_bounds(*source_bounds, *transform_origin)
+                        .dilate(ScaledPixels(1.0));
+                    check_axes(outer_mask, dst, &mut ok_x, &mut ok_y);
+                }
+                PaintOperation::EndLayer
+                | PaintOperation::EndFilter
+                | PaintOperation::StartSpan(..)
+                | PaintOperation::EndSpan => {}
+            }
+            if !ok_x && !ok_y {
+                return (false, false);
+            }
+        }
+        (ok_x, ok_y)
+    }
+
+    /// Copies only the finished GPU-consumed primitive and effect arrays from `src`,
+    /// reusing existing `Vec` capacities and skipping main-thread-only replay journals.
+    pub fn clone_for_gpu(&mut self, src: &Scene) {
+        self.effects.clear();
+        self.effects.extend_from_slice(&src.effects);
+        self.shadows.clear();
+        self.shadows.extend_from_slice(&src.shadows);
+        self.backdrops.clear();
+        self.backdrops.extend_from_slice(&src.backdrops);
+        self.quads.clear();
+        self.quads.extend_from_slice(&src.quads);
+        self.shaders.clear();
+        self.shaders.extend_from_slice(&src.shaders);
+        self.paths.clone_from(&src.paths);
+        self.underlines.clear();
+        self.underlines.extend_from_slice(&src.underlines);
+        self.monochrome_sprites.clear();
+        self.monochrome_sprites
+            .extend_from_slice(&src.monochrome_sprites);
+        self.subpixel_sprites.clear();
+        self.subpixel_sprites
+            .extend_from_slice(&src.subpixel_sprites);
+        self.polychrome_sprites.clear();
+        self.polychrome_sprites
+            .extend_from_slice(&src.polychrome_sprites);
+        self.surfaces.clone_from(&src.surfaces);
+    }
+
     pub fn finish(&mut self) {
         self.span_stack.clear();
         for index in self.effect_stack.drain(..) {
             log::warn!("scene: a filtered layer was left open");
             self.effects[index].end = self.effects[index].start;
         }
-        self.shadows.sort_by_key(|shadow| shadow.order);
-        self.backdrops.sort_by_key(|backdrop| backdrop.order);
-        self.quads.sort_by_key(|quad| quad.order);
-        self.shaders
-            .sort_by_key(|shader| (shader.order, shader.shader));
-        self.paths.sort_by_key(|path| path.order);
-        self.underlines.sort_by_key(|underline| underline.order);
-        self.monochrome_sprites
-            .sort_by_key(|sprite| (sprite.order, sprite.tile.tile_id));
-        self.subpixel_sprites
-            .sort_by_key(|sprite| (sprite.order, sprite.tile.tile_id));
-        self.polychrome_sprites
-            .sort_by_key(|sprite| (sprite.order, sprite.tile.tile_id));
-        self.surfaces.sort_by_key(|surface| surface.order);
+        let bulk_len =
+            self.quads.len() + self.monochrome_sprites.len() + self.polychrome_sprites.len();
+        if bulk_len >= 4096 {
+            let quads = &mut self.quads;
+            let mono = &mut self.monochrome_sprites;
+            let poly = &mut self.polychrome_sprites;
+            let shadows = &mut self.shadows;
+            let backdrops = &mut self.backdrops;
+            let shaders = &mut self.shaders;
+            let paths = &mut self.paths;
+            let underlines = &mut self.underlines;
+            let subpixel = &mut self.subpixel_sprites;
+            let surfaces = &mut self.surfaces;
+            std::thread::scope(|s| {
+                s.spawn(move || {
+                    if quads.len() > 1 {
+                        quads.sort_by_key(|quad| quad.order);
+                    }
+                });
+                s.spawn(move || {
+                    if mono.len() > 1 {
+                        mono.sort_by_key(|sprite| (sprite.order, sprite.tile.tile_id));
+                    }
+                });
+                if poly.len() > 1 {
+                    poly.sort_by_key(|sprite| (sprite.order, sprite.tile.tile_id));
+                }
+                if shadows.len() > 1 {
+                    shadows.sort_by_key(|shadow| shadow.order);
+                }
+                if backdrops.len() > 1 {
+                    backdrops.sort_by_key(|backdrop| backdrop.order);
+                }
+                if shaders.len() > 1 {
+                    shaders.sort_by_key(|shader| (shader.order, shader.shader));
+                }
+                if paths.len() > 1 {
+                    paths.sort_by_key(|path| path.order);
+                }
+                if underlines.len() > 1 {
+                    underlines.sort_by_key(|underline| underline.order);
+                }
+                if subpixel.len() > 1 {
+                    subpixel.sort_by_key(|sprite| (sprite.order, sprite.tile.tile_id));
+                }
+                if surfaces.len() > 1 {
+                    surfaces.sort_by_key(|surface| surface.order);
+                }
+            });
+            return;
+        }
+        if self.shadows.len() > 1 {
+            self.shadows.sort_by_key(|shadow| shadow.order);
+        }
+        if self.backdrops.len() > 1 {
+            self.backdrops.sort_by_key(|backdrop| backdrop.order);
+        }
+        if self.quads.len() > 1 {
+            self.quads.sort_by_key(|quad| quad.order);
+        }
+        if self.shaders.len() > 1 {
+            self.shaders
+                .sort_by_key(|shader| (shader.order, shader.shader));
+        }
+        if self.paths.len() > 1 {
+            self.paths.sort_by_key(|path| path.order);
+        }
+        if self.underlines.len() > 1 {
+            self.underlines.sort_by_key(|underline| underline.order);
+        }
+        if self.monochrome_sprites.len() > 1 {
+            self.monochrome_sprites
+                .sort_by_key(|sprite| (sprite.order, sprite.tile.tile_id));
+        }
+        if self.subpixel_sprites.len() > 1 {
+            self.subpixel_sprites
+                .sort_by_key(|sprite| (sprite.order, sprite.tile.tile_id));
+        }
+        if self.polychrome_sprites.len() > 1 {
+            self.polychrome_sprites
+                .sort_by_key(|sprite| (sprite.order, sprite.tile.tile_id));
+        }
+        if self.surfaces.len() > 1 {
+            self.surfaces.sort_by_key(|surface| surface.order);
+        }
     }
 
     pub fn backdrop_underneath_digest_for_backdrops(
@@ -650,6 +917,299 @@ impl Scene {
             clear_alpha_bits,
             tile_generation,
         )
+    }
+
+    /// Computes a translation-invariant digest of a pure blur `LayerEffect`'s local contents.
+    /// Returns `None` if incremental rendering is disabled or if the layer transforms or contains
+    /// backdrop/path/surface/nested-effect primitives.
+    pub fn layer_local_blur_digest(
+        &self,
+        effect_index: usize,
+        tile_generation: impl Fn(AtlasTextureId, crate::TileId) -> u64,
+    ) -> Option<u64> {
+        use std::hash::{Hash, Hasher};
+
+        if !crate::incremental_rendering_enabled() {
+            return None;
+        }
+        let effect = *self.effects.get(effect_index)?;
+        if effect.end <= effect.start + 1
+            || !effect.filter.blurs()
+            || effect.filter.transforms()
+        {
+            return None;
+        }
+        let start = effect.start;
+        let end = effect.end;
+        for (idx, other) in self.effects.iter().enumerate() {
+            if idx != effect_index
+                && other.end > other.start + 1
+                && other.start >= start
+                && other.end <= end
+            {
+                return None;
+            }
+        }
+
+        let range_of = |len: usize, order_at: &dyn Fn(usize) -> DrawOrder| -> Range<usize> {
+            let lo = {
+                let (mut l, mut r) = (0usize, len);
+                while l < r {
+                    let m = l + (r - l) / 2;
+                    if order_at(m) <= start {
+                        l = m + 1;
+                    } else {
+                        r = m;
+                    }
+                }
+                l
+            };
+            let hi = {
+                let (mut l, mut r) = (lo, len);
+                while l < r {
+                    let m = l + (r - l) / 2;
+                    if order_at(m) < end {
+                        l = m + 1;
+                    } else {
+                        r = m;
+                    }
+                }
+                l
+            };
+            lo..hi
+        };
+
+        if !range_of(self.backdrops.len(), &|i| self.backdrops[i].order).is_empty()
+            || !range_of(self.paths.len(), &|i| self.paths[i].order).is_empty()
+            || !range_of(self.surfaces.len(), &|i| self.surfaces[i].order).is_empty()
+        {
+            return None;
+        }
+        let shaders_r = range_of(self.shaders.len(), &|i| self.shaders[i].order);
+        if self.shaders[shaders_r.clone()]
+            .iter()
+            .any(|s| (s.flags & crate::SHADER_FLAG_SAMPLES_BACKDROP) != 0)
+        {
+            return None;
+        }
+
+        #[inline]
+        fn f_bits(v: f32) -> u32 {
+            if v == 0.0 { 0 } else { v.to_bits() }
+        }
+        #[inline]
+        fn hash_f32(h: &mut collections::FxHasher, v: f32) {
+            f_bits(v).hash(h);
+        }
+        #[inline]
+        fn hash_rel_bounds(
+            h: &mut collections::FxHasher,
+            b: Bounds<ScaledPixels>,
+            origin: Point<ScaledPixels>,
+        ) {
+            hash_f32(h, b.origin.x.0 - origin.x.0);
+            hash_f32(h, b.origin.y.0 - origin.y.0);
+            hash_f32(h, b.size.width.0);
+            hash_f32(h, b.size.height.0);
+        }
+        #[inline]
+        fn hash_rel_mask(
+            h: &mut collections::FxHasher,
+            prim_bounds: Bounds<ScaledPixels>,
+            mask: Bounds<ScaledPixels>,
+            origin: Point<ScaledPixels>,
+        ) {
+            let covers = mask.left().0 <= prim_bounds.left().0 - 1.0
+                && mask.top().0 <= prim_bounds.top().0 - 1.0
+                && mask.right().0 >= prim_bounds.right().0 + 1.0
+                && mask.bottom().0 >= prim_bounds.bottom().0 + 1.0;
+            if covers {
+                0u8.hash(h);
+            } else {
+                1u8.hash(h);
+                hash_rel_bounds(h, mask, origin);
+            }
+        }
+        #[inline]
+        fn hash_corners(h: &mut collections::FxHasher, c: Corners<ScaledPixels>) {
+            hash_f32(h, c.top_left.0);
+            hash_f32(h, c.top_right.0);
+            hash_f32(h, c.bottom_right.0);
+            hash_f32(h, c.bottom_left.0);
+        }
+        #[inline]
+        fn hash_hsla(h: &mut collections::FxHasher, c: Hsla) {
+            hash_f32(h, c.h);
+            hash_f32(h, c.s);
+            hash_f32(h, c.l);
+            hash_f32(h, c.a);
+        }
+        #[inline]
+        fn hash_bg(h: &mut collections::FxHasher, bg: Background) {
+            (bg.tag as u32).hash(h);
+            (bg.color_space as u32).hash(h);
+            hash_hsla(h, bg.solid);
+            hash_f32(h, bg.gradient_angle_or_pattern_height);
+            for stop in bg.colors {
+                hash_hsla(h, stop.color);
+                hash_f32(h, stop.percentage);
+            }
+        }
+        #[inline]
+        fn hash_tile(h: &mut collections::FxHasher, tile: AtlasTile, generation: u64) {
+            tile.texture_id.hash(h);
+            tile.tile_id.hash(h);
+            tile.padding.hash(h);
+            tile.bounds.origin.x.0.hash(h);
+            tile.bounds.origin.y.0.hash(h);
+            tile.bounds.size.width.0.hash(h);
+            tile.bounds.size.height.0.hash(h);
+            generation.hash(h);
+        }
+
+        let origin = effect.source_bounds.origin;
+        let mut h = collections::FxHasher::default();
+        0x4c59_424c_u32.hash(&mut h);
+        hash_f32(&mut h, effect.source_bounds.size.width.0);
+        hash_f32(&mut h, effect.source_bounds.size.height.0);
+        hash_rel_bounds(&mut h, effect.clip_bounds, origin);
+        hash_f32(&mut h, effect.filter.blur);
+        hash_f32(&mut h, effect.filter.fade_top);
+        hash_f32(&mut h, effect.filter.fade_bottom);
+        hash_f32(&mut h, effect.filter.fade_left);
+        hash_f32(&mut h, effect.filter.fade_right);
+        hash_corners(&mut h, effect.filter.clip_radii);
+        hash_f32(&mut h, effect.filter.clip_smoothing);
+
+        let shadows_r = range_of(self.shadows.len(), &|i| self.shadows[i].order);
+        let quads_r = range_of(self.quads.len(), &|i| self.quads[i].order);
+        let underlines_r = range_of(self.underlines.len(), &|i| self.underlines[i].order);
+        let mono_r = range_of(self.monochrome_sprites.len(), &|i| {
+            self.monochrome_sprites[i].order
+        });
+        let sub_r = range_of(self.subpixel_sprites.len(), &|i| {
+            self.subpixel_sprites[i].order
+        });
+        let poly_r = range_of(self.polychrome_sprites.len(), &|i| {
+            self.polychrome_sprites[i].order
+        });
+
+        let mut total_prims = 0usize;
+        for s in &self.shadows[shadows_r] {
+            total_prims += 1;
+            1u8.hash(&mut h);
+            (s.order - start).hash(&mut h);
+            hash_f32(&mut h, s.blur_radius.0);
+            hash_rel_bounds(&mut h, s.bounds, origin);
+            hash_corners(&mut h, s.corner_radii);
+            hash_rel_mask(&mut h, s.bounds.dilate(s.blur_radius * 3.0), s.content_mask.bounds, origin);
+            hash_hsla(&mut h, s.color);
+            hash_rel_bounds(&mut h, s.element_bounds, origin);
+            hash_corners(&mut h, s.element_corner_radii);
+            s.inset.hash(&mut h);
+            hash_f32(&mut h, s.element_corner_smoothing);
+        }
+        for q in &self.quads[quads_r] {
+            total_prims += 1;
+            2u8.hash(&mut h);
+            (q.order - start).hash(&mut h);
+            (q.border_style as u32).hash(&mut h);
+            hash_rel_bounds(&mut h, q.bounds, origin);
+            hash_rel_mask(&mut h, q.bounds, q.content_mask.bounds, origin);
+            hash_bg(&mut h, q.background);
+            hash_hsla(&mut h, q.border_color);
+            hash_corners(&mut h, q.corner_radii);
+            hash_f32(&mut h, q.border_widths.top.0);
+            hash_f32(&mut h, q.border_widths.right.0);
+            hash_f32(&mut h, q.border_widths.bottom.0);
+            hash_f32(&mut h, q.border_widths.left.0);
+            hash_f32(&mut h, q.corner_smoothing);
+        }
+        for sh in &self.shaders[shaders_r] {
+            total_prims += 1;
+            3u8.hash(&mut h);
+            (sh.order - start).hash(&mut h);
+            sh.shader.0.hash(&mut h);
+            hash_f32(&mut h, sh.opacity);
+            hash_f32(&mut h, sh.time);
+            hash_rel_bounds(&mut h, sh.bounds, origin);
+            hash_rel_mask(&mut h, sh.bounds, sh.content_mask.bounds, origin);
+            hash_corners(&mut h, sh.corner_radii);
+            hash_f32(&mut h, sh.scale_factor);
+            hash_f32(&mut h, sh.corner_smoothing);
+            sh.flags.hash(&mut h);
+            for p in sh.params {
+                hash_f32(&mut h, p);
+            }
+            for col in sh.colors {
+                for ch in col {
+                    hash_f32(&mut h, ch);
+                }
+            }
+        }
+        for u in &self.underlines[underlines_r] {
+            total_prims += 1;
+            4u8.hash(&mut h);
+            (u.order - start).hash(&mut h);
+            hash_rel_bounds(&mut h, u.bounds, origin);
+            hash_rel_mask(&mut h, u.bounds, u.content_mask.bounds, origin);
+            hash_hsla(&mut h, u.color);
+            hash_f32(&mut h, u.thickness.0);
+            u.wavy.0.hash(&mut h);
+        }
+        for sp in &self.monochrome_sprites[mono_r] {
+            if sp.transformation != TransformationMatrix::unit() {
+                return None;
+            }
+            total_prims += 1;
+            5u8.hash(&mut h);
+            (sp.order - start).hash(&mut h);
+            hash_rel_bounds(&mut h, sp.bounds, origin);
+            hash_rel_mask(&mut h, sp.bounds, sp.content_mask.bounds, origin);
+            hash_hsla(&mut h, sp.color);
+            hash_tile(
+                &mut h,
+                sp.tile,
+                tile_generation(sp.tile.texture_id, sp.tile.tile_id),
+            );
+        }
+        for sp in &self.subpixel_sprites[sub_r] {
+            if sp.transformation != TransformationMatrix::unit() {
+                return None;
+            }
+            total_prims += 1;
+            6u8.hash(&mut h);
+            (sp.order - start).hash(&mut h);
+            hash_rel_bounds(&mut h, sp.bounds, origin);
+            hash_rel_mask(&mut h, sp.bounds, sp.content_mask.bounds, origin);
+            hash_hsla(&mut h, sp.color);
+            hash_tile(
+                &mut h,
+                sp.tile,
+                tile_generation(sp.tile.texture_id, sp.tile.tile_id),
+            );
+        }
+        for sp in &self.polychrome_sprites[poly_r] {
+            total_prims += 1;
+            7u8.hash(&mut h);
+            (sp.order - start).hash(&mut h);
+            sp.nearest_neighbor.0.hash(&mut h);
+            sp.grayscale.0.hash(&mut h);
+            hash_f32(&mut h, sp.opacity);
+            hash_rel_bounds(&mut h, sp.bounds, origin);
+            hash_rel_mask(&mut h, sp.bounds, sp.content_mask.bounds, origin);
+            hash_corners(&mut h, sp.corner_radii);
+            hash_tile(
+                &mut h,
+                sp.tile,
+                tile_generation(sp.tile.texture_id, sp.tile.tile_id),
+            );
+        }
+
+        if total_prims == 0 {
+            return None;
+        }
+        Some(h.finish().max(1))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -2041,6 +2601,129 @@ impl Primitive {
             Primitive::SubpixelSprite(sprite) => &sprite.content_mask,
             Primitive::PolychromeSprite(sprite) => &sprite.content_mask,
             Primitive::Surface(surface) => &surface.content_mask,
+        }
+    }
+
+    pub(crate) fn translated(
+        &self,
+        delta: Point<ScaledPixels>,
+        old_outer_mask: Bounds<ScaledPixels>,
+        new_outer_mask: Bounds<ScaledPixels>,
+    ) -> Self {
+        #[inline]
+        fn shift(b: Bounds<ScaledPixels>, d: Point<ScaledPixels>) -> Bounds<ScaledPixels> {
+            Bounds {
+                origin: b.origin + d,
+                size: b.size,
+            }
+        }
+        #[inline]
+        fn remap_mask(
+            m: ContentMask<ScaledPixels>,
+            d: Point<ScaledPixels>,
+            old_outer: Bounds<ScaledPixels>,
+            new_outer: Bounds<ScaledPixels>,
+        ) -> ContentMask<ScaledPixels> {
+            ContentMask {
+                bounds: if m.bounds == old_outer {
+                    new_outer
+                } else {
+                    shift(m.bounds, d).intersect(&new_outer)
+                },
+            }
+        }
+        #[inline]
+        fn shift_matrix(
+            mut m: TransformationMatrix,
+            d: Point<ScaledPixels>,
+        ) -> TransformationMatrix {
+            if m == TransformationMatrix::unit() {
+                return m;
+            }
+            let dx = d.x.0;
+            let dy = d.y.0;
+            let r = m.rotation_scale;
+            m.translation[0] += dx - (r[0][0] * dx + r[0][1] * dy);
+            m.translation[1] += dy - (r[1][0] * dx + r[1][1] * dy);
+            m
+        }
+
+        match self {
+            Primitive::Shadow(s) => {
+                let mut s = *s;
+                s.bounds = shift(s.bounds, delta);
+                s.element_bounds = shift(s.element_bounds, delta);
+                s.content_mask = remap_mask(s.content_mask, delta, old_outer_mask, new_outer_mask);
+                Primitive::Shadow(s)
+            }
+            Primitive::Backdrop(b) => {
+                let mut b = *b;
+                b.bounds = shift(b.bounds, delta);
+                b.content_mask = remap_mask(b.content_mask, delta, old_outer_mask, new_outer_mask);
+                Primitive::Backdrop(b)
+            }
+            Primitive::Quad(q) => {
+                let mut q = *q;
+                q.bounds = shift(q.bounds, delta);
+                q.content_mask = remap_mask(q.content_mask, delta, old_outer_mask, new_outer_mask);
+                Primitive::Quad(q)
+            }
+            Primitive::Shader(sh) => {
+                let mut sh = *sh;
+                sh.bounds = shift(sh.bounds, delta);
+                sh.content_mask =
+                    remap_mask(sh.content_mask, delta, old_outer_mask, new_outer_mask);
+                Primitive::Shader(sh)
+            }
+            Primitive::Path(p) => {
+                let mut p = p.clone();
+                p.bounds = shift(p.bounds, delta);
+                p.content_mask = remap_mask(p.content_mask, delta, old_outer_mask, new_outer_mask);
+                p.start = p.start + delta;
+                p.current = p.current + delta;
+                for v in &mut p.vertices {
+                    v.xy_position = v.xy_position + delta;
+                    v.content_mask =
+                        remap_mask(v.content_mask, delta, old_outer_mask, new_outer_mask);
+                }
+                Primitive::Path(p)
+            }
+            Primitive::Underline(u) => {
+                let mut u = *u;
+                u.bounds = shift(u.bounds, delta);
+                u.content_mask = remap_mask(u.content_mask, delta, old_outer_mask, new_outer_mask);
+                Primitive::Underline(u)
+            }
+            Primitive::MonochromeSprite(sp) => {
+                let mut sp = *sp;
+                sp.bounds = shift(sp.bounds, delta);
+                sp.content_mask =
+                    remap_mask(sp.content_mask, delta, old_outer_mask, new_outer_mask);
+                sp.transformation = shift_matrix(sp.transformation, delta);
+                Primitive::MonochromeSprite(sp)
+            }
+            Primitive::SubpixelSprite(sp) => {
+                let mut sp = *sp;
+                sp.bounds = shift(sp.bounds, delta);
+                sp.content_mask =
+                    remap_mask(sp.content_mask, delta, old_outer_mask, new_outer_mask);
+                sp.transformation = shift_matrix(sp.transformation, delta);
+                Primitive::SubpixelSprite(sp)
+            }
+            Primitive::PolychromeSprite(sp) => {
+                let mut sp = *sp;
+                sp.bounds = shift(sp.bounds, delta);
+                sp.content_mask =
+                    remap_mask(sp.content_mask, delta, old_outer_mask, new_outer_mask);
+                Primitive::PolychromeSprite(sp)
+            }
+            Primitive::Surface(sf) => {
+                let mut sf = sf.clone();
+                sf.bounds = shift(sf.bounds, delta);
+                sf.content_mask =
+                    remap_mask(sf.content_mask, delta, old_outer_mask, new_outer_mask);
+                Primitive::Surface(sf)
+            }
         }
     }
 }

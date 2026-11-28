@@ -53,6 +53,20 @@ const native: HausNative = {
   },
   logCamera: (event) => ipcRenderer.send(NATIVE_CHANNELS.cameraDiagnostic, event),
   logHelperDiagnostic: (event) => ipcRenderer.send(NATIVE_CHANNELS.helperDiagnostic, event),
+  updateTouchBar: (model) => invoke(NATIVE_CHANNELS.touchBarUpdate, model),
+  onTouchBarAction: (callback) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      payload: { id: string; revision: number },
+    ) => callback(payload);
+    ipcRenderer.on(NATIVE_CHANNELS.touchBarAction, listener);
+    return () => {
+      ipcRenderer.removeListener(NATIVE_CHANNELS.touchBarAction, listener);
+    };
+  },
+  getHaptics: (checkDevice) => invoke(NATIVE_CHANNELS.hapticSettings, checkDevice),
+  setHaptics: (preferences) => invoke(NATIVE_CHANNELS.hapticConfigure, preferences),
+  controlFeedback: (kind) => ipcRenderer.send(NATIVE_CHANNELS.controlFeedback, kind),
   hapticFeedback: (pattern = 'alignment') =>
     ipcRenderer.send(NATIVE_CHANNELS.hapticFeedback, pattern),
   reportFailure: (report) => invoke(NATIVE_CHANNELS.reportFailure, report),

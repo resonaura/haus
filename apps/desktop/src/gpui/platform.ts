@@ -3,15 +3,16 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { PathPromptOptions } from '@gpuix/react';
-import { macPerformer, NativeHaptics } from '../platform/haptics.js';
+import type { HapticPort } from '@haus/ui/controls';
 import { NativeClipboard } from '../platform/clipboard.js';
 import { NativeMenuService } from '../platform/menus.js';
-import type { ContextMenuItem, HapticPattern } from '../shared/native.js';
+import type { ContextMenuItem } from '../shared/native.js';
 import { validateExternalUrl } from '../main/validation.js';
 
 export interface GpuiPlatform {
   readonly toggleFullscreen?: () => void;
-  readonly hapticFeedback?: (pattern: HapticPattern) => boolean;
+  readonly isFullscreen?: () => boolean;
+  readonly haptics?: HapticPort;
   readonly openExternal?: (url: string, hub: string) => Promise<void>;
   readonly openPaths?: (options?: PathPromptOptions) => Promise<readonly string[] | null>;
   readonly clipboard?: Pick<NativeClipboard, 'readText' | 'writeText'>;
@@ -46,20 +47,6 @@ export async function createGpuiPlatform(background: boolean): Promise<GpuiPlatf
   const menus = new NativeMenuService();
   const showContextMenu = (items: readonly ContextMenuItem[]) => menus.showContextMenu(items);
 
-  if (process.platform !== 'darwin' || background) {
-    return { openExternal, clipboard, showContextMenu };
-  }
-  try {
-    const koffi = await import('koffi');
-    const haptics = new NativeHaptics(process.platform, () => macPerformer(koffi));
-    return {
-      openExternal,
-      clipboard,
-      showContextMenu,
-      hapticFeedback: (pattern) => haptics.perform(pattern),
-    };
-  } catch (error) {
-    console.warn('AppKit haptic feedback could not be loaded.', error);
-    return { openExternal, clipboard, showContextMenu };
-  }
+  void background;
+  return { openExternal, clipboard, showContextMenu };
 }

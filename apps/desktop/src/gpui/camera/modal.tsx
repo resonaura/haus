@@ -1,14 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   cameraPtzButtons,
-  canPlayOriginalImmediately,
   demoCameraEvents,
-  formatEventKindLabel,
   recordingDay,
   recordingDayRange,
-  recordingStart,
+  nextRecording,
   type CameraDeviceConfig,
   type CameraEvent,
 } from '@haus/core/transport';
@@ -18,13 +16,15 @@ import type { Preferences } from '@haus/ha/view/preferences';
 import type { HausAccessory } from '@haus/ha/view/types';
 import {
   CameraEventsSheet,
+  CameraTalkControl,
   CameraModalView,
   CameraOverlayTimeline,
   CameraPtzPanel,
   CameraRecordingCalendar,
   type CameraPtzControlAvailability,
   type CameraViewMode,
-  type PortableCameraEventItem,
+  cameraEventItems,
+  cameraRecordingClock,
 } from '@haus/ui/components';
 import type { DeviceControl } from '../home/cards.js';
 import { availableAction } from '../home/model.js';
@@ -32,12 +32,13 @@ import { CameraSettingsTabContent } from './modal-settings.js';
 import {
   CameraModalViewport,
   cameraStatusTag,
-  formatEventDuration,
-  type CameraLiveState,
+  createDemoCameraConfig,
+  formatManualRecordingError,
 } from './modal-stage.js';
 import { demoCameraPreviewSrc } from './preview-image.js';
 import type { GpuiCameraStreams } from './stream.js';
 import type { CameraServiceAvailability, GpuiCameraApi } from './transport.js';
+import { useNativeCameraPlayback } from './playback.js';
 
 export function GpuiCameraModal({
   cameraId,
@@ -91,23 +92,36 @@ export function GpuiCameraModal({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [ptzOpen, setPtzOpen] = useState(false);
   const [fill, setFill] = useState(true);
-  const [muted, setMuted] = useState(false);
-  const [playing, setPlaying] = useState(true);
   const [day, setDay] = useState(() => recordingDay(Date.now()));
   const [kind, setKind] = useState('all');
   const [selectedRecording, setSelectedRecording] = useState<CameraEvent>();
-  const [liveState, setLiveState] = useState<CameraLiveState>('connecting');
+  const {
+    liveState,
+    setLiveState,
+    playing,
+    setPlaying,
+    liveFrames,
+    recordingFrames,
+    seconds,
+    seekTo,
+    onTimeUpdate,
+    readPlaybackClock,
+    retry,
+  } = useNativeCameraPlayback(cameraId, selectedRecording, streaming);
   const [events, setEvents] = useState<CameraEvent[]>([]);
   const [eventsLoading, setEventsLoading] = useState(false);
   const [eventsError, setEventsError] = useState('');
   const [availability, setAvailability] = useState<CameraServiceAvailability>();
   const [settings, setSettings] = useState<CameraDeviceConfig | undefined>(() =>
-    demo
-      ? { id: cameraId, enabled: true, motionDetection: { enabled: true, mode: 'objects' } }
-      : undefined,
+    demo ? createDemoCameraConfig(cameraId) : undefined,
   );
   const [recordBusy, setRecordBusy] = useState(false);
   const [snapshotSrc, setSnapshotSrc] = useState<string | null>(null);
+
+  const talkPort = useMemo(
+    () => (streaming && !demo ? streaming.streams.talk(streaming.hub, cameraId) : undefined),
+    [streaming, cameraId, demo],
+  );
 
   const today = recordingDay(Date.now());
   const loadRecordingMonth = useMemo(
@@ -156,7 +170,8 @@ export function GpuiCameraModal({
   const hasPtz = Boolean(ptzButtons);
 
   useEffect(() => {
-    if (demo || streaming || !fetchSnapshot || selectedRecording) return;
+    if (demo || (streaming && liveState === 'playing') || !fetchSnapshot || selectedRecording)
+      return;
     let alive = true;
     const poll = () => {
       void fetchSnapshot(cameraId)
@@ -171,7 +186,7 @@ export function GpuiCameraModal({
       alive = false;
       clearInterval(timer);
     };
-  }, [cameraId, demo, fetchSnapshot, selectedRecording, streaming]);
+  }, [cameraId, demo, fetchSnapshot, selectedRecording, streaming, liveState]);
 
   useEffect(() => {
     if (demo) {
@@ -190,29 +205,40 @@ export function GpuiCameraModal({
       return;
     }
     let active = true;
+    let inFlight = false;
     setEventsLoading(true);
     setEventsError('');
     const { from, to } = recordingDayRange(day);
-    void cameraApi
-      .availability()
-      .then(async (avail) => {
-        if (!active) return;
-        setAvailability(avail);
-        if (!avail.installed || avail.state !== 'started') {
-          setEvents([]);
-          return;
-        }
-        const list = await cameraApi.listEvents(cameraId, { from, to: to - 1, kind });
-        if (active) setEvents(list);
-      })
-      .catch((err: unknown) => {
-        if (active) setEventsError(err instanceof Error ? err.message : 'Failed to load events.');
-      })
-      .finally(() => {
-        if (active) setEventsLoading(false);
-      });
+    const loadEvents = (initial: boolean) => {
+      if (inFlight) return;
+      inFlight = true;
+      void cameraApi
+        .availability()
+        .then(async (avail) => {
+          if (!active) return;
+          setAvailability(avail);
+          if (!avail.installed || avail.state !== 'started') {
+            setEvents([]);
+            return;
+          }
+          const list = await cameraApi.listEvents(cameraId, { from, to: to - 1, kind });
+          if (active) setEvents(list);
+        })
+        .catch((err: unknown) => {
+          if (active && initial) {
+            setEventsError(err instanceof Error ? err.message : 'Failed to load events.');
+          }
+        })
+        .finally(() => {
+          inFlight = false;
+          if (active && initial) setEventsLoading(false);
+        });
+    };
+    loadEvents(true);
+    const timer = setInterval(() => loadEvents(false), 3000);
     return () => {
       active = false;
+      clearInterval(timer);
     };
   }, [demo, cameraApi, cameraId, day, today, kind]);
 
@@ -230,27 +256,14 @@ export function GpuiCameraModal({
     };
   }, [demo, cameraApi, cameraId]);
 
-  const hub = streaming?.hub;
-  const streams = streaming?.streams;
-  const recordingId = selectedRecording?.id;
-  const original = selectedRecording ? canPlayOriginalImmediately(selectedRecording) : false;
-  const liveFrames = useCallback(
-    (signal: AbortSignal) => {
-      if (!streams || !hub) throw new Error('Streaming unavailable.');
-      return streams.open(hub, cameraId, signal, setLiveState);
-    },
-    [hub, streams, cameraId],
-  );
-
-  const recordingFrames = useCallback(
-    (signal: AbortSignal) => {
-      if (!streams || !hub || !recordingId) throw new Error('Recording unavailable.');
-      return streams.openRecording(hub, recordingId, signal, {
-        original,
-        onStatus: setLiveState,
-      });
-    },
-    [hub, streams, recordingId, original],
+  const portableEvents = useMemo(
+    () =>
+      cameraEventItems(
+        events,
+        selectedRecording?.id,
+        demo ? (_event, index) => demoCameraPreviewSrc(demoScene, index) : undefined,
+      ),
+    [events, selectedRecording?.id, demo, demoScene],
   );
 
   if (!cameraEntity) return null;
@@ -272,6 +285,7 @@ export function GpuiCameraModal({
       demo={demo}
       available={available}
       playing={playing}
+      liveState={liveState}
       fill={fill}
       selectedRecording={selectedRecording}
       streaming={streaming}
@@ -279,9 +293,14 @@ export function GpuiCameraModal({
       liveFrames={liveFrames}
       recordingFrames={recordingFrames}
       onStateChange={setLiveState}
+      onTimeUpdate={onTimeUpdate}
+      onRetry={retry}
       onRecordingEnded={() => {
-        setPlaying(false);
-        setLiveState('stopped');
+        const next = selectedRecording && nextRecording(events, selectedRecording.id);
+        setSelectedRecording(next);
+        if (next) seekTo(0, next);
+        setPlaying(Boolean(next));
+        setLiveState('connecting');
       }}
     />
   );
@@ -292,20 +311,6 @@ export function GpuiCameraModal({
     day: 'numeric',
     year: 'numeric',
   });
-  const portableEvents: PortableCameraEventItem[] = events.map((event, index) => ({
-    id: event.id,
-    startAt: event.startAt,
-    endAt: event.endAt,
-    timeLabel: new Date(event.startAt).toLocaleTimeString([], {
-      hour: '2-digit',
-      minute: '2-digit',
-    }),
-    durationLabel: formatEventDuration(event.duration),
-    kinds: event.kinds.map(formatEventKindLabel),
-    status: event.status,
-    selected: selectedRecording?.id === event.id,
-    thumbnailSrc: demo ? demoCameraPreviewSrc(demoScene, index) : undefined,
-  }));
   const activePortableEvent = portableEvents.find((item) => item.selected);
 
   const unavailableMessage = !demo
@@ -322,40 +327,43 @@ export function GpuiCameraModal({
     const chosen = events.find((item) => item.id === eventId);
     if (!chosen) return;
     setSelectedRecording(chosen);
+    setView('live');
+    seekTo(0, chosen);
     setPlaying(true);
-    if (!demo && cameraApi && !canPlayOriginalImmediately(chosen)) {
-      void cameraApi.prepareRecording(chosen.id).catch(() => undefined);
-    }
+    setLiveState('connecting');
   };
 
   const resetToLive = () => {
     setSelectedRecording(undefined);
+    setLiveState('connecting');
     setPlaying(false);
     setDay(recordingDay(Date.now()));
   };
 
-  const selectedTimeClock = selectedRecording
-    ? new Date(recordingStart(selectedRecording)).toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-      })
-    : undefined;
-  const selectedDayClock = selectedRecording
-    ? new Date(recordingStart(selectedRecording)).toLocaleDateString([], {
-        weekday: 'long',
-        month: 'short',
-        day: 'numeric',
-      })
-    : undefined;
+  const clock = cameraRecordingClock(selectedRecording, seconds);
 
   const overlayTimeline = (
     <CameraOverlayTimeline
+      playbackSeconds={seconds}
+      readPlaybackClock={readPlaybackClock}
+      onScrubStart={() => setPlaying(false)}
+      onScrubEvent={(id, time, resume) => {
+        const event = events.find((item) => item.id === id);
+        if (!event) return;
+        setSelectedRecording(event);
+        seekTo(time, event);
+        setPlaying(resume);
+      }}
+      thumbnailSource={
+        streaming && !demo
+          ? (id, signal) => streaming.streams.thumbnail(streaming.hub, id, signal)
+          : undefined
+      }
       events={portableEvents}
       hasSelection={Boolean(selectedRecording)}
       playing={playing}
-      selectedTimeClock={selectedTimeClock}
-      selectedDayClock={selectedDayClock}
+      selectedTimeClock={clock?.time}
+      selectedDayClock={clock?.day}
       unavailableMessage={unavailableMessage}
       onTogglePlay={() => setPlaying((prev) => !prev)}
       onBackToLive={resetToLive}
@@ -381,14 +389,11 @@ export function GpuiCameraModal({
       onRecordNow={() => {
         if (!cameraApi || recordBusy) return;
         setRecordBusy(true);
+        setEventsError('');
         void cameraApi
           .startManualRecording(cameraId)
-          .then((event) => {
-            if (event) setEvents((prev) => [event, ...prev]);
-          })
-          .catch((err: unknown) =>
-            setEventsError(err instanceof Error ? err.message : 'Recording failed.'),
-          )
+          .then((ev) => ev && setEvents((prev) => [ev, ...prev.filter((i) => i.id !== ev.id)]))
+          .catch((err: unknown) => setEventsError(formatManualRecordingError(err)))
           .finally(() => setRecordBusy(false));
       }}
       onOpenSettings={() => {
@@ -429,8 +434,9 @@ export function GpuiCameraModal({
         />
       }
       playing={playing}
-      muted={muted}
-      muteDisabled={demo || (!selectedRecording && liveState !== 'playing')}
+      muted
+      muteLabel="Camera audio output is unavailable in this native client."
+      muteDisabled
       fill={fill}
       hasPtz={hasPtz}
       ptzOpen={ptzOpen}
@@ -439,6 +445,11 @@ export function GpuiCameraModal({
       overlayTimeline={overlayTimeline}
       eventsSheet={eventsSheet}
       ptzPanel={ptzPanel}
+      talkControl={
+        talkPort && settings?.talkAvailable ? (
+          <CameraTalkControl port={talkPort} available={settings.talkAvailable} />
+        ) : undefined
+      }
       settingsPanel={
         <CameraSettingsTabContent
           cameraId={cameraId}
@@ -461,6 +472,7 @@ export function GpuiCameraModal({
       onSelectView={(nextView) => {
         setView(nextView);
         if (nextView === 'live') {
+          setLiveState('connecting');
           setSelectedRecording(undefined);
         }
       }}
@@ -470,7 +482,6 @@ export function GpuiCameraModal({
         setSettingsOpen(false);
         setPtzOpen((prev) => !prev);
       }}
-      onToggleMute={() => setMuted((prev) => !prev)}
       onToggleFill={() => setFill((prev) => !prev)}
       onToggleSettings={() => {
         setPtzOpen(false);

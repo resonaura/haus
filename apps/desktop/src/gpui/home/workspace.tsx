@@ -5,10 +5,9 @@ import { useWindowSize } from '@gpuix/react';
 import { mergeRoomIcons } from '@haus/core/transport';
 import type { HassEntity } from '@haus/ha/types';
 import type { HausScrollHandle } from '@haus/ui';
-import {
-  isStoryboardToggleShortcut,
-  type SidebarContextualNav,
-} from '@haus/ui/components';
+import { isStoryboardToggleShortcut, type SidebarContextualNav } from '@haus/ui/components';
+import { homeTouchBarModel } from '@haus/touchbar';
+import { useTouchBar } from '@haus/ui/primitives';
 import { pct } from '@haus/ui/ir';
 import { Box, HausUiProvider } from '@haus/ui/primitives';
 import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
@@ -110,6 +109,11 @@ export function HomeWorkspace(props: HomeWorkspaceProps) {
   useEffect(() => {
     mainScrollRef.current?.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, [route, activeServerSidebar?.title, activeServerSidebar?.activeId]);
+
+  useTouchBar(homeTouchBarModel(heading, route), (id) => {
+    if (id === 'search') setSearch(true);
+    else if (id === 'home' || id === 'rooms' || id === 'scenes') go(id);
+  });
 
   const openCamera = useCallback(
     (id: string) => {
@@ -237,6 +241,7 @@ export function HomeWorkspace(props: HomeWorkspaceProps) {
       viewportWidth={width}
       viewportHeight={height}
       brandIcons={resolvedBrandIcons}
+      haptics={props.platform?.haptics}
     >
       <Box
         onKeyDown={(event) =>

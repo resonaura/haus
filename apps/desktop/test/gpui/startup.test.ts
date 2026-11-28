@@ -2,8 +2,6 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import type { ClientSessionCredentials } from '@haus/core/auth';
-import type { DeviceIntent } from '../../src/gpui/home/model.js';
-import { shouldTriggerControlHaptic } from '../../src/gpui/home/model.js';
 import { resolveGpuiStartupOptions, resolveInitialGpuiSession } from '../../src/gpui/startup.js';
 
 function fakeSession(
@@ -190,48 +188,5 @@ describe('GPUI startup mode resolution', () => {
       showLive: false,
       initialError: 'Credential store locked',
     });
-  });
-});
-
-describe('GPUI haptic policy', () => {
-  it('suppresses synthetic haptics for click actions and preserves them for sliders', () => {
-    const clickIntents: DeviceIntent[] = [
-      'toggle',
-      'press',
-      'run',
-      'open',
-      'close',
-      'stop',
-      'lock',
-      'unlock',
-      'play-pause',
-      'media-next',
-      'media-previous',
-      'remote-command',
-      'hvac-mode',
-      'heater-mode',
-      'select',
-      'effect',
-      'color',
-      'update-install',
-      'update-skip',
-    ];
-    for (const intent of clickIntents) {
-      expect(shouldTriggerControlHaptic(intent)).toBe(false);
-    }
-
-    const sliderIntents: DeviceIntent[] = [
-      'brightness',
-      'temperature',
-      'climate-temperature',
-      'water-temperature',
-      'volume',
-      'percentage',
-      'value',
-      'position',
-    ];
-    for (const intent of sliderIntents) {
-      expect(shouldTriggerControlHaptic(intent)).toBe(true);
-    }
   });
 });

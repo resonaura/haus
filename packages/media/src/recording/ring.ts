@@ -117,16 +117,37 @@ export class CameraRing {
     this.requireAudio = options.requireAudio ?? true;
     this.recordAudio = options.recordAudio ?? true;
     this.retentionSeconds = options.retentionSeconds ?? 48;
-    this.readerStallMs = options.readerStallMs ?? 15000;
+    this.readerStallMs = options.readerStallMs ?? 30000;
     this.acquireFinalizer = options.acquireFinalizer ?? (() => () => {});
     this.onRecordingReady = options.onRecordingReady ?? (async () => {});
     this.onRecordingFailed = options.onRecordingFailed ?? (() => {});
     this.log = options.log ?? (() => {});
+    this.startedAt = this.now();
   }
 
   async start(): Promise<void> {
-    this.releaseRing = await this.reserve(this.maxBytes);
-    await mkdir(this.root, { recursive: true, mode: 0o700 });
+    this.startedAt = this.now();
+    const release = await this.reserve(this.maxBytes);
+    if (this.abort.signal.aborted) {
+      release();
+      return;
+    }
+    this.releaseRing = release;
+    try {
+      await mkdir(this.root, { recursive: true, mode: 0o700 });
+    } catch (error) {
+      const pendingRelease = this.releaseRing;
+      this.releaseRing = undefined;
+      pendingRelease?.();
+      throw error;
+    }
+    if (this.abort.signal.aborted) {
+      const pendingRelease = this.releaseRing;
+      this.releaseRing = undefined;
+      pendingRelease?.();
+      await rm(this.root, { recursive: true, force: true });
+      return;
+    }
     this.startedAt = this.now();
     this.runIndex = 0;
     this.startReader();
@@ -155,17 +176,16 @@ export class CameraRing {
         '-fflags',
         '+genpts+discardcorrupt',
         '-analyzeduration',
-        '1000000',
+        '5000000',
         '-probesize',
-        '1000000',
+        '5000000',
         '-i',
         this.input,
         '-map',
         '0:v:0',
-        ...(this.recordAudio ? ['-map', '0:a?'] : ['-an']),
-        '-c',
+        '-c:v',
         'copy',
-        '-copyinkf:a',
+        ...(this.recordAudio ? ['-map', '0:a?', '-c:a', 'aac', '-b:a', '96k'] : ['-an']),
         '-f',
         'segment',
         '-segment_format',
@@ -452,7 +472,9 @@ export class CameraRing {
       }
       job.release?.();
     }
-    this.releaseRing?.();
+    const releaseRing = this.releaseRing;
+    this.releaseRing = undefined;
+    releaseRing?.();
     await rm(this.root, { recursive: true, force: true });
   }
 }

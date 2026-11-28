@@ -6,6 +6,10 @@
  */
 
 import type * as React from 'react';
+import type { HostTextProps, HostHeadingProps } from './typography.js';
+export type { HostTextProps, HostHeadingProps } from './typography.js';
+import type { HostCameraFilmstripProps } from './camera/filmstrip.js';
+export type { HostCameraFilmstripProps } from './camera/filmstrip.js';
 import type { ColorValue } from '../ir/geometry.js';
 import type { GlassRimEffectMotion, GlassRimPresetName } from '../ir/glass-rim.js';
 import type { ShaderRegistry } from '../ir/materials.js';
@@ -21,7 +25,6 @@ import type {
   HostPointerEvent,
   HostScrollEvent,
   HostSurfaceTokens,
-  HostTextSemantic,
   HostTouchEvent,
 } from './host-events.js';
 import type {
@@ -64,6 +67,7 @@ export type {
 } from './host-media.js';
 
 export interface HostBoxProps {
+  readonly onLayout?: (size: { readonly width: number; readonly height: number }) => void;
   readonly id?: string;
   readonly className?: string;
   readonly semantic?: HostBoxSemantic;
@@ -124,39 +128,6 @@ export interface HostBoxProps {
   readonly children?: React.ReactNode;
 }
 
-export interface HostTextProps {
-  readonly id?: string;
-  readonly className?: string;
-  readonly semantic?: HostTextSemantic;
-  readonly htmlFor?: string;
-  readonly dateTime?: string;
-  readonly style?: UiStyleSpec;
-  readonly surfaceTokens?: HostSurfaceTokens;
-  readonly role?: string;
-  readonly title?: string;
-  readonly ariaLabel?: string;
-  readonly ariaHidden?: boolean;
-  readonly ariaLive?: 'polite' | 'assertive' | 'off';
-  readonly asParagraph?: boolean;
-  readonly dataKind?: string;
-  readonly dataAttrs?: HostDataAttrs;
-  readonly textRef?: React.Ref<unknown>;
-  readonly children?: React.ReactNode;
-}
-
-export interface HostHeadingProps {
-  readonly id?: string;
-  readonly className?: string;
-  readonly title?: string;
-  readonly tabIndex?: number;
-  readonly headingRef?: React.Ref<unknown>;
-  readonly style?: UiStyleSpec;
-  readonly level?: 1 | 2 | 3 | 4 | 5;
-  readonly dataKind?: string;
-  readonly dataAttrs?: HostDataAttrs;
-  readonly children?: React.ReactNode;
-}
-
 export interface HostGlassRimProps {
   readonly preset?: GlassRimPresetName;
   readonly radiusPx?: number;
@@ -195,7 +166,7 @@ export interface HostPressableProps {
   readonly dataKind?: string;
   readonly dataVariant?: string;
   readonly dataAttrs?: HostDataAttrs;
-  readonly onActivate?: () => void;
+  readonly onActivate?: (event?: { readonly source: import('@haus/haptics').HapticInput }) => void;
   readonly onPress?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   readonly onDoublePress?: () => void;
   readonly onSecondaryPress?: () => void;
@@ -443,6 +414,10 @@ export interface UiHostAdapter {
   ): React.ReactElement;
   renderVector(props: HostVectorProps, context: RenderContext): React.ReactElement;
   renderVideo(props: HostVideoProps, context: RenderContext): React.ReactElement;
+  renderCameraFilmstrip?(
+    props: HostCameraFilmstripProps,
+    context: RenderContext,
+  ): React.ReactElement;
   renderCanvas(props: HostCanvasProps, context: RenderContext): React.ReactElement;
   renderLink(props: HostLinkProps, context: RenderContext): React.ReactElement;
   renderDivider(props: HostDividerProps, context: RenderContext): React.ReactElement;
@@ -463,10 +438,13 @@ export type UiContentHost = Pick<
     Pick<
       UiHostAdapter,
       | 'renderCanvas'
+      | 'renderCameraFilmstrip'
+      | 'renderCode'
       | 'renderDivider'
       | 'renderGlassRim'
       | 'renderHeading'
       | 'renderImage'
+      | 'renderLink'
       | 'renderPopover'
       | 'renderProgressiveBlur'
       | 'renderRangeInput'

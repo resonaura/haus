@@ -102,6 +102,14 @@ export class GpuiWindow {
     return name && !name.includes('Dark') ? 'light' : 'dark';
   }
 
+  isFullscreen(): boolean {
+    return this.renderer.isWindowFullscreen?.() ?? false;
+  }
+
+  isMaximized(): boolean {
+    return this.renderer.isWindowMaximized?.() ?? false;
+  }
+
   mount(node: ReactNode, cleanup?: () => Promise<void>, renderFn: typeof render = render): void {
     if (this.closing) return;
     this.cleanup = cleanup;

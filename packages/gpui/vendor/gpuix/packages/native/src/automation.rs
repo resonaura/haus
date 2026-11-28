@@ -140,25 +140,96 @@ pub fn bounds_log_len() -> usize {
     BOUNDS_LOG.with(|log| log.borrow().len())
 }
 
-pub fn replay_bounds_range(range: std::ops::Range<usize>) -> std::ops::Range<usize> {
+pub fn replay_bounds_range_translated(
+    range: std::ops::Range<usize>,
+    dx: f64,
+    dy: f64,
+) -> std::ops::Range<usize> {
     let start = bounds_log_len();
+    let translated = dx != 0.0 || dy != 0.0;
     PREV_BOUNDS_LOG.with(|prev| {
         let prev = prev.borrow();
         if range.start <= range.end && range.end <= prev.len() {
             let slice = &prev[range];
-            BOUNDS.with(|map| {
-                let mut map = map.borrow_mut();
-                for &(id, eb) in slice {
-                    map.insert(id, eb);
-                }
-            });
-            BOUNDS_LOG.with(|curr| {
-                curr.borrow_mut().extend_from_slice(slice);
-            });
+            if !translated {
+                BOUNDS.with(|map| {
+                    let mut map = map.borrow_mut();
+                    for &(id, eb) in slice {
+                        map.insert(id, eb);
+                    }
+                });
+                BOUNDS_LOG.with(|curr| {
+                    curr.borrow_mut().extend_from_slice(slice);
+                });
+            } else {
+                BOUNDS.with(|map| {
+                    BOUNDS_LOG.with(|curr| {
+                        let mut map = map.borrow_mut();
+                        let mut curr = curr.borrow_mut();
+                        curr.reserve(slice.len());
+                        for &(id, mut eb) in slice {
+                            eb.x += dx;
+                            eb.y += dy;
+                            map.insert(id, eb);
+                            curr.push((id, eb));
+                        }
+                    });
+                });
+            }
         }
     });
     let end = bounds_log_len();
     start..end
+}
+
+/// Checks per-axis (`(ok_x, ok_y)`) whether `root_bounds` and every recorded box in
+/// `BOUNDS_LOG[range]` fit unclipped inside `mask_bounds`.
+pub fn bounds_range_translatable_axes(
+    range: std::ops::Range<usize>,
+    root_bounds: Bounds<Pixels>,
+    mask_bounds: Bounds<Pixels>,
+) -> (bool, bool) {
+    let m_left = f64::from(f32::from(mask_bounds.left()));
+    let m_top = f64::from(f32::from(mask_bounds.top()));
+    let m_right = f64::from(f32::from(mask_bounds.right()));
+    let m_bottom = f64::from(f32::from(mask_bounds.bottom()));
+    if m_right <= m_left || m_bottom <= m_top {
+        return (false, false);
+    }
+
+    let min_x = f64::from(f32::from(root_bounds.left()));
+    let min_y = f64::from(f32::from(root_bounds.top()));
+    let max_x = f64::from(f32::from(root_bounds.right()));
+    let max_y = f64::from(f32::from(root_bounds.bottom()));
+    let mut ok_x = min_x >= m_left && max_x <= m_right;
+    let mut ok_y = min_y >= m_top && max_y <= m_bottom;
+    if !ok_x && !ok_y {
+        return (false, false);
+    }
+
+    BOUNDS_LOG.with(|log| {
+        let log = log.borrow();
+        if range.start > range.end || range.end > log.len() {
+            return (false, false);
+        }
+        for &(_, eb) in &log[range] {
+            if eb.width <= 0.0 || eb.height <= 0.0 {
+                continue;
+            }
+            let r = eb.x + eb.width;
+            let b = eb.y + eb.height;
+            if eb.x < m_left || r > m_right {
+                ok_x = false;
+            }
+            if eb.y < m_top || b > m_bottom {
+                ok_y = false;
+            }
+            if !ok_x && !ok_y {
+                return (false, false);
+            }
+        }
+        (ok_x, ok_y)
+    })
 }
 
 pub fn get_bounds(id: u64) -> Option<ElementBounds> {

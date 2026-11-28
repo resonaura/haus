@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { corners, pct, px, rgba } from '../../ir/geometry.js';
+import { corners, insets, pct, rgba } from '../../ir/geometry.js';
 import { BackdropMaterial } from '../../ir/materials.js';
 import type { UiStyleSpec } from '../../ir/node.js';
 
 export const cameraPreviewCorners = corners(26);
-export const cameraStageCorners = corners(20);
+export const cameraStageCorners = corners(20, 'superellipse', 1.4);
 
 export const cameraPreviewMediaStyle: UiStyleSpec = {
   layout: { width: pct(100), height: pct(100) },
@@ -13,22 +13,18 @@ export const cameraPreviewMediaStyle: UiStyleSpec = {
 };
 
 export const cameraStageMediaStyle: UiStyleSpec = {
-  layout: { width: pct(100), height: pct(100) },
-  corners: cameraStageCorners,
+  layout: { position: 'absolute', inset: insets(0), width: pct(100), height: pct(100) },
 };
 
-export const cameraStageBlurStyle: UiStyleSpec = {
-  layout: {
-    position: 'absolute',
-    height: pct(36),
-    inset: { bottom: px(0), left: px(0), right: px(0) },
-  },
-  corners: { ...cameraStageCorners, topLeft: 0, topRight: 0 },
-};
-
-export function cameraGlass(opacity: number) {
+export function cameraGlass(opacity: number, blurRadius = 14) {
   return new BackdropMaterial(
-    { blurRadius: 14, saturation: 1.1, tintColor: rgba(12, 12, 12, opacity) },
+    { blurRadius, saturation: 1.1, tintColor: rgba(12, 12, 12, opacity) },
     { fallbackColor: rgba(16, 16, 18, 0.96) },
   );
 }
+
+export const cameraPopupSurface: UiStyleSpec = {
+  material: cameraGlass(0.72, 24),
+  border: { width: 1, color: rgba(255, 255, 255, 0.12) },
+  corners: corners(24),
+};

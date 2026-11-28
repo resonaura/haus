@@ -13,6 +13,8 @@ export * from './automations/index.js';
 export * from './bridges.js';
 export * from './camera-history.js';
 export * from './camera-ptz.js';
+export * from './camera/control.js';
+export * from './camera/spotlight.js';
 export * from './config-editor.js';
 export * from './context-menu.js';
 export * from './contract.js';

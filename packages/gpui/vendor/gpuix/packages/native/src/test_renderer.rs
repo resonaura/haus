@@ -1187,6 +1187,7 @@ impl TestGpuixRenderer {
         with_test_state(|cx, window, _view| {
             cx.update_window(window, |_, window, _| {
                 window.present_if_needed();
+                window.flush_gpu();
             })
             .map_err(|e| Error::from_reason(e.to_string()))
         })

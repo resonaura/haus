@@ -45,7 +45,9 @@ export function homekitSettings(value: unknown) {
     !value ||
     typeof value !== 'object' ||
     Array.isArray(value) ||
-    Object.keys(value).some((key) => !['enabled', 'processor'].includes(key)) ||
+    Object.entries(value).some(
+      ([key, entry]) => entry !== undefined && !['enabled', 'processor'].includes(key),
+    ) ||
     !('enabled' in value) ||
     !('processor' in value) ||
     typeof value.enabled !== 'boolean' ||

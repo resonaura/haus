@@ -3,6 +3,7 @@
 import { corners, insets, pct, px, rgba } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
 import { Box, Image, Pressable, Row, Stack, Text } from '../../primitives/index.js';
+import { cameraGlass } from './surfaces.js';
 import { UiIcon } from '../icon.js';
 import type { PortableCameraEventItem } from './overlay-timeline.js';
 
@@ -101,14 +102,18 @@ export function CameraEventsSheet({
       gapPx={10}
       style={{
         layout: { width: pct(100), padding: insets(16, 18) },
-        material: new SolidMaterial(rgba(17, 17, 17, 0.9)),
+        material: cameraGlass(0.72, 24),
         border: { width: 1, color: rgba(255, 255, 255, 0.12) },
         corners: corners(22),
       }}
     >
       <Row justify="between" align="center" gapPx={8}>
         <Stack gapPx={2}>
-          <Text size={13.5} weight={600} style={{ typography: { color: rgba(255, 255, 255, 0.96) } }}>
+          <Text
+            size={13.5}
+            weight={600}
+            style={{ typography: { color: rgba(255, 255, 255, 0.96) } }}
+          >
             History
           </Text>
           <Text size={10.5} style={{ typography: { color: rgba(255, 255, 255, 0.62) } }}>
@@ -150,14 +155,22 @@ export function CameraEventsSheet({
             <Stack gapPx={4}>
               <Row
                 style={{
-                  layout: { width: pct(100), height: px(20), overflow: 'hidden', padding: insets(2, 0) },
+                  layout: {
+                    width: pct(100),
+                    height: px(20),
+                    overflow: 'hidden',
+                    padding: insets(2, 0),
+                  },
                   material: new SolidMaterial(rgba(255, 255, 255, 0.07)),
                   corners: corners(6),
                 }}
               >
                 {segments.map((seg) =>
                   seg.kind === 'gap' ? (
-                    <Box key={seg.key} style={{ layout: { flexGrow: seg.grow, height: pct(100) } }} />
+                    <Box
+                      key={seg.key}
+                      style={{ layout: { flexGrow: seg.grow, height: pct(100) } }}
+                    />
                   ) : (
                     <Pressable
                       key={seg.key}
@@ -364,7 +377,11 @@ export function CameraEventsSheet({
             >
               <Row align="center" gapPx={6} style={{ pointerEvents: 'none' }}>
                 <UiIcon name="film" size={14} color="#ffffff" />
-                <Text size={11} weight={600} style={{ typography: { color: rgba(255, 255, 255, 0.96) } }}>
+                <Text
+                  size={11}
+                  weight={600}
+                  style={{ typography: { color: rgba(255, 255, 255, 0.96) } }}
+                >
                   {recordingBusy ? 'Recording…' : 'Record a moment'}
                 </Text>
               </Row>

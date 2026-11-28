@@ -16,6 +16,39 @@ vi.mock('node:timers/promises', async (importOriginal) => ({
 const id = 'camera.fixture';
 const hub = 'http://hub.test';
 
+it('shares a bounded authenticated thumbnail cache across poster/strip readers and rejects stale or invalid requests', async () => {
+  const media = vi.fn(
+    async () =>
+      new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), {
+        headers: { 'content-type': 'image/jpeg' },
+      }),
+  );
+  const clear = vi.fn(),
+    create = vi.fn(() => ({ request: async () => ({}), media, clear }));
+  const streams = new GpuiCameraStreams(new MediaRuntime(), create);
+  const signal = new AbortController().signal;
+  const event = (index: number) => `00000000-0000-0000-0000-${String(index).padStart(12, '0')}`;
+  const images = await Promise.all([
+    streams.thumbnail(hub, event(1), signal),
+    streams.thumbnail(hub, event(1), signal),
+  ]);
+  expect(images[0]).toBe(images[1]);
+  expect(images[0]).toMatch(/^data:image\/jpeg;base64,/);
+  await streams.thumbnail(hub, event(1), signal);
+  expect(media).toHaveBeenCalledTimes(2);
+  for (let index = 2; index <= 65; index++) await streams.thumbnail(hub, event(index), signal);
+  expect(media).toHaveBeenCalledTimes(66);
+  await streams.thumbnail(hub, event(1), signal);
+  expect(media).toHaveBeenCalledTimes(67);
+  const before = create.mock.calls.length;
+  await expect(streams.thumbnail(hub, '../private', signal)).rejects.toThrow('Invalid recording');
+  expect(create).toHaveBeenCalledTimes(before);
+  await streams.close();
+  await expect(streams.thumbnail(hub, event(1), signal)).rejects.toBeDefined();
+  expect(create).toHaveBeenCalledTimes(before);
+  expect(clear).toHaveBeenCalledTimes(media.mock.calls.length);
+});
+
 function gate() {
   let resolve!: () => void;
   const promise = new Promise<void>((ready) => {
@@ -25,7 +58,7 @@ function gate() {
 }
 
 class OneFrameMedia extends MediaRuntime {
-  override spawn(): ChildProcess {
+  override spawn(..._args: Parameters<MediaRuntime['spawn']>): ChildProcess {
     const child = new ChildProcess();
     const output = new PassThrough();
     child.stdout = output;
@@ -37,7 +70,16 @@ class OneFrameMedia extends MediaRuntime {
       child.emit('close', null, 'SIGKILL');
       return true;
     });
-    output.end(Buffer.alloc(960 * 540 * 4));
+    const header = Buffer.alloc(54);
+    header.write('BM');
+    header.writeUInt32LE(54 + 16 * 8 * 4, 2);
+    header.writeUInt32LE(54, 10);
+    header.writeUInt32LE(40, 14);
+    header.writeInt32LE(16, 18);
+    header.writeInt32LE(8, 22);
+    header.writeUInt16LE(1, 26);
+    header.writeUInt16LE(32, 28);
+    output.end(Buffer.concat([header, Buffer.alloc(16 * 8 * 4)]));
     return child;
   }
 }
@@ -45,6 +87,7 @@ class OneFrameMedia extends MediaRuntime {
 function fixture(
   warm = true,
   onWarm?: (active: boolean, owner: number, signal: AbortSignal) => Promise<void>,
+  native = false,
 ) {
   const requests: boolean[] = [];
   let viewers = 0;
@@ -66,7 +109,11 @@ function fixture(
         }
         requests.push(data.active);
         await onWarm?.(data.active, owner, signal);
-        return { warm: warm && data.active, streamPath: `/api/cameras/${id}/live/index.m3u8` };
+        return {
+          warm: warm && data.active,
+          streamPath: `/api/cameras/${id}/live/index.m3u8`,
+          ...(native ? { nativeStreamPath: `/api/cameras/${id}/live.ts` } : {}),
+        };
       },
       media: async () => new Response(null, { status: 404 }),
       clear: vi.fn(),
@@ -97,6 +144,60 @@ it('bounds repeated decoder exits and renews the same warm owner', async () => {
   expect(createViewer).toHaveBeenCalledOnce();
   expect(requests).toEqual([true, false, true, false, true, false, true, false]);
   await streams.close();
+});
+
+it('falls back to HLS when a worker does not support the advertised native stream', async () => {
+  const { streams, requests } = fixture(true, undefined, true);
+  const spawn = vi.spyOn(OneFrameMedia.prototype, 'spawn');
+  const frames = streams.open(hub, id, new AbortController().signal);
+  try {
+    const result = await frames.next();
+    expect(result.value).toMatchObject({ width: 16, height: 8 });
+    expect(spawn).toHaveBeenCalledWith(
+      'ffmpeg',
+      expect.arrayContaining(['-live_start_index', '-1']),
+      expect.anything(),
+    );
+    expect(spawn.mock.calls[0]?.flat()).toContain('-re');
+  } finally {
+    await frames.return(undefined);
+    await streams.close();
+    spawn.mockRestore();
+  }
+  expect(requests).toEqual([true, false]);
+});
+
+it('prefers continuous original video, leaves out HLS buffering and releases its owner', async () => {
+  const media = vi.fn(
+    async () => new Response(new Uint8Array([0x47]), { headers: { 'Content-Type': 'video/mp2t' } }),
+  );
+  const request = vi.fn(async () => ({
+    warm: true,
+    streamPath: `/api/cameras/${id}/live/index.m3u8`,
+    nativeStreamPath: `/api/cameras/${id}/live.ts`,
+  }));
+  const clear = vi.fn();
+  const spawn = vi.spyOn(OneFrameMedia.prototype, 'spawn');
+  const streams = new GpuiCameraStreams(new OneFrameMedia(), () => ({ request, media, clear }));
+  const frames = streams.open(hub, id, new AbortController().signal);
+  try {
+    expect((await frames.next()).value).toMatchObject({ width: 16, height: 8 });
+    expect(media).toHaveBeenCalledWith(
+      `haus-media://streams/${id}/live.ts`,
+      null,
+      expect.any(AbortSignal),
+    );
+    const args = spawn.mock.calls[0]?.[1];
+    expect(args).not.toContain('-live_start_index');
+    expect(args).not.toContain('-re');
+    expect(args).toContain('vflip,showinfo=checksum=0');
+  } finally {
+    await frames.return(undefined);
+    await streams.close();
+    spawn.mockRestore();
+  }
+  expect(request.mock.calls).toHaveLength(2);
+  expect(clear).toHaveBeenCalledOnce();
 });
 
 it('cancels a pending restart when the view closes', async () => {

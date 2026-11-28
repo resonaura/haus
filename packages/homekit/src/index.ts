@@ -18,6 +18,7 @@ export * from './spotlight.js';
 export * from './transfer.js';
 export * from './publication-graph.js';
 export * from './mapping.js';
+export * from './bridges-manager.js';
 export * from './publication.js';
 export { computeHomeKitSetupHash } from './hap-client/mdns-sweep.js';
 export {

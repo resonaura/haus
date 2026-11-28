@@ -12,6 +12,7 @@ import {
   Inject,
   NotFoundException,
   Param,
+  Query,
   Res,
   ServiceUnavailableException,
   UseGuards,
@@ -23,6 +24,7 @@ import { AuthGuard } from '../auth/auth.guard.js';
 import { STREAM_SERVICE } from './tokens.js';
 import type { StreamService } from './types.js';
 import { rewritePlaylist } from './playlist.js';
+import { ownerId } from '@haus/media/camera';
 
 @ApiTags('Streams')
 @Controller()
@@ -147,6 +149,44 @@ export class StreamController {
       return res.code(200).send(upstream.body);
     }
     return res.code(200).send();
+  }
+
+  @Get('api/cameras/:id/live.ts')
+  @ApiBearerAuth('bearer')
+  @UseGuards(AuthGuard)
+  @ApiOperation({ summary: 'Read original compressed video from an existing camera lease' })
+  async getLiveStream(
+    @Param('id') id: string,
+    @Query('owner') owner: string,
+    @Res() res: FastifyReply,
+  ) {
+    if (!/^camera\.[a-z0-9_]+$/.test(id) || !ownerId(owner)) {
+      throw new BadRequestException({ error: 'invalid_warm_session' });
+    }
+    const lifetime = new AbortController();
+    const close = () => lifetime.abort();
+    res.raw.once('close', close);
+    try {
+      const upstream = await this.streamService.getLiveStream?.(id, owner, lifetime.signal);
+      if (!upstream || [404, 405, 501].includes(upstream.status)) {
+        await upstream?.body?.cancel();
+        throw new NotFoundException({ error: 'stream_not_ready' });
+      }
+      if (!upstream.ok || !upstream.body) {
+        await upstream.body?.cancel();
+        throw new ServiceUnavailableException({ error: 'stream_unavailable' });
+      }
+      res.header('Content-Type', 'video/mp2t');
+      res.header('Cache-Control', 'no-store');
+      res.header('X-Accel-Buffering', 'no');
+      return res
+        .code(200)
+        .send(Readable.fromWeb(upstream.body as import('node:stream/web').ReadableStream));
+    } catch (error) {
+      res.raw.removeListener('close', close);
+      lifetime.abort();
+      throw error;
+    }
   }
 
   @Get('api/cameras/:id/live/:segment')

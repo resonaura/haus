@@ -8,10 +8,10 @@ import { Motion } from '../camera/motion/motion.js';
 import { NvrCameraSessions } from '../camera/sessions/sessions.js';
 import { Cluster } from '../cluster/cluster.js';
 import { StandaloneHaClient } from '../ha/client.js';
-import { defaults } from '../runtime/appliance-config.js';
+import { defaults, type HubOptions } from '../runtime/appliance-config.js';
 import { CatalogLifetime } from '../storage/lifetime.js';
 import { Recorder } from './recorder/recorder.js';
-import { RECORDING_CLUSTER, RECORDING_SESSIONS } from './tokens.js';
+import { RECORDING_CLUSTER, RECORDING_CONFIG, RECORDING_SESSIONS } from './tokens.js';
 
 /**
  * Warm streams, motion analysis and activity authority. They register their shutdown after the
@@ -21,9 +21,12 @@ export function activityProviders(): Provider[] {
   return [
     {
       provide: StandaloneHaClient,
-      inject: [CatalogLifetime],
-      useFactory: (lifetime: CatalogLifetime): StandaloneHaClient => {
-        const ha = new StandaloneHaClient({ ...defaults, standalone: true });
+      inject: [CatalogLifetime, { token: RECORDING_CONFIG, optional: true }],
+      useFactory: (
+        lifetime: CatalogLifetime,
+        config?: Partial<HubOptions> & { standalone?: boolean },
+      ): StandaloneHaClient => {
+        const ha = new StandaloneHaClient({ ...defaults, ...config, standalone: true });
         lifetime.defer(() => ha.stop());
         return ha;
       },
@@ -58,6 +61,7 @@ export function activityProviders(): Provider[] {
         RECORDING_CLUSTER,
         WarmStreams,
         RECORDING_SESSIONS,
+        { token: RECORDING_CONFIG, optional: true },
       ],
       useFactory: (
         lifetime: CatalogLifetime,
@@ -66,13 +70,14 @@ export function activityProviders(): Provider[] {
         cluster: Cluster,
         warm: WarmStreams,
         sessions: NvrCameraSessions,
+        config?: Partial<HubOptions> & { standalone?: boolean },
       ): Motion => {
         const motion = new Motion({
           ha,
           recorder,
           cluster,
           warm,
-          config: { ...defaults, standalone: true },
+          config: { ...defaults, ...config, standalone: true },
         });
         sessions.authorizeActivityRecording = (node, value) =>
           motion.autonomous?.authorizes(node, value) === true;

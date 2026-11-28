@@ -3412,6 +3412,7 @@ impl Interactivity {
                     window.on_mouse_event(move |_: &MouseUpEvent, phase, _window, cx| {
                         if phase == DispatchPhase::Capture && active_state.borrow().is_clicked() {
                             *active_state.borrow_mut() = ElementClickedState::default();
+                            crate::bump_active_style_epoch();
                             cx.notify(current_view);
                         }
                     });
@@ -3433,6 +3434,7 @@ impl Interactivity {
                                     group: group_hovered,
                                     element: element_hovered,
                                 };
+                                crate::bump_active_style_epoch();
                                 cx.notify(current_view);
                             }
                         }
@@ -4731,6 +4733,12 @@ impl ScrollHandle {
     pub fn scroll_to_bottom(&self) {
         let mut state = self.0.borrow_mut();
         state.scroll_to_bottom = true;
+    }
+
+    /// Returns whether an unresolved `scroll_to_item` or `scroll_to_bottom` request is pending.
+    pub fn has_pending_scroll(&self) -> bool {
+        let state = self.0.borrow();
+        state.active_item.is_some() || state.scroll_to_bottom
     }
 
     /// Set the offset explicitly. The offset is the distance from the top left of the

@@ -263,9 +263,11 @@ async function checkPortalSubtreeReplayAndBackdropCache(): Promise<void> {
     renderer.advanceTime(550);
     renderer.presentFrame();
     const caretPerf = renderer.getPerfMetrics();
+    // ViewportCache culls ~412 offscreen DashboardGrid elements into spacers, leaving ~539
+    // materialized HomeWorkspace elements replayed in O(1) while only ~53 modal elements build.
     assert(
       caretPerf.replayedSubtrees >= 1 &&
-        caretPerf.replayedElements >= 700 &&
+        caretPerf.replayedElements >= 500 &&
         caretPerf.builtElements < 100,
       `Expected background HomeWorkspace replay on modal caret blink, got ${JSON.stringify(caretPerf)}`,
     );

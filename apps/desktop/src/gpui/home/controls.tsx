@@ -53,9 +53,13 @@ function collectEntityMetrics(
   if (out.length === 0) {
     for (const [k, v] of Object.entries(primary.attributes)) {
       if (
-        ['friendly_name', 'icon', 'supported_features', 'unit_of_measurement', 'device_class'].includes(
-          k,
-        )
+        [
+          'friendly_name',
+          'icon',
+          'supported_features',
+          'unit_of_measurement',
+          'device_class',
+        ].includes(k)
       )
         continue;
       if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
@@ -195,7 +199,9 @@ export function DeviceControls({
         step={step}
         unit={unit}
         canSetTemperature={Boolean(availableAction(snapshot, id, 'climate-temperature', temp))}
-        canSetMode={modes.length > 0 && Boolean(availableAction(snapshot, id, 'hvac-mode', modes[0]))}
+        canSetMode={
+          modes.length > 0 && Boolean(availableAction(snapshot, id, 'hvac-mode', modes[0]))
+        }
         disabled={disabled}
         onTargetTemp={(next) => send('climate-temperature', next)}
         onTargetRange={(low, high) =>
@@ -232,7 +238,9 @@ export function DeviceControls({
           targetTemp !== undefined &&
           Boolean(availableAction(snapshot, id, 'water-temperature', targetTemp))
         }
-        canSetMode={modes.length > 0 && Boolean(availableAction(snapshot, id, 'heater-mode', modes[0]))}
+        canSetMode={
+          modes.length > 0 && Boolean(availableAction(snapshot, id, 'heater-mode', modes[0]))
+        }
         disabled={disabled}
         onTargetTemp={(next) => send('water-temperature', next)}
         onModeChange={(next) => send('heater-mode', next)}
@@ -267,8 +275,7 @@ export function DeviceControls({
   }
 
   if (domain === 'media_player') {
-    const vol =
-      typeof attrs.volume_level === 'number' ? Math.round(attrs.volume_level * 100) : 0;
+    const vol = typeof attrs.volume_level === 'number' ? Math.round(attrs.volume_level * 100) : 0;
     const remoteEntity = [accessory.state, ...accessory.secondaryEntities].find(
       (item) =>
         item.entity_id.startsWith('remote.') && !['unavailable', 'unknown'].includes(item.state),
@@ -282,9 +289,7 @@ export function DeviceControls({
         idPrefix={idPrefix}
         title={typeof attrs.media_title === 'string' ? attrs.media_title : device.name}
         subtitle={
-          typeof attrs.media_artist === 'string'
-            ? attrs.media_artist
-            : humanizeState(entity.state)
+          typeof attrs.media_artist === 'string' ? attrs.media_artist : humanizeState(entity.state)
         }
         appName={typeof attrs.app_name === 'string' ? attrs.app_name : undefined}
         playing={entity.state === 'playing'}
@@ -376,7 +381,8 @@ export function DeviceControls({
     const min = typeof attrs.min === 'number' ? attrs.min : 0;
     const max = typeof attrs.max === 'number' ? attrs.max : 100;
     const step = typeof attrs.step === 'number' ? attrs.step : 1;
-    const unit = typeof attrs.unit_of_measurement === 'string' ? ` ${attrs.unit_of_measurement}` : '';
+    const unit =
+      typeof attrs.unit_of_measurement === 'string' ? ` ${attrs.unit_of_measurement}` : '';
     if (Number.isFinite(val)) {
       return (
         <SensorValueModalPanel
@@ -403,7 +409,12 @@ export function DeviceControls({
     }
   }
 
-  if (domain === 'button' || domain === 'input_button' || domain === 'scene' || domain === 'script') {
+  if (
+    domain === 'button' ||
+    domain === 'input_button' ||
+    domain === 'scene' ||
+    domain === 'script'
+  ) {
     const intent = domain === 'scene' || domain === 'script' ? 'run' : 'press';
     return (
       <Stack gapPx={12}>
@@ -429,6 +440,7 @@ export function DeviceControls({
         <SwitchActionModalPanel
           idPrefix={idPrefix}
           kind="toggle"
+          deviceAction={domain === 'automation' ? undefined : active ? 'off' : 'on'}
           active={active}
           stateLabel={active ? 'On' : 'Off'}
           iconName="power"

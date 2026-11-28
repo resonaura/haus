@@ -13,6 +13,8 @@ import { parseRange } from '../blobs.js';
 import { captureMetadata } from './recordings.js';
 import type { CameraSessions, CameraSessionsSession } from './sessions.js';
 import { viewerSessionId } from './viewer.js';
+import { serveCameraTransport } from './continuous.js';
+import type { MediaRuntime } from '@haus/media/pipeline';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -22,9 +24,17 @@ export async function handleCameraSessions(
   req: IncomingMessage,
   res: ServerResponse,
   path: string,
+  runtime?: MediaRuntime,
 ): Promise<boolean> {
   if (path === '/v1/cameras/sessions' && req.method === 'POST') {
     json(res, 201, await service.acquire(await body(req, 8192)));
+    return true;
+  }
+  const continuous = /^\/v1\/cameras\/sessions\/([a-f0-9-]{36})\/live$/.exec(path);
+  if (continuous && req.method === 'POST') {
+    const input: unknown = await body(req, 1024);
+    const owner = isRecord(input) && typeof input.owner === 'string' ? input.owner : '';
+    await serveCameraTransport(service, continuous[1], owner, res, runtime);
     return true;
   }
   const match =

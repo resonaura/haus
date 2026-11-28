@@ -2,7 +2,7 @@
 
 type Api = (
   path: string,
-  init?: { method?: 'GET' | 'POST' | 'DELETE'; body?: unknown },
+  init?: { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown },
 ) => Promise<unknown>;
 const record = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -24,7 +24,62 @@ export class HubHomeKitPublishing {
     const { method, path, data } = input;
     if (typeof path !== 'string') throw Error('Invalid HomeKit publication request.');
 
-    // 1. Bridge endpoints
+    // 0. Multi-bridge workspace & lifecycle endpoints
+    if (path === 'homekit/bridges' && method === 'GET' && data === undefined) {
+      return this.api('/api/homekit/publication/bridges');
+    }
+    if (path === 'homekit/bridges' && method === 'POST' && record(data)) {
+      if (typeof data.name !== 'string' || !data.name.trim()) {
+        throw Error('Bridge name is required.');
+      }
+      if (
+        data.deviceIds !== undefined &&
+        (!Array.isArray(data.deviceIds) || data.deviceIds.some((item) => typeof item !== 'string'))
+      ) {
+        throw Error('deviceIds must be an array of strings.');
+      }
+      return this.api('/api/homekit/publication/bridges', {
+        method: 'POST',
+        body: { name: data.name.trim(), deviceIds: data.deviceIds },
+      });
+    }
+    const namedBridgeMatch = /^homekit\/bridges\/([a-zA-Z0-9_.:-]+)$/.exec(path);
+    if (namedBridgeMatch && method === 'PATCH' && record(data)) {
+      if (data.name !== undefined && (typeof data.name !== 'string' || !data.name.trim())) {
+        throw Error('Invalid bridge name.');
+      }
+      if (
+        data.deviceIds !== undefined &&
+        (!Array.isArray(data.deviceIds) || data.deviceIds.some((item) => typeof item !== 'string'))
+      ) {
+        throw Error('deviceIds must be an array of strings.');
+      }
+      return this.api(
+        `/api/homekit/publication/bridges/${encodeURIComponent(namedBridgeMatch[1]!)}`,
+        {
+          method: 'PATCH',
+          body: {
+            ...(data.name !== undefined ? { name: data.name.trim() } : {}),
+            ...(data.deviceIds !== undefined ? { deviceIds: data.deviceIds } : {}),
+          },
+        },
+      );
+    }
+    if (namedBridgeMatch && method === 'DELETE' && data === undefined) {
+      return this.api(
+        `/api/homekit/publication/bridges/${encodeURIComponent(namedBridgeMatch[1]!)}`,
+        { method: 'DELETE' },
+      );
+    }
+    const namedBridgeResetMatch = /^homekit\/bridges\/([a-zA-Z0-9_.:-]+)\/reset$/.exec(path);
+    if (namedBridgeResetMatch && method === 'POST') {
+      return this.api(
+        `/api/homekit/publication/bridges/${encodeURIComponent(namedBridgeResetMatch[1]!)}/reset`,
+        { method: 'POST', body: {} },
+      );
+    }
+
+    // 1. Single-bridge compatibility endpoints
     if (path === 'homekit/bridge' && method === 'GET' && data === undefined) {
       return this.api('/api/homekit/publication/bridge');
     }

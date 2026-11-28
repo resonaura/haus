@@ -8,6 +8,7 @@
 import { app, BrowserWindow, session, shell, nativeTheme, protocol } from 'electron';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { DESKTOP_TRAFFIC_LIGHT_POSITION, DESKTOP_WINDOW_BOUNDS } from '@haus/ui/tokens';
 import { HomeAssistantConnection } from './connection';
 import { HubConnection } from './hub/connection';
 import { NativeConnection } from './hub/router';
@@ -177,10 +178,10 @@ function createWindow(onFirstShown?: () => void): void {
     ...(process.env.ELECTRON_RENDERER_URL && process.platform !== 'darwin'
       ? { icon: developmentIcon }
       : {}),
-    width: 1440,
-    height: 1000,
-    minWidth: 900,
-    minHeight: 640,
+    width: DESKTOP_WINDOW_BOUNDS.width,
+    height: DESKTOP_WINDOW_BOUNDS.height,
+    minWidth: DESKTOP_WINDOW_BOUNDS.minWidth,
+    minHeight: DESKTOP_WINDOW_BOUNDS.minHeight,
     show: false,
     roundedCorners: true,
     backgroundColor: '#00000000',
@@ -188,7 +189,7 @@ function createWindow(onFirstShown?: () => void): void {
       ? {
           titleBarStyle: 'hiddenInset' as const,
           transparent: true,
-          trafficLightPosition: { x: 22, y: 22 },
+          trafficLightPosition: { ...DESKTOP_TRAFFIC_LIGHT_POSITION },
           vibrancy: 'sidebar' as const,
           visualEffectState: 'active' as const,
         }

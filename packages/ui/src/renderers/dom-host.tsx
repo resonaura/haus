@@ -6,6 +6,8 @@
  */
 
 import * as React from 'react';
+import { DomCameraFilmstrip } from '../web/filmstrip/view.js';
+import type { HostCameraFilmstripProps } from './camera/filmstrip.js';
 import type { RenderContext } from './contract.js';
 import type {
   HostBoxProps,
@@ -46,12 +48,11 @@ import { DomCanvas, DomVector, DomVideo } from './dom-media.js';
 import { DomLayoutBox, DomMotionBox } from './dom-motion.js';
 import { DomPopover } from './dom-popover.js';
 import { DomScrollView } from './dom-scroll.js';
+import { DomMeasuredBox } from './dom-measure.js';
+import { DomImage } from './image.js';
 import { compileStyleToReactCss, renderSvgShaderDefs } from './react-dom.js';
 
-/**
- * Browser / Electron DOM implementation of `UiHostAdapter`.
- * This is the sole boundary that emits HTML elements for `@haus/ui` TSX components.
- */
+/** Sole HTML boundary for shared UI components in browsers and Electron. */
 export class DomHostAdapter implements UiHostAdapter {
   readonly target = 'react-dom' as const;
   private readonly escapeStack: Array<() => void> = [];
@@ -65,6 +66,10 @@ export class DomHostAdapter implements UiHostAdapter {
   };
 
   renderBox(props: HostBoxProps, context: RenderContext): React.ReactElement {
+    if (props.onLayout)
+      return (
+        <DomMeasuredBox props={props} render={(measured) => this.renderBox(measured, context)} />
+      );
     const { style, shaderId } = compileStyleToReactCss(props.style ?? {}, context);
     const mergedStyle = mergeSurfaceStyle(style, props.surfaceTokens);
     if (props.motion) {
@@ -211,7 +216,13 @@ export class DomHostAdapter implements UiHostAdapter {
             : (event) => {
                 if (props.stopPropagation) event.stopPropagation();
                 props.onPress?.(event);
-                props.onActivate?.();
+                props.onActivate?.({
+                  source: !event.isTrusted
+                    ? 'programmatic'
+                    : event.detail > 0 && event.button === 0
+                      ? 'pointer'
+                      : 'keyboard',
+                });
               }
         }
       >
@@ -269,27 +280,7 @@ export class DomHostAdapter implements UiHostAdapter {
   }
 
   renderImage(props: HostImageProps, context: RenderContext): React.ReactElement {
-    const { style } = compileStyleToReactCss(props.style ?? {}, context);
-    const filter = props.dropShadow
-      ? `drop-shadow(${props.dropShadow.offsetX}px ${props.dropShadow.offsetY}px ${props.dropShadow.blurRadius}px ${props.dropShadow.color})`
-      : style.filter;
-    const mergedStyle: React.CSSProperties = {
-      ...style,
-      ...(props.objectFit ? { objectFit: props.objectFit } : {}),
-      ...(filter !== undefined ? { filter } : {}),
-    };
-    return (
-      <img
-        id={props.id}
-        className={props.className}
-        src={props.src}
-        alt={props.alt ?? ''}
-        aria-hidden={props.ariaHidden}
-        onLoad={props.onLoad}
-        data-haus-kind="image"
-        style={mergedStyle}
-      />
-    );
+    return <DomImage props={props} context={context} />;
   }
 
   renderProgressiveBlur(
@@ -342,6 +333,10 @@ export class DomHostAdapter implements UiHostAdapter {
 
   renderCanvas(props: HostCanvasProps, context: RenderContext): React.ReactElement {
     return <DomCanvas props={props} context={context} />;
+  }
+
+  renderCameraFilmstrip(props: HostCameraFilmstripProps): React.ReactElement {
+    return <DomCameraFilmstrip {...props} />;
   }
 
   renderLink(props: HostLinkProps, context: RenderContext): React.ReactElement {

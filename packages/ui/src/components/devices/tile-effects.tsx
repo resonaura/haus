@@ -309,6 +309,7 @@ export function DeviceTileWash({
 }
 
 export function DeviceTileIconOrb({
+  deviceAction,
   id,
   active,
   deviceColor,
@@ -324,6 +325,7 @@ export function DeviceTileIconOrb({
   readonly effectMotion?: LightEffectMotion;
   readonly ariaLabel: string;
   readonly disabled?: boolean;
+  readonly deviceAction?: import('../../controls/haptics.js').DeviceHapticAction;
   readonly onQuick?: () => void;
   readonly renderIcon: (color: ColorValue) => ReactNode;
 }) {
@@ -407,6 +409,7 @@ export function DeviceTileIconOrb({
         ariaLabel={ariaLabel}
         disabled={disabled}
         onActivate={onQuick}
+        deviceAction={deviceAction}
         style={orbContainerStyle}
       >
         {orbSurface}

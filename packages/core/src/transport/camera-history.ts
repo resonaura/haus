@@ -62,6 +62,7 @@ export interface CameraHomeKitStatus {
 }
 
 export interface CameraDeviceConfig {
+  spotlight?: import('./camera/spotlight.js').CameraSpotlightState;
   id: string;
   enabled: boolean;
   aliases?: string[];
@@ -89,7 +90,7 @@ export function canPlayOriginalImmediately(event: CameraEvent): boolean {
   );
 }
 
-export function recordingStart(event: CameraEvent): number {
+export function recordingStart(event: Pick<CameraEvent, 'mediaStartAt' | 'startAt'>): number {
   return event.mediaStartAt ?? event.startAt;
 }
 
@@ -100,7 +101,9 @@ export function recordingSeek(seconds: number, duration: number): number {
   return Math.min(lastFrame, Math.max(0, Number.isFinite(seconds) ? seconds : 0));
 }
 
-export function chronologicalRecordings(events: readonly CameraEvent[]): CameraEvent[] {
+export function chronologicalRecordings<T extends Pick<CameraEvent, 'id' | 'startAt'>>(
+  events: readonly T[],
+): T[] {
   return [...events].sort((a, b) => a.startAt - b.startAt || a.id.localeCompare(b.id));
 }
 

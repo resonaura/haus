@@ -6,7 +6,7 @@
  */
 
 import { expect, it } from 'vitest';
-import { FilmstripMotion, FilmstripPlayback, FilmstripRaster } from './filmstrip-motion';
+import { FilmstripMotion, FilmstripPlayback, FilmstripRaster } from '@haus/ui/controls';
 const frame = {
   now: 0,
   delta: 16,

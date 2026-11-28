@@ -2,10 +2,13 @@
 
 import { Inject, Injectable, Logger, Optional, type OnApplicationBootstrap } from '@nestjs/common';
 import {
+  evaluatePublicationRoute,
   HomeKitPublicationManager,
+  mapDeviceToHap,
   type BridgedAccessorySummary,
   type DeviceHapMapping,
   type HomeKitBridgeIdentity,
+  type HomeKitBridgeOverview,
   type HomeKitPublicationStorage,
   type HomeKitSetupData,
   type HomeKitStandaloneIdentity,
@@ -19,9 +22,34 @@ import { Transactions } from '../storage/transactions.js';
 import { STANDALONE_HOME_SERVICE, StandaloneHomeService } from '../home/home.service.js';
 import { ClusterSyncService } from '../cluster/sync/service.js';
 
+export interface EligibleBridgeDeviceSummary {
+  readonly id: string;
+  readonly name: string;
+  readonly category: string;
+  readonly roomId?: string;
+  readonly serviceType: string;
+  readonly characteristicCount: number;
+  readonly bridgedByBridgeId?: string;
+}
+
+export interface HomeKitBridgesWorkspaceSnapshot {
+  readonly bridges: readonly HomeKitBridgeOverview[];
+  readonly eligibleDevices: readonly EligibleBridgeDeviceSummary[];
+  readonly suggestions: readonly BridgeSuggestion[];
+}
+
+function bridgeStorageKey(id: string): string {
+  return id === 'haus-bridge' ? 'haus-bridge' : `bridge:${id}`;
+}
+
+function bridgeDevicesKey(id: string): string {
+  return `bridge_devices:${id}`;
+}
+
 class HubDatabasePublicationStorage implements HomeKitPublicationStorage {
   private readonly store?: HomeKitIdentityStore;
-  private inMemoryBridge: HomeKitBridgeIdentity | null = null;
+  private readonly inMemoryBridges = new Map<string, HomeKitBridgeIdentity>();
+  private readonly inMemoryBridgeDevices = new Map<string, readonly string[]>();
   private readonly inMemoryStandalone = new Map<string, HomeKitStandaloneIdentity>();
 
   constructor(
@@ -36,7 +64,8 @@ class HubDatabasePublicationStorage implements HomeKitPublicationStorage {
   async getBridgeIdentity(id = 'haus-bridge'): Promise<HomeKitBridgeIdentity | null> {
     if (this.store) {
       const items = await this.store.list();
-      const found = items.find((i) => i.cameraId === id);
+      const key = bridgeStorageKey(id);
+      const found = items.find((i) => i.cameraId === key || i.cameraId === id);
       if (found?.value) {
         try {
           return JSON.parse(found.value) as HomeKitBridgeIdentity;
@@ -46,17 +75,89 @@ class HubDatabasePublicationStorage implements HomeKitPublicationStorage {
       }
       return null;
     }
-    return this.inMemoryBridge;
+    return this.inMemoryBridges.get(id) ?? null;
+  }
+
+  async listBridgeIdentities(): Promise<readonly HomeKitBridgeIdentity[]> {
+    if (this.store) {
+      const items = await this.store.list();
+      const results: HomeKitBridgeIdentity[] = [];
+      for (const item of items) {
+        if (item.cameraId === 'haus-bridge' || item.cameraId.startsWith('bridge:')) {
+          try {
+            results.push(JSON.parse(item.value) as HomeKitBridgeIdentity);
+          } catch {
+            // Ignore malformed record
+          }
+        }
+      }
+      return results;
+    }
+    return Array.from(this.inMemoryBridges.values());
   }
 
   async saveBridgeIdentity(identity: HomeKitBridgeIdentity): Promise<void> {
+    const key = bridgeStorageKey(identity.id);
     if (this.store) {
-      await this.store.save(identity.id, JSON.stringify(identity));
-      this.onIdentityChanged?.(identity.id);
+      await this.store.save(key, JSON.stringify(identity));
+      this.onIdentityChanged?.(key);
       return;
     }
-    this.inMemoryBridge = identity;
-    this.onIdentityChanged?.(identity.id);
+    this.inMemoryBridges.set(identity.id, identity);
+    this.onIdentityChanged?.(key);
+  }
+
+  async deleteBridgeIdentity(id: string): Promise<void> {
+    const key = bridgeStorageKey(id);
+    if (this.store) {
+      await this.store.delete(key);
+      this.onIdentityChanged?.(key);
+      return;
+    }
+    this.inMemoryBridges.delete(id);
+    this.onIdentityChanged?.(key);
+  }
+
+  async getBridgeDeviceIds(id: string): Promise<readonly string[]> {
+    const key = bridgeDevicesKey(id);
+    if (this.store) {
+      const items = await this.store.list();
+      const found = items.find((i) => i.cameraId === key);
+      if (found?.value) {
+        try {
+          const parsed: unknown = JSON.parse(found.value);
+          return Array.isArray(parsed)
+            ? parsed.filter((item): item is string => typeof item === 'string')
+            : [];
+        } catch {
+          return [];
+        }
+      }
+      return [];
+    }
+    return this.inMemoryBridgeDevices.get(id) ?? [];
+  }
+
+  async saveBridgeDeviceIds(id: string, deviceIds: readonly string[]): Promise<void> {
+    const key = bridgeDevicesKey(id);
+    if (this.store) {
+      await this.store.save(key, JSON.stringify([...deviceIds]));
+      this.onIdentityChanged?.(key);
+      return;
+    }
+    this.inMemoryBridgeDevices.set(id, [...deviceIds]);
+    this.onIdentityChanged?.(key);
+  }
+
+  async deleteBridgeDeviceIds(id: string): Promise<void> {
+    const key = bridgeDevicesKey(id);
+    if (this.store) {
+      await this.store.delete(key);
+      this.onIdentityChanged?.(key);
+      return;
+    }
+    this.inMemoryBridgeDevices.delete(id);
+    this.onIdentityChanged?.(key);
   }
 
   async getStandaloneIdentity(id: string): Promise<HomeKitStandaloneIdentity | null> {
@@ -138,7 +239,7 @@ export class HomeKitPublicationService implements OnApplicationBootstrap {
 
   async onApplicationBootstrap(): Promise<void> {
     try {
-      await this.manager.initialize();
+      await this.manager.initialize((id) => this.resolveDevice(id));
       this.logger.log('HomeKit publication manager initialized successfully');
     } catch (err: unknown) {
       this.logger.error(`Failed to initialize HomeKit publication manager: ${err}`);
@@ -154,7 +255,68 @@ export class HomeKitPublicationService implements OnApplicationBootstrap {
   }
 
   public getBridgeSuggestions(): readonly BridgeSuggestion[] {
-    return suggestBridges(this.homeService?.listDevices() ?? []);
+    const allDevices = this.listHomeDevices();
+    const bridgedIds = new Set(
+      this.manager.listBridges().flatMap((bridge) => bridge.devices.map((d) => d.id)),
+    );
+    return suggestBridges(allDevices, bridgedIds);
+  }
+
+  public getBridgesWorkspace(): HomeKitBridgesWorkspaceSnapshot {
+    const allDevices = this.listHomeDevices();
+    const bridges = this.manager.listBridges();
+    const bridgedIds = new Set(bridges.flatMap((bridge) => bridge.devices.map((d) => d.id)));
+    const eligibleDevices: EligibleBridgeDeviceSummary[] = [];
+
+    for (const device of allDevices) {
+      if (!evaluatePublicationRoute(device).eligibleForBridge) continue;
+      const mapping = mapDeviceToHap(device);
+      if (mapping.characteristics.length === 0) continue;
+      eligibleDevices.push({
+        id: device.id,
+        name: device.name,
+        category: device.category,
+        roomId: device.roomId,
+        serviceType: mapping.serviceType,
+        characteristicCount: mapping.characteristics.length,
+        bridgedByBridgeId: this.manager.findBridgeIdForDevice(device.id),
+      });
+    }
+    eligibleDevices.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+
+    return {
+      bridges,
+      eligibleDevices,
+      suggestions: suggestBridges(allDevices, bridgedIds),
+    };
+  }
+
+  public async createBridge(input: {
+    readonly name: string;
+    readonly deviceIds?: readonly string[];
+  }): Promise<HomeKitBridgeOverview> {
+    const devices = await this.resolveDeviceList(input.deviceIds ?? []);
+    return this.manager.createBridge({ name: input.name, devices });
+  }
+
+  public async updateBridge(
+    bridgeId: string,
+    patch: { readonly name?: string; readonly deviceIds?: readonly string[] },
+  ): Promise<HomeKitBridgeOverview> {
+    const devices =
+      patch.deviceIds !== undefined ? await this.resolveDeviceList(patch.deviceIds) : undefined;
+    return this.manager.updateBridge(bridgeId, {
+      name: patch.name,
+      devices,
+    });
+  }
+
+  public async resetNamedBridge(bridgeId: string): Promise<HomeKitBridgeOverview> {
+    return this.manager.resetNamedBridgePairing(bridgeId);
+  }
+
+  public async deleteBridge(bridgeId: string): Promise<boolean> {
+    return this.manager.deleteBridge(bridgeId);
   }
 
   public async addDeviceToBridge(deviceId: string): Promise<BridgedAccessorySummary> {
@@ -172,11 +334,7 @@ export class HomeKitPublicationService implements OnApplicationBootstrap {
   public async selectBridgeDevices(
     deviceIds: readonly string[],
   ): Promise<PublicationGraphAuditReport> {
-    const devices: HausDevice[] = [];
-    for (const id of deviceIds) {
-      const d = await this.resolveDevice(id);
-      if (d) devices.push(d);
-    }
+    const devices = await this.resolveDeviceList(deviceIds);
     return this.manager.selectBridgeDevices(devices);
   }
 
@@ -230,6 +388,21 @@ export class HomeKitPublicationService implements OnApplicationBootstrap {
     allowedControllerIds: readonly string[],
   ): Promise<HomeKitStandaloneIdentity> {
     return this.manager.reauthorizeStandalone(id, allowedControllerIds);
+  }
+
+  private listHomeDevices(): readonly HausDevice[] {
+    return typeof this.homeService?.listDevices === 'function'
+      ? this.homeService.listDevices()
+      : [];
+  }
+
+  private async resolveDeviceList(deviceIds: readonly string[]): Promise<HausDevice[]> {
+    const devices: HausDevice[] = [];
+    for (const id of deviceIds) {
+      const device = await this.resolveDevice(id);
+      if (device) devices.push(device);
+    }
+    return devices;
   }
 
   private async resolveDevice(deviceId: string): Promise<HausDevice | null> {

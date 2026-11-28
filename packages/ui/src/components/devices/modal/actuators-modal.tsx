@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import { useTouchBar } from '@haus/touchbar/react';
 import { useEffect, useState } from 'react';
 import {
   colorToken,
@@ -12,14 +13,7 @@ import {
   transparentColor,
 } from '../../../ir/geometry.js';
 import { SolidMaterial } from '../../../ir/materials.js';
-import {
-  Box,
-  HausButton,
-  HausSlider,
-  Row,
-  Stack,
-  Text,
-} from '../../../primitives/index.js';
+import { Box, HausButton, HausSlider, Row, Stack, Text } from '../../../primitives/index.js';
 import { UiIcon } from '../../icon.js';
 import {
   DeviceModalHeroBanner,
@@ -212,6 +206,40 @@ export function LockModalPanel({
 }) {
   const [confirming, setConfirming] = useState<'lock' | 'unlock' | null>(null);
   const nextIntent = locked ? 'unlock' : 'lock';
+  const blocked = disabled || transitioning || !canToggle;
+  useEffect(() => setConfirming(null), [locked, canToggle]);
+  useTouchBar(
+    {
+      title: deviceName,
+      context: idPrefix,
+      items: confirming
+        ? [
+            { id: 'cancel', label: 'Cancel' },
+            {
+              id: 'confirm',
+              once: true,
+              label: confirming === 'unlock' ? 'Confirm unlock' : 'Confirm lock',
+              disabled: blocked || confirming !== nextIntent,
+            },
+          ]
+        : [
+            {
+              id: 'lock',
+              label: locked ? 'Unlock…' : 'Lock…',
+              disabled: blocked,
+            },
+          ],
+    },
+    (id) => {
+      if (id === 'cancel') setConfirming(null);
+      else if (id === 'lock' && !blocked) setConfirming(nextIntent);
+      else if (id === 'confirm' && confirming === nextIntent && !blocked) {
+        onConfirmAction(confirming);
+        setConfirming(null);
+      }
+    },
+    20,
+  );
 
   return (
     <DeviceModalOrbStage
@@ -257,11 +285,13 @@ export function LockModalPanel({
                 </HausButton>
                 <HausButton
                   id={`${idPrefix}-lock-confirm`}
+                  deviceAction={confirming}
                   size="sm"
                   variant={confirming === 'unlock' ? 'danger' : 'primary'}
                   fullWidth
-                  disabled={disabled}
+                  disabled={blocked || confirming !== nextIntent}
                   onPress={() => {
+                    if (blocked || confirming !== nextIntent) return;
                     onConfirmAction(confirming);
                     setConfirming(null);
                   }}
@@ -276,7 +306,7 @@ export function LockModalPanel({
               size="md"
               variant="secondary"
               fullWidth
-              disabled={disabled || transitioning}
+              disabled={blocked}
               onPress={() => setConfirming(nextIntent)}
             >
               {locked ? 'Unlock door' : 'Lock door'}

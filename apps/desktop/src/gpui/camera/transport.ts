@@ -6,8 +6,9 @@ import type {
   CameraEvent,
   CameraHomeKitStatus,
   CameraOperatingControl,
+  CameraSpotlightCommand,
 } from '@haus/core/transport';
-import { recordingDay, recordingMonthBoundaries } from '@haus/core/transport';
+import { parseCameraSpotlight, recordingDay, recordingMonthBoundaries } from '@haus/core/transport';
 import type { HausHelper } from '../../main/helper.js';
 import { isRecord } from '../../main/hub/types.js';
 
@@ -129,10 +130,12 @@ function parseCameraConfig(raw: unknown): CameraDeviceConfig | undefined {
     motionDetection: motion,
     operating: parseOperating(raw.operating),
     homekit: parseHomeKit(raw.homekit),
+    spotlight: parseCameraSpotlight(raw.spotlight),
   };
 }
 
 export interface GpuiCameraApi {
+  setSpotlight(cameraId: string, entityId: string, value: CameraSpotlightCommand): Promise<void>;
   availability(): Promise<CameraServiceAvailability>;
   listEvents(cameraId: string, query: CameraEventsQuery): Promise<CameraEvent[]>;
   recordedDays(cameraId: string, month: string): Promise<readonly string[]>;
@@ -149,10 +152,18 @@ export interface GpuiCameraApi {
     entityId: string,
     value: boolean,
   ): Promise<void>;
-  setHomeKit(cameraId: string, enabled: boolean, processor?: string): Promise<void>;
-  startHomeKitPairing(
+  setHomeKit(
     cameraId: string,
-  ): Promise<{ readonly paired: boolean; readonly code?: string }>;
+    enabled: boolean,
+    processor?: string,
+  ): Promise<CameraHomeKitStatus | undefined>;
+  startHomeKitPairing(cameraId: string): Promise<{
+    readonly paired: boolean;
+    readonly code?: string;
+    readonly setupUri?: string;
+    readonly expiresAt?: number;
+  }>;
+  closeHomeKitPairing(cameraId: string): Promise<void>;
   resetHomeKitPairing(cameraId: string): Promise<void>;
   clear(): void;
 }
@@ -248,12 +259,20 @@ export function createGpuiCameraApi(
         data: { control, entityId, value },
       });
     },
-    async setHomeKit(cameraId, enabled, processor = 'auto') {
+    async setSpotlight(cameraId, entityId, value) {
       await viewer().request({
+        method: 'POST',
+        path: `/api/cameras/${encodeURIComponent(cameraId)}/spotlight`,
+        data: { entityId, ...value },
+      });
+    },
+    async setHomeKit(cameraId, enabled, processor = 'auto') {
+      const res = await viewer().request({
         method: 'POST',
         path: `/api/cameras/${cameraId}/homekit`,
         data: { enabled, processor },
       });
+      return parseHomeKit(res);
     },
     async startHomeKitPairing(cameraId) {
       const res = await viewer().request({
@@ -262,9 +281,27 @@ export function createGpuiCameraApi(
         data: {},
       });
       if (isRecord(res) && res.paired === false && typeof res.code === 'string') {
-        return { paired: false, code: res.code };
+        const setupUri =
+          typeof res.setupUri === 'string'
+            ? res.setupUri
+            : typeof res.uri === 'string'
+              ? res.uri
+              : undefined;
+        return {
+          paired: false,
+          code: res.code,
+          setupUri,
+          expiresAt: typeof res.expiresAt === 'number' ? res.expiresAt : undefined,
+        };
       }
       return { paired: isRecord(res) && res.paired === true };
+    },
+    async closeHomeKitPairing(cameraId) {
+      await viewer().request({
+        method: 'POST',
+        path: `/api/cameras/${cameraId}/homekit/close`,
+        data: {},
+      });
     },
     async resetHomeKitPairing(cameraId) {
       await viewer().request({

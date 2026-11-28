@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import { useTouchBar } from '@haus/touchbar/react';
 import type { ReactNode } from 'react';
 import { corners, insets, pct, px, rgba } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
@@ -12,7 +13,8 @@ import {
   type CameraViewMode,
 } from './chrome.js';
 import { CameraToolbar, CameraToolButton } from './toolbar.js';
-import { cameraGlass, cameraStageCorners } from './surfaces.js';
+import { CameraFloatingPanel } from './panel.js';
+import { cameraGlass } from './surfaces.js';
 
 export function CameraModalView({
   title,
@@ -24,6 +26,7 @@ export function CameraModalView({
   playing,
   muted,
   muteDisabled,
+  muteLabel,
   fill,
   hasPtz,
   ptzOpen,
@@ -33,6 +36,7 @@ export function CameraModalView({
   eventsSheet,
   ptzPanel,
   settingsPanel,
+  talkControl,
   onSelectView,
   onTogglePlay,
   onToggleFullscreen,
@@ -52,6 +56,7 @@ export function CameraModalView({
   readonly playing?: boolean;
   readonly muted?: boolean;
   readonly muteDisabled?: boolean;
+  readonly muteLabel?: string;
   readonly fill: boolean;
   readonly hasPtz: boolean;
   readonly ptzOpen: boolean;
@@ -60,24 +65,46 @@ export function CameraModalView({
   readonly overlayTimeline: ReactNode;
   readonly eventsSheet: ReactNode;
   readonly ptzPanel?: ReactNode;
+  readonly talkControl?: ReactNode;
   readonly settingsPanel: ReactNode;
   readonly onSelectView: (view: CameraViewMode) => void;
   readonly onTogglePlay?: () => void;
   readonly onToggleFullscreen?: () => void;
   readonly onTogglePtz: () => void;
-  readonly onToggleMute: () => void;
+  readonly onToggleMute?: () => void;
   readonly onToggleFill: () => void;
   readonly onToggleSettings: () => void;
   readonly onDismissDrawers: () => void;
   readonly onClose: () => void;
 }) {
+  useTouchBar(
+    {
+      title,
+      items: [
+        { id: 'live', label: 'Live', selected: view === 'live' && !hasSelection },
+        { id: 'events', label: 'Events', selected: view === 'events' },
+        ...(hasSelection && onTogglePlay
+          ? [{ id: 'play', label: playing ? 'Pause' : 'Play' }]
+          : []),
+        { id: 'settings', label: 'Settings', selected: settingsOpen },
+        { id: 'close', label: 'Close camera' },
+      ],
+    },
+    (id) => {
+      if (id === 'live') onSelectView('live');
+      else if (id === 'events') onSelectView('events');
+      else if (id === 'play') onTogglePlay?.();
+      else if (id === 'settings') onToggleSettings();
+      else if (id === 'close') onClose();
+    },
+    30,
+  );
   const dialog = (
     <HausDialog size="cover" chromeless title={title} backdrop="blur" onClose={onClose}>
       <Box
         style={{
           layout: { position: 'relative', width: pct(100), height: pct(100), overflow: 'hidden' },
           material: new SolidMaterial(rgba(8, 8, 8, 1)),
-          corners: cameraStageCorners,
         }}
       >
         {/* Layer 1: Full-bleed video / snapshot stage */}
@@ -222,20 +249,26 @@ export function CameraModalView({
             fill={fill}
             muted={muted}
             muteDisabled={muteDisabled}
+            muteLabel={muteLabel}
             playing={playing}
             onTogglePlay={hasSelection ? onTogglePlay : undefined}
             onToggleMute={onToggleMute}
             onToggleFill={onToggleFill}
             onToggleFullscreen={onToggleFullscreen}
             extras={
-              !hasSelection && hasPtz ? (
-                <CameraToolButton
-                  id="camera-ptz-toggle"
-                  icon="move"
-                  label="Camera controls"
-                  active={ptzOpen}
-                  onPress={onTogglePtz}
-                />
+              !hasSelection ? (
+                <>
+                  {talkControl}
+                  {hasPtz && (
+                    <CameraToolButton
+                      id="camera-ptz-toggle"
+                      icon="move"
+                      label="Camera controls"
+                      active={ptzOpen}
+                      onPress={onTogglePtz}
+                    />
+                  )}
+                </>
               ) : undefined
             }
           />
@@ -267,25 +300,7 @@ export function CameraModalView({
           </Box>
         )}
 
-        {settingsOpen && (
-          <Box
-            style={{
-              layout: {
-                position: 'absolute',
-                inset: { top: px(72), right: px(24), bottom: px(96) },
-                width: px(350),
-                padding: insets(20),
-                overflowY: 'scroll',
-                minHeight: px(0),
-              },
-              material: new SolidMaterial(rgba(21, 21, 21, 0.97)),
-              border: { width: 1, color: rgba(255, 255, 255, 0.12) },
-              corners: corners(24),
-            }}
-          >
-            {settingsPanel}
-          </Box>
-        )}
+        <CameraFloatingPanel open={settingsOpen}>{settingsPanel}</CameraFloatingPanel>
       </Box>
     </HausDialog>
   );

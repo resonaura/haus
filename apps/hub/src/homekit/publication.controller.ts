@@ -9,26 +9,56 @@ import {
   HttpCode,
   NotFoundException,
   Param,
+  Patch,
   Post,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { IsArray, IsNumber, IsOptional, IsString } from 'class-validator';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { HomeKitPublicationService } from './publication.service.js';
 
-export interface AddBridgeDeviceDto {
-  deviceId: string;
+export class AddBridgeDeviceDto {
+  @IsString()
+  deviceId!: string;
 }
 
-export interface SelectBridgeDevicesDto {
-  deviceIds: string[];
+export class SelectBridgeDevicesDto {
+  @IsArray()
+  @IsString({ each: true })
+  deviceIds!: string[];
 }
 
-export interface ReauthorizeControllersDto {
-  allowedControllerIds: string[];
+export class CreateHomeKitBridgeDto {
+  @IsString()
+  name!: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  deviceIds?: string[];
 }
 
-export interface PublishStandaloneCameraDto {
+export class UpdateHomeKitBridgeDto {
+  @IsOptional()
+  @IsString()
+  name?: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  deviceIds?: string[];
+}
+
+export class ReauthorizeControllersDto {
+  @IsArray()
+  @IsString({ each: true })
+  allowedControllerIds!: string[];
+}
+
+export class PublishStandaloneCameraDto {
+  @IsOptional()
+  @IsNumber()
   port?: number;
 }
 
@@ -38,6 +68,75 @@ export interface PublishStandaloneCameraDto {
 @Controller('api/homekit/publication')
 export class HomeKitPublicationController {
   constructor(private readonly publicationService: HomeKitPublicationService) {}
+
+  @Get('bridges')
+  @ApiOperation({
+    summary: 'List all Apple Home bridges, compatible devices, and suggested bridge groups',
+  })
+  listBridgesWorkspace() {
+    return this.publicationService.getBridgesWorkspace();
+  }
+
+  @Post('bridges')
+  @HttpCode(201)
+  @ApiOperation({ summary: 'Create a named Apple Home bridge with selected accessories' })
+  async createBridge(@Body() body: CreateHomeKitBridgeDto) {
+    if (!body?.name || typeof body.name !== 'string') {
+      throw new BadRequestException({ error: 'invalid_bridge_name' });
+    }
+    try {
+      const bridge = await this.publicationService.createBridge({
+        name: body.name,
+        deviceIds: body.deviceIds,
+      });
+      return { status: 'created', bridge };
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'failed_to_create_bridge';
+      throw new BadRequestException({ error: msg });
+    }
+  }
+
+  @Patch('bridges/:bridgeId')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Rename an Apple Home bridge or update its bridged accessories' })
+  async updateBridge(@Param('bridgeId') bridgeId: string, @Body() body: UpdateHomeKitBridgeDto) {
+    try {
+      const bridge = await this.publicationService.updateBridge(bridgeId, {
+        name: body?.name,
+        deviceIds: body?.deviceIds,
+      });
+      return { status: 'updated', bridge };
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'failed_to_update_bridge';
+      if (msg.startsWith('Bridge not found:')) {
+        throw new NotFoundException({ error: msg });
+      }
+      throw new BadRequestException({ error: msg });
+    }
+  }
+
+  @Post('bridges/:bridgeId/reset')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Reset pairing credentials for a specific Apple Home bridge' })
+  async resetNamedBridge(@Param('bridgeId') bridgeId: string) {
+    try {
+      const bridge = await this.publicationService.resetNamedBridge(bridgeId);
+      return { status: 'reset', bridge };
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'failed_to_reset_bridge';
+      if (msg.startsWith('Bridge not found:')) {
+        throw new NotFoundException({ error: msg });
+      }
+      throw new BadRequestException({ error: msg });
+    }
+  }
+
+  @Delete('bridges/:bridgeId')
+  @ApiOperation({ summary: 'Delete an Apple Home bridge and unbridge its accessories' })
+  async deleteBridge(@Param('bridgeId') bridgeId: string) {
+    const removed = await this.publicationService.deleteBridge(bridgeId);
+    return { removed, bridgeId };
+  }
 
   @Get('bridge')
   @ApiOperation({ summary: 'Get Haus HAP bridge publication and pairing status' })

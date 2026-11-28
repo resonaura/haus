@@ -180,7 +180,14 @@ export class CameraMediaCoordinator {
         if (!active && warmed) return { active: false, warm: false, streamPath };
         if (active && warmed) return { active: true, warm: true, source: 'hub', streamPath };
       }
-      return { active: res.warm === true, streamPath, ...res };
+      return {
+        active: res.warm === true,
+        streamPath,
+        ...res,
+        ...(res.warm === true && this.host.sessions
+          ? { nativeStreamPath: `/api/cameras/${cameraId}/live.ts` }
+          : {}),
+      };
     }
     if (this.host.sessions) {
       const res = await this.host.sessions.touch(
@@ -194,7 +201,12 @@ export class CameraMediaCoordinator {
         if (!active && warmed) return { active: false, warm: false, streamPath };
         if (active && warmed) return { active: true, warm: true, source: 'hub', streamPath };
       }
-      return { active: res.warm === true, streamPath, ...res };
+      return {
+        active: res.warm === true,
+        streamPath,
+        ...res,
+        ...(res.warm === true ? { nativeStreamPath: `/api/cameras/${cameraId}/live.ts` } : {}),
+      };
     }
     if (this.host.streamWarmer) {
       const warmed = await this.host.streamWarmer(cameraId, active);
@@ -228,6 +240,21 @@ export class CameraMediaCoordinator {
       warm: keepalives.size > 0,
       streamPath: `/api/cameras/${cameraId}/live/index.m3u8`,
     };
+  }
+
+  async liveStream(cameraId: string, owner: string, signal: AbortSignal): Promise<Response> {
+    const sessions = this.host.sessions;
+    const camera = sessions?.camera(cameraId);
+    const entry = camera && sessions?.entries.get(`${camera.id}:${owner}`);
+    if (!sessions || !entry || entry.until <= sessions.now())
+      return new Response(null, { status: 404 });
+    return sessions.request(entry.node, `/v1/cameras/sessions/${entry.id}/live`, {
+      method: 'POST',
+      data: { owner: entry.owner },
+      signal: AbortSignal.any([signal, sessions.abort.signal]),
+      headerTimeout: 8000,
+      timeout: 24 * 60 * 60 * 1000,
+    });
   }
 
   async triggerRecording(

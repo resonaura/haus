@@ -41,10 +41,28 @@ struct RegEntry {
     key: Arc<str>,
     text: SharedString,
     layout: TextLayout,
+    /// Cumulative translation applied when replaying a scrolled subtree.
+    offset: gpui::Point<gpui::Pixels>,
     /// See [`selection::RegisteredText::group`].
     group: Option<u64>,
     /// Paint-order hitbox used to verify no upper layer occludes this text run.
     hitbox: Option<gpui::Hitbox>,
+}
+
+impl RegEntry {
+    #[inline]
+    fn bounds(&self) -> Bounds<gpui::Pixels> {
+        let b = self.layout.bounds();
+        Bounds {
+            origin: b.origin + self.offset,
+            size: b.size,
+        }
+    }
+
+    #[inline]
+    fn index_for_position(&self, position: gpui::Point<gpui::Pixels>) -> Result<usize, usize> {
+        self.layout.index_for_position(position - self.offset)
+    }
 }
 
 #[derive(Default)]
@@ -129,26 +147,57 @@ pub fn text_paint_checkpoint() -> TextPaintCheckpoint {
     }
 }
 
-pub fn replay_text_paint_range(
+pub fn replay_text_paint_range_translated(
     start: &TextPaintCheckpoint,
     end: &TextPaintCheckpoint,
+    dx: f32,
+    dy: f32,
 ) -> (TextPaintCheckpoint, TextPaintCheckpoint) {
+    let translated = dx != 0.0 || dy != 0.0;
+    let delta = point(px(dx), px(dy));
     let new_start = text_paint_checkpoint();
     PREV_REGISTRY.with(|prev| {
         let prev = prev.borrow();
         if start.registry <= end.registry && end.registry <= prev.len() {
+            let slice = &prev[start.registry..end.registry];
             REGISTRY.with(|curr| {
-                curr.borrow_mut()
-                    .extend_from_slice(&prev[start.registry..end.registry]);
+                let mut curr = curr.borrow_mut();
+                if !translated {
+                    curr.extend_from_slice(slice);
+                } else {
+                    curr.reserve(slice.len());
+                    for entry in slice {
+                        let mut moved = entry.clone();
+                        moved.offset = moved.offset + delta;
+                        if let Some(hb) = &mut moved.hitbox {
+                            hb.bounds.origin = hb.bounds.origin + delta;
+                        }
+                        curr.push(moved);
+                    }
+                }
             });
         }
     });
     PREV_START_REGIONS.with(|prev| {
         let prev = prev.borrow();
         if start.start_regions <= end.start_regions && end.start_regions <= prev.len() {
+            let slice = &prev[start.start_regions..end.start_regions];
             START_REGIONS.with(|curr| {
-                curr.borrow_mut()
-                    .extend_from_slice(&prev[start.start_regions..end.start_regions]);
+                let mut curr = curr.borrow_mut();
+                if !translated {
+                    curr.extend_from_slice(slice);
+                } else {
+                    curr.reserve(slice.len());
+                    for region in slice {
+                        curr.push(StartRegion {
+                            bounds: Bounds {
+                                origin: region.bounds.origin + delta,
+                                size: region.bounds.size,
+                            },
+                            selectable: region.selectable,
+                        });
+                    }
+                }
             });
         }
     });
@@ -164,9 +213,22 @@ pub fn replay_text_paint_range(
     PREV_HIGHLIGHTS.with(|prev| {
         let prev = prev.borrow();
         if start.highlights <= end.highlights && end.highlights <= prev.len() {
+            let slice = &prev[start.highlights..end.highlights];
             HIGHLIGHTS.with(|curr| {
-                curr.borrow_mut()
-                    .extend_from_slice(&prev[start.highlights..end.highlights]);
+                let mut curr = curr.borrow_mut();
+                if !translated {
+                    curr.extend_from_slice(slice);
+                } else {
+                    curr.reserve(slice.len());
+                    for hl in slice {
+                        let mut moved = hl.clone();
+                        for rect in &mut moved.rects {
+                            rect.0 += dx;
+                            rect.1 += dy;
+                        }
+                        curr.push(moved);
+                    }
+                }
             });
         }
     });
@@ -491,6 +553,7 @@ impl SelectableRun {
                     key: key.clone(),
                     text: text.clone(),
                     layout: layout.clone(),
+                    offset: gpui::Point::default(),
                     group: *group,
                     hitbox: hitbox.cloned(),
                 })
@@ -656,7 +719,7 @@ fn registry_point_filtered(
             if !include(entry) {
                 continue;
             }
-            let b = entry.layout.bounds();
+            let b = entry.bounds();
             if b.contains(&position) {
                 contained = Some(ei);
                 continue;
@@ -688,7 +751,7 @@ fn registry_point_filtered(
         }
 
         let ei = contained.or(nearest.map(|(ei, _)| ei))?;
-        let ix = match reg[ei].layout.index_for_position(position) {
+        let ix = match reg[ei].index_for_position(position) {
             Ok(ix) | Err(ix) => ix,
         };
         Some((ei, ix))
@@ -715,7 +778,7 @@ fn registry_point_on_line(
             .is_some_and(|hb| window.is_hitbox_occluded_by_upper_layer(hb.id))
     })?;
     REGISTRY.with(|r| {
-        let b = r.borrow().get(ei)?.layout.bounds();
+        let b = r.borrow().get(ei)?.bounds();
         (position.y >= b.top() && position.y <= b.bottom()).then_some((ei, ix))
     })
 }

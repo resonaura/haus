@@ -12,9 +12,13 @@ const { resolve, sep } = require('node:path');
 const config = getDefaultConfig(__dirname);
 const typescriptSources = [
   resolve(__dirname, 'src'),
-  ...['core', 'ha', 'state', 'ui'].map((name) => resolve(__dirname, '../../packages', name, 'src')),
+  ...['core', 'ha', 'state', 'ui', 'haptics', 'touchbar'].map((name) =>
+    resolve(__dirname, '../../packages', name, 'src'),
+  ),
 ].map((directory) => directory.concat(sep));
-const uiSource = resolve(__dirname, '../../packages/ui/src').concat(sep);
+const reactPeerSources = ['ui', 'touchbar'].map((name) =>
+  resolve(__dirname, '../../packages', name, 'src').concat(sep),
+);
 const appOrigin = resolve(__dirname, 'package.json');
 
 // Shared packages use NodeNext ESM imports so their emitted JavaScript runs on Node.
@@ -22,7 +26,7 @@ const appOrigin = resolve(__dirname, 'package.json');
 config.resolver.resolveRequest = (context, moduleName, platform) => {
   // Resolve the UI peers from the app so React Native and shared JSX use the same React instance.
   if (
-    context.originModulePath.startsWith(uiSource) &&
+    reactPeerSources.some((directory) => context.originModulePath.startsWith(directory)) &&
     /^(?:react(?:\/|$)|react-native(?:\/|$)|react-native-svg(?:\/|$))/.test(moduleName)
   ) {
     return context.resolveRequest(

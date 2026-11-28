@@ -30,11 +30,17 @@
   padding-right: 0;
 }
 :root[data-window-controls='traffic-left'] .window-handle {
-  height: 45px;
+  height: var(--window-handle-height, 45px);
 }
 :root[data-window-controls='native-left'] .sidebar-scroll,
 :root[data-window-controls='traffic-left'] .sidebar-scroll {
-  margin-top: 7px;
+  margin-top: var(--window-scroll-top-gap, 7px);
+}
+:root[data-window-fullscreen='true'] .window-handle {
+  height: var(--window-fullscreen-handle-height, 12px);
+}
+:root[data-window-fullscreen='true'] .sidebar-scroll {
+  margin-top: 0;
 }
 .window-controls {
   position: fixed;
@@ -43,9 +49,9 @@
   -webkit-app-region: no-drag;
 }
 .window-controls.is-traffic {
-  top: 22px;
-  left: 22px;
-  gap: 8px;
+  top: var(--traffic-light-y, 22px);
+  left: var(--traffic-light-x, 22px);
+  gap: var(--traffic-light-gap, 8px);
 }
 .window-control {
   display: grid;
@@ -145,13 +151,6 @@
 :root[data-window-fullscreen='true'] .topbar {
   padding-top: 0;
   min-height: 64px;
-}
-.history-canvas-hit-target,
-.history-canvas-offline-label {
-  transform: translateX(var(--filmstrip-subpixel, 0px));
-}
-.history-canvas-viewport {
-  scroll-behavior: auto;
 }
 @media (prefers-reduced-motion: reduce) {
   .window-control,

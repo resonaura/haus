@@ -10,13 +10,24 @@ use metal::Device;
 use parking_lot::Mutex;
 use std::{
     borrow::Cow,
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    },
 };
+
+struct RetiredTexture {
+    retire_after_seq: u64,
+    id: AtlasTextureId,
+    texture: AssertSend<metal::Texture>,
+}
 
 pub struct MetalAtlas {
     state: Mutex<MetalAtlasState>,
     last_submission: Mutex<Option<AssertSend<metal::CommandBuffer>>>,
+    compositor_flush: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
     has_tile_mutations: AtomicBool,
+    enqueued_scene_seq: AtomicU64,
 }
 
 impl MetalAtlas {
@@ -27,12 +38,41 @@ impl MetalAtlas {
                 is_apple_gpu,
                 monochrome_textures: Default::default(),
                 polychrome_textures: Default::default(),
+                retired_textures: Vec::new(),
                 tiles_by_key: Default::default(),
                 tile_generations: Default::default(),
                 next_tile_generation: 1,
             }),
             last_submission: Mutex::new(None),
+            compositor_flush: Mutex::new(None),
             has_tile_mutations: AtomicBool::new(false),
+            enqueued_scene_seq: AtomicU64::new(0),
+        }
+    }
+
+    pub(crate) fn set_compositor_flush(&self, flush: Arc<dyn Fn() + Send + Sync>) {
+        *self.compositor_flush.lock() = Some(flush);
+    }
+
+    pub(crate) fn clear_compositor_flush(&self) {
+        *self.compositor_flush.lock() = None;
+    }
+
+    pub(crate) fn next_enqueued_scene_seq(&self) -> u64 {
+        self.enqueued_scene_seq.fetch_add(1, Ordering::AcqRel) + 1
+    }
+
+    pub(crate) fn complete_scene_seq(&self, completed_seq: u64) {
+        let mut lock = self.state.lock();
+        if !lock.retired_textures.is_empty() {
+            lock.reclaim_retired_textures_before(completed_seq);
+        }
+    }
+
+    pub(crate) fn reclaim_all_retired_textures(&self) {
+        let mut lock = self.state.lock();
+        if !lock.retired_textures.is_empty() {
+            lock.reclaim_retired_textures_before(u64::MAX);
         }
     }
 
@@ -50,6 +90,9 @@ impl MetalAtlas {
     }
 
     fn wait_for_pending_submissions(&self) {
+        if let Some(flush) = self.compositor_flush.lock().clone() {
+            flush();
+        }
         // All frames use one ordered Metal command queue. Waiting for the most
         // recent submission also completes every older frame that could sample
         // an atlas tile before replace_region mutates it in place.
@@ -58,8 +101,8 @@ impl MetalAtlas {
         }
     }
 
-    pub(crate) fn metal_texture(&self, id: AtlasTextureId) -> metal::Texture {
-        self.state.lock().texture(id).metal_texture.clone()
+    pub(crate) fn try_metal_texture(&self, id: AtlasTextureId) -> Option<metal::Texture> {
+        self.state.lock().try_metal_texture(id)
     }
 }
 
@@ -68,6 +111,7 @@ struct MetalAtlasState {
     is_apple_gpu: bool,
     monochrome_textures: AtlasTextureList<MetalAtlasTexture>,
     polychrome_textures: AtlasTextureList<MetalAtlasTexture>,
+    retired_textures: Vec<RetiredTexture>,
     tiles_by_key: FxHashMap<AtlasKey, AtlasTile>,
     tile_generations: FxHashMap<(AtlasTextureId, TileId), u64>,
     next_tile_generation: u64,
@@ -130,6 +174,7 @@ impl PlatformAtlas for MetalAtlas {
     }
 
     fn remove(&self, key: &AtlasKey) {
+        let async_compositor = self.compositor_flush.lock().is_some();
         let mut lock = self.state.lock();
         let Some(tile) = lock.tiles_by_key.remove(key) else {
             return;
@@ -137,6 +182,10 @@ impl PlatformAtlas for MetalAtlas {
         let id = tile.texture_id;
         lock.bump_tile_generation(id, tile.tile_id);
         self.has_tile_mutations.store(true, Ordering::Relaxed);
+        let retire_after_seq = self
+            .enqueued_scene_seq
+            .load(Ordering::Acquire)
+            .saturating_add(1);
 
         let textures = match id.kind {
             AtlasTextureKind::Monochrome => &mut lock.monochrome_textures,
@@ -156,7 +205,15 @@ impl PlatformAtlas for MetalAtlas {
             texture.allocator.deallocate(tile.tile_id.into());
             texture.decrement_ref_count();
             if texture.is_unreferenced() {
-                textures.free_list.push(id.index as usize);
+                if async_compositor {
+                    lock.retired_textures.push(RetiredTexture {
+                        retire_after_seq,
+                        id,
+                        texture: texture.metal_texture,
+                    });
+                } else {
+                    textures.free_list.push(id.index as usize);
+                }
             } else {
                 *texture_slot = Some(texture);
             }
@@ -260,6 +317,45 @@ impl MetalAtlasState {
         .unwrap()
         .as_mut()
         .unwrap()
+    }
+
+    fn reclaim_retired_textures_before(&mut self, completed_seq: u64) {
+        let mut keep = Vec::with_capacity(self.retired_textures.len());
+        for entry in std::mem::take(&mut self.retired_textures) {
+            if completed_seq > entry.retire_after_seq {
+                let textures = match entry.id.kind {
+                    AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
+                    AtlasTextureKind::Polychrome => &mut self.polychrome_textures,
+                    AtlasTextureKind::Subpixel => unreachable!(),
+                };
+                if textures
+                    .textures
+                    .get(entry.id.index as usize)
+                    .is_some_and(Option::is_none)
+                {
+                    textures.free_list.push(entry.id.index as usize);
+                }
+            } else {
+                keep.push(entry);
+            }
+        }
+        self.retired_textures = keep;
+    }
+
+    fn try_metal_texture(&self, id: AtlasTextureId) -> Option<metal::Texture> {
+        let textures = match id.kind {
+            AtlasTextureKind::Monochrome => &self.monochrome_textures,
+            AtlasTextureKind::Polychrome => &self.polychrome_textures,
+            AtlasTextureKind::Subpixel => unreachable!(),
+        };
+        if let Some(Some(tex)) = textures.textures.get(id.index as usize) {
+            return Some(tex.metal_texture.0.clone());
+        }
+        self.retired_textures
+            .iter()
+            .rev()
+            .find(|entry| entry.id == id)
+            .map(|entry| entry.texture.0.clone())
     }
 
     fn texture(&self, id: AtlasTextureId) -> &MetalAtlasTexture {
@@ -448,7 +544,7 @@ mod tests {
         let tile_a2 = insert_tile(&atlas, &key_a, small);
 
         // The texture must actually exist — this would panic before the fix.
-        let _texture = atlas.metal_texture(tile_a2.texture_id);
+        assert!(atlas.try_metal_texture(tile_a2.texture_id).is_some());
     }
 
     #[test]

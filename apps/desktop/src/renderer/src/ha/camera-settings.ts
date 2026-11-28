@@ -5,6 +5,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
+import { parseCameraSpotlight } from '@haus/core/transport';
+
 export interface ActivityStatus {
   state: string;
   fresh?: boolean;
@@ -14,6 +16,7 @@ export interface ActivityStatus {
   blocked?: 'capacity' | 'unsupported';
 }
 export interface CameraSettings {
+  spotlight?: import('@haus/core/transport').CameraSpotlightState;
   operating?: Partial<
     Record<
       'indicator' | 'nightVision',
@@ -99,7 +102,14 @@ export class CameraSettingsCache {
     const pending = this.load()
       .then((result) => {
         if (revision !== this.revision) return;
-        this.cameras = result.cameras;
+        this.cameras = result.cameras.map((camera) =>
+          camera.spotlight === undefined
+            ? camera
+            : {
+                ...camera,
+                spotlight: parseCameraSpotlight(camera.spotlight),
+              },
+        );
         this.loadedAt = this.now();
         this.emit();
       })

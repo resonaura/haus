@@ -21,6 +21,7 @@ import type {
   HostVectorProps,
   HostVideoProps,
 } from '../renderers/host.js';
+import { sliderDetent } from '../controls/haptics.js';
 import { useHausUi } from './context.js';
 
 /** Blurs the content underneath, increasing the radius toward `edge` (`bottom` by default, or `top`). */
@@ -47,7 +48,26 @@ export function ProgressiveBlur({
 /** Platform-neutral range input leaf delegated strictly to `UiHostAdapter`. */
 export function RangeInput(props: HostRangeInputProps): React.ReactElement {
   const ctx = useHausUi();
-  return ctx.contentHost.renderRangeInput?.(props, ctx) ?? ctx.host.renderRangeInput(props, ctx);
+  const position = React.useRef(sliderDetent(props.value, props.min, props.max, props.step));
+  React.useEffect(() => {
+    position.current = sliderDetent(props.value, props.min, props.max, props.step);
+  }, [props.value, props.min, props.max, props.step]);
+  const input = {
+    ...props,
+    onChange: (value: number) => {
+      const next = sliderDetent(value, props.min, props.max, props.step);
+      if (
+        !props.disabled &&
+        next !== undefined &&
+        position.current !== undefined &&
+        next !== position.current
+      )
+        ctx.haptics?.perform('detent');
+      position.current = next;
+      props.onChange?.(value);
+    },
+  };
+  return ctx.contentHost.renderRangeInput?.(input, ctx) ?? ctx.host.renderRangeInput(input, ctx);
 }
 
 /** Platform-neutral text input leaf delegated strictly to `UiHostAdapter`. */
@@ -115,5 +135,5 @@ export function CanvasSurface(props: HostCanvasProps): React.ReactElement {
 /** Platform-neutral link leaf delegated strictly to `UiHostAdapter`. */
 export function HausLink(props: HostLinkProps): React.ReactElement {
   const ctx = useHausUi();
-  return ctx.host.renderLink(props, ctx);
+  return ctx.contentHost.renderLink?.(props, ctx) ?? ctx.host.renderLink(props, ctx);
 }

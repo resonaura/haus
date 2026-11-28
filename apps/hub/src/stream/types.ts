@@ -19,4 +19,5 @@ export interface StreamService {
   getSource(token: string, resource: string): Promise<StreamSourceResult>;
   getLivePlaylist(cameraId: string): Promise<StreamSourceResult>;
   getLiveSegment(cameraId: string, segment: string): Promise<StreamSourceResult>;
+  getLiveStream?(cameraId: string, owner: string, signal: AbortSignal): Promise<Response>;
 }

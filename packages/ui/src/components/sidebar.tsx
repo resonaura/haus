@@ -17,6 +17,7 @@ import { useHausUi } from '../primitives/context.js';
 import { Box, Pressable, Row, ScrollView, Stack, Text } from '../primitives/elements.js';
 import { resolveColorToCss } from '../renderers/contract.js';
 import { SCROLL_SHADOW_PRESETS } from '../renderers/scroll-shadow.js';
+import { DESKTOP_SIDEBAR_CHROME } from '../tokens/chrome.js';
 import { SidebarNavButton } from './chrome.js';
 import { UiIcon } from './icon.js';
 import type { UiIconName } from './icons.js';
@@ -66,6 +67,8 @@ export function SidebarLayout<Route extends string>({
   selected,
   onSelect,
   backedByWindow = false,
+  fullscreen = false,
+  trafficLights = true,
   children,
 }: {
   readonly items?: readonly SidebarItem<Route>[];
@@ -76,6 +79,8 @@ export function SidebarLayout<Route extends string>({
   readonly selected: Route;
   readonly onSelect: (route: Route) => void;
   readonly backedByWindow?: boolean;
+  readonly fullscreen?: boolean;
+  readonly trafficLights?: boolean;
   readonly children: ReactNode;
 }) {
   const { theme } = useHausUi();
@@ -106,6 +111,11 @@ export function SidebarLayout<Route extends string>({
   const activeContextual = contextual ?? lastContextual;
   const sidebarWidth = expandedWidth;
   const padX = 14;
+  const handleHeightPx = fullscreen
+    ? DESKTOP_SIDEBAR_CHROME.fullscreenHandleHeightPx
+    : DESKTOP_SIDEBAR_CHROME.handleHeightPx;
+  const scrollTopPx =
+    !fullscreen && trafficLights ? DESKTOP_SIDEBAR_CHROME.trafficLightScrollTopPx : 0;
 
   const paneBlurMotion: UiMotionSpec = sliding
     ? {
@@ -174,7 +184,7 @@ export function SidebarLayout<Route extends string>({
           material: backedByWindow ? undefined : new SolidMaterial(colorToken('surfaceSecondary')),
         }}
       >
-        <Box ariaHidden style={{ layout: { height: px(45), flexShrink: 0 } }} />
+        <Box ariaHidden style={{ layout: { height: px(handleHeightPx), flexShrink: 0 } }} />
 
         <Box
           className={`sidebar-context-viewport ${sliding ? 'is-sliding' : ''}`}
@@ -225,7 +235,7 @@ export function SidebarLayout<Route extends string>({
                     minHeight: px(0),
                     direction: 'column',
                     gap: px(14),
-                    padding: insets(0, 0, 12, 0),
+                    padding: insets(scrollTopPx, 0, 12, 0),
                   },
                 }}
               >
@@ -282,7 +292,7 @@ export function SidebarLayout<Route extends string>({
                       minHeight: px(0),
                       direction: 'column',
                       gap: px(0),
-                      padding: insets(0, 0, 12, 0),
+                      padding: insets(scrollTopPx, 0, 12, 0),
                     },
                   }}
                 >

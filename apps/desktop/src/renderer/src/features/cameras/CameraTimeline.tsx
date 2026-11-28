@@ -15,7 +15,7 @@ import { recordingDay, recordingDayRange } from '../../model/recording-calendar'
 import { useDelayedPending } from '../../hooks/useDelayedPending';
 import { RecordingRuler } from './RecordingRuler';
 import { RecordingRail } from './RecordingRail';
-import { HistoryFilmstrip } from './HistoryFilmstrip';
+import { CameraFilmstrip, cameraGlass } from '@haus/ui/components';
 import { message } from '../../hooks/useHaus';
 import {
   chronologicalRecordings,
@@ -175,7 +175,10 @@ export function CameraTimeline({
       setDay(recordingDay(Date.now()));
       setError('');
     } catch (reason) {
-      setError(message(reason));
+      const msg = message(reason);
+      setError(
+        msg === 'recording_disabled' ? 'Enable camera recording in Camera settings first.' : msg,
+      );
     } finally {
       setRecording(false);
     }
@@ -195,6 +198,7 @@ export function CameraTimeline({
       boxRef={timeline}
       className={`camera-timeline camera-timeline-inline ${expanded ? 'is-expanded' : 'is-overlay'}`}
       ariaLabel="Camera recordings"
+      style={{ material: cameraGlass(expanded ? 0.72 : 0, 22) }}
       dataAttrs={{
         'data-empty': !events.length || undefined,
         'data-playback': (!expanded && Boolean(selected)) || undefined,
@@ -362,7 +366,8 @@ export function CameraTimeline({
                   onEarlier={history.earlier}
                 />
               ) : (
-                <HistoryFilmstrip
+                <CameraFilmstrip
+                  thumbnailSource={(id) => `haus-media://recordings/${id}/thumbnail`}
                   followRevision={liveRevision}
                   centerRef={timeline}
                   events={ordered}
@@ -375,11 +380,17 @@ export function CameraTimeline({
                   hasEarlier={Boolean(history.older)}
                   loading={loading}
                   onEarlier={history.earlier}
-                  onSelect={choose}
+                  onSelect={(id) => {
+                    const event = events.find((item) => item.id === id);
+                    if (event) choose(event);
+                  }}
                   hasLater={Boolean(history.newer)}
                   onLater={history.later}
                   onDayChange={(at) => setDay(recordingDay(at))}
-                  onScrub={onScrub}
+                  onScrub={(id, seconds, playing) => {
+                    const event = events.find((item) => item.id === id);
+                    if (event) onScrub(event, seconds, playing);
+                  }}
                 />
               )}
             </Box>

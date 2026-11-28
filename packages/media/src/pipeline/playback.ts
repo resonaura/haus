@@ -5,12 +5,14 @@ import type { MediaProcessResult, MediaProcessRunOptions } from './transcode.js'
 
 export interface PlaybackProfile {
   copyVideo?: boolean;
+  recordAudio?: boolean;
   audioTrimSeconds?: number;
   videoDuration?: number;
 }
 
 export function playbackArguments({
   copyVideo = false,
+  recordAudio = true,
   audioTrimSeconds = 0,
   videoDuration,
 }: PlaybackProfile = {}): string[] {
@@ -47,13 +49,7 @@ export function playbackArguments({
           '-video_track_timescale',
           '90000',
         ]),
-    '-c:a',
-    'aac',
-    '-b:a',
-    '96k',
-    '-af',
-    audioFilter,
-    '-shortest',
+    ...(recordAudio ? ['-c:a', 'aac', '-b:a', '96k', '-af', audioFilter, '-shortest'] : ['-an']),
     ...(videoDuration !== undefined && Number.isFinite(videoDuration) && videoDuration > 0
       ? ['-t', String(videoDuration)]
       : []),
@@ -66,7 +62,6 @@ export interface PlaybackTranscodeOptions extends PlaybackProfile {
   input: string;
   output: string;
   concat?: boolean;
-  recordAudio?: boolean;
   timeout?: number;
   signal?: AbortSignal;
   runtime?: MediaProcessRunOptions['runtime'];
@@ -96,8 +91,7 @@ export function transcodePlayback({
       ...(concat ? ['-f', 'concat', '-safe', '0'] : []),
       '-i',
       input,
-      ...(recordAudio ? ['-c:a', 'aac', '-b:a', '96k'] : ['-an']),
-      ...playbackArguments({ copyVideo, audioTrimSeconds, videoDuration }),
+      ...playbackArguments({ copyVideo, recordAudio, audioTrimSeconds, videoDuration }),
       output,
     ],
     { timeout, signal, runtime },

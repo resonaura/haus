@@ -214,6 +214,7 @@ export function PowerStripPanel({
               ariaPressed={outlet.active}
               disabled={!available}
               onActivate={() => onToggle(outlet.id)}
+              deviceAction={outlet.active ? 'off' : 'on'}
               style={{
                 layout: {
                   width: px(90),

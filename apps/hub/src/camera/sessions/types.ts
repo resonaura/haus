@@ -90,6 +90,8 @@ export interface SessionCamera {
     manufacturer?: string;
     model?: string;
   };
+  independentSource?: boolean;
+  kitsuneSource?: NvrCameraSource;
   nativeProvider?: unknown;
   nativeSource?: NvrCameraSource;
 }

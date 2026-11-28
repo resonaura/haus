@@ -164,6 +164,15 @@ impl TaffyLayoutEngine {
         self.computed_layouts.clear();
     }
 
+    /// Drops all retained Taffy nodes and measurement memos (e.g. after registering new fonts).
+    pub fn reset_retained(&mut self) {
+        self.taffy.clear();
+        self.retained.clear();
+        self.transient.clear();
+        self.stretched.clear();
+        self.uprooted.clear();
+    }
+
     /// Releases every node no request took this frame, and starts the next frame.
     fn release_unclaimed(&mut self) {
         let frame = self.frame;
@@ -413,7 +422,10 @@ impl TaffyLayoutEngine {
             let mut taffy_style = style.to_taffy(rem_size, scale_factor);
             taffy_style.size.width = taffy::style::Dimension::length(raw_device_size.width);
             taffy_style.size.height = taffy::style::Dimension::length(raw_device_size.height);
-            taffy_style.min_size = taffy::geometry::Size::auto();
+            taffy_style.min_size = taffy::geometry::Size {
+                width: taffy::style::Dimension::length(0.0),
+                height: taffy::style::Dimension::length(0.0),
+            };
             taffy_style.max_size = taffy::geometry::Size::auto();
             taffy_style.flex_basis = taffy::style::Dimension::auto();
             taffy_style.flex_grow = 0.0;

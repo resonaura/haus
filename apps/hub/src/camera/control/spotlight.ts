@@ -7,20 +7,8 @@
 
 import { spotlightIdentity } from '@haus/kitsune/native';
 
-export interface CameraSpotlightState {
-  id: string;
-  available: boolean;
-  on: boolean;
-  brightness?: number;
-  hue?: number;
-  saturation?: number;
-  colorTemperature?: number;
-  capabilities: {
-    brightness: boolean;
-    color: boolean;
-    colorTemperature?: { minKelvin: number; maxKelvin: number };
-  };
-}
+import type { CameraSpotlightState } from '@haus/core/transport';
+export type { CameraSpotlightState } from '@haus/core/transport';
 
 export interface CameraSpotlightRegistry {
   cameras: {

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useEffect, useState } from 'react';
+import { powerHapticAction } from '@haus/haptics';
 import { lightStateDescription } from '@haus/core/optimistic';
 import type { Preferences } from '@haus/core/preferences';
 import type { HassEntity, Snapshot } from '@haus/ha/types';
@@ -167,6 +168,14 @@ export function DeviceCards({
               deviceIcon={device.deviceIcon}
               desktop
               onQuick={action}
+              quickDeviceAction={powerHapticAction(
+                accessory.state.state,
+                !!action &&
+                  !managementUrl &&
+                  !accessory.powerStrip &&
+                  quick === 'toggle' &&
+                  accessory.state.entity_id.split('.')[0] !== 'automation',
+              )}
               quickDisabled={disabled || (!managementUrl && !device.available)}
               quickLabel={managementUrl ? `Open ${device.name} in browser` : undefined}
               opened={selected === device.id}

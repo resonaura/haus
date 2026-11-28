@@ -24,6 +24,7 @@ import type {
 } from '../renderers/host.js';
 import { composeStyles, resolveInteractiveStyle } from '../styles/sheet.js';
 import { useHausUi } from './context.js';
+import { withHapticFeedback } from './activation.js';
 export * from './media.js';
 
 export interface BoxProps {
@@ -74,6 +75,7 @@ export interface BoxProps {
   readonly onTouchMove?: () => void;
   readonly onPointerEnter?: () => void;
   readonly onPointerLeave?: () => void;
+  readonly onLayout?: (size: { readonly width: number; readonly height: number }) => void;
   readonly onSecondaryPress?: () => void;
   readonly onContextMenu?: (event: React.MouseEvent<HTMLElement>) => void;
   readonly onDragStart?: (event: React.DragEvent<HTMLElement>) => void;
@@ -322,6 +324,8 @@ export interface PressableProps {
   readonly ariaExpanded?: boolean;
   readonly ariaControls?: string;
   readonly disabled?: boolean;
+  /** Opt in only at a device power or lock command; navigation and settings have no power action. */
+  readonly deviceAction?: import('../controls/haptics.js').DeviceHapticAction;
   readonly stopPropagation?: boolean;
   readonly selected?: boolean;
   readonly pressableRef?: React.Ref<unknown>;
@@ -341,10 +345,7 @@ export interface PressableProps {
   readonly children?: React.ReactNode;
 }
 
-/**
- * Interactive pressable primitive with automatic hover/pressed/focus/disabled state
- * evaluation directly from pure TypeScript `UiStyleSpec.states`.
- */
+/** Evaluates interaction styles for hosts without native pseudo-styles. */
 function StateTrackedPressable({
   style,
   disabled,
@@ -399,8 +400,9 @@ function StateTrackedPressable({
  * Hosts with `nativeInteractiveStates` compile `hover`/`pressed`/`focus` into native
  * renderer pseudo-styles with zero JS round-trips.
  */
-export function Pressable(props: PressableProps): React.ReactElement {
+export function Pressable(input: PressableProps): React.ReactElement {
   const ctx = useHausUi();
+  const props = withHapticFeedback(input, ctx.haptics);
   if (ctx.contentHost.nativeInteractiveStates) {
     const resolvedStyle = props.style
       ? resolveInteractiveStyle(props.style, {

@@ -206,3 +206,5 @@ export const lightThemeTokens: ThemeTokens = {
 export function getThemeTokens(mode: 'dark' | 'light' = 'dark'): ThemeTokens {
   return mode === 'light' ? lightThemeTokens : darkThemeTokens;
 }
+
+export * from './chrome.js';

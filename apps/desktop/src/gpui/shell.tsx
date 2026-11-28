@@ -43,6 +43,8 @@ export function DesktopShell({
   footer,
   contextual,
   expandedWidth = sidebarWidths.expanded,
+  fullscreen = false,
+  trafficLights = process.platform === 'darwin',
   children,
 }: {
   sidebar?: SidebarBackdrop;
@@ -53,6 +55,8 @@ export function DesktopShell({
   footer?: SidebarItem<HomeRoute>;
   contextual?: SidebarContextualNav;
   expandedWidth?: number;
+  fullscreen?: boolean;
+  trafficLights?: boolean;
   children: ReactNode;
 }) {
   const backedByWindow = useSyncExternalStore(
@@ -75,6 +79,8 @@ export function DesktopShell({
       selected={route}
       onSelect={onSelect}
       backedByWindow={backedByWindow}
+      fullscreen={fullscreen}
+      trafficLights={trafficLights}
     >
       {children}
     </SidebarLayout>

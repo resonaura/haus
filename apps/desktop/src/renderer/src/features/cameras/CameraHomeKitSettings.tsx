@@ -6,18 +6,9 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Box,
-  HausButton,
-  HausCode,
-  HausSwitch,
-  Row,
-  SelectInput,
-  Text,
-  VectorGraphic,
-} from '@haus/ui';
-import { Home, ShieldCheck } from 'lucide-react';
-import QRCode from 'qrcode';
+import { Text } from '@haus/ui';
+import { CameraHomeKitActions, CameraHomeKitCard, cameraHomeKitLabel } from '@haus/ui/components';
+import { encodeHomeKitQr } from '../../../../shared/qr';
 import { cameraSettings } from '../../ha/camera-settings';
 import { useCameraSettings } from '../../hooks/useCameraSettings';
 import { serverRequest } from '../servers/server-api';
@@ -32,17 +23,8 @@ export function CameraHomeKitSettings({ cameraId }: { cameraId: string }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [pairing, setPairing] = useState<Setup>();
-  const [confirmReset, setConfirmReset] = useState(false);
   const paired = settings?.paired ?? settings?.state === 'paired';
-  const qr = useMemo(() => {
-    if (!pairing || !/^X-HM:\/\/[0-9A-Z]{13}$/.test(pairing.setupUri)) return;
-    const { modules } = QRCode.create(pairing.setupUri, { errorCorrectionLevel: 'M' });
-    const path = [];
-    for (let row = 0; row < modules.size; row++)
-      for (let column = 0; column < modules.size; column++)
-        if (modules.get(row, column)) path.push(`M${column + 4} ${row + 4}h1v1h-1z`);
-    return { size: modules.size + 8, path: path.join('') };
-  }, [pairing]);
+  const qr = useMemo(() => encodeHomeKitQr(pairing?.setupUri), [pairing?.setupUri]);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -66,7 +48,6 @@ export function CameraHomeKitSettings({ cameraId }: { cameraId: string }) {
   }, [pairing]);
   useEffect(() => {
     if (paired || !settings?.enabled) setPairing(undefined);
-    if (!paired) setConfirmReset(false);
   }, [paired, settings?.enabled]);
   useEffect(() => {
     if (!settings?.enabled && !paired) return;
@@ -85,8 +66,22 @@ export function CameraHomeKitSettings({ cameraId }: { cameraId: string }) {
     setError('');
     setPairing(undefined);
     try {
-      await serverRequest('POST', `/api/cameras/${cameraId}/homekit`, { enabled, processor });
+      const next = await serverRequest<{ paired?: boolean; state?: string }>(
+        'POST',
+        `/api/cameras/${cameraId}/homekit`,
+        { enabled, processor },
+      );
       await cameraSettings.refresh(true);
+      const isPaired = next?.paired === true || next?.state === 'paired' || paired;
+      if (enabled && !isPaired) {
+        const pairValue = await serverRequest<Pairing>(
+          'POST',
+          `/api/cameras/${cameraId}/homekit/pair`,
+          {},
+        ).catch(() => undefined);
+        if (mounted.current && pairValue && !pairValue.paired) setPairing(pairValue);
+        await cameraSettings.refresh(true);
+      }
     } catch (reason) {
       if (mounted.current)
         setError(
@@ -121,7 +116,6 @@ export function CameraHomeKitSettings({ cameraId }: { cameraId: string }) {
       await serverRequest('POST', `/api/cameras/${cameraId}/homekit/${action}`, {});
       if (mounted.current) {
         setPairing(undefined);
-        setConfirmReset(false);
       }
       await cameraSettings.refresh(true);
     } catch (reason) {
@@ -134,135 +128,48 @@ export function CameraHomeKitSettings({ cameraId }: { cameraId: string }) {
     }
   };
   return (
-    <Box semantic="section" className="camera-homekit-settings" ariaLabel="Apple Home">
-      <HausSwitch
-        isSelected={settings?.enabled ?? false}
-        isDisabled={!settings || pending}
-        aria-label="Apple Home"
-        label={
-          <Row gapPx={6}>
-            <Home size={17} aria-hidden="true" /> Apple Home
-          </Row>
-        }
-        onChange={(enabled) => void save(enabled)}
-      />
-      <Text semantic="p">
-        Live video, sound and Secure Video events from your camera’s shared activity sensor. Haus
-        Hub keeps the Apple Home connection.
-      </Text>
-      {!settings && <Text semantic="p">Update Haus Hub to set up Apple Home cameras.</Text>}
-      {settings?.enabled && (
-        <>
-          <Text semantic="label" className="camera-homekit-worker">
-            Video processing
-            <SelectInput
-              value={settings.processor}
-              disabled={pending}
-              options={[
-                { value: 'auto', label: 'NVR automatically · follow Live priorities' },
-                ...servers.map((server) => ({
-                  value: server.managedId ?? server.id,
-                  label: server.name,
-                })),
-                { value: 'home', label: 'Haus Hub · uses local CPU' },
-              ]}
-              onChange={(next) => void save(true, next)}
-            />
-          </Text>
-          <Box className="camera-analysis-placement" role="status">
-            <ShieldCheck size={17} aria-hidden="true" />
-            <Box>
-              <Text semantic="strong">
-                {paired
-                  ? 'Connected to Apple Home'
-                  : settings.state === 'pairing'
-                    ? 'Ready to pair'
-                    : settings.state === 'unavailable'
-                      ? 'Waiting for media'
-                      : 'Ready for setup'}
-              </Text>
-              <Text semantic="p">
-                {settings.message ??
-                  (settings.prebufferReady
-                    ? `Pre-event footage ready${settings.processorName ? ` on ${settings.processorName}` : ''}.`
-                    : 'Recording and audio preferences are managed in Apple Home.')}
-              </Text>
-            </Box>
-          </Box>
-          {!paired && !pairing && (
-            <HausButton variant="secondary" isPending={pending} onPress={() => void pair()}>
-              Add to Apple Home
-            </HausButton>
-          )}
-          {!paired && pairing && (
-            <Box className="camera-homekit-pairing" role="status">
-              {qr && (
-                <VectorGraphic
-                  className="camera-homekit-qr"
-                  viewWidth={qr.size}
-                  viewHeight={qr.size}
-                  background="white"
-                  role="img"
-                  ariaLabel="Apple Home pairing QR code"
-                  shapeRendering="crispEdges"
-                  paths={[{ d: qr.path, fill: 'black' }]}
-                />
-              )}
-              <Text>
-                On your iPhone, open Home → Add Accessory and scan this QR code. You can also enter
-                the setup code manually.
-              </Text>
-              <HausCode ariaLabel="HomeKit setup code">{pairing.code}</HausCode>
-              <Text semantic="small">
-                Pairing is available for 10 minutes. An Apple home hub and iCloud+ enable Secure
-                Video recording.
-              </Text>
-              {settings.pairingManagement && (
-                <HausButton
-                  variant="secondary"
-                  isPending={pending}
-                  onPress={() => void manage('close')}
-                >
-                  Stop pairing
-                </HausButton>
-              )}
-            </Box>
-          )}
-        </>
+    <CameraHomeKitCard
+      enabled={settings?.enabled ?? false}
+      loaded={Boolean(settings)}
+      pending={pending}
+      status={cameraHomeKitLabel(
+        settings?.enabled === true,
+        paired === true,
+        settings?.state,
+        Boolean(pairing),
       )}
-      {paired &&
-        settings?.pairingManagement &&
-        (confirmReset ? (
-          <Box className="camera-homekit-pairing">
-            <Text semantic="p">
-              Resetting disconnects this camera from every paired Apple Home controller. Remove the
-              old camera from Apple Home before adding it again.
-            </Text>
-            <HausButton variant="danger" isPending={pending} onPress={() => void manage('reset')}>
-              Reset pairing
-            </HausButton>
-            <HausButton
-              variant="secondary"
-              isDisabled={pending}
-              onPress={() => setConfirmReset(false)}
-            >
-              Cancel
-            </HausButton>
-          </Box>
-        ) : (
-          <HausButton
-            variant="secondary"
-            isDisabled={pending}
-            onPress={() => setConfirmReset(true)}
-          >
-            Manage pairing
-          </HausButton>
-        ))}
+      onToggle={(enabled) => void save(enabled)}
+    >
+      {(settings?.enabled || paired) && (
+        <CameraHomeKitActions
+          paired={paired}
+          state={settings?.state}
+          message={settings?.message}
+          prebufferReady={settings?.prebufferReady}
+          processorName={settings?.processorName}
+          processor={settings?.processor}
+          processorOptions={[
+            { value: 'auto', label: 'NVR automatically · follow Live priorities' },
+            ...servers.map((server) => ({
+              value: server.managedId ?? server.id,
+              label: server.name,
+            })),
+            { value: 'home', label: 'Haus Hub · uses local CPU' },
+          ]}
+          code={pairing?.code}
+          qr={qr}
+          pending={pending}
+          onChangeProcessor={settings?.enabled ? (next) => void save(true, next) : undefined}
+          onPair={() => void pair()}
+          onStopPairing={settings?.pairingManagement ? () => void manage('close') : undefined}
+          onReset={settings?.pairingManagement ? () => void manage('reset') : undefined}
+        />
+      )}
       {error && (
-        <Text semantic="p" className="form-error" role="alert">
+        <Text tone="critical" role="alert">
           {error}
         </Text>
       )}
-    </Box>
+    </CameraHomeKitCard>
   );
 }

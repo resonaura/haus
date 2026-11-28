@@ -60,6 +60,7 @@ const MAX_FRAMES_IN_FLIGHT: usize = 2;
 const IDLE_RELEASE: Duration = Duration::from_secs(2);
 const LAYER_DEPTH: usize = 8;
 const MAX_BACKDROP_CACHE_ENTRIES: usize = 32;
+const MAX_LAYER_BLUR_CACHE_ENTRIES: usize = 48;
 
 fn canonical_f32_bits(value: f32) -> u32 {
     if value == 0.0 { 0 } else { value.to_bits() }
@@ -254,14 +255,228 @@ impl BackdropBlurCache {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct LayerBlurCacheKey {
+    viewport_size: (i32, i32),
+    phase: (u16, u16),
+    local_digest: u64,
+}
+
+struct LayerBlurCacheEntry {
+    key: LayerBlurCacheKey,
+    texture: metal::Texture,
+    recorded_origin: Point<ScaledPixels>,
+    used: Instant,
+    used_frame_seq: u64,
+}
+
 #[derive(Default)]
-struct FramePacing {
-    in_flight: AtomicUsize,
-    waiting: AtomicBool,
-    wake: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
+struct LayerBlurCache {
+    viewport_size: Size<DevicePixels>,
+    entries: Vec<LayerBlurCacheEntry>,
+}
+
+impl LayerBlurCache {
+    fn clear(&mut self) {
+        self.entries.clear();
+    }
+
+    fn sync_viewport(&mut self, viewport_size: Size<DevicePixels>) {
+        if self.viewport_size != viewport_size {
+            self.entries.clear();
+            self.viewport_size = viewport_size;
+        }
+    }
+
+    fn get_and_touch(
+        &mut self,
+        key: &LayerBlurCacheKey,
+        now: Instant,
+        frame_seq: u64,
+    ) -> Option<(metal::Texture, Point<ScaledPixels>)> {
+        let entry = self.entries.iter_mut().find(|entry| &entry.key == key)?;
+        entry.used = now;
+        entry.used_frame_seq = frame_seq;
+        Some((entry.texture.clone(), entry.recorded_origin))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn store(
+        &mut self,
+        device: &metal::Device,
+        command_buffer: &metal::CommandBufferRef,
+        pixel_format: MTLPixelFormat,
+        viewport_size: Size<DevicePixels>,
+        key: LayerBlurCacheKey,
+        recorded_origin: Point<ScaledPixels>,
+        prepared: &metal::TextureRef,
+        copy_scissor: Option<metal::MTLScissorRect>,
+        now: Instant,
+        frame_seq: u64,
+    ) {
+        self.sync_viewport(viewport_size);
+        let tex_w = prepared.width();
+        let tex_h = prepared.height();
+        if tex_w == 0 || tex_h == 0 {
+            return;
+        }
+        let (origin_x, origin_y, copy_w, copy_h) = match copy_scissor {
+            Some(scissor) => {
+                let x = scissor.x.min(tex_w);
+                let y = scissor.y.min(tex_h);
+                let w = scissor.width.min(tex_w.saturating_sub(x));
+                let h = scissor.height.min(tex_h.saturating_sub(y));
+                (x, y, w, h)
+            }
+            None => (0, 0, tex_w, tex_h),
+        };
+        if copy_w == 0 || copy_h == 0 {
+            return;
+        }
+
+        let alloc_texture = || {
+            let descriptor = metal::TextureDescriptor::new();
+            descriptor.set_texture_type(metal::MTLTextureType::D2);
+            descriptor.set_pixel_format(pixel_format);
+            descriptor.set_width(tex_w);
+            descriptor.set_height(tex_h);
+            descriptor.set_storage_mode(metal::MTLStorageMode::Private);
+            descriptor.set_usage(
+                metal::MTLTextureUsage::RenderTarget | metal::MTLTextureUsage::ShaderRead,
+            );
+            device.new_texture(&descriptor)
+        };
+
+        let max_in_flight = MAX_FRAMES_IN_FLIGHT as u64;
+        let cache_texture = if let Some(existing_idx) =
+            self.entries.iter().position(|entry| entry.key == key)
+        {
+            let can_reuse = (self.entries[existing_idx].used_frame_seq + max_in_flight) < frame_seq
+                && self.entries[existing_idx].texture.width() == tex_w
+                && self.entries[existing_idx].texture.height() == tex_h;
+            if !can_reuse {
+                self.entries[existing_idx].texture = alloc_texture();
+            }
+            self.entries[existing_idx].recorded_origin = recorded_origin;
+            self.entries[existing_idx].used = now;
+            self.entries[existing_idx].used_frame_seq = frame_seq;
+            self.entries[existing_idx].texture.clone()
+        } else if self.entries.len() >= MAX_LAYER_BLUR_CACHE_ENTRIES {
+            let lru_idx = self
+                .entries
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, entry)| entry.used_frame_seq)
+                .map(|(idx, _)| idx)
+                .unwrap_or(0);
+            let can_reuse = (self.entries[lru_idx].used_frame_seq + max_in_flight) < frame_seq
+                && self.entries[lru_idx].texture.width() == tex_w
+                && self.entries[lru_idx].texture.height() == tex_h;
+            if can_reuse {
+                let entry = &mut self.entries[lru_idx];
+                entry.key = key;
+                entry.recorded_origin = recorded_origin;
+                entry.used = now;
+                entry.used_frame_seq = frame_seq;
+                entry.texture.clone()
+            } else {
+                let texture = alloc_texture();
+                self.entries[lru_idx] = LayerBlurCacheEntry {
+                    key,
+                    texture: texture.clone(),
+                    recorded_origin,
+                    used: now,
+                    used_frame_seq: frame_seq,
+                };
+                texture
+            }
+        } else {
+            let texture = alloc_texture();
+            self.entries.push(LayerBlurCacheEntry {
+                key,
+                texture: texture.clone(),
+                recorded_origin,
+                used: now,
+                used_frame_seq: frame_seq,
+            });
+            texture
+        };
+
+        let blit = command_buffer.new_blit_command_encoder();
+        blit.copy_from_texture(
+            prepared,
+            0,
+            0,
+            metal::MTLOrigin {
+                x: origin_x,
+                y: origin_y,
+                z: 0,
+            },
+            metal::MTLSize {
+                width: copy_w,
+                height: copy_h,
+                depth: 1,
+            },
+            &cache_texture,
+            0,
+            0,
+            metal::MTLOrigin {
+                x: origin_x,
+                y: origin_y,
+                z: 0,
+            },
+        );
+        blit.end_encoding();
+    }
+
+    fn release_idle_at(&mut self, now: Instant) {
+        self.entries
+            .retain(|entry| now.duration_since(entry.used) < IDLE_RELEASE);
+    }
+}
+
+fn monotonic_epoch() -> Instant {
+    static EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    *EPOCH.get_or_init(Instant::now)
+}
+
+#[derive(Default)]
+pub(crate) struct FramePacing {
+    pub(crate) in_flight: AtomicUsize,
+    pub(crate) waiting: AtomicBool,
+    pub(crate) last_commit_ns: std::sync::atomic::AtomicU64,
+    pub(crate) wake: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
 }
 
 impl FramePacing {
+    pub(crate) fn record_commit(&self) {
+        let ns = monotonic_epoch().elapsed().as_nanos() as u64;
+        self.last_commit_ns.store(ns, Ordering::Relaxed);
+    }
+
+    pub(crate) fn gpu_behind(&self) -> bool {
+        let now_ns = monotonic_epoch().elapsed().as_nanos() as u64;
+        let committed_ns = self.last_commit_ns.load(Ordering::Relaxed);
+        if now_ns.saturating_sub(committed_ns) >= FRAME_STALL.as_nanos() as u64 {
+            return false;
+        }
+        self.waiting.store(true, Ordering::SeqCst);
+        if self.in_flight.load(Ordering::SeqCst) < MAX_FRAMES_IN_FLIGHT {
+            self.waiting.store(false, Ordering::SeqCst);
+            return false;
+        }
+        true
+    }
+
+    pub(crate) fn notify_if_ready(&self) {
+        if self.in_flight.load(Ordering::SeqCst) < MAX_FRAMES_IN_FLIGHT
+            && self.waiting.swap(false, Ordering::SeqCst)
+            && let Some(wake) = self.wake.lock().as_ref()
+        {
+            wake();
+        }
+    }
+
     fn frame_done(&self) {
         self.in_flight.fetch_sub(1, Ordering::SeqCst);
         if self.waiting.swap(false, Ordering::SeqCst)
@@ -273,7 +488,7 @@ impl FramePacing {
 }
 
 pub type Context = Arc<Mutex<InstanceBufferPool>>;
-pub type Renderer = MetalRenderer;
+pub type Renderer = crate::metal_compositor::MetalCompositor;
 
 pub unsafe fn new_renderer(
     context: self::Context,
@@ -282,7 +497,7 @@ pub unsafe fn new_renderer(
     _bounds: gpui::Size<f32>,
     transparent: bool,
 ) -> Renderer {
-    MetalRenderer::new(context, transparent)
+    crate::metal_compositor::MetalCompositor::new(MetalRenderer::new(context, transparent))
 }
 
 pub struct InstanceBufferPool {
@@ -377,6 +592,7 @@ pub struct MetalRenderer {
     path_sample_count: u32,
     filter_targets: FilterTargets,
     backdrop_cache: BackdropBlurCache,
+    layer_blur_cache: LayerBlurCache,
     frame_seq: u64,
     /// Offscreen render target reused across `render_scene` calls when
     /// rendering headlessly without reading pixels back.
@@ -719,6 +935,7 @@ impl MetalRenderer {
             path_sample_count: PATH_SAMPLE_COUNT,
             filter_targets: FilterTargets::default(),
             backdrop_cache: BackdropBlurCache::default(),
+            layer_blur_cache: LayerBlurCache::default(),
             frame_seq: MAX_FRAMES_IN_FLIGHT as u64 + 1,
             #[cfg(any(test, feature = "test-support"))]
             headless_render_target: None,
@@ -732,6 +949,14 @@ impl MetalRenderer {
 
     pub fn layer(&self) -> Option<&metal::MetalLayerRef> {
         self.layer.as_ref().map(|l| l.as_ref())
+    }
+
+    pub(crate) fn layer_handle(&self) -> Option<metal::MetalLayer> {
+        self.layer.clone()
+    }
+
+    pub(crate) fn frame_pacing(&self) -> &Arc<FramePacing> {
+        &self.frame_pacing
     }
 
     pub fn layer_ptr(&self) -> *mut CAMetalLayer {
@@ -779,6 +1004,9 @@ impl MetalRenderer {
         }
         if self.backdrop_cache.viewport_size != size {
             self.backdrop_cache.clear();
+        }
+        if self.layer_blur_cache.viewport_size != size {
+            self.layer_blur_cache.clear();
         }
     }
 
@@ -902,6 +1130,7 @@ impl MetalRenderer {
             }
         }
         self.backdrop_cache.release_idle_at(now);
+        self.layer_blur_cache.release_idle_at(now);
     }
 
     pub fn update_transparency(&mut self, transparent: bool) {
@@ -949,6 +1178,7 @@ impl MetalRenderer {
         };
 
         self.frame_pacing.in_flight.fetch_add(1, Ordering::SeqCst);
+        self.frame_pacing.record_commit();
         let pacing = self.frame_pacing.clone();
         let pacing_block = ConcreteBlock::new(move |_| pacing.frame_done()).copy();
         command_buffer.add_completed_handler(&pacing_block);
@@ -965,16 +1195,7 @@ impl MetalRenderer {
     }
 
     pub fn gpu_behind(&self) -> bool {
-        if self.committed_at.elapsed() >= FRAME_STALL {
-            return false;
-        }
-        let pacing = &self.frame_pacing;
-        pacing.waiting.store(true, Ordering::SeqCst);
-        if pacing.in_flight.load(Ordering::SeqCst) < MAX_FRAMES_IN_FLIGHT {
-            pacing.waiting.store(false, Ordering::SeqCst);
-            return false;
-        }
-        true
+        self.frame_pacing.gpu_behind()
     }
 
     pub fn set_frame_waker(&self, wake: impl Fn() + Send + Sync + 'static) {
@@ -1227,10 +1448,56 @@ impl MetalRenderer {
         rect.map(Some)
     }
 
+    fn precompute_layer_blur_keys(
+        &self,
+        scene: &Scene,
+        filtered: bool,
+        viewport_size: Size<DevicePixels>,
+    ) -> Vec<Option<LayerBlurCacheKey>> {
+        if !filtered || scene.effects.is_empty() || !gpui::incremental_rendering_enabled() {
+            return vec![None; scene.effects.len()];
+        }
+        let tile_generations = self.sprite_atlas.snapshot_tile_generations();
+        let lookup_gen = |tex_id: AtlasTextureId, tile_id: gpui::TileId| -> u64 {
+            tile_generations
+                .as_ref()
+                .and_then(|map| map.get(&(tex_id, tile_id)).copied())
+                .unwrap_or(0)
+        };
+        let vp_tuple = (viewport_size.width.0, viewport_size.height.0);
+        let mut keys = Vec::with_capacity(scene.effects.len());
+        for (idx, layer) in scene.effects.iter().enumerate() {
+            let ox = layer.source_bounds.origin.x.0;
+            let oy = layer.source_bounds.origin.y.0;
+            if (ox - ox.round()).abs() > 1e-3 || (oy - oy.round()).abs() > 1e-3 {
+                keys.push(None);
+                continue;
+            }
+            let phase_step = match BlurPasses::for_sigma(layer.filter.blur) {
+                BlurPasses::Gaussian(_) => 1_i32,
+                BlurPasses::Kawase(kawase) => 1_i32 << kawase.levels,
+            };
+            let phase = (
+                (ox.round() as i32).rem_euclid(phase_step) as u16,
+                (oy.round() as i32).rem_euclid(phase_step) as u16,
+            );
+            let key = scene
+                .layer_local_blur_digest(idx, lookup_gen)
+                .map(|local_digest| LayerBlurCacheKey {
+                    viewport_size: vp_tuple,
+                    phase,
+                    local_digest,
+                });
+            keys.push(key);
+        }
+        keys
+    }
+
     fn precompute_backdrop_keys(
         &self,
         scene: &Scene,
         filtered: bool,
+        layer_keys: &[Option<LayerBlurCacheKey>],
         viewport_size: Size<DevicePixels>,
         clear_alpha_bits: u32,
     ) -> Vec<Option<BackdropCacheKey>> {
@@ -1271,14 +1538,18 @@ impl MetalRenderer {
                     && wanted.len() == sim_stack.len()
                     && let Some(open) = sim_stack.last_mut()
                 {
-                    let next = scene.effects[wanted[shared]];
+                    let next_idx = wanted[shared];
+                    let next = scene.effects[next_idx];
                     let layer = scene.effects[*open];
-                    if layer.can_merge_with(&next)
+                    let cacheable = layer_keys.get(*open).and_then(|k| *k).is_some()
+                        || layer_keys.get(next_idx).and_then(|k| *k).is_some();
+                    if !cacheable
+                        && layer.can_merge_with(&next)
                         && sim_wiped
                             .last()
                             .is_some_and(|wiped| covers(*wiped, layer_wipe(next)))
                     {
-                        *open = wanted[shared];
+                        *open = next_idx;
                         merged = true;
                         break;
                     }
@@ -1391,14 +1662,21 @@ impl MetalRenderer {
         self.frame_time = Instant::now();
         self.frame_seq = self.frame_seq.wrapping_add(1);
         self.backdrop_cache.sync_viewport(viewport_size);
+        self.layer_blur_cache.sync_viewport(viewport_size);
         let command_queue = self.command_queue.clone();
         let command_buffer = command_queue.new_command_buffer();
         let alpha = if self.opaque { 1. } else { 0. };
         let clear_alpha_bits = canonical_f32_bits(alpha as f32);
         let filtered =
             filters_enabled() && (!scene.effects.is_empty() || scene.has_backdrops());
-        let backdrop_keys =
-            self.precompute_backdrop_keys(scene, filtered, viewport_size, clear_alpha_bits);
+        let layer_keys = self.precompute_layer_blur_keys(scene, filtered, viewport_size);
+        let backdrop_keys = self.precompute_backdrop_keys(
+            scene,
+            filtered,
+            &layer_keys,
+            viewport_size,
+            clear_alpha_bits,
+        );
         let all_backdrops_cached = !backdrop_keys.is_empty()
             && backdrop_keys
                 .iter()
@@ -1427,13 +1705,20 @@ impl MetalRenderer {
         // share the target when everything it draws lands inside it.
         let mut wiped: Vec<Bounds<ScaledPixels>> = Vec::new();
         let mut backdrop_batch_cursor: usize = 0;
+        let mut skipped_cached_layer: Option<usize> = None;
 
-        for batch in scene.batches() {
+        'batch_loop: for batch in scene.batches() {
             let wanted = filtered
                 .then(|| scene.filtered(scene.batch_order(&batch)))
                 .flatten()
                 .map(|index| scene.filter_chain(index))
                 .unwrap_or_default();
+            if let Some(skip_idx) = skipped_cached_layer {
+                if wanted.contains(&skip_idx) {
+                    continue 'batch_loop;
+                }
+                skipped_cached_layer = None;
+            }
             let shared = stack
                 .iter()
                 .zip(wanted.iter())
@@ -1447,14 +1732,18 @@ impl MetalRenderer {
                     && let Some(open) = stack.last_mut()
                     && let Some(span) = spans.last_mut()
                 {
-                    let next = scene.effects[wanted[shared]];
+                    let next_idx = wanted[shared];
+                    let next = scene.effects[next_idx];
                     let layer = scene.effects[*open];
-                    if layer.can_merge_with(&next)
+                    let cacheable = layer_keys.get(*open).and_then(|k| *k).is_some()
+                        || layer_keys.get(next_idx).and_then(|k| *k).is_some();
+                    if !cacheable
+                        && layer.can_merge_with(&next)
                         && wiped
                             .last()
                             .is_some_and(|wiped| covers(*wiped, layer_wipe(next)))
                     {
-                        *open = wanted[shared];
+                        *open = next_idx;
                         *span = span.union(&next.destination_clip());
                         merged = true;
                         break;
@@ -1470,6 +1759,7 @@ impl MetalRenderer {
                 command_encoder = self.close_layer(
                     command_buffer,
                     layer,
+                    layer_keys.get(index).copied().flatten(),
                     clip,
                     stack.len(),
                     &main_texture,
@@ -1477,11 +1767,27 @@ impl MetalRenderer {
                 );
             }
 
-            for index in wanted.iter().skip(shared + usize::from(merged)) {
+            for &index in wanted.iter().skip(shared + usize::from(merged)) {
                 if stack.len() >= LAYER_DEPTH {
                     break;
                 }
-                let layer = scene.effects[*index];
+                if Some(index) == wanted.last().copied()
+                    && let Some(key) = layer_keys.get(index).copied().flatten()
+                    && let Some((cached_tex, recorded_origin)) = self
+                        .layer_blur_cache
+                        .get_and_touch(&key, self.frame_time, self.frame_seq)
+                {
+                    self.composite_cached_layer(
+                        command_encoder,
+                        &cached_tex,
+                        scene.effects[index],
+                        recorded_origin,
+                        viewport_size,
+                    );
+                    skipped_cached_layer = Some(index);
+                    continue 'batch_loop;
+                }
+                let layer = scene.effects[index];
                 let depth = stack.len();
 
                 command_encoder.end_encoding();
@@ -1492,7 +1798,7 @@ impl MetalRenderer {
                 command_encoder =
                     new_discarding_command_encoder(command_buffer, &target, viewport_size);
                 self.clear_within(command_encoder, layer_wipe(layer), viewport_size);
-                stack.push(*index);
+                stack.push(index);
                 spans.push(layer.destination_clip());
                 wiped.push(layer_wipe(layer));
             }
@@ -1852,6 +2158,7 @@ impl MetalRenderer {
             command_encoder = self.close_layer(
                 command_buffer,
                 layer,
+                layer_keys.get(index).copied().flatten(),
                 clip,
                 stack.len(),
                 &main_texture,
@@ -1883,10 +2190,12 @@ impl MetalRenderer {
     /// Blurs a filtered layer that has just closed, when its filter asks for a blur, and
     /// composites it as the first draw of a pass that resumes its parent. The caller carries on
     /// drawing through the encoder it returns. `depth` is the closed layer's own nesting depth.
+    #[allow(clippy::too_many_arguments)]
     fn close_layer<'a>(
         &mut self,
         command_buffer: &'a metal::CommandBufferRef,
         layer: LayerEffect,
+        cache_key: Option<LayerBlurCacheKey>,
         clip: Bounds<ScaledPixels>,
         depth: usize,
         main_texture: &metal::TextureRef,
@@ -1914,6 +2223,36 @@ impl MetalRenderer {
             ),
             false => source,
         };
+        if let Some(key) = cache_key {
+            let wipe = layer_wipe(layer);
+            let vp_w = viewport_size.width.0 as f32;
+            let vp_h = viewport_size.height.0 as f32;
+            let unclipped_in_vp = wipe.left().0 >= 0.0
+                && wipe.top().0 >= 0.0
+                && wipe.right().0 <= vp_w
+                && wipe.bottom().0 <= vp_h
+                && clip == layer.destination_bounds;
+            if unclipped_in_vp
+                && let Some(copy_scissor) = Self::blur_settled_scissor(
+                    layer.filter.blur,
+                    Some(layer.source_bounds),
+                    viewport_size,
+                )
+            {
+                self.layer_blur_cache.store(
+                    &self.device,
+                    command_buffer,
+                    self.pixel_format,
+                    viewport_size,
+                    key,
+                    layer.source_bounds.origin,
+                    &blurred,
+                    copy_scissor,
+                    self.frame_time,
+                    self.frame_seq,
+                );
+            }
+        }
         let encoder = new_command_encoder_for_texture(command_buffer, &onto, viewport_size, None);
         self.composite_layer(encoder, &blurred, layer, clip, viewport_size);
         encoder
@@ -2158,6 +2497,75 @@ impl MetalRenderer {
             &viewport_size as *const Size<DevicePixels> as *const _,
         );
         let params = mask_params(layer, clip);
+        encoder.set_fragment_bytes(
+            FilterInputIndex::Params as u64,
+            mem::size_of::<MaskParams>() as u64,
+            &params as *const MaskParams as *const _,
+        );
+        encoder.set_scissor_rect(within);
+        encoder.draw_primitives(metal::MTLPrimitiveType::TriangleStrip, 0, 4);
+        encoder.set_scissor_rect(whole_scissor(viewport_size));
+    }
+
+    fn composite_cached_layer(
+        &self,
+        encoder: &metal::RenderCommandEncoderRef,
+        source: &metal::TextureRef,
+        layer: LayerEffect,
+        recorded_origin: Point<ScaledPixels>,
+        viewport_size: Size<DevicePixels>,
+    ) {
+        let clip = layer.destination_clip();
+        let Some(within) = Self::scissor(layer.destination_scissor_bounds(clip), viewport_size, 1)
+        else {
+            return;
+        };
+        let vp_bounds = Bounds::new(
+            point(ScaledPixels(0.0), ScaledPixels(0.0)),
+            size(
+                ScaledPixels(viewport_size.width.0 as f32),
+                ScaledPixels(viewport_size.height.0 as f32),
+            ),
+        );
+        let eff_clip = clip.intersect(&vp_bounds);
+        if eff_clip.is_empty() {
+            return;
+        }
+        let shift = layer.source_bounds.origin - recorded_origin;
+        let masked = layer.filter.fades() || layer.filter.clips_corners();
+        encoder.set_render_pipeline_state(match masked {
+            true => &self.masked_pipeline_state,
+            false => &self.composite_pipeline_state,
+        });
+        encoder.set_fragment_texture(FilterInputIndex::Source as u64, Some(source));
+        encoder.set_fragment_bytes(
+            FilterInputIndex::ViewportSize as u64,
+            mem::size_of_val(&viewport_size) as u64,
+            &viewport_size as *const Size<DevicePixels> as *const _,
+        );
+        let params = MaskParams {
+            source_bounds: Bounds {
+                origin: eff_clip.origin - shift,
+                size: eff_clip.size,
+            },
+            fade_bounds: Bounds {
+                origin: layer.clip_bounds.origin - shift,
+                size: layer.clip_bounds.size,
+            },
+            transform_origin: [recorded_origin.x.0, recorded_origin.y.0],
+            translation: [shift.x.0, shift.y.0],
+            inv_matrix: [1.0, 0.0, 0.0, 1.0],
+            fwd_matrix: [1.0, 0.0, 0.0, 1.0],
+            fade_top: layer.filter.fade_top,
+            fade_bottom: layer.filter.fade_bottom,
+            fade_left: layer.filter.fade_left,
+            fade_right: layer.filter.fade_right,
+            clip_radii: layer.filter.clip_radii,
+            clip_smoothing: layer.filter.clip_smoothing,
+            transform_flags: 1,
+            pad0: 0,
+            pad1: 0,
+        };
         encoder.set_fragment_bytes(
             FilterInputIndex::Params as u64,
             mem::size_of::<MaskParams>() as u64,
@@ -2665,7 +3073,10 @@ impl MetalRenderer {
             return;
         }
 
-        let texture = self.sprite_atlas.metal_texture(texture_id);
+        let Some(texture) = self.sprite_atlas.try_metal_texture(texture_id) else {
+            log::error!("MetalAtlas missing monochrome texture {texture_id:?}; skipping batch");
+            return;
+        };
         let texture_size = size(
             DevicePixels(texture.width() as i32),
             DevicePixels(texture.height() as i32),
@@ -2719,7 +3130,10 @@ impl MetalRenderer {
             return;
         }
 
-        let texture = self.sprite_atlas.metal_texture(texture_id);
+        let Some(texture) = self.sprite_atlas.try_metal_texture(texture_id) else {
+            log::error!("MetalAtlas missing polychrome texture {texture_id:?}; skipping batch");
+            return;
+        };
         let texture_size = size(
             DevicePixels(texture.width() as i32),
             DevicePixels(texture.height() as i32),

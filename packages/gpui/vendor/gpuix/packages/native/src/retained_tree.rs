@@ -111,6 +111,7 @@ impl RetainedElement {
             || self.custom_props().contains_key("highlight")
             || self.style.as_deref().is_some_and(|s| {
                 s.position.as_deref() == Some("fixed")
+                    || s.position.as_deref() == Some("sticky")
                     || s.scroll_bind.is_some()
                     || s.scroll_id.is_some()
                     || s.motion_bind.is_some()
@@ -288,6 +289,8 @@ pub struct RetainedTree {
     pub event_revision: u64,
     /// Elements that must never be collapsed inside an offscreen viewport proxy.
     pub pinned_ids: HashSet<u64>,
+    /// Elements with `position: sticky` whose ancestor chain must never bypass `StickyElement::prepaint`.
+    pub sticky_ids: HashSet<u64>,
     /// Elements subscribed to `layout` or `scrollChange` paint reports.
     pub layout_observer_ids: HashSet<u64>,
     /// Deferred `<anchored>` portal element IDs (`fill="window"` or explicit `position`), in ID order.
@@ -322,6 +325,7 @@ impl RetainedTree {
             removal_revision: 0,
             event_revision: 0,
             pinned_ids: HashSet::new(),
+            sticky_ids: HashSet::new(),
             layout_observer_ids: HashSet::new(),
             portal_ids: Default::default(),
             anchored_count: 0,
@@ -394,16 +398,22 @@ impl RetainedTree {
         self.track_pinned(id);
     }
 
-    /// Bring `pinned_ids` and `portal_ids` in line with `id` after anything they read has changed.
+    /// Bring `pinned_ids`, `sticky_ids`, and `portal_ids` in line with `id` after anything they read has changed.
     fn track_pinned(&mut self, id: u64) {
-        if self
-            .elements
-            .get(&id)
-            .is_some_and(RetainedElement::is_viewport_pinned)
-        {
+        let element = self.elements.get(&id);
+        if element.is_some_and(RetainedElement::is_viewport_pinned) {
             self.pinned_ids.insert(id);
         } else {
             self.pinned_ids.remove(&id);
+        }
+        if element.is_some_and(|el| {
+            el.style
+                .as_deref()
+                .is_some_and(|s| s.position.as_deref() == Some("sticky"))
+        }) {
+            self.sticky_ids.insert(id);
+        } else {
+            self.sticky_ids.remove(&id);
         }
         if self.is_deferred_portal(id) {
             self.portal_ids.insert(id);
@@ -460,6 +470,25 @@ impl RetainedTree {
         pinned
     }
 
+    /// Collect all sticky IDs and every ancestor up to the root so interior
+    /// `CachedSubtreeElement` boundaries never skip `StickyElement::prepaint`.
+    pub fn collect_sticky_ancestors(&self) -> rustc_hash::FxHashSet<u64> {
+        if self.sticky_ids.is_empty() {
+            return rustc_hash::FxHashSet::default();
+        }
+        let mut sticky = rustc_hash::FxHashSet::default();
+        for &id in &self.sticky_ids {
+            let mut current = Some(id);
+            while let Some(curr) = current {
+                if !sticky.insert(curr) {
+                    break;
+                }
+                current = self.elements.get(&curr).and_then(|el| el.parent);
+            }
+        }
+        sticky
+    }
+
     /// Bring `focusable_ids` in line with `id` after anything `needs_focus`
     /// reads has changed.
     fn track_focusable(&mut self, id: u64) {
@@ -501,8 +530,13 @@ impl RetainedTree {
     /// Invalidate for rendering only. Use for changes that cannot move a glyph
     /// into or out of the searchable text: style, and a native element's own
     /// props, whose text is matched at paint and never enters a `GroupList`.
-    fn mark_render_changed(&mut self, id: u64) {
+    pub(crate) fn mark_render_changed(&mut self, id: u64) {
         self.mark_changed_with_flags(id, DirtyFlags::LAYOUT | DirtyFlags::PAINT, false);
+    }
+
+    /// Invalidate paint and subtree-replay caches without invalidating layout.
+    pub(crate) fn mark_paint_changed(&mut self, id: u64) {
+        self.mark_changed_with_flags(id, DirtyFlags::PAINT, false);
     }
 
     fn mark_changed_with_flags(&mut self, id: u64, flags: DirtyFlags, search: bool) {
@@ -580,6 +614,7 @@ impl RetainedTree {
                 self.motion_revision = self.motion_revision.wrapping_add(1);
             }
             self.pinned_ids.remove(&id);
+            self.sticky_ids.remove(&id);
             self.portal_ids.remove(&id);
             self.layout_observer_ids.remove(&id);
             self.positive_tab_ids.remove(&id);

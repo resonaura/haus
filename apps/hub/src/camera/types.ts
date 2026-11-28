@@ -69,6 +69,7 @@ export interface CameraService {
   updateHomeKitSettings(cameraId: string, settings: unknown): Promise<unknown>;
   talkbackStream?(cameraId: string, req: IncomingMessage, res: ServerResponse): Promise<void>;
   getCameraRtsp?(cameraId: string): string | undefined;
+  liveStream?(cameraId: string, owner: string, signal: AbortSignal): Promise<Response>;
   setStreamWarmer?(warmer: (cameraId: string, active: boolean) => Promise<boolean> | boolean): void;
   setMotionSensor?(cameraId: string, sensor: RecorderSensor): void;
   recordingCameras?(): RecorderCamera[];

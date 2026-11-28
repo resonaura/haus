@@ -27,7 +27,7 @@ export interface HostImageProps {
   readonly objectFit?: 'cover' | 'contain' | 'fill';
   readonly transitionMs?: number;
   readonly dropShadow?: HostImageDropShadow;
-  readonly onLoad?: () => void;
+  readonly onLoad?: (size: { readonly width: number; readonly height: number }) => void;
   readonly style?: UiStyleSpec;
 }
 
@@ -145,6 +145,8 @@ export interface HostVectorMask {
 }
 
 export interface HostVectorProps {
+  /** Preserve SVG paints for QR codes and multicolour artwork instead of tinting a mask. */
+  readonly preserveColors?: boolean;
   readonly id?: string;
   readonly viewX?: number;
   readonly viewY?: number;
@@ -198,6 +200,8 @@ export interface HostVectorProps {
 }
 
 export interface HostVideoEvent {
+  readonly width?: number;
+  readonly height?: number;
   readonly currentTime: number;
   readonly duration: number;
   readonly errorCode?: number;
@@ -209,9 +213,11 @@ export interface HostVideoFrame {
   readonly height: number;
   readonly pixels: Uint8Array;
   readonly format: 'bgra' | 'rgba';
+  readonly time?: number;
 }
 
 export interface HostVideoProps {
+  readonly composition?: import('../controls/camera/presentation.js').MediaCompositionOptions;
   readonly id?: string;
   readonly videoRef?: React.Ref<unknown>;
   readonly className?: string;
@@ -229,6 +235,7 @@ export interface HostVideoProps {
   readonly controls?: boolean;
   readonly preload?: 'none' | 'metadata' | 'auto';
   readonly objectFit?: 'cover' | 'contain' | 'fill';
+  readonly ambilight?: boolean;
   readonly onTimeUpdate?: (event: HostVideoEvent) => void;
   readonly onPlay?: () => void;
   readonly onPlaying?: () => void;

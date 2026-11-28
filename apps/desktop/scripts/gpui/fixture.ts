@@ -6,6 +6,8 @@ import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { HausHelper } from '../../src/main/helper.js';
+import { desktopVideoStream } from '../../../../packages/media/test/support/desktop.js';
+import { pipeline } from 'node:stream/promises';
 
 export const camera = 'camera.video_fixture';
 const route = `/api/cameras/${camera}`;
@@ -22,7 +24,7 @@ function freezePlaylist(manifest: string): string {
 
 export async function openCameraFixture(
   directory: string,
-  { stallFirst = false, holdFirstRelease = false } = {},
+  { stallFirst = false, holdFirstRelease = false, native = false } = {},
 ) {
   const token = randomUUID();
   const stalledManifest = stallFirst
@@ -70,7 +72,23 @@ export async function openCameraFixture(
         JSON.stringify({
           warm: active,
           streamPath: `${route}/live/index.m3u8`,
+          ...(native ? { nativeStreamPath: `${route}/live.ts` } : {}),
         }),
+      );
+      return;
+    }
+    if (
+      native &&
+      request.method === 'GET' &&
+      owner &&
+      request.url === `${route}/live.ts?owner=${owner}`
+    ) {
+      servedSegments++;
+      const lifetime = new AbortController();
+      response.once('close', () => lifetime.abort());
+      response.writeHead(200, { 'Content-Type': 'video/mp2t' });
+      await pipeline(desktopVideoStream(directory, lifetime.signal), response).catch(() =>
+        response.destroy(),
       );
       return;
     }

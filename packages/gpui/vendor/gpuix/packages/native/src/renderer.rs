@@ -46,11 +46,12 @@ use crate::theme::Theme;
 /// only place in GPUIX that has one. `crate::app_menu` owns everything else.
 #[cfg(target_os = "macos")]
 fn with_window_menu_actions(root: gpui::Div) -> gpui::Div {
-    use crate::app_menu::{CloseWindow, MinimizeWindow, ZoomWindow};
+    use crate::app_menu::{CloseWindow, MinimizeWindow, ToggleFullScreen, ZoomWindow};
     use gpui::prelude::*;
 
     root.on_action(|_: &MinimizeWindow, window, _cx| window.minimize_window())
         .on_action(|_: &ZoomWindow, window, _cx| window.zoom_window())
+        .on_action(|_: &ToggleFullScreen, window, _cx| window.toggle_fullscreen())
         .on_action(|_: &CloseWindow, window, _cx| window.remove_window())
 }
 
@@ -552,6 +553,9 @@ enum UiCommand {
         id: u64,
         response: SyncSender<Option<[f64; 3]>>,
     },
+    IsWindowActive { response: SyncSender<bool> },
+    IsWindowFullscreen { response: SyncSender<bool> },
+    IsWindowMaximized { response: SyncSender<bool> },
     GetWindowSize {
         response: SyncSender<WindowSize>,
     },
@@ -861,6 +865,21 @@ async fn run_ui_commands(
                 });
                 response.send(top).ok();
                 Ok(())
+            }
+            UiCommand::IsWindowActive { response } => {
+                window.update(cx, move |_view, window, _cx| {
+                    let _ = response.send(window.is_window_active());
+                })
+            }
+            UiCommand::IsWindowFullscreen { response } => {
+                window.update(cx, move |_view, window, _cx| {
+                    let _ = response.send(window.is_fullscreen());
+                })
+            }
+            UiCommand::IsWindowMaximized { response } => {
+                window.update(cx, move |_view, window, _cx| {
+                    let _ = response.send(window.is_maximized());
+                })
             }
             UiCommand::GetWindowSize { response } => {
                 window.update(cx, move |_view, window, _cx| {
@@ -1869,6 +1888,63 @@ impl GpuixRenderer {
         Err(Error::from_reason(
             "The production GPUIX renderer does not support this operating system",
         ))
+    }
+
+    #[napi]
+    pub fn is_window_active(&self) -> Result<bool> {
+        #[cfg(target_os = "macos")]
+        return update_window(|_view, window, _cx| window.is_window_active());
+        #[cfg(any(target_os = "windows", target_os = "linux", target_os = "freebsd"))]
+        {
+            let (response, receiver) = sync_channel(1);
+            self.send_ui_command(UiCommand::IsWindowActive { response })?;
+            return recv_ui_response(receiver, "window activity");
+        }
+        #[cfg(not(any(
+            target_os = "macos",
+            target_os = "windows",
+            target_os = "linux",
+            target_os = "freebsd"
+        )))]
+        Ok(false)
+    }
+
+    #[napi]
+    pub fn is_window_fullscreen(&self) -> Result<bool> {
+        #[cfg(target_os = "macos")]
+        return update_window(|_view, window, _cx| window.is_fullscreen());
+        #[cfg(any(target_os = "windows", target_os = "linux", target_os = "freebsd"))]
+        {
+            let (response, receiver) = sync_channel(1);
+            self.send_ui_command(UiCommand::IsWindowFullscreen { response })?;
+            return recv_ui_response(receiver, "window fullscreen state");
+        }
+        #[cfg(not(any(
+            target_os = "macos",
+            target_os = "windows",
+            target_os = "linux",
+            target_os = "freebsd"
+        )))]
+        Ok(false)
+    }
+
+    #[napi]
+    pub fn is_window_maximized(&self) -> Result<bool> {
+        #[cfg(target_os = "macos")]
+        return update_window(|_view, window, _cx| window.is_maximized());
+        #[cfg(any(target_os = "windows", target_os = "linux", target_os = "freebsd"))]
+        {
+            let (response, receiver) = sync_channel(1);
+            self.send_ui_command(UiCommand::IsWindowMaximized { response })?;
+            return recv_ui_response(receiver, "window maximized state");
+        }
+        #[cfg(not(any(
+            target_os = "macos",
+            target_os = "windows",
+            target_os = "linux",
+            target_os = "freebsd"
+        )))]
+        Ok(false)
     }
 
     #[napi]
@@ -4643,12 +4719,26 @@ impl GpuixView {
                 ));
             }
         }
+        let new_size = image.size(0);
         let previous = self.custom_registry.set_live_image(id, image)?;
+        let same_size = previous
+            .as_ref()
+            .is_some_and(|prev| prev.size(0) == new_size);
+        {
+            let mut tree = self.tree.lock().unwrap();
+            if same_size {
+                tree.mark_paint_changed(id);
+            } else {
+                tree.mark_render_changed(id);
+            }
+        }
         if let Some(previous) = previous {
             window.drop_image(previous).ok();
         }
         cx.notify();
-        window.refresh();
+        if !same_size || !gpui::incremental_rendering_enabled() {
+            window.refresh();
+        }
         Ok(())
     }
 
@@ -4694,6 +4784,8 @@ impl GpuixView {
             .text_system()
             .add_fonts(vec![std::borrow::Cow::Owned(bytes)])
             .map_err(|error| error.to_string())?;
+        self.subtree_cache.borrow_mut().clear();
+        window.invalidate_layout_cache();
         cx.notify();
         window.refresh();
         Ok(())
@@ -4862,11 +4954,13 @@ impl GpuixView {
 
         let keyboard_focus = self.keyboard_focus_path(&tree, window, cx);
         let empty_pinned = rustc_hash::FxHashSet::default();
+        let empty_scroll_hashes = rustc_hash::FxHashMap::default();
         let mut build_ctx = BuildCtx {
             tree: &tree,
             host_styles: &mut self.host_styles,
             viewport: &mut self.viewport,
             pinned_ancestors: &empty_pinned,
+            sticky_ancestors: &empty_pinned,
             viewport_clip: None,
             ancestor_own_hash: 0,
             culling_allowed: false,
@@ -4894,8 +4988,8 @@ impl GpuixView {
             weak_view: cx.weak_entity(),
             hoist_portals: false,
             interior_cache_allowed: false,
-            bg_scroll_settling: false,
-            bg_scroll_hash: 0,
+            sub_scroll_hashes: &empty_scroll_hashes,
+            settling_scroll_ancestors: &empty_pinned,
             focus_hash: 0,
             motion_epoch: 0,
             bg_pointer_hash: 0,
@@ -5022,6 +5116,7 @@ pub(crate) struct BuildCtx<'a> {
     host_styles: &'a mut crate::style::cache::HostStyles,
     viewport: &'a mut crate::viewport::ViewportCache,
     pinned_ancestors: &'a rustc_hash::FxHashSet<u64>,
+    sticky_ancestors: &'a rustc_hash::FxHashSet<u64>,
     viewport_clip: Option<crate::viewport::ActiveScrollClip>,
     ancestor_own_hash: u64,
     culling_allowed: bool,
@@ -5063,8 +5158,8 @@ pub(crate) struct BuildCtx<'a> {
     weak_view: gpui::WeakEntity<GpuixView>,
     hoist_portals: bool,
     interior_cache_allowed: bool,
-    bg_scroll_settling: bool,
-    bg_scroll_hash: u64,
+    sub_scroll_hashes: &'a rustc_hash::FxHashMap<u64, u64>,
+    settling_scroll_ancestors: &'a rustc_hash::FxHashSet<u64>,
     focus_hash: u64,
     motion_epoch: u64,
     bg_pointer_hash: u64,
@@ -5939,6 +6034,7 @@ impl gpui::Render for GpuixView {
             }
             tree.collect_pinned_ancestors(extra_pins)
         };
+        let sticky_ancestors = tree.collect_sticky_ancestors();
         let mut has_animated_shader = false;
         let mut has_built_active_motion = false;
         let mut built_elements = 0usize;
@@ -5974,11 +6070,14 @@ impl gpui::Render for GpuixView {
                     .filter(|(&sid, _)| !is_inside_any_portal(&tree, sid))
                     .map(|(&sid, h)| (sid, h.clone()))
                     .collect();
-                let (bg_scroll_hash, bg_scroll_settling) = crate::cache::subtree::hash_scroll_handles(
+                let scoped_scroll = crate::cache::subtree::compute_scoped_scroll_hashes(
+                    &tree,
                     &bg_scroll_handles,
                     now_ms,
                     &mut self.scroll_activity_ms,
                 );
+                let bg_scroll_hash = scoped_scroll.root_hash;
+                let bg_scroll_settling = scoped_scroll.any_settling;
                 let focus_hash = crate::cache::subtree::hash_focus(
                     keyboard_focus.as_deref(),
                     tree.keyboard_focus_dim(),
@@ -6004,7 +6103,8 @@ impl gpui::Render for GpuixView {
                     self.subtree_cache.borrow_mut().records.clear();
                 }
 
-                let motion_epoch = crate::motion_values::motion_values_epoch();
+                let motion_epoch = crate::motion_values::motion_values_epoch()
+                    .wrapping_add(gpui::active_style_epoch().rotate_left(29));
                 let (bg_pointer_hash, pointer_branch) = compute_bg_pointer_state(
                     &tree,
                     &hoisted_portals,
@@ -6024,16 +6124,20 @@ impl gpui::Render for GpuixView {
                     self.subtree_cache.borrow().can_replay(
                         crate::cache::subtree::BACKGROUND_LAYER_CACHE_ID,
                         &bg_key,
+                        gpui::Point::default(),
                         window,
                     )
                 } else {
                     None
                 };
 
+                let empty_scroll_hashes = rustc_hash::FxHashMap::default();
+                let empty_settling_ancestors = rustc_hash::FxHashSet::default();
                 let bg_built = if let Some((outer_style, raw_device_size, _)) = bg_replay {
                     crate::cache::subtree::CachedSubtreeElement::replaying(
                         crate::cache::subtree::BACKGROUND_LAYER_CACHE_ID,
                         bg_key,
+                        gpui::Point::default(),
                         self.subtree_cache.clone(),
                         gpuix_view_id,
                         outer_style,
@@ -6053,6 +6157,7 @@ impl gpui::Render for GpuixView {
                         host_styles: &mut self.host_styles,
                         viewport: &mut self.viewport,
                         pinned_ancestors: &pinned_ancestors,
+                        sticky_ancestors: &sticky_ancestors,
                         viewport_clip: None,
                         ancestor_own_hash: 0,
                         culling_allowed,
@@ -6081,10 +6186,9 @@ impl gpui::Render for GpuixView {
                         hoist_portals,
                         interior_cache_allowed: culling_allowed
                             && incremental_enabled
-                            && root_layout_clean
-                            && !bg_scroll_settling,
-                        bg_scroll_settling,
-                        bg_scroll_hash,
+                            && root_layout_clean,
+                        sub_scroll_hashes: &scoped_scroll.per_subtree_hash,
+                        settling_scroll_ancestors: &scoped_scroll.settling_ancestors,
                         focus_hash,
                         motion_epoch,
                         bg_pointer_hash,
@@ -6097,10 +6201,11 @@ impl gpui::Render for GpuixView {
                     has_built_active_motion |= ctx.has_built_active_motion;
                     built_elements = built_elements.saturating_add(ctx.built_elements);
                     let base_style = outer_layout_style_for(root_el.and_then(|e| e.style.as_deref()));
-                    if culling_allowed && incremental_enabled {
+                    if culling_allowed && incremental_enabled && !bg_scroll_settling {
                         crate::cache::subtree::CachedSubtreeElement::recording(
                             crate::cache::subtree::BACKGROUND_LAYER_CACHE_ID,
                             bg_key,
+                            gpui::Point::default(),
                             self.subtree_cache.clone(),
                             gpuix_view_id,
                             inner,
@@ -6126,6 +6231,7 @@ impl gpui::Render for GpuixView {
                         host_styles: &mut self.host_styles,
                         viewport: &mut self.viewport,
                         pinned_ancestors: &pinned_ancestors,
+                        sticky_ancestors: &sticky_ancestors,
                         viewport_clip: None,
                         ancestor_own_hash: 0,
                         culling_allowed,
@@ -6153,8 +6259,8 @@ impl gpui::Render for GpuixView {
                         weak_view: weak_view.clone(),
                         hoist_portals: false,
                         interior_cache_allowed: false,
-                        bg_scroll_settling: false,
-                        bg_scroll_hash: 0,
+                        sub_scroll_hashes: &empty_scroll_hashes,
+                        settling_scroll_ancestors: &empty_settling_ancestors,
                         focus_hash,
                         motion_epoch,
                         bg_pointer_hash: 0,
@@ -6510,6 +6616,7 @@ impl GpuixView {
         let active_motion_ids = motion_sync.active_ids;
         let keyboard_focus = self.keyboard_focus_path(&tree, window, cx);
         let pinned_ancestors = tree.collect_pinned_ancestors(self.focused_element_id_fast(window, cx));
+        let sticky_ancestors = tree.collect_sticky_ancestors();
         let mut highlight_events = Vec::new();
         let focus_hash = crate::cache::subtree::hash_focus(
             keyboard_focus.as_deref(),
@@ -6519,11 +6626,13 @@ impl GpuixView {
         let weak_view = cx.weak_entity();
 
         let empty_pointer_branch = rustc_hash::FxHashSet::default();
+        let empty_scroll_hashes = rustc_hash::FxHashMap::default();
         let mut ctx = BuildCtx {
             tree: &tree,
             host_styles: &mut self.host_styles,
             viewport: &mut self.viewport,
             pinned_ancestors: &pinned_ancestors,
+            sticky_ancestors: &sticky_ancestors,
             viewport_clip: None,
             ancestor_own_hash: 0,
             culling_allowed: true,
@@ -6551,10 +6660,11 @@ impl GpuixView {
             weak_view,
             hoist_portals: spec.hoist_portals,
             interior_cache_allowed: false,
-            bg_scroll_settling: false,
-            bg_scroll_hash: 0,
+            sub_scroll_hashes: &empty_scroll_hashes,
+            settling_scroll_ancestors: &empty_pointer_branch,
             focus_hash,
-            motion_epoch: crate::motion_values::motion_values_epoch(),
+            motion_epoch: crate::motion_values::motion_values_epoch()
+                .wrapping_add(gpui::active_style_epoch().rotate_left(29)),
             bg_pointer_hash: 0,
             pointer_branch: &empty_pointer_branch,
             has_blocked_cache_feature: false,
@@ -6600,7 +6710,8 @@ pub(crate) fn build_element(
 
     let can_wrap_interior = ctx.culling_allowed
         && gpui::incremental_rendering_enabled()
-        && !(ctx.bg_scroll_settling && ctx.viewport_clip.is_some())
+        && !ctx.settling_scroll_ancestors.contains(&id)
+        && !ctx.sticky_ancestors.contains(&id)
         && ctx.tree.root_id != Some(id)
         && ctx.tree.elements.get(&id).is_some_and(|el| {
             el.element_type == "div"
@@ -6624,9 +6735,15 @@ pub(crate) fn build_element(
         } else {
             0
         };
+        let sub_scroll_hash = ctx.sub_scroll_hashes.get(&id).copied().unwrap_or(0);
+        let current_scroll_offset = ctx
+            .viewport_clip
+            .as_ref()
+            .map(|clip| clip.scroll_offset)
+            .unwrap_or_default();
         let sub_key = crate::cache::subtree::SubtreeCacheKey {
             revision: element.portal_free_revision,
-            scroll_hash: ctx.bg_scroll_hash,
+            scroll_hash: sub_scroll_hash,
             inherited_hash: crate::cache::subtree::hash_inherited(&sub_inherited),
             focus_hash: ctx.focus_hash,
             portals_hash: 0,
@@ -6634,12 +6751,16 @@ pub(crate) fn build_element(
             pointer_hash: sub_pointer_hash,
         };
         if ctx.interior_cache_allowed {
-            if let Some((outer_style, raw_device_size, _)) =
-                ctx.subtree_cache.borrow().can_replay(id, &sub_key, window)
-            {
+            if let Some((outer_style, raw_device_size, _)) = ctx.subtree_cache.borrow().can_replay(
+                id,
+                &sub_key,
+                current_scroll_offset,
+                window,
+            ) {
                 return crate::cache::subtree::CachedSubtreeElement::replaying(
                     id,
                     sub_key,
+                    current_scroll_offset,
                     ctx.subtree_cache.clone(),
                     ctx.gpuix_view_id,
                     outer_style,
@@ -6673,6 +6794,7 @@ pub(crate) fn build_element(
         return crate::cache::subtree::CachedSubtreeElement::recording(
             id,
             sub_key,
+            current_scroll_offset,
             ctx.subtree_cache.clone(),
             ctx.gpuix_view_id,
             inner,
@@ -6721,6 +6843,8 @@ fn build_element_uncached(
         .and_then(|s| s.shader.as_ref())
         .is_some_and(|sh| sh.animated)
         || element.element_type == "virtual-list"
+        || element.events().contains("scrollChange")
+        || (element.element_type == "markdown" && element.events().contains("linkClick"))
     {
         ctx.has_blocked_cache_feature = true;
     }
@@ -6843,8 +6967,13 @@ fn build_element_uncached(
                 highlight_set: inherited.highlight.clone(),
                 props: element.custom_props(),
             };
-            ctx.custom_registry
-                .render(custom_type, element.custom_props(), render_ctx, window, cx)
+            let rendered =
+                ctx.custom_registry
+                    .render(custom_type, element.custom_props(), render_ctx, window, cx);
+            if ctx.custom_registry.has_active_transition_or_load(id) {
+                ctx.has_blocked_cache_feature = true;
+            }
+            rendered
         }
     };
 
@@ -9308,6 +9437,7 @@ pub struct WindowOptions {
     pub min_width: Option<f64>,
     pub min_height: Option<f64>,
     pub resizable: Option<bool>,
+    pub maximized: Option<bool>,
     pub fullscreen: Option<bool>,
     /// Plain alpha transparency. Prefer `window_background` when you need blur.
     pub transparent: Option<bool>,
@@ -9348,6 +9478,7 @@ impl Default for WindowOptions {
             min_width: None,
             min_height: None,
             resizable: Some(true),
+            maximized: Some(false),
             fullscreen: Some(false),
             transparent: Some(false),
             titlebar_transparent: Some(false),
@@ -9445,6 +9576,8 @@ fn to_gpui_window_options(
     };
     let window_bounds = if options.fullscreen.unwrap_or(false) {
         gpui::WindowBounds::Fullscreen(bounds)
+    } else if options.maximized.unwrap_or(false) {
+        gpui::WindowBounds::Maximized(bounds)
     } else {
         gpui::WindowBounds::Windowed(bounds)
     };
@@ -10040,6 +10173,27 @@ mod window_options_tests {
             ..WindowOptions::default()
         });
         assert_eq!(gpui_options.app_id.as_deref(), Some("kite-panel"));
+    }
+
+    #[test]
+    fn maximized_and_traffic_lights_are_forwarded() {
+        let gpui_options = mapped(WindowOptions {
+            maximized: Some(true),
+            titlebar_transparent: Some(true),
+            traffic_light_x: Some(22.0),
+            traffic_light_y: Some(22.0),
+            ..WindowOptions::default()
+        });
+        assert!(matches!(
+            gpui_options.window_bounds,
+            Some(gpui::WindowBounds::Maximized(_))
+        ));
+        let titlebar = gpui_options.titlebar.expect("titlebar options");
+        assert!(titlebar.appears_transparent);
+        assert_eq!(
+            titlebar.traffic_light_position,
+            Some(gpui::point(gpui::px(22.0), gpui::px(22.0)))
+        );
     }
 
     #[test]

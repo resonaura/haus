@@ -7,7 +7,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Box, HausLabel as Label, Row, Text } from '@haus/ui';
-import { HapticSlider as Slider } from '../../../components/ui/HapticSlider';
+import { HausRangeSlider as Slider } from '@haus/ui';
 import { sliderHasDetents, triggerHaptic } from '../../../components/ui/haptics';
 import { Glyph } from './ControlGlyph';
 import { clamp } from './control-values';

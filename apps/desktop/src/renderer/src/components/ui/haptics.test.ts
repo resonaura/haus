@@ -8,12 +8,12 @@
 import { expect, it, vi } from 'vitest';
 import { sliderHasDetents, triggerHaptic } from './haptics';
 
-it('ticks deliberate slider steps but never treats dense or invalid ranges as detents', () => {
+it('ticks explicit slider steps and rejects invalid ranges', () => {
   expect(sliderHasDetents(0, 24, 1)).toBe(true);
   expect(sliderHasDetents(-48, 48, 1)).toBe(true);
+  expect(sliderHasDetents(0, 100, 1)).toBe(true);
+  expect(sliderHasDetents(0, 1, 0.001)).toBe(true);
   for (const values of [
-    [0, 100, 1],
-    [0, 1, 0.001],
     [0, 10, 0],
     [4, 4, 1],
     [0, Infinity, 1],

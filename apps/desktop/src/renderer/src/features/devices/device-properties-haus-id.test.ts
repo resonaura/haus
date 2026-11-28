@@ -14,7 +14,8 @@ import { RegistryController } from '../../ha/registry';
 import { AccessoryDetails } from './AccessoryDetails';
 import { SecondaryEntity } from './SecondaryEntity';
 import { CameraDeviceSettings } from '../cameras/CameraDeviceSettings';
-import { CameraParameter } from '../cameras/CameraParameter';
+import { cameraControls } from '@haus/ha/view/controls/camera';
+import { CameraParameterControl } from '@haus/ui/components';
 import { InventoryRow } from '../connections/InventoryRow';
 import { DeviceInventory } from '../connections/DeviceInventory';
 import { IntegrationEntryCard } from '../connections/details/IntegrationEntryCard';
@@ -131,19 +132,21 @@ describe('Device properties UI displays Haus-style IDs across all device sources
     );
 
     const numberHtml = renderToStaticMarkup(
-      createElement(CameraParameter, {
-        entity: {
-          entity_id: 'number.cam_alarm_volume',
-          state: '50',
-          attributes: {
-            friendly_name: 'Alarm Volume',
-            min: 0,
-            max: 100,
-            step: 1,
-            unit_of_measurement: '%',
+      createElement(CameraParameterControl, {
+        item: cameraControls('', '', [
+          {
+            entity_id: 'number.cam_alarm_volume',
+            state: '50',
+            attributes: {
+              friendly_name: 'Alarm Volume',
+              min: 0,
+              max: 100,
+              step: 1,
+              unit_of_measurement: '%',
+            },
+            last_changed: '2026-11-14T10:00:00Z',
           },
-          last_changed: '2026-11-14T10:00:00Z',
-        },
+        ])[0],
         onAction: vi.fn(),
       }),
     );
@@ -151,13 +154,15 @@ describe('Device properties UI displays Haus-style IDs across all device sources
     expect(numberHtml).toContain('value="50"');
 
     const unknownNumberHtml = renderToStaticMarkup(
-      createElement(CameraParameter, {
-        entity: {
-          entity_id: 'number.cam_alarm_volume',
-          state: 'unknown',
-          attributes: { friendly_name: 'Alarm Volume', min: 0, max: 100, step: 1 },
-          last_changed: '2026-11-14T10:00:00Z',
-        },
+      createElement(CameraParameterControl, {
+        item: cameraControls('', '', [
+          {
+            entity_id: 'number.cam_alarm_volume',
+            state: 'unknown',
+            attributes: { friendly_name: 'Alarm Volume', min: 0, max: 100, step: 1 },
+            last_changed: '2026-11-14T10:00:00Z',
+          },
+        ])[0],
         onAction: vi.fn(),
       }),
     );

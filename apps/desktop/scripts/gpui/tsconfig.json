@@ -12,6 +12,10 @@
     "sidebar.tsx",
     "statistics.tsx",
     "video.tsx",
-    "verify.ts"
+    "verify.ts",
+    "../checks/camera-dom.ts",
+    "../checks/presentation.tsx",
+    "checks/camera-playback.tsx",
+    "checks/camera/*.tsx"
   ]
 }

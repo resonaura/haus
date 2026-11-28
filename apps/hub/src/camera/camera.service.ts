@@ -40,6 +40,8 @@ import { CameraActivity } from './control/activity.js';
 import { RecordingOwner } from '../events/owner.js';
 import {
   asCameraOverride,
+  buildFallbackHomeKitPairing,
+  buildFallbackHomeKitStatus,
   buildIntegratedCameraSummary,
   buildNativeCameraSummary,
   parseCameraPatch,
@@ -117,6 +119,10 @@ export class DefaultCameraService implements CameraService {
     );
   }
 
+  liveStream(cameraId: string, owner: string, signal: AbortSignal): Promise<Response> {
+    return this.mediaCoordinator.liveStream(cameraId, owner, signal);
+  }
+
   registerCamera(camera: CameraConfig): void {
     const cached = this.cachedSnapshots.get(camera.id);
     if (cached) this.cachedSnapshots.set(camera.id, { ...cached, checkedAt: 0 });
@@ -147,7 +153,7 @@ export class DefaultCameraService implements CameraService {
         : true;
       const hkStatus = this.homekit
         ? this.homekit.status(cam.id)
-        : (cam.homekit as Record<string, unknown> | undefined);
+        : buildFallbackHomeKitStatus(overrides[cam.id], cam.homekit);
       list.push(
         buildIntegratedCameraSummary({
           cam,
@@ -169,7 +175,9 @@ export class DefaultCameraService implements CameraService {
             devices: [],
           })
         : Boolean(camera.nativeTalkback);
-      const hkStatus = this.homekit ? this.homekit.status(camera.id) : undefined;
+      const hkStatus = this.homekit
+        ? this.homekit.status(camera.id)
+        : buildFallbackHomeKitStatus(overrides[camera.id]);
       list.push(
         buildNativeCameraSummary({
           camera,
@@ -413,48 +421,53 @@ export class DefaultCameraService implements CameraService {
   async getHomeKitPairing(cameraId: string): Promise<unknown> {
     const target = this.findAnyCamera(cameraId);
     if (!target) throw new Error('camera_not_found');
-    if (this.homekit) {
-      return await this.homekit.pairing(cameraId);
-    }
-    const cam = this.cameras.get(cameraId);
-    return {
-      id: cameraId,
-      paired: cam?.homekit?.paired ?? false,
-      uri: cam?.homekit?.setupUri ?? '',
-    };
+    const resolvedId = (target as { id?: string }).id ?? cameraId;
+    if (this.homekit) return await this.homekit.pairing(resolvedId);
+    return buildFallbackHomeKitPairing(
+      resolvedId,
+      this.cameras.get(resolvedId)?.homekit as Record<string, unknown> | undefined,
+    );
   }
 
   async manageHomeKitPairing(cameraId: string, action: 'close' | 'reset'): Promise<unknown> {
     const target = this.findAnyCamera(cameraId);
     if (!target) throw new Error('camera_not_found');
+    const resolvedId = (target as { id?: string }).id ?? cameraId;
     if (this.homekit) {
-      const res = await this.homekit.managePairing(cameraId, action);
+      const res = await this.homekit.managePairing(resolvedId, action);
       if (action === 'reset') this.backups?.markChanged();
       return res;
     }
-    const cam = this.cameras.get(cameraId);
+    const cam = this.cameras.get(resolvedId);
     if (cam) {
       if (!cam.homekit) cam.homekit = {};
       if (action === 'reset') cam.homekit.paired = false;
     }
-    return { id: cameraId, paired: cam?.homekit?.paired ?? false, action };
+    return { id: resolvedId, paired: cam?.homekit?.paired ?? false, action };
   }
 
   async updateHomeKitSettings(cameraId: string, settings: unknown): Promise<unknown> {
     const target = this.findAnyCamera(cameraId);
     if (!target) throw new Error('camera_not_found');
-
+    const resolvedId = (target as { id?: string }).id ?? cameraId;
     const valid = homekitSettings(settings);
-    const cam = this.cameras.get(cameraId);
-    if (cam) {
-      cam.homekit = { ...cam.homekit, enabled: valid.enabled };
+    const cam = this.cameras.get(resolvedId);
+    if (cam) cam.homekit = { ...cam.homekit, enabled: valid.enabled, processor: valid.processor };
+    if (this.store) await this.store.patchCamera(resolvedId, { homekit: valid });
+    else {
+      this.memoryOverrides.set(resolvedId, {
+        ...this.memoryOverrides.get(resolvedId),
+        homekit: valid,
+      });
     }
-    await this.store?.patchCamera(cameraId, { homekit: valid });
     this.backups?.markChanged();
     if (this.homekit) {
       await this.homekit.tick();
-      return this.homekit.status(cameraId);
+      return this.homekit.status(resolvedId);
     }
-    return { status: 'ok', cameraId, settings: valid };
+    return buildFallbackHomeKitStatus(
+      { homekit: valid },
+      cam?.homekit as Record<string, unknown> | undefined,
+    );
   }
 }

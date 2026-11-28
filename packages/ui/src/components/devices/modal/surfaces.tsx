@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import { useTouchBar } from '@haus/touchbar/react';
 import type { ReactNode } from 'react';
 import {
   colorToken,
@@ -34,7 +35,12 @@ export function DeviceModalSurfaceCard({
       gapPx={10}
       dataAttrs={{ 'data-haus-glass-rim': 'managed' }}
       style={{
-        layout: { width: pct(100), padding: insets(14, 16), position: 'relative', overflow: 'hidden' },
+        layout: {
+          width: pct(100),
+          padding: insets(14, 16),
+          position: 'relative',
+          overflow: 'hidden',
+        },
         material: new SolidMaterial(colorToken('surfaceSecondary')),
         border: { width: 1, color: colorToken('borderSubtle') },
         corners: corners(18),
@@ -86,6 +92,17 @@ export function DeviceModalHeroBanner({
   readonly onToggle?: () => void;
 }) {
   const { theme } = useHausUi();
+  useTouchBar(
+    {
+      title,
+      context: id,
+      items: onToggle
+        ? [{ id: 'power', label: switchChecked ? 'Turn off' : 'Turn on', disabled }]
+        : [],
+    },
+    () => onToggle?.(),
+    20,
+  );
   const effectiveAccent = accentColor ?? colorToken('accent');
 
   return (
@@ -123,6 +140,7 @@ export function DeviceModalHeroBanner({
             ariaLabel={onToggle ? `Toggle ${title}` : title}
             disabled={disabled}
             onQuick={onToggle}
+            deviceAction={switchChecked === undefined ? undefined : switchChecked ? 'off' : 'on'}
             renderIcon={(orbColor) =>
               iconSlot ?? (
                 <UiIcon
@@ -138,11 +156,7 @@ export function DeviceModalHeroBanner({
               {title}
             </Text>
             {subtitle && (
-              <Text
-                size={12}
-                tone="muted"
-                style={{ typography: { maxLines: 1, truncate: true } }}
-              >
+              <Text size={12} tone="muted" style={{ typography: { maxLines: 1, truncate: true } }}>
                 {subtitle}
               </Text>
             )}
@@ -153,6 +167,7 @@ export function DeviceModalHeroBanner({
             id={id}
             size="md"
             checked={switchChecked}
+            deviceAction={switchChecked ? 'off' : 'on'}
             accentColor={active ? accentColor : undefined}
             disabled={disabled}
             aria-label={`Toggle ${title}`}
@@ -175,6 +190,7 @@ export function DeviceModalHeroBanner({
  * smart plugs, locks, and action buttons share the exact calm tactile aesthetic.
  */
 export function DeviceModalOrbStage({
+  deviceAction,
   id,
   iconName,
   stateLabel,
@@ -194,11 +210,13 @@ export function DeviceModalOrbStage({
   readonly accentColor?: ColorValue;
   readonly disabled?: boolean;
   readonly ariaLabel: string;
+  readonly deviceAction?: import('../../../controls/haptics.js').DeviceHapticAction;
   readonly onPress?: () => void;
   readonly footer?: ReactNode;
 }) {
   const { theme } = useHausUi();
-  const ink = accentColor && active ? accentColor : colorToken(active ? 'textPrimary' : 'textMuted');
+  const ink =
+    accentColor && active ? accentColor : colorToken(active ? 'textPrimary' : 'textMuted');
   const surface = colorToken('soft');
   const interactive = Boolean(onPress && !disabled);
 
@@ -219,13 +237,16 @@ export function DeviceModalOrbStage({
         corners: corners(22),
       }}
     >
-      {active && <DeviceTileWash active={active} deviceColor={accentColor ?? colorToken('accent')} />}
+      {active && (
+        <DeviceTileWash active={active} deviceColor={accentColor ?? colorToken('accent')} />
+      )}
       <Pressable
         id={id}
         ariaLabel={ariaLabel}
         ariaPressed={active}
         disabled={!interactive}
         onActivate={onPress}
+        deviceAction={deviceAction}
         style={{
           layout: {
             width: px(92),
@@ -238,9 +259,7 @@ export function DeviceModalOrbStage({
           corners: corners(46, 'round'),
           border: {
             width: 1,
-            color: active
-              ? mixColor(colorToken('border'), ink, 0.35)
-              : colorToken('border'),
+            color: active ? mixColor(colorToken('border'), ink, 0.35) : colorToken('border'),
           },
           material: new SolidMaterial(active ? mixColor(surface, ink, 0.16) : surface),
           opacity: disabled ? 0.55 : 1,
@@ -248,7 +267,13 @@ export function DeviceModalOrbStage({
           transitionMs: 220,
           shadows: active
             ? [
-                { offsetX: 0, offsetY: 1, blurRadius: 1, color: colorToken('ink', 0.12), inset: true },
+                {
+                  offsetX: 0,
+                  offsetY: 1,
+                  blurRadius: 1,
+                  color: colorToken('ink', 0.12),
+                  inset: true,
+                },
                 { offsetX: 0, offsetY: 6, blurRadius: 24, color: colorToken('ink', 0.08) },
               ]
             : undefined,
@@ -340,7 +365,11 @@ export function DevicePresetPills<T extends number | string = number>({
             },
           }}
         >
-          <Text size={11.5} weight={item.active ? 600 : 500} tone={item.active ? 'primary' : 'secondary'}>
+          <Text
+            size={11.5}
+            weight={item.active ? 600 : 500}
+            tone={item.active ? 'primary' : 'secondary'}
+          >
             {item.label}
           </Text>
         </Pressable>

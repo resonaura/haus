@@ -9,17 +9,29 @@ import { Readable } from 'node:stream';
 
 /** Adapt Node audio chunks to the fetch implementation's Web Stream type. */
 export function uploadMediaBody(stream: Readable): ReadableStream<Uint8Array> {
-  const reader = Readable.toWeb(stream).getReader();
-  return new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      const result = await reader.read();
-      const chunk: unknown = result.value;
-      if (result.done) controller.close();
-      else if (chunk instanceof Uint8Array) controller.enqueue(chunk);
-      else controller.error(new Error('Invalid audio chunk.'));
+  const reader = Readable.toWeb(stream, {
+    strategy: { highWaterMark: 1024, size: (chunk: Uint8Array) => chunk.byteLength },
+  }).getReader();
+  return new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        const result = await reader.read();
+        const chunk: unknown = result.value;
+        if (result.done) controller.close();
+        else if (chunk instanceof Uint8Array) controller.enqueue(chunk);
+        else controller.error(new Error('Invalid audio chunk.'));
+      },
+      async cancel(reason: unknown) {
+        try {
+          await reader.cancel(reason);
+        } catch (error) {
+          // The upload owner may already have destroyed the Node stream on abort.
+          if (!stream.destroyed) throw error;
+        }
+      },
     },
-    cancel: (reason: unknown) => reader.cancel(reason),
-  });
+    { highWaterMark: 0 },
+  );
 }
 
 type Resume = (start: number, end: number, signal: AbortSignal) => Promise<Response>;

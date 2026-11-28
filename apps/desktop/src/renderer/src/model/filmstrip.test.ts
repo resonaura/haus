@@ -6,7 +6,12 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { filmstripLayout, filmstripRange, filmstripTarget, filmstripIndex } from './filmstrip';
+import {
+  filmstripLayout,
+  filmstripRange,
+  filmstripTarget,
+  filmstripIndex,
+} from '@haus/ui/controls';
 import type { CameraEvent } from './camera-history';
 const event = (i: number): CameraEvent => ({
   id: String(i),

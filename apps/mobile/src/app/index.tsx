@@ -38,6 +38,7 @@ import {
   safeMobileError as safeError,
   type MobileDestination,
 } from '../home/mobile-dashboard';
+import { HomeHeaderActions } from '../home/header';
 import { HomeDeviceRow } from '../home/device';
 import { homeScreenStyles as styles } from '../home/screen-styles';
 import {
@@ -336,34 +337,15 @@ export default function Home() {
               </Text>
               <Text style={[styles.status, secondaryColor]}>{status}</Text>
             </View>
-            <View style={styles.headerActions}>
-              {roomId && (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => navigate('rooms')}
-                  style={styles.textButton}
-                >
-                  <Text style={[styles.textButtonLabel, titleColor]}>All rooms</Text>
-                </Pressable>
-              )}
-              {connection !== 'connected' && (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => void reconnect()}
-                  style={[styles.button, dark ? styles.buttonDark : styles.buttonLight]}
-                >
-                  <Text style={[styles.buttonLabel, titleColor]}>Retry</Text>
-                </Pressable>
-              )}
-              <Pressable
-                accessibilityRole="button"
-                disabled={busy}
-                onPress={() => void signOut()}
-                style={styles.textButton}
-              >
-                <Text style={[styles.textButtonLabel, secondaryColor]}>Sign out</Text>
-              </Pressable>
-            </View>
+            <HomeHeaderActions
+              roomId={roomId}
+              connection={connection}
+              busy={busy}
+              dark={dark}
+              onRooms={() => navigate('rooms')}
+              onReconnect={() => void reconnect()}
+              onSignOut={() => void signOut()}
+            />
           </View>
           <SectionList
             key={`${destination}:${roomId ?? ''}`}

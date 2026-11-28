@@ -295,22 +295,6 @@ export type DeviceIntent =
 
 export type DeviceTarget = string | readonly string[];
 
-const CONTINUOUS_HAPTIC_INTENTS: ReadonlySet<DeviceIntent> = new Set<DeviceIntent>([
-  'brightness',
-  'temperature',
-  'climate-temperature',
-  'water-temperature',
-  'volume',
-  'percentage',
-  'value',
-  'position',
-]);
-
-/** Only continuous slider/detent adjustments emit synthetic haptics; click actions already have physical feedback. */
-export function shouldTriggerControlHaptic(intent: DeviceIntent): boolean {
-  return CONTINUOUS_HAPTIC_INTENTS.has(intent);
-}
-
 export function availableDeviceActions(
   snapshot: Snapshot,
   target: DeviceTarget,

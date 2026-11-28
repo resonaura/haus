@@ -184,6 +184,7 @@ export function clampTargetTemperature(temp: number, minTemp = 10, maxTemp = 35)
 }
 
 export type MediaPlaybackStatus = 'playing' | 'paused' | 'idle' | 'buffering' | 'off';
+export * from './camera/index.js';
 
 export interface MediaControlState {
   readonly status: MediaPlaybackStatus;
@@ -194,3 +195,5 @@ export interface MediaControlState {
   readonly durationSeconds?: number;
   readonly positionSeconds?: number;
 }
+
+export * from './haptics.js';

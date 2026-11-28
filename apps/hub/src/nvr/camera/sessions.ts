@@ -27,16 +27,7 @@ import type {
   CameraSessionsRing,
   CameraSessionsRecordings,
 } from './contracts.js';
-export type {
-  CameraSessionsSource,
-  CameraSessionsEngine,
-  CameraSessionsBlobs,
-  CameraSessionsSession,
-  CameraSessionsSessionDescription,
-  CameraSessionsOptions,
-  CameraSessionsRing,
-  CameraSessionsRecordings,
-} from './contracts.js';
+export type * from './contracts.js';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -102,13 +93,7 @@ export class CameraSessions {
     return this;
   }
 
-  status(): {
-    profile: number;
-    active: number;
-    max: number;
-    webrtc: boolean;
-    recording: boolean;
-  } {
+  status() {
     return {
       profile: 1,
       active: this.sessions.size,
@@ -213,6 +198,10 @@ export class CameraSessions {
     selected: CameraSessionsSource,
   ): Promise<CameraSessionsSessionDescription> {
     if (this.closed) throw new Error('camera_sessions_stopped');
+    const mapped = this.byCamera.get(input.cameraId);
+    if (mapped && this.sessions.get(mapped.id) !== mapped) {
+      this.byCamera.delete(input.cameraId);
+    }
     let existing =
       this.byCamera.get(input.cameraId) ??
       [...this.sessions.values()].find(
@@ -269,6 +258,7 @@ export class CameraSessions {
       requireAudio: input.requireAudio ?? true,
       recordAudio: input.recordAudio ?? true,
       rotation,
+      opening: true,
       owners: new Map([[input.owner, this.now() + 60000]]),
     };
     this.sessions.set(id, session);
@@ -308,11 +298,19 @@ export class CameraSessions {
           Promise.resolve(() => {}),
       });
       await session.ring.start();
-      if (this.closed) throw new Error('camera_sessions_stopped');
+      session.opening = false;
+      if (this.closed || session.closing || this.sessions.get(id) !== session) {
+        throw new Error('camera_sessions_stopped');
+      }
       this.byCamera.set(session.cameraId, session);
-      if (existing) existing.replacement = session;
+      if (existing && this.sessions.get(existing.id) === existing && !existing.closing) {
+        existing.replacement = session;
+      } else {
+        session.rotation = false;
+      }
       return this.describe(session);
     } catch {
+      session.opening = false;
       try {
         await this.remove(session);
       } catch {
@@ -434,6 +432,7 @@ export class CameraSessions {
     this.ticking = true;
     try {
       for (const session of this.sessions.values()) {
+        if (session.opening) continue;
         if (session.closing) {
           try {
             await this.remove(session);
@@ -458,7 +457,13 @@ export class CameraSessions {
           (!session.owners.size && !this.recording(session)) ||
           this.now() - (session.ring.freshAt ?? session.ring.startedAt) > 30000
         ) {
-          await this.remove(session);
+          try {
+            await this.remove(session);
+          } catch {
+            this.engine.log?.('camera_session_cleanup_failed', {
+              cameraId: session.cameraId,
+            });
+          }
           continue;
         }
         await session.ring.sample();
@@ -469,7 +474,7 @@ export class CameraSessions {
   }
 
   async handle(req: IncomingMessage, res: ServerResponse, path: string): Promise<boolean> {
-    return handleCameraSessions(this, req, res, path);
+    return handleCameraSessions(this, req, res, path, this.runtime);
   }
 
   async stop(): Promise<void> {

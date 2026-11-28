@@ -2,13 +2,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { StyleDesc } from '@gpuix/react';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@gpuix/react/select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@gpuix/react/select';
 import { colorToken } from '../ir/geometry.js';
 import { resolveColorToCss, type RenderContext } from '../renderers/contract.js';
 import type { HostSelectProps } from '../renderers/host.js';
@@ -49,7 +43,7 @@ export function GpuiSelect({
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: 8,
-          minHeight: 34,
+          minHeight: typeof style.height === 'number' ? style.height : 34,
           paddingLeft: 10,
           paddingRight: 10,
           paddingTop: 6,
@@ -59,10 +53,19 @@ export function GpuiSelect({
           borderColor: border,
           backgroundColor: surface,
           color: foreground,
+          fontSize: 12.5,
           ...style,
         }}
       >
-        <SelectValue placeholder="Select…" />
+        <SelectValue
+          placeholder="Select…"
+          style={{
+            minWidth: 0,
+            flexShrink: 1,
+            overflow: 'hidden',
+            fontSize: style.fontSize ?? 12.5,
+          }}
+        />
       </SelectTrigger>
       <SelectContent
         style={{

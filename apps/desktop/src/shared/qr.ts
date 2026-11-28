@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
+
+import QRCode from 'qrcode';
+
+export interface HomeKitQrSvg {
+  readonly size: number;
+  readonly path: string;
+}
+
+/** Encodes a validated Apple Home `X-HM://...` setup URI into a crisp SVG path matrix. */
+export function encodeHomeKitQr(setupUri: string | undefined): HomeKitQrSvg | undefined {
+  if (!setupUri || !/^X-HM:\/\/[0-9A-Z]{13}$/.test(setupUri)) return undefined;
+  const { modules } = QRCode.create(setupUri, { errorCorrectionLevel: 'M' });
+  const parts: string[] = [];
+  for (let row = 0; row < modules.size; row++) {
+    for (let column = 0; column < modules.size; column++) {
+      if (modules.get(row, column)) {
+        parts.push(`M${column + 4} ${row + 4}h1v1h-1z`);
+      }
+    }
+  }
+  return { size: modules.size + 8, path: parts.join('') };
+}

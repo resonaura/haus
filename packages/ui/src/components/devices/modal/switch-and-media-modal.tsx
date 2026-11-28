@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import { useTouchBar } from '@haus/touchbar/react';
 import { useEffect, useState } from 'react';
 import { colorToken, corners, insets, pct, px } from '../../../ir/geometry.js';
 import { SolidMaterial } from '../../../ir/materials.js';
@@ -16,11 +17,7 @@ import {
 import { UiIcon } from '../../icon.js';
 import type { UiIconName } from '../../icons.js';
 import { MediaRemotePanel } from '../specialty-controls.js';
-import {
-  DeviceModalOrbStage,
-  DeviceModalSurfaceCard,
-  DevicePresetPills,
-} from './surfaces.js';
+import { DeviceModalOrbStage, DeviceModalSurfaceCard, DevicePresetPills } from './surfaces.js';
 
 export interface DeviceMetricPill {
   readonly label: string;
@@ -28,6 +25,7 @@ export interface DeviceMetricPill {
 }
 
 export function SwitchActionModalPanel({
+  deviceAction,
   idPrefix,
   kind,
   active,
@@ -40,6 +38,7 @@ export function SwitchActionModalPanel({
 }: {
   readonly idPrefix: string;
   readonly kind: 'toggle' | 'press' | 'run';
+  readonly deviceAction?: import('../../../controls/haptics.js').DeviceHapticAction;
   readonly active: boolean;
   readonly stateLabel: string;
   readonly caption?: string;
@@ -48,6 +47,18 @@ export function SwitchActionModalPanel({
   readonly disabled: boolean;
   readonly onActivate?: () => void;
 }) {
+  useTouchBar(
+    {
+      title: 'Device',
+      context: idPrefix,
+      items:
+        kind === 'toggle' && onActivate
+          ? [{ id: 'power', label: active ? 'Turn off' : 'Turn on', disabled }]
+          : [],
+    },
+    () => onActivate?.(),
+    20,
+  );
   return (
     <Stack gapPx={12} style={{ layout: { width: pct(100) } }}>
       <DeviceModalOrbStage
@@ -66,6 +77,7 @@ export function SwitchActionModalPanel({
         disabled={disabled || !onActivate}
         ariaLabel={stateLabel}
         onPress={onActivate}
+        deviceAction={kind === 'toggle' ? deviceAction : undefined}
         footer={
           onActivate ? (
             kind === 'toggle' ? (
@@ -85,6 +97,7 @@ export function SwitchActionModalPanel({
                 <HausSwitch
                   id={`${idPrefix}-toggle`}
                   checked={active}
+                  deviceAction={deviceAction}
                   disabled={disabled}
                   onChange={() => onActivate()}
                 />
@@ -175,6 +188,29 @@ export function MediaModalPanel({
   readonly onVolume?: (pctValue: number) => void;
   readonly onRemoteCommand?: (command: string) => void;
 }) {
+  useTouchBar(
+    {
+      title,
+      context: idPrefix,
+      items: [
+        ...(canPrevious && onPrevious ? [{ id: 'previous', label: 'Previous', disabled }] : []),
+        ...(canPlayPause && onPlayPause
+          ? [{ id: 'play', label: playing ? 'Pause' : 'Play', disabled }]
+          : []),
+        ...(canNext && onNext ? [{ id: 'next', label: 'Next', disabled }] : []),
+        ...(canPower && onPower
+          ? [{ id: 'power', label: poweredOn ? 'Turn off' : 'Turn on', disabled }]
+          : []),
+      ],
+    },
+    (id) => {
+      if (id === 'previous') onPrevious?.();
+      else if (id === 'play') onPlayPause?.();
+      else if (id === 'next') onNext?.();
+      else if (id === 'power') onPower?.();
+    },
+    20,
+  );
   const [draftVol, setDraftVol] = useState<number>();
   useEffect(() => {
     setDraftVol(undefined);
@@ -182,7 +218,12 @@ export function MediaModalPanel({
   const shownVol = draftVol ?? volumePct;
 
   const circleBtnStyle = {
-    layout: { width: px(40), height: px(40), alignItems: 'center' as const, justifyContent: 'center' as const },
+    layout: {
+      width: px(40),
+      height: px(40),
+      alignItems: 'center' as const,
+      justifyContent: 'center' as const,
+    },
     corners: corners(999, 'round'),
     material: new SolidMaterial(colorToken('controlFill')),
     border: { width: 1, color: colorToken('borderSubtle') },
@@ -232,7 +273,12 @@ export function MediaModalPanel({
               disabled={disabled}
               onActivate={onPlayPause}
               style={{
-                layout: { width: px(52), height: px(52), alignItems: 'center', justifyContent: 'center' },
+                layout: {
+                  width: px(52),
+                  height: px(52),
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                },
                 corners: corners(999, 'round'),
                 material: new SolidMaterial(colorToken('accent')),
                 cursor: disabled ? 'not-allowed' : 'pointer',
@@ -263,6 +309,7 @@ export function MediaModalPanel({
               id={`${idPrefix}-power`}
               ariaLabel={poweredOn ? 'Turn off' : 'Turn on'}
               disabled={disabled}
+              deviceAction={poweredOn ? 'off' : 'on'}
               onActivate={onPower}
               style={circleBtnStyle}
             >

@@ -1,10 +1,16 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { HausDevice } from '@haus/core';
+import { generateHapPin, generateHapSetupId } from './bridges-manager.js';
 import { encodeHomeKitSetupUri } from './setup-payload.js';
 import { HomeKitCategory, type HomeKitTxtRecord } from './types.js';
 import { guardHomeKitTxtRecord } from './mdns-guard.js';
 import { evaluatePublicationRoute } from './publication-graph.js';
+import type {
+  HomeKitPublicationStorage,
+  HomeKitSetupData,
+  HomeKitStandaloneIdentity,
+} from './publication.js';
 
 export interface StandaloneAccessoryConfig {
   readonly id: string;
@@ -98,5 +104,141 @@ export class HAPStandalone {
 
   public listPublished(): StandaloneAccessoryConfig[] {
     return Array.from(this.published.values());
+  }
+}
+
+export class ManagedStandaloneAccessories {
+  public readonly identities = new Map<string, HomeKitStandaloneIdentity>();
+  public readonly hap = new HAPStandalone();
+
+  constructor(private readonly storage: HomeKitPublicationStorage) {}
+
+  public async load(): Promise<void> {
+    const standaloneList = await this.storage.listStandaloneIdentities();
+    for (const item of standaloneList) {
+      this.identities.set(item.id, item);
+      this.hap.register({
+        id: item.id,
+        name: item.name,
+        category: item.category,
+        pin: item.pin,
+        setupId: item.setupId,
+        username: item.username,
+        port: item.port,
+      });
+    }
+  }
+
+  public async publishCamera(device: HausDevice, port = 51830): Promise<HomeKitStandaloneIdentity> {
+    const existing = this.identities.get(device.id);
+    if (existing) return existing;
+
+    const pin = generateHapPin();
+    const setupId = generateHapSetupId();
+    const macSuffix = Math.floor(Math.random() * 256)
+      .toString(16)
+      .padStart(2, '0');
+    const username = `00:11:22:33:44:${macSuffix}`.toUpperCase();
+
+    const identity: HomeKitStandaloneIdentity = {
+      id: device.id,
+      name: device.name,
+      category: HomeKitCategory.IP_CAMERA,
+      username,
+      pin,
+      setupId,
+      port,
+      configNumber: 1,
+      pairedControllers: [],
+    };
+
+    this.hap.registerDevice(device, { pin, setupId, username, port });
+    this.identities.set(device.id, identity);
+    await this.storage.saveStandaloneIdentity(identity);
+    return identity;
+  }
+
+  public async unpublish(id: string): Promise<boolean> {
+    await this.hap.stop(id);
+    const deleted = this.identities.delete(id);
+    if (deleted) {
+      await this.storage.deleteStandaloneIdentity(id);
+    }
+    return deleted;
+  }
+
+  public getSetupData(id: string): HomeKitSetupData | null {
+    const identity = this.identities.get(id);
+    if (!identity) return null;
+
+    const setupUri = encodeHomeKitSetupUri({
+      pin: identity.pin,
+      setupId: identity.setupId,
+      category: identity.category,
+    });
+
+    return {
+      id: identity.id,
+      name: identity.name,
+      username: identity.username,
+      pin: identity.pin,
+      setupId: identity.setupId,
+      setupUri,
+      paired: identity.pairedControllers.length > 0,
+      controllerCount: identity.pairedControllers.length,
+      category: identity.category,
+    };
+  }
+
+  public async resetPairing(id: string): Promise<HomeKitSetupData> {
+    const identity = this.identities.get(id);
+    if (!identity) {
+      throw new Error(`Standalone accessory not found: ${id}`);
+    }
+
+    const updated: HomeKitStandaloneIdentity = {
+      ...identity,
+      pin: generateHapPin(),
+      setupId: generateHapSetupId(),
+      configNumber: identity.configNumber + 1,
+      pairedControllers: [],
+    };
+
+    this.identities.set(id, updated);
+    await this.storage.saveStandaloneIdentity(updated);
+
+    this.hap.register({
+      id: updated.id,
+      name: updated.name,
+      category: updated.category,
+      pin: updated.pin,
+      setupId: updated.setupId,
+      username: updated.username,
+      port: updated.port,
+    });
+
+    const setupData = this.getSetupData(id);
+    if (!setupData) throw new Error(`Failed to generate setup data for ${id}`);
+    return setupData;
+  }
+
+  public async reauthorize(
+    id: string,
+    allowedControllerIds: readonly string[],
+  ): Promise<HomeKitStandaloneIdentity> {
+    const identity = this.identities.get(id);
+    if (!identity) {
+      throw new Error(`Standalone accessory not found: ${id}`);
+    }
+
+    const allowedSet = new Set(allowedControllerIds);
+    const updated: HomeKitStandaloneIdentity = {
+      ...identity,
+      pairedControllers: identity.pairedControllers.filter((c) => allowedSet.has(c.id)),
+    };
+
+    this.identities.set(id, updated);
+    await this.storage.saveStandaloneIdentity(updated);
+    return updated;
   }
 }

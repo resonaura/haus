@@ -5,9 +5,11 @@ import { decodeVideoFrames, type MediaRuntime, type VideoFrame } from '@haus/med
 import { openLocalHlsRelay, openLocalMediaRelay } from '@haus/media/stream';
 import type { HausHelper } from '../../main/helper.js';
 import { isRecord } from '../../main/hub/types.js';
+import { nativeTalkPort } from './talk.js';
 import { computeReconnectDelayMs } from '../../shared/camera/retry.js';
 
-type Viewer = Pick<HausHelper, 'request' | 'media' | 'clear'>;
+type Viewer = Pick<HausHelper, 'request' | 'media' | 'clear'> &
+  Partial<Pick<HausHelper, 'startTalk' | 'writeTalk' | 'stopTalk'>>;
 type PlaybackStatus = (status: 'playing' | 'reconnecting') => void;
 const MAX_RESTARTS = 3;
 const STABLE_PLAYBACK_MS = 30_000;
@@ -40,11 +42,37 @@ async function waitForPlayback(finished: Promise<void>, signal: AbortSignal): Pr
 export class GpuiCameraStreams {
   private readonly shutdown = new AbortController();
   private readonly cameras = new Map<string, CameraPlayback>();
+  private readonly thumbnails = new Map<string, string>();
+  private thumbnailBytes = 0;
+  private readonly talkJobs = new Set<Promise<void>>();
 
   constructor(
     private readonly media: MediaRuntime,
     private readonly createViewer: (hub: string) => Viewer,
   ) {}
+
+  private windowActive: () => boolean = () => false;
+  setWindowActive(read: () => boolean) {
+    this.windowActive = read;
+  }
+  talk(hub: string, cameraId: string) {
+    if (!['darwin', 'linux'].includes(process.platform)) return undefined;
+    const port = nativeTalkPort(
+      this.media,
+      () => this.createViewer(hub),
+      cameraId,
+      () => this.windowActive(),
+    );
+    return {
+      open: (signal: AbortSignal) => {
+        const opening = port.open(AbortSignal.any([this.shutdown.signal, signal]));
+        const finished = opening.then((session) => session.closed);
+        this.talkJobs.add(finished);
+        void finished.finally(() => this.talkJobs.delete(finished)).catch(() => undefined);
+        return opening;
+      },
+    };
+  }
 
   async *open(hub: string, id: string, signal: AbortSignal, onStatus?: PlaybackStatus) {
     if (!/^camera\.[a-z0-9_]+$/.test(id)) throw new Error('Invalid camera.');
@@ -86,7 +114,8 @@ export class GpuiCameraStreams {
     scope.throwIfAborted();
     const viewer = this.createViewer(hub);
     const mediaUrl =
-      `haus-media://recordings/${eventId}/video` + (options?.original ? '?format=1&original=1' : '');
+      `haus-media://recordings/${eventId}/video` +
+      (options?.original ? '?format=1&original=1' : '');
     let firstFrame = true;
     try {
       const relay = await openLocalMediaRelay(
@@ -96,9 +125,6 @@ export class GpuiCameraStreams {
       try {
         for await (const frame of decodeVideoFrames(this.media, {
           source: relay.url,
-          width: 960,
-          height: 540,
-          fps: 24,
           startSeconds: options?.startSeconds,
           signal: scope,
         })) {
@@ -116,14 +142,71 @@ export class GpuiCameraStreams {
     }
   }
 
+  async thumbnail(hub: string, id: string, signal: AbortSignal): Promise<string> {
+    if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id))
+      throw new Error('Invalid recording.');
+    const scope = AbortSignal.any([this.shutdown.signal, signal]);
+    scope.throwIfAborted();
+    const key = hub + '\0' + id,
+      cached = this.thumbnails.get(key);
+    if (cached) {
+      this.thumbnails.delete(key);
+      this.thumbnails.set(key, cached);
+      return cached;
+    }
+    const viewer = this.createViewer(hub);
+    try {
+      const response = await viewer.media(
+        `haus-media://recordings/${id}/thumbnail`,
+        null,
+        AbortSignal.any([this.shutdown.signal, signal]),
+      );
+      if (!response.ok || !response.headers.get('content-type')?.startsWith('image/jpeg')) {
+        await response.body?.cancel();
+        throw new Error('Thumbnail unavailable.');
+      }
+      const reader = response.body?.getReader();
+      if (!reader) throw new Error('Thumbnail unavailable.');
+      const chunks: Uint8Array[] = [];
+      let size = 0;
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          size += value.byteLength;
+          if (size > 2 * 1024 * 1024) throw new Error('Thumbnail too large.');
+          chunks.push(value);
+        }
+      } finally {
+        await reader.cancel();
+      }
+      const image = 'data:image/jpeg;base64,' + Buffer.concat(chunks).toString('base64');
+      scope.throwIfAborted();
+      this.thumbnailBytes -= this.thumbnails.get(key)?.length ?? 0;
+      this.thumbnails.set(key, image);
+      this.thumbnailBytes += image.length;
+      while (this.thumbnails.size > 64 || this.thumbnailBytes > 12 * 1024 * 1024) {
+        const oldest = this.thumbnails.keys().next().value;
+        if (oldest === undefined) break;
+        this.thumbnailBytes -= this.thumbnails.get(oldest)?.length ?? 0;
+        this.thumbnails.delete(oldest);
+      }
+      return image;
+    } finally {
+      viewer.clear();
+    }
+  }
+
   async close(): Promise<void> {
     this.shutdown.abort();
+    this.thumbnails.clear();
+    this.thumbnailBytes = 0;
     // Returning the generator also unwinds playback if a consumer paused after a frame.
     const stopping = [];
     for (const camera of this.cameras.values()) {
       if (camera.active) stopping.push(camera.active.frames.return(undefined));
     }
-    await Promise.allSettled(stopping);
+    await Promise.allSettled([...stopping, ...this.talkJobs]);
     for (const camera of this.cameras.values()) {
       if (camera.releasePending) console.warn('Haus could not confirm a camera lease release.');
       camera.viewer.clear();
@@ -208,6 +291,7 @@ export class GpuiCameraStreams {
     const scope = AbortSignal.any([lifetime.signal, signal]);
     let heartbeat: ReturnType<typeof setInterval> | undefined;
     let renewal: Promise<unknown> | undefined;
+    let continuous = false;
     const confirmWarm = async (timeout: number) => {
       scope.throwIfAborted();
       const result = await this.warm(camera, true, AbortSignal.timeout(timeout));
@@ -218,6 +302,7 @@ export class GpuiCameraStreams {
       ) {
         throw new Error('Haus Hub did not provide an HLS camera stream.');
       }
+      continuous = result.nativeStreamPath === `/api/cameras/${id}/live.ts`;
     };
     camera.releasePending = true;
     try {
@@ -232,21 +317,44 @@ export class GpuiCameraStreams {
           });
       }, 20_000);
       heartbeat.unref();
-      const relay = await openLocalHlsRelay(
-        (asset, requestSignal) =>
-          viewer.media(`haus-media://streams/${id}/${asset}`, null, requestSignal),
-        scope,
-      );
+      let initial: Response | undefined;
+      if (continuous) {
+        initial = await viewer.media(`haus-media://streams/${id}/live.ts`, null, scope);
+        if (!initial.ok) {
+          const unsupported = [404, 405, 501].includes(initial.status);
+          await initial.body?.cancel();
+          initial = undefined;
+          if (!unsupported) throw new Error('The camera transport is unavailable.');
+          continuous = false;
+        }
+      }
+      const relay = continuous
+        ? await openLocalMediaRelay(
+            (_range, requestSignal) => {
+              const response = initial;
+              initial = undefined;
+              return response
+                ? Promise.resolve(response)
+                : viewer.media(`haus-media://streams/${id}/live.ts`, null, requestSignal);
+            },
+            scope,
+            'live.ts',
+          )
+        : await openLocalHlsRelay(
+            (asset, requestSignal) =>
+              viewer.media(`haus-media://streams/${id}/${asset}`, null, requestSignal),
+            scope,
+          );
       try {
         yield* decodeVideoFrames(this.media, {
           source: relay.url,
-          width: 960,
-          height: 540,
-          fps: 24,
+          live: true,
+          hls: !continuous,
           signal: scope,
         });
       } finally {
         await relay.close();
+        await initial?.body?.cancel();
       }
     } finally {
       clearInterval(heartbeat);

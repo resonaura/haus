@@ -48,11 +48,11 @@
   opacity: 0;
   pointer-events: none;
 }
-.camera-player > video {
+.camera-player #camera-stage-picture > [data-haus-video-composition] {
   opacity: 0;
   transition: opacity 420ms ease;
 }
-.camera-player > video[data-ready] {
+.camera-player #camera-stage-picture > [data-haus-video-composition][data-ready] {
   opacity: 1;
 }
 .camera-player .smooth-image > img {
@@ -101,7 +101,7 @@
   .scene-active-badge {
     animation: none;
   }
-  .camera-player > video,
+  .camera-player #camera-stage-picture > [data-haus-video-composition],
   .camera-player > .smooth-image,
   .mood-card {
     transition: none;

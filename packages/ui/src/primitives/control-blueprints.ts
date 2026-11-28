@@ -7,6 +7,7 @@
 
 import { colorToken, corners, insets, pct, px, rgba } from '../ir/geometry.js';
 import { SolidMaterial } from '../ir/materials.js';
+import { SWITCH_SIZES, SLIDER_SIZES } from '../tokens/controls.js';
 import {
   mergeStyleSpecs,
   UiNode,
@@ -27,17 +28,11 @@ export interface SwitchBlueprintProps {
   readonly style?: UiStyleSpec;
 }
 
-const SWITCH_DIMS = {
-  sm: { width: 38, height: 20, thumbWidth: 18, thumbHeight: 14, pad: 3 },
-  md: { width: 46, height: 24, thumbWidth: 22, thumbHeight: 18, pad: 3 },
-  lg: { width: 54, height: 28, thumbWidth: 26, thumbHeight: 22, pad: 3 },
-} as const;
-
 export class SwitchBlueprint implements UiComponent<SwitchBlueprintProps> {
   readonly name = 'HausSwitch';
 
   build(props: SwitchBlueprintProps, theme: UiTheme): UiNode {
-    const dim = SWITCH_DIMS[props.size ?? 'md'];
+    const dim = SWITCH_SIZES[props.size ?? 'md'];
     const isDark = theme.mode === 'dark';
     const travel = dim.width - dim.thumbWidth - dim.pad * 2;
     const trackMaterial = props.checked
@@ -53,7 +48,9 @@ export class SwitchBlueprint implements UiComponent<SwitchBlueprintProps> {
           flexShrink: 0,
         },
         material: new SolidMaterial(
-          props.checked ? theme.color('accentForeground') : rgba(255, 255, 255, isDark ? 0.92 : 0.98),
+          props.checked
+            ? theme.color('accentForeground')
+            : rgba(255, 255, 255, isDark ? 0.92 : 0.98),
         ),
         corners: corners(999, 'round'),
         shadows: [
@@ -108,6 +105,7 @@ export class SwitchBlueprint implements UiComponent<SwitchBlueprintProps> {
 }
 
 export interface SliderBlueprintProps {
+  readonly size?: 'sm' | 'md' | 'lg';
   readonly id?: string;
   readonly value: number;
   readonly min?: number;
@@ -127,6 +125,7 @@ export class SliderBlueprint implements UiComponent<SliderBlueprintProps> {
   readonly name = 'HausSlider';
 
   build(props: SliderBlueprintProps, theme: UiTheme): UiNode {
+    const dim = SLIDER_SIZES[props.size ?? 'md'];
     const min = props.min ?? 0;
     const max = props.max ?? 100;
     const span = Math.max(1e-9, max - min);
@@ -210,7 +209,7 @@ export class SliderBlueprint implements UiComponent<SliderBlueprintProps> {
               display: 'flex',
               alignItems: 'center',
               width: pct(100),
-              height: px(22),
+              height: px(dim.trackHeight),
             },
           },
           children: [
@@ -222,7 +221,7 @@ export class SliderBlueprint implements UiComponent<SliderBlueprintProps> {
                   direction: 'row',
                   alignItems: 'center',
                   width: pct(100),
-                  height: px(22),
+                  height: px(dim.trackHeight),
                   overflow: 'hidden',
                 },
                 material: new SolidMaterial(
@@ -239,10 +238,10 @@ export class SliderBlueprint implements UiComponent<SliderBlueprintProps> {
                       direction: 'row',
                       alignItems: 'center',
                       justifyContent: 'end',
-                      width: px(28),
-                      minWidth: px(28),
+                      width: px(dim.minFill),
+                      minWidth: px(dim.minFill),
                       height: pct(100),
-                      padding: insets(3),
+                      padding: insets(dim.pad),
                       flexGrow: ratioPct,
                       flexShrink: 0,
                     },
@@ -253,7 +252,11 @@ export class SliderBlueprint implements UiComponent<SliderBlueprintProps> {
                     new UiNode({
                       kind: 'box',
                       style: {
-                        layout: { width: px(22), height: px(16), flexShrink: 0 },
+                        layout: {
+                          width: px(dim.thumbWidth),
+                          height: px(dim.thumbHeight),
+                          flexShrink: 0,
+                        },
                         material: new SolidMaterial(theme.color('accentForeground')),
                         corners: corners(999, 'round'),
                       },

@@ -22,6 +22,7 @@ import {
   type ReactNativeElementDescriptor,
 } from '../renderers/react-native.js';
 import type { HausStyleSheet, StyleSlotMap } from '../styles/sheet.js';
+import type { HapticPort } from '../controls/haptics.js';
 import type { BrandIconPort } from './brand-port.js';
 
 const DEFAULT_DARK_THEME = createHausUiTheme('dark');
@@ -61,6 +62,7 @@ export interface HausUiContextValue extends RenderContext {
   readonly contentHost: UiContentHost;
   readonly portal?: (node: React.ReactNode) => React.ReactNode;
   readonly brandIcons?: BrandIconPort;
+  readonly haptics?: HapticPort;
   readonly domRenderer: ReactDomRenderer;
   readonly nativeRenderer: NativeSceneGraphRenderer;
   readonly reactNativeRenderer: ReactNativeRenderer;
@@ -161,6 +163,7 @@ export interface HausUiProviderProps {
   readonly contentHost?: UiContentHost;
   readonly portal?: (node: React.ReactNode) => React.ReactNode;
   readonly brandIcons?: BrandIconPort;
+  readonly haptics?: HapticPort;
   readonly customShaders?: readonly ShaderPassDescriptor[];
   readonly children?: React.ReactNode;
 }
@@ -176,6 +179,7 @@ export function HausUiProvider({
   contentHost = host,
   portal,
   brandIcons,
+  haptics,
   customShaders,
   children,
 }: HausUiProviderProps): React.ReactElement {
@@ -258,6 +262,7 @@ export function HausUiProvider({
       contentHost,
       portal,
       brandIcons,
+      haptics,
       domRenderer: DOM_RENDERER,
       nativeRenderer: NATIVE_RENDERER,
       reactNativeRenderer: RN_RENDERER,
@@ -273,6 +278,7 @@ export function HausUiProvider({
     contentHost,
     portal,
     brandIcons,
+    haptics,
   ]);
 
   return (

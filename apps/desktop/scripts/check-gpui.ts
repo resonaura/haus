@@ -6,7 +6,8 @@ import { createTestRoot, hasNativeTestRenderer } from '@gpuix/react/testing';
 import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
 import { HausUiProvider } from '@haus/ui/primitives';
 import { demoLamp, Preview } from '../src/gpui/preview.js';
-import { macPerformer } from '../src/platform/haptics.js';
+import { macPerformer } from '@haus/haptics/desktop';
+import { DEFAULT_HAPTICS } from '@haus/ui/controls';
 import type { HapticPattern } from '../src/shared/native.js';
 
 assert(hasNativeTestRenderer, 'GPUIX needs a native test renderer for this check');
@@ -16,10 +17,17 @@ if (process.platform === 'darwin') {
 
 const { renderer, render, unmount } = createTestRoot({ width: 1120, height: 880 });
 const feedback: HapticPattern[] = [];
+const feedbackState = {
+  preferences: DEFAULT_HAPTICS,
+  capability: 'available' as const,
+  description: 'Fixture',
+};
 
 function click(id: string, button = 0) {
   const element = renderer.findByTestId(id);
   assert(element, `Missing ${id}`);
+  renderer.scrollIntoView(element.id);
+  renderer.flush();
   let bounds = renderer.getElementBounds(element.id);
   for (
     let attempt = 0;
@@ -31,6 +39,20 @@ function click(id: string, button = 0) {
     renderer.dispatchNativeEvents();
     renderer.flush();
     bounds = renderer.getElementBounds(element.id);
+  }
+  if (!bounds || bounds.y < 80 || bounds.y + bounds.height > 700) {
+    const scroll = renderer.getScrollState('main-scroll');
+    if (scroll)
+      for (
+        let offset = 0;
+        offset <= scroll.maxY + scroll.viewportHeight / 2;
+        offset += scroll.viewportHeight / 2
+      ) {
+        renderer.scrollToId('main-scroll', 0, -Math.min(offset, scroll.maxY));
+        renderer.flush();
+        bounds = renderer.getElementBounds(element.id);
+        if (bounds && bounds.y >= 80 && bounds.y + bounds.height <= 700) break;
+      }
   }
   assert(bounds && bounds.width > 0 && bounds.height > 0, `Missing bounds for ${id}`);
   const x = button === 2 ? bounds.x + Math.min(24, bounds.width / 4) : bounds.x + bounds.width / 2;
@@ -57,9 +79,13 @@ try {
       mode: 'dark',
       children: createElement(Preview, {
         platform: {
-          hapticFeedback(pattern) {
-            feedback.push(pattern);
-            return true;
+          haptics: {
+            perform(kind) {
+              if (kind === 'detent') feedback.push('alignment');
+            },
+            getSnapshot: () => feedbackState,
+            subscribe: () => () => undefined,
+            update: async () => undefined,
           },
         },
       }),
@@ -71,6 +97,8 @@ try {
 
   // Camera modal: Live preview -> Events sheet + recording selection -> Floating Settings drawer -> Close
   click('preview-camera.living_room');
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  renderer.flush();
   assert(renderer.findByTestId('dialog-panel'), 'Camera modal dialog should open');
   assert(renderer.findByTestId('camera-modal-tabs'), 'Camera modal tabs missing');
   assert(renderer.getAllText().some((t) => t.includes('DEMO · STILL IMAGE')));
@@ -83,6 +111,8 @@ try {
   assert(renderer.getAllText().some((t) => t.includes('All events')));
   assert(renderer.getAllText().some((t) => t.includes('Person')));
   click('camera-event-demo-camera.living_room-0');
+  await new Promise((resolve) => setTimeout(resolve, 240));
+  renderer.flush();
   const cameraEventsShot = process.argv[6];
   if (cameraEventsShot) renderer.captureScreenshot(cameraEventsShot);
 
@@ -186,7 +216,10 @@ try {
   const automationsShot = process.argv[10];
   if (automationsShot) renderer.captureScreenshot(automationsShot);
   click('automations-create');
-  assert(!renderer.findByTestId('dialog-panel'), 'Automation editor should open as a dedicated screen, not a modal');
+  assert(
+    !renderer.findByTestId('dialog-panel'),
+    'Automation editor should open as a dedicated screen, not a modal',
+  );
   assert(renderer.getAllText().includes('New automation'));
   assert(renderer.getAllText().includes('Switch / Button'));
   assert(renderer.getAllText().includes('WHEN'));
@@ -316,7 +349,10 @@ try {
   renderer.nativeSimulateKeystrokes(rootSearchBtn.id, 'cmd-shift-u');
   renderer.dispatchNativeEvents();
   renderer.flush();
-  assert(renderer.findByTestId('haus-component-storyboard'), 'Storyboard should open on cmd-shift-u');
+  assert(
+    renderer.findByTestId('haus-component-storyboard'),
+    'Storyboard should open on cmd-shift-u',
+  );
   assert(renderer.findByTestId('storyboard-ascii-logo'), 'Storyboard must include Haus ASCII logo');
   assert(renderer.findByTestId('storyboard-ansi-palette'), 'Storyboard must include ANSI palette');
   assert(renderer.getAllText().some((t) => t.includes('hausfetch')));

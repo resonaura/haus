@@ -6,7 +6,7 @@
  */
 
 import { expect, it } from 'vitest';
-import { FilmstripClock } from './filmstrip-clock';
+import { FilmstripClock } from '@haus/ui/controls';
 
 const sample = {
   id: 'clip',

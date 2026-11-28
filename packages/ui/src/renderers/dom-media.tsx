@@ -8,14 +8,9 @@
 import * as React from 'react';
 import type { RenderContext } from './contract.js';
 import { collectDataAttrs, mergeSurfaceStyle } from './dom-helpers.js';
-import type {
-  HostCanvasProps,
-  HostSurfacePointerEvent,
-  HostVectorProps,
-  HostVideoEvent,
-  HostVideoProps,
-} from './host-media.js';
+import type { HostCanvasProps, HostSurfacePointerEvent, HostVectorProps } from './host-media.js';
 import { compileStyleToReactCss } from './react-dom.js';
+export { DomVideo } from './video.js';
 
 export function wrapSurfacePointerEvent(
   event: React.PointerEvent<Element>,
@@ -34,16 +29,6 @@ export function wrapSurfacePointerEvent(
     setPointerCapture: () => target.setPointerCapture(pointerId),
     hasPointerCapture: () => target.hasPointerCapture(pointerId),
     releasePointerCapture: () => target.releasePointerCapture(pointerId),
-  };
-}
-
-function wrapVideoEvent(event: React.SyntheticEvent<HTMLVideoElement>): HostVideoEvent {
-  const el = event.currentTarget;
-  return {
-    currentTime: el.currentTime,
-    duration: el.duration,
-    errorCode: el.error?.code,
-    target: el,
   };
 }
 
@@ -358,49 +343,6 @@ export function DomVector({
         </text>
       ))}
     </svg>
-  );
-}
-
-export function DomVideo({
-  props,
-  context,
-}: {
-  readonly props: HostVideoProps;
-  readonly context: RenderContext;
-}): React.ReactElement {
-  const { style } = compileStyleToReactCss(props.style ?? {}, context);
-  const baseStyle = mergeSurfaceStyle(style, props.surfaceTokens);
-  const mergedStyle = props.objectFit ? { ...baseStyle, objectFit: props.objectFit } : baseStyle;
-  const dataProps = collectDataAttrs(props.dataAttrs);
-  return (
-    <video
-      ref={props.videoRef as React.Ref<HTMLVideoElement> | undefined}
-      id={props.id}
-      className={props.className}
-      style={mergedStyle}
-      src={props.src}
-      poster={props.poster}
-      autoPlay={props.autoPlay}
-      muted={props.muted}
-      playsInline={props.playsInline}
-      loop={props.loop}
-      controls={props.controls}
-      preload={props.preload}
-      data-haus-kind="video"
-      {...dataProps}
-      onTimeUpdate={props.onTimeUpdate ? (e) => props.onTimeUpdate?.(wrapVideoEvent(e)) : undefined}
-      onPlay={props.onPlay}
-      onPlaying={props.onPlaying}
-      onWaiting={props.onWaiting}
-      onPause={props.onPause}
-      onEnded={props.onEnded}
-      onLoadedMetadata={
-        props.onLoadedMetadata ? (e) => props.onLoadedMetadata?.(wrapVideoEvent(e)) : undefined
-      }
-      onSeeked={props.onSeeked ? (e) => props.onSeeked?.(wrapVideoEvent(e)) : undefined}
-      onLoadedData={props.onLoadedData ? (e) => props.onLoadedData?.(wrapVideoEvent(e)) : undefined}
-      onError={props.onError ? (e) => props.onError?.(wrapVideoEvent(e)) : undefined}
-    />
   );
 }
 

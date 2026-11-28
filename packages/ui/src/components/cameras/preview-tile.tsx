@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
 import { BackdropMaterial, GradientMaterial, SolidMaterial } from '../../ir/materials.js';
 import {
@@ -20,62 +20,10 @@ import { useHausUi } from '../../primitives/context.js';
 import { GlassRim } from '../../primitives/glass-rim.js';
 import { ProgressiveBlur } from '../../primitives/media.js';
 import { UiIcon } from '../icon.js';
+import { formatSnapshotAge, SnapshotAge, snapshotAgeSeconds } from './snapshot-age.js';
 import { cameraGlass, cameraPreviewCorners } from './surfaces.js';
 
-/** Age of the last successfully displayed snapshot, not the last polling attempt. */
-export function snapshotAgeSeconds(updatedAt: number, now: number): number | undefined {
-  return updatedAt > 0 && Number.isFinite(updatedAt) && Number.isFinite(now)
-    ? Math.max(0, Math.floor((now - updatedAt) / 1000))
-    : undefined;
-}
-
-/** One compact unit keeps old-frame badges readable without widening camera tiles. */
-export function formatSnapshotAge(seconds: number): string {
-  for (const [duration, suffix] of [
-    [365 * 86_400, 'y'],
-    [30 * 86_400, 'mo'],
-    [86_400, 'd'],
-    [3600, 'h'],
-    [60, 'm'],
-  ] as const) {
-    if (seconds >= duration) return `${Math.floor(seconds / duration)}${suffix}`;
-  }
-  return `${Math.max(0, Math.floor(seconds))}s`;
-}
-
-export function SnapshotAge({ updatedAt }: { readonly updatedAt: number }) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (!updatedAt) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [updatedAt]);
-  const seconds = snapshotAgeSeconds(updatedAt, Math.max(now, updatedAt));
-  if (seconds === undefined) {
-    return (
-      <Text
-        size={10}
-        weight={500}
-        style={{ typography: { color: rgba(248, 248, 248, 0.94), tabularNums: true } }}
-      >
-        —
-      </Text>
-    );
-  }
-  return (
-    <Text
-      semantic="time"
-      dateTime={new Date(updatedAt).toISOString()}
-      title={`${seconds} seconds since Haus received the snapshot`}
-      size={10}
-      weight={500}
-      style={{ typography: { color: rgba(248, 248, 248, 0.94), tabularNums: true } }}
-    >
-      {formatSnapshotAge(seconds)}
-    </Text>
-  );
-}
+export { formatSnapshotAge, SnapshotAge, snapshotAgeSeconds };
 
 export function CameraOfflineOverlay({
   offline,

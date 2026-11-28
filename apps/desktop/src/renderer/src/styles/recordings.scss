@@ -288,9 +288,3 @@
   animation: none;
   contain: layout paint;
 }
-.history-canvas-viewport {
-  overflow-anchor: none;
-  overscroll-behavior-x: contain;
-  scroll-behavior: auto;
-  touch-action: pan-x;
-}

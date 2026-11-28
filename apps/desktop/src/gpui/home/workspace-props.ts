@@ -45,7 +45,7 @@ export interface HomeWorkspaceProps {
   reducedTransparency?: boolean;
   platform?: Pick<
     GpuiPlatform,
-    'clipboard' | 'showContextMenu' | 'openExternal' | 'openPaths' | 'toggleFullscreen'
+    'haptics' | 'clipboard' | 'showContextMenu' | 'openExternal' | 'openPaths' | 'toggleFullscreen'
   >;
   alertsTransport?: AlertsTransport;
   management?: ManagementPort;

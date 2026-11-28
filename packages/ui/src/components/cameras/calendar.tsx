@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { corners, insets, px, rgba } from '../../ir/geometry.js';
-import { BackdropMaterial, SolidMaterial } from '../../ir/materials.js';
+import { SolidMaterial } from '../../ir/materials.js';
 import { HausCalendar, HausPopover, Pressable, Row, Stack, Text } from '../../primitives/index.js';
 import { UiIcon } from '../icon.js';
-import { cameraGlass } from './surfaces.js';
+import { cameraGlass, cameraPopupSurface } from './surfaces.js';
 
 export function CameraRecordingCalendar({
   day,
@@ -92,12 +92,7 @@ export function CameraRecordingCalendar({
         open={open}
         onOpenChange={setOpen}
         placement="bottom"
-        style={{
-          material: new BackdropMaterial(
-            { blurRadius: 28, saturation: 1.15, tintColor: rgba(16, 16, 18, 0.58) },
-            { fallbackColor: rgba(16, 16, 18, 0.96) },
-          ),
-        }}
+        style={cameraPopupSurface}
         trigger={
           <Pressable
             id="camera-calendar-toggle"
@@ -134,6 +129,7 @@ export function CameraRecordingCalendar({
       >
         <Stack gapPx={10} style={{ layout: { width: px(270) } }}>
           <HausCalendar
+            dayShape="circle"
             ariaLabel="Recording date"
             value={day}
             maxDate={today}

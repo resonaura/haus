@@ -1,0 +1,38 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
+
+import type { RefObject } from 'react';
+import type { CameraAvailability } from '@haus/core/transport';
+import type { CameraFilmstripEvent } from '../../controls/camera/layout.js';
+export interface HostCameraFilmstripProps {
+  readonly onOverflowChange?: (edges: { readonly left: boolean; readonly right: boolean }) => void;
+  readonly events: readonly CameraFilmstripEvent[];
+  readonly offline: readonly CameraAvailability[];
+  readonly selected?: CameraFilmstripEvent;
+  readonly playback: { seconds: number; duration: number; playing: boolean };
+  readonly playbackElement?: RefObject<HTMLVideoElement | null>;
+  readonly centerRef?: RefObject<HTMLElement | null>;
+  readonly playbackIntent?: boolean;
+  readonly clock?: {
+    host?: RefObject<HTMLElement | null>;
+    time: RefObject<HTMLElement | null>;
+    day: RefObject<HTMLElement | null>;
+  };
+  readonly onScrubStart?: () => void;
+  readonly onSelect: (id: string) => void;
+  readonly onScrub: (id: string, seconds: number, playing: boolean) => void;
+  readonly onEarlier?: () => void;
+  readonly hasEarlier?: boolean;
+  readonly hasLater?: boolean;
+  readonly followRevision?: number;
+  readonly onLater?: () => void;
+  readonly onDayChange?: (at: number) => void;
+  readonly loading?: boolean;
+
+  readonly thumbnailSource?: (id: string, signal: AbortSignal) => string | Promise<string>;
+  readonly readPlaybackClock?: () => {
+    seconds: number;
+    duration: number;
+    playing: boolean;
+    ready: boolean;
+  };
+}

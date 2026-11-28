@@ -24,6 +24,12 @@ describe('NestJS Streaming & Events Integration', () => {
   const mockMediaBytes = Buffer.alloc(1000, 0x42);
 
   const mockStreamService: StreamService = {
+    async getLiveStream(cameraId, owner, signal) {
+      signal.throwIfAborted();
+      if (cameraId === 'camera.unavailable') return new Response(null, { status: 503 });
+      if (cameraId !== 'camera.porch' || owner !== 'fixture-owner-123456') return new Response(null, { status: 404 });
+      return new Response(new Uint8Array([0x47, 1, 2, 3]), { headers: { 'Content-Type': 'video/mp2t' } });
+    },
     async getSource(token: string, resource: string): Promise<StreamSourceResult> {
       if (token !== validToken) return { status: 404 };
       if (resource === validResource) {
@@ -160,6 +166,19 @@ describe('NestJS Streaming & Events Integration', () => {
   });
 
   describe('Streams Controller', () => {
+    it('authenticates continuous camera media and preserves unsupported versus failed transport status', async () => {
+      const path = `${baseUrl}/api/cameras/camera.porch/live.ts`;
+      expect((await fetch(`${path}?owner=fixture-owner-123456`)).status).toBe(401);
+      expect((await fetch(path, { headers: authHeaders })).status).toBe(400);
+      expect((await fetch(`${path}?owner=foreign-owner-123456`, { headers: authHeaders })).status).toBe(404);
+      const response = await fetch(`${path}?owner=fixture-owner-123456`, { headers: authHeaders });
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-type')).toBe('video/mp2t');
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(response.headers.get('x-accel-buffering')).toBe('no');
+      expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([0x47, 1, 2, 3]));
+      expect((await fetch(`${baseUrl}/api/cameras/camera.unavailable/live.ts?owner=fixture-owner-123456`, { headers: authHeaders })).status).toBe(503);
+    });
     it('rejects invalid cluster source token format with 400', async () => {
       const res = await fetch(`${baseUrl}/cluster/source/short-token/${validResource}`);
       expect(res.status).toBe(400);

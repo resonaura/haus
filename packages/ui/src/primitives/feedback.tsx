@@ -352,10 +352,12 @@ export function HausTextArea({
 export function HausCode({ block, style, ...rest }: HostCodeProps): React.ReactElement {
   const ctx = useHausUi();
   const styles = useHausStyles(codeStyles, undefined);
-  return ctx.host.renderCode(
-    { ...rest, block, style: composeStyles(block ? styles.block : styles.inline, style) },
-    ctx,
-  );
+  const props = {
+    ...rest,
+    block,
+    style: composeStyles(block ? styles.block : styles.inline, style),
+  };
+  return ctx.contentHost.renderCode?.(props, ctx) ?? ctx.host.renderCode(props, ctx);
 }
 
 export function HausDisclosure(props: HostDisclosureProps): React.ReactElement {

@@ -5,6 +5,10 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
+import { routeHeading } from './heading';
+import { useTouchBar } from '@haus/ui/primitives';
+import { homeTouchBarModel } from '@haus/touchbar';
+
 import { createDeviceActions } from '../features/devices/device-actions';
 import { useAccessoryContextMenu } from '../features/devices/useAccessoryContextMenu';
 import * as features from './deferred-features';
@@ -30,7 +34,6 @@ import { Sidebar } from './shell/Sidebar';
 import { Topbar } from './shell/Topbar';
 import { HomeStartup } from './shell/HomeStartup';
 import { type Route } from './navigation';
-import { titleCase } from '../model/presentation';
 import { isEntityActive } from '../model/device-appearance';
 
 import { AutomationsPage } from '../features/automations/AutomationsPage';
@@ -216,18 +219,11 @@ export function App() {
   const roomAllAccessories =
     route.kind === 'room' ? visibleAccessories.filter((a) => a.areaId === route.id) : [];
   const roomTemperatureLabel = room ? roomTemperatureFor(roomAllAccessories, snapshot) : '—';
-  const heading =
-    route.kind === 'home'
-      ? 'Welcome home.'
-      : route.kind === 'room'
-        ? (room?.name ?? 'Room')
-        : route.kind === 'category'
-          ? (categories.find((c) => c.id === route.id)?.name ?? titleCase(route.id))
-          : route.kind === 'addons'
-            ? 'Apps'
-            : route.kind === 'nvr' || route.kind === 'servers'
-              ? 'Servers'
-              : titleCase(route.kind);
+  const heading = routeHeading(route, room?.name, categories);
+  useTouchBar(homeTouchBarModel(heading, route.kind), (id) => {
+    if (id === 'search') setSearchOpen(true);
+    else if (id === 'home' || id === 'rooms' || id === 'scenes') go({ kind: id });
+  });
   const go = (next: Route) => {
     setAddDeviceOpen(false);
     setServerStatus('unknown');
@@ -275,7 +271,12 @@ export function App() {
       }
     };
     const onKeyUp = (event: KeyboardEvent) => {
-      if (event.code === 'Backquote' || event.key === '`' || event.key === '~' || event.key === 'Alt') {
+      if (
+        event.code === 'Backquote' ||
+        event.key === '`' ||
+        event.key === '~' ||
+        event.key === 'Alt'
+      ) {
         setStoryboardMode((prev) => (prev === 'peek' ? 'closed' : prev));
       }
     };

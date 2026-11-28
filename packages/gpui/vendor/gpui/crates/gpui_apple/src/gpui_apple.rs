@@ -5,4 +5,5 @@
 //! by GPUI's Apple platform backends.
 
 mod metal_atlas;
+pub mod metal_compositor;
 pub mod metal_renderer;

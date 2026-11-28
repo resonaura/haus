@@ -19,13 +19,26 @@ function normalizePaint(paint: string | undefined, fallback: string): string {
 const RAW_SVG_CACHE = new Map<string, string>();
 const MAX_RAW_SVG_CACHE = 512;
 
-export function buildGpuiSvgSource(props: HostVectorProps): string | undefined {
+export function buildGpuiSvgSource(
+  props: HostVectorProps,
+  rasterSize?: { readonly width: number; readonly height: number },
+): string | undefined {
+  const rasterAttributes = rasterSize
+    ? ` width="${Math.max(1, Math.ceil(rasterSize.width))}" height="${Math.max(1, Math.ceil(rasterSize.height))}"`
+    : '';
   if (props.rawSvgMarkup) {
-    const cached = RAW_SVG_CACHE.get(props.rawSvgMarkup);
+    const key = rasterAttributes + props.rawSvgMarkup;
+    const cached = RAW_SVG_CACHE.get(key);
     if (cached !== undefined) return cached;
-    const normalized = props.rawSvgMarkup.replaceAll('="currentColor"', '="#000"');
+    let normalized = props.rawSvgMarkup.replaceAll('="currentColor"', '="#000"');
+    if (rasterSize)
+      normalized = normalized.replace(
+        /<svg\b([^>]*)>/i,
+        (_root, attributes: string) =>
+          `<svg${attributes.replace(/\s(?:width|height)=(['"])[\s\S]*?\1/g, '')}${rasterAttributes}>`,
+      );
     if (RAW_SVG_CACHE.size >= MAX_RAW_SVG_CACHE) RAW_SVG_CACHE.clear();
-    RAW_SVG_CACHE.set(props.rawSvgMarkup, normalized);
+    RAW_SVG_CACHE.set(key, normalized);
     return normalized;
   }
   const hasShapes =
@@ -101,5 +114,6 @@ export function buildGpuiSvgSource(props: HostVectorProps): string | undefined {
   const preserve = props.preserveAspectRatio
     ? ` preserveAspectRatio="${escapeAttr(props.preserveAspectRatio)}"`
     : '';
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${vw} ${vh}"${preserve} fill="none">${parts.join('')}</svg>`;
+  const shapeRendering = props.shapeRendering ? ` shape-rendering="${props.shapeRendering}"` : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${vw} ${vh}"${preserve}${rasterAttributes}${shapeRendering} fill="none">${parts.join('')}</svg>`;
 }

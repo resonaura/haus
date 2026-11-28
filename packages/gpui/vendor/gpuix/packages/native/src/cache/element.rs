@@ -2,24 +2,21 @@
 //! `prepaint` / `paint` ranges and synchronized GPUIX side tables in `O(1)`.
 
 use gpui::{
-    AnyElement, App, Bounds, Element, ElementId, EntityId, GlobalElementId, InspectorElementId,
-    IntoElement, LayoutId, PaintIndex, Pixels, Point, Size, Style, WeakEntity, Window,
+    AnyElement, App, Bounds, ContentMask, Element, ElementId, EntityId, GlobalElementId,
+    InspectorElementId, IntoElement, IsZero, LayoutId, PaintIndex, Pixels, Point, Size, Style,
+    WeakEntity, Window,
 };
 use rustc_hash::FxHashSet;
 
 use super::subtree::{
-    SharedSubtreeCache, SubtreeCacheKey, SubtreeFallbackSpec, SubtreeRecord,
+    can_translate_geometry, SharedSubtreeCache, SubtreeCacheKey, SubtreeFallbackSpec,
+    SubtreeRecord,
 };
-use crate::automation::{bounds_log_len, replay_bounds_range};
+use crate::automation::{bounds_log_len, replay_bounds_range_translated};
 use crate::renderer::GpuixView;
-use crate::text::paint::{replay_text_paint_range, text_paint_checkpoint, TextPaintCheckpoint};
-
-#[inline]
-fn canonical_origin_bits(origin: Point<f32>) -> (u32, u32) {
-    let x = if origin.x == 0.0 { 0 } else { origin.x.to_bits() };
-    let y = if origin.y == 0.0 { 0 } else { origin.y.to_bits() };
-    (x, y)
-}
+use crate::text::paint::{
+    replay_text_paint_range_translated, text_paint_checkpoint, TextPaintCheckpoint,
+};
 
 enum SubtreeMode {
     Record {
@@ -39,6 +36,7 @@ enum SubtreeMode {
 pub(crate) struct CachedSubtreeElement {
     cache_id: u64,
     key: SubtreeCacheKey,
+    scroll_offset: Point<Pixels>,
     cache: SharedSubtreeCache,
     gpuix_view_id: EntityId,
     mode: SubtreeMode,
@@ -49,6 +47,7 @@ impl CachedSubtreeElement {
     pub fn recording(
         cache_id: u64,
         key: SubtreeCacheKey,
+        scroll_offset: Point<Pixels>,
         cache: SharedSubtreeCache,
         gpuix_view_id: EntityId,
         inner: AnyElement,
@@ -59,6 +58,7 @@ impl CachedSubtreeElement {
         Self {
             cache_id,
             key,
+            scroll_offset,
             cache,
             gpuix_view_id,
             mode: SubtreeMode::Record {
@@ -74,6 +74,7 @@ impl CachedSubtreeElement {
     pub fn replaying(
         cache_id: u64,
         key: SubtreeCacheKey,
+        scroll_offset: Point<Pixels>,
         cache: SharedSubtreeCache,
         gpuix_view_id: EntityId,
         outer_style: Style,
@@ -84,6 +85,7 @@ impl CachedSubtreeElement {
         Self {
             cache_id,
             key,
+            scroll_offset,
             cache,
             gpuix_view_id,
             mode: SubtreeMode::Replay {
@@ -114,7 +116,10 @@ pub(crate) enum SubtreeLayoutState {
 
 pub(crate) enum SubtreePrepaintState {
     Painted(AnyElement),
-    Replayed,
+    Replayed {
+        delta: Point<Pixels>,
+        old_mask: ContentMask<Pixels>,
+    },
 }
 
 impl IntoElement for CachedSubtreeElement {
@@ -209,7 +214,8 @@ impl Element for CachedSubtreeElement {
         let content_mask = window.content_mask();
         let text_style = window.text_style();
         let rem_size = window.rem_size();
-        let scale_bits = window.scale_factor().to_bits();
+        let scale_factor = window.scale_factor();
+        let scale_bits = scale_factor.to_bits();
 
         match request_layout {
             SubtreeLayoutState::Recorded {
@@ -221,7 +227,6 @@ impl Element for CachedSubtreeElement {
                 element_count,
             } => {
                 let (raw_origin, raw_device_size) = window.raw_layout_geometry(*layout_id);
-                let raw_origin_bits = canonical_origin_bits(raw_origin);
                 let prepaint_start = window.prepaint_checkpoint();
                 let (_, prepaint_entities) =
                     cx.detect_accessed_entities(|cx| inner.prepaint(window, cx));
@@ -233,6 +238,13 @@ impl Element for CachedSubtreeElement {
 
                 let has_deferred = prepaint_start.has_deferred_draws(&prepaint_end);
                 let replayable = !*blocked && !has_deferred;
+                let range = prepaint_start..prepaint_end;
+                let prepaint_translatable = if replayable && !window.has_active_element_transform()
+                {
+                    window.prepaint_range_translatable_axes(&range, content_mask.bounds)
+                } else {
+                    (false, false)
+                };
 
                 self.cache.borrow_mut().records.insert(
                     self.cache_id,
@@ -241,8 +253,9 @@ impl Element for CachedSubtreeElement {
                         recorded_frame: window.drawn_frames(),
                         painted_frame: None,
                         bounds,
-                        raw_origin_bits,
+                        raw_origin,
                         raw_device_size,
+                        recorded_scroll_offset: self.scroll_offset,
                         content_mask,
                         text_style,
                         rem_size,
@@ -250,7 +263,7 @@ impl Element for CachedSubtreeElement {
                         opacity: window.element_opacity(),
                         outer_style: base_outer_style.clone(),
                         accessed_entities: accessed,
-                        prepaint_range: prepaint_start..prepaint_end,
+                        prepaint_range: range,
                         paint_range: PaintIndex::default()..PaintIndex::default(),
                         bounds_log_range: 0..0,
                         text_paint_range: (
@@ -259,6 +272,9 @@ impl Element for CachedSubtreeElement {
                         ),
                         element_count: *element_count,
                         replayable,
+                        prepaint_translatable,
+                        translatable_x: false,
+                        translatable_y: false,
                     },
                 );
 
@@ -271,37 +287,61 @@ impl Element for CachedSubtreeElement {
                 fallback,
             } => {
                 let (raw_origin, raw_device_size) = window.raw_layout_geometry(*layout_id);
-                let raw_origin_bits = canonical_origin_bits(raw_origin);
                 let replay_check = {
                     let cache = self.cache.borrow();
                     cache.records.get(&self.cache_id).and_then(|record| {
-                        let valid = record.replayable
+                        let base_valid = record.replayable
                             && record.key == self.key
                             && record.painted_frame == Some(record.recorded_frame)
                             && window.can_replay_subtree(record.recorded_frame)
-                            && record.bounds == bounds
-                            && record.raw_origin_bits == raw_origin_bits
-                            && record.content_mask == content_mask
                             && record.text_style == text_style
                             && record.rem_size == rem_size
                             && record.scale_bits == scale_bits
                             && !window.has_any_dirty_view(&record.accessed_entities);
-                        valid.then(|| {
-                            (
-                                record.prepaint_range.clone(),
-                                record.accessed_entities.clone(),
-                                record.element_count,
-                            )
-                        })
+                        if !base_valid {
+                            return None;
+                        }
+                        let delta = can_translate_geometry(
+                            record,
+                            bounds,
+                            raw_origin,
+                            scale_factor,
+                            window,
+                        )?;
+                        Some((
+                            record.prepaint_range.clone(),
+                            record.accessed_entities.clone(),
+                            record.element_count,
+                            delta,
+                            record.content_mask,
+                        ))
                     })
                 };
 
-                if let Some((prepaint_range, accessed_entities, element_count)) = replay_check {
-                    let new_range = window.replay_prepaint(prepaint_range, &accessed_entities, cx);
+                if let Some((prepaint_range, accessed_entities, element_count, delta, old_mask)) =
+                    replay_check
+                {
+                    let new_range = window.replay_prepaint_translated(
+                        prepaint_range,
+                        delta,
+                        old_mask,
+                        &accessed_entities,
+                        cx,
+                    );
+                    let prepaint_ok = if !window.has_active_element_transform() {
+                        window.prepaint_range_translatable_axes(&new_range, content_mask.bounds)
+                    } else {
+                        (false, false)
+                    };
                     let mut cache = self.cache.borrow_mut();
                     if let Some(record) = cache.records.get_mut(&self.cache_id) {
                         record.prepaint_range = new_range;
                         record.recorded_frame = window.drawn_frames();
+                        record.bounds = bounds;
+                        record.raw_origin = raw_origin;
+                        record.recorded_scroll_offset = self.scroll_offset;
+                        record.content_mask = content_mask;
+                        record.prepaint_translatable = prepaint_ok;
                     }
                     cache.replayed_subtrees_this_frame =
                         cache.replayed_subtrees_this_frame.saturating_add(1);
@@ -309,7 +349,7 @@ impl Element for CachedSubtreeElement {
                         .replayed_elements_this_frame
                         .saturating_add(element_count);
                     crate::perf::add_frame_replayed_stats(1, element_count);
-                    return SubtreePrepaintState::Replayed;
+                    return SubtreePrepaintState::Replayed { delta, old_mask };
                 }
 
                 let fallback_spec = fallback.clone();
@@ -339,8 +379,9 @@ impl Element for CachedSubtreeElement {
                             recorded_frame: window.drawn_frames(),
                             painted_frame: None,
                             bounds,
-                            raw_origin_bits,
+                            raw_origin,
                             raw_device_size,
+                            recorded_scroll_offset: self.scroll_offset,
                             content_mask,
                             text_style,
                             rem_size,
@@ -355,11 +396,14 @@ impl Element for CachedSubtreeElement {
                                 TextPaintCheckpoint::default(),
                                 TextPaintCheckpoint::default(),
                             ),
-                            element_count: count,
-                            replayable: false,
-                        },
-                    );
-                    SubtreePrepaintState::Painted(element)
+                        element_count: count,
+                        replayable: false,
+                        prepaint_translatable: (false, false),
+                        translatable_x: false,
+                        translatable_y: false,
+                    },
+                );
+                SubtreePrepaintState::Painted(element)
                 } else {
                     SubtreePrepaintState::Painted(gpui::Empty.into_any_element())
                 }
@@ -371,60 +415,61 @@ impl Element for CachedSubtreeElement {
         &mut self,
         _id: Option<&GlobalElementId>,
         _inspector_id: Option<&InspectorElementId>,
-        _bounds: Bounds<Pixels>,
+        bounds: Bounds<Pixels>,
         _request_layout: &mut Self::RequestLayoutState,
         prepaint: &mut Self::PrepaintState,
         window: &mut Window,
         cx: &mut App,
     ) {
         let opacity = window.element_opacity();
+        let current_mask = window.content_mask();
         match prepaint {
             SubtreePrepaintState::Painted(element) => {
                 let paint_start = window.paint_checkpoint();
                 let bounds_start = bounds_log_len();
                 let text_start = text_paint_checkpoint();
-
                 element.paint(window, cx);
-
-                let paint_end = window.paint_checkpoint();
-                let bounds_end = bounds_log_len();
-                let text_end = text_paint_checkpoint();
-
-                if let Some(record) = self.cache.borrow_mut().records.get_mut(&self.cache_id) {
-                    record.paint_range = paint_start..paint_end;
-                    record.bounds_log_range = bounds_start..bounds_end;
-                    record.text_paint_range = (text_start, text_end);
-                    record.opacity = opacity;
-                    record.painted_frame = Some(window.drawn_frames());
-                }
+                self.cache.borrow_mut().finish_recorded_paint(
+                    self.cache_id,
+                    paint_start..window.paint_checkpoint(),
+                    bounds_start..bounds_log_len(),
+                    (text_start, text_paint_checkpoint()),
+                    bounds,
+                    opacity,
+                    current_mask,
+                    window,
+                );
             }
-            SubtreePrepaintState::Replayed => {
-                let ranges = {
-                    let cache = self.cache.borrow();
-                    cache.records.get(&self.cache_id).map(|record| {
-                        (
-                            record.paint_range.clone(),
-                            record.bounds_log_range.clone(),
-                            record.text_paint_range,
-                            record.opacity,
-                        )
-                    })
-                };
-                if let Some((paint_range, bounds_range, (text_start, text_end), prev_opacity)) =
-                    ranges
-                {
-                    let new_paint = window.replay_paint(paint_range);
-                    let new_bounds = replay_bounds_range(bounds_range);
-                    let new_text = replay_text_paint_range(&text_start, &text_end);
-                    if (prev_opacity - opacity).abs() > 1e-5 {
+            SubtreePrepaintState::Replayed { delta, old_mask } => {
+                let (delta, old_mask) = (*delta, *old_mask);
+                let ranges = self.cache.borrow().records.get(&self.cache_id).map(|r| {
+                    (
+                        r.paint_range.clone(),
+                        r.bounds_log_range.clone(),
+                        r.text_paint_range,
+                        r.opacity,
+                    )
+                });
+                if let Some((paint_r, bounds_r, (t_start, t_end), prev_op)) = ranges {
+                    let (dx, dy) = (f32::from(delta.x), f32::from(delta.y));
+                    let new_paint = window.replay_paint_translated(paint_r, delta, old_mask);
+                    let new_bounds =
+                        replay_bounds_range_translated(bounds_r, f64::from(dx), f64::from(dy));
+                    let new_text = replay_text_paint_range_translated(&t_start, &t_end, dx, dy);
+                    if (prev_op - opacity).abs() > 1e-5 {
                         window.mark_faded_view(self.gpuix_view_id);
                     }
-                    if let Some(record) = self.cache.borrow_mut().records.get_mut(&self.cache_id) {
-                        record.paint_range = new_paint;
-                        record.bounds_log_range = new_bounds;
-                        record.text_paint_range = new_text;
-                        record.painted_frame = Some(window.drawn_frames());
-                    }
+                    let moved = !delta.is_zero() || old_mask != current_mask;
+                    self.cache.borrow_mut().finish_replayed_paint(
+                        self.cache_id,
+                        new_paint,
+                        new_bounds,
+                        new_text,
+                        bounds,
+                        moved,
+                        current_mask,
+                        window,
+                    );
                 }
             }
         }

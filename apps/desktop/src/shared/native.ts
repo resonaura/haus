@@ -66,7 +66,8 @@ export type NativeEvent =
       online: boolean;
       haConnected?: boolean;
       revision?: string;
-      topic?: 'home' | 'cameras' | 'devices' | 'scenes' | 'apps' | 'preferences' | 'pairing';
+      topic?:
+        'home' | 'cameras' | 'events' | 'devices' | 'scenes' | 'apps' | 'preferences' | 'pairing';
       sources?: { id: string; available: boolean; expiresAt: number }[];
       stateChanges?: Record<string, Record<string, unknown>>;
       registryChanged?: boolean;
@@ -116,6 +117,13 @@ export interface HausNative {
   onServerTerminal(callback: (event: import('./terminal').ServerTerminalEvent) => void): () => void;
   logCamera?(event: import('./camera-diagnostics').CameraDiagnostic): void;
   logHelperDiagnostic?(event: import('@haus/core/helper-protocol').HelperDiagnostic): void;
+  updateTouchBar(model: import('@haus/touchbar').TouchBarSnapshot): Promise<void>;
+  onTouchBarAction(callback: (event: { id: string; revision: number }) => void): () => void;
+  getHaptics(checkDevice?: boolean): Promise<import('@haus/ui/controls').HapticState>;
+  setHaptics(
+    preferences: import('@haus/ui/controls').HapticPreferences,
+  ): Promise<import('@haus/ui/controls').HapticState>;
+  controlFeedback(kind: import('@haus/ui/controls').HapticEffect): void;
   hapticFeedback(pattern?: HapticPattern): void;
   reportFailure(report: import('./recovery').FailureReport): Promise<void>;
   rendererReady(): Promise<void>;
@@ -138,9 +146,9 @@ export interface HausNative {
   openAddon(slug: string): Promise<void>;
   openIntegrationLogin(flowId: string, options?: boolean): Promise<void>;
   management<T = unknown>(request: {
-    method: 'GET' | 'POST' | 'DELETE';
+    method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
     path: string;
-    data?: Record<string, unknown>;
+    data?: unknown;
   }): Promise<T>;
   brandIcon(
     kind: BrandIconKind,
@@ -203,7 +211,12 @@ export const NATIVE_CHANNELS = {
   serverTerminalEvent: 'haus:server-terminal-event',
   cameraDiagnostic: 'haus:camera-diagnostic',
   helperDiagnostic: 'haus:helper-diagnostic',
+  touchBarUpdate: 'haus:touchbar-update',
+  touchBarAction: 'haus:touchbar-action',
   hapticFeedback: 'haus:haptic-feedback',
+  hapticSettings: 'haus:haptic-settings',
+  hapticConfigure: 'haus:haptic-configure',
+  controlFeedback: 'haus:control-feedback',
   reportFailure: 'haus:failure',
   rendererReady: 'haus:renderer-ready',
   recovery: 'haus:recovery',

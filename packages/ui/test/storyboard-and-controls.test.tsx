@@ -75,7 +75,9 @@ describe('HeroUI-styled HausSwitch & HausSlider, Unified Scenes, Device Modals &
           onCutover={() => undefined}
         />
         <RoomsManagerView
-          rooms={[{ id: 'bed', name: 'Bedroom', iconId: 'bed', iconName: 'bed-double', deviceCount: 4 }]}
+          rooms={[
+            { id: 'bed', name: 'Bedroom', iconId: 'bed', iconName: 'bed-double', deviceCount: 4 },
+          ]}
           iconOptions={[]}
           query=""
           unassignedCount={1}
@@ -114,7 +116,7 @@ describe('HeroUI-styled HausSwitch & HausSlider, Unified Scenes, Device Modals &
     expect(customHue?.colors.length).toBeGreaterThanOrEqual(3);
 
     const railHtml = renderToStaticMarkup(
-      <HausUiProvider mode="dark">
+      <HausUiProvider mode="dark" viewportWidth={1440}>
         <SceneCardCollection
           horizontal
           showAccessoryCount={false}
@@ -134,7 +136,27 @@ describe('HeroUI-styled HausSwitch & HausSlider, Unified Scenes, Device Modals &
       </HausUiProvider>,
     );
     expect(railHtml).toContain('Arctic Aurora');
-    expect(railHtml).toContain('width:288px');
+    expect(railHtml).toContain('width:277.75px');
+    expect(railHtml).toContain('gap:11px');
+
+    const mediumGridHtml = renderToStaticMarkup(
+      <HausUiProvider mode="dark" viewportWidth={1024}>
+        <SceneCardCollection
+          items={[
+            {
+              entityId: 'scene.bedroom_arctic_aurora',
+              name: 'Arctic Aurora',
+              title: 'Arctic Aurora',
+              room: 'Bedroom',
+              colors: aurora?.colors ?? [],
+              count: 4,
+              onActivate: () => undefined,
+            },
+          ]}
+        />
+      </HausUiProvider>,
+    );
+    expect(mediumGridHtml).toContain('repeat(3, minmax(0px, 1fr))');
   });
 
   it('renders unified device modal panels across all device categories', () => {

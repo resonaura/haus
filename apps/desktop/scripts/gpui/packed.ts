@@ -79,18 +79,27 @@ try {
         pickDay = '15';
         expectedDay = new Date(now.getFullYear(), now.getMonth() - 1, 15);
       }
-      await popover.getByText(pickDay).click();
+      // Substring matching can also find the year (for example day 26 in 2026).
+      const dates = (await popover.getByText(pickDay).all()).filter(
+        (node) => node.text === pickDay,
+      );
+      assert.equal(dates.length, 1, 'The calendar date must identify one day cell.');
+      const { bounds } = await app.call('getBounds', { elementId: dates[0].id });
+      assert(bounds && bounds.width > 0 && bounds.height > 0, 'The day cell is not visible.');
+      await app.mouse.click({ x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 });
       assert.equal(await camera.getByTestId('camera-calendar-popover').count(), 0);
       assert.equal(
         (await calendarToggle.textContent()).trim(),
         expectedDay.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }),
       );
+      checking = 'the camera toolbar';
       for (const id of ['camera-fill-toggle', 'camera-mute-toggle', 'camera-fullscreen-toggle']) {
         const bounds = await camera.getByTestId(id).bounds();
         assert(bounds.width > 0 && bounds.height > 0, `Missing toolbar bounds for ${id}`);
       }
       await camera.getByTestId('camera-fill-toggle').click();
       await camera.getByTestId('camera-fill-toggle').click();
+      checking = 'the shared camera settings';
       await camera.getByTestId('camera-settings-toggle').click();
       await camera.getByText('Viewing & recording').waitFor({ timeoutMs: 5000 });
       await camera.getByTestId('camera-settings-toggle').click();

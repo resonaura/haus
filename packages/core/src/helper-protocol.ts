@@ -32,7 +32,15 @@ export interface HelperCapabilities {
 }
 
 export type HelperLiveTopic =
-  'home' | 'preferences' | 'cameras' | 'heartbeat' | 'devices' | 'scenes' | 'apps' | 'pairing';
+  | 'home'
+  | 'preferences'
+  | 'cameras'
+  | 'events'
+  | 'heartbeat'
+  | 'devices'
+  | 'scenes'
+  | 'apps'
+  | 'pairing';
 
 export interface HelperLiveMessage {
   protocol: 1;
@@ -159,6 +167,7 @@ export function parseHelperLiveMessage(
       'home',
       'preferences',
       'cameras',
+      'events',
       'heartbeat',
       'devices',
       'scenes',

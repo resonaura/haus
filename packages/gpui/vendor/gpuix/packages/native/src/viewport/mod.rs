@@ -137,9 +137,30 @@ impl ViewportCache {
         }
 
         let mut contains_focusable = vec![false; entries.len()];
-        for (idx, entry) in entries.iter().enumerate() {
+        for (idx, entry) in entries.iter_mut().enumerate() {
             if tree.focusable_ids.contains(&entry.element_id) {
                 contains_focusable[idx] = true;
+            }
+            // When child subtrees inside `entry` replayed via `CachedSubtreeElement`,
+            // their `on_painted` hooks did not fire this frame. Carry forward cached
+            // focusability and child visual reach while `subtree_revision` and `epoch` match.
+            if let Some(prev) = self.boxes.get(&entry.element_id) {
+                if prev.scroll_root_id == entry.scroll_root_id
+                    && prev.epoch == entry.epoch
+                    && prev.subtree_revision == entry.subtree_revision
+                {
+                    if prev.contains_focusable {
+                        contains_focusable[idx] = true;
+                    }
+                    if !entry.clips_children {
+                        let shift = entry.content_origin - prev.content_origin;
+                        let shifted_prev = Bounds {
+                            origin: prev.visual_bounds.origin + shift,
+                            size: prev.visual_bounds.size,
+                        };
+                        entry.visual_bounds = entry.visual_bounds.union(&shifted_prev);
+                    }
+                }
             }
         }
 

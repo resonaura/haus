@@ -5,11 +5,23 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
+import { useEffect } from 'react';
+import { AppState } from 'react-native';
+import { mobileHaptics } from '../platform/haptics';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 export default function RootLayout() {
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') mobileHaptics.cancel();
+    });
+    return () => {
+      subscription.remove();
+      mobileHaptics.cancel();
+    };
+  }, []);
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <StatusBar style="auto" />

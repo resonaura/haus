@@ -138,12 +138,18 @@ export function useRecordingHistory(
       }
     };
     void refresh();
-    const timer = setInterval(() => void refresh(), 8000);
+    const timer = setInterval(() => {
+      const hasRecording = current.current.data.events.some((item) => item.status === 'recording');
+      if (hasRecording || Date.now() % 8000 < 3000) void refresh();
+    }, 2500);
     const visible = () => {
       if (document.visibilityState === 'visible') void refresh();
     };
     const unsubscribe = window.hausNative?.onEvent((event) => {
-      if (event.type === 'helper-live' && (event.topic === 'cameras' || event.topic === 'home')) {
+      if (
+        event.type === 'helper-live' &&
+        (event.topic === 'events' || event.topic === 'cameras' || event.topic === 'home')
+      ) {
         void refresh();
       }
     });

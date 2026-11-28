@@ -9,6 +9,7 @@ import { createTestRoot, hasNativeTestRenderer } from '@gpuix/react/testing';
 import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
 import { defaults } from '@haus/ha/view/preferences';
 import { requireGpuiBun } from '../../../src/gpui/bun.js';
+import { homeDashboard } from '../../../src/gpui/home/model.js';
 import { HomeWorkspace } from '../../../src/gpui/home/workspace.js';
 
 requireGpuiBun();
@@ -47,6 +48,14 @@ function boundsOf(
 async function main(): Promise<void> {
   const snapshot = createDemoSnapshot();
   const prefs = { ...defaults, theme: 'dark' as const };
+  const demoHome = homeDashboard(snapshot, prefs);
+  const firstCameraId = demoHome.cameras[0]?.id;
+  const firstSceneId = demoHome.homeScenes[0]?.entity_id;
+  const firstDeviceId = demoHome.quick.cards[0]?.id ?? demoHome.rooms[0]?.devices[0]?.id;
+  assert(
+    firstCameraId && firstSceneId && firstDeviceId,
+    'Demo snapshot must include camera, scene, and quick device',
+  );
   let commits = 0;
 
   // 1. Desktop 1280x840: verify unified topbar, removed sidebar fold, native sticky dock pinning,
@@ -68,6 +77,18 @@ async function main(): Promise<void> {
     render(createElement(Tree));
     await sleep(60);
     renderer.flush();
+
+    const cameraBounds = boundsOf(renderer, `preview-${firstCameraId}`);
+    const sceneActivateBounds = boundsOf(renderer, `scene-${firstSceneId}`);
+    const sceneOuterX = sceneActivateBounds.x - 1;
+    const sceneOuterWidth = sceneActivateBounds.width + 2;
+    const deviceBounds = boundsOf(renderer, `device-${firstDeviceId}`);
+    assert(
+      Math.abs(sceneOuterWidth - deviceBounds.width) <= 0.5 &&
+        Math.abs(sceneOuterWidth - cameraBounds.width) <= 0.5 &&
+        Math.abs(sceneOuterX - deviceBounds.x) <= 0.5,
+      `Expected scene card outer width/x to match device and camera cards at 1280px: sceneOuter={x:${sceneOuterX},width:${sceneOuterWidth}}, device=${JSON.stringify(deviceBounds)}, camera=${JSON.stringify(cameraBounds)}`,
+    );
 
     // Sidebar fold button must be completely removed.
     assert.equal(
@@ -195,6 +216,7 @@ async function main(): Promise<void> {
 
   // 2. Narrow viewport (740x760): verify horizontal rail overflows and auto-scrolls to keep the
   //    selected far-right category pill centered when chosen.
+  globalThis.hausGpuiRoute = 'home';
   await withRoot({ width: 740, height: 760 }, async ({ renderer, render }) => {
     render(
       createElement(HomeWorkspace, {
@@ -209,6 +231,16 @@ async function main(): Promise<void> {
     );
     await sleep(60);
     renderer.flush();
+
+    const narrowCamera = boundsOf(renderer, `preview-${firstCameraId}`);
+    const narrowSceneInner = boundsOf(renderer, `scene-${firstSceneId}`);
+    const narrowDevice = boundsOf(renderer, `device-${firstDeviceId}`);
+    assert(
+      Math.abs(narrowSceneInner.width + 2 - narrowDevice.width) <= 0.5 &&
+        Math.abs(narrowSceneInner.width + 2 - narrowCamera.width) <= 0.5 &&
+        Math.abs(narrowSceneInner.x - 1 - narrowDevice.x) <= 0.5,
+      `Expected scene card outer width/x to match device and camera cards at 740px: sceneOuterWidth=${narrowSceneInner.width + 2}, device=${JSON.stringify(narrowDevice)}, camera=${JSON.stringify(narrowCamera)}`,
+    );
 
     const railBefore = renderer.getScrollState('home-category-rail');
     assert(

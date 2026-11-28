@@ -66,6 +66,27 @@ it('routes valid HomeKit publication requests and rejects traversal or unsupport
     path: 'homekit/standalone/camera-front',
   });
 
+  // 11. Multi-bridge workspace & CRUD
+  await publishing.request({ method: 'GET', path: 'homekit/bridges' });
+  await publishing.request({
+    method: 'POST',
+    path: 'homekit/bridges',
+    data: { name: 'Govee Lighting', deviceIds: ['light-1'] },
+  });
+  await publishing.request({
+    method: 'PATCH',
+    path: 'homekit/bridges/govee-lighting',
+    data: { name: 'Govee Studio', deviceIds: ['light-1', 'switch-2'] },
+  });
+  await publishing.request({
+    method: 'POST',
+    path: 'homekit/bridges/govee-lighting/reset',
+  });
+  await publishing.request({
+    method: 'DELETE',
+    path: 'homekit/bridges/govee-lighting',
+  });
+
   expect(api.mock.calls).toEqual([
     ['/api/homekit/publication/bridge'],
     ['/api/homekit/publication/bridge/devices', { method: 'POST', body: { deviceId: 'light-1' } }],
@@ -80,6 +101,20 @@ it('routes valid HomeKit publication requests and rejects traversal or unsupport
     ['/api/homekit/publication/standalone/camera-front', { method: 'POST', body: { port: 51830 } }],
     ['/api/homekit/publication/standalone/camera-front/reset', { method: 'POST', body: {} }],
     ['/api/homekit/publication/standalone/camera-front', { method: 'DELETE' }],
+    ['/api/homekit/publication/bridges'],
+    [
+      '/api/homekit/publication/bridges',
+      { method: 'POST', body: { name: 'Govee Lighting', deviceIds: ['light-1'] } },
+    ],
+    [
+      '/api/homekit/publication/bridges/govee-lighting',
+      {
+        method: 'PATCH',
+        body: { name: 'Govee Studio', deviceIds: ['light-1', 'switch-2'] },
+      },
+    ],
+    ['/api/homekit/publication/bridges/govee-lighting/reset', { method: 'POST', body: {} }],
+    ['/api/homekit/publication/bridges/govee-lighting', { method: 'DELETE' }],
   ]);
 
   api.mockClear();

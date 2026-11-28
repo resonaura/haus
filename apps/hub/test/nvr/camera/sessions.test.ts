@@ -275,3 +275,27 @@ test('signed session RPC enforces owner isolation, pre-roll and secret-free stat
   assert.equal(status.rtspSessions.profile, 1);
   assert.equal(JSON.stringify(status).includes('private-password'), false);
 });
+
+test('tick firing during asynchronous ring.start never prematurely removes the opening session or wedges byCamera', async (t) => {
+  const ringGate = deferred();
+  const f = await fixture(t, (created) => {
+    created.startedAt = 0;
+    const origStart = created.start.bind(created);
+    created.start = async () => {
+      await ringGate.promise;
+      await origStart();
+    };
+  });
+
+  const acquiring = f.sessions.acquire(input({ cameraId: 'camera.guinea_pigs_camera' }));
+  await new Promise((resolve) => setImmediate(resolve));
+  await f.sessions.tick();
+  ringGate.release();
+  const opened = await acquiring;
+  assert.equal(f.sessions.sessions.has(opened.id), true);
+  assert.equal(f.sessions.byCamera.get('camera.guinea_pigs_camera')?.id, opened.id);
+  const renewed = await f.sessions.acquire(
+    input({ cameraId: 'camera.guinea_pigs_camera', owner: other }),
+  );
+  assert.equal(renewed.id, opened.id);
+});

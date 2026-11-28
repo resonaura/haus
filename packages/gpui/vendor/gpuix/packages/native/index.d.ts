@@ -85,6 +85,9 @@ export declare class GpuixRenderer {
    * wrong place on every window that was not exactly that size.
    */
   getWindowSize(forceRender?: boolean | undefined | null): WindowSize
+  isWindowActive(): boolean
+  isWindowFullscreen(): boolean
+  isWindowMaximized(): boolean
   getWindowInsets(): WindowInsets
   /** `"hidden"` | `"minimal"` | `"full"`. Paints into the scene after layout. */
   setDebugFrameOverlay(mode: string): string
@@ -933,6 +936,7 @@ export interface WindowOptions {
   minWidth?: number
   minHeight?: number
   resizable?: boolean
+  maximized?: boolean
   fullscreen?: boolean
   /** Plain alpha transparency. Prefer `window_background` when you need blur. */
   transparent?: boolean

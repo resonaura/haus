@@ -4,7 +4,7 @@ export type EditableKind = 'scene' | 'automation';
 export type EditableConfig = Record<string, unknown>;
 
 export interface ManagementRequest {
-  readonly method: 'GET' | 'POST' | 'DELETE';
+  readonly method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   readonly path: string;
   readonly data?: unknown;
 }

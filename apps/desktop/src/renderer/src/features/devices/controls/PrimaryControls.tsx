@@ -168,6 +168,7 @@ export function PrimaryControls({
       <SwitchActionModalPanel
         idPrefix={idPrefix}
         kind="toggle"
+        deviceAction={domain === 'automation' ? undefined : active ? 'off' : 'on'}
         active={active}
         stateLabel={active ? 'On' : 'Off'}
         iconName="power"
@@ -256,7 +257,9 @@ export function PrimaryControls({
       <MediaModalPanel
         idPrefix={idPrefix}
         title={typeof attrs.media_title === 'string' ? attrs.media_title : accessory.name}
-        subtitle={typeof attrs.media_artist === 'string' ? attrs.media_artist : humanize(entity.state)}
+        subtitle={
+          typeof attrs.media_artist === 'string' ? attrs.media_artist : humanize(entity.state)
+        }
         appName={typeof attrs.app_name === 'string' ? attrs.app_name : undefined}
         playing={entity.state === 'playing'}
         poweredOn={entity.state !== 'off' && entity.state !== 'standby'}
@@ -347,7 +350,8 @@ export function PrimaryControls({
     const max = numeric(attrs.max, 100);
     const step = numeric(attrs.step, 1);
     const val = numeric(entity.state, min);
-    const unit = typeof attrs.unit_of_measurement === 'string' ? ` ${attrs.unit_of_measurement}` : '';
+    const unit =
+      typeof attrs.unit_of_measurement === 'string' ? ` ${attrs.unit_of_measurement}` : '';
     return (
       <SensorValueModalPanel
         idPrefix={idPrefix}

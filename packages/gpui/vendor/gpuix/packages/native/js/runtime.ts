@@ -11,7 +11,7 @@ import {
 import { createRendererState } from "./renderer-state.js"
 
 const DEFAULT_FRAME_MS = 8
-const FRAME_WAKE_FALLBACK_MS = 16
+const FRAME_WAKE_FALLBACK_MS = 100
 
 export interface FrameLoop {
   stop(): void

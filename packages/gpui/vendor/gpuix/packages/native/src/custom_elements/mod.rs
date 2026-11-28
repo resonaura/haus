@@ -237,6 +237,11 @@ pub trait CustomElement: 'static {
     ) -> Option<std::sync::Arc<gpui::RenderImage>> {
         None
     }
+
+    /// True while this element is decoding an async asset or running a multi-frame transition.
+    fn has_active_transition_or_load(&self) -> bool {
+        false
+    }
 }
 
 /// Factory for creating CustomElement instances.
@@ -463,6 +468,13 @@ impl CustomElementRegistry {
             ..ctx
         };
         entry.element.render(ctx, window, cx)
+    }
+
+    /// Whether `id` currently owns an in-flight async decode or active visual crossfade.
+    pub fn has_active_transition_or_load(&self, id: u64) -> bool {
+        self.instances
+            .get(&id)
+            .is_some_and(|entry| entry.element.has_active_transition_or_load())
     }
 
     /// Store a decoded image on an `<img>` host node, creating the adapter if needed.

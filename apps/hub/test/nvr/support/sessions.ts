@@ -19,7 +19,10 @@ export const input = (extra: Record<string, unknown> = {}) => ({
   source: { kind: 'p2p-restream', url: 'rtsp://name:private-password@192.168.1.9:8555/stream' },
   ...extra,
 });
-export async function fixture(t: TestContext) {
+export async function fixture(
+  t: TestContext,
+  customizeRing?: (ring: CameraSessionsRing) => void,
+) {
   const root = await mkdtemp(join(tmpdir(), 'haus-camera-sessions-'));
   let at = 100000;
   const added: Parameters<CameraSessionsEngine['add']>[] = [],
@@ -43,6 +46,7 @@ export async function fixture(t: TestContext) {
     now: () => at,
     ring: () => {
       const ring = ringFixture(at);
+      customizeRing?.(ring);
       rings.push(ring);
       return ring;
     },

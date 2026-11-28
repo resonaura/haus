@@ -10,3 +10,16 @@ export * from './ptz.js';
 export * from './settings.js';
 export * from './surfaces.js';
 export * from './timeline.js';
+export * from './video.js';
+export * from './stage.js';
+export * from './still.js';
+export * from './filmstrip.js';
+
+export * from './talk.js';
+
+export * from './panel.js';
+
+export { CameraRecordingSettings, CameraLightSettings } from './settings-controls.js';
+
+export * from './homekit.js';
+export * from './parameters.js';

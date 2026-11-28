@@ -6,26 +6,22 @@ import * as koffi from 'koffi';
 import { sidebarWidths } from '@haus/ui/components';
 import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
 import { HausUiProvider } from '@haus/ui/primitives';
+import { DESKTOP_TRAFFIC_LIGHT_POSITION, DESKTOP_WINDOW_BOUNDS } from '@haus/ui/tokens';
 import { Preview } from '../../src/gpui/preview.js';
 import { GpuiWindow } from '../../src/gpui/window.js';
 import { appKitBridge, findAppKitWindow } from '../../src/platform/appkit.js';
 import { AppKitSidebar } from '../../src/platform/sidebar.js';
+import { buildGpuiWindowOptions } from '../../src/platform/window-controls.js';
 import { closeMacFixtureWindow } from './close.js';
 
 assert.equal(process.platform, 'darwin', 'AppKit sidebar verification requires macOS.');
 const title = 'Haus · Sidebar fixture';
 const closed = Promise.withResolvers<number>();
 const window = new GpuiWindow(
-  {
+  buildGpuiWindowOptions({
     title,
-    width: 720,
-    height: 580,
     focus: false,
-    windowBackground: 'transparent',
-    titlebarTransparent: true,
-    trafficLightX: 14,
-    trafficLightY: 16,
-  },
+  }),
   closed.resolve,
 );
 assert(window.sidebar);
@@ -37,6 +33,63 @@ const appKitWindow = findAppKitWindow(bridge, title);
 assert(appKitWindow, 'GPUIX did not create an AppKit window.');
 assert.equal(bridge.readFlag(appKitWindow, 'isOpaque'), false);
 assert.equal(bridge.readFlag(appKitWindow, 'titlebarAppearsTransparent'), true);
+
+// Verify unified Electron/GPUIX traffic-light position, fullscreen primary behavior, and visibleFrame fit.
+{
+  const objc = koffi.load('/usr/lib/libobjc.A.dylib');
+  const sel = objc.func('void *sel_registerName(const char *name)');
+  const rectStruct = koffi.struct({
+    origin: koffi.struct({ x: 'double', y: 'double' }),
+    size: koffi.struct({ width: 'double', height: 'double' }),
+  });
+  const sendRect = objc.func('objc_msgSend', rectStruct, ['void *', 'void *']);
+  const sendButton = objc.func('objc_msgSend', 'void *', ['void *', 'void *', 'uint64']);
+  const sendUlong = objc.func('objc_msgSend', 'uint64', ['void *', 'void *']);
+
+  const collectionBehavior = sendUlong(appKitWindow, sel('collectionBehavior'));
+  assert(
+    (collectionBehavior & (1 << 7)) !== 0,
+    `Expected NSWindowCollectionBehaviorFullScreenPrimary (1 << 7), got ${collectionBehavior}`,
+  );
+
+  const screen = bridge.id(appKitWindow, 'screen');
+  assert(screen, 'Expected window to resolve an NSScreen.');
+  const visibleFrame = sendRect(screen, sel('visibleFrame'));
+  const winFrame = sendRect(appKitWindow, sel('frame'));
+  assert.equal(winFrame.size.width, Math.min(DESKTOP_WINDOW_BOUNDS.width, visibleFrame.size.width));
+  assert.equal(
+    winFrame.size.height,
+    Math.min(DESKTOP_WINDOW_BOUNDS.height, visibleFrame.size.height),
+  );
+  assert(winFrame.origin.x >= visibleFrame.origin.x - 0.5);
+  assert(winFrame.origin.y >= visibleFrame.origin.y - 0.5);
+  assert(
+    winFrame.origin.y + winFrame.size.height <=
+      visibleFrame.origin.y + visibleFrame.size.height + 0.5,
+  );
+  if (
+    DESKTOP_WINDOW_BOUNDS.width >= visibleFrame.size.width &&
+    DESKTOP_WINDOW_BOUNDS.height >= visibleFrame.size.height
+  ) {
+    assert.equal(window.isMaximized(), true);
+  }
+
+  const closeBtn = sendButton(appKitWindow, sel('standardWindowButton:'), 0); // NSWindowCloseButton
+  assert(closeBtn, 'Expected native NSWindowCloseButton.');
+  const closeFrame = sendRect(closeBtn, sel('frame'));
+  const titlebarContainer = bridge.id(bridge.id(closeBtn, 'superview'), 'superview');
+  const titlebarFrame = sendRect(titlebarContainer, sel('frame'));
+  const closeTopFromWindow =
+    winFrame.size.height - (titlebarFrame.origin.y + closeFrame.origin.y + closeFrame.size.height);
+  assert(
+    Math.abs(closeFrame.origin.x - DESKTOP_TRAFFIC_LIGHT_POSITION.x) <= 0.5,
+    `Expected traffic-light x=${DESKTOP_TRAFFIC_LIGHT_POSITION.x}, got ${closeFrame.origin.x}`,
+  );
+  assert(
+    Math.abs(closeTopFromWindow - DESKTOP_TRAFFIC_LIGHT_POSITION.y) <= 0.5,
+    `Expected traffic-light y=${DESKTOP_TRAFFIC_LIGHT_POSITION.y}, got ${closeTopFromWindow}`,
+  );
+}
 const root = bridge.id(bridge.id(appKitWindow, 'contentView'), 'retain');
 assert(root);
 

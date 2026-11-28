@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef } from 'react';
 import { LayoutAnimation, Pressable, Text, TextInput, View } from 'react-native';
+import type { LayoutChangeEvent } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import { buildGpuiSvgSource } from '../gpui/vector.js';
 import { UiNode, type UiStyleSpec } from '../ir/node.js';
@@ -39,6 +40,9 @@ function NativeLayoutBox({
   }, [context.viewport.reducedMotion, props.layoutTransition]);
 
   const viewProps = {
+    onLayout: props.onLayout
+      ? (event: LayoutChangeEvent) => props.onLayout?.(event.nativeEvent.layout)
+      : undefined,
     nativeID: props.id,
     style: styleFor(props.style, context),
     accessible: props.ariaLabel ? true : undefined,
@@ -54,7 +58,7 @@ function NativeLayoutBox({
 
 export const REACT_NATIVE_CONTENT_HOST: UiContentHost = {
   renderBox: (boxProps, context) => {
-    if (boxProps.layoutTransition !== undefined) {
+    if (boxProps.layoutTransition !== undefined || boxProps.onLayout) {
       return <NativeLayoutBox props={boxProps} context={context} />;
     }
     const { children, style, id, ariaLabel, onPress } = boxProps;
@@ -133,7 +137,7 @@ export const REACT_NATIVE_CONTENT_HOST: UiContentHost = {
       accessibilityLabel={ariaLabel}
       accessibilityState={{ disabled, selected: ariaPressed, expanded: ariaExpanded }}
       disabled={disabled}
-      onPress={onActivate}
+      onPress={() => onActivate?.({ source: 'touch' })}
       style={styleFor(style, context)}
     >
       {children}

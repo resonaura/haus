@@ -15,6 +15,7 @@ import {
   Pressable,
   Text,
 } from '@haus/ui';
+import { HapticSettingsPanel } from '@haus/ui/components';
 import { House, ArrowRight, LayoutGrid, ChevronRight, Cable, Box } from 'lucide-react';
 import type { HausController } from '../../hooks/useHaus';
 import { triggerDemoMode } from '../../hooks/demo-override';
@@ -154,6 +155,7 @@ export function SettingsPage({
           isHubConnected={mode === 'live' && session?.kind === 'haus-hub'}
           onChange={(patch) => savePreferences(patch)}
         />
+        <HapticSettingsPanel />
         <LiquidGlassSettingsPanel
           value={preferences.liquidGlass}
           onChange={(liquidGlass) => savePreferences({ liquidGlass })}
@@ -245,7 +247,9 @@ export function SettingsPage({
         </Text>
         <ChevronRight size={17} />
       </Pressable>
-      {mode === 'live' && session?.kind === 'haus-hub' && <BridgeSuggestions key={session.url} />}
+      {(mode === 'demo' || (mode === 'live' && session?.kind === 'haus-hub')) && (
+        <BridgeSuggestions key={mode === 'demo' ? 'demo' : session?.url} demo={mode === 'demo'} />
+      )}
       <UiBox className="settings-about">
         <Text>Version {appVersion} · Thoughtfully connected.</Text>
       </UiBox>

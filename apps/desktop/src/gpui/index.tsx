@@ -4,6 +4,9 @@ import { useEffect, useState } from 'react';
 import { collectGarbageWhenIdle, render as gpuiRender, type KeyEvent } from '@gpuix/react';
 import { MediaRuntime } from '@haus/media/pipeline';
 import { CompactDashboard } from '@haus/ui/components';
+import { TouchBarController } from '@haus/touchbar';
+import { TouchBarProvider } from '@haus/ui/primitives';
+import { openTouchBar } from '@haus/touchbar/desktop';
 import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
 import { HausButton, HausUiProvider, Text } from '@haus/ui/primitives';
 import { createGpuiPlatform, type GpuiPlatform } from './platform.js';
@@ -13,6 +16,7 @@ import {
   openGpuiCredentialStore,
   type GpuiCredentialStore,
 } from '../platform/credentials.js';
+import { openDesktopHaptics, type DesktopHaptics } from '@haus/haptics/desktop';
 import { openDesktopAppearance } from '../platform/appearance.js';
 import { probeSystemReducedTransparency } from '../platform/backdrop.js';
 import { probeInitialLinuxMaterial } from '../platform/materials.js';
@@ -30,7 +34,14 @@ interface GpuiSession {
   store: GpuiCredentialStore;
 }
 
+interface GpuiFeedback {
+  haptics: DesktopHaptics;
+  touchBar: TouchBarController;
+  close(): void;
+}
+
 declare global {
+  var hausGpuiFeedback: Promise<GpuiFeedback> | undefined;
   var hausGpuiPlatform: Promise<GpuiPlatform> | undefined;
   var hausGpuiSession: Promise<GpuiSession> | undefined;
   var hausGpuiWindow: GpuiWindow | undefined;
@@ -91,29 +102,60 @@ const initialLinuxMaterial =
 const reduceTransparency = await probeSystemReducedTransparency();
 
 globalThis.hausGpuiWindow ??= new GpuiWindow(
-  {
-    ...buildGpuiWindowOptions({
-      title: resolution.showLive || startup.forceLive ? 'Haus' : 'Haus · GPUIX Preview',
-      width: 1280,
-      height: 900,
-      minWidth: 620,
-      minHeight: 410,
-      focus: !background,
-      reduceTransparency,
-      linuxMaterial: initialLinuxMaterial,
-    }),
-    trafficLightX: 14,
-    trafficLightY: 16,
-  },
+  buildGpuiWindowOptions({
+    title: resolution.showLive || startup.forceLive ? 'Haus' : 'Haus · GPUIX Preview',
+    focus: !background,
+    reduceTransparency,
+    linuxMaterial: initialLinuxMaterial,
+  }),
   undefined,
   { initialLinuxMaterial, reduceTransparency },
 );
 const window = globalThis.hausGpuiWindow;
+if (initial) initial.streams.setWindowActive(() => window.renderer.isWindowActive());
 const subscribeKeyDown = (listener: (event: KeyEvent) => void) => window.onWindowKeyDown(listener);
 
+function openFeedback(): Promise<GpuiFeedback> {
+  const active = () => !background && window.renderer.isWindowActive();
+  return openDesktopHaptics(gpuiStateDirectory(), active).then((haptics) => {
+    const touchBar = new TouchBarController(active);
+    const nativeTouchBar = openTouchBar((id, revision) => touchBar.dispatch(id, revision), active);
+    let scheduled = false,
+      closed = false;
+    const stop = touchBar.subscribe(() => {
+      if (scheduled || closed) return;
+      scheduled = true;
+      queueMicrotask(() => {
+        scheduled = false;
+        if (!closed) nativeTouchBar.update(touchBar.getSnapshot());
+      });
+    });
+    return {
+      haptics,
+      touchBar,
+      close() {
+        if (closed) return;
+        closed = true;
+        stop();
+        nativeTouchBar.close();
+        touchBar.close();
+        haptics.close();
+      },
+    };
+  });
+}
+// One hardware/input owner across Bun hot remounts, like the window and home session.
+const feedbackPromise = (globalThis.hausGpuiFeedback ??= openFeedback().catch((error: unknown) => {
+  globalThis.hausGpuiFeedback = undefined;
+  throw error;
+}));
+const feedback = await feedbackPromise;
+const { haptics, touchBar } = feedback;
 const windowPlatform: GpuiPlatform = {
+  haptics,
   ...platform,
   toggleFullscreen: () => void window.controls.perform('fullscreen'),
+  isFullscreen: () => window.isFullscreen(),
   openPaths: (options) => window.openPaths(options),
 };
 
@@ -136,6 +178,7 @@ function Desktop() {
     void openSession()
       .then(
         (opened) => {
+          opened.streams.setWindowActive(() => window.renderer.isWindowActive());
           setSession(opened);
           setShowLive(true);
         },
@@ -193,15 +236,20 @@ function Desktop() {
 window.mount(
   <HausUiProvider
     contentHost={GPUIX_CONTENT_HOST}
+    haptics={haptics}
     mode="dark"
     reducedTransparency={reduceTransparency}
   >
-    <Desktop />
+    <TouchBarProvider port={touchBar}>
+      <Desktop />
+    </TouchBarProvider>
   </HausUiProvider>,
   async () => {
     globalThis.hausGpuiStopIdleGc?.();
     globalThis.hausGpuiStopIdleGc = undefined;
     const session = await globalThis.hausGpuiSession?.catch(() => undefined);
+    feedback.close();
+    if (globalThis.hausGpuiFeedback === feedbackPromise) globalThis.hausGpuiFeedback = undefined;
     if (!session) return;
     try {
       await session.streams.close();

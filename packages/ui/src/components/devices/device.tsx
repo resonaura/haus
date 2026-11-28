@@ -169,6 +169,7 @@ export function DeviceTile(props: DeviceTileProps) {
           ariaLabel={quickLabel}
           disabled={quickDisabled}
           onActivate={onQuick}
+          deviceAction={props.quickDeviceAction}
           style={activeCompactIcon}
         >
           {icon ??

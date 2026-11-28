@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useCallback, useState } from 'react';
-import { DeviceTile } from '@haus/ui/components';
-import { HausButton, Stack, Text, VideoSurface } from '@haus/ui/primitives';
+import { CameraVideo, DeviceTile } from '@haus/ui/components';
+import { HausButton, Stack, Text } from '@haus/ui/primitives';
 import { colorToken, pct, px, SolidMaterial, type UiStyleSpec } from '@haus/ui/ir';
 import type { GpuiCameraStreams } from './stream.js';
 
@@ -30,7 +30,8 @@ function CameraFrame({
   );
   return (
     <Stack gapPx={8}>
-      <VideoSurface
+      <CameraVideo
+        mode="live"
         key={attempt}
         id={`stream-${id}`}
         frameSource={frames}

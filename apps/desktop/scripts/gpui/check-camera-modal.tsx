@@ -10,6 +10,8 @@ import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
 import { defaults } from '@haus/ha/view/preferences';
 import { MediaRuntime } from '@haus/media/pipeline';
 import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
+import { TouchBarController } from '@haus/touchbar';
+import { TouchBarProvider } from '@haus/touchbar/react';
 import { HausUiProvider } from '@haus/ui/primitives';
 import { useEffect, useState } from 'react';
 import sharp from 'sharp';
@@ -22,22 +24,32 @@ const [input, output] = process.argv.slice(2);
 assert(input && output, 'Supply an HLS fixture directory and an output directory.');
 const directory = resolve(output);
 await mkdir(directory, { recursive: true });
-const fixture = await openCameraFixture(resolve(input));
+const native = process.argv.includes('--native');
+const staticHome = process.argv.includes('--static-home');
+const fixture = await openCameraFixture(resolve(input), { native });
 const closed = Promise.withResolvers<number>();
 const window = new GpuiWindow(
   { title: 'Haus · Camera modal fixture', width: 900, height: 620 },
   closed.resolve,
 );
 let presentedFrames = 0;
+let decodedSize: readonly number[] = [];
+const frameTimes: number[] = [];
+const uploadTimes: number[] = [];
 class MeasuredStreams extends GpuiCameraStreams {
   override async *open(...args: Parameters<GpuiCameraStreams['open']>) {
     for await (const frame of super.open(...args)) {
+      decodedSize = [frame.width, frame.height];
+      const offeredAt = performance.now();
       yield frame;
       presentedFrames++;
+      frameTimes.push(performance.now());
+      uploadTimes.push(performance.now() - offeredAt);
     }
   }
 }
 const streams = new MeasuredStreams(new MediaRuntime(), fixture.viewer);
+const touchBar = new TouchBarController();
 const snapshot = createDemoSnapshot();
 snapshot.states.push({
   entity_id: camera,
@@ -51,6 +63,7 @@ let updates = 0;
 function Fixture() {
   const [revision, setRevision] = useState(0);
   useEffect(() => {
+    if (staticHome) return;
     const timer = setInterval(() => setRevision((value) => value + 1), 140);
     return () => clearInterval(timer);
   }, []);
@@ -77,9 +90,12 @@ window.mount(
     mode="dark"
     reducedTransparency={process.argv.includes('--reduced-transparency')}
   >
-    <Fixture />
+    <TouchBarProvider port={touchBar}>
+      <Fixture />
+    </TouchBarProvider>
   </HausUiProvider>,
   async () => {
+    touchBar.close();
     await streams.close();
     await fixture.close();
   },
@@ -94,11 +110,11 @@ try {
     assert(performance.now() < deadline, 'Camera did not start while the Home snapshot updated.');
     await delay(50);
   }
-  await delay(170);
+  await delay(native ? 2500 : 170);
   const firstUpdate = updates;
   const started = performance.now();
   const firstFrame = presentedFrames;
-  await delay(1500);
+  await delay(native ? 6000 : 1500);
   const frameRate = ((presentedFrames - firstFrame) * 1000) / (performance.now() - started);
   console.log(
     `Camera modal uploaded ${frameRate.toFixed(1)} frames per second during Home updates.`,
@@ -107,6 +123,54 @@ try {
     frameRate >= 15,
     `Native playback fell to ${frameRate.toFixed(1)} frame uploads per second.`,
   );
+  if (native)
+    assert.deepEqual(decodedSize, [1280, 720], 'The native stream lost source resolution.');
+  if (native) {
+    assert(
+      frameRate >= 24 && frameRate <= 36,
+      `The 30 fps source drifted to ${frameRate.toFixed(1)} uploads/s.`,
+    );
+    const times = frameTimes.slice(firstFrame);
+    const gaps = times
+      .slice(1)
+      .map((time, index) => time - times[index])
+      .sort((a, b) => a - b);
+    const uploads = uploadTimes.slice(firstFrame).sort((a, b) => a - b);
+    const p95 = Math.floor(gaps.length * 0.95);
+    assert(gaps[p95] < 80, `Steady frame delivery stalled: p95 ${gaps[p95].toFixed(1)} ms.`);
+    console.log(
+      `Steady camera: gap p50=${gaps[Math.floor(gaps.length / 2)]?.toFixed(1)}ms p95=${gaps[p95]?.toFixed(1)}ms max=${gaps.at(-1)?.toFixed(1)}ms; upload p95=${uploads[Math.floor(uploads.length * 0.95)]?.toFixed(1)}ms.`,
+    );
+  }
+  assert(
+    touchBar.dispatch('settings', touchBar.getSnapshot().revision),
+    'Touch Bar camera settings action was unavailable',
+  );
+  await app.getByText('Camera settings').waitFor({ timeoutMs: 3000 });
+  await delay(300);
+  const panelStart = presentedFrames,
+    panelAt = performance.now();
+  await delay(2000);
+  const panelRate = ((presentedFrames - panelStart) * 1000) / (performance.now() - panelAt);
+  assert(panelRate >= 24, `Backdrop blur slowed the stream to ${panelRate.toFixed(1)} fps.`);
+  console.log(`Camera with settings backdrop: ${panelRate.toFixed(1)} frames/s.`);
+  window.renderer.captureScreenshot(join(directory, 'modal-settings.png'));
+  await app.getByTestId('camera-fill-toggle').click();
+  await delay(330);
+  const ambientStart = presentedFrames,
+    ambientAt = performance.now();
+  await delay(2000);
+  const ambientRate = ((presentedFrames - ambientStart) * 1000) / (performance.now() - ambientAt);
+  assert(
+    ambientRate >= 24,
+    `Ambilight with settings slowed the stream to ${ambientRate.toFixed(1)} fps.`,
+  );
+  console.log(
+    `Contained camera with dynamic ambilight and settings backdrop: ${ambientRate.toFixed(1)} frames/s.`,
+  );
+  window.renderer.captureScreenshot(join(directory, 'modal-contained.png'));
+  await app.getByTestId('camera-settings-toggle').click();
+  await delay(180);
   const frames = new Set<string>();
   for (let index = 0; index < 3; index++) {
     const path = join(directory, `modal-${index}.png`);
@@ -130,7 +194,8 @@ try {
     frames.add(createHash('sha256').update(region).digest('hex'));
     await delay(110);
   }
-  assert(updates - firstUpdate >= 4, 'The fixture did not update Home during playback.');
+  if (!staticHome)
+    assert(updates - firstUpdate >= 4, 'The fixture did not update Home during playback.');
   assert.equal(frames.size, 3, 'One or more of the three captured frames stopped advancing.');
   assert.equal(fixture.activeLeasesTaken(), 1, 'Refreshing Home reopened the camera stream.');
   await window.close();

@@ -75,10 +75,6 @@
 .camera-player > img {
   object-fit: cover;
 }
-.camera-player .camera-still {
-  position: absolute;
-  inset: 0;
-}
 .player-tag {
   position: absolute;
   left: 16px;
@@ -90,18 +86,6 @@
   border: 1px solid rgb(255 255 255 / 15%);
   padding: 6px 9px;
   border-radius: 5px;
-}
-.camera-loading {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-direction: column;
-  gap: 12px;
-  color: var(--muted-ink);
-  font-size: 12px;
-  background: rgb(0 0 0 / 40%);
 }
 .camera-toolbar {
   display: flex;
@@ -185,8 +169,8 @@
     padding-right: 125px;
   }
 }
-.camera-settings-drawer > h3 {
-  margin: 0 0 14px;
+.camera-settings-drawer .camera-settings-content > h3 {
+  margin: 0;
   font-size: 14px;
   font-weight: 600;
   color: var(--ink);

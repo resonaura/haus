@@ -26,6 +26,8 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { AuthGuard } from '../auth/auth.guard.js';
+import { LIVE_SERVICE } from '../live/tokens.js';
+import type { LiveService } from '../live/types.js';
 import { CAMERA_SERVICE } from './tokens.js';
 import type { CameraService } from './types.js';
 import {
@@ -47,8 +49,8 @@ export class CamerasController {
   constructor(
     @Inject(CAMERA_SERVICE) private readonly cameraService: CameraService,
     @Optional()
-    @Inject('LIVE_SERVICE')
-    private readonly liveService?: { publish(topic: string): void },
+    @Inject(LIVE_SERVICE)
+    private readonly liveService?: LiveService,
   ) {}
 
   @Get('api/cameras')
@@ -204,7 +206,9 @@ export class CamerasController {
   @ApiParam({ name: 'id', description: 'Camera entity ID', example: 'camera.porch' })
   async triggerRecording(@Param('id') id: string) {
     try {
-      return await this.cameraService.triggerRecording(id);
+      const result = await this.cameraService.triggerRecording(id);
+      this.liveService?.publish('cameras');
+      return result;
     } catch (err: unknown) {
       this.handleError(err);
     }
@@ -287,6 +291,9 @@ export class CamerasController {
       message === 'invalid_audio' ||
       message === 'invalid_private_talkback_address' ||
       message === 'invalid_homekit_processor' ||
+      message === 'invalid_homekit_settings' ||
+      message === 'Enable Apple Home for this camera first.' ||
+      message === 'Apple Home setup was closed.' ||
       message === 'recording_disabled'
     ) {
       throw new BadRequestException({ error: message });

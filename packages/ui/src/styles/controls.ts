@@ -5,18 +5,12 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import {
-  colorToken,
-  corners,
-  insets,
-  pct,
-  px,
-  rgba,
-  type ColorValue,
-} from '../ir/geometry.js';
+import { colorToken, corners, insets, pct, px, rgba, type ColorValue } from '../ir/geometry.js';
 import { LiquidGlassMaterial, SolidMaterial } from '../ir/materials.js';
 import type { UiStyleSpec, UiTheme } from '../ir/node.js';
 import { defineStyleSheet } from './sheet.js';
+import { SWITCH_SIZES, SLIDER_SIZES } from '../tokens/controls.js';
+export { SWITCH_SIZES, SLIDER_SIZES } from '../tokens/controls.js';
 
 export function resolveCapsuleThumbColor(
   accentColor: ColorValue | undefined,
@@ -188,12 +182,6 @@ export const buttonStyles = defineStyleSheet('button', (theme, props: ButtonStyl
   };
 });
 
-export const SWITCH_SIZES = {
-  sm: { width: 38, height: 20, thumbWidth: 18, thumbHeight: 14, pad: 3 },
-  md: { width: 46, height: 24, thumbWidth: 22, thumbHeight: 18, pad: 3 },
-  lg: { width: 54, height: 28, thumbWidth: 26, thumbHeight: 22, pad: 3 },
-} as const;
-
 export interface SwitchStyleProps {
   readonly checked: boolean;
   readonly disabled?: boolean;
@@ -264,12 +252,6 @@ export const switchStyles = defineStyleSheet('switch', (theme, props: SwitchStyl
     },
   };
 });
-
-export const SLIDER_SIZES = {
-  sm: { trackHeight: 18, thumbWidth: 18, thumbHeight: 12, pad: 3, minFill: 24 },
-  md: { trackHeight: 22, thumbWidth: 22, thumbHeight: 16, pad: 3, minFill: 28 },
-  lg: { trackHeight: 26, thumbWidth: 26, thumbHeight: 20, pad: 3, minFill: 32 },
-} as const;
 
 export interface SliderStyleProps {
   readonly ratioPct: number;

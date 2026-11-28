@@ -107,7 +107,9 @@
   "dependencies": {
     "@haus/core": "workspace:*",
     "@haus/gpui": "workspace:*",
+    "@haus/haptics": "workspace:*",
     "@haus/icons": "workspace:*",
+    "@haus/touchbar": "workspace:*",
     "@napi-rs/canvas": "^1.2.1",
     "@tanstack/react-virtual": "^3.14.21",
     "@xterm/headless": "^6.0.0",

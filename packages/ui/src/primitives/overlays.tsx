@@ -250,6 +250,7 @@ export function HausDialog({
       <GlassRim
         preset="panel"
         variant="panel"
+        radiusPx={size === 'cover' ? 19 : undefined}
         zIndex={6}
         opacity={0.74}
         {...(typeof rim === 'object' ? rim : undefined)}

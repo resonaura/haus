@@ -10,3 +10,6 @@ export * from './presence.js';
 export * from './image.js';
 export * from './virtual.js';
 export * from './menu.js';
+export { ThumbnailPool } from './filmstrip/thumbnails.js';
+
+export * from './talk.js';

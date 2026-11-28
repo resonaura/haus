@@ -2,3 +2,5 @@
 
 export * from './talkback.js';
 export * from './transcoder.js';
+
+export * from './capture.js';

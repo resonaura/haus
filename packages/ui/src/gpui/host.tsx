@@ -24,10 +24,11 @@ import { GpuiLayoutBox } from './layout-motion.js';
 import { GpuiPopover } from './popover.js';
 import { GpuiScrollView } from './scroll-view.js';
 import { styleFor } from './style.js';
-import { buildGpuiSvgSource } from './vector.js';
+import { GpuiVector } from './shape.js';
 import { GpuiVideo } from './video.js';
 import { motion } from '@gpuix/react';
 import { renderProgressiveBlur } from './progressive-blur.js';
+import { GpuiCameraFilmstrip } from './filmstrip/view.js';
 import { GpuiRange } from './range.js';
 
 function gpuiSecondaryHandler(onSecondaryPress?: () => void) {
@@ -113,6 +114,13 @@ function gpuiStaticMotionStyle(motion: UiMotionSpec): MotionStyle {
 export const GPUIX_CONTENT_HOST: UiContentHost = {
   nativeInteractiveStates: true,
   renderProgressiveBlur,
+  renderCameraFilmstrip: (props, context) => (
+    <GpuiCameraFilmstrip
+      props={props}
+      reducedMotion={context.viewport.reducedMotion}
+      dpr={context.viewport.dpr}
+    />
+  ),
   renderGlassRim: (props, context) => <GpuiGlassRim props={props} context={context} />,
   renderPopover: (props, context) => <GpuiPopover {...props} context={context} />,
   renderDialogFrame: renderGpuiDialogFrame,
@@ -121,7 +129,7 @@ export const GPUIX_CONTENT_HOST: UiContentHost = {
   renderSelect: (props, context) => (
     <GpuiSelect props={props} style={styleFor(props.style, context)} context={context} />
   ),
-  renderImage: ({ id, src, alt, ariaHidden, objectFit, transitionMs, style }, context) => (
+  renderImage: ({ id, src, alt, ariaHidden, objectFit, transitionMs, style, onLoad }, context) => (
     <img
       testId={id}
       src={src}
@@ -131,6 +139,14 @@ export const GPUIX_CONTENT_HOST: UiContentHost = {
       style={styleFor(style, context)}
       objectFit={objectFit ?? 'fill'}
       transitionMs={transitionMs}
+      onLoad={
+        onLoad
+          ? (event: EventPayload) => {
+              if (typeof event.width === 'number' && typeof event.height === 'number')
+                onLoad({ width: event.width, height: event.height });
+            }
+          : undefined
+      }
     />
   ),
   renderVideo: (props, context) => (
@@ -156,6 +172,7 @@ export const GPUIX_CONTENT_HOST: UiContentHost = {
       onKeyDown,
       onPointerEnter,
       onPointerLeave,
+      onLayout,
     },
     context,
   ) => {
@@ -174,6 +191,12 @@ export const GPUIX_CONTENT_HOST: UiContentHost = {
       onKeyDown: gpuiKeyHandler(onKeyDown),
       onMouseEnter: onPointerEnter,
       onMouseLeave: onPointerLeave,
+      onLayout: onLayout
+        ? (event: EventPayload) => {
+            if (typeof event.width === 'number' && typeof event.height === 'number')
+              onLayout({ width: event.width, height: event.height });
+          }
+        : undefined,
       style: boxMotion
         ? {
             ...resolvedStyle,
@@ -283,6 +306,33 @@ export const GPUIX_CONTENT_HOST: UiContentHost = {
       {children}
     </text>
   ),
+  renderCode: ({ id, ariaLabel, title, children, style }, context) => (
+    <text
+      testId={id}
+      aria-label={ariaLabel ?? title}
+      style={{
+        color: resolveColorToCss(colorToken('textPrimary'), context.theme, false),
+        ...styleFor(style, context),
+      }}
+    >
+      {children}
+    </text>
+  ),
+  renderLink: ({ id, title, children, style, onPress }, context) => (
+    <Button
+      testId={id}
+      role="link"
+      aria-label={title}
+      onClick={() => onPress?.()}
+      style={{
+        color: resolveColorToCss(colorToken('accent'), context.theme, false),
+        ...styleFor(style, context),
+        cursor: 'pointer',
+      }}
+    >
+      {children}
+    </Button>
+  ),
   renderHeading: ({ id, level, children, style }, context) => (
     <text testId={id} role="heading" aria-level={level} style={styleFor(style, context)}>
       {children}
@@ -382,7 +432,11 @@ export const GPUIX_CONTENT_HOST: UiContentHost = {
         aria-expanded={ariaExpanded}
         aria-selected={ariaPressed ?? ariaChecked}
         disabled={disabled}
-        onClick={onActivate}
+        onClick={(event) =>
+          onActivate?.({
+            source: event.key ? 'keyboard' : event.button === 0 ? 'pointer' : 'programmatic',
+          })
+        }
         onAuxClick={gpuiSecondaryHandler(onSecondaryPress)}
         onKeyDown={gpuiKeyHandler(onKeyDown)}
         onMouseEnter={onPointerEnter}
@@ -402,26 +456,5 @@ export const GPUIX_CONTENT_HOST: UiContentHost = {
       </Button>
     );
   },
-  renderVector: (props, context) => {
-    const { id, width, height, stroke, ariaHidden, ariaLabel, style } = props;
-    const resolved = style ? styleFor(style, context) : undefined;
-    return (
-      <svg
-        testId={id}
-        source={buildGpuiSvgSource(props)}
-        role={ariaHidden ? 'presentation' : 'img'}
-        aria-label={ariaHidden ? undefined : ariaLabel}
-        style={{
-          ...resolved,
-          width: typeof width === 'number' || width === '100%' ? width : resolved?.width,
-          height: typeof height === 'number' ? height : resolved?.height,
-          color:
-            stroke && stroke !== 'currentColor'
-              ? stroke
-              : (resolved?.color ??
-                resolveColorToCss(colorToken('textPrimary'), context.theme, false)),
-        }}
-      />
-    );
-  },
+  renderVector: (props, context) => <GpuiVector props={props} context={context} />,
 };

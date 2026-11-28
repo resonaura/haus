@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
+import { encodeHomeKitSetupUri, HomeKitCategory } from '@haus/homekit';
 import { customTalkback } from './talkback.js';
 import { motionSettings, type MotionDetectionSettings } from '../motion/settings.js';
 import type { CameraActivityStatus } from './activity.js';
@@ -187,5 +188,52 @@ export function buildNativeCameraSummary(params: {
     homekit,
     talkAvailable,
     talkbackConfigured: Boolean(talkback),
+  };
+}
+
+export function buildFallbackHomeKitStatus(
+  rawOverride?: Record<string, unknown>,
+  camHk?: Record<string, unknown>,
+): Record<string, unknown> {
+  const stored =
+    rawOverride?.homekit &&
+    typeof rawOverride.homekit === 'object' &&
+    !Array.isArray(rawOverride.homekit)
+      ? (rawOverride.homekit as Record<string, unknown>)
+      : undefined;
+  const enabled = typeof stored?.enabled === 'boolean' ? stored.enabled : Boolean(camHk?.enabled);
+  const processor = typeof stored?.processor === 'string' ? stored.processor : 'auto';
+  const paired = Boolean(camHk?.paired);
+  return {
+    enabled,
+    processor,
+    paired,
+    pairingManagement: true,
+    state: !enabled ? 'off' : paired ? 'paired' : 'pairing',
+    recording: false,
+    prebufferReady: false,
+    talkback: false,
+  };
+}
+
+export function buildFallbackHomeKitPairing(cameraId: string, camHk?: Record<string, unknown>) {
+  if (camHk?.paired === true) return { paired: true as const };
+  const code = typeof camHk?.code === 'string' ? camHk.code : '031-45-154';
+  const setupId = typeof camHk?.setupId === 'string' ? camHk.setupId : 'HCAM';
+  const setupUri =
+    typeof camHk?.setupUri === 'string' && camHk.setupUri
+      ? camHk.setupUri
+      : encodeHomeKitSetupUri({
+          pin: code,
+          setupId,
+          category: HomeKitCategory.IP_CAMERA,
+        });
+  return {
+    id: cameraId,
+    paired: false as const,
+    code,
+    uri: setupUri,
+    setupUri,
+    expiresAt: Date.now() + 10 * 60000,
   };
 }

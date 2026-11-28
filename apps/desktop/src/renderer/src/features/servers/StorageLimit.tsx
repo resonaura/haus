@@ -7,7 +7,7 @@
 
 import { useState } from 'react';
 import { Box, HausButton, HausLabel, Heading, Text, TextInput } from '@haus/ui';
-import { HapticSlider as Slider } from '../../components/ui/HapticSlider';
+import { HausRangeSlider as Slider } from '@haus/ui';
 import { Check, Infinity as InfinityIcon, HardDrive } from 'lucide-react';
 import { allocatedSpace, bytes, GIB, quotaRange } from './presentation';
 import type { HomeServer } from './types';

@@ -7,7 +7,9 @@
 
 import { randomUUID } from 'node:crypto';
 import { fetchMedia } from './media-fetch';
-import { resilientMediaBody, uploadMediaBody } from './media-body';
+import { cameraLiveMedia } from './camera/live.js';
+import { resilientMediaBody } from './media-body';
+import { CameraTalkUpload } from './camera/talk';
 import { recordingPreparation } from './recording-preparation';
 import {
   HelperOperationError,
@@ -16,7 +18,6 @@ import {
   releaseSurfaceLeases,
   validateDesktopHelperRequest,
 } from './helper-service-validation';
-import { PassThrough } from 'node:stream';
 import type { HelperConnectionPort } from './hub/router';
 import { isRecord } from './validation';
 import { HelperLive } from './helper-live';
@@ -45,43 +46,11 @@ export class HausHelper {
     { camera: string; viewerId: string; expiresAt: number }
   >();
   private connectionAbort = new AbortController();
-  private talk?: {
-    body: PassThrough;
-    abort: AbortController;
-    timer: ReturnType<typeof setTimeout>;
-  };
-  async startTalk(cameraId: unknown) {
-    if (typeof cameraId !== 'string' || !/^camera\.[a-z0-9_]+$/.test(cameraId))
-      throw new Error('Invalid camera.');
-    this.stopTalk();
-    const body = new PassThrough({ highWaterMark: 256000 });
-    const abort = new AbortController();
-    const timer = setTimeout(() => this.stopTalk(), 55000);
-    this.talk = { body, abort, timer };
-    try {
-      const response = await this.fetch(
-        `/api/cameras/${cameraId}/talk`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'audio/webm;codecs=opus' },
-          body: uploadMediaBody(body),
-          duplex: 'half',
-          signal: abort.signal,
-        } as RequestInit & { duplex: string },
-        65000,
-      );
-      if (!response.ok)
-        throw new Error('This camera could not start talkback. It may already be in use.');
-      void response
-        .arrayBuffer()
-        .finally(() => {
-          if (this.talk?.body === body) this.stopTalk();
-        })
-        .catch(() => {});
-    } catch (error) {
-      if (this.talk?.body === body) this.stopTalk();
-      throw error;
-    }
+  private readonly talk = new CameraTalkUpload((path, init, timeout) =>
+    this.fetch(path, init, timeout),
+  );
+  startTalk(cameraId: unknown) {
+    return this.talk.start(cameraId);
   }
   async snapshot(cameraId: unknown): Promise<Response> {
     if (typeof cameraId !== 'string' || !/^camera\.[a-z0-9_]+$/.test(cameraId))
@@ -89,22 +58,10 @@ export class HausHelper {
     return this.fetch(`/api/cameras/${cameraId}/snapshot`, {}, 20000);
   }
   writeTalk(input: unknown) {
-    if (!(input instanceof Uint8Array) || input.byteLength > 128000 || !this.talk)
-      throw new Error('The microphone session is not active.');
-    if (this.talk.body.writableLength > 256000) {
-      this.stopTalk();
-      throw new Error('The talkback connection is too slow.');
-    }
-    this.talk.body.write(input);
+    return this.talk.write(input);
   }
   stopTalk() {
-    const talk = this.talk;
-    this.talk = undefined;
-    if (!talk) return;
-    clearTimeout(talk.timer);
-    talk.body.end();
-    talk.abort.abort();
-    talk.body.destroy();
+    this.talk.stop();
   }
   private surface?: HelperSurface;
   private surfaceRequest?: Promise<HelperSurface>;
@@ -413,23 +370,7 @@ export class HausHelper {
     const connectionSignal = this.connectionAbort.signal;
     const url = new URL(input);
     if (url.hostname === 'streams') {
-      const match = /^\/(camera\.[a-z0-9_]+)\/([a-zA-Z0-9_.-]+\.(?:m3u8|ts|m4s|mp4))$/.exec(
-        url.pathname,
-      );
-      if (!match || url.hash) throw new Error('Invalid live relay address.');
-      const response = await this.fetch(
-        `/api/cameras/${match[1]}/live/${match[2]}${url.search}`,
-        { signal },
-        20000,
-      );
-      return new Response(response.body, {
-        status: response.status,
-        headers: {
-          'Content-Type': response.headers.get('content-type') ?? 'application/octet-stream',
-          'Cache-Control': 'no-store',
-          'Access-Control-Allow-Origin': '*',
-        },
-      });
+      return cameraLiveMedia(url, this.warmOwner, this.fetch.bind(this), signal);
     }
     if (
       url.hostname !== 'recordings' ||
@@ -562,11 +503,11 @@ export class HausHelper {
         .finally(() => signal.removeEventListener('abort', aborted));
     });
   }
-  private async fetch(path: string, init: RequestInit = {}, timeout = 120000) {
+  private async fetch(path: string, init: RequestInit = {}, timeout = 120000, streaming = false) {
     const epoch = this.epoch;
     // Renewal and a possible retry share the original deadline/cancellation.
     const signal = AbortSignal.any([
-      AbortSignal.timeout(timeout),
+      ...(streaming ? [] : [AbortSignal.timeout(timeout)]),
       this.connectionAbort.signal,
       ...(init.signal ? [init.signal] : []),
     ]);
@@ -575,10 +516,13 @@ export class HausHelper {
       const surface = await this.surfaceFor(signal);
       signal.throwIfAborted();
       if (epoch !== this.epoch) throw new Error('The connected home changed.');
-      const response = await fetch(new URL(path.slice(1), surface.url), {
+      const requestMedia = streaming
+        ? (url: string, init: RequestInit) => fetchMedia(url, init, timeout)
+        : fetch;
+      const response = await requestMedia(new URL(path.slice(1), surface.url).href, {
         ...init,
         headers: {
-          'Content-Type': 'application/json',
+          ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
           ...init.headers,
           'X-Haus-Client': '1',
           ...(surface.cookie ? { Cookie: `ingress_session=${surface.cookie}` } : {}),

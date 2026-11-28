@@ -11,6 +11,7 @@ import { createDiscoveryTask, type DiscoveryTask } from '../../main/discovery.js
 import { HubConnection } from '../../main/hub/connection.js';
 import type { HubSessionManagerDependencies } from '../../main/hub-session.js';
 import { createGpuiRuntimeSystem, type GpuiSystemPorts } from '../management/servers-port.js';
+import { disposeSharedGpuiCameraSnapshotWorker } from '../camera/snapshot-worker.js';
 import { connectHome } from './connect.js';
 import {
   createGpuiCameraHelper,
@@ -60,25 +61,26 @@ export class GpuiHomeRuntime {
   private boot?: Promise<void>;
   private preferenceSync?: PreferenceSync;
   private preferenceTimer?: ReturnType<typeof setInterval>;
+  private readonly allowSnapshotWorker: boolean;
   private state: GpuiHomeState = createInitialHomeState();
 
   constructor(
     store: HubSessionManagerDependencies['store'] & Partial<CredentialStore>,
-    fetchFn: typeof fetch = globalThis.fetch.bind(globalThis),
+    fetchFn?: typeof fetch,
     private readonly discover: (options?: { explicitHa?: boolean }) => DiscoveryTask = (options) =>
       createDiscoveryTask(3500, undefined, undefined, options),
     private readonly appearance?: {
       theme: Preferences['theme'];
       save(theme: Preferences['theme']): Promise<void>;
     },
-    options?: {
-      readonly openBrowser?: (url: string, hub: string) => Promise<void>;
-    },
+    options?: { readonly openBrowser?: (url: string, hub: string) => Promise<void> },
   ) {
+    this.allowSnapshotWorker = fetchFn === undefined;
+    const resolvedFetch = fetchFn ?? globalThis.fetch.bind(globalThis);
     if (appearance)
       this.state = { ...this.state, preferences: { ...defaults, theme: appearance.theme } };
     const scopedFetch: typeof fetch = (input, init) =>
-      fetchFn(input, {
+      resolvedFetch(input, {
         ...init,
         redirect: 'error',
         signal: AbortSignal.any([this.lifetime.signal, init?.signal ?? AbortSignal.timeout(10000)]),
@@ -89,8 +91,8 @@ export class GpuiHomeRuntime {
       onNotice: (error) => this.update({ error }),
     });
     this.connection = new HubConnection(store, (event) => this.onHubEvent(event), scopedFetch);
-    if (hasHaCredentialStore(store) && options?.openBrowser) {
-      const openExternal = options.openBrowser;
+    const openExternal = options?.openBrowser;
+    if (hasHaCredentialStore(store) && openExternal) {
       this.ha = new HomeAssistantConnection(
         store,
         (event) => this.onHaEvent(event),
@@ -154,9 +156,15 @@ export class GpuiHomeRuntime {
     readGpuiStatistics(Boolean(this.state.session && !this.state.offline), message, (msg) =>
       this.requestActive(msg),
     );
-  readCameraSnapshot = (entityId: string): Promise<string | null> =>
+  readCameraSnapshot = (id: string): Promise<string | null> =>
     this.state.session && !this.state.offline
-      ? readGpuiCameraSnapshot(this.state.sessionKind, this.connection, this.ha, entityId)
+      ? readGpuiCameraSnapshot(
+          this.state.sessionKind,
+          this.connection,
+          this.ha,
+          id,
+          this.allowSnapshotWorker,
+        )
       : Promise.resolve(null);
   get systemPorts(): GpuiSystemPorts {
     return this.systemAccess.snapshotPorts();
@@ -180,9 +188,7 @@ export class GpuiHomeRuntime {
       isConnected: () => this.activeConnected,
       currentUrl: () => this.state.session?.url,
       scope: () =>
-        this.state.sessionKind === 'home-assistant'
-          ? this.ha?.credentialScope
-          : this.connection.credentialScope,
+        (this.state.sessionKind === 'home-assistant' ? this.ha : this.connection)?.credentialScope,
       hubConnection: this.connection,
       request: (msg) => this.requestActive(msg),
     });
@@ -338,13 +344,8 @@ export class GpuiHomeRuntime {
   }
   setFavorite(id: string, favorite: boolean): Promise<void> {
     return this.perform('Could not update favorites.', async () => {
-      const { snapshot, preferences, offline, preferenceStatus } = this.state;
-      if (!snapshot || offline) return;
-      if (
-        this.state.sessionKind === 'haus-hub' &&
-        (preferenceStatus !== 'synced' || !this.preferenceSync)
-      )
-        return;
+      const { snapshot, preferences } = this.state;
+      if (!snapshot || !this.canSyncPreferences()) return;
       const next = updateFavorite(snapshot, preferences, id, favorite);
       if (!next) return;
       this.update({ preferences: next });
@@ -359,19 +360,21 @@ export class GpuiHomeRuntime {
     this.systemAccess.terminal.closeAll();
     this.connection.dispose();
     this.ha?.dispose();
+    disposeSharedGpuiCameraSnapshotWorker();
     this.lifetime.abort();
     this.listeners.clear();
   }
-
+  private canSyncPreferences(): boolean {
+    const { offline, preferenceStatus, sessionKind } = this.state;
+    return (
+      !offline &&
+      (sessionKind !== 'haus-hub' || Boolean(preferenceStatus === 'synced' && this.preferenceSync))
+    );
+  }
   private updateSharedPreferences(patch: Partial<Preferences>, failure: string): Promise<void> {
     return this.perform(failure, async () => {
-      const { offline, preferenceStatus, sessionKind, preferences } = this.state;
-      if (
-        offline ||
-        (sessionKind === 'haus-hub' && (preferenceStatus !== 'synced' || !this.preferenceSync))
-      )
-        return;
-      this.update({ preferences: { ...preferences, ...patch } });
+      if (!this.canSyncPreferences()) return;
+      this.update({ preferences: { ...this.state.preferences, ...patch } });
       await this.preferenceSync?.sync();
     });
   }

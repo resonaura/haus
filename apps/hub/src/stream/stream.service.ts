@@ -149,6 +149,13 @@ export class DefaultStreamService implements StreamService, OnModuleDestroy {
     );
   }
 
+  getLiveStream(cameraId: string, owner: string, signal: AbortSignal): Promise<Response> {
+    return (
+      this.cameraService?.liveStream?.(cameraId, owner, signal) ??
+      Promise.resolve(new Response(null, { status: 404 }))
+    );
+  }
+
   async warmLive(cameraId: string, active: boolean): Promise<boolean> {
     if (!cameraId || this.stopped) return false;
     const rtsp = this.resolveRtsp(cameraId);

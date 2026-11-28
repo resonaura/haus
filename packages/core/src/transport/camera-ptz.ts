@@ -18,7 +18,9 @@ const CAMERA_RELATED_DOMAINS = new Set([
   'switch',
   'input_boolean',
   'select',
+  'input_select',
   'number',
+  'input_number',
   'button',
   'input_button',
 ]);

@@ -5,13 +5,14 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { Module } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
 import type { DynamicModule } from '@nestjs/common';
 import { LIVE_SERVICE } from './tokens.js';
 import type { LiveService } from './types.js';
 import { HubLiveService } from './live.service.js';
 import { LiveGateway } from './live.gateway.js';
 
+@Global()
 @Module({
   providers: [
     HubLiveService,
@@ -30,6 +31,7 @@ export class LiveModule {
       : { provide: LIVE_SERVICE, useClass: HubLiveService };
 
     return {
+      global: true,
       module: LiveModule,
       providers: [serviceProvider, LiveGateway],
       exports: [LIVE_SERVICE, LiveGateway],

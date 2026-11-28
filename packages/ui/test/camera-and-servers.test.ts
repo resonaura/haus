@@ -10,7 +10,12 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { buildDemoServersState } from '@haus/core/transport';
 import {
+  CameraMediaStage,
+  CameraModalView,
+  CameraOverlayTimeline,
   CameraPreviewTile,
+  CameraVideo,
+  cameraStageMediaStyle,
   formatSnapshotAge,
   ServerDetailView,
   ServersOverviewView,
@@ -190,5 +195,115 @@ describe('shared CameraPreviewTile and Servers UI parity', () => {
     expect(html).toContain('id="server-tab-overview"');
     expect(html).toContain('linear-gradient(165deg');
     expect(html).toContain('data-haus-glass-rim="control"');
+  });
+
+  it('keeps camera stage video unrounded, unifies recording fill, avoids double modal corners, and balances Live button + ambilight', () => {
+    expect(cameraStageMediaStyle.corners).toBeUndefined();
+
+    const recCoverHtml = renderToStaticMarkup(
+      React.createElement(
+        HausUiProvider,
+        { mode: 'dark' },
+        React.createElement(CameraVideo, {
+          mode: 'recording',
+          fill: true,
+          src: 'haus-media://recordings/test/video',
+          style: cameraStageMediaStyle,
+        }),
+      ),
+    );
+    expect(recCoverHtml).toContain('object-fit:cover');
+    expect(recCoverHtml).not.toContain('border-top-left-radius');
+
+    const recContainHtml = renderToStaticMarkup(
+      React.createElement(
+        HausUiProvider,
+        { mode: 'dark' },
+        React.createElement(CameraVideo, {
+          mode: 'recording',
+          fill: false,
+          src: 'haus-media://recordings/test/video',
+          style: cameraStageMediaStyle,
+        }),
+      ),
+    );
+    expect(recContainHtml).toContain('object-fit:contain');
+
+    const stageContainHtml = renderToStaticMarkup(
+      React.createElement(
+        HausUiProvider,
+        { mode: 'dark' },
+        React.createElement(CameraMediaStage, {
+          poster: 'data:image/png;base64,AAAA',
+          ready: false,
+          fill: false,
+          ambilight: true,
+        }),
+      ),
+    );
+    expect(stageContainHtml).toMatch(/id="camera-stage-snapshot-ambient"[^>]+opacity:0\.78/);
+    expect(stageContainHtml).toContain('linear-gradient(180deg');
+    expect(stageContainHtml).toContain('object-fit:contain');
+
+    const stageCoverHtml = renderToStaticMarkup(
+      React.createElement(
+        HausUiProvider,
+        { mode: 'dark' },
+        React.createElement(CameraMediaStage, {
+          poster: 'data:image/png;base64,AAAA',
+          ready: false,
+          fill: true,
+          ambilight: true,
+        }),
+      ),
+    );
+    // Keep the ambient texture warm and fade it out while Fill covers the stage.
+    expect(stageCoverHtml).toMatch(/id="camera-stage-snapshot-ambient"[^>]+opacity:0;/);
+    expect(stageCoverHtml).toContain('object-fit:cover');
+
+    const modalHtml = renderToStaticMarkup(
+      React.createElement(
+        HausUiProvider,
+        { mode: 'dark' },
+        React.createElement(CameraModalView, {
+          title: 'Guinea Pigs Camera',
+          view: 'live',
+          hasSelection: false,
+          calendar: null,
+          fill: true,
+          hasPtz: false,
+          ptzOpen: false,
+          settingsOpen: false,
+          viewport: React.createElement('div', { id: 'viewport-probe' }),
+          overlayTimeline: React.createElement(CameraOverlayTimeline, {
+            events: [],
+            hasSelection: false,
+            onBackToLive: () => undefined,
+            onSelectEvent: () => undefined,
+          }),
+          eventsSheet: null,
+          settingsPanel: null,
+          onSelectView: () => undefined,
+          onTogglePtz: () => undefined,
+          onToggleFill: () => undefined,
+          onToggleSettings: () => undefined,
+          onDismissDrawers: () => undefined,
+          onClose: () => undefined,
+        }),
+      ),
+    );
+    // Outer dialog owns the 20px corner; the inner stage wrapper has no nested corner radius
+    expect(modalHtml).toContain('role="dialog"');
+    expect(modalHtml).toContain(
+      'style="width:100%;height:100%;position:relative;overflow:hidden;background-color:rgb(8, 8, 8)"',
+    );
+    expect(modalHtml).toContain('id="camera-back-live"');
+    expect(modalHtml).toContain('min-width:54px');
+    expect(modalHtml).toContain('height:34px');
+    expect(modalHtml).toContain('font-size:11.5px');
+    expect(modalHtml).toContain('min-height:54px');
+    expect(modalHtml).toContain(
+      'padding-top:2px;padding-right:9px;padding-bottom:2px;padding-left:9px',
+    );
   });
 });

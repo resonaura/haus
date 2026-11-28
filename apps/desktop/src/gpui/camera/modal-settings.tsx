@@ -1,23 +1,30 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  filterCameraRelatedControls,
-  friendlyEntityLabel,
   toggleAppVisibilityPatch,
   toggleHomeVisibilityPatch,
+  cameraSpotlightCommand,
+  cameraSpotlightControl,
   type CameraDeviceConfig,
 } from '@haus/core/transport';
 import type { HassEntity, Snapshot } from '@haus/ha/types';
 import type { Preferences } from '@haus/ha/view/preferences';
 import type { HausAccessory } from '@haus/ha/view/types';
-import {
-  CameraSettingsPanel,
-  type SecondaryEntityControlItem,
-} from '@haus/ui/components';
+import { CameraSettingsPanel, cameraHomeKitLabel } from '@haus/ui/components';
+import { cameraControls } from '@haus/ha/view/controls/camera';
+import { encodeHomeKitQr } from '../../shared/qr.js';
 import { availableAction } from '../home/model.js';
 import type { DeviceControl } from '../home/cards.js';
 import type { GpuiCameraApi } from './transport.js';
+
+const DEMO_SETUP_URI = 'X-HM://00718SP1QHAUS';
+const DEMO_SETUP_CODE = '031-45-154';
+
+const PROCESSOR_OPTIONS = [
+  { value: 'auto', label: 'NVR automatically · follow Live priorities' },
+  { value: 'home', label: 'Haus Hub · uses local CPU' },
+] as const;
 
 export function CameraSettingsTabContent({
   cameraId,
@@ -48,69 +55,167 @@ export function CameraSettingsTabContent({
   readonly demo?: boolean;
   readonly settings?: CameraDeviceConfig;
   readonly onSettingsChange: (
-    next: CameraDeviceConfig | ((prev: CameraDeviceConfig | undefined) => CameraDeviceConfig | undefined),
+    next:
+      | CameraDeviceConfig
+      | ((prev: CameraDeviceConfig | undefined) => CameraDeviceConfig | undefined),
   ) => void;
   readonly cameraApi?: GpuiCameraApi;
   readonly onControl: DeviceControl;
   readonly onPreferencesPatch?: (patch: Partial<Preferences>) => void;
 }) {
-  const [pairingCode, setPairingCode] = useState<string>();
+  const [pairing, setPairing] = useState<{
+    readonly code: string;
+    readonly setupUri?: string;
+    readonly expiresAt?: number;
+  }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  const homekitConfig = settings?.homekit ?? {
+    enabled: false,
+    processor: 'auto',
+    state: 'off' as const,
+    recording: false,
+    prebufferReady: false,
+    talkback: false,
+    paired: false,
+    pairingManagement: true,
+  };
+  const paired = homekitConfig.paired ?? homekitConfig.state === 'paired';
+  const pairingQr = useMemo(() => encodeHomeKitQr(pairing?.setupUri), [pairing?.setupUri]);
+
+  useEffect(() => {
+    if (paired || !homekitConfig.enabled) setPairing(undefined);
+  }, [paired, homekitConfig.enabled]);
+
+  useEffect(() => {
+    if (demo || !cameraApi || (!homekitConfig.enabled && !paired)) return;
+    const timer = setInterval(() => {
+      void cameraApi
+        .loadSettings(cameraId)
+        .then((updated) => {
+          if (updated) onSettingsChange(updated);
+        })
+        .catch(() => undefined);
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [demo, cameraApi, cameraId, homekitConfig.enabled, paired, onSettingsChange]);
 
   const operatingIds = new Set(
     Object.values(settings?.operating ?? {})
       .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry))
       .map((entry) => entry.id),
   );
-  const filteredControls = filterCameraRelatedControls(cameraId, relatedEntities, operatingIds);
-  const secondaryItems: SecondaryEntityControlItem[] = filteredControls.map((entity) => {
-    const eid = entity.entity_id;
-    const domain = eid.split('.')[0] ?? '';
-    const options = Array.isArray(entity.attributes.options)
-      ? entity.attributes.options.filter((opt): opt is string => typeof opt === 'string')
-      : undefined;
-    const kindValue: SecondaryEntityControlItem['kind'] =
-      (domain === 'switch' || domain === 'input_boolean') && availableAction(snapshot, eid, 'toggle')
-        ? 'switch'
-        : (domain === 'button' || domain === 'input_button') &&
-            availableAction(snapshot, eid, 'press')
-          ? 'button'
-          : domain === 'select' &&
-              options &&
-              options.length > 0 &&
-              availableAction(snapshot, eid, 'select', options[0])
-            ? 'select'
-            : 'readonly';
-    return {
-      id: eid,
-      label: friendlyEntityLabel(entity, title),
-      kind: kindValue,
-      valueText: entity.state,
-      checked: entity.state === 'on',
-      options,
-    };
-  });
+  const spotlight = settings?.spotlight;
+  const secondaryItems = [
+    ...(spotlight ? [cameraSpotlightControl(spotlight)] : []),
+    ...cameraControls(
+      cameraId,
+      title,
+      relatedEntities.filter((entity) => entity.entity_id !== spotlight?.id),
+      operatingIds,
+      (id, intent, value) => Boolean(availableAction(snapshot, id, intent, value)),
+    ),
+  ];
 
   const refreshSettings = async () => {
-    if (!cameraApi) return;
+    if (!cameraApi) return undefined;
     const updated = await cameraApi.loadSettings(cameraId);
     if (updated) onSettingsChange(updated);
+    return updated;
   };
 
-  const runTask = (task: () => Promise<void>, fallbackMessage: string) => {
+  const runTask = (task: () => Promise<void>, fallbackMessage: string, onRollback?: () => void) => {
     setBusy(true);
     setError('');
     void task()
-      .catch((err: unknown) =>
-        setError(err instanceof Error ? err.message : fallbackMessage),
-      )
+      .catch((err: unknown) => {
+        onRollback?.();
+        setError(err instanceof Error ? err.message : fallbackMessage);
+      })
       .finally(() => setBusy(false));
   };
 
   const indicatorId = settings?.operating?.indicator?.id;
   const nightVisionId = settings?.operating?.nightVision?.id;
-  const homekitConfig = settings?.homekit;
+  const canManageHomeKit = Boolean(demo || cameraApi);
+  const statusLabel = cameraHomeKitLabel(
+    homekitConfig.enabled,
+    paired,
+    homekitConfig.state,
+    Boolean(pairing),
+  );
+
+  const applyHomeKit = (enabled: boolean, processor = homekitConfig.processor || 'auto') => {
+    if (demo) {
+      onSettingsChange((prev) =>
+        prev
+          ? {
+              ...prev,
+              homekit: {
+                ...homekitConfig,
+                enabled,
+                processor,
+                state: enabled ? (paired ? 'paired' : 'pairing') : 'off',
+              },
+            }
+          : prev,
+      );
+      setPairing(
+        enabled && !paired ? { code: DEMO_SETUP_CODE, setupUri: DEMO_SETUP_URI } : undefined,
+      );
+      return;
+    }
+    if (!cameraApi) return;
+    const previous = settings;
+    setPairing(undefined);
+    onSettingsChange((prev) =>
+      prev
+        ? {
+            ...prev,
+            homekit: {
+              ...homekitConfig,
+              enabled,
+              processor,
+              state: enabled ? 'waiting' : 'off',
+            },
+          }
+        : prev,
+    );
+    runTask(
+      async () => {
+        const direct = await cameraApi.setHomeKit(cameraId, enabled, processor);
+        const refreshed = await refreshSettings();
+        const latestHk = refreshed?.homekit ?? direct;
+        if (direct && !refreshed) {
+          onSettingsChange((prev) => (prev ? { ...prev, homekit: direct } : prev));
+        }
+        if (enabled && !(latestHk?.paired ?? latestHk?.state === 'paired')) {
+          try {
+            const pairRes = await cameraApi.startHomeKitPairing(cameraId);
+            if (!pairRes.paired && pairRes.code) {
+              setPairing({
+                code: pairRes.code,
+                setupUri: pairRes.setupUri,
+                expiresAt: pairRes.expiresAt,
+              });
+            }
+            await refreshSettings();
+          } catch (pairErr: unknown) {
+            setError(
+              pairErr instanceof Error
+                ? pairErr.message
+                : 'Enabled Apple Home, but pairing could not start yet.',
+            );
+          }
+        }
+      },
+      'Failed to update Apple Home.',
+      () => {
+        if (previous) onSettingsChange(previous);
+      },
+    );
+  };
 
   return (
     <CameraSettingsPanel
@@ -121,10 +226,17 @@ export function CameraSettingsTabContent({
       activityAssistSupported={Boolean(settings?.motionDetection)}
       indicatorLight={settings?.operating?.indicator}
       nightVision={settings?.operating?.nightVision}
-      homekitEnabled={homekitConfig?.enabled === true}
-      homekitStatusText={homekitConfig?.state}
-      homekitPaired={homekitConfig?.paired ?? homekitConfig?.state === 'paired'}
-      pairingCode={pairingCode}
+      homekitEnabled={homekitConfig.enabled === true}
+      homekitStatusText={statusLabel}
+      homekitState={homekitConfig.state}
+      homekitMessage={homekitConfig.message}
+      homekitPrebufferReady={homekitConfig.prebufferReady}
+      homekitProcessorName={homekitConfig.processorName}
+      homekitProcessor={homekitConfig.processor}
+      homekitProcessorOptions={PROCESSOR_OPTIONS}
+      homekitPaired={paired}
+      pairingCode={pairing?.code}
+      pairingQr={pairingQr}
       pending={busy}
       error={error}
       hiddenHome={preferences.hiddenHome.includes(cameraId)}
@@ -143,7 +255,7 @@ export function CameraSettingsTabContent({
         }
         if (!cameraApi) return;
         runTask(
-          () => cameraApi.patchSettings(cameraId, { enabled }).then(refreshSettings),
+          () => cameraApi.patchSettings(cameraId, { enabled }).then(() => void refreshSettings()),
           'Failed to save recording policy.',
         );
       }}
@@ -159,7 +271,7 @@ export function CameraSettingsTabContent({
           () =>
             cameraApi
               .patchSettings(cameraId, { motionDetection: { enabled, mode } })
-              .then(refreshSettings),
+              .then(() => void refreshSettings()),
           'Failed to update activity assist.',
         );
       }}
@@ -170,7 +282,7 @@ export function CameraSettingsTabContent({
                 () =>
                   cameraApi
                     .setOperatingControl(cameraId, 'indicator', indicatorId, value)
-                    .then(refreshSettings),
+                    .then(() => void refreshSettings()),
                 'Failed to update indicator.',
               )
           : undefined
@@ -182,41 +294,67 @@ export function CameraSettingsTabContent({
                 () =>
                   cameraApi
                     .setOperatingControl(cameraId, 'nightVision', nightVisionId, value)
-                    .then(refreshSettings),
+                    .then(() => void refreshSettings()),
                 'Failed to update night vision.',
               )
           : undefined
       }
-      onToggleHomeKit={
-        cameraApi && homekitConfig
-          ? (enabled) => {
-              setPairingCode(undefined);
-              runTask(
-                () =>
-                  cameraApi
-                    .setHomeKit(cameraId, enabled, homekitConfig.processor)
-                    .then(refreshSettings),
-                'Failed to update Apple Home.',
-              );
+      onToggleHomeKit={canManageHomeKit ? (enabled) => applyHomeKit(enabled) : undefined}
+      onChangeHomeKitProcessor={
+        canManageHomeKit ? (processor) => applyHomeKit(true, processor) : undefined
+      }
+      onPairHomeKit={
+        canManageHomeKit
+          ? () => {
+              if (demo) {
+                setPairing({ code: DEMO_SETUP_CODE, setupUri: DEMO_SETUP_URI });
+                return;
+              }
+              if (!cameraApi) return;
+              runTask(async () => {
+                const res = await cameraApi.startHomeKitPairing(cameraId);
+                setPairing(
+                  res.paired || !res.code
+                    ? undefined
+                    : { code: res.code, setupUri: res.setupUri, expiresAt: res.expiresAt },
+                );
+                await refreshSettings();
+              }, 'Failed to pair Apple Home.');
             }
           : undefined
       }
-      onPairHomeKit={
-        cameraApi && homekitConfig
-          ? () =>
+      onStopHomeKitPairing={
+        canManageHomeKit
+          ? () => {
+              if (demo) {
+                setPairing(undefined);
+                return;
+              }
+              if (!cameraApi) return;
               runTask(async () => {
-                const res = await cameraApi.startHomeKitPairing(cameraId);
-                setPairingCode(res.paired ? undefined : res.code);
+                await cameraApi.closeHomeKitPairing(cameraId);
+                setPairing(undefined);
                 await refreshSettings();
-              }, 'Failed to pair Apple Home.')
+              }, 'Failed to stop Apple Home pairing.');
+            }
           : undefined
       }
       onResetHomeKit={
-        cameraApi && homekitConfig
+        canManageHomeKit
           ? () => {
-              setPairingCode(undefined);
+              if (demo) {
+                setPairing(undefined);
+                onSettingsChange((prev) =>
+                  prev
+                    ? { ...prev, homekit: { ...homekitConfig, paired: false, state: 'waiting' } }
+                    : prev,
+                );
+                return;
+              }
+              if (!cameraApi) return;
+              setPairing(undefined);
               runTask(
-                () => cameraApi.resetHomeKitPairing(cameraId).then(refreshSettings),
+                () => cameraApi.resetHomeKitPairing(cameraId).then(() => void refreshSettings()),
                 'Failed to reset Apple Home pairing.',
               );
             }
@@ -230,14 +368,19 @@ export function CameraSettingsTabContent({
         if (!onPreferencesPatch) return;
         onPreferencesPatch(toggleAppVisibilityPatch(cameraId, allAccessories, preferences).patch);
       }}
-      onToggleRelated={(eid) => {
-        if (availableAction(snapshot, eid, 'toggle')) onControl(eid, 'toggle');
-      }}
-      onPressRelated={(eid) => {
-        if (availableAction(snapshot, eid, 'press')) onControl(eid, 'press');
-      }}
-      onSelectRelated={(eid, option) => {
-        if (availableAction(snapshot, eid, 'select', option)) onControl(eid, 'select', option);
+      onRelatedAction={(id, intent, value) => {
+        if (spotlight?.id === id && cameraApi) {
+          runTask(async () => {
+            await cameraApi.setSpotlight(
+              cameraId,
+              id,
+              cameraSpotlightCommand(spotlight, intent, value),
+            );
+            await refreshSettings();
+          }, 'Failed to update spotlight.');
+          return;
+        }
+        if (availableAction(snapshot, id, intent, value)) onControl(id, intent, value);
       }}
     />
   );

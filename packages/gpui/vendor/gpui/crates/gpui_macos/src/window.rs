@@ -75,7 +75,7 @@ use std::{
 };
 
 const WINDOW_STATE_IVAR: &str = "windowState";
-const IDLE_TICKS_BEFORE_STOP: u8 = 30;
+const IDLE_TICKS_BEFORE_STOP: u8 = 180;
 
 static mut WINDOW_CLASS: *const Class = ptr::null();
 static mut PANEL_CLASS: *const Class = ptr::null();
@@ -792,6 +792,11 @@ impl MacWindowState {
             .is_some_and(WindowFrameSource::is_running)
         {
             self.start_display_link();
+            if let Some(frame_source) = self.frame_source.as_ref()
+                && frame_source.is_running()
+            {
+                frame_source.waker().wake();
+            }
         }
     }
 
@@ -1002,18 +1007,73 @@ impl MacWindow {
                 target_screen = screen;
                 NSScreen::frame(screen)
             });
+            let visible_frame = if target_screen != nil {
+                Some(NSScreen::visibleFrame(target_screen))
+            } else {
+                None
+            };
 
-            let window_rect = NSRect::new(
-                NSPoint::new(
-                    screen_frame.origin.x + bounds.origin.x.as_f32() as f64,
-                    screen_frame.origin.y
-                        + (display.bounds().size.height - bounds.origin.y).as_f32() as f64,
-                ),
-                NSSize::new(
-                    bounds.size.width.as_f32() as f64,
-                    bounds.size.height.as_f32() as f64,
-                ),
-            );
+            let (window_rect, initial_frame_top_left) = match (&kind, visible_frame) {
+                (WindowKind::Normal, Some(visible_frame)) => {
+                    let max_content_rect: NSRect = msg_send![
+                        class!(NSWindow),
+                        contentRectForFrameRect: visible_frame
+                        styleMask: style_mask
+                    ];
+                    let width =
+                        (bounds.size.width.as_f32() as f64).min(max_content_rect.size.width);
+                    let height =
+                        (bounds.size.height.as_f32() as f64).min(max_content_rect.size.height);
+                    let desired_x = screen_frame.origin.x + bounds.origin.x.as_f32() as f64;
+                    let desired_top_y = screen_frame.origin.y
+                        + (display.bounds().size.height - bounds.origin.y).as_f32() as f64;
+                    let desired_frame: NSRect = msg_send![
+                        class!(NSWindow),
+                        frameRectForContentRect: NSRect::new(
+                            NSPoint::new(desired_x, desired_top_y - height),
+                            NSSize::new(width, height),
+                        )
+                        styleMask: style_mask
+                    ];
+                    let max_x = (visible_frame.origin.x + visible_frame.size.width
+                        - desired_frame.size.width)
+                        .max(visible_frame.origin.x);
+                    let max_y = (visible_frame.origin.y + visible_frame.size.height
+                        - desired_frame.size.height)
+                        .max(visible_frame.origin.y);
+                    let clamped_frame = NSRect::new(
+                        NSPoint::new(
+                            desired_frame.origin.x.clamp(visible_frame.origin.x, max_x),
+                            desired_frame.origin.y.clamp(visible_frame.origin.y, max_y),
+                        ),
+                        desired_frame.size,
+                    );
+                    let clamped_content: NSRect = msg_send![
+                        class!(NSWindow),
+                        contentRectForFrameRect: clamped_frame
+                        styleMask: style_mask
+                    ];
+                    let top_left = NSPoint::new(
+                        clamped_frame.origin.x,
+                        clamped_frame.origin.y + clamped_frame.size.height,
+                    );
+                    (clamped_content, top_left)
+                }
+                _ => {
+                    let top_y = screen_frame.origin.y
+                        + (display.bounds().size.height - bounds.origin.y).as_f32() as f64;
+                    let width = bounds.size.width.as_f32() as f64;
+                    let height = bounds.size.height.as_f32() as f64;
+                    let origin_x = screen_frame.origin.x + bounds.origin.x.as_f32() as f64;
+                    (
+                        NSRect::new(
+                            NSPoint::new(origin_x, top_y - height),
+                            NSSize::new(width, height),
+                        ),
+                        NSPoint::new(origin_x, top_y),
+                    )
+                }
+            };
 
             let native_window = native_window.initWithContentRect_styleMask_backing_defer_screen_(
                 window_rect,
@@ -1053,7 +1113,7 @@ impl MacWindow {
                     renderer_context,
                     native_window as *mut _,
                     native_view as *mut _,
-                    bounds.size.map(|pixels| pixels.as_f32()),
+                    size(window_rect.size.width as f32, window_rect.size.height as f32),
                     false,
                 ),
                 frame_wanted: false,
@@ -1155,6 +1215,11 @@ impl MacWindow {
                         native_window.setLevel_(NSFloatingWindowLevel);
                     } else {
                         native_window.setLevel_(NSNormalWindowLevel);
+                        if is_resizable {
+                            native_window.setCollectionBehavior_(
+                                NSWindowCollectionBehavior::NSWindowCollectionBehaviorFullScreenPrimary,
+                            );
+                        }
                     }
                     native_window.setAcceptsMouseMovedEvents_(YES);
 
@@ -1249,7 +1314,7 @@ impl MacWindow {
             // Although we already specified the position using `initWithContentRect_styleMask_backing_defer_screen_`,
             // the window position might be incorrect if the main screen (the screen that contains the window that has focus)
             //  is different from the primary screen.
-            NSWindow::setFrameTopLeftPoint_(native_window, window_rect.origin);
+            NSWindow::setFrameTopLeftPoint_(native_window, initial_frame_top_left);
             {
                 let mut window_state = window.0.lock();
                 window_state.move_traffic_light();
@@ -1936,6 +2001,10 @@ impl PlatformWindow for MacWindow {
         let mut this = self.0.lock();
         this.renderer.draw(scene);
         this.frame_wanted = true;
+    }
+
+    fn flush_gpu(&self) {
+        self.0.lock().renderer.flush();
     }
 
     fn schedule_frame(&self) {

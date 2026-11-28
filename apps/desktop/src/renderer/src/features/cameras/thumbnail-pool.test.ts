@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { ThumbnailPool } from './thumbnail-pool';
+import { ThumbnailPool } from '@haus/ui/web';
 describe('thumbnail decoder budget', () => {
   it('limits concurrent requests, stops offscreen work and bounds memory', () => {
     const images: HTMLImageElement[] = [];
@@ -24,6 +24,7 @@ describe('thumbnail decoder budget', () => {
         images.push(image);
         return image;
       },
+      (id) => `fixture:${id}`,
     );
     pool.setVisible(Array.from({ length: 10 }, (_, i) => String(i)));
     expect(images.length).toBe(3);
@@ -62,6 +63,7 @@ it('does not free a slot until a cancelled asynchronous bitmap decode actually c
       images.push(image);
       return image;
     },
+    (id) => `fixture:${id}`,
   );
   try {
     pool.setVisible(['one', 'two']);

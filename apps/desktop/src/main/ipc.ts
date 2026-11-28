@@ -31,7 +31,7 @@ import { cancelHausNvrDiscovery, discoverHausNvrNodes } from './nvr-discovery';
 import type { SecureStore } from './secure-store';
 import type { HausHelper } from './helper';
 import { validateExternalUrl, validatePreferences, validateRequest } from './validation';
-import { NativeHaptics } from '../platform/haptics';
+import { installDesktopPlatform } from './platform/index.js';
 import { CameraDiagnostics } from './camera-diagnostics';
 import { HelperDiagnostics } from './helper-diagnostics';
 import { HausTerminalClient } from '@haus/ipc/client';
@@ -87,7 +87,7 @@ export function registerNativeIpc(
       }
     });
   };
-  const haptics = new NativeHaptics();
+  installDesktopPlatform(window, assertSender, handle);
   const publishTerminalEvent = (payload: ServerTerminalEvent) => {
     const owner = window();
     if (owner && !owner.isDestroyed() && !owner.webContents.isDestroyed())
@@ -182,16 +182,6 @@ export function registerNativeIpc(
       helperDiagnostics.write(value);
     } catch {
       // Ignore late or untrusted renderer diagnostics.
-    }
-  });
-  ipcMain.on(NATIVE_CHANNELS.hapticFeedback, (event, pattern: unknown) => {
-    try {
-      assertSender(event);
-      const owner = window();
-      if (!owner?.isFocused() || !owner.isVisible() || owner.isMinimized()) return;
-      haptics.perform(pattern);
-    } catch {
-      // Ignore stale/untrusted or recovering renderers without an IPC reply.
     }
   });
   handle(NATIVE_CHANNELS.startTalk, (id) => helper.startTalk(id));

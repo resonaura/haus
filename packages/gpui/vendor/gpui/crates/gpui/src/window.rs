@@ -1795,7 +1795,11 @@ impl Window {
 
         match window_bounds {
             WindowBounds::Fullscreen(_) => platform_window.toggle_fullscreen(),
-            WindowBounds::Maximized(_) => platform_window.zoom(),
+            WindowBounds::Maximized(_) => {
+                if !platform_window.is_maximized() {
+                    platform_window.zoom();
+                }
+            }
             WindowBounds::Windowed(_) => {}
         }
 
@@ -2416,6 +2420,105 @@ impl Window {
         entities.iter().any(|id| self.dirty_views.contains(id))
     }
 
+    /// Returns whether an affine CSS 2D element/paint transform is currently active on the stack.
+    #[inline]
+    pub fn has_active_element_transform(&self) -> bool {
+        !self.element_transform_stack.is_empty() || self.active_paint_transform_depth > 0
+    }
+
+    /// Returns `(ok_x, ok_y)` indicating on which axes all prepaint artifacts in `range` are safe to translate.
+    pub fn prepaint_range_translatable_axes(
+        &self,
+        range: &Range<PrepaintStateIndex>,
+        outer_mask: Bounds<Pixels>,
+    ) -> (bool, bool) {
+        if range.start.deferred_draws_index != range.end.deferred_draws_index
+            || range.start.tooltips_index != range.end.tooltips_index
+            || range.start.hitboxes_index > range.end.hitboxes_index
+            || range.end.hitboxes_index > self.next_frame.hitboxes.len()
+        {
+            return (false, false);
+        }
+        let mut ok_x = true;
+        let mut ok_y = true;
+        for hb in &self.next_frame.hitboxes[range.start.hitboxes_index..range.end.hitboxes_index] {
+            let check_bounds = match &hb.transform {
+                Some(ht) => {
+                    if ht.local_bounds.is_empty() {
+                        continue;
+                    }
+                    let [m00, m01, m10, m11] = ht.transform.matrix;
+                    let [tx, ty] = ht.transform.translation;
+                    let x0 = ht.local_bounds.left().0;
+                    let x1 = ht.local_bounds.right().0;
+                    let y0 = ht.local_bounds.top().0;
+                    let y1 = ht.local_bounds.bottom().0;
+                    let mut min_x = f32::INFINITY;
+                    let mut max_x = f32::NEG_INFINITY;
+                    let mut min_y = f32::INFINITY;
+                    let mut max_y = f32::NEG_INFINITY;
+                    for (cx, cy) in [(x0, y0), (x1, y0), (x0, y1), (x1, y1)] {
+                        let sx = m00 * cx + m01 * cy + tx;
+                        let sy = m10 * cx + m11 * cy + ty;
+                        min_x = min_x.min(sx);
+                        max_x = max_x.max(sx);
+                        min_y = min_y.min(sy);
+                        max_y = max_y.max(sy);
+                    }
+                    if ht.outer_clip.left() > outer_mask.left()
+                        && ht.outer_clip.right() < outer_mask.right()
+                    {
+                        min_x = min_x.max(ht.outer_clip.left().0);
+                        max_x = max_x.min(ht.outer_clip.right().0);
+                    }
+                    if ht.outer_clip.top() > outer_mask.top()
+                        && ht.outer_clip.bottom() < outer_mask.bottom()
+                    {
+                        min_y = min_y.max(ht.outer_clip.top().0);
+                        max_y = max_y.min(ht.outer_clip.bottom().0);
+                    }
+                    if max_x <= min_x || max_y <= min_y {
+                        continue;
+                    }
+                    Bounds::from_corners(point(px(min_x), px(min_y)), point(px(max_x), px(max_y)))
+                }
+                None => {
+                    if hb.bounds.is_empty() {
+                        continue;
+                    }
+                    hb.bounds
+                }
+            };
+            if check_bounds.left() < outer_mask.left() || check_bounds.right() > outer_mask.right()
+            {
+                ok_x = false;
+            }
+            if check_bounds.top() < outer_mask.top() || check_bounds.bottom() > outer_mask.bottom()
+            {
+                ok_y = false;
+            }
+            if !ok_x && !ok_y {
+                return (false, false);
+            }
+        }
+        (ok_x, ok_y)
+    }
+
+    /// Returns `(ok_x, ok_y)` indicating on which axes all paint operations in `range` fit unclipped inside `outer_mask`.
+    pub fn paint_range_translatable_axes(
+        &self,
+        range: &Range<PaintIndex>,
+        outer_mask: ContentMask<Pixels>,
+    ) -> (bool, bool) {
+        if range.start.input_handlers_index != range.end.input_handlers_index {
+            return (false, false);
+        }
+        self.next_frame.scene.range_translatable_axes(
+            range.start.scene_index..range.end.scene_index,
+            self.cover_bounds(outer_mask.bounds),
+        )
+    }
+
     /// Returns a snapshot of the current prepaint state cursor.
     #[inline]
     pub fn prepaint_checkpoint(&self) -> PrepaintStateIndex {
@@ -2437,6 +2540,27 @@ impl Window {
         start..end
     }
 
+    /// Replays a previously recorded prepaint range shifted by `delta` under the current content mask.
+    pub fn replay_prepaint_translated(
+        &mut self,
+        range: Range<PrepaintStateIndex>,
+        delta: Point<Pixels>,
+        old_outer_mask: ContentMask<Pixels>,
+        accessed_entities: &FxHashSet<EntityId>,
+        cx: &mut App,
+    ) -> Range<PrepaintStateIndex> {
+        let new_outer_mask = self.content_mask();
+        if delta.is_zero() && old_outer_mask == new_outer_mask {
+            return self.replay_prepaint(range, accessed_entities, cx);
+        }
+        let start = self.prepaint_index();
+        self.reuse_prepaint_translated(range, delta, old_outer_mask.bounds, new_outer_mask.bounds);
+        self.record_replayed_view();
+        cx.entities.extend_accessed(accessed_entities);
+        let end = self.prepaint_index();
+        start..end
+    }
+
     /// Returns a snapshot of the current paint state cursor.
     #[inline]
     pub fn paint_checkpoint(&self) -> PaintIndex {
@@ -2447,6 +2571,23 @@ impl Window {
     pub fn replay_paint(&mut self, range: Range<PaintIndex>) -> Range<PaintIndex> {
         let start = self.paint_index();
         self.reuse_paint(range);
+        let end = self.paint_index();
+        start..end
+    }
+
+    /// Replays a previously recorded paint range shifted by `delta` under the current content mask.
+    pub fn replay_paint_translated(
+        &mut self,
+        range: Range<PaintIndex>,
+        delta: Point<Pixels>,
+        old_outer_mask: ContentMask<Pixels>,
+    ) -> Range<PaintIndex> {
+        let new_outer_mask = self.content_mask();
+        if delta.is_zero() && old_outer_mask == new_outer_mask {
+            return self.replay_paint(range);
+        }
+        let start = self.paint_index();
+        self.reuse_paint_translated(range, delta, old_outer_mask);
         let end = self.paint_index();
         start..end
     }
@@ -3521,10 +3662,29 @@ impl Window {
 
     #[profiling::function]
     #[expect(missing_docs)]
+    pub fn invalidate_layout_cache(&mut self) {
+        if let Some(engine) = self.layout_engine.as_mut() {
+            engine.reset_retained();
+        }
+    }
+
+    #[expect(missing_docs)]
     pub fn present_if_needed(&mut self) {
         if self.needs_present.get() {
             self.present();
         }
+    }
+
+    #[expect(missing_docs)]
+    pub fn flush_gpu(&mut self) {
+        self.platform_window.flush_gpu();
+        let (passes, hits) = crate::take_backdrop_stats();
+        self.last_draw_timings.backdrop_passes =
+            self.last_draw_timings.backdrop_passes.saturating_add(passes);
+        self.last_draw_timings.backdrop_cache_hits = self
+            .last_draw_timings
+            .backdrop_cache_hits
+            .saturating_add(hits);
     }
 
     #[expect(missing_docs)]
@@ -3964,11 +4124,15 @@ impl Window {
     }
 
     pub(crate) fn reuse_prepaint(&mut self, range: Range<PrepaintStateIndex>) {
-        self.next_frame.hitboxes.extend(
-            self.rendered_frame.hitboxes[range.start.hitboxes_index..range.end.hitboxes_index]
-                .iter()
-                .cloned(),
-        );
+        let slice =
+            &self.rendered_frame.hitboxes[range.start.hitboxes_index..range.end.hitboxes_index];
+        self.next_frame.hitboxes.reserve(slice.len());
+        for hb in slice {
+            if self.captured_identity.is_some() && self.captured_identity == hb.identity {
+                self.captured_hitbox = Some(hb.id);
+            }
+            self.next_frame.hitboxes.push(hb.clone());
+        }
         self.next_frame.tooltip_requests.extend(
             self.rendered_frame.tooltip_requests
                 [range.start.tooltips_index..range.end.tooltips_index]
@@ -4068,6 +4232,131 @@ impl Window {
         self.next_frame.scene.replay(
             range.start.scene_index..range.end.scene_index,
             &self.rendered_frame.scene,
+        );
+    }
+
+    pub(crate) fn reuse_prepaint_translated(
+        &mut self,
+        range: Range<PrepaintStateIndex>,
+        delta: Point<Pixels>,
+        old_outer_mask: Bounds<Pixels>,
+        new_outer_mask: Bounds<Pixels>,
+    ) {
+        let slice =
+            &self.rendered_frame.hitboxes[range.start.hitboxes_index..range.end.hitboxes_index];
+        self.next_frame.hitboxes.reserve(slice.len());
+        for hb in slice {
+            let mut moved = hb.clone();
+            moved.bounds.origin = moved.bounds.origin + delta;
+            moved.content_mask.bounds = if moved.content_mask.bounds == old_outer_mask {
+                new_outer_mask
+            } else {
+                Bounds {
+                    origin: moved.content_mask.bounds.origin + delta,
+                    size: moved.content_mask.bounds.size,
+                }
+                .intersect(&new_outer_mask)
+            };
+            if let Some(ht) = &mut moved.transform {
+                let [m00, m01, m10, m11] = ht.transform.matrix;
+                let dx = delta.x.0;
+                let dy = delta.y.0;
+                ht.transform.translation[0] += dx - (m00 * dx + m01 * dy);
+                ht.transform.translation[1] += dy - (m10 * dx + m11 * dy);
+                ht.local_bounds.origin = ht.local_bounds.origin + delta;
+                ht.outer_clip = if ht.outer_clip == old_outer_mask {
+                    new_outer_mask
+                } else {
+                    Bounds {
+                        origin: ht.outer_clip.origin + delta,
+                        size: ht.outer_clip.size,
+                    }
+                    .intersect(&new_outer_mask)
+                };
+            }
+            if self.captured_identity.is_some() && self.captured_identity == moved.identity {
+                self.captured_hitbox = Some(moved.id);
+            }
+            self.next_frame.hitboxes.push(moved);
+        }
+        self.next_frame.tooltip_requests.extend(
+            self.rendered_frame.tooltip_requests
+                [range.start.tooltips_index..range.end.tooltips_index]
+                .iter_mut()
+                .map(|request| request.take()),
+        );
+        self.next_frame.accessed_element_states.extend(
+            self.rendered_frame.accessed_element_states[range.start.accessed_element_states_index
+                ..range.end.accessed_element_states_index]
+                .iter()
+                .map(|(id, type_id)| (id.clone(), *type_id)),
+        );
+        self.text_system
+            .reuse_layouts(range.start.line_layout_index..range.end.line_layout_index);
+
+        let reused_subtree = self.next_frame.dispatch_tree.reuse_subtree(
+            range.start.dispatch_tree_index..range.end.dispatch_tree_index,
+            &mut self.rendered_frame.dispatch_tree,
+            self.focus,
+        );
+        if reused_subtree.contains_focus() {
+            self.next_frame.focus = self.focus;
+        }
+    }
+
+    pub(crate) fn reuse_paint_translated(
+        &mut self,
+        range: Range<PaintIndex>,
+        delta: Point<Pixels>,
+        old_outer_mask: ContentMask<Pixels>,
+    ) {
+        self.next_frame.cursor_styles.extend(
+            self.rendered_frame.cursor_styles
+                [range.start.cursor_styles_index..range.end.cursor_styles_index]
+                .iter()
+                .cloned(),
+        );
+        self.next_frame.input_handlers.extend(
+            self.rendered_frame.input_handlers
+                [range.start.input_handlers_index..range.end.input_handlers_index]
+                .iter_mut()
+                .map(|handler| handler.take()),
+        );
+        self.next_frame.mouse_listeners.extend(
+            self.rendered_frame.mouse_listeners
+                [range.start.mouse_listeners_index..range.end.mouse_listeners_index]
+                .iter_mut()
+                .map(|listener| listener.take()),
+        );
+        self.next_frame.root_key_listeners.extend(
+            self.rendered_frame.root_key_listeners
+                [range.start.root_key_listeners_index..range.end.root_key_listeners_index]
+                .iter_mut()
+                .map(|listener| listener.take()),
+        );
+        self.next_frame.accessed_element_states.extend(
+            self.rendered_frame.accessed_element_states[range.start.accessed_element_states_index
+                ..range.end.accessed_element_states_index]
+                .iter()
+                .map(|(id, type_id)| (id.clone(), *type_id)),
+        );
+        self.next_frame.tab_stops.replay(
+            &self.rendered_frame.tab_stops.insertion_history
+                [range.start.tab_handle_index..range.end.tab_handle_index],
+        );
+
+        self.text_system
+            .reuse_layouts(range.start.line_layout_index..range.end.line_layout_index);
+        let scale_factor = self.scale_factor();
+        let old_mask_sp = self.cover_bounds(old_outer_mask.bounds);
+        let new_mask_sp = self.snapped_content_mask().bounds;
+        self.next_frame.scene.replay_translated(
+            range.start.scene_index..range.end.scene_index,
+            &self.rendered_frame.scene,
+            delta,
+            delta.scale(scale_factor),
+            old_mask_sp,
+            new_mask_sp,
         );
     }
 
@@ -9218,6 +9507,29 @@ mod tests {
                 .ids
                 .is_empty()
         );
+
+        // 6. Screen-space translation of rotated/nested HitboxTransform preserves exact inverse hit-testing.
+        let scroll_delta = point(px(0.), px(-32.));
+        let mut shifted_rotated = rotated_frame;
+        if let Some(hb) = shifted_rotated.hitboxes.first_mut() {
+            hb.bounds.origin = hb.bounds.origin + scroll_delta;
+            if let Some(ht) = &mut hb.transform {
+                let [m00, m01, m10, m11] = ht.transform.matrix;
+                ht.transform.translation[0] +=
+                    scroll_delta.x.0 - (m00 * scroll_delta.x.0 + m01 * scroll_delta.y.0);
+                ht.transform.translation[1] +=
+                    scroll_delta.y.0 - (m10 * scroll_delta.x.0 + m11 * scroll_delta.y.0);
+                ht.local_bounds.origin = ht.local_bounds.origin + scroll_delta;
+            }
+        }
+        assert_eq!(
+            shifted_rotated
+                .hit_test(tip + scroll_delta)
+                .ids
+                .as_slice(),
+            &[HitboxId(1)]
+        );
+        assert!(shifted_rotated.hit_test(tip).ids.is_empty());
 
         // Also exercise end-to-end Window prepaint transform propagation with real VisualTestContext.
         let clicks = Rc::new(Cell::new(0usize));

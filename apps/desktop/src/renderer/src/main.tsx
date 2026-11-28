@@ -8,27 +8,34 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { createPortal } from 'react-dom';
+import { TouchBarProvider } from '@haus/ui/primitives';
+import { desktopTouchBar } from './platform/touchbar';
 import { HausUiProvider } from '@haus/ui';
 import { App } from './app/App';
 import { WindowControls } from './app/shell/WindowControls';
 import { AppErrorBoundary, RendererReady } from './app/AppErrorBoundary';
 import { useElectronBrandIconPort } from './components/brand/electron-port';
+import { useElectronHaptics } from './platform/feedback';
 import { failureReport } from '../../shared/recovery';
 import './styles/vendor.css';
 import './styles/index.scss';
 
 function ElectronUiRoot() {
   const brandIcons = useElectronBrandIconPort();
+  const haptics = useElectronHaptics();
   return (
-    <HausUiProvider
-      mode="auto"
-      brandIcons={brandIcons}
-      portal={(node) => createPortal(node, document.fullscreenElement ?? document.body)}
-    >
-      <App />
-      <WindowControls />
-      <RendererReady />
-    </HausUiProvider>
+    <TouchBarProvider port={desktopTouchBar}>
+      <HausUiProvider
+        mode="auto"
+        brandIcons={brandIcons}
+        haptics={haptics}
+        portal={(node) => createPortal(node, document.fullscreenElement ?? document.body)}
+      >
+        <App />
+        <WindowControls />
+        <RendererReady />
+      </HausUiProvider>
+    </TouchBarProvider>
   );
 }
 

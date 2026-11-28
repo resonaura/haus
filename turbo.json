@@ -17,11 +17,23 @@
       "outputs": ["dist/**"]
     },
     "@haus/ui#build": {
-      "dependsOn": ["@haus/core#build", "@haus/gpui#build", "@gpuix/react#build"],
+      "dependsOn": [
+        "@haus/core#build",
+        "@haus/gpui#build",
+        "@gpuix/react#build",
+        "@haus/haptics#build",
+        "@haus/touchbar#build"
+      ],
       "outputs": ["dist/**"]
     },
     "@haus/desktop#build": {
-      "dependsOn": ["@haus/core#build", "@haus/ipc#build"],
+      "dependsOn": [
+        "@haus/core#build",
+        "@haus/ipc#build",
+        "@haus/haptics#build",
+        "@haus/touchbar#build",
+        "@haus/ui#build"
+      ],
       "outputs": ["out/**"],
       "env": ["CSC_IDENTITY_AUTO_DISCOVERY", "ELECTRON_EXEC_PATH"]
     }

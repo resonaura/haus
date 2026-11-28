@@ -47,6 +47,7 @@ export function HomeSections({
       </Section>
       {scenes && (
         <Section
+          className="home-section-unboxed overview-scenes"
           title="Set the mood"
           subtitle="Tap a scene. Change the atmosphere."
           action="All scenes"

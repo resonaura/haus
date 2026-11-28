@@ -164,22 +164,14 @@ export class CameraUpdateDto {
 }
 
 export class HomeKitSettingsDto {
-  @ApiPropertyOptional({ description: 'Assigned transcoding processor node', example: 'auto' })
-  @IsOptional()
-  @IsString()
-  processor?: string;
+  @ApiProperty({
+    description: 'Whether Apple Home publication is enabled for this camera',
+    example: true,
+  })
+  @IsBoolean({ message: 'invalid_homekit_settings' })
+  enabled!: boolean;
 
-  @ApiPropertyOptional({ description: 'Image rotation degrees', example: 0 })
-  @IsOptional()
-  rotation?: number;
-
-  @ApiPropertyOptional({ description: 'Vertical flip orientation', example: false })
-  @IsOptional()
-  @IsBoolean()
-  verticalFlip?: boolean;
-
-  @ApiPropertyOptional({ description: 'Horizontal flip orientation', example: false })
-  @IsOptional()
-  @IsBoolean()
-  horizontalFlip?: boolean;
+  @ApiProperty({ description: 'Assigned transcoding processor node', example: 'auto' })
+  @IsString({ message: 'invalid_homekit_settings' })
+  processor!: string;
 }
