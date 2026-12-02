@@ -3,7 +3,19 @@
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { DesktopTopbar, HomeCategoryDock, SidebarLayout } from '../src/components/index.js';
+import {
+  areCategoryDockPropsEqual,
+  CATEGORY_PILL_CORNERS,
+  categoryLensCorners,
+  categoryLensRimRadius,
+} from '../src/components/category/filter.js';
+import {
+  DesktopTopbar,
+  HomeCategoryDock,
+  resolvePersistentBarGlass,
+  SidebarLayout,
+} from '../src/components/index.js';
+import { DEFAULT_LIQUID_GLASS_SETTINGS } from '../src/ir/liquid-glass-shader.js';
 import { HausUiProvider } from '../src/primitives/context.js';
 import {
   keepElementVisibleInScroll,
@@ -158,5 +170,129 @@ describe('Unified DesktopTopbar, HomeCategoryDock, scrollTo, and sidebar without
     ).toBe(true);
     // left = 550 - 100 + 0 = 450; centered = 450 - (300 - 100) / 2 = 350
     expect(domScrollTo).toHaveBeenCalledWith({ left: 350, behavior: 'instant' });
+  });
+
+  it('scales persistent dock and topbar blur from sliderMode/blurPx without blurring the switching droplet', () => {
+    const clearGlass = { ...DEFAULT_LIQUID_GLASS_SETTINGS, sliderMode: 0 };
+    const defaultGlass = { ...DEFAULT_LIQUID_GLASS_SETTINGS, sliderMode: 0.5 };
+    const frostedGlass = { ...DEFAULT_LIQUID_GLASS_SETTINGS, sliderMode: 1 };
+
+    const clearResolved = resolvePersistentBarGlass(clearGlass, true);
+    const defaultResolved = resolvePersistentBarGlass(defaultGlass, true);
+    const frostedResolved = resolvePersistentBarGlass(frostedGlass, true);
+
+    expect(clearResolved.blurRadius).toBe(0);
+    expect(clearResolved.progressiveBlurRadius).toBe(18);
+    expect(defaultResolved.blurRadius).toBeGreaterThan(20);
+    expect(defaultResolved.progressiveBlurRadius).toBe(18);
+    expect(frostedResolved.blurRadius).toBeCloseTo(64);
+    expect(frostedResolved.progressiveBlurRadius).toBe(18);
+
+    const clearDockHtml = renderToStaticMarkup(
+      React.createElement(
+        HausUiProvider,
+        { mode: 'dark', viewportWidth: 1280, viewportHeight: 840 },
+        React.createElement(HomeCategoryDock, {
+          categories: [{ id: 'lights', name: 'Lights', summary: '3 on' }],
+          selected: null,
+          stickyTopPx: 49,
+          liquidGlass: clearGlass,
+          onSelect: () => undefined,
+        }),
+      ),
+    );
+    expect(clearDockHtml).not.toContain('blur(64px)');
+    expect(clearDockHtml).not.toContain('blur(30px)');
+    expect(clearDockHtml).not.toContain('backdrop-filter:blur(18px)');
+
+    const frostedDockHtml = renderToStaticMarkup(
+      React.createElement(
+        HausUiProvider,
+        { mode: 'dark', viewportWidth: 1280, viewportHeight: 840 },
+        React.createElement(HomeCategoryDock, {
+          categories: [{ id: 'lights', name: 'Lights', summary: '3 on' }],
+          selected: null,
+          liquidGlass: frostedGlass,
+          onSelect: () => undefined,
+        }),
+      ),
+    );
+    expect(frostedDockHtml).toContain('blur(64px)');
+    expect(frostedDockHtml).toContain('blur(18px)');
+
+    const clearTopbarHtml = renderToStaticMarkup(
+      React.createElement(
+        HausUiProvider,
+        { mode: 'dark', viewportWidth: 1280, viewportHeight: 840 },
+        React.createElement(DesktopTopbar, {
+          homeName: 'Willow House',
+          heading: 'Overview',
+          liquidGlass: clearGlass,
+          underBlurHeightPx: 38,
+          onSearch: () => undefined,
+          onNotifications: () => undefined,
+          onSettings: () => undefined,
+        }),
+      ),
+    );
+    expect(clearTopbarHtml).not.toContain('blur(24px)');
+    // Progressive blur underneath DesktopTopbar anchors at top:0 (61 + 38 = 99px) without a seam
+    expect(clearTopbarHtml).toContain('data-haus-topbar-blur="shared"');
+    expect(clearTopbarHtml).toContain('height:99px');
+    expect(clearTopbarHtml).toContain('blur(18px)');
+    expect(clearTopbarHtml).toContain('blur(9px)');
+    expect(clearTopbarHtml).toContain('blur(3px)');
+
+    const frostedTopbarHtml = renderToStaticMarkup(
+      React.createElement(
+        HausUiProvider,
+        { mode: 'dark', viewportWidth: 1280, viewportHeight: 840 },
+        React.createElement(DesktopTopbar, {
+          homeName: 'Willow House',
+          heading: 'Overview',
+          liquidGlass: frostedGlass,
+          onSearch: () => undefined,
+          onNotifications: () => undefined,
+          onSettings: () => undefined,
+        }),
+      ),
+    );
+    expect(frostedTopbarHtml).toContain('blur(64px)');
+
+    // Lifted switching droplet scales corner radius proportionally above resting pill
+    const desktopLensCorners = categoryLensCorners(false);
+    const compactLensCorners = categoryLensCorners(true);
+    expect(desktopLensCorners.topLeft).toBeGreaterThan(CATEGORY_PILL_CORNERS.topLeft);
+    expect(desktopLensCorners.topLeft).toBe(36);
+    expect(categoryLensRimRadius(false)).toBe(35);
+    expect(compactLensCorners.topLeft).toBe(34);
+    expect(categoryLensRimRadius(true)).toBe(33);
+
+    // Memo comparator must invalidate on sliderMode, saturation, and edgeWidth changes
+    const baseProps = {
+      categories: [{ id: 'lights', name: 'Lights', summary: '3 on' }],
+      selected: null,
+      liquidGlass: defaultGlass,
+      onSelect: () => undefined,
+    };
+    expect(areCategoryDockPropsEqual(baseProps, { ...baseProps })).toBe(true);
+    expect(
+      areCategoryDockPropsEqual(baseProps, {
+        ...baseProps,
+        liquidGlass: { ...defaultGlass, sliderMode: 0.1 },
+      }),
+    ).toBe(false);
+    expect(
+      areCategoryDockPropsEqual(baseProps, {
+        ...baseProps,
+        liquidGlass: { ...defaultGlass, saturation: 1.8 },
+      }),
+    ).toBe(false);
+    expect(
+      areCategoryDockPropsEqual(baseProps, {
+        ...baseProps,
+        liquidGlass: { ...defaultGlass, edgeWidth: 20 },
+      }),
+    ).toBe(false);
   });
 });

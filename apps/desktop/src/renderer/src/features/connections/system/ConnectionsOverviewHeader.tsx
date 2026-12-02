@@ -9,6 +9,7 @@ import { memo, useCallback, useMemo, useState } from 'react';
 import {
   Box as UiBox,
   HausButton,
+  HausSpinner,
   Heading,
   ManagementFilterBar,
   ManagementHeroBanner,
@@ -17,7 +18,7 @@ import {
   Row,
   Text,
 } from '@haus/ui';
-import { ArrowUpCircle, Box, FileUp, LoaderCircle, Plus, RefreshCw, Server } from 'lucide-react';
+import { ArrowUpCircle, Box, FileUp, Plus, RefreshCw, Server } from 'lucide-react';
 import {
   nativeApi,
   type AddonInfo,
@@ -265,13 +266,13 @@ export const ConnectionsOverviewHeader = memo(function ConnectionsOverviewHeader
       )}
       {busy && (
         <Text semantic="p" role="status" className="management-busy">
-          <LoaderCircle size={14} className="spin" />
+          <HausSpinner size={14} label="Applying changes" />
           Applying changes on your server…
         </Text>
       )}
       {loading && (
         <UiBox role="status" className="management-loading">
-          <LoaderCircle className="spin" size={23} />
+          <HausSpinner size={23} label="Reading server" />
           Reading your server…
         </UiBox>
       )}

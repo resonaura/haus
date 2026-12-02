@@ -271,6 +271,8 @@ export interface LiquidGlassOptions {
   readonly blurRadius?: number;
   readonly refractionStrength?: number;
   readonly chromaticDispersion?: number;
+  readonly magnification?: number;
+  readonly bevelWidth?: number;
   readonly saturation?: number;
   readonly tintColor?: ColorValue;
   readonly tintOpacity?: number;
@@ -285,9 +287,12 @@ export class LiquidGlassMaterial implements SurfaceMaterial {
   private readonly inner: ShaderMaterial;
 
   constructor(options: LiquidGlassOptions = {}) {
-    const blurRadius = Math.max(0, Math.min(48, options.blurRadius ?? 18));
-    const refractionStrength = Math.max(0, Math.min(40, options.refractionStrength ?? 16));
-    const chromaticDispersion = Math.max(0, Math.min(2, options.chromaticDispersion ?? 0.65));
+    const blurRadius = Math.max(0, Math.min(64, options.blurRadius ?? 18));
+    const refractionStrength = Math.max(-40, Math.min(40, options.refractionStrength ?? 16));
+    const chromaticDispersion = Math.max(0, Math.min(2.5, options.chromaticDispersion ?? 0.65));
+    const magnification = Math.max(0.5, Math.min(2.5, options.magnification ?? 1));
+    const bevelWidth =
+      options.bevelWidth !== undefined ? Math.max(4, Math.min(48, options.bevelWidth)) : undefined;
     const saturation = options.saturation ?? 1.35;
     const tintColor = options.tintColor ?? colorToken('materialTop');
     const tintOpacity = options.tintOpacity ?? 0.24;
@@ -312,6 +317,9 @@ export class LiquidGlassMaterial implements SurfaceMaterial {
         cornerExponent: { type: 'f32', value: cornerExponent },
         refractionStrength: { type: 'f32', value: refractionStrength },
         dispersion: { type: 'f32', value: chromaticDispersion },
+        magnification: { type: 'f32', value: magnification },
+        ...(bevelWidth !== undefined ? { bevelWidth: { type: 'f32', value: bevelWidth } } : {}),
+        saturation: { type: 'f32', value: saturation },
         blurRadius: { type: 'f32', value: blurRadius },
         tintOpacity: { type: 'f32', value: tintOpacity },
         tintColor: { type: 'color', value: tintColor },

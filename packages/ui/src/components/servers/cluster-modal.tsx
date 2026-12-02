@@ -9,6 +9,7 @@ import {
   CheckboxInput,
   HausButton,
   HausDialog,
+  HausSpinner,
   Pressable,
   Row,
   Stack,
@@ -189,7 +190,11 @@ export function AddClusterHubModal({
           <Stack gapPx={8}>
             <Row align="center" justify="between">
               <Row align="center" gapPx={6}>
-                <UiIcon name={scanning ? 'loader-circle' : 'radio'} size={14} />
+                {scanning ? (
+                  <HausSpinner size={14} label="Scanning" />
+                ) : (
+                  <UiIcon name="radio" size={14} />
+                )}
                 <Text size={11} weight={600} tone="muted">
                   {scanning
                     ? 'SCANNING LOCAL NETWORK…'

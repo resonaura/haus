@@ -168,6 +168,12 @@
       "development": "./src/preferences/index.ts",
       "default": "./dist/preferences/index.js"
     },
+    "./remote": {
+      "types": "./src/remote/index.ts",
+      "react-native": "./src/remote/index.ts",
+      "development": "./src/remote/index.ts",
+      "default": "./dist/remote/index.js"
+    },
     "./optimistic": {
       "types": "./src/optimistic/index.ts",
       "react-native": "./src/optimistic/index.ts",

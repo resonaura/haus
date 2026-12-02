@@ -42,13 +42,13 @@ export function GpuiVector({
       <img
         testId={id}
         src={`data:image/svg+xml;utf8,${encodeURIComponent(source)}`}
-        objectFit="contain"
+        objectFit={props.preserveAspectRatio === 'none' ? 'fill' : 'contain'}
         role={ariaHidden ? 'presentation' : 'img'}
         aria-label={ariaHidden ? undefined : ariaLabel}
         style={{
           ...resolved,
           width: typeof width === 'number' || width === '100%' ? width : resolved?.width,
-          height: typeof height === 'number' ? height : resolved?.height,
+          height: typeof height === 'number' || height === '100%' ? height : resolved?.height,
         }}
       />
     );

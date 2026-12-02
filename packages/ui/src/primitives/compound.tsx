@@ -8,10 +8,17 @@
 import * as React from 'react';
 import { pct, px } from '../ir/geometry.js';
 import type { UiStyleSpec } from '../ir/node.js';
-import { segmentedStyles, sliderStyles } from '../styles/controls.js';
+import { sliderStyles } from '../styles/controls.js';
 import { composeStyles } from '../styles/sheet.js';
 import { useHausStyles } from './context.js';
-import { Box, Pressable, RangeInput, Row, Stack, Text } from './elements.js';
+import { Box, RangeInput, Stack, Text } from './elements.js';
+import { SegmentedControl } from './kit/segments.js';
+import { HausSlider } from './kit/slider.js';
+
+interface TabsRegistration {
+  readonly id: string;
+  readonly label: React.ReactNode;
+}
 
 interface TabsCtx {
   readonly selectedKey: string;
@@ -19,6 +26,18 @@ interface TabsCtx {
 }
 
 const TabsContext = React.createContext<TabsCtx | null>(null);
+
+function collectTabItems(children: React.ReactNode): readonly TabsRegistration[] {
+  const collected: TabsRegistration[] = [];
+  React.Children.forEach(children, (child) => {
+    if (!React.isValidElement(child)) return;
+    const props = child.props as { id?: unknown; children?: React.ReactNode };
+    if (typeof props.id === 'string') {
+      collected.push({ id: props.id, label: props.children });
+    }
+  });
+  return collected;
+}
 
 function TabsRoot({
   selectedKey,
@@ -74,43 +93,35 @@ function TabsList({
   readonly className?: string;
   readonly children?: React.ReactNode;
 }): React.ReactElement {
-  const styles = useHausStyles(segmentedStyles, false);
+  const ctx = React.useContext(TabsContext);
+  const items = collectTabItems(children);
+  if (ctx && items.length > 0) {
+    return (
+      <SegmentedControl
+        aria-label={ariaLabel}
+        className={['tabs__list', className].filter(Boolean).join(' ')}
+        value={ctx.selectedKey}
+        items={items.map((item) => ({ value: item.id, label: item.label }))}
+        onChange={ctx.onSelect}
+      />
+    );
+  }
   return (
-    <Row
-      role="tablist"
-      ariaLabel={ariaLabel}
-      className={['tabs__list', className].filter(Boolean).join(' ')}
-      style={styles.root}
-    >
+    <Box role="tablist" ariaLabel={ariaLabel} className={className}>
       {children}
-    </Row>
+    </Box>
   );
 }
 
 function TabsTab({
-  id,
-  className,
+  id: _id,
   children,
 }: {
   readonly id: string;
   readonly className?: string;
   readonly children?: React.ReactNode;
 }): React.ReactElement {
-  const ctx = React.useContext(TabsContext);
-  const selected = ctx?.selectedKey === id;
-  const styles = useHausStyles(segmentedStyles, selected);
-  return (
-    <Pressable
-      role="tab"
-      ariaSelected={selected}
-      selected={selected}
-      className={['tabs__tab', selected ? 'is-selected' : '', className].filter(Boolean).join(' ')}
-      style={styles.option}
-      onActivate={() => ctx?.onSelect(id)}
-    >
-      {children}
-    </Pressable>
-  );
+  return <>{children}</>;
 }
 
 function TabsIndicator(): React.ReactElement | null {
@@ -240,30 +251,18 @@ function RangeSliderTrack({
     ratioPct: ctx?.ratioPct ?? 0,
     disabled: ctx?.disabled,
   });
-  return (
-    <Box
-      className={['slider__track', className].filter(Boolean).join(' ')}
-      style={
-        ctx?.vertical
-          ? composeStyles(styles.trackHost, {
-              layout: { width: px(48), height: px(160), justifyContent: 'center' },
-            })
-          : styles.trackHost
-      }
-    >
-      {ctx?.vertical ? (
+
+  if (ctx?.vertical) {
+    return (
+      <Box
+        className={['slider__track', className].filter(Boolean).join(' ')}
+        style={composeStyles(styles.trackHost, {
+          layout: { width: px(48), height: px(160), justifyContent: 'center' },
+        })}
+      >
         <Box style={composeStyles(styles.track, { layout: { width: px(32), height: pct(100) } })}>
           {children}
         </Box>
-      ) : (
-        <Box style={styles.track}>
-          <Box className="slider__fill" style={styles.fill}>
-            <Box className="slider__thumb" style={styles.thumb} />
-          </Box>
-          <Box style={styles.spacer} />
-        </Box>
-      )}
-      {ctx && (
         <RangeInput
           ariaLabel={ctx.ariaLabel}
           value={ctx.value}
@@ -274,8 +273,22 @@ function RangeSliderTrack({
           onChange={ctx.onChange}
           onChangeEnd={ctx.onChangeEnd}
         />
-      )}
-    </Box>
+      </Box>
+    );
+  }
+
+  return (
+    <HausSlider
+      className={['slider__track', className].filter(Boolean).join(' ')}
+      aria-label={ctx?.ariaLabel}
+      value={ctx?.value ?? 0}
+      min={ctx?.min ?? 0}
+      max={ctx?.max ?? 100}
+      step={ctx?.step ?? 1}
+      disabled={ctx?.disabled}
+      onChange={ctx?.onChange}
+      onChangeEnd={ctx?.onChangeEnd}
+    />
   );
 }
 

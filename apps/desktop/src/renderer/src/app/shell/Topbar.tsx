@@ -6,6 +6,7 @@
  */
 
 import { DesktopTopbar } from '@haus/ui/components';
+import { useActiveLiquidGlass } from '../../hooks/useAppearance';
 import type { Route } from '../navigation';
 type Props = {
   route: Route;
@@ -31,6 +32,8 @@ export function Topbar({
   onSearch,
   go,
 }: Props) {
+  const activeGlass = useActiveLiquidGlass();
+  const hasDock = route.kind === 'home' || route.kind === 'category';
   return (
     <DesktopTopbar
       homeName={homeName}
@@ -39,6 +42,8 @@ export function Topbar({
       userName={userName}
       notificationCount={notificationCount}
       hasAttention={attentionCount > 0}
+      liquidGlass={activeGlass.settings}
+      underBlurHeightPx={route.kind === 'servers' || hasDock ? 0 : 22}
       onOpenNavigation={onOpenNavigation}
       onSearch={onSearch}
       onNotifications={() => go({ kind: 'attention' })}

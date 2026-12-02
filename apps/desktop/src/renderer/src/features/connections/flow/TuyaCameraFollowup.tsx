@@ -6,8 +6,17 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { Box, CheckboxInput, HausButton, HausForm, Heading, Text, TextInput } from '@haus/ui';
-import { AlertTriangle, Camera, Check, LoaderCircle } from 'lucide-react';
+import {
+  Box,
+  CheckboxInput,
+  HausButton,
+  HausForm,
+  HausSpinner,
+  Heading,
+  Text,
+  TextInput,
+} from '@haus/ui';
+import { AlertTriangle, Camera, Check } from 'lucide-react';
 import { supervisor } from '../../../ha/management';
 import { serverRequest } from '../../servers/server-api';
 import { TuyaBridgeQrStep } from './TuyaBridgeQrStep';
@@ -262,7 +271,7 @@ export function TuyaCameraFollowup({
 
       {stage === 'checking' && (
         <Box className="management-loading">
-          <LoaderCircle className="spin" />
+          <HausSpinner size={16} label="Checking for cameras" />
           <Text>Checking {entryTitle || 'Tuya'} for cameras…</Text>
         </Box>
       )}

@@ -163,13 +163,22 @@ describe('@haus/ui adapter-driven TSX + pure TS style system', () => {
 
   it('enforces zero direct HTML/SVG elements inside every @haus/ui TSX primitive source', () => {
     const primitivesDir = resolve(import.meta.dirname, '../src/primitives');
-    const files = readdirSync(primitivesDir).filter((file) => file.endsWith('.tsx'));
-    expect(files.length).toBeGreaterThanOrEqual(10);
+    const collectTsx = (dir: string): string[] => {
+      const result: string[] = [];
+      for (const entry of readdirSync(dir)) {
+        const full = join(dir, entry);
+        if (statSync(full).isDirectory()) result.push(...collectTsx(full));
+        else if (full.endsWith('.tsx')) result.push(full);
+      }
+      return result;
+    };
+    const files = collectTsx(primitivesDir);
+    expect(files.length).toBeGreaterThanOrEqual(20);
     const htmlTagPattern =
       /<(div|span|button|input|textarea|select|option|section|header|footer|main|aside|nav|article|ul|ol|li|p|h[1-6]|strong|small|em|label|form|fieldset|legend|details|summary|pre|code|hr|img|svg|canvas|video|audio|a|i|b)\b/;
 
     for (const file of files) {
-      const source = readFileSync(resolve(primitivesDir, file), 'utf8');
+      const source = readFileSync(file, 'utf8');
       expect(
         source,
         `${file} must delegate through UiHostAdapter instead of raw HTML/SVG`,
@@ -202,10 +211,10 @@ describe('@haus/ui adapter-driven TSX + pure TS style system', () => {
       /<\/?(div|span|p|a|button|input|select|option|textarea|label|form|section|header|footer|main|aside|nav|article|h[1-6]|ul|ol|li|dl|dt|dd|table|thead|tbody|tr|th|td|colgroup|col|fieldset|legend|img|svg|path|circle|rect|line|polyline|polygon|g|defs|linearGradient|radialGradient|stop|clipPath|mask|text|video|canvas|audio|iframe|details|summary|dialog|hr|br|pre|code|strong|em|small|b|i|u|kbd|time|output|datalist|meter|progress)(?=[\s/>])/;
 
     for (const file of tsxFiles) {
-      const stripped = readFileSync(file, 'utf8')
-        .replace(/\/\*[\s\S]*?\*\//g, '')
-        .replace(/\/\/.*$/gm, '')
-        .replace(/`(?:\\.|[^`\\])*`/g, '');
+      const stripped = readFileSync(file, 'utf8').replace(
+        /\/\*[\s\S]*?\*\/|`(?:\\.|[^`\\])*`|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\/.*$/gm,
+        '',
+      );
       expect(
         stripped,
         `${file} must render through @haus/ui adapter primitives with zero raw HTML/SVG/media JSX`,

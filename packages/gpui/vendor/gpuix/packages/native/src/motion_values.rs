@@ -32,6 +32,7 @@ enum MotionValueEntry {
         value: f64,
         velocity: f64,
         started: Instant,
+        last_set: Option<Instant>,
         animation: Option<ScalarTrack>,
     },
     SpringFollow {
@@ -68,7 +69,12 @@ pub(crate) fn has_active_motion_values() -> bool {
     })
 }
 
-fn is_entry_active(map: &HashMap<String, MotionValueEntry>, id: &str, depth: usize) -> bool {
+fn is_entry_active(
+    map: &HashMap<String, MotionValueEntry>,
+    id: &str,
+    now: Instant,
+    depth: usize,
+) -> bool {
     if depth > 16 {
         return false;
     }
@@ -76,15 +82,24 @@ fn is_entry_active(map: &HashMap<String, MotionValueEntry>, id: &str, depth: usi
         return false;
     };
     match entry {
-        MotionValueEntry::Direct { animation, .. } => animation.is_some(),
+        MotionValueEntry::Direct {
+            animation,
+            last_set,
+            ..
+        } => {
+            animation.is_some()
+                || last_set.is_some_and(|t| now.saturating_duration_since(t).as_millis() < 120)
+        }
         MotionValueEntry::SpringFollow {
             source_id, active, ..
-        } => *active || is_entry_active(map, source_id, depth + 1),
-        MotionValueEntry::Transform { source_id, .. } => is_entry_active(map, source_id, depth + 1),
+        } => *active || is_entry_active(map, source_id, now, depth + 1),
+        MotionValueEntry::Transform { source_id, .. } => {
+            is_entry_active(map, source_id, now, depth + 1)
+        }
     }
 }
 
-pub(crate) fn are_motion_bindings_active(bindings: &[MotionBindDesc]) -> bool {
+pub(crate) fn are_motion_bindings_active(bindings: &[MotionBindDesc], now: Instant) -> bool {
     if bindings.is_empty() {
         return false;
     }
@@ -92,7 +107,7 @@ pub(crate) fn are_motion_bindings_active(bindings: &[MotionBindDesc]) -> bool {
         let map = cell.borrow();
         bindings
             .iter()
-            .any(|binding| is_entry_active(&map, &binding.source_id, 0))
+            .any(|binding| is_entry_active(&map, &binding.source_id, now, 0))
     })
 }
 
@@ -200,9 +215,9 @@ fn interpolate_piecewise(value: f64, input: &[f64], output: &[f64], clamp: bool)
     output[last]
 }
 
-pub(crate) fn set_motion_value(id: &str, value: f64, now: Instant) {
+pub(crate) fn set_motion_value(id: &str, value: f64, now: Instant) -> bool {
     if !value.is_finite() {
-        return;
+        return false;
     }
     MOTION_VALUES.with(|cell| {
         let mut map = cell.borrow_mut();
@@ -215,7 +230,7 @@ pub(crate) fn set_motion_value(id: &str, value: f64, now: Instant) {
             }) if prev.to_bits() == value.to_bits()
         );
         if unchanged {
-            return;
+            return false;
         }
         bump_motion_epoch();
         map.insert(
@@ -224,10 +239,12 @@ pub(crate) fn set_motion_value(id: &str, value: f64, now: Instant) {
                 value,
                 velocity: 0.0,
                 started: now,
+                last_set: Some(now),
                 animation: None,
             },
         );
-    });
+        true
+    })
 }
 
 pub(crate) fn get_motion_value(id: &str) -> Option<f64> {
@@ -241,7 +258,20 @@ pub(crate) fn animate_motion_value(id: &str, spec_json: &str, now: Instant) -> R
     MOTION_VALUES.with(|cell| {
         let mut map = cell.borrow_mut();
         let (current_val, current_vel) = match map.get(id) {
-            Some(MotionValueEntry::Direct { value, velocity, .. }) => (*value, *velocity),
+            Some(MotionValueEntry::Direct {
+                value,
+                velocity,
+                started,
+                animation,
+                ..
+            }) => {
+                if let Some(track) = animation {
+                    let (pos, vel, _) = track.sample(now.saturating_duration_since(*started));
+                    (pos, vel)
+                } else {
+                    (*value, *velocity)
+                }
+            }
             _ => (spec.from.unwrap_or(0.0), 0.0),
         };
         let from_val = spec.from.unwrap_or(current_val);
@@ -284,6 +314,7 @@ pub(crate) fn animate_motion_value(id: &str, spec_json: &str, now: Instant) -> R
                 value: from_val,
                 velocity: current_vel,
                 started: now,
+                last_set: None,
                 animation: Some(track),
             },
         );
@@ -291,7 +322,11 @@ pub(crate) fn animate_motion_value(id: &str, spec_json: &str, now: Instant) -> R
     })
 }
 
-pub(crate) fn configure_motion_value(id: &str, config_json: &str, now: Instant) -> Result<(), String> {
+pub(crate) fn configure_motion_value(
+    id: &str,
+    config_json: &str,
+    now: Instant,
+) -> Result<bool, String> {
     let spec: ConfigureSpec = serde_json::from_str(config_json).map_err(|e| e.to_string())?;
     MOTION_VALUES.with(|cell| {
         let mut map = cell.borrow_mut();
@@ -301,17 +336,18 @@ pub(crate) fn configure_motion_value(id: &str, config_json: &str, now: Instant) 
                     return Err("motion initial value must be finite".to_string());
                 }
                 if !map.contains_key(id) {
-                    bump_motion_epoch();
                     map.insert(
                         id.to_string(),
                         MotionValueEntry::Direct {
                             value: initial,
                             velocity: 0.0,
                             started: now,
+                            last_set: None,
                             animation: None,
                         },
                     );
                 }
+                Ok(false)
             }
             ConfigureSpec::Spring {
                 source_id,
@@ -347,6 +383,7 @@ pub(crate) fn configure_motion_value(id: &str, config_json: &str, now: Instant) 
                         active,
                     },
                 );
+                Ok(active)
             }
             ConfigureSpec::Transform {
                 source_id,
@@ -370,14 +407,13 @@ pub(crate) fn configure_motion_value(id: &str, config_json: &str, now: Instant) 
                         clamp: clamp.unwrap_or(true),
                     },
                 );
+                Ok(true)
             }
             ConfigureSpec::Remove => {
-                if map.remove(id).is_some() {
-                    bump_motion_epoch();
-                }
+                map.remove(id);
+                Ok(false)
             }
         }
-        Ok(())
     })
 }
 
@@ -394,6 +430,7 @@ pub(crate) fn tick_motion_values(now: Instant) -> bool {
                 velocity,
                 started,
                 animation,
+                ..
             } = entry
             {
                 if let Some(track) = animation {

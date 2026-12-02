@@ -30,6 +30,7 @@ import { cancelDiscovery, discoverServers, type DiscoveryOptions } from './disco
 import { cancelHausNvrDiscovery, discoverHausNvrNodes } from './nvr-discovery';
 import type { SecureStore } from './secure-store';
 import type { HausHelper } from './helper';
+import type { CameraWarmSessions } from './camera/warm.js';
 import { validateExternalUrl, validatePreferences, validateRequest } from './validation';
 import { installDesktopPlatform } from './platform/index.js';
 import { CameraDiagnostics } from './camera-diagnostics';
@@ -54,6 +55,7 @@ export function registerNativeIpc(
   setAppearance: (theme: 'system' | 'light' | 'dark') => void,
   updateSidebarMaterial: (width: unknown) => SidebarMaterial,
   helper: HausHelper,
+  cameras: CameraWarmSessions,
   windowChrome: () => WindowChrome,
   recovering: () => boolean = () => false,
 ): void {
@@ -218,7 +220,17 @@ export function registerNativeIpc(
       // Ignore stale renderer cancellation after navigation or recovery.
     }
   });
-  handle(NATIVE_CHANNELS.helper, (request) => helper.request(request));
+  handle(NATIVE_CHANNELS.cameraWarm, (request) => cameras.request(request));
+  handle(NATIVE_CHANNELS.helper, (request) => {
+    const match =
+      request &&
+      typeof request === 'object' &&
+      'path' in request &&
+      typeof request.path === 'string'
+        ? /^\/api\/cameras\/(camera\.[a-z0-9_]+)\/viewer(?:\/close)?$/.exec(request.path)
+        : null;
+    return ((match && cameras.viewer(match[1])) || helper).request(request);
+  });
   handle(NATIVE_CHANNELS.saveRecoveryKit, async () => {
     const owner = window();
     if (!owner) return false;
@@ -275,12 +287,14 @@ export function registerNativeIpc(
     return cached;
   });
   handle(NATIVE_CHANNELS.beginPairing, (url) => connection.beginPairing(url));
-  handle(NATIVE_CHANNELS.connect, (url, code, explicitHa) => {
+  handle(NATIVE_CHANNELS.connect, async (url, code, explicitHa) => {
+    await cameras.close();
     hubTerminals.closeAll();
     helper.clear();
     return connection.connect(url, code, explicitHa === true);
   });
-  handle(NATIVE_CHANNELS.disconnect, () => {
+  handle(NATIVE_CHANNELS.disconnect, async () => {
+    await cameras.close();
     hubTerminals.closeAll();
     helper.clear();
     for (const view of addonWindows.values()) if (!view.isDestroyed()) view.close();

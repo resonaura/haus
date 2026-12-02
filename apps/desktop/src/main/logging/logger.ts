@@ -20,7 +20,8 @@ const EXPECTED_IPC_ERROR_PATTERNS: readonly RegExp[] = [
   /\bhue_(?:scene_)?diagnostics_unavailable\b/i,
   /\bhue_config_entry_not_found\b/i,
   /The connected home changed/i,
-  /Connect to your Haus Hub first/i,
+  /Connect (?:to )?your (?:Haus Hub|home) first/i,
+  /Reconnect to the Hub/i,
   /This operation was aborted/i,
   /\bAbortError\b/i,
   /\bhelper_unavailable\b/i,
@@ -101,6 +102,17 @@ export function logIpcError(channel: string, error: unknown, logger?: HausLogger
     return;
   }
   target.error(`${shortChannel}: ${summary}`);
+}
+
+export function observeDesktopOperation<T>(
+  channel: string,
+  operation: () => Promise<T>,
+  logger?: HausLogger,
+): Promise<T> {
+  return operation().catch((error: unknown) => {
+    logIpcError(channel, error, logger);
+    throw error;
+  });
 }
 
 export const desktopLog = createDesktopLogger('Desktop');

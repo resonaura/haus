@@ -274,6 +274,6 @@ test('spawnRecordingCapture tolerates optional audio and discards corrupt input 
 
   const fflagsIndex = capturedArgs.indexOf('-fflags');
   assert.ok(fflagsIndex >= 0);
-  assert.equal(capturedArgs[fflagsIndex + 1], '+discardcorrupt');
+  assert.equal(capturedArgs[fflagsIndex + 1], '+genpts+discardcorrupt');
   assert.ok(capturedArgs.includes('0:a?'));
 });

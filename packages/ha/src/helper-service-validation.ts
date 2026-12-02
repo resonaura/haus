@@ -133,6 +133,7 @@ export function validateServiceOperation(method: unknown, path: string, data: un
           'disabledLightGroups',
           'roomIcons',
           'serverDevices',
+          'remotes',
           'iconAppearance',
           'iconVariation',
           'iconTintColor',

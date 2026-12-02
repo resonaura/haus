@@ -1,13 +1,7 @@
-/*
- * Haus — A thoughtful home.
- * Copyright © 2026 Andrii Vynohradov. All rights reserved.
- * Licensed under the GNU General Public License v3.0 or later; see LICENSE.
- * SPDX-License-Identifier: GPL-3.0-or-later.
- */
+/* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   AppState,
   Image,
   LayoutAnimation,
@@ -25,7 +19,7 @@ import type { HausAction, Snapshot } from '@haus/ha/types';
 import { defaults, type Preferences } from '@haus/core/preferences';
 import { ConnectHomePanel, type DiscoveredHomeServer } from '@haus/ui/components';
 import { REACT_NATIVE_CONTENT_HOST } from '@haus/ui/native';
-import { HausUiProvider } from '@haus/ui/primitives';
+import { HausSpinner, HausUiProvider } from '@haus/ui/primitives';
 import { discoverHaOAuth, signInToHomeAssistant } from '../auth/home-assistant-oauth';
 import { MOBILE_HUB_PAIRING_REQUIRED, MobileHubSessionManager } from '../auth/hub-session';
 import { openMobileHubHome } from '../home/hub-home';
@@ -33,6 +27,7 @@ import { openMobileHome, type MobileHomeRuntime } from '../home/mobile-home';
 import {
   MOBILE_DESTINATIONS as destinations,
   createMobileDashboardProjection,
+  findMobileAccessory,
   mobileConnectionStatus,
   mobileDashboardSignature,
   safeMobileError as safeError,
@@ -40,6 +35,7 @@ import {
 } from '../home/mobile-dashboard';
 import { HomeHeaderActions } from '../home/header';
 import { HomeDeviceRow } from '../home/device';
+import { MobileDeviceSheet } from '../home/device-sheet';
 import { homeScreenStyles as styles } from '../home/screen-styles';
 import {
   createLocalHomeDiscovery,
@@ -81,6 +77,7 @@ export default function Home() {
   const projectDashboard = useMemo(createMobileDashboardProjection, []);
   const [connection, setConnection] = useState('disconnected');
   const [error, setError] = useState<string | null>(null);
+  const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null);
   const triggerActions = useCallback((actions: readonly HausAction[]) => {
     const active = runtimeRef.current;
     if (!active || !actions.length) return;
@@ -314,7 +311,9 @@ export default function Home() {
     return (
       <SafeAreaView style={[styles.screen, palette]}>
         <View style={styles.loading}>
-          <ActivityIndicator color={dark ? '#f5f5f7' : '#1d1d1f'} />
+          <HausUiProvider contentHost={REACT_NATIVE_CONTENT_HOST} mode={dark ? 'dark' : 'light'}>
+            <HausSpinner size="md" color={dark ? '#f5f5f7' : '#1d1d1f'} label="Starting Haus" />
+          </HausUiProvider>
         </View>
       </SafeAreaView>
     );
@@ -386,6 +385,9 @@ export default function Home() {
                   dark={dark}
                   disabled={connection !== 'connected'}
                   onTriggerActions={triggerActions}
+                  onOpen={(opened) =>
+                    setSelectedDeviceId(opened.kind === 'device' ? opened.id : null)
+                  }
                 />
               )
             }
@@ -429,6 +431,18 @@ export default function Home() {
             ))}
           </View>
         </View>
+        <MobileDeviceSheet
+          accessory={findMobileAccessory(snapshot, preferences, selectedDeviceId)}
+          snapshot={snapshot}
+          preferences={preferences}
+          dark={dark}
+          disabled={connection !== 'connected'}
+          onClose={() => setSelectedDeviceId(null)}
+          onTriggerActions={triggerActions}
+          onPatchPreferences={(patch) =>
+            runtimeRef.current?.patchPreferences?.(patch) ?? Promise.resolve()
+          }
+        />
       </SafeAreaView>
     );
   }

@@ -1113,16 +1113,23 @@ impl TestGpuixRenderer {
     pub fn set_motion_value(&self, id: String, value: f64) -> Result<()> {
         with_test_state(|cx, window, view| {
             let view = view.clone();
+            let mut changed = false;
             cx.update_window(window, |_, window, app| {
                 view.update(app, |view, cx| {
                     let now = view.clock.now();
-                    crate::motion_values::set_motion_value(&id, value, now);
-                    cx.notify();
-                    window.refresh();
+                    if crate::motion_values::set_motion_value(&id, value, now) {
+                        changed = true;
+                        cx.notify();
+                        if window.drawn_frames() == 0 {
+                            window.refresh();
+                        }
+                    }
                 });
             })
             .map_err(|e| Error::from_reason(e.to_string()))?;
-            cx.run_until_parked();
+            if changed {
+                cx.run_until_parked();
+            }
             Ok(())
         })
     }
@@ -1143,7 +1150,9 @@ impl TestGpuixRenderer {
                         let res = crate::motion_values::animate_motion_value(&id, &spec_json, now);
                         if res.is_ok() {
                             cx.notify();
-                            window.refresh();
+                            if window.drawn_frames() == 0 {
+                                window.refresh();
+                            }
                         }
                         res
                     })
@@ -1165,16 +1174,20 @@ impl TestGpuixRenderer {
                         let now = view.clock.now();
                         let res =
                             crate::motion_values::configure_motion_value(&id, &config_json, now);
-                        if res.is_ok() {
+                        if matches!(res, Ok(true)) {
                             cx.notify();
-                            window.refresh();
+                            if window.drawn_frames() == 0 {
+                                window.refresh();
+                            }
                         }
                         res
                     })
                 })
                 .map_err(|e| Error::from_reason(e.to_string()))?;
-            res.map_err(Error::from_reason)?;
-            cx.run_until_parked();
+            let needs_refresh = res.map_err(Error::from_reason)?;
+            if needs_refresh {
+                cx.run_until_parked();
+            }
             Ok(())
         })
     }

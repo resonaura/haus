@@ -228,6 +228,7 @@ export interface LiquidGlassDesc {
   tintColor?: string
   tintOpacity?: number
   isDark?: boolean
+  magnification?: number
 }
 
 export interface CustomShaderDesc {

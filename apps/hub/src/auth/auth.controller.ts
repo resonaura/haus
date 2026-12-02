@@ -120,7 +120,7 @@ export class AuthController {
     const service = this.requireService();
     try {
       const paired = await service.pair(body.grant);
-      const cluster = service.getAuthenticatedClusterInfo();
+      const cluster = service.getAuthenticatedClusterInfo?.();
       return cluster ? { ...paired, cluster } : paired;
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'invalid_grant';
@@ -141,7 +141,7 @@ export class AuthController {
     const service = this.requireService();
     const result = await service.resume(body.sessionId, token);
     if (result.status === 'active' && result.session) {
-      const cluster = service.getAuthenticatedClusterInfo();
+      const cluster = service.getAuthenticatedClusterInfo?.();
       return {
         status: 'active',
         session: result.session,

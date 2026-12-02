@@ -6,8 +6,8 @@
  */
 
 import { useEffect, useEffectEvent, useState } from 'react';
-import { Box, HausButton, SelectInput, Text } from '@haus/ui';
-import { AlertTriangle, Check, ExternalLink, LoaderCircle, RefreshCw } from 'lucide-react';
+import { Box, HausButton, HausSpinner, SelectInput, Text } from '@haus/ui';
+import { AlertTriangle, Check, ExternalLink, RefreshCw } from 'lucide-react';
 import { QrCodeField } from '../../../components/forms/QrCodeField';
 import { nativeApi } from '../../../ha/management';
 import { TUYA_REGION_OPTIONS, type TuyaAddonCandidate } from './tuya-cameras';
@@ -148,7 +148,7 @@ export function TuyaBridgeQrStep({
     return (
       <Box className="tuya-followup-step">
         <Box className="tuya-install-progress" role="status">
-          {busy ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />}
+          {busy ? <HausSpinner size={15} label="Loading cameras" /> : <Check size={15} />}
           <Text>{busy ? 'Signed in to Tuya. Loading cameras…' : 'Signed in to Tuya.'}</Text>
         </Box>
         <Box className="tuya-followup-actions">
@@ -195,7 +195,7 @@ export function TuyaBridgeQrStep({
 
           {loadingQr && (
             <Box className="tuya-install-progress" role="status">
-              <LoaderCircle size={15} className="spin" />
+              <HausSpinner size={15} label="Generating QR code" />
               <Text>Generating Tuya camera QR code…</Text>
             </Box>
           )}
@@ -211,7 +211,7 @@ export function TuyaBridgeQrStep({
 
           {waitingConfirm && challenge && (
             <Box className="tuya-install-progress" role="status">
-              <LoaderCircle size={15} className="spin" />
+              <HausSpinner size={15} label="Waiting for confirmation" />
               <Text>
                 {retryingPoll
                   ? 'Reconnecting to Tuya Camera Bridge…'

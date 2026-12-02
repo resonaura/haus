@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useCallback, useState } from 'react';
+import type { HostVideoFramePlayback } from '@haus/ui/renderers';
 import { CameraVideo, DeviceTile } from '@haus/ui/components';
 import { HausButton, Stack, Text } from '@haus/ui/primitives';
 import { colorToken, pct, px, SolidMaterial, type UiStyleSpec } from '@haus/ui/ir';
@@ -25,13 +26,15 @@ function CameraFrame({
   );
   const [attempt, setAttempt] = useState(0);
   const frames = useCallback(
-    (signal: AbortSignal) => streams.open(hub, id, signal, setState),
+    (signal: AbortSignal, playback?: HostVideoFramePlayback) =>
+      streams.open(hub, id, signal, setState, playback?.audio),
     [hub, id, streams],
   );
   return (
     <Stack gapPx={8}>
       <CameraVideo
         mode="live"
+        muted
         key={attempt}
         id={`stream-${id}`}
         frameSource={frames}

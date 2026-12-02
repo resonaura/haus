@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { canPlayOriginalImmediately, recordingSeek, type CameraEvent } from '@haus/core/transport';
-import type { HostVideoEvent } from '@haus/ui/renderers';
+import type { HostVideoEvent, HostVideoFramePlayback } from '@haus/ui/renderers';
 import type { GpuiCameraStreams } from './stream.js';
 import type { CameraLiveState } from './modal-stage.js';
 
@@ -21,22 +21,35 @@ export function useNativeCameraPlayback(
   const start = seek.id === id ? seek.seconds : 0;
   const hub = streaming?.hub,
     streams = streaming?.streams;
+  useEffect(() => {
+    if (!streams || !hub) return;
+    const controller = new AbortController();
+    const stop = streams.hold(hub, cameraId, controller.signal);
+    return () => {
+      controller.abort();
+      stop();
+    };
+  }, [streams, hub, cameraId]);
   const original = recording ? canPlayOriginalImmediately(recording) : false;
   const status = useCallback((state: 'playing' | 'reconnecting') => {
     // The surface, rather than decoder acquisition, confirms a presented first frame.
     if (state === 'reconnecting') setLiveState(state);
   }, []);
   const liveFrames = useCallback(
-    (signal: AbortSignal) => {
+    (signal: AbortSignal, playback?: HostVideoFramePlayback) => {
       if (!streams || !hub) throw new Error('Streaming unavailable.');
-      return streams.open(hub, cameraId, signal, status);
+      return streams.open(hub, cameraId, signal, status, playback?.audio);
     },
     [streams, hub, cameraId, status, attempt],
   );
   const recordingFrames = useCallback(
-    (signal: AbortSignal) => {
+    (signal: AbortSignal, playback?: HostVideoFramePlayback) => {
       if (!streams || !hub || !id) throw new Error('Recording unavailable.');
-      return streams.openRecording(hub, id, signal, { original, startSeconds: start });
+      return streams.openRecording(hub, id, signal, {
+        original,
+        startSeconds: start,
+        audio: playback?.audio,
+      });
     },
     [streams, hub, id, original, start, seek.revision, attempt],
   );

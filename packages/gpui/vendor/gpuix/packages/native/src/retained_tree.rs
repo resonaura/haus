@@ -114,7 +114,6 @@ impl RetainedElement {
                     || s.position.as_deref() == Some("sticky")
                     || s.scroll_bind.is_some()
                     || s.scroll_id.is_some()
-                    || s.motion_bind.is_some()
             })
     }
 
@@ -289,6 +288,8 @@ pub struct RetainedTree {
     pub event_revision: u64,
     /// Elements that must never be collapsed inside an offscreen viewport proxy.
     pub pinned_ids: HashSet<u64>,
+    /// Elements declaring `style.motion_bind` (dynamically pinned only while bindings are active).
+    pub motion_bind_ids: HashSet<u64>,
     /// Elements with `position: sticky` whose ancestor chain must never bypass `StickyElement::prepaint`.
     pub sticky_ids: HashSet<u64>,
     /// Elements subscribed to `layout` or `scrollChange` paint reports.
@@ -325,6 +326,7 @@ impl RetainedTree {
             removal_revision: 0,
             event_revision: 0,
             pinned_ids: HashSet::new(),
+            motion_bind_ids: HashSet::new(),
             sticky_ids: HashSet::new(),
             layout_observer_ids: HashSet::new(),
             portal_ids: Default::default(),
@@ -405,6 +407,11 @@ impl RetainedTree {
             self.pinned_ids.insert(id);
         } else {
             self.pinned_ids.remove(&id);
+        }
+        if element.is_some_and(|el| el.style.as_deref().is_some_and(|s| s.motion_bind.is_some())) {
+            self.motion_bind_ids.insert(id);
+        } else {
+            self.motion_bind_ids.remove(&id);
         }
         if element.is_some_and(|el| {
             el.style
@@ -614,6 +621,7 @@ impl RetainedTree {
                 self.motion_revision = self.motion_revision.wrapping_add(1);
             }
             self.pinned_ids.remove(&id);
+            self.motion_bind_ids.remove(&id);
             self.sticky_ids.remove(&id);
             self.portal_ids.remove(&id);
             self.layout_observer_ids.remove(&id);

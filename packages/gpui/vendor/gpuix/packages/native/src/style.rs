@@ -146,6 +146,7 @@ pub struct LiquidGlassDesc {
     pub tint_color: Option<String>,
     pub tint_opacity: Option<f64>,
     pub is_dark: Option<bool>,
+    pub magnification: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

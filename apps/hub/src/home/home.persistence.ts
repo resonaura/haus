@@ -41,7 +41,8 @@ export type StandaloneEntryKind =
   | 'network_credentials'
   | 'room'
   | 'config_tombstone'
-  | 'cluster_telemetry_watermark';
+  | 'cluster_telemetry_watermark'
+  | 'adaptive_lighting';
 
 export interface PersistedHomeSnapshot {
   devices: HausDevice[];

@@ -20,6 +20,7 @@ export * from './icons.js';
 export * from './management/index.js';
 export * from './markdown.js';
 export * from './overview.js';
+export * from './remotes/index.js';
 export * from './scene.js';
 export {
   RICH_SCENE_ICON_CHOICES,

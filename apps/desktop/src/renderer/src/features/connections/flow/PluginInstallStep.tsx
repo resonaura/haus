@@ -6,14 +6,14 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { Box, HausButton, Heading, Text } from '@haus/ui';
+import { Box, HausButton, HausSpinner, Heading, Text } from '@haus/ui';
 import {
   OperationProgressPanel,
   computeInstallProgressPercent,
   formatByteProgress,
   formatInstallStageTitle,
 } from '@haus/ui/components';
-import { ArrowLeft, Check, Download, ExternalLink, LoaderCircle } from 'lucide-react';
+import { ArrowLeft, Check, Download, ExternalLink } from 'lucide-react';
 import { nativeApi } from '../../../ha/management';
 import { appRequest } from '../../apps/api';
 import {
@@ -207,7 +207,7 @@ export function PluginInstallStep({
       )}
       {loading && (
         <Box className="management-loading">
-          <LoaderCircle className="spin" />
+          <HausSpinner size={16} label="Loading plugin details" />
           Loading {runtimeLabel} plugin details…
         </Box>
       )}

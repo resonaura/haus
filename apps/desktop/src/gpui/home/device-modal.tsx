@@ -29,7 +29,15 @@ import {
   type TrendPoint,
 } from '@haus/ui/components';
 import { DEVICE_FEEDBACK_DELAY_MS } from '@haus/ha/view/pending-feedback';
-import { HausButton, HausDialog, Row, Stack, Text, type GlassRimProps } from '@haus/ui/primitives';
+import {
+  HausButton,
+  HausDialog,
+  Row,
+  Stack,
+  Text,
+  useHausUi,
+  type GlassRimProps,
+} from '@haus/ui/primitives';
 import { isRecord } from '../../main/hub/types.js';
 import type { DeviceControl } from './cards.js';
 import { DeviceControls } from './controls.js';
@@ -118,6 +126,7 @@ export function DeviceDetailsModal({
   readonly onManage?: (url: string) => void;
 }) {
   const { accessory } = device;
+  const { viewport } = useHausUi();
   const lightGroup = accessory.lightGroup;
   const [tab, setTab] = useState<DeviceDetailTabKey>('controls');
   const [selectedHistoryId, setSelectedHistoryId] = useState('');
@@ -279,6 +288,7 @@ export function DeviceDetailsModal({
       <DeviceControls
         device={device}
         snapshot={snapshot}
+        preferences={preferences}
         disabled={disabled}
         onControl={onControl}
         onOpenMember={onSelectDevice}
@@ -290,6 +300,7 @@ export function DeviceDetailsModal({
               }
             : undefined
         }
+        onPreferencesPatch={onPreferencesPatch}
         onManage={onManage}
       />
     </Stack>
@@ -397,18 +408,34 @@ export function DeviceDetailsModal({
         : undefined
     : undefined;
 
+  const hasMediaRemote =
+    accessory.primaryEntityId.startsWith('media_player.') &&
+    Boolean(snapshot.services.remote?.send_command) &&
+    accessory.secondaryEntities.some(
+      (item) =>
+        item.entity_id.startsWith('remote.') && !['unavailable', 'unknown'].includes(item.state),
+    );
+  const pinMediaRemote = hasMediaRemote && viewport.width >= 680;
+
   return (
     <HausDialog
       title={device.name}
       onClose={onClose}
-      size={accessory.powerStrip ? 'lg' : undefined}
+      size={
+        hasMediaRemote
+          ? 'xl'
+          : accessory.powerStrip || accessory.category === 'lights'
+            ? 'lg'
+            : undefined
+      }
       backdrop="blur"
       rim={modalRim}
-      scrollable
+      scrollable={!(pinMediaRemote && tab === 'controls')}
     >
       <DeviceDetailTabs
         activeTab={tab}
         onSelectTab={setTab}
+        scrollControls={!pinMediaRemote}
         controls={controlsContent}
         history={historyContent}
         details={detailsContent}

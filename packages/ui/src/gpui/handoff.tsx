@@ -8,6 +8,7 @@ import { Box } from '../primitives/elements.js';
 import { insets, pct } from '../ir/geometry.js';
 
 export interface NativeFrameHandoff {
+  readonly generation: number;
   readonly frame: HostVideoFrame;
   readonly ambient: Uint8Array;
   readonly ambientFormat: 'rgba' | 'bgra';

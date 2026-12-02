@@ -82,7 +82,8 @@ export class StandaloneKitsuneService implements IKitsuneService, OnModuleInit, 
     private readonly homeService?: StandaloneHomeService,
   ) {
     this.engine = new KitsuneCompatibilityEngine();
-    const syncDevices = () => this.syncDevicesToHome(this.engine.getDevices());
+    const syncDevices = (purgeInstanceId?: string) =>
+      this.syncDevicesToHome(this.engine.getDevices(), purgeInstanceId);
     this.homebridgeRuntime = new HomebridgeAppSupervisor(
       this.engine,
       this.homeService,
@@ -153,12 +154,13 @@ export class StandaloneKitsuneService implements IKitsuneService, OnModuleInit, 
     return lease;
   }
 
-  private syncDevicesToHome(devices: readonly HausDevice[]): void {
+  private syncDevicesToHome(devices: readonly HausDevice[], purgeInstanceId?: string): void {
     syncKitsuneDevicesToHome({
       homeService: this.homeService,
       syncedDeviceIds: this.syncedDeviceIds,
       pendingAliases: this.pendingAliases,
       devices,
+      ...(purgeInstanceId ? { purgeInstanceId } : {}),
     });
   }
 

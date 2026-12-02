@@ -4,13 +4,7 @@ import { useState } from 'react';
 import { LIGHT_COLOUR_PRESETS } from '@haus/core/transport';
 import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
-import {
-  Box,
-  Grid,
-  HausSegmentedControl,
-  Stack,
-  Text,
-} from '../../primitives/index.js';
+import { Box, Grid, HausSegmentedControl, Stack, Text } from '../../primitives/index.js';
 import { AutomationTile } from '../automations/automation-tile.js';
 import { DeviceTile } from '../devices/device.js';
 import {
@@ -24,16 +18,10 @@ import {
 } from '../devices/modal/index.js';
 import { PowerStripPanel } from '../devices/specialty-controls.js';
 import { SceneCardCollection } from '../scenes/collection.js';
+import { LightControlMatrixShowcase } from './light-showcase.js';
 
 type ModalPreviewKind =
-  | 'light'
-  | 'climate'
-  | 'cover'
-  | 'lock'
-  | 'switch'
-  | 'strip'
-  | 'media'
-  | 'remote';
+  'light' | 'climate' | 'cover' | 'lock' | 'switch' | 'strip' | 'media' | 'remote';
 
 const DEMO_SCENES = [
   {
@@ -176,7 +164,9 @@ export function StoryboardCardsShowcase() {
               config: {
                 alias: 'Bedroom Wall Switch Button 1',
                 triggers: [{ platform: 'event', event_type: 'hue_event' }],
-                actions: [{ service: 'scene.turn_on', target: { entity_id: 'scene.bedroom_relax' } }],
+                actions: [
+                  { service: 'scene.turn_on', target: { entity_id: 'scene.bedroom_relax' } },
+                ],
               },
             }}
             onEdit={() => setModalTab('remote')}
@@ -242,6 +232,7 @@ export function StoryboardCardsShowcase() {
               onTemperature={setLightKelvin}
             />
           )}
+          {modalTab === 'light' && <LightControlMatrixShowcase />}
           {modalTab === 'climate' && (
             <ClimateModalPanel
               idPrefix="sb-modal-climate"
@@ -305,9 +296,27 @@ export function StoryboardCardsShowcase() {
           {modalTab === 'strip' && (
             <PowerStripPanel
               outlets={[
-                { id: '1', label: 'Monitor', active: stripState[0]!, available: true, isMaster: false },
-                { id: '2', label: 'Dock', active: stripState[1]!, available: true, isMaster: false },
-                { id: '3', label: 'Lamp', active: stripState[2]!, available: true, isMaster: false },
+                {
+                  id: '1',
+                  label: 'Monitor',
+                  active: stripState[0]!,
+                  available: true,
+                  isMaster: false,
+                },
+                {
+                  id: '2',
+                  label: 'Dock',
+                  active: stripState[1]!,
+                  available: true,
+                  isMaster: false,
+                },
+                {
+                  id: '3',
+                  label: 'Lamp',
+                  active: stripState[2]!,
+                  available: true,
+                  isMaster: false,
+                },
               ]}
               onToggle={(id) => {
                 const idx = Number(id) - 1;
@@ -320,15 +329,21 @@ export function StoryboardCardsShowcase() {
               idPrefix="sb-modal-media"
               title="Midnight City"
               subtitle="M83 · Hurry Up, We're Dreaming"
-              appName="Living Room TV"
+              appName="YouTube"
+              source="YouTube"
+              sources={['YouTube', 'Netflix', 'Apple TV+', 'Prime Video']}
+              isAppleTv
               playing={mediaPlaying}
               poweredOn
               volumePct={mediaVol}
+              muted={false}
               canPrevious
               canPlayPause
               canNext
               canPower
               canVolume
+              canMute
+              canSelectSource
               canRemote
               disabled={false}
               onPrevious={() => undefined}
@@ -336,6 +351,8 @@ export function StoryboardCardsShowcase() {
               onNext={() => undefined}
               onPower={() => undefined}
               onVolume={setMediaVol}
+              onToggleMute={() => undefined}
+              onSelectSource={() => undefined}
               onRemoteCommand={() => undefined}
             />
           )}

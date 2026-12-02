@@ -11,6 +11,7 @@ export type Route =
         | 'home'
         | 'automations'
         | 'scenes'
+        | 'remotes'
         | 'cameras'
         | 'attention'
         | 'settings'

@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { createHausLogger } from '@haus/core';
 import { isIpcErrorEnvelope, packIpcError, unpackIpcResult } from '../../shared/ipc-envelope';
-import { classifyIpcError, logIpcError } from './logger';
+import { classifyIpcError, logIpcError, observeDesktopOperation } from './logger';
 
 describe('Desktop IPC error envelope and unified logger', () => {
   it('round-trips Error message, name, and custom code through the IPC envelope', () => {
@@ -83,5 +83,42 @@ describe('Desktop IPC error envelope and unified logger', () => {
     logIpcError('haus:management', outage, mockLogger);
     expect(emitted).toHaveLength(1);
     expect(emitted[0]!.level).toBe('warn');
+  });
+
+  it('observes desktop runtime operations through the shared IPC classifier without swallowing errors', async () => {
+    expect(classifyIpcError('haus:management', new Error('Connect your home first.'))).toBe(
+      'expected',
+    );
+    expect(classifyIpcError('haus:request', new Error('Reconnect to the Hub.'))).toBe('expected');
+
+    const emitted: Array<{ level: string; line: string }> = [];
+    const mockLogger = createHausLogger('HubConn', {
+      level: 'info',
+      color: false,
+      sink: {
+        write(level, line) {
+          emitted.push({ level, line });
+        },
+      },
+    });
+
+    await expect(
+      observeDesktopOperation(
+        'haus:management',
+        () => Promise.reject(new Error('Connect your home first.')),
+        mockLogger,
+      ),
+    ).rejects.toThrow('Connect your home first.');
+    expect(emitted).toHaveLength(0);
+
+    await expect(
+      observeDesktopOperation(
+        'haus:request',
+        () => Promise.reject(new Error('Unexpected protocol mismatch')),
+        mockLogger,
+      ),
+    ).rejects.toThrow('Unexpected protocol mismatch');
+    expect(emitted).toHaveLength(1);
+    expect(emitted[0]!.level).toBe('error');
   });
 });

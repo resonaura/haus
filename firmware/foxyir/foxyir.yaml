@@ -1,0 +1,159 @@
+# Haus foxyir — IR receiver node (ESP32 + demodulating IR sensor, e.g. VS1838B/TSOP).
+#
+# Publishes every decoded button press as one JSON text sensor:
+#   {"seq":12,"code":"nec:0x4:0x8"}
+# `seq` increments per reception so holding/repeating the same key still produces a state change.
+# Haus (Home Assistant ESPHome integration) discovers this device through the `haus.foxyir`
+# project name and the `IR Received` entity.
+#
+# Compile/flash:  esphome run firmware/foxyir/foxyir.yaml --device /dev/cu.usbserial-0001
+# Add a transmitter LED with foxyir-tx.yaml instead (same device, extra `IR Transmit` entity).
+
+substitutions:
+  name: foxyir
+  friendly_name: foxyir
+  board: esp32dev
+  # Demodulated sensor OUT pin (idle high, active low).
+  rx_pin: GPIO32
+  # IR LED driver pin; only used by foxyir-tx.yaml.
+  tx_pin: GPIO33
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  project:
+    name: haus.foxyir
+    version: "1.0.0"
+
+esp32:
+  board: ${board}
+  framework:
+    type: esp-idf
+
+logger:
+
+api:
+  encryption:
+    key: !secret api_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  # Falls back to a setup hotspot when the router is unreachable.
+  ap:
+    ssid: "${name} fallback"
+    password: !secret ap_password
+
+globals:
+  - id: ir_seq
+    type: int
+    initial_value: "0"
+  # Reception is muted until this millis() deadline (set while this node transmits itself).
+  - id: ir_mute_until
+    type: uint32_t
+    initial_value: "0"
+
+text_sensor:
+  - platform: template
+    id: ir_received
+    name: IR Received
+    icon: mdi:remote
+    entity_category: diagnostic
+
+script:
+  # Publishes `<protocol>:0x<address>:0x<command>` for any decoded frame.
+  - id: ir_publish
+    mode: queued
+    max_runs: 8
+    parameters:
+      protocol: string
+      address: int
+      command: int
+    then:
+      - if:
+          condition:
+            lambda: 'return (int32_t) (id(ir_mute_until) - millis()) <= 0;'
+          then:
+            - lambda: |-
+                id(ir_seq)++;
+                char code[48];
+                snprintf(code, sizeof(code), "%s:0x%X:0x%X", protocol.c_str(),
+                         (unsigned) address, (unsigned) command);
+                char payload[96];
+                snprintf(payload, sizeof(payload), "{\"seq\":%d,\"code\":\"%s\"}",
+                         id(ir_seq), code);
+                id(ir_received).publish_state(payload);
+                ESP_LOGI("foxyir", "received %s", code);
+
+remote_receiver:
+  id: ir_rx
+  pin:
+    number: ${rx_pin}
+    inverted: true
+    mode:
+      input: true
+      pullup: true
+  tolerance: 25%
+  filter: 50us
+  idle: 10ms
+  # Data-only protocols report `address` as the bit count so every code fits one scheme.
+  on_nec:
+    then:
+      - script.execute:
+          id: ir_publish
+          protocol: nec
+          address: !lambda 'return x.address;'
+          command: !lambda 'return x.command;'
+  on_samsung:
+    then:
+      - script.execute:
+          id: ir_publish
+          protocol: samsung
+          address: !lambda 'return x.nbits;'
+          command: !lambda 'return (uint32_t) x.data;'
+  on_sony:
+    then:
+      - script.execute:
+          id: ir_publish
+          protocol: sony
+          address: !lambda 'return x.nbits;'
+          command: !lambda 'return x.data;'
+  on_lg:
+    then:
+      - script.execute:
+          id: ir_publish
+          protocol: lg
+          address: !lambda 'return x.nbits;'
+          command: !lambda 'return x.data;'
+  on_panasonic:
+    then:
+      - script.execute:
+          id: ir_publish
+          protocol: panasonic
+          address: !lambda 'return x.address;'
+          command: !lambda 'return x.command;'
+  on_rc5:
+    then:
+      - script.execute:
+          id: ir_publish
+          protocol: rc5
+          address: !lambda 'return x.address;'
+          command: !lambda 'return x.command;'
+  on_rc6:
+    then:
+      - script.execute:
+          id: ir_publish
+          protocol: rc6
+          address: !lambda 'return x.address;'
+          command: !lambda 'return x.command;'
+  on_jvc:
+    then:
+      - script.execute:
+          id: ir_publish
+          protocol: jvc
+          address: 0
+          command: !lambda 'return x.data;'

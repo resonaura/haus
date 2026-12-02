@@ -15,6 +15,7 @@ import {
 import { SolidMaterial } from '../../ir/materials.js';
 import { useHausUi } from '../../primitives/context.js';
 import { Box, Pressable, Row, Text } from '../../primitives/elements.js';
+import { HausSpinner } from '../../primitives/spinner.js';
 import { resolveColorToCss } from '../../renderers/contract.js';
 import { UiIcon } from '../icon.js';
 import { BatteryLevelIcon } from './battery.js';
@@ -89,20 +90,12 @@ export function DesktopTileIndicators({
       }}
     >
       {slowPending && (
-        <Box
+        <HausSpinner
+          size={13}
+          color={mutedCss}
           className="tile-pending-indicator"
-          ariaLabel="Updating device"
-          title="Updating…"
-          motion={{
-            initial: false,
-            animate: { rotate: [0, 360] },
-            durationMs: 1000,
-            ease: 'linear',
-            repeat: 'Infinity',
-          }}
-        >
-          <UiIcon name="loader-circle" size={13} color={mutedCss} />
-        </Box>
+          label="Updating device"
+        />
       )}
       {favorite ? (
         <UiIcon name="heart" size={13} fill="currentColor" color={mutedCss} label="Favorite" />

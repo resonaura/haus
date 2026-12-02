@@ -13,6 +13,8 @@ directories:
   output: ../../release
 files:
   - out/**
+  - '!out/media/**'
+  - '!out/gpui/**'
   - package.json
   - from: ../../LICENSE
     to: LICENSE
@@ -21,6 +23,9 @@ files:
 asarUnpack:
   - node_modules/koffi/**
   - node_modules/@koromix/koffi-*/**
+extraResources:
+  - from: out/media
+    to: media
 mac:
   icon: build/icon.icns
   extendInfo:

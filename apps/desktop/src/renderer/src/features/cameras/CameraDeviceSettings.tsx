@@ -10,7 +10,7 @@ import { Eye, EyeOff } from 'lucide-react';
 import { cameraControls } from '@haus/ha/view/controls/camera';
 import { CameraRelatedControls, CameraMetadata } from '@haus/ui/components';
 import { buildAction } from '@haus/ha/view/controls/action';
-import { cameraSpotlightCommand, cameraSpotlightControl } from '@haus/core/transport';
+import { cameraSpotlightCommand } from '@haus/core/transport';
 import { cameraSettings } from '../../ha/camera-settings';
 import { serverRequest } from '../servers/server-api';
 import { useRef, useState } from 'react';
@@ -54,15 +54,14 @@ export function CameraDeviceSettings({
     ...accessory.secondaryEntities,
   ]);
   const spotlight = camera?.spotlight;
-  const relatedControls = [
-    ...(spotlight ? [cameraSpotlightControl(spotlight)] : []),
-    ...cameraControls(
-      entity.entity_id,
-      String(entity.attributes.friendly_name ?? ''),
-      relatedEntities.filter((item) => item.entity_id !== spotlight?.id),
-      operatingIds,
-    ),
-  ];
+  const relatedControls = cameraControls(
+    entity.entity_id,
+    String(entity.attributes.friendly_name ?? ''),
+    relatedEntities,
+    operatingIds,
+    undefined,
+    spotlight,
+  );
   const cameraAccessory = related.find(
     (item) =>
       item.primaryEntityId === entity.entity_id || item.entityIds.includes(entity.entity_id),

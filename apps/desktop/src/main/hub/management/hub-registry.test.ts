@@ -144,6 +144,21 @@ describe('handleHubRegistryCommand', () => {
     );
     expect(api).not.toHaveBeenCalled();
 
+    // Saving full entity settings with name + area_id: null (camera setup unassign) clears roomId.
+    await handleHubRegistryCommand(
+      {
+        type: 'config/entity_registry/update',
+        entity_id: 'light.living_light',
+        name: 'Front Camera',
+        area_id: null,
+      },
+      ctx,
+    );
+    expect(api).toHaveBeenCalledWith('/api/devices/dev-1', {
+      method: 'PATCH',
+      body: { roomId: null, name: 'Front Camera' },
+    });
+
     // Error code translation for duplicate room names.
     api.mockRejectedValueOnce(new Error('Hub request /api/rooms failed (409: room_name_exists).'));
     await expect(

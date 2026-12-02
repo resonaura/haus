@@ -3,13 +3,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useWindowSize } from '@gpuix/react';
 import { mergeRoomIcons } from '@haus/core/transport';
-import type { HassEntity } from '@haus/ha/types';
+import { logIpcError } from '../../main/logging/logger.js';
+import { hasIrDevice, useRemoteDispatch, useRemotesPort } from '../../shared/remotes.js';
+import type { RemoteLayout } from '@haus/core/remote';
+import type { HassEntity, HausAction } from '@haus/ha/types';
 import type { HausScrollHandle } from '@haus/ui';
+import { recordUserDismissedLights } from '@haus/ui/controls';
 import { isStoryboardToggleShortcut, type SidebarContextualNav } from '@haus/ui/components';
 import { homeTouchBarModel } from '@haus/touchbar';
 import { useTouchBar } from '@haus/ui/primitives';
 import { pct } from '@haus/ui/ir';
-import { Box, HausUiProvider } from '@haus/ui/primitives';
+import { Box, HausUiProvider, Text } from '@haus/ui/primitives';
 import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
 import type { GpuiAddDeviceRequest } from '../management/add-device.js';
 import type { HomeRoute } from '../shell.js';
@@ -17,7 +21,7 @@ import { resolveModalDevice } from './cards.js';
 import { useGpuiBrandIconPort } from './device-icon.js';
 import { useGpuiAlerts } from './hub-alerts.js';
 import { buildWorkspaceSpotlightItems, type ActiveFallbackMenu } from './menus.js';
-import { homeDashboard } from './model.js';
+import { collectDismissedLightIds, homeDashboard } from './model.js';
 import { navigation, WORKSPACE_ROUTE_LABELS } from './navigation.js';
 import { WorkspaceOverlays } from './overlays.js';
 import { WorkspaceShellView } from './shell-view.js';
@@ -48,7 +52,36 @@ export function HomeWorkspace(props: HomeWorkspaceProps) {
     () => mergeRoomIcons(snapshot.areas, preferences.roomIcons),
     [preferences.roomIcons, snapshot.areas],
   );
-  const groups = useMemo(() => navigation(home, roomIcons), [home, roomIcons]);
+  const hasRemotes = useMemo(() => hasIrDevice(snapshot), [snapshot]);
+  const groups = useMemo(
+    () => navigation(home, roomIcons, hasRemotes),
+    [home, roomIcons, hasRemotes],
+  );
+  const [remoteError, setRemoteError] = useState<string | null>(null);
+  const requestRpc = system?.requestRpc;
+  const remotesRuntime = {
+    snapshot,
+    preferences,
+    canEdit: canFavorite && Boolean(onPreferencesPatch),
+    scope: props.sessionMeta?.url,
+    call: (action: HausAction) => {
+      setRemoteError(null);
+      if (requestRpc) return requestRpc({ type: 'call_service', ...action });
+      if (demo && (action.domain === 'scene' || action.domain === 'automation')) {
+        onControl(action.target.entity_id, 'run');
+        return Promise.resolve();
+      }
+      return Promise.reject(new Error('Connect your home first.'));
+    },
+    saveRemotes: (remotes: Record<string, RemoteLayout>) => onPreferencesPatch?.({ remotes }),
+    onError: (error: unknown) => {
+      const msg = error instanceof Error ? error.message : 'Remote action failed.';
+      logIpcError('haus:request', error);
+      setRemoteError(msg);
+    },
+  };
+  const remotesPort = useRemotesPort(remotesRuntime);
+  useRemoteDispatch(remotesRuntime);
   const [route, setRouteState] = useState<HomeRoute>(() => globalThis.hausGpuiRoute ?? 'home');
   const setRoute = useCallback((next: HomeRoute) => {
     globalThis.hausGpuiRoute = next;
@@ -67,6 +100,9 @@ export function HomeWorkspace(props: HomeWorkspaceProps) {
   const [serverSidebar, setServerSidebar] = useState<SidebarContextualNav>();
   const activeServerSidebar = route === 'servers' ? serverSidebar : undefined;
   const mainScrollRef = useRef<HausScrollHandle | null>(null);
+  const userLightOffRef = useRef<Map<string, number>>(new Map());
+  const homeRef = useRef(home);
+  homeRef.current = home;
   const alerts = useGpuiAlerts({
     transport: props.alertsTransport,
     states: snapshot.states,
@@ -114,6 +150,22 @@ export function HomeWorkspace(props: HomeWorkspaceProps) {
     if (id === 'search') setSearch(true);
     else if (id === 'home' || id === 'rooms' || id === 'scenes') go(id);
   });
+
+  const handleWorkspaceControl = useCallback<typeof onControl>(
+    (target, intent, value) => {
+      if (routeRef.current === 'category:lights') {
+        const dismissedIds = collectDismissedLightIds(
+          homeRef.current.categories.find((item) => item.id === 'lights')?.devices,
+          target,
+          intent,
+          value,
+        );
+        if (dismissedIds.length) recordUserDismissedLights(userLightOffRef.current, dismissedIds);
+      }
+      onControl(target, intent, value);
+    },
+    [onControl],
+  );
 
   const openCamera = useCallback(
     (id: string) => {
@@ -188,10 +240,16 @@ export function HomeWorkspace(props: HomeWorkspaceProps) {
     [],
   );
   const closeAddDevice = useCallback(() => setAddDevice(null), []);
+  const onRefreshRef = useRef(onRefresh);
+  onRefreshRef.current = onRefresh;
   const onAddDeviceSaved = useCallback(() => {
     setIntegrationsRefreshSignal((n) => n + 1);
-    onRefresh?.();
-  }, [onRefresh]);
+    onRefreshRef.current?.();
+  }, []);
+  const openAppsFromAddDevice = useCallback(() => {
+    closeAddDevice();
+    go('addons');
+  }, [closeAddDevice, go]);
 
   const openExternal = platform?.openExternal;
   const sessionUrl = sessionMeta?.url;
@@ -257,7 +315,18 @@ export function HomeWorkspace(props: HomeWorkspaceProps) {
       >
         <WorkspaceShellView
           sidebar={props.sidebar}
-          notice={props.notice}
+          notice={
+            remoteError ? (
+              <>
+                {props.notice}
+                <Text tone="critical" role="alert">
+                  {remoteError}
+                </Text>
+              </>
+            ) : (
+              props.notice
+            )
+          }
           route={route}
           dark={dark}
           groups={groups}
@@ -281,6 +350,7 @@ export function HomeWorkspace(props: HomeWorkspaceProps) {
           registry={registry}
           management={management}
           system={system}
+          remotes={remotesPort}
           statistics={props.statistics}
           sessionMeta={sessionMeta}
           alertsNotices={alerts.notices}
@@ -288,6 +358,7 @@ export function HomeWorkspace(props: HomeWorkspaceProps) {
           integrationsRefreshSignal={integrationsRefreshSignal}
           platform={platform}
           mainScrollRef={mainScrollRef}
+          userLightOffRef={userLightOffRef}
           fetchCameraSnapshot={props.fetchCameraSnapshot}
           boundOpenExternal={boundOpenExternal}
           copyText={copyText}
@@ -302,7 +373,7 @@ export function HomeWorkspace(props: HomeWorkspaceProps) {
           onFallbackMenu={setFallbackMenu}
           onDismissNotice={dismissNotice}
           onServerSidebarChange={setServerSidebar}
-          onControl={onControl}
+          onControl={handleWorkspaceControl}
           onFavorite={onFavorite}
           onTheme={props.onTheme}
           onGrouping={props.onGrouping}
@@ -340,7 +411,7 @@ export function HomeWorkspace(props: HomeWorkspaceProps) {
                   registry,
                   onClose: closeDeviceModal,
                   onSelectDevice: setSelectedDeviceId,
-                  onControl,
+                  onControl: handleWorkspaceControl,
                   onFavorite,
                   onPreferencesPatch,
                   onManage: props.onManage,
@@ -409,10 +480,7 @@ export function HomeWorkspace(props: HomeWorkspaceProps) {
                   openExternal: boundOpenExternal,
                   onCopyText: copyText,
                   initialRequest: addDevice,
-                  onOpenApps: () => {
-                    closeAddDevice();
-                    go('addons');
-                  },
+                  onOpenApps: openAppsFromAddDevice,
                   onClose: closeAddDevice,
                   onSaved: onAddDeviceSaved,
                 }

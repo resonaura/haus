@@ -124,9 +124,25 @@ export function syncKitsuneDevicesToHome(params: {
   readonly pendingAliases: Set<Promise<void>>;
   readonly devices: readonly HausDevice[];
   readonly purgeMissing?: boolean;
+  readonly purgeInstanceId?: string;
 }): void {
-  const { homeService, syncedDeviceIds, pendingAliases, devices, purgeMissing = false } = params;
+  const {
+    homeService,
+    syncedDeviceIds,
+    pendingAliases,
+    devices,
+    purgeMissing = false,
+    purgeInstanceId,
+  } = params;
   if (!homeService) return;
+
+  const currentHomeDevices = homeService.devices?.listDevices() ?? homeService.listDevices();
+  for (const existing of currentHomeDevices) {
+    const inst = existing.source.instanceId;
+    if (inst.startsWith('homebridge:') || inst.startsWith('scrypted:')) {
+      syncedDeviceIds.add(existing.id);
+    }
+  }
 
   const nextSynced = new Set<string>();
   for (const dev of devices) {
@@ -162,31 +178,25 @@ export function syncKitsuneDevicesToHome(params: {
 
   for (const previousId of syncedDeviceIds) {
     if (!nextSynced.has(previousId)) {
-      if (purgeMissing) {
+      const prev = homeService.devices?.getDevice(previousId) ?? homeService.getDevice(previousId);
+      const shouldPurge =
+        purgeMissing ||
+        (purgeInstanceId !== undefined && prev?.source.instanceId === purgeInstanceId);
+      if (shouldPurge) {
         homeService.removeDevice(previousId);
-      } else {
-        const prev =
-          homeService.devices?.getDevice(previousId) ?? homeService.getDevice(previousId);
-        if (prev && prev.availability !== 'offline') {
-          homeService.registerDevice({
-            ...prev,
-            availability: 'offline',
-            endpoints: prev.endpoints.map((ep) => ({ ...ep, availability: 'offline' })),
-          });
-        }
+        syncedDeviceIds.delete(previousId);
+      } else if (prev && prev.availability !== 'offline') {
+        homeService.registerDevice({
+          ...prev,
+          availability: 'offline',
+          endpoints: prev.endpoints.map((ep) => ({ ...ep, availability: 'offline' })),
+        });
       }
     }
   }
 
-  if (purgeMissing) {
-    syncedDeviceIds.clear();
-    for (const id of nextSynced) {
-      syncedDeviceIds.add(id);
-    }
-  } else {
-    for (const id of nextSynced) {
-      syncedDeviceIds.add(id);
-    }
+  for (const id of nextSynced) {
+    syncedDeviceIds.add(id);
   }
 }
 

@@ -56,16 +56,16 @@ export async function handleCameraSessions(
   const inputEndAt = typeof inputRecord.endAt === 'number' ? inputRecord.endAt : 0;
   const inputEvent = inputRecord.event;
   const inputViewerId = typeof inputRecord.viewerId === 'string' ? inputRecord.viewerId : '';
+  if (!match[2] && req.method === 'DELETE') {
+    await service.release(match[1], inputOwner);
+    json(res, 200, { released: true });
+    return true;
+  }
   const found = service.sessions.get(match[1]);
   const recordJob = match[4] && found ? found.ring?.jobs.get(match[4]) : undefined;
   let session: CameraSessionsSession;
   if (recordJob && found && recordJob.owner === inputOwner) session = found;
   else session = service.owned(match[1], inputOwner);
-  if (!match[2] && req.method === 'DELETE') {
-    await service.release(session.id, inputOwner);
-    json(res, 200, { released: true });
-    return true;
-  }
   if (match[2] === 'lease' && req.method === 'POST') {
     json(res, 200, service.renew(session.id, inputOwner));
     return true;

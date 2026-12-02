@@ -97,8 +97,11 @@ describe('Power strip sub-device folding & orphan pruning', () => {
         { entryId: 'meross-entry', domain: 'meross_lan', title: 'Meross', data: {} },
       ]);
       await vi.waitFor(() => {
-        expect(home.getDevice('ha:meross-entry:channel-2')).toBeUndefined();
-        expect(home.getDevice('ha:meross-entry:parent-strip')).toBeDefined();
+        expect(home.devices.getDevice('ha:meross-entry:channel-2')).toBeUndefined();
+        expect(home.listDevices().map((d) => d.id)).toEqual(['ha:meross-entry:parent-strip']);
+        expect(home.getDevice('ha:meross-entry:channel-2')?.id).toBe(
+          'ha:meross-entry:parent-strip',
+        );
       });
       const parent = home.getDevice('ha:meross-entry:parent-strip');
       expect(parent?.deviceType).toBe('power_strip');

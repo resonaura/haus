@@ -58,7 +58,15 @@ export async function resolveInitialGpuiSession<TSession extends GpuiStartupSess
   readonly clearSessionCache: () => void;
 }): Promise<GpuiStartupResolution<TSession>> {
   if (hasExistingSession) {
-    return { initial: await openSession(), showLive: true };
+    try {
+      return { initial: await openSession(), showLive: true };
+    } catch (error) {
+      return {
+        initialError:
+          error instanceof Error ? error.message : 'The camera session could not be updated.',
+        showLive: false,
+      };
+    }
   }
   if (demo) {
     return { showLive: false };
@@ -89,10 +97,26 @@ export async function resolveInitialGpuiSession<TSession extends GpuiStartupSess
   }
 
   try {
-    await candidate.streams.close().catch(() => undefined);
+    await candidate.streams.close();
+  } catch (error) {
+    return {
+      initialError:
+        error instanceof Error ? error.message : 'Camera shutdown could not be confirmed.',
+      showLive: false,
+    };
+  }
+  try {
     candidate.runtime.dispose();
+    await candidate.store.close();
+  } catch (error) {
+    return {
+      initialError:
+        error instanceof Error
+          ? error.message
+          : 'The temporary desktop session could not be closed.',
+      showLive: false,
+    };
   } finally {
-    await candidate.store.close().catch(() => undefined);
     clearSessionCache();
   }
   return { showLive: false };

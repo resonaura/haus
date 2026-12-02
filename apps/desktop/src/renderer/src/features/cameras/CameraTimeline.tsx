@@ -7,8 +7,8 @@
 
 import { createPortal } from 'react-dom';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { Box, HausButton, HausScrollArea, Heading, Pressable, Text } from '@haus/ui';
-import { Clock3, Download, Film, Play, Pause, LoaderCircle, Settings2 } from 'lucide-react';
+import { Box, HausButton, HausScrollArea, HausSpinner, Heading, Pressable, Text } from '@haus/ui';
+import { Clock3, Download, Film, Play, Pause, Settings2 } from 'lucide-react';
 import { RecordingCalendar } from './RecordingCalendar';
 import { useRecordingHistory } from './useRecordingHistory';
 import { recordingDay, recordingDayRange } from '../../model/recording-calendar';
@@ -243,9 +243,7 @@ export function CameraTimeline({
               </Pressable>
             )}
             {expanded ? 'History' : ''}{' '}
-            {slowLoading && (
-              <LoaderCircle size={13} className="spin" aria-label="Loading recordings" />
-            )}
+            {slowLoading && <HausSpinner size={13} label="Loading recordings" />}
           </Heading>
           <Text semantic="p">
             {selected

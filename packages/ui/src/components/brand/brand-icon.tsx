@@ -23,13 +23,13 @@ import {
   getBrandIconCacheEpoch,
   getBrandPlaceholderUri,
   inflightBrandTiles,
-  invalidateBrandIconCache,
   padPlaceholderSvgForShadowLayout,
   placeholderGlyphKindForBrand,
   reconcileHubBrandIconRevision,
   rememberResolvedBrandTile,
   resolvedBrandTileCache,
   scheduleBrandTileLoad,
+  subscribeBrandPortInvalidation,
   useBrandIconCacheVersion,
 } from './brand-cache.js';
 import { resolveProtocolBrandSvgUri } from './device-artworks.js';
@@ -228,16 +228,6 @@ function areBrandIconPropsEqual(prev: BrandIconProps, next: BrandIconProps): boo
   );
 }
 
-const subscribedPorts = new WeakSet<BrandIconPort>();
-
-function ensurePortInvalidationSubscription(port: BrandIconPort | undefined): void {
-  if (!port?.subscribeInvalidation || subscribedPorts.has(port)) return;
-  subscribedPorts.add(port);
-  port.subscribeInvalidation((revision) => {
-    invalidateBrandIconCache(revision);
-  });
-}
-
 /**
  * Unified `@haus/icons` continuous-supercircle (`266.24/1024`, `tileFraction = 0.9`)
  * brand icon shared across Electron, GPUIX, and mobile.
@@ -263,9 +253,7 @@ export const BrandIcon = memo(function BrandIcon({
   const requestSize = size ?? 44;
   const dpr = Math.max(2, Math.min(3, Math.round(viewport.dpr || 2)));
 
-  useEffect(() => {
-    ensurePortInvalidationSubscription(brandIcons);
-  }, [brandIcons]);
+  useEffect(() => subscribeBrandPortInvalidation(brandIcons), [brandIcons]);
 
   const style = useMemo<ResolvedIconStyle>(
     () => brandIcons?.iconStyle ?? resolveIconStyle(DEFAULT_ICON_STYLE, themeDark),
@@ -361,7 +349,11 @@ export const BrandIcon = memo(function BrandIcon({
           brandIcons,
         );
         if (current && resolved) {
-          setTileState({ key: styleCacheKey, tile: resolved });
+          setTileState((prev) =>
+            prev.key === styleCacheKey && prev.tile === resolved
+              ? prev
+              : { key: styleCacheKey, tile: resolved },
+          );
         }
       });
     };

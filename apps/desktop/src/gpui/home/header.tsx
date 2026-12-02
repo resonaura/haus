@@ -135,6 +135,7 @@ export function WorkspaceCategoryRail({
   route,
   activeCategory,
   bleedX,
+  stickyTopPx,
   liquidGlass,
   onGo,
 }: {
@@ -142,6 +143,7 @@ export function WorkspaceCategoryRail({
   readonly route: HomeRoute;
   readonly activeCategory?: HomeDashboard['categories'][number];
   readonly bleedX: number;
+  readonly stickyTopPx?: number;
   readonly liquidGlass?: Partial<LiquidGlassSettings>;
   readonly onGo: (route: HomeRoute) => void;
 }) {
@@ -158,11 +160,8 @@ export function WorkspaceCategoryRail({
       categories={items}
       selected={selected}
       bleedX={bleedX}
-      liquidGlass={{
-        enabled: glass.enabled,
-        refractionStrength: glass.refractionStrength,
-        dispersion: glass.dispersion,
-      }}
+      stickyTopPx={stickyTopPx}
+      liquidGlass={glass}
       onSelect={(id) => onGo(id === 'servers' ? 'servers' : id ? `category:${id}` : 'home')}
     />
   );

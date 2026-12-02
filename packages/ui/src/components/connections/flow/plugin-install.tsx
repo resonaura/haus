@@ -7,7 +7,7 @@
 
 import { colorToken, corners, insets, pct, px, rgba } from '../../../ir/geometry.js';
 import { SolidMaterial } from '../../../ir/materials.js';
-import { HausButton, Row, Stack, Text, useHausUi } from '../../../primitives/index.js';
+import { HausButton, HausSpinner, Row, Stack, Text, useHausUi } from '../../../primitives/index.js';
 import { ManagementGlassCard, ManagementStatusPill } from '../../brand/index.js';
 import { UiIcon } from '../../icon.js';
 
@@ -141,7 +141,7 @@ export function PluginInstallFlowView({
           style={{ layout: { width: pct(100) } }}
         >
           <Row align="center" gapPx={10}>
-            <UiIcon name="loader-circle" size={16} />
+            <HausSpinner size={16} label="Loading plugin details" />
             <Text size={13} tone="muted">
               {`Loading ${rtLabel} plugin details…`}
             </Text>
@@ -207,7 +207,7 @@ export function PluginInstallFlowView({
                 corners: corners(14),
               }}
             >
-              <UiIcon name="loader-circle" size={16} />
+              <HausSpinner size={16} label="Installing driver" />
               <Stack gapPx={2}>
                 <Text size={12.5} weight={600}>
                   {STAGE_LABELS[stage ?? ''] ?? 'Installing driver…'}
@@ -269,7 +269,11 @@ export function PluginInstallFlowView({
                 disabled={busy}
                 onPress={onInstall}
               >
-                <UiIcon name={busy ? 'loader-circle' : 'plus'} size={14} color={primaryFg} />
+                {busy ? (
+                  <HausSpinner size={14} color={primaryFg} label="Installing" />
+                ) : (
+                  <UiIcon name="plus" size={14} color={primaryFg} />
+                )}
                 <Text
                   size={12.5}
                   style={{ typography: { color: colorToken('accentForeground'), weight: 600 } }}

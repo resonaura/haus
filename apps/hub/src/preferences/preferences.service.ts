@@ -2,6 +2,8 @@
 
 import { Inject, Injectable, Optional, type OnModuleDestroy } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { sanitizeAdaptiveLightingMap, sanitizeSavedLightPresets } from '@haus/core/optimistic';
+import { sanitizeRemotes } from '@haus/core/remote';
 import { isIconAppearance, isIconTintColor, isIconVariation } from '@haus/icons';
 import { CATALOG_TRANSACTIONS } from '../storage/storage.module.js';
 import { SharedConfigEntity } from '../storage/entities/domains.js';
@@ -24,6 +26,9 @@ const ALLOWED_PREFERENCE_KEYS = new Set([
   'disabledLightGroups',
   'roomIcons',
   'serverDevices',
+  'remotes',
+  'lightPresets',
+  'adaptiveLighting',
   'mqttExportDevices',
   'iconAppearance',
   'iconVariation',
@@ -146,6 +151,20 @@ export class DefaultPreferencesService implements IPreferencesService, OnModuleD
       throw new Error('invalid_shared_config');
     if ('iconTintColor' in patch && !isIconTintColor(patch.iconTintColor))
       throw new Error('invalid_shared_config');
+    if (
+      'remotes' in patch &&
+      (!patch.remotes || typeof patch.remotes !== 'object' || Array.isArray(patch.remotes))
+    )
+      throw new Error('invalid_shared_config');
+    if ('lightPresets' in patch && !Array.isArray(patch.lightPresets))
+      throw new Error('invalid_shared_config');
+    if (
+      'adaptiveLighting' in patch &&
+      (!patch.adaptiveLighting ||
+        typeof patch.adaptiveLighting !== 'object' ||
+        Array.isArray(patch.adaptiveLighting))
+    )
+      throw new Error('invalid_shared_config');
   }
 
   private current(): PreferencesResponseDto {
@@ -158,7 +177,18 @@ export class DefaultPreferencesService implements IPreferencesService, OnModuleD
   ): PreferencesResponseDto {
     return {
       revision: randomUUID(),
-      value: { ...current.value, ...patch },
+      value: {
+        ...current.value,
+        ...patch,
+        // Remote layouts are untrusted client JSON; persist only the validated shape.
+        ...('remotes' in patch ? { remotes: sanitizeRemotes(patch.remotes) } : {}),
+        ...('lightPresets' in patch
+          ? { lightPresets: sanitizeSavedLightPresets(patch.lightPresets) ?? [] }
+          : {}),
+        ...('adaptiveLighting' in patch
+          ? { adaptiveLighting: sanitizeAdaptiveLightingMap(patch.adaptiveLighting) }
+          : {}),
+      },
       updatedAt: Date.now(),
     };
   }

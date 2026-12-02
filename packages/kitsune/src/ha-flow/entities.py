@@ -161,7 +161,10 @@ class IntegrationEntities:
             if (
                 old_state is not None
                 and old_state.state != state.state
-                and state.entity_id.startswith(_SYNC_FLUSH_DOMAINS)
+                and (
+                    state.entity_id.startswith(_SYNC_FLUSH_DOMAINS)
+                    or state.entity_id.endswith("_ir_received")
+                )
             ):
                 if self._flush_handle is not None:
                     self._flush_handle.cancel()

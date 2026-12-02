@@ -117,6 +117,7 @@ describe('NestJS Auth & Control Modules (P11.3)', () => {
         createdAt: 1000,
         lastUsedAt: 1000,
       }),
+      getAuthenticatedClusterInfo: () => undefined,
     };
 
     const mockControlService = {

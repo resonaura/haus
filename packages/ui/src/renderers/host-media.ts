@@ -216,6 +216,15 @@ export interface HostVideoFrame {
   readonly time?: number;
 }
 
+export type HostVideoAudioState = 'connecting' | 'available' | 'missing' | 'unavailable';
+export interface HostVideoFramePlayback {
+  /** Omitted for a paused single-frame preview, which must not initialize an audio device. */
+  readonly audio?: {
+    readonly controls: () => { readonly muted: boolean; readonly volume: number };
+    readonly onState: (state: HostVideoAudioState) => void;
+  };
+}
+
 export interface HostVideoProps {
   readonly composition?: import('../controls/camera/presentation.js').MediaCompositionOptions;
   readonly id?: string;
@@ -226,10 +235,15 @@ export interface HostVideoProps {
   readonly dataAttrs?: HostMediaDataAttrs;
   readonly src?: string;
   /** Native frames are pulled until the surface unmounts or its source changes. */
-  readonly frameSource?: (signal: AbortSignal) => AsyncIterable<HostVideoFrame>;
+  readonly frameSource?: (
+    signal: AbortSignal,
+    playback?: HostVideoFramePlayback,
+  ) => AsyncIterable<HostVideoFrame>;
   readonly poster?: string;
   readonly autoPlay?: boolean;
   readonly muted?: boolean;
+  readonly volume?: number;
+  readonly onAudioState?: (state: HostVideoAudioState) => void;
   readonly playsInline?: boolean;
   readonly loop?: boolean;
   readonly controls?: boolean;

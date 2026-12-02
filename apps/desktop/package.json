@@ -77,7 +77,7 @@
   "scripts": {
     "dev": "node scripts/dev.ts",
     "dev:web": "vite --config vite.web.config.ts --host 127.0.0.1",
-    "dev:gpui": "bun scripts/gpui/dev.ts",
+    "dev:gpui": "bun --conditions=development scripts/gpui/dev.ts",
     "build:gpui": "tsc -p scripts/gpui && bun scripts/gpui/build.ts",
     "check:gpui": "bun --conditions=development scripts/check-gpui.ts && bun --conditions=development scripts/check-pairing.ts && bun --conditions=development scripts/gpui/checks/native-leaves.tsx",
     "check:gpui:packed": "bun --conditions=development scripts/gpui/packed.ts",
@@ -85,7 +85,8 @@
     "check:gpui:statistics": "bun --conditions=development scripts/gpui/statistics.tsx",
     "check:gpui:video": "bun scripts/gpui/verify.ts",
     "check:gpui:camera-modal": "bun --conditions=development scripts/gpui/check-camera-modal.tsx",
-    "build": "tsc --noEmit && electron-vite build && pnpm build:touchbar",
+    "build": "tsc --noEmit && electron-vite build && pnpm build:touchbar && pnpm build:audio",
+    "build:audio": "bun scripts/media.ts",
     "typecheck": "tsc --noEmit && tsc -p scripts/gpui && tsc -p test",
     "preview": "electron-vite preview",
     "package": "electron-builder --dir",

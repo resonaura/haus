@@ -5,7 +5,6 @@ import {
   toggleAppVisibilityPatch,
   toggleHomeVisibilityPatch,
   cameraSpotlightCommand,
-  cameraSpotlightControl,
   type CameraDeviceConfig,
 } from '@haus/core/transport';
 import type { HassEntity, Snapshot } from '@haus/ha/types';
@@ -107,16 +106,14 @@ export function CameraSettingsTabContent({
       .map((entry) => entry.id),
   );
   const spotlight = settings?.spotlight;
-  const secondaryItems = [
-    ...(spotlight ? [cameraSpotlightControl(spotlight)] : []),
-    ...cameraControls(
-      cameraId,
-      title,
-      relatedEntities.filter((entity) => entity.entity_id !== spotlight?.id),
-      operatingIds,
-      (id, intent, value) => Boolean(availableAction(snapshot, id, intent, value)),
-    ),
-  ];
+  const secondaryItems = cameraControls(
+    cameraId,
+    title,
+    relatedEntities,
+    operatingIds,
+    (id, intent, value) => Boolean(availableAction(snapshot, id, intent, value)),
+    spotlight,
+  );
 
   const refreshSettings = async () => {
     if (!cameraApi) return undefined;

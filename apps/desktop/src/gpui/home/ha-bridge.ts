@@ -27,6 +27,8 @@ import {
 import { getSharedGpuiCameraSnapshotWorker } from '../camera/snapshot-worker.js';
 import type { HomeAssistantConnection } from '../../main/connection.js';
 import { HausHelper } from '../../main/helper.js';
+import { HelperLive } from '../../main/helper-live.js';
+import { hubConnLog, observeDesktopOperation } from '../../main/logging/logger.js';
 import type { HubSessionManagerDependencies } from '../../main/hub-session.js';
 import type { HubConnection } from '../../main/hub/connection.js';
 import { isRecord } from '../../main/hub/types.js';
@@ -221,6 +223,24 @@ export function startGpuiPreferencePoll(
   return timer;
 }
 
+export function createGpuiPreferenceSession(
+  options: Parameters<typeof createGpuiPreferenceSync>[0] & { readonly intervalMs: number },
+): { sync(): Promise<void>; stop(): void } {
+  const sync = createGpuiPreferenceSync(options);
+  const timer = startGpuiPreferencePoll(
+    sync,
+    () => options.connection.connected,
+    options.intervalMs,
+  );
+  return {
+    sync: () => sync.sync(),
+    stop: () => {
+      sync.stop();
+      clearInterval(timer);
+    },
+  };
+}
+
 export function handleHaRuntimeEvent(
   event: NativeEvent,
   ha: HomeAssistantConnection,
@@ -252,25 +272,27 @@ export async function readGpuiCameraSnapshot(
   entityId: string,
   allowWorker = false,
 ): Promise<string | null> {
-  if (sessionKind === 'haus-hub' && allowWorker) {
-    const token = hubConnection.getBearerToken();
-    const url = hubConnection.serverUrl;
-    const homeId = hubConnection.credentialScope;
-    if (token && url && homeId) {
-      const workerResult = await getSharedGpuiCameraSnapshotWorker().fetchSnapshot(
-        url,
-        token,
-        homeId,
-        entityId,
-      );
-      if (workerResult) return workerResult.filePath;
+  return observeDesktopOperation('haus:camera-snapshot', async () => {
+    if (sessionKind === 'haus-hub' && allowWorker) {
+      const token = hubConnection.getBearerToken();
+      const url = hubConnection.serverUrl;
+      const homeId = hubConnection.credentialScope;
+      if (token && url && homeId) {
+        const workerResult = await getSharedGpuiCameraSnapshotWorker().fetchSnapshot(
+          url,
+          token,
+          homeId,
+          entityId,
+        );
+        if (workerResult) return workerResult.filePath;
+      }
     }
-  }
-  const frame =
-    sessionKind === 'home-assistant' && haConnection
-      ? await haConnection.cameraLastSnapshot(entityId)
-      : await hubConnection.cameraSnapshot(entityId);
-  return frame?.image ?? null;
+    const frame =
+      sessionKind === 'home-assistant' && haConnection
+        ? await haConnection.cameraLastSnapshot(entityId)
+        : await hubConnection.cameraSnapshot(entityId);
+    return frame?.image ?? null;
+  });
 }
 
 export function readGpuiStatistics(
@@ -320,11 +342,13 @@ export function createGpuiManagementPort(options: {
 }): ManagementPort {
   return {
     management<T = unknown>(input: ManagementRequest): Promise<T> {
-      if (!options.isConnected()) return Promise.reject(new Error('Connect your home first.'));
-      if (options.sessionKind() === 'home-assistant' && options.haConnection) {
-        return options.haConnection.management(input) as Promise<T>;
-      }
-      return options.hubConnection.management(input) as Promise<T>;
+      return observeDesktopOperation('haus:management', () => {
+        if (!options.isConnected()) return Promise.reject(new Error('Connect your home first.'));
+        if (options.sessionKind() === 'home-assistant' && options.haConnection) {
+          return options.haConnection.management(input) as Promise<T>;
+        }
+        return options.hubConnection.management(input) as Promise<T>;
+      });
     },
   };
 }
@@ -350,11 +374,28 @@ export function createGpuiBrandIconsBridge(options: {
           const hubTile = await options.hubConnection.brandIconTile(kind, id, style, hint);
           if (hubTile?.rendered && hubTile.dataUri) return hubTile;
           if (hubTile?.dataUri) {
-            return resolveGpuiLocalBrandTile(kind, id, style, hint, async () => ({
+            const localTile = await resolveGpuiLocalBrandTile(kind, id, style, hint, async () => ({
               dataUri: hubTile.dataUri ?? null,
               isFallback: Boolean(hubTile.dataUri?.startsWith('data:image/svg+xml;')),
             }));
+            return localTile
+              ? {
+                  dataUri: localTile.dataUri,
+                  rendered: localTile.rendered,
+                  layout: localTile.layout,
+                  ...(hubTile.revision ? { revision: hubTile.revision } : {}),
+                }
+              : null;
           }
+          // Hub did not return a tile; avoid emitting local cache revision as a Hub revision.
+          const fallbackTile = await resolveGpuiLocalBrandTile(kind, id, style, hint);
+          return fallbackTile
+            ? {
+                dataUri: fallbackTile.dataUri,
+                rendered: fallbackTile.rendered,
+                layout: fallbackTile.layout,
+              }
+            : null;
         } else if (options.haConnection) {
           const haConn = options.haConnection;
           return resolveGpuiLocalBrandTile(kind, id, style, hint, async () => {
@@ -384,6 +425,42 @@ export function createGpuiBrandIconsBridge(options: {
   });
 }
 
+export function createGpuiHubLiveClient(options: {
+  readonly enabled: boolean;
+  readonly isHubSession: () => boolean;
+  readonly hubConnection: HubConnection;
+  readonly syncPreferences: () => void;
+}): HelperLive | undefined {
+  if (!options.enabled) return undefined;
+  return new HelperLive(
+    async () => {
+      const url = options.hubConnection.serverUrl;
+      const token = options.hubConnection.getBearerToken();
+      if (!url || !token) throw new Error('Hub live stream requires a Hub session.');
+      return { url, token };
+    },
+    () => (options.isHubSession() ? options.hubConnection.serverUrl : undefined),
+    (event) => {
+      if (event.type !== 'helper-live' || !event.online) return;
+      if (!options.isHubSession() || !options.hubConnection.connected) return;
+      if (event.topic === 'devices' && event.stateChanges && !event.registryChanged) {
+        options.hubConnection.applyLiveStateChanges(event.stateChanges);
+        return;
+      }
+      if (['devices', 'scenes', 'apps', 'home'].includes(event.topic ?? '')) {
+        void options.hubConnection
+          .refresh(Boolean(event.registryChanged) || event.topic === 'scenes')
+          .catch((err) =>
+            hubConnLog.warnThrottled('live-refresh', 'Live refresh deferred', 15_000, err),
+          );
+      }
+      if (event.topic === 'preferences' || !event.topic || event.topic === 'home') {
+        options.syncPreferences();
+      }
+    },
+  );
+}
+
 export function createGpuiRuntimePorts(options: {
   readonly sessionKind: () => 'haus-hub' | 'home-assistant';
   readonly isConnected: () => boolean;
@@ -391,6 +468,8 @@ export function createGpuiRuntimePorts(options: {
   readonly hubConnection: HubConnection;
   readonly haConnection?: HomeAssistantConnection;
   readonly subscribeBrandInvalidation: (listener: (revision?: string) => void) => () => void;
+  readonly liveEnabled: boolean;
+  readonly syncPreferences: () => void;
 }) {
   return {
     alertsTransport: createGpuiAlertsTransport(options),
@@ -398,6 +477,12 @@ export function createGpuiRuntimePorts(options: {
     brandIcons: createGpuiBrandIconsBridge({
       ...options,
       subscribeInvalidation: options.subscribeBrandInvalidation,
+    }),
+    hubLive: createGpuiHubLiveClient({
+      enabled: options.liveEnabled,
+      isHubSession: () => options.sessionKind() === 'haus-hub',
+      hubConnection: options.hubConnection,
+      syncPreferences: options.syncPreferences,
     }),
   };
 }

@@ -15,7 +15,7 @@ import {
   Text,
 } from '../../primitives/index.js';
 import { UiIcon } from '../icon.js';
-import type { UiIconName } from '../icons.js';
+import { AppleTvRemotePanel } from './modal/apple-tv-remote.js';
 
 function parseHexColor(hex: string) {
   const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex.trim());
@@ -102,17 +102,6 @@ export function LightGroupPanel({
   );
 }
 
-const REMOTE_ICON: Readonly<Record<string, UiIconName>> = {
-  up: 'arrow-up',
-  left: 'arrow-left',
-  select: 'check',
-  right: 'arrow-right',
-  down: 'arrow-down',
-  home: 'house',
-  menu: 'corner-up-left',
-  play_pause: 'play',
-};
-
 export function MediaRemotePanel({
   disabled,
   onCommand,
@@ -120,52 +109,7 @@ export function MediaRemotePanel({
   readonly disabled: boolean;
   readonly onCommand: (command: string) => void;
 }) {
-  const btn = (command: string, label: string) => (
-    <HausButton
-      key={command}
-      id={`remote-${command}`}
-      size="sm"
-      variant="secondary"
-      aria-label={label}
-      disabled={disabled}
-      onPress={() => onCommand(command)}
-    >
-      <Row align="center" gapPx={5} style={{ pointerEvents: 'none' }}>
-        <UiIcon name={REMOTE_ICON[command] ?? 'radio'} size={14} />
-        <Text size={11}>{label}</Text>
-      </Row>
-    </HausButton>
-  );
-
-  return (
-    <Stack
-      gapPx={10}
-      style={{
-        layout: { width: pct(100), padding: insets(12) },
-        material: new SolidMaterial(colorToken('surface')),
-        border: { width: 1, color: colorToken('border') },
-        corners: corners(14),
-      }}
-    >
-      <Text size={12} weight={600}>
-        Remote
-      </Text>
-      <Stack align="center" gapPx={6}>
-        {btn('up', 'Up')}
-        <Row justify="center" gapPx={8}>
-          {btn('left', 'Left')}
-          {btn('select', 'Select')}
-          {btn('right', 'Right')}
-        </Row>
-        {btn('down', 'Down')}
-      </Stack>
-      <Row justify="center" gapPx={8} wrap>
-        {btn('menu', 'Back')}
-        {btn('home', 'Home')}
-        {btn('play_pause', 'Play / Pause')}
-      </Row>
-    </Stack>
-  );
+  return <AppleTvRemotePanel disabled={disabled} onCommand={onCommand} />;
 }
 
 export interface PortablePowerOutlet {

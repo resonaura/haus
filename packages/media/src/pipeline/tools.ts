@@ -1,16 +1,18 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { spawn } from 'node:child_process';
+import { audioOutputPath } from './assets.js';
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
 
 export type MediaSpawnOptions = Omit<SpawnOptions, 'shell'>;
 
-export type MediaToolName = 'ffmpeg' | 'ffprobe' | 'camera';
+export type MediaToolName = 'ffmpeg' | 'ffprobe' | 'camera' | 'audio';
 
 export interface MediaToolchain {
   readonly ffmpeg: string;
   readonly ffprobe: string;
   readonly camera: string;
+  readonly audio: string;
 }
 
 export interface MediaRuntimeOptions {
@@ -35,6 +37,12 @@ export class MediaRuntime {
   readonly spawnProcess: typeof spawn;
 
   constructor({ tools = {}, spawnProcess = spawn }: MediaRuntimeOptions = {}) {
+    const camera = toolPath(
+      tools.camera,
+      process.env.HAUS_CAMERA_MEDIA_BIN,
+      undefined,
+      'haus-camera-media',
+    );
     this.tools = Object.freeze({
       ffmpeg: toolPath(
         tools.ffmpeg,
@@ -48,11 +56,12 @@ export class MediaRuntime {
         process.env.FFPROBE_PATH,
         'ffprobe',
       ),
-      camera: toolPath(
-        tools.camera,
-        process.env.HAUS_CAMERA_MEDIA_BIN,
+      camera,
+      audio: toolPath(
+        tools.audio,
+        process.env.HAUS_AUDIO_OUTPUT_BIN,
         undefined,
-        'haus-camera-media',
+        audioOutputPath(camera),
       ),
     });
     this.spawnProcess = spawnProcess;

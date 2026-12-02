@@ -29,6 +29,63 @@ function fakeSession(
 }
 
 describe('GPUI startup mode resolution', () => {
+  it('keeps a retained session when its camera engine cannot safely upgrade', async () => {
+    const clearSessionCache = vi.fn();
+    const result = await resolveInitialGpuiSession({
+      demo: false,
+      forceLive: false,
+      hasExistingSession: true,
+      openSession: async () => {
+        throw new Error('Restart Haus to load the updated camera engine.');
+      },
+      clearSessionCache,
+    });
+    expect(result).toEqual({
+      showLive: false,
+      initialError: 'Restart Haus to load the updated camera engine.',
+    });
+    expect(clearSessionCache).not.toHaveBeenCalled();
+  });
+
+  it('keeps an unpaired temporary owner and credentials when camera shutdown is unconfirmed', async () => {
+    const session = fakeSession(),
+      clearSessionCache = vi.fn();
+    session.streams.close.mockRejectedValueOnce(
+      new Error('Camera shutdown could not be confirmed.'),
+    );
+    const result = await resolveInitialGpuiSession({
+      demo: false,
+      forceLive: false,
+      hasExistingSession: false,
+      openSession: async () => session,
+      clearSessionCache,
+    });
+    expect(result).toEqual({
+      showLive: false,
+      initialError: 'Camera shutdown could not be confirmed.',
+    });
+    expect(session.runtime.dispose).not.toHaveBeenCalled();
+    expect(session.store.close).not.toHaveBeenCalled();
+    expect(clearSessionCache).not.toHaveBeenCalled();
+  });
+
+  it('surfaces credential-store cleanup failure after confirming that no camera owner remains', async () => {
+    const session = fakeSession(),
+      clearSessionCache = vi.fn();
+    session.store.close.mockRejectedValueOnce(new Error('Store cleanup failed.'));
+    const result = await resolveInitialGpuiSession({
+      demo: false,
+      forceLive: false,
+      hasExistingSession: false,
+      openSession: async () => session,
+      clearSessionCache,
+    });
+    expect(result).toEqual({ showLive: false, initialError: 'Store cleanup failed.' });
+    expect(session.streams.close).toHaveBeenCalledOnce();
+    expect(session.runtime.dispose).toHaveBeenCalledOnce();
+    expect(clearSessionCache).toHaveBeenCalledOnce();
+  });
+
   it('detects --demo and HAUS_GPUI_DEMO=1 while letting --live take precedence', () => {
     expect(resolveGpuiStartupOptions(['bun', 'index.tsx'], {})).toEqual({
       demo: false,

@@ -17,13 +17,13 @@ import {
   acceptsReadingForEndpoint,
   buildEndpointStatePatchUpdate,
   devicePersistedMetadataEqual,
-  EndpointReadings,
-  LiveDevicePublisher,
+  type EndpointReadings,
+  type LiveDevicePublisher,
   readEndpointProperty,
 } from './readings.js';
 import type { HomeRoomsManager } from './rooms.js';
 import type { HomeRulesManager } from './home-rules.js';
-import { HomeStatsTracker } from './home-stats.js';
+import type { HomeStatsTracker } from './home-stats.js';
 import { STATS_COLLECTOR, STATS_STORE } from '../stats/tokens.js';
 import type { StatsCollector } from '../stats/stats.collector.js';
 import type { StatsStore } from '../stats/stats.store.js';
@@ -46,7 +46,7 @@ import {
   type TriggerEvent,
 } from '@haus/core';
 import {
-  HomeCommands,
+  type HomeCommands,
   type DeviceCommandHandler,
   type DeviceCommandHandlerOptions,
   type DeviceCommandReceipt,
@@ -75,7 +75,9 @@ import { ClusterLeaseService } from '../cluster/coordination/leases.js';
 import { ClusterOrchestrator } from '../cluster/coordination/orchestrator.js';
 import { ClusterSyncService } from '../cluster/sync/service.js';
 import { HomeClusterCoordinator } from './cluster-apps.js';
-import { initializeHomeRulesAndCluster } from './home-wiring.js';
+import { createHomeIoPipeline, initializeHomeRulesAndCluster } from './home-wiring.js';
+import type { AdaptiveLightingConfig } from '@haus/core/optimistic';
+import type { AdaptiveLightingEngine } from './adaptive/service.js';
 
 export const STANDALONE_HOME_SERVICE = 'STANDALONE_HOME_SERVICE';
 
@@ -91,6 +93,7 @@ export class StandaloneHomeService implements OnModuleInit, OnModuleDestroy {
   private readonly persistence: StandaloneHomePersistence;
   private readonly statsTracker: HomeStatsTracker;
   private readonly rulesManager: HomeRulesManager;
+  private readonly adaptiveLighting: AdaptiveLightingEngine;
   private readonly commands: HomeCommands;
   private readonly endpointStates = new Map<string, Record<string, unknown>>();
   private readonly endpointReadings: EndpointReadings;
@@ -125,51 +128,30 @@ export class StandaloneHomeService implements OnModuleInit, OnModuleDestroy {
       clusterOrchestrator,
     );
     this.persistence = new StandaloneHomePersistence(transactions);
-    this.statsTracker = new HomeStatsTracker({
-      listDevices: () => this.devices.listDevices(),
-      getDeviceByEndpoint: (id) => this.devices.getDeviceByEndpointId(id),
+    const { statsTracker, livePublisher, endpointReadings, commands } = createHomeIoPipeline({
+      devices: this.devices,
+      actionQueue: this.actionQueue,
+      endpointStates: this.endpointStates,
+      deviceListeners: this.deviceListeners,
       persistence: this.persistence,
-      getCollector: () => this.statsCollector,
-      getStatsStore: () => this.statsStore,
+      clusterCoordinator: this.clusterCoordinator,
+      resolveEndpointId: (id) => this.resolveEndpointId(id),
+      dispatchAutomationEvent: (event) => this.dispatchAutomationEvent(event),
+      statsCollector: this.statsCollector,
+      statsStore: this.statsStore,
+      liveService: this.liveService,
     });
-    const onStateUpdated = (
-      endpointId: string,
-      fullState: Record<string, unknown>,
-      patch: Record<string, unknown>,
-    ) => {
-      this.statsTracker.recordUpdate(endpointId, fullState, patch);
-      this.clusterCoordinator.scheduleCacheSync(`endpoint:${endpointId}`);
-    };
-    this.livePublisher = new LiveDevicePublisher(this.liveService, this.deviceListeners);
-    this.endpointReadings = new EndpointReadings(
-      this.endpointStates,
-      this.persistence,
-      (endpointId, fullState, patch) => {
-        this.livePublisher.publishState(endpointId, fullState);
-        onStateUpdated(endpointId, fullState, patch);
-      },
-    );
-    this.commands = new HomeCommands(
-      this.devices,
-      this.actionQueue,
-      this.endpointStates,
-      this.persistence,
-      (id) => this.resolveEndpointId(id),
-      (epId, state) => this.livePublisher.publishState(epId, state),
-      (event) => this.dispatchAutomationEvent(event),
-      onStateUpdated,
-      (dev, epId, cap, cmd, params) =>
-        this.clusterCoordinator.forwardDeviceCommand(dev, epId, cap, cmd, params),
-    );
-    const { apps, appManager } = createStandaloneAppManager(
+    this.statsTracker = statsTracker;
+    this.livePublisher = livePublisher;
+    this.endpointReadings = endpointReadings;
+    this.commands = commands;
+    ({ apps: this.apps, appManager: this.appManager } = createStandaloneAppManager(
       this.installedApps,
       this.identities,
       this.persistence,
       this.liveService,
       this.appSupervisor,
-    );
-    this.apps = apps;
-    this.appManager = appManager;
+    ));
     this.appManager.setClusterCoordinator(this.clusterCoordinator);
     const wired = initializeHomeRulesAndCluster({
       devices: this.devices,
@@ -202,6 +184,7 @@ export class StandaloneHomeService implements OnModuleInit, OnModuleDestroy {
     this.automationExecutor = wired.automationExecutor;
     this.automationEngine = wired.automationEngine;
     this.rulesManager = wired.rulesManager;
+    this.adaptiveLighting = wired.adaptiveLighting;
     this.loadAndApplySnapshot = wired.loadAndApply;
   }
 
@@ -220,6 +203,7 @@ export class StandaloneHomeService implements OnModuleInit, OnModuleDestroy {
   }
 
   async onModuleDestroy(): Promise<void> {
+    this.adaptiveLighting.dispose();
     this.clusterCoordinator.dispose();
     this.statsTracker.close();
     this.livePublisher.close();
@@ -347,6 +331,13 @@ export class StandaloneHomeService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
+  listAdaptiveLightingConfigs() {
+    return this.adaptiveLighting.listConfigs();
+  }
+  setAdaptiveLighting(epId: string, enabled: boolean, patch?: Partial<AdaptiveLightingConfig>) {
+    return this.adaptiveLighting.setEnabled(epId, enabled, patch);
+  }
+
   async updateEndpointState(
     endpointId: string,
     patch: Record<string, unknown>,
@@ -358,9 +349,10 @@ export class StandaloneHomeService implements OnModuleInit, OnModuleDestroy {
     const outcome = await this.stateQueue.run(canonicalEpId, async () => {
       const resolved = this.devices.getEndpoint(canonicalEpId);
       if (!resolved || !acceptsReadingForEndpoint(resolved.endpoint, source)) return undefined;
+      const priorSnapshot = this.endpointStates.get(canonicalEpId);
       const update = buildEndpointStatePatchUpdate(
         canonicalEpId,
-        this.endpointStates.get(canonicalEpId),
+        priorSnapshot,
         previousState,
         patch,
         dispatchTriggers,
@@ -368,7 +360,7 @@ export class StandaloneHomeService implements OnModuleInit, OnModuleDestroy {
       if (!update) return undefined;
       this.endpointStates.set(canonicalEpId, update.current);
       this.livePublisher.publishState(canonicalEpId, update.current);
-      return { ...update, device: resolved.device };
+      return { ...update, device: resolved.device, priorSnapshot };
     });
     if (!outcome) return;
     const dispatchTask =
@@ -378,6 +370,11 @@ export class StandaloneHomeService implements OnModuleInit, OnModuleDestroy {
           ? this.rulesManager.dispatchAutomationEvents(outcome.pending)
           : undefined;
     void this.persistence.save('endpoint_state', canonicalEpId, outcome.current);
+    void this.adaptiveLighting.handleStateTransition(
+      canonicalEpId,
+      outcome.priorSnapshot,
+      outcome.current,
+    );
     this.statsTracker.recordUpdate(canonicalEpId, outcome.current, patch, outcome.device);
     this.clusterCoordinator.scheduleCacheSync(`endpoint:${canonicalEpId}`);
     if (dispatchTask) await dispatchTask;
@@ -390,6 +387,7 @@ export class StandaloneHomeService implements OnModuleInit, OnModuleDestroy {
     parameters?: Record<string, unknown>,
     dispatchTriggers = true,
   ): Promise<DeviceCommandReceipt> {
+    void this.adaptiveLighting.handleExternalCommand(endpointId, capability, command, parameters);
     return this.commands.execute(endpointId, capability, command, parameters, dispatchTriggers);
   }
   executeObservedDeviceCommand(

@@ -7,7 +7,12 @@
 
 import { colorToken, corners, insets, pct, px, rgba } from '../ir/geometry.js';
 import { SolidMaterial } from '../ir/materials.js';
-import { SWITCH_SIZES, SLIDER_SIZES } from '../tokens/controls.js';
+import {
+  createGlassSurfaceMaterial,
+  SLIDER_SIZES,
+  SWITCH_SIZES,
+  THUMB_SHADOWS,
+} from '../tokens/controls.js';
 import {
   mergeStyleSpecs,
   UiNode,
@@ -33,11 +38,9 @@ export class SwitchBlueprint implements UiComponent<SwitchBlueprintProps> {
 
   build(props: SwitchBlueprintProps, theme: UiTheme): UiNode {
     const dim = SWITCH_SIZES[props.size ?? 'md'];
-    const isDark = theme.mode === 'dark';
-    const travel = dim.width - dim.thumbWidth - dim.pad * 2;
     const trackMaterial = props.checked
-      ? new SolidMaterial(theme.color('accent'))
-      : new SolidMaterial(isDark ? rgba(255, 255, 255, 0.16) : rgba(0, 0, 0, 0.12));
+      ? new SolidMaterial(theme.color('switchOn'))
+      : new SolidMaterial(theme.color('switchTrack'));
 
     const thumbNode = new UiNode({
       kind: 'box',
@@ -47,21 +50,10 @@ export class SwitchBlueprint implements UiComponent<SwitchBlueprintProps> {
           height: px(dim.thumbHeight),
           flexShrink: 0,
         },
-        material: new SolidMaterial(
-          props.checked
-            ? theme.color('accentForeground')
-            : rgba(255, 255, 255, isDark ? 0.92 : 0.98),
-        ),
+        material: new SolidMaterial(rgba(255, 255, 255, 1)),
         corners: corners(999, 'round'),
-        shadows: [
-          {
-            offsetX: 0,
-            offsetY: 1,
-            blurRadius: 2.5,
-            color: rgba(0, 0, 0, 0.22),
-          },
-        ],
-        transform: { translateX: props.checked ? travel : 0 },
+        shadows: THUMB_SHADOWS,
+        transform: { translateX: props.checked ? dim.travel : 0 },
         transitionMs: 190,
       },
     });
@@ -302,7 +294,6 @@ export class SegmentedControlBlueprint implements UiComponent<SegmentedControlBl
   readonly name = 'HausSegmentedControl';
 
   build(props: SegmentedControlBlueprintProps, theme: UiTheme): UiNode {
-    const isDark = theme.mode === 'dark';
     return new UiNode({
       kind: 'tabs',
       id: props.id,
@@ -313,12 +304,12 @@ export class SegmentedControlBlueprint implements UiComponent<SegmentedControlBl
             display: 'inline-flex',
             direction: 'row',
             alignItems: 'center',
-            gap: px(2),
-            padding: insets(3),
+            gap: px(0),
+            padding: insets(2),
           },
-          material: new SolidMaterial(theme.color('controlFill')),
+          material: createGlassSurfaceMaterial(theme, { variant: 'field', rimPreset: 'pill' }),
           corners: corners(999, 'round'),
-          border: { width: 1, style: 'solid', color: colorToken('border') },
+          border: { width: 0.5, style: 'solid', color: colorToken('materialEdge') },
         },
         props.style,
       ),
@@ -341,21 +332,20 @@ export class SegmentedControlBlueprint implements UiComponent<SegmentedControlBl
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
-              padding: insets(5, 12),
+              height: px(28),
+              padding: insets(0, 14),
             },
-            material: selected
-              ? new SolidMaterial(isDark ? rgba(255, 255, 255, 0.16) : rgba(255, 255, 255, 0.96))
-              : undefined,
+            material: selected ? new SolidMaterial(colorToken('segmentThumb')) : undefined,
             corners: corners(999, 'round'),
             typography: {
-              size: 12.5,
+              size: 13,
               weight: selected ? 600 : 500,
-              color: selected ? colorToken('textPrimary') : colorToken('textMuted'),
+              color: colorToken('segmentLabel'),
             },
             shadows: selected
               ? [{ offsetX: 0, offsetY: 1, blurRadius: 3, color: rgba(0, 0, 0, 0.14) }]
               : undefined,
-            cursor: opt.disabled ? 'not-allowed' : 'pointer',
+            cursor: opt.disabled ? 'default' : 'pointer',
             transitionMs: 160,
           },
         });

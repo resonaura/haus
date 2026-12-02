@@ -3,6 +3,7 @@ import { mediaPlayerState, mergeMediaCapabilities, remoteState } from './media';
 import {
   attachNetworkExtraAttributes,
   imageStateFor,
+  lightStateFor,
   updateStateFor,
   weatherStateFor,
 } from './entities/extras';
@@ -14,7 +15,6 @@ import { privateMediaState, redactAttributes } from './redact.js';
 import {
   NUMERIC_SENSOR_CLASSES,
   slug,
-  colorOf,
   computeFriendlyName,
   inferredDeviceClass,
   resolveLightEffectList,
@@ -61,39 +61,7 @@ export function stateFor(
     : undefined;
 
   if (domain === 'light') {
-    const effectList = resolveLightEffectList(cap, undefined, endpointState);
-    if (effectList?.length) {
-      attributes.effect_list = effectList;
-      attributes.supported_features = Number(attributes.supported_features ?? 0) | 4;
-    }
-    if (!endpointState)
-      return { state: device.protocol === 'mqtt' ? 'off' : 'unknown', attributes };
-    const powerVal = typeof endpointState.power === 'boolean' ? endpointState.power : undefined;
-    const on = truthy(powerVal ?? endpointState.on_off ?? endpointState.state);
-    const rgb = colorOf(endpointState.color);
-    if (typeof endpointState.brightness === 'number') {
-      attributes.brightness = Math.round(endpointState.brightness);
-    }
-    const explicitColorMode =
-      typeof endpointState.color_mode === 'string' && endpointState.color_mode
-        ? endpointState.color_mode
-        : undefined;
-    if (rgb) {
-      attributes.rgb_color = rgb;
-      if (explicitColorMode !== 'color_temp') attributes.color_mode = explicitColorMode ?? 'rgb';
-    }
-    if (Array.isArray(endpointState.hs_color) && endpointState.hs_color.length === 2) {
-      attributes.hs_color = endpointState.hs_color;
-    }
-    if (typeof endpointState.color_temp_kelvin === 'number') {
-      attributes.color_temp_kelvin = endpointState.color_temp_kelvin;
-      if (!rgb || explicitColorMode === 'color_temp') attributes.color_mode = 'color_temp';
-    }
-    if (typeof endpointState.effect === 'string' && endpointState.effect.length > 0) {
-      attributes.effect = endpointState.effect;
-    }
-    const fallbackState = device.protocol === 'mqtt' ? 'off' : 'unknown';
-    return { state: on === undefined ? fallbackState : on ? 'on' : 'off', attributes };
+    return lightStateFor(cap, endpointState, device, attributes);
   }
 
   if (domain === 'climate') {
@@ -206,6 +174,10 @@ export function stateFor(
     if (cap.deviceClass) attributes.device_class = cap.deviceClass;
     const val = typeof raw === 'string' && raw ? raw : options.length > 0 ? options[0]! : 'unknown';
     return { state: val, attributes };
+  }
+
+  if (domain === 'text') {
+    return { state: typeof raw === 'string' ? raw : 'unknown', attributes };
   }
 
   if (domain === 'scene') {
@@ -383,18 +355,29 @@ export function buildView(
         });
         const modes = endpoint.capabilities.map((item) => item.id);
         const colorTempCap = endpoint.capabilities.find((item) => item.id === 'color_temp');
-        const friendlyName = computeFriendlyName(device, endpoint, cap, isSingle);
+        const spotlight =
+          domain === 'light' &&
+          device.category === 'cameras' &&
+          /(?:^|_)spotlight$/.test(endpoint.id);
+        const friendlyName = spotlight
+          ? `${device.name} Spotlight`
+          : computeFriendlyName(device, endpoint, cap, isSingle);
         const identityKey = JSON.stringify([device.id, endpoint.id]);
         const haIdentity =
           endpoint.haIdentity?.domain === domain && !usedHaEntityIdentities.has(identityKey)
             ? endpoint.haIdentity
             : undefined;
-        const hasColor = modes.includes('color');
+        const hasColor = modes.some((m) =>
+          ['color', 'color_hsv', 'hs_color', 'rgb_color', 'xy_color'].includes(m),
+        );
         const hasTemp = modes.includes('color_temp');
-        const supportedColorModes = cap.supportedColorModes?.length
+        const capModes = cap.supportedColorModes?.length
           ? cap.supportedColorModes
+          : endpoint.capabilities.flatMap((item) => item.supportedColorModes ?? []);
+        const supportedColorModes = capModes.length
+          ? capModes
           : [
-              ...(hasColor ? ['rgb'] : []),
+              ...(hasColor ? [modes.includes('color_hsv') ? 'hs' : 'rgb'] : []),
               ...(hasTemp ? ['color_temp'] : []),
               ...(!hasColor && !hasTemp
                 ? [modes.includes('brightness') ? 'brightness' : 'onoff']
@@ -422,6 +405,7 @@ export function buildView(
           attributes: {
             ...(device.protocol === 'mqtt' ? redactAttributes(endpointState?.attributes) : {}),
             friendly_name: friendlyName,
+            ...(spotlight ? { haus_camera_role: 'spotlight' } : {}),
             ...(endpoint.haIdentity || /^[a-z_]+\.[a-z0-9_]+$/.test(endpoint.id)
               ? { haus_ha_entity_id: endpoint.id }
               : {}),

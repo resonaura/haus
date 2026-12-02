@@ -252,6 +252,12 @@ export class CameraIntegrationService implements OnApplicationBootstrap, OnAppli
       await session.connect();
       const cameras = await session.cameras();
       if (this.eufySession !== session || this.isShuttingDown) return;
+      // The WebSocket can become ready before cloud discovery publishes RTSP properties.
+      // Keep retrying discovery instead of retaining an empty connected session forever.
+      if (!cameras.length) {
+        this.resetEufySession(session);
+        return;
+      }
       const legacy = this.homeService?.getDevice(LEGACY_EUFY_CAMERA_ID);
       const boundSerial = legacy?.sourceRefs?.find(
         (ref) => ref.protocol === 'vendor' && ref.instanceId === 'eufy_security',

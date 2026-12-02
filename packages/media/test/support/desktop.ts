@@ -6,7 +6,10 @@ import type { Readable } from 'node:stream';
 import { MediaRuntime } from '../../src/pipeline/tools.js';
 
 /** Encoded, moving 720p30 input for isolated desktop checks; no household media. */
-export async function createDesktopVideoFixture(directory: string): Promise<void> {
+export async function createDesktopVideoFixture(
+  directory: string,
+  { audio = false } = {},
+): Promise<void> {
   const child = new MediaRuntime().spawn(
     'ffmpeg',
     [
@@ -18,6 +21,7 @@ export async function createDesktopVideoFixture(directory: string): Promise<void
       'lavfi',
       '-i',
       'testsrc2=size=1280x720:rate=30',
+      ...(audio ? ['-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=44100'] : []),
       '-t',
       '30',
       '-c:v',
@@ -28,6 +32,7 @@ export async function createDesktopVideoFixture(directory: string): Promise<void
       'zerolatency',
       '-g',
       '30',
+      ...(audio ? ['-c:a', 'aac'] : []),
       '-f',
       'hls',
       '-hls_time',
@@ -61,6 +66,8 @@ export function desktopVideoStream(directory: string, signal: AbortSignal): Read
       join(directory, 'index.m3u8'),
       '-map',
       '0:v:0',
+      '-map',
+      '0:a:0?',
       '-c',
       'copy',
       '-f',

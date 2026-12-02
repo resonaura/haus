@@ -37,7 +37,7 @@ export function HomeCategoryDock({
       categories={categories}
       selected={selected}
       onSelect={onSelect}
-      liquidGlass={{ enabled: glass.enabled }}
+      liquidGlass={glass.settings}
       dockRef={glass.ref}
       dockSurfaceTokens={glass.style as Record<string, string | number | undefined>}
       filterOverlay={glass.filterSvg}

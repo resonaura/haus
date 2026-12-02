@@ -6,7 +6,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Box, HausButton, Heading, SelectInput, Text, TextInput } from '@haus/ui';
+import { Box, HausButton, Heading, SegmentedControl, SelectInput, Text, TextInput } from '@haus/ui';
 import { ArrowUpCircle, Plus, RefreshCw, Search } from 'lucide-react';
 import { BrandIcon } from '../../components/brand/BrandIcon';
 import { ConnectionDetailLayout } from '../connections/ConnectionDetailLayout';
@@ -270,20 +270,20 @@ export function HacsPage({
             <RefreshCw size={16} />
           </HausButton>
         </Box>
-        <Box className="filter-tabs">
-          {['installed', 'updates', 'browse', 'hidden', 'removed'].map((value) => (
-            <HausButton
-              key={value}
-              variant="ghost"
-              aria-pressed={scope === value}
-              onPress={() => setScope(value)}
-            >
-              {value === 'browse' ? 'Explore' : value[0].toUpperCase() + value.slice(1)}
-              {value === 'updates' &&
-                ` · ${repositories.filter((repo) => repo.pending_upgrade).length}`}
-            </HausButton>
-          ))}
-        </Box>
+        <SegmentedControl
+          size="sm"
+          aria-label="HACS catalog filter"
+          value={scope}
+          items={['installed', 'updates', 'browse', 'hidden', 'removed'].map((value) => ({
+            value,
+            label: `${value === 'browse' ? 'Explore' : value[0]!.toUpperCase() + value.slice(1)}${
+              value === 'updates'
+                ? ` · ${repositories.filter((repo) => repo.pending_upgrade).length}`
+                : ''
+            }`,
+          }))}
+          onValueChange={setScope}
+        />
         {scope === 'removed' ? (
           <Box>
             {removed.length ? (

@@ -13,7 +13,7 @@ import {
   type PlaceholderGlyphKind,
   type ResolvedIconStyle,
 } from '@haus/icons';
-import type { BrandIconHint, BrandIconKind, RenderedBrandTile } from './types.js';
+import type { BrandIconHint, BrandIconKind, BrandIconPort, RenderedBrandTile } from './types.js';
 
 export interface BrandIconShadowLayout {
   readonly displaySize: number;
@@ -139,6 +139,7 @@ export const inflightBrandTiles = new Map<string, Promise<RenderedBrandTile | nu
 const placeholderCache = new Map<string, string>();
 
 let observedHubRevision: string | null = null;
+const supersededHubRevisions = new Set<string>();
 let cacheEpoch = 0;
 let activeVersionToken = ICON_CACHE_VERSION;
 const listeners = new Set<() => void>();
@@ -159,6 +160,10 @@ export function registerBrandTileCacheClearHook(hook: () => void): () => void {
   };
 }
 
+export function getObservedHubBrandIconRevision(): string | null {
+  return observedHubRevision;
+}
+
 export function getBrandIconCacheEpoch(): number {
   return cacheEpoch;
 }
@@ -172,6 +177,11 @@ export function invalidateBrandIconCache(nextHubRevision?: string): void {
   resolvedBrandTileCache.clear();
   inflightBrandTiles.clear();
   for (const hook of extraClearHooks) hook();
+  if (clean === null) {
+    supersededHubRevisions.clear();
+  } else if (observedHubRevision && observedHubRevision !== clean) {
+    supersededHubRevisions.add(observedHubRevision);
+  }
   observedHubRevision = clean;
   cacheEpoch += 1;
   activeVersionToken = buildVersionToken(clean, cacheEpoch);
@@ -186,6 +196,9 @@ export function reconcileHubBrandIconRevision(revision?: string): boolean {
     return false;
   }
   if (observedHubRevision === clean) return false;
+  // Ignore superseded or mixed-source revisions within the same session so Hub vs local
+  // fallback tiles cannot trigger alternating cache invalidations.
+  if (supersededHubRevisions.has(clean)) return false;
   invalidateBrandIconCache(clean);
   return true;
 }
@@ -261,12 +274,41 @@ export function useBrandIconCacheVersion(): string {
   return useSyncExternalStore(subscribe, getBrandIconCacheVersion, getBrandIconCacheVersion);
 }
 
+const portInvalidationSubs = new Map<BrandIconPort, { count: number; unsubscribe: () => void }>();
+
+export function subscribeBrandPortInvalidation(port: BrandIconPort | undefined): () => void {
+  if (!port?.subscribeInvalidation) return () => {};
+  const existing = portInvalidationSubs.get(port);
+  if (existing) {
+    existing.count += 1;
+  } else {
+    const unsubscribe = port.subscribeInvalidation((revision) => {
+      const clean = revision?.trim();
+      if (clean && clean === observedHubRevision) return;
+      invalidateBrandIconCache(revision);
+    });
+    portInvalidationSubs.set(port, { count: 1, unsubscribe });
+  }
+  return () => {
+    const entry = portInvalidationSubs.get(port);
+    if (!entry) return;
+    entry.count -= 1;
+    if (entry.count <= 0) {
+      portInvalidationSubs.delete(port);
+      entry.unsubscribe();
+    }
+  };
+}
+
 export function resetBrandIconCacheForTesting(): void {
   listeners.clear();
+  for (const entry of portInvalidationSubs.values()) entry.unsubscribe();
+  portInvalidationSubs.clear();
   resolvedBrandTileCache.clear();
   inflightBrandTiles.clear();
   placeholderCache.clear();
   for (const hook of extraClearHooks) hook();
+  supersededHubRevisions.clear();
   observedHubRevision = null;
   cacheEpoch = 0;
   activeVersionToken = ICON_CACHE_VERSION;

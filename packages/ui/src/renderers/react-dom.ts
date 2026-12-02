@@ -13,13 +13,13 @@ import {
   type ShadowSpec,
   type TypographyStyle,
 } from '../ir/geometry.js';
-import type { BackdropEffect, MaterialIR, RimLightingPass } from '../ir/materials.js';
-export { renderSvgShaderDefs } from './dom-helpers.js';
+import type { MaterialIR, RimLightingPass } from '../ir/materials.js';
+import { buildBackdropFilterCss, renderSvgShaderDefs, tagForNodeKind } from './dom-helpers.js';
+export { renderSvgShaderDefs };
 import {
   normalizeMaterialIR,
   resolveStyleForViewport,
   type UiNode,
-  type UiNodeKind,
   type UiStyleSpec,
   type UiTheme,
 } from '../ir/node.js';
@@ -30,44 +30,6 @@ import {
   type RenderContext,
   type UiRenderer,
 } from './contract.js';
-
-function tagForNodeKind(kind: UiNodeKind, headingLevel?: 1 | 2 | 3 | 4): string {
-  switch (kind) {
-    case 'button':
-      return 'button';
-    case 'text':
-    case 'badge':
-      return 'span';
-    case 'heading':
-      return `h${headingLevel ?? 3}`;
-    case 'image':
-      return 'img';
-    case 'input':
-      return 'input';
-    case 'select':
-      return 'select';
-    case 'divider':
-      return 'hr';
-    case 'modal':
-      return 'section';
-    default:
-      return 'div';
-  }
-}
-
-function buildBackdropFilterCss(effect: BackdropEffect): string {
-  const parts: string[] = [`blur(${effect.blurRadius}px)`];
-  if (effect.saturation !== undefined && effect.saturation !== 1) {
-    parts.push(`saturate(${Math.round(effect.saturation * 100)}%)`);
-  }
-  if (effect.brightness !== undefined && effect.brightness !== 1) {
-    parts.push(`brightness(${Math.round(effect.brightness * 100)}%)`);
-  }
-  if (effect.contrast !== undefined && effect.contrast !== 1) {
-    parts.push(`contrast(${Math.round(effect.contrast * 100)}%)`);
-  }
-  return parts.join(' ');
-}
 
 function buildRimLightShadow(rim: RimLightingPass, theme: UiTheme): string {
   const [r, g, b, a] = resolveColorToSrgb(theme.color('materialRim'), theme);
@@ -168,6 +130,7 @@ function applyLayoutCss(layout: LayoutStyle, target: React.CSSProperties): void 
   if (layout.flexGrow !== undefined) target.flexGrow = layout.flexGrow;
   if (layout.flexShrink !== undefined) target.flexShrink = layout.flexShrink;
   if (layout.aspectRatio !== undefined) target.aspectRatio = String(layout.aspectRatio);
+  if (layout.contain) target.contain = layout.contain;
 }
 
 function applyTypographyCss(
@@ -299,9 +262,15 @@ function applyMaterialCss(
       }
       target.backgroundColor = resolveColorToCss(tintColor, theme);
       if (material.backdrop) {
-        const bf = buildBackdropFilterCss(material.backdrop);
-        target.backdropFilter = bf;
-        target.WebkitBackdropFilter = bf;
+        const svgRefr =
+          primaryPass?.targets.svgFilter && primaryPass.targets.svgFilter.refractionStrength > 0
+            ? primaryPass.id
+            : undefined;
+        const bf = buildBackdropFilterCss(material.backdrop, svgRefr);
+        if (bf) {
+          target.backdropFilter = bf;
+          target.WebkitBackdropFilter = bf;
+        }
       }
       if (material.rimLighting) {
         extraShadows.push(buildRimLightShadow(material.rimLighting, theme));
@@ -383,7 +352,8 @@ export function compileStyleToReactCss(
   if (resolved.pointerEvents) css.pointerEvents = resolved.pointerEvents;
   if (resolved.selectNone) css.userSelect = 'none';
   if (resolved.transitionMs && !context.viewport.reducedMotion) {
-    css.transition = `all ${resolved.transitionMs}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+    const dur = `${resolved.transitionMs}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+    css.transition = `background-color ${dur}, border-color ${dur}, color ${dur}, opacity ${dur}, box-shadow ${dur}, transform ${dur}`;
   }
 
   return { style: css, ...(shaderId ? { shaderId } : {}) };

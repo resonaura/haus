@@ -8,6 +8,7 @@ interface CameraControlBase {
   readonly label: string;
   readonly disabled: boolean;
   readonly valueText: string;
+  readonly role?: 'spotlight';
 }
 
 export type CameraControl = CameraControlBase &

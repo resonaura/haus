@@ -58,8 +58,9 @@ export function BatteryLevelIcon({
   const maskDef = isCharging
     ? `<mask id="${id}-charge" x="0" y="0" width="26" height="15" maskUnits="userSpaceOnUse"><rect width="26" height="15" fill="#fff"/><path d="${BATTERY_BOLT_PATH}" fill="#000" stroke="#000" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round"/></mask>`
     : '';
-  const groupOpen = isCharging ? `<g mask="url(#${id}-charge)">` : '<g>';
-  const shellSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26 15" width="${widthPx}" height="${size}">${maskDef}${groupOpen}<g transform="translate(0 1.5)"><path d="${BATTERY_BODY_PATH}" fill="currentColor" fill-opacity="0.48"/></g><path d="${BATTERY_TERMINAL_PATH}" fill="currentColor" fill-opacity="0.48"/></g>${isCharging ? `<path d="${BATTERY_BOLT_PATH}" fill="currentColor"/>` : ''}</svg>`;
+  const groupOpen = isCharging ? `<g mask="url(#${id}-charge)">` : `<g>`;
+  const boltSvg = isCharging ? `<path d="${BATTERY_BOLT_PATH}" fill="currentColor"/>` : ``;
+  const shellSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26 15" width="${widthPx}" height="${size}">${maskDef}${groupOpen}<g transform="translate(0 1.5)"><path d="${BATTERY_BODY_PATH}" fill="currentColor" fill-opacity="0.48"/></g><path d="${BATTERY_TERMINAL_PATH}" fill="currentColor" fill-opacity="0.48"/></g>${boltSvg}</svg>`;
   const fillSvg =
     fillWidth > 0
       ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26 15" width="${widthPx}" height="${size}"><defs><clipPath id="${id}-level"><path d="${BATTERY_BODY_PATH}"/></clipPath>${maskDef}</defs>${groupOpen}<g transform="translate(0 1.5)"><rect x="0" y="0" width="${fillWidth}" height="12" fill="currentColor" clip-path="url(#${id}-level)"/></g></g></svg>`

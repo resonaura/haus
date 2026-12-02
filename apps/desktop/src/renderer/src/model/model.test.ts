@@ -524,7 +524,7 @@ describe('capability discovery', () => {
         entity('light.color', 'on', { supported_color_modes: ['rgb', 'color_temp'] }),
         services,
       ),
-    ).toEqual(['toggle', 'brightness', 'color', 'temperature']);
+    ).toEqual(['toggle', 'brightness', 'color', 'temperature', 'adaptive-lighting']);
     expect(
       resolveCapabilities(entity('light.color', 'on', { supported_color_modes: ['rgb'] }), {}),
     ).toEqual([]);

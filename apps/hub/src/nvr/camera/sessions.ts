@@ -14,6 +14,7 @@ import type { OpenPeerRtspOptions } from '@haus/media/camera';
 import type { MediaRuntime } from '@haus/media/pipeline';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { handleCameraSessions } from './sessions-http.js';
+import { releaseCameraLease } from './lease.js';
 import { viewerSessionId } from './viewer.js';
 
 import type {
@@ -363,25 +364,7 @@ export class CameraSessions {
   }
 
   async release(id: string, owner: string): Promise<void> {
-    const session = this.sessions.get(id);
-    if (!session || !ownerId(owner) || !session.owners.has(owner))
-      throw new Error('camera_session_not_found');
-    if (session.closing) {
-      await this.remove(session);
-      return;
-    }
-    for (const [leaseOwner, until] of session.owners) {
-      if (until > this.now()) continue;
-      session.owners.delete(leaseOwner);
-      for (const [viewerId, viewer] of this.engine.viewers)
-        if (viewerSessionId(viewer) === id && viewer.owner === leaseOwner)
-          this.engine.closeViewer(viewerId, leaseOwner);
-    }
-    session.owners.delete(owner);
-    for (const [viewerId, viewer] of this.engine.viewers)
-      if (viewerSessionId(viewer) === id && viewer.owner === owner)
-        this.engine.closeViewer(viewerId, owner);
-    if (!session.owners.size && !this.recording(session)) await this.remove(session);
+    await releaseCameraLease(this, id, owner);
   }
 
   recording(session: CameraSessionsSession): boolean {

@@ -19,7 +19,7 @@ import {
 } from '@haus/ui';
 import { Video } from 'lucide-react';
 import { useCameraLiveStream } from './useCameraLiveStream';
-import { useCameraHandoff, useRetainedLive } from './useCameraHandoff';
+import { useCameraHandoff } from './useCameraHandoff';
 const CameraDeviceSettings = lazy(() =>
   import('./CameraDeviceSettings').then((module) => ({ default: module.CameraDeviceSettings })),
 );
@@ -166,10 +166,7 @@ export function CameraModal({
   const [recordingReady, setRecordingReady] = useState(false);
   const recordingRef = useRef(recording);
   recordingRef.current = recording;
-  const liveEnabled = useRetainedLive(
-    view === 'live' && !demo && sourceAvailable,
-    Boolean(recording),
-  );
+  const liveEnabled = view === 'live' && !demo && sourceAvailable && !recording;
   const liveMuted = useRef(true);
   liveMuted.current = muted || Boolean(recording) || view !== 'live';
   const livePresented = useRef(true);
@@ -255,6 +252,7 @@ export function CameraModal({
   useCameraLiveStream({
     entityId: entity.entity_id,
     enabled: liveEnabled,
+    held: view === 'live' && !demo && sourceAvailable,
     serverUrl,
     retry,
     video,

@@ -36,6 +36,7 @@ export const NON_DEVICE_ROUTES = new Set<HomeRoute>([
   'addons',
   'servers',
   'hidden',
+  'remotes',
 ]);
 
 export interface HomeWorkspaceProps {

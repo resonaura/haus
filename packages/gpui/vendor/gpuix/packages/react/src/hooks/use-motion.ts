@@ -103,16 +103,24 @@ export function useMotionValue(initial: number): MotionValue {
   const mvId = `gpuix-mv-${autoId}`
   const { renderer } = useGpuix()
   const ref = useRef<MotionValue | null>(null)
+  const configuredRef = useRef(false)
   if (!ref.current) {
     ref.current = new MotionValue(mvId, initial, renderer)
-    renderer?.configureMotionValue?.(mvId, JSON.stringify({ kind: "value", initial }))
+    if (renderer?.configureMotionValue) {
+      renderer.configureMotionValue(mvId, JSON.stringify({ kind: "value", initial }))
+      configuredRef.current = true
+    }
   } else {
     ref.current._attach(renderer)
   }
 
   useEffect(() => {
-    renderer?.configureMotionValue?.(mvId, JSON.stringify({ kind: "value", initial }))
+    if (!configuredRef.current) {
+      renderer?.configureMotionValue?.(mvId, JSON.stringify({ kind: "value", initial }))
+      configuredRef.current = true
+    }
     return () => {
+      configuredRef.current = false
       renderer?.configureMotionValue?.(mvId, JSON.stringify({ kind: "remove" }))
     }
   }, [mvId, renderer])

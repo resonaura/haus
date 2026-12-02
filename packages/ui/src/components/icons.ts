@@ -33,6 +33,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Circle,
   CircleCheck,
   CircleHelp,
   CircleOff,
@@ -142,6 +143,7 @@ import {
   Trash2,
   Trees,
   Tv,
+  TvMinimal,
   Unplug,
   Usb,
   Utensils,
@@ -200,6 +202,7 @@ export const UI_ICONS = {
   'chevron-left': ChevronLeft,
   'chevron-right': ChevronRight,
   'chevron-up': ChevronUp,
+  circle: Circle,
   'circle-help': CircleHelp,
   'circuit-board': CircuitBoard,
   clapperboard: Clapperboard,
@@ -312,6 +315,7 @@ export const UI_ICONS = {
   'trash-2': Trash2,
   trees: Trees,
   tv: Tv,
+  'tv-minimal': TvMinimal,
   unplug: Unplug,
   usb: Usb,
   utensils: Utensils,
@@ -365,18 +369,29 @@ export function iconSource(
   const cached = ICON_SOURCE_CACHE.get(cacheKey);
   if (cached !== undefined) return cached;
   // The element names and attributes come exclusively from the static Lucide catalog above.
-  const shapes = UI_ICONS[name]
+  const svg = renderIconNodes(UI_ICONS[name], dimension, paint, stroke);
+  if (ICON_SOURCE_CACHE.size >= MAX_ICON_SOURCE_CACHE) ICON_SOURCE_CACHE.clear();
+  ICON_SOURCE_CACHE.set(cacheKey, svg);
+  return svg;
+}
+
+/** Serialises Lucide icon nodes (from the static catalog or the lazy full set) to SVG markup. */
+export function renderIconNodes(
+  nodes: ReadonlyArray<readonly [string, Readonly<Record<string, string | number | undefined>>]>,
+  size: number,
+  paint: 'none' | 'currentColor',
+  stroke: number,
+): string {
+  const shapes = nodes
     .map(([tag, attributes]) => {
       const markup = Object.entries(attributes)
+        .filter((entry) => entry[1] !== undefined)
         .map(([key, value]) => `${key}="${value}"`)
         .join(' ');
       return `<${tag} ${markup}/>`;
     })
     .join('');
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${dimension}" height="${dimension}" fill="${paint}" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round">${shapes}</svg>`;
-  if (ICON_SOURCE_CACHE.size >= MAX_ICON_SOURCE_CACHE) ICON_SOURCE_CACHE.clear();
-  ICON_SOURCE_CACHE.set(cacheKey, svg);
-  return svg;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${size}" height="${size}" fill="${paint}" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round">${shapes}</svg>`;
 }
 
 export interface UiIconProps {

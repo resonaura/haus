@@ -5,3 +5,4 @@ export * from './clock.js';
 
 export * from './talk.js';
 export * from './presentation.js';
+export * from './warm.js';

@@ -1,9 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { MediaRuntime } from './tools.js';
+import { Readable } from 'node:stream';
+import { DecodedAudio } from '../audio/player/session.js';
+import type { PlaybackAudioOptions } from '../audio/output.js';
+import { videoOutputArgs } from './output.js';
 import { VideoBitmapReader } from './bitmap.js';
 import { latestFrames } from './latest.js';
 import { VideoTimestamps } from './timestamps.js';
+import { VideoPlayoutClock } from './playout.js';
 
 export interface VideoFrame {
   readonly width: number;
@@ -13,7 +18,8 @@ export interface VideoFrame {
   readonly time?: number;
 }
 
-interface VideoDecodeOptions {
+export interface VideoDecodeOptions {
+  readonly audio?: PlaybackAudioOptions;
   /** URL supplied by the local playback relay. No session credentials cross this boundary. */
   readonly source: URL;
   /** Omit the profile to retain source resolution and frame cadence. */
@@ -41,6 +47,7 @@ export async function* decodeVideoFrames(
     hls = false,
     startSeconds,
     signal,
+    audio,
   }: VideoDecodeOptions,
 ): AsyncGenerator<VideoFrame> {
   if (source.origin !== `http://127.0.0.1:${source.port}` || source.username || source.password) {
@@ -82,7 +89,7 @@ export async function* decodeVideoFrames(
       ...(live
         ? ['-probesize', '262144', '-analyzeduration', '200000', '-flags', 'low_delay']
         : []),
-      // HLS arrives in segment bursts; only continuous live input carries its own pacing.
+      // Limit demux ahead for files/HLS; rendered pictures always follow their timestamp clock.
       ...(!live || hls ? ['-re'] : []),
       ...(hls ? ['-live_start_index', '-1'] : []),
       '-hwaccel',
@@ -91,36 +98,31 @@ export async function* decodeVideoFrames(
       ...seekArgs,
       '-i',
       source.href,
-      '-map',
-      '0:v:0',
-      '-an',
-      '-sn',
-      '-dn',
-      '-vf',
-      profiled
-        ? `scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:-1:-1,setsar=1,fps=${fps}`
-        : 'vflip,showinfo=checksum=0',
-      '-pix_fmt',
-      'bgra',
-      ...(profiled
-        ? ['-f', 'rawvideo']
-        : ['-fps_mode', 'passthrough', '-c:v', 'bmp', '-f', 'image2pipe']),
-      '-flush_packets',
-      '1',
-      'pipe:1',
+      ...videoOutputArgs({ width, height, fps, audio: Boolean(audio) }),
     ],
-    { stdio: ['ignore', 'pipe', 'pipe'] },
+    { stdio: audio ? ['ignore', 'pipe', 'pipe', 'pipe'] : ['ignore', 'pipe', 'pipe'] },
   );
+  const pcm = audio ? child.stdio?.[3] : undefined;
+  const sound =
+    audio && child.stderr && pcm instanceof Readable
+      ? new DecodedAudio(runtime, audio, scope, live, startSeconds)
+      : undefined;
+  if (sound && pcm instanceof Readable) sound.attach(pcm);
+  else if (audio) audio.onState?.('unavailable');
   const timestamps = new VideoTimestamps();
   const timingAvailable = Boolean(child.stderr);
   child.stderr?.on('data', (bytes: Buffer) => {
     try {
       timestamps.read(bytes);
+      sound?.readTiming(bytes);
     } catch {
       stalled.abort(new Error('Invalid video timing.'));
     }
   });
-  child.stderr?.once('end', () => timestamps.finish());
+  child.stderr?.once('end', () => {
+    timestamps.finish();
+    sound?.finishTiming();
+  });
   const completion = new Promise<boolean>((resolve) => {
     child.once('error', () => resolve(false));
     child.once('close', (code) => resolve(code === 0));
@@ -142,19 +144,32 @@ export async function* decodeVideoFrames(
     const bitmap = new VideoBitmapReader();
     let frameIndex = 0;
     let firstTime: number | undefined;
+    let prepared = false;
+    const playout = new VideoPlayoutClock(() => sound?.playbackTime(), scope);
+    const stamp = async (frame: VideoFrame): Promise<VideoFrame | undefined> => {
+      const time = timingAvailable ? await timestamps.take(frameIndex++, scope) : undefined;
+      firstTime ??= time;
+      if (firstTime !== undefined) sound?.setOrigin(firstTime);
+      if (time === undefined) return frame;
+      const seconds = Math.max(0, time - (firstTime ?? 0)) + (startSeconds ?? 0);
+      if (!prepared) {
+        // A cold live audio device overlaps picture startup; video still keeps its own clock.
+        if (!live) await sound?.prepare();
+        prepared = true;
+      }
+      if (!(await playout.wait(seconds))) return undefined;
+      return { ...frame, time: seconds };
+    };
     async function* read(): AsyncGenerator<VideoFrame> {
       for await (const chunk of output) {
         const bytes: unknown = chunk;
         if (!Buffer.isBuffer(bytes)) throw new Error('Invalid video decoder output.');
         if (!profiled) {
           for (const frame of bitmap.read(bytes)) {
-            const time = timingAvailable ? await timestamps.take(frameIndex++, scope) : undefined;
-            firstTime ??= time;
             clearTimeout(frameDeadline);
             frameDeadline = setTimeout(abortStalledDecoder, FRAME_TIMEOUT_MS);
-            yield time === undefined
-              ? frame
-              : { ...frame, time: Math.max(0, time - (firstTime ?? 0)) + (startSeconds ?? 0) };
+            const ready = await stamp(frame);
+            if (ready) yield ready;
           }
           continue;
         }
@@ -166,7 +181,13 @@ export async function* decodeVideoFrames(
           offset += copied;
           if (filled !== frameLength) continue;
           clearTimeout(frameDeadline);
-          yield { width: width ?? 0, height: height ?? 0, pixels, format: 'bgra' };
+          const ready = await stamp({
+            width: width ?? 0,
+            height: height ?? 0,
+            pixels,
+            format: 'bgra',
+          });
+          if (ready) yield ready;
           scope.throwIfAborted();
           frameDeadline = setTimeout(abortStalledDecoder, FRAME_TIMEOUT_MS);
           pixels = Buffer.allocUnsafe(frameLength);
@@ -178,14 +199,20 @@ export async function* decodeVideoFrames(
       if (!(await completion) || filled !== 0)
         throw new Error('The video stream ended unexpectedly.');
     }
-    if (live) yield* latestFrames(read(), scope, cancel);
-    else yield* read();
+    // With audio, its device clock paces an ordered, bounded reader. Selecting only the
+    // newest picture before waiting for that clock repeatedly skips the intervening frames.
+    for await (const frame of live && !sound ? latestFrames(read(), scope, cancel) : read()) {
+      yield frame;
+      if (frame.time !== undefined) await sound?.presentedFrame(frame.time);
+    }
+    await sound?.finish();
   } finally {
     clearTimeout(frameDeadline);
     timestamps.finish();
     scope.removeEventListener('abort', cancel);
     process.removeListener('exit', cancel);
     if (child.exitCode === null && child.signalCode === null) cancel();
+    await sound?.close();
     await completion;
   }
 }

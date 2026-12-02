@@ -25,6 +25,24 @@ export interface MobileHomeItem extends DeviceTileData {
   accentCss?: string;
   quickActions?: readonly HausAction[];
 }
+
+export function findMobileAccessory(
+  snapshot: Snapshot | null,
+  preferences: Preferences,
+  deviceId: string | null,
+): HausAccessory | undefined {
+  if (!snapshot || !deviceId) return undefined;
+  const model = normalizeHome(snapshot);
+  const grouped = groupNumberedLights(
+    model.accessories,
+    preferences.autoGroupLights !== false,
+    preferences.disabledLightGroups,
+  );
+  return (
+    grouped.find((item) => item.id === deviceId) ??
+    model.accessories.find((item) => item.id === deviceId)
+  );
+}
 export interface MobileHomeSection {
   key: string;
   title: string;

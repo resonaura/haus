@@ -84,11 +84,20 @@ export function useLiquidGlassSurface<TElement extends HTMLElement = HTMLElement
     [cornerRadiusPx, isDark, settings],
   );
 
+  const effectiveBlurRadius = React.useMemo(() => {
+    const raw = uniforms.u_blur_radius ?? 0;
+    if (settings.sliderMode <= 0.001) return 0;
+    if (settings.sliderMode < 0.15) {
+      return Number((raw * (settings.sliderMode / 0.15)).toFixed(2));
+    }
+    return raw;
+  }, [settings.sliderMode, uniforms.u_blur_radius]);
+
   const filterSvg = React.useMemo<React.ReactElement | null>(() => {
     if (!settings.enabled || !displacement || size.width < 24 || size.height < 20) {
       return null;
     }
-    const blurStdDev = Number(Math.max(0.8, uniforms.u_blur_radius * 0.48).toFixed(2));
+    const blurStdDev = Number(Math.max(0, effectiveBlurRadius * 0.48).toFixed(2));
     const baseScale = displacement.maxScalePx;
     const chromaShift = Number((3.5 * settings.dispersion * 4.0).toFixed(2));
     const scaleR = Number((baseScale + chromaShift).toFixed(2));
@@ -204,13 +213,13 @@ export function useLiquidGlassSurface<TElement extends HTMLElement = HTMLElement
     );
   }, [
     displacement,
+    effectiveBlurRadius,
     filterId,
     settings.dispersion,
     settings.enabled,
     settings.saturation,
     size.height,
     size.width,
-    uniforms.u_blur_radius,
   ]);
 
   const style = React.useMemo<React.CSSProperties>(() => {
@@ -219,7 +228,7 @@ export function useLiquidGlassSurface<TElement extends HTMLElement = HTMLElement
     const g = Math.round(uniforms.u_tint_g * 255);
     const b = Math.round(uniforms.u_tint_b * 255);
     const a = Number(uniforms.u_tint_a.toFixed(3));
-    const fallbackBlur = `blur(${Math.round(uniforms.u_blur_radius * 0.65)}px) saturate(${Math.round(settings.saturation * 100)}%)`;
+    const fallbackBlur = `blur(${Math.round(effectiveBlurRadius * 0.65)}px) saturate(${Math.round(settings.saturation * 100)}%)`;
     const activeFilter = displacement ? `url(#${filterId})` : fallbackBlur;
 
     const rimAlpha = Number(
@@ -243,10 +252,10 @@ export function useLiquidGlassSurface<TElement extends HTMLElement = HTMLElement
       '--haus-lg-bevel-width': `${settings.edgeWidth}px`,
       '--haus-lg-refraction': String(settings.refractionStrength),
       '--haus-lg-dispersion': String(settings.dispersion),
-      '--haus-lg-blur-radius': `${Math.round(uniforms.u_blur_radius)}px`,
+      '--haus-lg-blur-radius': `${Math.round(effectiveBlurRadius)}px`,
     };
     return styleMap;
-  }, [displacement, filterId, isDark, settings, uniforms]);
+  }, [displacement, effectiveBlurRadius, filterId, isDark, settings, uniforms]);
 
   return {
     ref,

@@ -7,9 +7,8 @@
 
 import type { ReactNode } from 'react';
 import type { AppsFilterId, AppsTabId } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { HausButton, Pressable, Row, Stack, Text } from '../../primitives/index.js';
+import { pct } from '../../ir/geometry.js';
+import { HausButton, Row, SegmentedControl, Stack, Text } from '../../primitives/index.js';
 import {
   ManagementEmptyCard,
   ManagementFilterBar,
@@ -99,8 +98,6 @@ export function AppsWorkspaceView({
   readonly onQuickToggleApp?: (app: PortableInstalledAppItem, action: 'start' | 'stop') => void;
   readonly onInstallCatalogApp: (app: PortableCatalogAppItem) => void;
 }) {
-  const activeTabBg = colorToken('controlFillActive');
-  const activeTabBorder = colorToken('controlBorderActive');
   const gridColumns = Math.max(1, Math.min(columns, 3));
 
   return (
@@ -111,63 +108,17 @@ export function AppsWorkspaceView({
         subtitle={heroSubtitle}
         actions={
           <>
-            <Row
-              align="center"
-              gapPx={4}
-              style={{
-                layout: { padding: insets(3) },
-                material: new SolidMaterial(colorToken('surface')),
-                border: { width: 1, color: colorToken('border') },
-                corners: corners(999),
-              }}
-            >
-              <Pressable
-                id="apps-tab-installed"
-                ariaPressed={tab === 'installed'}
-                onActivate={() => onTabChange('installed')}
-                style={{
-                  layout: { direction: 'row', alignItems: 'center', padding: insets(6, 13) },
-                  material: new SolidMaterial(tab === 'installed' ? activeTabBg : rgba(0, 0, 0, 0)),
-                  border: {
-                    width: 1,
-                    color: tab === 'installed' ? activeTabBorder : rgba(0, 0, 0, 0),
-                  },
-                  corners: corners(999),
-                  transitionMs: 160,
-                }}
-              >
-                <Text
-                  size={12}
-                  weight={tab === 'installed' ? 600 : 500}
-                  tone={tab === 'installed' ? 'primary' : 'muted'}
-                >
-                  {`Installed (${totalInstalledCount})`}
-                </Text>
-              </Pressable>
-              <Pressable
-                id="apps-tab-catalog"
-                ariaPressed={tab === 'catalog'}
-                onActivate={() => onTabChange('catalog')}
-                style={{
-                  layout: { direction: 'row', alignItems: 'center', padding: insets(6, 13) },
-                  material: new SolidMaterial(tab === 'catalog' ? activeTabBg : rgba(0, 0, 0, 0)),
-                  border: {
-                    width: 1,
-                    color: tab === 'catalog' ? activeTabBorder : rgba(0, 0, 0, 0),
-                  },
-                  corners: corners(999),
-                  transitionMs: 160,
-                }}
-              >
-                <Text
-                  size={12}
-                  weight={tab === 'catalog' ? 600 : 500}
-                  tone={tab === 'catalog' ? 'primary' : 'muted'}
-                >
-                  {`${catalogTabLabel} (${catalogApps.length})`}
-                </Text>
-              </Pressable>
-            </Row>
+            <SegmentedControl<AppsTabId>
+              id="apps-tab"
+              size="sm"
+              aria-label="Apps view"
+              value={tab}
+              items={[
+                { value: 'installed', label: `Installed (${totalInstalledCount})` },
+                { value: 'catalog', label: `${catalogTabLabel} (${catalogApps.length})` },
+              ]}
+              onValueChange={onTabChange}
+            />
             {extraHeroActions}
           </>
         }

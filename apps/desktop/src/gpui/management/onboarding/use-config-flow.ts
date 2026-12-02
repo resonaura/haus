@@ -69,6 +69,14 @@ export function useGpuiConfigFlow({
 
   const ownsFlowRef = useRef(false);
   const flowPollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const requestSeqRef = useRef(0);
+  const autoStartedKeyRef = useRef<string | null>(null);
+  const onSavedRef = useRef(onSaved);
+  onSavedRef.current = onSaved;
+  const onEnterFlowViewRef = useRef(onEnterFlowView);
+  onEnterFlowViewRef.current = onEnterFlowView;
+  const managementRef = useRef(management);
+  managementRef.current = management;
   const flowTargetRef = useRef<FlowStartTarget>(flowTarget);
   flowTargetRef.current = flowTarget;
   const flowStepRef = useRef<FlowStepRecord | null>(flowStep);
@@ -78,21 +86,22 @@ export function useGpuiConfigFlow({
     () => () => {
       if (flowPollRef.current) clearTimeout(flowPollRef.current);
       const activeFlow = flowStepRef.current;
+      const mgmt = managementRef.current;
       if (
         !demo &&
-        management &&
+        mgmt &&
         activeFlow &&
         ownsFlowRef.current &&
         activeFlow.type !== 'create_entry' &&
         activeFlow.type !== 'abort'
       ) {
         const base = flowBasePath(flowTargetRef.current);
-        void management
+        void mgmt
           .management({ method: 'DELETE', path: `${base}/${activeFlow.flow_id}` })
           .catch(() => {});
       }
     },
-    [demo, management],
+    [demo],
   );
 
   const activeStepDomain =
@@ -128,36 +137,60 @@ export function useGpuiConfigFlow({
 
   const acceptFlowStep = useCallback(
     (next: FlowStepRecord) => {
+      if (flowPollRef.current) {
+        clearTimeout(flowPollRef.current);
+        flowPollRef.current = null;
+      }
+      const prev = flowStepRef.current;
+      const sameStep =
+        Boolean(prev) &&
+        prev!.flow_id === next.flow_id &&
+        prev!.step_id === next.step_id &&
+        prev!.type === next.type;
+      flowStepRef.current = next;
       setFlowStep(next);
       setFlowFieldErrors({});
-      setFlowValues(schemaDefaultsForFlow(next.data_schema ?? []));
-      if (isCompletedFlowStep(next)) onSaved?.();
+      const defaults = schemaDefaultsForFlow(next.data_schema ?? []);
+      // Keep user-entered values if the server re-prompts the same step (e.g. validation error).
+      setFlowValues((current) => (sameStep ? { ...defaults, ...current } : defaults));
+      if (isCompletedFlowStep(next)) onSavedRef.current?.();
+      const mgmt = managementRef.current;
       if (
         ['progress', 'progress_done', 'external', 'external_done'].includes(next.type) &&
         !demo &&
-        management
+        mgmt
       ) {
         const base = flowBasePath(flowTargetRef.current);
+        const seq = requestSeqRef.current;
         flowPollRef.current = setTimeout(() => {
-          void management
+          void mgmt
             .management({ method: 'GET', path: `${base}/${next.flow_id}` })
-            .then((res) => acceptFlowStep(parseFlowStep(res)))
-            .catch((err: unknown) => setFlowError(extractFlowErrorMessage(err)));
+            .then((res) => {
+              if (requestSeqRef.current === seq) acceptFlowStep(parseFlowStep(res));
+            })
+            .catch((err: unknown) => {
+              if (requestSeqRef.current === seq) setFlowError(extractFlowErrorMessage(err));
+            });
         }, 1200);
       }
     },
-    [demo, management, onSaved],
+    [demo],
   );
 
   const openFlowTarget = useCallback(
     (target: FlowStartTarget, options?: { readonly brand?: BrandCatalogItem | null }) => {
+      if (flowPollRef.current) {
+        clearTimeout(flowPollRef.current);
+        flowPollRef.current = null;
+      }
+      const seq = ++requestSeqRef.current;
       setFlowTarget(target);
       setFlowError('');
       setSelectedPlugin(null);
       setPluginInstalled(false);
       setPluginStage(undefined);
       setSelectedBrand(options?.brand ?? null);
-      onEnterFlowView();
+      onEnterFlowViewRef.current();
       if (demo) {
         const domain = target.repair?.domain ?? target.domain;
         if (domain) {
@@ -168,7 +201,8 @@ export function useGpuiConfigFlow({
         }
         return;
       }
-      if (!management) {
+      const mgmt = managementRef.current;
+      if (!mgmt) {
         setFlowError('Connect your Haus Hub to configure integrations.');
         return;
       }
@@ -179,26 +213,48 @@ export function useGpuiConfigFlow({
       setFlowBusy(true);
       const base = flowBasePath(target);
       const req = target.flowId
-        ? management.management({ method: 'GET', path: `${base}/${target.flowId}` })
-        : management.management({
+        ? mgmt.management({ method: 'GET', path: `${base}/${target.flowId}` })
+        : mgmt.management({
             method: 'POST',
             path: base,
             data: buildFlowStartPayload(target, target.repair?.domain ?? target.domain ?? ''),
           });
       void req
         .then((res) => {
+          if (requestSeqRef.current !== seq) return;
           ownsFlowRef.current = !target.flowId;
           acceptFlowStep(parseFlowStep(res));
         })
-        .catch((err: unknown) => setFlowError(extractFlowErrorMessage(err)))
-        .finally(() => setFlowBusy(false));
+        .catch((err: unknown) => {
+          if (requestSeqRef.current === seq) setFlowError(extractFlowErrorMessage(err));
+        })
+        .finally(() => {
+          if (requestSeqRef.current === seq) setFlowBusy(false);
+        });
     },
-    [acceptFlowStep, demo, management, onEnterFlowView],
+    [acceptFlowStep, demo],
   );
 
+  const initialTargetKey = initialTarget
+    ? JSON.stringify([
+        initialTarget.flowId ?? '',
+        initialTarget.domain ?? '',
+        initialTarget.entryId ?? '',
+        initialTarget.kind ?? '',
+        initialTarget.reauth ?? false,
+        initialTarget.reconfigure ?? false,
+        initialTarget.repair?.domain ?? '',
+        initialTarget.repair?.issue_id ?? '',
+      ])
+    : null;
+
   useEffect(() => {
-    if (!demo && autoStartLive && initialTarget) openFlowTarget(initialTarget);
-  }, [autoStartLive, demo, initialTarget, openFlowTarget]);
+    if (demo || !autoStartLive || !initialTarget || !initialTargetKey) return;
+    // Live snapshot refreshes must never restart an already-opened flow or wipe typed input.
+    if (autoStartedKeyRef.current === initialTargetKey) return;
+    autoStartedKeyRef.current = initialTargetKey;
+    openFlowTarget(initialTarget);
+  }, [autoStartLive, demo, initialTarget, initialTargetKey, openFlowTarget]);
 
   const submitFlow = (payload: Record<string, unknown>) => {
     if (!flowStep) return;
@@ -206,18 +262,26 @@ export function useGpuiConfigFlow({
       acceptFlowStep(advanceDemoConfigFlow(flowStep, payload));
       return;
     }
-    if (!management) return;
+    const mgmt = managementRef.current;
+    if (!mgmt) return;
+    const seq = ++requestSeqRef.current;
     setFlowBusy(true);
     setFlowError('');
-    void management
+    void mgmt
       .management({
         method: 'POST',
         path: `${flowBasePath(flowTarget)}/${flowStep.flow_id}`,
         data: payload,
       })
-      .then((res) => acceptFlowStep(parseFlowStep(res)))
-      .catch((err: unknown) => setFlowError(extractFlowErrorMessage(err)))
-      .finally(() => setFlowBusy(false));
+      .then((res) => {
+        if (requestSeqRef.current === seq) acceptFlowStep(parseFlowStep(res));
+      })
+      .catch((err: unknown) => {
+        if (requestSeqRef.current === seq) setFlowError(extractFlowErrorMessage(err));
+      })
+      .finally(() => {
+        if (requestSeqRef.current === seq) setFlowBusy(false);
+      });
   };
 
   const launchDriver = (driver: BrandCatalogItem) => {

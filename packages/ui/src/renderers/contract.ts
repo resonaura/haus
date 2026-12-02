@@ -131,7 +131,11 @@ export function resolveColorToCss(
   allowModernOklch = true,
 ): string {
   if (color.kind === 'transparent') return 'transparent';
-  if (color.kind === 'current') return 'currentColor';
+  if (color.kind === 'current') {
+    return allowModernOklch
+      ? 'currentColor'
+      : resolveColorToCss(theme.color('textPrimary'), theme, false);
+  }
   if (color.kind === 'oklch' && allowModernOklch) {
     return `oklch(${color.l} ${color.c} ${color.h} / ${color.a})`;
   }

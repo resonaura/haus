@@ -40,6 +40,7 @@ export const SERVICES = {
   },
   remote: { turn_on: {}, turn_off: {}, send_command: {} },
   number: { set_value: {} },
+  text: { set_value: {} },
   select: { select_option: {} },
   scene: { turn_on: {}, apply: {} },
   script: { turn_on: {} },
@@ -179,6 +180,18 @@ export function translateService(
         };
       }
       throw new Error(`This number control does not support ${service}.`);
+    }
+
+    if (binding.domain === 'text') {
+      if (service === 'set_value' && typeof data.value === 'string') {
+        return {
+          ...base,
+          capability,
+          command: 'set',
+          parameters: { value: data.value },
+        };
+      }
+      throw new Error(`This text control does not support ${service}.`);
     }
 
     if (binding.domain === 'select') {

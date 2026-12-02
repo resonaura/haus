@@ -13,6 +13,7 @@ import { LiveProgress } from './live-progress';
 import { LIVE_HLS_CONFIG, LiveHlsRecovery } from './live-hls-recovery';
 import { classifyHlsErrorDetail, LiveReconnectController } from './live/reconnect';
 import { closeNodeViewer, negotiateNodeViewer, NodeViewerNegotiationError } from './node-viewer';
+import { useCameraWarm } from './live/warm';
 import type {
   CameraDiagnostic,
   CameraDiagnosticEvent,
@@ -21,6 +22,7 @@ import type {
 interface LiveStreamOptions {
   entityId: string;
   enabled: boolean;
+  held: boolean;
   serverUrl?: string;
   retry: number;
   video: RefObject<HTMLVideoElement | null>;
@@ -43,6 +45,7 @@ interface LiveStreamOptions {
 export function useCameraLiveStream({
   entityId,
   enabled,
+  held,
   serverUrl,
   retry,
   video,
@@ -60,6 +63,7 @@ export function useCameraLiveStream({
   setStillUpdatedAt,
   setRetry,
 }: LiveStreamOptions) {
+  const warmRef = useCameraWarm(entityId, serverUrl, held);
   const reconnectAttemptsRef = useRef(0);
   useEffect(() => {
     reconnectAttemptsRef.current = 0;
@@ -70,6 +74,8 @@ export function useCameraLiveStream({
       return;
     }
     const api = window.hausNative;
+    const warm = warmRef.current;
+    if (!warm) return;
     const rtcElement = rtcVideo.current;
     const relayElement = relayVideo.current;
     if (!rtcElement || !relayElement) return;
@@ -143,25 +149,7 @@ export function useCameraLiveStream({
       };
       activeFrame = element.requestVideoFrameCallback(onFrame);
     };
-    const touchWarm = () =>
-      api
-        .helper<{ warm?: boolean; streamPath?: string; reason?: string; transport?: string }>({
-          method: 'POST',
-          path: `/api/cameras/${entityId}/warm`,
-          data: { active: true },
-        })
-        .catch(() => undefined);
-    const warming = touchWarm();
-    const warmHeartbeat = setInterval(() => {
-      if (document.visibilityState === 'visible')
-        void api
-          .helper({
-            method: 'POST',
-            path: `/api/cameras/${entityId}/warm`,
-            data: { active: true },
-          })
-          .catch(() => {});
-    }, 20000);
+    const warming = warm.play().catch(() => undefined);
     let peer: RTCPeerConnection | undefined;
     const viewerAbort = new AbortController();
     let hls: Hls | undefined;
@@ -171,10 +159,6 @@ export function useCameraLiveStream({
     let hlsRetry: ReturnType<typeof setTimeout> | undefined;
     let rtcRetirement: ReturnType<typeof setTimeout> | undefined;
     let relayRetirement: ReturnType<typeof setTimeout> | undefined;
-    const clearWarm = () =>
-      void api
-        .helper({ method: 'POST', path: `/api/cameras/${entityId}/warm`, data: { active: false } })
-        .catch(() => {});
     const restart = () => {
       trace('restart');
       // Commit the frame cover with the retry, before effect cleanup empties
@@ -191,6 +175,9 @@ export function useCameraLiveStream({
       onReset: () => {
         reconnectAttemptsRef.current = 0;
       },
+    });
+    const stopWarmEvents = api.onEvent((event) => {
+      if (event.type === 'camera-warm' && event.id === warm.id && !closed) reconnect.schedule();
     });
     let fallbackStarted = false;
     let fallbackGeneration = 0;
@@ -368,8 +355,7 @@ export function useCameraLiveStream({
         reconnect.cancel();
         clearInterval(poll);
         poll = undefined;
-        clearInterval(warmHeartbeat);
-        clearWarm();
+        void warm.pause().catch(() => trace('warm-release-failed'));
       }
       trace('fallback-failed', {
         reason,
@@ -422,7 +408,7 @@ export function useCameraLiveStream({
         relayElement.load();
         let warmTimeout: ReturnType<typeof setTimeout> | undefined;
         const relay = await Promise.race([
-          warming.then((relay) => (relay?.streamPath ? relay : touchWarm())),
+          warming,
           new Promise<undefined>((resolve) => {
             warmTimeout = setTimeout(() => resolve(undefined), 2500);
           }),
@@ -437,13 +423,13 @@ export function useCameraLiveStream({
           );
           return;
         }
-        const stream = { url: `haus-media://streams/${entityId}/index.m3u8` };
+        const stream = { url: `haus-media://streams/${warm.id}/${entityId}/index.m3u8` };
         if (closed || generation !== fallbackGeneration) return;
         const url = new URL(stream.url, serverUrl);
         if (
           url.protocol !== 'haus-media:' ||
           url.hostname !== 'streams' ||
-          url.pathname !== `/${entityId}/index.m3u8`
+          url.pathname !== `/${warm.id}/${entityId}/index.m3u8`
         )
           throw new Error('The camera returned an unexpected stream address.');
         if (closed || generation !== fallbackGeneration) return;
@@ -679,8 +665,8 @@ export function useCameraLiveStream({
       clearInterval(statsTimer);
       closed = true;
       if (activeFrame && activeElement) activeElement.cancelVideoFrameCallback(activeFrame);
-      clearInterval(warmHeartbeat);
-      clearWarm();
+      stopWarmEvents();
+      void warm.pause().catch(() => trace('warm-release-failed'));
       stopRtc();
       clearTimeout(startupTimeout);
       clearTimeout(rtcRetirement);
@@ -702,5 +688,5 @@ export function useCameraLiveStream({
       }
       video.current = null;
     };
-  }, [entityId, enabled, serverUrl, retry]);
+  }, [entityId, enabled, held, serverUrl, retry]);
 }

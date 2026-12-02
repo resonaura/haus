@@ -312,12 +312,16 @@ export function SidebarLayout<Route extends string>({
                       corners: corners(9),
                       border: { width: 0, style: 'none', color: transparentColor },
                       material: new SolidMaterial(transparentColor),
+                      cursor: 'pointer',
+                      transitionMs: 160,
                       states: {
                         hover: {
                           material: new SolidMaterial(
-                            mixColor(transparentColor, colorToken('ink'), 0.04),
+                            mixColor(transparentColor, colorToken('ink'), 0.05),
                           ),
+                          textColor: colorToken('textPrimary'),
                         },
+                        pressed: { transform: { scale: 0.985 } },
                       },
                     }}
                   >

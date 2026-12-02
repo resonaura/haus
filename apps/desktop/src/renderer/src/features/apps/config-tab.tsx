@@ -7,8 +7,17 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isGoveeAddon, parseAppConfigInfo, parseConfigJsonObject } from '@haus/core/transport';
-import { Box, HausButton, Heading, Pressable, Text, TextArea } from '@haus/ui';
-import { LoaderCircle, RefreshCw, RotateCw } from 'lucide-react';
+import {
+  Box,
+  HausButton,
+  HausSpinner,
+  Heading,
+  Pressable,
+  SegmentedControl,
+  Text,
+  TextArea,
+} from '@haus/ui';
+import { RefreshCw, RotateCw } from 'lucide-react';
 import { appRequest, record, type InstalledApp } from './api';
 import { parseCatalogDetail } from './catalog-api';
 import { NativeAppConfigFields, type NativeConfigFieldMeta } from './config-form';
@@ -152,30 +161,22 @@ export function AppConfigTab({
             <RefreshCw size={14} className={loading ? 'spin' : ''} />
             Reload
           </Pressable>
-          <Box className="native-app-mode-tabs" role="tablist" ariaLabel="Configuration mode">
-            <Pressable
-              role="tab"
-              ariaSelected={configMode === 'fields'}
-              className={configMode === 'fields' ? 'selected' : ''}
-              onPress={() => switchConfigMode('fields')}
-            >
-              Fields
-            </Pressable>
-            <Pressable
-              role="tab"
-              ariaSelected={configMode === 'json'}
-              className={configMode === 'json' ? 'selected' : ''}
-              onPress={() => switchConfigMode('json')}
-            >
-              JSON
-            </Pressable>
-          </Box>
+          <SegmentedControl<'fields' | 'json'>
+            size="sm"
+            aria-label="Configuration mode"
+            value={configMode}
+            items={[
+              { value: 'fields', label: 'Fields' },
+              { value: 'json', label: 'JSON' },
+            ]}
+            onValueChange={switchConfigMode}
+          />
         </Box>
       </Box>
 
       {loading && !loaded ? (
         <Box className="management-loading">
-          <LoaderCircle className="spin" size={18} />
+          <HausSpinner size={18} label="Loading configuration" />
           Loading configuration…
         </Box>
       ) : configMode === 'fields' ? (

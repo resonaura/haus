@@ -6,7 +6,7 @@
  */
 
 import { useId, useState, type ReactNode } from 'react';
-import { Box, HausButton, Heading, Pressable, Text } from '@haus/ui';
+import { Box, HausButton, Heading, TabBar, Text } from '@haus/ui';
 import { Pause, Play, Unplug, AlertCircle } from 'lucide-react';
 import { ServerIcon } from '../../components/icons/ServerIcon';
 import { ServerOverview } from './ServerOverview';
@@ -169,46 +169,17 @@ export function ServerDetail({
         </Text>
       )}
       {!contextualNavigation && (
-        <Box
+        <TabBar
+          aria-label="Server details"
           className="server-tabs"
-          role="tablist"
-          ariaLabel="Server details"
-          onKeyDown={(event) => {
-            const index = tabs.findIndex(([id]) => id === tab);
-            const target =
-              event.key === 'ArrowRight'
-                ? (index + 1) % tabs.length
-                : event.key === 'ArrowLeft'
-                  ? (index + tabs.length - 1) % tabs.length
-                  : event.key === 'Home'
-                    ? 0
-                    : event.key === 'End'
-                      ? tabs.length - 1
-                      : -1;
-            if (target < 0) return;
-            event.preventDefault();
-            setTab(tabs[target][0]);
-            const current = event.currentTarget;
-            if (current instanceof HTMLElement) {
-              current.querySelector<HTMLButtonElement>(`[data-tab="${tabs[target][0]}"]`)?.focus();
-            }
-          }}
-        >
-          {tabs.map(([id, label]) => (
-            <Pressable
-              role="tab"
-              key={id}
-              id={`${tabId}-${id}-tab`}
-              dataAttrs={{ 'data-tab': id }}
-              ariaSelected={tab === id}
-              ariaControls={`${tabId}-${id}`}
-              tabIndex={tab === id ? 0 : -1}
-              onPress={() => setTab(id)}
-            >
-              {label}
-            </Pressable>
-          ))}
-        </Box>
+          value={tab}
+          items={tabs.map(([id, label]) => ({
+            value: id,
+            label,
+            testId: `${tabId}-${id}-tab`,
+          }))}
+          onValueChange={setTab}
+        />
       )}
       <Box
         semantic="section"

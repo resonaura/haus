@@ -1,23 +1,27 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { useEffect, useState } from 'react';
 import type { LightEffectOption } from '@haus/core/device';
-import { pct, rgba } from '../../../ir/geometry.js';
-import { HausSlider, Stack } from '../../../primitives/index.js';
-import { LightColorPanel, type LightColorPresetItem } from '../light-controls.js';
-import { LightEffectsPanel } from '../light-effects.js';
-import { LightGroupPanel, type LightGroupMemberItem } from '../specialty-controls.js';
 import {
-  DeviceModalHeroBanner,
-  DeviceModalSurfaceCard,
-  DevicePresetPills,
-} from './surfaces.js';
+  resolveLightCapabilities,
+  resolveLightPresets,
+  type AdaptiveLightingConfig,
+  type AdaptiveLightingEntityLike,
+  type LightCapabilities,
+  type SavedLightPreset,
+} from '@haus/core/optimistic';
+import type { LightColorPresetItem } from '../light-controls.js';
+import type { LightGroupMemberItem } from '../specialty-controls.js';
+import { UnifiedLightSurface, type LightSurfacePresentation } from '../controls/light-surface.js';
 
 export function LightModalPanel({
   idPrefix,
   deviceName,
+  entity,
+  capabilities: explicitCapabilities,
+  allEntities,
+  adaptiveConfig,
+  savedPresets,
   active,
-  stateSubtitle,
   brightnessPct,
   rgb,
   hue,
@@ -34,18 +38,35 @@ export function LightModalPanel({
   stopEffect,
   groupMembers,
   disabled,
+  pending,
+  error,
+  presentation,
   presets,
   onToggle,
   onBrightness,
   onColorRgb,
   onColorHsv,
   onTemperature,
+  onToggleAdaptiveLighting,
+  onSavePreset,
+  onRemovePreset,
+  onSelectPreset,
   onSelectEffect,
   onOpenMember,
   onSeparateGroup,
+  onOpenDetails,
 }: {
   readonly idPrefix: string;
   readonly deviceName: string;
+  readonly entity?: {
+    readonly entity_id: string;
+    readonly state: string;
+    readonly attributes: Record<string, unknown>;
+  };
+  readonly capabilities?: LightCapabilities;
+  readonly allEntities?: readonly AdaptiveLightingEntityLike[];
+  readonly adaptiveConfig?: AdaptiveLightingConfig;
+  readonly savedPresets?: readonly SavedLightPreset[];
   readonly active: boolean;
   readonly stateSubtitle?: string;
   readonly brightnessPct: number;
@@ -64,127 +85,105 @@ export function LightModalPanel({
   readonly stopEffect?: string;
   readonly groupMembers?: readonly LightGroupMemberItem[];
   readonly disabled: boolean;
-  readonly presets: readonly LightColorPresetItem[];
+  readonly pending?: boolean;
+  readonly error?: string | null;
+  readonly presentation?: LightSurfacePresentation;
+  readonly presets?: readonly LightColorPresetItem[];
   readonly onToggle?: () => void;
   readonly onBrightness?: (pctValue: number) => void;
   readonly onColorRgb: (rgb: [number, number, number]) => void;
   readonly onColorHsv: (hue: number, sat: number) => void;
   readonly onTemperature: (kelvin: number) => void;
+  readonly onToggleAdaptiveLighting?: (enabled: boolean) => void;
+  readonly onSavePreset?: () => void;
+  readonly onRemovePreset?: (presetId: string) => void;
+  readonly onSelectPreset?: (preset: SavedLightPreset) => void;
   readonly onSelectEffect?: (effect: string) => void;
   readonly onOpenMember?: (id: string) => void;
   readonly onSeparateGroup?: () => void;
+  readonly onOpenDetails?: () => void;
 }) {
-  const [draftBright, setDraftBright] = useState<number>();
-  useEffect(() => {
-    setDraftBright(undefined);
-  }, [brightnessPct, active]);
+  const declaredCapabilities = [
+    ...(canToggle ? ['toggle'] : []),
+    ...(canBrightness ? ['brightness'] : []),
+    ...(canTemperature ? ['temperature'] : []),
+    ...(canColor ? ['color'] : []),
+    ...(effects.length > 0 ? ['effect'] : []),
+  ];
 
-  const shownBrightness = draftBright ?? (active ? brightnessPct : 0);
-  const bulbAccent = active ? rgba(rgb[0], rgb[1], rgb[2], 1) : undefined;
+  const synthesizedEntity = entity ?? {
+    entity_id: idPrefix,
+    state: active ? 'on' : 'off',
+    attributes: {
+      supported_color_modes: [
+        ...(canColor ? ['hs'] : []),
+        ...(canTemperature ? ['color_temp'] : []),
+        ...(!canColor && !canTemperature && canBrightness ? ['brightness'] : []),
+        ...(!canColor && !canTemperature && !canBrightness ? ['onoff'] : []),
+      ],
+      color_mode: canColor && !canTemperature ? 'hs' : canTemperature ? 'color_temp' : undefined,
+      brightness: Math.round((brightnessPct / 100) * 255),
+      rgb_color: [rgb[0], rgb[1], rgb[2]],
+      hs_color: [hue, saturation],
+      color_temp_kelvin: kelvin ?? 3000,
+      min_color_temp_kelvin: minKelvin,
+      max_color_temp_kelvin: maxKelvin,
+      supports_brightness: canBrightness,
+      ...(activeEffect ? { effect: activeEffect } : {}),
+    },
+  };
+
+  const capabilities =
+    explicitCapabilities ??
+    resolveLightCapabilities(synthesizedEntity, {
+      allEntities,
+      adaptiveConfig,
+      declaredCapabilities,
+      fallbackBrightnessPct: brightnessPct,
+      fallbackKelvin: kelvin,
+      fallbackRgb: rgb,
+    });
+
+  const resolvedSavedPresets: readonly SavedLightPreset[] =
+    savedPresets !== undefined
+      ? resolveLightPresets(savedPresets)
+      : presets && presets.length > 0
+        ? presets.map((item, idx) => ({
+            id: `legacy-${idx}-${item.name.toLowerCase().replace(/\s+/g, '-')}`,
+            kind: 'color',
+            rgb: [item.rgb[0], item.rgb[1], item.rgb[2]],
+            label: item.name,
+            createdAt: idx + 1,
+          }))
+        : resolveLightPresets(undefined);
 
   return (
-    <Stack gapPx={12} style={{ layout: { width: pct(100) } }}>
-      <DeviceModalHeroBanner
-        id={`${idPrefix}-toggle`}
-        title={
-          active
-            ? canBrightness
-              ? `On · ${shownBrightness}%`
-              : 'On'
-            : 'Off'
-        }
-        subtitle={
-          stateSubtitle ??
-          (groupMembers?.length
-            ? `${groupMembers.length} lights synchronized`
-            : active && kelvin
-              ? `${kelvin} K white tone`
-              : deviceName)
-        }
-        iconName={groupMembers?.length ? 'layers' : 'lightbulb'}
-        active={active}
-        accentColor={bulbAccent}
-        disabled={disabled || !canToggle}
-        switchChecked={active}
-        onToggle={canToggle ? onToggle : undefined}
-      />
-
-      {canBrightness && onBrightness && (
-        <DeviceModalSurfaceCard title="Brightness">
-          <HausSlider
-            id={`${idPrefix}-brightness`}
-            label="Output"
-            valueLabel={`${shownBrightness}%`}
-            value={shownBrightness}
-            min={0}
-            max={100}
-            size="lg"
-            accentColor={bulbAccent}
-            disabled={disabled}
-            onChange={setDraftBright}
-            onChangeEnd={(next) => {
-              setDraftBright(undefined);
-              onBrightness(next);
-            }}
-          />
-          <DevicePresetPills
-            idPrefix={`${idPrefix}-dim`}
-            disabled={disabled}
-            items={[
-              { label: '10%', value: 10, active: active && Math.abs(shownBrightness - 10) <= 4 },
-              { label: '35%', value: 35, active: active && Math.abs(shownBrightness - 35) <= 4 },
-              { label: '70%', value: 70, active: active && Math.abs(shownBrightness - 70) <= 4 },
-              { label: '100%', value: 100, active: active && shownBrightness >= 96 },
-            ]}
-            onSelect={onBrightness}
-          />
-        </DeviceModalSurfaceCard>
-      )}
-
-      {(canColor || canTemperature) && (
-        <DeviceModalSurfaceCard title={canColor ? 'Colour & white tone' : 'White temperature'}>
-          <LightColorPanel
-            idPrefix={idPrefix}
-            rgb={rgb}
-            hue={hue}
-            saturation={saturation}
-            kelvin={kelvin}
-            minKelvin={minKelvin}
-            maxKelvin={maxKelvin}
-            canColor={canColor}
-            canTemperature={canTemperature}
-            disabled={disabled}
-            presets={presets}
-            onColorRgb={onColorRgb}
-            onColorHsv={onColorHsv}
-            onTemperature={onTemperature}
-          />
-        </DeviceModalSurfaceCard>
-      )}
-
-      {effects.some((opt) => !opt.isStatic) && onSelectEffect && (
-        <DeviceModalSurfaceCard title="Dynamic atmosphere">
-          <LightEffectsPanel
-            idPrefix={idPrefix}
-            options={effects}
-            active={activeEffect}
-            stop={stopEffect}
-            disabled={disabled}
-            onSelect={onSelectEffect}
-          />
-        </DeviceModalSurfaceCard>
-      )}
-
-      {groupMembers && groupMembers.length > 0 && onOpenMember && onSeparateGroup && (
-        <DeviceModalSurfaceCard>
-          <LightGroupPanel
-            members={groupMembers}
-            disabled={disabled}
-            onOpenMember={onOpenMember}
-            onSeparate={onSeparateGroup}
-          />
-        </DeviceModalSurfaceCard>
-      )}
-    </Stack>
+    <UnifiedLightSurface
+      idPrefix={idPrefix}
+      deviceName={deviceName}
+      capabilities={capabilities}
+      savedPresets={resolvedSavedPresets}
+      effects={effects}
+      activeEffect={activeEffect}
+      stopEffect={stopEffect}
+      groupMembers={groupMembers}
+      disabled={disabled}
+      pending={pending}
+      error={error}
+      presentation={presentation}
+      onToggle={onToggle}
+      onBrightness={onBrightness}
+      onColorRgb={onColorRgb}
+      onColorHsv={onColorHsv}
+      onTemperature={onTemperature}
+      onToggleAdaptiveLighting={onToggleAdaptiveLighting}
+      onSavePreset={onSavePreset}
+      onRemovePreset={onRemovePreset}
+      onSelectPreset={onSelectPreset}
+      onSelectEffect={onSelectEffect}
+      onOpenMember={onOpenMember}
+      onSeparateGroup={onSeparateGroup}
+      onOpenDetails={onOpenDetails}
+    />
   );
 }

@@ -1,21 +1,25 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import type { ReactNode } from 'react';
+import { useCallback, type ReactNode, type RefObject } from 'react';
+import type { RemotesPort } from '@haus/core/remote';
 import { mergeRoomIcons, type ManagementPort } from '@haus/core/transport';
 import type { HassEntity, Snapshot } from '@haus/ha/types';
 import type { RegistryController } from '@haus/ha/ui/registry';
+import { isActiveLight } from '@haus/ha/view/room-devices';
 import type { Preferences } from '@haus/ha/view/preferences';
+import { useOnNow } from '@haus/ui/controls';
 import {
   AttentionBanner,
   AttentionFeed,
   HomeSections,
+  RemotesWorkspace,
   RoomSection,
   UiIcon,
   type PortableAttentionItem,
   type PortableHomeNotice,
   type SidebarContextualNav,
 } from '@haus/ui/components';
-import { Stack, Text } from '@haus/ui/primitives';
+import { Box, Stack, Text } from '@haus/ui/primitives';
 import type { GpuiAddDeviceRequest } from '../management/add-device.js';
 import { GpuiAppsView } from '../management/apps.js';
 import { GpuiAutomationsView } from '../management/automations.js';
@@ -37,6 +41,101 @@ import { homeDashboard, type HomeDevice } from './model.js';
 
 type HomeDashboard = ReturnType<typeof homeDashboard>;
 
+function deviceCountCaption(count: number): string {
+  return `${count} ${count === 1 ? 'device' : 'devices'}`;
+}
+
+function CategoryDevicesContent({
+  category,
+  home,
+  roomIcons,
+  userLightOffRef,
+  renderDevices,
+  onGo,
+}: {
+  readonly category: HomeDashboard['categories'][number];
+  readonly home: HomeDashboard;
+  readonly roomIcons: Readonly<Record<string, string>>;
+  readonly userLightOffRef?: RefObject<Map<string, number>>;
+  readonly renderDevices: (devices: readonly HomeDevice[]) => ReactNode;
+  readonly onGo: (route: HomeRoute) => void;
+}) {
+  const onNowEnabled = category.id === 'lights';
+  const getId = useCallback((item: HomeDevice) => item.id, []);
+  const isActive = useCallback((item: HomeDevice) => isActiveLight(item.accessory), []);
+  const isAvailable = useCallback((item: HomeDevice) => item.available, []);
+  const onNow = useOnNow({
+    items: category.devices,
+    enabled: onNowEnabled,
+    getId,
+    isActive,
+    isAvailable,
+    userDismissedRef: userLightOffRef,
+  });
+
+  const active = onNowEnabled ? onNow.items : [];
+  const retained = onNowEnabled ? onNow.retained : new Set<string>();
+  const remaining = category.devices.filter((item) => !retained.has(item.id));
+
+  if (!category.devices.length) {
+    return <Text tone="muted">No devices in this category.</Text>;
+  }
+
+  const byArea = new Map<string, HomeDevice[]>();
+  for (const item of remaining) {
+    const key = item.accessory.areaId || 'unassigned';
+    byArea.set(key, [...(byArea.get(key) ?? []), item]);
+  }
+  const orderedAreaIds = [
+    ...home.navigationRooms.map((room) => room.id).filter((id) => byArea.has(id)),
+    ...[...byArea.keys()].filter((id) => !home.navigationRooms.some((room) => room.id === id)),
+  ];
+
+  return (
+    <Stack gapPx={0}>
+      {onNowEnabled && active.length > 0 && (
+        <Box
+          motion={{
+            initial: { opacity: 0 },
+            animate: { opacity: 1 },
+            durationMs: 220,
+            ease: 'easeOut',
+          }}
+        >
+          <RoomSection
+            name="On Now"
+            icon={<UiIcon name="lightbulb" size={18} />}
+            caption={deviceCountCaption(active.length)}
+          >
+            {renderDevices(active)}
+          </RoomSection>
+        </Box>
+      )}
+      {orderedAreaIds.map((areaId) => {
+        const roomDevices = byArea.get(areaId) ?? [];
+        const roomInfo = home.navigationRooms.find((item) => item.id === areaId);
+        return (
+          <RoomSection
+            key={areaId}
+            name={roomInfo?.name ?? 'Unassigned'}
+            icon={
+              roomInfo ? (
+                <UiIcon name={roomIcon(roomInfo.name, roomIcons[roomInfo.id])} size={18} />
+              ) : (
+                <UiIcon name="layout-grid" size={18} />
+              )
+            }
+            caption={deviceCountCaption(roomDevices.length)}
+            onOpen={roomInfo ? () => onGo(`room:${roomInfo.id}`) : undefined}
+          >
+            {renderDevices(roomDevices)}
+          </RoomSection>
+        );
+      })}
+    </Stack>
+  );
+}
+
 export function HomeRouteContent({
   route,
   home,
@@ -45,12 +144,14 @@ export function HomeRouteContent({
   category,
   room,
   columns = 3,
+  userLightOffRef,
   demo,
   disabled,
   canFavorite,
   registry,
   management,
   system,
+  remotes,
   statistics,
   sessionMeta,
   alertsNotices = [],
@@ -88,6 +189,7 @@ export function HomeRouteContent({
   category?: HomeDashboard['categories'][number];
   room?: HomeDashboard['navigationRooms'][number];
   columns?: number;
+  userLightOffRef?: RefObject<Map<string, number>>;
   demo?: boolean;
   disabled: boolean;
   canFavorite: boolean;
@@ -97,6 +199,7 @@ export function HomeRouteContent({
   >;
   management?: ManagementPort;
   system?: GpuiSystemPorts;
+  remotes?: RemotesPort;
   statistics?: StatisticsRequest;
   sessionMeta?: HomeSessionStatusInfo;
   alertsNotices?: readonly PortableHomeNotice[];
@@ -132,7 +235,19 @@ export function HomeRouteContent({
   renderCameras: (cameras: typeof home.cameras) => ReactNode;
 }): ReactNode {
   const roomIcons = mergeRoomIcons(snapshot.areas, preferences.roomIcons);
-  if (category) return renderDevices(category.devices);
+  if (category) {
+    return (
+      <CategoryDevicesContent
+        key={category.id}
+        category={category}
+        home={home}
+        roomIcons={roomIcons}
+        userLightOffRef={userLightOffRef}
+        renderDevices={renderDevices}
+        onGo={onGo}
+      />
+    );
+  }
   if (room) {
     return (
       <GpuiRoomDetailView
@@ -169,6 +284,8 @@ export function HomeRouteContent({
           onSaved={onSaved}
         />
       );
+    case 'remotes':
+      return remotes ? <RemotesWorkspace port={remotes} /> : null;
     case 'favorites':
       return renderDevices(home.favorites);
     case 'rooms':

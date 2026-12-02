@@ -38,6 +38,7 @@ export interface MobileHomeRuntime {
   session: HaSession;
   readonly preferences: Preferences;
   subscribePreferences(listener: () => void): () => void;
+  patchPreferences?: (patch: Partial<Preferences>) => Promise<void>;
   setActive(active: boolean): void;
   reconnect(): Promise<void>;
   logout(): Promise<void>;
@@ -228,6 +229,27 @@ export async function openMobileHome(
     subscribePreferences(listener) {
       preferenceListeners.add(listener);
       return () => preferenceListeners.delete(listener);
+    },
+    async patchPreferences(patch) {
+      const next = sanitizePreferences({ ...preferences, ...patch });
+      preferences = next;
+      optimistic.lightMemory.hydrate(homeId, next.lightMemories?.[homeId]);
+      for (const listener of preferenceListeners) listener();
+      await mobilePersistence.saveHomePreferences(session, next);
+      if (transport?.connected) {
+        const current = await helper
+          .request<{ revision?: string }>({ method: 'GET', path: '/api/preferences' })
+          .catch(() => undefined);
+        if (current?.revision) {
+          await helper
+            .request({
+              method: 'PATCH',
+              path: '/api/preferences',
+              data: { revision: current.revision, patch },
+            })
+            .catch(() => undefined);
+        }
+      }
     },
     setActive,
     reconnect,

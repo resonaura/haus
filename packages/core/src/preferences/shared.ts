@@ -17,6 +17,7 @@ export const sharedPreferenceKeys = [
   'disabledLightGroups',
   'roomIcons',
   'serverDevices',
+  'remotes',
   'iconAppearance',
   'iconVariation',
   'iconTintColor',
@@ -35,7 +36,7 @@ export function sharedPreferences(preferences: Preferences): Record<string, unkn
               ? 'auto'
               : key === 'iconTintColor'
                 ? 'automatic'
-                : ['deviceOrder', 'roomIcons', 'serverDevices'].includes(key)
+                : ['deviceOrder', 'roomIcons', 'serverDevices', 'remotes'].includes(key)
                   ? {}
                   : []),
     ]),

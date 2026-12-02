@@ -8,6 +8,7 @@
 import * as React from 'react';
 import { UiNode, type UiNodeKind, type UiStyleSpec } from '../ir/node.js';
 import type { RenderContext } from './contract.js';
+import { mergeMotionLayerIntoStyle } from './motion/imperative.js';
 import type {
   HostBoxProps,
   HostCanvasProps,
@@ -86,7 +87,7 @@ export class NativeIrHostAdapter implements UiHostAdapter {
   renderBox(props: HostBoxProps, context: RenderContext): React.ReactElement {
     return this.emit(
       props.role === 'dialog' ? 'modal' : 'box',
-      props.style,
+      mergeMotionLayerIntoStyle(props.style, props.motionLayer),
       {
         id: props.id,
         semantic: props.semantic ?? 'box',

@@ -6,8 +6,8 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { Box, HausButton, Heading, Text } from '@haus/ui';
-import { ArrowLeft, Check, Layers, LoaderCircle, Settings2, ShieldCheck } from 'lucide-react';
+import { Box, HausButton, HausSpinner, Heading, Text } from '@haus/ui';
+import { ArrowLeft, Check, Layers, Settings2, ShieldCheck } from 'lucide-react';
 import { BrandIcon } from '../../components/brand/BrandIcon';
 import { appRequest, type InstalledApp } from './api';
 import {
@@ -264,7 +264,7 @@ export function HausGoveeGroupView({
 
         {loading && (
           <Box className="management-loading">
-            <LoaderCircle className="spin" />
+            <HausSpinner size={15} label="Loading schema" />
             Loading Haus Govee combined schema…
           </Box>
         )}
@@ -280,7 +280,7 @@ export function HausGoveeGroupView({
             />
             {statusMessage && (
               <Box className="management-loading" ariaLive="polite">
-                {busy ? <LoaderCircle className="spin" /> : <Check size={15} />}
+                {busy ? <HausSpinner size={15} label={statusMessage} /> : <Check size={15} />}
                 <Text>{statusMessage}</Text>
               </Box>
             )}

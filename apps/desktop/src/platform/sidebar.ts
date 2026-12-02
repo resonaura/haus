@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import { sidebarLog } from '../main/logging/logger.js';
 import type { SidebarMaterial } from '../shared/native.js';
 import { findAppKitWindow, type appKitBridge, type Pointer } from './appkit.js';
 
@@ -98,10 +99,15 @@ export class AppKitSidebar implements SidebarBackdrop {
         bridge.behind(this.root, this.effect);
         bridge.integer(this.effect, 'setAutoresizingMask:', 16); // NSViewHeightSizable
         this.setMaterial(material);
+        sidebarLog.info(
+          material === 'liquid-glass'
+            ? 'Material active: NSGlassEffectView'
+            : 'Material active: NSVisualEffectView',
+        );
       } catch (error) {
         this.unavailable = true;
         this.dispose();
-        console.warn('Sidebar material unavailable. Using an opaque background.', error);
+        sidebarLog.warn('Liquid Glass unavailable; using opaque background', error);
       }
     });
   }

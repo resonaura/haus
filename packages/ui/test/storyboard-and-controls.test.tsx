@@ -23,24 +23,30 @@ import {
   SensorValueModalPanel,
   SwitchActionModalPanel,
 } from '../src/components/index.js';
+import { RemoteKeyFace } from '../src/components/remotes/keys.js';
 import { HausSlider, HausSwitch, HausUiProvider } from '../src/primitives/index.js';
 import { SLIDER_SIZES, SWITCH_SIZES } from '../src/styles/controls.js';
 
 describe('HeroUI-styled HausSwitch & HausSlider, Unified Scenes, Device Modals & Storyboard', () => {
-  it('configures elongated capsule switches and thick pill sliders with nested capsule thumbs', () => {
-    expect(SWITCH_SIZES.md).toEqual({
-      width: 46,
-      height: 24,
-      thumbWidth: 22,
-      thumbHeight: 18,
-      pad: 3,
+  it('configures Liquid Glass capsule switches and magnifying-rail sliders', () => {
+    expect(SWITCH_SIZES.md).toMatchObject({
+      width: 62,
+      height: 26,
+      thumbWidth: 37,
+      thumbHeight: 23,
+      pad: 2,
+      travel: 22.47,
     });
     expect(SLIDER_SIZES.md).toEqual({
-      trackHeight: 22,
-      thumbWidth: 22,
-      thumbHeight: 16,
-      pad: 3,
-      minFill: 28,
+      height: 40,
+      trackHeight: 6,
+      magnifiedTrackHeight: 8,
+      thumbWidth: 36,
+      thumbHeight: 24,
+      thumbBoxWidth: 60,
+      thumbBoxHeight: 40,
+      pad: 0,
+      minFill: 18,
     });
 
     const html = renderToStaticMarkup(
@@ -262,6 +268,9 @@ describe('HeroUI-styled HausSwitch & HausSlider, Unified Scenes, Device Modals &
     expect(html).toContain('Secured');
     expect(html).toContain('Airflow speed');
     expect(html).toContain('42 W');
+    expect(html).toContain('sw1-orb');
+    expect(html).not.toContain('sw1-toggle');
+    expect(html).not.toContain('Power state');
     expect(html).toContain('Button 1');
     expect(html).toContain('23.4 °C');
   });
@@ -286,5 +295,100 @@ describe('HeroUI-styled HausSwitch & HausSlider, Unified Scenes, Device Modals &
     expect(html).toContain('H · A · U · S');
     expect(html).toContain('haus@design-system.local');
     expect(html).toContain('storyboard-ansi-palette');
+  });
+
+  it('renders Apple TV MediaModalPanel with Remotes-styled ring, keys, apps, mute, and adaptive layout', () => {
+    const commonProps = {
+      idPrefix: 'atv1',
+      title: 'Midnight City',
+      subtitle: 'M83',
+      appName: 'YouTube',
+      source: 'YouTube',
+      sources: ['YouTube', 'Netflix', 'Prime Video'],
+      isAppleTv: true,
+      playing: true,
+      poweredOn: true,
+      volumePct: 45,
+      muted: false,
+      canPrevious: true,
+      canPlayPause: true,
+      canNext: true,
+      canPower: true,
+      canVolume: true,
+      canMute: true,
+      canSelectSource: true,
+      canRemote: true,
+      disabled: false,
+      onPrevious: () => undefined,
+      onPlayPause: () => undefined,
+      onNext: () => undefined,
+      onPower: () => undefined,
+      onVolume: () => undefined,
+      onToggleMute: () => undefined,
+      onSelectSource: () => undefined,
+      onRemoteCommand: () => undefined,
+    };
+
+    const desktopHtml = renderToStaticMarkup(
+      <HausUiProvider
+        mode="dark"
+        viewport={{
+          width: 1280,
+          height: 800,
+          dpr: 2,
+          reducedMotion: false,
+          reducedTransparency: false,
+          highContrast: false,
+        }}
+      >
+        <MediaModalPanel {...commonProps} />
+      </HausUiProvider>,
+    );
+    expect(desktopHtml).toContain('data-haus-apple-tv-remote="remotes-style"');
+    expect(desktopHtml).toContain('data-haus-kind="remote-ring"');
+    expect(desktopHtml).toContain('data-haus-kind="remote-key"');
+    expect(desktopHtml).toContain('Siri Remote');
+    expect(desktopHtml).toContain('Apps &amp; Inputs');
+    expect(desktopHtml).toContain('Netflix');
+    expect(desktopHtml).toContain('aria-label="Mute volume"');
+    expect(desktopHtml).toContain('data-haus-glass-rim="circle"');
+    expect(desktopHtml).toContain('d="M7 21h10"');
+    expect(desktopHtml).not.toContain('>OK<');
+    expect(desktopHtml).toContain('width:236px');
+    expect(desktopHtml).toContain('transition:all 150ms');
+
+    const tintedRemoteHtml = renderToStaticMarkup(
+      <HausUiProvider mode="dark">
+        <MediaModalPanel {...commonProps} muted />
+        <RemoteKeyFace
+          keyDef={{ label: 'Off', icon: 'power', tone: 'danger' }}
+          width={44}
+          height={44}
+          shape="squircle"
+          ariaLabel="Power off"
+          onPress={() => undefined}
+        />
+      </HausUiProvider>,
+    );
+    expect(tintedRemoteHtml).toContain('data-rim-mode="tint"');
+    expect(tintedRemoteHtml).toContain('data-haus-glass-rim="control"');
+
+    const mobileHtml = renderToStaticMarkup(
+      <HausUiProvider
+        mode="light"
+        viewport={{
+          width: 390,
+          height: 844,
+          dpr: 2,
+          reducedMotion: false,
+          reducedTransparency: false,
+          highContrast: false,
+        }}
+      >
+        <MediaModalPanel {...commonProps} />
+      </HausUiProvider>,
+    );
+    expect(mobileHtml).toContain('data-haus-apple-tv-remote="remotes-style"');
+    expect(mobileHtml).not.toContain('width:236px');
   });
 });

@@ -25,6 +25,7 @@ import { SolidMaterial } from '../../../ir/materials.js';
 import {
   Box,
   HausButton,
+  HausSpinner,
   Heading,
   Row,
   Stack,
@@ -315,7 +316,7 @@ export function FlowTargetFallbackView({
     >
       {busy ? (
         <>
-          <UiIcon name="loader-circle" size={24} />
+          <HausSpinner size={24} label="Preparing setup" />
           <Text size={13} weight={500}>
             {`Preparing setup for ${title}…`}
           </Text>

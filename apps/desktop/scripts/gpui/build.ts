@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { build, file } from 'bun';
 import { requireGpuiBun } from '../../src/gpui/bun.js';
+import { stageAudioOutput } from '@haus/media/build';
 
 requireGpuiBun();
 
@@ -23,6 +24,7 @@ if (native.__napiBindingTarget !== 'native') {
 }
 
 const output = `out/gpui/haus-preview${process.platform === 'win32' ? '.exe' : ''}`;
+await stageAudioOutput(resolve('out/gpui'));
 const result = await build({
   entrypoints: ['src/gpui/index.tsx'],
   conditions: ['development'],

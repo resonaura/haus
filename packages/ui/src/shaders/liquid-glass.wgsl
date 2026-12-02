@@ -13,6 +13,7 @@ struct LiquidGlassUniforms {
   specular_dial: f32,
   tint_opacity: f32,
   is_dark: f32,
+  magnification: f32,
   tint_color: vec4<f32>,
 };
 
@@ -45,31 +46,82 @@ fn haus_glass_shape(point: vec2<f32>, half_size: vec2<f32>, radius: f32) -> vec3
   return vec3<f32>(dist, n.x, n.y);
 }
 
+fn haus_bevel_disp(inside_px: f32, z_r: f32, ior: f32) -> f32 {
+  let u_b = clamp(1.0 - (inside_px / z_r), 0.0, 1.0);
+  let u_smooth = u_b * u_b * (3.0 - 2.0 * u_b);
+  let meniscus = smoothstep(0.0, 2.8, inside_px);
+  let sin_i = u_smooth * 0.86;
+  return tan(asin(sin_i) - asin(clamp(sin_i / max(ior, 1.05), -0.999, 0.999))) * 1.32 * meniscus;
+}
+
 @fragment
 fn fs_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-  let half_size = u.resolution * 0.5;
-  let p = (uv - vec2<f32>(0.5)) * u.resolution;
+  let sz = max(u.resolution, vec2<f32>(1.0));
+  let half_size = sz * 0.5;
+  let p = (uv - vec2<f32>(0.5)) * sz;
   let shape = haus_glass_shape(p, half_size, u.corner_radius);
   let inside = -shape.x;
   let z_r = max(u.bevel_width, 4.0);
+  let grad_eps = 0.75;
+  let sdf_dx = haus_glass_shape(p + vec2<f32>(grad_eps, 0.0), half_size, u.corner_radius).x
+    - haus_glass_shape(p - vec2<f32>(grad_eps, 0.0), half_size, u.corner_radius).x;
+  let sdf_dy = haus_glass_shape(p + vec2<f32>(0.0, grad_eps), half_size, u.corner_radius).x
+    - haus_glass_shape(p - vec2<f32>(0.0, grad_eps), half_size, u.corner_radius).x;
+  let grad_raw = vec2<f32>(sdf_dx, sdf_dy);
+  let grad_len = length(grad_raw);
+  let n_edge = select(
+    normalize(shape.yz + vec2<f32>(0.0001)),
+    grad_raw / max(grad_len, 0.0001),
+    grad_len > 0.0001,
+  );
   let norm_p = clamp(p / max(half_size, vec2<f32>(1.0)), vec2<f32>(-1.0), vec2<f32>(1.0));
-  let n_edge = normalize(shape.yz + vec2<f32>(0.0001));
-  let n_out = normalize(n_edge * 0.85 + normalize(norm_p + vec2<f32>(0.0001)) * 0.15);
+  let n_out = normalize(n_edge * 0.88 + normalize(norm_p + vec2<f32>(0.0001)) * 0.12);
 
-  let u_bevel = clamp(1.0 - (inside / z_r), 0.0, 1.0);
-  let sin_i = u_bevel * 0.98;
-  let snell_dev = tan(asin(sin_i) - asin(sin_i / max(u.ior, 1.05))) * 1.29253;
-  let inner_fade = smoothstep(0.0, 1.5, z_r - inside);
-  let disp_edge = snell_dev * inner_fade;
-
+  let mag = select(1.0, clamp(u.magnification, 0.5, 2.5), u.magnification > 0.01);
+  let zoom_factor = 1.0 - (1.0 / mag);
   let edge_amount = min(z_r * 1.25, 20.0) * u.refraction_dial;
-  let refr = (-n_out * (disp_edge * edge_amount)) / max(u.resolution, vec2<f32>(1.0));
-  let chroma = (-n_out * (disp_edge * 3.5 * u.dispersion)) / max(u.resolution, vec2<f32>(1.0));
+  let refr_sign = select(-1.0, 1.0, u.refraction_dial >= 0.0);
 
-  let r = textureSample(backdrop_tex, backdrop_sampler, clamp(uv + refr + chroma, vec2<f32>(0.0), vec2<f32>(1.0))).r;
-  let g = textureSample(backdrop_tex, backdrop_sampler, clamp(uv + refr, vec2<f32>(0.0), vec2<f32>(1.0))).g;
-  let b = textureSample(backdrop_tex, backdrop_sampler, clamp(uv + refr - chroma, vec2<f32>(0.0), vec2<f32>(1.0))).b;
-  let frosted = vec3<f32>(r, g, b);
+  var frosted = vec3<f32>(0.0);
+  if inside < z_r + 1.0 && abs(u.refraction_dial) > 0.001 {
+    var rook_offsets = array<vec2<f32>, 8>(
+      vec2<f32>(-0.4375, -0.1875),
+      vec2<f32>(-0.3125,  0.3125),
+      vec2<f32>(-0.1875, -0.4375),
+      vec2<f32>(-0.0625,  0.0625),
+      vec2<f32>( 0.0625, -0.3125),
+      vec2<f32>( 0.1875,  0.4375),
+      vec2<f32>( 0.3125, -0.0625),
+      vec2<f32>( 0.4375,  0.1875),
+    );
+    var acc = vec3<f32>(0.0);
+    for (var i: i32 = 0; i < 8; i = i + 1) {
+      let sub_delta = rook_offsets[i];
+      let p_sub = p + sub_delta;
+      let inside_sub = max(inside - dot(sub_delta, n_edge), 0.0);
+      let disp_sub = haus_bevel_disp(inside_sub, z_r, u.ior);
+      let refr_sub = (-p_sub * zoom_factor) - n_out * (disp_sub * edge_amount);
+      let chroma_sub = -n_out * (refr_sign * disp_sub * 3.8 * u.dispersion) - p_sub * (zoom_factor * 0.08 * u.dispersion);
+      let base_sub = p_sub + half_size + refr_sub;
+      let uv_r = clamp((base_sub + chroma_sub) / sz, vec2<f32>(0.0), vec2<f32>(1.0));
+      let uv_g = clamp(base_sub / sz, vec2<f32>(0.0), vec2<f32>(1.0));
+      let uv_b = clamp((base_sub - chroma_sub) / sz, vec2<f32>(0.0), vec2<f32>(1.0));
+      acc += vec3<f32>(
+        textureSampleLevel(backdrop_tex, backdrop_sampler, uv_r, 0.0).r,
+        textureSampleLevel(backdrop_tex, backdrop_sampler, uv_g, 0.0).g,
+        textureSampleLevel(backdrop_tex, backdrop_sampler, uv_b, 0.0).b,
+      );
+    }
+    frosted = acc * 0.125;
+  } else {
+    let disp_edge = haus_bevel_disp(inside, z_r, u.ior);
+    let refr = ((-p * zoom_factor) - n_out * (disp_edge * edge_amount)) / sz;
+    let chroma = (-n_out * (refr_sign * disp_edge * 3.8 * u.dispersion) - p * (zoom_factor * 0.08 * u.dispersion)) / sz;
+    let r = textureSampleLevel(backdrop_tex, backdrop_sampler, clamp(uv + refr + chroma, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).r;
+    let g = textureSampleLevel(backdrop_tex, backdrop_sampler, clamp(uv + refr, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).g;
+    let b = textureSampleLevel(backdrop_tex, backdrop_sampler, clamp(uv + refr - chroma, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).b;
+    frosted = vec3<f32>(r, g, b);
+  }
   let luma = dot(frosted, vec3<f32>(0.2126, 0.7152, 0.0722));
   let sat_col = mix(vec3<f32>(luma), frosted, u.saturation);
   let tinted = mix(sat_col, u.tint_color.rgb, u.tint_opacity);

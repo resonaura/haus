@@ -6,7 +6,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Box, HausButton, Heading, Pressable, Text } from '@haus/ui';
+import { Box, HausButton, Heading, Pressable, SegmentedControl, Text } from '@haus/ui';
 import {
   Activity,
   ArrowUpCircle,
@@ -188,22 +188,17 @@ export function AppDetails({
       }}
       actions={headerActions}
     >
-      <Box className="native-app-tabs" role="tablist" ariaLabel="App sections">
-        {tabs.map((item) => (
-          <Pressable
-            key={item.id}
-            role="tab"
-            ariaSelected={tab === item.id}
-            className={tab === item.id ? 'selected' : ''}
-            onPress={() => {
-              setError('');
-              setTab(item.id);
-            }}
-          >
-            {item.label}
-          </Pressable>
-        ))}
-      </Box>
+      <SegmentedControl
+        size="sm"
+        aria-label="App sections"
+        className="native-app-tabs"
+        value={tab}
+        items={tabs.map((item) => ({ value: item.id, label: item.label }))}
+        onValueChange={(next) => {
+          setError('');
+          setTab(next);
+        }}
+      />
 
       {error && (
         <Text semantic="p" className="form-error" role="alert">

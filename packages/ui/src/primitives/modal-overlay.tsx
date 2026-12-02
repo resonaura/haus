@@ -263,6 +263,7 @@ function ModalDialog({
   };
   return (
     <Box
+      semantic="section"
       role="dialog"
       ariaModal
       className={['modal__dialog', className].filter(Boolean).join(' ')}

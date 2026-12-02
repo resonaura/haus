@@ -12,7 +12,19 @@ import {
   moveCamera,
   orderCameras,
 } from '@haus/core/preferences';
-import { lightActiveEffect, lightColor, lightEffects, lightProfile } from '@haus/core/optimistic';
+import {
+  defaultHoldDuration,
+  departureDuration,
+  lightActiveEffect,
+  lightColor,
+  lightEffects,
+  lightProfile,
+  reconcileDepartures,
+  recordUserDismissedLights,
+  USER_LIGHT_OFF_HOLD_MS,
+  userClickHoldDuration,
+  type Departure,
+} from '@haus/core/optimistic';
 import type { HausAccessory, HausAction } from './types.js';
 import { earliestPending } from './pending-feedback.js';
 
@@ -20,8 +32,15 @@ export {
   CAMERA_ORDER_SCOPE,
   buildCameraMovePreferencePatch,
   cameraOrderPatch,
+  defaultHoldDuration,
+  departureDuration,
   moveCamera,
   orderCameras,
+  reconcileDepartures,
+  recordUserDismissedLights,
+  USER_LIGHT_OFF_HOLD_MS,
+  userClickHoldDuration,
+  type Departure,
 };
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
@@ -200,6 +219,17 @@ export function lightGroupDescription(item: HausAccessory) {
   const on = members.filter((member) => member.state.state === 'on').length;
   const offline = members.filter((member) => member.availability !== 'available').length;
   return `${members.length} lights · ${on ? `${on} on` : 'Off'}${offline ? ` · ${offline} unavailable` : ''}`;
+}
+
+export function isActiveLight(item: HausAccessory): boolean {
+  return (
+    item.category === 'lights' && item.availability === 'available' && item.state.state === 'on'
+  );
+}
+
+/** One projection of existing devices; no copies/renames of their HA identities. */
+export function activeLights<T extends HausAccessory>(items: readonly T[]): T[] {
+  return items.filter(isActiveLight);
 }
 
 /** Expand an intent into real member targets; no virtual entity is ever sent to HA. */

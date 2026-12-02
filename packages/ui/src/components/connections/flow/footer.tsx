@@ -8,7 +8,13 @@
 import type { ReactNode } from 'react';
 import type { FlowStepRecord } from '@haus/core/transport';
 import { colorToken, pct } from '../../../ir/geometry.js';
-import { HausButton, Row, Text, useHausDialogClose } from '../../../primitives/index.js';
+import {
+  HausButton,
+  HausSpinner,
+  Row,
+  Text,
+  useHausDialogClose,
+} from '../../../primitives/index.js';
 import { UiIcon } from '../../icon.js';
 import type { EcosystemPluginInstallInfo } from './plugin-install.js';
 
@@ -83,7 +89,11 @@ export function ConfigFlowDialogFooter({
               disabled={busy || pluginLoading}
               onPress={() => onInstallPlugin?.()}
             >
-              <UiIcon name={busy ? 'loader-circle' : 'plus'} size={14} color={primaryFg} />
+              {busy ? (
+                <HausSpinner size={14} color={primaryFg} label="Installing" />
+              ) : (
+                <UiIcon name="plus" size={14} color={primaryFg} />
+              )}
               {primaryLabel(
                 busy
                   ? 'Installing…'

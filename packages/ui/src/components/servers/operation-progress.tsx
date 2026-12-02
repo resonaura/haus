@@ -6,6 +6,7 @@ import { SolidMaterial } from '../../ir/materials.js';
 import {
   Box,
   HausButton,
+  HausSpinner,
   Pressable,
   Row,
   ScrollView,
@@ -360,8 +361,7 @@ export function OperationProgressPanel({
       : state === 'complete'
         ? colorToken('success')
         : colorToken('accent');
-  const iconName: UiIconName =
-    state === 'failed' ? 'alert-circle' : state === 'complete' ? 'check-circle' : 'loader-circle';
+  const iconName: UiIconName = state === 'failed' ? 'alert-circle' : 'check-circle';
   const hasLogs = logs.length > 0 || Boolean(liveLogsSlot);
 
   return (
@@ -380,7 +380,11 @@ export function OperationProgressPanel({
     >
       <Row align="center" justify="between" gapPx={10} wrap>
         <Row align="center" gapPx={8} style={{ layout: { flexGrow: 1, minWidth: px(0) } }}>
-          <UiIcon name={iconName} size={15} />
+          {state === 'failed' || state === 'complete' ? (
+            <UiIcon name={iconName} size={15} />
+          ) : (
+            <HausSpinner size={15} label={title} />
+          )}
           <Stack gapPx={1} style={{ layout: { flexGrow: 1, minWidth: px(0) } }}>
             <Text size={12.5} weight={600} tone={state === 'failed' ? 'critical' : 'primary'}>
               {title}

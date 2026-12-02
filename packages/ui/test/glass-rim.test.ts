@@ -14,6 +14,9 @@ import {
   GlassRim,
   HausUiProvider,
   LiquidGlassMaterial,
+  SegmentedControl,
+  compileStyleToReactCss,
+  corners,
   createDefaultShaderRegistry,
   createHausUiTheme,
   evaluateGlassRimIntensity,
@@ -24,6 +27,7 @@ import {
   rgba,
   transparentColor,
 } from '../src/index.js';
+import { createLensMaterial } from '../src/tokens/controls.js';
 import { GpuiGlassRim } from '../src/gpui/glass-rim.js';
 import { styleFor } from '../src/gpui/style.js';
 import type { RenderContext } from '../src/renderers/contract.js';
@@ -195,6 +199,43 @@ describe('shared analytical Glass Rim lighting engine', () => {
     expect(standaloneStyle.liquidGlass?.nativeRim).toBe(true);
     expect(standaloneStyle.liquidGlass?.specularDial).toBeGreaterThan(0);
     expect(standaloneStyle.liquidGlass?.edgeHighlight).toBeGreaterThan(0);
+  });
+
+  it('renders interactive lenses with zero blur (pure distortion) and aligns capsule vs superellipse corners without double rims', () => {
+    const ctx = testRenderContext();
+    const lens = createLensMaterial(ctx.theme, { magnification: 1.06, bevelWidth: 12 });
+    const capsuleLensStyle = styleFor({ material: lens, corners: corners(999, 'round') }, ctx);
+    expect(capsuleLensStyle.liquidGlass?.blurRadius).toBe(0);
+    expect(capsuleLensStyle.liquidGlass?.refractionStrength).toBeGreaterThan(0);
+    expect(capsuleLensStyle.liquidGlass?.magnification).toBe(1.06);
+    expect(capsuleLensStyle.liquidGlass?.bevelWidth).toBe(12);
+    expect(capsuleLensStyle.cornerSmoothing).toBe(0);
+
+    const superellipseLensStyle = styleFor(
+      { material: lens, corners: corners(26, 'superellipse', 1.4) },
+      ctx,
+    );
+    expect(superellipseLensStyle.cornerSmoothing).toBe(1);
+
+    const domLens = compileStyleToReactCss({ material: lens, corners: corners(999, 'round') }, ctx);
+    expect(domLens.style.backdropFilter).toContain('url(#svg-haus.liquid-glass.v1)');
+    expect(domLens.style.backdropFilter).not.toContain('blur(');
+
+    const segmentedHtml = renderToStaticMarkup(
+      React.createElement(
+        HausUiProvider,
+        { mode: 'dark' },
+        React.createElement(SegmentedControl, {
+          value: 'day',
+          items: [
+            { value: 'day', label: 'Day' },
+            { value: 'week', label: 'Week' },
+          ],
+        }),
+      ),
+    );
+    expect(segmentedHtml).toContain('--glass-rim-capsule');
+    expect(segmentedHtml).not.toContain('--glass-rim-pill)');
   });
 
   it('mixes colors with transparent using CSS Color 5 premultiplied alpha', () => {

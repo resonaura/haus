@@ -197,3 +197,4 @@ export interface MediaControlState {
 }
 
 export * from './haptics.js';
+export * from './on-now.js';

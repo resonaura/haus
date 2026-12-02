@@ -47,7 +47,7 @@ export async function serverRequest<T>(
 ) {
   if (!window.hausNative) throw new Error('Connect your home in the desktop app first.');
   try {
-    const session = await window.hausNative.getSession();
+    const session = await window.hausNative.getSession?.();
     if (path.startsWith('/api/providers') && session?.kind === 'haus-hub') {
       const request = providerRequest(method, path, data);
       if (!request) throw new Error('Unsupported camera bridge operation.');

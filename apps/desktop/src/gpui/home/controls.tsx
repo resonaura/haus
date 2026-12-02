@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { friendlyEntityLabel } from '@haus/core/transport';
-import type { HassEntity, Snapshot } from '@haus/ha/types';
+import type { Snapshot } from '@haus/ha/types';
+import type { Preferences } from '@haus/ha/view/preferences';
 import { formatTemperature } from '@haus/ha/view/format-temperature';
 import { heaterModeLabel, isKettle, knownTemperature } from '@haus/ha/view/water-heater';
 import {
@@ -13,15 +14,16 @@ import {
   MediaModalPanel,
   SensorValueModalPanel,
   SwitchActionModalPanel,
-  type DeviceMetricPill,
 } from '@haus/ui/components';
 import { Stack } from '@haus/ui/primitives';
 import type { DeviceControl } from './cards.js';
+import { toDeviceBrandIconInput } from './device-icon.js';
 import {
   LightControlsSection,
   NetworkSection,
   PowerStripSection,
   PrinterSuppliesSection,
+  collectEntityMetrics,
 } from './controls-specialty.js';
 import { availableAction, type DeviceIntent, type HomeDevice } from './model.js';
 
@@ -30,62 +32,25 @@ function humanizeState(raw: string): string {
   return cleaned ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1) : 'Ready';
 }
 
-function collectEntityMetrics(
-  primary: HassEntity,
-  secondaries: readonly HassEntity[],
-  deviceName: string,
-): DeviceMetricPill[] {
-  const out: DeviceMetricPill[] = [];
-  for (const item of secondaries) {
-    if (['unavailable', 'unknown'].includes(item.state)) continue;
-    const d = item.entity_id.split('.')[0];
-    if (d !== 'sensor' && d !== 'binary_sensor') continue;
-    const unit =
-      typeof item.attributes.unit_of_measurement === 'string'
-        ? ` ${item.attributes.unit_of_measurement}`
-        : '';
-    out.push({
-      label: friendlyEntityLabel(item, deviceName),
-      value: `${item.state}${unit}`,
-    });
-    if (out.length >= 4) break;
-  }
-  if (out.length === 0) {
-    for (const [k, v] of Object.entries(primary.attributes)) {
-      if (
-        [
-          'friendly_name',
-          'icon',
-          'supported_features',
-          'unit_of_measurement',
-          'device_class',
-        ].includes(k)
-      )
-        continue;
-      if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
-        out.push({ label: humanizeState(k), value: String(v) });
-        if (out.length >= 4) break;
-      }
-    }
-  }
-  return out;
-}
-
 export function DeviceControls({
   device,
   snapshot,
+  preferences,
   disabled,
   onControl,
   onOpenMember,
   onSeparateLightGroup,
+  onPreferencesPatch,
   onManage,
 }: {
   readonly device: HomeDevice;
   readonly snapshot: Snapshot;
+  readonly preferences?: Preferences;
   readonly disabled: boolean;
   readonly onControl: DeviceControl;
   readonly onOpenMember?: (id: string) => void;
   readonly onSeparateLightGroup?: (groupKey: string) => void;
+  readonly onPreferencesPatch?: (patch: Partial<Preferences>) => void;
   readonly onManage?: (url: string) => void;
 }) {
   const { accessory, id } = device;
@@ -154,10 +119,12 @@ export function DeviceControls({
       <LightControlsSection
         device={device}
         snapshot={snapshot}
+        preferences={preferences}
         disabled={disabled}
         onControl={onControl}
         onOpenMember={onOpenMember}
         onSeparateLightGroup={onSeparateLightGroup}
+        onPreferencesPatch={onPreferencesPatch}
       />
     );
   }
@@ -276,6 +243,17 @@ export function DeviceControls({
 
   if (domain === 'media_player') {
     const vol = typeof attrs.volume_level === 'number' ? Math.round(attrs.volume_level * 100) : 0;
+    const isAppleTv = /apple\s*tv|tvos/i.test(`${accessory.model ?? ''} ${accessory.name}`);
+    const sources = Array.isArray(attrs.source_list)
+      ? attrs.source_list.filter((item): item is string => typeof item === 'string')
+      : undefined;
+    const source = typeof attrs.source === 'string' ? attrs.source : undefined;
+    const muted = attrs.is_volume_muted === true;
+    const artworkUrl =
+      typeof attrs.entity_picture === 'string' &&
+      /^(?:data:image\/|https?:\/\/)/i.test(attrs.entity_picture)
+        ? attrs.entity_picture
+        : undefined;
     const remoteEntity = [accessory.state, ...accessory.secondaryEntities].find(
       (item) =>
         item.entity_id.startsWith('remote.') && !['unavailable', 'unknown'].includes(item.state),
@@ -283,6 +261,10 @@ export function DeviceControls({
     const canRemote = remoteEntity
       ? Boolean(availableAction(snapshot, remoteEntity.entity_id, 'remote-command', 'select'))
       : false;
+    const canMute = Boolean(availableAction(snapshot, id, 'media-mute', !muted));
+    const canSelectSource = Boolean(
+      sources?.length && availableAction(snapshot, id, 'media-source', sources[0]),
+    );
 
     return (
       <MediaModalPanel
@@ -292,14 +274,22 @@ export function DeviceControls({
           typeof attrs.media_artist === 'string' ? attrs.media_artist : humanizeState(entity.state)
         }
         appName={typeof attrs.app_name === 'string' ? attrs.app_name : undefined}
+        source={source}
+        sources={sources}
+        artworkUrl={artworkUrl}
+        isAppleTv={isAppleTv}
+        brandDevice={toDeviceBrandIconInput(accessory)}
         playing={entity.state === 'playing'}
         poweredOn={entity.state !== 'off' && entity.state !== 'standby'}
         volumePct={vol}
+        muted={muted}
         canPrevious={Boolean(availableAction(snapshot, id, 'media-previous'))}
         canPlayPause={Boolean(availableAction(snapshot, id, 'play-pause'))}
         canNext={Boolean(availableAction(snapshot, id, 'media-next'))}
         canPower={Boolean(availableAction(snapshot, id, 'toggle'))}
         canVolume={Boolean(availableAction(snapshot, id, 'volume', vol / 100))}
+        canMute={canMute}
+        canSelectSource={canSelectSource}
         canRemote={canRemote}
         disabled={disabled}
         onPrevious={() => send('media-previous')}
@@ -307,6 +297,8 @@ export function DeviceControls({
         onNext={() => send('media-next')}
         onPower={() => send('toggle')}
         onVolume={(next) => send('volume', next / 100)}
+        onToggleMute={(next) => send('media-mute', next)}
+        onSelectSource={(next) => send('media-source', next)}
         onRemoteCommand={
           remoteEntity ? (cmd) => send('remote-command', cmd, remoteEntity.entity_id) : undefined
         }

@@ -16,6 +16,7 @@ import { SolidMaterial } from '../../../ir/materials.js';
 import {
   Box,
   HausButton,
+  HausSpinner,
   Heading,
   Pressable,
   Row,
@@ -220,7 +221,7 @@ export function FlowOAuthStepView({
             </HausButton>
           )}
           <Row align="center" gapPx={6}>
-            <UiIcon name="loader-circle" size={13} />
+            <HausSpinner size={13} label="Waiting for authorization" />
             <Text size={11.5} tone="muted">
               Waiting for authorization callback…
             </Text>
@@ -303,7 +304,7 @@ export function FlowProgressStepView({ message }: { readonly message: string }) 
       style={{ layout: { width: pct(100) } }}
     >
       <Stack align="center" gapPx={10} style={{ layout: { width: pct(100) } }}>
-        <UiIcon name="loader-circle" size={22} />
+        <HausSpinner size={22} label={message} />
         <Text
           size={13.5}
           weight={500}

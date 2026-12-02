@@ -2,15 +2,18 @@
 
 import {
   filterCameraRelatedControls,
+  cameraSpotlightControl,
   friendlyEntityLabel,
   hsvToRgb,
   rgbToHsv,
   type CameraControl,
   type CameraControlIntent,
+  type CameraSpotlightState,
 } from '@haus/core/transport';
 import { lightEffects, lightProfile, lightTemperature } from '../../light-profile.js';
 import type { HassEntity } from '../types.js';
 import { buildAction } from './action.js';
+import { isCameraSpotlight } from '../device-relationships.js';
 
 const finite = (value: unknown, fallback: number) =>
   typeof value === 'number' && Number.isFinite(value) ? value : fallback;
@@ -22,13 +25,14 @@ export function cameraControls(
   entities: readonly HassEntity[],
   operatingIds: ReadonlySet<string> = new Set(),
   canPerform?: (id: string, intent: CameraControlIntent, value?: unknown) => boolean,
+  spotlight?: CameraSpotlightState,
 ): CameraControl[] {
   const primary = entities.find((entity) => entity.entity_id === cameraId);
   const fullName =
     typeof primary?.attributes.friendly_name === 'string'
       ? primary.attributes.friendly_name
       : cameraName;
-  return filterCameraRelatedControls(cameraId, entities, operatingIds).map(
+  const items = filterCameraRelatedControls(cameraId, entities, operatingIds).map(
     (entity): CameraControl => {
       const id = entity.entity_id,
         attrs = entity.attributes,
@@ -54,6 +58,7 @@ export function cameraControls(
         }
       };
       if (domain === 'light') {
+        const spotlight = isCameraSpotlight(entity);
         const profile = lightProfile(entity);
         const raw = attrs.rgb_color;
         const hs = attrs.hs_color;
@@ -73,6 +78,7 @@ export function cameraControls(
         const kelvin = lightTemperature(entity);
         return {
           ...base,
+          ...(spotlight ? { role: 'spotlight' as const, label: 'Spotlight' } : {}),
           kind: 'light',
           checked: entity.state === 'on',
           canToggle: can('toggle'),
@@ -134,4 +140,7 @@ export function cameraControls(
       return { ...base, kind: 'readonly' };
     },
   );
+  // Prefer the normal Haus light command path when the bridge advertises the same endpoint.
+  if (!spotlight || items.some((item) => item.role === 'spotlight')) return items;
+  return [cameraSpotlightControl(spotlight), ...items.filter((item) => item.id !== spotlight.id)];
 }

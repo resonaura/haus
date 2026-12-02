@@ -21,6 +21,7 @@ import { installMacQuit } from '../platform/quit.js';
 import { AppKitSidebar, type SidebarBackdrop } from '../platform/sidebar.js';
 import { WindowControlsController } from '../platform/window-controls.js';
 import type { SidebarMaterial } from '../shared/native.js';
+import { desktopLog } from '../main/logging/logger.js';
 import { requireGpuiBun } from './bun.js';
 
 export class GpuiWindow {
@@ -145,8 +146,8 @@ export class GpuiWindow {
       })
       .then(
         () => this.exit(0),
-        () => {
-          console.error('Haus could not cleanly close its desktop window.');
+        (error: unknown) => {
+          desktopLog.error('Haus could not cleanly close its desktop window.', error);
           this.exit(1);
         },
       );

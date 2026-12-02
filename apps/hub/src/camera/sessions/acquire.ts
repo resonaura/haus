@@ -28,6 +28,16 @@ export async function ensureSession(
   if (host.stopped) throw missing('camera_sessions_stopped');
   if (!ownerId(owner)) throw missing('invalid_warm_session');
   if (!camera?.available) throw missing('camera_unavailable');
+  await Promise.all(
+    [...host.closingScopes.values()]
+      .filter((scope) => scope.cameraId === camera.id)
+      .map((scope) => host.release(scope.cameraId, scope.owner)),
+  );
+  await Promise.all(
+    [...host.retiring.values()]
+      .filter((entry) => entry.cameraId === camera.id)
+      .map((entry) => host.releaseEntry(entry)),
+  );
   const peer = host.entries.get(`${camera.id}:${owner}`);
   if (
     peer?.peerSource &&
@@ -126,7 +136,12 @@ export async function acquireSession(
       host.entries.set(key, entry);
       await host.updateBuffer(entry);
       if (old && (old.node.id !== entry.node.id || old.id !== entry.id))
-        void host.releaseEntry(old);
+        void host.releaseEntry(old).catch(() =>
+          host.log('camera_session_release_pending', {
+            cameraId: old.cameraId,
+            nodeId: old.node.id,
+          }),
+        );
       return entry;
     } catch (error) {
       host.nodeFailure(old.node, error);
@@ -225,7 +240,12 @@ export async function acquireSession(
       host.entries.set(key, entry);
       await host.updateBuffer(entry);
       if (old && (old.node.id !== entry.node.id || old.id !== entry.id))
-        void host.releaseEntry(old);
+        void host.releaseEntry(old).catch(() =>
+          host.log('camera_session_release_pending', {
+            cameraId: old.cameraId,
+            nodeId: old.node.id,
+          }),
+        );
       return entry;
     } catch (error) {
       host.nodeFailure(node, error);
@@ -295,34 +315,4 @@ export async function touchSession(
   } catch (error) {
     return { warm: false, reason: (error as Error).message };
   }
-}
-
-export async function releaseEntry(
-  host: NvrCameraSessionsHost,
-  entry: SessionEntry,
-): Promise<void> {
-  await host
-    .request(entry.node, `/v1/cameras/sessions/${entry.id}`, {
-      method: 'DELETE',
-      data: { owner: entry.owner },
-      timeout: 5000,
-    })
-    .then((r) => r.body?.cancel())
-    .catch(() => {});
-}
-
-export async function releaseSession(
-  host: NvrCameraSessionsHost,
-  cameraId: string,
-  owner: string,
-): Promise<void> {
-  const key = `${cameraId}:${owner}`;
-  const entry = host.entries.get(key);
-  host.entries.delete(key);
-  host.revisions.set(key, (host.revisions.get(key) ?? 0) + 1);
-  for (const viewer of host.viewers.values())
-    if (viewer.cameraId === cameraId && viewer.owner === owner)
-      await host.closeViewer(cameraId, owner, viewer.viewerId);
-  if (entry) await host.releaseEntry(entry);
-  if (entry?.peerSource) await host.release(cameraId, entry.peerSource);
 }

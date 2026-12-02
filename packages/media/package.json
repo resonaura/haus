@@ -15,7 +15,13 @@
     },
     "./audio": {
       "types": "./src/audio/index.ts",
+      "development": "./src/audio/index.ts",
       "default": "./dist/audio/index.js"
+    },
+    "./build": {
+      "types": "./src/build.ts",
+      "development": "./src/build.ts",
+      "default": "./dist/build.js"
     },
     "./camera": {
       "types": "./src/camera/index.ts",
@@ -83,6 +89,7 @@
     "typecheck": "tsc --noEmit",
     "check": "tsc --noEmit",
     "build:native": "cmake -S native -B ../../.cache/media-native -DCMAKE_BUILD_TYPE=Release && cmake --build ../../.cache/media-native --parallel 2",
+    "build:audio": "pnpm build && node dist/build.js",
     "test:native": "cmake -S native -B ../../.cache/media-tests -DHAUS_BUILD_CAMERA_ENGINE=OFF -DCMAKE_BUILD_TYPE=Release && cmake --build ../../.cache/media-tests --parallel 2 && ctest --test-dir ../../.cache/media-tests -L haus --output-on-failure",
     "check:native": "ctest --test-dir ../../.cache/media-native -L haus --output-on-failure"
   },

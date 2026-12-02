@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
-import { truthy } from '../sensor-classes';
+import { colorOf, resolveLightEffectList, truthy } from '../sensor-classes';
+import type { HubCapability, HubDevice } from '../types';
 
 /** Translates a Hub `update.*` endpoint snapshot into full official HA UpdateEntity attributes. */
 export function updateStateFor(
@@ -127,4 +128,75 @@ export function weatherStateFor(
         ? endpointState.condition
         : 'cloudy';
   return { state: cond, attributes };
+}
+
+export function lightStateFor(
+  cap: HubCapability,
+  endpointState: Record<string, unknown> | undefined,
+  device: HubDevice,
+  attributes: Record<string, unknown>,
+): { state: string; attributes: Record<string, unknown> } {
+  const effectList = resolveLightEffectList(cap, undefined, endpointState);
+  if (effectList?.length) {
+    attributes.effect_list = effectList;
+    attributes.supported_features = Number(attributes.supported_features ?? 0) | 4;
+  }
+  if (!endpointState) {
+    return { state: device.protocol === 'mqtt' ? 'off' : 'unknown', attributes };
+  }
+  const powerVal = typeof endpointState.power === 'boolean' ? endpointState.power : undefined;
+  const on = truthy(powerVal ?? endpointState.on_off ?? endpointState.state);
+  const colorHsv =
+    endpointState.color_hsv &&
+    typeof endpointState.color_hsv === 'object' &&
+    !Array.isArray(endpointState.color_hsv)
+      ? (endpointState.color_hsv as { h?: unknown; s?: unknown })
+      : undefined;
+  const rgb =
+    colorOf(endpointState.color) ??
+    (Array.isArray(endpointState.rgb_color) && endpointState.rgb_color.length >= 3
+      ? ([
+          Number(endpointState.rgb_color[0]),
+          Number(endpointState.rgb_color[1]),
+          Number(endpointState.rgb_color[2]),
+        ] as [number, number, number])
+      : undefined);
+  if (typeof endpointState.brightness === 'number') {
+    attributes.brightness = Math.round(endpointState.brightness);
+  }
+  const explicitColorMode =
+    typeof endpointState.color_mode === 'string' && endpointState.color_mode
+      ? endpointState.color_mode
+      : undefined;
+  if (rgb) {
+    attributes.rgb_color = rgb;
+    if (explicitColorMode !== 'color_temp') attributes.color_mode = explicitColorMode ?? 'rgb';
+  }
+  if (
+    colorHsv &&
+    typeof colorHsv.h === 'number' &&
+    Number.isFinite(colorHsv.h) &&
+    typeof colorHsv.s === 'number' &&
+    Number.isFinite(colorHsv.s)
+  ) {
+    attributes.hs_color = [colorHsv.h, colorHsv.s];
+    if (!explicitColorMode || explicitColorMode !== 'color_temp') {
+      attributes.color_mode = explicitColorMode ?? 'hs';
+    }
+  }
+  if (Array.isArray(endpointState.hs_color) && endpointState.hs_color.length === 2) {
+    attributes.hs_color = endpointState.hs_color;
+    if (explicitColorMode !== 'color_temp') attributes.color_mode = explicitColorMode ?? 'hs';
+  }
+  if (typeof endpointState.color_temp_kelvin === 'number') {
+    attributes.color_temp_kelvin = endpointState.color_temp_kelvin;
+    if ((!rgb && !attributes.hs_color) || explicitColorMode === 'color_temp') {
+      attributes.color_mode = 'color_temp';
+    }
+  }
+  if (typeof endpointState.effect === 'string' && endpointState.effect.length > 0) {
+    attributes.effect = endpointState.effect;
+  }
+  const fallbackState = device.protocol === 'mqtt' ? 'off' : 'unknown';
+  return { state: on === undefined ? fallbackState : on ? 'on' : 'off', attributes };
 }

@@ -32,6 +32,7 @@ export function resolveCapabilities(entity: HassEntity, services: Snapshot['serv
     when(profile.brightness && hasService('turn_on'), 'brightness');
     when(profile.color && hasService('turn_on'), 'color');
     when(profile.temperature && hasService('turn_on'), 'temperature');
+    when(profile.temperature && hasService('turn_on'), 'adaptive-lighting');
     when(profile.effect && hasService('turn_on'), 'effect');
   }
   if (domain === 'climate') {
@@ -59,7 +60,17 @@ export function resolveCapabilities(entity: HassEntity, services: Snapshot['serv
   }
   if (domain === 'media_player') {
     when(hasFeature(4) && hasService('volume_set'), 'volume');
+    when(hasFeature(8) && hasService('volume_mute'), 'media-mute');
     when(hasFeature(1) && hasFeature(16384) && hasService('media_play_pause'), 'play-pause');
+    when(hasFeature(16) && hasService('media_previous_track'), 'media-previous');
+    when(hasFeature(32) && hasService('media_next_track'), 'media-next');
+    when(
+      hasFeature(2048) &&
+        hasService('select_source') &&
+        Array.isArray(attrs.source_list) &&
+        attrs.source_list.length > 0,
+      'media-source',
+    );
     when(
       hasFeature(128) && hasFeature(256) && hasService('turn_on') && hasService('turn_off'),
       'toggle',

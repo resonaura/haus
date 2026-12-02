@@ -5,11 +5,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ImgInstance, StyleDesc } from '@gpuix/react';
 import type { HostVideoFrame, HostVideoProps } from '../renderers/host.js';
 import { MediaComposition } from '../primitives/composition.js';
-import type { MediaSize } from '../controls/camera/presentation.js';
+import { playbackVolume, type MediaSize } from '../controls/camera/presentation.js';
 import { useHausUi } from '../primitives/context.js';
 import { GpuiFrameHandoff, type NativeFrameHandoff } from './handoff.js';
 
 const transparentPixel = new Uint8Array(4);
+let nextHandoff = 0;
 const AMBILIGHT_WIDTH = 64;
 const AMBILIGHT_HEIGHT = 36;
 const AMBILIGHT_INTERVAL_MS = 125;
@@ -111,6 +112,7 @@ export function GpuiVideo({ video, style }: { video: HostVideoProps; style: Styl
         ambient = ambientState.current;
       if (frame && callbacks.current.composition)
         setHandoff({
+          generation: ++nextHandoff,
           frame: { ...frame, pixels: new Uint8Array(frame.pixels) },
           ambient: ambient.pixels.slice(),
           ambientFormat: ambient.format,
@@ -135,7 +137,19 @@ export function GpuiVideo({ video, style }: { video: HostVideoProps; style: Styl
           target.setImagePixels(1, 1, transparentPixel);
           ambientImage.current?.setImagePixels(1, 1, transparentPixel);
         }
-        for await (const frame of frameSource(signal)) {
+        for await (const frame of frameSource(signal, {
+          audio: playing
+            ? {
+                controls: () => ({
+                  muted: callbacks.current.muted ?? false,
+                  volume: playbackVolume(callbacks.current.volume),
+                }),
+                onState: (state) => {
+                  if (!signal.aborted) callbacks.current.onAudioState?.(state);
+                },
+              }
+            : undefined,
+        })) {
           if (signal.aborted) return;
           if (
             intrinsic.current?.width !== frame.width ||
@@ -227,6 +241,8 @@ export function GpuiVideo({ video, style }: { video: HostVideoProps; style: Styl
         />
         {handoff && (
           <GpuiFrameHandoff
+            // A new snapshot replaces an in-flight fade and its native image surfaces.
+            key={handoff.generation}
             handoff={handoff}
             fill={video.objectFit ?? 'contain'}
             ambilight={ambilight}

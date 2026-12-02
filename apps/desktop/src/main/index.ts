@@ -22,6 +22,8 @@ import {
 } from '../shared/native';
 import { NativeSidebarMaterial } from './sidebar-material';
 import { HausHelper } from './helper';
+import { createCameraHelper } from './camera/helper.js';
+import { CameraWarmSessions } from './camera/warm.js';
 import { LinuxShellMaterial } from './linux-shell-material';
 import {
   applyWindowsAcrylicFallback,
@@ -62,6 +64,7 @@ let sidebarMaterial: NativeSidebarMaterial | undefined;
 let linuxShellMaterial: LinuxShellMaterial | undefined;
 let windowsAcrylicEnabled = false;
 let helper: HausHelper | undefined;
+let cameras: CameraWarmSessions | undefined;
 let kiwi = false;
 let trafficLights: TrafficLightArtwork | undefined;
 let stopKiwi: (() => void) | undefined;
@@ -106,6 +109,7 @@ const recovery = new AppRecovery({
   recoveryUrl: new URL('recovery.html', rendererUrl).href,
   stopTalk: () => helper?.stopTalk(),
   stopApp: () => {
+    void cameras?.close().catch(() => desktopLog.warn('Camera shutdown remains unconfirmed.'));
     helper?.clear();
     connection?.dispose();
   },
@@ -227,8 +231,12 @@ function createWindow(onFirstShown?: () => void): void {
     },
   });
   mainWindow = window;
-  window.webContents.on('render-process-gone', () => helper?.stopTalk());
-  window.on('closed', () => helper?.stopTalk());
+  const stopCameraViews = () => {
+    helper?.stopTalk();
+    void cameras?.close().catch(() => desktopLog.warn('Camera view release remains unconfirmed.'));
+  };
+  window.webContents.on('render-process-gone', stopCameraViews);
+  window.on('closed', stopCameraViews);
   const windowSidebarMaterial = new NativeSidebarMaterial(window, currentTheme);
   sidebarMaterial = windowSidebarMaterial;
   recovery.attach(window);
@@ -361,14 +369,27 @@ else {
       store,
     );
     helper = recordingHelper;
+    const cameraSessions = new CameraWarmSessions({
+      currentHub: () => connection?.serverUrl,
+      createViewer: (hub) => {
+        if (!connection) throw new Error('Connect to a home first.');
+        return createCameraHelper(connection, hub);
+      },
+      onError: () => desktopLog.warn('Camera warm session requires recovery.'),
+      onInterrupted: (id) => emitNative({ type: 'camera-warm', id }),
+    });
+    cameras = cameraSessions;
+    app.once('before-quit', () => {
+      void cameraSessions
+        .close()
+        .catch(() => desktopLog.warn('Camera release remains unconfirmed on quit.'));
+    });
     app.once('before-quit', () => recordingHelper.clear());
     protocol.handle('haus-media', async (request) => {
       try {
-        return await recordingHelper.media(
-          request.url,
-          request.headers.get('Range'),
-          request.signal,
-        );
+        return await (
+          new URL(request.url).hostname === 'streams' ? cameraSessions : recordingHelper
+        ).media(request.url, request.headers.get('Range'), request.signal);
       } catch {
         return new Response('Recording unavailable', { status: 503 });
       }
@@ -384,6 +405,7 @@ else {
         return currentSidebarMaterial();
       },
       recordingHelper,
+      cameraSessions,
       windowChrome,
       () => recovery.active,
     );

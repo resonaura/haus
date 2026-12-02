@@ -2,24 +2,34 @@
 
 import { setTimeout as delay } from 'node:timers/promises';
 import { decodeVideoFrames, type MediaRuntime, type VideoFrame } from '@haus/media/pipeline';
+import type { PlaybackAudioOptions } from '@haus/media/audio';
 import { openLocalHlsRelay, openLocalMediaRelay } from '@haus/media/stream';
+import { parseCameraWarmStatus } from '@haus/core/transport';
+import { CameraWarmLease } from '@haus/ui/controls';
 import type { HausHelper } from '../../main/helper.js';
-import { isRecord } from '../../main/hub/types.js';
+import { desktopLog } from '../../main/logging/logger.js';
 import { nativeTalkPort } from './talk.js';
 import { computeReconnectDelayMs } from '../../shared/camera/retry.js';
 
 type Viewer = Pick<HausHelper, 'request' | 'media' | 'clear'> &
   Partial<Pick<HausHelper, 'startTalk' | 'writeTalk' | 'stopTalk'>>;
 type PlaybackStatus = (status: 'playing' | 'reconnecting') => void;
+interface RecordingPlaybackOptions {
+  readonly original?: boolean;
+  readonly startSeconds?: number;
+  readonly onStatus?: PlaybackStatus;
+  readonly audio?: PlaybackAudioOptions;
+}
 const MAX_RESTARTS = 3;
 const STABLE_PLAYBACK_MS = 30_000;
+export const CAMERA_STREAM_LIFECYCLE = 3;
 
 interface CameraPlayback {
   readonly hub: string;
   readonly id: string;
   readonly key: string;
-  viewer: Viewer;
-  releasePending: boolean;
+  readonly viewer: Viewer;
+  readonly lease: CameraWarmLease;
   active?: {
     frames: AsyncGenerator<VideoFrame, void>;
     finished: Promise<void>;
@@ -40,20 +50,76 @@ async function waitForPlayback(finished: Promise<void>, signal: AbortSignal): Pr
 }
 
 export class GpuiCameraStreams {
+  readonly lifecycleVersion: number = CAMERA_STREAM_LIFECYCLE;
+  get stopping(): boolean {
+    return this.shutdown.signal.aborted;
+  }
   private readonly shutdown = new AbortController();
   private readonly cameras = new Map<string, CameraPlayback>();
   private readonly thumbnails = new Map<string, string>();
   private thumbnailBytes = 0;
   private readonly talkJobs = new Set<Promise<void>>();
+  private readonly recordings = new Set<AsyncGenerator<VideoFrame, void>>();
+  private closing?: Promise<void>;
+  private readonly shutdownFailures: unknown[] = [];
 
   constructor(
     private readonly media: MediaRuntime,
     private readonly createViewer: (hub: string) => Viewer,
+    private readonly audioOutput?: PlaybackAudioOptions['output'],
   ) {}
 
   private windowActive: () => boolean = () => false;
   setWindowActive(read: () => boolean) {
     this.windowActive = read;
+  }
+
+  hold(hub: string, id: string, signal: AbortSignal): () => void {
+    const scope = AbortSignal.any([this.shutdown.signal, signal]);
+    scope.throwIfAborted();
+    return this.camera(hub, id).lease.hold(scope);
+  }
+
+  private camera(hub: string, id: string): CameraPlayback {
+    if (!/^camera\.[a-z0-9_]+$/.test(id)) throw new Error('Invalid camera.');
+    const key = `${hub}\0${id}`;
+    const existing = this.cameras.get(key);
+    if (existing) return existing;
+    const viewer = this.createViewer(hub);
+    const lease: CameraWarmLease = new CameraWarmLease(
+      {
+        touch: async (active, signal) => {
+          const state = parseCameraWarmStatus(
+            await viewer.request(
+              { method: 'POST', path: `/api/cameras/${id}/warm`, data: { active } },
+              signal,
+            ),
+          );
+          if (active && (!state.warm || state.streamPath !== `/api/cameras/${id}/live/index.m3u8`))
+            throw new Error('Haus Hub did not provide an HLS camera stream.');
+          return state;
+        },
+      },
+      {
+        onError: () => desktopLog.warn('Camera warm session requires recovery.'),
+        onIdle: () => this.retire(camera),
+      },
+    );
+    const camera: CameraPlayback = { hub, id, key, viewer, lease };
+    this.cameras.set(key, camera);
+    return camera;
+  }
+
+  private retire(camera: CameraPlayback): void {
+    if (
+      !camera.active &&
+      !camera.lease.ownerPossible &&
+      !camera.lease.hasViews &&
+      this.cameras.get(camera.key) === camera
+    ) {
+      this.cameras.delete(camera.key);
+      camera.viewer.clear();
+    }
   }
   talk(hub: string, cameraId: string) {
     if (!['darwin', 'linux'].includes(process.platform)) return undefined;
@@ -74,7 +140,13 @@ export class GpuiCameraStreams {
     };
   }
 
-  async *open(hub: string, id: string, signal: AbortSignal, onStatus?: PlaybackStatus) {
+  async *open(
+    hub: string,
+    id: string,
+    signal: AbortSignal,
+    onStatus?: PlaybackStatus,
+    audio?: PlaybackAudioOptions,
+  ) {
     if (!/^camera\.[a-z0-9_]+$/.test(id)) throw new Error('Invalid camera.');
     const scope = AbortSignal.any([this.shutdown.signal, signal]);
     scope.throwIfAborted();
@@ -85,8 +157,8 @@ export class GpuiCameraStreams {
       scope.throwIfAborted();
       camera = this.cameras.get(key);
     }
-    camera ??= { hub, id, key, viewer: this.createViewer(hub), releasePending: false };
-    const frames = this.watch(camera, scope, onStatus);
+    camera ??= this.camera(hub, id);
+    const frames = this.watch(camera, scope, onStatus, audio);
     // The promise executor captures the resolver synchronously before playback starts.
     let settle!: () => void;
     const finished = new Promise<void>((resolve) => {
@@ -101,17 +173,28 @@ export class GpuiCameraStreams {
     hub: string,
     eventId: string,
     signal: AbortSignal,
-    options?: {
-      readonly original?: boolean;
-      readonly startSeconds?: number;
-      readonly onStatus?: PlaybackStatus;
-    },
+    options?: RecordingPlaybackOptions,
   ): AsyncGenerator<VideoFrame, void> {
     if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(eventId)) {
       throw new Error('Invalid recording.');
     }
     const scope = AbortSignal.any([this.shutdown.signal, signal]);
     scope.throwIfAborted();
+    const frames = this.record(hub, eventId, scope, options);
+    this.recordings.add(frames);
+    try {
+      yield* frames;
+    } finally {
+      this.recordings.delete(frames);
+    }
+  }
+
+  private async *record(
+    hub: string,
+    eventId: string,
+    scope: AbortSignal,
+    options?: RecordingPlaybackOptions,
+  ): AsyncGenerator<VideoFrame, void> {
     const viewer = this.createViewer(hub);
     const mediaUrl =
       `haus-media://recordings/${eventId}/video` +
@@ -127,6 +210,10 @@ export class GpuiCameraStreams {
           source: relay.url,
           startSeconds: options?.startSeconds,
           signal: scope,
+          audio: options?.audio && {
+            ...options.audio,
+            output: options.audio.output ?? this.audioOutput,
+          },
         })) {
           if (firstFrame) {
             firstFrame = false;
@@ -197,44 +284,67 @@ export class GpuiCameraStreams {
     }
   }
 
-  async close(): Promise<void> {
+  close(): Promise<void> {
+    this.closing ??= this.stop().catch((error: unknown) => {
+      // Preserve the original owners for a release retry; callers still receive the failure.
+      this.closing = undefined;
+      throw error;
+    });
+    return this.closing;
+  }
+
+  private async stop(): Promise<void> {
     this.shutdown.abort();
     this.thumbnails.clear();
     this.thumbnailBytes = 0;
     // Returning the generator also unwinds playback if a consumer paused after a frame.
-    const stopping = [];
+    const stopping: { job: Promise<unknown>; camera?: CameraPlayback }[] = [];
     for (const camera of this.cameras.values()) {
-      if (camera.active) stopping.push(camera.active.frames.return(undefined));
+      if (camera.active) stopping.push({ job: camera.active.frames.return(undefined), camera });
     }
-    await Promise.allSettled([...stopping, ...this.talkJobs]);
+    for (const frames of this.recordings) stopping.push({ job: frames.return(undefined) });
+    for (const job of this.talkJobs) stopping.push({ job });
+    const settled = await Promise.allSettled(stopping.map((entry) => entry.job));
+    const failures = [...this.shutdownFailures];
+    for (const [index, result] of settled.entries()) {
+      if (
+        result.status === 'rejected' &&
+        !stopping[index]?.camera?.lease.releasePending &&
+        result.reason !== this.shutdown.signal.reason &&
+        !(result.reason instanceof Error && result.reason.name === 'AbortError')
+      ) {
+        this.shutdownFailures.push(result.reason);
+        failures.push(result.reason);
+      }
+    }
+    this.recordings.clear();
     for (const camera of this.cameras.values()) {
-      if (camera.releasePending) console.warn('Haus could not confirm a camera lease release.');
-      camera.viewer.clear();
+      try {
+        await camera.lease.close();
+      } catch (error) {
+        failures.push(error);
+        continue;
+      }
+      this.retire(camera);
     }
-    this.cameras.clear();
+    if (failures.length)
+      throw new AggregateError(failures, 'Camera shutdown could not be confirmed.');
   }
 
   private async *watch(
     camera: CameraPlayback,
     signal: AbortSignal,
     onStatus?: PlaybackStatus,
+    audio?: PlaybackAudioOptions,
   ): AsyncGenerator<VideoFrame, void> {
     let hasPlayed = false;
     let restarts = 0;
     try {
-      if (camera.releasePending) {
-        // Resolve an ambiguous release with the original owner before allocating another.
-        await this.release(camera);
-        signal.throwIfAborted();
-        const viewer = this.createViewer(camera.hub);
-        camera.viewer.clear();
-        camera.viewer = viewer;
-      }
       for (;;) {
         signal.throwIfAborted();
         let firstFrameAt: number | undefined;
         try {
-          for await (const frame of this.play(camera, signal)) {
+          for await (const frame of this.play(camera, signal, audio)) {
             const now = performance.now();
             if (firstFrameAt === undefined) {
               firstFrameAt = now;
@@ -248,7 +358,7 @@ export class GpuiCameraStreams {
           throw new Error('The live camera stream ended.');
         } catch (error) {
           signal.throwIfAborted();
-          if (camera.releasePending || !hasPlayed || restarts >= MAX_RESTARTS) throw error;
+          if (camera.lease.releasePending || !hasPlayed || restarts >= MAX_RESTARTS) throw error;
         }
         onStatus?.('reconnecting');
         await delay(computeReconnectDelayMs(restarts++, 1000, 5000), undefined, { signal });
@@ -257,66 +367,27 @@ export class GpuiCameraStreams {
       const active = camera.active;
       camera.active = undefined;
       try {
-        if (!camera.releasePending) {
-          this.cameras.delete(camera.key);
-          camera.viewer.clear();
-        }
+        this.retire(camera);
       } finally {
         active?.settle();
       }
     }
   }
 
-  private warm(camera: CameraPlayback, active: boolean, signal: AbortSignal) {
-    return camera.viewer.request(
-      { method: 'POST', path: `/api/cameras/${camera.id}/warm`, data: { active } },
-      signal,
-    );
-  }
-
-  private async release(camera: CameraPlayback): Promise<void> {
-    const result = await this.warm(camera, false, AbortSignal.timeout(5000));
-    // Older Hubs can report the shared stream as warm when other owners remain.
-    if (!isRecord(result) || typeof result.warm !== 'boolean')
-      throw new Error('The Hub did not acknowledge the camera lease release.');
-    camera.releasePending = false;
-  }
-
   private async *play(
     camera: CameraPlayback,
     signal: AbortSignal,
+    audio?: PlaybackAudioOptions,
   ): AsyncGenerator<VideoFrame, void> {
     const { id, viewer } = camera;
     const lifetime = new AbortController();
-    const scope = AbortSignal.any([lifetime.signal, signal]);
-    let heartbeat: ReturnType<typeof setInterval> | undefined;
-    let renewal: Promise<unknown> | undefined;
+    let scope = AbortSignal.any([lifetime.signal, signal]);
     let continuous = false;
-    const confirmWarm = async (timeout: number) => {
-      scope.throwIfAborted();
-      const result = await this.warm(camera, true, AbortSignal.timeout(timeout));
-      if (
-        !isRecord(result) ||
-        result.warm !== true ||
-        result.streamPath !== `/api/cameras/${id}/live/index.m3u8`
-      ) {
-        throw new Error('Haus Hub did not provide an HLS camera stream.');
-      }
-      continuous = result.nativeStreamPath === `/api/cameras/${id}/live.ts`;
-    };
-    camera.releasePending = true;
     try {
-      await confirmWarm(20_000);
+      const warmed = await camera.lease.acquire(scope);
+      scope = warmed.signal;
+      continuous = warmed.state.nativeStreamPath === `/api/cameras/${id}/live.ts`;
       scope.throwIfAborted();
-      heartbeat = setInterval(() => {
-        if (renewal) return;
-        renewal = confirmWarm(8000)
-          .catch((error) => lifetime.abort(error))
-          .finally(() => {
-            renewal = undefined;
-          });
-      }, 20_000);
-      heartbeat.unref();
       let initial: Response | undefined;
       if (continuous) {
         initial = await viewer.media(`haus-media://streams/${id}/live.ts`, null, scope);
@@ -350,6 +421,7 @@ export class GpuiCameraStreams {
           source: relay.url,
           live: true,
           hls: !continuous,
+          audio: audio && { ...audio, output: audio.output ?? this.audioOutput },
           signal: scope,
         });
       } finally {
@@ -357,10 +429,8 @@ export class GpuiCameraStreams {
         await initial?.body?.cancel();
       }
     } finally {
-      clearInterval(heartbeat);
       lifetime.abort();
-      await renewal;
-      await this.release(camera);
+      await camera.lease.flush();
     }
   }
 }

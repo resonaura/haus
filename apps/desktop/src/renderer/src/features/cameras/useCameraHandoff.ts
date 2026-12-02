@@ -54,17 +54,3 @@ export function useCameraHandoff(ready: boolean) {
   );
   return { canvas, captured, holding, capture, retain };
 }
-
-/** Keep just this viewer warm briefly during history, always muted and released on dismissal. */
-export function useRetainedLive(enabled: boolean, history: boolean) {
-  const [retained, setRetained] = useState(true);
-  useEffect(() => {
-    if (!enabled || !history) {
-      setRetained(true);
-      return;
-    }
-    const timer = setTimeout(() => setRetained(false), 30_000);
-    return () => clearTimeout(timer);
-  }, [enabled, history]);
-  return enabled && (!history || retained);
-}

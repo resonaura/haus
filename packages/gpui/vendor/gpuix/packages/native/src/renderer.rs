@@ -813,9 +813,12 @@ async fn run_ui_commands(
             } => {
                 let res = window.update(cx, move |view, window, cx| {
                     let now = view.clock.now();
-                    crate::motion_values::set_motion_value(&id, value, now);
-                    cx.notify();
-                    window.refresh();
+                    if crate::motion_values::set_motion_value(&id, value, now) {
+                        cx.notify();
+                        if window.drawn_frames() == 0 {
+                            window.refresh();
+                        }
+                    }
                 });
                 response.send(()).ok();
                 res
@@ -835,7 +838,9 @@ async fn run_ui_commands(
                 let res = crate::motion_values::animate_motion_value(&id, &spec_json, now);
                 if res.is_ok() {
                     cx.notify();
-                    window.refresh();
+                    if window.drawn_frames() == 0 {
+                        window.refresh();
+                    }
                 }
                 response.send(res).ok();
             }),
@@ -846,11 +851,13 @@ async fn run_ui_commands(
             } => window.update(cx, move |view, window, cx| {
                 let now = view.clock.now();
                 let res = crate::motion_values::configure_motion_value(&id, &config_json, now);
-                if res.is_ok() {
+                if matches!(res, Ok(true)) {
                     cx.notify();
-                    window.refresh();
+                    if window.drawn_frames() == 0 {
+                        window.refresh();
+                    }
                 }
-                response.send(res).ok();
+                response.send(res.map(|_| ())).ok();
             }),
             UiCommand::GetListScrollTop { id, response } => {
                 let top = VIRTUAL_LIST_STATES.with(|cell| {
@@ -2803,9 +2810,12 @@ impl GpuixRenderer {
         #[cfg(target_os = "macos")]
         return update_window(move |view, window, cx| {
             let now = view.clock.now();
-            crate::motion_values::set_motion_value(&id, value, now);
-            cx.notify();
-            window.refresh();
+            if crate::motion_values::set_motion_value(&id, value, now) {
+                cx.notify();
+                if window.drawn_frames() == 0 {
+                    window.refresh();
+                }
+            }
         });
 
         #[cfg(any(target_os = "windows", target_os = "linux", target_os = "freebsd"))]
@@ -2863,7 +2873,9 @@ impl GpuixRenderer {
             let res = crate::motion_values::animate_motion_value(&id, &spec_json, now);
             if res.is_ok() {
                 cx.notify();
-                window.refresh();
+                if window.drawn_frames() == 0 {
+                    window.refresh();
+                }
             }
             res
         })?
@@ -2898,11 +2910,13 @@ impl GpuixRenderer {
         return update_window(move |view, window, cx| {
             let now = view.clock.now();
             let res = crate::motion_values::configure_motion_value(&id, &config_json, now);
-            if res.is_ok() {
+            if matches!(res, Ok(true)) {
                 cx.notify();
-                window.refresh();
+                if window.drawn_frames() == 0 {
+                    window.refresh();
+                }
             }
-            res
+            res.map(|_| ())
         })?
         .map_err(Error::from_reason);
 
@@ -4344,20 +4358,39 @@ pub struct GpuixView {
 pub(crate) struct ClickPressState {
     pressed: HashSet<u64>,
     releasing: HashSet<u64>,
+    drag_targets: Vec<u64>,
+    handled_this_event: HashSet<u64>,
 }
 
 impl ClickPressState {
     pub(crate) fn begin_press(&mut self) {
         self.pressed.clear();
         self.releasing.clear();
+        self.drag_targets.clear();
+        self.handled_this_event.clear();
     }
 
     pub(crate) fn record_press(&mut self, id: u64) {
         self.pressed.insert(id);
     }
 
+    pub(crate) fn record_drag_target(&mut self, id: u64) {
+        if !self.drag_targets.contains(&id) {
+            self.drag_targets.push(id);
+        }
+    }
+
+    pub(crate) fn begin_move(&mut self) {
+        self.handled_this_event.clear();
+    }
+
+    pub(crate) fn mark_handled(&mut self, id: u64) {
+        self.handled_this_event.insert(id);
+    }
+
     pub(crate) fn begin_release(&mut self) {
         self.releasing = std::mem::take(&mut self.pressed);
+        self.handled_this_event.clear();
     }
 
     pub(crate) fn was_pressed(&self, id: u64) -> bool {
@@ -6032,6 +6065,21 @@ impl gpui::Render for GpuixView {
                     }
                 }
             }
+            if !tree.motion_bind_ids.is_empty() {
+                for &id in &tree.motion_bind_ids {
+                    if tree
+                        .elements
+                        .get(&id)
+                        .and_then(|el| el.style.as_deref())
+                        .and_then(|s| s.motion_bind.as_ref())
+                        .is_some_and(|b| {
+                            crate::motion_values::are_motion_bindings_active(b.as_slice(), now)
+                        })
+                    {
+                        extra_pins.push(id);
+                    }
+                }
+            }
             tree.collect_pinned_ancestors(extra_pins)
         };
         let sticky_ancestors = tree.collect_sticky_ancestors();
@@ -6305,7 +6353,11 @@ impl gpui::Render for GpuixView {
                     self.window_key_up,
                     self.window_key_event_id,
                 ))
-                .child(click_press_frame_hooks(self.click_press.clone()))
+                .child(click_press_frame_hooks(
+                    self.click_press.clone(),
+                    self.tree.clone(),
+                    callback.clone(),
+                ))
                 .child(selection_frame_reset(
                     self.selection.clone(),
                     move |position, app| {
@@ -6615,7 +6667,26 @@ impl GpuixView {
         let motion_sync = sync_motion_states(&tree, &mut self.motion_states, now);
         let active_motion_ids = motion_sync.active_ids;
         let keyboard_focus = self.keyboard_focus_path(&tree, window, cx);
-        let pinned_ancestors = tree.collect_pinned_ancestors(self.focused_element_id_fast(window, cx));
+        let pinned_ancestors = {
+            let mut extra_pins: Vec<u64> = Vec::new();
+            if let Some(focused_id) = self.focused_element_id_fast(window, cx) {
+                extra_pins.push(focused_id);
+            }
+            for &id in &tree.motion_bind_ids {
+                if tree
+                    .elements
+                    .get(&id)
+                    .and_then(|el| el.style.as_deref())
+                    .and_then(|s| s.motion_bind.as_ref())
+                    .is_some_and(|b| {
+                        crate::motion_values::are_motion_bindings_active(b.as_slice(), now)
+                    })
+                {
+                    extra_pins.push(id);
+                }
+            }
+            tree.collect_pinned_ancestors(extra_pins)
+        };
         let sticky_ancestors = tree.collect_sticky_ancestors();
         let mut highlight_events = Vec::new();
         let focus_hash = crate::cache::subtree::hash_focus(
@@ -6736,6 +6807,11 @@ pub(crate) fn build_element(
             0
         };
         let sub_scroll_hash = ctx.sub_scroll_hashes.get(&id).copied().unwrap_or(0);
+        let sub_motion_epoch = if ctx.pinned_ancestors.contains(&id) {
+            ctx.motion_epoch
+        } else {
+            gpui::active_style_epoch().rotate_left(29)
+        };
         let current_scroll_offset = ctx
             .viewport_clip
             .as_ref()
@@ -6747,7 +6823,7 @@ pub(crate) fn build_element(
             inherited_hash: crate::cache::subtree::hash_inherited(&sub_inherited),
             focus_hash: ctx.focus_hash,
             portals_hash: 0,
-            motion_epoch: ctx.motion_epoch,
+            motion_epoch: sub_motion_epoch,
             pointer_hash: sub_pointer_hash,
         };
         if ctx.interior_cache_allowed {
@@ -6835,7 +6911,7 @@ fn build_element_uncached(
     if has_motion_bind
         && base_style
             .and_then(|s| s.motion_bind.as_ref())
-            .is_some_and(|b| crate::motion_values::are_motion_bindings_active(b.as_slice()))
+            .is_some_and(|b| crate::motion_values::are_motion_bindings_active(b.as_slice(), ctx.now))
     {
         ctx.has_blocked_cache_feature = true;
     }
@@ -7176,8 +7252,15 @@ fn joined_text_content(
     (!joined.is_empty()).then_some(joined)
 }
 
-fn click_press_frame_hooks(click_press: SharedClickPress) -> impl gpui::IntoElement {
-    use gpui::{canvas, prelude::*, px, DispatchPhase, MouseButton, MouseDownEvent, MouseUpEvent};
+fn click_press_frame_hooks(
+    click_press: SharedClickPress,
+    tree_arc: Arc<Mutex<crate::retained_tree::RetainedTree>>,
+    callback: Option<EventCallback>,
+) -> impl gpui::IntoElement {
+    use gpui::{
+        canvas, prelude::*, px, DispatchPhase, MouseButton, MouseDownEvent, MouseMoveEvent,
+        MouseUpEvent,
+    };
 
     canvas(
         |_, _, _| (),
@@ -7188,10 +7271,99 @@ fn click_press_frame_hooks(click_press: SharedClickPress) -> impl gpui::IntoElem
                     down_state.borrow_mut().begin_press();
                 }
             });
+
+            let move_state = click_press.clone();
+            let move_tree = tree_arc.clone();
+            let move_cb = callback.clone();
+            window.on_mouse_event(move |event: &MouseMoveEvent, phase, _window, _cx| {
+                if phase == DispatchPhase::Capture {
+                    move_state.borrow_mut().begin_move();
+                    return;
+                }
+                if event.pressed_button != Some(MouseButton::Left) {
+                    return;
+                }
+                let pending: Vec<u64> = {
+                    let st = move_state.borrow();
+                    if st.drag_targets.is_empty() {
+                        return;
+                    }
+                    st.drag_targets
+                        .iter()
+                        .copied()
+                        .filter(|id| !st.handled_this_event.contains(id))
+                        .collect()
+                };
+                if pending.is_empty() {
+                    return;
+                }
+                let deliverable: Vec<u64> = {
+                    let tree = move_tree.lock().unwrap();
+                    pending
+                        .into_iter()
+                        .filter(|id| {
+                            tree.elements
+                                .get(id)
+                                .is_some_and(|el| el.events().contains("mouseMove"))
+                        })
+                        .collect()
+                };
+                let (x, y) = point_to_xy(event.position);
+                for target_id in deliverable {
+                    let mods = event.modifiers.into();
+                    emit_event_full(&move_cb, target_id, "mouseMove", |p| {
+                        p.x = Some(x);
+                        p.y = Some(y);
+                        p.modifiers = Some(mods);
+                        p.pressed_button = Some(0);
+                    });
+                }
+            });
+
             let up_state = click_press.clone();
+            let up_tree = tree_arc.clone();
+            let up_cb = callback.clone();
             window.on_mouse_event(move |event: &MouseUpEvent, phase, _window, _cx| {
-                if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
+                if event.button != MouseButton::Left {
+                    return;
+                }
+                if phase == DispatchPhase::Capture {
                     up_state.borrow_mut().begin_release();
+                    return;
+                }
+                let pending: Vec<u64> = {
+                    let mut st = up_state.borrow_mut();
+                    let targets = std::mem::take(&mut st.drag_targets);
+                    targets
+                        .into_iter()
+                        .filter(|id| !st.handled_this_event.contains(id))
+                        .collect()
+                };
+                if pending.is_empty() {
+                    return;
+                }
+                let deliverable: Vec<u64> = {
+                    let tree = up_tree.lock().unwrap();
+                    pending
+                        .into_iter()
+                        .filter(|id| {
+                            tree.elements
+                                .get(id)
+                                .is_some_and(|el| el.events().contains("mouseUp"))
+                        })
+                        .collect()
+                };
+                let (x, y) = point_to_xy(event.position);
+                let click_count = event.click_count as u32;
+                for target_id in deliverable {
+                    let mods = event.modifiers.into();
+                    emit_event_full(&up_cb, target_id, "mouseUp", |p| {
+                        p.x = Some(x);
+                        p.y = Some(y);
+                        p.button = Some(0);
+                        p.click_count = Some(click_count);
+                        p.modifiers = Some(mods);
+                    });
                 }
             });
         },
@@ -7483,7 +7655,11 @@ pub(crate) fn build_host_container(
                     gpui::MouseButton::Right,
                 ] {
                     let callback = callback.clone();
+                    let drag_press = ctx.click_press.clone();
                     el = el.on_mouse_down(button, move |mouse_event, _window, _cx| {
+                        if mouse_event.button == gpui::MouseButton::Left {
+                            drag_press.borrow_mut().record_drag_target(id);
+                        }
                         emit_event_full(&callback, id, "mouseDown", |p| {
                             let (x, y) = point_to_xy(mouse_event.position);
                             p.x = Some(x);
@@ -7504,7 +7680,11 @@ pub(crate) fn build_host_container(
                     gpui::MouseButton::Right,
                 ] {
                     let callback = callback.clone();
+                    let drag_press = ctx.click_press.clone();
                     el = el.on_mouse_up(button, move |mouse_event, _window, _cx| {
+                        if mouse_event.button == gpui::MouseButton::Left {
+                            drag_press.borrow_mut().mark_handled(id);
+                        }
                         emit_event_full(&callback, id, "mouseUp", |p| {
                             let (x, y) = point_to_xy(mouse_event.position);
                             p.x = Some(x);
@@ -7519,7 +7699,9 @@ pub(crate) fn build_host_container(
 
             // ── Mouse move ───────────────────────────────────────
             "mouseMove" => {
+                let drag_press = ctx.click_press.clone();
                 el = el.on_mouse_move(move |mouse_event, _window, _cx| {
+                    drag_press.borrow_mut().mark_handled(id);
                     emit_event_full(&callback, id, "mouseMove", |p| {
                         let (x, y) = point_to_xy(mouse_event.position);
                         p.x = Some(x);

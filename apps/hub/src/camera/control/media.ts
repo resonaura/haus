@@ -168,6 +168,7 @@ export class CameraMediaCoordinator {
     if (!camera) throw new Error('camera_not_found');
 
     const streamPath = `/api/cameras/${cameraId}/live/index.m3u8`;
+    const retention = camera.batteryPowered ? {} : { retentionAllowed: true };
     if (this.host.warm) {
       const res = await this.host.warm.touch(
         camera as unknown as WarmStreamCamera,
@@ -178,12 +179,14 @@ export class CameraMediaCoordinator {
       if (res.warm !== true && this.host.streamWarmer) {
         const warmed = await this.host.streamWarmer(cameraId, active);
         if (!active && warmed) return { active: false, warm: false, streamPath };
-        if (active && warmed) return { active: true, warm: true, source: 'hub', streamPath };
+        if (active && warmed)
+          return { active: true, warm: true, source: 'hub', streamPath, ...retention };
       }
       return {
         active: res.warm === true,
         streamPath,
         ...res,
+        ...(active && res.warm === true ? retention : {}),
         ...(res.warm === true && this.host.sessions
           ? { nativeStreamPath: `/api/cameras/${cameraId}/live.ts` }
           : {}),
@@ -199,12 +202,14 @@ export class CameraMediaCoordinator {
       if (res.warm !== true && this.host.streamWarmer) {
         const warmed = await this.host.streamWarmer(cameraId, active);
         if (!active && warmed) return { active: false, warm: false, streamPath };
-        if (active && warmed) return { active: true, warm: true, source: 'hub', streamPath };
+        if (active && warmed)
+          return { active: true, warm: true, source: 'hub', streamPath, ...retention };
       }
       return {
         active: res.warm === true,
         streamPath,
         ...res,
+        ...(active && res.warm === true ? retention : {}),
         ...(res.warm === true ? { nativeStreamPath: `/api/cameras/${cameraId}/live.ts` } : {}),
       };
     }
@@ -216,6 +221,7 @@ export class CameraMediaCoordinator {
           warm: active && warmed,
           source: 'hub',
           streamPath,
+          ...(active ? retention : {}),
         };
       }
       return {
@@ -239,6 +245,7 @@ export class CameraMediaCoordinator {
       active: keepalives.size > 0,
       warm: keepalives.size > 0,
       streamPath: `/api/cameras/${cameraId}/live/index.m3u8`,
+      ...(active && keepalives.size > 0 ? retention : {}),
     };
   }
 

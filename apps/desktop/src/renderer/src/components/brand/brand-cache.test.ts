@@ -63,4 +63,20 @@ describe('renderer brand icon cache invalidation', () => {
     expect(resolvedTileCache.size).toBe(0);
     expect(getBrandIconCacheVersion()).not.toBe(beforeVersion);
   });
+
+  it('ignores superseded oscillating revisions until an explicit reset occurs', () => {
+    expect(reconcileHubBrandIconRevision('rev-hub')).toBe(false);
+    expect(reconcileHubBrandIconRevision('rev-local')).toBe(true);
+    const epochAfterFirstSwitch = getBrandIconCacheEpoch();
+
+    // Returning to an already superseded revision must not ping-pong invalidations.
+    expect(reconcileHubBrandIconRevision('rev-hub')).toBe(false);
+    expect(reconcileHubBrandIconRevision('rev-local')).toBe(false);
+    expect(getBrandIconCacheEpoch()).toBe(epochAfterFirstSwitch);
+
+    // Explicit disconnect/reset clears superseded history so reconnecting can reconcile cleanly.
+    invalidateBrandIconCache('');
+    expect(reconcileHubBrandIconRevision('rev-hub')).toBe(false);
+    expect(reconcileHubBrandIconRevision('rev-local')).toBe(true);
+  });
 });

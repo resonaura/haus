@@ -407,6 +407,7 @@ export function DeviceSettingsTab({
 export function DeviceDetailTabs({
   activeTab,
   onSelectTab,
+  scrollControls = true,
   controls,
   history,
   details,
@@ -414,11 +415,21 @@ export function DeviceDetailTabs({
 }: {
   readonly activeTab: DeviceDetailTabKey;
   readonly onSelectTab: (tab: DeviceDetailTabKey) => void;
+  readonly scrollControls?: boolean;
   readonly controls: ReactNode;
   readonly history: ReactNode;
   readonly details: ReactNode;
   readonly settings: ReactNode;
 }) {
+  const activeBody =
+    activeTab === 'controls'
+      ? controls
+      : activeTab === 'history'
+        ? history
+        : activeTab === 'details'
+          ? details
+          : settings;
+
   return (
     <Stack gapPx={12} style={{ layout: { width: pct(100) } }}>
       <HausSegmentedControl<DeviceDetailTabKey>
@@ -433,20 +444,24 @@ export function DeviceDetailTabs({
         ]}
         onChange={onSelectTab}
       />
-      <ScrollView
-        orientation="vertical"
-        style={{
-          layout: { maxHeight: px(460), minHeight: px(0), direction: 'column', gap: px(12) },
-        }}
-      >
-        {activeTab === 'controls'
-          ? controls
-          : activeTab === 'history'
-            ? history
-            : activeTab === 'details'
-              ? details
-              : settings}
-      </ScrollView>
+      {activeTab === 'controls' && !scrollControls ? (
+        <Box
+          style={{
+            layout: { width: pct(100), minHeight: px(0), direction: 'column', gap: px(12) },
+          }}
+        >
+          {activeBody}
+        </Box>
+      ) : (
+        <ScrollView
+          orientation="vertical"
+          style={{
+            layout: { maxHeight: px(460), minHeight: px(0), direction: 'column', gap: px(12) },
+          }}
+        >
+          {activeBody}
+        </ScrollView>
+      )}
     </Stack>
   );
 }

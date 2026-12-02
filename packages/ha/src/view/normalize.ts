@@ -16,7 +16,7 @@ import {
   resolveDeviceType,
   resolveManagementUrl,
 } from './device-identity.js';
-import { cameraRelationships, isPowerStrip } from './device-relationships.js';
+import { cameraRelationships, isCameraSpotlight, isPowerStrip } from './device-relationships.js';
 import { cameraActivities, type CameraActivityBinding } from './camera-activity.js';
 import { entityDomain, resolveCapabilities } from './capabilities.js';
 import { earliestPending } from './pending-feedback.js';
@@ -282,12 +282,11 @@ export function normalizeHome(
     });
     const separatedLights = members.filter((sibling) => {
       if (
-        cameraPrimary ||
         powerStrip ||
         isNetwork ||
         clock ||
         buttonController ||
-        entityDomain(primary) !== 'light' ||
+        (!cameraPrimary && entityDomain(primary) !== 'light') ||
         sibling.entity_id === primary.entity_id ||
         entityDomain(sibling) !== 'light' ||
         !isCandidate(sibling)
@@ -297,6 +296,7 @@ export function normalizeHome(
       if (sibling.attributes.haus_light_role === 'segment' || isSegmentEntity(sibling)) {
         return false;
       }
+      if (cameraPrimary) return isCameraSpotlight(sibling);
       const label = `${sibling.entity_id} ${friendlyName(sibling)} ${registry.get(sibling.entity_id)?.name ?? ''}`;
       const primaryLabel = `${primary.entity_id} ${friendlyName(primary)} ${device?.name ?? ''}`;
       if (powerEntityMatchesDevice(label, primaryLabel)) return false;

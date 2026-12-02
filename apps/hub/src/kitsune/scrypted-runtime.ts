@@ -59,7 +59,7 @@ export class ScryptedAppSupervisor implements StandaloneRuntimeBridge {
   constructor(
     private readonly engine: KitsuneCompatibilityEngine,
     private readonly homeService?: StandaloneHomeService,
-    private readonly onDevicesSync?: () => void,
+    private readonly onDevicesSync?: (purgeInstanceId?: string) => void,
   ) {}
 
   supports(
@@ -229,6 +229,7 @@ export class ScryptedAppSupervisor implements StandaloneRuntimeBridge {
   async removeApp(entry: InstalledAppEntry): Promise<void> {
     const appId = entry.manifest.id;
     await this.stopPlugin(appId, true);
+    this.onDevicesSync?.(`scrypted:${appId}`);
     this.logBuffer.delete(appId);
   }
 

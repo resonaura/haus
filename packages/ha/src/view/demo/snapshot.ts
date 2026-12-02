@@ -6,6 +6,7 @@
  */
 
 import type { HassEntity, Snapshot } from '../../types.js';
+import { addDemoIrDevice } from './remote.js';
 
 /** Fictional local sample home. No network, account, or real camera is represented here. */
 export function createDemoSnapshot(): Snapshot {
@@ -491,5 +492,6 @@ export function createDemoSnapshot(): Snapshot {
     { options: ['01:00', '02:00', '03:00', '04:00'] },
     'config',
   );
+  addDemoIrDevice(snapshot, timestamp);
   return snapshot;
 }

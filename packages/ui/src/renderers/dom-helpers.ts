@@ -6,15 +6,56 @@
  */
 
 import * as React from 'react';
-import type { ShaderRegistry } from '../ir/materials.js';
-import { wrapSurfacePointerEvent } from './dom-media.js';
+import type { BackdropEffect, ShaderRegistry } from '../ir/materials.js';
+import type { UiNodeKind } from '../ir/node.js';
 import type {
   HostBoxProps,
   HostBoxSemantic,
   HostDataAttrs,
+  HostSurfacePointerEvent,
   HostSurfaceTokens,
   HostTextSemantic,
 } from './host.js';
+
+export interface RawPointerEventLike {
+  readonly pointerId: number;
+  readonly pointerType: string;
+  readonly button: number;
+  readonly buttons: number;
+  readonly clientX: number;
+  readonly clientY: number;
+  readonly currentTarget: Element;
+}
+
+export function wrapSurfacePointerEvent(event: RawPointerEventLike): HostSurfacePointerEvent {
+  const target = event.currentTarget;
+  const pointerId = event.pointerId;
+  const rect = target.getBoundingClientRect();
+  return {
+    pointerId,
+    pointerType: event.pointerType,
+    button: event.button,
+    buttons: event.buttons,
+    clientX: event.clientX,
+    clientY: event.clientY,
+    rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+    setPointerCapture: () => {
+      try {
+        target.setPointerCapture?.(pointerId);
+      } catch {
+        // Synthetic or detached pointers may not be active in the browser pointer table.
+      }
+    },
+    hasPointerCapture: () => Boolean(target.hasPointerCapture?.(pointerId)),
+    releasePointerCapture: () => {
+      try {
+        target.releasePointerCapture?.(pointerId);
+      } catch {
+        // Ignore when pointer capture was already released by pointerup.
+      }
+    },
+  };
+}
 
 export const BOX_SEMANTIC_TAG: Readonly<Record<HostBoxSemantic, string>> = {
   box: 'div',
@@ -137,22 +178,64 @@ export function buildDomBoxProps(
     onPointerDown:
       props.onPointerDownEvent || props.onPointerDown || props.onBackdropPress
         ? (event: React.PointerEvent<HTMLElement>) => {
+            const targetEl = event.currentTarget;
             if (props.onBackdropPress) {
-              event.currentTarget.dataset.hausBd = event.target === event.currentTarget ? '1' : '0';
+              targetEl.dataset.hausBd = event.target === targetEl ? '1' : '0';
             }
             props.onPointerDown?.();
-            props.onPointerDownEvent?.(wrapSurfacePointerEvent(event));
+            if (props.onPointerDownEvent) {
+              const activeId = event.pointerId;
+              if (
+                typeof window !== 'undefined' &&
+                (props.onPointerMoveEvent || props.onPointerUpEvent || props.onPointerCancel)
+              ) {
+                const onMove = (ev: PointerEvent) => {
+                  if (ev.pointerId !== activeId) return;
+                  props.onPointerMoveEvent?.(
+                    wrapSurfacePointerEvent({
+                      pointerId: ev.pointerId,
+                      pointerType: ev.pointerType,
+                      button: ev.button,
+                      buttons: ev.buttons,
+                      clientX: ev.clientX,
+                      clientY: ev.clientY,
+                      currentTarget: targetEl,
+                    }),
+                  );
+                };
+                const onUp = (ev: PointerEvent) => {
+                  if (ev.pointerId !== activeId) return;
+                  detach();
+                  props.onPointerUpEvent?.(
+                    wrapSurfacePointerEvent({
+                      pointerId: ev.pointerId,
+                      pointerType: ev.pointerType,
+                      button: ev.button,
+                      buttons: ev.buttons,
+                      clientX: ev.clientX,
+                      clientY: ev.clientY,
+                      currentTarget: targetEl,
+                    }),
+                  );
+                };
+                const onCancel = (ev: PointerEvent) => {
+                  if (ev.pointerId !== activeId) return;
+                  detach();
+                  props.onPointerCancel?.();
+                };
+                const detach = () => {
+                  window.removeEventListener('pointermove', onMove);
+                  window.removeEventListener('pointerup', onUp);
+                  window.removeEventListener('pointercancel', onCancel);
+                };
+                window.addEventListener('pointermove', onMove, { passive: true });
+                window.addEventListener('pointerup', onUp, { passive: true });
+                window.addEventListener('pointercancel', onCancel, { passive: true });
+              }
+              props.onPointerDownEvent(wrapSurfacePointerEvent(event));
+            }
           }
         : undefined,
-    onPointerMove: props.onPointerMoveEvent
-      ? (event: React.PointerEvent<HTMLElement>) =>
-          props.onPointerMoveEvent?.(wrapSurfacePointerEvent(event))
-      : undefined,
-    onPointerUp: props.onPointerUpEvent
-      ? (event: React.PointerEvent<HTMLElement>) =>
-          props.onPointerUpEvent?.(wrapSurfacePointerEvent(event))
-      : undefined,
-    onPointerCancel: props.onPointerCancel,
     onScroll: props.onScroll
       ? (event: React.UIEvent<HTMLElement>) =>
           props.onScroll?.({
@@ -235,6 +318,46 @@ export function buildDomBoxProps(
   };
 }
 
+export function tagForNodeKind(kind: UiNodeKind, headingLevel?: 1 | 2 | 3 | 4): string {
+  switch (kind) {
+    case 'button':
+      return 'button';
+    case 'text':
+    case 'badge':
+      return 'span';
+    case 'heading':
+      return `h${headingLevel ?? 3}`;
+    case 'image':
+      return 'img';
+    case 'input':
+      return 'input';
+    case 'select':
+      return 'select';
+    case 'divider':
+      return 'hr';
+    case 'modal':
+      return 'section';
+    default:
+      return 'div';
+  }
+}
+
+export function buildBackdropFilterCss(effect: BackdropEffect, svgFilterId?: string): string {
+  const parts: string[] = [];
+  if (svgFilterId) parts.push(`url(#svg-${svgFilterId})`);
+  if (effect.blurRadius > 0) parts.push(`blur(${effect.blurRadius}px)`);
+  if (effect.saturation !== undefined && effect.saturation !== 1) {
+    parts.push(`saturate(${Math.round(effect.saturation * 100)}%)`);
+  }
+  if (effect.brightness !== undefined && effect.brightness !== 1) {
+    parts.push(`brightness(${Math.round(effect.brightness * 100)}%)`);
+  }
+  if (effect.contrast !== undefined && effect.contrast !== 1) {
+    parts.push(`contrast(${Math.round(effect.contrast * 100)}%)`);
+  }
+  return parts.join(' ');
+}
+
 /**
  * Renders procedural SVG refraction/dispersion filter definitions registered in `ShaderRegistry`
  * so `LiquidGlassMaterial` and custom shaders can apply hardware-accelerated backdrop refraction.
@@ -273,8 +396,8 @@ export function renderSvgShaderDefs(shaderRegistry: ShaderRegistry): React.React
           },
           React.createElement('feTurbulence', {
             type: 'fractalNoise',
-            baseFrequency: '0.015 0.02',
-            numOctaves: 2,
+            baseFrequency: '0.008 0.012',
+            numOctaves: 1,
             seed: 7,
             result: 'noise',
           }),

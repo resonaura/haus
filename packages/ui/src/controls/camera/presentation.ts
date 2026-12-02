@@ -4,6 +4,10 @@ export interface MediaSize {
   readonly width: number;
   readonly height: number;
 }
+
+export function playbackVolume(value: number | undefined): number {
+  return value === undefined || !Number.isFinite(value) ? 1 : Math.max(0, Math.min(1, value));
+}
 export interface MediaCompositionOptions {
   readonly fitTransitionMs?: number;
   readonly handoffDurationMs?: number;

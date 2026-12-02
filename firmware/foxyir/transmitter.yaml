@@ -1,0 +1,64 @@
+# Package: adds an IR LED. Setting the `IR Transmit` text entity to `<protocol>:0x<addr>:0x<cmd>`
+# (Home Assistant `text.set_value`) makes the node emit that code. Reception is muted while
+# transmitting so the node never re-publishes its own signal and re-triggers automations.
+
+remote_transmitter:
+  id: ir_tx
+  pin: ${tx_pin}
+  carrier_duty_percent: 50%
+
+text:
+  - platform: template
+    id: ir_transmit
+    name: IR Transmit
+    icon: mdi:remote
+    entity_category: config
+    mode: text
+    min_length: 0
+    max_length: 48
+    optimistic: true
+    initial_value: ""
+    set_action:
+      - lambda: |-
+          id(ir_mute_until) = millis() + 400;
+          if (x.empty()) return;
+          char proto[16];
+          unsigned a = 0, c = 0;
+          if (sscanf(x.c_str(), "%15[a-z0-9]:0x%x:0x%x", proto, &a, &c) != 3) {
+            ESP_LOGW("foxyir", "ignored malformed IR code '%s'", x.c_str());
+            return;
+          }
+          auto call = id(ir_tx).transmit();
+          auto *dst = call.get_data();
+          std::string p(proto);
+          if (p == "nec") {
+            remote_base::NECData d{}; d.address = a; d.command = c; d.command_repeats = 1;
+            remote_base::NECProtocol().encode(dst, d);
+          } else if (p == "samsung") {
+            remote_base::SamsungData d{}; d.data = c; d.nbits = a ? a : 32;
+            remote_base::SamsungProtocol().encode(dst, d);
+          } else if (p == "sony") {
+            remote_base::SonyData d{}; d.data = c; d.nbits = a ? a : 12;
+            remote_base::SonyProtocol().encode(dst, d);
+            call.set_send_times(3);
+          } else if (p == "lg") {
+            remote_base::LGData d{}; d.data = c; d.nbits = a ? a : 28;
+            remote_base::LGProtocol().encode(dst, d);
+          } else if (p == "panasonic") {
+            remote_base::PanasonicData d{}; d.address = a; d.command = c;
+            remote_base::PanasonicProtocol().encode(dst, d);
+          } else if (p == "rc5") {
+            remote_base::RC5Data d{}; d.address = a; d.command = c;
+            remote_base::RC5Protocol().encode(dst, d);
+          } else if (p == "rc6") {
+            remote_base::RC6Data d{}; d.mode = 0; d.toggle = 0; d.address = a; d.command = c;
+            remote_base::RC6Protocol().encode(dst, d);
+          } else if (p == "jvc") {
+            remote_base::JVCData d{}; d.data = c;
+            remote_base::JVCProtocol().encode(dst, d);
+          } else {
+            ESP_LOGW("foxyir", "unsupported IR protocol '%s'", proto);
+            return;
+          }
+          call.perform();
+          id(ir_mute_until) = millis() + 400;

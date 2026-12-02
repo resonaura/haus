@@ -4,25 +4,25 @@ import type { AlertsTransport, ManagementPort } from '@haus/core/transport';
 import type { CredentialStore } from '@haus/ha/native-types';
 import type { HausAction, Snapshot } from '@haus/ha/types';
 import type { RegistryController } from '@haus/ha/ui/registry';
-import { defaults, type PreferenceSync, type Preferences } from '@haus/core/preferences';
+import { defaults, type Preferences } from '@haus/core/preferences';
 import type { NativeEvent, NativeSession } from '../../shared/native.js';
 import { HomeAssistantConnection } from '../../main/connection.js';
 import { createDiscoveryTask, type DiscoveryTask } from '../../main/discovery.js';
 import { HubConnection } from '../../main/hub/connection.js';
+import { observeDesktopOperation } from '../../main/logging/logger.js';
 import type { HubSessionManagerDependencies } from '../../main/hub-session.js';
 import { createGpuiRuntimeSystem, type GpuiSystemPorts } from '../management/servers-port.js';
 import { disposeSharedGpuiCameraSnapshotWorker } from '../camera/snapshot-worker.js';
 import { connectHome } from './connect.js';
 import {
   createGpuiCameraHelper,
-  createGpuiPreferenceSync,
+  createGpuiPreferenceSession,
   createGpuiRuntimePorts,
   createInitialHomeState,
   handleHaRuntimeEvent,
   hasHaCredentialStore,
   readGpuiCameraSnapshot,
   readGpuiStatistics,
-  startGpuiPreferencePoll,
   type GpuiHomeState,
 } from './ha-bridge.js';
 import {
@@ -59,8 +59,8 @@ export class GpuiHomeRuntime {
   private readonly systemAccess: ReturnType<typeof createGpuiRuntimeSystem>;
   private discovery?: DiscoveryTask;
   private boot?: Promise<void>;
-  private preferenceSync?: PreferenceSync;
-  private preferenceTimer?: ReturnType<typeof setInterval>;
+  private preferenceSync?: ReturnType<typeof createGpuiPreferenceSession>;
+  private readonly hubLive?: ReturnType<typeof createGpuiRuntimePorts>['hubLive'];
   private readonly allowSnapshotWorker: boolean;
   private state: GpuiHomeState = createInitialHomeState();
 
@@ -86,7 +86,7 @@ export class GpuiHomeRuntime {
         signal: AbortSignal.any([this.lifetime.signal, init?.signal ?? AbortSignal.timeout(10000)]),
       });
     this.optimistic = new GpuiOptimisticBridge({
-      send: (action) => this.requestActive({ type: 'call_service', ...action }),
+      send: (action) => this.requestRpc({ type: 'call_service', ...action }),
       onProjectedSnapshot: (snapshot) => this.update({ snapshot }),
       onNotice: (error) => this.update({ error }),
     });
@@ -104,7 +104,7 @@ export class GpuiHomeRuntime {
       getGeneration: () => this.generation,
       isConnected: () => !this.state.offline && !this.state.busy && this.activeConnected,
       commitSnapshot: (snapshot) => this.commitServerSnapshot(snapshot),
-      request: (message) => this.requestActive(message),
+      request: this.requestRpc,
     });
     this.systemAccess = createGpuiRuntimeSystem({
       getHubAccess: () => {
@@ -123,17 +123,20 @@ export class GpuiHomeRuntime {
     const ports = createGpuiRuntimePorts({
       sessionKind: () => this.state.sessionKind,
       isConnected: () => this.activeConnected && !this.state.offline,
-      request: (msg) => this.requestActive(msg),
+      request: this.requestRpc,
       hubConnection: this.connection,
       haConnection: this.ha,
       subscribeBrandInvalidation: (listener) => (
         this.brandInvalidationListeners.add(listener),
         () => this.brandInvalidationListeners.delete(listener)
       ),
+      liveEnabled: this.allowSnapshotWorker,
+      syncPreferences: () => void this.preferenceSync?.sync(),
     });
     this.alertsTransport = ports.alertsTransport;
     this.managementPort = ports.managementPort;
     this.brandIcons = ports.brandIcons;
+    this.hubLive = ports.hubLive;
   }
 
   private get activeConnected(): boolean {
@@ -142,19 +145,19 @@ export class GpuiHomeRuntime {
       : this.connection.connected;
   }
 
-  private requestActive<T = unknown>(message: Record<string, unknown>): Promise<T> {
-    return this.state.sessionKind === 'home-assistant' && this.ha
-      ? this.ha.request<T>(message)
-      : this.connection.request<T>(message);
-  }
-
   getSnapshot = () => this.state;
   getConfirmedSnapshot = () => this.optimistic.confirmed;
   requestRpc = <T = unknown>(message: Record<string, unknown>): Promise<T> =>
-    this.requestActive<T>(message);
+    observeDesktopOperation('haus:request', () =>
+      this.state.sessionKind === 'home-assistant' && this.ha
+        ? this.ha.request<T>(message)
+        : this.connection.request<T>(message),
+    );
   readStatistics = (message: Record<string, unknown>): Promise<unknown> =>
-    readGpuiStatistics(Boolean(this.state.session && !this.state.offline), message, (msg) =>
-      this.requestActive(msg),
+    readGpuiStatistics(
+      Boolean(this.state.session && !this.state.offline),
+      message,
+      this.requestRpc,
     );
   readCameraSnapshot = (id: string): Promise<string | null> =>
     this.state.session && !this.state.offline
@@ -190,7 +193,7 @@ export class GpuiHomeRuntime {
       scope: () =>
         (this.state.sessionKind === 'home-assistant' ? this.ha : this.connection)?.credentialScope,
       hubConnection: this.connection,
-      request: (msg) => this.requestActive(msg),
+      request: this.requestRpc,
     });
   subscribe = (listener: () => void) => (
     this.listeners.add(listener),
@@ -215,7 +218,7 @@ export class GpuiHomeRuntime {
       task,
       isCurrent: () => this.discovery === task,
       clearTask: () => (this.discovery = undefined),
-      update: (patch) => this.update(patch),
+      update: this.update,
     });
   }
 
@@ -227,7 +230,7 @@ export class GpuiHomeRuntime {
           { address, code, explicitHa },
           {
             state: this.getSnapshot,
-            update: (patch) => this.update(patch),
+            update: this.update,
             cancelDiscovery: () => this.discovery?.cancel(),
             stopPreferenceSync: () => this.stopPreferenceSync(),
             loadHome: (session, kind) => this.loadHome(session, kind),
@@ -244,15 +247,8 @@ export class GpuiHomeRuntime {
     this.update({ pairingUrl: null, error: null });
   }
 
-  private async reconnectHub(): Promise<void> {
-    if (!this.state.session) return;
-    const next = this.connection.connected ? this.state.session : await this.connection.reconnect();
-    if (next && this.connection.connected) await this.loadHome(next, 'haus-hub');
-    else if (!next) this.clearSessionState();
-  }
-  private clearSessionState(): void {
+  private clearSessionState = (): void =>
     this.update({ session: null, snapshot: this.optimistic.reset(true), offline: false });
-  }
   reconnect(): Promise<void> {
     return this.perform('The home server is unavailable.', async () => {
       if (!this.state.session) return;
@@ -262,13 +258,18 @@ export class GpuiHomeRuntime {
         else if (!haSession) this.clearSessionState();
         return;
       }
-      await this.reconnectHub();
+      const next = this.connection.connected
+        ? this.state.session
+        : await this.connection.reconnect();
+      if (next && this.connection.connected) await this.loadHome(next, 'haus-hub');
+      else if (!next) this.clearSessionState();
     });
   }
 
   disconnect(): Promise<void> {
     return this.perform('The saved session could not be removed.', async () => {
       this.stopPreferenceSync();
+      this.hubLive?.stop();
       this.optimistic.reset();
       this.update({ offline: true, preferenceStatus: 'offline' });
       if (this.state.sessionKind === 'home-assistant' && this.ha) await this.ha.disconnect();
@@ -312,9 +313,9 @@ export class GpuiHomeRuntime {
       optimistic: this.optimistic,
       ha: this.ha,
       hub: this.connection,
-      commitServerSnapshot: (snapshot) => this.commitServerSnapshot(snapshot),
-      publishHome: () => this.publishHome(),
-      update: (patch) => this.update(patch),
+      commitServerSnapshot: this.commitServerSnapshot,
+      publishHome: this.publishHome,
+      update: this.update,
     });
   }
 
@@ -357,6 +358,7 @@ export class GpuiHomeRuntime {
     this.optimistic.dispose();
     this.discovery?.cancel();
     this.stopPreferenceSync();
+    this.hubLive?.stop();
     this.systemAccess.terminal.closeAll();
     this.connection.dispose();
     this.ha?.dispose();
@@ -388,10 +390,14 @@ export class GpuiHomeRuntime {
       optimistic: this.optimistic,
       getPreferences: () => this.state.preferences,
       syncPreferences: () => this.startPreferenceSync().sync(),
-      commitSnapshot: (snapshot, extra) => this.commitServerSnapshot(snapshot, extra),
-      update: (patch) => this.update(patch),
-      markOffline: (error) => this.markOffline(error),
-    });
+      commitSnapshot: this.commitServerSnapshot,
+      update: this.update,
+      markOffline: this.markOffline,
+    }).finally(() =>
+      kind === 'haus-hub' && this.connection.connected
+        ? this.hubLive?.start()
+        : this.hubLive?.stop(),
+    );
   }
 
   private onHubEvent(event: NativeEvent): void {
@@ -402,8 +408,8 @@ export class GpuiHomeRuntime {
       onBrandInvalidated: (version) => {
         for (const listener of this.brandInvalidationListeners) listener(version);
       },
-      onOffline: () => this.markOffline(),
-      onPublishHome: () => this.publishHome(),
+      onOffline: this.markOffline,
+      onPublishHome: this.publishHome,
       onProjected: (snapshot) => this.update({ snapshot, offline: false }),
       onSyncPreferences: () => void this.preferenceSync?.sync(),
     });
@@ -416,7 +422,7 @@ export class GpuiHomeRuntime {
       this.ha,
       () => this.optimistic.confirmed,
       (snapshot) => this.commitServerSnapshot(snapshot, { offline: false }),
-      () => this.markOffline(),
+      this.markOffline,
       (delta) => {
         const next = this.optimistic.applyDelta(delta);
         if (next && next !== 'ignored') this.update({ snapshot: next, offline: false });
@@ -424,29 +430,29 @@ export class GpuiHomeRuntime {
     );
   }
 
-  private publishHome(): void {
+  private publishHome = (): void => {
     const snapshot = this.connection.currentHome();
     if (!snapshot) return;
     this.commitServerSnapshot(snapshot, { offline: false });
     if (!this.preferenceSync) void this.startPreferenceSync().sync();
-  }
+  };
 
-  private commitServerSnapshot(snapshot: Snapshot, extra?: Partial<GpuiHomeState>): void {
+  private commitServerSnapshot = (snapshot: Snapshot, extra?: Partial<GpuiHomeState>): void => {
     const projected = this.optimistic.commitSnapshot(snapshot);
-    const preferences = this.optimistic.mergeLightMemoryPreferences(
+    const prefs = this.optimistic.mergeLightMemoryPreferences(
       this.state.session?.url,
       this.state.preferences,
     );
-    this.update({ ...extra, ...(preferences ? { preferences } : {}), snapshot: projected });
-  }
+    this.update({ ...extra, ...(prefs ? { preferences: prefs } : {}), snapshot: projected });
+  };
 
-  private markOffline(error?: string): void {
+  private markOffline = (error?: string): void => {
     this.update({ offline: true, snapshot: this.optimistic.reset(), ...(error ? { error } : {}) });
-  }
+  };
 
-  private startPreferenceSync(): PreferenceSync {
+  private startPreferenceSync() {
     if (this.preferenceSync) return this.preferenceSync;
-    const sync = createGpuiPreferenceSync({
+    this.preferenceSync = createGpuiPreferenceSession({
       getPreferences: () => this.state.preferences,
       applyPreferences: (preferences) => {
         this.optimistic.hydrateLightMemory(this.state.session?.url, preferences);
@@ -455,21 +461,14 @@ export class GpuiHomeRuntime {
       },
       connection: this.connection,
       onStatus: (preferenceStatus) => this.update({ preferenceStatus }),
+      intervalMs: PREFERENCES_MS,
     });
-    this.preferenceSync = sync;
-    this.preferenceTimer = startGpuiPreferencePoll(
-      sync,
-      () => this.connection.connected,
-      PREFERENCES_MS,
-    );
-    return sync;
+    return this.preferenceSync;
   }
 
   private stopPreferenceSync(): void {
     this.preferenceSync?.stop();
     this.preferenceSync = undefined;
-    clearInterval(this.preferenceTimer);
-    this.preferenceTimer = undefined;
   }
   private async perform(message: string, operation: () => Promise<void>): Promise<void> {
     if (this.state.busy) return;
@@ -485,12 +484,12 @@ export class GpuiHomeRuntime {
     }
   }
 
-  private update(patch: Partial<GpuiHomeState>): void {
+  private update = (patch: Partial<GpuiHomeState>): void => {
     if ('session' in patch && patch.session?.url !== this.state.session?.url) {
       this.generation++;
       this.optimistic.reset(patch.session === null);
     }
     this.state = { ...this.state, ...patch };
     for (const listener of this.listeners) listener();
-  }
+  };
 }

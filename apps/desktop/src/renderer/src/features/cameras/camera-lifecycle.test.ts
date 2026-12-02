@@ -7,6 +7,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HassEntity } from '../../model';
+import { createCameraLifecycleApi } from './test/api';
 
 interface EffectSlot {
   dependencies?: readonly unknown[];
@@ -147,14 +148,7 @@ class TestVideo extends EventTarget {
 let peers: { connectionState: string; onconnectionstatechange?: () => void }[];
 let visibility: string;
 let documentEvents: EventTarget;
-let api: {
-  cameraSnapshot: ReturnType<typeof vi.fn>;
-  cameraLastSnapshot: ReturnType<typeof vi.fn>;
-  onEvent: ReturnType<typeof vi.fn>;
-  helper: ReturnType<typeof vi.fn>;
-  request: ReturnType<typeof vi.fn>;
-  subscribe: ReturnType<typeof vi.fn>;
-};
+let api: ReturnType<typeof createCameraLifecycleApi>;
 beforeEach(() => {
   vi.useFakeTimers({
     toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
@@ -173,24 +167,7 @@ beforeEach(() => {
     addEventListener: documentEvents.addEventListener.bind(documentEvents),
     removeEventListener: documentEvents.removeEventListener.bind(documentEvents),
   });
-  api = {
-    cameraSnapshot: vi.fn(async () => ({
-      image: 'data:image/jpeg;base64,frame',
-      receivedAt: Date.now(),
-      fresh: true,
-    })),
-    cameraLastSnapshot: vi.fn(async () => undefined),
-    onEvent: vi.fn(() => () => {}),
-    helper: vi.fn(async (request: { path: string }) =>
-      request.path.endsWith('/viewer')
-        ? { answer: { type: 'answer', sdp: 'v=0\r\n' }, candidates: [] }
-        : { warm: true, streamPath: '/api/cameras/camera.garden/live/index.m3u8' },
-    ),
-    request: vi.fn(async () => {
-      throw new Error('HA must not process camera media.');
-    }),
-    subscribe: vi.fn(async () => () => {}),
-  };
+  api = createCameraLifecycleApi();
   vi.stubGlobal('window', { hausNative: api });
   vi.stubGlobal('MediaStream', class {});
   vi.stubGlobal(
@@ -240,6 +217,7 @@ function live(presentFrame = true) {
     useCameraLiveStream({
       entityId: 'camera.garden',
       enabled: true,
+      held: true,
       serverUrl: 'https://home.local',
       retry: 0,
       video: { current: null },

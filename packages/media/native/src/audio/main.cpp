@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstring>
 #include <iostream>
+#include <iomanip>
 #include <mutex>
 #include <span>
 #include <thread>
@@ -67,6 +68,7 @@ bool read_pcm(std::span<uint8_t> bytes, bool allow_end = false) {
 
 void receive(Output& state) {
     try {
+        bool first_packet = true;
         std::array<uint8_t, 4> header{};
         while (!state.stopping && read_pcm(header, true)) {
             const auto length = little(header);
@@ -83,6 +85,7 @@ void receive(Output& state) {
                 const Frame frame{first + static_cast<int64_t>((at - 8) / 8), std::clamp(left, -1.0f, 1.0f), std::clamp(right, -1.0f, 1.0f)};
                 while (!state.stopping && !state.ring.push(frame)) std::this_thread::sleep_for(1ms);
             }
+            if (first_packet) { first_packet = false; report(state, "queued"); }
         }
         state.ended = true;
     } catch (const std::exception&) {
@@ -191,7 +194,7 @@ int main(int argc, char** argv) {
 #else
     std::signal(SIGPIPE, SIG_IGN);
 #endif
-    std::ios_base::sync_with_stdio(false); std::cin.tie(nullptr);
+    std::ios_base::sync_with_stdio(false); std::cin.tie(nullptr); std::cout << std::setprecision(12);
     if (argc > 2 || (argc == 2 && std::strcmp(argv[1], "--test-null") != 0)) return 2;
     return haus::audio::run(argc == 2);
 }

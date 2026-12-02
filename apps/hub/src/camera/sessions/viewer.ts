@@ -109,7 +109,10 @@ export async function ensureLive(
   } finally {
     // Failed peer/direct opens have no viewer entry through which close() could release this owner.
     // Successful peer viewers retain it until their own close; recording owners are never touched.
-    if (!retained) await host.release(camera.id, sourceOwner).catch(() => {});
+    if (!retained)
+      await host
+        .release(camera.id, sourceOwner)
+        .catch(() => host.log('camera_session_release_pending', { cameraId: camera.id }));
   }
 }
 

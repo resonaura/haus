@@ -5,7 +5,14 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
+import { sanitizeRemotes } from '../remote/sanitize.js';
+import type { RemoteLayout } from '../remote/types.js';
 import { sanitizeHomeLightMemories, type HomeLightMemories } from '../optimistic/light-memory.js';
+import {
+  sanitizeAdaptiveLightingMap,
+  type AdaptiveLightingConfigMap,
+} from '../optimistic/light/adaptive-lighting.js';
+import { sanitizeSavedLightPresets, type SavedLightPreset } from '../optimistic/light/presets.js';
 import { sanitizeServerIcon } from '../transport/servers.js';
 import {
   DEFAULT_ICON_STYLE,
@@ -147,7 +154,10 @@ export type Preferences = {
   disabledLightGroups?: string[];
   roomIcons?: Record<string, string>;
   serverDevices?: Record<string, ServerDevicePreference>;
+  remotes?: Record<string, RemoteLayout>;
   lightMemories?: HomeLightMemories;
+  lightPresets?: SavedLightPreset[];
+  adaptiveLighting?: AdaptiveLightingConfigMap;
   hausDashboard?: { urlPath: string; lastGenerated: Record<string, unknown> };
 };
 
@@ -166,6 +176,8 @@ export const defaults: Preferences = {
   autoGroupLights: true,
   disabledLightGroups: [],
   serverDevices: {},
+  remotes: {},
+  adaptiveLighting: {},
 };
 
 const legacyStarterFavorites = [
@@ -275,11 +287,16 @@ export const sanitizePreferences = (value: unknown): Preferences => {
     deviceOrder,
     roomIcons,
     serverDevices,
+    remotes: sanitizeRemotes(input.remotes),
     autoGroupLights: input.autoGroupLights !== false,
     disabledLightGroups: Array.isArray(input.disabledLightGroups)
       ? input.disabledLightGroups.filter((key): key is string => typeof key === 'string')
       : [],
     lightMemories: sanitizeHomeLightMemories(input.lightMemories),
+    ...(sanitizeSavedLightPresets(input.lightPresets) !== undefined
+      ? { lightPresets: sanitizeSavedLightPresets(input.lightPresets) }
+      : {}),
+    adaptiveLighting: sanitizeAdaptiveLightingMap(input.adaptiveLighting),
     ...(input.hausDashboard &&
     typeof input.hausDashboard === 'object' &&
     !Array.isArray(input.hausDashboard)

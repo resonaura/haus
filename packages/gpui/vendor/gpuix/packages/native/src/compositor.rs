@@ -452,12 +452,12 @@ pub(crate) fn build_liquid_glass_instance(
         .max(0.0) as f32;
     let bevel_width = (desc.bevel_width.unwrap_or(13.28).clamp(4.0, 48.0)) as f32;
     let ior = (desc.ior.unwrap_or(1.5).clamp(1.05, 2.5)) as f32;
-    let refraction_dial = (desc.refraction_strength.unwrap_or(0.85).clamp(0.0, 2.0)) as f32;
+    let refraction_dial = (desc.refraction_strength.unwrap_or(0.85).clamp(-2.0, 2.0)) as f32;
     let dispersion = (desc.dispersion.unwrap_or(0.025).clamp(0.0, 2.0)) as f32;
     let saturation = (desc.saturation.unwrap_or(1.25).clamp(0.0, 3.0)) as f32;
     let specular_dial = (desc.specular_dial.unwrap_or(0.65).clamp(0.0, 2.0)) as f32;
     let edge_highlight = (desc.edge_highlight.unwrap_or(0.35).clamp(0.0, 2.0)) as f32;
-    let darkened_edge = (desc.darkened_edge.unwrap_or(0.0).clamp(0.0, 0.5)) as f32;
+    let darkened_edge = (desc.darkened_edge.unwrap_or(0.0).clamp(0.0, 0.85)) as f32;
     let native_rim = if desc.native_rim.unwrap_or(true) {
         1.0
     } else {
@@ -467,6 +467,7 @@ pub(crate) fn build_liquid_glass_instance(
         .tint_opacity
         .unwrap_or(if is_dark { 0.34 } else { 0.28 })
         .clamp(0.0, 1.0)) as f32;
+    let magnification = (desc.magnification.unwrap_or(1.0).clamp(0.5, 2.5)) as f32;
 
     let instance = gpui::ShaderInstance::at(time_secs)
         .backdrop_blur(gpui::px(blur_radius))
@@ -487,6 +488,7 @@ pub(crate) fn build_liquid_glass_instance(
                 native_rim,
                 tint_opacity,
                 if is_dark { 1.0 } else { 0.0 },
+                magnification,
             ],
         );
     Some((shader, instance))
@@ -716,6 +718,7 @@ mod tests {
             tint_color: Some("#112233".into()),
             tint_opacity: Some(0.32),
             is_dark: Some(true),
+            magnification: Some(1.22),
         };
         let (shader, instance) =
             build_liquid_glass_instance(&desc, &StyleDesc::default(), 1.5).unwrap();
@@ -726,6 +729,7 @@ mod tests {
         assert_eq!(instance.params[1], 12.0);
         assert!((instance.params[2] - 1.45).abs() < 1e-5);
         assert!((instance.params[10] - 0.32).abs() < 1e-5);
+        assert!((instance.params[12] - 1.22).abs() < 1e-5);
     }
 
     #[test]

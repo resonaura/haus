@@ -11,8 +11,8 @@
     "node": ">=24.11.0"
   },
   "scripts": {
-    "dev": "pnpm --filter @haus/kitsune build && pnpm build:adapters && pnpm --filter @haus/desktop dev",
-    "dev:web": "pnpm --filter @haus/kitsune build && pnpm build:adapters && pnpm --filter @haus/desktop dev:web",
+    "dev": "pnpm --filter @haus/desktop dev",
+    "dev:web": "pnpm build:desktop-deps && pnpm --filter @haus/desktop dev:web",
     "dev:gpui": "pnpm --filter @haus/desktop dev:gpui",
     "mobile": "pnpm --filter @haus/mobile start",
     "mobile:ios": "pnpm --filter @haus/mobile ios",
@@ -42,7 +42,8 @@
     "catalog:coverage": "node scripts/ha-catalog.ts coverage",
     "icons:build": "pnpm --filter @haus/desktop icons:build",
     "ui:compile": "node scripts/compile-ui-system.ts",
-    "desktop:build": "pnpm --filter @haus/kitsune build && pnpm build:adapters && pnpm --filter @haus/desktop build",
+    "desktop:build": "pnpm build:desktop-deps && pnpm --filter @haus/desktop build",
+    "build:desktop-deps": "turbo run build --filter=@haus/desktop^... --filter=!@gpuix/native",
     "build:services": "turbo run build --filter=@haus/ai --filter=@haus/servers --filter=@haus/gpui --filter=@haus/ui --filter=@haus/homekit --filter=@haus/ipc --filter=@haus/media --filter=@haus/kitsune --filter=@haus/bridge --filter=@haus/ha --filter=@haus/hub --filter=@haus/mqtt --filter=@haus/matter --filter=@haus/zigbee --filter=@haus/thread",
     "build:adapters": "turbo run build --filter=@haus/ha"
   },

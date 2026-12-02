@@ -18,9 +18,9 @@ import {
   Box,
   Grid,
   HausButton,
+  HausSlider,
   Heading,
   Pressable,
-  RangeInput,
   Row,
   Stack,
   Text,
@@ -73,14 +73,6 @@ export function ServerNvrTab({
       })
       .catch(() => undefined);
   };
-
-  const sliderPct =
-    currentLimit !== null
-      ? Math.max(
-          0,
-          Math.min(100, ((currentLimit / SERVER_GIB - 1) / Math.max(1, maxGib - 1)) * 100),
-        )
-      : 0;
 
   return (
     <Stack gapPx={14} style={{ layout: { width: pct(100) } }}>
@@ -327,42 +319,15 @@ export function ServerNvrTab({
                       {formatBytes(currentLimit)}
                     </Text>
                   </Row>
-                  <Box
-                    style={{
-                      layout: {
-                        width: pct(100),
-                        height: px(24),
-                        position: 'relative',
-                        display: 'flex',
-                        alignItems: 'center',
-                      },
-                    }}
-                  >
-                    <Box
-                      style={{
-                        layout: { width: pct(100), height: px(6), overflow: 'hidden' },
-                        material: new SolidMaterial(colorToken('soft')),
-                        corners: corners(999, 'round'),
-                      }}
-                    >
-                      <Box
-                        style={{
-                          layout: { width: pct(sliderPct), height: pct(100) },
-                          material: new SolidMaterial(colorToken('textPrimary')),
-                          corners: corners(999, 'round'),
-                        }}
-                      />
-                    </Box>
-                    <RangeInput
-                      ariaLabel="Storage budget in gigabytes"
-                      min={1}
-                      max={maxGib}
-                      step={1}
-                      value={Math.round(currentLimit / SERVER_GIB)}
-                      disabled={!canEditBudget}
-                      onChange={(gb) => updateDraft(Math.min(maxGib, Math.max(1, gb)) * SERVER_GIB)}
-                    />
-                  </Box>
+                  <HausSlider
+                    aria-label="Storage budget in gigabytes"
+                    min={1}
+                    max={maxGib}
+                    step={1}
+                    value={Math.max(1, Math.round(currentLimit / SERVER_GIB))}
+                    disabled={!canEditBudget}
+                    onChange={(gb) => updateDraft(Math.min(maxGib, Math.max(1, gb)) * SERVER_GIB)}
+                  />
                 </Stack>
 
                 <Row align="center" gapPx={6} style={{ layout: { flexShrink: 0 } }}>

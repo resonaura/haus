@@ -32,8 +32,14 @@ describe('NvrCameraSessions — viewers, recordings and durable recovery', () =>
     try {
       const pending = f.sessions.touch(camera, owner, true);
       await new Promise((done) => setImmediate(done));
-      await f.sessions.release(camera.id, owner);
+      let released = false;
+      const releasing = f.sessions.release(camera.id, owner).then(() => {
+        released = true;
+      });
+      await new Promise((done) => setImmediate(done));
+      assert.equal(released, false);
       resolve(session);
+      await releasing;
       assert.equal((await pending).warm, false);
       assert.equal(f.sessions.entries.size, 0);
       assert.ok(f.calls.some((call) => call.method === 'DELETE' && call.path.endsWith(session.id)));

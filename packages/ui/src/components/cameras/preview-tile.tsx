@@ -16,7 +16,6 @@ import {
   Text,
   type PressableProps,
 } from '../../primitives/elements.js';
-import { useHausUi } from '../../primitives/context.js';
 import { GlassRim } from '../../primitives/glass-rim.js';
 import { ProgressiveBlur } from '../../primitives/media.js';
 import { UiIcon } from '../icon.js';
@@ -147,14 +146,11 @@ export function CameraPreviewTile({
   onSecondaryPress,
   onOpen,
 }: CameraPreviewTileProps) {
-  const ctx = useHausUi();
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const revealMeta = Boolean(alwaysShowLabel || hovered || focused);
   const showOfflineOverlay = offline || recovering;
-  // DOM clips scaled media to rounded corners; GPUI overflow:hidden clips rectangularly.
-  const canClipScaledMedia = ctx.contentHost === ctx.host;
-  const mediaScale = !canClipScaledMedia ? 1 : offline ? 1.05 : hovered && preview ? 1.04 : 1;
+  const mediaScale = offline ? 1.05 : hovered && preview ? 1.04 : 1;
 
   const badgePrimary =
     status !== undefined ? (

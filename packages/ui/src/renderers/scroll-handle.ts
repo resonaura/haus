@@ -79,6 +79,11 @@ function isDomScrollable(value: unknown): value is DomScrollableLike {
   );
 }
 
+/** Reads horizontal scroll offset (`scrollLeft`) from a DOM element or GPUIX `HausScrollHandle`. */
+export function readScrollLeft(container: unknown): number {
+  return isScrollHandle(container) ? container.scrollLeft : 0;
+}
+
 /** Assigns a value to either a callback ref or a mutable React ref object. */
 export function assignRef<T>(ref: React.Ref<T> | undefined, value: T | null): void {
   if (!ref) return;

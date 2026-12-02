@@ -14,6 +14,7 @@ export type HomeRoute =
   | 'home'
   | 'cameras'
   | 'scenes'
+  | 'remotes'
   | 'favorites'
   | 'automations'
   | 'rooms'

@@ -80,6 +80,18 @@ fn haus_glass_rim_composite(material: vec3<f32>, intensity: f32, is_dark: f32) -
     return mix(material, light, intensity);
 }
 
+fn haus_bevel_disp(inside_px: f32, z_r: f32, ior: f32) -> f32 {
+    let u = clamp(1.0 - (inside_px / z_r), 0.0, 1.0);
+    // Smooth C1/C2 Hermite dome profile + meniscus lip taper so 1px lines bend
+    // continuously across the rim instead of snapping across a 1px cliff.
+    let u_smooth = u * u * (3.0 - 2.0 * u);
+    let meniscus = smoothstep(0.0, 2.8, inside_px);
+    let sin_i = u_smooth * 0.86;
+    let theta_i = asin(sin_i);
+    let theta_t = asin(clamp(sin_i / ior, -0.999, 0.999));
+    return tan(theta_i - theta_t) * 1.32 * meniscus;
+}
+
 fn shade(input: ShaderInput) -> vec4<f32> {
     let sz = max(input.size, vec2<f32>(1.0));
     let half_size = sz * 0.5;
@@ -96,7 +108,7 @@ fn shade(input: ShaderInput) -> vec4<f32> {
     let sdf = shape.x;
     let inside = -sdf;
     let aa = 1.0 / max(input.scale_factor, 1.0);
-    let aa_mask = 1.0 - smoothstep(-aa * 0.5, aa * 0.5, sdf);
+    let aa_mask = 1.0 - smoothstep(-aa * 0.8, aa * 0.8, sdf);
     if aa_mask <= 0.001 {
         return vec4<f32>(0.0);
     }
@@ -112,36 +124,79 @@ fn shade(input: ShaderInput) -> vec4<f32> {
     let native_rim = input.params[2].y;
     let tint_opacity = clamp(input.params[2].z, 0.0, 1.0);
     let is_dark = clamp(input.params[2].w, 0.0, 1.0);
+    let raw_mag = input.params[3].x;
+    let magnification = select(1.0, clamp(raw_mag, 0.5, 2.5), raw_mag > 0.01);
 
     let z_r = max(bevel_width, 4.0);
-    let norm_p = clamp(p / max(half_size, vec2<f32>(1.0)), vec2<f32>(-1.0), vec2<f32>(1.0));
-    let n_edge = normalize(shape.yz + vec2<f32>(0.0001));
-    let n_corner = normalize(norm_p + vec2<f32>(0.0001));
-    let n_out = normalize(n_edge * 0.85 + n_corner * 0.15);
-
-    // Snell's law optical convex bevel refraction along perimeter bevel (inside < z_r).
-    let u = clamp(1.0 - (inside / z_r), 0.0, 1.0);
-    let sin_i = u * 0.98;
-    let theta_i = asin(sin_i);
-    let theta_t = asin(clamp(sin_i / ior, -0.999, 0.999));
-    let snell_dev = tan(theta_i - theta_t) * 1.29253;
-
-    let inner_fade = smoothstep(0.0, 1.5, z_r - inside);
-    let disp_edge = snell_dev * inner_fade;
-
-    let edge_amount = min(z_r * 1.25, 20.0) * refraction_dial;
-    let refr = -n_out * (disp_edge * edge_amount);
-    let chroma = -n_out * (disp_edge * 3.5 * dispersion);
-
-    let uv_r = clamp((p + half_size + refr + chroma) / sz, vec2<f32>(0.0), vec2<f32>(1.0));
-    let uv_g = clamp((p + half_size + refr) / sz, vec2<f32>(0.0), vec2<f32>(1.0));
-    let uv_b = clamp((p + half_size + refr - chroma) / sz, vec2<f32>(0.0), vec2<f32>(1.0));
-
-    let frosted = vec3<f32>(
-        sample_backdrop(uv_r).r,
-        sample_backdrop(uv_g).g,
-        sample_backdrop(uv_b).b,
+    // Smooth central-difference SDF gradient avoids corner/axis normal kinks on 1px lines.
+    let grad_eps = 0.75;
+    let sdf_dx = haus_glass_shape(p + vec2<f32>(grad_eps, 0.0), half_size, corner_r).x
+        - haus_glass_shape(p - vec2<f32>(grad_eps, 0.0), half_size, corner_r).x;
+    let sdf_dy = haus_glass_shape(p + vec2<f32>(0.0, grad_eps), half_size, corner_r).x
+        - haus_glass_shape(p - vec2<f32>(0.0, grad_eps), half_size, corner_r).x;
+    let grad_raw = vec2<f32>(sdf_dx, sdf_dy);
+    let grad_len = length(grad_raw);
+    let n_edge = select(
+        normalize(shape.yz + vec2<f32>(0.0001)),
+        grad_raw / max(grad_len, 0.0001),
+        grad_len > 0.0001,
     );
+    let norm_p = clamp(p / max(half_size, vec2<f32>(1.0)), vec2<f32>(-1.0), vec2<f32>(1.0));
+    let n_corner = normalize(norm_p + vec2<f32>(0.0001));
+    let n_out = normalize(n_edge * 0.88 + n_corner * 0.12);
+
+    let zoom_factor = 1.0 - (1.0 / magnification);
+    let edge_amount = min(z_r * 1.25, 20.0) * refraction_dial;
+    let refr_sign = select(-1.0, 1.0, refraction_dial >= 0.0);
+
+    var frosted = vec3<f32>(0.0);
+    if inside < z_r + 1.0 && abs(refraction_dial) > 0.001 {
+        // 8-Rooks stratified subpixel ray-bundle supersampling strictly within the 1x1 pixel
+        // aperture: eliminates 1px line stair-stepping under bevel compression with zero blur.
+        var rook_offsets = array<vec2<f32>, 8>(
+            vec2<f32>(-0.4375, -0.1875),
+            vec2<f32>(-0.3125,  0.3125),
+            vec2<f32>(-0.1875, -0.4375),
+            vec2<f32>(-0.0625,  0.0625),
+            vec2<f32>( 0.0625, -0.3125),
+            vec2<f32>( 0.1875,  0.4375),
+            vec2<f32>( 0.3125, -0.0625),
+            vec2<f32>( 0.4375,  0.1875),
+        );
+        var acc = vec3<f32>(0.0);
+        for (var i: i32 = 0; i < 8; i = i + 1) {
+            let sub_delta = rook_offsets[i];
+            let p_sub = p + sub_delta;
+            let inside_sub = max(inside - dot(sub_delta, n_edge), 0.0);
+            let disp_sub = haus_bevel_disp(inside_sub, z_r, ior);
+            let zoom_sub = -p_sub * zoom_factor;
+            let refr_sub = zoom_sub - n_out * (disp_sub * edge_amount);
+            let chroma_sub = -n_out * (refr_sign * disp_sub * 3.8 * dispersion) - p_sub * (zoom_factor * 0.08 * dispersion);
+            let base_sub = p_sub + half_size + refr_sub;
+            let uv_r = clamp((base_sub + chroma_sub) / sz, vec2<f32>(0.0), vec2<f32>(1.0));
+            let uv_g = clamp(base_sub / sz, vec2<f32>(0.0), vec2<f32>(1.0));
+            let uv_b = clamp((base_sub - chroma_sub) / sz, vec2<f32>(0.0), vec2<f32>(1.0));
+            acc += vec3<f32>(
+                sample_backdrop(uv_r).r,
+                sample_backdrop(uv_g).g,
+                sample_backdrop(uv_b).b,
+            );
+        }
+        frosted = acc * 0.125;
+    } else {
+        let disp_edge = haus_bevel_disp(inside, z_r, ior);
+        let zoom_disp = -p * zoom_factor;
+        let refr = zoom_disp - n_out * (disp_edge * edge_amount);
+        let chroma = -n_out * (refr_sign * disp_edge * 3.8 * dispersion) - p * (zoom_factor * 0.08 * dispersion);
+        let uv_r = clamp((p + half_size + refr + chroma) / sz, vec2<f32>(0.0), vec2<f32>(1.0));
+        let uv_g = clamp((p + half_size + refr) / sz, vec2<f32>(0.0), vec2<f32>(1.0));
+        let uv_b = clamp((p + half_size + refr - chroma) / sz, vec2<f32>(0.0), vec2<f32>(1.0));
+        frosted = vec3<f32>(
+            sample_backdrop(uv_r).r,
+            sample_backdrop(uv_g).g,
+            sample_backdrop(uv_b).b,
+        );
+    }
 
     var col = haus_apply_saturation(frosted, saturation);
     col = mix(col, input.colors[0].rgb, tint_opacity);

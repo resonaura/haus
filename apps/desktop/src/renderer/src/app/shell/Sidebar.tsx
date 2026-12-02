@@ -27,6 +27,7 @@ import {
   ScrollText,
   TerminalSquare,
   Plus,
+  Radio,
 } from 'lucide-react';
 import { categoryIcons, roomIconFor } from '../../components/icons/Icon';
 import type { HausRoom } from '../../model';
@@ -54,6 +55,7 @@ type Props = {
   deviceCount: number;
   hiddenCount: number;
   serverContext?: ServerContext;
+  showRemotes?: boolean;
   onCreateRoom?: () => void;
 };
 export function Sidebar({
@@ -65,6 +67,7 @@ export function Sidebar({
   deviceCount,
   hiddenCount,
   serverContext,
+  showRemotes,
   onCreateRoom,
 }: Props) {
   // Retain the outgoing navigation while it slides out; the material and its host never unmount.
@@ -141,6 +144,15 @@ export function Sidebar({
                   >
                     Automations
                   </NavButton>
+                  {showRemotes && (
+                    <NavButton
+                      active={route.kind === 'remotes'}
+                      icon={<Radio size={19} />}
+                      onClick={() => go({ kind: 'remotes' })}
+                    >
+                      Remotes
+                    </NavButton>
+                  )}
                 </UiBox>
                 <UiBox className="nav-block">
                   <UiBox className="nav-label">YOUR HOME</UiBox>

@@ -6,17 +6,22 @@
  */
 
 import { Suspense, type ReactNode } from 'react';
-import { Box, Text } from '../primitives/index.js';
+import { px } from '../ir/geometry.js';
+import { HausSpinner, Row, Text } from '../primitives/index.js';
 
 export function FeatureLoading({ overlay = false }: { overlay?: boolean }) {
   return (
-    <Box
+    <Row
+      align="center"
+      gapPx={8}
       className={`feature-loading${overlay ? ' is-overlay' : ''}`}
       role="status"
       ariaLive="polite"
+      style={{ layout: { gap: px(8), alignItems: 'center' } }}
     >
+      <HausSpinner size="sm" label="Loading" />
       <Text>Loading…</Text>
-    </Box>
+    </Row>
   );
 }
 export function Deferred({

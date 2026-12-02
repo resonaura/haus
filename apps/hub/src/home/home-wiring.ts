@@ -7,17 +7,24 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import type { Apps, AppOperation, AppOperationResult } from '@haus/apps';
-import type {
-  AtomicRoomMoveCoordinator,
-  DeviceRegistry,
-  HausAutomationRule,
-  HausScene,
-  HausScript,
-  NotificationActionPayload,
-  Room,
-} from '@haus/core';
-import type { LiveService } from '../live/types.js';
+import { EndpointReadings, LiveDevicePublisher } from './readings.js';
+import { HomeCommands } from './commands.js';
+import { HomeStatsTracker } from './home-stats.js';
+import type { StatsStore } from '../stats/stats.store.js';
 import type { StatsCollector } from '../stats/stats.collector.js';
+import type { LiveService } from '../live/types.js';
+import {
+  type DeviceRegistry,
+  type EntityActionQueue,
+  type ExecutionHistoryRecord,
+  type HausAutomationRule,
+  type HausScene,
+  type HausScript,
+  type NotificationActionPayload,
+  type Room,
+  type AtomicRoomMoveCoordinator,
+  type TriggerEvent,
+} from '@haus/core';
 import type { InstalledAppEntry } from './app-driver.js';
 import {
   attachHomeAppCoordinator,
@@ -30,6 +37,61 @@ import { HomeRoomsManager } from './rooms.js';
 import { createSceneMemberDispatcher } from './scene-dispatch.js';
 import type { StandaloneHomePersistence } from './home.persistence.js';
 import type { AppSupervisor } from './supervisor.js';
+import { createAdaptiveLightingEngine } from './adaptive/wire.js';
+
+export function createHomeIoPipeline(deps: {
+  readonly devices: DeviceRegistry;
+  readonly actionQueue: EntityActionQueue;
+  readonly endpointStates: Map<string, Record<string, unknown>>;
+  readonly deviceListeners: Set<() => void>;
+  readonly persistence: StandaloneHomePersistence;
+  readonly clusterCoordinator: HomeClusterCoordinator;
+  readonly resolveEndpointId: (ref: string) => string;
+  readonly dispatchAutomationEvent: (
+    event: TriggerEvent,
+  ) => Promise<readonly ExecutionHistoryRecord[]>;
+  readonly statsCollector?: StatsCollector;
+  readonly statsStore?: StatsStore;
+  readonly liveService?: LiveService;
+}) {
+  const statsTracker = new HomeStatsTracker({
+    listDevices: () => deps.devices.listDevices(),
+    getDeviceByEndpoint: (id) => deps.devices.getDeviceByEndpointId(id),
+    persistence: deps.persistence,
+    getCollector: () => deps.statsCollector,
+    getStatsStore: () => deps.statsStore,
+  });
+  const onStateUpdated = (
+    endpointId: string,
+    fullState: Record<string, unknown>,
+    patch: Record<string, unknown>,
+  ) => {
+    statsTracker.recordUpdate(endpointId, fullState, patch);
+    deps.clusterCoordinator.scheduleCacheSync(`endpoint:${endpointId}`);
+  };
+  const livePublisher = new LiveDevicePublisher(deps.liveService, deps.deviceListeners);
+  const endpointReadings = new EndpointReadings(
+    deps.endpointStates,
+    deps.persistence,
+    (endpointId, fullState, patch) => {
+      livePublisher.publishState(endpointId, fullState);
+      onStateUpdated(endpointId, fullState, patch);
+    },
+  );
+  const commands = new HomeCommands(
+    deps.devices,
+    deps.actionQueue,
+    deps.endpointStates,
+    deps.persistence,
+    deps.resolveEndpointId,
+    (epId, state) => livePublisher.publishState(epId, state),
+    deps.dispatchAutomationEvent,
+    onStateUpdated,
+    (dev, epId, cap, cmd, params) =>
+      deps.clusterCoordinator.forwardDeviceCommand(dev, epId, cap, cmd, params),
+  );
+  return { statsTracker, livePublisher, endpointReadings, commands };
+}
 
 export interface HomeWiringDeps {
   readonly devices: DeviceRegistry;
@@ -68,6 +130,8 @@ export interface HomeWiringDeps {
   readonly publishState?: (endpointId: string, state: Record<string, unknown>) => void;
   readonly isAppRunning?: (appId: string) => boolean;
 }
+
+import { sanitizeAdaptiveLightingConfig, type AdaptiveLightingConfig } from '@haus/core/optimistic';
 
 export function initializeHomeRulesAndCluster(deps: HomeWiringDeps) {
   const applySceneMember = createSceneMemberDispatcher({
@@ -160,11 +224,28 @@ export function initializeHomeRulesAndCluster(deps: HomeWiringDeps) {
       await deps.persistence.save('room', room.id, room);
     }
   };
+  const adaptiveLighting = createAdaptiveLightingEngine({
+    devices: deps.devices,
+    endpointStates: deps.endpointStates,
+    persistence: deps.persistence,
+    resolveEndpointId: deps.resolveEndpointId,
+    executeDeviceCommand: deps.executeDeviceCommand,
+    liveService: deps.liveService,
+    onConfigChanged: (resourceId) => deps.clusterCoordinator.scheduleConfigSync(resourceId),
+  });
   return {
     ...runtime,
     roomManager,
+    adaptiveLighting,
     loadAndApply: async () => {
       const snap = await loadAndApplyHomeSnapshot(deps.persistence, snapshotTargets());
+      const rows = await deps.persistence.listByKind<unknown>('adaptive_lighting');
+      const entries: Array<[string, AdaptiveLightingConfig]> = [];
+      for (const row of rows) {
+        const cfg = sanitizeAdaptiveLightingConfig(row.value);
+        if (cfg) entries.push([row.entryId, cfg]);
+      }
+      adaptiveLighting.hydrate(entries);
       await persistSeededRooms();
       return snap;
     },

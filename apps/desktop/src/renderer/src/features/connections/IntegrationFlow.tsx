@@ -6,8 +6,15 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { Box, HausButton as Button, HausModalOverlay as Modal, Pressable, Text } from '@haus/ui';
-import { HelpCircle, LoaderCircle, RefreshCw } from 'lucide-react';
+import {
+  Box,
+  HausButton as Button,
+  HausModalOverlay as Modal,
+  HausSpinner,
+  Pressable,
+  Text,
+} from '@haus/ui';
+import { HelpCircle, RefreshCw } from 'lucide-react';
 import type { Snapshot } from '../../model';
 import { humanize, nativeApi, rest, schemaDefaults, type FlowStep } from '../../ha/management';
 import { CameraSetupPreview } from './CameraSetupPreview';
@@ -330,7 +337,7 @@ export function IntegrationFlow({
               )}
               {busy && !step && !selectedApp && (!isPicker || handlers.length === 0) && (
                 <Box className="management-loading">
-                  <LoaderCircle className="spin" />
+                  <HausSpinner size={16} label="Loading setup" />
                   Loading setup…
                 </Box>
               )}
@@ -425,7 +432,7 @@ export function IntegrationFlow({
                 step &&
                 ['progress', 'progress_done', 'external_done'].includes(step.type) && (
                   <Box className="management-loading">
-                    <LoaderCircle className="spin" />
+                    <HausSpinner size={16} label="Waiting for device" />
                     <Text>
                       {step.description ||
                         text(

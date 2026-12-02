@@ -10,6 +10,7 @@ import type { RenderContext } from './contract.js';
 import type {
   HostCheckboxProps,
   HostFileInputProps,
+  HostRangeInputProps,
   HostSelectProps,
   HostTextAreaProps,
   HostTextInputProps,
@@ -242,6 +243,49 @@ export function DomFileInput({
       data-haus-kind="file-input"
       onChange={(event) => props.onFileChange?.(event.currentTarget.files?.[0])}
       style={style}
+    />
+  );
+}
+
+export function DomRangeInput({
+  props,
+}: {
+  readonly props: HostRangeInputProps;
+}): React.ReactElement {
+  return (
+    <input
+      id={props.id}
+      type="range"
+      aria-label={props.ariaLabel}
+      min={props.min}
+      max={props.max}
+      step={props.step}
+      value={props.value}
+      disabled={props.disabled}
+      data-haus-kind="range-input"
+      onPointerDown={(event) => {
+        if (props.disabled) return;
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+        props.onPressStart?.();
+      }}
+      onChange={(event) => props.onChange?.(Number(event.target.value))}
+      onPointerUp={(event) => {
+        props.onPressEnd?.();
+        props.onChangeEnd?.(Number(event.currentTarget.value));
+      }}
+      onPointerCancel={() => props.onPressEnd?.()}
+      onLostPointerCapture={() => props.onPressEnd?.()}
+      onBlur={() => props.onPressEnd?.()}
+      onKeyUp={(event) => props.onChangeEnd?.(Number(event.currentTarget.value))}
+      style={{
+        position: 'absolute',
+        inset: 0,
+        width: '100%',
+        height: '100%',
+        margin: 0,
+        opacity: 0,
+        cursor: props.disabled ? 'not-allowed' : 'pointer',
+      }}
     />
   );
 }

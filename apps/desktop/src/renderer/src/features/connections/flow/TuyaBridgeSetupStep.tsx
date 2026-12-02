@@ -5,8 +5,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { Box, HausButton, Text } from '@haus/ui';
-import { AlertTriangle, Download, Link, LoaderCircle, Play } from 'lucide-react';
+import { Box, HausButton, HausSpinner, Text } from '@haus/ui';
+import { AlertTriangle, Download, Link, Play } from 'lucide-react';
 import type { TuyaAddonCandidate, TuyaStandaloneBridgeState } from './tuya-cameras';
 
 export function TuyaBridgeSetupStep({
@@ -70,7 +70,7 @@ export function TuyaBridgeSetupStep({
 
       {installStatus && (
         <Box className="tuya-install-progress" role="status" ariaLive="polite">
-          <LoaderCircle size={15} className="spin" />
+          <HausSpinner size={15} label={installStatus} />
           <Text>{installStatus}</Text>
         </Box>
       )}

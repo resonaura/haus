@@ -42,6 +42,7 @@ export function domainFor(device: HubDevice, endpoint: HubEndpoint, cap: HubCapa
   if (cap.id === 'remote' || cap.id === 'remote_key') return 'remote';
   if (isMediaCapability(device, endpoint, cap)) return 'media_player';
   if (cap.id === 'number') return 'number';
+  if (cap.id === 'text' || endpoint.haIdentity?.domain === 'text') return 'text';
   if (cap.kind === 'enum' && cap.deviceClass === 'enum') return 'sensor';
   if (cap.id === 'select' || cap.kind === 'enum') return 'select';
   if (cap.id === 'scene' || (cap.kind === 'action' && endpoint.id.startsWith('scene.')))
@@ -61,7 +62,13 @@ export function domainFor(device: HubDevice, endpoint: HubEndpoint, cap: HubCapa
   if (cap.id === 'on_off' && endpoint.haIdentity?.domain === 'switch') return 'switch';
   if (
     cap.id === 'on_off' &&
-    (caps.has('brightness') || caps.has('color') || caps.has('color_temp'))
+    (caps.has('brightness') ||
+      caps.has('color') ||
+      caps.has('color_hsv') ||
+      caps.has('hs_color') ||
+      caps.has('rgb_color') ||
+      caps.has('xy_color') ||
+      caps.has('color_temp'))
   )
     return 'light';
   if (cap.id === 'on_off') return device.category === 'lighting' ? 'light' : 'switch';
@@ -69,10 +76,27 @@ export function domainFor(device: HubDevice, endpoint: HubEndpoint, cap: HubCapa
   if (cap.id === 'video') return 'camera';
   if (cap.id === 'press' || cap.kind === 'action') return 'button';
   if (cap.kind === 'binary') return writable ? 'switch' : 'binary_sensor';
-  if (cap.kind === 'numeric' || cap.kind === 'string') {
-    if (['brightness', 'color', 'color_temp', 'effect'].includes(cap.id) && caps.has('on_off'))
+  if (
+    cap.kind === 'numeric' ||
+    cap.kind === 'string' ||
+    cap.kind === 'complex' ||
+    cap.kind === 'color_hsv'
+  ) {
+    if (
+      [
+        'brightness',
+        'color',
+        'color_hsv',
+        'hs_color',
+        'rgb_color',
+        'xy_color',
+        'color_temp',
+        'effect',
+      ].includes(cap.id) &&
+      caps.has('on_off')
+    )
       return '';
-    return 'sensor';
+    if (cap.kind === 'numeric' || cap.kind === 'string') return 'sensor';
   }
   return '';
 }

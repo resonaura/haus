@@ -9,7 +9,7 @@ import {
   CameraStill,
   cameraStageMediaStyle,
 } from '@haus/ui/components';
-import type { HostVideoEvent } from '@haus/ui/renderers';
+import type { HostVideoEvent, HostVideoProps } from '@haus/ui/renderers';
 import { rgba } from '@haus/ui/ir';
 import { Text } from '@haus/ui/primitives';
 import { demoCameraPreviewSrc } from './preview-image.js';
@@ -86,6 +86,8 @@ export function CameraModalViewport({
   onTimeUpdate,
   onRecordingEnded,
   onRetry,
+  muted,
+  onAudioState,
 }: {
   readonly cameraId: string;
   readonly title: string;
@@ -98,8 +100,10 @@ export function CameraModalViewport({
   readonly selectedRecording?: CameraEvent;
   readonly streaming?: { readonly hub: string; readonly streams: GpuiCameraStreams };
   readonly activeSnapshot: string | null;
-  readonly liveFrames: (signal: AbortSignal) => ReturnType<GpuiCameraStreams['open']>;
-  readonly recordingFrames: (signal: AbortSignal) => ReturnType<GpuiCameraStreams['openRecording']>;
+  readonly liveFrames: NonNullable<HostVideoProps['frameSource']>;
+  readonly recordingFrames: NonNullable<HostVideoProps['frameSource']>;
+  readonly muted: boolean;
+  readonly onAudioState: HostVideoProps['onAudioState'];
   readonly onStateChange: (state: CameraLiveState) => void;
   readonly onTimeUpdate?: (event: HostVideoEvent) => void;
   readonly onRetry: () => void;
@@ -152,6 +156,8 @@ export function CameraModalViewport({
       >
         <CameraVideo
           mode={recording ? 'recording' : 'live'}
+          muted={muted}
+          onAudioState={onAudioState}
           id={recording ? `recording-${selectedRecording?.id}` : `stream-${cameraId}`}
           frameSource={recording ? recordingFrames : liveFrames}
           autoPlay={recording ? playing : true}

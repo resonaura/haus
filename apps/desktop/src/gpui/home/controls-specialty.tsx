@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import {
-  LIGHT_COLOUR_PRESETS,
   classifyNetworkStates,
   extractPrinterSupplies,
   friendlyEntityLabel,
@@ -17,7 +16,11 @@ import {
   lightProfile,
   lightStateDescription,
   lightTemperature,
+  removeSavedLightPreset,
+  resolveLightCapabilities,
+  upsertSavedLightPreset,
 } from '@haus/core/optimistic';
+import type { Preferences } from '@haus/ha/view/preferences';
 import { presentPowerOutlets } from '@haus/ha/view/device-relationships';
 import type { HassEntity, Snapshot } from '@haus/ha/types';
 import { HausSlider } from '@haus/ui/primitives';
@@ -26,6 +29,7 @@ import {
   NetworkDetailsPanel,
   PowerStripPanel,
   PrinterSuppliesPanel,
+  type DeviceMetricPill,
 } from '@haus/ui/components';
 import {
   availableAction,
@@ -34,6 +38,47 @@ import {
   type HomeDevice,
 } from './model.js';
 import type { DeviceControl } from './cards.js';
+
+export function collectEntityMetrics(
+  primary: HassEntity,
+  secondaries: readonly HassEntity[],
+  deviceName: string,
+): DeviceMetricPill[] {
+  const out: DeviceMetricPill[] = [];
+  for (const item of secondaries) {
+    if (['unavailable', 'unknown'].includes(item.state)) continue;
+    const d = item.entity_id.split('.')[0];
+    if (d !== 'sensor' && d !== 'binary_sensor') continue;
+    const unit =
+      typeof item.attributes.unit_of_measurement === 'string'
+        ? ` ${item.attributes.unit_of_measurement}`
+        : '';
+    out.push({ label: friendlyEntityLabel(item, deviceName), value: `${item.state}${unit}` });
+    if (out.length >= 4) break;
+  }
+  if (out.length === 0) {
+    for (const [k, v] of Object.entries(primary.attributes)) {
+      if (
+        [
+          'friendly_name',
+          'icon',
+          'supported_features',
+          'unit_of_measurement',
+          'device_class',
+        ].includes(k)
+      )
+        continue;
+      if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
+        out.push({
+          label: k.replaceAll('_', ' ').replace(/^\w/, (c) => c.toUpperCase()),
+          value: String(v),
+        });
+        if (out.length >= 4) break;
+      }
+    }
+  }
+  return out;
+}
 
 export interface RangeProps {
   readonly id: string;
@@ -107,23 +152,33 @@ function metricValue(entity?: HassEntity): string | undefined {
 export function LightControlsSection({
   device,
   snapshot,
+  preferences,
   disabled,
   onControl,
   onOpenMember,
   onSeparateLightGroup,
+  onPreferencesPatch,
 }: {
   readonly device: HomeDevice;
   readonly snapshot: Snapshot;
+  readonly preferences?: Preferences;
   readonly disabled: boolean;
   readonly onControl: DeviceControl;
   readonly onOpenMember?: (id: string) => void;
   readonly onSeparateLightGroup?: (groupKey: string) => void;
+  readonly onPreferencesPatch?: (patch: Partial<Preferences>) => void;
 }) {
   const { accessory, id } = device;
   const entity = accessory.state;
   const profile = lightProfile(entity);
   const lightGroup = accessory.lightGroup;
   const target = lightGroup ? lightGroup.members.map((member) => member.primaryEntityId) : id;
+  const caps = resolveLightCapabilities(entity, {
+    services: snapshot.services,
+    allEntities: snapshot.states,
+    declaredCapabilities: accessory.capabilities,
+    adaptiveConfig: preferences?.adaptiveLighting?.[entity.entity_id],
+  });
 
   const sendTargets = (intent: DeviceIntent, value?: unknown) => {
     if (availableDeviceActions(snapshot, target, intent, value).length)
@@ -163,6 +218,11 @@ export function LightControlsSection({
     <LightModalPanel
       idPrefix={`control-${id}`}
       deviceName={device.name}
+      entity={entity}
+      capabilities={caps}
+      allEntities={snapshot.states}
+      adaptiveConfig={preferences?.adaptiveLighting?.[entity.entity_id]}
+      savedPresets={preferences?.lightPresets}
       active={entity.state === 'on'}
       stateSubtitle={device.state}
       brightnessPct={entity.state === 'on' ? rawBrightness : 0}
@@ -189,18 +249,53 @@ export function LightControlsSection({
           : undefined
       }
       disabled={disabled}
-      presets={LIGHT_COLOUR_PRESETS}
       onToggle={() => sendTargets('toggle')}
       onBrightness={(next) => sendTargets('brightness', next)}
       onColorRgb={(nextRgb) => sendTargets('color', nextRgb)}
       onColorHsv={(nextHue, nextSat) => sendTargets('color', hsvToRgb(nextHue, nextSat))}
       onTemperature={(nextKelvin) => sendTargets('temperature', nextKelvin)}
+      onToggleAdaptiveLighting={(enabled) => {
+        if (caps.adaptive.managedBy === 'native' && caps.adaptive.nativeEntityId) {
+          onControl(caps.adaptive.nativeEntityId, 'toggle');
+          return;
+        }
+        onPreferencesPatch?.({
+          adaptiveLighting: {
+            ...preferences?.adaptiveLighting,
+            [entity.entity_id]: {
+              ...preferences?.adaptiveLighting?.[entity.entity_id],
+              enabled,
+              managedBy: 'haus',
+              manualOverride: false,
+              updatedAt: Date.now(),
+            },
+          },
+        });
+      }}
+      onSavePreset={() => {
+        const next = upsertSavedLightPreset(
+          preferences?.lightPresets,
+          caps.activeMode === 'color'
+            ? {
+                kind: 'color',
+                rgb: caps.rgb,
+                hue: caps.hue,
+                saturation: caps.saturation,
+                hex: caps.hex,
+              }
+            : { kind: 'white', kelvin: caps.kelvin ?? 3000 },
+        );
+        onPreferencesPatch?.({ lightPresets: next });
+      }}
+      onRemovePreset={(presetId) => {
+        onPreferencesPatch?.({
+          lightPresets: removeSavedLightPreset(preferences?.lightPresets, presetId),
+        });
+      }}
       onSelectEffect={(effect) => sendTargets('effect', effect)}
       onOpenMember={onOpenMember}
       onSeparateGroup={
-        lightGroup && onSeparateLightGroup
-          ? () => onSeparateLightGroup(lightGroup.key)
-          : undefined
+        lightGroup && onSeparateLightGroup ? () => onSeparateLightGroup(lightGroup.key) : undefined
       }
     />
   );

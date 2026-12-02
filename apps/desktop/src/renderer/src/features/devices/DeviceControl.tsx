@@ -7,7 +7,6 @@
 
 import { NetworkDetails } from './NetworkDetails';
 import { DeviceFirmwareSection } from './network/FirmwareUpdateCard';
-import { MediaRemote } from './MediaRemote';
 import { ButtonController } from './ButtonController';
 import { PowerStripControls } from './PowerStripControls';
 import { PrinterSupplies } from './PrinterSupplies';
@@ -124,17 +123,6 @@ export function DeviceControl({
   }, [accessory.primaryEntityId, controlEntities, selectedEntityId]);
   const attrs = entity.attributes;
   const domain = entity.entity_id.split('.')[0];
-  const appleTv =
-    domain === 'media_player' &&
-    /apple\s*tv|tvos/i.test(`${accessory.model ?? ''} ${accessory.name}`);
-  const hasRemote =
-    appleTv &&
-    Boolean(snapshot.services.remote?.send_command) &&
-    accessory.secondaryEntities.some(
-      (item) =>
-        item.entity_id.startsWith('remote.') &&
-        !snapshot.entities.find((entry) => entry.entity_id === item.entity_id)?.disabled_by,
-    );
   const isWide =
     domain === 'media_player' ||
     accessory.category === 'network' ||
@@ -387,7 +375,7 @@ export function DeviceControl({
                       onAction={(action) => void request(() => onAction(action), undefined, true)}
                     />
                   ) : (
-                    <Box className={`haus-primary-content ${hasRemote ? 'has-remote' : ''}`}>
+                    <Box className="haus-primary-content">
                       <PrimaryControls
                         key={entity.entity_id}
                         accessory={accessory}
@@ -396,6 +384,19 @@ export function DeviceControl({
                         disabled={disabled}
                         act={act}
                         explicitService={explicitService}
+                        onRemoteCommand={(remoteEntityId, command) =>
+                          void request(
+                            () =>
+                              onAction({
+                                domain: 'remote',
+                                service: 'send_command',
+                                target: { entity_id: remoteEntityId },
+                                service_data: { command, delay_secs: 0 },
+                              }),
+                            undefined,
+                            true,
+                          )
+                        }
                       />
                       {refreshEntity && (
                         <Button
@@ -412,15 +413,6 @@ export function DeviceControl({
                           <RefreshCw size={16} />
                           Refresh readings
                         </Button>
-                      )}
-                      {hasRemote && (
-                        <MediaRemote
-                          entities={[accessory.state, ...accessory.secondaryEntities]}
-                          snapshot={snapshot}
-                          onAction={(action) =>
-                            void request(() => onAction(action), undefined, true)
-                          }
-                        />
                       )}
                     </Box>
                   )}

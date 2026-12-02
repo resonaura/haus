@@ -18,9 +18,10 @@ export class VideoTimestamps {
       if (end < 0) break;
       const line = this.text.slice(0, end);
       this.text = this.text.slice(end + 1);
-      const match = /showinfo[^\]]*\].*?\bn:\s*(\d+)\s+pts:.*?\bpts_time:\s*([-+\d.eE]+)/.exec(
-        line,
-      );
+      const match =
+        /\[(?:Parsed_)?showinfo(?:_|\s)[^\]]*\].*?\bn:\s*(\d+)\s+pts:.*?\bpts_time:\s*([-+\d.eE]+)/.exec(
+          line,
+        );
       if (!match) continue;
       const index = Number(match[1]),
         time = Number(match[2]);

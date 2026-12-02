@@ -62,9 +62,29 @@ export type {
   HostVectorRect,
   HostVectorText,
   HostVideoEvent,
+  HostVideoAudioState,
+  HostVideoFramePlayback,
   HostVideoFrame,
   HostVideoProps,
 } from './host-media.js';
+
+export interface ImperativeLayerValues {
+  readonly left?: number;
+  readonly top?: number;
+  readonly x?: number;
+  readonly y?: number;
+  readonly width?: number;
+  readonly height?: number;
+  readonly opacity?: number;
+  readonly scale?: number;
+  readonly scaleX?: number;
+  readonly scaleY?: number;
+}
+
+export interface HostMotionLayerHandle {
+  set(values: ImperativeLayerValues): void;
+  settle?(): void;
+}
 
 export interface HostBoxProps {
   readonly onLayout?: (size: { readonly width: number; readonly height: number }) => void;
@@ -74,6 +94,8 @@ export interface HostBoxProps {
   readonly style?: UiStyleSpec;
   readonly surfaceTokens?: HostSurfaceTokens;
   readonly motion?: UiMotionSpec;
+  readonly motionLayer?: ImperativeLayerValues;
+  readonly motionLayerRef?: React.Ref<HostMotionLayerHandle>;
   readonly layoutTransition?: string;
   readonly role?: string;
   readonly title?: string;
@@ -189,6 +211,8 @@ export interface HostRangeInputProps {
   readonly step: number;
   readonly disabled?: boolean;
   readonly ariaLabel?: string;
+  readonly onPressStart?: () => void;
+  readonly onPressEnd?: () => void;
   readonly onChange?: (value: number) => void;
   readonly onChangeEnd?: (value: number) => void;
 }

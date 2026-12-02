@@ -5,14 +5,23 @@ import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js
 import { SolidMaterial } from '../../ir/materials.js';
 import { GlassRim } from '../../primitives/glass-rim.js';
 import {
+  Button,
+  Checkbox,
+  Glass,
   Grid,
   HausButton,
   HausSegmentedControl,
   HausSlider,
+  HausSpinner,
   HausSwitch,
+  Progress,
+  RadioGroup,
   Row,
+  SearchField,
   SelectInput,
   Stack,
+  Stepper,
+  TabBar,
   Text,
   TextInput,
 } from '../../primitives/index.js';
@@ -63,14 +72,19 @@ export function StoryboardControlsShowcase() {
   const [kelvin, setKelvin] = useState(2900);
 
   const [seg, setSeg] = useState<'auto' | 'heat' | 'cool' | 'off'>('auto');
+  const [tab, setTab] = useState<'home' | 'rooms' | 'scenes'>('home');
+  const [stepVal, setStepVal] = useState(21.5);
+  const [checkVal, setCheckVal] = useState(true);
+  const [radioVal, setRadioVal] = useState('matter');
+  const [searchText, setSearchText] = useState('');
   const [roomOpt, setRoomOpt] = useState('bedroom');
   const [sampleText, setSampleText] = useState('Evening Atmosphere');
 
   return (
     <Grid columns={2} gapPx={14}>
       <ShowcaseCard
-        title="Switches · Pill Track + Capsule Thumb"
-        subtitle="Haus monochrome accent with high-contrast elongated capsule thumb"
+        title="Switches · Liquid Glass Lens + Spring Track"
+        subtitle="Press & drag lifts the capsule into a refractive Liquid Glass lens"
       >
         <Row gapPx={18} align="center" wrap>
           <HausSwitch id="sb-switch-sm" size="sm" checked={swSm} label="Small" onChange={setSwSm} />
@@ -104,8 +118,8 @@ export function StoryboardControlsShowcase() {
       </ShowcaseCard>
 
       <ShowcaseCard
-        title="Sliders · Capsule Nestled in Active Pill"
-        subtitle="22px / 26px full-pill groove with Haus accent fill wrapping the thumb"
+        title="Sliders · Magnifying Rail + Liquid Glass Thumb"
+        subtitle="6px → 8px spring rail magnification with edge-blended fill and glass thumb"
       >
         <HausSlider
           id="sb-slider-volume"
@@ -209,6 +223,80 @@ export function StoryboardControlsShowcase() {
           ]}
           onChange={setRoomOpt}
         />
+        <SearchField
+          id="sb-search-field"
+          aria-label="Filter accessories"
+          placeholder="Search accessories…"
+          value={searchText}
+          onValueChange={setSearchText}
+        />
+      </ShowcaseCard>
+
+      <ShowcaseCard
+        title="Tab Bar & Choices"
+        subtitle="Sliding spring selection pill with lift-to-lens scrubbing, Stepper, Checkbox & Radio"
+      >
+        <TabBar
+          id="sb-tab-bar"
+          aria-label="Workspace preview"
+          value={tab}
+          items={[
+            { value: 'home', label: 'Home' },
+            { value: 'rooms', label: 'Rooms' },
+            { value: 'scenes', label: 'Scenes' },
+          ]}
+          onValueChange={setTab}
+        />
+        <Row gapPx={16} align="center" wrap>
+          <Stepper
+            id="sb-stepper"
+            aria-label="Target temperature"
+            value={stepVal}
+            min={16}
+            max={30}
+            step={0.5}
+            onValueChange={setStepVal}
+          />
+          <Text size={12.5} mono weight={600}>{`${stepVal.toFixed(1)} °C`}</Text>
+          <Checkbox
+            id="sb-checkbox"
+            checked={checkVal}
+            label="Thread border router"
+            onCheckedChange={setCheckVal}
+          />
+        </Row>
+        <RadioGroup
+          id="sb-radio-group"
+          orientation="horizontal"
+          aria-label="Radio protocol"
+          value={radioVal}
+          items={[
+            { value: 'matter', label: 'Matter' },
+            { value: 'zigbee', label: 'Zigbee' },
+            { value: 'homekit', label: 'HomeKit' },
+          ]}
+          onValueChange={setRadioVal}
+        />
+      </ShowcaseCard>
+
+      <ShowcaseCard
+        title="Glass Surfaces, Spinners & Progress"
+        subtitle="Unified Haus Liquid Glass material with 8-spoke compositor spinner"
+      >
+        <Row gapPx={14} align="center" wrap>
+          <Glass interactive style={{ layout: { padding: insets(8, 14), alignItems: 'center' } }}>
+            <Text size={12.5} weight={600}>
+              Interactive Glass
+            </Text>
+          </Glass>
+          <Button id="sb-btn-loading" variant="glass" size="sm" loading>
+            Connecting
+          </Button>
+          <HausSpinner id="sb-spinner-sm" size="sm" label="Small spinner" />
+          <HausSpinner id="sb-spinner-md" size="md" label="Medium spinner" />
+          <HausSpinner id="sb-spinner-lg" size="lg" label="Large spinner" />
+        </Row>
+        <Progress id="sb-progress" aria-label="Firmware transfer" value={68} />
       </ShowcaseCard>
     </Grid>
   );

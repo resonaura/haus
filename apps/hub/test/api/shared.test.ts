@@ -84,3 +84,57 @@ test('shared selections and server assignments persist without replacing other p
   assert.deepEqual((await restored.get()).value.mqttExportDevices, ['matter-device-1']);
   await restoredCatalog.close();
 });
+
+test('shared remotes validate untrusted input and persist across Hub catalog reopen', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'haus-shared-remotes-'));
+  const database = join(root, 'haus.sqlite');
+  const catalog = await openTestCatalog(database);
+  const shared = new SharedConfig(catalog.transactions);
+  await shared.ready;
+  onTestFinished(async () => {
+    await catalog.close();
+    await rm(root, { recursive: true, force: true });
+  });
+
+  await assert.rejects(
+    shared.patch('0', { remotes: ['not-an-object'] }),
+    /invalid_shared_config/,
+  );
+
+  const saved = await shared.patch('0', {
+    remotes: {
+      tv: {
+        id: 'tv',
+        name: 'TV',
+        columns: 3,
+        rows: 3,
+        listen: true,
+        items: [
+          {
+            type: 'button',
+            id: 'pwr',
+            col: 0,
+            row: 0,
+            colSpan: 1,
+            rowSpan: 1,
+            key: {
+              label: 'Power',
+              icon: 'power',
+              tone: 'danger',
+              signals: ['NEC:0x4:0x8'],
+              binding: { kind: 'scene', entityId: 'scene.movie' },
+            },
+          },
+        ],
+      },
+      bogus: { id: '../bad', columns: 99, rows: 99 },
+    },
+  });
+
+  assert.deepEqual(Object.keys(saved.value.remotes as Record<string, unknown>), ['tv']);
+  const restoredCatalog = await openTestCatalog(database);
+  const restored = new SharedConfig(restoredCatalog.transactions);
+  await restored.ready;
+  assert.deepEqual(await restored.get(), saved);
+  await restoredCatalog.close();
+});

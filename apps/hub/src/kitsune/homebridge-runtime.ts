@@ -66,7 +66,7 @@ export class HomebridgeAppSupervisor implements StandaloneRuntimeBridge {
   constructor(
     private readonly engine: KitsuneCompatibilityEngine,
     private readonly homeService?: StandaloneHomeService,
-    private readonly onDevicesSync?: () => void,
+    private readonly onDevicesSync?: (purgeInstanceId?: string) => void,
   ) {
     if (this.homeService && typeof this.homeService.devices?.subscribe === 'function') {
       this.unsubscribeHomeDevices = this.homeService.devices.subscribe((event) => {
@@ -238,6 +238,7 @@ export class HomebridgeAppSupervisor implements StandaloneRuntimeBridge {
   async removeApp(entry: InstalledAppEntry): Promise<void> {
     const appId = entry.manifest.id;
     await this.stopBridge(appId, true);
+    this.onDevicesSync?.(`homebridge:${appId}`);
     this.logBuffer.delete(appId);
   }
 

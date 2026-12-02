@@ -147,6 +147,7 @@ export function validateHubServiceOperation(method: unknown, path: string, data:
           'disabledLightGroups',
           'roomIcons',
           'serverDevices',
+          'remotes',
           'iconAppearance',
           'iconVariation',
           'iconTintColor',

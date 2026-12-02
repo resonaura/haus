@@ -17,6 +17,8 @@ const events = [
   'fallback-failed',
   'transport-error',
   'snapshot-failed',
+  'warm-failed',
+  'warm-release-failed',
   'watchdog',
   'restart',
   'close',

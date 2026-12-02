@@ -12,6 +12,8 @@ import { homeTouchBarModel } from '@haus/touchbar';
 import { createDeviceActions } from '../features/devices/device-actions';
 import { useAccessoryContextMenu } from '../features/devices/useAccessoryContextMenu';
 import * as features from './deferred-features';
+import { RemotesHost } from '../features/remotes/RemotesHost';
+import { hasIrDevice } from '../../../shared/remotes';
 import { usePairingRequests } from '../features/pairing';
 import {
   Deferred,
@@ -68,6 +70,7 @@ import { useHaus, message } from '../hooks/useHaus';
 import { useNativeSidebar } from '../hooks/useNativeSidebar';
 import { useHomeNotifications } from '../hooks/useHomeNotifications';
 import type { HausAccessory, HassEntity } from '../model';
+import { cameraProviderHint, relatedCameraAccessories } from '@haus/ha/view/device-relationships';
 import { buildInventory } from '../model/inventory';
 import { CameraPreview } from '../features/cameras/CameraCard';
 import { CameraCollection } from '../features/cameras/CameraCollection';
@@ -99,6 +102,7 @@ export function App() {
     () => buildInventory(snapshot, model.accessories).length,
     [snapshot, model.accessories],
   );
+  const showRemotes = useMemo(() => hasIrDevice(snapshot), [snapshot]);
   const homeNotices = useHomeNotifications(
     snapshot,
     mode === 'live' && status === 'connected',
@@ -457,6 +461,7 @@ export function App() {
         cameraCount={appCameras.length}
         deviceCount={visibleDeviceCount}
         hiddenCount={hiddenCount}
+        showRemotes={showRemotes}
         serverContext={
           isServerDetail
             ? {
@@ -1015,6 +1020,7 @@ export function App() {
                 {...sceneControls}
               />
             )}
+            <RemotesHost {...{ route, haus }} />
             {route.kind === 'rooms' && (
               <Deferred>
                 <features.RoomsPage
@@ -1198,25 +1204,13 @@ export function App() {
       {camera && (
         <Deferred overlay>
           <features.CameraModal
-            talkProviderHint={
-              snapshot.devices.some(
-                (device) =>
-                  /eufy/i.test(device.manufacturer ?? '') &&
-                  snapshot.entities.some(
-                    (entry) =>
-                      entry.device_id === device.id &&
-                      [camera.entity_id, `${camera.entity_id}_internal`].includes(entry.entity_id),
-                  ),
-              )
-                ? 'eufy'
-                : undefined
-            }
+            talkProviderHint={cameraProviderHint(snapshot, camera.entity_id)}
             room={model.rooms.find((room) => room.id === cameraOwner(camera)?.areaId)?.name}
             entity={model.cameras.find((item) => item.entity_id === camera.entity_id) ?? camera}
             demo={mode === 'demo'}
             onClose={() => setCamera(null)}
             serverUrl={haus.session?.url}
-            related={model.accessories.filter((a) => a.entityIds.includes(camera.entity_id))}
+            related={relatedCameraAccessories(model.accessories, camera.entity_id)}
             hiddenFromHome={
               cameraOwner(camera)
                 ? homeHidden(cameraOwner(camera)!)

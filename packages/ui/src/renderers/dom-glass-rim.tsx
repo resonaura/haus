@@ -11,14 +11,13 @@ import {
   getGlassRimPreset,
   renderGlassRimNineSlice,
   type GlassRimEffectMotion,
-  type GlassRimPresetName,
   type GlassRimRaster,
 } from '../ir/glass-rim.js';
 import { resolveColorToCss, type RenderContext } from './contract.js';
 import type { HostGlassRimProps } from './host.js';
 
 interface EncodedRimEntry {
-  readonly name: GlassRimPresetName;
+  readonly name: string;
   readonly dataUrl: string;
   readonly sliceXPx: number;
   readonly sliceYPx: number;
@@ -78,6 +77,28 @@ function buildRimEntries(
       sliceYPx: raster.sliceYPx,
       sliceXPts: raster.sliceXPts,
       sliceYPts: raster.sliceYPts,
+    });
+  }
+  const capsuleRaster = renderGlassRimNineSlice({
+    radius: 14,
+    scale,
+    isDark,
+    circular: false,
+    continuousSuperellipse: false,
+    maxSliceYPts: 14,
+    refPlateDark: 0.15,
+    refPlateLight: 0.74,
+    strength: 0.94,
+  });
+  const capsuleUrl = rasterToPngDataUrl(capsuleRaster);
+  if (capsuleUrl) {
+    entries.push({
+      name: 'capsule',
+      dataUrl: capsuleUrl,
+      sliceXPx: capsuleRaster.sliceXPx,
+      sliceYPx: capsuleRaster.sliceYPx,
+      sliceXPts: capsuleRaster.sliceXPts,
+      sliceYPts: capsuleRaster.sliceYPts,
     });
   }
   encodedCache.set(key, entries);
@@ -284,9 +305,10 @@ export function DomGlassRim({
     transition: viewport.reducedMotion ? 'none' : 'opacity 240ms ease, filter 280ms ease',
   };
 
-  const sourceVar = `var(--glass-rim-${preset.name})`;
-  const sliceVar = `var(--glass-rim-${preset.name}-slice)`;
-  const widthVar = `var(--glass-rim-${preset.name}-width)`;
+  const varKey = !preset.circular && props.continuous === false ? 'capsule' : preset.name;
+  const sourceVar = `var(--glass-rim-${varKey})`;
+  const sliceVar = `var(--glass-rim-${varKey}-slice)`;
+  const widthVar = `var(--glass-rim-${varKey}-width)`;
 
   if (!isAdaptive) {
     if (preset.circular) {

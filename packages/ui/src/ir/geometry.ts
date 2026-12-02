@@ -103,7 +103,31 @@ export type SemanticColorToken =
   | 'materialBottom'
   | 'materialEdge'
   | 'materialRim'
-  | 'materialShadow';
+  | 'materialShadow'
+  | 'glassRegular'
+  | 'glassRegularActive'
+  | 'glassClear'
+  | 'glassClearActive'
+  | 'glassField'
+  | 'glassFieldActive'
+  | 'glassSidebar'
+  | 'glassWithin'
+  | 'glassWithinActive'
+  | 'glassLens'
+  | 'glassLensDrop'
+  | 'switchTrack'
+  | 'switchOn'
+  | 'sliderRail'
+  | 'controlAccent'
+  | 'segmentTrack'
+  | 'segmentThumb'
+  | 'segmentLabel'
+  | 'tabSelection'
+  | 'tabWell'
+  | 'selectionHighlight'
+  | 'placeholder'
+  | 'separator'
+  | 'focusRing';
 
 export const rgba = (r: number, g: number, b: number, a = 1): ColorValue => ({
   kind: 'rgba',
@@ -340,6 +364,7 @@ export interface LayoutStyle {
   readonly overflowY?: 'visible' | 'hidden' | 'scroll' | 'auto';
   readonly zIndex?: number;
   readonly aspectRatio?: number;
+  readonly contain?: 'none' | 'content' | 'layout style' | 'layout paint' | 'strict';
 }
 
 export interface TypographyStyle {

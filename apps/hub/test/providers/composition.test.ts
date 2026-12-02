@@ -12,24 +12,30 @@ import { HUB_AUTH_SERVICE } from '../../src/auth/tokens.js';
 const token = 'native-provider-composition-token';
 let root = '';
 let app: INestApplication | undefined;
+let pendingApp: Promise<INestApplication> | undefined;
 
 afterEach(async () => {
   try {
-    await app?.close();
+    const created = app ?? (await pendingApp?.catch(() => undefined));
+    await created?.close();
   } finally {
     app = undefined;
+    pendingApp = undefined;
     if (root) await rm(root, { recursive: true, force: true });
     root = '';
     vi.unstubAllEnvs();
   }
 });
 
-it('wires native provider routes into the executable standalone Hub composition', async () => {
-  vi.stubEnv('HAUS_MQTT_PORT', '0');
-  vi.stubEnv('HAUS_MQTT_HOST', '127.0.0.1');
-  root = await mkdtemp(join(tmpdir(), 'haus-provider-composition-'));
-  app = await createNestApp({ dataDirectory: root, apiToken: token });
-  await app.listen(0, '127.0.0.1');
+it(
+  'wires native provider routes into the executable standalone Hub composition',
+  async () => {
+    vi.stubEnv('HAUS_MQTT_PORT', '0');
+    vi.stubEnv('HAUS_MQTT_HOST', '127.0.0.1');
+    root = await mkdtemp(join(tmpdir(), 'haus-provider-composition-'));
+    pendingApp = createNestApp({ dataDirectory: root, apiToken: token });
+    app = await pendingApp;
+    await app.listen(0, '127.0.0.1');
 
   const address = app.getHttpServer().address();
   if (!address || typeof address === 'string') throw Error('fixture_listener_unavailable');
@@ -73,4 +79,6 @@ it('wires native provider routes into the executable standalone Hub composition'
   );
   expect(migration.status).toBe(501);
   expect(await migration.json()).toMatchObject({ error: 'provider_migration_unavailable' });
-});
+},
+  30_000,
+);

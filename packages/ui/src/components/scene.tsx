@@ -15,6 +15,7 @@ import { GradientMaterial, SolidMaterial } from '../ir/materials.js';
 import { useHausUi } from '../primitives/context.js';
 import { Box, Pressable, Row, Text } from '../primitives/elements.js';
 import { GlassRim } from '../primitives/glass-rim.js';
+import { HausSpinner } from '../primitives/spinner.js';
 import { resolveColorToCss } from '../renderers/contract.js';
 import { parseCssColor } from './devices/tile-theme.js';
 import { UiIcon } from './icon.js';
@@ -228,12 +229,11 @@ export function SceneCard({
                 pointerEvents: 'none',
               }}
             >
-              <UiIcon
-                size={11}
-                name={applying ? 'loader-circle' : 'check'}
-                className={applying ? 'spin' : ''}
-                color={whiteCss}
-              />
+              {applying ? (
+                <HausSpinner size={11} color={whiteCss} label="Applying scene" />
+              ) : (
+                <UiIcon size={11} name="check" color={whiteCss} />
+              )}
               <Text style={{ typography: SCENE_BADGE_STYLE.typography }}>
                 {applying ? 'Applying…' : 'Active'}
               </Text>
@@ -257,13 +257,10 @@ export function SceneCard({
               pointerEvents: 'none',
             }}
           >
-            {applying || completed ? (
-              <UiIcon
-                name={applying ? 'loader-circle' : 'check'}
-                size={19}
-                className={applying ? 'spin' : ''}
-                color={whiteCss}
-              />
+            {applying ? (
+              <HausSpinner size={18} color={whiteCss} label="Applying scene" />
+            ) : completed ? (
+              <UiIcon name="check" size={19} color={whiteCss} />
             ) : (
               <SceneIcon name={name} icon={icon} color={whiteCss} />
             )}

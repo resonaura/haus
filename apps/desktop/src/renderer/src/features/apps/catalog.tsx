@@ -6,7 +6,15 @@
  */
 
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { Box as UiBox, HausButton, Heading, Pressable, Row, Text, TextInput } from '@haus/ui';
+import {
+  Box as UiBox,
+  HausButton,
+  Heading,
+  Row,
+  SegmentedControl,
+  Text,
+  TextInput,
+} from '@haus/ui';
 import { ArrowLeft, Box, FolderGit2, Layers, RefreshCw, Search } from 'lucide-react';
 import { BrandIcon } from '../../components/brand/BrandIcon';
 import { FeatureLoading, EmptyState } from '@haus/ui/components';
@@ -256,40 +264,33 @@ export const AppCatalogBrowser = memo(function AppCatalogBrowser({
           Refresh
         </HausButton>
       </UiBox>
-      <UiBox className="filter-tabs" role="tablist" ariaLabel="App ecosystems">
-        {RUNTIME_FILTERS.map((rt) => {
+      <SegmentedControl
+        size="sm"
+        aria-label="App ecosystems"
+        value={runtime}
+        items={RUNTIME_FILTERS.map((rt) => {
           const count = runtimeCounts[rt.id] ?? 0;
-          return (
-            <Pressable
-              key={rt.id}
-              role="tab"
-              ariaSelected={runtime === rt.id}
-              ariaPressed={runtime === rt.id}
-              onPress={() => {
-                setRuntime(rt.id);
-                setCategory('all');
-              }}
-            >
-              {rt.label}
-              {entries ? ` (${count.toLocaleString()})` : ''}
-            </Pressable>
-          );
+          return {
+            value: rt.id,
+            label: `${rt.label}${entries ? ` (${count.toLocaleString()})` : ''}`,
+          };
         })}
-      </UiBox>
+        onValueChange={(next) => {
+          setRuntime(next);
+          setCategory('all');
+        }}
+      />
       {categories.length > 1 && (
-        <UiBox className="filter-tabs" role="tablist" ariaLabel="App categories">
-          {categories.map((cat) => (
-            <Pressable
-              key={cat}
-              role="tab"
-              ariaSelected={category === cat}
-              ariaPressed={category === cat}
-              onPress={() => setCategory(cat)}
-            >
-              {cat === 'all' ? 'All categories' : cat.charAt(0).toUpperCase() + cat.slice(1)}
-            </Pressable>
-          ))}
-        </UiBox>
+        <SegmentedControl
+          size="sm"
+          aria-label="App categories"
+          value={category}
+          items={categories.map((cat) => ({
+            value: cat,
+            label: cat === 'all' ? 'All categories' : cat.charAt(0).toUpperCase() + cat.slice(1),
+          }))}
+          onValueChange={setCategory}
+        />
       )}
       {error && (
         <Text semantic="p" className="form-error" role="alert">

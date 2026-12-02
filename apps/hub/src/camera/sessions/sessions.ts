@@ -13,12 +13,11 @@ import { nvrCameraSource, type NvrCameraSource } from '../source-url.js';
 import {
   acquireSession,
   ensureSession,
-  releaseEntry,
-  releaseSession,
   touchSession,
   updateBuffer,
   validateSession,
 } from './acquire.js';
+import { releaseEntry, releaseSession } from './release.js';
 import {
   advertiseHost,
   candidates,
@@ -50,6 +49,7 @@ import {
   type RecordingJob,
   type SessionBuffer,
   type SessionCamera,
+  type SessionCloseScope,
   type SessionEntry,
   type SessionJson,
   type SessionNode,
@@ -95,6 +95,9 @@ export class NvrCameraSessions implements NvrCameraSessionsHost {
   log: (event: string, fields: Record<string, unknown>) => void;
   buffers = new Map<string, SessionBuffer>();
   entries = new Map<string, SessionEntry>();
+  retiring = new Map<string, SessionEntry>();
+  releases = new Map<string, Promise<void>>();
+  closingScopes = new Map<string, SessionCloseScope>();
   revisions = new Map<string, number>();
   pending = new Map<string, Promise<SessionEntry>>();
   cameraPending = new Map<string, Promise<SessionEntry>>();
@@ -244,7 +247,9 @@ export class NvrCameraSessions implements NvrCameraSessionsHost {
       if (!wanted.has(id)) {
         buffer.stopped = true;
         this.buffers.delete(id);
-        void this.release(id, this.recordingOwner);
+        void this.release(id, this.recordingOwner).catch(() =>
+          this.log('camera_session_release_pending', { cameraId: id }),
+        );
       }
     for (const id of wanted)
       if (!this.buffers.has(id))
@@ -257,7 +262,12 @@ export class NvrCameraSessions implements NvrCameraSessionsHost {
         });
     for (const entry of this.entries.values())
       if (!cameras.some((camera) => camera.id === entry.cameraId && camera.available))
-        void this.release(entry.cameraId, entry.owner);
+        void this.release(entry.cameraId, entry.owner).catch(() =>
+          this.log('camera_session_release_pending', {
+            cameraId: entry.cameraId,
+            nodeId: entry.node.id,
+          }),
+        );
     void this.tick().catch(() => {});
   }
 
@@ -400,6 +410,7 @@ export class NvrCameraSessions implements NvrCameraSessionsHost {
     try {
       for (const [key, until] of this.closedViewers)
         if (until < this.now()) this.closedViewers.delete(key);
+      await Promise.all([...this.retiring.values()].map((entry) => this.releaseEntry(entry)));
       for (const buffer of this.buffers.values())
         try {
           await this.ensure(this.camera(buffer.id), this.recordingOwner);
@@ -410,10 +421,9 @@ export class NvrCameraSessions implements NvrCameraSessionsHost {
               ? 'A capable NVR is required'
               : 'Camera NVR source unavailable';
         }
-      for (const [key, entry] of this.entries) {
+      for (const entry of this.entries.values()) {
         if (entry.owner === this.recordingOwner && this.buffers.has(entry.cameraId)) continue;
         if (entry.until < this.now()) {
-          this.entries.delete(key);
           await this.releaseEntry(entry);
         }
       }
@@ -431,7 +441,21 @@ export class NvrCameraSessions implements NvrCameraSessionsHost {
     await Promise.allSettled(this.eventPending.values());
     await this.recoveryPromise?.catch(() => {});
     await Promise.allSettled(this.finalizations.values());
-    await Promise.allSettled([...this.entries.values()].map((entry) => this.releaseEntry(entry)));
-    this.entries.clear();
+    const owners = new Map<string, Pick<SessionEntry, 'cameraId' | 'owner'>>();
+    for (const entry of [
+      ...this.entries.values(),
+      ...this.retiring.values(),
+      ...this.closingScopes.values(),
+    ])
+      owners.set(`${entry.cameraId}:${entry.owner}`, entry);
+    const released = await Promise.allSettled(
+      [...owners.values()].map((entry) => this.release(entry.cameraId, entry.owner)),
+    );
+    const failures = released.filter((result) => result.status === 'rejected');
+    if (failures.length)
+      throw new AggregateError(
+        failures.map((result) => result.reason),
+        'camera_session_release_unconfirmed',
+      );
   }
 }

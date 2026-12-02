@@ -35,11 +35,18 @@ test('simultaneous owners share one producer and cannot renew or release another
   assert.equal(f.rings.length, 1);
   assert.equal(JSON.stringify(a).includes('private-password'), false);
   assert.throws(() => f.sessions.renew(a.id, 'unrelated-owner-123456'), /not_found/);
-  await assert.rejects(f.sessions.release(a.id, 'unrelated-owner-123456'), /not_found/);
+  await f.sessions.release(a.id, 'unrelated-owner-123456');
+  assert.equal(
+    f.sessions.owned(a.id, owner).id,
+    a.id,
+    'An absent owner cannot revoke another lease',
+  );
+  assert.equal(f.sessions.owned(a.id, other).id, a.id);
   await f.sessions.release(a.id, owner);
   assert.equal(f.sessions.sessions.size, 1);
   await f.sessions.release(a.id, other);
   assert.equal(f.sessions.sessions.size, 0);
+  await f.sessions.release(a.id, other);
 });
 
 test('session teardown is idempotent and keeps its capacity slot until ring and engine stop', async (t) => {
@@ -102,6 +109,7 @@ test('failed teardown attempts every cleanup step and retries before reusing the
   await assert.rejects(f.sessions.release(first.id, owner), /camera_session_cleanup_failed/);
   assert.equal(engineRemovals, 1, 'engine cleanup still runs after the ring fails');
   assert.equal(f.sessions.sessions.get(first.id)?.closing, true);
+  assert.equal(f.sessions.sessions.get(first.id)?.owners.has(owner), true);
   await assert.rejects(f.sessions.acquire(input()), /camera_session_busy/);
 
   await f.sessions.tick();
@@ -109,6 +117,49 @@ test('failed teardown attempts every cleanup step and retries before reusing the
   assert.equal(ringStops, 2);
   assert.equal(engineRemovals, 2);
   await f.sessions.acquire(input());
+});
+
+test('signed release is idempotent, protects other owners and acknowledges failed cleanup only after retry', async (t) => {
+  const f = await fixture(t),
+    key = 'fixture-idempotent-camera-key-12345';
+  const blobs = new Blobs(join(f.root, 'release-blobs'));
+  await blobs.initialize();
+  const server = createNode({ key, nodeId: 'fixture', blobs, cameras: f.sessions });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.onTestFinished(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  const base = `http://127.0.0.1:${port(server)}`;
+  const release = async (id: string, leaseOwner: string) => {
+    const path = `/v1/cameras/sessions/${id}`,
+      text = JSON.stringify({ owner: leaseOwner });
+    const response = await fetch(base + path, {
+      method: 'DELETE',
+      body: text,
+      headers: { ...sign(key, 'DELETE', path, createHash('sha256').update(text).digest('hex')) },
+    });
+    await response.body?.cancel();
+    return response.status;
+  };
+  const first = await f.sessions.acquire(input());
+  assert.equal(await release(first.id, other), 200);
+  assert.equal(f.sessions.owned(first.id, owner).id, first.id);
+  let stops = 0;
+  f.rings[0].stop = async () => {
+    if (++stops === 1) throw new Error('fixture ring cleanup failed');
+  };
+  assert.equal(await release(first.id, owner), 503);
+  assert.equal(f.sessions.sessions.get(first.id)?.owners.has(owner), true);
+  assert.throws(() => f.sessions.owned(first.id, owner), /not_found/);
+  const before = stops;
+  assert.equal(await release(first.id, other), 503);
+  assert.equal(stops, before, 'An unrelated owner cannot trigger cleanup of a closing producer');
+  assert.equal(await release(first.id, owner), 200);
+  assert.equal(stops, 2);
+  assert.equal(f.sessions.sessions.has(first.id), false);
+  assert.equal(await release(first.id, owner), 200);
+  assert.equal(stops, 2);
 });
 
 test('secret rotation uses a new producer while old leases remain independently owned', async (t) => {

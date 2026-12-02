@@ -6,8 +6,8 @@
  */
 
 import * as React from 'react';
-import { colorToken, corners, insets, pct, px } from '../ir/geometry.js';
-import { LiquidGlassMaterial, SolidMaterial } from '../ir/materials.js';
+import { colorToken, insets, pct, px } from '../ir/geometry.js';
+import { SolidMaterial } from '../ir/materials.js';
 import type { UiMotionSpec } from '../ir/motion.js';
 import type { UiStyleSpec } from '../ir/node.js';
 import type {
@@ -15,12 +15,14 @@ import type {
   HostBoxSemantic,
   HostDataAttrs,
   HostKeyEvent,
+  HostMotionLayerHandle,
   HostPointerEvent,
   HostScrollEvent,
   HostSurfacePointerEvent,
   HostSurfaceTokens,
   HostTextSemantic,
   HostTouchEvent,
+  ImperativeLayerValues,
 } from '../renderers/host.js';
 import { composeStyles, resolveInteractiveStyle } from '../styles/sheet.js';
 import { useHausUi } from './context.js';
@@ -34,6 +36,8 @@ export interface BoxProps {
   readonly style?: UiStyleSpec;
   readonly surfaceTokens?: HostSurfaceTokens;
   readonly motion?: UiMotionSpec;
+  readonly motionLayer?: ImperativeLayerValues;
+  readonly motionLayerRef?: React.Ref<HostMotionLayerHandle>;
   readonly layoutTransition?: string;
   readonly paddingPx?: number;
   readonly gapPx?: number;
@@ -419,41 +423,6 @@ export function Pressable(input: PressableProps): React.ReactElement {
     );
   }
   return <StateTrackedPressable {...props} />;
-}
-
-export interface GlassProps extends BoxProps {
-  readonly blurPx?: number;
-  readonly radiusPx?: number;
-  readonly refractionStrength?: number;
-}
-
-/** Liquid Glass surface container delegated cleanly through `UiHostAdapter`. */
-export function Glass({
-  blurPx,
-  radiusPx,
-  refractionStrength = 16,
-  paddingPx = 16,
-  style,
-  ...rest
-}: GlassProps): React.ReactElement {
-  const ctx = useHausUi();
-  const merged = composeStyles(
-    {
-      layout: { display: 'flex', direction: 'column', padding: insets(paddingPx) },
-      material: new LiquidGlassMaterial({
-        tintColor: ctx.theme.color('materialTop'),
-        blurRadius: blurPx ?? ctx.theme.palette.blur.glass,
-        refractionStrength,
-        saturation: 1.38,
-        tintOpacity: 0.24,
-        rimPreset: 'card',
-      }),
-      corners: corners(radiusPx ?? ctx.theme.palette.radii.card, 'superellipse', 1.4),
-      border: { width: 1, style: 'solid', color: colorToken('materialEdge') },
-    },
-    style,
-  );
-  return ctx.contentHost.renderBox({ ...rest, style: merged, dataKind: 'glass-surface' }, ctx);
 }
 
 export interface DividerProps {

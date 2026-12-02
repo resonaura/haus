@@ -245,6 +245,9 @@ function resolveMaterial(
       if (pass?.id === 'haus.liquid-glass.v1') {
         const rawRefr = readUniformNumber(pass.uniforms, 'refractionStrength') ?? 16;
         const rawDisp = readUniformNumber(pass.uniforms, 'dispersion') ?? 0.65;
+        const rawMag = readUniformNumber(pass.uniforms, 'magnification');
+        const rawBevel = readUniformNumber(pass.uniforms, 'bevelWidth');
+        const rawSat = readUniformNumber(pass.uniforms, 'saturation');
         const rawBlur =
           readUniformNumber(pass.uniforms, 'blurRadius') ?? material.backdrop?.blurRadius ?? 20;
         const rawTintOp =
@@ -263,26 +266,33 @@ function resolveMaterial(
               style.corners.bottomLeft,
             )
           : undefined;
-        const cornerRadius =
+        const useContinuous =
           rawCornerRadius !== undefined &&
           style?.corners?.shape === 'superellipse' &&
-          rawCornerRadius < PILL_RADIUS_THRESHOLD
-            ? scaleGpuiCornerRadius(
-                rawCornerRadius,
-                superellipseToContinuousRadiusRatio(style.corners.exponent ?? 1.4),
-              )
-            : rawCornerRadius;
+          rawCornerRadius > 0 &&
+          rawCornerRadius < PILL_RADIUS_THRESHOLD;
+        const cornerRadius = useContinuous
+          ? scaleGpuiCornerRadius(
+              rawCornerRadius,
+              superellipseToContinuousRadiusRatio(style.corners?.exponent ?? 1.4),
+            )
+          : rawCornerRadius;
         const rim = material.rimLighting;
         return {
           clearBackgroundColor: true,
-          cornerSmoothing: 1,
+          cornerSmoothing: useContinuous ? 1 : 0,
           liquidGlass: {
             enabled: !context.viewport.reducedTransparency,
             blurRadius: rawBlur * 0.5,
             ...(cornerRadius !== undefined ? { cornerRadius } : {}),
-            refractionStrength: rawRefr > 2 ? Math.min(1.5, rawRefr / 20) : rawRefr,
+            ...(rawBevel !== undefined ? { bevelWidth: rawBevel } : {}),
+            ...(rawMag !== undefined && Math.abs(rawMag - 1) > 1e-4
+              ? { magnification: rawMag }
+              : {}),
+            refractionStrength:
+              Math.abs(rawRefr) > 2 ? Math.max(-1.5, Math.min(1.5, rawRefr / 20)) : rawRefr,
             dispersion: rawDisp > 0.35 ? rawDisp * 0.22 : rawDisp,
-            saturation: material.backdrop?.saturation ?? (dark ? 1.28 : 1.22),
+            saturation: rawSat ?? material.backdrop?.saturation ?? (dark ? 1.28 : 1.22),
             specularDial: rim ? rim.specularIntensity : 0,
             edgeHighlight: rim ? 0.42 : 0,
             darkenedEdge: rim ? rim.edgeDarkening : 0,
@@ -411,6 +421,7 @@ function buildSingleStyle(style: UiStyleSpec | undefined, context: RenderContext
     ...(layout?.overflowY ? { overflowY: layout.overflowY } : {}),
     ...(style?.pointerEvents ? { pointerEvents: style.pointerEvents } : {}),
     ...(style?.cursor ? { cursor: style.cursor } : {}),
+    ...(style?.selectNone ? { userSelect: 'none' } : {}),
   };
   return resolved;
 }

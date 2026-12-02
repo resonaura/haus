@@ -13,11 +13,13 @@ export const HomeDeviceRow = memo(function HomeDeviceRow({
   dark,
   disabled = false,
   onTriggerActions,
+  onOpen,
 }: {
   item: MobileHomeItem;
   dark: boolean;
   disabled?: boolean;
   onTriggerActions?: (actions: readonly HausAction[]) => void;
+  onOpen?: (item: MobileHomeItem) => void;
 }) {
   const actions = item.quickActions;
   const canQuick = !disabled && item.available && Boolean(actions?.length);
@@ -55,7 +57,7 @@ export const HomeDeviceRow = memo(function HomeDeviceRow({
                   : 'unlock'
             : undefined
         }
-        onOpen={item.kind === 'scene' ? trigger : undefined}
+        onOpen={item.kind === 'scene' ? trigger : onOpen ? () => onOpen(item) : undefined}
       />
     </HausUiProvider>
   );

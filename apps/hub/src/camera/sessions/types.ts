@@ -134,6 +134,12 @@ export interface SessionEntry {
   capabilities?: { webrtc?: boolean; recording?: boolean };
 }
 
+export interface SessionCloseScope {
+  cameraId: string;
+  owner: string;
+  sources: Set<string>;
+}
+
 export interface ViewerEntry {
   cameraId: string;
   owner: string;
@@ -246,6 +252,9 @@ export interface NvrCameraSessionsHost {
   log: (event: string, fields: Record<string, unknown>) => void;
   buffers: Map<string, SessionBuffer>;
   entries: Map<string, SessionEntry>;
+  retiring: Map<string, SessionEntry>;
+  releases: Map<string, Promise<void>>;
+  closingScopes: Map<string, SessionCloseScope>;
   revisions: Map<string, number>;
   pending: Map<string, Promise<SessionEntry>>;
   cameraPending: Map<string, Promise<SessionEntry>>;

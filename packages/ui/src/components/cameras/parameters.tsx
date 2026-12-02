@@ -7,7 +7,8 @@ import {
   type CameraControl,
   type CameraControlIntent,
 } from '@haus/core/transport';
-import { pct, px } from '../../ir/geometry.js';
+import { pct, px, rgba } from '../../ir/geometry.js';
+import { SolidMaterial } from '../../ir/materials.js';
 import {
   HausButton,
   HausSlider,
@@ -218,14 +219,43 @@ export function CameraRelatedControls({
   readonly onAction: CameraControlAction;
 }) {
   if (!items.length) return null;
+  const lights = items.filter((item) => item.kind === 'light' && item.role === 'spotlight');
+  const parameters = items.filter((item) => !lights.includes(item));
   return (
-    <Stack gapPx={14} style={surfaceCardStyle}>
-      <Text size={13} weight={600} style={inkText}>
-        On this device
-      </Text>
-      {items.map((item) => (
-        <CameraParameterControl key={item.id} item={item} pending={pending} onAction={onAction} />
+    <Stack gapPx={14}>
+      {lights.map((item) => (
+        <Stack
+          key={item.id}
+          gapPx={10}
+          dataAttrs={{ 'data-camera-spotlight': true }}
+          style={{
+            ...surfaceCardStyle,
+            ...(item.kind === 'light' && item.checked
+              ? {
+                  material: new SolidMaterial(rgba(255, 222, 153, 0.13)),
+                  border: { width: 1, color: rgba(255, 222, 153, 0.28) },
+                }
+              : {}),
+          }}
+        >
+          <CameraParameterControl item={item} pending={pending} onAction={onAction} />
+        </Stack>
       ))}
+      {parameters.length > 0 && (
+        <Stack gapPx={14} style={surfaceCardStyle}>
+          <Text size={13} weight={600} style={inkText}>
+            On this device
+          </Text>
+          {parameters.map((item) => (
+            <CameraParameterControl
+              key={item.id}
+              item={item}
+              pending={pending}
+              onAction={onAction}
+            />
+          ))}
+        </Stack>
+      )}
     </Stack>
   );
 }

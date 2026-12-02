@@ -6,6 +6,7 @@ import { SolidMaterial } from '../../ir/materials.js';
 import type { UiStyleSpec } from '../../ir/node.js';
 import { HausButton } from '../../primitives/controls.js';
 import { Box, Heading, Pressable, Row, Stack, Text } from '../../primitives/elements.js';
+import { HausSpinner } from '../../primitives/spinner.js';
 import { ConnectionField } from '../field.js';
 import { UiIcon } from '../icon.js';
 
@@ -215,7 +216,11 @@ export function ConnectHomePanel({
       <Stack gapPx={8}>
         <Row justify="between" align="center">
           <Row gapPx={6} align="center">
-            <UiIcon name={scanning ? 'loader-circle' : 'radio'} size={14} />
+            {scanning ? (
+              <HausSpinner size={14} label="Scanning" />
+            ) : (
+              <UiIcon name="radio" size={14} />
+            )}
             <Text size={11} weight={600} tone="muted">
               {scanning
                 ? explicitHa

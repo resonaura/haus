@@ -7,6 +7,7 @@ import { SolidMaterial } from '../../ir/materials.js';
 import { mergeStyleSpecs, type UiStyleSpec } from '../../ir/node.js';
 import { useHausUi } from '../../primitives/context.js';
 import { Box, Pressable, Text, type PressableProps } from '../../primitives/elements.js';
+import { HausSpinner } from '../../primitives/spinner.js';
 import { resolveColorToCss } from '../../renderers/contract.js';
 import { DEVICE_ICONS, type UiIconName } from '../icons.js';
 import { UiIcon } from '../icon.js';
@@ -115,19 +116,12 @@ export function DeviceTile(props: DeviceTileProps) {
     <UiIcon name={key} size={size} color={iconColor} />
   );
   const pendingSpinner = slowPending ? (
-    <Box
+    <HausSpinner
+      size={12}
+      color={mutedCss}
       className="tile-pending-indicator"
-      ariaLabel="Updating device"
-      motion={{
-        initial: false,
-        animate: { rotate: [0, 360] },
-        durationMs: 1000,
-        ease: 'linear',
-        repeat: 'Infinity',
-      }}
-    >
-      <UiIcon name="loader-circle" size={12} color={mutedCss} />
-    </Box>
+      label="Updating device"
+    />
   ) : undefined;
   const indicatorsContent =
     indicators ?? (pendingSpinner || (favorite ? tileIcon('heart', 12) : undefined));

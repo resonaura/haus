@@ -13,6 +13,8 @@ export function GpuiRange({
   step,
   disabled,
   ariaLabel,
+  onPressStart,
+  onPressEnd,
   onChange,
   onChangeEnd,
 }: HostRangeInputProps) {
@@ -33,7 +35,10 @@ export function GpuiRange({
   const cancel = () => {
     const previous = dragStart.current;
     dragStart.current = null;
-    if (previous !== null) onChange?.(previous);
+    if (previous !== null) {
+      onPressEnd?.();
+      onChange?.(previous);
+    }
   };
   const commit = (next: number) => {
     onChange?.(next);
@@ -75,6 +80,7 @@ export function GpuiRange({
               const next = position(event);
               if (next === undefined) return;
               dragStart.current = value;
+              onPressStart?.();
               renderer?.focusElement?.(event.elementId);
               onChange?.(next);
             }
@@ -94,15 +100,19 @@ export function GpuiRange({
           : (event: EventPayload) => {
               if (dragStart.current === null || event.button !== 0) return;
               const next = position(event);
-              if (next === undefined) cancel();
-              else {
-                dragStart.current = null;
+              dragStart.current = null;
+              onPressEnd?.();
+              if (next !== undefined) {
                 commit(next);
               }
             }
       }
-      onMouseLeave={cancel}
-      onBlur={cancel}
+      onBlur={() => {
+        if (dragStart.current !== null) {
+          dragStart.current = null;
+          onPressEnd?.();
+        }
+      }}
       onKeyDown={inactive ? undefined : keyDown}
     />
   );

@@ -21,7 +21,9 @@ import { renderGpuiDialogFrame } from './dialog-frame.js';
 import { GpuiSelect } from './select.js';
 import { GpuiGlassRim } from './glass-rim.js';
 import { GpuiLayoutBox } from './layout-motion.js';
+import { GpuiImperativeMotionBox, GpuiPointerBox } from './motion-layer.js';
 import { GpuiPopover } from './popover.js';
+import { renderGpuiPressable } from './pressable.js';
 import { GpuiScrollView } from './scroll-view.js';
 import { styleFor } from './style.js';
 import { GpuiVector } from './shape.js';
@@ -155,8 +157,8 @@ export const GPUIX_CONTENT_HOST: UiContentHost = {
   renderCanvas: (props, context) => (
     <GpuiCanvas canvas={props} style={styleFor(props.style, context)} />
   ),
-  renderBox: (
-    {
+  renderBox: (boxProps, context) => {
+    const {
       children,
       style,
       motion: boxMotion,
@@ -165,6 +167,7 @@ export const GPUIX_CONTENT_HOST: UiContentHost = {
       ariaLabel,
       ariaLevel,
       role,
+      tabIndex,
       boxRef,
       onPress,
       onBackdropPress,
@@ -172,10 +175,13 @@ export const GPUIX_CONTENT_HOST: UiContentHost = {
       onKeyDown,
       onPointerEnter,
       onPointerLeave,
+      onPointerDown,
+      onPointerDownEvent,
+      onPointerMoveEvent,
+      onPointerUpEvent,
+      onPointerCancel,
       onLayout,
-    },
-    context,
-  ) => {
+    } = boxProps;
     const resolvedStyle = styleFor(style, context);
     const forwardBoxRef = boxRef
       ? (node: PublicInstance | null) => assignRef(boxRef, node)
@@ -183,6 +189,7 @@ export const GPUIX_CONTENT_HOST: UiContentHost = {
     const props = {
       ref: forwardBoxRef,
       testId: id,
+      tabIndex,
       'aria-label': ariaLabel,
       'aria-level': ariaLevel,
       role: role ?? (ariaLabel ? 'group' : undefined),
@@ -288,6 +295,31 @@ export const GPUIX_CONTENT_HOST: UiContentHost = {
         />
       );
     }
+    const hasPointerEvents = Boolean(
+      onPointerDown ||
+      onPointerDownEvent ||
+      onPointerMoveEvent ||
+      onPointerUpEvent ||
+      onPointerCancel,
+    );
+    if (boxProps.motionLayerRef) {
+      return (
+        <GpuiImperativeMotionBox
+          initial={boxProps.motionLayer}
+          motionLayerRef={boxProps.motionLayerRef}
+          divProps={props}
+          baseStyle={resolvedStyle}
+          renderElement={
+            hasPointerEvents
+              ? (p) => <GpuiPointerBox boxProps={boxProps} divProps={p} />
+              : undefined
+          }
+        />
+      );
+    }
+    if (hasPointerEvents) {
+      return <GpuiPointerBox boxProps={boxProps} divProps={props} />;
+    }
     return <div {...props} />;
   },
   renderDivider: ({ id, style }, context) => <div testId={id} style={styleFor(style, context)} />,
@@ -367,7 +399,12 @@ export const GPUIX_CONTENT_HOST: UiContentHost = {
           : undefined
       }
       onSubmit={disabled ? undefined : onSubmit}
-      style={styleFor(style, context)}
+      style={{
+        color: resolveColorToCss(colorToken('textPrimary'), context.theme, false),
+        ...styleFor(style, context),
+        flexDirection: 'row',
+        alignItems: 'center',
+      }}
     />
   ),
   renderTextArea: (
@@ -388,73 +425,6 @@ export const GPUIX_CONTENT_HOST: UiContentHost = {
       style={styleFor(style, context)}
     />
   ),
-  renderPressable: (
-    {
-      children,
-      style,
-      id,
-      role,
-      ariaLabel,
-      ariaChecked,
-      ariaExpanded,
-      ariaPressed,
-      disabled,
-      pressableRef,
-      onActivate,
-      onSecondaryPress,
-      onKeyDown,
-      onPointerEnter,
-      onPointerLeave,
-      onPointerDown,
-      onPointerUp,
-    },
-    context,
-  ) => {
-    const resolved = styleFor(style, context);
-    const nativeHover = disabled
-      ? undefined
-      : (resolved.hover ?? (style ? undefined : { backgroundColor: '#32333e' }));
-    const nativeActive = disabled ? undefined : resolved.active;
-    const nativeFocusVisible = {
-      outlineColor: '#9bb6ff',
-      outlineWidth: 2,
-      ...resolved.focusVisible,
-    };
-    const forwardRef = pressableRef
-      ? (node: PublicInstance | null) => assignRef(pressableRef, node)
-      : undefined;
-    return (
-      <Button
-        ref={forwardRef}
-        testId={id}
-        role={role}
-        aria-label={ariaLabel}
-        aria-expanded={ariaExpanded}
-        aria-selected={ariaPressed ?? ariaChecked}
-        disabled={disabled}
-        onClick={(event) =>
-          onActivate?.({
-            source: event.key ? 'keyboard' : event.button === 0 ? 'pointer' : 'programmatic',
-          })
-        }
-        onAuxClick={gpuiSecondaryHandler(onSecondaryPress)}
-        onKeyDown={gpuiKeyHandler(onKeyDown)}
-        onMouseEnter={onPointerEnter}
-        onMouseLeave={onPointerLeave}
-        onMouseDown={onPointerDown}
-        onMouseUp={onPointerUp}
-        style={{
-          color: resolveColorToCss(colorToken('textPrimary'), context.theme, false),
-          ...resolved,
-          cursor: disabled ? 'default' : (resolved.cursor ?? 'pointer'),
-          hover: nativeHover,
-          active: nativeActive,
-          focusVisible: nativeFocusVisible,
-        }}
-      >
-        {children}
-      </Button>
-    );
-  },
+  renderPressable: renderGpuiPressable,
   renderVector: (props, context) => <GpuiVector props={props} context={context} />,
 };

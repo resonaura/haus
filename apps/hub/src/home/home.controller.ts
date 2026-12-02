@@ -420,6 +420,43 @@ export class HomeController {
     return this.homeService.checkAppUpdate(id);
   }
 
+  @Get('adaptive-lighting')
+  @ApiOperation({ summary: 'List Haus-managed adaptive lighting configurations' })
+  listAdaptiveLighting() {
+    return { configs: this.homeService.listAdaptiveLightingConfigs() };
+  }
+
+  @Post('adaptive-lighting/:endpointId')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Enable, disable, or update Haus-managed adaptive lighting' })
+  async updateAdaptiveLighting(
+    @Req() req: FastifyRequest,
+    @Param('endpointId') endpointId: string,
+    @Body()
+    body?: {
+      enabled?: boolean;
+      minKelvin?: number;
+      maxKelvin?: number;
+      sunriseMinutes?: number;
+      sunsetMinutes?: number;
+      timeZone?: string;
+      adaptBrightness?: boolean;
+    },
+  ) {
+    appActor(req, true);
+    if (!body || typeof body.enabled !== 'boolean') {
+      throw new BadRequestException({ error: 'invalid_adaptive_lighting_payload' });
+    }
+    try {
+      const { enabled, ...schedulePatch } = body;
+      const config = await this.homeService.setAdaptiveLighting(endpointId, enabled, schedulePatch);
+      return { endpointId, config };
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'adaptive_lighting_failed';
+      throw new BadRequestException({ error: msg });
+    }
+  }
+
   @Post('apps/:id/update')
   @HttpCode(200)
   @ApiOperation({

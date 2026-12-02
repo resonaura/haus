@@ -1,14 +1,19 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { memo, type ReactNode, type RefObject } from 'react';
+import type { RemotesPort } from '@haus/core/remote';
 import type { HomeNotice, ManagementPort } from '@haus/core/transport';
 import type { Area, HassEntity, Snapshot } from '@haus/ha/types';
 import { buildCameraMovePreferencePatch, type Preferences } from '@haus/core/preferences';
 import type { HausAccessory } from '@haus/ha/view/types';
-import { SCROLL_SHADOW_PRESETS, type HausScrollHandle } from '@haus/ui';
+import {
+  sanitizeLiquidGlassSettings,
+  SCROLL_SHADOW_PRESETS,
+  type HausScrollHandle,
+} from '@haus/ui';
 import { DesktopTopbar, type SidebarContextualNav } from '@haus/ui/components';
 import { insets, pct, px } from '@haus/ui/ir';
-import { ScrollView, Stack, Text } from '@haus/ui/primitives';
+import { Box, ProgressiveBlur, ScrollView, Stack, Text } from '@haus/ui/primitives';
 import type { GpuiAddDeviceRequest } from '../management/add-device.js';
 import type { GpuiPlatform } from '../platform.js';
 import { DesktopShell, type HomeRoute } from '../shell.js';
@@ -54,6 +59,7 @@ export interface WorkspaceShellViewProps {
   readonly registry?: HomeWorkspaceProps['registry'];
   readonly management?: ManagementPort;
   readonly system?: HomeWorkspaceProps['system'];
+  readonly remotes?: RemotesPort;
   readonly statistics?: StatisticsRequest;
   readonly sessionMeta?: HomeWorkspaceProps['sessionMeta'];
   readonly alertsNotices: readonly HomeNotice[];
@@ -61,6 +67,7 @@ export interface WorkspaceShellViewProps {
   readonly integrationsRefreshSignal: number;
   readonly platform?: GpuiPlatform;
   readonly mainScrollRef: RefObject<HausScrollHandle | null>;
+  readonly userLightOffRef?: RefObject<Map<string, number>>;
   readonly fetchCameraSnapshot?: (id: string) => Promise<string | null>;
   readonly boundOpenExternal?: (url: string) => Promise<void>;
   readonly copyText?: (text: string) => void;
@@ -214,6 +221,26 @@ export const WorkspaceShellView = memo(function WorkspaceShellView(p: WorkspaceS
     );
   };
 
+  const barHeight = p.width <= 760 ? 57 : 61;
+  const overlayTopbar = !p.activeServerSidebar;
+  const topbarNode = (
+    <DesktopTopbar
+      homeName={p.snapshot.config.location_name}
+      heading={p.activeServerSidebar?.title ?? (p.route === 'home' ? 'Overview' : p.heading)}
+      userName={p.snapshot.user.name}
+      demo={p.demo}
+      hasAttention={p.home.attention.length + p.alertsNotices.length > 0}
+      inset={p.inset}
+      showMenu={false}
+      liquidGlass={sanitizeLiquidGlassSettings(p.preferences.liquidGlass)}
+      underBlurHeightPx={overlayTopbar ? 22 : 0}
+      hideUnderBlurPass={overlayTopbar && p.showCategoryDock}
+      onSearch={p.onToggleSearch}
+      onNotifications={() => p.onGo('attention')}
+      onSettings={() => p.onGo('settings')}
+    />
+  );
+
   return (
     <DesktopShell
       sidebar={p.sidebar}
@@ -226,35 +253,72 @@ export const WorkspaceShellView = memo(function WorkspaceShellView(p: WorkspaceS
       expandedWidth={p.width > 760 && p.width <= 1180 ? 215 : undefined}
       fullscreen={p.platform?.isFullscreen?.() ?? false}
     >
-      <Stack gapPx={0} style={{ layout: { height: pct(100) } }}>
-        <DesktopTopbar
-          homeName={p.snapshot.config.location_name}
-          heading={p.activeServerSidebar?.title ?? (p.route === 'home' ? 'Overview' : p.heading)}
-          userName={p.snapshot.user.name}
-          demo={p.demo}
-          hasAttention={p.home.attention.length + p.alertsNotices.length > 0}
-          inset={p.inset}
-          showMenu={false}
-          onSearch={p.onToggleSearch}
-          onNotifications={() => p.onGo('attention')}
-          onSettings={() => p.onGo('settings')}
-        />
+      <Box
+        style={{
+          layout: {
+            position: 'relative',
+            width: pct(100),
+            height: pct(100),
+            display: 'flex',
+            direction: 'column',
+          },
+        }}
+      >
+        {!overlayTopbar && topbarNode}
         <ScrollView
           id="main-scroll"
           scrollId="main-scroll"
           scrollRef={p.mainScrollRef}
           orientation="vertical"
           shadowSizePx={SCROLL_SHADOW_PRESETS.main}
-          edges={p.showCategoryDock ? ['bottom'] : ['top', 'bottom']}
+          edges={['bottom']}
           style={{ layout: { flexGrow: 1, minHeight: px(0), direction: 'column' } }}
         >
+          {overlayTopbar && p.showCategoryDock && (
+            <Box
+              ariaHidden
+              style={{
+                layout: {
+                  position: 'sticky',
+                  inset: { top: px(0) },
+                  height: px(0),
+                  width: pct(100),
+                  overflow: 'visible',
+                  zIndex: 14,
+                },
+                pointerEvents: 'none',
+              }}
+            >
+              <ProgressiveBlur
+                edge="top"
+                maxRadius={18}
+                start={0}
+                style={{
+                  layout: {
+                    position: 'absolute',
+                    inset: {
+                      top: px(0),
+                      left: px(0),
+                      right: px(0),
+                    },
+                    height: px(barHeight + 24),
+                  },
+                }}
+              />
+            </Box>
+          )}
           <Stack
             gapPx={0}
             style={{
               layout: {
                 width: pct(100),
                 maxWidth: px(1420),
-                padding: insets(p.width <= 760 ? 22 : 27, p.inset, 22, p.inset),
+                padding: insets(
+                  (overlayTopbar ? barHeight : 0) + (p.width <= 760 ? 22 : 27),
+                  p.inset,
+                  22,
+                  p.inset,
+                ),
               },
             }}
           >
@@ -283,6 +347,7 @@ export const WorkspaceShellView = memo(function WorkspaceShellView(p: WorkspaceS
                 route={p.route}
                 activeCategory={p.category}
                 bleedX={p.inset}
+                stickyTopPx={overlayTopbar ? barHeight - 12 : 0}
                 liquidGlass={p.preferences.liquidGlass}
                 onGo={p.onGo}
               />
@@ -295,12 +360,14 @@ export const WorkspaceShellView = memo(function WorkspaceShellView(p: WorkspaceS
               category={p.category}
               room={p.room}
               columns={p.columns}
+              userLightOffRef={p.userLightOffRef}
               demo={p.demo}
               disabled={p.disabled}
               canFavorite={p.canFavorite}
               registry={p.registry}
               management={p.management}
               system={p.system}
+              remotes={p.remotes}
               statistics={p.statistics}
               sessionMeta={p.sessionMeta}
               alertsNotices={p.alertsNotices}
@@ -332,7 +399,20 @@ export const WorkspaceShellView = memo(function WorkspaceShellView(p: WorkspaceS
             />
           </Stack>
         </ScrollView>
-      </Stack>
+        {overlayTopbar && (
+          <Box
+            style={{
+              layout: {
+                position: 'absolute',
+                inset: { top: px(0), left: px(0), right: px(0) },
+                zIndex: 30,
+              },
+            }}
+          >
+            {topbarNode}
+          </Box>
+        )}
+      </Box>
     </DesktopShell>
   );
 });

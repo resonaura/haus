@@ -22,7 +22,8 @@ const window = new GpuiWindow(
 let opened = 0,
   closed = 0,
   blue = false,
-  frames = 0;
+  frames = 0,
+  loaded = 0;
 async function* source(signal: AbortSignal): AsyncIterable<HostVideoFrame> {
   opened++;
   const pixels = new Uint8Array(90 * 160 * 4);
@@ -70,7 +71,14 @@ function Fixture() {
           onLoad={() => loadedStills++}
         />
       ) : (
-        <CameraVideo id="picture" mode="live" frameSource={frameSource} fill={fill} ambilight />
+        <CameraVideo
+          id="picture"
+          mode={generation % 2 ? 'recording' : 'live'}
+          frameSource={frameSource}
+          fill={fill}
+          ambilight
+          onLoadedData={() => loaded++}
+        />
       )}
     </Box>
   );
@@ -95,6 +103,13 @@ async function capture(name: string) {
     throw new Error('No sharp video frame was presented');
   };
   return { pixel, edge };
+}
+async function waitForPicture(check: () => boolean | Promise<boolean>, message: string) {
+  const deadline = performance.now() + 3000;
+  while (!(await check())) {
+    assert(performance.now() < deadline, message);
+    await delay(10);
+  }
 }
 try {
   await delay(750);
@@ -122,8 +137,11 @@ try {
   );
   assert.equal(opened, openedBefore, 'Changing Fill reopened the decoder');
   blue = true;
-  await delay(300);
-  const updated = await capture('blue');
+  let updated = await capture('blue');
+  await waitForPicture(async () => {
+    updated = await capture('blue');
+    return updated.pixel(185, 200, 2) > 80 && updated.pixel(185, 200, 0) < 5;
+  }, 'Ambilight did not follow the stream');
   assert(
     updated.pixel(185, 200, 2) > 80 && updated.pixel(185, 200, 0) < 5,
     'Ambilight did not follow the stream',
@@ -132,8 +150,13 @@ try {
   change(true);
   await delay(330);
   blue = true;
+  const previousLoaded = loaded;
   replace();
-  await delay(65);
+  await waitForPicture(
+    () => loaded > previousLoaded,
+    'Replacement did not present its first frame',
+  );
+  await delay(40);
   const handoff = await capture('handoff');
   const red = handoff.pixel(320, 200),
     blueChannel = handoff.pixel(320, 200, 2);

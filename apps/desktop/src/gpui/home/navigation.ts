@@ -31,6 +31,7 @@ export const WORKSPACE_ROUTE_LABELS: Readonly<Record<string, string>> = {
   home: 'Welcome home.',
   cameras: 'Cameras',
   scenes: 'Scenes',
+  remotes: 'Remotes',
   favorites: 'Favorites',
   automations: 'Automations',
   settings: 'Settings',
@@ -53,6 +54,7 @@ export const settingsLink: SidebarItem<HomeRoute> = {
 export function navigation(
   home: ReturnType<typeof homeDashboard>,
   roomIcons?: Readonly<Record<string, string>>,
+  hasRemotes = false,
 ): SidebarGroup<HomeRoute>[] {
   return [
     {
@@ -61,6 +63,9 @@ export function navigation(
         { id: 'scenes', label: 'Scenes', icon: 'sparkles' },
         { id: 'favorites', label: 'Favorites', icon: 'heart' },
         { id: 'automations', label: 'Automations', icon: 'zap' },
+        ...(hasRemotes
+          ? [{ id: 'remotes' as const, label: 'Remotes', icon: 'radio' as const }]
+          : []),
       ],
     },
     {

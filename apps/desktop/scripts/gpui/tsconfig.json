@@ -7,6 +7,7 @@
     "check-home-scroll.tsx",
     "check-scroll.ts",
     "dev.ts",
+    "../dev/*.ts",
     "packed.ts",
     "reopen.tsx",
     "sidebar.tsx",

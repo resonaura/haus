@@ -355,9 +355,19 @@ export class HomeCommands {
         for (const [key, value] of Object.entries(active.parameters)) {
           if (key !== 'value') current[key] = value;
         }
-        const setsLightColor =
-          COLOR_PARAM_KEYS.some((key) => active.parameters?.[key] !== undefined) ||
-          COLOR_TEMP_PARAM_KEYS.some((key) => active.parameters?.[key] !== undefined);
+        const setsTemp = COLOR_TEMP_PARAM_KEYS.some(
+          (key) => active.parameters?.[key] !== undefined,
+        );
+        const setsColor = COLOR_PARAM_KEYS.some((key) => active.parameters?.[key] !== undefined);
+        const setsLightColor = setsTemp || setsColor;
+        if (setsTemp && active.parameters.color_mode === undefined) {
+          current.color_mode = 'color_temp';
+        } else if (setsColor && active.parameters.color_mode === undefined) {
+          current.color_mode =
+            active.parameters.color_hsv !== undefined || active.parameters.hs_color !== undefined
+              ? 'hs'
+              : 'rgb';
+        }
         if (setsLightColor && active.parameters.effect === undefined && current.effect) {
           current.effect = null;
           clearedEffect = true;

@@ -6,7 +6,15 @@
  */
 
 import { useEffect, useState } from 'react';
-import { Box, CheckboxInput, HausButton, Heading, SelectInput, Text } from '@haus/ui';
+import {
+  Box,
+  CheckboxInput,
+  HausButton,
+  Heading,
+  SegmentedControl,
+  SelectInput,
+  Text,
+} from '@haus/ui';
 import { ExternalLink, RefreshCw } from 'lucide-react';
 import { ConnectionDetailLayout } from '../connections/ConnectionDetailLayout';
 import { BrandIcon } from '../../components/brand/BrandIcon';
@@ -195,22 +203,16 @@ export function HacsRepositoryDetails({
           <Text>Include beta releases</Text>
         </Text>
       </Box>
-      <Box className="filter-tabs">
-        <HausButton
-          variant="ghost"
-          aria-pressed={tab === 'overview'}
-          onPress={() => setTab('overview')}
-        >
-          Overview
-        </HausButton>
-        <HausButton
-          variant="ghost"
-          aria-pressed={tab === 'releases'}
-          onPress={() => setTab('releases')}
-        >
-          Release notes
-        </HausButton>
-      </Box>
+      <SegmentedControl
+        size="sm"
+        aria-label="Repository sections"
+        value={tab}
+        items={[
+          { value: 'overview', label: 'Overview' },
+          { value: 'releases', label: 'Release notes' },
+        ]}
+        onValueChange={setTab}
+      />
       <Box className="hacs-repository-content">
         {tab === 'overview' ? (
           <ServerMarkdown

@@ -84,6 +84,12 @@
       "development": "./src/view/*.ts",
       "default": "./dist/view/*.js"
     },
+    "./remote": {
+      "types": "./src/remote/index.ts",
+      "react-native": "./src/remote/index.ts",
+      "development": "./src/remote/index.ts",
+      "default": "./dist/remote/index.js"
+    },
     "./helper-client": {
       "types": "./src/helper-client.ts",
       "react-native": "./src/helper-client.ts",

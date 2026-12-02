@@ -6,11 +6,7 @@
  */
 
 import { useRef, useState } from 'react';
-import {
-  LIGHT_COLOUR_PRESETS,
-  hsvToRgb,
-  rgbToHsv,
-} from '@haus/core/transport';
+import { LIGHT_COLOUR_PRESETS, hsvToRgb, rgbToHsv } from '@haus/core/transport';
 import {
   lightActiveEffect,
   lightColor,
@@ -20,11 +16,7 @@ import {
   lightStateDescription,
   lightTemperature,
 } from '@haus/core/optimistic';
-import {
-  HausModalOverlay as Modal,
-  HausScrollArea as ScrollShadow,
-  Text,
-} from '@haus/ui';
+import { HausModalOverlay as Modal, HausScrollArea as ScrollShadow, Text } from '@haus/ui';
 import { LightModalPanel } from '@haus/ui/components';
 import { Layers } from 'lucide-react';
 import { buildAction, type HausAccessory, type HausAction } from '../../model';
@@ -141,6 +133,7 @@ export function LightGroupControl({
                 <LightModalPanel
                   idPrefix={`group-${accessory.id}`}
                   deviceName={displayName}
+                  entity={entity}
                   active={appearance.active}
                   stateSubtitle={lightGroupDescription(accessory)}
                   brightnessPct={
@@ -165,7 +158,9 @@ export function LightGroupControl({
                   canToggle={accessory.capabilities.includes('toggle')}
                   canBrightness={accessory.capabilities.includes('brightness')}
                   canColor={profile.color && accessory.capabilities.includes('color')}
-                  canTemperature={profile.temperature && accessory.capabilities.includes('temperature')}
+                  canTemperature={
+                    profile.temperature && accessory.capabilities.includes('temperature')
+                  }
                   effects={
                     accessory.capabilities.includes('effect') ? lightEffectOptions(entity) : []
                   }

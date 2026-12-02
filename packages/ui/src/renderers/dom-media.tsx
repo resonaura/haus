@@ -7,30 +7,16 @@
 
 import * as React from 'react';
 import type { RenderContext } from './contract.js';
-import { collectDataAttrs, mergeSurfaceStyle } from './dom-helpers.js';
-import type { HostCanvasProps, HostSurfacePointerEvent, HostVectorProps } from './host-media.js';
+import {
+  collectDataAttrs,
+  mergeSurfaceStyle,
+  wrapSurfacePointerEvent,
+  type RawPointerEventLike,
+} from './dom-helpers.js';
+import type { HostCanvasProps, HostVectorProps } from './host-media.js';
 import { compileStyleToReactCss } from './react-dom.js';
 export { DomVideo } from './video.js';
-
-export function wrapSurfacePointerEvent(
-  event: React.PointerEvent<Element>,
-): HostSurfacePointerEvent {
-  const target = event.currentTarget;
-  const pointerId = event.pointerId;
-  const rect = target.getBoundingClientRect();
-  return {
-    pointerId,
-    pointerType: event.pointerType,
-    button: event.button,
-    buttons: event.buttons,
-    clientX: event.clientX,
-    clientY: event.clientY,
-    rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
-    setPointerCapture: () => target.setPointerCapture(pointerId),
-    hasPointerCapture: () => target.hasPointerCapture(pointerId),
-    releasePointerCapture: () => target.releasePointerCapture(pointerId),
-  };
-}
+export { wrapSurfacePointerEvent, type RawPointerEventLike };
 
 function renderPathElement(
   entry: NonNullable<HostVectorProps['paths']>[number],

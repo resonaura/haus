@@ -27,3 +27,7 @@ node.key
 apps/node/data/
 apps/node/vision/model.onnx
 packages/ai/vision/model.onnx
+
+# ESPHome firmware secrets and build output
+firmware/**/secrets.yaml
+firmware/**/.esphome/

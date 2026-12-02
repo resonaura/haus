@@ -11,9 +11,9 @@ import { SolidMaterial } from '../../ir/materials.js';
 import {
   HausButton,
   HausDialog,
-  Pressable,
   Row,
   ScrollView,
+  SegmentedControl,
   Stack,
   Text,
   useHausUi,
@@ -109,89 +109,51 @@ export function AppDetailsModal({
             />
           </Row>
         </ManagementGlassCard>
-        <Row align="center" gapPx={8} wrap>
-          <Pressable
-            id="app-detail-tab-overview"
-            ariaPressed={tab === 'overview'}
-            onActivate={() => setTab('overview')}
-            style={{
-              layout: { direction: 'row', alignItems: 'center', padding: insets(6, 12) },
-              material: new SolidMaterial(
-                tab === 'overview' ? colorToken('surfaceActive') : colorToken('surfaceSecondary'),
-              ),
-              border: {
-                width: 1,
-                color: tab === 'overview' ? colorToken('accent') : colorToken('border'),
-              },
-              corners: corners(999),
+        <Row align="center" style={{ layout: { alignSelf: 'start', maxWidth: pct(100) } }}>
+          <SegmentedControl<'overview' | 'config' | 'logs'>
+            id="app-detail-tab"
+            size="sm"
+            aria-label="App sections"
+            value={tab}
+            items={[
+              { value: 'overview', label: 'Overview' },
+              ...(showConfigTab
+                ? [
+                    {
+                      value: 'config' as const,
+                      label: (
+                        <>
+                          <UiIcon name="sliders-horizontal" size={13} />
+                          <Text size={12} weight={tab === 'config' ? 600 : 500}>
+                            Configuration
+                          </Text>
+                        </>
+                      ),
+                    },
+                  ]
+                : []),
+              ...(app.logs
+                ? [
+                    {
+                      value: 'logs' as const,
+                      label: (
+                        <>
+                          <UiIcon name="file-text" size={13} />
+                          <Text size={12} weight={tab === 'logs' ? 600 : 500}>
+                            Logs
+                          </Text>
+                        </>
+                      ),
+                    },
+                  ]
+                : []),
+            ]}
+            onValueChange={(next) => {
+              setTab(next);
+              if (next === 'config') onOpenConfig?.();
+              if (next === 'logs' && !logs) onRefreshLogs();
             }}
-          >
-            <Text size={12} weight={tab === 'overview' ? 600 : 500}>
-              Overview
-            </Text>
-          </Pressable>
-          {showConfigTab && (
-            <Pressable
-              id="app-detail-tab-config"
-              ariaPressed={tab === 'config'}
-              onActivate={() => {
-                setTab('config');
-                onOpenConfig?.();
-              }}
-              style={{
-                layout: {
-                  direction: 'row',
-                  alignItems: 'center',
-                  gap: px(6),
-                  padding: insets(6, 12),
-                },
-                material: new SolidMaterial(
-                  tab === 'config' ? colorToken('surfaceActive') : colorToken('surfaceSecondary'),
-                ),
-                border: {
-                  width: 1,
-                  color: tab === 'config' ? colorToken('accent') : colorToken('border'),
-                },
-                corners: corners(999),
-              }}
-            >
-              <UiIcon name="sliders-horizontal" size={13} />
-              <Text size={12} weight={tab === 'config' ? 600 : 500}>
-                Configuration
-              </Text>
-            </Pressable>
-          )}
-          {app.logs && (
-            <Pressable
-              id="app-detail-tab-logs"
-              ariaPressed={tab === 'logs'}
-              onActivate={() => {
-                setTab('logs');
-                if (!logs) onRefreshLogs();
-              }}
-              style={{
-                layout: {
-                  direction: 'row',
-                  alignItems: 'center',
-                  gap: px(6),
-                  padding: insets(6, 12),
-                },
-                material: new SolidMaterial(
-                  tab === 'logs' ? colorToken('surfaceActive') : colorToken('surfaceSecondary'),
-                ),
-                border: {
-                  width: 1,
-                  color: tab === 'logs' ? colorToken('accent') : colorToken('border'),
-                },
-                corners: corners(999),
-              }}
-            >
-              <UiIcon name="file-text" size={13} />
-              <Text size={12} weight={tab === 'logs' ? 600 : 500}>
-                Logs
-              </Text>
-            </Pressable>
-          )}
+          />
         </Row>
 
         {error && (

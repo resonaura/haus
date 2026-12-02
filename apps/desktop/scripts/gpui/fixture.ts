@@ -11,6 +11,13 @@ import { pipeline } from 'node:stream/promises';
 
 export const camera = 'camera.video_fixture';
 const route = `/api/cameras/${camera}`;
+interface CameraFixtureOptions {
+  readonly stallFirst?: boolean;
+  readonly holdFirstRelease?: boolean;
+  readonly native?: boolean;
+  readonly retentionAllowed?: boolean;
+  readonly recording?: { readonly id: string; readonly bytes: Buffer };
+}
 
 function freezePlaylist(manifest: string): string {
   const lines = manifest.split(/\r?\n/);
@@ -24,7 +31,13 @@ function freezePlaylist(manifest: string): string {
 
 export async function openCameraFixture(
   directory: string,
-  { stallFirst = false, holdFirstRelease = false, native = false } = {},
+  {
+    stallFirst = false,
+    holdFirstRelease = false,
+    native = false,
+    retentionAllowed = false,
+    recording,
+  }: CameraFixtureOptions = {},
 ) {
   const token = randomUUID();
   const stalledManifest = stallFirst
@@ -42,6 +55,30 @@ export async function openCameraFixture(
   async function handle(request: IncomingMessage, response: ServerResponse) {
     if (request.headers.authorization !== `Bearer ${token}`) {
       response.writeHead(401).end();
+      return;
+    }
+    if (
+      recording &&
+      request.method === 'GET' &&
+      request.url === `/api/events/${recording.id}/original`
+    ) {
+      const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? '');
+      const start = range ? Number(range[1]) : 0;
+      const end = range?.[2]
+        ? Math.min(recording.bytes.length - 1, Number(range[2]))
+        : recording.bytes.length - 1;
+      if (start > end) {
+        response.writeHead(416, { 'content-range': `bytes */${recording.bytes.length}` }).end();
+        return;
+      }
+      response
+        .writeHead(range ? 206 : 200, {
+          'content-type': 'video/mp2t',
+          'content-length': end - start + 1,
+          'accept-ranges': 'bytes',
+          ...(range ? { 'content-range': `bytes ${start}-${end}/${recording.bytes.length}` } : {}),
+        })
+        .end(recording.bytes.subarray(start, end + 1));
       return;
     }
     if (request.url === `${route}/warm` && request.method === 'POST') {
@@ -71,6 +108,7 @@ export async function openCameraFixture(
       response.writeHead(200, { 'Content-Type': 'application/json' }).end(
         JSON.stringify({
           warm: active,
+          ...(retentionAllowed ? { retentionAllowed: true } : {}),
           streamPath: `${route}/live/index.m3u8`,
           ...(native ? { nativeStreamPath: `${route}/live.ts` } : {}),
         }),
@@ -125,6 +163,8 @@ export async function openCameraFixture(
     allowRelease: allowRelease.resolve,
     activationRequests: () => activationRequests,
     activeLeasesTaken: () => activations,
+    releasedLeases: () => releases,
+    remainingOwners: () => (owner ? 1 : 0),
     viewer: () =>
       new HausHelper({
         connected: true,
@@ -144,6 +184,10 @@ export async function openCameraFixture(
       owners.size === (holdFirstRelease ? 2 : 1) &&
       activations === (stallFirst || holdFirstRelease ? 2 : 1) &&
       releases === activations,
-    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      }),
   };
 }

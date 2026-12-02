@@ -6,6 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { colorToken } from '../ir/geometry.js';
 import { resolveColorToCss, type RenderContext } from '../renderers/contract.js';
 import type { HostSelectProps } from '../renderers/host.js';
+import { GpuiVector } from './shape.js';
 
 export function GpuiSelect({
   props,
@@ -17,10 +18,25 @@ export function GpuiSelect({
   context: RenderContext;
 }) {
   const foreground = resolveColorToCss(colorToken('textPrimary'), context.theme, false);
+  const muted = resolveColorToCss(colorToken('textMuted'), context.theme, false);
   const surface = resolveColorToCss(colorToken('surfaceElevated'), context.theme, false);
   const border = resolveColorToCss(colorToken('border'), context.theme, false);
   const hover = resolveColorToCss(colorToken('surfaceHover'), context.theme, false);
   const active = resolveColorToCss(colorToken('surfaceActive'), context.theme, false);
+
+  // `styleFor` defaults to `flexDirection: 'column'`; extract container sizing onto `<Select>`
+  // and keep `<SelectTrigger>` strictly horizontal so `<SelectValue>` never collapses vertically.
+  const {
+    display: _display,
+    flexDirection: _flexDirection,
+    width,
+    minWidth,
+    maxWidth,
+    flexGrow,
+    flexShrink,
+    alignSelf,
+    ...triggerStyle
+  } = style;
 
   return (
     <Select
@@ -32,17 +48,22 @@ export function GpuiSelect({
         textValue: option.label,
       }))}
       onValueChange={props.onChange}
+      style={{
+        flexDirection: 'column',
+        alignItems: 'stretch',
+        ...(width !== undefined ? { width } : {}),
+        ...(minWidth !== undefined ? { minWidth } : {}),
+        ...(maxWidth !== undefined ? { maxWidth } : {}),
+        ...(flexGrow !== undefined ? { flexGrow } : {}),
+        ...(flexShrink !== undefined ? { flexShrink } : {}),
+        ...(alignSelf !== undefined ? { alignSelf } : {}),
+      }}
     >
       <SelectTrigger
         testId={props.id}
         aria-label={props.ariaLabel}
         disabled={props.disabled}
         style={{
-          display: 'flex',
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 8,
           minHeight: typeof style.height === 'number' ? style.height : 34,
           paddingLeft: 10,
           paddingRight: 10,
@@ -54,17 +75,39 @@ export function GpuiSelect({
           backgroundColor: surface,
           color: foreground,
           fontSize: 12.5,
-          ...style,
+          ...triggerStyle,
+          display: 'flex',
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 8,
         }}
       >
         <SelectValue
           placeholder="Select…"
           style={{
             minWidth: 0,
+            flexGrow: 1,
             flexShrink: 1,
             overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            lineClamp: 1,
             fontSize: style.fontSize ?? 12.5,
           }}
+        />
+        <GpuiVector
+          props={{
+            viewWidth: 24,
+            viewHeight: 24,
+            width: 14,
+            height: 14,
+            stroke: muted,
+            strokeWidth: 2,
+            ariaHidden: true,
+            paths: [{ d: 'm6 9 6 6 6-6' }],
+            style: { layout: { flexShrink: 0 } },
+          }}
+          context={context}
         />
       </SelectTrigger>
       <SelectContent

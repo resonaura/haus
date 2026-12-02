@@ -13,11 +13,13 @@ import {
   HausCode,
   HausDisclosure,
   HausLink,
+  HausSpinner,
   Pressable,
+  SegmentedControl,
   Text,
   TextInput,
 } from '@haus/ui';
-import { LoaderCircle, Radio, Server } from 'lucide-react';
+import { Radio, Server } from 'lucide-react';
 import { Dialog } from '@haus/ui/components';
 import { serverRequest } from './server-api';
 import { serverManagementId } from './server-connections';
@@ -182,28 +184,22 @@ export function PairServerDialog({
             : 'See your server’s resources, disks and running services. Choose whether it also helps with cameras and recovery copies.'}
       </Text>
       {!monitoringOnly && !paired && (
-        <Box className="server-backup-actions">
-          <HausButton
-            variant={attachMode ? 'ghost' : 'secondary'}
-            isDisabled={busy}
-            onPress={() => setAttachMode(false)}
-          >
-            Add worker Hub
-          </HausButton>
-          <HausButton
-            variant={attachMode ? 'secondary' : 'ghost'}
-            isDisabled={busy}
-            onPress={() => setAttachMode(true)}
-          >
-            Join existing Coordinator
-          </HausButton>
-        </Box>
+        <SegmentedControl<'worker' | 'coordinator'>
+          size="sm"
+          aria-label="Cluster pairing mode"
+          value={attachMode ? 'coordinator' : 'worker'}
+          items={[
+            { value: 'worker', label: 'Add worker Hub', disabled: busy },
+            { value: 'coordinator', label: 'Join existing Coordinator', disabled: busy },
+          ]}
+          onValueChange={(mode) => setAttachMode(mode === 'coordinator')}
+        />
       )}
       <Box className="nvr-discovery">
         <Box className="discovery-label">
           {searchingForNodes ? (
             <>
-              <LoaderCircle className="spin" size={15} />
+              <HausSpinner size={15} label="Looking for Haus NVR nodes" />
               Looking for Haus NVR nodes…
             </>
           ) : (

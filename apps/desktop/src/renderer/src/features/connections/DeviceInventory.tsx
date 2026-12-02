@@ -6,7 +6,16 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { Box, HausButton, Heading, Pressable, SelectInput, Text, TextInput } from '@haus/ui';
+import {
+  Box,
+  HausButton,
+  Heading,
+  ManagementFilterBar,
+  Pressable,
+  SelectInput,
+  Text,
+  TextInput,
+} from '@haus/ui';
 import {
   AlertTriangle,
   Plus,
@@ -170,19 +179,16 @@ export function DeviceInventory({
           )}
         </Box>
       )}
-      <Box className="filter-tabs" ariaLabel="Device filters">
-        {filters.map((item) => (
-          <Pressable
-            key={item.id}
-            ariaPressed={filter === item.id}
-            className={filter === item.id ? 'selected' : ''}
-            onPress={() => setFilter(item.id)}
-          >
-            {item.label}
-            <Text>{scoped.filter((d) => matchesFilter(d, item.id)).length}</Text>
-          </Pressable>
-        ))}
-      </Box>
+      <ManagementFilterBar
+        idPrefix="device-inventory-filter"
+        tabs={filters.map((item) => ({
+          id: item.id,
+          label: item.label,
+          count: scoped.filter((d) => matchesFilter(d, item.id)).length,
+        }))}
+        activeId={filter}
+        onChange={setFilter}
+      />
       {firstPending && firstPendingCopy && (
         <Box className="inventory-tuya-banner" role="region" ariaLabel="Pending Tuya camera setup">
           <Box className="inventory-tuya-banner-copy">

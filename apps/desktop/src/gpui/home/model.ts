@@ -278,6 +278,8 @@ export type DeviceIntent =
   | 'heater-mode'
   | 'play-pause'
   | 'volume'
+  | 'media-mute'
+  | 'media-source'
   | 'remote-command'
   | 'media-next'
   | 'media-previous'
@@ -312,6 +314,25 @@ export function availableDeviceActions(
   return actions.flatMap((action) =>
     Object.hasOwn(snapshot.services[action.domain] ?? {}, service) ? [{ ...action, service }] : [],
   );
+}
+
+export function collectDismissedLightIds(
+  devices: readonly HomeDevice[] | undefined,
+  target: DeviceTarget,
+  intent: DeviceIntent,
+  value?: unknown,
+): string[] {
+  if (!devices?.length) return [];
+  if (intent !== 'toggle' && !(intent === 'brightness' && Number(value ?? 0) <= 0)) return [];
+  const targets = Array.isArray(target) ? target : [target];
+  return devices
+    .filter(
+      (item) =>
+        item.active &&
+        (targets.includes(item.id) ||
+          item.accessory.entityIds.some((entityId) => targets.includes(entityId))),
+    )
+    .map((item) => item.id);
 }
 
 export function availableAction(

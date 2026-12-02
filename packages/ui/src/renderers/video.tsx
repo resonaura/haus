@@ -6,7 +6,7 @@ import { collectDataAttrs, mergeSurfaceStyle } from './dom-helpers.js';
 import { compileStyleToReactCss } from './react-dom.js';
 import { assignRef } from './scroll-handle.js';
 import { MediaComposition } from '../primitives/composition.js';
-import type { MediaSize } from '../controls/camera/presentation.js';
+import { playbackVolume, type MediaSize } from '../controls/camera/presentation.js';
 import { observeAmbientVideo } from '../web/ambient.js';
 
 function wrapVideoEvent(event: React.SyntheticEvent<HTMLVideoElement>): HostVideoEvent {
@@ -39,6 +39,9 @@ export function DomVideo({
     [props.videoRef],
   );
   const composed = Boolean(props.composition || props.ambilight);
+  React.useEffect(() => {
+    if (element.current) element.current.volume = playbackVolume(props.volume);
+  }, [props.volume, composed]);
   React.useEffect(() => {
     if (!composed || !props.ambilight || !element.current || !ambient.current) return;
     return observeAmbientVideo(

@@ -2,6 +2,7 @@
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { sidebarLog } from '../main/logging/logger.js';
 import type { SidebarMaterial } from '../shared/native.js';
 import {
   applyNativeWindowsMaterial,
@@ -274,7 +275,8 @@ export function createNativeWindowsDwmBridge(koffi: WindowsDwmKoffi): WindowsDwm
           size: dwm.accentSize,
         };
         return dwm.setCompositionFn(handle, data) !== 0;
-      } catch {
+      } catch (error) {
+        sidebarLog.warn('Windows acrylic fallback unavailable', error);
         return false;
       }
     },

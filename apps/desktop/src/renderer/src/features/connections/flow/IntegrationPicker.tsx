@@ -6,7 +6,7 @@
  */
 
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
-import { Box, Pressable, Text, TextInput } from '@haus/ui';
+import { Box, ManagementFilterBar, Pressable, Text, TextInput } from '@haus/ui';
 import { ArrowDownAZ, Plus, Search, ShieldCheck, X } from 'lucide-react';
 import { AddHacsRepoDialog } from '../../community/AddHacsRepoDialog';
 import { IntegrationBrandDetail } from './brand-detail';
@@ -240,31 +240,19 @@ export const IntegrationPicker = memo(function IntegrationPicker({
 
       {showEcosystemTabs && (
         <Box className="integration-ecosystem-row">
-          <Box
-            className="integration-ecosystem-tabs"
-            role="tablist"
-            ariaLabel="Filter integrations by ecosystem"
-          >
-            {ECOSYSTEM_TABS.map((tab) => {
-              const count = ecosystemCounts[tab.id];
-              const active = ecosystem === tab.id;
-              return (
-                <Pressable
-                  key={tab.id}
-                  role="tab"
-                  ariaSelected={active}
-                  className={`integration-ecosystem-tab${active ? ' is-active' : ''}`}
-                  onPress={() => {
-                    setEcosystem(tab.id);
-                    if (indexOpen) setIndexOpen(false);
-                  }}
-                >
-                  <Text>{tab.label}</Text>
-                  <Text className="integration-ecosystem-tab-count">{count.toLocaleString()}</Text>
-                </Pressable>
-              );
-            })}
-          </Box>
+          <ManagementFilterBar<IntegrationEcosystem>
+            idPrefix="integration-ecosystem"
+            tabs={ECOSYSTEM_TABS.map((tab) => ({
+              id: tab.id,
+              label: tab.label,
+              count: ecosystemCounts[tab.id],
+            }))}
+            activeId={ecosystem}
+            onChange={(next) => {
+              setEcosystem(next);
+              if (indexOpen) setIndexOpen(false);
+            }}
+          />
           <Text className="integration-grouping-note">
             <ShieldCheck size={13} />
             Grouped by brand &amp; ranked by stability — select any brand for combined or separate

@@ -36,12 +36,12 @@ const services: Snapshot['services'] = {
 describe('light controls follow advertised capabilities', () => {
   it.each([
     [['rgb'], ['toggle', 'brightness', 'color']],
-    [['color_temp'], ['toggle', 'brightness', 'temperature']],
+    [['color_temp'], ['toggle', 'brightness', 'temperature', 'adaptive-lighting']],
     [['brightness'], ['toggle', 'brightness']],
     [['onoff'], ['toggle']],
     [
       ['rgb', 'color_temp'],
-      ['toggle', 'brightness', 'color', 'temperature'],
+      ['toggle', 'brightness', 'color', 'temperature', 'adaptive-lighting'],
     ],
   ])('exposes only the controls supported by %j', (modes, expected) => {
     const light = entity('light.example', 'on', {

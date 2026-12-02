@@ -14,9 +14,9 @@ import {
   ManagementGlassCard,
   ManagementStatusPill,
   pct,
-  Pressable,
   px,
   Row,
+  SegmentedControl,
   Stack,
   Text,
   TextInput,
@@ -268,24 +268,16 @@ export const InstalledApps = memo(function InstalledApps({ admin }: { admin: boo
 
   return (
     <UiBox semantic="section" className="native-apps">
-      <UiBox className="filter-tabs" role="tablist" ariaLabel="Apps views">
-        <Pressable
-          role="tab"
-          ariaSelected={tab === 'installed'}
-          ariaPressed={tab === 'installed'}
-          onPress={() => setTab('installed')}
-        >
-          Installed{apps ? ` (${apps.length})` : ''}
-        </Pressable>
-        <Pressable
-          role="tab"
-          ariaSelected={tab === 'catalog'}
-          ariaPressed={tab === 'catalog'}
-          onPress={() => setTab('catalog')}
-        >
-          Catalog
-        </Pressable>
-      </UiBox>
+      <SegmentedControl<'installed' | 'catalog'>
+        size="sm"
+        aria-label="Apps views"
+        value={tab}
+        items={[
+          { value: 'installed', label: `Installed${apps ? ` (${apps.length})` : ''}` },
+          { value: 'catalog', label: 'Catalog' },
+        ]}
+        onValueChange={setTab}
+      />
       {tab === 'catalog' ? (
         <AppCatalogBrowser
           admin={admin}

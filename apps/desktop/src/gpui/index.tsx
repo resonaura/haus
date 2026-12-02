@@ -23,10 +23,12 @@ import { probeInitialLinuxMaterial } from '../platform/materials.js';
 import { buildGpuiWindowOptions } from '../platform/window-controls.js';
 import { GpuiHomeRuntime } from './home/runtime.js';
 import { LiveHome } from './home/view.js';
-import { GpuiCameraStreams } from './camera/stream.js';
+import { CAMERA_STREAM_LIFECYCLE, GpuiCameraStreams } from './camera/stream.js';
+import { upgradeCameraStreams, type CameraStreamUpgrade } from './camera/upgrade.js';
 import { GpuiWindow } from './window.js';
 import { requireGpuiBun } from './bun.js';
 import { resolveGpuiStartupOptions, resolveInitialGpuiSession } from './startup.js';
+import { desktopLog } from '../main/logging/logger.js';
 
 interface GpuiSession {
   runtime: GpuiHomeRuntime;
@@ -44,6 +46,7 @@ declare global {
   var hausGpuiFeedback: Promise<GpuiFeedback> | undefined;
   var hausGpuiPlatform: Promise<GpuiPlatform> | undefined;
   var hausGpuiSession: Promise<GpuiSession> | undefined;
+  var hausGpuiStreamUpgrade: CameraStreamUpgrade<GpuiCameraStreams> | undefined;
   var hausGpuiWindow: GpuiWindow | undefined;
   var hausGpuiStopIdleGc: (() => void) | undefined;
 }
@@ -83,7 +86,15 @@ function openSession() {
       globalThis.hausGpuiSession = undefined;
       throw error;
     });
-  return globalThis.hausGpuiSession;
+  return globalThis.hausGpuiSession.then(async (session) => {
+    session.streams = await upgradeCameraStreams(
+      session.streams,
+      CAMERA_STREAM_LIFECYCLE,
+      () => new GpuiCameraStreams(new MediaRuntime(), session.runtime.createCameraViewer),
+      (globalThis.hausGpuiStreamUpgrade ??= {}),
+    );
+    return session;
+  });
 }
 
 const resolution = await resolveInitialGpuiSession({
@@ -96,14 +107,16 @@ const resolution = await resolveInitialGpuiSession({
 });
 const initial = resolution.initial;
 const initialError = resolution.initialError;
+if (initialError) desktopLog.warn(initialError);
 
 const initialLinuxMaterial =
   process.platform === 'linux' ? await probeInitialLinuxMaterial() : undefined;
 const reduceTransparency = await probeSystemReducedTransparency();
 
+const isFirstWindowMount = !globalThis.hausGpuiWindow;
 globalThis.hausGpuiWindow ??= new GpuiWindow(
   buildGpuiWindowOptions({
-    title: resolution.showLive || startup.forceLive ? 'Haus' : 'Haus · GPUIX Preview',
+    title: 'Haus',
     focus: !background,
     reduceTransparency,
     linuxMaterial: initialLinuxMaterial,
@@ -111,6 +124,8 @@ globalThis.hausGpuiWindow ??= new GpuiWindow(
   undefined,
   { initialLinuxMaterial, reduceTransparency },
 );
+if (isFirstWindowMount) desktopLog.info(`Ready (${process.platform})`);
+else desktopLog.info('Hot reload applied');
 const window = globalThis.hausGpuiWindow;
 if (initial) initial.streams.setWindowActive(() => window.renderer.isWindowActive());
 const subscribeKeyDown = (listener: (event: KeyEvent) => void) => window.onWindowKeyDown(listener);

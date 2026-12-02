@@ -7,7 +7,7 @@
 
 import { orderPowerStripOutlets } from '@haus/core/transport';
 import { deviceDisplayName } from './device-name.js';
-import type { Device, HassEntity, Snapshot } from './types.js';
+import type { Device, HassEntity, HausAccessory, Snapshot } from './types.js';
 
 const key = (value: unknown) =>
   String(value ?? '')
@@ -15,6 +15,41 @@ const key = (value: unknown) =>
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
 const deviceName = (device?: Device) => key(device?.name_by_user || device?.name);
+
+export function isCameraSpotlight(entity: HassEntity): boolean {
+  return (
+    entity.entity_id.startsWith('light.') &&
+    (entity.attributes.haus_camera_role === 'spotlight' ||
+      /(?:^|_)spotlight$/.test(entity.entity_id))
+  );
+}
+
+export function relatedCameraAccessories(
+  accessories: readonly HausAccessory[],
+  cameraId: string,
+): HausAccessory[] {
+  const owner =
+    accessories.find((item) => item.primaryEntityId === cameraId) ??
+    accessories.find((item) => item.entityIds.includes(cameraId));
+  if (!owner) return [];
+  return accessories.filter(
+    (item) => item === owner || Boolean(owner.deviceId && item.deviceId === owner.deviceId),
+  );
+}
+
+export function cameraProviderHint(snapshot: Snapshot, cameraId: string): 'eufy' | undefined {
+  return snapshot.devices.some(
+    (device) =>
+      /eufy/i.test(device.manufacturer ?? '') &&
+      snapshot.entities.some(
+        (entry) =>
+          entry.device_id === device.id &&
+          [cameraId, `${cameraId}_internal`].includes(entry.entity_id),
+      ),
+  )
+    ? 'eufy'
+    : undefined;
+}
 
 /** Join camera transports and control integrations only on an unambiguous identity. */
 export function cameraRelationships(snapshot: Snapshot) {

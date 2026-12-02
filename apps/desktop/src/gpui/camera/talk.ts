@@ -66,14 +66,21 @@ export function nativeTalkPort(
       signal.addEventListener('abort', stop, { once: true });
       void closed.finally(() => signal.removeEventListener('abort', stop)).catch(() => undefined);
       // Upload begins immediately, but the control stays connecting until the Hub accepts it.
-      await Promise.race([
-        ready,
-        closed.then(() => {
-          throw new Error('Talkback was interrupted.');
-        }),
-      ]);
-      scope.throwIfAborted();
-      return { closed, stop, level: () => level };
+      try {
+        await Promise.race([
+          ready,
+          closed.then(() => {
+            throw new Error('Talkback was interrupted.');
+          }),
+        ]);
+        scope.throwIfAborted();
+        return { closed, stop, level: () => level };
+      } catch (error) {
+        stop();
+        // A rejected open is also a cleanup barrier for the capture process and upload.
+        await Promise.allSettled([closed]);
+        throw error;
+      }
     },
   };
 }

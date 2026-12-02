@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import {
-  cameraPtzButtons,
   demoCameraEvents,
   recordingDay,
   recordingDayRange,
@@ -21,10 +20,10 @@ import {
   CameraOverlayTimeline,
   CameraPtzPanel,
   CameraRecordingCalendar,
-  type CameraPtzControlAvailability,
   type CameraViewMode,
   cameraEventItems,
   cameraRecordingClock,
+  useCameraAudio,
 } from '@haus/ui/components';
 import type { DeviceControl } from '../home/cards.js';
 import { availableAction } from '../home/model.js';
@@ -39,6 +38,7 @@ import { demoCameraPreviewSrc } from './preview-image.js';
 import type { GpuiCameraStreams } from './stream.js';
 import type { CameraServiceAvailability, GpuiCameraApi } from './transport.js';
 import { useNativeCameraPlayback } from './playback.js';
+import { useRelatedCameraControls } from './related.js';
 
 export function GpuiCameraModal({
   cameraId,
@@ -139,35 +139,14 @@ export function GpuiCameraModal({
     [events],
   );
 
-  const relatedAccessories = useMemo(() => {
-    if (!cameraAccessory) return [];
-    if (!cameraAccessory.deviceId) return [cameraAccessory];
-    return allAccessories.filter((item) => item.deviceId === cameraAccessory.deviceId);
-  }, [allAccessories, cameraAccessory]);
-
-  const relatedEntities = useMemo(
-    () => [
-      ...new Map(
-        relatedAccessories
-          .flatMap((acc) => [acc.state, ...acc.secondaryEntities])
-          .map((entity) => [entity.entity_id, entity]),
-      ).values(),
-    ],
-    [relatedAccessories],
+  const { relatedEntities, ptzButtons, ptzAvailability, hasPtz } = useRelatedCameraControls(
+    cameraAccessory,
+    allAccessories,
   );
-
-  const ptzButtons = useMemo(() => cameraPtzButtons(relatedEntities), [relatedEntities]);
-  const ptzAvailability: CameraPtzControlAvailability = {
-    up: Boolean(ptzButtons?.up),
-    down: Boolean(ptzButtons?.down),
-    left: Boolean(ptzButtons?.left),
-    right: Boolean(ptzButtons?.right),
-    zoomIn: Boolean(ptzButtons?.zoomIn),
-    zoomOut: Boolean(ptzButtons?.zoomOut),
-    stop: Boolean(ptzButtons?.stop),
-    home: Boolean(ptzButtons?.home),
-  };
-  const hasPtz = Boolean(ptzButtons);
+  const audio = useCameraAudio({
+    sourceKey: selectedRecording?.id ?? cameraId,
+    enabled: !demo && Boolean(streaming),
+  });
 
   useEffect(() => {
     if (demo || (streaming && liveState === 'playing') || !fetchSnapshot || selectedRecording)
@@ -294,6 +273,8 @@ export function GpuiCameraModal({
       recordingFrames={recordingFrames}
       onStateChange={setLiveState}
       onTimeUpdate={onTimeUpdate}
+      muted={audio.muted}
+      onAudioState={audio.onAudioState}
       onRetry={retry}
       onRecordingEnded={() => {
         const next = selectedRecording && nextRecording(events, selectedRecording.id);
@@ -434,9 +415,7 @@ export function GpuiCameraModal({
         />
       }
       playing={playing}
-      muted
-      muteLabel="Camera audio output is unavailable in this native client."
-      muteDisabled
+      {...audio.toolbar}
       fill={fill}
       hasPtz={hasPtz}
       ptzOpen={ptzOpen}

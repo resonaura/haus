@@ -9,22 +9,33 @@ import { colorToken, corners, insets, pct, px, rgba, type ColorValue } from '../
 import { LiquidGlassMaterial, SolidMaterial } from '../ir/materials.js';
 import type { UiStyleSpec, UiTheme } from '../ir/node.js';
 import { defineStyleSheet } from './sheet.js';
-import { SWITCH_SIZES, SLIDER_SIZES } from '../tokens/controls.js';
-export { SWITCH_SIZES, SLIDER_SIZES } from '../tokens/controls.js';
+import {
+  createGlassSurfaceMaterial,
+  SLIDER_SIZES,
+  SWITCH_SIZES,
+  THUMB_SHADOWS,
+} from '../tokens/controls.js';
+export { SLIDER_SIZES, SWITCH_SIZES } from '../tokens/controls.js';
 
 export function resolveCapsuleThumbColor(
   accentColor: ColorValue | undefined,
   theme: UiTheme,
 ): ColorValue {
-  if (!accentColor || (accentColor.kind === 'token' && accentColor.name === 'accent')) {
+  if (
+    !accentColor ||
+    (accentColor.kind === 'token' &&
+      (accentColor.name === 'accent' ||
+        accentColor.name === 'switchOn' ||
+        accentColor.name === 'controlAccent'))
+  ) {
     return theme.color('accentForeground');
   }
   if (accentColor.kind === 'rgba') {
     const lum = (0.2126 * accentColor.r + 0.7152 * accentColor.g + 0.0722 * accentColor.b) / 255;
-    return lum > 0.58 ? rgba(12, 14, 18, 0.96) : rgba(255, 255, 255, 0.98);
+    return lum > 0.72 ? rgba(12, 14, 18, 0.96) : rgba(255, 255, 255, 0.98);
   }
   if (accentColor.kind === 'oklch') {
-    return accentColor.l > 0.68 ? rgba(12, 14, 18, 0.96) : rgba(255, 255, 255, 0.98);
+    return accentColor.l > 0.78 ? rgba(12, 14, 18, 0.96) : rgba(255, 255, 255, 0.98);
   }
   return theme.color('accentForeground');
 }
@@ -191,13 +202,11 @@ export interface SwitchStyleProps {
 
 export const switchStyles = defineStyleSheet('switch', (theme, props: SwitchStyleProps) => {
   const dim = SWITCH_SIZES[props.size];
-  const isDark = theme.mode === 'dark';
-  const travel = dim.width - dim.thumbWidth - dim.pad * 2;
-  const activeFill = props.accentColor ?? theme.color('accent');
-  const uncheckedFill = isDark ? rgba(255, 255, 255, 0.16) : rgba(0, 0, 0, 0.12);
+  const activeFill = props.accentColor ?? theme.color('switchOn');
+  const uncheckedFill = theme.color('switchTrack');
   const thumbColor = props.checked
     ? resolveCapsuleThumbColor(props.accentColor, theme)
-    : rgba(255, 255, 255, isDark ? 0.92 : 0.98);
+    : rgba(255, 255, 255, theme.mode === 'dark' ? 0.94 : 1);
 
   return {
     wrapper: {
@@ -207,14 +216,14 @@ export const switchStyles = defineStyleSheet('switch', (theme, props: SwitchStyl
         alignItems: 'center',
         gap: px(10),
       },
-      cursor: props.disabled ? 'not-allowed' : 'pointer',
+      cursor: props.disabled ? 'default' : 'pointer',
     },
     track: {
       layout: {
         display: 'inline-flex',
         direction: 'row',
         alignItems: 'center',
-        justifyContent: 'start',
+        justifyContent: props.checked ? 'end' : 'start',
         width: px(dim.width),
         height: px(dim.height),
         padding: insets(dim.pad),
@@ -223,12 +232,12 @@ export const switchStyles = defineStyleSheet('switch', (theme, props: SwitchStyl
       material: new SolidMaterial(props.checked ? activeFill : uncheckedFill),
       corners: corners(999, 'round'),
       border: { width: 0, style: 'none', color: rgba(0, 0, 0, 0) },
-      opacity: props.disabled ? 0.45 : 1,
-      cursor: props.disabled ? 'not-allowed' : 'pointer',
+      opacity: props.disabled ? 0.35 : 1,
+      cursor: props.disabled ? 'default' : 'pointer',
       transitionMs: 190,
       states: {
-        hover: { opacity: 0.93 },
-        pressed: { transform: { scale: 0.97 } },
+        hover: { opacity: 0.96 },
+        pressed: { transform: { scale: 0.98 } },
       },
     },
     thumb: {
@@ -239,8 +248,8 @@ export const switchStyles = defineStyleSheet('switch', (theme, props: SwitchStyl
       },
       material: new SolidMaterial(thumbColor),
       corners: corners(999, 'round'),
-      shadows: [{ offsetX: 0, offsetY: 1, blurRadius: 2.5, color: rgba(0, 0, 0, 0.22) }],
-      transform: { translateX: props.checked ? travel : 0 },
+      shadows: THUMB_SHADOWS,
+      transform: { translateX: props.checked ? dim.travel : 0 },
       pointerEvents: 'none',
       transitionMs: 190,
     },
@@ -261,17 +270,16 @@ export interface SliderStyleProps {
 }
 
 export const sliderStyles = defineStyleSheet('slider', (theme, props: SliderStyleProps) => {
-  const isDark = theme.mode === 'dark';
   const dim = SLIDER_SIZES[props.size ?? 'md'];
   const clampedRatio = Math.max(0, Math.min(100, props.ratioPct));
-  const activeFill = props.accentColor ?? theme.color('accent');
-  const grooveFill = isDark ? rgba(255, 255, 255, 0.11) : rgba(0, 0, 0, 0.09);
-  const thumbColor = resolveCapsuleThumbColor(props.accentColor, theme);
+  const activeFill = props.accentColor ?? theme.color('controlAccent');
+  const grooveFill = theme.color('sliderRail');
+  const thumbColor = rgba(255, 255, 255, 1);
 
   return {
     root: {
       layout: { display: 'flex', direction: 'column', gap: px(8), width: pct(100) },
-      opacity: props.disabled ? 0.45 : 1,
+      opacity: props.disabled ? 0.35 : 1,
     },
     header: {
       layout: {
@@ -299,9 +307,9 @@ export const sliderStyles = defineStyleSheet('slider', (theme, props: SliderStyl
         display: 'flex',
         alignItems: 'center',
         width: pct(100),
-        height: px(dim.trackHeight),
+        height: px(dim.height),
       },
-      cursor: props.disabled ? 'not-allowed' : 'pointer',
+      cursor: props.disabled ? 'default' : 'pointer',
     },
     track: {
       layout: {
@@ -332,6 +340,15 @@ export const sliderStyles = defineStyleSheet('slider', (theme, props: SliderStyl
       corners: corners(999, 'round'),
       pointerEvents: 'none',
     },
+    thumbRow: {
+      layout: {
+        display: 'flex',
+        direction: 'row',
+        alignItems: 'center',
+        width: pct(100),
+      },
+      pointerEvents: 'none',
+    },
     spacer: {
       layout: {
         width: px(0),
@@ -349,7 +366,7 @@ export const sliderStyles = defineStyleSheet('slider', (theme, props: SliderStyl
       },
       material: new SolidMaterial(thumbColor),
       corners: corners(999, 'round'),
-      shadows: [{ offsetX: 0, offsetY: 1, blurRadius: 2, color: rgba(0, 0, 0, 0.2) }],
+      shadows: THUMB_SHADOWS,
       pointerEvents: 'none',
     },
     boundsRow: {
@@ -367,19 +384,18 @@ export const sliderStyles = defineStyleSheet('slider', (theme, props: SliderStyl
 });
 
 export const segmentedStyles = defineStyleSheet('segmented', (theme, selected: boolean) => {
-  const isDark = theme.mode === 'dark';
   return {
     root: {
       layout: {
         display: 'inline-flex',
         direction: 'row',
         alignItems: 'center',
-        gap: px(2),
-        padding: insets(3),
+        gap: px(0),
+        padding: insets(2),
       },
-      material: new SolidMaterial(theme.color('controlFill')),
+      material: createGlassSurfaceMaterial(theme, { variant: 'field', rimPreset: 'pill' }),
       corners: corners(999, 'round'),
-      border: { width: 1, style: 'solid', color: colorToken('border') },
+      border: { width: 0.5, style: 'solid', color: colorToken('materialEdge') },
     },
     option: {
       layout: {
@@ -387,18 +403,19 @@ export const segmentedStyles = defineStyleSheet('segmented', (theme, selected: b
         direction: 'row',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: insets(5, 12),
+        height: px(28),
+        padding: insets(0, 14),
       },
       material: selected
-        ? new SolidMaterial(isDark ? theme.color('controlFillActive') : theme.color('surface'))
+        ? new SolidMaterial(colorToken('segmentThumb'))
         : new SolidMaterial(rgba(0, 0, 0, 0)),
       corners: corners(999, 'round'),
       border: { width: 0, style: 'none', color: rgba(0, 0, 0, 0) },
       typography: {
-        size: 12.5,
+        size: 13,
         lineHeight: 1.2,
         weight: selected ? 600 : 500,
-        color: selected ? colorToken('textPrimary') : colorToken('textMuted'),
+        color: colorToken('segmentLabel'),
       },
       shadows: selected
         ? [{ offsetX: 0, offsetY: 1, blurRadius: 3, color: rgba(0, 0, 0, 0.14) }]

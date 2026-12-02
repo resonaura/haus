@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { KeyEvent } from '@gpuix/react';
 import { CompactDashboard, ConnectHomePanel } from '@haus/ui/components';
 import { HausButton, HausUiProvider, Row, Text } from '@haus/ui/primitives';
@@ -95,6 +95,50 @@ export function LiveHome({
     setCodeValue('');
   };
 
+  const openExternal = platform.openExternal;
+  const controlBlockedRef = useRef(false);
+  controlBlockedRef.current = state.busy || state.offline;
+  const handleControl = useCallback(
+    (
+      id: Parameters<typeof runtime.controlDevice>[0],
+      intent: Parameters<typeof runtime.controlDevice>[1],
+      value?: unknown,
+    ) => {
+      if (controlBlockedRef.current) return;
+      void runtime.controlDevice(id, intent, value);
+    },
+    [runtime],
+  );
+  const handleFavorite = useCallback(
+    (id: string, favorite: boolean) => void runtime.setFavorite(id, favorite),
+    [runtime],
+  );
+  const handleTheme = useCallback(
+    (theme: typeof preferences.theme) => void runtime.setTheme(theme),
+    [runtime],
+  );
+  const handleGrouping = useCallback(
+    (enabled: boolean) => void runtime.setLightGrouping(enabled),
+    [runtime],
+  );
+  const handlePreferencesPatch = useCallback(
+    (patch: Parameters<typeof runtime.savePreferences>[0]) => void runtime.savePreferences(patch),
+    [runtime],
+  );
+  const handleResetLightGroups = useCallback(
+    () => void runtime.resetSeparatedLightGroups(),
+    [runtime],
+  );
+  const handleToggleDemo = useCallback((enabled: boolean) => setDemoOverride(enabled), []);
+  const handleConnect = useCallback(() => setManagingConnection(true), []);
+  const handleManage = useMemo(
+    () =>
+      openExternal ? (url: string) => void runtime.openDeviceAddress(url, openExternal) : undefined,
+    [openExternal, runtime],
+  );
+  const handleRefresh = useCallback(() => void runtime.reconnect(), [runtime]);
+  const handleDisconnect = useCallback(() => void runtime.disconnect(), [runtime]);
+
   const notice = (
     <>
       {state.error && (
@@ -188,7 +232,6 @@ export function LiveHome({
       );
     }
 
-    const openExternal = platform.openExternal;
     return (
       <HomeWorkspace
         key={state.session.url}
@@ -213,22 +256,17 @@ export function LiveHome({
         canFavorite={!state.busy && !state.offline && state.preferenceStatus === 'synced'}
         sessionMeta={sessionMeta}
         notice={notice}
-        onControl={(id, intent, value) => {
-          if (state.busy || state.offline) return;
-          void runtime.controlDevice(id, intent, value);
-        }}
-        onFavorite={(id, favorite) => void runtime.setFavorite(id, favorite)}
-        onTheme={(theme) => void runtime.setTheme(theme)}
-        onGrouping={(enabled) => void runtime.setLightGrouping(enabled)}
-        onPreferencesPatch={(patch) => void runtime.savePreferences(patch)}
-        onResetLightGroups={() => void runtime.resetSeparatedLightGroups()}
-        onToggleDemo={(enabled) => setDemoOverride(enabled)}
-        onConnect={() => setManagingConnection(true)}
-        onManage={
-          openExternal ? (url) => void runtime.openDeviceAddress(url, openExternal) : undefined
-        }
-        onRefresh={() => void runtime.reconnect()}
-        onDisconnect={() => void runtime.disconnect()}
+        onControl={handleControl}
+        onFavorite={handleFavorite}
+        onTheme={handleTheme}
+        onGrouping={handleGrouping}
+        onPreferencesPatch={handlePreferencesPatch}
+        onResetLightGroups={handleResetLightGroups}
+        onToggleDemo={handleToggleDemo}
+        onConnect={handleConnect}
+        onManage={handleManage}
+        onRefresh={handleRefresh}
+        onDisconnect={handleDisconnect}
       />
     );
   }

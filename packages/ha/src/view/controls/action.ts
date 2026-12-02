@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
+import { quantizeKelvin, resolveLightCapabilities } from '@haus/core/optimistic';
 import { entityDomain } from '../capabilities.js';
 import { lightEffects } from '../../light-profile.js';
 import type { HassEntity, HausAction } from '../types.js';
@@ -61,17 +62,32 @@ export function buildAction(entity: HassEntity, intent: string, value?: unknown)
     case 'color':
       ensure('light');
       return action('turn_on', { rgb_color: rgbColor(value) });
-    case 'temperature':
+    case 'temperature': {
       ensure('light');
+      const caps = resolveLightCapabilities(entity);
+      const raw = numberInRange(value, caps.minKelvin, caps.maxKelvin);
       return action('turn_on', {
-        color_temp_kelvin: Math.round(
-          numberInRange(
-            value,
-            limit(attrs.min_color_temp_kelvin, 2000),
-            limit(attrs.max_color_temp_kelvin, 6500),
-          ),
-        ),
+        color_temp_kelvin: quantizeKelvin(raw, caps.kelvinBounds),
       });
+    }
+    case 'adaptive-lighting': {
+      ensure('light');
+      if (
+        value &&
+        typeof value === 'object' &&
+        !Array.isArray(value) &&
+        typeof (value as { switchEntityId?: unknown }).switchEntityId === 'string' &&
+        (value as { switchEntityId: string }).switchEntityId.trim()
+      ) {
+        const payload = value as { switchEntityId: string; enabled?: unknown };
+        return {
+          domain: 'switch',
+          service: payload.enabled ? 'turn_on' : 'turn_off',
+          target: { entity_id: payload.switchEntityId.trim() },
+        };
+      }
+      throw new Error('Choose a native adaptive lighting entity.');
+    }
     case 'effect': {
       ensure('light');
       const available = lightEffects(entity);
@@ -133,6 +149,22 @@ export function buildAction(entity: HassEntity, intent: string, value?: unknown)
     case 'volume':
       ensure('media_player');
       return action('volume_set', { volume_level: numberInRange(value, 0, 1) });
+    case 'media-mute':
+      ensure('media_player');
+      return action('volume_mute', { is_volume_muted: Boolean(value) });
+    case 'media-source': {
+      ensure('media_player');
+      if (typeof value !== 'string' || !value.trim()) {
+        throw new Error('Choose a valid source or app.');
+      }
+      return action('select_source', { source: value });
+    }
+    case 'media-next':
+      ensure('media_player');
+      return action('media_next_track');
+    case 'media-previous':
+      ensure('media_player');
+      return action('media_previous_track');
     case 'play-pause':
       ensure('media_player');
       return action('media_play_pause');

@@ -246,9 +246,10 @@ export async function handleHubRegistryCommand(
             ? current.device_id
             : view.devices.find((item) => item.id === entityId)?.id;
         const patch: Record<string, unknown> = {};
-        if ('area_id' in message) {
-          patch.roomId =
-            typeof message.area_id === 'string' && message.area_id ? message.area_id : null;
+        if (typeof message.area_id === 'string' && message.area_id) {
+          patch.roomId = message.area_id;
+        } else if ('area_id' in message && ('name' in message || !current)) {
+          patch.roomId = null;
         }
         if (typeof message.name === 'string' && message.name.trim()) {
           patch.name = message.name.trim();

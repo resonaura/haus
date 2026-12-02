@@ -39,7 +39,7 @@ export const HAUS_DOM_SCROLL_SHADOW_CSS = `
     --haus-ss-start var(--haus-ss-duration) cubic-bezier(0.22, 1, 0.36, 1),
     --haus-ss-end var(--haus-ss-duration) cubic-bezier(0.22, 1, 0.36, 1);
 }
-[data-haus-scroll-shadow='true'][data-orientation='vertical'] {
+[data-haus-scroll-shadow='true'][data-haus-ss-masked='true'][data-orientation='vertical'] {
   mask-image: linear-gradient(
     to bottom,
     transparent 0px,
@@ -67,7 +67,7 @@ export const HAUS_DOM_SCROLL_SHADOW_CSS = `
     transparent 100%
   );
 }
-[data-haus-scroll-shadow='true'][data-orientation='horizontal'] {
+[data-haus-scroll-shadow='true'][data-haus-ss-masked='true'][data-orientation='horizontal'] {
   mask-image: linear-gradient(
     to right,
     transparent 0px,
@@ -145,6 +145,7 @@ export function DomScrollView({
         el.style.setProperty('--haus-ss-start', '0px');
         el.style.setProperty('--haus-ss-end', '0px');
       }
+      delete el.dataset.hausSsMasked;
       return;
     }
     const offsetPx = orientation === 'horizontal' ? el.scrollLeft : el.scrollTop;
@@ -159,6 +160,9 @@ export function DomScrollView({
       startEnabled: edges.start,
       endEnabled: edges.end,
     });
+    const masked = targets.startPx > 0.5 || targets.endPx > 0.5;
+    if (masked) el.dataset.hausSsMasked = 'true';
+    else delete el.dataset.hausSsMasked;
     const nextStart = `${targets.startPx.toFixed(2)}px`;
     const nextEnd = `${targets.endPx.toFixed(2)}px`;
     if (lastAppliedRef.current.start !== nextStart) {

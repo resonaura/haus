@@ -75,6 +75,7 @@ export function cameraSpotlightControl(value: CameraSpotlightState): CameraContr
   return {
     id: value.id,
     label: 'Spotlight',
+    role: 'spotlight',
     valueText: value.on ? 'on' : 'off',
     kind: 'light',
     checked: value.on,

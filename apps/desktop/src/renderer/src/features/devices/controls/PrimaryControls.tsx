@@ -55,6 +55,7 @@ type Props = {
   disabled: boolean;
   act: (intent: Intent, value?: Value) => void;
   explicitService: (service: string, data?: Record<string, unknown>) => void;
+  onRemoteCommand?: (remoteEntityId: string, command: string) => void;
 };
 
 function resolveLightRgb(entity: HassEntity): [number, number, number] {
@@ -107,6 +108,7 @@ export function PrimaryControls({
   disabled,
   act,
   explicitService,
+  onRemoteCommand,
 }: Props) {
   const attrs = entity.attributes;
   const domain = entity.entity_id.split('.')[0];
@@ -135,6 +137,8 @@ export function PrimaryControls({
       <LightModalPanel
         idPrefix={idPrefix}
         deviceName={accessory.name}
+        entity={entity}
+        allEntities={snapshot.states}
         active={entity.state === 'on'}
         stateSubtitle={lightStateDescription(entity)}
         brightnessPct={entity.state === 'off' ? 0 : Math.round(numeric(attrs.brightness, 0) / 2.55)}
@@ -253,6 +257,25 @@ export function PrimaryControls({
   }
 
   if (domain === 'media_player') {
+    const isAppleTv = /apple\s*tv|tvos/i.test(`${accessory.model ?? ''} ${accessory.name}`);
+    const sources = strings(attrs.source_list);
+    const source = typeof attrs.source === 'string' ? attrs.source : undefined;
+    const muted = attrs.is_volume_muted === true;
+    const artworkUrl =
+      typeof attrs.entity_picture === 'string' &&
+      /^(?:data:image\/|https?:\/\/)/i.test(attrs.entity_picture)
+        ? attrs.entity_picture
+        : undefined;
+    const remoteEntity = [accessory.state, ...accessory.secondaryEntities].find(
+      (item) =>
+        item.entity_id.startsWith('remote.') &&
+        !snapshot.entities.find((entry) => entry.entity_id === item.entity_id)?.disabled_by &&
+        !['unavailable', 'unknown'].includes(item.state),
+    );
+    const canRemote = Boolean(
+      remoteEntity && snapshot.services.remote?.send_command && onRemoteCommand,
+    );
+
     return (
       <MediaModalPanel
         idPrefix={idPrefix}
@@ -261,21 +284,45 @@ export function PrimaryControls({
           typeof attrs.media_artist === 'string' ? attrs.media_artist : humanize(entity.state)
         }
         appName={typeof attrs.app_name === 'string' ? attrs.app_name : undefined}
+        source={source}
+        sources={sources}
+        artworkUrl={artworkUrl}
+        isAppleTv={isAppleTv}
+        brandDevice={{
+          name: accessory.name,
+          primaryEntityId: accessory.primaryEntityId,
+          category: accessory.category,
+          manufacturer: accessory.manufacturer,
+          model: accessory.model,
+          deviceType: accessory.deviceType,
+        }}
         playing={entity.state === 'playing'}
         poweredOn={entity.state !== 'off' && entity.state !== 'standby'}
         volumePct={Math.round(numeric(attrs.volume_level, 0) * 100)}
+        muted={muted}
         canPrevious={availableServices.includes('media_previous_track')}
         canPlayPause={has('play-pause')}
         canNext={availableServices.includes('media_next_track')}
         canPower={has('toggle')}
         canVolume={has('volume')}
-        canRemote={false}
+        canMute={has('media-mute') || availableServices.includes('volume_mute')}
+        canSelectSource={
+          sources.length > 0 && (has('media-source') || availableServices.includes('select_source'))
+        }
+        canRemote={canRemote}
         disabled={disabled}
         onPrevious={() => explicitService('media_previous_track')}
         onPlayPause={() => act('play-pause')}
         onNext={() => explicitService('media_next_track')}
         onPower={() => act('toggle')}
         onVolume={(next) => act('volume', next / 100)}
+        onToggleMute={(next) => explicitService('volume_mute', { is_volume_muted: next })}
+        onSelectSource={(next) => explicitService('select_source', { source: next })}
+        onRemoteCommand={
+          remoteEntity && onRemoteCommand
+            ? (cmd) => onRemoteCommand(remoteEntity.entity_id, cmd)
+            : undefined
+        }
       />
     );
   }

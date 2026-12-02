@@ -39,7 +39,8 @@ describe('@haus/core transport servers & terminal helpers', () => {
     const demo = buildDemoServersState();
     expect(demo.servers.map((s) => s.id)).toEqual(['haus-hub-main', 'nvr-node-garage']);
     const disks = summarizeServerDisks(demo.servers[0]?.disks ?? []);
-    expect(disks.volumeCount).toBe(1);
+    expect(disks.deviceCount).toBe(1);
+    expect(disks.volumeCount).toBe(4);
     expect(Math.round((disks.usageRatio ?? 0) * 100)).toBe(34);
 
     expect(runDemoTerminalCommand('Willow Hub', 'clear')).toEqual({ output: '', clear: true });

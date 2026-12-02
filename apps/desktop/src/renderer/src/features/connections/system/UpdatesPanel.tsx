@@ -6,16 +6,8 @@
  */
 
 import { useState } from 'react';
-import { Box as UiBox, HausButton, Heading, Pressable, Text } from '@haus/ui';
-import {
-  ArrowLeft,
-  ArrowUpCircle,
-  Box,
-  CheckCircle2,
-  ExternalLink,
-  LoaderCircle,
-  RefreshCw,
-} from 'lucide-react';
+import { Box as UiBox, HausButton, HausSpinner, Heading, SegmentedControl, Text } from '@haus/ui';
+import { ArrowLeft, ArrowUpCircle, Box, CheckCircle2, ExternalLink, RefreshCw } from 'lucide-react';
 import { BrandIcon } from '../../../components/brand/BrandIcon';
 import { nativeApi } from '../../../ha/management';
 import { formatCategoryBadge, type UnifiedUpdateItem, type UnifiedUpdatesResponse } from './types';
@@ -96,7 +88,11 @@ export function UpdatesPanel({
             isDisabled={checking || Boolean(installingId)}
             onPress={() => void onCheck()}
           >
-            {checking ? <LoaderCircle size={14} className="spin" /> : <RefreshCw size={14} />}
+            {checking ? (
+              <HausSpinner size={14} label="Checking for updates" />
+            ) : (
+              <RefreshCw size={14} />
+            )}
             {checking ? 'Checking…' : 'Check for updates'}
           </HausButton>
         </UiBox>
@@ -112,28 +108,20 @@ export function UpdatesPanel({
         </UiBox>
       </UiBox>
 
-      <UiBox className="system-filter-pills" role="tablist" ariaLabel="Update category filter">
-        {(
-          [
-            ['available', `Available (${availableCount})`],
-            ['all', `All (${items.length})`],
-            ['firmware', 'Device Firmware'],
-            ['core_addon', 'Core & Add-ons'],
-            ['hacs', 'Integrations & HACS'],
-            ['bridges', 'Homebridge & Scrypted'],
-          ] as const
-        ).map(([id, label]) => (
-          <Pressable
-            key={id}
-            role="tab"
-            ariaSelected={filter === id}
-            className={`system-filter-pill ${filter === id ? 'is-active' : ''}`}
-            onPress={() => setFilter(id)}
-          >
-            {label}
-          </Pressable>
-        ))}
-      </UiBox>
+      <SegmentedControl<FilterKind>
+        size="sm"
+        aria-label="Update category filter"
+        value={filter}
+        items={[
+          { value: 'available', label: `Available (${availableCount})` },
+          { value: 'all', label: `All (${items.length})` },
+          { value: 'firmware', label: 'Device Firmware' },
+          { value: 'core_addon', label: 'Core & Add-ons' },
+          { value: 'hacs', label: 'Integrations & HACS' },
+          { value: 'bridges', label: 'Homebridge & Scrypted' },
+        ]}
+        onValueChange={setFilter}
+      />
 
       {visible.length === 0 ? (
         <UiBox className="management-empty">

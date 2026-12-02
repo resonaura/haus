@@ -24,7 +24,7 @@ export function videoOutputArgs({
     '-dn',
     '-vf',
     profiled
-      ? `scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:-1:-1,setsar=1,fps=${fps}`
+      ? `scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:-1:-1,setsar=1,fps=${fps},showinfo=checksum=0`
       : 'vflip,showinfo=checksum=0',
     '-pix_fmt',
     'bgra',
@@ -40,7 +40,7 @@ export function videoOutputArgs({
           '-ar',
           '48000',
           '-af',
-          'ashowinfo',
+          'aresample=48000,aformat=sample_fmts=flt:channel_layouts=stereo,ashowinfo',
           '-f',
           'tee',
           `[select=v:f=${format}:flush_packets=1]pipe:1|[select=a:f=f32le:onfail=ignore:flush_packets=1]pipe:3`,

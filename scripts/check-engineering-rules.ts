@@ -156,6 +156,7 @@ const EXCLUDED_DIRS = new Set([
   'release',
   '.turbo',
   '.cache',
+  '.esphome',
   'artifacts',
   '.ruff_cache',
   '.pytest_cache',

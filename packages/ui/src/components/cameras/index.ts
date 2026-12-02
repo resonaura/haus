@@ -11,6 +11,7 @@ export * from './settings.js';
 export * from './surfaces.js';
 export * from './timeline.js';
 export * from './video.js';
+export * from './audio.js';
 export * from './stage.js';
 export * from './still.js';
 export * from './filmstrip.js';

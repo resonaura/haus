@@ -11,13 +11,15 @@ import {
   CheckboxInput,
   HausButton,
   HausForm,
+  HausSpinner,
   Heading,
   Pressable,
+  SegmentedControl,
   Text,
   TextInput,
 } from '@haus/ui';
 import { ColoredLogViewer, OperationProgressPanel } from '@haus/ui/components';
-import { LoaderCircle, RefreshCw, ExternalLink } from 'lucide-react';
+import { RefreshCw, ExternalLink } from 'lucide-react';
 import type { Snapshot } from '../../model';
 import { humanize, nativeApi, rest, supervisor, type AddonInfo } from '../../ha/management';
 import { ConnectionDetailLayout } from './ConnectionDetailLayout';
@@ -146,28 +148,24 @@ export function AddonDetails({
       }
     >
       <ManagementFeedback {...feedback} />
-      <Box className="filter-tabs management-detail-tabs">
-        {[
-          { id: 'info', label: 'Overview' },
+      <SegmentedControl
+        size="sm"
+        aria-label="Add-on sections"
+        className="management-detail-tabs"
+        value={tab}
+        items={[
+          { value: 'info', label: 'Overview' },
           ...(installed
             ? [
-                { id: 'options', label: 'Configuration' },
-                { id: 'logs', label: 'Logs' },
+                { value: 'options', label: 'Configuration' },
+                { value: 'logs', label: 'Logs' },
               ]
             : []),
-          ...(current.documentation ? [{ id: 'docs', label: 'Documentation' }] : []),
-          ...(current.changelog ? [{ id: 'changes', label: 'Changelog' }] : []),
-        ].map((item) => (
-          <Pressable
-            key={item.id}
-            ariaPressed={tab === item.id}
-            className={tab === item.id ? 'selected' : ''}
-            onPress={() => setTab(item.id)}
-          >
-            {item.label}
-          </Pressable>
-        ))}
-      </Box>
+          ...(current.documentation ? [{ value: 'docs', label: 'Documentation' }] : []),
+          ...(current.changelog ? [{ value: 'changes', label: 'Changelog' }] : []),
+        ]}
+        onValueChange={setTab}
+      />
       {error && (
         <Text semantic="p" role="alert" className="form-error">
           {error}
@@ -175,7 +173,7 @@ export function AddonDetails({
       )}
       {reading && (
         <Box className="management-loading">
-          <LoaderCircle className="spin" size={18} />
+          <HausSpinner size={18} label="Loading add-on" />
           Loading…
         </Box>
       )}

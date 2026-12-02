@@ -1,0 +1,4 @@
+# foxyir with an IR transmitter LED on ${tx_pin}.
+packages:
+  base: !include foxyir.yaml
+  transmitter: !include transmitter.yaml

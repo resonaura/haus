@@ -81,6 +81,7 @@ const native: HausNative = {
   saveRecording: (id) => invoke(NATIVE_CHANNELS.saveRecording, id),
   saveRecoveryKit: () => invoke(NATIVE_CHANNELS.saveRecoveryKit),
   helper: (request) => invoke(NATIVE_CHANNELS.helper, request),
+  cameraWarm: (request) => invoke(NATIVE_CHANNELS.cameraWarm, request),
   nativeProviders: (request) => invoke(NATIVE_CHANNELS.nativeProviders, request),
   updateSidebarMaterial: (width) => invoke(NATIVE_CHANNELS.sidebarMaterial, width),
   openAddon: (slug) => invoke(NATIVE_CHANNELS.addon, slug),

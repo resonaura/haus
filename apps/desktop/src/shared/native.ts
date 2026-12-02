@@ -59,6 +59,7 @@ export interface NativeSession {
 }
 
 export type NativeEvent =
+  | { type: 'camera-warm'; id: string }
   | {
       type: 'helper-live';
       origin?: 'nvr';
@@ -136,6 +137,9 @@ export interface HausNative {
   stopTalk(): Promise<void>;
   saveRecording(id: string): Promise<boolean>;
   saveRecoveryKit(): Promise<boolean>;
+  cameraWarm(
+    request: import('./camera').CameraWarmRequest,
+  ): Promise<import('@haus/core/transport').CameraWarmStatus | null>;
   helper<T = unknown>(request: {
     method: 'GET' | 'POST' | 'PATCH';
     path: string;
@@ -229,6 +233,7 @@ export const NATIVE_CHANNELS = {
   saveRecording: 'haus:save-recording',
   saveRecoveryKit: 'haus:save-recovery-kit',
   helper: 'haus:helper',
+  cameraWarm: 'haus:camera-warm',
   nativeProviders: 'haus:native-providers',
   sidebarMaterial: 'haus:sidebar-material',
   addon: 'haus:addon',

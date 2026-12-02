@@ -16,7 +16,9 @@ import type { UiStyleSpec } from '../ir/node.js';
 import { useHausUi } from '../primitives/context.js';
 import { Box, Pressable, Text } from '../primitives/elements.js';
 import { GlassRim } from '../primitives/glass-rim.js';
+import { ProgressiveBlur } from '../primitives/media.js';
 import { resolveColorToCss } from '../renderers/contract.js';
+import { resolvePersistentBarGlass, type HomeCategoryDockGlass } from './category/filter.js';
 import { UiIcon } from './icon.js';
 
 const row = {
@@ -37,6 +39,7 @@ const iconButton: UiStyleSpec = {
     flexShrink: 0,
   },
   corners: corners(9),
+  transitionMs: 150,
   states: {
     hover: {
       material: new SolidMaterial(colorToken('surfaceHover')),
@@ -58,6 +61,9 @@ export function DesktopTopbar({
   onSettings,
   inset,
   showMenu,
+  liquidGlass,
+  underBlurHeightPx = 0,
+  hideUnderBlurPass = false,
 }: {
   readonly homeName: string;
   readonly heading: string;
@@ -71,6 +77,9 @@ export function DesktopTopbar({
   readonly onSettings: () => void;
   readonly inset?: number;
   readonly showMenu?: boolean;
+  readonly liquidGlass?: HomeCategoryDockGlass;
+  readonly underBlurHeightPx?: number;
+  readonly hideUnderBlurPass?: boolean;
 }) {
   const { theme, viewport } = useHausUi();
   const compact = viewport.width <= 760;
@@ -78,6 +87,17 @@ export function DesktopTopbar({
   const barHeight = compact ? 57 : 61;
   const menuVisible = Boolean(onOpenNavigation && (showMenu ?? compact));
   const mutedInk = resolveColorToCss(colorToken('textMuted'), theme, false);
+  const resolvedTopbarGlass = liquidGlass
+    ? resolvePersistentBarGlass(liquidGlass, theme.mode === 'dark')
+    : undefined;
+  const topbarBlur =
+    resolvedTopbarGlass && (liquidGlass?.enabled || liquidGlass?.blurPx !== undefined)
+      ? resolvedTopbarGlass.blurRadius
+      : 24;
+  const topbarSaturation =
+    resolvedTopbarGlass && liquidGlass?.enabled ? resolvedTopbarGlass.saturation : 1.25;
+
+  const useUnifiedProgressiveCurtain = underBlurHeightPx > 0 && !viewport.reducedTransparency;
 
   return (
     <Box
@@ -93,21 +113,77 @@ export function DesktopTopbar({
           justifyContent: 'between',
           position: 'relative',
           zIndex: 20,
+          overflow: 'visible',
         },
-        material: new BackdropMaterial(
-          {
-            blurRadius: 24,
-            saturation: 1.25,
-            tintColor: colorToken('canvas', 0.78),
-            tintOpacity: 0.78,
-          },
-          { fallbackColor: colorToken('card') },
-        ),
+        material: useUnifiedProgressiveCurtain
+          ? undefined
+          : new BackdropMaterial(
+              {
+                blurRadius: topbarBlur,
+                saturation: topbarSaturation,
+                tintColor: colorToken('canvas', 0.78),
+                tintOpacity: 0.78,
+              },
+              { fallbackColor: colorToken('card') },
+            ),
       }}
     >
+      {useUnifiedProgressiveCurtain && (
+        <Box
+          ariaHidden
+          className="topbar-progressive-blur"
+          dataAttrs={{ 'data-haus-topbar-blur': 'shared' }}
+          style={{
+            layout: {
+              position: 'absolute',
+              inset: { top: px(0), left: px(0), right: px(0) },
+              height: px(barHeight + underBlurHeightPx),
+              zIndex: 0,
+            },
+            pointerEvents: 'none',
+          }}
+        >
+          {!hideUnderBlurPass && (
+            <ProgressiveBlur
+              edge="top"
+              maxRadius={18}
+              start={0}
+              style={{ layout: { position: 'absolute', inset: insets(0) } }}
+            />
+          )}
+          <Box
+            ariaHidden
+            style={{
+              layout: {
+                position: 'absolute',
+                inset: { top: px(0), left: px(0), right: px(0) },
+                height: px(Math.max(0, barHeight - 3)),
+              },
+              pointerEvents: 'none',
+              material: new GradientMaterial(
+                [
+                  { offset: 0, color: colorToken('canvas', 0.98) },
+                  { offset: 0.62, color: colorToken('canvas', 0.64) },
+                  { offset: 1, color: transparentColor },
+                ],
+                180,
+                'linear',
+              ),
+            }}
+          />
+        </Box>
+      )}
       <Box
         className="breadcrumb"
-        style={{ layout: { ...row, gap: px(compact ? 7 : 11), minWidth: px(0) } }}
+        style={{
+          layout: {
+            ...row,
+            gap: px(compact ? 7 : 11),
+            minWidth: px(0),
+            position: 'relative',
+            zIndex: 1,
+          },
+        }}
       >
         {menuVisible && (
           <Pressable
@@ -145,7 +221,15 @@ export function DesktopTopbar({
       </Box>
       <Box
         className="topbar-actions"
-        style={{ layout: { ...row, gap: px(compact ? 10 : 15), flexShrink: 0 } }}
+        style={{
+          layout: {
+            ...row,
+            gap: px(compact ? 10 : 15),
+            flexShrink: 0,
+            position: 'relative',
+            zIndex: 1,
+          },
+        }}
       >
         {demo && !compact && (
           <Text
@@ -252,10 +336,13 @@ export function DesktopTopbar({
             shadows: [
               { offsetX: 0, offsetY: 2, blurRadius: 6, color: colorToken('materialShadow') },
             ],
+            transitionMs: 150,
             states: {
               hover: {
                 border: { width: 1, color: colorToken('border') },
+                transform: { scale: 1.04 },
               },
+              pressed: { transform: { scale: 0.96 } },
             },
           }}
           onActivate={onSettings}
@@ -266,18 +353,20 @@ export function DesktopTopbar({
           <GlassRim preset="circle" radiusPx={13.5} opacity={0.74} />
         </Pressable>
       </Box>
-      <Box
-        ariaHidden
-        style={{
-          layout: {
-            position: 'absolute',
-            inset: { right: px(0), bottom: px(0), left: px(0) },
-            height: px(1),
-          },
-          material: new SolidMaterial(mixColor(transparentColor, colorToken('border'), 0.7)),
-          pointerEvents: 'none',
-        }}
-      />
+      {underBlurHeightPx <= 0 && (
+        <Box
+          ariaHidden
+          style={{
+            layout: {
+              position: 'absolute',
+              inset: { right: px(0), bottom: px(0), left: px(0) },
+              height: px(1),
+            },
+            material: new SolidMaterial(mixColor(transparentColor, colorToken('border'), 0.7)),
+            pointerEvents: 'none',
+          }}
+        />
+      )}
     </Box>
   );
 }
@@ -340,14 +429,18 @@ export function SidebarNavButton({
               shadows: active
                 ? [{ offsetX: 0, offsetY: 1, blurRadius: 3, color: rgba(0, 0, 0, 0.08) }]
                 : undefined,
+              cursor: 'pointer',
+              transitionMs: 160,
               states: active
                 ? undefined
                 : {
                     hover: {
                       material: new SolidMaterial(
-                        mixColor(transparentColor, colorToken('ink'), 0.045),
+                        mixColor(transparentColor, colorToken('ink'), 0.055),
                       ),
+                      textColor: colorToken('textPrimary'),
                     },
+                    pressed: { transform: { scale: 0.985 } },
                   },
             }
           : undefined

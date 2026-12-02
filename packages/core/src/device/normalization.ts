@@ -13,6 +13,7 @@ import {
   motionCapability,
   normalizeHsv,
   onOffCapability,
+  rgbToHs,
   updateCapability,
 } from './capability.js';
 import { DeviceCategory } from './category.js';
@@ -50,28 +51,71 @@ export function normalizeHaEntity(entity: RawHaEntity): {
       category = DeviceCategory.Lighting;
       capabilities.push(onOffCapability);
       readings['on_off'] = live(entity.state === 'on');
-
-      if ('brightness' in entity.attributes) {
+      const rawModes = Array.isArray(entity.attributes.supported_color_modes)
+        ? entity.attributes.supported_color_modes.filter(
+            (mode): mode is string => typeof mode === 'string',
+          )
+        : [];
+      const supportsDim =
+        'brightness' in entity.attributes ||
+        rawModes.some((mode) =>
+          ['brightness', 'color_temp', 'hs', 'xy', 'rgb', 'rgbw', 'rgbww', 'white'].includes(mode),
+        );
+      if (supportsDim) {
         capabilities.push(brightnessCapability);
-        const rawBright = Number(entity.attributes.brightness) || 0;
-        const pct = Math.round((rawBright / 255) * 100);
-        readings['brightness'] = live(Math.min(100, Math.max(0, pct)));
+        if (typeof entity.attributes.brightness === 'number') {
+          const pct = Math.round((entity.attributes.brightness / 255) * 100);
+          readings['brightness'] = live(Math.min(100, Math.max(0, pct)));
+        }
       }
 
-      if ('color_temp_kelvin' in entity.attributes) {
-        capabilities.push(createColorTempCapability());
-        readings['color_temp'] = live(Number(entity.attributes.color_temp_kelvin) || 2700);
-      } else if ('color_temp' in entity.attributes) {
-        capabilities.push(createColorTempCapability());
-        const mireds = Number(entity.attributes.color_temp) || 370;
-        readings['color_temp'] = live(miredsToKelvin(mireds));
+      const supportsTemp =
+        rawModes.includes('color_temp') ||
+        'color_temp_kelvin' in entity.attributes ||
+        'color_temp' in entity.attributes;
+      if (supportsTemp) {
+        const minK =
+          typeof entity.attributes.min_color_temp_kelvin === 'number'
+            ? entity.attributes.min_color_temp_kelvin
+            : typeof entity.attributes.max_mireds === 'number'
+              ? miredsToKelvin(entity.attributes.max_mireds)
+              : 2000;
+        const maxK =
+          typeof entity.attributes.max_color_temp_kelvin === 'number'
+            ? entity.attributes.max_color_temp_kelvin
+            : typeof entity.attributes.min_mireds === 'number'
+              ? miredsToKelvin(entity.attributes.min_mireds)
+              : 6500;
+        capabilities.push(createColorTempCapability(minK, maxK));
+        if (typeof entity.attributes.color_temp_kelvin === 'number') {
+          readings['color_temp'] = live(entity.attributes.color_temp_kelvin || 2700);
+        } else if (typeof entity.attributes.color_temp === 'number') {
+          const mireds = entity.attributes.color_temp || 370;
+          readings['color_temp'] = live(miredsToKelvin(mireds));
+        }
       }
 
-      if ('hs_color' in entity.attributes && Array.isArray(entity.attributes.hs_color)) {
-        capabilities.push(colorHsvCapability);
-        const [h, s] = entity.attributes.hs_color;
-        const norm = normalizeHsv(Number(h) || 0, Number(s) || 0, 100);
-        readings['color_hsv'] = live(norm);
+      const supportsColor =
+        rawModes.some((mode) => ['hs', 'xy', 'rgb', 'rgbw', 'rgbww'].includes(mode)) ||
+        Array.isArray(entity.attributes.hs_color) ||
+        Array.isArray(entity.attributes.rgb_color) ||
+        Array.isArray(entity.attributes.xy_color);
+      if (supportsColor) {
+        capabilities.push({
+          ...colorHsvCapability,
+          ...(rawModes.length ? { supportedColorModes: rawModes } : {}),
+        });
+        if (Array.isArray(entity.attributes.hs_color)) {
+          const [h, s] = entity.attributes.hs_color;
+          readings['color_hsv'] = live(normalizeHsv(Number(h) || 0, Number(s) || 0, 100));
+        } else if (
+          Array.isArray(entity.attributes.rgb_color) &&
+          entity.attributes.rgb_color.length >= 3
+        ) {
+          const [r, g, b] = entity.attributes.rgb_color.map(Number);
+          const { h, s } = rgbToHs(r || 0, g || 0, b || 0);
+          readings['color_hsv'] = live(normalizeHsv(h, s, 100));
+        }
       }
       break;
     }

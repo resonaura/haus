@@ -398,16 +398,24 @@ describe('Hybrid Govee Pseudo-Integration E2E (Homebridge Outlets + govee2mqtt L
     );
     expect(restoredPlug.category).toBe('power');
 
-    // Stop clears Homebridge devices from Home; remove uninstalls cleanly
+    // Stop marks Homebridge devices offline while preserving assignments; remove purges them cleanly
     await homeService.executeApp('test-admin', 'govee', 'stop');
+    await waitFor(() => {
+      const hbDevs = homeService
+        .listDevices()
+        .filter((d) => d.source.instanceId === 'homebridge:govee');
+      return hbDevs.length > 0 && hbDevs.every((d) => d.availability === 'offline')
+        ? true
+        : undefined;
+    });
+
+    const removeResult = await homeService.operateApp('test-admin', 'govee', 'remove');
+    expect(removeResult.status).toBe('ok');
     await waitFor(() =>
       homeService.listDevices().some((d) => d.source.instanceId === 'homebridge:govee')
         ? undefined
         : true,
     );
-
-    const removeResult = await homeService.operateApp('test-admin', 'govee', 'remove');
-    expect(removeResult.status).toBe('ok');
   }, 20000);
 
   it('keeps legacy Docker govee (govee2mqtt) isolated and pairs homebridge-govee cleanly in hybrid mode', async () => {

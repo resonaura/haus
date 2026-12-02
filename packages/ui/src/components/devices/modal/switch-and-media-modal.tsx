@@ -4,19 +4,20 @@ import { useTouchBar } from '@haus/touchbar/react';
 import { useEffect, useState } from 'react';
 import { colorToken, corners, insets, pct, px } from '../../../ir/geometry.js';
 import { SolidMaterial } from '../../../ir/materials.js';
+import { useHausUi } from '../../../primitives/context.js';
 import {
   Grid,
   HausButton,
   HausSlider,
-  HausSwitch,
-  Pressable,
   Row,
+  ScrollView,
+  SelectInput,
   Stack,
   Text,
 } from '../../../primitives/index.js';
-import { UiIcon } from '../../icon.js';
+import type { DeviceBrandIconInput } from '../../brand/types.js';
 import type { UiIconName } from '../../icons.js';
-import { MediaRemotePanel } from '../specialty-controls.js';
+import { AppleTvRemotePanel, MediaArtworkHero } from './apple-tv-remote.js';
 import { DeviceModalOrbStage, DeviceModalSurfaceCard, DevicePresetPills } from './surfaces.js';
 
 export interface DeviceMetricPill {
@@ -68,7 +69,9 @@ export function SwitchActionModalPanel({
         caption={
           caption ??
           (kind === 'toggle'
-            ? 'Tap the power orb or switch below'
+            ? active
+              ? 'Tap the power orb to turn off'
+              : 'Tap the power orb to turn on'
             : kind === 'run'
               ? 'Tap to trigger immediately'
               : 'Tap to send button press')
@@ -79,41 +82,17 @@ export function SwitchActionModalPanel({
         onPress={onActivate}
         deviceAction={kind === 'toggle' ? deviceAction : undefined}
         footer={
-          onActivate ? (
-            kind === 'toggle' ? (
-              <Row
-                justify="between"
-                align="center"
-                style={{
-                  layout: { width: pct(100), padding: insets(10, 14) },
-                  material: new SolidMaterial(colorToken('surface')),
-                  border: { width: 1, color: colorToken('borderSubtle') },
-                  corners: corners(14),
-                }}
-              >
-                <Text size={13} weight={500}>
-                  Power state
-                </Text>
-                <HausSwitch
-                  id={`${idPrefix}-toggle`}
-                  checked={active}
-                  deviceAction={deviceAction}
-                  disabled={disabled}
-                  onChange={() => onActivate()}
-                />
-              </Row>
-            ) : (
-              <HausButton
-                id={`${idPrefix}-action`}
-                size="md"
-                variant="secondary"
-                fullWidth
-                disabled={disabled}
-                onPress={onActivate}
-              >
-                {kind === 'run' ? 'Run now' : 'Press button'}
-              </HausButton>
-            )
+          onActivate && kind !== 'toggle' ? (
+            <HausButton
+              id={`${idPrefix}-action`}
+              size="md"
+              variant="secondary"
+              fullWidth
+              disabled={disabled}
+              onPress={onActivate}
+            >
+              {kind === 'run' ? 'Run now' : 'Press button'}
+            </HausButton>
           ) : undefined
         }
       />
@@ -150,14 +129,22 @@ export function MediaModalPanel({
   title,
   subtitle,
   appName,
+  source,
+  sources,
+  artworkUrl,
+  isAppleTv = false,
+  brandDevice,
   playing,
   poweredOn,
   volumePct,
+  muted = false,
   canPrevious,
   canPlayPause,
   canNext,
   canPower,
   canVolume,
+  canMute = false,
+  canSelectSource = false,
   canRemote,
   disabled,
   onPrevious,
@@ -165,20 +152,30 @@ export function MediaModalPanel({
   onNext,
   onPower,
   onVolume,
+  onToggleMute,
+  onSelectSource,
   onRemoteCommand,
 }: {
   readonly idPrefix: string;
   readonly title: string;
   readonly subtitle: string;
   readonly appName?: string;
+  readonly source?: string;
+  readonly sources?: readonly string[];
+  readonly artworkUrl?: string;
+  readonly isAppleTv?: boolean;
+  readonly brandDevice?: DeviceBrandIconInput;
   readonly playing: boolean;
   readonly poweredOn: boolean;
   readonly volumePct: number;
+  readonly muted?: boolean;
   readonly canPrevious: boolean;
   readonly canPlayPause: boolean;
   readonly canNext: boolean;
   readonly canPower: boolean;
   readonly canVolume: boolean;
+  readonly canMute?: boolean;
+  readonly canSelectSource?: boolean;
   readonly canRemote: boolean;
   readonly disabled: boolean;
   readonly onPrevious?: () => void;
@@ -186,8 +183,11 @@ export function MediaModalPanel({
   readonly onNext?: () => void;
   readonly onPower?: () => void;
   readonly onVolume?: (pctValue: number) => void;
+  readonly onToggleMute?: (nextMuted: boolean) => void;
+  readonly onSelectSource?: (nextSource: string) => void;
   readonly onRemoteCommand?: (command: string) => void;
 }) {
+  const { viewport } = useHausUi();
   useTouchBar(
     {
       title,
@@ -198,6 +198,9 @@ export function MediaModalPanel({
           ? [{ id: 'play', label: playing ? 'Pause' : 'Play', disabled }]
           : []),
         ...(canNext && onNext ? [{ id: 'next', label: 'Next', disabled }] : []),
+        ...(canMute && onToggleMute
+          ? [{ id: 'mute', label: muted ? 'Unmute' : 'Mute', disabled }]
+          : []),
         ...(canPower && onPower
           ? [{ id: 'power', label: poweredOn ? 'Turn off' : 'Turn on', disabled }]
           : []),
@@ -207,6 +210,7 @@ export function MediaModalPanel({
       if (id === 'previous') onPrevious?.();
       else if (id === 'play') onPlayPause?.();
       else if (id === 'next') onNext?.();
+      else if (id === 'mute') onToggleMute?.(!muted);
       else if (id === 'power') onPower?.();
     },
     20,
@@ -216,143 +220,174 @@ export function MediaModalPanel({
     setDraftVol(undefined);
   }, [volumePct]);
   const shownVol = draftVol ?? volumePct;
+  const hasRemote = Boolean(canRemote && onRemoteCommand);
+  const twoColumn = hasRemote && viewport.width >= 680;
+  const sourceList = sources?.filter((item) => item.trim().length > 0) ?? [];
 
-  const circleBtnStyle = {
-    layout: {
-      width: px(40),
-      height: px(40),
-      alignItems: 'center' as const,
-      justifyContent: 'center' as const,
-    },
-    corners: corners(999, 'round'),
-    material: new SolidMaterial(colorToken('controlFill')),
-    border: { width: 1, color: colorToken('borderSubtle') },
-    cursor: disabled ? ('not-allowed' as const) : ('pointer' as const),
-    states: {
-      hover: { material: new SolidMaterial(colorToken('controlFillHover')) },
-      pressed: { transform: { scale: 0.94 } },
-    },
-  };
+  const artworkCard = (
+    <MediaArtworkHero
+      idPrefix={idPrefix}
+      title={title}
+      subtitle={subtitle}
+      appName={appName}
+      source={source}
+      artworkUrl={artworkUrl}
+      isAppleTv={isAppleTv}
+      brandDevice={brandDevice}
+      playing={playing}
+      poweredOn={poweredOn}
+      canPrevious={canPrevious}
+      canPlayPause={canPlayPause}
+      canNext={canNext}
+      canPower={canPower}
+      showPowerInHero={!hasRemote}
+      disabled={disabled}
+      onPrevious={onPrevious}
+      onPlayPause={onPlayPause}
+      onNext={onNext}
+      onPower={onPower}
+    />
+  );
+
+  const sourcesCard =
+    canSelectSource && sourceList.length > 0 && onSelectSource ? (
+      <DeviceModalSurfaceCard title="Apps & Inputs" badge={source}>
+        {sourceList.length <= 6 ? (
+          <DevicePresetPills<string>
+            idPrefix={`${idPrefix}-source`}
+            disabled={disabled}
+            items={sourceList.map((item) => ({
+              label: item,
+              value: item,
+              active: item === source,
+            }))}
+            onSelect={onSelectSource}
+          />
+        ) : (
+          <SelectInput
+            id={`${idPrefix}-source-select`}
+            ariaLabel="Select app or input"
+            value={source ?? sourceList[0] ?? ''}
+            options={sourceList.map((item) => ({ value: item, label: item }))}
+            disabled={disabled}
+            onChange={onSelectSource}
+          />
+        )}
+      </DeviceModalSurfaceCard>
+    ) : null;
+
+  const audioCard =
+    (canVolume && onVolume) || (canMute && onToggleMute) ? (
+      <DeviceModalSurfaceCard
+        title="Audio"
+        badge={muted ? 'Muted' : canVolume ? `${shownVol}%` : undefined}
+      >
+        {canVolume && onVolume && (
+          <>
+            <HausSlider
+              id={`${idPrefix}-volume`}
+              label="Volume"
+              valueLabel={muted ? 'Muted' : `${shownVol}%`}
+              value={shownVol}
+              min={0}
+              max={100}
+              size="lg"
+              disabled={disabled}
+              onChange={setDraftVol}
+              onChangeEnd={(next) => {
+                setDraftVol(undefined);
+                if (next !== volumePct) onVolume(next);
+              }}
+            />
+            <DevicePresetPills
+              idPrefix={`${idPrefix}-vol`}
+              disabled={disabled}
+              items={[
+                { label: 'Mute', value: 0, active: muted || shownVol === 0 },
+                { label: '25%', value: 25, active: !muted && Math.abs(shownVol - 25) <= 4 },
+                { label: '50%', value: 50, active: !muted && Math.abs(shownVol - 50) <= 4 },
+                { label: '75%', value: 75, active: !muted && Math.abs(shownVol - 75) <= 4 },
+              ]}
+              onSelect={(value) => {
+                if (value === 0 && canMute && onToggleMute) {
+                  onToggleMute(!muted);
+                  return;
+                }
+                if (muted && canMute && onToggleMute) onToggleMute(false);
+                onVolume(value);
+              }}
+            />
+          </>
+        )}
+        {(!canVolume || !onVolume) && canMute && onToggleMute && (
+          <HausButton
+            id={`${idPrefix}-mute-btn`}
+            variant={muted ? 'secondary' : 'outline'}
+            size="sm"
+            disabled={disabled}
+            onPress={() => onToggleMute(!muted)}
+          >
+            {muted ? 'Unmute audio' : 'Mute audio'}
+          </HausButton>
+        )}
+      </DeviceModalSurfaceCard>
+    ) : null;
+
+  const remoteCard =
+    hasRemote && onRemoteCommand ? (
+      <AppleTvRemotePanel
+        idPrefix={`${idPrefix}-remote`}
+        isAppleTv={isAppleTv}
+        playing={playing}
+        poweredOn={poweredOn}
+        muted={muted}
+        canPower={canPower}
+        canMute={canMute}
+        stretchHeight={twoColumn}
+        disabled={disabled}
+        onCommand={onRemoteCommand}
+        onPlayPause={canPlayPause ? onPlayPause : undefined}
+        onPower={onPower}
+        onToggleMute={onToggleMute}
+      />
+    ) : null;
+
+  if (twoColumn && remoteCard) {
+    return (
+      <Row align="stretch" gapPx={16} style={{ layout: { width: pct(100), minHeight: px(0) } }}>
+        <ScrollView
+          id={`${idPrefix}-scroll`}
+          orientation="vertical"
+          hideScrollBar
+          style={{
+            layout: {
+              flexGrow: 1,
+              minWidth: px(250),
+              maxHeight: px(400),
+              minHeight: px(0),
+              direction: 'column',
+            },
+          }}
+        >
+          <Stack gapPx={12} style={{ layout: { width: pct(100) } }}>
+            {artworkCard}
+            {sourcesCard}
+            {audioCard}
+          </Stack>
+        </ScrollView>
+        <Stack style={{ layout: { width: px(236), flexShrink: 0, alignSelf: 'stretch' } }}>
+          {remoteCard}
+        </Stack>
+      </Row>
+    );
+  }
 
   return (
     <Stack gapPx={12} style={{ layout: { width: pct(100) } }}>
-      <DeviceModalSurfaceCard
-        title={appName || 'Now playing'}
-        badge={!poweredOn ? 'Standby' : playing ? 'Playing' : 'Paused'}
-      >
-        <Stack gapPx={3} style={{ layout: { width: pct(100) } }}>
-          <Text size={16} weight={600} style={{ typography: { maxLines: 1, truncate: true } }}>
-            {title}
-          </Text>
-          <Text size={12.5} tone="muted" style={{ typography: { maxLines: 1, truncate: true } }}>
-            {subtitle}
-          </Text>
-        </Stack>
-
-        <Row
-          justify="center"
-          align="center"
-          gapPx={12}
-          style={{ layout: { width: pct(100), padding: insets(6, 0, 2, 0) } }}
-        >
-          {canPrevious && onPrevious && (
-            <Pressable
-              id={`${idPrefix}-previous`}
-              ariaLabel="Previous track"
-              disabled={disabled}
-              onActivate={onPrevious}
-              style={circleBtnStyle}
-            >
-              <UiIcon name="skip-back" size={17} />
-            </Pressable>
-          )}
-          {canPlayPause && onPlayPause && (
-            <Pressable
-              id={`${idPrefix}-play-pause`}
-              ariaLabel={playing ? 'Pause' : 'Play'}
-              disabled={disabled}
-              onActivate={onPlayPause}
-              style={{
-                layout: {
-                  width: px(52),
-                  height: px(52),
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                },
-                corners: corners(999, 'round'),
-                material: new SolidMaterial(colorToken('accent')),
-                cursor: disabled ? 'not-allowed' : 'pointer',
-                states: {
-                  hover: { opacity: 0.92 },
-                  pressed: { transform: { scale: 0.95 } },
-                },
-              }}
-            >
-              <Text style={{ typography: { color: colorToken('accentForeground') } }}>
-                <UiIcon name={playing ? 'pause' : 'play'} size={20} />
-              </Text>
-            </Pressable>
-          )}
-          {canNext && onNext && (
-            <Pressable
-              id={`${idPrefix}-next`}
-              ariaLabel="Next track"
-              disabled={disabled}
-              onActivate={onNext}
-              style={circleBtnStyle}
-            >
-              <UiIcon name="skip-forward" size={17} />
-            </Pressable>
-          )}
-          {canPower && onPower && (
-            <Pressable
-              id={`${idPrefix}-power`}
-              ariaLabel={poweredOn ? 'Turn off' : 'Turn on'}
-              disabled={disabled}
-              deviceAction={poweredOn ? 'off' : 'on'}
-              onActivate={onPower}
-              style={circleBtnStyle}
-            >
-              <UiIcon name="power" size={16} />
-            </Pressable>
-          )}
-        </Row>
-      </DeviceModalSurfaceCard>
-
-      {canVolume && onVolume && (
-        <DeviceModalSurfaceCard title="Audio">
-          <HausSlider
-            id={`${idPrefix}-volume`}
-            label="Volume"
-            valueLabel={`${shownVol}%`}
-            value={shownVol}
-            min={0}
-            max={100}
-            size="lg"
-            disabled={disabled}
-            onChange={setDraftVol}
-            onChangeEnd={(next) => {
-              setDraftVol(undefined);
-              if (next !== volumePct) onVolume(next);
-            }}
-          />
-          <DevicePresetPills
-            idPrefix={`${idPrefix}-vol`}
-            disabled={disabled}
-            items={[
-              { label: 'Mute', value: 0, active: shownVol === 0 },
-              { label: '25%', value: 25, active: Math.abs(shownVol - 25) <= 4 },
-              { label: '50%', value: 50, active: Math.abs(shownVol - 50) <= 4 },
-              { label: '75%', value: 75, active: Math.abs(shownVol - 75) <= 4 },
-            ]}
-            onSelect={onVolume}
-          />
-        </DeviceModalSurfaceCard>
-      )}
-
-      {canRemote && onRemoteCommand && (
-        <MediaRemotePanel disabled={disabled} onCommand={onRemoteCommand} />
-      )}
+      {artworkCard}
+      {remoteCard}
+      {sourcesCard}
+      {audioCard}
     </Stack>
   );
 }

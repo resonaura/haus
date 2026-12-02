@@ -23,6 +23,7 @@ import {
   GlassRim,
   Pressable,
   Row,
+  SegmentedControl,
   Text,
   TextInput,
   useHausUi,
@@ -141,62 +142,50 @@ export function ManagementFilterBar<TId extends string>({
   readonly activeId: TId;
   readonly onChange: (id: TId) => void;
 }) {
-  const activeBg = colorToken('controlFillActive');
-  const activeBorder = colorToken('controlBorderActive');
-
   return (
-    <Row gapPx={8} wrap style={{ layout: { flexShrink: 0 } }}>
-      {tabs.map((tab) => {
-        const active = activeId === tab.id;
-        return (
-          <Pressable
-            key={tab.id}
-            id={`${idPrefix}-${tab.id}`}
-            ariaPressed={active}
-            onActivate={() => onChange(tab.id)}
-            style={{
-              layout: {
-                direction: 'row',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: px(7),
-                padding: insets(6, 12),
-                position: 'relative',
-                overflow: 'hidden',
-              },
-              material: new SolidMaterial(active ? activeBg : colorToken('card')),
-              border: {
-                width: 1,
-                color: active ? activeBorder : colorToken('border'),
-              },
-              corners: corners(999),
-              transitionMs: 160,
-            }}
-          >
-            <Text size={12} weight={active ? 600 : 500} tone={active ? 'primary' : 'muted'}>
-              {tab.label}
-            </Text>
-            <Box
-              style={{
-                layout: { padding: insets(1, 6), alignItems: 'center', justifyContent: 'center' },
-                material: new SolidMaterial(
-                  mixColor(transparentColor, colorToken('ink'), active ? 0.12 : 0.06),
-                ),
-                corners: corners(999),
-              }}
-            >
-              <Text
-                size={10.5}
-                mono
-                weight={active ? 600 : 500}
-                tone={active ? 'primary' : 'muted'}
-              >
-                {String(tab.count)}
-              </Text>
-            </Box>
-          </Pressable>
-        );
-      })}
+    <Row style={{ layout: { flexShrink: 0, alignSelf: 'start', maxWidth: pct(100) } }}>
+      <SegmentedControl<TId>
+        id={idPrefix}
+        size="sm"
+        aria-label="Filter items"
+        value={activeId}
+        items={tabs.map((tab) => {
+          const active = activeId === tab.id;
+          return {
+            value: tab.id,
+            label: (
+              <>
+                <Text size={12} weight={active ? 600 : 500} tone={active ? 'primary' : 'muted'}>
+                  {tab.label}
+                </Text>
+                <Box
+                  style={{
+                    layout: {
+                      padding: insets(1, 6),
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    },
+                    material: new SolidMaterial(
+                      mixColor(transparentColor, colorToken('ink'), active ? 0.12 : 0.06),
+                    ),
+                    corners: corners(999),
+                  }}
+                >
+                  <Text
+                    size={10.5}
+                    mono
+                    weight={active ? 600 : 500}
+                    tone={active ? 'primary' : 'muted'}
+                  >
+                    {String(tab.count)}
+                  </Text>
+                </Box>
+              </>
+            ),
+          };
+        })}
+        onValueChange={onChange}
+      />
     </Row>
   );
 }

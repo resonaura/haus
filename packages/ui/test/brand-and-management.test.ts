@@ -8,7 +8,7 @@
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createCanvas } from '@napi-rs/canvas';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildDemoAppsState,
   buildDemoIntegrationsState,
@@ -29,12 +29,19 @@ import {
   DiscoveryRadarPanel,
   DOM_HOST_ADAPTER,
   formatDiscoverySourceLabel,
+  getBrandIconCacheEpoch,
   HausUiProvider,
   IntegrationsOverviewView,
+  invalidateBrandIconCache,
   isDiscoveredFlowSource,
+  reconcileHubBrandIconRevision,
+  rememberResolvedBrandTile,
+  resetBrandIconCacheForTesting,
   resolveDeviceBrandArtwork,
   resolveProtocolBrandSvgUri,
+  subscribeBrandPortInvalidation,
   SystemSummaryCardsView,
+  type BrandIconPort,
 } from '../src/index.js';
 import {
   applyBrandIconDropShadow,
@@ -43,6 +50,51 @@ import {
 } from '../src/gpui/brand-icons.js';
 
 describe('@haus/ui brand icons, unified management views, and discovery', () => {
+  afterEach(() => {
+    resetBrandIconCacheForTesting();
+  });
+
+  it('prevents oscillating revision invalidations and ref-counts port invalidation listeners', () => {
+    const epoch0 = getBrandIconCacheEpoch();
+    rememberResolvedBrandTile(
+      'k-1',
+      { dataUrl: 'data:image/png;base64,AA==', layout: 'inset' },
+      epoch0,
+    );
+    expect(reconcileHubBrandIconRevision('hub-rev-1')).toBe(false);
+    expect(reconcileHubBrandIconRevision('local-rev-1')).toBe(true);
+    const epoch1 = getBrandIconCacheEpoch();
+    expect(epoch1).toBe(epoch0 + 1);
+
+    // Repeating earlier revision must never flip back and invalidate again.
+    expect(reconcileHubBrandIconRevision('hub-rev-1')).toBe(false);
+    expect(getBrandIconCacheEpoch()).toBe(epoch1);
+
+    let emitRev: ((rev?: string) => void) | undefined;
+    const unsub = vi.fn();
+    const port: BrandIconPort = {
+      subscribeInvalidation: (listener) => {
+        emitRev = listener;
+        return unsub;
+      },
+    };
+    const relA = subscribeBrandPortInvalidation(port);
+    const relB = subscribeBrandPortInvalidation(port);
+
+    // Active revision event is a no-op; different revision invalidates; explicit empty clears.
+    emitRev?.('local-rev-1');
+    expect(getBrandIconCacheEpoch()).toBe(epoch1);
+    emitRev?.('hub-rev-2');
+    expect(getBrandIconCacheEpoch()).toBe(epoch1 + 1);
+    invalidateBrandIconCache('');
+    expect(reconcileHubBrandIconRevision('hub-rev-1')).toBe(false);
+
+    relA();
+    expect(unsub).not.toHaveBeenCalled();
+    relB();
+    expect(unsub).toHaveBeenCalledTimes(1);
+  });
+
   it('resolves custom brand silhouettes for Apple TV, HomePod, Nest, Samsung TV, Fire TV, and eero', () => {
     expect(
       resolveDeviceBrandArtwork({

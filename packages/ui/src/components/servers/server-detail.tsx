@@ -15,9 +15,9 @@ import {
   type ServerServiceRow,
   type ServerSummaryRecord,
 } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px, rgba, transparentColor } from '../../ir/geometry.js';
+import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
-import { Box, HausButton, Heading, Pressable, Row, Stack, Text } from '../../primitives/index.js';
+import { Box, HausButton, Heading, Row, Stack, TabBar, Text } from '../../primitives/index.js';
 import { GlassRim } from '../../primitives/glass-rim.js';
 import { UiIcon } from '../icon.js';
 import { resolveServerKindLabel } from './server-card.js';
@@ -220,56 +220,14 @@ export function ServerDetailView({
         )}
 
         {!contextualNavigation && (
-          <Row
-            role="tablist"
-            ariaLabel="Server details"
-            gapPx={4}
-            wrap
-            style={{
-              layout: {
-                padding: insets(5),
-                alignSelf: 'start',
-                position: 'relative',
-                overflow: 'hidden',
-              },
-              material: new SolidMaterial(colorToken('soft')),
-              border: { width: 1, color: colorToken('border') },
-              corners: corners(20),
-            }}
-          >
-            {tabs.map((tab) => {
-              const active = activeTab === tab.id;
-              return (
-                <Pressable
-                  key={tab.id}
-                  id={`server-tab-${tab.id}`}
-                  role="tab"
-                  ariaSelected={active}
-                  onActivate={() => onSelectTab(tab.id)}
-                  style={{
-                    layout: {
-                      display: 'flex',
-                      direction: 'row',
-                      alignItems: 'center',
-                      padding: insets(8, 16),
-                      position: 'relative',
-                      overflow: 'hidden',
-                    },
-                    material: new SolidMaterial(active ? colorToken('card') : transparentColor),
-                    border: { width: 0, style: 'none', color: transparentColor },
-                    shadows: active
-                      ? [{ offsetX: 0, offsetY: 1, blurRadius: 4, color: rgba(0, 0, 0, 0.08) }]
-                      : undefined,
-                    corners: corners(14),
-                  }}
-                >
-                  <Text size={12} weight={active ? 600 : 500} tone={active ? 'primary' : 'muted'}>
-                    {tab.label}
-                  </Text>
-                  {active && <GlassRim preset="control" radiusPx={13} opacity={0.68} />}
-                </Pressable>
-              );
-            })}
+          <Row style={{ layout: { alignSelf: 'start', maxWidth: pct(100) } }}>
+            <TabBar<ServerDetailTabId>
+              id="server-tab"
+              aria-label="Server details"
+              value={activeTab}
+              items={tabs.map((tab) => ({ value: tab.id, label: tab.label }))}
+              onValueChange={onSelectTab}
+            />
           </Row>
         )}
 

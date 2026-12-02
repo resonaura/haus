@@ -8,6 +8,7 @@ import {
   Box,
   HausButton,
   HausDialog,
+  HausSpinner,
   Pressable,
   Row,
   ScrollView,
@@ -327,7 +328,7 @@ export function CommissioningModal({
             style={{ layout: { width: pct(100), gap: px(12) } }}
           >
             <Row align="center" gapPx={10}>
-              <UiIcon name="loader-circle" size={17} />
+              <HausSpinner size={17} label="Pairing" />
               <Text size={13.5} weight={600}>
                 {statusMessage || 'Establishing secure local pairing session…'}
               </Text>
