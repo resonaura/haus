@@ -356,6 +356,7 @@ function StateTrackedPressable({
   selected,
   onPointerEnter,
   onPointerLeave,
+  onKeyDown,
   onFocus,
   onBlur,
   ...rest
@@ -364,6 +365,7 @@ function StateTrackedPressable({
   const [hovered, setHovered] = React.useState(false);
   const [pressed, setPressed] = React.useState(false);
   const [focused, setFocused] = React.useState(false);
+  const pointerDownRef = React.useRef(false);
 
   const resolvedStyle = style
     ? resolveInteractiveStyle(style, { hovered, pressed, focused, disabled, selected })
@@ -379,17 +381,31 @@ function StateTrackedPressable({
         onPointerEnter?.();
       },
       onPointerLeave: () => {
+        pointerDownRef.current = false;
         setHovered(false);
         setPressed(false);
         onPointerLeave?.();
       },
-      onPointerDown: () => setPressed(true),
-      onPointerUp: () => setPressed(false),
-      onFocus: () => {
+      onPointerDown: () => {
+        pointerDownRef.current = true;
+        setFocused(false);
+        setPressed(true);
+      },
+      onPointerUp: () => {
+        pointerDownRef.current = false;
+        setPressed(false);
+      },
+      onKeyDown: (event) => {
+        pointerDownRef.current = false;
         setFocused(true);
+        onKeyDown?.(event);
+      },
+      onFocus: () => {
+        if (!pointerDownRef.current) setFocused(true);
         onFocus?.();
       },
       onBlur: () => {
+        pointerDownRef.current = false;
         setFocused(false);
         onBlur?.();
       },

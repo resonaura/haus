@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import type { PairingGrant } from '../pairing/types.js';
 import { timingSafeStringEqual } from '../pairing/pairing.js';
+import { validHubTransportTrust } from '../protocol/security.js';
 import type {
   ClientSession,
   ClientSessionCredentials,
@@ -81,6 +82,7 @@ export function sanitizeSessionForRenderer(
 export function validateSessionCredentials(value: unknown): ClientSessionCredentials | null {
   if (typeof value !== 'object' || value === null) return null;
   const candidate = value as Record<string, unknown>;
+  if (candidate.transportTrust !== undefined && !validHubTransportTrust(candidate.transportTrust)) return null;
 
   if (
     typeof candidate.hubUrl !== 'string' ||
@@ -125,6 +127,7 @@ export function validateSessionCredentials(value: unknown): ClientSessionCredent
 
   return {
     hubUrl: candidate.hubUrl,
+    ...(candidate.transportTrust === undefined ? {} : { transportTrust: candidate.transportTrust }),
     ...(clusterUrls && clusterUrls.length > 0 ? { clusterUrls } : {}),
     sessionId: candidate.sessionId,
     sessionToken: candidate.sessionToken,

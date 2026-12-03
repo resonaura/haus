@@ -61,9 +61,21 @@ export function resolveCapabilities(entity: HassEntity, services: Snapshot['serv
   if (domain === 'media_player') {
     when(hasFeature(4) && hasService('volume_set'), 'volume');
     when(hasFeature(8) && hasService('volume_mute'), 'media-mute');
-    when(hasFeature(1) && hasFeature(16384) && hasService('media_play_pause'), 'play-pause');
+    when((hasFeature(1) || hasFeature(16384)) && hasService('media_play_pause'), 'play-pause');
+    when(hasFeature(2) && hasService('media_seek'), 'media-seek');
     when(hasFeature(16) && hasService('media_previous_track'), 'media-previous');
     when(hasFeature(32) && hasService('media_next_track'), 'media-next');
+    when(hasFeature(512) && hasService('play_media'), 'play-media');
+    when(hasFeature(4096) && hasService('media_stop'), 'media-stop');
+    when(hasFeature(524288) && hasService('join') && hasService('unjoin'), 'media-group');
+    when(hasFeature(1048576) && hasService('play_media'), 'media-announce');
+    when(
+      hasFeature(65536) &&
+        hasService('select_sound_mode') &&
+        Array.isArray(attrs.sound_mode_list) &&
+        attrs.sound_mode_list.length > 0,
+      'sound-mode',
+    );
     when(
       hasFeature(2048) &&
         hasService('select_source') &&

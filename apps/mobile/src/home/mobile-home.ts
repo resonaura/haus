@@ -39,6 +39,11 @@ export interface MobileHomeRuntime {
   readonly preferences: Preferences;
   subscribePreferences(listener: () => void): () => void;
   patchPreferences?: (patch: Partial<Preferences>) => Promise<void>;
+  requestHub?: (
+    method: 'GET' | 'POST' | 'PATCH',
+    path: string,
+    body?: Record<string, unknown>,
+  ) => Promise<unknown>;
   setActive(active: boolean): void;
   reconnect(): Promise<void>;
   logout(): Promise<void>;

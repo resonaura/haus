@@ -24,8 +24,9 @@ import {
 } from '@haus/ui/components';
 import { encodeHomeKitQr } from '../../shared/qr.js';
 import desktopPackage from '../../../package.json' with { type: 'json' };
+import { describeHubSecurity, type HubSecuritySnapshot } from '../../shared/security.js';
 
-export interface HomeSessionStatusInfo {
+export interface HomeSessionStatusInfo extends HubSecuritySnapshot {
   readonly hasSession: boolean;
   readonly url?: string;
   readonly kind?: 'haus-hub' | 'home-assistant';
@@ -183,6 +184,9 @@ export function SettingsView({
         : sessionMeta?.syncStatus === 'offline'
           ? 'Saved locally · hub sync will retry'
           : 'Local cache';
+  const securityInfo = effectiveKind === 'haus-hub' && hasSession
+    ? describeHubSecurity(sessionMeta)
+    : undefined;
 
   return (
     <SettingsPanel
@@ -198,6 +202,8 @@ export function SettingsView({
       disabledLightGroupsCount={preferences.disabledLightGroups?.length ?? 0}
       favoritesCount={preferences.favorites.length}
       syncStatusText={syncStatusText}
+      securityStatusText={securityInfo?.title}
+      securityDetailText={securityInfo?.detail}
       appVersion={desktopPackage.version}
       busy={disabled}
       onToggleDemo={onToggleDemo}

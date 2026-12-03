@@ -24,6 +24,8 @@ export interface SettingsPanelProps {
   readonly disabledLightGroupsCount: number;
   readonly favoritesCount: number;
   readonly syncStatusText: string;
+  readonly securityStatusText?: string;
+  readonly securityDetailText?: string;
   readonly appVersion: string;
   readonly busy?: boolean;
   readonly onToggleDemo?: (enabled: boolean) => void;
@@ -123,6 +125,8 @@ export function SettingsPanel({
   disabledLightGroupsCount,
   favoritesCount,
   syncStatusText,
+  securityStatusText,
+  securityDetailText,
   appVersion,
   busy = false,
   onToggleDemo,
@@ -175,6 +179,12 @@ export function SettingsPanel({
         />
         {address && <SettingRow label="Address" value={address} />}
         <SettingRow label={serverKindLabel} value={versionText} />
+        {hasSession && securityStatusText && (
+          <>
+            <SettingRow label="Transport security" value={securityStatusText} />
+            {securityDetailText && <Text size={11} tone="muted">{securityDetailText}</Text>}
+          </>
+        )}
         <Row justify="between" align="center" gapPx={14}>
           <Stack gapPx={2} style={{ layout: { flexGrow: 1, minWidth: px(0) } }}>
             <Text size={13} weight={600}>

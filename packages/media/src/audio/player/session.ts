@@ -21,6 +21,7 @@ export class DecodedAudio {
   private opening?: Promise<void>;
   private starting?: Promise<void>;
   private pumping?: Promise<void>;
+  private activePumpToken?: object;
   private reading: Promise<void> = Promise.resolve();
   private disposing?: Promise<void>;
   private pipe?: Readable;
@@ -30,6 +31,7 @@ export class DecodedAudio {
   private origin?: number;
   private presented?: number;
   private started = false;
+  private primed = false;
   private failed = false;
   private closing = false;
   private ending = false;
@@ -37,6 +39,9 @@ export class DecodedAudio {
   private state?: PlaybackAudioState;
   private lastVolume?: number;
   private controlsTimer?: ReturnType<typeof setInterval>;
+  private retryTimer?: ReturnType<typeof setTimeout>;
+  private recoveringOutput = false;
+  private outputFailures = 0;
 
   constructor(
     private readonly runtime: MediaRuntime,
@@ -72,7 +77,7 @@ export class DecodedAudio {
           this.mapped(true);
           while (
             this.origin !== undefined &&
-            (!this.live || this.started) &&
+            ((!this.live && !this.recoveringOutput) || (this.started && !this.starting)) &&
             this.queued >= QUEUE_FRAMES &&
             !this.closing &&
             !this.failed
@@ -86,7 +91,8 @@ export class DecodedAudio {
           // Drain pre-roll and live device initialization without delaying the first picture.
           while (
             this.queue.length > 1 &&
-            (this.origin === undefined || (this.live && !this.started)) &&
+            (this.origin === undefined ||
+              ((this.live || this.recoveringOutput) && (!this.started || this.starting))) &&
             this.queued > QUEUE_FRAMES
           )
             this.shift();
@@ -106,34 +112,33 @@ export class DecodedAudio {
       this.emit('missing');
       return;
     }
-    if (this.opening) return;
+    if (this.output || this.opening || this.retryTimer || this.ending) return;
     this.emit('connecting');
-    this.opening = (async () => {
+    this.opening = Promise.resolve().then(async () => {
       try {
+        await this.disposing;
+        if (this.closing || this.failed || this.ending || this.signal.aborted) return;
         const output = await (this.options.output ?? openAudioOutput)(this.runtime, this.signal);
-        if (this.closing || this.failed || this.signal.aborted) {
+        if (this.closing || this.failed || this.ending || this.signal.aborted) {
           await output.close();
           return;
         }
         this.output = output;
         void output.closed.then(() => {
-          if (!this.closing && !this.ending && !this.signal.aborted) this.fail();
+          if (this.output === output && !this.closing && !this.ending && !this.signal.aborted)
+            this.retryOutput();
         });
         this.volume();
+        if (this.failed || this.output !== output) return;
         this.updateState();
-        this.controlsTimer = setInterval(() => {
-          try {
-            this.volume();
-          } catch {
-            this.fail();
-          }
-        }, 20);
+        clearInterval(this.controlsTimer);
+        this.controlsTimer = setInterval(() => this.volume(), 20);
         this.controlsTimer.unref();
         if (this.presented !== undefined) await this.activate(this.presented);
       } catch {
-        if (!this.closing && !this.signal.aborted) this.fail();
+        if (!this.closing && !this.signal.aborted) this.retryOutput();
       }
-    })();
+    });
   }
   private updateState(): void {
     if (this.output && this.hasSamples && !this.failed) this.emit('available');
@@ -145,18 +150,30 @@ export class DecodedAudio {
   }
   private volume(): void {
     if (!this.output || this.failed || this.closing) return;
-    const controls = this.options.controls();
+    let controls: ReturnType<PlaybackAudioOptions['controls']>;
+    try {
+      controls = this.options.controls();
+    } catch {
+      this.fail();
+      return;
+    }
     if (
       typeof controls.muted !== 'boolean' ||
       !Number.isFinite(controls.volume) ||
       controls.volume < 0 ||
       controls.volume > 1
-    )
-      throw new Error('Invalid playback audio controls.');
+    ) {
+      this.fail();
+      return;
+    }
     const volume = controls.muted ? 0 : controls.volume;
     if (volume !== this.lastVolume) {
-      this.output.volume(volume);
-      this.lastVolume = volume;
+      try {
+        this.output.volume(volume);
+        this.lastVolume = volume;
+      } catch {
+        this.retryOutput();
+      }
     }
   }
   private shift(): PcmFrame | undefined {
@@ -182,9 +199,13 @@ export class DecodedAudio {
     await this.opening;
     this.signal.throwIfAborted();
   }
-  async presentedFrame(time: number): Promise<void> {
+  async presentedFrame(time: number, waitForOutput = true): Promise<void> {
     this.presented = time;
-    if (!this.started && this.output && !this.failed) await this.activate(time);
+    if (!this.started && this.output && !this.failed) {
+      const starting = this.activate(time);
+      if (waitForOutput) await starting;
+      else void starting.catch(() => this.fail());
+    }
   }
   private async activate(time: number): Promise<void> {
     if (this.starting) return this.starting;
@@ -200,9 +221,15 @@ export class DecodedAudio {
           if (raw) first = this.normalize(raw, time);
         }
         if (first) await output.write(first);
-        await output.start(time);
+        const started = output.start(time);
+        // The command and primed PCM may already be running while acknowledgement
+        // is pending. Keep feeding that owner so it cannot starve its own clock.
+        this.primed = true;
+        this.kick();
+        await started;
+        if (this.output === output) this.recoveringOutput = false;
       } catch {
-        if (!this.closing && !this.signal.aborted) this.fail();
+        if (this.output === output && !this.closing && !this.signal.aborted) this.retryOutput();
       }
     })().finally(() => {
       this.starting = undefined;
@@ -214,56 +241,97 @@ export class DecodedAudio {
     if (
       !this.output ||
       !this.started ||
-      this.starting ||
-      this.pumping ||
+      !this.primed ||
+      this.activePumpToken ||
       this.closing ||
       this.failed ||
       !this.queue.length
     )
       return;
+    const output = this.output;
+    const token = {};
+    this.activePumpToken = token;
     this.pumping = (async () => {
       try {
-        while (this.queue.length && this.output && !this.closing && !this.failed) {
+        while (
+          this.queue.length &&
+          this.output === output &&
+          this.activePumpToken === token &&
+          !this.closing &&
+          !this.failed
+        ) {
           const raw = this.shift();
           if (!raw) break;
-          const frame = this.normalize(raw, this.output.clock?.time ?? this.presented ?? this.seek);
-          if (frame) await this.output.write(frame);
+          const frame = this.normalize(raw, output.clock?.time ?? this.presented ?? this.seek);
+          if (frame) await output.write(frame);
         }
       } catch {
-        if (!this.closing && !this.signal.aborted) this.fail();
+        if (this.output === output && !this.closing && !this.signal.aborted) this.retryOutput();
       }
     })().finally(() => {
-      this.pumping = undefined;
-      this.kick();
+      if (this.activePumpToken === token) {
+        this.activePumpToken = undefined;
+        this.pumping = undefined;
+        this.kick();
+      }
     });
   }
 
   /** Interpolate the device sample clock between telemetry packets, including event-loop stalls. */
   playbackTime(): number | undefined {
+    if (!this.started || this.starting) return undefined;
     const clock = this.output?.clock;
     if (!clock || this.failed || this.closing) return undefined;
     const age = Math.max(0, (performance.now() - clock.updatedAt) / 1000);
-    if (age > 1.2) {
-      this.fail();
+    if (this.started && !this.starting && age > 3.0) {
+      this.retryOutput();
       return undefined;
     }
     return clock.time + age;
+  }
+  private retryOutput(): void {
+    if (this.failed || this.closing || this.ending || this.signal.aborted || this.retryTimer)
+      return;
+    const output = this.output;
+    this.output = undefined;
+    this.opening = undefined;
+    this.activePumpToken = undefined;
+    this.pumping = undefined;
+    this.started = false;
+    this.primed = false;
+    this.lastVolume = undefined;
+    this.recoveringOutput = true;
+    this.emit('unavailable');
+    clearInterval(this.controlsTimer);
+    this.disposing = output?.close() ?? this.disposing;
+    this.wake();
+    const pause = Math.min(10_000, 250 * 2 ** Math.min(5, this.outputFailures++));
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = undefined;
+      this.mapped(true);
+    }, pause);
+    this.retryTimer.unref();
+    void this.disposing?.catch(() => this.fail());
   }
   private fail(): void {
     if (this.failed || this.closing) return;
     this.failed = true;
     this.emit('unavailable');
     clearInterval(this.controlsTimer);
+    clearTimeout(this.retryTimer);
     this.queue.length = 0;
     this.queued = 0;
     this.wake();
     this.timing.finish();
     this.pipe?.resume();
-    this.disposing = this.output?.close();
+    if (this.output) this.disposing = this.output.close();
   }
   async finish(): Promise<void> {
     this.ending = true;
+    clearTimeout(this.retryTimer);
+    clearInterval(this.controlsTimer);
     await this.reading;
+    await this.opening;
     await this.starting;
     await this.pumping;
     if (this.output && !this.failed && !this.signal.aborted) {
@@ -276,6 +344,7 @@ export class DecodedAudio {
   }
   async close(): Promise<void> {
     this.closing = true;
+    clearTimeout(this.retryTimer);
     clearInterval(this.controlsTimer);
     this.timing.finish();
     this.queue.length = 0;

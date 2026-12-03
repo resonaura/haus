@@ -43,8 +43,12 @@ export interface HomeCategoryDockGlass {
   readonly blurPx?: number;
   readonly refractionStrength?: number;
   readonly edgeWidth?: number;
+  readonly ior?: number;
   readonly dispersion?: number;
   readonly saturation?: number;
+  readonly specularDial?: number;
+  readonly edgeHighlight?: number;
+  readonly darkenedEdge?: number;
 }
 
 export interface ResolvedPersistentBarGlass {
@@ -53,7 +57,11 @@ export interface ResolvedPersistentBarGlass {
   readonly refractionStrength: number;
   readonly chromaticDispersion: number;
   readonly bevelWidth?: number;
+  readonly ior?: number;
   readonly saturation: number;
+  readonly specularDial?: number;
+  readonly edgeHighlight?: number;
+  readonly darkenedEdge?: number;
   readonly tintOpacity: number;
 }
 
@@ -96,7 +104,11 @@ export function resolvePersistentBarGlass(
     refractionStrength: liquidGlass?.refractionStrength ?? 0.85,
     chromaticDispersion: liquidGlass?.dispersion ?? 0.025,
     bevelWidth: liquidGlass?.edgeWidth,
+    ior: liquidGlass?.ior,
     saturation: liquidGlass?.saturation ?? 1.25,
+    specularDial: liquidGlass?.specularDial,
+    edgeHighlight: liquidGlass?.edgeHighlight,
+    darkenedEdge: liquidGlass?.darkenedEdge,
     tintOpacity,
   };
 }
@@ -138,8 +150,12 @@ export function areCategoryDockPropsEqual(
     prev.liquidGlass?.blurPx !== next.liquidGlass?.blurPx ||
     prev.liquidGlass?.refractionStrength !== next.liquidGlass?.refractionStrength ||
     prev.liquidGlass?.edgeWidth !== next.liquidGlass?.edgeWidth ||
+    prev.liquidGlass?.ior !== next.liquidGlass?.ior ||
     prev.liquidGlass?.dispersion !== next.liquidGlass?.dispersion ||
     prev.liquidGlass?.saturation !== next.liquidGlass?.saturation ||
+    prev.liquidGlass?.specularDial !== next.liquidGlass?.specularDial ||
+    prev.liquidGlass?.edgeHighlight !== next.liquidGlass?.edgeHighlight ||
+    prev.liquidGlass?.darkenedEdge !== next.liquidGlass?.darkenedEdge ||
     prev.categories.length !== next.categories.length
   ) {
     return false;

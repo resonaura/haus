@@ -91,6 +91,7 @@ function mapSingleDomain(raw?: string): GlobalDomain | undefined {
   if (!trimmed || trimmed === 'other' || trimmed === 'unknown') return undefined;
   const hyphenated = sanitizeRawSlug(trimmed);
   if (!hyphenated) return undefined;
+  if (hyphenated === 'cameras') return 'camera';
   if (isValidGlobalDomain(hyphenated)) return hyphenated;
   const underscored = trimmed.replace(/-/g, '_');
   const alias = DOMAIN_ALIASES[trimmed] ?? DOMAIN_ALIASES[underscored];

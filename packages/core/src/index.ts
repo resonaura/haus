@@ -235,6 +235,7 @@ export * from './hub/index.js';
 export * from './preferences/index.js';
 export * from './optimistic/index.js';
 export * from './brands/index.js';
+export * from './media/index.js';
 export {
   createHausLogger,
   formatHausLogLine,

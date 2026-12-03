@@ -330,6 +330,7 @@ export function Sheet({
             {
               layout: {
                 position: 'relative',
+                zIndex: 0,
                 display: 'flex',
                 direction: 'column',
                 width: pct(100),
@@ -337,11 +338,6 @@ export function Sheet({
                 ...(snapPoints?.length ? { height: px(maxSnapHeight) } : { maxHeight: pct(90) }),
                 overflow: 'hidden',
               },
-              material: createGlassSurfaceMaterial(ctx.theme, {
-                variant: 'regular',
-                rimPreset: 'none',
-                reducedTransparency: ctx.viewport.reducedTransparency,
-              }),
               corners: fullWidth
                 ? {
                     topLeft: 32,
@@ -358,6 +354,30 @@ export function Sheet({
             style,
           )}
         >
+          <Box
+            ariaHidden
+            style={{
+              layout: { position: 'absolute', inset: insets(0), zIndex: -1, overflow: 'hidden' },
+              corners:
+                style?.corners ??
+                (fullWidth
+                  ? {
+                      topLeft: 32,
+                      topRight: 32,
+                      bottomLeft: 0,
+                      bottomRight: 0,
+                      shape: 'superellipse',
+                      exponent: 1.4,
+                    }
+                  : corners(32, 'superellipse', 1.4)),
+              material: createGlassSurfaceMaterial(ctx.theme, {
+                variant: 'regular',
+                rimPreset: 'none',
+                reducedTransparency: ctx.viewport.reducedTransparency,
+              }),
+              pointerEvents: 'none',
+            }}
+          />
           {handle && (
             <Row
               justify="center"

@@ -1,13 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { useCallback, type ReactNode, type RefObject } from 'react';
+import { type ReactNode, type RefObject } from 'react';
 import type { RemotesPort } from '@haus/core/remote';
 import { mergeRoomIcons, type ManagementPort } from '@haus/core/transport';
 import type { HassEntity, Snapshot } from '@haus/ha/types';
 import type { RegistryController } from '@haus/ha/ui/registry';
-import { isActiveLight } from '@haus/ha/view/room-devices';
 import type { Preferences } from '@haus/ha/view/preferences';
-import { useOnNow } from '@haus/ui/controls';
 import {
   AttentionBanner,
   AttentionFeed,
@@ -19,7 +17,7 @@ import {
   type PortableHomeNotice,
   type SidebarContextualNav,
 } from '@haus/ui/components';
-import { Box, Stack, Text } from '@haus/ui/primitives';
+import { Stack, Text } from '@haus/ui/primitives';
 import type { GpuiAddDeviceRequest } from '../management/add-device.js';
 import { GpuiAppsView } from '../management/apps.js';
 import { GpuiAutomationsView } from '../management/automations.js';
@@ -31,6 +29,8 @@ import { GpuiRoomsView } from '../management/rooms.js';
 import { GpuiScenesView } from '../management/scenes.js';
 import { GpuiServersView } from '../management/servers.js';
 import type { GpuiSystemPorts } from '../management/servers-port.js';
+import { CategoryDevicesContent } from '../media/category-devices.js';
+import { GpuiUniversalMediaView } from '../media/view.js';
 import type { GpuiPlatform } from '../platform.js';
 import type { HomeRoute } from '../shell.js';
 import type { DeviceControl } from './cards.js';
@@ -40,101 +40,6 @@ import { SettingsView, type HomeSessionStatusInfo } from './settings-view.js';
 import { homeDashboard, type HomeDevice } from './model.js';
 
 type HomeDashboard = ReturnType<typeof homeDashboard>;
-
-function deviceCountCaption(count: number): string {
-  return `${count} ${count === 1 ? 'device' : 'devices'}`;
-}
-
-function CategoryDevicesContent({
-  category,
-  home,
-  roomIcons,
-  userLightOffRef,
-  renderDevices,
-  onGo,
-}: {
-  readonly category: HomeDashboard['categories'][number];
-  readonly home: HomeDashboard;
-  readonly roomIcons: Readonly<Record<string, string>>;
-  readonly userLightOffRef?: RefObject<Map<string, number>>;
-  readonly renderDevices: (devices: readonly HomeDevice[]) => ReactNode;
-  readonly onGo: (route: HomeRoute) => void;
-}) {
-  const onNowEnabled = category.id === 'lights';
-  const getId = useCallback((item: HomeDevice) => item.id, []);
-  const isActive = useCallback((item: HomeDevice) => isActiveLight(item.accessory), []);
-  const isAvailable = useCallback((item: HomeDevice) => item.available, []);
-  const onNow = useOnNow({
-    items: category.devices,
-    enabled: onNowEnabled,
-    getId,
-    isActive,
-    isAvailable,
-    userDismissedRef: userLightOffRef,
-  });
-
-  const active = onNowEnabled ? onNow.items : [];
-  const retained = onNowEnabled ? onNow.retained : new Set<string>();
-  const remaining = category.devices.filter((item) => !retained.has(item.id));
-
-  if (!category.devices.length) {
-    return <Text tone="muted">No devices in this category.</Text>;
-  }
-
-  const byArea = new Map<string, HomeDevice[]>();
-  for (const item of remaining) {
-    const key = item.accessory.areaId || 'unassigned';
-    byArea.set(key, [...(byArea.get(key) ?? []), item]);
-  }
-  const orderedAreaIds = [
-    ...home.navigationRooms.map((room) => room.id).filter((id) => byArea.has(id)),
-    ...[...byArea.keys()].filter((id) => !home.navigationRooms.some((room) => room.id === id)),
-  ];
-
-  return (
-    <Stack gapPx={0}>
-      {onNowEnabled && active.length > 0 && (
-        <Box
-          motion={{
-            initial: { opacity: 0 },
-            animate: { opacity: 1 },
-            durationMs: 220,
-            ease: 'easeOut',
-          }}
-        >
-          <RoomSection
-            name="On Now"
-            icon={<UiIcon name="lightbulb" size={18} />}
-            caption={deviceCountCaption(active.length)}
-          >
-            {renderDevices(active)}
-          </RoomSection>
-        </Box>
-      )}
-      {orderedAreaIds.map((areaId) => {
-        const roomDevices = byArea.get(areaId) ?? [];
-        const roomInfo = home.navigationRooms.find((item) => item.id === areaId);
-        return (
-          <RoomSection
-            key={areaId}
-            name={roomInfo?.name ?? 'Unassigned'}
-            icon={
-              roomInfo ? (
-                <UiIcon name={roomIcon(roomInfo.name, roomIcons[roomInfo.id])} size={18} />
-              ) : (
-                <UiIcon name="layout-grid" size={18} />
-              )
-            }
-            caption={deviceCountCaption(roomDevices.length)}
-            onOpen={roomInfo ? () => onGo(`room:${roomInfo.id}`) : undefined}
-          >
-            {renderDevices(roomDevices)}
-          </RoomSection>
-        );
-      })}
-    </Stack>
-  );
-}
 
 export function HomeRouteContent({
   route,
@@ -241,9 +146,14 @@ export function HomeRouteContent({
         key={category.id}
         category={category}
         home={home}
+        snapshot={snapshot}
+        preferences={preferences}
+        management={management}
         roomIcons={roomIcons}
         userLightOffRef={userLightOffRef}
         renderDevices={renderDevices}
+        onControl={onControl}
+        onPreferencesPatch={onPreferencesPatch}
         onGo={onGo}
       />
     );
@@ -263,6 +173,17 @@ export function HomeRouteContent({
     );
   }
   switch (route) {
+    case 'audio':
+      return (
+        <GpuiUniversalMediaView
+          snapshot={snapshot}
+          preferences={preferences}
+          management={management}
+          onControl={onControl}
+          onPreferencesPatch={onPreferencesPatch}
+          onGo={onGo}
+        />
+      );
     case 'cameras':
       return home.allCameras.length > 0 ? (
         <Stack gapPx={12}>{renderCameras(home.allCameras)}</Stack>

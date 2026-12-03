@@ -57,6 +57,20 @@ it('joins the audio clock and continues from its last reference if the device fa
   }
 });
 
+it('preserves silent recording pictures and resumes cadence after a decode stall', async () => {
+  const clock = new VideoPlayoutClock(() => undefined, new AbortController().signal, {
+    live: false,
+  });
+  for (let i = 0; i < 4; i++) expect(await clock.wait(i / 30)).toBe(true);
+  wall.ms += 180;
+  let previous = wall.ms - 100;
+  for (let i = 4; i < 12; i++) {
+    expect(await clock.wait(i / 30)).toBe(true);
+    expect(wall.ms - previous).toBeGreaterThanOrEqual(30);
+    previous = wall.ms;
+  }
+});
+
 it('does not turn late audio telemetry packets into alternating fast and slow picture bursts', async () => {
   const clock = new VideoPlayoutClock(
     () => wall.ms / 1000 + (Math.floor(wall.ms / 20) % 2 ? 0.012 : -0.012),

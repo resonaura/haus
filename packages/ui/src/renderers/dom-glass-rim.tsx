@@ -11,6 +11,7 @@ import {
   getGlassRimPreset,
   renderGlassRimNineSlice,
   type GlassRimEffectMotion,
+  type GlassRimPresetSpec,
   type GlassRimRaster,
 } from '../ir/glass-rim.js';
 import { resolveColorToCss, type RenderContext } from './contract.js';
@@ -25,8 +26,13 @@ interface EncodedRimEntry {
   readonly sliceYPts: number;
 }
 
+const MAX_CUSTOM_RIM_CACHE = 64;
+const PILL_RADIUS_THRESHOLD = 100;
 const encodedCache = new Map<string, readonly EncodedRimEntry[]>();
+const customRimCache = new Map<string, EncodedRimEntry>();
 let appliedKey = '';
+const useIsomorphicLayoutEffect =
+  typeof window !== 'undefined' ? React.useLayoutEffect : React.useEffect;
 
 function supportsSuperellipseCornerShape(): boolean {
   if (typeof CSS === 'undefined' || typeof CSS.supports !== 'function') return false;
@@ -84,6 +90,7 @@ function buildRimEntries(
     scale,
     isDark,
     circular: false,
+    roundCorner: true,
     continuousSuperellipse: false,
     maxSliceYPts: 14,
     refPlateDark: 0.15,
@@ -103,6 +110,50 @@ function buildRimEntries(
   }
   encodedCache.set(key, entries);
   return entries;
+}
+
+function getOrBuildCustomRimEntry(
+  preset: GlassRimPresetSpec,
+  radius: number,
+  roundCorner: boolean,
+  isDark: boolean,
+  scale: number,
+  continuousSuperellipse: boolean,
+): EncodedRimEntry | null {
+  const safeRadius = Math.max(4, Math.round(radius));
+  const key = `${preset.name}:${safeRadius}:${roundCorner ? 'rc' : continuousSuperellipse ? 'se' : 'rd'}:${isDark ? 'd' : 'l'}:${scale}`;
+  const cached = customRimCache.get(key);
+  if (cached) return cached;
+
+  const raster = renderGlassRimNineSlice({
+    radius: safeRadius,
+    scale,
+    isDark,
+    circular: false,
+    roundCorner,
+    continuousSuperellipse: !roundCorner && continuousSuperellipse,
+    maxSliceYPts: safeRadius,
+    refPlateDark: roundCorner ? 0.15 : preset.refPlateDark,
+    refPlateLight: roundCorner ? 0.74 : preset.refPlateLight,
+    strength: roundCorner ? 0.94 : preset.strength,
+  });
+  const dataUrl = rasterToPngDataUrl(raster);
+  if (!dataUrl) return null;
+
+  const entry: EncodedRimEntry = {
+    name: `${preset.name}-${safeRadius}`,
+    dataUrl,
+    sliceXPx: raster.sliceXPx,
+    sliceYPx: raster.sliceYPx,
+    sliceXPts: raster.sliceXPts,
+    sliceYPts: raster.sliceYPts,
+  };
+  customRimCache.set(key, entry);
+  if (customRimCache.size > MAX_CUSTOM_RIM_CACHE) {
+    const oldest = customRimCache.keys().next().value;
+    if (oldest !== undefined) customRimCache.delete(oldest);
+  }
+  return entry;
 }
 
 /**
@@ -271,13 +322,13 @@ export function DomGlassRim({
   const spanRef = React.useRef<HTMLSpanElement | null>(null);
   const suppressed = viewport.reducedTransparency || viewport.highContrast;
 
-  React.useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (!suppressed) syncDocumentGlassRimLighting(isDark);
   }, [isDark, suppressed]);
 
   const hasEffect = Boolean(props.effectColors?.[0]);
   const motion = hasEffect ? props.effectMotion : undefined;
-  React.useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const el = spanRef.current;
     if (suppressed || viewport.reducedMotion || !el || typeof el.animate !== 'function') {
       return undefined;
@@ -287,6 +338,30 @@ export function DomGlassRim({
     const animation = el.animate(spec.keyframes, spec.options);
     return () => animation.cancel();
   }, [motion, suppressed, viewport.reducedMotion]);
+
+  const isRoundPill = !preset.circular && props.continuous === false;
+  const needsMeasuredRadius =
+    !suppressed &&
+    isRoundPill &&
+    (props.radiusPx === undefined || props.radiusPx >= PILL_RADIUS_THRESHOLD);
+  const [measuredHalfHeight, setMeasuredHalfHeight] = React.useState<number | undefined>(undefined);
+
+  useIsomorphicLayoutEffect(() => {
+    const el = spanRef.current;
+    if (!needsMeasuredRadius || !el) return undefined;
+    const sync = () => {
+      const h = el.offsetHeight;
+      if (h > 0) {
+        const next = Math.max(4, Math.round(h * 0.5));
+        setMeasuredHalfHeight((prev) => (prev === next ? prev : next));
+      }
+    };
+    sync();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(sync);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [needsMeasuredRadius]);
 
   if (suppressed) return null;
 
@@ -305,19 +380,49 @@ export function DomGlassRim({
     transition: viewport.reducedMotion ? 'none' : 'opacity 240ms ease, filter 280ms ease',
   };
 
-  const varKey = !preset.circular && props.continuous === false ? 'capsule' : preset.name;
-  const sourceVar = `var(--glass-rim-${varKey})`;
-  const sliceVar = `var(--glass-rim-${varKey}-slice)`;
-  const widthVar = `var(--glass-rim-${varKey}-width)`;
+  const explicitRadiusPx = props.radiusPx;
+  const hasExplicitSmallRadius =
+    explicitRadiusPx !== undefined &&
+    explicitRadiusPx > 0 &&
+    explicitRadiusPx < PILL_RADIUS_THRESHOLD;
+  const customRadius = isRoundPill
+    ? hasExplicitSmallRadius
+      ? Math.max(4, Math.round(explicitRadiusPx))
+      : measuredHalfHeight
+    : hasExplicitSmallRadius && Math.abs(Math.round(explicitRadiusPx) - preset.radius) >= 2
+      ? Math.max(4, Math.round(explicitRadiusPx))
+      : undefined;
+
+  let customEntry: EncodedRimEntry | null = null;
+  if (!preset.circular && customRadius !== undefined && typeof window !== 'undefined') {
+    const scale = Math.max(1, Math.min(3, Math.round(window.devicePixelRatio || 2)));
+    customEntry = getOrBuildCustomRimEntry(
+      preset,
+      customRadius,
+      isRoundPill,
+      isDark,
+      scale,
+      supportsSuperellipseCornerShape(),
+    );
+  }
+
+  const varKey = isRoundPill ? 'capsule' : preset.name;
+  const sourceValue = customEntry ? `url("${customEntry.dataUrl}")` : `var(--glass-rim-${varKey})`;
+  const sliceValue = customEntry
+    ? `${customEntry.sliceYPx} ${customEntry.sliceXPx}`
+    : `var(--glass-rim-${varKey}-slice)`;
+  const widthValue = customEntry
+    ? `${customEntry.sliceYPts}px ${customEntry.sliceXPts}px`
+    : `var(--glass-rim-${varKey}-width)`;
 
   if (!isAdaptive) {
     if (preset.circular) {
       style.background = 'var(--glass-rim-circle) center / 100% 100% no-repeat';
     } else {
       style.border = '0 solid transparent';
-      style.borderImageSource = sourceVar;
-      style.borderImageSlice = sliceVar;
-      style.borderImageWidth = widthVar;
+      style.borderImageSource = sourceValue;
+      style.borderImageSlice = sliceValue;
+      style.borderImageWidth = widthValue;
       style.borderImageRepeat = 'stretch';
     }
   } else {
@@ -329,13 +434,13 @@ export function DomGlassRim({
       ? resolveColorToCss(props.effectColors[2], theme, true)
       : undefined;
     style.background = buildAdaptiveGradient(c1, c2, c3, variant);
-    style.WebkitMaskBoxImageSource = sourceVar;
-    style.WebkitMaskBoxImageSlice = `${sliceVar} fill`;
-    style.WebkitMaskBoxImageWidth = widthVar;
+    style.WebkitMaskBoxImageSource = sourceValue;
+    style.WebkitMaskBoxImageSlice = `${sliceValue} fill`;
+    style.WebkitMaskBoxImageWidth = widthValue;
     style.WebkitMaskBoxImageRepeat = 'stretch';
-    style.maskBorderSource = sourceVar;
-    style.maskBorderSlice = `${sliceVar} fill`;
-    style.maskBorderWidth = widthVar;
+    style.maskBorderSource = sourceValue;
+    style.maskBorderSlice = `${sliceValue} fill`;
+    style.maskBorderWidth = widthValue;
     style.maskBorderRepeat = 'stretch';
     if (isDark) style.mixBlendMode = 'screen';
   }

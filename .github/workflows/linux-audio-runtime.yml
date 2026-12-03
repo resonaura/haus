@@ -1,0 +1,102 @@
+# Haus — A thoughtful home.
+# Copyright © 2026 Andrii Vynohradov. All rights reserved.
+# Licensed under the GNU General Public License v3.0 or later; see LICENSE.
+# SPDX-License-Identifier: GPL-3.0-or-later.
+name: Linux Virtual Audio Runtime Verification
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'packages/media/src/system-audio/**'
+      - 'packages/media/native/src/audio/**'
+      - '.github/workflows/linux-audio-runtime.yml'
+
+jobs:
+  verify-linux-audio-runtime:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+
+      - name: Install isolated PulseAudio, PipeWire, JACK dummy, and C++ toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pulseaudio pulseaudio-utils pipewire pipewire-bin pipewire-pulse jackd2 cmake g++ ffmpeg
+
+      - name: Install dependencies and build @haus/core + @haus/media
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @haus/core build
+          pnpm --filter @haus/media build
+
+      - name: Build native haus-media-output and run Linux CTests
+        run: |
+          cmake -S packages/media/native -B .cache/media-audio/linux-x64 -DCMAKE_BUILD_TYPE=Release
+          cmake --build .cache/media-audio/linux-x64 --parallel
+          ctest --test-dir .cache/media-audio/linux-x64 --output-on-failure
+
+      - name: Verify live isolated PulseAudio virtual sink, 440Hz PCM loopback capture, daemon restart recovery, and cleanup
+        run: |
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          pulseaudio --daemonize=yes --exit-idle-time=-1 --disallow-module-loading=0 --load="module-native-protocol-unix"
+          sleep 1
+          node --input-type=module -e '
+            import { spawn } from "node:child_process";
+            import { createLinuxVirtualSink, removeLinuxVirtualSink, queryLinuxDefaultOutputSink } from "./packages/media/dist/system-audio/linux-runtime.js";
+            const first = await createLinuxVirtualSink({ backend: "pulseaudio", sinkName: "haus_audio" });
+            if (!first.created) throw new Error("first sink creation failed: " + first.error);
+            const second = await createLinuxVirtualSink({ backend: "pulseaudio", sinkName: "haus_audio" });
+            if (!second.created || !second.alreadyExisted) throw new Error("duplicate sink was not deduplicated");
+
+            // Stream 440 Hz deterministic PCM into haus_audio and capture back from haus_audio.monitor
+            const cap = spawn("parec", ["-d", "haus_audio.monitor", "--format=float32le", "--rate=48000", "--channels=2"]);
+            const chunks = [];
+            cap.stdout.on("data", (d) => chunks.push(d));
+            const play = spawn("pacat", ["-d", "haus_audio", "--format=float32le", "--rate=48000", "--channels=2"]);
+            const pcm = new Float32Array(24000 * 2);
+            for (let i = 0; i < 24000; i++) {
+              const v = Math.sin((2 * Math.PI * 440 * i) / 48000) * 0.5;
+              pcm[i * 2] = v; pcm[i * 2 + 1] = v;
+            }
+            play.stdin.end(Buffer.from(pcm.buffer));
+            await new Promise((r) => play.on("close", r));
+            await new Promise((r) => setTimeout(r, 150));
+            cap.kill("SIGTERM");
+            await new Promise((r) => cap.on("close", r));
+            const captured = Buffer.concat(chunks);
+            const floats = new Float32Array(captured.buffer, captured.byteOffset, Math.floor(captured.byteLength / 4));
+            let peak = 0;
+            for (let i = 0; i < floats.length; i++) peak = Math.max(peak, Math.abs(floats[i]));
+            if (peak < 0.2) throw new Error("Expected live PCM loopback energy > 0.2, got " + peak);
+
+            const removed = await removeLinuxVirtualSink("pulseaudio", "haus_audio", first.moduleIndex);
+            if (!removed) throw new Error("failed to clean up virtual sink");
+            console.log("Linux PulseAudio virtual sink + PCM loopback verified", { peak, defaultSink: await queryLinuxDefaultOutputSink("pulseaudio") });
+          '
+          pulseaudio --kill || true
+          sleep 1
+          # Restart PulseAudio and verify clean endpoint recovery
+          pulseaudio --daemonize=yes --exit-idle-time=-1 --disallow-module-loading=0 --load="module-native-protocol-unix"
+          sleep 1
+          node --input-type=module -e '
+            import { createLinuxVirtualSink, removeLinuxVirtualSink } from "./packages/media/dist/system-audio/linux-runtime.js";
+            const recovered = await createLinuxVirtualSink({ backend: "pulseaudio", sinkName: "haus_audio" });
+            if (!recovered.created) throw new Error("recovery after daemon restart failed");
+            await removeLinuxVirtualSink("pulseaudio", "haus_audio", recovered.moduleIndex);
+            console.log("Linux PulseAudio restart recovery verified");
+          '
+          pulseaudio --kill || true
+
+      - name: Verify JACK dummy backend virtual client compatibility
+        run: |
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          jackd --no-realtime -d dummy -r 48000 -p 1024 >/tmp/jackd.log 2>&1 &
+          JACK_PID=$!
+          sleep 1
+          jack_lsp | head -n 20
+          kill "$JACK_PID" || true

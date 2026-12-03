@@ -29,6 +29,7 @@ export function roomIcon(name: string, customIconId?: string): UiIconName {
 
 export const WORKSPACE_ROUTE_LABELS: Readonly<Record<string, string>> = {
   home: 'Welcome home.',
+  audio: 'Audio & Intercom',
   cameras: 'Cameras',
   scenes: 'Scenes',
   remotes: 'Remotes',
@@ -60,6 +61,7 @@ export function navigation(
     {
       items: [
         { id: 'home', label: 'Home', icon: 'house' },
+        { id: 'audio', label: 'Audio & Intercom', icon: 'speaker' },
         { id: 'scenes', label: 'Scenes', icon: 'sparkles' },
         { id: 'favorites', label: 'Favorites', icon: 'heart' },
         { id: 'automations', label: 'Automations', icon: 'zap' },

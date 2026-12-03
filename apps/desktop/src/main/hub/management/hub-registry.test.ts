@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
+import type { HttpFetch } from '@haus/ipc/http';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { buildCompatAreas, handleHubRegistryCommand } from './hub-registry';
 import { HubConnection } from '../connection';
@@ -179,7 +180,7 @@ describe('HubConnection room synchronization', () => {
     const devices: HubDevice[] = [makeDevice({ id: 'dev-1', roomId: 'unassigned' })];
     const events: unknown[] = [];
 
-    const fetchFn = vi.fn<typeof fetch>(async (input, init) => {
+    const fetchFn = vi.fn<HttpFetch>(async (input, init) => {
       const url = String(input);
       const path = new URL(url).pathname;
       if (path === '/api/auth/resume') {

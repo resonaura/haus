@@ -49,7 +49,7 @@ export function shellQuote(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
-function buildSshArgs(target: DeployTargetConfig): string[] {
+export function buildSshArgs(target: DeployTargetConfig): string[] {
   const args = [
     '-o',
     'BatchMode=yes',
@@ -61,6 +61,7 @@ function buildSshArgs(target: DeployTargetConfig): string[] {
     'ServerAliveCountMax=3',
   ];
   if (target.sshPort) args.push('-p', String(target.sshPort));
+  if (target.sshJump) args.push('-J', target.sshJump);
   args.push(target.ssh);
   return args;
 }

@@ -29,8 +29,30 @@ target_link_libraries(haus-audio-device PUBLIC Threads::Threads ${CMAKE_DL_LIBS}
 if(UNIX AND NOT APPLE)
   target_link_libraries(haus-audio-device PUBLIC m)
 endif()
-add_executable(haus-media-output src/audio/main.cpp)
-target_link_libraries(haus-media-output PRIVATE haus-audio-device)
+if(APPLE)
+  option(HAUS_MACOS_UNIVERSAL "Build universal x86_64;arm64 macOS audio binaries" ON)
+  add_executable(haus-media-output src/audio/main.cpp src/audio/macos_process_tap.mm)
+  set_source_files_properties(src/audio/macos_process_tap.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc -mmacosx-version-min=14.2")
+  target_link_libraries(haus-media-output PRIVATE haus-audio-device "-framework CoreFoundation" "-framework CoreAudio" "-framework Foundation")
+  add_library(HausAudio MODULE macos-hal/haus_hal_plugin.cpp)
+  target_include_directories(HausAudio PRIVATE macos-hal)
+  target_compile_options(HausAudio PRIVATE -mmacosx-version-min=11.0)
+  target_link_options(HausAudio PRIVATE -mmacosx-version-min=11.0)
+  target_link_libraries(HausAudio PRIVATE "-framework CoreFoundation" "-framework CoreAudio")
+  set_target_properties(HausAudio PROPERTIES
+    BUNDLE TRUE
+    BUNDLE_EXTENSION "driver"
+    MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/macos-hal/Info.plist"
+  )
+  if(HAUS_MACOS_UNIVERSAL)
+    set_target_properties(haus-audio-device haus-media-output HausAudio PROPERTIES
+      OSX_ARCHITECTURES "x86_64;arm64"
+    )
+  endif()
+else()
+  add_executable(haus-media-output src/audio/main.cpp)
+  target_link_libraries(haus-media-output PRIVATE haus-audio-device)
+endif()
 
 if(BUILD_TESTING AND UNIX)
   foreach(regression continuity writer pacer)
@@ -39,6 +61,53 @@ if(BUILD_TESTING AND UNIX)
     target_link_libraries(haus-media-${regression}-test PRIVATE pthread)
     add_test(NAME media-${regression} COMMAND haus-media-${regression}-test)
     set_tests_properties(media-${regression} PROPERTIES TIMEOUT 10 LABELS haus)
+  endforeach()
+  add_executable(haus-media-hal-ring-test tests/hal_ring.cpp)
+  target_link_libraries(haus-media-hal-ring-test PRIVATE pthread)
+  if(APPLE)
+    target_link_libraries(haus-media-hal-ring-test PRIVATE "-framework CoreFoundation" "-framework CoreAudio")
+    add_test(NAME media-hal-ring COMMAND haus-media-hal-ring-test $<TARGET_FILE:HausAudio>)
+  else()
+    add_test(NAME media-hal-ring COMMAND haus-media-hal-ring-test)
+  endif()
+  set_tests_properties(media-hal-ring PROPERTIES TIMEOUT 10 LABELS haus)
+
+  add_executable(haus-media-dsp-graph-test tests/dsp_graph_test.cpp)
+  target_include_directories(haus-media-dsp-graph-test PRIVATE src)
+  target_link_libraries(haus-media-dsp-graph-test PRIVATE pthread)
+  add_test(NAME media-dsp-graph COMMAND haus-media-dsp-graph-test)
+  set_tests_properties(media-dsp-graph PROPERTIES TIMEOUT 15 LABELS haus)
+
+  add_executable(haus-media-dsp-quality-test tests/dsp_quality_test.cpp)
+  target_include_directories(haus-media-dsp-quality-test PRIVATE src)
+  target_link_libraries(haus-media-dsp-quality-test PRIVATE pthread)
+  add_test(NAME media-dsp-quality COMMAND haus-media-dsp-quality-test)
+  set_tests_properties(media-dsp-quality PROPERTIES TIMEOUT 20 LABELS haus)
+
+  add_executable(haus-media-dsp-stress-test tests/dsp_stress_test.cpp)
+  target_include_directories(haus-media-dsp-stress-test PRIVATE src)
+  target_link_libraries(haus-media-dsp-stress-test PRIVATE pthread)
+  add_test(NAME media-dsp-stress COMMAND haus-media-dsp-stress-test)
+  set_tests_properties(media-dsp-stress PROPERTIES TIMEOUT 20 LABELS haus)
+
+  add_executable(haus-media-hal-ipc-producer tests/hal_ipc_producer.cpp)
+  target_link_libraries(haus-media-hal-ipc-producer PRIVATE pthread)
+  if(APPLE)
+    add_executable(haus-media-hal-source tests/hal_source.cpp)
+    target_link_libraries(haus-media-hal-source PRIVATE "-framework CoreFoundation" "-framework CoreAudio")
+  endif()
+  add_executable(haus-media-hal-ipc-test tests/hal_ipc_test.cpp)
+  target_link_libraries(haus-media-hal-ipc-test PRIVATE pthread)
+  add_test(
+    NAME media-hal-ipc
+    COMMAND haus-media-hal-ipc-test
+      $<TARGET_FILE:haus-media-hal-ipc-producer>
+      $<TARGET_FILE:haus-media-output>
+  )
+  set_tests_properties(media-hal-ipc PROPERTIES TIMEOUT 15 LABELS haus)
+  # Release builds must execute assertions, including syscall expressions inside assert().
+  foreach(regression continuity writer pacer hal-ring dsp-graph dsp-quality dsp-stress hal-ipc)
+    target_compile_options(haus-media-${regression}-test PRIVATE -UNDEBUG)
   endforeach()
 endif()
 

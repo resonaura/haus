@@ -1,11 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import type {
-  AlertsTransport,
-  ClientVisibilityPreferences,
-  ManagementPort,
-  ManagementRequest,
-} from '@haus/core/transport';
+import type { AlertsTransport, ClientVisibilityPreferences } from '@haus/core/transport';
 import {
   defaults,
   PreferenceSync,
@@ -27,12 +22,16 @@ import {
 import { getSharedGpuiCameraSnapshotWorker } from '../camera/snapshot-worker.js';
 import type { HomeAssistantConnection } from '../../main/connection.js';
 import { HausHelper } from '../../main/helper.js';
+import { ingestHubMediaMetersStateChanges } from '@haus/ui/components';
 import { HelperLive } from '../../main/helper-live.js';
 import { hubConnLog, observeDesktopOperation } from '../../main/logging/logger.js';
 import type { HubSessionManagerDependencies } from '../../main/hub-session.js';
 import type { HubConnection } from '../../main/hub/connection.js';
 import { isRecord } from '../../main/hub/types.js';
+import { createGpuiManagementPort } from '../media/bridge.js';
+export { createGpuiManagementPort } from '../media/bridge.js';
 import type { DiscoveredServer, NativeEvent, NativeSession } from '../../shared/native.js';
+import type { HubSecuritySnapshot } from '../../shared/security.js';
 
 export interface GpuiHomeState {
   readonly session: NativeSession | null;
@@ -46,6 +45,7 @@ export interface GpuiHomeState {
   readonly offline: boolean;
   readonly pairingUrl: string | null;
   readonly error: string | null;
+  readonly hubSecurity?: HubSecuritySnapshot;
 }
 
 export function createInitialHomeState(defaultTheme?: Preferences['theme']): GpuiHomeState {
@@ -334,25 +334,6 @@ export function createGpuiAlertsTransport(options: {
   };
 }
 
-export function createGpuiManagementPort(options: {
-  readonly sessionKind: () => 'haus-hub' | 'home-assistant';
-  readonly isConnected: () => boolean;
-  readonly hubConnection: HubConnection;
-  readonly haConnection?: HomeAssistantConnection;
-}): ManagementPort {
-  return {
-    management<T = unknown>(input: ManagementRequest): Promise<T> {
-      return observeDesktopOperation('haus:management', () => {
-        if (!options.isConnected()) return Promise.reject(new Error('Connect your home first.'));
-        if (options.sessionKind() === 'home-assistant' && options.haConnection) {
-          return options.haConnection.management(input) as Promise<T>;
-        }
-        return options.hubConnection.management(input) as Promise<T>;
-      });
-    },
-  };
-}
-
 export function mergeGpuiPreferencePatch(
   current: Preferences,
   patch: Partial<Preferences> & Partial<ClientVisibilityPreferences>,
@@ -443,6 +424,10 @@ export function createGpuiHubLiveClient(options: {
     (event) => {
       if (event.type !== 'helper-live' || !event.online) return;
       if (!options.isHubSession() || !options.hubConnection.connected) return;
+      if (event.topic === 'media-meters') {
+        ingestHubMediaMetersStateChanges(event.stateChanges);
+        return;
+      }
       if (event.topic === 'devices' && event.stateChanges && !event.registryChanged) {
         options.hubConnection.applyLiveStateChanges(event.stateChanges);
         return;

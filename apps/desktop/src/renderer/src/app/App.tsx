@@ -12,6 +12,7 @@ import { homeTouchBarModel } from '@haus/touchbar';
 import { createDeviceActions } from '../features/devices/device-actions';
 import { useAccessoryContextMenu } from '../features/devices/useAccessoryContextMenu';
 import * as features from './deferred-features';
+import { MediaCategoryBanner, MediaHost } from '../features/media/MediaHost';
 import { RemotesHost } from '../features/remotes/RemotesHost';
 import { hasIrDevice } from '../../../shared/remotes';
 import { usePairingRequests } from '../features/pairing';
@@ -773,6 +774,9 @@ export function App() {
             )}
             {route.kind === 'category' && (
               <Box className="home-filter-content" key={route.id}>
+                {route.id === 'media' && (
+                  <MediaCategoryBanner haus={haus} onOpenStudio={() => go({ kind: 'audio' })} />
+                )}
                 {route.id === 'security' && homeCameras.length > 0 && (
                   <Section
                     className="home-section-unboxed overview-cameras"
@@ -1020,6 +1024,7 @@ export function App() {
                 {...sceneControls}
               />
             )}
+            <MediaHost {...{ route, haus }} />
             <RemotesHost {...{ route, haus }} />
             {route.kind === 'rooms' && (
               <Deferred>

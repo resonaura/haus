@@ -4,10 +4,77 @@
 # Licensed under the GNU General Public License v3.0 or later; see LICENSE.
 # SPDX-License-Identifier: GPL-3.0-or-later.
 
-# Haus is distributed without a paid Apple Developer ID. Clear the quarantine
-# metadata on the app we just installed so the user can open their own build.
 set -u
 APP="/Applications/Haus.app"
 [ -d "$APP" ] || exit 0
-/usr/bin/xattr -cr "$APP" 2>/dev/null || true
+
+# Transactional CoreAudio virtual HAL installation with backup & rollback.
+# Never silently strips quarantine attributes as a substitute for valid signing.
+DRIVER_SRC="$APP/Contents/Resources/media/HausAudio.driver"
+MANIFEST_SRC="$APP/Contents/Resources/media/driver-manifest.json"
+HAL_DIR="/Library/Audio/Plug-Ins/HAL"
+DRIVER_DST="$HAL_DIR/HausAudio.driver"
+DRIVER_TMP="$HAL_DIR/HausAudio.driver.partial.$$"
+DRIVER_BAK="$HAL_DIR/HausAudio.driver.backup.$$"
+
+if [ ! -f "$DRIVER_SRC/Contents/Info.plist" ] || [ ! -f "$DRIVER_SRC/Contents/MacOS/HausAudio" ]; then
+  exit 0
+fi
+
+# Verify driver signature and trusted release manifest SHA-256 before privileged install
+if ! /usr/bin/codesign --verify --deep --strict "$DRIVER_SRC" >/dev/null 2>&1; then
+  exit 0
+fi
+SRC_HASH="$(/usr/bin/shasum -a 256 "$DRIVER_SRC/Contents/MacOS/HausAudio" | /usr/bin/awk '{print $1}')"
+if [ -f "$MANIFEST_SRC" ] && [ -n "$SRC_HASH" ]; then
+  if ! /usr/bin/grep -q "\"driverBinarySha256\": \"$SRC_HASH\"" "$MANIFEST_SRC"; then
+    exit 0
+  fi
+fi
+
+# Skip reinstall and avoid unnecessary coreaudiod disruption when identical binary is already installed
+if [ -f "$DRIVER_DST/Contents/MacOS/HausAudio" ]; then
+  DST_HASH="$(/usr/bin/shasum -a 256 "$DRIVER_DST/Contents/MacOS/HausAudio" | /usr/bin/awk '{print $1}')"
+  if [ -n "$SRC_HASH" ] && [ "$SRC_HASH" = "$DST_HASH" ]; then
+    exit 0
+  fi
+fi
+
+/bin/mkdir -p "$HAL_DIR"
+/bin/rm -rf "$DRIVER_TMP" "$DRIVER_BAK"
+
+rollback() {
+  /bin/rm -rf "$DRIVER_TMP"
+  if [ -d "$DRIVER_BAK" ]; then
+    /bin/rm -rf "$DRIVER_DST"
+    /bin/mv "$DRIVER_BAK" "$DRIVER_DST"
+    /usr/sbin/chown -R root:wheel "$DRIVER_DST" 2>/dev/null || true
+    /bin/chmod -R 755 "$DRIVER_DST" 2>/dev/null || true
+  fi
+}
+
+if ! /usr/bin/ditto "$DRIVER_SRC" "$DRIVER_TMP"; then
+  /bin/rm -rf "$DRIVER_TMP"
+  exit 0
+fi
+
+/usr/sbin/chown -R root:wheel "$DRIVER_TMP" 2>/dev/null || true
+/bin/chmod -R 755 "$DRIVER_TMP" 2>/dev/null || true
+
+if [ -d "$DRIVER_DST" ]; then
+  if ! /bin/mv "$DRIVER_DST" "$DRIVER_BAK"; then
+    /bin/rm -rf "$DRIVER_TMP"
+    exit 0
+  fi
+fi
+
+if ! /bin/mv "$DRIVER_TMP" "$DRIVER_DST"; then
+  rollback
+  exit 0
+fi
+
+# Keep backup clean only after atomic swap succeeded; reload coreaudiod cleanly
+/bin/rm -rf "$DRIVER_BAK"
+/bin/launchctl kickstart -kp system/com.apple.audio.coreaudiod >/dev/null 2>&1 || true
+
 exit 0

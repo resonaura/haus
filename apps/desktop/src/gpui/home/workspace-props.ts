@@ -27,6 +27,7 @@ export interface WorkspaceEditingConfig {
 }
 
 export const NON_DEVICE_ROUTES = new Set<HomeRoute>([
+  'audio',
   'attention',
   'settings',
   'statistics',

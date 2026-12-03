@@ -50,8 +50,11 @@
 .haus-colour-tabs {
   margin-top: 16px;
 }
-.haus-colour-tabs .tabs__list {
+.haus-colour-tabs .tabs__list:not([data-haus-kind='segmented']) {
   background: #ffffff08;
+  width: 100%;
+}
+.haus-colour-tabs .tabs__list[data-haus-kind='segmented'] {
   width: 100%;
 }
 .haus-colour-tabs .tabs__panel {

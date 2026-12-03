@@ -166,7 +166,7 @@
       .haus-colour-area,
       .haus-inline-warning,
       .haus-attrs-scroll,
-      .haus-device-tabs .tabs__list,
+      .haus-device-tabs .tabs__list:not([data-haus-kind='segmented']),
       .haus-device-tabs .tabs__indicator,
       .dropdown__popover,
       .popover,

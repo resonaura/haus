@@ -168,6 +168,50 @@ export function buildAction(entity: HassEntity, intent: string, value?: unknown)
     case 'play-pause':
       ensure('media_player');
       return action('media_play_pause');
+    case 'media-stop':
+      ensure('media_player');
+      return action('media_stop');
+    case 'media-seek':
+      ensure('media_player');
+      return action('media_seek', { seek_position: numberInRange(value, 0, 86400) });
+    case 'sound-mode': {
+      ensure('media_player');
+      if (typeof value !== 'string' || !value.trim()) {
+        throw new Error('Choose a valid sound mode.');
+      }
+      return action('select_sound_mode', { sound_mode: value });
+    }
+    case 'media-join': {
+      ensure('media_player');
+      const members = Array.isArray(value)
+        ? value.filter(
+            (id): id is string => typeof id === 'string' && id.startsWith('media_player.'),
+          )
+        : [];
+      if (members.length === 0) throw new Error('Select at least one speaker to group.');
+      return action('join', { group_members: members });
+    }
+    case 'media-unjoin':
+      ensure('media_player');
+      return action('unjoin');
+    case 'media-announce': {
+      ensure('media_player');
+      if (!value || typeof value !== 'object' || Array.isArray(value)) {
+        throw new Error('Provide announcement media content.');
+      }
+      const payload = value as { contentId?: unknown; contentType?: unknown };
+      if (typeof payload.contentId !== 'string' || !payload.contentId.trim()) {
+        throw new Error('Provide a valid announcement stream URL.');
+      }
+      return action('play_media', {
+        media_content_id: payload.contentId.trim(),
+        media_content_type:
+          typeof payload.contentType === 'string' && payload.contentType.trim()
+            ? payload.contentType.trim()
+            : 'music',
+        announce: true,
+      });
+    }
     case 'lock':
     case 'unlock':
       ensure('lock');

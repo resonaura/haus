@@ -49,6 +49,10 @@ export function triggerDemoMode(enabled: boolean): void {
 
 export function formatHomeStartupError(error: unknown): string {
   const detail = error instanceof Error ? error.message : String(error);
+  if (detail === 'hybrid_transport_required')
+    return 'A verified hybrid HTTPS connection is required to restore this Hub session. The saved session is preserved, and its token was not sent over remote HTTP.';
+  if (detail === 'hub_cleartext_credentials_rejected')
+    return 'Pairing stopped because this Hub address uses cleartext HTTP. Configure trusted hybrid HTTPS, then retry; no pairing credential was sent.';
   if (/saved session could not be unlocked/i.test(detail))
     return 'Your saved sign-in needs to be restored. Manage the connection to sign in again.';
   const hubFailure = detail.match(/The Hub request failed \(\d{3}(?:: [a-z0-9_]{1,96})?\)\.?/i);

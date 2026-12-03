@@ -9,6 +9,16 @@
     "node": ">=24.11.0"
   },
   "exports": {
+    "./http": {
+      "types": "./src/http.ts",
+      "development": "./src/http.ts",
+      "default": "./dist/http.js"
+    },
+    "./tls": {
+      "types": "./src/tls.ts",
+      "development": "./src/tls.ts",
+      "default": "./dist/tls.js"
+    },
     ".": {
       "types": "./src/index.ts",
       "development": "./src/index.ts",

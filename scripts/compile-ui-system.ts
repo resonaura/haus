@@ -7,8 +7,25 @@
 
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
 import { resolve } from 'node:path';
 import { emitCompiledRecipesTs, emitCompiledTokensTs } from './ui-compiler/emitters.ts';
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith('.') && specifier.endsWith('.js')) {
+      try {
+        return nextResolve(specifier, context);
+      } catch {
+        return nextResolve(specifier.replace(/\.js$/, '.ts'), context);
+      }
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+const { transpileGpuiWgslToGlsl } =
+  await import('../packages/ui/src/renderers/shader/wgsl-to-glsl.ts');
 
 interface ParsedThemeVars {
   readonly common: Record<string, string>;
@@ -147,13 +164,13 @@ function main(): void {
     });
   }
 
-  const liquidGlassGlsl = compileShaderWithIncludes(resolve(SHADERS_DIR, 'liquid-glass.frag.glsl'));
   const liquidGlassWgsl = compileShaderWithIncludes(resolve(SHADERS_DIR, 'liquid-glass.wgsl'));
+  const liquidGlassGlsl = transpileGpuiWgslToGlsl(liquidGlassWgsl);
   const glassRimWgsl = compileShaderWithIncludes(resolve(SHADERS_DIR, 'glass-rim.wgsl'));
+  const glassRimGlsl = transpileGpuiWgslToGlsl(glassRimWgsl);
   const progressiveBlurWgsl = compileShaderWithIncludes(
     resolve(SHADERS_DIR, 'progressive-blur.wgsl'),
   );
-  const glassRimGlsl = compileShaderWithIncludes(resolve(SHADERS_DIR, 'glass-rim.glsl'));
   const continuousCornerGlsl = compileShaderWithIncludes(
     resolve(SHADERS_DIR, 'continuous-corner.glsl'),
   );

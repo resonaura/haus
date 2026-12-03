@@ -1,0 +1,80 @@
+; Haus — A thoughtful home.
+; Copyright © 2026 Andrii Vynohradov. All rights reserved.
+; Licensed under the GNU General Public License v3.0 or later; see LICENSE.
+; SPDX-License-Identifier: GPL-3.0-or-later.
+
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = MEDIA
+ClassGUID   = {4d36e96c-e325-11ce-bfc1-08002be10318}
+Provider    = %ManufacturerName%
+CatalogFile = HausAudioWaveCyclic.cat
+DriverVer   = 12/01/2026,1.0.0.0
+
+[Manufacturer]
+%ManufacturerName% = Standard,NTx86.5.1,NTamd64.5.2
+
+[Standard.NTx86.5.1]
+%HausAudioXp.DeviceDesc% = HausAudioWaveCyclic_Device, ROOT\HausAudioWaveCyclic
+
+[Standard.NTamd64.5.2]
+%HausAudioXp.DeviceDesc% = HausAudioWaveCyclic_Device, ROOT\HausAudioWaveCyclic
+
+[SourceDisksNames]
+1 = %DiskName%,,,""
+
+[SourceDisksFiles]
+HausAudioWaveCyclic.sys = 1
+
+[DestinationDirs]
+HausAudioWaveCyclic.CopyList = 12
+
+[HausAudioWaveCyclic.CopyList]
+HausAudioWaveCyclic.sys
+
+[HausAudioWaveCyclic_Device.NT]
+Include    = ks.inf, wdmaudio.inf
+Needs      = KS.Registration, WDMAUDIO.Registration
+CopyFiles  = HausAudioWaveCyclic.CopyList
+AddReg     = HausAudioWaveCyclic.AddReg
+
+[HausAudioWaveCyclic_Device.NT.Interfaces]
+AddInterface = %KSCATEGORY_AUDIO%,  %KSNAME_Wave%, HausAudioXp.Interface.Wave
+AddInterface = %KSCATEGORY_RENDER%, %KSNAME_Wave%, HausAudioXp.Interface.Wave
+AddInterface = %KSCATEGORY_CAPTURE%,%KSNAME_Wave%, HausAudioXp.Interface.Wave
+
+[HausAudioXp.Interface.Wave]
+AddReg = HausAudioXp.Interface.Wave.AddReg
+
+[HausAudioXp.Interface.Wave.AddReg]
+HKR,,CLSID,,%Proxy.CLSID%
+HKR,,FriendlyName,,%HausAudioXp.Wave.szPname%
+
+[HausAudioWaveCyclic.AddReg]
+HKR,,AssociatedFilters,,"wdmaud,swmidi,redbook"
+HKR,,Driver,,HausAudioWaveCyclic.sys
+HKR,Drivers,SubClasses,,"wave,mixer"
+HKR,Drivers\wave\wdmaud.drv,Driver,,wdmaud.drv
+HKR,Drivers\wave\wdmaud.drv,Description,,%HausAudioXp.DeviceDesc%
+
+[HausAudioWaveCyclic_Device.NT.Services]
+AddService = HausAudioWaveCyclic, 0x00000002, HausAudioWaveCyclic_Service_Inst
+
+[HausAudioWaveCyclic_Service_Inst]
+DisplayName   = %HausAudioXp.SvcDesc%
+ServiceType   = 1
+StartType     = 3
+ErrorControl  = 1
+ServiceBinary = %12%\HausAudioWaveCyclic.sys
+
+[Strings]
+ManufacturerName         = "Haus Contributors"
+DiskName                 = "Haus Audio Legacy WaveCyclic Driver Media"
+HausAudioXp.DeviceDesc   = "Haus Audio Virtual Output (WaveCyclic XP)"
+HausAudioXp.SvcDesc      = "Haus Audio Legacy WaveCyclic Service"
+HausAudioXp.Wave.szPname = "Haus Audio"
+Proxy.CLSID              = "{17CCA71B-ECD7-11D0-B908-00A0C9223196}"
+KSNAME_Wave              = "Wave"
+KSCATEGORY_AUDIO         = "{6994AD04-93EF-11D0-A3CC-00A0C9223196}"
+KSCATEGORY_RENDER        = "{65E8773E-8F56-11D0-A3B9-00A0C9223196}"
+KSCATEGORY_CAPTURE       = "{65E8773D-8F56-11D0-A3B9-00A0C9223196}"

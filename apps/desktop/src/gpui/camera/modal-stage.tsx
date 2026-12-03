@@ -5,6 +5,8 @@ import { recordingDay, type CameraDeviceConfig, type CameraEvent } from '@haus/c
 import {
   CameraMediaStage,
   CameraPlaybackError,
+  CameraOfflinePanel,
+  type CameraReconnectPort,
   CameraVideo,
   CameraStill,
   cameraStageMediaStyle,
@@ -70,6 +72,7 @@ export function cameraStatusTag({
 
 export function CameraModalViewport({
   cameraId,
+  reconnectPort,
   title,
   demoScene,
   demo,
@@ -90,6 +93,7 @@ export function CameraModalViewport({
   onAudioState,
 }: {
   readonly cameraId: string;
+  readonly reconnectPort?: CameraReconnectPort;
   readonly title: string;
   readonly demoScene?: string;
   readonly demo?: boolean;
@@ -133,14 +137,23 @@ export function CameraModalViewport({
       <CameraMediaStage
         foreground={
           liveState === 'stopped' ? (
-            <CameraPlaybackError
-              message={
-                recording
-                  ? 'This recording could not be played.'
-                  : 'The camera stopped sending video.'
-              }
-              onRetry={onRetry}
-            />
+            recording ? (
+              <CameraPlaybackError
+                message={
+                  recording
+                    ? 'This recording could not be played.'
+                    : 'The camera stopped sending video.'
+                }
+                onRetry={onRetry}
+              />
+            ) : (
+              <CameraOfflinePanel
+                title={title}
+                port={reconnectPort}
+                onRetry={onRetry}
+                message="The camera stopped sending video."
+              />
+            )
           ) : undefined
         }
         poster={recording ? poster : activeSnapshot}
@@ -177,6 +190,18 @@ export function CameraModalViewport({
   if (demo) {
     return <CameraStill src={demoCameraPreviewSrc(demoScene, 0)} alt={title} fill={fill} />;
   }
+
+  if (!available)
+    return (
+      <CameraMediaStage
+        poster={activeSnapshot}
+        ready={false}
+        loading={false}
+        fill={fill}
+        ambilight
+        foreground={<CameraOfflinePanel title={title} port={reconnectPort} onRetry={onRetry} />}
+      />
+    );
 
   if (activeSnapshot) {
     return <CameraStill src={activeSnapshot} alt={title} fill={fill} transitionMs={220} />;

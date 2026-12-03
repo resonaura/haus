@@ -1,25 +1,24 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
-import type {
-  ClientIdentity,
-  ClientRole,
-  HubIdentity,
-  HubIdentityClusterInfo,
-  PairingGrant,
-  PairingOffer,
-} from '@haus/core/pairing';
-import { HubPairing, validatePairingGrant } from '@haus/core/pairing';
-import type {
-  ClientSession,
-  ClientSessionCredentials,
-  ClientSessionView,
-  SessionRefreshResult,
-  SessionResumeResult,
-  TokenGenerator,
-} from '@haus/core/auth';
 import {
+  type ClientIdentity,
+  type ClientRole,
+  type HubIdentity,
+  type HubIdentityClusterInfo,
+  HubPairing,
+  type PairingGrant,
+  type PairingOffer,
+  validatePairingGrant,
+} from '@haus/core/pairing';
+import {
+  type ClientSession,
+  type ClientSessionCredentials,
+  type ClientSessionView,
   issueSessionFromGrant,
   refreshClientSession,
   revokeClientSession,
+  type SessionRefreshResult,
+  type SessionResumeResult,
+  type TokenGenerator,
   toSessionView,
   verifySessionToken,
 } from '@haus/core/auth';
@@ -27,7 +26,12 @@ import { Logger } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { ClientSessionEntity } from '../storage/standalone/entities.js';
 import type { Transactions } from '../storage/transactions.js';
-import { fromSessionRow, hashSessionSecret, toSessionRow } from './session-row.js';
+import {
+  collectRevokedClientSessions,
+  fromSessionRow,
+  hashSessionSecret,
+  toSessionRow,
+} from './session-row.js';
 
 export interface HubAuthConfig {
   readonly hubId?: string;
@@ -54,11 +58,12 @@ export class HubAuthService {
   private readonly pendingPairings = new Map<string, PendingPairing>();
   private readonly pairingListeners = new Set<() => void>();
   private readonly sessionListeners = new Set<() => void>();
+  private readonly revocationListeners = new Set<(clientId: string, sessionId?: string) => void>();
   private readonly now: () => number;
   private readonly tokenGen: TokenGenerator;
   private readonly hubId: string;
   private homeId: string;
-  private readonly hubName: string;
+  private hubName: string;
   private readonly hubUrl: string;
   private transactions?: Transactions;
   private clusterTopologyProvider?: () => {
@@ -85,15 +90,27 @@ export class HubAuthService {
     }
   }
 
-  attachTransactions(transactions?: Transactions): void {
+  attachTransactions = (transactions?: Transactions): void => {
     this.transactions = transactions;
-  }
+  };
 
-  onSessionChange(listener: () => void): () => void {
+  onSessionChange = (listener: () => void): (() => void) => {
     this.sessionListeners.add(listener);
-    return () => {
-      this.sessionListeners.delete(listener);
-    };
+    return () => this.sessionListeners.delete(listener);
+  };
+
+  onClientRevoked = (listener: (clientId: string, sessionId?: string) => void): (() => void) => {
+    this.revocationListeners.add(listener);
+    return () => this.revocationListeners.delete(listener);
+  };
+
+  private async persistSession(session: ClientSession): Promise<void> {
+    if (!this.transactions) return;
+    const row = toSessionRow(session);
+    await this.transactions.run(async (manager) => {
+      await manager.upsert(ClientSessionEntity, row, ['sessionId']);
+    });
+    for (const listener of this.sessionListeners) listener();
   }
 
   async loadPersistedSessions(): Promise<void> {
@@ -109,17 +126,6 @@ export class HubAuthService {
         else this.tokens.set(decoded.token, decoded.sessionId);
       }
     });
-  }
-
-  private async persistSession(session: ClientSession): Promise<void> {
-    if (!this.transactions) return;
-    const row = toSessionRow(session);
-    await this.transactions.run(async (manager) => {
-      await manager.upsert(ClientSessionEntity, row, ['sessionId']);
-    });
-    for (const listener of this.sessionListeners) {
-      listener();
-    }
   }
 
   hasAdminSessions(): boolean {
@@ -174,6 +180,9 @@ export class HubAuthService {
   }
   setHomeId(homeId: string): void {
     this.homeId = homeId;
+  }
+  setHubName(name: string): void {
+    if (name.trim()) this.hubName = name.trim().slice(0, 80);
   }
 
   createChallenge(params?: { challengeCode?: string; ttlMs?: number }): PairingOffer & {
@@ -443,13 +452,16 @@ export class HubAuthService {
   async logout(sessionId: string, token?: string): Promise<boolean> {
     const session = this.sessions.get(sessionId);
     if (!session) return false;
-    if (token) {
-      const check = verifySessionToken(session, hashSessionSecret(token), this.now());
-      if (check === 'invalid_token') return false;
+    if (
+      token &&
+      verifySessionToken(session, hashSessionSecret(token), this.now()) === 'invalid_token'
+    ) {
+      return false;
     }
     const revoked = revokeClientSession(session);
     this.sessions.set(sessionId, revoked);
     this.tokens.delete(session.token);
+    for (const listener of this.revocationListeners) listener(session.clientId, sessionId);
     await this.persistSession(revoked);
     return true;
   }
@@ -472,25 +484,16 @@ export class HubAuthService {
 
   async getSession(sessionId: string): Promise<ClientSessionView | undefined> {
     const session = this.sessions.get(sessionId);
-    if (!session) return undefined;
-    return toSessionView(session, this.now());
+    return session ? toSessionView(session, this.now()) : undefined;
   }
 
   async revokeClient(clientId: string): Promise<number> {
-    let count = 0;
-    const updated: ClientSession[] = [];
-    for (const [id, session] of this.sessions) {
-      if (session.clientId === clientId && !session.revoked) {
-        const revoked = revokeClientSession(session);
-        this.sessions.set(id, revoked);
-        this.tokens.delete(session.token);
-        updated.push(revoked);
-        count++;
-      }
-    }
+    const updated = collectRevokedClientSessions(this.sessions, this.tokens, clientId);
     for (const revoked of updated) {
+      for (const listener of this.revocationListeners)
+        listener(revoked.clientId, revoked.sessionId);
       await this.persistSession(revoked);
     }
-    return count;
+    return updated.length;
   }
 }

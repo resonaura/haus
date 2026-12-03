@@ -7,10 +7,10 @@ export interface HomeKitQrSvg {
   readonly path: string;
 }
 
-/** Encodes a validated Apple Home `X-HM://...` setup URI into a crisp SVG path matrix. */
-export function encodeHomeKitQr(setupUri: string | undefined): HomeKitQrSvg | undefined {
-  if (!setupUri || !/^X-HM:\/\/[0-9A-Z]{13}$/.test(setupUri)) return undefined;
-  const { modules } = QRCode.create(setupUri, { errorCorrectionLevel: 'M' });
+/** Encodes any bounded URL/URI (such as calibration HTTPS or `haus://` deep links) into an SVG path matrix. */
+export function encodeQrPayload(payload: string | undefined): HomeKitQrSvg | undefined {
+  if (!payload || payload.length > 4096) return undefined;
+  const { modules } = QRCode.create(payload, { errorCorrectionLevel: 'M' });
   const parts: string[] = [];
   for (let row = 0; row < modules.size; row++) {
     for (let column = 0; column < modules.size; column++) {
@@ -20,4 +20,10 @@ export function encodeHomeKitQr(setupUri: string | undefined): HomeKitQrSvg | un
     }
   }
   return { size: modules.size + 8, path: parts.join('') };
+}
+
+/** Encodes a validated Apple Home `X-HM://...` setup URI into a crisp SVG path matrix. */
+export function encodeHomeKitQr(setupUri: string | undefined): HomeKitQrSvg | undefined {
+  if (!setupUri || !/^X-HM:\/\/[0-9A-Z]{13}$/.test(setupUri)) return undefined;
+  return encodeQrPayload(setupUri);
 }

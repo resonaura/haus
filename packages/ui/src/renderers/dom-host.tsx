@@ -59,6 +59,7 @@ import { DomMeasuredBox } from './dom-measure.js';
 import { DomImage } from './image.js';
 import { DomImperativeMotionBox } from './motion/imperative.js';
 import { compileStyleToReactCss, renderSvgShaderDefs } from './react-dom.js';
+import { DomShaderBox, DomShaderPressable } from './shader/dom-elements.js';
 
 /** Sole HTML boundary for shared UI components in browsers and Electron. */
 export class DomHostAdapter implements UiHostAdapter {
@@ -83,7 +84,7 @@ export class DomHostAdapter implements UiHostAdapter {
       return (
         <DomMeasuredBox props={props} render={(measured) => this.renderBox(measured, context)} />
       );
-    const { style, shaderId } = compileStyleToReactCss(props.style ?? {}, context);
+    const { style, shaderId, shaderBackdrop } = compileStyleToReactCss(props.style ?? {}, context);
     const mergedStyle = mergeSurfaceStyle(style, props.surfaceTokens);
     if (props.motion) {
       return (
@@ -92,6 +93,7 @@ export class DomHostAdapter implements UiHostAdapter {
           motion={props.motion}
           mergedStyle={mergedStyle}
           shaderId={shaderId}
+          shaderBackdrop={shaderBackdrop}
           reducedMotion={context.viewport.reducedMotion}
         />
       );
@@ -103,7 +105,18 @@ export class DomHostAdapter implements UiHostAdapter {
           layoutTransition={props.layoutTransition}
           mergedStyle={mergedStyle}
           shaderId={shaderId}
+          shaderBackdrop={shaderBackdrop}
           reducedMotion={context.viewport.reducedMotion}
+        />
+      );
+    }
+    if (shaderBackdrop?.samplesBackdrop) {
+      return (
+        <DomShaderBox
+          props={props}
+          mergedStyle={mergedStyle}
+          shaderId={shaderId}
+          shaderBackdrop={shaderBackdrop}
         />
       );
     }
@@ -164,12 +177,12 @@ export class DomHostAdapter implements UiHostAdapter {
   }
 
   renderPressable(props: HostPressableProps, context: RenderContext): React.ReactElement {
-    const { style, shaderId } = compileStyleToReactCss(props.style ?? {}, context);
+    const { style, shaderId, shaderBackdrop } = compileStyleToReactCss(props.style ?? {}, context);
     const mergedStyle = mergeSurfaceStyle(style, props.surfaceTokens);
     const dataProps = collectDataAttrs(props.dataAttrs);
-    return (
+    const renderButton = (buttonRef: React.Ref<HTMLButtonElement> | undefined) => (
       <button
-        ref={props.pressableRef as React.Ref<HTMLButtonElement> | undefined}
+        ref={buttonRef}
         id={props.id}
         type={props.type ?? 'button'}
         form={props.form}
@@ -242,6 +255,16 @@ export class DomHostAdapter implements UiHostAdapter {
         {props.children}
       </button>
     );
+    if (shaderBackdrop?.samplesBackdrop) {
+      return (
+        <DomShaderPressable
+          shaderBackdrop={shaderBackdrop}
+          pressableRef={props.pressableRef}
+          renderButton={renderButton}
+        />
+      );
+    }
+    return renderButton(props.pressableRef as React.Ref<HTMLButtonElement> | undefined);
   }
 
   renderRangeInput(props: HostRangeInputProps): React.ReactElement {

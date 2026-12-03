@@ -170,6 +170,7 @@ export function LiveHome({
           ? 'Reconnecting'
           : 'Connected',
       syncStatus: state.preferenceStatus,
+      ...(state.hubSecurity ?? state.session),
     };
 
     if (managingConnection) {

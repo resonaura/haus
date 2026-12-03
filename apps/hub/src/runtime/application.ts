@@ -16,6 +16,8 @@ import {
 import { CatalogLifetime } from '../storage/lifetime.js';
 import { createHubLogger } from './logger.js';
 import { assessWslEnvironment } from './wsl.js';
+import { openHybridHubListener } from '../http/secure.js';
+import { HubConnectionSecurity } from '../http/security.js';
 
 const wslLog = createHubLogger('Hub');
 
@@ -26,6 +28,7 @@ export interface HubServiceOptions {
   discovery?: (options: DiscoveryOptions) => Promise<(() => Promise<void>) | undefined>;
   diagnostic?: (code: string) => void;
   ready?: (config: RuntimeConfig, port: number) => void;
+  secureReady?: (port: number, certificateFingerprint256: string) => void;
 }
 
 /** Startup and shutdown share a cached cleanup, including resources acquired before a failed await. */
@@ -110,6 +113,15 @@ export function createHubService(options: HubServiceOptions = {}): Service {
       const server: Server = app.getHttpServer();
       const address = server.address();
       if (!address || typeof address === 'string') throw Error('listener_address_unavailable');
+      const secure = await openHybridHubListener(server, {
+        env: config.env,
+        address: config.address,
+      });
+      if (secure) {
+        app.get(HubConnectionSecurity).publish(secure.port);
+        resources.defer(() => secure.close());
+        options.secureReady?.(secure.port, secure.certificateFingerprint256);
+      }
       try {
         const advertise =
           options.discovery ?? (nvr ? startHubNvrMdnsAdvertisement : startHubMdnsAdvertisement);

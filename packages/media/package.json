@@ -76,6 +76,51 @@
     "./transcode": {
       "types": "./src/pipeline/transcode.ts",
       "default": "./dist/pipeline/transcode.js"
+    },
+    "./dsp": {
+      "types": "./src/dsp/index.ts",
+      "development": "./src/dsp/index.ts",
+      "default": "./dist/dsp/index.js"
+    },
+    "./spatial": {
+      "types": "./src/spatial/index.ts",
+      "development": "./src/spatial/index.ts",
+      "default": "./dist/spatial/index.js"
+    },
+    "./sync": {
+      "types": "./src/sync/index.ts",
+      "development": "./src/sync/index.ts",
+      "default": "./dist/sync/index.js"
+    },
+    "./graph": {
+      "types": "./src/graph/index.ts",
+      "development": "./src/graph/index.ts",
+      "default": "./dist/graph/index.js"
+    },
+    "./transport": {
+      "types": "./src/transport/index.ts",
+      "development": "./src/transport/index.ts",
+      "default": "./dist/transport/index.js"
+    },
+    "./protocols": {
+      "types": "./src/protocols/index.ts",
+      "development": "./src/protocols/index.ts",
+      "default": "./dist/protocols/index.js"
+    },
+    "./system-audio": {
+      "types": "./src/system-audio/index.ts",
+      "development": "./src/system-audio/index.ts",
+      "default": "./dist/system-audio/index.js"
+    },
+    "./migration": {
+      "types": "./src/migration/index.ts",
+      "development": "./src/migration/index.ts",
+      "default": "./dist/migration/index.js"
+    },
+    "./intercom": {
+      "types": "./src/intercom/index.ts",
+      "development": "./src/intercom/index.ts",
+      "default": "./dist/intercom/index.js"
     }
   },
   "files": [
@@ -97,5 +142,8 @@
     "@types/node": "^26.6.5",
     "typescript": "^7.0.2"
   },
-  "dependencies": {}
+  "dependencies": {
+    "@haus/ipc": "workspace:*",
+    "@haus/core": "workspace:*"
+  }
 }

@@ -5,7 +5,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { useLiquidGlassSurface } from '@haus/ui';
 import { HomeCategoryDock as SharedHomeCategoryDock } from '@haus/ui/components';
 import { useActiveLiquidGlass } from '../../hooks/useAppearance';
 
@@ -26,21 +25,13 @@ export function HomeCategoryDock({
   onSelect: (id: string | null) => void;
 }) {
   const activeGlass = useActiveLiquidGlass();
-  const glass = useLiquidGlassSurface<HTMLElement>({
-    settings: activeGlass.settings,
-    cornerRadiusPx: 32,
-    isDark: activeGlass.isDark,
-  });
 
   return (
     <SharedHomeCategoryDock
       categories={categories}
       selected={selected}
       onSelect={onSelect}
-      liquidGlass={glass.settings}
-      dockRef={glass.ref}
-      dockSurfaceTokens={glass.style as Record<string, string | number | undefined>}
-      filterOverlay={glass.filterSvg}
+      liquidGlass={activeGlass.settings}
     />
   );
 }

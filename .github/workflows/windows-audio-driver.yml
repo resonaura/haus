@@ -1,0 +1,112 @@
+# Haus — A thoughtful home.
+# Copyright © 2026 Andrii Vynohradov. All rights reserved.
+# Licensed under the GNU General Public License v3.0 or later; see LICENSE.
+# SPDX-License-Identifier: GPL-3.0-or-later.
+name: Windows Audio Driver & Native Helper
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'packages/media/native/windows/**'
+      - 'packages/media/native/src/audio/**'
+      - 'packages/media/native/CMakeLists.txt'
+      - '.github/workflows/windows-audio-driver.yml'
+
+jobs:
+  build-windows-userland-and-driver:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            vs_arch: x64
+            wdk_arch: x64
+            inf_os: 10_X64
+          - arch: x86
+            vs_arch: Win32
+            wdk_arch: x86
+            inf_os: 10_X86
+          - arch: arm64
+            vs_arch: ARM64
+            wdk_arch: arm64
+            inf_os: 10_ARM64
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure and build haus-media-output native audio runtime
+        shell: pwsh
+        run: |
+          cmake -S packages/media/native -B build-win-${{ matrix.arch }} -A ${{ matrix.vs_arch }} -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-win-${{ matrix.arch }} --config Release
+          ctest --test-dir build-win-${{ matrix.arch }} -C Release --output-on-failure
+
+      - name: Compile legacy haus-audio-xp-helper.exe (Win32/x64)
+        if: matrix.arch != 'arm64'
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles}\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\Launch-VsDevShell.ps1" -Arch ${{ matrix.arch }}
+          cl /nologo /O2 /W4 /D_WIN32_WINNT=0x0501 `
+            packages/media/native/windows/wavecyclic/haus_xp_helper.cpp `
+            /Fe:build-win-${{ matrix.arch }}/haus-audio-xp-helper.exe `
+            /link ws2_32.lib winmm.lib shell32.lib user32.lib
+
+      - name: Ensure Windows Driver Kit (WDK) kernel headers and libraries are installed
+        shell: pwsh
+        run: |
+          $wdkRoot = "${env:ProgramFiles(x86)}\Windows Kits\10"
+          $wdkInc = Get-ChildItem "$wdkRoot\Include\*\km" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $wdkInc) {
+            choco install windowsdriverkit11 -y --no-progress
+          }
+
+      - name: Build WaveRT and WaveCyclic kernel drivers (.sys/.inf/.cat)
+        shell: pwsh
+        run: |
+          $wdkRoot = "${env:ProgramFiles(x86)}\Windows Kits\10"
+          $wdkInc = Get-ChildItem "$wdkRoot\Include\*\km" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+          $wdkLib = Get-ChildItem "$wdkRoot\Lib\*\km\${{ matrix.wdk_arch }}" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $wdkInc -or -not $wdkLib) {
+            Write-Error "WDK kernel headers/libs unavailable after installation."
+            exit 1
+          }
+          New-Item -ItemType Directory -Force -Path "dist-win-${{ matrix.arch }}" | Out-Null
+          & "${env:ProgramFiles}\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\Launch-VsDevShell.ps1" -Arch ${{ matrix.arch }}
+          cl /nologo /kernel /Zl /O2 /W4 /DHAUS_WDK_BUILD `
+            /I "$($wdkInc.FullName)" /I "$($wdkInc.Parent.FullName)\shared" `
+            /I "packages/media/native/windows/wavert" `
+            packages/media/native/windows/wavert/haus_wavert_driver.cpp `
+            /Fo:dist-win-${{ matrix.arch }}/haus_wavert_driver.obj /c
+          link /nologo /DRIVER /ENTRY:DriverEntry /SUBSYSTEM:NATIVE `
+            /OUT:dist-win-${{ matrix.arch }}/HausAudioWaveRT.sys `
+            dist-win-${{ matrix.arch }}/haus_wavert_driver.obj `
+            "$($wdkLib.FullName)\portcls.lib" "$($wdkLib.FullName)\ntoskrnl.lib" "$($wdkLib.FullName)\hal.lib"
+          Copy-Item packages/media/native/windows/wavert/HausAudioWaveRT.inf dist-win-${{ matrix.arch }}/
+          if ("${{ matrix.arch }}" -ne "arm64") {
+            cl /nologo /kernel /Zl /O2 /W4 /DHAUS_WDK_BUILD `
+              /I "$($wdkInc.FullName)" /I "$($wdkInc.Parent.FullName)\shared" `
+              /I "packages/media/native/windows/wavecyclic" `
+              packages/media/native/windows/wavecyclic/haus_wavecyclic_driver.cpp `
+              /Fo:dist-win-${{ matrix.arch }}/haus_wavecyclic_driver.obj /c
+            link /nologo /DRIVER /ENTRY:DriverEntry /SUBSYSTEM:NATIVE `
+              /OUT:dist-win-${{ matrix.arch }}/HausAudioWaveCyclic.sys `
+              dist-win-${{ matrix.arch }}/haus_wavecyclic_driver.obj `
+              "$($wdkLib.FullName)\portcls.lib" "$($wdkLib.FullName)\ntoskrnl.lib" "$($wdkLib.FullName)\hal.lib"
+            Copy-Item packages/media/native/windows/wavecyclic/HausAudioWaveCyclic.inf dist-win-${{ matrix.arch }}/
+          }
+          $inf2cat = Get-ChildItem "$wdkRoot\bin\*\x86\Inf2Cat.exe" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+          if ($inf2cat) {
+            & $inf2cat.FullName /driver:"dist-win-${{ matrix.arch }}" /os:${{ matrix.inf_os }} /uselocaltime
+          }
+
+      - name: Upload built Windows audio artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: haus-windows-audio-${{ matrix.arch }}
+          path: |
+            build-win-${{ matrix.arch }}/Release/haus-media-output.exe
+            build-win-${{ matrix.arch }}/haus-audio-xp-helper.exe
+            dist-win-${{ matrix.arch }}/**
+          if-no-files-found: warn

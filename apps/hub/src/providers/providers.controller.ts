@@ -9,6 +9,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   HttpException,
   HttpStatus,
@@ -18,10 +19,12 @@ import {
   Param,
   Post,
   Query,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { AuthGuard } from '../auth/auth.guard.js';
+import { requireCameraAdministrator, type CameraAccountRequest } from './camera/authorization.js';
 import {
   ConnectProviderDto,
   EnrollProviderDto,
@@ -146,7 +149,12 @@ export class ProvidersController {
   @ApiOperation({ summary: 'Get cloud authentication state for an enrolled Tuya bridge' })
   @ApiParam({ name: 'id', description: 'Provider bridge UUID' })
   @Get(':id/login-state')
-  async loginState(@Param('id') id: string): Promise<unknown> {
+  @Header('Cache-Control', 'no-store')
+  async loginState(
+    @Param('id') id: string,
+    @Req() request: CameraAccountRequest,
+  ): Promise<unknown> {
+    requireCameraAdministrator(request);
     const service = this.requireService();
     if (!service.loginState) {
       throw new NotImplementedException({ error: 'provider_login_unsupported' });
@@ -162,7 +170,13 @@ export class ProvidersController {
   @ApiParam({ name: 'id', description: 'Provider bridge UUID' })
   @HttpCode(200)
   @Post(':id/login/qr')
-  async loginQrStart(@Param('id') id: string, @Body() body?: TuyaQrStartDto): Promise<unknown> {
+  @Header('Cache-Control', 'no-store')
+  async loginQrStart(
+    @Param('id') id: string,
+    @Req() request: CameraAccountRequest,
+    @Body() body?: TuyaQrStartDto,
+  ): Promise<unknown> {
+    requireCameraAdministrator(request);
     const service = this.requireService();
     if (!service.loginQrStart) {
       throw new NotImplementedException({ error: 'provider_login_unsupported' });
@@ -177,7 +191,13 @@ export class ProvidersController {
   @ApiOperation({ summary: 'Poll a Tuya QR code login challenge and refresh bridge cameras' })
   @ApiParam({ name: 'id', description: 'Provider bridge UUID' })
   @Get(':id/login/qr/poll')
-  async loginQrPoll(@Param('id') id: string, @Query('token') token = ''): Promise<unknown> {
+  @Header('Cache-Control', 'no-store')
+  async loginQrPoll(
+    @Param('id') id: string,
+    @Req() request: CameraAccountRequest,
+    @Query('token') token = '',
+  ): Promise<unknown> {
+    requireCameraAdministrator(request);
     const service = this.requireService();
     if (!service.loginQrPoll) {
       throw new NotImplementedException({ error: 'provider_login_unsupported' });

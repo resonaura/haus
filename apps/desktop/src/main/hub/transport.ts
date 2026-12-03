@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import type { HttpFetch } from '@haus/ipc/http';
 import { createHash } from 'node:crypto';
 import { HomeCache } from '@haus/core/hub';
 import type { DesktopHubSessionManager } from '../hub-session';
@@ -26,7 +27,7 @@ export function createHubHomeCache(
 }
 
 /** True when an address returns the identity envelope of a Haus Hub. */
-export async function probeHubAddress(fetchFn: typeof fetch, url: string): Promise<boolean> {
+export async function probeHubAddress(fetchFn: HttpFetch, url: string): Promise<boolean> {
   try {
     const response = await fetchFn(`${url.replace(/\/+$/, '')}/api/auth/identity`, {
       signal: AbortSignal.timeout(10000),
@@ -42,7 +43,7 @@ export async function probeHubAddress(fetchFn: typeof fetch, url: string): Promi
 
 /** Retry a read once when an idle keep-alive socket has been closed by the Hub. */
 export async function readHubResponse(
-  fetchFn: typeof fetch,
+  fetchFn: HttpFetch,
   url: string,
   init: RequestInit,
 ): Promise<Response> {
@@ -71,7 +72,7 @@ export async function readHubResponse(
 
 /** Send a JSON POST request to a Hub endpoint and unwrap structured refusal errors. */
 export async function postHubJson(
-  fetchFn: typeof fetch,
+  fetchFn: HttpFetch,
   url: string,
   body: unknown,
 ): Promise<unknown> {
@@ -98,7 +99,7 @@ export async function postHubJson(
 
 /** Fetch `/api/auth/identity` from a Hub URL and validate the hub payload. */
 export async function loadHubIdentity(
-  fetchFn: typeof fetch,
+  fetchFn: HttpFetch,
   base: string,
 ): Promise<{ hubId: string; homeId: string; hubName?: string }> {
   const response = await readHubResponse(fetchFn, `${base}/api/auth/identity`, {
@@ -187,7 +188,7 @@ function invalidateCacheForMutation(manager: DesktopHubSessionManager, path: str
 }
 
 async function fetchHubApiUncached(
-  fetchFn: typeof fetch,
+  fetchFn: HttpFetch,
   manager: DesktopHubSessionManager,
   path: string,
   init: { method?: string; body?: unknown },
@@ -235,7 +236,7 @@ async function fetchHubApiUncached(
 
 /** Call an authenticated Hub API endpoint, coalescing & caching hot GETs and refreshing once on 401. */
 export async function requestHubApi(
-  fetchFn: typeof fetch,
+  fetchFn: HttpFetch,
   manager: DesktopHubSessionManager,
   path: string,
   init: { method?: string; body?: unknown } = {},

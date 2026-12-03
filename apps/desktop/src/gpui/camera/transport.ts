@@ -11,6 +11,7 @@ import type {
 import { parseCameraSpotlight, recordingDay, recordingMonthBoundaries } from '@haus/core/transport';
 import type { HausHelper } from '../../main/helper.js';
 import { isRecord } from '../../main/hub/types.js';
+import { createCameraReconnectPort } from '../../shared/camera/reconnect.js';
 
 export type GpuiCameraViewer = Pick<HausHelper, 'request' | 'media' | 'clear'>;
 
@@ -135,6 +136,7 @@ function parseCameraConfig(raw: unknown): CameraDeviceConfig | undefined {
 }
 
 export interface GpuiCameraApi {
+  reconnect(cameraId: string): ReturnType<typeof createCameraReconnectPort>;
   setSpotlight(cameraId: string, entityId: string, value: CameraSpotlightCommand): Promise<void>;
   availability(): Promise<CameraServiceAvailability>;
   listEvents(cameraId: string, query: CameraEventsQuery): Promise<CameraEvent[]>;
@@ -179,6 +181,8 @@ export function createGpuiCameraApi(
   };
 
   return {
+    reconnect: (cameraId) =>
+      createCameraReconnectPort((input, signal) => viewer().request(input, signal), cameraId),
     async availability() {
       const res = await viewer().request({ method: 'GET', path: '/api/availability' });
       if (!isRecord(res)) return { installed: false };

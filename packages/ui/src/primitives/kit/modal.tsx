@@ -307,6 +307,7 @@ function ModalRoot({
                 {
                   layout: {
                     position: 'relative',
+                    zIndex: 0,
                     display: 'flex',
                     direction: 'column',
                     width: pct(100),
@@ -314,11 +315,6 @@ function ModalRoot({
                     maxHeight: pct(88),
                     overflow: 'hidden',
                   },
-                  material: createGlassSurfaceMaterial(ctx.theme, {
-                    variant: 'regular',
-                    rimPreset: 'none',
-                    reducedTransparency: ctx.viewport.reducedTransparency,
-                  }),
                   corners: corners(30, 'superellipse', 1.4),
                   border: { width: 0.5, style: 'solid', color: colorToken('materialEdge') },
                   shadows: [
@@ -330,6 +326,24 @@ function ModalRoot({
                 style,
               )}
             >
+              <Box
+                ariaHidden
+                style={{
+                  layout: {
+                    position: 'absolute',
+                    inset: insets(0),
+                    zIndex: -1,
+                    overflow: 'hidden',
+                  },
+                  corners: style?.corners ?? corners(30, 'superellipse', 1.4),
+                  material: createGlassSurfaceMaterial(ctx.theme, {
+                    variant: 'regular',
+                    rimPreset: 'none',
+                    reducedTransparency: ctx.viewport.reducedTransparency,
+                  }),
+                  pointerEvents: 'none',
+                }}
+              />
               {header}
               {body}
               {foot}

@@ -410,6 +410,7 @@ export class GpuiHomeRuntime {
       },
       onOffline: this.markOffline,
       onPublishHome: this.publishHome,
+      onSecurityUpdate: (hubSecurity) => this.update({ hubSecurity }),
       onProjected: (snapshot) => this.update({ snapshot, offline: false }),
       onSyncPreferences: () => void this.preferenceSync?.sync(),
     });

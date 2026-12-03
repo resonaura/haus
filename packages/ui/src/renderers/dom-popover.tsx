@@ -9,6 +9,7 @@ import * as React from 'react';
 import type { RenderContext } from './contract.js';
 import type { HostPopoverProps } from './host.js';
 import { compileStyleToReactCss } from './react-dom.js';
+import { useDomShaderBackdrop } from './shader/manager.js';
 
 export interface PopoverRect {
   readonly top: number;
@@ -166,7 +167,12 @@ export function DomPopover({
   }, [open, onOpenChange]);
 
   const { style: anchorCss } = compileStyleToReactCss(props.anchorStyle, context);
-  const { style: rawSurfaceCss } = compileStyleToReactCss(props.surfaceStyle, context);
+  const {
+    style: rawSurfaceCss,
+    shaderId: surfaceShaderId,
+    shaderBackdrop: surfaceShaderBackdrop,
+  } = compileStyleToReactCss(props.surfaceStyle, context);
+  useDomShaderBackdrop(surfaceRef, open && coords !== null ? surfaceShaderBackdrop : undefined);
   const {
     position: _position,
     top: _top,
@@ -191,6 +197,7 @@ export function DomPopover({
       role="dialog"
       className={props.className}
       data-haus-kind="popover"
+      data-haus-shader={surfaceShaderId}
       style={{
         ...cleanSurfaceCss,
         position: 'fixed',

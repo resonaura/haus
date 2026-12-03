@@ -252,6 +252,53 @@ export function DomRangeInput({
 }: {
   readonly props: HostRangeInputProps;
 }): React.ReactElement {
+  const dragStartRef = React.useRef<number | null>(null);
+  const activePointerRef = React.useRef<number | null>(null);
+  const inactive = Boolean(props.disabled) || !(props.step > 0) || !(props.max > props.min);
+
+  const snapValue = React.useCallback(
+    (raw: number): number => {
+      const snapped = props.min + Math.round((raw - props.min) / props.step) * props.step;
+      const clamped = Math.max(props.min, Math.min(props.max, snapped));
+      return Math.round(clamped * 1e6) / 1e6;
+    },
+    [props.max, props.min, props.step],
+  );
+
+  const valueAtClientX = React.useCallback(
+    (el: HTMLInputElement, clientX: number): number | undefined => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0) return undefined;
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      if (ratio <= 0) return props.min;
+      if (ratio >= 1) return props.max;
+      return snapValue(props.min + ratio * (props.max - props.min));
+    },
+    [props.max, props.min, snapValue],
+  );
+
+  const finishDrag = React.useCallback(
+    (el: HTMLInputElement, commitValue?: number) => {
+      if (dragStartRef.current === null) return;
+      dragStartRef.current = null;
+      const pointerId = activePointerRef.current;
+      activePointerRef.current = null;
+      if (pointerId !== null) {
+        try {
+          if (el.hasPointerCapture?.(pointerId)) el.releasePointerCapture(pointerId);
+        } catch {
+          // Ignore if already released by the browser.
+        }
+      }
+      props.onPressEnd?.();
+      if (commitValue !== undefined) {
+        props.onChange?.(commitValue);
+        props.onChangeEnd?.(commitValue);
+      }
+    },
+    [props],
+  );
+
   return (
     <input
       id={props.id}
@@ -264,18 +311,40 @@ export function DomRangeInput({
       disabled={props.disabled}
       data-haus-kind="range-input"
       onPointerDown={(event) => {
-        if (props.disabled) return;
-        event.currentTarget.setPointerCapture?.(event.pointerId);
+        if (inactive || event.button !== 0) return;
+        event.preventDefault();
+        const input = event.currentTarget;
+        input.focus();
+        activePointerRef.current = event.pointerId;
+        try {
+          input.setPointerCapture?.(event.pointerId);
+        } catch {
+          // Ignore synthetic pointers that cannot capture.
+        }
+        dragStartRef.current = props.value;
         props.onPressStart?.();
+        const next = valueAtClientX(input, event.clientX);
+        if (next !== undefined) props.onChange?.(next);
+      }}
+      onPointerMove={(event) => {
+        if (dragStartRef.current === null || event.pointerId !== activePointerRef.current) return;
+        const next = valueAtClientX(event.currentTarget, event.clientX);
+        if (next !== undefined) props.onChange?.(next);
+      }}
+      onPointerUp={(event) => {
+        if (dragStartRef.current === null || event.pointerId !== activePointerRef.current) return;
+        const next = valueAtClientX(event.currentTarget, event.clientX);
+        finishDrag(event.currentTarget, next ?? props.value);
+      }}
+      onPointerCancel={(event) => {
+        if (dragStartRef.current === null) return;
+        const previous = dragStartRef.current;
+        finishDrag(event.currentTarget, previous);
+      }}
+      onBlur={(event) => {
+        if (dragStartRef.current !== null) finishDrag(event.currentTarget);
       }}
       onChange={(event) => props.onChange?.(Number(event.target.value))}
-      onPointerUp={(event) => {
-        props.onPressEnd?.();
-        props.onChangeEnd?.(Number(event.currentTarget.value));
-      }}
-      onPointerCancel={() => props.onPressEnd?.()}
-      onLostPointerCapture={() => props.onPressEnd?.()}
-      onBlur={() => props.onPressEnd?.()}
       onKeyUp={(event) => props.onChangeEnd?.(Number(event.currentTarget.value))}
       style={{
         position: 'absolute',
@@ -284,7 +353,7 @@ export function DomRangeInput({
         height: '100%',
         margin: 0,
         opacity: 0,
-        cursor: props.disabled ? 'not-allowed' : 'pointer',
+        cursor: inactive ? 'not-allowed' : 'pointer',
       }}
     />
   );

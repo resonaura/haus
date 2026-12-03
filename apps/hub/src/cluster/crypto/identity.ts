@@ -10,11 +10,22 @@ import {
   createPrivateKey,
   createPublicKey,
   generateKeyPairSync,
+  randomUUID,
   sign as edSign,
   verify as edVerify,
   type KeyObject,
 } from 'node:crypto';
-import { closeSync, constants, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  constants,
+  fsyncSync,
+  linkSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
 export interface ClusterPublicIdentity {
@@ -103,48 +114,78 @@ export class ClusterCryptoIdentity {
   }
 
   static loadOrCreate(hubId: string, dataDir?: string): ClusterCryptoIdentity {
-    if (dataDir?.trim()) {
-      const normalized = resolve(dataDir.trim());
-      const filePath = join(normalized, IDENTITY_FILENAME);
+    if (dataDir === undefined) return new ClusterCryptoIdentity(generateKeyMaterial(hubId));
+    if (!dataDir.trim()) throw new Error('cluster_identity_directory_required');
+    const filePath = join(resolve(dataDir.trim()), IDENTITY_FILENAME);
+    const readIdentity = (): ClusterCryptoIdentity => {
+      let parsed: unknown;
       try {
-        const parsed = JSON.parse(readFileSync(filePath, 'utf8')) as unknown;
-        if (isValidPersistedIdentity(parsed, hubId)) {
-          return new ClusterCryptoIdentity(parsed);
+        parsed = JSON.parse(readFileSync(filePath, 'utf8'));
+      } catch (error) {
+        if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT')
+          throw error;
+        throw new Error('cluster_identity_unreadable');
+      }
+      if (!isValidPersistedIdentity(parsed, hubId)) throw new Error('cluster_identity_invalid');
+      try {
+        const identity = new ClusterCryptoIdentity(parsed);
+        const signing = createPublicKey(identity.signingPrivateKeyObj).export({
+          type: 'spki',
+          format: 'der',
+        });
+        const exchange = createPublicKey(identity.exchangePrivateKeyObj).export({
+          type: 'spki',
+          format: 'der',
+        });
+        if (
+          identity.signingPrivateKeyObj.asymmetricKeyType !== 'ed25519' ||
+          identity.exchangePrivateKeyObj.asymmetricKeyType !== 'x25519' ||
+          !signing.equals(
+            createPublicKey(parsed.signingPublicKey).export({ type: 'spki', format: 'der' }),
+          ) ||
+          !exchange.equals(
+            createPublicKey(parsed.exchangePublicKey).export({ type: 'spki', format: 'der' }),
+          )
+        ) {
+          throw new Error('mismatch');
         }
+        return identity;
       } catch {
-        // Not created yet or mismatched hubId; attempt fresh creation below.
+        throw new Error('cluster_identity_key_mismatch');
       }
-
-      const generated = generateKeyMaterial(hubId);
-      try {
-        mkdirSync(dirname(filePath), { recursive: true, mode: 0o700 });
-        const fd = openSync(
-          filePath,
-          constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL,
-          0o600,
-        );
-        try {
-          writeFileSync(fd, JSON.stringify(generated), 'utf8');
-        } finally {
-          closeSync(fd);
-        }
-      } catch (error: unknown) {
-        const code = (error as NodeJS.ErrnoException)?.code;
-        if (code === 'EEXIST') {
-          try {
-            const parsed = JSON.parse(readFileSync(filePath, 'utf8')) as unknown;
-            if (isValidPersistedIdentity(parsed, hubId)) {
-              return new ClusterCryptoIdentity(parsed);
-            }
-          } catch {
-            // Fall through to generated instance.
-          }
-        }
-      }
-      return new ClusterCryptoIdentity(generated);
+    };
+    try {
+      return readIdentity();
+    } catch (error) {
+      if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'ENOENT')
+        throw error;
     }
-
-    return new ClusterCryptoIdentity(generateKeyMaterial(hubId));
+    const generated = generateKeyMaterial(hubId);
+    mkdirSync(dirname(filePath), { recursive: true, mode: 0o700 });
+    const temporary = `${filePath}.${randomUUID()}.tmp`;
+    const fd = openSync(
+      temporary,
+      constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL,
+      0o600,
+    );
+    try {
+      try {
+        writeFileSync(fd, JSON.stringify(generated), 'utf8');
+        fsyncSync(fd);
+      } finally {
+        closeSync(fd);
+      }
+      // Publish a complete file atomically without ever overwriting another identity.
+      try {
+        linkSync(temporary, filePath);
+      } catch (error) {
+        if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'EEXIST')
+          throw error;
+      }
+      return readIdentity();
+    } finally {
+      unlinkSync(temporary);
+    }
   }
 
   publicIdentity(): ClusterPublicIdentity {

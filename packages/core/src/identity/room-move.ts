@@ -11,6 +11,7 @@ import type { HausAutomationRule, HausScene, HausScript } from '../automation/ty
 import { createInitialRoomMoveState, InMemoryRoomMoveRepository } from './memory.js';
 export { InMemoryRoomMoveRepository } from './memory.js';
 import { formatAddress, parseAddress } from './address.js';
+import { retainCameraAliases } from './camera-address.js';
 import { isValidGlobalDomain } from './domains.js';
 import { rewriteAllReferences, slugifySegment } from './rewrites.js';
 import type {
@@ -108,6 +109,8 @@ export class AtomicRoomMoveCoordinator {
       }
       next.primaryAddresses[device.id] = devAddr;
       next.aliasToCanonical[devAddr] = device.id;
+      retainCameraAliases(next.aliasToCanonical, device.id, device.address ?? devAddr);
+      retainCameraAliases(next.aliasToCanonical, device.id, devAddr);
 
       const updatedEndpoints: HausEndpoint[] = device.endpoints.map((ep) => {
         const epDomain = slugifySegment(
@@ -136,6 +139,8 @@ export class AtomicRoomMoveCoordinator {
         }
         next.primaryAddresses[ep.id] = epAddr;
         next.aliasToCanonical[epAddr] = ep.id;
+        retainCameraAliases(next.aliasToCanonical, ep.id, ep.address ?? epAddr);
+        retainCameraAliases(next.aliasToCanonical, ep.id, epAddr);
         return { ...ep, roomId: rawRoomId, address: epAddr };
       });
 

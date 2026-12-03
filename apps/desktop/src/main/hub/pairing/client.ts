@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import type { HttpFetch } from '@haus/ipc/http';
 import { randomUUID } from 'node:crypto';
 import type { DesktopHubSessionManager } from '../../hub-session.js';
 import { loadHubIdentity, postHubJson } from '../transport.js';
@@ -19,7 +20,7 @@ export class HubPairingClient {
 
   constructor(
     private readonly manager: Pick<DesktopHubSessionManager, 'onboard'>,
-    private readonly fetchFn: typeof fetch,
+    private readonly fetchFn: HttpFetch,
   ) {}
 
   async begin(

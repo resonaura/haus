@@ -65,8 +65,11 @@
 .haus-device-modal.is-light .haus-controller-body {
   scrollbar-color: #c7c7c7 transparent;
 }
-.haus-device-modal.is-light .haus-device-tabs > .tabs__list-container .tabs__list,
-.haus-device-modal.is-light .haus-colour-tabs .tabs__list {
+.haus-device-modal.is-light
+  .haus-device-tabs
+  > .tabs__list-container
+  .tabs__list:not([data-haus-kind='segmented']),
+.haus-device-modal.is-light .haus-colour-tabs .tabs__list:not([data-haus-kind='segmented']) {
   background: #f0f1f0;
 }
 .haus-device-modal.is-light .haus-device-tabs .tabs__tab {

@@ -8,6 +8,10 @@ import {
   type CameraDeviceConfig,
 } from '@haus/core/transport';
 import type { HassEntity, Snapshot } from '@haus/ha/types';
+import {
+  projectUniversalMediaFromSnapshot,
+  resolveCameraTalkbackDestination,
+} from '@haus/ha/media';
 import type { Preferences } from '@haus/ha/view/preferences';
 import type { HausAccessory } from '@haus/ha/view/types';
 import { CameraSettingsPanel, cameraHomeKitLabel } from '@haus/ui/components';
@@ -82,6 +86,14 @@ export function CameraSettingsTabContent({
   };
   const paired = homekitConfig.paired ?? homekitConfig.state === 'paired';
   const pairingQr = useMemo(() => encodeHomeKitQr(pairing?.setupUri), [pairing?.setupUri]);
+  const mediaProjection = useMemo(
+    () => projectUniversalMediaFromSnapshot(snapshot, preferences),
+    [preferences, snapshot],
+  );
+  const talkbackDestination = useMemo(
+    () => resolveCameraTalkbackDestination(cameraId, preferences),
+    [cameraId, preferences],
+  );
 
   useEffect(() => {
     if (paired || !homekitConfig.enabled) setPairing(undefined);
@@ -239,6 +251,20 @@ export function CameraSettingsTabContent({
       hiddenHome={preferences.hiddenHome.includes(cameraId)}
       hiddenApp={preferences.hiddenApp.includes(cameraId)}
       relatedControls={secondaryItems}
+      talkbackDestination={talkbackDestination}
+      talkbackHubOptions={mediaProjection.talkbackHubOptions}
+      talkbackSpeakerOptions={mediaProjection.talkbackSpeakerOptions}
+      onChangeTalkbackDestination={
+        onPreferencesPatch
+          ? (next) =>
+              onPreferencesPatch({
+                cameraTalkbackTargets: {
+                  ...preferences.cameraTalkbackTargets,
+                  [cameraId]: next,
+                },
+              })
+          : undefined
+      }
       metadata={[
         { label: 'Haus ID', value: cameraAccessory?.hausId ?? '—', mono: true },
         { label: 'Entity', value: cameraId, mono: true },

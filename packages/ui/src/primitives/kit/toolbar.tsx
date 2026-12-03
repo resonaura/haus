@@ -141,6 +141,7 @@ function ToolbarButtonGroup({
       style={{
         layout: {
           position: 'relative',
+          zIndex: 0,
           display: 'inline-flex',
           direction: 'row',
           alignItems: 'center',
@@ -149,16 +150,24 @@ function ToolbarButtonGroup({
           gap: px(2),
           overflow: 'hidden',
         },
-        material: createGlassSurfaceMaterial(ctx.theme, {
-          variant: within ? 'within' : 'field',
-          rimPreset: 'none',
-          reducedTransparency: ctx.viewport.reducedTransparency,
-        }),
         corners: corners(999, 'round'),
         border: { width: 0.5, style: 'solid', color: colorToken('materialEdge') },
         selectNone: true,
       }}
     >
+      <Box
+        ariaHidden
+        style={{
+          layout: { position: 'absolute', inset: insets(0), zIndex: -1, overflow: 'hidden' },
+          corners: corners(999, 'round'),
+          material: createGlassSurfaceMaterial(ctx.theme, {
+            variant: within ? 'within' : 'field',
+            rimPreset: 'none',
+            reducedTransparency: ctx.viewport.reducedTransparency,
+          }),
+          pointerEvents: 'none',
+        }}
+      />
       {items.map((item, idx) =>
         item.href != null && !item.disabled ? (
           <HausLink

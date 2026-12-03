@@ -17,7 +17,7 @@ import {
   parseDeployConfig,
   shouldPreservePath,
 } from './config.ts';
-import { shellQuote } from './remote.ts';
+import { buildSshArgs, shellQuote } from './remote.ts';
 
 const tempDirs: string[] = [];
 afterEach(async () => {
@@ -27,6 +27,16 @@ afterEach(async () => {
 });
 
 describe('deploy-hubs config & manifest safety', () => {
+  it('supports an explicit SSH jump host and rejects injected options', async () => {
+    const raw = JSON.parse(await readFile(resolve('scripts/deploy-hubs.example.json'), 'utf8'));
+    raw.targets[0].sshJump = 'user@192.168.4.44';
+    const target = parseDeployConfig(raw).targets[0];
+    assert.deepEqual(buildSshArgs(target).slice(-3), ['-J', 'user@192.168.4.44', target.ssh]);
+    for (const invalid of ['-oProxyCommand=command', 'user@host;id', 'user@host -p 22', 123]) {
+      raw.targets[0].sshJump = invalid;
+      assert.throws(() => parseDeployConfig(raw), /Invalid sshJump/);
+    }
+  });
   it('parses the committed deploy-hubs.example.json template cleanly', async () => {
     const raw = JSON.parse(
       await readFile(resolve('scripts/deploy-hubs.example.json'), 'utf8'),

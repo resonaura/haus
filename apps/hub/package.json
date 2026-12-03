@@ -19,6 +19,7 @@
     "recover": "node dist/cli/recover.js",
     "wsl": "node dist/cli/wsl.js",
     "catalog": "node dist/cli/catalog.js",
+    "migrate:audio": "node dist/cli/migrate-audio.js",
     "image:overlay": "node deploy/image.ts"
   },
   "exports": {
@@ -87,6 +88,11 @@
       "development": "./src/stream/index.ts",
       "default": "./dist/stream/index.js"
     },
+    "./media": {
+      "types": "./src/media/index.ts",
+      "development": "./src/media/index.ts",
+      "default": "./dist/media/index.js"
+    },
     "./nvr": {
       "types": "./src/nvr/index.ts",
       "development": "./src/nvr/index.ts",
@@ -131,6 +137,11 @@
       "types": "./src/cli/catalog.ts",
       "development": "./src/cli/catalog.ts",
       "default": "./dist/cli/catalog.js"
+    },
+    "./cli/migrate-audio": {
+      "types": "./src/cli/migrate-audio.ts",
+      "development": "./src/cli/migrate-audio.ts",
+      "default": "./dist/cli/migrate-audio.js"
     }
   },
   "files": [

@@ -1,9 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import * as React from 'react';
+import { px } from '../../ir/geometry.js';
 import type { UiStyleSpec } from '../../ir/node.js';
 import type { HostBoxProps, HostMotionLayerHandle, ImperativeLayerValues } from '../host.js';
 import { assignRef } from '../scroll-handle.js';
+import { notifyDomShaderBackdrop } from '../shader/manager.js';
 
 export function mergeMotionLayerIntoStyle(
   style: UiStyleSpec | undefined,
@@ -19,10 +21,20 @@ export function mergeMotionLayerIntoStyle(
     layer.y !== undefined;
   const hasScale =
     layer.scale !== undefined || layer.scaleX !== undefined || layer.scaleY !== undefined;
+  const baseInset = style?.layout?.inset;
+  const nextInset =
+    baseInset && (layer.left !== undefined || layer.top !== undefined)
+      ? {
+          ...baseInset,
+          ...(layer.left !== undefined ? { left: px(0) } : {}),
+          ...(layer.top !== undefined ? { top: px(0) } : {}),
+        }
+      : baseInset;
   return {
     ...style,
     layout: {
       ...style?.layout,
+      ...(nextInset !== undefined ? { inset: nextInset } : {}),
       ...(layer.width !== undefined ? { width: { unit: 'px' as const, value: layer.width } } : {}),
       ...(layer.height !== undefined
         ? { height: { unit: 'px' as const, value: layer.height } }
@@ -75,11 +87,13 @@ function applyLayerToDom(
   state: ImperativeLayerValues,
   cache: AppliedDomCache,
 ): void {
+  let shaderLayoutChanged = false;
   if (state.width !== undefined) {
     const w = `${state.width}px`;
     if (cache.width !== w) {
       cache.width = w;
       el.style.width = w;
+      shaderLayoutChanged = true;
     }
   }
   if (state.height !== undefined) {
@@ -87,6 +101,7 @@ function applyLayerToDom(
     if (cache.height !== h) {
       cache.height = h;
       el.style.height = h;
+      shaderLayoutChanged = true;
     }
   }
   if (state.opacity !== undefined) {
@@ -99,6 +114,7 @@ function applyLayerToDom(
     if (cache.visibility !== vis) {
       cache.visibility = vis;
       el.style.visibility = vis;
+      if (vis === '') shaderLayoutChanged = true;
     }
   }
   if (
@@ -115,6 +131,9 @@ function applyLayerToDom(
       cache.transform = tf;
       el.style.transform = tf;
     }
+  }
+  if (shaderLayoutChanged && el.style.visibility !== 'hidden') {
+    notifyDomShaderBackdrop(el);
   }
 }
 

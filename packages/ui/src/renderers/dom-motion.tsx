@@ -14,6 +14,7 @@ import type {
 } from '../ir/motion.js';
 import type { HostBoxProps } from './host.js';
 import { BOX_SEMANTIC_TAG, buildDomBoxProps } from './dom-helpers.js';
+import { useDomShaderBackdrop, type ResolvedShaderBackdrop } from './shader/index.js';
 
 function easeToCss(ease: UiMotionEase | undefined): string {
   if (!ease) return 'ease';
@@ -229,15 +230,18 @@ export function DomMotionBox({
   motion,
   mergedStyle,
   shaderId,
+  shaderBackdrop,
   reducedMotion,
 }: {
   readonly props: HostBoxProps;
   readonly motion: UiMotionSpec;
   readonly mergedStyle: React.CSSProperties;
   readonly shaderId?: string;
+  readonly shaderBackdrop?: ResolvedShaderBackdrop;
   readonly reducedMotion: boolean;
 }): React.ReactElement {
   const elementRef = React.useRef<HTMLElement | null>(null);
+  useDomShaderBackdrop(elementRef, shaderBackdrop);
   const motionRef = React.useRef(motion);
   motionRef.current = motion;
   const isKeyframeOrRepeat =
@@ -302,15 +306,18 @@ export function DomLayoutBox({
   layoutTransition,
   mergedStyle,
   shaderId,
+  shaderBackdrop,
   reducedMotion,
 }: {
   readonly props: HostBoxProps;
   readonly layoutTransition: string;
   readonly mergedStyle: React.CSSProperties;
   readonly shaderId?: string;
+  readonly shaderBackdrop?: ResolvedShaderBackdrop;
   readonly reducedMotion: boolean;
 }): React.ReactElement {
   const elementRef = React.useRef<HTMLElement | null>(null);
+  useDomShaderBackdrop(elementRef, shaderBackdrop);
   const previousOffsetRef = React.useRef<{ x: number; y: number } | null>(null);
   const previousTokenRef = React.useRef<string>(layoutTransition);
   const animationRef = React.useRef<Animation | null>(null);

@@ -8,10 +8,15 @@
 import { Box, HausButton, Heading } from '@haus/ui';
 import { Eye, EyeOff } from 'lucide-react';
 import { cameraControls } from '@haus/ha/view/controls/camera';
-import { CameraRelatedControls, CameraMetadata } from '@haus/ui/components';
+import {
+  CameraMetadata,
+  CameraRelatedControls,
+  CameraTalkbackDestinationCard,
+} from '@haus/ui/components';
 import { buildAction } from '@haus/ha/view/controls/action';
 import { cameraSpotlightCommand } from '@haus/core/transport';
 import { cameraSettings } from '../../ha/camera-settings';
+import { useElectronCameraTalkback } from '../media/MediaHost';
 import { serverRequest } from '../servers/server-api';
 import { useRef, useState } from 'react';
 import { MotionCaptureSettings } from './MotionCaptureSettings';
@@ -46,6 +51,7 @@ export function CameraDeviceSettings({
   onError: (reason: unknown) => void;
 }) {
   const camera = useCameraSettings(entity.entity_id);
+  const talkback = useElectronCameraTalkback(entity.entity_id);
   const busy = useRef(false);
   const [pending, setPending] = useState(false);
   const operatingIds = new Set(Object.values(camera?.operating ?? {}).map((control) => control.id));
@@ -124,6 +130,15 @@ export function CameraDeviceSettings({
             });
         }}
       />
+      {talkback.destination && talkback.onChange && (
+        <CameraTalkbackDestinationCard
+          destination={talkback.destination}
+          hubOptions={talkback.hubOptions}
+          speakerOptions={talkback.speakerOptions}
+          pending={pending}
+          onChange={talkback.onChange}
+        />
+      )}
       <Box className="camera-visibility">
         <HausButton variant="secondary" onPress={onToggleHomeVisibility}>
           {hiddenFromHome ? <Eye size={15} /> : <EyeOff size={15} />}

@@ -87,14 +87,14 @@
     .room-overview-card,
     .server-panel,
     .server-identity-icon,
-    .server-tabs [aria-selected='true'],
+    .server-tabs:not([data-haus-kind='tab-bar']) [aria-selected='true'],
     .mood-card,
     .camera-card,
     .automation-row,
     .native-app-card,
     .native-app-metric-card,
-    .native-app-tabs,
-    .native-app-tabs > button.selected,
+    .native-app-tabs:not([data-haus-kind='segmented']),
+    .native-app-tabs:not([data-haus-kind='segmented']) > button.selected,
     .empty-state,
     .management-intro,
     .integration-entry-detail,
@@ -104,7 +104,7 @@
     .nav-button.active,
     .theme-toggle,
     .profile-button,
-    .haus-device-tabs > .tabs__list-container .tabs__list
+    .haus-device-tabs > .tabs__list-container .tabs__list:not([data-haus-kind='segmented'])
   ) {
   position: relative;
 }
@@ -248,8 +248,8 @@
 :root
   :is(
     .home-picker,
-    .haus-device-tabs > .tabs__list-container .tabs__list,
-    .native-app-tabs
+    .haus-device-tabs > .tabs__list-container .tabs__list:not([data-haus-kind='segmented']),
+    .native-app-tabs:not([data-haus-kind='segmented'])
   )::after {
   @include glass-rim-overlay(medium, 0.68, 2);
 }
@@ -305,9 +305,9 @@
 :root
   :is(
     .nav-button.active,
-    .server-tabs [aria-selected='true'],
+    .server-tabs:not([data-haus-kind='tab-bar']) [aria-selected='true'],
     .haus-device-tabs .tabs__indicator,
-    .native-app-tabs > button.selected
+    .native-app-tabs:not([data-haus-kind='segmented']) > button.selected
   )::after {
   @include glass-rim-overlay(control, 0.7, 2);
 }
@@ -410,16 +410,16 @@ $glass-rim-after-targets: (
   '.accessory-tile',
   '.haus-dialog',
   '.dashboard-dialog',
-  '.home-category-dock',
+  ".home-category-dock:not([data-haus-category-dock='shared'])",
   ".home-category-filter[aria-pressed='true']",
   '.search-box',
   '.dropdown__popover',
   '.popover',
   '.home-picker',
-  '.haus-device-tabs > .tabs__list-container .tabs__list',
+  ".haus-device-tabs > .tabs__list-container .tabs__list:not([data-haus-kind='segmented'])",
   '.haus-device-tabs .tabs__indicator',
-  '.native-app-tabs',
-  '.native-app-tabs > button.selected',
+  ".native-app-tabs:not([data-haus-kind='segmented'])",
+  ".native-app-tabs:not([data-haus-kind='segmented']) > button.selected",
   '.native-app-card',
   '.native-app-metric-card',
   '.integration-card',
@@ -428,7 +428,7 @@ $glass-rim-after-targets: (
   '.room-overview-card',
   '.server-resource',
   '.server-panel',
-  ".server-tabs [aria-selected='true']",
+  ".server-tabs:not([data-haus-kind='tab-bar']) [aria-selected='true']",
   '.mood-card',
   '.camera-card',
   '.automation-row',

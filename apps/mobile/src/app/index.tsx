@@ -44,6 +44,7 @@ import {
 } from '../discovery/local-home-discovery';
 import { mobilePersistence } from '../storage/native-persistence';
 import type { HaSession } from '../storage/mobile-persistence';
+import { publishMobileMediaSession } from '../media/session-bridge';
 
 export default function Home() {
   const router = useRouter();
@@ -146,6 +147,20 @@ export default function Home() {
     );
     return () => subscription.remove();
   }, []);
+  useEffect(() => {
+    publishMobileMediaSession({
+      snapshot,
+      preferences,
+      triggerActions: async (actions) => {
+        const active = runtimeRef.current;
+        if (!active || !actions.length) return;
+        await active.store.getState().executeBatch([...actions]);
+      },
+      patchPreferences: (p) => runtimeRef.current?.patchPreferences?.(p) ?? Promise.resolve(),
+      ...(runtimeRef.current?.requestHub ? { requestHub: runtimeRef.current.requestHub } : {}),
+      onError: (err) => setError(safeError(err)),
+    });
+  }, [preferences, snapshot]);
 
   useEffect(() => {
     let cancelled = false;

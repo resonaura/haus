@@ -79,6 +79,7 @@ export async function* decodeVideoFrames(
     'ffmpeg',
     [
       '-hide_banner',
+      '-nostats',
       '-loglevel',
       'info',
       '-nostdin',
@@ -145,7 +146,7 @@ export async function* decodeVideoFrames(
     let frameIndex = 0;
     let firstTime: number | undefined;
     let prepared = false;
-    const playout = new VideoPlayoutClock(() => sound?.playbackTime(), scope);
+    const playout = new VideoPlayoutClock(() => sound?.playbackTime(), scope, { live });
     const stamp = async (frame: VideoFrame): Promise<VideoFrame | undefined> => {
       const time = timingAvailable ? await timestamps.take(frameIndex++, scope) : undefined;
       firstTime ??= time;
@@ -203,7 +204,8 @@ export async function* decodeVideoFrames(
     // newest picture before waiting for that clock repeatedly skips the intervening frames.
     for await (const frame of live && !sound ? latestFrames(read(), scope, cancel) : read()) {
       yield frame;
-      if (frame.time !== undefined) await sound?.presentedFrame(frame.time);
+      // A live picture never waits for the audio device's start acknowledgement.
+      if (frame.time !== undefined) await sound?.presentedFrame(frame.time, !live);
     }
     await sound?.finish();
   } finally {

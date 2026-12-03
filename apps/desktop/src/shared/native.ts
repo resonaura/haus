@@ -7,6 +7,8 @@
 
 import type { ContextMenuItem } from '@haus/ui/web';
 import type { BrandIconHint, BrandIconKind } from '@haus/core/brands';
+import type { ConnectionSecurity } from '@haus/core/protocol';
+import type { HubSecurityMigration, HubSecurityState } from './security';
 import type { IconAppearance, ResolvedIconVariation } from '@haus/icons';
 
 export type { BrandIconHint, BrandIconKind, ContextMenuItem };
@@ -55,11 +57,25 @@ export interface DiscoveredHausNvr {
 export interface NativeSession {
   url: string;
   name: string;
-  kind?: 'haus-hub';
+  kind?: 'haus-hub' | 'home-assistant';
+  security?: ConnectionSecurity;
+  securityState?: HubSecurityState;
+  securityMigration?: HubSecurityMigration;
 }
 
 export type NativeEvent =
   | { type: 'camera-warm'; id: string }
+  | {
+      type: 'system-audio-default-changed';
+      status: {
+        readonly platform: string;
+        readonly state: string;
+        readonly coreAudioPresent: boolean;
+        readonly isDefaultOutput: boolean;
+        readonly defaultOutputUid?: string;
+        readonly lastError?: string;
+      };
+    }
   | {
       type: 'helper-live';
       origin?: 'nvr';
@@ -68,7 +84,16 @@ export type NativeEvent =
       haConnected?: boolean;
       revision?: string;
       topic?:
-        'home' | 'cameras' | 'events' | 'devices' | 'scenes' | 'apps' | 'preferences' | 'pairing';
+        | 'home'
+        | 'cameras'
+        | 'events'
+        | 'devices'
+        | 'scenes'
+        | 'apps'
+        | 'preferences'
+        | 'pairing'
+        | 'media'
+        | 'media-meters';
       sources?: { id: string; available: boolean; expiresAt: number }[];
       stateChanges?: Record<string, Record<string, unknown>>;
       registryChanged?: boolean;
@@ -80,6 +105,9 @@ export type NativeEvent =
       type: 'connection';
       status: 'connecting' | 'connected' | 'disconnected' | 'reconnecting';
       error?: string;
+      security?: ConnectionSecurity;
+      securityState?: HubSecurityState;
+      securityMigration?: HubSecurityMigration;
     }
   | {
       type: 'ha-event';
@@ -193,6 +221,18 @@ export interface HausNative {
   setPreferences(patch: Record<string, unknown>): Promise<void>;
   openExternal(url: string): Promise<void>;
   showContextMenu(items: ContextMenuItem[]): Promise<string | null>;
+  systemAudioStatus?(): Promise<import('@haus/media/system-audio').SystemDriverStatusSnapshot>;
+  systemAudioInstall?(
+    confirmed: boolean,
+  ): Promise<import('@haus/media/system-audio').SystemDriverStatusSnapshot>;
+  systemAudioUninstall?(
+    confirmed: boolean,
+  ): Promise<import('@haus/media/system-audio').SystemDriverStatusSnapshot>;
+  systemAudioSelectDefault?(): Promise<
+    import('@haus/media/system-audio').SystemDriverStatusSnapshot
+  >;
+  systemAudioRestoreDefault?(): Promise<boolean>;
+  systemAudioSetActiveRoute?(routeId?: string): Promise<void>;
 }
 
 declare global {
@@ -261,6 +301,12 @@ export const NATIVE_CHANNELS = {
   cameraLastSnapshot: 'haus:camera-last-snapshot',
   sceneConfig: 'haus:scene-config',
   contextMenu: 'haus:context-menu',
+  systemAudioStatus: 'haus:system-audio-status',
+  systemAudioInstall: 'haus:system-audio-install',
+  systemAudioUninstall: 'haus:system-audio-uninstall',
+  systemAudioSelectDefault: 'haus:system-audio-select-default',
+  systemAudioRestoreDefault: 'haus:system-audio-restore-default',
+  systemAudioSetActiveRoute: 'haus:system-audio-active-route',
 } as const;
 
 export interface WindowChrome {

@@ -1,8 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import { once } from 'node:events';
+import { writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { MediaRuntime } from '../../src/pipeline/tools.js';
 import { decodeVideoFrames } from '../../src/pipeline/video.js';
 import { NativePcmOutput } from '../../src/audio/player/native.js';
@@ -111,6 +113,13 @@ describe.skipIf(!binary)('one-owner native audio/video playback', () => {
       const runtime = new MediaRuntime({
         tools: { audio: kind === 'no-device' ? '/nonexistent/haus-audio-output-fixture' : binary },
       });
+      let ffmpegStderr = '';
+      const originalSpawn = runtime.spawn.bind(runtime);
+      const trace = vi.spyOn(runtime, 'spawn').mockImplementation((tool, args, options) => {
+        const child = originalSpawn(tool, args, options);
+        if (tool === 'ffmpeg') child.stderr?.on('data', (bytes: Buffer) => { ffmpegStderr = (ffmpegStderr + bytes.toString()).slice(-131072); });
+        return child;
+      });
       try {
         for await (const frame of decodeVideoFrames(runtime, {
           source: new URL(`http://127.0.0.1:${address.port}/fixture.ts`),
@@ -168,7 +177,13 @@ describe.skipIf(!binary)('one-owner native audio/video playback', () => {
           expect(statuses).toContain('unavailable');
           expect(statuses).not.toContain('available');
         }
+      } catch (error) {
+        // This fixture contains only synthetic loopback media, never a real camera URL or credentials.
+        await writeFile(fileURLToPath(new URL(`../../../../.cache/takeover-ffmpeg-${kind}-${Date.now()}.log`, import.meta.url)),
+          JSON.stringify({ kind, pictures: times.length, lastVideo: times.at(-1), clock: player?.clock, lastTelemetry: telemetry.at(-1) }) + '\n' + ffmpegStderr, { mode: 0o600 });
+        throw error;
       } finally {
+        trace.mockRestore();
         abort.abort();
         await player?.close();
         await new Promise<void>((resolve, reject) =>

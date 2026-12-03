@@ -26,6 +26,14 @@ export function HomeHeaderActions({
     <View style={styles.headerActions}>
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel="Audio and Intercom"
+        onPress={() => router.push('/media')}
+        style={styles.textButton}
+      >
+        <Text style={[styles.textButtonLabel, titleColor]}>Audio</Text>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
         accessibilityLabel="Haptic settings"
         onPress={() => router.push('/settings')}
         style={styles.textButton}

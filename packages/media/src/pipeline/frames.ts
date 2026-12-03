@@ -54,14 +54,17 @@ export function spawnRawVideoDecoder({
       '15000000',
       '-threads',
       '1',
-      '-skip_frame',
-      'nokey',
       ...(headers ? ['-headers', headers] : []),
-      ...(/^rtsps?:/.test(source) ? ['-rtsp_transport', 'tcp'] : ['-live_start_index', '-1']),
+      ...(/^rtsps?:/.test(source)
+        ? ['-rtsp_transport', 'tcp']
+        : /\.m3u8(?:$|[?#])/i.test(source)
+          ? ['-live_start_index', '-1']
+          : []),
       '-i',
       source,
       '-an',
       '-vf',
+      // Decode interframes before sampling: sparse keyframes can otherwise freeze activity analysis.
       `fps=${fps},scale=${width}:${height}:flags=area`,
       '-threads',
       '1',

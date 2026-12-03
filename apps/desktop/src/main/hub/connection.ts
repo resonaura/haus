@@ -1,8 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
+import type { HttpFetch } from '@haus/ipc/http';
 import { randomUUID } from 'node:crypto';
 import type { NativeEvent, NativeSession } from '../../shared/native';
 import { DesktopHubSessionManager, type HubSessionEvent } from '../hub-session';
-import type { SecureStore } from '../secure-store';
+import { createHubNativeSession } from './security/session';
 import type { HomeCache } from '../home-cache';
 import {
   SERVICES,
@@ -33,16 +34,11 @@ import { HubCommissioningClient } from './commissioning';
 import { HubHomeKitPublishing } from './homekit-publishing';
 import { HubBrandIconsClient } from './management/hub-brand-icons';
 import { handleHubHueDiagnostics } from './management/hub-hue-diagnostics';
+import { handleHubMediaManagement } from '../../shared/media/helpers';
 import { HubAppLogStreamManager } from './management/app-logs';
 import * as transport from './transport';
+import type { HubConnectionStore } from './security/store';
 import { hubConnLog } from '../logging/logger';
-
-type SnapshotCache = Pick<SecureStore['cameraSnapshots'], 'get' | 'put'>;
-type Store = ConstructorParameters<typeof DesktopHubSessionManager>[0]['store'] & {
-  cameraSnapshots?: SnapshotCache;
-  loadHomeCache?: () => Promise<unknown>;
-  saveHomeCache?: (value: unknown) => Promise<void>;
-};
 
 const STATES_MS = 2000;
 const DEVICES_MS = 30000;
@@ -61,7 +57,7 @@ export class HubConnection {
   private readonly homeCache: HomeCache;
   private readonly rules: HubRulesBridge;
   private readonly refresher: CoalescedHubRefresh;
-  private readonly fetchFn: typeof fetch;
+  private readonly fetchFn: HttpFetch;
   private readonly pairing: HubPairingClient;
   private readonly snapshot: HubRefreshSnapshotState = createInitialHubRefreshState();
   private hubName = 'Haus Hub';
@@ -71,13 +67,13 @@ export class HubConnection {
   private generation = 0;
 
   constructor(
-    store: Store,
+    store: HubConnectionStore,
     private readonly emit: (event: NativeEvent) => void,
-    fetchFn: typeof fetch = globalThis.fetch.bind(globalThis),
+    fetchFn: HttpFetch = globalThis.fetch.bind(globalThis),
   ) {
-    this.fetchFn = fetchFn;
     this.manager = new DesktopHubSessionManager({ store, fetchFn, emit: (e) => this.onSession(e) });
-    this.pairing = new HubPairingClient(this.manager, fetchFn);
+    this.fetchFn = this.manager.request;
+    this.pairing = new HubPairingClient(this.manager, this.fetchFn);
     this.snapshotClient = new HubSnapshot({
       manager: this.manager,
       cache: store.cameraSnapshots,
@@ -145,7 +141,7 @@ export class HubConnection {
       this.emit({ type: 'connection', status: 'reconnecting' });
     }
     this.start();
-    return { url: bearer.url, name: this.hubName, kind: 'haus-hub' };
+    return createHubNativeSession(bearer.url, this.hubName, this.manager.securitySnapshot);
   }
 
   /** Asks the Hub to start pairing. Returns firstOnboarding info if available. */
@@ -183,6 +179,7 @@ export class HubConnection {
 
   dispose(): void {
     this.stop();
+    this.manager.closeTransport();
   }
   async request<T = unknown>(message: Record<string, unknown>): Promise<T> {
     return (await this.handle(message)) as T;
@@ -241,22 +238,23 @@ export class HubConnection {
       );
       if (mqttExports.handled) return mqttExports.result;
       if (/^commissioning(?:\/|$)/.test(input.path)) return this.commissioningClient.request(input);
+      if (/^media(?:\/|$)/.test(input.path))
+        return handleHubMediaManagement(input.method, input.path, input.data, (p, i) =>
+          this.api(p, i),
+        );
       const ruleMgmt = await this.rules.management(input);
       if (ruleMgmt.handled) return ruleMgmt.result;
     }
     return this.flows.handleManagement(input);
   }
-  nativeProviders(input: unknown): Promise<unknown> {
-    return this.providerClient.request(input);
-  }
+  nativeProviders = (input: unknown): Promise<unknown> => this.providerClient.request(input);
   async addonSurface(): Promise<{ url: string; token?: string; cookie?: string; title: string }> {
     const bearer = this.manager.bearer();
     if (!bearer) throw new Error('Connect to your Haus Hub first.');
     return { url: `${bearer.url.replace(/\/+$/, '')}/`, token: bearer.token, title: this.hubName };
   }
-  brandIcon(kind: unknown, id: unknown, dark = false, hint?: unknown): Promise<string | null> {
-    return this.brandIcons.resolve(kind, id, dark, hint);
-  }
+  brandIcon = (kind: unknown, id: unknown, dark = false, hint?: unknown): Promise<string | null> =>
+    this.brandIcons.resolve(kind, id, dark, hint);
   brandIconTile = (kind: unknown, id: unknown, style: unknown, hint?: unknown) =>
     this.brandIcons.resolveTile(kind, id, style, hint);
 
@@ -402,12 +400,17 @@ export class HubConnection {
   }
 
   private onSession(event: HubSessionEvent): void {
-    if (event.status === 'connected') this.emit({ type: 'connection', status: 'connected' });
-    else if (event.status === 'connecting') this.emit({ type: 'connection', status: 'connecting' });
+    const security = {
+      ...(event.security ? { security: event.security } : {}),
+      ...(event.securityState ? { securityState: event.securityState } : {}),
+      ...(event.securityMigration ? { securityMigration: event.securityMigration } : {}),
+    };
+    if (event.status === 'connected') this.emit({ type: 'connection', status: 'connected', ...security });
+    else if (event.status === 'connecting') this.emit({ type: 'connection', status: 'connecting', ...security });
     else if (event.status === 'disconnected' && event.error === 'hub_unreachable')
-      this.emit({ type: 'connection', status: 'reconnecting' });
+      this.emit({ type: 'connection', status: 'reconnecting', ...security });
     else if (event.error)
-      this.emit({ type: 'connection', status: 'disconnected', error: event.error });
+      this.emit({ type: 'connection', status: 'disconnected', error: event.error, ...security });
   }
 
   private start(): void {

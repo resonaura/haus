@@ -28,6 +28,17 @@ export function validateDesktopHelperRequest(input: unknown, isHub: boolean): He
   return isHub ? validateHubServiceRequest(input) : validateHelperRequest(input);
 }
 
+export function requiresHelperAdministrator(request: HelperRequest): boolean {
+  return (
+    /^\/api\/providers(?:\/|$)/.test(request.path) ||
+    (request.method !== 'GET' &&
+      (/^\/api\/(cluster|backups|servers|ha-integration)(?:\/|$)/.test(request.path) ||
+        /^\/api\/cameras\/camera\.[a-z0-9_]+\/homekit(?:\/|$)/.test(request.path) ||
+        (/^\/api\/cameras\/camera\.[a-z0-9_]+\/reconnect$/.test(request.path) &&
+          request.data?.action !== 'retry')))
+  );
+}
+
 /** Error surfaced when a Haus helper operation returns a structured failure code. */
 export class HelperOperationError extends Error {
   constructor(readonly code: string) {

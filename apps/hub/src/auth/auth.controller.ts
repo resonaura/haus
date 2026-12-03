@@ -19,6 +19,7 @@ import {
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { HubAuthService } from './service.js';
 import { HUB_AUTH_SERVICE } from './tokens.js';
+import { HubConnectionSecurity } from '../http/security.js';
 import {
   ChallengeRequestDto,
   ConfirmChallengeRequestDto,
@@ -41,6 +42,7 @@ export class AuthController {
     @Optional()
     @Inject(HUB_AUTH_SERVICE)
     private readonly authService?: HubAuthService,
+    @Optional() private readonly connectionSecurity?: HubConnectionSecurity,
   ) {}
 
   private requireService(): HubAuthService {
@@ -58,7 +60,7 @@ export class AuthController {
   @Get('identity')
   identity() {
     const service = this.requireService();
-    return { hub: service.getIdentity() };
+    return { hub: service.getIdentity(), securityUpgrade: this.connectionSecurity?.offer() };
   }
 
   @ApiOperation({ summary: 'Initiate standalone pairing challenge session' })

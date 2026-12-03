@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import type { HttpFetch } from '@haus/ipc/http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ClientSessionCredentials } from '@haus/core/auth';
 import { HubConnection } from './connection';
@@ -80,7 +81,7 @@ function createFixture(
     return new Response('{}', { status: 404 });
   });
   const emit = vi.fn();
-  const connection = new HubConnection(store, emit, fetchFn as typeof fetch);
+  const connection = new HubConnection(store, emit, fetchFn as HttpFetch);
   return { connection, emit, fetchFn, store, cache };
 }
 

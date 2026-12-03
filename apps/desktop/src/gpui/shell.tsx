@@ -12,6 +12,7 @@ import type { SidebarBackdrop } from '../platform/sidebar.js';
 
 export type HomeRoute =
   | 'home'
+  | 'audio'
   | 'cameras'
   | 'scenes'
   | 'remotes'

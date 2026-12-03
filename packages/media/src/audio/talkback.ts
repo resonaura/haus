@@ -22,6 +22,62 @@ export interface TalkbackPipeOptions {
   runtime?: MediaRuntimeType;
 }
 
+export interface TalkbackPcmDecoderOptions {
+  readonly inputFormat?: string;
+  readonly sampleRate?: number;
+  readonly channels?: number;
+  readonly spawnProcess?: typeof spawn;
+  readonly runtime?: MediaRuntimeType;
+}
+
+/**
+ * Spawns ONE persistent streaming FFmpeg decoder converting incoming camera talkback audio
+ * (e.g. `audio/webm` Opus from browsers/desktop/mobile) on `pipe:0` into raw interleaved
+ * `pcm_f32le` frames on `pipe:1` for external Hub / Haus media graph routing.
+ */
+export function spawnTalkbackPcmDecoder({
+  inputFormat = 'webm',
+  sampleRate = 48000,
+  channels = 2,
+  spawnProcess,
+  runtime = defaultMediaRuntime,
+}: TalkbackPcmDecoderOptions = {}): ChildProcess {
+  const processRuntime = spawnProcess
+    ? new MediaRuntime({ tools: runtime.tools, spawnProcess })
+    : runtime;
+  return processRuntime.spawn(
+    'ffmpeg',
+    [
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-probesize',
+      '32768',
+      '-analyzeduration',
+      '500000',
+      '-f',
+      inputFormat,
+      '-i',
+      'pipe:0',
+      '-vn',
+      '-c:a',
+      'pcm_f32le',
+      '-ar',
+      String(sampleRate),
+      '-ac',
+      String(channels),
+      '-flush_packets',
+      '1',
+      '-f',
+      'f32le',
+      'pipe:1',
+    ],
+    {
+      stdio: ['pipe', 'pipe', 'pipe'],
+    },
+  );
+}
+
 export function spawnTalkbackPipe({
   targetUrl,
   inputFormat = 'webm',

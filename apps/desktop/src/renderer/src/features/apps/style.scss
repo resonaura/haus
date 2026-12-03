@@ -266,7 +266,7 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-.native-app-tabs {
+.native-app-tabs:not([data-haus-kind='segmented']) {
   display: flex;
   gap: 4px;
   width: fit-content;
@@ -281,7 +281,11 @@
   scrollbar-width: none;
   flex-shrink: 0;
 }
-.native-app-tabs > button {
+.native-app-tabs[data-haus-kind='segmented'] {
+  margin: 0 0 16px;
+  flex-shrink: 0;
+}
+.native-app-tabs:not([data-haus-kind='segmented']) > button {
   padding: 7px 15px;
   border-radius: 12px;
   color: var(--muted-ink);
@@ -293,10 +297,10 @@
     background 150ms ease,
     color 150ms ease;
 }
-.native-app-tabs > button:hover {
+.native-app-tabs:not([data-haus-kind='segmented']) > button:hover {
   color: var(--ink);
 }
-.native-app-tabs > button.selected {
+.native-app-tabs:not([data-haus-kind='segmented']) > button.selected {
   color: var(--ink);
   background: var(--card);
   box-shadow: 0 1px 4px rgb(0 0 0 / 12%);

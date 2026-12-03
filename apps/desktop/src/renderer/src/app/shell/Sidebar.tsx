@@ -28,6 +28,7 @@ import {
   TerminalSquare,
   Plus,
   Radio,
+  Speaker,
 } from 'lucide-react';
 import { categoryIcons, roomIconFor } from '../../components/icons/Icon';
 import type { HausRoom } from '../../model';
@@ -122,6 +123,13 @@ export function Sidebar({
                     onClick={() => go({ kind: 'home' })}
                   >
                     Home
+                  </NavButton>
+                  <NavButton
+                    active={route.kind === 'audio'}
+                    icon={<Speaker size={19} />}
+                    onClick={() => go({ kind: 'audio' })}
+                  >
+                    Audio & Intercom
                   </NavButton>
                   <NavButton
                     active={route.kind === 'scenes'}

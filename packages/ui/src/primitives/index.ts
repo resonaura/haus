@@ -27,3 +27,4 @@ export * from './overlays.js';
 export * from './kit/index.js';
 export { HausScrollArea as ScrollArea } from './overlays.js';
 export * from './react.js';
+export * from './qr.js';

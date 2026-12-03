@@ -732,6 +732,13 @@ importers:
         version: 8.22.0
 
   packages/media:
+    dependencies:
+      '@haus/core':
+        specifier: workspace:*
+        version: link:../core
+      '@haus/ipc':
+        specifier: workspace:*
+        version: link:../ipc
     devDependencies:
       '@types/node':
         specifier: ^26.6.5

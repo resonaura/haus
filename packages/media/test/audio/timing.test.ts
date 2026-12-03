@@ -8,12 +8,41 @@ const info = (index: number, time: number, frames: number, rate = 48000) =>
   `[Parsed_ashowinfo_2 @ fixture] n:${index} pts:0 pts_time:${time} fmt:flt channels:2 chlayout:stereo rate:${rate} nb_samples:${frames}\n`;
 
 describe('separate PCM and picture timing', () => {
+  it('retains every diagnostic record when concurrent FFmpeg logs share a line', async () => {
+    const video = new VideoTimestamps(),
+      audio = new AudioTimestamps(() => undefined);
+    const line =
+      [0, 1, 2]
+        .map(
+          (index) =>
+            `[Parsed_showinfo_0 @ fixture] n: ${index} pts:0 pts_time:${index / 30} ` +
+            info(index, index / 30, 1024).trim(),
+        )
+        .join(' ') + '\n';
+    video.read(Buffer.from(line));
+    audio.read(Buffer.from(line));
+    video.finish();
+    audio.finish();
+    for (let index = 0; index < 3; index++) {
+      await expect(video.take(index, new AbortController().signal)).resolves.toBe(index / 30);
+      await expect(audio.take(index)).resolves.toEqual({ time: index / 30, frames: 1024 });
+    }
+  });
   it('never treats an audio packet as the timestamp of a picture', async () => {
     const timing = new VideoTimestamps();
     const first = timing.take(0, new AbortController().signal);
     timing.read(Buffer.from(info(0, 0.25, 1024)));
     timing.read(Buffer.from('[Parsed_showinfo_0 @ fixture] n: 0 pts:0 pts_time:0.5\n'));
     await expect(first).resolves.toBe(0.5);
+  });
+
+  it('never reads picture metadata as PCM timing in interleaved diagnostics', async () => {
+    const timing = new AudioTimestamps(() => undefined);
+    timing.read(
+      Buffer.from('[Parsed_showinfo_0 @ fixture] n: 17 pts:0 pts_time:9.5 ' + info(0, 0.25, 1024)),
+    );
+    timing.finish();
+    await expect(timing.take(0)).resolves.toEqual({ time: 0.25, frames: 1024 });
   });
 
   it('reassembles PCM independently of pipe and diagnostic chunk boundaries', async () => {

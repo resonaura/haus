@@ -31,33 +31,31 @@ export class AudioTimestamps {
         this.missing = true;
         this.onMapping(false);
       }
-      if (!/\[(?:Parsed_)?ashowinfo(?:_|\s)/.test(line)) continue;
-      const match =
-        /\bn:\s*(\d+).*?\bpts_time:\s*([-+\d.eE]+).*?\brate:\s*(\d+).*?\bnb_samples:\s*(\d+)/.exec(
-          line,
-        );
-      if (!match) continue;
-      const index = Number(match[1]),
-        time = Number(match[2]),
-        rate = Number(match[3]),
-        frames = Number(match[4]);
-      if (
-        !Number.isSafeInteger(index) ||
-        !Number.isFinite(time) ||
-        rate !== 48000 ||
-        !Number.isInteger(frames) ||
-        frames < 1 ||
-        frames > 65536
-      )
-        throw new Error('Invalid decoded audio timing.');
-      this.present();
-      const packet = { time, frames };
-      if (this.waiting?.index === index) {
-        this.waiting.resolve(packet);
-        this.waiting = undefined;
-      } else {
-        if (this.packets.size >= 128) throw new Error('Audio timing exceeded its buffer.');
-        this.packets.set(index, packet);
+      for (const match of line.matchAll(
+        /\[(?:Parsed_)?ashowinfo(?:_|\s)[^\]]*\].*?\bn:\s*(\d+).*?\bpts_time:\s*([-+\d.eE]+).*?\brate:\s*(\d+).*?\bnb_samples:\s*(\d+)/g,
+      )) {
+        const index = Number(match[1]),
+          time = Number(match[2]),
+          rate = Number(match[3]),
+          frames = Number(match[4]);
+        if (
+          !Number.isSafeInteger(index) ||
+          !Number.isFinite(time) ||
+          rate !== 48000 ||
+          !Number.isInteger(frames) ||
+          frames < 1 ||
+          frames > 65536
+        )
+          throw new Error('Invalid decoded audio timing.');
+        this.present();
+        const packet = { time, frames };
+        if (this.waiting?.index === index) {
+          this.waiting.resolve(packet);
+          this.waiting = undefined;
+        } else {
+          if (this.packets.size >= 128) throw new Error('Audio timing exceeded its buffer.');
+          this.packets.set(index, packet);
+        }
       }
     }
     if (this.text.length > 8192) this.text = '';

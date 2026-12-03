@@ -65,5 +65,8 @@ export class InMemoryRoomMoveRepository implements RoomMoveRepository {
       saved.primaryAddresses[id] = address;
       saved.aliasToCanonical[address] = state.aliasToCanonical[address];
     }
+    const registered = new Set(ids);
+    for (const [alias, id] of Object.entries(state.aliasToCanonical))
+      if (registered.has(id)) saved.aliasToCanonical[alias] = id;
   }
 }

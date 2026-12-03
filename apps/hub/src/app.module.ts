@@ -34,6 +34,7 @@ import { CommissioningModule } from './commissioning/commissioning.module.js';
 import { StatsModule } from './stats/stats.module.js';
 import { StorageModule } from './storage/storage.module.js';
 import { BrandsModule } from './brands/brands.module.js';
+import { MediaModule } from './media/media.module.js';
 import { join } from 'node:path';
 
 export interface AppModuleOptions {
@@ -65,6 +66,7 @@ export interface AppModuleOptions {
     HomeKitControllerModule,
     CommissioningModule,
     BrandsModule,
+    MediaModule,
   ],
 })
 export class AppModule {

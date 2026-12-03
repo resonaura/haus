@@ -25,8 +25,10 @@ import { STANDALONE_HOME_SERVICE, type StandaloneHomeService } from '../home/hom
 import { OrmIdentities } from '../storage/identity.js';
 import { NativeGraph } from '../providers/graph/service.js';
 import { NativeGraphIdentity } from '../providers/graph/identity.js';
+import { PreferencesModule } from '../preferences/preferences.module.js';
 
 @Module({
+  imports: [PreferencesModule],
   controllers: [CamerasController],
   providers: [
     {

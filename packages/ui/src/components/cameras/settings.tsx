@@ -3,6 +3,11 @@
 import { corners, insets, pct, px, rgba } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
 import { Pressable, Row, Stack, Text } from '../../primitives/index.js';
+import { HausSwitch, SelectInput } from '../../primitives/index.js';
+import type {
+  CameraTalkbackDestinationConfig,
+  CameraTalkbackDestinationMode,
+} from '@haus/core/media';
 import type { CameraControl } from '@haus/core/transport';
 import { CameraRelatedControls, CameraMetadata, type CameraControlAction } from './parameters.js';
 import {
@@ -13,6 +18,82 @@ import {
 } from './settings-controls.js';
 import { CameraHomeKitCard, CameraHomeKitActions, type CameraHomeKitQrData } from './homekit.js';
 import { UiIcon } from '../icon.js';
+
+export interface CameraTalkbackDestinationCardProps {
+  readonly destination: CameraTalkbackDestinationConfig;
+  readonly hubOptions?: readonly { readonly value: string; readonly label: string }[];
+  readonly speakerOptions?: readonly { readonly value: string; readonly label: string }[];
+  readonly pending?: boolean;
+  readonly onChange: (next: CameraTalkbackDestinationConfig) => void;
+}
+
+export function CameraTalkbackDestinationCard({
+  destination,
+  hubOptions,
+  speakerOptions,
+  pending = false,
+  onChange,
+}: CameraTalkbackDestinationCardProps) {
+  return (
+    <Stack id="camera-talkback-destination" gapPx={10} style={surfaceCardStyle}>
+      <Text size={13} weight={600} style={inkText}>
+        Talkback & Intercom Speaker
+      </Text>
+      <SelectInput
+        id="camera-talkback-mode"
+        ariaLabel="Talkback output speaker"
+        value={destination.mode}
+        disabled={pending}
+        options={[
+          { value: 'camera-native', label: 'Camera built-in speaker' },
+          { value: 'haus-hub', label: 'Nearby Haus Hub speaker' },
+          { value: 'media-endpoint', label: 'Home speaker or display' },
+          { value: 'combined-camera-and-hub', label: 'Camera + Haus Hub together' },
+        ]}
+        onChange={(val) =>
+          onChange({
+            ...destination,
+            mode: val as CameraTalkbackDestinationMode,
+          })
+        }
+      />
+      {(destination.mode === 'haus-hub' || destination.mode === 'combined-camera-and-hub') &&
+        hubOptions &&
+        hubOptions.length > 0 && (
+          <SelectInput
+            id="camera-talkback-hub-select"
+            ariaLabel="Target Haus Hub for talkback"
+            value={destination.targetHubId ?? hubOptions[0]?.value ?? ''}
+            disabled={pending}
+            options={hubOptions}
+            onChange={(targetHubId) => onChange({ ...destination, targetHubId })}
+          />
+        )}
+      {destination.mode === 'media-endpoint' && speakerOptions && speakerOptions.length > 0 && (
+        <SelectInput
+          id="camera-talkback-speaker-select"
+          ariaLabel="Target speaker for talkback"
+          value={destination.targetDeviceId ?? speakerOptions[0]?.value ?? ''}
+          disabled={pending}
+          options={speakerOptions}
+          onChange={(targetDeviceId) => onChange({ ...destination, targetDeviceId })}
+        />
+      )}
+      <Row justify="between" align="center" gapPx={10} style={{ layout: { width: pct(100) } }}>
+        <Text size={11.5} style={inkText}>
+          Allow camera microphone in Intercom
+        </Text>
+        <HausSwitch
+          id="camera-talkback-mic-consent"
+          aria-label="Allow camera microphone in Intercom"
+          checked={destination.cameraMicAuthorized}
+          disabled={pending}
+          onChange={(cameraMicAuthorized) => onChange({ ...destination, cameraMicAuthorized })}
+        />
+      </Row>
+    </Stack>
+  );
+}
 
 export function CameraSettingsPanel({
   settingsLoaded,
@@ -39,6 +120,10 @@ export function CameraSettingsPanel({
   hiddenApp,
   relatedControls,
   metadata,
+  talkbackDestination,
+  talkbackHubOptions,
+  talkbackSpeakerOptions,
+  onChangeTalkbackDestination,
   onSetRecordingEnabled,
   onSetActivityAssist,
   onToggleIndicator,
@@ -80,6 +165,10 @@ export function CameraSettingsPanel({
     readonly value: string;
     readonly mono?: boolean;
   }[];
+  readonly talkbackDestination?: CameraTalkbackDestinationConfig;
+  readonly talkbackHubOptions?: readonly { readonly value: string; readonly label: string }[];
+  readonly talkbackSpeakerOptions?: readonly { readonly value: string; readonly label: string }[];
+  readonly onChangeTalkbackDestination?: (next: CameraTalkbackDestinationConfig) => void;
   readonly onSetRecordingEnabled: (enabled: boolean) => void;
   readonly onSetActivityAssist: (enabled: boolean, mode: 'objects' | 'motion') => void;
   readonly onToggleIndicator?: (value: boolean) => void;
@@ -187,6 +276,16 @@ export function CameraSettingsPanel({
       )}
 
       <CameraRelatedControls items={relatedControls} pending={pending} onAction={onRelatedAction} />
+
+      {talkbackDestination && onChangeTalkbackDestination && (
+        <CameraTalkbackDestinationCard
+          destination={talkbackDestination}
+          hubOptions={talkbackHubOptions}
+          speakerOptions={talkbackSpeakerOptions}
+          pending={pending}
+          onChange={onChangeTalkbackDestination}
+        />
+      )}
 
       <Stack gapPx={8} style={surfaceCardStyle}>
         <Text size={13} weight={600} style={inkText}>

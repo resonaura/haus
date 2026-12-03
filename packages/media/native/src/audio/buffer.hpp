@@ -7,18 +7,18 @@
 namespace haus::audio {
 constexpr uint32_t sample_rate = 48000;
 constexpr uint32_t channels = 2;
+constexpr uint32_t max_channels = 12;
 constexpr uint32_t capacity = sample_rate / 4;
 
 struct Frame {
-    int64_t index;
-    float left;
-    float right;
+    int64_t index{0};
+    std::array<float, max_channels> samples{};
 };
 
 // One I/O writer, one device reader. The real-time callback allocates and locks nothing.
 class FrameRing {
 public:
-    bool push(Frame frame) noexcept {
+    bool push(const Frame& frame) noexcept {
         const auto at = written_.load(std::memory_order_relaxed);
         if (at - read_.load(std::memory_order_acquire) >= capacity) return false;
         frames_[at % capacity] = frame;

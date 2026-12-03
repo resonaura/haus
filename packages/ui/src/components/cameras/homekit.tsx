@@ -10,17 +10,15 @@ import {
   SelectInput,
   Stack,
   Text,
-  VectorGraphic,
+  QrGraphic,
+  type QrGraphicData,
 } from '../../primitives/index.js';
 import { corners, insets, pct, px, rgba } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
 import { UiIcon } from '../icon.js';
 import { surfaceCardStyle, inkText, mutedText } from './settings-controls.js';
 
-export interface CameraHomeKitQrData {
-  readonly size: number;
-  readonly path: string;
-}
+export type CameraHomeKitQrData = QrGraphicData;
 
 export function cameraHomeKitLabel(
   enabled: boolean,
@@ -198,26 +196,7 @@ export function CameraHomeKitActions({
           }}
         >
           {qr && (
-            <Box
-              style={{
-                layout: { width: px(148), height: px(148), overflow: 'hidden' },
-                corners: corners(10),
-                material: new SolidMaterial(rgba(255, 255, 255, 1)),
-              }}
-            >
-              <VectorGraphic
-                id="camera-homekit-qr"
-                preserveColors
-                viewWidth={qr.size}
-                viewHeight={qr.size}
-                background="white"
-                role="img"
-                ariaLabel="Apple Home pairing QR code"
-                shapeRendering="crispEdges"
-                style={{ layout: { width: px(148), height: px(148) } }}
-                paths={[{ d: qr.path, fill: 'black' }]}
-              />
-            </Box>
+            <QrGraphic id="camera-homekit-qr" data={qr} ariaLabel="Apple Home pairing QR code" />
           )}
           <Text size={11} style={mutedText}>
             On your iPhone or iPad, open Home → Add Accessory and scan this QR code, or enter the

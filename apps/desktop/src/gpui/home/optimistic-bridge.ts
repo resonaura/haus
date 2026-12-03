@@ -10,6 +10,7 @@ import type { HomeAssistantConnection } from '../../main/connection.js';
 import type { DiscoveryTask } from '../../main/discovery.js';
 import type { HubConnection } from '../../main/hub/connection.js';
 import type { NativeEvent, NativeSession } from '../../shared/native.js';
+import type { HubSecuritySnapshot } from '../../shared/security.js';
 import {
   applyHaStateDeltaToSnapshot,
   extractHaStateChangedDelta,
@@ -154,6 +155,7 @@ export function routeGpuiHubEvent(params: {
   readonly onBrandInvalidated: (version?: string) => void;
   readonly onOffline: () => void;
   readonly onPublishHome: () => void;
+  readonly onSecurityUpdate: (security: HubSecuritySnapshot) => void;
   readonly onProjected: (snapshot: Snapshot) => void;
   readonly onSyncPreferences?: () => void;
 }): void {
@@ -161,6 +163,13 @@ export function routeGpuiHubEvent(params: {
   if (event.type === 'brand-icons-invalidated') {
     params.onBrandInvalidated(event.version);
     return;
+  }
+  if (event.type === 'connection') {
+    params.onSecurityUpdate({
+      ...(event.security ? { security: event.security } : {}),
+      ...(event.securityState ? { securityState: event.securityState } : {}),
+      ...(event.securityMigration ? { securityMigration: event.securityMigration } : {}),
+    });
   }
   if (!params.active) return;
   if (event.type === 'helper-live' && event.online) {

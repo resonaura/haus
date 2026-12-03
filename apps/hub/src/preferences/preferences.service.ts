@@ -3,6 +3,13 @@
 import { Inject, Injectable, Optional, type OnModuleDestroy } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { sanitizeAdaptiveLightingMap, sanitizeSavedLightPresets } from '@haus/core/optimistic';
+import {
+  sanitizeCameraTalkbackTargets,
+  sanitizeMediaCalibrations,
+  sanitizeMediaReceivers,
+  sanitizeSavedMediaGroups,
+  sanitizeSavedMediaRoutes,
+} from '@haus/core/media';
 import { sanitizeRemotes } from '@haus/core/remote';
 import { isIconAppearance, isIconTintColor, isIconVariation } from '@haus/icons';
 import { CATALOG_TRANSACTIONS } from '../storage/storage.module.js';
@@ -27,6 +34,11 @@ const ALLOWED_PREFERENCE_KEYS = new Set([
   'roomIcons',
   'serverDevices',
   'remotes',
+  'mediaGroups',
+  'mediaRoutes',
+  'mediaReceivers',
+  'mediaCalibrations',
+  'cameraTalkbackTargets',
   'lightPresets',
   'adaptiveLighting',
   'mqttExportDevices',
@@ -180,8 +192,23 @@ export class DefaultPreferencesService implements IPreferencesService, OnModuleD
       value: {
         ...current.value,
         ...patch,
-        // Remote layouts are untrusted client JSON; persist only the validated shape.
+        // Remote layouts and media configs are untrusted client JSON; persist only validated shapes.
         ...('remotes' in patch ? { remotes: sanitizeRemotes(patch.remotes) } : {}),
+        ...('mediaGroups' in patch
+          ? { mediaGroups: sanitizeSavedMediaGroups(patch.mediaGroups) }
+          : {}),
+        ...('mediaRoutes' in patch
+          ? { mediaRoutes: sanitizeSavedMediaRoutes(patch.mediaRoutes) }
+          : {}),
+        ...('mediaReceivers' in patch
+          ? { mediaReceivers: sanitizeMediaReceivers(patch.mediaReceivers) }
+          : {}),
+        ...('mediaCalibrations' in patch
+          ? { mediaCalibrations: sanitizeMediaCalibrations(patch.mediaCalibrations) }
+          : {}),
+        ...('cameraTalkbackTargets' in patch
+          ? { cameraTalkbackTargets: sanitizeCameraTalkbackTargets(patch.cameraTalkbackTargets) }
+          : {}),
         ...('lightPresets' in patch
           ? { lightPresets: sanitizeSavedLightPresets(patch.lightPresets) ?? [] }
           : {}),

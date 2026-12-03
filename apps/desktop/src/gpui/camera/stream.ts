@@ -22,7 +22,7 @@ interface RecordingPlaybackOptions {
 }
 const MAX_RESTARTS = 3;
 const STABLE_PLAYBACK_MS = 30_000;
-export const CAMERA_STREAM_LIFECYCLE = 3;
+export const CAMERA_STREAM_LIFECYCLE = 4;
 
 interface CameraPlayback {
   readonly hub: string;

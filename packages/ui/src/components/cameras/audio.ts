@@ -28,7 +28,7 @@ export function useCameraAudio({
         : state === 'missing'
           ? 'This source has no audio track.'
           : state === 'unavailable'
-            ? 'No audio output is available on this device.'
+            ? 'Camera audio is temporarily unavailable.'
             : muted
               ? 'Unmute camera'
               : 'Mute camera',

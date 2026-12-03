@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import type { ClientRole } from '../pairing/types.js';
+import type { HubTransportTrust } from '../protocol/security.js';
 
 export type SessionState = 'active' | 'expired' | 'revoked' | 'reauth-required';
 
@@ -30,6 +31,7 @@ export interface ClientSessionView {
 }
 
 export interface ClientSessionCredentials {
+  readonly transportTrust?: HubTransportTrust;
   readonly hubUrl: string;
   readonly clusterUrls?: readonly string[];
   readonly sessionId: string;

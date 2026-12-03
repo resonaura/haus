@@ -28,7 +28,8 @@ export function formatAddress(address: Address): string {
       : address.entity?.startsWith(`${address.device}-`)
         ? address.entity.slice(address.device.length + 1)
         : address.entity;
-  return `${address.type}::${address.area}:${address.device}${entity ? `:${entity}` : ''}`;
+  const type = address.type === 'cameras' ? 'camera' : address.type;
+  return `${type}::${address.area}:${address.device}${entity ? `:${entity}` : ''}`;
 }
 
 export function parseAddress(value: unknown): Address | undefined {

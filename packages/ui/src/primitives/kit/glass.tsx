@@ -82,6 +82,32 @@ export function Glass({
     ],
   );
 
+  const resolvedStyle = composeStyles(
+    {
+      layout: {
+        position: 'relative',
+        zIndex: 0,
+        display: 'flex',
+        direction: 'column',
+        padding: insets(paddingPx),
+      },
+      material,
+      corners: corners(resolvedRadius, 'superellipse', 1.4),
+      border: { width: 0.5, style: 'solid', color: colorToken('materialEdge') },
+      shadows: [
+        {
+          offsetX: 0,
+          offsetY: 1,
+          blurRadius: 3,
+          color: rgba(0, 0, 0, ctx.theme.mode === 'dark' ? 0.18 : 0.06),
+        },
+      ],
+      ...(interactive ? { selectNone: true, cursor: 'default' as const } : {}),
+    },
+    style,
+  );
+  const { material: backdropMaterial, ...containerStyle } = resolvedStyle;
+
   return (
     <GlassWithinContext.Provider value={true}>
       <Box
@@ -89,29 +115,7 @@ export function Glass({
         dataKind="glass-surface"
         motionLayer={interactive ? press.motionLayer : undefined}
         motionLayerRef={interactive ? press.motionLayerRef : undefined}
-        style={composeStyles(
-          {
-            layout: {
-              position: 'relative',
-              display: 'flex',
-              direction: 'column',
-              padding: insets(paddingPx),
-            },
-            material,
-            corners: corners(resolvedRadius, 'superellipse', 1.4),
-            border: { width: 0.5, style: 'solid', color: colorToken('materialEdge') },
-            shadows: [
-              {
-                offsetX: 0,
-                offsetY: 1,
-                blurRadius: 3,
-                color: rgba(0, 0, 0, ctx.theme.mode === 'dark' ? 0.18 : 0.06),
-              },
-            ],
-            ...(interactive ? { selectNone: true, cursor: 'default' as const } : {}),
-          },
-          style,
-        )}
+        style={containerStyle}
         onLayout={
           interactive || onLayout
             ? (sz) => {
@@ -161,6 +165,15 @@ export function Glass({
             : onKeyDown
         }
       >
+        <Box
+          ariaHidden
+          style={{
+            layout: { position: 'absolute', inset: insets(0), zIndex: -1, overflow: 'hidden' },
+            corners: resolvedStyle.corners,
+            material: backdropMaterial,
+            pointerEvents: 'none',
+          }}
+        />
         {children}
         {!ctx.viewport.reducedTransparency && (
           <GlassRim

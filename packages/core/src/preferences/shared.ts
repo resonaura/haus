@@ -18,6 +18,11 @@ export const sharedPreferenceKeys = [
   'roomIcons',
   'serverDevices',
   'remotes',
+  'mediaGroups',
+  'mediaRoutes',
+  'mediaReceivers',
+  'mediaCalibrations',
+  'cameraTalkbackTargets',
   'iconAppearance',
   'iconVariation',
   'iconTintColor',
@@ -36,7 +41,17 @@ export function sharedPreferences(preferences: Preferences): Record<string, unkn
               ? 'auto'
               : key === 'iconTintColor'
                 ? 'automatic'
-                : ['deviceOrder', 'roomIcons', 'serverDevices', 'remotes'].includes(key)
+                : [
+                      'deviceOrder',
+                      'roomIcons',
+                      'serverDevices',
+                      'remotes',
+                      'mediaGroups',
+                      'mediaRoutes',
+                      'mediaReceivers',
+                      'mediaCalibrations',
+                      'cameraTalkbackTargets',
+                    ].includes(key)
                   ? {}
                   : []),
     ]),

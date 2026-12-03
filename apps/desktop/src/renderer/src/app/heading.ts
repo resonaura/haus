@@ -8,6 +8,7 @@ export function routeHeading(
   categories: readonly { id: string; name: string }[],
 ) {
   if (route.kind === 'home') return 'Welcome home.';
+  if (route.kind === 'audio') return 'Audio & Intercom';
   if (route.kind === 'room') return room ?? 'Room';
   if (route.kind === 'category')
     return categories.find((c) => c.id === route.id)?.name ?? titleCase(route.id ?? '');

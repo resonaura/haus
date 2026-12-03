@@ -433,7 +433,7 @@ export function SegmentsEngine<T extends string = string>({
         material={lensMaterial}
         corners={corners(999, 'round')}
         shadows={lensShadows}
-        rimRadiusPx={Math.round(pillHeight / 2)}
+        rimRadiusPx={Math.round((pillHeight + (segmented ? 16 : hasIcons ? 16 : 20)) / 2)}
         rimOpacity={0.92}
       />
     </Box>

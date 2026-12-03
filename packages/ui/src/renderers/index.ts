@@ -19,3 +19,4 @@ export * from './react-dom.js';
 export * from './react-native.js';
 export * from './scroll-handle.js';
 export * from './scroll-shadow.js';
+export * from './shader/index.js';

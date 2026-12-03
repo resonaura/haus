@@ -17,6 +17,7 @@ import {
   recordingSource,
   releaseSurfaceLeases,
   validateDesktopHelperRequest,
+  requiresHelperAdministrator,
 } from './helper-service-validation';
 import type { HelperConnectionPort } from './hub/router';
 import { isRecord } from './validation';
@@ -186,12 +187,7 @@ export class HausHelper {
     const request = validateDesktopHelperRequest(input, Boolean(this.connection.isHub));
     if (request.path === '/api/backups/recovery' && !allowRecovery)
       throw new Error('Save the recovery kit through the native export dialog.');
-    if (
-      /^\/api\/providers(?:\/|$)/.test(request.path) ||
-      (request.method !== 'GET' &&
-        (/^\/api\/(cluster|backups|servers|ha-integration)(?:\/|$)/.test(request.path) ||
-          /^\/api\/cameras\/camera\.[a-z0-9_]+\/homekit(?:\/|$)/.test(request.path)))
-    ) {
+    if (requiresHelperAdministrator(request)) {
       const user = await this.connection.request<{ is_admin?: boolean }>({
         type: 'auth/current_user',
       });

@@ -189,7 +189,9 @@ export const HomeCategoryDock = memo(function HomeCategoryDock({
               refractionStrength: resolvedGlass.refractionStrength,
               chromaticDispersion: resolvedGlass.chromaticDispersion,
               bevelWidth: resolvedGlass.bevelWidth,
+              ior: resolvedGlass.ior,
               saturation: resolvedGlass.saturation,
+              darkenedEdge: resolvedGlass.darkenedEdge,
               tintOpacity: resolvedGlass.tintOpacity,
               rimPreset: 'none',
             })
@@ -296,6 +298,7 @@ export const HomeCategoryDock = memo(function HomeCategoryDock({
         style={{
           layout: {
             position: 'relative',
+            zIndex: 0,
             alignSelf: 'start',
             maxWidth: pct(100),
             padding: insets(5),
@@ -306,15 +309,24 @@ export const HomeCategoryDock = memo(function HomeCategoryDock({
             style: 'solid',
             color: viewport.highContrast ? colorToken('textMuted') : colorToken('materialEdge'),
           },
-          material: dockMaterial,
           shadows: [{ offsetX: 0, offsetY: 6, blurRadius: 22, color: rgba(0, 0, 0, 0.15) }],
         }}
       >
+        {/* Keep optical backdrop as a sibling so foreground text and LensOverlay never nest inside SVG backdrop-filter. */}
+        <Box
+          ariaHidden
+          style={{
+            layout: { position: 'absolute', inset: insets(0), zIndex: 0, overflow: 'hidden' },
+            corners: corners(32, 'superellipse', 1.4),
+            material: dockMaterial,
+            pointerEvents: 'none',
+          }}
+        />
         {!viewport.reducedTransparency && !glassEnabled && (
           <Box
             ariaHidden
             style={{
-              layout: { position: 'absolute', inset: insets(0) },
+              layout: { position: 'absolute', inset: insets(0), zIndex: 0 },
               corners: corners(31, 'superellipse', 1.4),
               pointerEvents: 'none',
               material: new GradientMaterial(
@@ -341,6 +353,8 @@ export const HomeCategoryDock = memo(function HomeCategoryDock({
           }}
           style={{
             layout: {
+              position: 'relative',
+              zIndex: 1,
               display: 'flex',
               direction: 'row',
               alignItems: 'center',

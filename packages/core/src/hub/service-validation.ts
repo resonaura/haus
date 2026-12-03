@@ -6,6 +6,7 @@
  */
 
 import { isRecord } from '../record.js';
+import { isCameraReconnectRequest } from '../transport/camera/reconnect.js';
 import { isIconAppearance, isIconTintColor, isIconVariation } from '../preferences/icon-style.js';
 
 const validSshServerId = (value: unknown) =>
@@ -26,6 +27,8 @@ const HUB_ROLES = ['storage', 'stream', 'radio', 'bridge'];
 
 /** Validates service operations owned by a Haus Hub (including Kitsune, Hub mesh, coordinator transfers, and shared preferences). */
 export function validateHubServiceOperation(method: unknown, path: string, data: unknown): boolean {
+  if (/^\/api\/cameras\/camera\.[a-z0-9_]+\/reconnect$/.test(path))
+    return method === 'GET' || (method === 'POST' && isCameraReconnectRequest(data));
   if (method === 'GET' && path === '/api/kitsune/catalog') return true;
   if (
     method === 'POST' &&
@@ -126,6 +129,8 @@ export function validateHubServiceOperation(method: unknown, path: string, data:
       '/api/servers',
       '/api/backups',
       '/api/preferences',
+      '/api/media/overview',
+      '/api/media/physical-outputs',
     ].includes(path) ||
       clusterDrainPlanPath.test(path));
   if (read) return true;
@@ -148,6 +153,11 @@ export function validateHubServiceOperation(method: unknown, path: string, data:
           'roomIcons',
           'serverDevices',
           'remotes',
+          'mediaGroups',
+          'mediaRoutes',
+          'mediaReceivers',
+          'mediaCalibrations',
+          'cameraTalkbackTargets',
           'iconAppearance',
           'iconVariation',
           'iconTintColor',
@@ -250,9 +260,13 @@ export function validateHubServiceOperation(method: unknown, path: string, data:
       keys.every(
         (key) =>
           key === 'storageLimitBytes' ||
-          (['enabled', 'sshServerId', 'livePriority'].includes(key) &&
+          (['name', 'enabled', 'sshServerId', 'livePriority'].includes(key) &&
             path !== '/api/servers/home-assistant'),
       ) &&
+      (data.name === undefined ||
+        (typeof data.name === 'string' &&
+          data.name.trim().length > 0 &&
+          data.name.length <= 128)) &&
       (data.enabled === undefined || typeof data.enabled === 'boolean') &&
       (data.livePriority === undefined ||
         (typeof data.livePriority === 'number' &&
@@ -302,6 +316,23 @@ export function validateHubServiceOperation(method: unknown, path: string, data:
   if (path === '/api/backups/create' && method === 'POST')
     return ['haus', 'ha'].includes(String(data.kind)) && Object.keys(data).length === 1;
   if (path === '/api/backups/recovery' && method === 'POST') return Object.keys(data).length === 0;
+  if (method === 'POST') {
+    if (
+      path === '/api/media/receiver' ||
+      path === '/api/media/routes' ||
+      /^\/api\/media\/routes\/[a-zA-Z0-9][a-zA-Z0-9_.:@-]{0,160}\/stop$/.test(path) ||
+      path === '/api/media/intercom/calls' ||
+      /^\/api\/media\/intercom\/calls\/[a-zA-Z0-9][a-zA-Z0-9_.:@-]{0,160}\/(?:stop|heartbeat)$/.test(
+        path,
+      ) ||
+      path === '/api/media/intercom/emergency-stop' ||
+      path === '/api/media/test-tone' ||
+      path === '/api/media/nearby/authorize' ||
+      path === '/api/media/identity-rules'
+    ) {
+      return true;
+    }
+  }
   return false;
 }
 

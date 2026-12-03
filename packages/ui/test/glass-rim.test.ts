@@ -72,6 +72,18 @@ describe('shared analytical Glass Rim lighting engine', () => {
     expect(topAlpha).toBeGreaterThan(60);
     expect(bottomAlpha).toBe(topAlpha);
     expect(centerAlpha).toBe(0);
+
+    const roundPill = renderGlassRimNineSlice({
+      radius: 22,
+      scale: 2,
+      isDark: true,
+      roundCorner: true,
+    });
+    expect(roundPill.sliceXPts).toBe(22);
+    expect(roundPill.sliceYPts).toBe(22);
+    // Corner pixel of a true circular r=22 arc stays transparent outside the circle
+    const cornerAlpha = roundPill.pixels[3] ?? 0;
+    expect(cornerAlpha).toBe(0);
   });
 
   it('renders DOM GlassRim for neutral, tinted, multi-color effects and suppresses under reducedTransparency', () => {
@@ -218,7 +230,10 @@ describe('shared analytical Glass Rim lighting engine', () => {
     expect(superellipseLensStyle.cornerSmoothing).toBe(1);
 
     const domLens = compileStyleToReactCss({ material: lens, corners: corners(999, 'round') }, ctx);
-    expect(domLens.style.backdropFilter).toContain('url(#svg-haus.liquid-glass.v1)');
+    expect(domLens.shaderBackdrop?.shaderId).toBe('haus.liquid-glass.v1');
+    expect(domLens.shaderBackdrop?.samplesBackdrop).toBe(true);
+    expect(domLens.shaderBackdrop?.blurRadius).toBe(0);
+    expect(domLens.shaderBackdrop?.wgsl).toContain('fn shade(input: ShaderInput)');
     expect(domLens.style.backdropFilter).not.toContain('blur(');
 
     const segmentedHtml = renderToStaticMarkup(

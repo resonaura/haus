@@ -13,6 +13,18 @@ import {
   type AdaptiveLightingConfigMap,
 } from '../optimistic/light/adaptive-lighting.js';
 import { sanitizeSavedLightPresets, type SavedLightPreset } from '../optimistic/light/presets.js';
+import {
+  sanitizeCameraTalkbackTargets,
+  sanitizeMediaCalibrations,
+  sanitizeMediaReceivers,
+  sanitizeSavedMediaGroups,
+  sanitizeSavedMediaRoutes,
+  type CameraTalkbackDestinationConfig,
+  type EndpointCalibrationRecord,
+  type HubMediaReceiverConfig,
+  type SavedMediaGroup,
+  type SavedSystemAudioRoute,
+} from '../media/index.js';
 import { sanitizeServerIcon } from '../transport/servers.js';
 import {
   DEFAULT_ICON_STYLE,
@@ -155,6 +167,11 @@ export type Preferences = {
   roomIcons?: Record<string, string>;
   serverDevices?: Record<string, ServerDevicePreference>;
   remotes?: Record<string, RemoteLayout>;
+  mediaGroups?: Record<string, SavedMediaGroup>;
+  mediaRoutes?: Record<string, SavedSystemAudioRoute>;
+  mediaReceivers?: Record<string, HubMediaReceiverConfig>;
+  mediaCalibrations?: Record<string, EndpointCalibrationRecord>;
+  cameraTalkbackTargets?: Record<string, CameraTalkbackDestinationConfig>;
   lightMemories?: HomeLightMemories;
   lightPresets?: SavedLightPreset[];
   adaptiveLighting?: AdaptiveLightingConfigMap;
@@ -177,6 +194,11 @@ export const defaults: Preferences = {
   disabledLightGroups: [],
   serverDevices: {},
   remotes: {},
+  mediaGroups: {},
+  mediaRoutes: {},
+  mediaReceivers: {},
+  mediaCalibrations: {},
+  cameraTalkbackTargets: {},
   adaptiveLighting: {},
 };
 
@@ -288,6 +310,11 @@ export const sanitizePreferences = (value: unknown): Preferences => {
     roomIcons,
     serverDevices,
     remotes: sanitizeRemotes(input.remotes),
+    mediaGroups: sanitizeSavedMediaGroups(input.mediaGroups),
+    mediaRoutes: sanitizeSavedMediaRoutes(input.mediaRoutes),
+    mediaReceivers: sanitizeMediaReceivers(input.mediaReceivers),
+    mediaCalibrations: sanitizeMediaCalibrations(input.mediaCalibrations),
+    cameraTalkbackTargets: sanitizeCameraTalkbackTargets(input.cameraTalkbackTargets),
     autoGroupLights: input.autoGroupLights !== false,
     disabledLightGroups: Array.isArray(input.disabledLightGroups)
       ? input.disabledLightGroups.filter((key): key is string => typeof key === 'string')

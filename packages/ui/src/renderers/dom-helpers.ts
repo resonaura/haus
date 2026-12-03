@@ -342,9 +342,8 @@ export function tagForNodeKind(kind: UiNodeKind, headingLevel?: 1 | 2 | 3 | 4): 
   }
 }
 
-export function buildBackdropFilterCss(effect: BackdropEffect, svgFilterId?: string): string {
+export function buildBackdropFilterCss(effect: BackdropEffect): string {
   const parts: string[] = [];
-  if (svgFilterId) parts.push(`url(#svg-${svgFilterId})`);
   if (effect.blurRadius > 0) parts.push(`blur(${effect.blurRadius}px)`);
   if (effect.saturation !== undefined && effect.saturation !== 1) {
     parts.push(`saturate(${Math.round(effect.saturation * 100)}%)`);
@@ -359,57 +358,9 @@ export function buildBackdropFilterCss(effect: BackdropEffect, svgFilterId?: str
 }
 
 /**
- * Renders procedural SVG refraction/dispersion filter definitions registered in `ShaderRegistry`
- * so `LiquidGlassMaterial` and custom shaders can apply hardware-accelerated backdrop refraction.
+ * Retained for host-adapter compatibility. Live per-surface SVG `<filter>` graphs are
+ * compiled directly from each surface's WGSL/GLSL shader by `DomShaderBackdropManager`.
  */
-export function renderSvgShaderDefs(shaderRegistry: ShaderRegistry): React.ReactElement | null {
-  const shadersWithSvg = shaderRegistry.list().filter((s) => Boolean(s.targets.svgFilter));
-  if (shadersWithSvg.length === 0) return null;
-
-  return React.createElement(
-    'svg',
-    {
-      'aria-hidden': 'true',
-      style: {
-        position: 'absolute',
-        width: 0,
-        height: 0,
-        pointerEvents: 'none',
-        overflow: 'hidden',
-      },
-    },
-    React.createElement(
-      'defs',
-      null,
-      shadersWithSvg.map((shader) => {
-        const scale = shader.targets.svgFilter?.refractionStrength ?? 12;
-        return React.createElement(
-          'filter',
-          {
-            key: shader.id,
-            id: `svg-${shader.id}`,
-            x: '-10%',
-            y: '-10%',
-            width: '120%',
-            height: '120%',
-            colorInterpolationFilters: 'sRGB',
-          },
-          React.createElement('feTurbulence', {
-            type: 'fractalNoise',
-            baseFrequency: '0.008 0.012',
-            numOctaves: 1,
-            seed: 7,
-            result: 'noise',
-          }),
-          React.createElement('feDisplacementMap', {
-            in: 'SourceGraphic',
-            in2: 'noise',
-            scale,
-            xChannelSelector: 'R',
-            yChannelSelector: 'G',
-          }),
-        );
-      }),
-    ),
-  );
+export function renderSvgShaderDefs(_shaderRegistry: ShaderRegistry): React.ReactElement | null {
+  return null;
 }

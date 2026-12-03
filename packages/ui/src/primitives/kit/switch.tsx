@@ -398,7 +398,15 @@ export function HausSwitch({
           cursor: effectiveDisabled ? 'default' : 'pointer',
           states: {
             focus: {
-              border: { width: 2, style: 'solid', color: colorToken('focusRing') },
+              shadows: [
+                {
+                  offsetX: 0,
+                  offsetY: 0,
+                  blurRadius: 0,
+                  spreadRadius: 2,
+                  color: colorToken('focusRing'),
+                },
+              ],
             },
           },
         }}

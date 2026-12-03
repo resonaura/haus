@@ -27,16 +27,33 @@ export class NativePcmOutput implements PcmOutput {
     signal: AbortSignal,
     options: {
       testNull?: boolean;
+      loopbackSinkPath?: string;
+      deviceSelector?: string;
+      channels?: number;
+      sampleRate?: number;
       onTelemetry?: (data: Readonly<Record<string, unknown>>) => void;
     } = {},
   ): Promise<NativePcmOutput> {
     signal.throwIfAborted();
+    const channels = Math.max(1, Math.min(12, Math.round(options.channels ?? 2)));
+    const sampleRate = Math.max(8000, Math.min(192000, Math.round(options.sampleRate ?? 48000)));
+    const args: string[] = [];
+    if (options.testNull) args.push('--test-null');
+    if (options.loopbackSinkPath) args.push('--loopback-sink', options.loopbackSinkPath);
+    if (!options.testNull && options.deviceSelector && options.deviceSelector.trim().length > 0) {
+      args.push('--device', options.deviceSelector.trim());
+    }
+    if (channels !== 2) args.push('--channels', String(channels));
+    if (sampleRate !== 48000) args.push('--sample-rate', String(sampleRate));
+
     const output = new NativePcmOutput(
-      runtime.spawn('audio', options.testNull ? ['--test-null'] : [], {
+      runtime.spawn('audio', args, {
         stdio: ['pipe', 'pipe', 'ignore', 'pipe'],
       }),
       signal,
       options.onTelemetry,
+      channels,
+      sampleRate,
     );
     try {
       await output.ready.promise;
@@ -73,6 +90,8 @@ export class NativePcmOutput implements PcmOutput {
     private readonly child: ChildProcess,
     private readonly signal: AbortSignal,
     private readonly telemetry?: (data: Readonly<Record<string, unknown>>) => void,
+    private readonly channels = 2,
+    private readonly sampleRate = 48000,
   ) {
     const pcm = child.stdio[3];
     if (!(pcm instanceof Writable) || !child.stdin || !child.stdout) {
@@ -108,7 +127,7 @@ export class NativePcmOutput implements PcmOutput {
     this.watchdog = setInterval(() => {
       if (
         this.startAt !== undefined &&
-        performance.now() - Math.max(this.startAt, this.progressAt) > 1200
+        performance.now() - Math.max(this.startAt, this.progressAt) > 3000
       )
         this.fail(new Error('The audio output clock stopped.'));
     }, 200);
@@ -205,33 +224,56 @@ export class NativePcmOutput implements PcmOutput {
     await this.firstClock.promise;
     this.check();
   }
+  sendControlPacket(bytes: Uint8Array): void {
+    this.check();
+    this.child.stdin?.write(bytes);
+  }
   async write(frame: PcmFrame): Promise<void> {
     this.check();
-    if (!Number.isFinite(frame.time) || frame.samples.byteLength % 8 !== 0)
+    const bytesPerFrame = this.channels * 4;
+    if (!Number.isFinite(frame.time) || frame.samples.byteLength % bytesPerFrame !== 0)
       throw new Error('Invalid audio frame.');
     this.hasWritten = true;
-    // Every packet is at most 8,000 stereo frames; no unbounded JS write queue.
-    for (let offset = 0; offset < frame.samples.byteLength; offset += 64000) {
+    const maxChunkBytes = Math.floor(64000 / bytesPerFrame) * bytesPerFrame;
+    for (let offset = 0; offset < frame.samples.byteLength; offset += maxChunkBytes) {
       this.check();
-      const count = Math.min(64000, frame.samples.byteLength - offset);
+      const count = Math.min(maxChunkBytes, frame.samples.byteLength - offset);
       const packet = Buffer.allocUnsafe(12 + count);
       packet.writeUInt32LE(count + 8, 0);
-      packet.writeDoubleLE(frame.time + offset / (48000 * 8), 4);
+      packet.writeDoubleLE(frame.time + offset / (this.sampleRate * bytesPerFrame), 4);
       packet.set(frame.samples.subarray(offset, offset + count), 12);
-      await new Promise<void>((resolve, reject) =>
-        this.pcm.write(packet, (error) => (error ? reject(error) : resolve())),
-      );
+      await new Promise<void>((resolve, reject) => {
+        if (this.stopping || this.failure || this.pcm.destroyed) {
+          reject(this.failure ?? new Error('Audio output is closed.'));
+          return;
+        }
+        let settled = false;
+        const finish = (err?: Error | null) => {
+          if (settled) return;
+          settled = true;
+          this.pcm.off('close', onClose);
+          this.pcm.off('error', onErr);
+          if (err) reject(err);
+          else resolve();
+        };
+        const onClose = () => finish(this.failure ?? new Error('Audio output is closed.'));
+        const onErr = (err: Error) => finish(err);
+        this.pcm.once('close', onClose);
+        this.pcm.once('error', onErr);
+        this.pcm.write(packet, (error) => finish(error));
+      });
     }
   }
   async end(): Promise<void> {
     this.check();
+    clearInterval(this.watchdog);
     this.pcm.end();
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       await Promise.race([
         this.drained.promise,
         new Promise<never>((_resolve, reject) => {
-          timer = setTimeout(() => reject(new Error('Audio output did not drain.')), 1500);
+          timer = setTimeout(() => reject(new Error('Audio output did not drain.')), 3500);
         }),
       ]);
       this.stopping = true;
@@ -252,7 +294,7 @@ export class NativePcmOutput implements PcmOutput {
       this.drained.reject(error);
       this.queued.reject(error);
       this.firstClock.reject(error);
-      this.pcm.destroy();
+      this.pcm.destroy(error);
       this.child.stdin?.destroy();
       this.kill();
       await this.closed;

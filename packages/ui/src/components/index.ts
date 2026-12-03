@@ -18,6 +18,7 @@ export * from './home.js';
 export * from './icon.js';
 export * from './icons.js';
 export * from './management/index.js';
+export * from './media/index.js';
 export * from './markdown.js';
 export * from './overview.js';
 export * from './remotes/index.js';

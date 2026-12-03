@@ -14,7 +14,8 @@
           "root": "./src/app"
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      "./modules/haus-audio/plugin/withHausAudio.js"
     ],
     "experiments": {
       "typedRoutes": true
@@ -24,18 +25,29 @@
       "bundleIdentifier": "app.haus.mobile",
       "infoPlist": {
         "NSLocalNetworkUsageDescription": "Haus discovers Home Assistant and Haus servers on your local network.",
+        "NSMicrophoneUsageDescription": "Haus uses your microphone when you press Talk for Intercom or Camera Talkback.",
         "NSBonjourServices": [
           "_bonjour._tcp",
           "_lnp._tcp",
           "_haus-hub._tcp",
+          "_haus-audio._tcp",
           "_haus._tcp",
           "_home-assistant._tcp",
-          "_haus-nvr._tcp"
+          "_haus-nvr._tcp",
+          "_fcast._tcp",
+          "_airplay._tcp",
+          "_raop._tcp",
+          "_googlecast._tcp"
         ]
       }
     },
     "android": {
       "package": "app.haus.mobile",
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#000000",
         "foregroundImage": "./assets/android-icon-foreground.png"

@@ -178,7 +178,7 @@ describe('@haus/ui cross-renderer OOP UI system', () => {
     expect(ir.shaders.length).toBe(2);
     expect(ir.shaders[0]?.shaderId).toBe('haus.liquid-glass.v1');
     expect(ir.shaders[0]?.wgslSource).toContain('haus_glass_shape');
-    expect(ir.shaders[0]?.glslSource).toContain('hausGlassShape');
+    expect(ir.shaders[0]?.glslSource).toContain('haus_glass_shape');
     expect(ir.shaders[1]?.shaderId).toBe('haus.aurora-glass.v1');
 
     const rootNode = ir.nodes[0];

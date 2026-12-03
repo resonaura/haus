@@ -408,6 +408,8 @@ else {
       cameraSessions,
       windowChrome,
       () => recovery.active,
+      () => openHausWindow?.(),
+      developmentIcon,
     );
     // Restore the legacy storage path only after a window frame is visible. Session
     // reads await this gate so a Keychain prompt cannot hold a hidden window hostage.

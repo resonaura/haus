@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
+import type { HttpFetch } from '@haus/ipc/http';
 import { describe, expect, it, vi } from 'vitest';
 import {
   clearHubBrandIconCaches,
@@ -71,7 +72,7 @@ describe('desktop hub brand icons bridge', () => {
     });
 
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = vi.fn(async () => new Response('offline', { status: 404 })) as typeof fetch;
+    globalThis.fetch = vi.fn(async () => new Response('offline', { status: 404 })) as HttpFetch;
     try {
       const result = await resolveHubBrandIcon(owner, apiGet, 'app', 'aqara-cameras', false);
       expect(result?.startsWith('data:image/svg+xml;base64,')).toBe(true);

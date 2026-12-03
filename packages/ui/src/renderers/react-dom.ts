@@ -30,6 +30,11 @@ import {
   type RenderContext,
   type UiRenderer,
 } from './contract.js';
+import {
+  resolveShaderBackdrop,
+  supportsSvgBackdropFilter,
+  type ResolvedShaderBackdrop,
+} from './shader/index.js';
 
 function buildRimLightShadow(rim: RimLightingPass, theme: UiTheme): string {
   const [r, g, b, a] = resolveColorToSrgb(theme.color('materialRim'), theme);
@@ -197,10 +202,11 @@ function formatShadowList(shadows: readonly ShadowSpec[], theme: UiTheme): strin
 
 function applyMaterialCss(
   material: MaterialIR,
+  corners: CornerRadius | undefined,
   context: RenderContext,
   extraShadows: string[],
   target: React.CSSProperties & Record<string, string | number | undefined>,
-): { readonly shaderId?: string } {
+): { readonly shaderId?: string; readonly shaderBackdrop?: ResolvedShaderBackdrop } {
   const { theme, viewport } = context;
   switch (material.kind) {
     case 'solid':
@@ -253,28 +259,26 @@ function applyMaterialCss(
       return {};
     }
     case 'shader': {
-      const primaryPass = material.passes[0];
-      const tintColor = material.backdrop?.tintColor ?? material.fallbackColor;
-      const [r, g, b, a] = resolveColorToSrgb(tintColor, theme);
+      const resolvedShader = resolveShaderBackdrop(material, corners, context);
+      if (!resolvedShader) return {};
       if (viewport.reducedTransparency) {
+        const tintColor = material.backdrop?.tintColor ?? material.fallbackColor;
+        const [r, g, b, a] = resolveColorToSrgb(tintColor, theme);
         target.backgroundColor = `rgba(${r}, ${g}, ${b}, ${Math.max(a, 0.95)})`;
-        return primaryPass ? { shaderId: primaryPass.id } : {};
+        return { shaderId: resolvedShader.shaderId };
       }
-      target.backgroundColor = resolveColorToCss(tintColor, theme);
-      if (material.backdrop) {
-        const svgRefr =
-          primaryPass?.targets.svgFilter && primaryPass.targets.svgFilter.refractionStrength > 0
-            ? primaryPass.id
-            : undefined;
-        const bf = buildBackdropFilterCss(material.backdrop, svgRefr);
-        if (bf) {
-          target.backdropFilter = bf;
-          target.WebkitBackdropFilter = bf;
-        }
+      target.backgroundColor = resolvedShader.fallbackBackgroundColor;
+      if (resolvedShader.fallbackBackdropFilter) {
+        target.backdropFilter = resolvedShader.fallbackBackdropFilter;
+        target.WebkitBackdropFilter = resolvedShader.fallbackBackdropFilter;
       }
-      if (material.rimLighting) {
+      if (
+        material.rimLighting &&
+        !(resolvedShader.samplesBackdrop && supportsSvgBackdropFilter())
+      ) {
         extraShadows.push(buildRimLightShadow(material.rimLighting, theme));
       }
+      const primaryPass = material.passes[0];
       if (primaryPass) {
         for (const [uKey, uVal] of Object.entries(primaryPass.uniforms)) {
           if (uVal.type === 'f32') {
@@ -282,7 +286,7 @@ function applyMaterialCss(
           }
         }
       }
-      return primaryPass ? { shaderId: primaryPass.id } : {};
+      return { shaderId: resolvedShader.shaderId, shaderBackdrop: resolvedShader };
     }
   }
 }
@@ -294,6 +298,7 @@ export function compileStyleToReactCss(
 ): {
   readonly style: React.CSSProperties;
   readonly shaderId?: string;
+  readonly shaderBackdrop?: ResolvedShaderBackdrop;
 } {
   const resolved = resolveStyleForViewport(
     rawStyle,
@@ -314,10 +319,12 @@ export function compileStyleToReactCss(
   }
 
   let shaderId: string | undefined;
+  let shaderBackdrop: ResolvedShaderBackdrop | undefined;
   const materialIR = normalizeMaterialIR(resolved.material);
   if (materialIR) {
-    const res = applyMaterialCss(materialIR, context, shadowParts, css);
+    const res = applyMaterialCss(materialIR, resolved.corners, context, shadowParts, css);
     shaderId = res.shaderId;
+    shaderBackdrop = res.shaderBackdrop;
   }
 
   if (shadowParts.length > 0) {
@@ -356,7 +363,11 @@ export function compileStyleToReactCss(
     css.transition = `background-color ${dur}, border-color ${dur}, color ${dur}, opacity ${dur}, box-shadow ${dur}, transform ${dur}`;
   }
 
-  return { style: css, ...(shaderId ? { shaderId } : {}) };
+  return {
+    style: css,
+    ...(shaderId ? { shaderId } : {}),
+    ...(shaderBackdrop ? { shaderBackdrop } : {}),
+  };
 }
 
 /**

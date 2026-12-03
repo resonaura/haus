@@ -12,6 +12,7 @@ export class VideoPlayoutClock {
   constructor(
     private readonly audioTime: () => number | undefined,
     private readonly signal: AbortSignal,
+    private readonly options: { readonly live?: boolean } = {},
   ) {}
 
   private time(media: number, wall: number): number {
@@ -46,10 +47,15 @@ export class VideoPlayoutClock {
     for (;;) {
       this.signal.throwIfAborted();
       const wall = performance.now();
-      const ahead = media - this.time(media, wall);
+      let ahead = media - this.time(media, wall);
       if (this.presentedAt !== undefined) {
         // Discard expired pictures instead of replaying a stalled queue in a catch-up burst.
-        if (ahead < -Math.min(0.05, this.interval * 0.75)) return false;
+        if (ahead < -Math.min(0.05, this.interval * 0.75)) {
+          if (this.options.live !== false || this.audioJoined) return false;
+          // A silent file has no external clock to catch up with. Resume its cadence after a stall.
+          this.anchor = { media, wall };
+          ahead = 0;
+        }
         if (ahead <= 0 && wall - this.presentedAt < Math.min(20, this.interval * 450)) return false;
       }
       if (ahead <= 0.001) {

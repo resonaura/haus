@@ -131,6 +131,13 @@ const native: HausNative = {
   setPreferences: (patch) => invoke(NATIVE_CHANNELS.setPreferences, patch),
   openExternal: (url) => invoke(NATIVE_CHANNELS.openExternal, url),
   showContextMenu: (items) => invoke(NATIVE_CHANNELS.contextMenu, items),
+  systemAudioStatus: () => invoke(NATIVE_CHANNELS.systemAudioStatus),
+  systemAudioInstall: (confirmed) => invoke(NATIVE_CHANNELS.systemAudioInstall, confirmed),
+  systemAudioUninstall: (confirmed) => invoke(NATIVE_CHANNELS.systemAudioUninstall, confirmed),
+  systemAudioSelectDefault: () => invoke(NATIVE_CHANNELS.systemAudioSelectDefault),
+  systemAudioRestoreDefault: () => invoke(NATIVE_CHANNELS.systemAudioRestoreDefault),
+  systemAudioSetActiveRoute: (routeId) =>
+    invoke(NATIVE_CHANNELS.systemAudioSetActiveRoute, routeId),
   onEvent: (callback) => addNativeEventListener(callback),
 };
 

@@ -149,7 +149,7 @@
 :root
   .haus-device-modal
   :is(
-    .haus-colour-tabs .tabs__list,
+    .haus-colour-tabs .tabs__list:not([data-haus-kind='segmented']),
     .haus-power-surface,
     .haus-cover-illustration,
     .haus-media-art,
@@ -161,7 +161,7 @@
 :root
   .haus-device-modal.is-light
   :is(
-    .haus-colour-tabs .tabs__list,
+    .haus-colour-tabs .tabs__list:not([data-haus-kind='segmented']),
     .haus-power-surface,
     .haus-cover-illustration,
     .haus-media-art,

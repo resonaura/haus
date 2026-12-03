@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import type { HttpFetch } from '@haus/ipc/http';
 import type { CameraSnapshotFrame } from '../../shared/native';
 import type { DesktopHubSessionManager } from '../hub-session';
 import type { SecureStore } from '../secure-store';
@@ -36,7 +37,7 @@ function validImage(buffer: Buffer, mime: string): boolean {
 interface Dependencies {
   manager: Pick<DesktopHubSessionManager, 'bearer' | 'getSession' | 'reconnect'>;
   cache?: SnapshotCache;
-  fetchFn: typeof fetch;
+  fetchFn: HttpFetch;
   ensureSession: () => Promise<unknown>;
 }
 

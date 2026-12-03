@@ -171,7 +171,7 @@
   padding-block: 4px 12px;
   background: linear-gradient(var(--controller-body) 70%, transparent);
 }
-:root .haus-device-tabs > .tabs__list-container .tabs__list {
+:root .haus-device-tabs > .tabs__list-container .tabs__list:not([data-haus-kind='segmented']) {
   padding: 4px;
   gap: 3px;
   border: 1px solid var(--controller-edge);
@@ -337,7 +337,7 @@
     backdrop-filter: none;
     background: rgb(0 0 0 / 54%);
   }
-  :root .haus-device-tabs > .tabs__list-container .tabs__list {
+  :root .haus-device-tabs > .tabs__list-container .tabs__list:not([data-haus-kind='segmented']) {
     background: var(--soft);
     backdrop-filter: none;
   }

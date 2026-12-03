@@ -18,20 +18,19 @@ export class VideoTimestamps {
       if (end < 0) break;
       const line = this.text.slice(0, end);
       this.text = this.text.slice(end + 1);
-      const match =
-        /\[(?:Parsed_)?showinfo(?:_|\s)[^\]]*\].*?\bn:\s*(\d+)\s+pts:.*?\bpts_time:\s*([-+\d.eE]+)/.exec(
-          line,
-        );
-      if (!match) continue;
-      const index = Number(match[1]),
-        time = Number(match[2]);
-      if (!Number.isSafeInteger(index) || !Number.isFinite(time)) continue;
-      if (this.waiting?.index === index) {
-        this.waiting.resolve(time);
-        this.waiting = undefined;
-      } else {
-        if (this.frames.size >= 128) throw new Error('Video timing exceeded its buffer.');
-        this.frames.set(index, time);
+      for (const match of line.matchAll(
+        /\[(?:Parsed_)?showinfo(?:_|\s)[^\]]*\].*?\bn:\s*(\d+)\s+pts:.*?\bpts_time:\s*([-+\d.eE]+)/g,
+      )) {
+        const index = Number(match[1]),
+          time = Number(match[2]);
+        if (!Number.isSafeInteger(index) || !Number.isFinite(time)) continue;
+        if (this.waiting?.index === index) {
+          this.waiting.resolve(time);
+          this.waiting = undefined;
+        } else {
+          if (this.frames.size >= 128) throw new Error('Video timing exceeded its buffer.');
+          this.frames.set(index, time);
+        }
       }
     }
     if (this.text.length > 8192) this.text = '';

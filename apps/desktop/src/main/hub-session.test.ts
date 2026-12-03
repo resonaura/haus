@@ -100,41 +100,47 @@ describe('DesktopHubSessionManager', () => {
     expect(serializedEvents).not.toContain(secretRefreshToken);
   });
 
-  it('keeps the reached Hub address when its credentials contain an internal loopback URL', async () => {
+  it('blocks pairing over remote cleartext before sending the grant', async () => {
     const fixture = createFixture();
     const externalHubUrl = 'http://192.168.5.117:8790';
-    const mockFetch = vi.fn(
-      async () =>
-        ({
-          ok: true,
-          status: 200,
-          json: async () => ({
-            session: {
-              sessionId: 'sess-desktop-1',
-              hubId: 'hub-desktop-1',
-              homeId: 'home-oak-1',
-              clientId: 'client-mac-app',
-              clientRole: 'admin',
-              clientName: 'My Mac',
-              issuedAt: 1_000_000,
-              expiresAt: 5_000_000,
-              state: 'active',
-            },
-            credentials: { ...initialCreds, hubUrl: 'http://127.0.0.1:8124' },
-          }),
-        }) as Response,
-    );
+    const mockFetch = vi.fn(async () => Response.json({}));
     const manager = new DesktopHubSessionManager({
       store: fixture.store,
       emit: fixture.events.push.bind(fixture.events),
-      fetchFn: mockFetch as typeof fetch,
+      fetchFn: mockFetch,
       now: () => 1_000_000,
     });
 
-    await manager.onboard(externalHubUrl, testGrant);
+    await expect(manager.onboard(externalHubUrl, testGrant)).rejects.toThrow('hub_cleartext_credentials_rejected');
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(fixture.getSavedCreds()).toBeNull();
+  });
 
-    expect(manager.bearer()).toMatchObject({ url: externalHubUrl });
-    expect(fixture.getSavedCreds()).toMatchObject({ hubUrl: externalHubUrl });
+  it('keeps a saved remote session but sends no bearer until hybrid TLS verifies', async () => {
+    const fixture = createFixture({ ...initialCreds, hubUrl: 'http://192.168.5.117:8790' });
+    const requests: Array<{ url: string; authorization: string | null }> = [];
+    const fetchFn = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const request = new Request(input, init);
+      requests.push({ url: request.url, authorization: request.headers.get('authorization') });
+      return Response.json({ hubId: 'hub-desktop-1' });
+    });
+    const manager = new DesktopHubSessionManager({
+      store: fixture.store,
+      emit: fixture.events.push.bind(fixture.events),
+      fetchFn,
+      now: () => 1_000_000,
+    });
+
+    await expect(manager.resume()).resolves.toBeNull();
+    expect(requests).toEqual([{ url: 'http://192.168.5.117:8790/api/auth/identity', authorization: null }]);
+    expect(manager.status).toBe('disconnected');
+    expect(fixture.getSavedCreds()).toMatchObject({ hubId: 'hub-desktop-1', sessionToken: secretSessionToken });
+    expect(fixture.events.at(-1)).toMatchObject({
+      error: 'hybrid_transport_required',
+      securityState: 'legacy-restricted',
+      securityMigration: 'unavailable',
+    });
+    manager.closeTransport();
   });
 
   it.each([200, 503])(
@@ -220,7 +226,8 @@ describe('DesktopHubSessionManager', () => {
   it('retries a transient network failure while verifying a saved session', async () => {
     const fixture = createFixture(initialCreds);
     let attempts = 0;
-    const mockFetch = vi.fn(async () => {
+    const mockFetch = vi.fn(async (url: string | URL | Request) => {
+      if (String(url).endsWith('/api/auth/identity')) return new Response('{}', { status: 200 });
       attempts += 1;
       if (attempts === 1) throw new TypeError('fetch failed');
       return {

@@ -6,6 +6,7 @@
  */
 
 import { Module, type DynamicModule } from '@nestjs/common';
+import { CameraReconnectController } from './camera/reconnect.js';
 import {
   ProvidersController,
   PROVIDERS_SERVICE,
@@ -27,7 +28,7 @@ import type { NativeMigration } from '@haus/ha/node/native-migration';
 export { PROVIDERS_SERVICE, type IProvidersService };
 
 @Module({
-  controllers: [ProvidersController],
+  controllers: [ProvidersController, CameraReconnectController],
   providers: [
     {
       provide: PROVIDERS_SERVICE,

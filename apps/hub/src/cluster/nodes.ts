@@ -7,11 +7,22 @@ import { nodeAddress } from '@haus/servers';
 import { In, type DataSource, type EntityManager } from 'typeorm';
 import type { HubAuthService } from '../auth/service.js';
 import { ClusterNodeEntity, type ClusterNodeRow } from '../storage/entities/domains.js';
+import { StandaloneHomeEntryEntity } from '../storage/standalone/entities.js';
 import type { Transactions } from '../storage/transactions.js';
 import { assertValidClusterRoles } from './attach.js';
 import type { AddNodeDto, ClusterNodeRecordDto, UpdateNodeDto } from './cluster.dto.js';
 import type { Cluster } from './cluster.js';
+import type { ClusterStateStore } from './coordination/state.js';
 import { validateClusterPeerUrl } from './crypto/transport.js';
+
+const hubRenameListeners = new Set<(hubId: string, newName: string) => void>();
+
+export function onClusterHubRenamed(
+  listener: (hubId: string, newName: string) => void,
+): () => void {
+  hubRenameListeners.add(listener);
+  return () => hubRenameListeners.delete(listener);
+}
 
 export const validSshServerId = (value: unknown): value is string =>
   typeof value === 'string' &&
@@ -290,19 +301,80 @@ export async function updateClusterNodeRecord(params: {
   readonly nodesMap: Map<string, ClusterNodeRecordDto>;
   readonly transactions?: Transactions;
   readonly recordingCluster?: Cluster;
+  readonly authService?: HubAuthService;
+  readonly stateStore?: ClusterStateStore;
+  readonly fallbackHubId?: string;
 }): Promise<ClusterNodeRecordDto> {
   const { id, patch } = params;
+  const trimmedName = patch.name !== undefined ? patch.name.trim().slice(0, 80) : undefined;
+  if (patch.name !== undefined && !trimmedName) {
+    throw new HttpException({ error: 'invalid_hub_name' }, HttpStatus.BAD_REQUEST);
+  }
+  const localHubId =
+    params.stateStore?.getStateSync().hubId ??
+    params.authService?.getIdentitySummary().hubId ??
+    params.fallbackHubId;
+
+  // Reject conflicting human-readable Hub names within the same cluster while keeping technical IDs immutable.
+  if (trimmedName) {
+    const lowerTarget = trimmedName.toLowerCase();
+    const selfCurrentName = params.authService?.getIdentitySummary().name;
+    if (
+      id !== localHubId &&
+      selfCurrentName &&
+      selfCurrentName.trim().toLowerCase() === lowerTarget
+    ) {
+      throw new HttpException({ error: 'duplicate_hub_name' }, HttpStatus.CONFLICT);
+    }
+    for (const [peerId, peer] of params.nodesMap.entries()) {
+      if (peerId !== id && peer.name.trim().toLowerCase() === lowerTarget) {
+        throw new HttpException({ error: 'duplicate_hub_name' }, HttpStatus.CONFLICT);
+      }
+    }
+  }
+
+  // Local / Coordinator Hub rename: preserve immutable hubId, sessions, pairings, and automations.
+  if (localHubId && id === localHubId && !params.nodesMap.has(id)) {
+    if (trimmedName) {
+      params.authService?.setHubName(trimmedName);
+      if (params.transactions) {
+        await params.transactions.run((manager) =>
+          manager.upsert(
+            StandaloneHomeEntryEntity,
+            {
+              kind: 'hub_profile',
+              entryId: localHubId,
+              value: JSON.stringify({ name: trimmedName, updatedAt: Date.now() }),
+              updatedAt: Date.now(),
+            },
+            ['kind', 'entryId'],
+          ),
+        );
+      }
+      for (const listener of hubRenameListeners) listener(localHubId, trimmedName);
+    }
+    return {
+      id: localHubId,
+      name: trimmedName ?? params.authService?.getIdentitySummary().name ?? 'Haus Hub',
+      url: params.authService?.getHubUrl() ?? 'http://127.0.0.1:8790',
+      enabled: true,
+      roles: ['coordinator', 'storage', 'stream'],
+      online: true,
+    };
+  }
+
   const cached = params.nodesMap.get(id);
   if (!cached) throw new HttpException({ error: 'node_not_found' }, HttpStatus.NOT_FOUND);
-  let updated = applyClusterNodePatch(cached, patch);
+  const normalizedPatch = trimmedName ? { ...patch, name: trimmedName } : patch;
+  let updated = applyClusterNodePatch(cached, normalizedPatch);
   let serialized: string | undefined;
-  await forwardNodeStoragePolicy(id, patch.storageLimitBytes, params.recordingCluster);
+  await forwardNodeStoragePolicy(id, normalizedPatch.storageLimitBytes, params.recordingCluster);
   if (params.transactions) {
     updated = await params.transactions.run(async (manager) => {
       const saved = await manager.findOneBy(ClusterNodeEntity, { id });
       if (!saved) throw new HttpException({ error: 'node_not_found' }, HttpStatus.NOT_FOUND);
       const current = JSON.parse(saved.value) as ClusterNodeRecordDto;
-      const next = applyClusterNodePatch({ ...current, id }, patch);
+      const next = applyClusterNodePatch({ ...current, id }, normalizedPatch);
       serialized = JSON.stringify(next);
       await manager.update(ClusterNodeEntity, { id }, { value: serialized });
       return stripNodeSecrets(next);
@@ -310,6 +382,9 @@ export async function updateClusterNodeRecord(params: {
   }
   const clean = stripNodeSecrets(updated);
   params.nodesMap.set(id, clean);
+  if (trimmedName) {
+    for (const listener of hubRenameListeners) listener(id, trimmedName);
+  }
   await syncUpdatedNodeToRecordingCluster(id, serialized, params.recordingCluster);
   return clean;
 }

@@ -266,8 +266,8 @@ export function HausSlider({
             layout: {
               position: 'absolute',
               inset: {
-                top: px(initGeom.top),
-                left: measured ? px(initGeom.left ?? 0) : pct(ratioPct),
+                top: px(0),
+                left: measured ? px(0) : pct(ratioPct),
               },
             },
             material: new SolidMaterial(rgba(255, 255, 255, 1)),

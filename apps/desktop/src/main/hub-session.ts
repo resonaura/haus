@@ -1,3 +1,7 @@
+import { extractClusterUrls, type AuthenticatedClusterPayload } from './hub/security/cluster';
+import type { HttpFetch } from '@haus/ipc/http';
+import { HubSessionChannel } from './hub/security/channel';
+import { isLoopbackHttpUrl, resolveHubSecurityState, type HubSecuritySnapshot } from '../shared/security';
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import type { ClientSessionCredentials, ClientSessionView } from '@haus/core/auth';
 import {
@@ -9,7 +13,7 @@ import { orderClusterCandidateUrls, type PairingGrant } from '@haus/core/pairing
 
 export type HubSessionStatus = 'disconnected' | 'connecting' | 'connected' | 'reauth-required';
 
-export interface HubSessionEvent {
+export interface HubSessionEvent extends HubSecuritySnapshot {
   readonly type: 'hub-session';
   readonly status: HubSessionStatus;
   readonly session: ClientSessionView | null;
@@ -24,43 +28,9 @@ export interface HubSessionManagerDependencies {
     clearHubSession(): Promise<void>;
   };
   readonly emit: (event: HubSessionEvent) => void;
-  readonly fetchFn?: typeof fetch;
+  readonly fetchFn?: HttpFetch;
   readonly now?: () => number;
-}
-
-interface AuthenticatedClusterPayload {
-  readonly coordinatorUrl?: string;
-  readonly endpoints?: readonly { readonly url?: string }[];
-}
-
-function extractClusterUrls(
-  reachedUrl: string,
-  existingUrls: readonly string[] | undefined,
-  cluster: unknown,
-): { readonly primaryUrl: string; readonly clusterUrls?: readonly string[] } {
-  const cleanReached = reachedUrl.replace(/\/+$/, '');
-  if (!cluster || typeof cluster !== 'object') {
-    const merged = orderClusterCandidateUrls(cleanReached, existingUrls);
-    return {
-      primaryUrl: cleanReached,
-      ...(merged.length > 1 ? { clusterUrls: merged } : {}),
-    };
-  }
-  const typed = cluster as AuthenticatedClusterPayload;
-  const endpointUrls = Array.isArray(typed.endpoints)
-    ? typed.endpoints
-        .map((ep) => (typeof ep?.url === 'string' ? ep.url.trim() : ''))
-        .filter(Boolean)
-    : [];
-  const merged = orderClusterCandidateUrls(
-    cleanReached,
-    [...(existingUrls ?? []), ...endpointUrls],
-    typeof typed.coordinatorUrl === 'string' ? typed.coordinatorUrl : undefined,
-  );
-  return {
-    primaryUrl: cleanReached,
-    ...(merged.length > 1 ? { clusterUrls: merged } : {}),
-  };
+  readonly channel?: HubSessionChannel;
 }
 
 export class HubCredentialSaveError extends Error {
@@ -78,20 +48,35 @@ export class DesktopHubSessionManager {
   private credentials: ClientSessionCredentials | null = null;
   private readonly store: HubSessionManagerDependencies['store'];
   private readonly emit: (event: HubSessionEvent) => void;
-  private readonly fetch: typeof fetch;
+  private readonly fetch: HttpFetch;
   private readonly now: () => number;
   private operations: Promise<unknown> = Promise.resolve();
   private resuming?: Promise<ClientSessionView | null>;
+  private readonly channel: HubSessionChannel;
+  private securityMigration?: HubSessionEvent['securityMigration'];
 
   constructor(dependencies: HubSessionManagerDependencies) {
     this.store = dependencies.store;
     this.emit = dependencies.emit;
-    this.fetch = dependencies.fetchFn ?? globalThis.fetch.bind(globalThis);
+    this.channel = dependencies.channel ?? new HubSessionChannel(dependencies.fetchFn ?? globalThis.fetch.bind(globalThis));
+    this.fetch = this.channel.fetch;
     this.now = dependencies.now ?? (() => Date.now());
   }
 
   get status(): HubSessionStatus {
     return this.currentStatus;
+  }
+  readonly request: HttpFetch = (input, init) => this.fetch(input, init);
+  closeTransport(): void { this.channel.close(); }
+  get securitySnapshot(): HubSecuritySnapshot {
+    const security = this.channel.security;
+    return {
+      ...(security ? { security } : {}),
+      securityState: resolveHubSecurityState(
+        Boolean(this.credentials), Boolean(this.credentials?.transportTrust), security,
+      ),
+      ...(this.securityMigration ? { securityMigration: this.securityMigration } : {}),
+    };
   }
 
   /** Main-process only: the Hub origin and bearer for REST calls. Never crosses IPC. */
@@ -275,6 +260,18 @@ export class DesktopHubSessionManager {
     }
 
     this.credentials = creds;
+    this.setStatus('connecting');
+    if (!creds.transportTrust && !isLoopbackHttpUrl(creds.hubUrl)) {
+      const migration = await this.channel.upgrade(creds, (next) => this.store.saveHubSession(next));
+      this.credentials = migration.credentials;
+      this.securityMigration = migration.result;
+      creds = migration.credentials;
+      if (!creds.transportTrust) {
+        this.setStatus('disconnected', 'hybrid_transport_required');
+        return null;
+      }
+    }
+    this.channel.useTrust(creds.transportTrust);
 
     if (isSessionExpired(creds, this.now())) {
       if (creds.refreshToken) {
@@ -283,8 +280,6 @@ export class DesktopHubSessionManager {
       this.setStatus('reauth-required', 'session_expired');
       return null;
     }
-
-    this.setStatus('connecting');
 
     const candidateUrls = orderClusterCandidateUrls(creds.hubUrl, creds.clusterUrls);
     let lastStatusError: string | undefined;
@@ -354,6 +349,9 @@ export class DesktopHubSessionManager {
               this.credentials = updated;
               await this.store.saveHubSession(updated).catch(() => undefined);
             }
+            const migration = await this.channel.upgrade(this.credentials ?? creds, (next) => this.store.saveHubSession(next));
+            this.credentials = migration.credentials;
+            this.securityMigration = migration.result;
             const view = sanitizeSessionForRenderer(data.session, this.now());
             this.setStatus('connected', undefined, view);
             return view;
@@ -400,6 +398,7 @@ export class DesktopHubSessionManager {
       await this.store.clearHubSession();
     } finally {
       if (creds) await this.revokeSession(creds).catch(() => undefined);
+      this.channel.useTrust(undefined);
       this.setStatus('disconnected');
     }
   }
@@ -454,6 +453,7 @@ export class DesktopHubSessionManager {
           ) {
             const nextCredentials: ClientSessionCredentials = {
               ...renewed,
+              ...(creds.transportTrust ? { transportTrust: creds.transportTrust } : {}),
               hubUrl: reachedHubUrl,
               ...(creds.clusterUrls ? { clusterUrls: creds.clusterUrls } : {}),
             };
@@ -492,6 +492,7 @@ export class DesktopHubSessionManager {
       status,
       session: view,
       error,
+      ...this.securitySnapshot,
     });
   }
 }

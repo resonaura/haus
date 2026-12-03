@@ -9,12 +9,12 @@ import { UiIcon } from '../icon.js';
 import {
   CameraStageBackdrop,
   CameraSurfaceTheme,
+  CameraViewMode,
   CameraViewPicker,
-  type CameraViewMode,
 } from './chrome.js';
-import { CameraToolbar, CameraToolButton } from './toolbar.js';
 import { CameraFloatingPanel } from './panel.js';
 import { cameraGlass } from './surfaces.js';
+import { CameraToolbar, CameraToolButton } from './toolbar.js';
 
 export function CameraModalView({
   title,
@@ -91,8 +91,8 @@ export function CameraModalView({
       ],
     },
     (id) => {
-      if (id === 'live') onSelectView('live');
-      else if (id === 'events') onSelectView('events');
+      if (id === 'live') onSelectView(CameraViewMode.Live);
+      else if (id === 'events') onSelectView(CameraViewMode.Events);
       else if (id === 'play') onTogglePlay?.();
       else if (id === 'settings') onToggleSettings();
       else if (id === 'close') onClose();

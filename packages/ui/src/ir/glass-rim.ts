@@ -176,6 +176,36 @@ export function evaluateGlassRimSdf(
   return { distance, normalX: nx * signX, normalY: ny * signY };
 }
 
+/** Exact circular rounded-rectangle signed distance and outward normal for `shape: 'round'` pills. */
+export function evaluateRoundRectRimSdf(
+  pointX: number,
+  pointY: number,
+  halfWidth: number,
+  halfHeight: number,
+  radius: number,
+): GlassRimSdfSample {
+  const r = Math.max(Math.min(Math.abs(radius), Math.min(halfWidth, halfHeight)), 0.0001);
+  const dx = Math.abs(pointX) - (halfWidth - r);
+  const dy = Math.abs(pointY) - (halfHeight - r);
+  const qx = Math.max(dx, 0);
+  const qy = Math.max(dy, 0);
+  const qLen = Math.hypot(qx, qy);
+  const distance = qLen + Math.min(Math.max(dx, dy), 0) - r;
+  let nx = 0;
+  let ny = 0;
+  if (qLen > 0) {
+    nx = qx / qLen;
+    ny = qy / qLen;
+  } else if (dx > dy) {
+    nx = 1;
+  } else {
+    ny = 1;
+  }
+  const signX = pointX > 0 ? 1 : pointX < 0 ? -1 : 0;
+  const signY = pointY > 0 ? 1 : pointY < 0 ? -1 : 0;
+  return { distance, normalX: nx * signX, normalY: ny * signY };
+}
+
 function rimBand(
   distanceInside: number,
   height: number,
@@ -263,6 +293,7 @@ export function renderGlassRimNineSlice(options: {
   readonly scale: number;
   readonly isDark: boolean;
   readonly circular?: boolean;
+  readonly roundCorner?: boolean;
   readonly continuousSuperellipse?: boolean;
   readonly maxSliceYPts?: number;
   readonly refPlateDark?: number;
@@ -272,8 +303,9 @@ export function renderGlassRimNineSlice(options: {
   const scale = Math.max(1, Math.min(3, Math.round(options.scale)));
   const rawRadius = Math.max(4, options.radius);
   const circular = options.circular === true;
+  const roundCorner = !circular && options.roundCorner === true;
   const sdfRadius =
-    !circular && options.continuousSuperellipse
+    !circular && !roundCorner && options.continuousSuperellipse
       ? rawRadius * SUPERELLIPSE_14_TO_SDF_RADIUS
       : rawRadius;
   const isDark = options.isDark;
@@ -282,16 +314,20 @@ export function renderGlassRimNineSlice(options: {
 
   const sliceXPts = circular
     ? Math.ceil(rawRadius)
-    : Math.max(
-        Math.ceil(sdfRadius * SUPERELLIPSE_EXTENT_RATIO) + 1,
-        Math.ceil(DIFFUSE_DEPTH_PTS) + 4,
-      );
+    : roundCorner
+      ? Math.max(Math.ceil(rawRadius), Math.ceil(DIFFUSE_DEPTH_PTS) + 4)
+      : Math.max(
+          Math.ceil(sdfRadius * SUPERELLIPSE_EXTENT_RATIO) + 1,
+          Math.ceil(DIFFUSE_DEPTH_PTS) + 4,
+        );
   const sliceYPts = circular
     ? sliceXPts
-    : Math.max(
-        Math.ceil(DIFFUSE_DEPTH_PTS) + 4,
-        options.maxSliceYPts ? Math.min(sliceXPts, Math.ceil(options.maxSliceYPts)) : sliceXPts,
-      );
+    : roundCorner
+      ? sliceXPts
+      : Math.max(
+          Math.ceil(DIFFUSE_DEPTH_PTS) + 4,
+          options.maxSliceYPts ? Math.min(sliceXPts, Math.ceil(options.maxSliceYPts)) : sliceXPts,
+        );
   const totalWidthPts = circular ? sliceXPts * 2 : sliceXPts * 2 + STRAIGHT_MID_PTS;
   const totalHeightPts = circular ? sliceYPts * 2 : sliceYPts * 2 + STRAIGHT_MID_PTS;
   const width = totalWidthPts * scale;
@@ -304,6 +340,7 @@ export function renderGlassRimNineSlice(options: {
   const centerY = height * 0.5;
   const aaWidth = 1 / scale;
   const pixels = new Uint8ClampedArray(width * height * 4);
+  const evalSdf = roundCorner ? evaluateRoundRectRimSdf : evaluateGlassRimSdf;
 
   const outerCull = 1.5 / scale;
   const innerCull = -(DIFFUSE_DEPTH_PTS + 1.5);
@@ -311,7 +348,7 @@ export function renderGlassRimNineSlice(options: {
 
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
-      const centerSdf = evaluateGlassRimSdf(
+      const centerSdf = evalSdf(
         (x + 0.5 - centerX) / scale,
         (y + 0.5 - centerY) / scale,
         halfWidth,
@@ -330,7 +367,7 @@ export function renderGlassRimNineSlice(options: {
         const py = (y + (sy + 0.5) * step - centerY) / scale;
         for (let sx = 0; sx < sub; sx += 1) {
           const px = (x + (sx + 0.5) * step - centerX) / scale;
-          const sdf = evaluateGlassRimSdf(px, py, halfWidth, halfHeight, sdfRadius);
+          const sdf = evalSdf(px, py, halfWidth, halfHeight, sdfRadius);
           if (sdf.distance > 0) continue;
 
           const distInside = Math.max(0, -sdf.distance);

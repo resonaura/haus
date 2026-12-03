@@ -24,6 +24,8 @@ import { titleCase } from '../../model/presentation';
 import { BridgeSuggestions } from './bridges';
 import { IconAppearancePicker } from './IconAppearancePicker';
 import { LiquidGlassSettingsPanel } from './LiquidGlassSettingsPanel';
+import { useEffect, useState } from 'react';
+import { describeHubSecurity, type HubSecuritySnapshot } from '../../../shared/security';
 
 type Props = Pick<
   HausController,
@@ -45,6 +47,21 @@ export function SettingsPage({
   onDisconnect,
   go,
 }: Props) {
+  const [hubSecurity, setHubSecurity] = useState<HubSecuritySnapshot | undefined>(() => session);
+  useEffect(() => {
+    setHubSecurity(session?.kind === 'haus-hub' ? session : undefined);
+    if (session?.kind !== 'haus-hub') return;
+    return window.hausNative?.onEvent((event) => {
+      if (event.type === 'connection') {
+        setHubSecurity({
+          ...(event.security ? { security: event.security } : {}),
+          ...(event.securityState ? { securityState: event.securityState } : {}),
+          ...(event.securityMigration ? { securityMigration: event.securityMigration } : {}),
+        });
+      }
+    });
+  }, [session]);
+  const securityInfo = session?.kind === 'haus-hub' ? describeHubSecurity(hubSecurity) : undefined;
   return (
     <UiBox className="settings-layout">
       <UiBox className="settings-card">
@@ -80,6 +97,15 @@ export function SettingsPage({
           <UiBox className="settings-row">
             <Text>Address</Text>
             <Text semantic="strong">{session.url}</Text>
+          </UiBox>
+        )}
+        {session?.kind === 'haus-hub' && securityInfo && (
+          <UiBox className="settings-row">
+            <Text>Transport security</Text>
+            <UiBox>
+              <Text semantic="strong">{securityInfo.title}</Text>
+              <Text semantic="small">{securityInfo.detail}</Text>
+            </UiBox>
           </UiBox>
         )}
         <UiBox className="settings-row">

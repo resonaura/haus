@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
+import type { HttpFetch } from '@haus/ipc/http';
 import { describe, expect, it, vi } from 'vitest';
 import { AppCatalog } from '@haus/apps';
 import { validateRequest } from '../../validation';
@@ -92,7 +93,7 @@ describe('Desktop Hub App native config transport and real-time log stream', () 
   it('streams real-time SSE log events over haus_subscription and aborts on unsubscribe', async () => {
     let aborted = false;
     const encoder = new TextEncoder();
-    const fetchMock = vi.fn<typeof fetch>(async (_url, init) => {
+    const fetchMock = vi.fn<HttpFetch>(async (_url, init) => {
       init?.signal?.addEventListener('abort', () => {
         aborted = true;
       });

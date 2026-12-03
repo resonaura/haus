@@ -38,6 +38,9 @@ import type { RecorderCamera, RecorderSensor } from '../events/recorder/types.js
 import { Motion } from './motion/motion.js';
 import { CameraActivity } from './control/activity.js';
 import { RecordingOwner } from '../events/owner.js';
+import { PREFERENCES_SERVICE, type IPreferencesService } from '../preferences/preferences.controller.js';
+import { HUB_MEDIA_SERVICE, type HubMediaService } from '../media/media.service.js';
+import { handleExternalTalkbackRedirect, hasExternalCameraTalkbackRoute } from './control/talkback-redirect.js';
 import {
   asCameraOverride,
   buildFallbackHomeKitPairing,
@@ -57,6 +60,7 @@ export class DefaultCameraService implements CameraService {
   private readonly pendingSnapshots = new Map<string, Promise<CameraSnapshot>>();
   private readonly localSnapshotPreferredUntil = new Map<string, number>();
   private readonly memoryOverrides = new Map<string, Record<string, unknown>>();
+  private readonly externalTalkbackBusy = new Set<string>();
   private readonly mediaRuntime: MediaRuntime = defaultMediaRuntime;
 
   constructor(
@@ -73,6 +77,8 @@ export class DefaultCameraService implements CameraService {
     @Optional() @Inject(Motion) private readonly motion?: Motion,
     @Optional() @Inject(CameraActivity) private readonly activity?: CameraActivity,
     @Optional() @Inject(RecordingOwner) private readonly recordingOwner?: RecordingOwner,
+    @Optional() @Inject(PREFERENCES_SERVICE) private readonly preferences?: IPreferencesService,
+    @Optional() @Inject(HUB_MEDIA_SERVICE) private readonly mediaService?: HubMediaService,
   ) {
     this.cameras = this.integrated?.cameras ?? new Map<string, CameraConfig>();
     this.mediaCoordinator = new CameraMediaCoordinator({
@@ -169,12 +175,14 @@ export class DefaultCameraService implements CameraService {
     }
     for (const camera of native.values()) {
       const override = asCameraOverride(overrides[camera.id]);
-      const talkAvailable = this.talkback
-        ? await this.talkback.available(camera as unknown as TalkbackCamera, {
-            states: [],
-            devices: [],
-          })
-        : Boolean(camera.nativeTalkback);
+      const talkAvailable =
+        (this.talkback
+          ? await this.talkback.available(camera as unknown as TalkbackCamera, {
+              states: [],
+              devices: [],
+            })
+          : Boolean(camera.nativeTalkback)) ||
+        (await hasExternalCameraTalkbackRoute(camera.id, this.preferences));
       const hkStatus = this.homekit
         ? this.homekit.status(camera.id)
         : buildFallbackHomeKitStatus(overrides[camera.id]);
@@ -317,6 +325,21 @@ export class DefaultCameraService implements CameraService {
   async talkbackStream(cameraId: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
     const target = this.findAnyCamera(cameraId);
     if (!target) throw new Error('camera_not_found');
+
+    if (
+      await handleExternalTalkbackRedirect({
+        cameraId,
+        req,
+        res,
+        busySet: this.externalTalkbackBusy,
+        preferences: this.preferences,
+        mediaService: this.mediaService,
+        mediaRuntime: this.mediaRuntime,
+      })
+    ) {
+      return;
+    }
+
     if (!this.talkback) throw new Error('talkback_unavailable');
 
     const cam = this.cameras.get(cameraId);

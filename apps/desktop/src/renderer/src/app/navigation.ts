@@ -9,6 +9,7 @@ export type Route =
   | {
       kind:
         | 'home'
+        | 'audio'
         | 'automations'
         | 'scenes'
         | 'remotes'

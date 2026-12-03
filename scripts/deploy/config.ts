@@ -20,6 +20,7 @@ export interface DeployTargetConfig {
   readonly enabled: boolean;
   readonly ssh: string;
   readonly sshPort?: number;
+  readonly sshJump?: string;
   readonly container: string;
   readonly containerAppDir: string;
   readonly healthUrl: string;
@@ -134,6 +135,13 @@ export function parseDeployConfig(raw: unknown): DeployConfig {
     if (sshPort !== undefined && (!Number.isInteger(sshPort) || sshPort < 1 || sshPort > 65535)) {
       throw new Error(`Invalid sshPort in ${ctx}`);
     }
+    const sshJump = item.sshJump;
+    if (
+      sshJump !== undefined &&
+      (typeof sshJump !== 'string' ||
+        !/^(?:[a-zA-Z0-9_.-]+@)?[a-zA-Z0-9][a-zA-Z0-9.-]*$/.test(sshJump))
+    )
+      throw new Error(`Invalid sshJump in ${ctx}`);
 
     const container = requireString(item, 'container', ctx);
     if (!SAFE_NAME_RE.test(container)) {
@@ -196,6 +204,7 @@ export function parseDeployConfig(raw: unknown): DeployConfig {
       enabled: item.enabled !== false,
       ssh,
       sshPort,
+      sshJump,
       container,
       containerAppDir: containerAppDir.replace(/\/+$/, ''),
       healthUrl,

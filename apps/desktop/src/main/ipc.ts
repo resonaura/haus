@@ -33,6 +33,7 @@ import type { HausHelper } from './helper';
 import type { CameraWarmSessions } from './camera/warm.js';
 import { validateExternalUrl, validatePreferences, validateRequest } from './validation';
 import { installDesktopPlatform } from './platform/index.js';
+import { installDesktopSystemAudioBridge } from './system-audio-bridge';
 import { CameraDiagnostics } from './camera-diagnostics';
 import { HelperDiagnostics } from './helper-diagnostics';
 import { HausTerminalClient } from '@haus/ipc/client';
@@ -58,6 +59,8 @@ export function registerNativeIpc(
   cameras: CameraWarmSessions,
   windowChrome: () => WindowChrome,
   recovering: () => boolean = () => false,
+  openWindow: () => void = () => undefined,
+  iconPath?: string,
 ): void {
   const assertSender = (event: IpcMainInvokeEvent | IpcMainEvent): void => {
     const owner = window();
@@ -90,6 +93,18 @@ export function registerNativeIpc(
     });
   };
   installDesktopPlatform(window, assertSender, handle);
+  const systemAudioBridge = installDesktopSystemAudioBridge({
+    window,
+    openWindow,
+    iconPath,
+    handle,
+    hubTarget: () => {
+      if (!connection.isHub || !connection.serverUrl) return null;
+      const token = connection.getBearerToken();
+      return token ? { url: connection.serverUrl, token } : null;
+    },
+  });
+  app.once('before-quit', () => systemAudioBridge.dispose());
   const publishTerminalEvent = (payload: ServerTerminalEvent) => {
     const owner = window();
     if (owner && !owner.isDestroyed() && !owner.webContents.isDestroyed())

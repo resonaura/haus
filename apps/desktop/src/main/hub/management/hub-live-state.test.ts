@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
+import type { HttpFetch } from '@haus/ipc/http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ClientSessionCredentials } from '@haus/core/auth';
 import type { NativeEvent } from '../../../shared/native';
@@ -103,7 +104,7 @@ describe('HubConnection instant live delta & parallel command dispatch', () => {
       clearHubSession: vi.fn(async () => undefined),
       cameraSnapshots: { get: vi.fn(async () => null), put: vi.fn() },
     };
-    const conn = new HubConnection(store, (event) => events.push(event), fetchFn as typeof fetch);
+    const conn = new HubConnection(store, (event) => events.push(event), fetchFn as HttpFetch);
     connections.push(conn);
 
     await conn.getSession();
@@ -195,7 +196,7 @@ describe('HubConnection instant live delta & parallel command dispatch', () => {
       clearHubSession: vi.fn(async () => undefined),
       cameraSnapshots: { get: vi.fn(async () => null), put: vi.fn() },
     };
-    const conn = new HubConnection(store, (event) => events.push(event), fetchFn as typeof fetch);
+    const conn = new HubConnection(store, (event) => events.push(event), fetchFn as HttpFetch);
     connections.push(conn);
 
     await conn.getSession();

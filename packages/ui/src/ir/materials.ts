@@ -264,7 +264,7 @@ export class ShaderMaterial implements SurfaceMaterial {
 /** WGSL fragment shader for Rust `wgpu` compiled from `packages/ui/src/shaders/liquid-glass.wgsl`. */
 export const LIQUID_GLASS_WGSL = COMPILED_LIQUID_GLASS_WGSL;
 
-/** GLSL ES 3.00 fragment shader for WebGL / C++ OpenGL / Skia compiled from `packages/ui/src/shaders/liquid-glass.frag.glsl`. */
+/** GLSL ES 3.00 fragment shader auto-transpiled from the canonical `packages/ui/src/shaders/liquid-glass.wgsl`. */
 export const LIQUID_GLASS_GLSL = COMPILED_LIQUID_GLASS_GLSL;
 
 export interface LiquidGlassOptions {
@@ -273,7 +273,12 @@ export interface LiquidGlassOptions {
   readonly chromaticDispersion?: number;
   readonly magnification?: number;
   readonly bevelWidth?: number;
+  readonly ior?: number;
   readonly saturation?: number;
+  readonly specularDial?: number;
+  readonly edgeHighlight?: number;
+  readonly darkenedEdge?: number;
+  readonly nativeRim?: boolean;
   readonly tintColor?: ColorValue;
   readonly tintOpacity?: number;
   /** Built-in rim lighting preset, or `'none'` when the surface mounts an explicit `<GlassRim />`. */
@@ -293,7 +298,21 @@ export class LiquidGlassMaterial implements SurfaceMaterial {
     const magnification = Math.max(0.5, Math.min(2.5, options.magnification ?? 1));
     const bevelWidth =
       options.bevelWidth !== undefined ? Math.max(4, Math.min(48, options.bevelWidth)) : undefined;
+    const ior = options.ior !== undefined ? Math.max(1.05, Math.min(2.5, options.ior)) : undefined;
     const saturation = options.saturation ?? 1.35;
+    const specularDial =
+      options.specularDial !== undefined
+        ? Math.max(0, Math.min(2, options.specularDial))
+        : undefined;
+    const edgeHighlight =
+      options.edgeHighlight !== undefined
+        ? Math.max(0, Math.min(2, options.edgeHighlight))
+        : undefined;
+    const darkenedEdge =
+      options.darkenedEdge !== undefined
+        ? Math.max(0, Math.min(0.85, options.darkenedEdge))
+        : undefined;
+    const nativeRim = options.nativeRim;
     const tintColor = options.tintColor ?? colorToken('materialTop');
     const tintOpacity = options.tintOpacity ?? 0.24;
     const cornerExponent = options.cornerExponent ?? 1.4;
@@ -319,7 +338,20 @@ export class LiquidGlassMaterial implements SurfaceMaterial {
         dispersion: { type: 'f32', value: chromaticDispersion },
         magnification: { type: 'f32', value: magnification },
         ...(bevelWidth !== undefined ? { bevelWidth: { type: 'f32', value: bevelWidth } } : {}),
+        ...(ior !== undefined ? { ior: { type: 'f32', value: ior } } : {}),
         saturation: { type: 'f32', value: saturation },
+        ...(specularDial !== undefined
+          ? { specularDial: { type: 'f32', value: specularDial } }
+          : {}),
+        ...(edgeHighlight !== undefined
+          ? { edgeHighlight: { type: 'f32', value: edgeHighlight } }
+          : {}),
+        ...(darkenedEdge !== undefined
+          ? { darkenedEdge: { type: 'f32', value: darkenedEdge } }
+          : {}),
+        ...(nativeRim !== undefined
+          ? { nativeRim: { type: 'f32', value: nativeRim ? 1 : 0 } }
+          : {}),
         blurRadius: { type: 'f32', value: blurRadius },
         tintOpacity: { type: 'f32', value: tintOpacity },
         tintColor: { type: 'color', value: tintColor },
@@ -345,9 +377,9 @@ export class LiquidGlassMaterial implements SurfaceMaterial {
         : {
             rimLighting: {
               preset: rimPreset,
-              specularIntensity: 0.96,
+              specularIntensity: specularDial ?? 0.96,
               diffuseDepth: 8,
-              edgeDarkening: 0.085,
+              edgeDarkening: darkenedEdge ?? 0.085,
               cornerExponent,
             },
           }),

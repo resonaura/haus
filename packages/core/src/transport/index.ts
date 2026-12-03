@@ -16,6 +16,7 @@ export * from './camera-ptz.js';
 export * from './camera/control.js';
 export * from './camera/spotlight.js';
 export * from './camera/warm.js';
+export * from './camera/reconnect.js';
 export * from './config-editor.js';
 export * from './context-menu.js';
 export * from './contract.js';

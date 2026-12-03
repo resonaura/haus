@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
+import type { HttpFetch } from '@haus/ipc/http';
 import { randomUUID } from 'node:crypto';
 import type { NativeEvent } from '../../../shared/native';
 
@@ -25,7 +26,7 @@ export type AppLogStreamEvent =
 export class HubAppLogStreamManager {
   private readonly active = new Map<string, AbortController>();
 
-  constructor(private readonly fetchFn: typeof fetch = globalThis.fetch.bind(globalThis)) {}
+  constructor(private readonly fetchFn: HttpFetch = globalThis.fetch.bind(globalThis)) {}
 
   subscribe(
     message: Record<string, unknown>,

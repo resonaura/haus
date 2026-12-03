@@ -256,9 +256,14 @@ export function GpuiCameraModal({
     liveState,
   });
 
+  const reconnectPort = useMemo(
+    () => (!demo ? cameraApi?.reconnect(cameraId) : undefined),
+    [cameraApi, cameraId, demo],
+  );
   const viewport = (
     <CameraModalViewport
       cameraId={cameraId}
+      reconnectPort={reconnectPort}
       title={title}
       demoScene={demoScene}
       demo={demo}

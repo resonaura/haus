@@ -20,6 +20,7 @@ import { AuthController } from './auth.controller.js';
 import { AuthGuard } from './auth.guard.js';
 import { HubAuthService, type HubAuthConfig } from './service.js';
 import { HUB_AUTH_SERVICE } from './tokens.js';
+import { HubConnectionSecurity } from '../http/security.js';
 
 function readSecretFile(filePath: string | undefined): string | undefined {
   const cleanPath = filePath?.trim();
@@ -83,9 +84,10 @@ function isHubAuthService(
         createDefaultAuthService(undefined, transactions),
       inject: [{ token: CATALOG_TRANSACTIONS, optional: true }],
     },
+    HubConnectionSecurity,
     AuthGuard,
   ],
-  exports: [HUB_AUTH_SERVICE, AuthGuard],
+  exports: [HUB_AUTH_SERVICE, AuthGuard, HubConnectionSecurity],
 })
 export class AuthModule implements OnModuleInit {
   constructor(
@@ -118,9 +120,10 @@ export class AuthModule implements OnModuleInit {
             provide: HUB_AUTH_SERVICE,
             useValue: serviceOrConfig,
           },
-          AuthGuard,
+          HubConnectionSecurity,
+    AuthGuard,
         ],
-        exports: [HUB_AUTH_SERVICE, AuthGuard],
+        exports: [HUB_AUTH_SERVICE, AuthGuard, HubConnectionSecurity],
       };
     }
 
@@ -135,9 +138,10 @@ export class AuthModule implements OnModuleInit {
             createDefaultAuthService(serviceOrConfig, transactions),
           inject: [{ token: CATALOG_TRANSACTIONS, optional: true }],
         },
-        AuthGuard,
+        HubConnectionSecurity,
+    AuthGuard,
       ],
-      exports: [HUB_AUTH_SERVICE, AuthGuard],
+      exports: [HUB_AUTH_SERVICE, AuthGuard, HubConnectionSecurity],
     };
   }
 }

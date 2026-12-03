@@ -1,11 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { ReactNode } from 'react';
-import { corners, insets, pct, px, rgba } from '../../ir/geometry.js';
-import { BackdropMaterial, GradientMaterial, SolidMaterial } from '../../ir/materials.js';
-import { Box, HausUiThemeScope, Pressable, Row, Text } from '../../primitives/index.js';
+import { pct, px, rgba } from '../../ir/geometry.js';
+import { GradientMaterial } from '../../ir/materials.js';
+import { Box, HausUiThemeScope, SegmentedControl } from '../../primitives/index.js';
 
-export type CameraViewMode = 'live' | 'events';
+export enum CameraViewMode {
+  Live = 'live',
+  Events = 'events',
+}
 
 export function CameraSurfaceTheme({ children }: { readonly children: ReactNode }) {
   return <HausUiThemeScope mode="dark">{children}</HausUiThemeScope>;
@@ -26,64 +29,15 @@ export function CameraViewPicker({
   readonly onChange: (mode: CameraViewMode) => void;
 }) {
   return (
-    <Row
-      id="camera-modal-tabs"
-      role="group"
-      ariaLabel="Camera view"
-      className={className}
-      gapPx={4}
-      style={{
-        layout: { padding: insets(4) },
-        pointerEvents: 'auto',
-        material: new BackdropMaterial(
-          { blurRadius: 20, tintColor: rgba(22, 22, 22, 0.44) },
-          { fallbackColor: rgba(20, 20, 22, 0.96) },
-        ),
-        border: { width: 1, color: rgba(255, 255, 255, 0.07) },
-        corners: corners(20),
-      }}
-    >
-      {cameraViews.map(({ value, label }) => {
-        const active = view === value;
-        return (
-          <Pressable
-            key={value}
-            id={`camera-view-${value}`}
-            ariaPressed={active}
-            onActivate={() => onChange(value)}
-            style={{
-              layout: {
-                minWidth: px(90),
-                height: px(32),
-                padding: insets(0, 14),
-                alignItems: 'center',
-                justifyContent: 'center',
-              },
-              corners: corners(16),
-              material: new SolidMaterial(rgba(255, 255, 255, active ? 0.08 : 0)),
-              transitionMs: 180,
-              states: {
-                hover: { material: new SolidMaterial(rgba(255, 255, 255, 0.12)) },
-                pressed: { transform: { scale: 0.95 } },
-              },
-            }}
-          >
-            <Text
-              style={{
-                pointerEvents: 'none',
-                typography: {
-                  size: 11,
-                  weight: 600,
-                  color: rgba(255, 255, 255, active ? 1 : 0.65),
-                },
-              }}
-            >
-              {label}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </Row>
+    <SegmentedControl
+      size="lg"
+      items={Object.entries(CameraViewMode).map((m) => ({
+        value: m[1],
+        label: m[0],
+      }))}
+      value={view}
+      onChange={(mode) => onChange(mode)}
+    />
   );
 }
 

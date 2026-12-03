@@ -185,6 +185,12 @@
       "react-native": "./src/brands/index.ts",
       "development": "./src/brands/index.ts",
       "default": "./dist/brands/index.js"
+    },
+    "./media": {
+      "types": "./src/media/index.ts",
+      "react-native": "./src/media/index.ts",
+      "development": "./src/media/index.ts",
+      "default": "./dist/media/index.js"
     }
   },
   "scripts": {

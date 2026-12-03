@@ -35,11 +35,21 @@ export function openAudioOutput(
   options: {
     /** Isolated verification: run the native device callback without opening physical speakers. */
     readonly synthetic?: boolean;
+    /** Isolated loopback capture sink file written by `haus-media-output --loopback-sink <path>`. */
+    readonly loopbackSinkPath?: string;
+    /** Explicit OS audio output device selector passed to `haus-media-output --device <selector>`. */
+    readonly deviceSelector?: string;
+    readonly channels?: number;
+    readonly sampleRate?: number;
     readonly onTelemetry?: (data: Readonly<Record<string, unknown>>) => void;
   } = {},
 ): Promise<PcmOutput> {
   return NativePcmOutput.open(runtime, signal, {
     testNull: options.synthetic,
+    loopbackSinkPath: options.loopbackSinkPath,
+    deviceSelector: options.deviceSelector,
+    channels: options.channels,
+    sampleRate: options.sampleRate,
     onTelemetry: options.onTelemetry,
   });
 }

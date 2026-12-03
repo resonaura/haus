@@ -302,6 +302,12 @@ export async function openMobileHubHome(
         }).catch(() => undefined);
       }
     },
+    requestHub(method, path, body) {
+      return hubRequest(path, {
+        method,
+        ...(body !== undefined ? { body } : {}),
+      });
+    },
     setActive,
     async reconnect() {
       await manager.reconnect();

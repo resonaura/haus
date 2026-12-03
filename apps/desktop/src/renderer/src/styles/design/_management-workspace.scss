@@ -435,7 +435,7 @@
   border-radius: 24px;
   background: var(--glass);
 }
-.connection-detail-page .management-detail-tabs {
+.connection-detail-page .management-detail-tabs:not([data-haus-kind='segmented']) {
   position: sticky;
   top: 0;
   z-index: 2;
@@ -444,6 +444,11 @@
   backdrop-filter: blur(24px);
   border: 1px solid var(--line);
   border-radius: 18px;
+}
+.connection-detail-page .management-detail-tabs[data-haus-kind='segmented'] {
+  position: sticky;
+  top: 0;
+  z-index: 2;
 }
 @keyframes connection-page-arrive {
   from {

@@ -46,6 +46,7 @@ import { MqttClaims1794239000000 } from './mqtt/claims.js';
 import { clusterEntities } from './cluster/entities.js';
 import { ClusterCoordination1794700000000 } from './cluster/migration.js';
 import { StorageIndexes1794690000000 } from './migrations/pg-indexes.js';
+import { CameraAddress1796285400000 } from './migrations/camera-address.js';
 import { configurePgTypeParsers, createPostgresPoolExtra, isPostgresUrl } from './dialect.js';
 
 export async function openCatalog(database: string): Promise<DataSource> {
@@ -99,6 +100,7 @@ export async function openCatalog(database: string): Promise<DataSource> {
     MqttClaims1794239000000,
     StorageIndexes1794690000000,
     ClusterCoordination1794700000000,
+    CameraAddress1796285400000,
   ];
 
   const options: DataSourceOptions = isPg

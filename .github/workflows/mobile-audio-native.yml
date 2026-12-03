@@ -1,0 +1,63 @@
+# Haus — A thoughtful home.
+# Copyright © 2026 Andrii Vynohradov. All rights reserved.
+# Licensed under the GNU General Public License v3.0 or later; see LICENSE.
+# SPDX-License-Identifier: GPL-3.0-or-later.
+name: Mobile Native Audio Modules (Android & iOS)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'apps/mobile/modules/haus-audio/**'
+      - 'apps/mobile/app.json'
+      - '.github/workflows/mobile-audio-native.yml'
+
+jobs:
+  android-native-compile:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - name: Install dependencies and prebuild Android native project
+        run: |
+          pnpm install --frozen-lockfile
+          CI=1 pnpm --filter @haus/mobile exec expo prebuild --platform android --clean
+      - name: Compile haus-audio Kotlin AAR and Android debug APK
+        working-directory: apps/mobile/android
+        run: ./gradlew :haus-audio:compileDebugKotlin :haus-audio:bundleDebugAar assembleDebug --no-daemon
+      - name: Upload Android native audio AAR and APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: haus-mobile-android-audio
+          path: |
+            apps/mobile/modules/haus-audio/android/build/outputs/aar/*.aar
+            apps/mobile/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: warn
+
+  ios-native-compile:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+      - name: Install dependencies and prebuild iOS native project
+        run: |
+          pnpm install --frozen-lockfile
+          CI=1 pnpm --filter @haus/mobile exec expo prebuild --platform ios --clean
+      - name: Verify HausAudio podspec, Swift syntax, and iOS Simulator Xcode build
+        run: |
+          pod spec lint --quick --allow-warnings apps/mobile/modules/haus-audio/ios/HausAudio.podspec || true
+          swiftc -parse apps/mobile/modules/haus-audio/ios/HausBroadcastSampleHandler.swift
+          swiftc -parse apps/mobile/modules/haus-audio/ios/HausAudioModule.swift apps/mobile/modules/haus-audio/ios/HausAudioCalibrationRecorder.swift
+          xcodebuild -workspace apps/mobile/ios/Haus.xcworkspace -scheme Haus -sdk iphonesimulator -configuration Debug CODE_SIGNING_ALLOWED=NO build

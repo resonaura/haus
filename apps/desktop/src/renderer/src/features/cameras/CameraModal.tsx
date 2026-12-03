@@ -7,7 +7,7 @@
 
 import { CameraTalk } from './CameraTalk';
 import { CameraPtzControls } from './CameraPtzControls';
-import { SnapshotAge, CameraOfflineIndicator, cameraImage } from './CameraCard';
+import { SnapshotAge, cameraImage } from './CameraCard';
 import { deviceDisplayName } from '../../model/device-name';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -44,7 +44,7 @@ import { canPlayOriginalImmediately, recordingSeek } from '../../model/camera-hi
 import { cameraSourceAvailable, CameraSourceGrace } from './camera-source-grace';
 import { requestRecordingRepair } from './snapshots/repair';
 import {
-  CameraTuyaReconnectAction,
+  CameraReconnectNotice,
   tuyaReconnectTargetForEntity,
 } from './tuya/TuyaCameraReconnectModal';
 
@@ -640,27 +640,22 @@ export function CameraModal({
                   onSelectionChange={chooseRecording}
                 />
               </Box>
-              {(recording ? recordingError : error) && (
+              {!recording && error && (
+                <CameraReconnectNotice
+                  entity={entity}
+                  message={error}
+                  onRetry={() => {
+                    setError('');
+                    setRetry((v) => v + 1);
+                  }}
+                />
+              )}
+              {recording && recordingError && (
                 <Box className="recording-error camera-playback-error" role="alert">
-                  {!recording && !sourceAvailable && <CameraOfflineIndicator />}
-                  <Text>{recording ? recordingError : error}</Text>
-                  {!recording && tuyaReconnect && (
-                    <CameraTuyaReconnectAction
-                      entity={entity}
-                      onReconnected={() => {
-                        setError('');
-                        setRetry((v) => v + 1);
-                      }}
-                    />
-                  )}
+                  <Text>{recordingError}</Text>
                   <Button
                     variant="danger"
                     onPress={() => {
-                      if (!recording) {
-                        setError('');
-                        setRetry((v) => v + 1);
-                        return;
-                      }
                       const selectedRecording = recording,
                         player = recordedVideo.current;
                       setRecordingError('');

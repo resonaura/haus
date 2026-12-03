@@ -12,7 +12,6 @@ import {
   superellipseToContinuousRadiusRatio,
   type TransformSpec,
 } from '../ir/geometry.js';
-import type { ShaderUniformValue } from '../ir/materials.js';
 import {
   normalizeMaterialIR,
   UiNode,
@@ -25,6 +24,7 @@ import {
   type RenderContext,
 } from '../renderers/contract.js';
 import { ReactNativeRenderer } from '../renderers/react-native.js';
+import { resolveShaderBackdrop } from '../renderers/shader/uniforms.js';
 
 const rnRenderer = new ReactNativeRenderer();
 
@@ -37,14 +37,6 @@ interface MaterialResolution {
   readonly cornerSmoothing?: number;
   readonly liquidGlass?: LiquidGlassDesc;
   readonly shader?: CustomShaderDesc;
-}
-
-function readUniformNumber(
-  uniforms: Readonly<Record<string, ShaderUniformValue>> | undefined,
-  key: string,
-): number | undefined {
-  const entry = uniforms?.[key];
-  return entry?.type === 'f32' ? entry.value : undefined;
 }
 
 function resolveTransform(spec: TransformSpec | undefined): {
@@ -240,79 +232,43 @@ function resolveMaterial(
         backdropBlur: material.backdrop.blurRadius * 0.5,
       };
     case 'shader': {
-      const pass = material.passes[0];
-      const dark = context.theme.mode === 'dark';
-      if (pass?.id === 'haus.liquid-glass.v1') {
-        const rawRefr = readUniformNumber(pass.uniforms, 'refractionStrength') ?? 16;
-        const rawDisp = readUniformNumber(pass.uniforms, 'dispersion') ?? 0.65;
-        const rawMag = readUniformNumber(pass.uniforms, 'magnification');
-        const rawBevel = readUniformNumber(pass.uniforms, 'bevelWidth');
-        const rawSat = readUniformNumber(pass.uniforms, 'saturation');
-        const rawBlur =
-          readUniformNumber(pass.uniforms, 'blurRadius') ?? material.backdrop?.blurRadius ?? 20;
-        const rawTintOp =
-          readUniformNumber(pass.uniforms, 'tintOpacity') ??
-          material.backdrop?.tintOpacity ??
-          (dark ? 0.34 : 0.28);
-        const tintColorValue =
-          pass.uniforms.tintColor?.type === 'color'
-            ? pass.uniforms.tintColor.value
-            : material.backdrop?.tintColor;
-        const rawCornerRadius = style?.corners
-          ? Math.max(
-              style.corners.topLeft,
-              style.corners.topRight,
-              style.corners.bottomRight,
-              style.corners.bottomLeft,
-            )
-          : undefined;
-        const useContinuous =
-          rawCornerRadius !== undefined &&
-          style?.corners?.shape === 'superellipse' &&
-          rawCornerRadius > 0 &&
-          rawCornerRadius < PILL_RADIUS_THRESHOLD;
-        const cornerRadius = useContinuous
-          ? scaleGpuiCornerRadius(
-              rawCornerRadius,
-              superellipseToContinuousRadiusRatio(style.corners?.exponent ?? 1.4),
-            )
-          : rawCornerRadius;
-        const rim = material.rimLighting;
+      const resolved = resolveShaderBackdrop(material, style?.corners, context);
+      if (resolved?.liquidGlass) {
+        const lg = resolved.liquidGlass;
         return {
           clearBackgroundColor: true,
-          cornerSmoothing: useContinuous ? 1 : 0,
+          cornerSmoothing: resolved.cornerSmoothing,
           liquidGlass: {
-            enabled: !context.viewport.reducedTransparency,
-            blurRadius: rawBlur * 0.5,
-            ...(cornerRadius !== undefined ? { cornerRadius } : {}),
-            ...(rawBevel !== undefined ? { bevelWidth: rawBevel } : {}),
-            ...(rawMag !== undefined && Math.abs(rawMag - 1) > 1e-4
-              ? { magnification: rawMag }
-              : {}),
-            refractionStrength:
-              Math.abs(rawRefr) > 2 ? Math.max(-1.5, Math.min(1.5, rawRefr / 20)) : rawRefr,
-            dispersion: rawDisp > 0.35 ? rawDisp * 0.22 : rawDisp,
-            saturation: rawSat ?? material.backdrop?.saturation ?? (dark ? 1.28 : 1.22),
-            specularDial: rim ? rim.specularIntensity : 0,
-            edgeHighlight: rim ? 0.42 : 0,
-            darkenedEdge: rim ? rim.edgeDarkening : 0,
-            nativeRim: rim !== undefined,
-            ...(tintColorValue
-              ? { tintColor: resolveColorToCss(tintColorValue, context.theme, false) }
-              : {}),
-            tintOpacity: rawTintOp,
-            isDark: dark,
+            enabled: lg.enabled,
+            blurRadius: lg.blurRadius * 0.5,
+            ...(lg.cornerRadius !== undefined ? { cornerRadius: lg.cornerRadius } : {}),
+            ...(lg.bevelWidth !== undefined ? { bevelWidth: lg.bevelWidth } : {}),
+            ior: lg.ior,
+            ...(lg.magnification !== undefined ? { magnification: lg.magnification } : {}),
+            refractionStrength: lg.refractionStrength,
+            dispersion: lg.dispersion,
+            saturation: lg.saturation,
+            specularDial: lg.specularDial,
+            edgeHighlight: lg.edgeHighlight,
+            darkenedEdge: lg.darkenedEdge,
+            nativeRim: lg.nativeRim,
+            ...(lg.tintColor ? { tintColor: lg.tintColor } : {}),
+            tintOpacity: lg.tintOpacity,
+            isDark: lg.isDark,
           },
         };
       }
-      if (pass?.targets.wgsl) {
+      if (resolved?.wgsl) {
         return {
           clearBackgroundColor: true,
+          cornerSmoothing: resolved.cornerSmoothing,
           shader: {
-            label: pass.id,
-            wgsl: pass.targets.wgsl,
-            samplesBackdrop: pass.samplesBackdrop,
-            backdropBlurRadius: material.backdrop ? material.backdrop.blurRadius * 0.5 : undefined,
+            label: resolved.shaderId,
+            wgsl: resolved.wgsl,
+            samplesBackdrop: resolved.samplesBackdrop,
+            backdropBlurRadius: resolved.blurRadius > 0 ? resolved.blurRadius * 0.5 : undefined,
+            params: [...resolved.params],
+            colors: [...resolved.colorCss],
           },
         };
       }

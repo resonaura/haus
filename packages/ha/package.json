@@ -90,6 +90,12 @@
       "development": "./src/remote/index.ts",
       "default": "./dist/remote/index.js"
     },
+    "./media": {
+      "types": "./src/media/index.ts",
+      "react-native": "./src/media/index.ts",
+      "development": "./src/media/index.ts",
+      "default": "./dist/media/index.js"
+    },
     "./helper-client": {
       "types": "./src/helper-client.ts",
       "react-native": "./src/helper-client.ts",

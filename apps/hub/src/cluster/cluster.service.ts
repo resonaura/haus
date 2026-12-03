@@ -141,9 +141,7 @@ export class DefaultClusterService implements IClusterService, OnModuleInit {
   async getNode(id: string): Promise<ClusterNodeRecordDto> {
     await this.initialize();
     const node = this.nodesMap.get(id);
-    if (!node) {
-      throw new HttpException({ error: 'node_not_found' }, HttpStatus.NOT_FOUND);
-    }
+    if (!node) throw new HttpException({ error: 'node_not_found' }, HttpStatus.NOT_FOUND);
     return node;
   }
 
@@ -223,6 +221,9 @@ export class DefaultClusterService implements IClusterService, OnModuleInit {
       nodesMap: this.nodesMap,
       transactions: this.transactions,
       recordingCluster: this.recordingCluster,
+      authService: this.authService,
+      stateStore: this.stateStore,
+      fallbackHubId: this.coordinatorId,
     });
   }
 
@@ -241,12 +242,11 @@ export class DefaultClusterService implements IClusterService, OnModuleInit {
     this.transferManager?.assertNotFenced();
     await this.initialize();
     this.assertKnownNode(id);
-    if (!this.drainService) {
+    if (!this.drainService)
       throw new HttpException(
         { error: 'drain_service_unavailable' },
         HttpStatus.SERVICE_UNAVAILABLE,
       );
-    }
     return this.drainService.inspectDrainPlan(id);
   }
 
@@ -254,12 +254,11 @@ export class DefaultClusterService implements IClusterService, OnModuleInit {
     this.transferManager?.assertNotFenced();
     await this.initialize();
     this.assertKnownNode(id);
-    if (!this.drainService) {
+    if (!this.drainService)
       throw new HttpException(
         { error: 'drain_service_unavailable' },
         HttpStatus.SERVICE_UNAVAILABLE,
       );
-    }
     try {
       return await this.drainService.drainNode(id, {
         targetHubId: options?.targetHubId,
