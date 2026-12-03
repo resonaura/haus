@@ -1,7 +1,12 @@
-import { extractClusterUrls, type AuthenticatedClusterPayload } from './hub/security/cluster';
+import { extractClusterUrls, type AuthenticatedClusterPayload } from './hub/security/cluster.js';
 import type { HttpFetch } from '@haus/ipc/http';
-import { HubSessionChannel } from './hub/security/channel';
-import { isLoopbackHttpUrl, resolveHubSecurityState, type HubSecuritySnapshot } from '../shared/security';
+import { HubSessionChannel, type HubPairingRoute } from './hub/security/channel.js';
+import {
+  isLoopbackHttpUrl,
+  resolveHubSecurityState,
+  type HubSecuritySnapshot,
+} from '../shared/security.js';
+import type { HubTransportTrust } from '@haus/core/protocol';
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import type { ClientSessionCredentials, ClientSessionView } from '@haus/core/auth';
 import {
@@ -10,6 +15,9 @@ import {
   validateSessionCredentials,
 } from '@haus/core/auth';
 import { orderClusterCandidateUrls, type PairingGrant } from '@haus/core/pairing';
+import { onboardHubSession } from './hub/security/onboarding.js';
+
+export { HubCredentialSaveError } from './hub/security/errors.js';
 
 export type HubSessionStatus = 'disconnected' | 'connecting' | 'connected' | 'reauth-required';
 
@@ -33,16 +41,6 @@ export interface HubSessionManagerDependencies {
   readonly channel?: HubSessionChannel;
 }
 
-export class HubCredentialSaveError extends Error {
-  constructor(revoked: boolean) {
-    super(
-      revoked
-        ? 'The Hub session could not be saved in the system credential store.'
-        : 'The Hub session could not be saved or closed. Revoke it on the Hub before pairing again.',
-    );
-  }
-}
-
 export class DesktopHubSessionManager {
   private currentStatus: HubSessionStatus = 'disconnected';
   private credentials: ClientSessionCredentials | null = null;
@@ -58,7 +56,9 @@ export class DesktopHubSessionManager {
   constructor(dependencies: HubSessionManagerDependencies) {
     this.store = dependencies.store;
     this.emit = dependencies.emit;
-    this.channel = dependencies.channel ?? new HubSessionChannel(dependencies.fetchFn ?? globalThis.fetch.bind(globalThis));
+    this.channel =
+      dependencies.channel ??
+      new HubSessionChannel(dependencies.fetchFn ?? globalThis.fetch.bind(globalThis));
     this.fetch = this.channel.fetch;
     this.now = dependencies.now ?? (() => Date.now());
   }
@@ -67,13 +67,20 @@ export class DesktopHubSessionManager {
     return this.currentStatus;
   }
   readonly request: HttpFetch = (input, init) => this.fetch(input, init);
-  closeTransport(): void { this.channel.close(); }
+  closeTransport(): void {
+    this.channel.close();
+  }
+  preparePairing(baseUrl: string): Promise<HubPairingRoute> {
+    return this.channel.preparePairing(baseUrl);
+  }
   get securitySnapshot(): HubSecuritySnapshot {
     const security = this.channel.security;
     return {
       ...(security ? { security } : {}),
       securityState: resolveHubSecurityState(
-        Boolean(this.credentials), Boolean(this.credentials?.transportTrust), security,
+        Boolean(this.credentials),
+        Boolean(this.credentials?.transportTrust),
+        security,
       ),
       ...(this.securityMigration ? { securityMigration: this.securityMigration } : {}),
     };
@@ -163,75 +170,32 @@ export class DesktopHubSessionManager {
     hubUrl: string,
     grant: PairingGrant,
     clusterUrls?: readonly string[],
+    transportTrust?: HubTransportTrust,
   ): Promise<ClientSessionView> {
     return this.enqueue(async () => {
+      this.setStatus('connecting');
       try {
-        return await this.onboardOnce(hubUrl, grant, clusterUrls);
+        const result = await onboardHubSession(
+          {
+            store: this.store,
+            fetch: this.fetch,
+            channel: this.channel,
+            now: this.now,
+            revoke: (credentials) => this.revokeSession(credentials),
+          },
+          hubUrl,
+          grant,
+          clusterUrls,
+          transportTrust,
+        );
+        this.credentials = result.credentials;
+        this.setStatus('connected', undefined, result.view);
+        return result.view;
       } catch (error) {
         this.setStatus('disconnected', 'onboarding_failed');
         throw error;
       }
     });
-  }
-
-  private async onboardOnce(
-    hubUrl: string,
-    grant: PairingGrant,
-    hintClusterUrls?: readonly string[],
-  ): Promise<ClientSessionView> {
-    this.store.assertAvailable();
-    this.setStatus('connecting');
-
-    const cleanHubUrl = hubUrl.replace(/\/+$/, '');
-    const res = await this.fetch(`${cleanHubUrl}/api/auth/pair`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ grant }),
-    });
-
-    if (!res.ok) {
-      this.setStatus('disconnected', 'onboarding_failed');
-      throw new Error(`Onboarding failed: HTTP ${res.status}`);
-    }
-
-    const payload = (await res.json()) as {
-      session: ClientSessionView;
-      credentials: ClientSessionCredentials;
-      cluster?: unknown;
-    };
-
-    const received = validateSessionCredentials(payload?.credentials);
-    if (
-      !received ||
-      !payload?.session ||
-      received.hubId !== grant.hubId ||
-      received.homeId !== grant.homeId ||
-      received.clientId !== grant.clientId ||
-      payload.session.sessionId !== received.sessionId
-    ) {
-      this.setStatus('disconnected', 'invalid_onboarding_response');
-      throw new Error('Invalid onboarding payload from Hub.');
-    }
-
-    const extracted = extractClusterUrls(cleanHubUrl, hintClusterUrls, payload.cluster);
-    const credentials: ClientSessionCredentials = {
-      ...received,
-      hubUrl: extracted.primaryUrl,
-      ...(extracted.clusterUrls ? { clusterUrls: extracted.clusterUrls } : {}),
-    };
-    try {
-      await this.store.saveHubSession(credentials);
-    } catch {
-      const revoked = await this.revokeSession(credentials).then(
-        () => true,
-        () => false,
-      );
-      throw new HubCredentialSaveError(revoked);
-    }
-    this.credentials = credentials;
-    const view = sanitizeSessionForRenderer(payload.session, this.now());
-    this.setStatus('connected', undefined, view);
-    return view;
   }
 
   resume(): Promise<ClientSessionView | null> {
@@ -262,7 +226,9 @@ export class DesktopHubSessionManager {
     this.credentials = creds;
     this.setStatus('connecting');
     if (!creds.transportTrust && !isLoopbackHttpUrl(creds.hubUrl)) {
-      const migration = await this.channel.upgrade(creds, (next) => this.store.saveHubSession(next));
+      const migration = await this.channel.upgrade(creds, (next) =>
+        this.store.saveHubSession(next),
+      );
       this.credentials = migration.credentials;
       this.securityMigration = migration.result;
       creds = migration.credentials;
@@ -349,7 +315,9 @@ export class DesktopHubSessionManager {
               this.credentials = updated;
               await this.store.saveHubSession(updated).catch(() => undefined);
             }
-            const migration = await this.channel.upgrade(this.credentials ?? creds, (next) => this.store.saveHubSession(next));
+            const migration = await this.channel.upgrade(this.credentials ?? creds, (next) =>
+              this.store.saveHubSession(next),
+            );
             this.credentials = migration.credentials;
             this.securityMigration = migration.result;
             const view = sanitizeSessionForRenderer(data.session, this.now());

@@ -2,7 +2,7 @@
 
 import { useTouchBar } from '@haus/touchbar/react';
 import type { ReactNode } from 'react';
-import { corners, insets, pct, px, rgba } from '../../ir/geometry.js';
+import { insets, pct, px, rgba } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
 import { Box, HausDialog, Pressable, Row, Stack, Text } from '../../primitives/index.js';
 import { UiIcon } from '../icon.js';
@@ -13,13 +13,10 @@ import {
   CameraViewPicker,
 } from './chrome.js';
 import { CameraFloatingPanel } from './panel.js';
-import { cameraGlass } from './surfaces.js';
 import { CameraToolbar, CameraToolButton } from './toolbar.js';
 
 export function CameraModalView({
   title,
-  roomName,
-  statusTag,
   view,
   hasSelection,
   calendar,
@@ -177,66 +174,20 @@ export function CameraModalView({
           />
         )}
 
-        {/* Layer 4A: Floating top-left camera title + status tag */}
+        {/* Layer 4A: Floating top-left Live/Events control */}
+        <Box style={{ layout: { position: 'absolute', inset: { top: px(20), left: px(24) } } }}>
+          <CameraViewPicker view={view} onChange={onSelectView} />
+        </Box>
+
+        {/* Layer 4B: Floating top-center recording date */}
         <Stack
-          gapPx={4}
+          align="center"
           style={{
-            layout: { position: 'absolute', inset: { top: px(20), left: px(24) } },
+            layout: { position: 'absolute', inset: { top: px(20), left: px(0), right: px(0) } },
             pointerEvents: 'none',
           }}
         >
-          {roomName && (
-            <Text size={10} style={{ typography: { size: 10, color: rgba(255, 255, 255, 0.65) } }}>
-              {roomName}
-            </Text>
-          )}
-          <Text
-            size={21}
-            weight={600}
-            style={{ typography: { size: 21, weight: 600, color: rgba(255, 255, 255, 0.98) } }}
-          >
-            {title}
-          </Text>
-          {statusTag && (
-            <Row style={{ pointerEvents: 'none', layout: { margin: { top: px(6) } } }}>
-              <Box
-                style={{
-                  layout: { padding: insets(4, 9) },
-                  material: cameraGlass(0.58),
-                  border: { width: 1, color: rgba(255, 255, 255, 0.14) },
-                  corners: corners(8),
-                }}
-              >
-                <Text
-                  size={10}
-                  weight={600}
-                  style={{
-                    typography: {
-                      size: 10,
-                      weight: 600,
-                      letterSpacing: 0.7,
-                      color: rgba(244, 244, 246, 0.94),
-                    },
-                  }}
-                >
-                  {statusTag}
-                </Text>
-              </Box>
-            </Row>
-          )}
-        </Stack>
-
-        {/* Layer 4B: Floating top-center Live/Events pill + Date stepper */}
-        <Stack
-          align="center"
-          gapPx={8}
-          style={{
-            layout: { position: 'absolute', inset: { top: px(20), left: px(240), right: px(240) } },
-          }}
-        >
-          <CameraViewPicker view={view} onChange={onSelectView} />
-
-          {calendar}
+          <Box style={{ pointerEvents: 'auto' }}>{calendar}</Box>
         </Stack>
 
         {/* Layer 4C: Floating top-right toolbar + settings + close */}
@@ -256,37 +207,30 @@ export function CameraModalView({
             onToggleFill={onToggleFill}
             onToggleFullscreen={onToggleFullscreen}
             extras={
-              !hasSelection ? (
-                <>
-                  {talkControl}
-                  {hasPtz && (
-                    <CameraToolButton
-                      id="camera-ptz-toggle"
-                      icon="move"
-                      label="Camera controls"
-                      active={ptzOpen}
-                      onPress={onTogglePtz}
-                    />
-                  )}
-                </>
-              ) : undefined
+              !hasSelection
+                ? [
+                    talkControl,
+                    hasPtz && (
+                      <CameraToolButton
+                        id="camera-ptz-toggle"
+                        icon="move"
+                        label="Camera controls"
+                        active={ptzOpen}
+                        onPress={onTogglePtz}
+                      />
+                    ),
+                  ]
+                : undefined
             }
           />
           <CameraToolButton
             id="camera-settings-toggle"
             icon="settings-2"
             label="Camera settings"
-            circular
             active={settingsOpen}
             onPress={onToggleSettings}
           />
-          <CameraToolButton
-            id="dialog-close"
-            icon="x"
-            label="Close dialog"
-            circular
-            onPress={onClose}
-          />
+          <CameraToolButton id="dialog-close" icon="x" label="Close dialog" onPress={onClose} />
         </Row>
 
         {/* Layer 5: Floating PTZ & Settings popovers */}

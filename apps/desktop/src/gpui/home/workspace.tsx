@@ -295,6 +295,7 @@ export function HomeWorkspace(props: HomeWorkspaceProps) {
     <HausUiProvider
       contentHost={GPUIX_CONTENT_HOST}
       mode={dark ? 'dark' : 'light'}
+      liquidGlass={preferences.liquidGlass}
       reducedTransparency={reducedTransparency}
       viewportWidth={width}
       viewportHeight={height}

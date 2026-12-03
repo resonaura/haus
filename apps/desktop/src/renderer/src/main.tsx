@@ -15,6 +15,7 @@ import { App } from './app/App';
 import { WindowControls } from './app/shell/WindowControls';
 import { AppErrorBoundary, RendererReady } from './app/AppErrorBoundary';
 import { useElectronBrandIconPort } from './components/brand/electron-port';
+import { useActiveLiquidGlass } from './hooks/useAppearance';
 import { useElectronHaptics } from './platform/feedback';
 import { failureReport } from '../../shared/recovery';
 import './styles/vendor.css';
@@ -23,10 +24,12 @@ import './styles/index.scss';
 function ElectronUiRoot() {
   const brandIcons = useElectronBrandIconPort();
   const haptics = useElectronHaptics();
+  const activeGlass = useActiveLiquidGlass();
   return (
     <TouchBarProvider port={desktopTouchBar}>
       <HausUiProvider
         mode="auto"
+        liquidGlass={activeGlass.settings}
         brandIcons={brandIcons}
         haptics={haptics}
         portal={(node) => createPortal(node, document.fullscreenElement ?? document.body)}

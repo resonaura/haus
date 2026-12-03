@@ -25,29 +25,42 @@ export function resolveHubSecurityState(
   trustedTransport: boolean,
   security?: ConnectionSecurity,
 ): HubSecurityState {
-  if (security?.certificateAuthenticated && security.keyEstablishment === 'hybrid' && !security.resumed)
+  if (
+    security?.certificateAuthenticated &&
+    security.keyEstablishment === 'hybrid' &&
+    security.negotiatedGroup === 'X25519MLKEM768' &&
+    security.negotiatedGroupEvidence &&
+    !security.resumed
+  )
     return 'hybrid-verified';
   return hasSavedCredentials && !trustedTransport ? 'legacy-restricted' : 'unknown';
 }
 
-export function describeHubSecurity(
-  snapshot: HubSecuritySnapshot | undefined,
-): { readonly title: string; readonly detail: string } {
+export function describeHubSecurity(snapshot: HubSecuritySnapshot | undefined): {
+  readonly title: string;
+  readonly detail: string;
+} {
   if (snapshot?.securityState === 'hybrid-verified' && snapshot.security) {
-    const authentication = snapshot.security.authentication === 'classical-certificate'
-      ? 'classical certificate authentication'
-      : snapshot.security.authentication;
+    const authentication =
+      snapshot.security.authentication === 'classical-certificate'
+        ? 'classical certificate authentication'
+        : snapshot.security.authentication;
+    const groupEvidence =
+      snapshot.security.negotiatedGroupEvidence === 'constrained'
+        ? ' (constrained by this client)'
+        : '';
     return {
       title: 'Encrypted · hybrid key establishment',
-      detail: `${snapshot.security.protocol} · ${snapshot.security.negotiatedGroup} · ${authentication}`,
+      detail: `${snapshot.security.protocol} · ${snapshot.security.negotiatedGroup}${groupEvidence} · ${authentication}`,
     };
   }
   if (snapshot?.securityState === 'legacy-restricted') {
-    const detail = snapshot.securityMigration === 'deferred'
-      ? 'Hybrid upgrade deferred; the saved session remains on this device and no token was sent over remote HTTP.'
-      : snapshot.securityMigration === 'unavailable'
-        ? 'The Hub has not offered hybrid TLS; the saved session remains on this device.'
-        : 'No hybrid transport is verified; cleartext Hub access is limited to loopback.';
+    const detail =
+      snapshot.securityMigration === 'deferred'
+        ? 'Hybrid upgrade deferred; the saved session remains on this device and no token was sent over remote HTTP.'
+        : snapshot.securityMigration === 'unavailable'
+          ? 'The Hub has not offered hybrid TLS; the saved session remains on this device.'
+          : 'No hybrid transport is verified; cleartext Hub access is limited to loopback.';
     return { title: 'Restricted legacy transport', detail };
   }
   return {

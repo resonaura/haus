@@ -6,6 +6,8 @@
  */
 
 import { spawn, spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { HausLogger } from '@haus/core';
@@ -70,13 +72,20 @@ export async function runDesktopDev(options: RunDesktopDevOptions): Promise<void
 
   const { createHausLogger } = await import('@haus/core');
   const log = createHausLogger('Desktop');
+  const launchEnv: NodeJS.ProcessEnv = { ...process.env, HAUS_DEV_DEPS_BUILT: '1' };
+  const localHubCa = join(homedir(), '.config/haus/pki/hub-root-ca.crt.pem');
+  if (process.platform === 'darwin' && existsSync(localHubCa)) {
+    // Node/Electron opt into macOS Keychain trust; add the Haus LAN CA when this dev machine has one.
+    launchEnv.NODE_USE_SYSTEM_CA = '1';
+    launchEnv.NODE_EXTRA_CA_CERTS ??= localHubCa;
+  }
 
   let spec: DesktopDevProcessSpec;
   try {
     spec = await options.prepare({
       desktopRoot,
       workspaceRoot,
-      env: { ...process.env, HAUS_DEV_DEPS_BUILT: '1' },
+      env: launchEnv,
       log,
     });
   } catch (error) {

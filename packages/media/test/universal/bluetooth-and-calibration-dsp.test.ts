@@ -33,7 +33,9 @@ describe('Driver timing, distributed Bluetooth audio, and acoustic calibration G
     expect(bluezTenthMsDelayToMs(null)).toBeNull();
     expect(bluezTenthMsDelayToMs(0)).toBeNull();
     expect(decodeBluezCodec('0000110b-0000-1000-8000-00805f9b34fb', 0x02)).toBe('aac');
-    expect(decodeBluezCodec('0000110b-0000-1000-8000-00805f9b34fb', 0xff, 0x012d, 0x00aa)).toBe('ldac');
+    expect(decodeBluezCodec('0000110b-0000-1000-8000-00805f9b34fb', 0xff, 0x012d, 0x00aa)).toBe(
+      'ldac',
+    );
     expect(decodeBluezCodec('00002bc9-0000-1000-8000-00805f9b34fb', 0x06)).toBe('lc3');
 
     const bluezSample = JSON.stringify({
@@ -47,7 +49,12 @@ describe('Driver timing, distributed Bluetooth audio, and acoustic calibration G
               Discovering: { data: false },
               Discoverable: { data: false },
               DiscoverableTimeout: { data: 60 },
-              UUIDs: { data: ['0000110a-0000-1000-8000-00805f9b34fb', '0000110b-0000-1000-8000-00805f9b34fb'] },
+              UUIDs: {
+                data: [
+                  '0000110a-0000-1000-8000-00805f9b34fb',
+                  '0000110b-0000-1000-8000-00805f9b34fb',
+                ],
+              },
             },
           },
           '/org/bluez/hci0/dev_AA_BB_CC_11_22_33': {
@@ -59,7 +66,12 @@ describe('Driver timing, distributed Bluetooth audio, and acoustic calibration G
               Trusted: { data: true },
               Connected: { data: true },
               Blocked: { data: false },
-              UUIDs: { data: ['0000110b-0000-1000-8000-00805f9b34fb', '0000111e-0000-1000-8000-00805f9b34fb'] },
+              UUIDs: {
+                data: [
+                  '0000110b-0000-1000-8000-00805f9b34fb',
+                  '0000111e-0000-1000-8000-00805f9b34fb',
+                ],
+              },
             },
             'org.bluez.Battery1': { Percentage: { data: 82 } },
           },
@@ -118,23 +130,48 @@ describe('Driver timing, distributed Bluetooth audio, and acoustic calibration G
 
   it('normalizes macOS CoreAudio, Windows WASAPI/WinMM, PulseAudio, and Android/iOS timing observations honestly', () => {
     const mac = buildMacOsDriverTimingObservations(
-      { present: true, sampleRate: 48_000, transportType: 'virtual', deviceLatencyFrames: 64, streamLatencyFrames: 0, safetyOffsetFrames: 64, bufferFrames: 512, hasHardwareTiming: true },
+      {
+        present: true,
+        sampleRate: 48_000,
+        transportType: 'virtual',
+        deviceLatencyFrames: 64,
+        streamLatencyFrames: 0,
+        safetyOffsetFrames: 64,
+        bufferFrames: 512,
+        hasHardwareTiming: true,
+      },
       'mac-hal',
       1000,
     );
-    // Report the full configured stack: (64 + 0 + 64 + 512) / 48kHz.
-    expect(mac.observations[0]?.valueMs).toBeCloseTo(13.333, 2);
-    expect(mac.observations[0]?.provenance).toBe('reported');
+    // Use mean buffer occupancy; configured capacity is not a measured queue depth.
+    expect(mac.observations[0]?.valueMs).toBeCloseTo(8.0, 2);
+    expect(mac.observations[0]?.uncertaintyMs).toBeCloseTo((512 / 48_000) * 500, 2);
+    expect(mac.observations[0]?.provenance).toBe('inferred');
 
     const wasapi = buildWindowsDriverTimingObservations(
-      { backend: 'wasapi', valid: true, sampleRate: 48_000, streamLatencyMs: 5.3, bufferQueueMs: 10.7, totalReportedLatencyMs: 16.0, hasDevicePosition: true },
+      {
+        backend: 'wasapi',
+        valid: true,
+        sampleRate: 48_000,
+        streamLatencyMs: 5.3,
+        bufferQueueMs: 10.7,
+        totalReportedLatencyMs: 16.0,
+        hasDevicePosition: true,
+      },
       'win-wasapi',
       1000,
     );
     expect(wasapi.observations[0]?.provenance).toBe('reported');
 
     const winmm = buildWindowsDriverTimingObservations(
-      { backend: 'winmm', valid: true, sampleRate: 44_100, streamLatencyMs: 0, bufferQueueMs: 60, totalReportedLatencyMs: 60 },
+      {
+        backend: 'winmm',
+        valid: true,
+        sampleRate: 44_100,
+        streamLatencyMs: 0,
+        bufferQueueMs: 60,
+        totalReportedLatencyMs: 60,
+      },
       'win-xp',
       1000,
     );
@@ -149,7 +186,14 @@ describe('Driver timing, distributed Bluetooth audio, and acoustic calibration G
     expect(pa?.observations[0]?.valueMs).toBeCloseTo(24.5, 1);
 
     const ios = buildMobileDriverTimingObservations(
-      { platform: 'ios', sampleRate: 48_000, outputLatencyMs: 14.5, ioBufferDurationMs: 5.3, routePortType: 'Speaker', hasHardwareTimestamp: true },
+      {
+        platform: 'ios',
+        sampleRate: 48_000,
+        outputLatencyMs: 14.5,
+        ioBufferDurationMs: 5.3,
+        routePortType: 'Speaker',
+        hasHardwareTimestamp: true,
+      },
       'ios-1',
       1000,
     );
@@ -160,36 +204,98 @@ describe('Driver timing, distributed Bluetooth audio, and acoustic calibration G
     for (const probe of [
       { present: true, hasHardwareTiming: true, sampleRate: 48000 },
       { present: true, hasHardwareTiming: true, sampleRate: 48000, deviceLatencyFrames: 64 },
-      { present: true, hasHardwareTiming: true, sampleRate: Number.NaN, totalReportedLatencyMs: 10 },
-      { present: true, hasHardwareTiming: true, sampleRate: 48000, totalReportedLatencyMs: Number.NaN },
+      {
+        present: true,
+        hasHardwareTiming: true,
+        sampleRate: Number.NaN,
+        totalReportedLatencyMs: 10,
+      },
+      {
+        present: true,
+        hasHardwareTiming: true,
+        sampleRate: 48000,
+        totalReportedLatencyMs: Number.NaN,
+      },
     ]) {
-      expect(buildMacOsDriverTimingObservations(probe, 'missing').observations[0]).toMatchObject({ valueMs: null, provenance: 'unknown' });
+      expect(buildMacOsDriverTimingObservations(probe, 'missing').observations[0]).toMatchObject({
+        valueMs: null,
+        provenance: 'unknown',
+      });
     }
-    expect(buildWindowsDriverTimingObservations({ backend: 'wasapi', valid: true,
-      sampleRate: 48000, streamLatencyMs: 1, bufferQueueMs: 2, totalReportedLatencyMs: Number.NaN },
-    'invalid').observations[0]).toMatchObject({ valueMs: null, provenance: 'unknown' });
-    const pulse = parsePulseAudioSinkLatency('Sink #1\n Name: bluez_output.fixture\n Latency: 192000 usec\n', 'bluez_output.fixture', 'bt');
-    expect(pulse?.observations[0]).toMatchObject({ valueMs: 192, alreadyIncludesBluetoothDelay: false });
+    expect(
+      buildWindowsDriverTimingObservations(
+        {
+          backend: 'wasapi',
+          valid: true,
+          sampleRate: 48000,
+          streamLatencyMs: 1,
+          bufferQueueMs: 2,
+          totalReportedLatencyMs: Number.NaN,
+        },
+        'invalid',
+      ).observations[0],
+    ).toMatchObject({ valueMs: null, provenance: 'unknown' });
+    const pulse = parsePulseAudioSinkLatency(
+      'Sink #1\n Name: bluez_output.fixture\n Latency: 192000 usec\n',
+      'bluez_output.fixture',
+      'bt',
+    );
+    expect(pulse?.observations[0]).toMatchObject({
+      valueMs: 192,
+      alreadyIncludesBluetoothDelay: false,
+    });
   });
 
   it('enforces single-owner Bluetooth cluster leases, multi-adapter spillover, and Hub A2DP receiver feedback guard', async () => {
     const coord = new DistributedBluetoothOwnershipCoordinator(30_000);
     coord.registerAdapter({
-      adapterId: 'hci0', hubId: 'hub-miku', address: '00:00:00:00:00:01', alias: 'Miku BT',
-      powered: true, discovering: false, discoverable: false, discoverableTimeoutSec: 60,
-      supportsA2dpSource: true, supportsA2dpSink: true, supportsLeAudio: false, activeStreamCount: 0, maxConcurrentStreams: 1,
+      adapterId: 'hci0',
+      hubId: 'hub-miku',
+      address: '00:00:00:00:00:01',
+      alias: 'Miku BT',
+      powered: true,
+      discovering: false,
+      discoverable: false,
+      discoverableTimeoutSec: 60,
+      supportsA2dpSource: true,
+      supportsA2dpSink: true,
+      supportsLeAudio: false,
+      activeStreamCount: 0,
+      maxConcurrentStreams: 1,
     });
     coord.registerAdapter({
-      adapterId: 'hci0', hubId: 'hub-pi', address: '00:00:00:00:00:02', alias: 'Pi BT',
-      powered: true, discovering: false, discoverable: false, discoverableTimeoutSec: 60,
-      supportsA2dpSource: true, supportsA2dpSink: true, supportsLeAudio: true, activeStreamCount: 0, maxConcurrentStreams: 2,
+      adapterId: 'hci0',
+      hubId: 'hub-pi',
+      address: '00:00:00:00:00:02',
+      alias: 'Pi BT',
+      powered: true,
+      discovering: false,
+      discoverable: false,
+      discoverableTimeoutSec: 60,
+      supportsA2dpSource: true,
+      supportsA2dpSink: true,
+      supportsLeAudio: true,
+      activeStreamCount: 0,
+      maxConcurrentStreams: 2,
     });
 
-    const c1 = coord.acquireOwnership({ deviceAddress: 'aa:bb:cc:dd:ee:01', hubId: 'hub-miku', adapterId: 'hci0', reason: 'play', nowMs: 1000 });
+    const c1 = coord.acquireOwnership({
+      deviceAddress: 'aa:bb:cc:dd:ee:01',
+      hubId: 'hub-miku',
+      adapterId: 'hci0',
+      reason: 'play',
+      nowMs: 1000,
+    });
     expect(c1.granted).toBe(true);
 
     // Hub-pi cannot silently steal hub-miku's active Bluetooth device
-    const steal = coord.acquireOwnership({ deviceAddress: 'aa:bb:cc:dd:ee:01', hubId: 'hub-pi', adapterId: 'hci0', reason: 'reconnect', nowMs: 2000 });
+    const steal = coord.acquireOwnership({
+      deviceAddress: 'aa:bb:cc:dd:ee:01',
+      hubId: 'hub-pi',
+      adapterId: 'hci0',
+      reason: 'reconnect',
+      nowMs: 2000,
+    });
     expect(steal.granted).toBe(false);
 
     // Second BT device spills over automatically to hub-pi because hub-miku is at maxConcurrentStreams=1
@@ -206,7 +312,9 @@ describe('Driver timing, distributed Bluetooth audio, and acoustic calibration G
         return { routeId: 'bt-rx-1' };
       },
       stopMediaRoute: async () => undefined,
-      ingestPcm: async (_r, samples) => { routedFrames.push(samples.length); },
+      ingestPcm: async (_r, samples) => {
+        routedFrames.push(samples.length);
+      },
     });
 
     expect(receiver.state().discoverable).toBe(false);
@@ -285,7 +393,11 @@ describe('Driver timing, distributed Bluetooth audio, and acoustic calibration G
     // Clipping rejection
     const clippedBuf = new Float32Array(sr);
     clippedBuf.fill(1.0);
-    const clipRes = measureAcousticArrivalGccPhat({ reference: chirp, captured: clippedBuf, sampleRate: sr });
+    const clipRes = measureAcousticArrivalGccPhat({
+      reference: chirp,
+      captured: clippedBuf,
+      sampleRate: sr,
+    });
     expect(clipRes.valid).toBe(false);
     expect(clipRes.clipped).toBe(true);
     expect(analyzeAmbientNoise(clippedBuf).acceptable).toBe(false);
@@ -303,8 +415,18 @@ describe('Driver timing, distributed Bluetooth audio, and acoustic calibration G
 
     // Relative multi-speaker compensation eliminates common mic latency without double-counting distance
     const comp = computeRelativeAcousticCompensation([
-      { endpointId: 'fast', measuredArrivalMs: 62.5, distanceMeters: 3.43, includesAcousticDistance: true },
-      { endpointId: 'slow', measuredArrivalMs: 237.25, distanceMeters: 1.0, includesAcousticDistance: true },
+      {
+        endpointId: 'fast',
+        measuredArrivalMs: 62.5,
+        distanceMeters: 3.43,
+        includesAcousticDistance: true,
+      },
+      {
+        endpointId: 'slow',
+        measuredArrivalMs: 237.25,
+        distanceMeters: 1.0,
+        includesAcousticDistance: true,
+      },
     ]);
     expect(comp.find((c) => c.endpointId === 'fast')?.compensationDelayMs).toBeCloseTo(174.75, 1);
     expect(comp.find((c) => c.endpointId === 'slow')?.compensationDelayMs).toBe(0);

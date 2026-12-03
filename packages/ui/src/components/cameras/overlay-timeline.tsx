@@ -1,15 +1,15 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { formatEventKindLabel, recordingStart, type CameraEvent } from '@haus/core/transport';
-import { formatDuration } from '../../formatters/index.js';
 import { useMemo } from 'react';
-import type { HostCameraFilmstripProps } from '../../renderers/camera/filmstrip.js';
-import { CameraFilmstrip } from './filmstrip.js';
+import { formatDuration } from '../../formatters/index.js';
 import { corners, insets, pct, px, rgba } from '../../ir/geometry.js';
-import { GradientMaterial, SolidMaterial } from '../../ir/materials.js';
-import { Box, Pressable, Row, Stack, Text } from '../../primitives/index.js';
-import { cameraGlass } from './surfaces.js';
+import { SolidMaterial } from '../../ir/materials.js';
+import { Box, Button, Pressable, Row, Stack, Text } from '../../primitives/index.js';
+import type { HostCameraFilmstripProps } from '../../renderers/camera/filmstrip.js';
 import { UiIcon } from '../icon.js';
+import { CameraFilmstrip } from './filmstrip.js';
+import { useCameraControlGlass } from './surfaces.js';
 
 export interface PortableCameraEventItem {
   readonly id: string;
@@ -132,11 +132,11 @@ export function CameraOverlayTimeline({
             width: pct(100),
             maxWidth: px(860),
             minHeight: px(54),
-            padding: insets(2, 9),
+            padding: insets(2, 8),
+            overflow: 'hidden',
           },
-          material: cameraGlass(0, 22),
-          border: { width: 1, color: rgba(255, 255, 255, 0.12) },
-          corners: corners(19),
+          material: useCameraControlGlass(),
+          corners: corners(99),
         }}
       >
         <Box
@@ -145,13 +145,6 @@ export function CameraOverlayTimeline({
             layout: { position: 'absolute', inset: insets(0) },
             pointerEvents: 'none',
             corners: corners(19),
-            material: new GradientMaterial(
-              [
-                { offset: 0, color: rgba(24, 24, 24, 0.84) },
-                { offset: 1, color: rgba(8, 8, 8, 0.78) },
-              ],
-              130,
-            ),
           }}
         />
         {hasSelection && onTogglePlay && (
@@ -224,40 +217,9 @@ export function CameraOverlayTimeline({
           </Stack>
         )}
 
-        <Pressable
-          id="camera-back-live"
-          ariaPressed={!hasSelection}
-          onActivate={onBackToLive}
-          style={{
-            layout: {
-              minWidth: px(54),
-              height: px(34),
-              padding: insets(0, 14),
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-            },
-            corners: corners(9),
-            material: new SolidMaterial(
-              hasSelection ? rgba(255, 255, 255, 0.14) : rgba(255, 255, 255, 0.96),
-            ),
-          }}
-        >
-          <Text
-            size={11.5}
-            weight={600}
-            style={{
-              pointerEvents: 'none',
-              typography: {
-                size: 11.5,
-                weight: 600,
-                color: hasSelection ? rgba(255, 255, 255, 0.96) : rgba(23, 23, 23, 1),
-              },
-            }}
-          >
-            Live
-          </Text>
-        </Pressable>
+        <Button onPress={onBackToLive} variant={!hasSelection ? 'filled' : 'glass'}>
+          Live
+        </Button>
       </Row>
     </Stack>
   );

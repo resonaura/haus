@@ -145,6 +145,7 @@ export function startSystemAudioNativeUplink(options: NativeSystemAudioUplinkOpt
     frameBytes,
     Math.round((sampleRate * batchMs) / 1000) * frameBytes,
   );
+  const inputPcmStream = options.pcmStream;
   const driverUid = options.driverUid ?? MACOS_HAL_DEFAULT_UID;
   const spawnProc = options.spawnProc ?? spawn;
 
@@ -162,6 +163,7 @@ export function startSystemAudioNativeUplink(options: NativeSystemAudioUplinkOpt
   let captureReason: string | undefined;
   let captureReady = Boolean(options.pcmStream);
   let child: ChildProcess | undefined;
+  let pcmFdStream: Readable | null = null;
   let rawRemainder: Buffer = Buffer.alloc(0);
   let nativeChannel: Promise<HausMediaTransportClient> | undefined;
   let nativeClient: HausMediaTransportClient | undefined;
@@ -230,7 +232,7 @@ export function startSystemAudioNativeUplink(options: NativeSystemAudioUplinkOpt
       }),
   });
 
-  const enqueueSlice = (pcmSlice: Buffer, ptsUs: number) => {
+  const enqueueSlice = async (pcmSlice: Buffer, ptsUs: number) => {
     if (stopped || pcmSlice.byteLength === 0) return;
     if (pcmSlice.byteLength % frameBytes !== 0 || !Number.isSafeInteger(ptsUs) || ptsUs < 0) {
       fail(new Error('system_audio_capture_invalid_pcm'));
@@ -267,30 +269,35 @@ export function startSystemAudioNativeUplink(options: NativeSystemAudioUplinkOpt
       accumBytes = rem.byteLength;
       const batchPts = accumPtsUs;
       accumPtsUs += Math.round((targetBatchBytes / frameBytes / sampleRate) * 1_000_000);
-      queue.push({ pcm: batch, ptsUs: batchPts });
+      if (!(await queue.push({ pcm: batch, ptsUs: batchPts }))) return;
     }
   };
 
-  if (options.pcmStream) {
+  if (inputPcmStream) {
     captureReason = 'external_pcm_stream';
     const prepared = prepareNative();
     if (prepared) {
-      options.pcmStream.pause();
+      inputPcmStream.pause();
       void prepared.then(() => {
-        if (!stopped) options.pcmStream?.resume();
+        if (!stopped) inputPcmStream.resume();
       }, fail);
     }
-    options.pcmStream.on('data', (chunk: Buffer) => {
+    inputPcmStream.on('data', (chunk: Buffer) => {
       if (stopped || chunk.byteLength === 0) return;
-      const input = rawRemainder.length > 0 ? Buffer.concat([rawRemainder, chunk]) : chunk;
-      const aligned = input.byteLength - (input.byteLength % frameBytes);
-      rawRemainder = Buffer.from(input.subarray(aligned));
-      if (aligned <= 0) return;
-      const ptsUs = Math.round((rawStreamFrames / sampleRate) * 1_000_000);
-      rawStreamFrames += aligned / frameBytes;
-      enqueueSlice(Buffer.from(input.subarray(0, aligned)), ptsUs);
+      inputPcmStream.pause();
+      void (async () => {
+        const input = rawRemainder.length > 0 ? Buffer.concat([rawRemainder, chunk]) : chunk;
+        const aligned = input.byteLength - (input.byteLength % frameBytes);
+        rawRemainder = Buffer.from(input.subarray(aligned));
+        if (aligned <= 0) return;
+        const ptsUs = Math.round((rawStreamFrames / sampleRate) * 1_000_000);
+        rawStreamFrames += aligned / frameBytes;
+        await enqueueSlice(Buffer.from(input.subarray(0, aligned)), ptsUs);
+      })().then(() => {
+        if (!stopped) inputPcmStream.resume();
+      }, fail);
     });
-    options.pcmStream.on('error', (err) => {
+    inputPcmStream.on('error', (err) => {
       fail(err);
     });
   } else {
@@ -384,39 +391,40 @@ export function startSystemAudioNativeUplink(options: NativeSystemAudioUplinkOpt
       }
     });
 
-    const pcmFdStream = child.stdio[4] as Readable | null;
+    pcmFdStream = child.stdio[4] as Readable | null;
     // Hold the bounded OS pipe until the independent stdout pipe confirms the backend.
     pcmFdStream?.pause();
     pcmFdStream?.on('data', (chunk: Buffer) => {
       if (stopped) return;
+      pcmFdStream?.pause();
       frameBuf = frameBuf.length > 0 ? Buffer.concat([frameBuf, chunk]) : chunk;
-      while (frameBuf.length >= 4) {
+      void processDriverBuffer().then(() => {
+        if (!stopped && captureReady) pcmFdStream?.resume();
+      }, fail);
+    });
+
+    const processDriverBuffer = async (): Promise<void> => {
+      while (!stopped && frameBuf.length >= 4) {
         const payloadLen = frameBuf.readUInt32LE(0);
         if (
           payloadLen < 8 + frameBytes ||
           payloadLen > 1024 * 1024 ||
           (payloadLen - 8) % frameBytes !== 0
         ) {
-          fail(new Error('system_audio_capture_invalid_packet'));
-          return;
+          throw new Error('system_audio_capture_invalid_packet');
         }
-        if (frameBuf.length < 4 + payloadLen) break;
+        if (frameBuf.length < 4 + payloadLen) return;
         const ptsSec = frameBuf.readDoubleLE(4);
         if (!Number.isFinite(ptsSec) || ptsSec < 0) {
-          fail(new Error('system_audio_capture_invalid_timestamp'));
-          return;
+          throw new Error('system_audio_capture_invalid_timestamp');
         }
+        // stdout and fd 4 are independent pipes; only release PCM after driver-only readiness.
+        if (!captureReady) throw new Error('system_audio_capture_pcm_before_ready');
         const pcmSlice = Buffer.from(frameBuf.subarray(12, 4 + payloadLen));
         frameBuf = frameBuf.subarray(4 + payloadLen);
-        // stdout and fd 4 are independent pipes: status may be scheduled after PCM.
-        // The native driver-only command is authoritative; only release PCM after ready.
-        if (!captureReady) {
-          fail(new Error('system_audio_capture_pcm_before_ready'));
-          return;
-        }
-        enqueueSlice(pcmSlice, Math.round(ptsSec * 1_000_000));
+        await enqueueSlice(pcmSlice, Math.round(ptsSec * 1_000_000));
       }
-    });
+    };
 
     child.on('error', (err) => {
       fail(err);
@@ -430,6 +438,8 @@ export function startSystemAudioNativeUplink(options: NativeSystemAudioUplinkOpt
     if (stopped) return;
     stopped = true;
     queue.stop();
+    options.pcmStream?.pause();
+    pcmFdStream?.pause();
     accum = [];
     accumBytes = 0;
     rawRemainder = Buffer.alloc(0);

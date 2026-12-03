@@ -58,6 +58,28 @@ export async function connectHome(
     update({ pairingUrl: null, sessionKind: kind });
     await loadHome(session, kind);
   } catch (error) {
+    if (error instanceof Error && error.message === 'hub_secure_pairing_unavailable') {
+      update({
+        pairingUrl: null,
+        error: 'This Hub has not enabled verified hybrid HTTPS pairing. No pairing code was sent.',
+      });
+      return;
+    }
+    if (error instanceof Error && error.message === 'hybrid_tls_group_unobservable') {
+      update({
+        pairingUrl: null,
+        error:
+          'This GPUI runtime cannot verify the Hub’s hybrid TLS handshake. No pairing code was sent.',
+      });
+      return;
+    }
+    if (error instanceof Error && error.message === 'hub_identity_changed_during_upgrade') {
+      update({
+        pairingUrl: null,
+        error: 'The secure Hub identity did not match discovery. Pairing was stopped.',
+      });
+      return;
+    }
     if (error instanceof Error && error.message === HUB_PAIRING_REQUIRED) {
       update({ pairingUrl: url });
       return;

@@ -6,18 +6,22 @@
  */
 
 import * as React from 'react';
-import { colorToken, corners, insets, px, transparentColor } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
+import { colorToken, corners, insets, px } from '../../ir/geometry.js';
 import type { UiStyleSpec } from '../../ir/node.js';
 import { composeStyles } from '../../styles/sheet.js';
-import { createGlassSurfaceMaterial } from '../../tokens/controls.js';
+import {
+  CONTROL_SIZES,
+  createPersistentBarBackdropMaterial,
+  type ControlSize,
+} from '../../tokens/controls.js';
 import { useHausUi } from '../context.js';
-import { Box, HausLink, Pressable, Row, Stack, Text } from '../elements.js';
+import { Box, HausLink, Row, Stack, Text } from '../elements.js';
 import { GlassRim } from '../glass-rim.js';
-import { GlassWithinContext } from './controllable.js';
-import { useInteractivePress } from './press.js';
+import { Button } from './button.js';
+import { useControlSize } from './controllable.js';
 
 export interface ToolbarItem {
+  readonly id?: string;
   readonly label: string;
   readonly icon?: React.ReactNode;
   readonly href?: string;
@@ -36,6 +40,8 @@ export interface ToolbarProps {
   readonly 'aria-label'?: string;
   readonly className?: string;
   readonly style?: UiStyleSpec;
+  readonly size?: ControlSize;
+  readonly groupStyle?: UiStyleSpec;
 }
 
 export interface ToolbarTitleProps {
@@ -96,78 +102,16 @@ function isToolbarGroup(entry: ToolbarEntry): entry is readonly ToolbarItem[] {
 
 function ToolbarButtonGroup({
   items,
+  size,
+  style,
 }: {
   readonly items: readonly ToolbarItem[];
+  readonly size: ControlSize;
+  readonly style?: UiStyleSpec;
 }): React.ReactElement {
-  const ctx = useHausUi();
-  const within = React.useContext(GlassWithinContext);
-  const press = useInteractivePress({
-    active: true,
-    reducedMotion: ctx.viewport.reducedMotion,
-  });
-
-  const itemStyle = (pressed?: boolean, disabled?: boolean): UiStyleSpec => ({
-    layout: {
-      display: 'inline-flex',
-      direction: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: px(6),
-      height: px(32),
-      minWidth: px(36),
-      padding: insets(0, 12),
-    },
-    material: new SolidMaterial(pressed ? colorToken('selectionHighlight') : transparentColor),
-    corners: corners(999, 'round'),
-    border: { width: 0, style: 'none', color: transparentColor },
-    typography: { size: 13, weight: 500, color: colorToken('textPrimary') },
-    opacity: disabled ? 0.38 : 1,
-    cursor: disabled ? 'default' : 'pointer',
-    states: disabled
-      ? undefined
-      : { hover: { material: new SolidMaterial(colorToken('glassWithin')) } },
-  });
-
+  const dim = CONTROL_SIZES[size];
   return (
-    <Box
-      role="group"
-      motionLayer={press.motionLayer}
-      motionLayerRef={press.motionLayerRef}
-      onLayout={press.onLayout}
-      onPointerDownEvent={press.onPointerDownEvent}
-      onPointerMoveEvent={press.onPointerMoveEvent}
-      onPointerUpEvent={press.onPointerUpEvent}
-      onPointerCancel={press.onPointerCancel}
-      style={{
-        layout: {
-          position: 'relative',
-          zIndex: 0,
-          display: 'inline-flex',
-          direction: 'row',
-          alignItems: 'center',
-          height: px(36),
-          padding: insets(2),
-          gap: px(2),
-          overflow: 'hidden',
-        },
-        corners: corners(999, 'round'),
-        border: { width: 0.5, style: 'solid', color: colorToken('materialEdge') },
-        selectNone: true,
-      }}
-    >
-      <Box
-        ariaHidden
-        style={{
-          layout: { position: 'absolute', inset: insets(0), zIndex: -1, overflow: 'hidden' },
-          corners: corners(999, 'round'),
-          material: createGlassSurfaceMaterial(ctx.theme, {
-            variant: within ? 'within' : 'field',
-            rimPreset: 'none',
-            reducedTransparency: ctx.viewport.reducedTransparency,
-          }),
-          pointerEvents: 'none',
-        }}
-      />
+    <ToolbarGroup size={size} style={style}>
       {items.map((item, idx) =>
         item.href != null && !item.disabled ? (
           <HausLink
@@ -176,7 +120,17 @@ function ToolbarButtonGroup({
             target={item.target}
             rel={item.target === '_blank' ? 'noopener' : undefined}
             title={item.icon != null ? item.label : undefined}
-            style={itemStyle(item.pressed, false)}
+            id={item.id}
+            style={{
+              layout: {
+                height: px(dim.height),
+                padding: insets(0, dim.padX),
+                flexShrink: 0,
+                alignItems: 'center',
+                justifyContent: 'center',
+              },
+              typography: { size: dim.fontSize, color: colorToken('textPrimary') },
+            }}
             onPress={item.onSelect}
           >
             {item.icon ?? (
@@ -186,25 +140,23 @@ function ToolbarButtonGroup({
             )}
           </HausLink>
         ) : (
-          <Pressable
+          <Button
             key={`${item.label}-${idx}`}
-            ariaLabel={item.icon != null ? item.label : undefined}
+            id={item.id}
+            variant="plain"
+            size={size}
+            icon={item.icon}
+            aria-label={item.icon != null ? item.label : undefined}
             title={item.icon != null ? item.label : undefined}
-            ariaPressed={item.pressed}
+            aria-pressed={item.pressed}
             disabled={item.disabled}
-            style={itemStyle(item.pressed, item.disabled)}
-            onActivate={item.onSelect}
+            onPress={item.onSelect}
           >
-            {item.icon ?? (
-              <Text size={13} weight={500}>
-                {item.label}
-              </Text>
-            )}
-          </Pressable>
+            {item.icon == null ? item.label : undefined}
+          </Button>
         ),
       )}
-      {!ctx.viewport.reducedTransparency && <GlassRim preset="pill" radiusPx={18} opacity={0.55} />}
-    </Box>
+    </ToolbarGroup>
   );
 }
 
@@ -215,7 +167,10 @@ export function Toolbar({
   'aria-label': ariaLabel,
   className,
   style,
+  size: explicitSize,
+  groupStyle,
 }: ToolbarProps): React.ReactElement {
+  const size = useControlSize(explicitSize, 'md');
   return (
     <Row
       id={id}
@@ -224,14 +179,24 @@ export function Toolbar({
       gapPx={10}
       align="center"
       className={className}
-      style={composeStyles({ layout: { minHeight: px(44), padding: insets(4, 0) } }, style)}
+      style={composeStyles(
+        {
+          layout: { minHeight: px(CONTROL_SIZES[size].height), padding: insets(0), flexShrink: 0 },
+        },
+        style,
+      )}
     >
       {items
         ? items.map((entry, idx) =>
             entry === 'spacer' ? (
               <Box key={`spacer-${idx}`} style={{ layout: { flexGrow: 1, minWidth: px(8) } }} />
             ) : isToolbarGroup(entry) ? (
-              <ToolbarButtonGroup key={`group-${idx}`} items={entry} />
+              <ToolbarButtonGroup
+                key={`group-${idx}`}
+                items={entry}
+                size={size}
+                style={groupStyle}
+              />
             ) : (
               <Box
                 key={`slot-${idx}`}
@@ -249,3 +214,47 @@ export function Toolbar({
 }
 
 export const HausToolbar = Toolbar;
+
+export function ToolbarGroup({
+  children,
+  className,
+  style,
+  size: explicitSize,
+}: {
+  readonly children: React.ReactNode;
+  readonly className?: string;
+  readonly style?: UiStyleSpec;
+  readonly size?: ControlSize;
+}): React.ReactElement {
+  const ctx = useHausUi();
+  const size = useControlSize(explicitSize, 'md');
+  const height = CONTROL_SIZES[size].height;
+  return (
+    <Row
+      role="group"
+      align="center"
+      gapPx={2}
+      className={className}
+      style={composeStyles(
+        {
+          layout: {
+            position: 'relative',
+            height: px(height),
+            minHeight: px(height),
+            flexShrink: 0,
+            padding: insets(0),
+          },
+          corners: corners(999, 'round'),
+          border: { width: 0.5, style: 'solid', color: colorToken('materialEdge') },
+          material: createPersistentBarBackdropMaterial(ctx.theme, ctx.liquidGlass),
+        },
+        style,
+      )}
+    >
+      {children}
+      {!ctx.viewport.reducedTransparency && (
+        <GlassRim preset="pill" radiusPx={height / 2} opacity={0.55} />
+      )}
+    </Row>
+  );
+}

@@ -14,9 +14,9 @@ import {
   type CornerRadius,
 } from '../../ir/geometry.js';
 import {
-  glassMaterialControls,
-  LIQUID_GLASS_RECIPES,
-  type LiquidGlassRecipeName,
+  resolvePersistentBarGlass,
+  type PersistentBarGlassConfig,
+  type ResolvedPersistentBarGlass,
 } from '../../ir/liquid-glass-shader.js';
 import { GradientMaterial, SolidMaterial } from '../../ir/materials.js';
 import { useHausUi } from '../../primitives/context.js';
@@ -36,82 +36,8 @@ export interface HomeCategoryDockItem {
   readonly icon?: ReactNode;
 }
 
-export interface HomeCategoryDockGlass {
-  readonly enabled: boolean;
-  readonly recipe?: LiquidGlassRecipeName;
-  readonly sliderMode?: number;
-  readonly blurPx?: number;
-  readonly refractionStrength?: number;
-  readonly edgeWidth?: number;
-  readonly ior?: number;
-  readonly dispersion?: number;
-  readonly saturation?: number;
-  readonly specularDial?: number;
-  readonly edgeHighlight?: number;
-  readonly darkenedEdge?: number;
-}
-
-export interface ResolvedPersistentBarGlass {
-  readonly blurRadius: number;
-  readonly progressiveBlurRadius: number;
-  readonly refractionStrength: number;
-  readonly chromaticDispersion: number;
-  readonly bevelWidth?: number;
-  readonly ior?: number;
-  readonly saturation: number;
-  readonly specularDial?: number;
-  readonly edgeHighlight?: number;
-  readonly darkenedEdge?: number;
-  readonly tintOpacity: number;
-}
-
-export function resolvePersistentBarGlass(
-  liquidGlass: HomeCategoryDockGlass | undefined,
-  dark: boolean,
-): ResolvedPersistentBarGlass {
-  const recipe = LIQUID_GLASS_RECIPES[liquidGlass?.recipe ?? 'dock'] ?? LIQUID_GLASS_RECIPES.dock;
-  let blurRadius = 16;
-  let amount = 0.5;
-  if (liquidGlass?.blurPx !== undefined) {
-    blurRadius = Math.max(0, Math.min(64, liquidGlass.blurPx));
-    amount = Math.max(0, Math.min(1, blurRadius / 64));
-  } else if (liquidGlass?.sliderMode !== undefined) {
-    amount = Math.max(0, Math.min(1, liquidGlass.sliderMode));
-    const raw = glassMaterialControls(recipe, amount).blurRadius;
-    blurRadius =
-      amount <= 0.001
-        ? 0
-        : amount < 0.15
-          ? Number((raw * (amount / 0.15)).toFixed(2))
-          : Number(raw.toFixed(2));
-  }
-
-  const progressiveBlurRadius = 18;
-
-  const hasExplicitBlur =
-    liquidGlass?.sliderMode !== undefined || liquidGlass?.blurPx !== undefined;
-  const minOp = dark ? 0.34 : 0.28;
-  const maxOp = dark ? 0.62 : 0.56;
-  const tintOpacity = hasExplicitBlur
-    ? Number((minOp + (maxOp - minOp) * Math.pow(amount, 0.85)).toFixed(3))
-    : dark
-      ? 0.56
-      : 0.5;
-
-  return {
-    blurRadius,
-    progressiveBlurRadius,
-    refractionStrength: liquidGlass?.refractionStrength ?? 0.85,
-    chromaticDispersion: liquidGlass?.dispersion ?? 0.025,
-    bevelWidth: liquidGlass?.edgeWidth,
-    ior: liquidGlass?.ior,
-    saturation: liquidGlass?.saturation ?? 1.25,
-    specularDial: liquidGlass?.specularDial,
-    edgeHighlight: liquidGlass?.edgeHighlight,
-    darkenedEdge: liquidGlass?.darkenedEdge,
-    tintOpacity,
-  };
-}
+export type HomeCategoryDockGlass = PersistentBarGlassConfig;
+export { resolvePersistentBarGlass, type ResolvedPersistentBarGlass };
 
 export interface HomeCategoryDockProps {
   readonly categories: readonly HomeCategoryDockItem[];

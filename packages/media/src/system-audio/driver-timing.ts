@@ -8,7 +8,11 @@
 import { execFile } from 'node:child_process';
 import { readdir, readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
-import type { CalibrationAudioBackend, LatencyObservation, MediaProtocolId } from '@haus/core/media';
+import type {
+  CalibrationAudioBackend,
+  LatencyObservation,
+  MediaProtocolId,
+} from '@haus/core/media';
 import type { LinuxExecRunner } from './linux-runtime.js';
 
 const execFileAsync = promisify(execFile);
@@ -63,12 +67,30 @@ export interface DriverTimingProbeResult {
  * Converts a live macOS CoreAudio HAL probe (`haus-media-output --probe-macos-hal`)
  * into truthful `LatencyObservation` records without claiming universal video synchronization.
  */
-export function buildMacOsDriverTimingObservations(probe: MacOsCoreAudioTimingProbe, endpointId: string, nowMs = Date.now()): DriverTimingProbeResult {
-  const frames = [probe.deviceLatencyFrames, probe.streamLatencyFrames, probe.safetyOffsetFrames, probe.bufferFrames];
-  const completeFrames = frames.every((value) => typeof value === 'number' && Number.isFinite(value) && value >= 0);
+export function buildMacOsDriverTimingObservations(
+  probe: MacOsCoreAudioTimingProbe,
+  endpointId: string,
+  nowMs = Date.now(),
+): DriverTimingProbeResult {
+  const frames = [
+    probe.deviceLatencyFrames,
+    probe.streamLatencyFrames,
+    probe.safetyOffsetFrames,
+    probe.bufferFrames,
+  ];
+  const completeFrames = frames.every(
+    (value) => typeof value === 'number' && Number.isFinite(value) && value >= 0,
+  );
   const reportedTotal = probe.totalReportedLatencyMs;
-  if (!probe.present || !probe.hasHardwareTiming || !probe.sampleRate || !Number.isFinite(probe.sampleRate) || probe.sampleRate <= 0 ||
-    (!completeFrames && (reportedTotal === undefined || !Number.isFinite(reportedTotal) || reportedTotal < 0))) {
+  if (
+    !probe.present ||
+    !probe.hasHardwareTiming ||
+    !probe.sampleRate ||
+    !Number.isFinite(probe.sampleRate) ||
+    probe.sampleRate <= 0 ||
+    (!completeFrames &&
+      (reportedTotal === undefined || !Number.isFinite(reportedTotal) || reportedTotal < 0))
+  ) {
     return {
       backend: 'coreaudio',
       observations: [
@@ -93,11 +115,17 @@ export function buildMacOsDriverTimingObservations(probe: MacOsCoreAudioTimingPr
 
   const isBt = probe.transportType === 'bluetooth' || probe.transportType === 'bluetooth-le';
   const transport: MediaProtocolId = isBt ? 'bluetooth' : 'physical';
-  // These are reported configuration latencies, not measured queue occupancy.
-  // Never invent half-buffer occupancy or substitute zero for missing properties.
+  // BufferFrameSize is capacity, not current occupancy. Estimate its midpoint and
+  // expose half the capacity as uncertainty; do not present the full buffer as delay.
+  const bufferFrames = completeFrames ? (probe.bufferFrames ?? 0) : 0;
+  const knownFrames =
+    (probe.deviceLatencyFrames ?? 0) +
+    (probe.streamLatencyFrames ?? 0) +
+    (probe.safetyOffsetFrames ?? 0);
   const totalMs = completeFrames
-    ? (((probe.deviceLatencyFrames ?? 0) + (probe.streamLatencyFrames ?? 0) + (probe.safetyOffsetFrames ?? 0) + (probe.bufferFrames ?? 0)) / probe.sampleRate) * 1000
+    ? ((knownFrames + bufferFrames / 2) / probe.sampleRate) * 1000
     : (reportedTotal ?? 0);
+  const bufferOccupancyUncertaintyMs = (bufferFrames / probe.sampleRate) * 500;
 
   // CoreAudio on macOS reports device/stream/safety/buffer frames; for Bluetooth A2DP,
   // CoreAudio may not capture full headphone DAC/codec latency beyond the HAL device frames.
@@ -111,9 +139,9 @@ export function buildMacOsDriverTimingObservations(probe: MacOsCoreAudioTimingPr
         endpointId,
         component: 'os-audio-stack',
         valueMs: Number(totalMs.toFixed(3)),
-        uncertaintyMs: isBt ? 35 : 2.0,
+        uncertaintyMs: Math.max(isBt ? 35 : 2.0, bufferOccupancyUncertaintyMs),
         source: 'coreaudio-hal',
-        provenance: 'reported',
+        provenance: completeFrames && bufferFrames > 0 ? 'inferred' : 'reported',
         clockDomain: 'haus-monotonic',
         observedAtMs: nowMs,
         validityMs: 15_000,
@@ -129,9 +157,19 @@ export function buildMacOsDriverTimingObservations(probe: MacOsCoreAudioTimingPr
  * Converts Windows WASAPI (high-confidence) or legacy XP/Vista/7 WaveCyclic WinMM (lower-confidence)
  * timing snapshots into unified `LatencyObservation` records.
  */
-export function buildWindowsDriverTimingObservations(snap: WindowsTimingProbeSnapshot, endpointId: string, nowMs = Date.now()): DriverTimingProbeResult {
+export function buildWindowsDriverTimingObservations(
+  snap: WindowsTimingProbeSnapshot,
+  endpointId: string,
+  nowMs = Date.now(),
+): DriverTimingProbeResult {
   const isWasapi = snap.backend === 'wasapi';
-  if (!snap.valid || !Number.isFinite(snap.sampleRate) || snap.sampleRate <= 0 || !Number.isFinite(snap.totalReportedLatencyMs) || snap.totalReportedLatencyMs < 0) {
+  if (
+    !snap.valid ||
+    !Number.isFinite(snap.sampleRate) ||
+    snap.sampleRate <= 0 ||
+    !Number.isFinite(snap.totalReportedLatencyMs) ||
+    snap.totalReportedLatencyMs < 0
+  ) {
     return {
       backend: snap.backend,
       observations: [
@@ -179,7 +217,12 @@ export function buildWindowsDriverTimingObservations(snap: WindowsTimingProbeSna
  * Parses `pw-dump` JSON output for a specific PipeWire sink/node to extract
  * `SPA_PARAM_Latency` / `ProcessLatency` / quantum timing and Bluetooth inclusion flags.
  */
-export function parsePipeWireDumpLatency(pwDumpJson: string, sinkNameOrId: string, endpointId: string, nowMs = Date.now()): DriverTimingProbeResult | undefined {
+export function parsePipeWireDumpLatency(
+  pwDumpJson: string,
+  sinkNameOrId: string,
+  endpointId: string,
+  nowMs = Date.now(),
+): DriverTimingProbeResult | undefined {
   let parsed: unknown;
   try {
     parsed = JSON.parse(pwDumpJson);
@@ -199,11 +242,11 @@ export function parsePipeWireDumpLatency(pwDumpJson: string, sinkNameOrId: strin
     if (!sinkNameOrId && props['media.class'] !== 'Audio/Sink') continue;
 
     const rate = Number(props['audio.rate'] ?? props['clock.rate'] ?? 48000) || 48000;
-    const isBluez = String(props['device.api'] ?? '').includes('bluez') || nodeName.includes('bluez');
+    const isBluez =
+      String(props['device.api'] ?? '').includes('bluez') || nodeName.includes('bluez');
     const params = (info?.params ?? {}) as Record<string, unknown>;
 
     let latencyMs: number | null = null;
-
 
     const procLatency = params.ProcessLatency;
     if (Array.isArray(procLatency) && procLatency.length > 0) {
@@ -212,10 +255,8 @@ export function parsePipeWireDumpLatency(pwDumpJson: string, sinkNameOrId: strin
       const frames = Number(first.rate ?? 0);
       if (ns > 0) {
         latencyMs = ns / 1_000_000;
-
       } else if (frames > 0) {
         latencyMs = (frames / rate) * 1000;
-
       }
     }
 
@@ -258,7 +299,12 @@ export function parsePipeWireDumpLatency(pwDumpJson: string, sinkNameOrId: strin
 /**
  * Parses `pactl list sinks` output for current/configured sink latency (microseconds).
  */
-export function parsePulseAudioSinkLatency(pactlOut: string, sinkName: string, endpointId: string, nowMs = Date.now()): DriverTimingProbeResult | undefined {
+export function parsePulseAudioSinkLatency(
+  pactlOut: string,
+  sinkName: string,
+  endpointId: string,
+  nowMs = Date.now(),
+): DriverTimingProbeResult | undefined {
   const blocks = pactlOut.split(/^Sink #\d+/m).slice(1);
   for (const block of blocks) {
     const nameMatch = /Name:\s*(\S+)/.exec(block);
@@ -312,7 +358,12 @@ export async function probeLinuxDriverTiming(
   if (!options.preferredBackend || options.preferredBackend === 'pipewire') {
     const dump = await runExec('pw-dump', []).catch(() => ({ stdout: '', stderr: '' }));
     if (dump.stdout) {
-      const parsed = parsePipeWireDumpLatency(dump.stdout, options.sinkName ?? '', options.endpointId, nowMs);
+      const parsed = parsePipeWireDumpLatency(
+        dump.stdout,
+        options.sinkName ?? '',
+        options.endpointId,
+        nowMs,
+      );
       if (parsed) return parsed;
     }
   }
@@ -323,13 +374,21 @@ export async function probeLinuxDriverTiming(
       stderr: '',
     }));
     if (sinks.stdout) {
-      const parsed = parsePulseAudioSinkLatency(sinks.stdout, options.sinkName ?? '', options.endpointId, nowMs);
+      const parsed = parsePulseAudioSinkLatency(
+        sinks.stdout,
+        options.sinkName ?? '',
+        options.endpointId,
+        nowMs,
+      );
       if (parsed) return parsed;
     }
   }
 
   if (options.preferredBackend === 'jack') {
-    const [bufRes, srRes] = await Promise.all([runExec('jack_bufsize', []).catch(() => ({ stdout: '', stderr: '' })), runExec('jack_samplerate', []).catch(() => ({ stdout: '', stderr: '' }))]);
+    const [bufRes, srRes] = await Promise.all([
+      runExec('jack_bufsize', []).catch(() => ({ stdout: '', stderr: '' })),
+      runExec('jack_samplerate', []).catch(() => ({ stdout: '', stderr: '' })),
+    ]);
     const buf = Number(bufRes.stdout.trim());
     const sr = Number(srRes.stdout.trim());
     if (Number.isFinite(buf) && buf > 0 && Number.isFinite(sr) && sr > 0) {
@@ -360,8 +419,12 @@ export async function probeLinuxDriverTiming(
   try {
     const cards = (await readdir('/proc/asound')).filter((entry) => entry.startsWith('card'));
     for (const card of cards) {
-      const hwParams = await readFile(`/proc/asound/${card}/pcm0p/sub0/hw_params`, 'utf8').catch(() => '');
-      const status = await readFile(`/proc/asound/${card}/pcm0p/sub0/status`, 'utf8').catch(() => '');
+      const hwParams = await readFile(`/proc/asound/${card}/pcm0p/sub0/hw_params`, 'utf8').catch(
+        () => '',
+      );
+      const status = await readFile(`/proc/asound/${card}/pcm0p/sub0/status`, 'utf8').catch(
+        () => '',
+      );
       const rateMatch = /rate:\s*(\d+)/.exec(hwParams);
       const delayMatch = /delay\s*:\s*(\d+)/.exec(status);
       const bufMatch = /buffer_size:\s*(\d+)/.exec(hwParams);
@@ -418,10 +481,18 @@ export async function probeLinuxDriverTiming(
 /**
  * Normalizes Android `AudioTrack`/`AudioManager` or iOS `AVAudioSession` output timing snapshots.
  */
-export function buildMobileDriverTimingObservations(snap: MobileTimingProbeSnapshot, endpointId: string, nowMs = Date.now()): DriverTimingProbeResult {
-  const backend: CalibrationAudioBackend = snap.platform === 'android' ? 'android-audiotrack' : 'ios-avaudiosession';
+export function buildMobileDriverTimingObservations(
+  snap: MobileTimingProbeSnapshot,
+  endpointId: string,
+  nowMs = Date.now(),
+): DriverTimingProbeResult {
+  const backend: CalibrationAudioBackend =
+    snap.platform === 'android' ? 'android-audiotrack' : 'ios-avaudiosession';
   const isBt = Boolean(snap.routePortType?.toLowerCase().includes('bluetooth'));
-  const valueMs = snap.outputLatencyMs !== null && Number.isFinite(snap.outputLatencyMs) ? Number((snap.outputLatencyMs + (snap.ioBufferDurationMs ?? 0)).toFixed(3)) : null;
+  const valueMs =
+    snap.outputLatencyMs !== null && Number.isFinite(snap.outputLatencyMs)
+      ? Number((snap.outputLatencyMs + (snap.ioBufferDurationMs ?? 0)).toFixed(3))
+      : null;
 
   return {
     backend,
@@ -433,9 +504,17 @@ export function buildMobileDriverTimingObservations(snap: MobileTimingProbeSnaps
         endpointId,
         component: 'os-audio-stack',
         valueMs,
-        uncertaintyMs: valueMs === null ? Number.POSITIVE_INFINITY : isBt ? 25.0 : snap.hasHardwareTimestamp ? 3.0 : 12.0,
+        uncertaintyMs:
+          valueMs === null
+            ? Number.POSITIVE_INFINITY
+            : isBt
+              ? 25.0
+              : snap.hasHardwareTimestamp
+                ? 3.0
+                : 12.0,
         source: backend,
-        provenance: valueMs === null ? 'unknown' : snap.hasHardwareTimestamp ? 'reported' : 'inferred',
+        provenance:
+          valueMs === null ? 'unknown' : snap.hasHardwareTimestamp ? 'reported' : 'inferred',
         clockDomain: snap.hasHardwareTimestamp ? 'haus-monotonic' : 'protocol-buffered',
         observedAtMs: nowMs,
         validityMs: 10_000,

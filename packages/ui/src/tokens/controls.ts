@@ -5,8 +5,13 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { rgba, type ColorValue, type ShadowSpec } from '../ir/geometry.js';
+import { colorToken, rgba, type ColorValue, type ShadowSpec } from '../ir/geometry.js';
 import {
+  resolvePersistentBarGlass,
+  type PersistentBarGlassConfig,
+} from '../ir/liquid-glass-shader.js';
+import {
+  BackdropMaterial,
   LiquidGlassMaterial,
   SolidMaterial,
   type RimLightingPreset,
@@ -250,4 +255,39 @@ export function createLensMaterial(
     rimPreset: options.rimPreset ?? 'none',
     cornerExponent: 1.4,
   });
+}
+
+/**
+ * Builds the theme- and blur-aware frosted `BackdropMaterial` shared by persistent chrome
+ * such as `DesktopTopbar` and blurred `SegmentedControl` tracks.
+ */
+export function createPersistentBarBackdropMaterial(
+  theme: UiTheme,
+  liquidGlass?: PersistentBarGlassConfig,
+): BackdropMaterial {
+  const resolved = liquidGlass
+    ? resolvePersistentBarGlass(liquidGlass, theme.mode === 'dark')
+    : undefined;
+  const blurRadius =
+    resolved && (liquidGlass?.enabled || liquidGlass?.blurPx !== undefined)
+      ? resolved.blurRadius
+      : 24;
+  const saturation = resolved?.saturation ?? 1.25;
+  const hasExplicitGlassSetting = Boolean(
+    resolved && (liquidGlass?.enabled || liquidGlass?.blurPx !== undefined),
+  );
+  const tintOpacity = hasExplicitGlassSetting
+    ? resolved?.blurRadius === 0
+      ? 0.78
+      : resolved?.tintOpacity
+    : (resolved?.tintOpacity ?? (theme.mode === 'dark' ? 0.56 : 0.5));
+  return new BackdropMaterial(
+    {
+      blurRadius,
+      saturation,
+      tintColor: colorToken('canvas'),
+      tintOpacity,
+    },
+    { fallbackColor: colorToken('card') },
+  );
 }

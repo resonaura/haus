@@ -14,7 +14,10 @@ import {
   CameraModalView,
   CameraOverlayTimeline,
   CameraPreviewTile,
+  CameraSurfaceTheme,
   CameraVideo,
+  CameraViewMode,
+  CameraViewPicker,
   cameraStageMediaStyle,
   formatSnapshotAge,
   ServerDetailView,
@@ -23,7 +26,8 @@ import {
   snapshotAgeSeconds,
 } from '../src/components/index.js';
 import { serverPanelSurface } from '../src/components/servers/server-surfaces.js';
-import { HausUiProvider } from '../src/primitives/index.js';
+import { DEFAULT_LIQUID_GLASS_SETTINGS } from '../src/ir/liquid-glass-shader.js';
+import { HausUiProvider, SegmentedControl } from '../src/primitives/index.js';
 
 describe('shared CameraPreviewTile and Servers UI parity', () => {
   it('formats snapshot age units compactly and handles invalid timestamps', () => {
@@ -305,5 +309,95 @@ describe('shared CameraPreviewTile and Servers UI parity', () => {
     expect(modalHtml).toContain(
       'padding-top:2px;padding-right:9px;padding-bottom:2px;padding-left:9px',
     );
+  });
+
+  it('renders SegmentedControl backdrop blur on opt-in and matches CameraViewPicker glass to global theme and blur settings', () => {
+    const plainSegHtml = renderToStaticMarkup(
+      React.createElement(
+        HausUiProvider,
+        { mode: 'dark' },
+        React.createElement(SegmentedControl, {
+          value: 'a',
+          items: [
+            { value: 'a', label: 'A' },
+            { value: 'b', label: 'B' },
+          ],
+        }),
+      ),
+    );
+    expect(plainSegHtml).not.toContain('data-haus-segment-backdrop="glass"');
+
+    const blurredLightSegHtml = renderToStaticMarkup(
+      React.createElement(
+        HausUiProvider,
+        {
+          mode: 'light',
+          liquidGlass: { ...DEFAULT_LIQUID_GLASS_SETTINGS, enabled: true, sliderMode: 1 },
+        },
+        React.createElement(SegmentedControl, {
+          value: 'a',
+          backdropBlur: true,
+          items: [
+            { value: 'a', label: 'A' },
+            { value: 'b', label: 'B' },
+          ],
+        }),
+      ),
+    );
+    expect(blurredLightSegHtml).toContain('data-haus-segment-backdrop="glass"');
+    expect(blurredLightSegHtml).toContain('blur(64px)');
+
+    // Inside CameraSurfaceTheme (forced dark scope), CameraViewPicker still obeys global light theme & blur settings.
+    const lightFrostedPickerHtml = renderToStaticMarkup(
+      React.createElement(
+        HausUiProvider,
+        {
+          mode: 'light',
+          liquidGlass: { ...DEFAULT_LIQUID_GLASS_SETTINGS, enabled: true, sliderMode: 1 },
+        },
+        React.createElement(
+          CameraSurfaceTheme,
+          null,
+          React.createElement(CameraViewPicker, {
+            view: CameraViewMode.Live,
+            className: 'camera-view-picker',
+            onChange: () => undefined,
+          }),
+        ),
+      ),
+    );
+    expect(lightFrostedPickerHtml).toContain('data-haus-segment-backdrop="glass"');
+    expect(lightFrostedPickerHtml).toContain('id="camera-modal-tabs"');
+    expect(lightFrostedPickerHtml).toContain('id="camera-view-live"');
+    expect(lightFrostedPickerHtml).toContain('id="camera-view-events"');
+    expect(lightFrostedPickerHtml).toContain('camera-view-picker');
+    expect(lightFrostedPickerHtml).toContain('blur(64px)');
+    // Light theme uses black segmentLabel ink and light canvas glass rather than forced dark white ink.
+    expect(lightFrostedPickerHtml).toContain('color:rgb(0, 0, 0)');
+    expect(lightFrostedPickerHtml).not.toContain('background-color:rgba(0, 0, 0, 0.78)');
+
+    const darkClearPickerHtml = renderToStaticMarkup(
+      React.createElement(
+        HausUiProvider,
+        {
+          mode: 'dark',
+          liquidGlass: { ...DEFAULT_LIQUID_GLASS_SETTINGS, enabled: true, sliderMode: 0 },
+        },
+        React.createElement(
+          CameraSurfaceTheme,
+          null,
+          React.createElement(CameraViewPicker, {
+            view: CameraViewMode.Events,
+            onChange: () => undefined,
+          }),
+        ),
+      ),
+    );
+    expect(darkClearPickerHtml).toContain('data-haus-segment-backdrop="glass"');
+    expect(darkClearPickerHtml).toContain('data-haus-shader="haus.liquid-glass.v1"');
+    expect(darkClearPickerHtml).toContain('--haus-u-blurRadius:0');
+    expect(darkClearPickerHtml).toContain('--haus-u-tintOpacity:0.05');
+    expect(darkClearPickerHtml).not.toContain('background-color:rgba(0, 0, 0, 0.78)');
+    expect(darkClearPickerHtml).toContain('color:rgb(255, 255, 255)');
   });
 });

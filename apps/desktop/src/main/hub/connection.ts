@@ -157,7 +157,11 @@ export class HubConnection {
     this.brandIcons.clear();
     this.brandIcons.probeVersion();
     this.start();
-    return { url: url.replace(/\/+$/, ''), name: this.hubName, kind: 'haus-hub' };
+    return {
+      url: this.manager.bearer()?.url ?? url.replace(/\/+$/, ''),
+      name: this.hubName,
+      kind: 'haus-hub',
+    };
   }
 
   cancelPairing(): void {
@@ -405,8 +409,10 @@ export class HubConnection {
       ...(event.securityState ? { securityState: event.securityState } : {}),
       ...(event.securityMigration ? { securityMigration: event.securityMigration } : {}),
     };
-    if (event.status === 'connected') this.emit({ type: 'connection', status: 'connected', ...security });
-    else if (event.status === 'connecting') this.emit({ type: 'connection', status: 'connecting', ...security });
+    if (event.status === 'connected')
+      this.emit({ type: 'connection', status: 'connected', ...security });
+    else if (event.status === 'connecting')
+      this.emit({ type: 'connection', status: 'connecting', ...security });
     else if (event.status === 'disconnected' && event.error === 'hub_unreachable')
       this.emit({ type: 'connection', status: 'reconnecting', ...security });
     else if (event.error)

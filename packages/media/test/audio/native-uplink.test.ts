@@ -20,7 +20,7 @@ function encodeNativeCapturePacket(pcm: Buffer, ptsSec: number): Buffer {
 }
 
 describe('startSystemAudioNativeUplink', () => {
-  it('streams direct --capture-driver PCM as 20ms raw binary HTTP uploads without microphone flags', async () => {
+  it('keeps explicit HTTP compatibility mode off the microphone path', async () => {
     const received: Array<{
       path?: string;
       auth?: string;
@@ -99,7 +99,9 @@ describe('startSystemAudioNativeUplink', () => {
     expect(capturedArgs).not.toContain('--capture-macos-hal');
     expect(capturedArgs).not.toContain('--allow-mic-fallback');
 
-    stdout.write('{"type":"ready","reason":"shm_capture","backend":"driver-ipc","sampleFormat":"float32le","sampleRate":48000,"channels":2}\n');
+    stdout.write(
+      '{"type":"ready","reason":"shm_capture","backend":"driver-ipc","sampleFormat":"float32le","sampleRate":48000,"channels":2}\n',
+    );
 
     // Emit two 10ms chunks = one 20ms batch (960 frames * 8 bytes = 7680 bytes)
     const halfBatch = Buffer.alloc(480 * 8);
@@ -109,7 +111,7 @@ describe('startSystemAudioNativeUplink', () => {
 
     await new Promise((r) => setTimeout(r, 80));
     stop();
-    await new Promise((r) => setTimeout(r, 80));
+    await expect.poll(() => received.some((r) => r.eof === '1'), { timeout: 1000 }).toBe(true);
     await new Promise<void>((resolve) => server.close(() => resolve()));
 
     expect(errors).toEqual([]);
@@ -125,10 +127,11 @@ describe('startSystemAudioNativeUplink', () => {
     expect(received.some((r) => r.eof === '1')).toBe(true);
   });
 
-  it('bounds queued batches when sink stalls instead of accumulating unbounded backlog', async () => {
+  it('backpressures the capture stream at its bounded queue and resumes without dropping batches', async () => {
     const pcmStream = new PassThrough();
     const sent: number[] = [];
     let droppedCount = 0;
+    let maxQueued = 0;
     let releaseFirst!: () => void;
     let firstBlocked = true;
 
@@ -149,6 +152,7 @@ describe('startSystemAudioNativeUplink', () => {
       },
       onTelemetry: (t) => {
         droppedCount = t.droppedChunks;
+        maxQueued = Math.max(maxQueued, t.maxQueuedBatchesObserved);
       },
     });
 
@@ -158,11 +162,11 @@ describe('startSystemAudioNativeUplink', () => {
 
     await new Promise((r) => setTimeout(r, 20));
     releaseFirst();
-    await new Promise((r) => setTimeout(r, 60));
+    await expect.poll(() => sent.length, { timeout: 2000 }).toBe(6);
     stop();
 
-    // Chunk 1 sent immediately + at most maxQueuedBatches=2 survived (3 chunks total out of 6)
-    expect(sent.length).toBeLessThanOrEqual(3);
-    expect(droppedCount).toBeGreaterThanOrEqual(3);
+    expect(droppedCount).toBe(0);
+    expect(maxQueued).toBeLessThanOrEqual(2);
+    expect(sent).toEqual(Array(6).fill(960 * 8));
   });
 });

@@ -3,9 +3,9 @@
 import { corners, insets, pct, px, rgba } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
 import { Box, Image, Pressable, Row, Stack, Text } from '../../primitives/index.js';
-import { cameraGlass } from './surfaces.js';
 import { UiIcon } from '../icon.js';
 import type { PortableCameraEventItem } from './overlay-timeline.js';
+import { cameraGlass } from './surfaces.js';
 
 const EVENT_FILTERS = [
   { value: 'all', label: 'All events' },

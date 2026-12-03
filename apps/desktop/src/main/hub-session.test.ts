@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { DesktopHubSessionManager, type HubSessionEvent } from './hub-session';
 import type { ClientSessionCredentials } from '@haus/core/auth';
 import type { PairingGrant } from '@haus/core/pairing';
+import type { HttpFetch } from '@haus/ipc/http';
+import { HubSessionChannel } from './hub/security/channel';
 
 describe('DesktopHubSessionManager', () => {
   const hubUrl = 'http://127.0.0.1:8443';
@@ -111,7 +113,9 @@ describe('DesktopHubSessionManager', () => {
       now: () => 1_000_000,
     });
 
-    await expect(manager.onboard(externalHubUrl, testGrant)).rejects.toThrow('hub_cleartext_credentials_rejected');
+    await expect(manager.onboard(externalHubUrl, testGrant)).rejects.toThrow(
+      'hub_cleartext_credentials_rejected',
+    );
     expect(mockFetch).not.toHaveBeenCalled();
     expect(fixture.getSavedCreds()).toBeNull();
   });
@@ -132,9 +136,14 @@ describe('DesktopHubSessionManager', () => {
     });
 
     await expect(manager.resume()).resolves.toBeNull();
-    expect(requests).toEqual([{ url: 'http://192.168.5.117:8790/api/auth/identity', authorization: null }]);
+    expect(requests).toEqual([
+      { url: 'http://192.168.5.117:8790/api/auth/identity', authorization: null },
+    ]);
     expect(manager.status).toBe('disconnected');
-    expect(fixture.getSavedCreds()).toMatchObject({ hubId: 'hub-desktop-1', sessionToken: secretSessionToken });
+    expect(fixture.getSavedCreds()).toMatchObject({
+      hubId: 'hub-desktop-1',
+      sessionToken: secretSessionToken,
+    });
     expect(fixture.events.at(-1)).toMatchObject({
       error: 'hybrid_transport_required',
       securityState: 'legacy-restricted',
@@ -343,39 +352,46 @@ describe('DesktopHubSessionManager', () => {
   });
 
   it('automatically refreshes an expired session using the refresh token', async () => {
-    const reachedHubUrl = 'http://192.168.5.117:8790';
+    const reachedHubUrl = 'https://192.168.5.117:9443';
+    const transportTrust = {
+      version: 1 as const,
+      policy: 'hybrid-required' as const,
+      origin: reachedHubUrl,
+      peerFingerprint256: 'EE:'.repeat(31) + 'EE',
+      verifiedAt: 1_000_000,
+    };
     const expiredCreds: ClientSessionCredentials = {
       ...initialCreds,
       hubUrl: reachedHubUrl,
       expiresAt: 1_000_000,
+      transportTrust,
     };
     const fixture = createFixture(expiredCreds);
 
     const renewedToken = 'new-session-token-777';
     const renewedRefresh = 'new-refresh-token-666';
 
-    const mockFetch = vi.fn(async (url: string | URL | Request) => {
+    const mockFetch: HttpFetch = vi.fn(async (url: string | URL | Request) => {
       expect(String(url)).toBe(`${reachedHubUrl}/api/auth/refresh`);
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({
-          status: 'renewed',
-          credentials: {
-            ...expiredCreds,
-            hubUrl: 'http://127.0.0.1:8124',
-            sessionToken: renewedToken,
-            refreshToken: renewedRefresh,
-            expiresAt: 6_000_000,
-          },
-        }),
-      } as Response;
+      return Response.json({
+        status: 'renewed',
+        credentials: {
+          ...expiredCreds,
+          sessionToken: renewedToken,
+          refreshToken: renewedRefresh,
+          expiresAt: 6_000_000,
+        },
+      });
     });
+    const fallback: HttpFetch = vi.fn(async () => {
+      throw new Error('unexpected_cleartext_request');
+    });
+    const channel = new HubSessionChannel(fallback, () => ({ fetch: mockFetch, close: vi.fn() }));
 
     const manager = new DesktopHubSessionManager({
       store: fixture.store,
       emit: fixture.events.push.bind(fixture.events),
-      fetchFn: mockFetch as typeof fetch,
+      channel,
       now: () => 1_500_000, // Now is past 1_000_000
     });
 
@@ -386,12 +402,14 @@ describe('DesktopHubSessionManager', () => {
     expect(fixture.getSavedCreds()?.sessionToken).toBe(renewedToken);
     expect(fixture.getSavedCreds()?.refreshToken).toBe(renewedRefresh);
     expect(fixture.getSavedCreds()?.hubUrl).toBe(reachedHubUrl);
+    expect(fixture.getSavedCreds()?.transportTrust).toEqual(transportTrust);
     expect(manager.bearer()?.url).toBe(reachedHubUrl);
 
     // Verify token redaction
     const serializedEvents = JSON.stringify(fixture.events);
     expect(serializedEvents).not.toContain(renewedToken);
     expect(serializedEvents).not.toContain(renewedRefresh);
+    manager.closeTransport();
   });
 
   it('logs out and revokes credentials locally and remotely', async () => {

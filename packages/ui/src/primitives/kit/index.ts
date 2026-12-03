@@ -85,6 +85,7 @@ export {
   HausToolbar,
   HausToolbarTitle,
   Toolbar,
+  ToolbarGroup,
   ToolbarTitle,
   type ToolbarEntry,
   type ToolbarItem,

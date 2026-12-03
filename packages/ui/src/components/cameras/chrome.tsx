@@ -1,9 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { ReactNode } from 'react';
-import { pct, px, rgba } from '../../ir/geometry.js';
+import { colorToken, pct, px, rgba } from '../../ir/geometry.js';
+import type { PersistentBarGlassConfig } from '../../ir/liquid-glass-shader.js';
 import { GradientMaterial } from '../../ir/materials.js';
-import { Box, HausUiThemeScope, SegmentedControl } from '../../primitives/index.js';
+import { Box, HausUiThemeScope, SegmentedControl, useHausUi } from '../../primitives/index.js';
+import { useCameraControlGlass } from './surfaces.js';
+import { CameraControlText } from './chrome/glyph.js';
 
 export enum CameraViewMode {
   Live = 'live',
@@ -14,29 +17,42 @@ export function CameraSurfaceTheme({ children }: { readonly children: ReactNode 
   return <HausUiThemeScope mode="dark">{children}</HausUiThemeScope>;
 }
 
-const cameraViews = [
-  { value: 'live', label: 'Live' },
-  { value: 'events', label: 'Events' },
-] as const;
-
-export function CameraViewPicker({
-  view,
-  className,
-  onChange,
-}: {
+interface CameraViewPickerProps {
   readonly view: CameraViewMode;
   readonly className?: string;
+  readonly liquidGlass?: PersistentBarGlassConfig;
   readonly onChange: (mode: CameraViewMode) => void;
-}) {
+}
+
+export function CameraViewPicker(props: CameraViewPickerProps) {
+  const { globalTheme, globalThemeDefinition } = useHausUi();
   return (
-    <SegmentedControl
+    <HausUiThemeScope mode={globalTheme.mode} theme={globalThemeDefinition}>
+      <CameraViewControl {...props} />
+    </HausUiThemeScope>
+  );
+}
+
+function CameraViewControl({ view, className, liquidGlass, onChange }: CameraViewPickerProps) {
+  const material = useCameraControlGlass(liquidGlass);
+  return (
+    <SegmentedControl<CameraViewMode>
+      id="camera-modal-tabs"
+      aria-label="Camera view"
+      className={className}
       size="lg"
-      items={Object.entries(CameraViewMode).map((m) => ({
-        value: m[1],
-        label: m[0],
+      style={{ material, layout: { flexShrink: 0 } }}
+      items={Object.entries(CameraViewMode).map(([label, value]) => ({
+        value,
+        label: (
+          <CameraControlText weight={view === value ? 600 : 500} color={colorToken('segmentLabel')}>
+            {label}
+          </CameraControlText>
+        ),
+        testId: `camera-view-${value}`,
       }))}
       value={view}
-      onChange={(mode) => onChange(mode)}
+      onChange={onChange}
     />
   );
 }

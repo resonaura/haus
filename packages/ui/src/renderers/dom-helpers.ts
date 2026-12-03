@@ -344,7 +344,12 @@ export function tagForNodeKind(kind: UiNodeKind, headingLevel?: 1 | 2 | 3 | 4): 
 
 export function buildBackdropFilterCss(effect: BackdropEffect): string {
   const parts: string[] = [];
-  if (effect.blurRadius > 0) parts.push(`blur(${effect.blurRadius}px)`);
+  const hasNonBlurFilter = [effect.saturation, effect.brightness, effect.contrast].some(
+    (value) => value !== undefined && value !== 1,
+  );
+  if (effect.blurRadius > 0 || hasNonBlurFilter) {
+    parts.push(`blur(${Math.max(0, effect.blurRadius)}px)`);
+  }
   if (effect.saturation !== undefined && effect.saturation !== 1) {
     parts.push(`saturate(${Math.round(effect.saturation * 100)}%)`);
   }

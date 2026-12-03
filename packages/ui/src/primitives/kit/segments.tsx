@@ -16,6 +16,7 @@ import {
   rgba,
   transparentColor,
 } from '../../ir/geometry.js';
+import { type PersistentBarGlassConfig } from '../../ir/liquid-glass-shader.js';
 import { GradientMaterial, SolidMaterial } from '../../ir/materials.js';
 import type { UiStyleSpec } from '../../ir/node.js';
 import { composeStyles } from '../../styles/sheet.js';
@@ -23,6 +24,7 @@ import {
   CONTROL_SIZES,
   createGlassSurfaceMaterial,
   createLensMaterial,
+  createPersistentBarBackdropMaterial,
   type ControlSize,
 } from '../../tokens/controls.js';
 import { useHausUi } from '../context.js';
@@ -48,6 +50,10 @@ export interface SegmentsEngineProps<T extends string = string> {
   readonly value?: T | null;
   readonly defaultValue?: T | null;
   readonly size?: ControlSize;
+  /** Enables a theme- and blur-aware frosted glass backdrop beneath segmented controls. */
+  readonly backdropBlur?: boolean;
+  /** Optional Liquid Glass / blur settings override (defaults to `HausUiProvider.liquidGlass`). */
+  readonly liquidGlass?: PersistentBarGlassConfig;
   readonly 'aria-label'?: string;
   readonly className?: string;
   readonly style?: UiStyleSpec;
@@ -61,6 +67,8 @@ export function SegmentsEngine<T extends string = string>({
   value: valueProp,
   defaultValue = null,
   size: explicitSize,
+  backdropBlur = false,
+  liquidGlass,
   'aria-label': ariaLabel,
   className,
   style,
@@ -150,6 +158,15 @@ export function SegmentsEngine<T extends string = string>({
     () => [{ offsetX: 0, offsetY: 6, blurRadius: 12, color: colorToken('glassLensDrop', 0.8) }],
     [],
   );
+  const resolvedLiquidGlass = liquidGlass ?? ctx.liquidGlass;
+  const hasCustomMaterial = style?.material !== undefined;
+  const backdropGlassMaterial = React.useMemo(
+    () =>
+      segmented && backdropBlur && !hasCustomMaterial
+        ? createPersistentBarBackdropMaterial(ctx.theme, resolvedLiquidGlass)
+        : undefined,
+    [backdropBlur, ctx.theme, hasCustomMaterial, resolvedLiquidGlass, segmented],
+  );
 
   return (
     <Box
@@ -159,6 +176,7 @@ export function SegmentsEngine<T extends string = string>({
       ariaLabel={ariaLabel}
       className={className}
       dataKind={segmented ? 'segmented' : 'tab-bar'}
+      dataAttrs={hasCustomMaterial ? { 'data-haus-segment-backdrop': 'glass' } : undefined}
       style={composeStyles(
         {
           layout: {
@@ -183,21 +201,35 @@ export function SegmentsEngine<T extends string = string>({
       onPointerUpEvent={rail.onPointerUpEvent}
       onPointerCancel={rail.onPointerCancel}
     >
+      {backdropGlassMaterial && (
+        <Box
+          ariaHidden
+          dataAttrs={{ 'data-haus-segment-backdrop': 'glass' }}
+          style={{
+            layout: { position: 'absolute', inset: insets(0), overflow: 'hidden' },
+            material: backdropGlassMaterial,
+            corners: corners(999, 'round'),
+            pointerEvents: 'none',
+          }}
+        />
+      )}
       <Box
         ariaHidden
         style={{
           layout: { position: 'absolute', inset: insets(0), overflow: 'hidden' },
           material: segmented
-            ? ctx.theme.mode === 'dark'
-              ? new GradientMaterial(
-                  [
-                    { offset: 0, color: mixColor(transparentColor, colorToken('ink'), 0.11) },
-                    { offset: 1, color: mixColor(transparentColor, colorToken('ink'), 0.055) },
-                  ],
-                  155,
-                  'linear',
-                )
-              : new SolidMaterial(colorToken(within ? 'glassWithin' : 'segmentTrack'))
+            ? backdropGlassMaterial || hasCustomMaterial
+              ? new SolidMaterial(transparentColor)
+              : ctx.theme.mode === 'dark'
+                ? new GradientMaterial(
+                    [
+                      { offset: 0, color: mixColor(transparentColor, colorToken('ink'), 0.11) },
+                      { offset: 1, color: mixColor(transparentColor, colorToken('ink'), 0.055) },
+                    ],
+                    155,
+                    'linear',
+                  )
+                : new SolidMaterial(colorToken(within ? 'glassWithin' : 'segmentTrack'))
             : createGlassSurfaceMaterial(ctx.theme, {
                 variant: within ? 'within' : 'field',
                 rimPreset: 'none',
@@ -205,11 +237,11 @@ export function SegmentsEngine<T extends string = string>({
               }),
           corners: corners(999, 'round'),
           ...(segmented
-            ? ctx.theme.mode === 'dark'
-              ? {
+            ? backdropGlassMaterial || hasCustomMaterial || ctx.theme.mode !== 'dark'
+              ? {}
+              : {
                   shadows: [{ offsetX: 0, offsetY: 1, blurRadius: 4, color: rgba(0, 0, 0, 0.12) }],
                 }
-              : {}
             : {
                 border: { width: 1, style: 'solid', color: colorToken('materialEdge') },
                 shadows: [
@@ -224,7 +256,9 @@ export function SegmentsEngine<T extends string = string>({
           pointerEvents: 'none',
         }}
       >
-        {(segmented ? ctx.theme.mode === 'dark' : true) && (
+        {(segmented
+          ? ctx.theme.mode === 'dark' && !backdropGlassMaterial && !hasCustomMaterial
+          : true) && (
           <GlassRim
             preset="pill"
             radiusPx={999}
@@ -440,48 +474,8 @@ export function SegmentsEngine<T extends string = string>({
   );
 }
 
-export interface SegmentedControlItem<T extends string = string> {
-  readonly value: T;
-  readonly label: React.ReactNode;
-  readonly testId?: string;
-  readonly disabled?: boolean;
-}
-
-export interface SegmentedControlProps<T extends string = string> {
-  readonly id?: string;
-  readonly items?: readonly SegmentedControlItem<T>[];
-  readonly options?: readonly SegmentedControlItem<T>[];
-  readonly value?: T | null;
-  readonly defaultValue?: T | null;
-  readonly size?: ControlSize;
-  readonly 'aria-label'?: string;
-  readonly className?: string;
-  readonly style?: UiStyleSpec;
-  readonly onChange?: (value: T) => void;
-  readonly onValueChange?: (value: T) => void;
-}
-
-export function SegmentedControl<T extends string = string>({
-  items,
-  options,
-  onChange,
-  onValueChange,
-  ...rest
-}: SegmentedControlProps<T>): React.ReactElement {
-  const resolvedItems = items ?? options ?? [];
-  const handleSelect = React.useCallback(
-    (val: T) => {
-      onChange?.(val);
-      onValueChange?.(val);
-    },
-    [onChange, onValueChange],
-  );
-  return (
-    <SegmentsEngine<T>
-      {...rest}
-      kind="segmented"
-      items={resolvedItems}
-      onValueChange={handleSelect}
-    />
-  );
-}
+export {
+  SegmentedControl,
+  type SegmentedControlItem,
+  type SegmentedControlProps,
+} from './segmented.js';

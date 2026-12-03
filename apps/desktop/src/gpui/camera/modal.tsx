@@ -20,7 +20,7 @@ import {
   CameraOverlayTimeline,
   CameraPtzPanel,
   CameraRecordingCalendar,
-  type CameraViewMode,
+  CameraViewMode,
   cameraEventItems,
   cameraRecordingClock,
   useCameraAudio,
@@ -30,7 +30,6 @@ import { availableAction } from '../home/model.js';
 import { CameraSettingsTabContent } from './modal-settings.js';
 import {
   CameraModalViewport,
-  cameraStatusTag,
   createDemoCameraConfig,
   formatManualRecordingError,
 } from './modal-stage.js';
@@ -88,7 +87,7 @@ export function GpuiCameraModal({
     ? !['unavailable', 'unknown', 'off'].includes(cameraEntity.state)
     : false;
 
-  const [view, setView] = useState<CameraViewMode>('live');
+  const [view, setView] = useState<CameraViewMode>(CameraViewMode.Live);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [ptzOpen, setPtzOpen] = useState(false);
   const [fill, setFill] = useState(true);
@@ -247,15 +246,6 @@ export function GpuiCameraModal({
 
   if (!cameraEntity) return null;
 
-  const statusTag = cameraStatusTag({
-    selectedRecording,
-    demo,
-    available,
-    entityState: cameraEntity.state,
-    streaming: Boolean(streaming),
-    liveState,
-  });
-
   const reconnectPort = useMemo(
     () => (!demo ? cameraApi?.reconnect(cameraId) : undefined),
     [cameraApi, cameraId, demo],
@@ -313,7 +303,7 @@ export function GpuiCameraModal({
     const chosen = events.find((item) => item.id === eventId);
     if (!chosen) return;
     setSelectedRecording(chosen);
-    setView('live');
+    setView(CameraViewMode.Live);
     seekTo(0, chosen);
     setPlaying(true);
     setLiveState('connecting');
@@ -406,8 +396,6 @@ export function GpuiCameraModal({
   return (
     <CameraModalView
       title={title}
-      roomName={area?.name}
-      statusTag={statusTag}
       view={view}
       hasSelection={Boolean(selectedRecording)}
       calendar={
@@ -455,7 +443,7 @@ export function GpuiCameraModal({
       }
       onSelectView={(nextView) => {
         setView(nextView);
-        if (nextView === 'live') {
+        if (nextView === CameraViewMode.Live) {
           setLiveState('connecting');
           setSelectedRecording(undefined);
         }

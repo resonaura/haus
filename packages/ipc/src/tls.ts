@@ -21,6 +21,7 @@ export interface TlsProviderCapabilities {
   readonly opensslVersion: string;
   readonly hybridContextSupported: boolean;
   readonly negotiatedGroupObservable: boolean;
+  readonly hybridGroupConstrainable: boolean;
 }
 
 /** Context creation is capability detection, not evidence of an actual negotiated group. */
@@ -36,22 +37,33 @@ export function tlsProviderCapabilities(): TlsProviderCapabilities {
   } catch {
     hybridContextSupported = false;
   }
+  const provider = process.versions.bun ? 'bun-tls' : 'node-openssl';
   return {
-    provider: process.versions.bun ? 'bun-tls' : 'node-openssl',
+    provider,
     nodeVersion: process.version,
     opensslVersion: process.versions.openssl,
     hybridContextSupported,
     // Bun's TLS compatibility layer cannot expose the negotiated group to this client.
     negotiatedGroupObservable: !process.versions.bun,
+    // Bun's TLS API can constrain a client to the one required group; success against a
+    // hybrid-only listener is the evidence used when its socket omits group metadata.
+    hybridGroupConstrainable: provider === 'bun-tls' && hybridContextSupported,
   };
 }
 
 export function tlsProfileOptions(policy: SecurityPolicy): SecureContextOptions {
   const capabilities = tlsProviderCapabilities();
-  const supportsHybrid = capabilities.hybridContextSupported && capabilities.negotiatedGroupObservable;
+  const supportsHybrid =
+    capabilities.hybridContextSupported &&
+    (capabilities.negotiatedGroupObservable || capabilities.hybridGroupConstrainable);
   if (policy !== 'legacy-restricted' && !supportsHybrid)
-    throw new Error(capabilities.hybridContextSupported
-      ? 'hybrid_tls_group_unobservable' : 'hybrid_tls_provider_unavailable');
+    throw new Error(
+      capabilities.hybridContextSupported
+        ? 'hybrid_tls_group_unobservable'
+        : 'hybrid_tls_provider_unavailable',
+    );
+  if (policy === 'hybrid-preferred' && !capabilities.negotiatedGroupObservable)
+    throw new Error('hybrid_tls_group_unobservable');
   return {
     minVersion: 'TLSv1.3',
     maxVersion: 'TLSv1.3',
@@ -80,6 +92,7 @@ export function inspectConnectionSecurity(socket: TLSSocket): ConnectionSecurity
     version: 1,
     protocol: socket.getProtocol(),
     negotiatedGroup: name,
+    ...(name ? { negotiatedGroupEvidence: 'observed' as const } : {}),
     keyEstablishment: name === HYBRID_TLS_GROUP ? 'hybrid' : name ? 'classical' : 'unknown',
     certificateAuthenticated: socket.authorized,
     authentication: socket.authorized ? 'classical-certificate' : 'unknown',
@@ -91,8 +104,21 @@ export function inspectConnectionSecurity(socket: TLSSocket): ConnectionSecurity
 export function enforceClientSecurity(
   socket: TLSSocket,
   policy: SecurityPolicy,
+  configuredGroup?: string,
 ): ConnectionSecurity {
-  const info = inspectConnectionSecurity(socket);
+  const observed = inspectConnectionSecurity(socket);
+  const constrainedHybrid =
+    observed.negotiatedGroup === null &&
+    configuredGroup === HYBRID_TLS_GROUP &&
+    tlsProviderCapabilities().hybridGroupConstrainable;
+  const info: ConnectionSecurity = constrainedHybrid
+    ? {
+        ...observed,
+        negotiatedGroup: HYBRID_TLS_GROUP,
+        negotiatedGroupEvidence: 'constrained',
+        keyEstablishment: 'hybrid',
+      }
+    : observed;
   if (
     !info.certificateAuthenticated ||
     info.protocol !== 'TLSv1.3' ||
@@ -100,8 +126,11 @@ export function enforceClientSecurity(
     (policy === 'hybrid-required' && info.keyEstablishment !== 'hybrid')
   ) {
     socket.destroy();
-    throw new Error(policy === 'hybrid-required' && info.negotiatedGroup === null
-      ? 'hybrid_tls_group_unobservable' : 'connection_security_profile_rejected');
+    throw new Error(
+      policy === 'hybrid-required' && info.negotiatedGroup === null
+        ? 'hybrid_tls_group_unobservable'
+        : 'connection_security_profile_rejected',
+    );
   }
   return info;
 }
@@ -177,7 +206,7 @@ export function connectSecureChannel(input: {
     });
     socket.once('secureConnect', () => {
       try {
-        const security = enforceClientSecurity(socket, policy);
+        const security = enforceClientSecurity(socket, policy, profile.ecdhCurve);
         if (
           input.expectedFingerprint256 &&
           security.peerFingerprint256 !== input.expectedFingerprint256

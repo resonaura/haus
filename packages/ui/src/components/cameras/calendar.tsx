@@ -1,11 +1,18 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useEffect, useState } from 'react';
-import { corners, insets, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { HausCalendar, HausPopover, Pressable, Row, Stack, Text } from '../../primitives/index.js';
-import { UiIcon } from '../icon.js';
-import { cameraGlass, cameraPopupSurface } from './surfaces.js';
+import { px, rgba } from '../../ir/geometry.js';
+import {
+  Button,
+  HausCalendar,
+  HausPopover,
+  Pressable,
+  Stack,
+  Text,
+  ToolbarGroup,
+} from '../../primitives/index.js';
+import { CameraControlIcon, CameraControlText } from './chrome/glyph.js';
+import { cameraPopupSurface, useCameraControlGlass } from './surfaces.js';
 
 export function CameraRecordingCalendar({
   day,
@@ -20,6 +27,7 @@ export function CameraRecordingCalendar({
   readonly loadMonth?: (month: string) => Promise<readonly string[]>;
   readonly onChange: (day: string) => void;
 }) {
+  const material = useCameraControlGlass();
   const [open, setOpen] = useState(false);
   const [month, setMonth] = useState(day.slice(0, 7));
   const [recorded, setRecorded] = useState<readonly string[]>([]);
@@ -54,38 +62,18 @@ export function CameraRecordingCalendar({
     );
   };
   const dayButton = (next: boolean) => (
-    <Pressable
+    <Button
       id={next ? 'camera-day-next' : 'camera-day-prev'}
-      ariaLabel={next ? 'Next day' : 'Previous day'}
+      size="lg"
+      variant="plain"
+      icon={<CameraControlIcon name={next ? 'chevron-right' : 'chevron-left'} size={16} />}
+      aria-label={next ? 'Next day' : 'Previous day'}
       disabled={next && day >= today}
-      onActivate={() => shiftDay(next ? 1 : -1)}
-      style={{
-        layout: {
-          display: 'flex',
-          width: px(28),
-          height: px(28),
-          alignItems: 'center',
-          justifyContent: 'center',
-        },
-        corners: corners(10),
-        opacity: next && day >= today ? 0.35 : 1,
-        states: { hover: { material: new SolidMaterial(rgba(255, 255, 255, 0.12)) } },
-      }}
-    >
-      <UiIcon name={next ? 'chevron-right' : 'chevron-left'} size={16} color="#ffffff" />
-    </Pressable>
+      onPress={() => shiftDay(next ? 1 : -1)}
+    />
   );
   return (
-    <Row
-      gapPx={2}
-      style={{
-        layout: { padding: insets(3, 5) },
-        material: cameraGlass(0.44),
-        border: { width: 0.5, color: rgba(255, 255, 255, 0.05) },
-        corners: corners(14),
-        pointerEvents: 'auto',
-      }}
-    >
+    <ToolbarGroup size="lg" style={{ material }}>
       {dayButton(false)}
       <HausPopover
         id="camera-calendar-popover"
@@ -94,37 +82,23 @@ export function CameraRecordingCalendar({
         placement="bottom"
         style={cameraPopupSurface}
         trigger={
-          <Pressable
+          <Button
             id="camera-calendar-toggle"
-            ariaLabel="Choose recording date"
-            ariaExpanded={open}
-            onActivate={() => setOpen((value) => !value)}
-            style={{
-              layout: {
-                display: 'flex',
-                direction: 'row',
-                alignItems: 'center',
-                height: px(28),
-                gap: px(7),
-                padding: insets(0, 8),
-              },
-              corners: corners(10),
-              states: { hover: { material: new SolidMaterial(rgba(255, 255, 255, 0.12)) } },
-            }}
+            size="lg"
+            variant="plain"
+            icon={<CameraControlIcon name="calendar" size={14} color="rgba(255, 255, 255, 0.78)" />}
+            aria-label="Choose recording date"
+            aria-expanded={open}
+            onPress={() => setOpen((value) => !value)}
           >
-            <Text
-              size={11.5}
-              weight={500}
-              style={{ pointerEvents: 'none', typography: { color: rgba(255, 255, 255, 0.94) } }}
-            >
+            <CameraControlText>
               {new Date(`${day}T12:00:00`).toLocaleDateString([], {
                 month: 'short',
                 day: 'numeric',
                 year: 'numeric',
               })}
-            </Text>
-            <UiIcon name="calendar" size={14} color="rgba(255, 255, 255, 0.78)" />
-          </Pressable>
+            </CameraControlText>
+          </Button>
         }
       >
         <Stack gapPx={10} style={{ layout: { width: px(270) } }}>
@@ -158,6 +132,6 @@ export function CameraRecordingCalendar({
         </Stack>
       </HausPopover>
       {dayButton(true)}
-    </Row>
+    </ToolbarGroup>
   );
 }

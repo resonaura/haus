@@ -23,6 +23,7 @@ import { composeStyles } from '../../styles/sheet.js';
 import {
   CONTROL_SIZES,
   createGlassSurfaceMaterial,
+  createPersistentBarBackdropMaterial,
   parseColorInput,
   type ControlSize,
 } from '../../tokens/controls.js';
@@ -38,7 +39,8 @@ export interface ButtonProps {
   readonly id?: string;
   /** Leading glyph; when `children` is omitted, renders a circular icon-only button. */
   readonly icon?: React.ReactNode;
-  readonly variant?: 'glass' | 'filled';
+  readonly variant?: 'glass' | 'filled' | 'plain';
+  readonly backdropBlur?: boolean;
   readonly destructive?: boolean;
   readonly tint?: string | ColorValue;
   readonly loading?: boolean;
@@ -67,6 +69,7 @@ export function Button({
   id,
   icon,
   variant = 'glass',
+  backdropBlur = false,
   destructive = false,
   tint,
   loading = false,
@@ -154,14 +157,27 @@ export function Button({
 
   const surfaceMaterial = React.useMemo(
     () =>
-      filledLook
-        ? new SolidMaterial(fillBase)
-        : createGlassSurfaceMaterial(ctx.theme, {
-            variant: within ? 'within' : 'field',
-            rimPreset: 'none',
-            reducedTransparency: ctx.viewport.reducedTransparency,
-          }),
-    [ctx.theme, ctx.viewport.reducedTransparency, fillBase, filledLook, within],
+      variant === 'plain'
+        ? new SolidMaterial(transparentColor)
+        : filledLook
+          ? new SolidMaterial(fillBase)
+          : backdropBlur
+            ? createPersistentBarBackdropMaterial(ctx.theme, ctx.liquidGlass)
+            : createGlassSurfaceMaterial(ctx.theme, {
+                variant: within ? 'within' : 'field',
+                rimPreset: 'none',
+                reducedTransparency: ctx.viewport.reducedTransparency,
+              }),
+    [
+      backdropBlur,
+      ctx.liquidGlass,
+      ctx.theme,
+      ctx.viewport.reducedTransparency,
+      fillBase,
+      filledLook,
+      variant,
+      within,
+    ],
   );
 
   const leadingNode = spinMode ? (
@@ -205,7 +221,7 @@ export function Button({
     <Box
       motionLayer={press.motionLayer}
       motionLayerRef={press.motionLayerRef}
-      style={{ layout: { display: 'inline-flex', position: 'relative' } }}
+      style={{ layout: { display: 'inline-flex', position: 'relative', flexShrink: 0 } }}
       onLayout={press.onLayout}
       onPointerDownEvent={press.onPointerDownEvent}
       onPointerMoveEvent={press.onPointerMoveEvent}
@@ -244,6 +260,8 @@ export function Button({
               justifyContent: 'center',
               gap: px(8),
               height: px(dim.height),
+              minHeight: px(dim.height),
+              flexShrink: 0,
               ...(iconOnly
                 ? { width: px(dim.height), padding: insets(0) }
                 : { padding: insets(0, dim.padX, 0, icon != null ? dim.padX - 4 : dim.padX) }),
@@ -251,7 +269,11 @@ export function Button({
             },
             material: surfaceMaterial,
             corners: corners(999, 'round'),
-            border: { width: 0.5, style: 'solid', color: colorToken('materialEdge') },
+            border: {
+              width: variant === 'plain' ? 0 : 0.5,
+              style: 'solid',
+              color: colorToken('materialEdge'),
+            },
             typography: {
               fontFamily: 'sans',
               size: dim.fontSize,
@@ -267,20 +289,23 @@ export function Button({
               disabled || loading
                 ? undefined
                 : {
-                    hover: filledLook
-                      ? {
-                          material: new SolidMaterial(
-                            mixColor(fillBase, rgba(255, 255, 255, 1), 0.12),
-                          ),
-                        }
-                      : {
-                          material: createGlassSurfaceMaterial(ctx.theme, {
-                            variant: within ? 'within' : 'field',
-                            active: true,
-                            rimPreset: 'none',
-                            reducedTransparency: ctx.viewport.reducedTransparency,
-                          }),
-                        },
+                    hover:
+                      variant === 'plain'
+                        ? { material: new SolidMaterial(colorToken('glassWithin')) }
+                        : filledLook
+                          ? {
+                              material: new SolidMaterial(
+                                mixColor(fillBase, rgba(255, 255, 255, 1), 0.12),
+                              ),
+                            }
+                          : {
+                              material: createGlassSurfaceMaterial(ctx.theme, {
+                                variant: within ? 'within' : 'field',
+                                active: true,
+                                rimPreset: 'none',
+                                reducedTransparency: ctx.viewport.reducedTransparency,
+                              }),
+                            },
                     pressed: filledLook
                       ? {
                           material: new SolidMaterial(mixColor(fillBase, rgba(0, 0, 0, 1), 0.15)),
@@ -313,7 +338,7 @@ export function Button({
         ) : (
           children
         )}
-        {!ctx.viewport.reducedTransparency && (
+        {variant !== 'plain' && !ctx.viewport.reducedTransparency && (
           <GlassRim
             preset="pill"
             radiusPx={Math.round(dim.height / 2)}

@@ -11,14 +11,15 @@ import {
   rgba,
   transparentColor,
 } from '../ir/geometry.js';
-import { BackdropMaterial, GradientMaterial, SolidMaterial } from '../ir/materials.js';
+import { GradientMaterial, SolidMaterial } from '../ir/materials.js';
 import type { UiStyleSpec } from '../ir/node.js';
 import { useHausUi } from '../primitives/context.js';
 import { Box, Pressable, Text } from '../primitives/elements.js';
 import { GlassRim } from '../primitives/glass-rim.js';
 import { ProgressiveBlur } from '../primitives/media.js';
 import { resolveColorToCss } from '../renderers/contract.js';
-import { resolvePersistentBarGlass, type HomeCategoryDockGlass } from './category/filter.js';
+import { createPersistentBarBackdropMaterial } from '../tokens/controls.js';
+import { type HomeCategoryDockGlass } from './category/filter.js';
 import { UiIcon } from './icon.js';
 
 const row = {
@@ -87,15 +88,6 @@ export function DesktopTopbar({
   const barHeight = compact ? 57 : 61;
   const menuVisible = Boolean(onOpenNavigation && (showMenu ?? compact));
   const mutedInk = resolveColorToCss(colorToken('textMuted'), theme, false);
-  const resolvedTopbarGlass = liquidGlass
-    ? resolvePersistentBarGlass(liquidGlass, theme.mode === 'dark')
-    : undefined;
-  const topbarBlur =
-    resolvedTopbarGlass && (liquidGlass?.enabled || liquidGlass?.blurPx !== undefined)
-      ? resolvedTopbarGlass.blurRadius
-      : 24;
-  const topbarSaturation =
-    resolvedTopbarGlass && liquidGlass?.enabled ? resolvedTopbarGlass.saturation : 1.25;
 
   const useUnifiedProgressiveCurtain = underBlurHeightPx > 0 && !viewport.reducedTransparency;
 
@@ -117,15 +109,7 @@ export function DesktopTopbar({
         },
         material: useUnifiedProgressiveCurtain
           ? undefined
-          : new BackdropMaterial(
-              {
-                blurRadius: topbarBlur,
-                saturation: topbarSaturation,
-                tintColor: colorToken('canvas', 0.78),
-                tintOpacity: 0.78,
-              },
-              { fallbackColor: colorToken('card') },
-            ),
+          : createPersistentBarBackdropMaterial(theme, liquidGlass),
       }}
     >
       {useUnifiedProgressiveCurtain && (

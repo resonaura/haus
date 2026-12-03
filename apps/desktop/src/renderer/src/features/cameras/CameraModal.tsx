@@ -35,7 +35,7 @@ import {
   CameraToolButton,
   CameraSurfaceTheme,
   CameraViewPicker,
-  type CameraViewMode,
+  CameraViewMode,
 } from '@haus/ui/components';
 import { insets } from '@haus/ui/ir';
 import { useDelayedPending } from '../../hooks/useDelayedPending';
@@ -158,7 +158,7 @@ export function CameraModal({
     return () => document.removeEventListener('keydown', dismiss, true);
   }, [controlsOpen]);
   const [videoReady, setVideoReady] = useState(false);
-  const [view, setView] = useState<CameraViewMode>('live');
+  const [view, setView] = useState<CameraViewMode>(CameraViewMode.Live);
   const [endedId, setEndedId] = useState<string>();
   const [playback, setPlayback] = useState({ seconds: 0, duration: 0, playing: false });
   const [recording, setRecording] = useState<CameraEvent>();
@@ -166,11 +166,11 @@ export function CameraModal({
   const [recordingReady, setRecordingReady] = useState(false);
   const recordingRef = useRef(recording);
   recordingRef.current = recording;
-  const liveEnabled = view === 'live' && !demo && sourceAvailable && !recording;
+  const liveEnabled = view === CameraViewMode.Live && !demo && sourceAvailable && !recording;
   const liveMuted = useRef(true);
-  liveMuted.current = muted || Boolean(recording) || view !== 'live';
+  liveMuted.current = muted || Boolean(recording) || view !== CameraViewMode.Live;
   const livePresented = useRef(true);
-  livePresented.current = view === 'live' && !recording;
+  livePresented.current = view === CameraViewMode.Live && !recording;
   const handoff = useCameraHandoff(recording ? recordingReady : liveEnabled && videoReady);
   const captureFrame = handoff.capture;
   const chooseRecording = useCallback(
@@ -252,7 +252,7 @@ export function CameraModal({
   useCameraLiveStream({
     entityId: entity.entity_id,
     enabled: liveEnabled,
-    held: view === 'live' && !demo && sourceAvailable,
+    held: view === CameraViewMode.Live && !demo && sourceAvailable,
     serverUrl,
     retry,
     video,
@@ -302,14 +302,12 @@ export function CameraModal({
             data-video-fill={String(fill)}
           >
             <CameraToolButton
-              circular
               icon="x"
               label="Close dialog"
               className="camera-close-trigger"
               onPress={onClose}
             />
             <CameraToolButton
-              circular
               icon="settings-2"
               label="Camera settings"
               className="camera-settings-trigger"
@@ -344,15 +342,15 @@ export function CameraModal({
             <Modal.Body className="camera-modal-body">
               <Box
                 boxRef={viewer}
-                className={`camera-stage ${view === 'live' ? 'is-live-view' : 'is-events-view'}`}
+                className={`camera-stage ${view === CameraViewMode.Live ? 'is-live-view' : 'is-events-view'}`}
               >
-                {view === 'events' && !recording && (
+                {view === CameraViewMode.Events && !recording && (
                   <Box className="camera-history-placeholder">
                     <Video size={32} />
                     <Text semantic="p">Choose a recorded moment</Text>
                   </Box>
                 )}
-                {(view === 'live' || recording) && (
+                {(view === CameraViewMode.Live || recording) && (
                   <Box className="camera-live-panel">
                     <CameraMediaStage
                       className={`camera-player ${recording ? 'is-history' : ''}`}
@@ -578,7 +576,7 @@ export function CameraModal({
                             )?.requestFullscreen();
                         void operation?.catch((reason) => setError(message(reason)));
                       }}
-                      extras={
+                      extras={[
                         <>
                           {!recording && (
                             <CameraPtzControls
@@ -603,8 +601,8 @@ export function CameraModal({
                               providerHint={talkProviderHint}
                             />
                           )}
-                        </>
-                      }
+                        </>,
+                      ]}
                     />
                   </Box>
                 )}
@@ -622,7 +620,7 @@ export function CameraModal({
                   }}
                   cameraId={entity.entity_id}
                   demo={demo}
-                  expanded={view === 'events'}
+                  expanded={view === CameraViewMode.Events}
                   selected={recording}
                   endedId={endedId}
                   playback={playback}

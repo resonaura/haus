@@ -8,8 +8,13 @@
 import * as React from 'react';
 import { createHausUiTheme } from '../generated/index.js';
 import type { ViewportMetrics } from '../ir/geometry.js';
+import {
+  sanitizeLiquidGlassSettings,
+  type LiquidGlassSettings,
+  type PersistentBarGlassConfig,
+} from '../ir/liquid-glass-shader.js';
 import { createDefaultShaderRegistry, type ShaderPassDescriptor } from '../ir/materials.js';
-import type { ThemeMode, UiNode } from '../ir/node.js';
+import type { ThemeMode, UiNode, UiTheme } from '../ir/node.js';
 import { Theme } from '../ir/theme.js';
 import { resolveThemeCssVariables, type RenderContext } from '../renderers/contract.js';
 import { DOM_HOST_ADAPTER } from '../renderers/dom-host.js';
@@ -58,6 +63,10 @@ function readViewportMetrics(): ViewportMetrics {
 
 export interface HausUiContextValue extends RenderContext {
   readonly themeDefinition: Theme;
+  /** Root theme from the enclosing `HausUiProvider`, unaffected by `HausUiThemeScope`. */
+  readonly globalTheme: UiTheme;
+  readonly globalThemeDefinition: Theme;
+  readonly liquidGlass?: PersistentBarGlassConfig;
   readonly host: UiHostAdapter;
   readonly contentHost: UiContentHost;
   readonly portal?: (node: React.ReactNode) => React.ReactNode;
@@ -101,6 +110,8 @@ export function useHausUi(): HausUiContextValue {
     return {
       ...ctx,
       themeDefinition: Theme.default,
+      globalTheme: theme,
+      globalThemeDefinition: Theme.default,
       host: DOM_HOST_ADAPTER,
       contentHost: DOM_HOST_ADAPTER,
       domRenderer: DOM_RENDERER,
@@ -155,6 +166,7 @@ export function HausUiThemeScope({
 export interface HausUiProviderProps {
   readonly mode?: ThemeMode | 'auto';
   readonly theme?: Theme;
+  readonly liquidGlass?: Partial<LiquidGlassSettings> | PersistentBarGlassConfig;
   readonly reducedTransparency?: boolean;
   readonly viewport?: Partial<ViewportMetrics>;
   readonly viewportWidth?: number;
@@ -171,6 +183,7 @@ export interface HausUiProviderProps {
 export function HausUiProvider({
   mode = 'auto',
   theme: themeDefinition = Theme.default,
+  liquidGlass,
   reducedTransparency,
   viewport: viewportOverride,
   viewportWidth,
@@ -247,6 +260,14 @@ export function HausUiProvider({
     [reducedTransparency, viewport, viewportOverride, viewportWidth, viewportHeight],
   );
 
+  const resolvedLiquidGlass = React.useMemo<PersistentBarGlassConfig | undefined>(() => {
+    if (!liquidGlass) return undefined;
+    const sanitized = sanitizeLiquidGlassSettings(liquidGlass);
+    return 'blurPx' in liquidGlass && liquidGlass.blurPx !== undefined
+      ? { ...sanitized, blurPx: liquidGlass.blurPx }
+      : sanitized;
+  }, [liquidGlass]);
+
   const value = React.useMemo<HausUiContextValue>(() => {
     const theme =
       themeDefinition === Theme.default
@@ -258,6 +279,9 @@ export function HausUiProvider({
     return {
       ...ctx,
       themeDefinition,
+      globalTheme: theme,
+      globalThemeDefinition: themeDefinition,
+      liquidGlass: resolvedLiquidGlass,
       host,
       contentHost,
       portal,
@@ -272,6 +296,7 @@ export function HausUiProvider({
   }, [
     themeDefinition,
     resolvedMode,
+    resolvedLiquidGlass,
     effectiveViewport,
     shaderRegistry,
     host,

@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { CameraTalkPort, CameraTalkSession } from '../../controls/camera/talk.js';
-import { Box, HausSpinner, Pressable, Row, Text } from '../../primitives/index.js';
+import { Box, Button, HausSpinner, Row, Text } from '../../primitives/index.js';
 import { corners, px, rgba } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
-import { cameraGlass } from './surfaces.js';
-import { UiIcon } from '../icon.js';
+import { cameraGlass, useCameraControlGlass } from './surfaces.js';
+import { CameraControlIcon } from './chrome/glyph.js';
 
 export function CameraTalkControl({
   port,
@@ -17,6 +17,7 @@ export function CameraTalkControl({
   readonly available: boolean;
   readonly unavailableReason?: string;
 }) {
+  const material = useCameraControlGlass();
   const [state, setState] = useState<'idle' | 'connecting' | 'speaking'>('idle');
   const [error, setError] = useState('');
   const [level, setLevel] = useState(0);
@@ -83,47 +84,41 @@ export function CameraTalkControl({
   };
   return (
     <Box style={{ layout: { position: 'relative' } }}>
-      <Pressable
+      <Button
         id="camera-talk"
-        ariaLabel={
+        size="lg"
+        style={{ material }}
+        aria-label={
           state === 'speaking'
             ? 'Stop talking'
             : state === 'connecting'
               ? 'Cancel talkback connection'
               : 'Talk through camera'
         }
-        ariaPressed={state === 'speaking'}
-        onActivate={() => (state === 'idle' ? void start() : stop())}
-        style={{
-          layout: { width: px(32), height: px(32), justifyContent: 'center', alignItems: 'center' },
-          corners: corners(12),
-          material: new SolidMaterial(rgba(255, 255, 255, state === 'speaking' ? 0.18 : 0)),
-          states: {
-            hover: { material: new SolidMaterial(rgba(255, 255, 255, 0.12)) },
-            pressed: { transform: { scale: 0.95 } },
-          },
-        }}
-      >
-        {state === 'connecting' ? (
-          <HausSpinner size={16} label="Connecting talkback" />
-        ) : state === 'speaking' ? (
-          <Row align="center" gapPx={2} ariaHidden style={{ pointerEvents: 'none' }}>
-            {[0.5, 0.8, 1, 0.8, 0.5].map((weight, index) => (
-              <Box
-                key={index}
-                style={{
-                  layout: { width: px(2), height: px(3 + 15 * Math.min(1, level) * weight) },
-                  corners: corners(2),
-                  material: new SolidMaterial(rgba(255, 255, 255, 1)),
-                  transitionMs: 60,
-                }}
-              />
-            ))}
-          </Row>
-        ) : (
-          <UiIcon name={available && port ? 'mic' : 'mic-off'} size={17} color="#ffffff" />
-        )}
-      </Pressable>
+        aria-pressed={state === 'speaking'}
+        icon={
+          state === 'connecting' ? (
+            <HausSpinner size={16} label="Connecting talkback" />
+          ) : state === 'speaking' ? (
+            <Row align="center" gapPx={2} ariaHidden style={{ pointerEvents: 'none' }}>
+              {[0.5, 0.8, 1, 0.8, 0.5].map((weight, index) => (
+                <Box
+                  key={index}
+                  style={{
+                    layout: { width: px(2), height: px(3 + 15 * Math.min(1, level) * weight) },
+                    corners: corners(2),
+                    material: new SolidMaterial(rgba(255, 255, 255, 1)),
+                    transitionMs: 60,
+                  }}
+                />
+              ))}
+            </Row>
+          ) : (
+            <CameraControlIcon name={available && port ? 'mic' : 'mic-off'} />
+          )
+        }
+        onPress={() => (state === 'idle' ? void start() : stop())}
+      />
       {error && (
         <Box
           role="alert"

@@ -28,6 +28,7 @@ export interface HostImageProps {
   readonly transitionMs?: number;
   readonly dropShadow?: HostImageDropShadow;
   readonly onLoad?: (size: { readonly width: number; readonly height: number }) => void;
+  readonly onVisualSample?: (sample: HostPixelSample | null) => void;
   readonly style?: UiStyleSpec;
 }
 
@@ -208,11 +209,16 @@ export interface HostVideoEvent {
   readonly target: unknown;
 }
 
-export interface HostVideoFrame {
+export interface HostPixelSample {
   readonly width: number;
   readonly height: number;
   readonly pixels: Uint8Array;
   readonly format: 'bgra' | 'rgba';
+  readonly sourceWidth?: number;
+  readonly sourceHeight?: number;
+}
+
+export interface HostVideoFrame extends HostPixelSample {
   readonly time?: number;
 }
 
@@ -226,6 +232,7 @@ export interface HostVideoFramePlayback {
 }
 
 export interface HostVideoProps {
+  readonly onVisualSample?: (sample: HostPixelSample | null) => void;
   readonly composition?: import('../controls/camera/presentation.js').MediaCompositionOptions;
   readonly id?: string;
   readonly videoRef?: React.Ref<unknown>;

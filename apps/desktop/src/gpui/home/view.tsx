@@ -177,6 +177,7 @@ export function LiveHome({
       return (
         <HausUiProvider
           mode={dark ? 'dark' : 'light'}
+          liquidGlass={preferences.liquidGlass}
           reducedTransparency={reducedTransparency}
           contentHost={GPUIX_CONTENT_HOST}
           haptics={platform.haptics}
@@ -275,6 +276,7 @@ export function LiveHome({
   return (
     <HausUiProvider
       mode={dark ? 'dark' : 'light'}
+      liquidGlass={preferences.liquidGlass}
       reducedTransparency={reducedTransparency}
       contentHost={GPUIX_CONTENT_HOST}
       haptics={platform.haptics}

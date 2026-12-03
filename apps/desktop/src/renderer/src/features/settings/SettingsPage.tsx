@@ -25,7 +25,7 @@ import { BridgeSuggestions } from './bridges';
 import { IconAppearancePicker } from './IconAppearancePicker';
 import { LiquidGlassSettingsPanel } from './LiquidGlassSettingsPanel';
 import { useEffect, useState } from 'react';
-import { describeHubSecurity, type HubSecuritySnapshot } from '../../../shared/security';
+import { describeHubSecurity, type HubSecuritySnapshot } from '../../../../shared/security';
 
 type Props = Pick<
   HausController,
@@ -47,7 +47,9 @@ export function SettingsPage({
   onDisconnect,
   go,
 }: Props) {
-  const [hubSecurity, setHubSecurity] = useState<HubSecuritySnapshot | undefined>(() => session);
+  const [hubSecurity, setHubSecurity] = useState<HubSecuritySnapshot | undefined>(() =>
+    session?.kind === 'haus-hub' ? session : undefined,
+  );
   useEffect(() => {
     setHubSecurity(session?.kind === 'haus-hub' ? session : undefined);
     if (session?.kind !== 'haus-hub') return;

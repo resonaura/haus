@@ -6,6 +6,7 @@
  */
 
 import * as React from 'react';
+import type { PersistentBarGlassConfig } from '../ir/liquid-glass-shader.js';
 import type { UiStyleSpec } from '../ir/node.js';
 import { buttonStyles, type HausButtonVariant, type HausControlSize } from '../styles/controls.js';
 import { composeStyles } from '../styles/sheet.js';
@@ -126,6 +127,10 @@ export interface HausSegmentedControlProps<T extends string = string> {
   readonly value: T;
   readonly options: readonly HausSegmentedOption<T>[];
   readonly size?: HausControlSize;
+  /** Enables a theme- and blur-aware frosted glass backdrop beneath segmented controls. */
+  readonly backdropBlur?: boolean;
+  /** Optional Liquid Glass / blur settings override (defaults to `HausUiProvider.liquidGlass`). */
+  readonly liquidGlass?: PersistentBarGlassConfig;
   readonly 'aria-label'?: string;
   readonly className?: string;
   readonly style?: UiStyleSpec;
@@ -137,6 +142,8 @@ export function HausSegmentedControl<T extends string = string>({
   value,
   options,
   size,
+  backdropBlur,
+  liquidGlass,
   'aria-label': ariaLabel,
   className,
   style,
@@ -147,6 +154,8 @@ export function HausSegmentedControl<T extends string = string>({
       id={id}
       value={value}
       size={size}
+      backdropBlur={backdropBlur}
+      liquidGlass={liquidGlass}
       items={options as readonly SegmentedControlItem<T>[]}
       aria-label={ariaLabel}
       className={className}

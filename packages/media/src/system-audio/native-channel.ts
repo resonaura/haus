@@ -36,13 +36,13 @@ export async function openNativeRouteChannel(input: {
 }): Promise<HausMediaTransportClient> {
   const url = secureNativeMediaUrl(input.url, MEDIA_API_PATHS.routeUplink(input.routeId));
   const request = url.protocol === 'https:' ? httpsRequest : httpRequest;
-  const tlsOptions =
-    url.protocol === 'https:' ? { ...tlsProfileOptions('hybrid-required'), ca: input.ca } : {};
+  const tlsProfile = url.protocol === 'https:' ? tlsProfileOptions('hybrid-required') : undefined;
+  const tlsOptions = tlsProfile ? { ...tlsProfile, ca: input.ca } : {};
   const verifySocket = (socket: Socket) => {
     if (!(socket instanceof TLSSocket)) return;
     const verify = () => {
       try {
-        enforceClientSecurity(socket, 'hybrid-required');
+        enforceClientSecurity(socket, 'hybrid-required', tlsProfile?.ecdhCurve);
       } catch {
         socket.destroy(new Error('native_media_hybrid_tls_required'));
       }

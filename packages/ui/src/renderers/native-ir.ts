@@ -342,7 +342,12 @@ export class NativeSceneGraphRenderer implements UiRenderer<HausSceneGraphIR> {
             break;
           case 'backdrop': {
             const tintColor = material.backdrop.tintColor ?? material.fallbackColor;
-            fillColorRgba = resolveColorToRgbaTuple(tintColor, context.theme);
+            const tint = resolveColorToRgbaTuple(tintColor, context.theme);
+            const opacity = material.backdrop.tintOpacity;
+            fillColorRgba =
+              opacity !== undefined && tint[3] >= 0.99
+                ? [tint[0], tint[1], tint[2], Math.max(0, Math.min(1, opacity))]
+                : tint;
             backdrop = {
               blurRadiusPx: material.backdrop.blurRadius,
               saturation: material.backdrop.saturation ?? 1,

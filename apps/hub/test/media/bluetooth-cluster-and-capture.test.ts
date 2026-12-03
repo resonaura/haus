@@ -285,7 +285,12 @@ describe('P53 Multi-process Bluetooth cluster ownership, Linux A2DP sink capture
     expect(capState.nodeName).toBe('bluez_input.AA_BB_CC_DD_EE_99.a2dp_sink');
     expect(spawnedArgs).toContain('--target=bluez_input.AA_BB_CC_DD_EE_99.a2dp_sink');
 
-    for (let i = 0; i < 30 && receivedFrames.length < 3; i++) {
+    for (
+      let i = 0;
+      i < 30 &&
+      (receivedFrames.length < 3 || (bt.getReceiverOsCaptureState()?.framesCaptured ?? 0) < 960 * 4);
+      i++
+    ) {
       await new Promise((r) => setTimeout(r, 50));
     }
     expect((bt.getReceiverOsCaptureState()?.framesCaptured ?? 0)).toBeGreaterThanOrEqual(960 * 4);

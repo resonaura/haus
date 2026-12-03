@@ -245,10 +245,15 @@ function applyMaterialCss(
     case 'backdrop': {
       const tintColor = material.backdrop.tintColor ?? material.fallbackColor;
       const [r, g, b, a] = resolveColorToSrgb(tintColor, theme);
+      const tintOpacity = material.backdrop.tintOpacity;
+      const backgroundColor =
+        tintOpacity !== undefined && a >= 0.99
+          ? `rgba(${r}, ${g}, ${b}, ${Number(Math.max(0, Math.min(1, tintOpacity)).toFixed(3))})`
+          : resolveColorToCss(tintColor, theme);
       if (viewport.reducedTransparency) {
         target.backgroundColor = `rgba(${r}, ${g}, ${b}, ${Math.max(a, 0.94)})`;
       } else {
-        target.backgroundColor = resolveColorToCss(tintColor, theme);
+        target.backgroundColor = backgroundColor;
         const bf = buildBackdropFilterCss(material.backdrop);
         target.backdropFilter = bf;
         target.WebkitBackdropFilter = bf;

@@ -7,6 +7,7 @@ const hybrid = {
   protocol: 'TLSv1.3',
   keyEstablishment: 'hybrid' as const,
   negotiatedGroup: 'X25519MLKEM768',
+  negotiatedGroupEvidence: 'observed' as const,
   certificateAuthenticated: true,
   authentication: 'classical-certificate' as const,
   resumed: false,
@@ -16,7 +17,25 @@ const hybrid = {
 it('labels a connection hybrid only when a fresh authenticated handshake proves it', () => {
   expect(resolveHubSecurityState(true, true, hybrid)).toBe('hybrid-verified');
   expect(resolveHubSecurityState(true, true, { ...hybrid, resumed: true })).toBe('unknown');
-  expect(resolveHubSecurityState(true, true, { ...hybrid, certificateAuthenticated: false })).toBe('unknown');
+  expect(resolveHubSecurityState(true, true, { ...hybrid, certificateAuthenticated: false })).toBe(
+    'unknown',
+  );
+  expect(
+    resolveHubSecurityState(true, true, { ...hybrid, negotiatedGroupEvidence: undefined }),
+  ).toBe('unknown');
+});
+
+it('discloses when the provider constrained rather than reported the hybrid group', () => {
+  expect(
+    describeHubSecurity({
+      securityState: 'hybrid-verified',
+      security: { ...hybrid, negotiatedGroupEvidence: 'constrained' },
+    }),
+  ).toEqual({
+    title: 'Encrypted · hybrid key establishment',
+    detail:
+      'TLSv1.3 · X25519MLKEM768 (constrained by this client) · classical certificate authentication',
+  });
 });
 
 it('recognizes only explicit loopback HTTP origins for restricted compatibility', () => {
@@ -27,9 +46,12 @@ it('recognizes only explicit loopback HTTP origins for restricted compatibility'
 });
 
 it('shows deferred legacy transport without claiming encryption', () => {
-  expect(describeHubSecurity({ securityState: 'legacy-restricted', securityMigration: 'deferred' })).toEqual({
+  expect(
+    describeHubSecurity({ securityState: 'legacy-restricted', securityMigration: 'deferred' }),
+  ).toEqual({
     title: 'Restricted legacy transport',
-    detail: 'Hybrid upgrade deferred; the saved session remains on this device and no token was sent over remote HTTP.',
+    detail:
+      'Hybrid upgrade deferred; the saved session remains on this device and no token was sent over remote HTTP.',
   });
 });
 

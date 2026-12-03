@@ -2,24 +2,27 @@
 
 import type { HttpFetch } from '@haus/ipc/http';
 import { randomUUID } from 'node:crypto';
+import type { HubTransportTrust } from '@haus/core/protocol';
 import type { DesktopHubSessionManager } from '../../hub-session.js';
-import { loadHubIdentity, postHubJson } from '../transport.js';
+import { postHubJson } from '../transport.js';
 import { isGrant, isRecord } from '../types.js';
 
 export const HUB_PAIRING_REQUIRED = 'pairing_code_required';
 
 export class HubPairingClient {
   private pending?: {
+    requestUrl: string;
     url: string;
     sessionId: string;
     hubId: string;
     homeId: string;
     name?: string;
+    transportTrust?: HubTransportTrust;
   };
   private generation = 0;
 
   constructor(
-    private readonly manager: Pick<DesktopHubSessionManager, 'onboard'>,
+    private readonly manager: Pick<DesktopHubSessionManager, 'onboard' | 'preparePairing'>,
     private readonly fetchFn: HttpFetch,
   ) {}
 
@@ -29,19 +32,21 @@ export class HubPairingClient {
     this.cancel();
     const generation = this.generation;
     const base = url.replace(/\/+$/, '');
-    const identity = await loadHubIdentity(this.fetchFn, base);
+    const route = await this.manager.preparePairing(base);
     if (generation !== this.generation) throw new Error('Pairing was superseded. Start again.');
-    const offer = await postHubJson(this.fetchFn, `${base}/api/auth/challenge`, {});
+    const offer = await postHubJson(this.fetchFn, `${route.baseUrl}/api/auth/challenge`, {});
     if (generation !== this.generation) throw new Error('Pairing was superseded. Start again.');
     if (!isRecord(offer) || typeof offer.sessionId !== 'string' || !offer.sessionId)
       throw new Error('The Hub could not start pairing.');
 
     this.pending = {
-      url: base,
+      requestUrl: base,
+      url: route.baseUrl,
       sessionId: offer.sessionId,
-      hubId: identity.hubId,
-      homeId: identity.homeId,
-      name: identity.hubName,
+      hubId: route.hubId,
+      homeId: route.homeId,
+      name: route.hubName,
+      ...(route.transportTrust ? { transportTrust: route.transportTrust } : {}),
     };
     const firstOnboarding = offer.firstOnboarding === true;
     return {
@@ -50,7 +55,7 @@ export class HubPairingClient {
         firstOnboarding && typeof offer.challengeCode === 'string'
           ? offer.challengeCode
           : undefined,
-      name: identity.hubName,
+      name: route.hubName,
     };
   }
 
@@ -64,7 +69,7 @@ export class HubPairingClient {
     }
 
     const pending = this.pending;
-    if (!pending || pending.url !== base) throw new Error('Start pairing again.');
+    if (!pending || pending.requestUrl !== base) throw new Error('Start pairing again.');
     this.pending = undefined;
     const generation = this.generation;
     const client = {
@@ -72,7 +77,7 @@ export class HubPairingClient {
       clientName: 'Haus Desktop',
       role: 'admin',
     };
-    const confirmed = await postHubJson(this.fetchFn, `${base}/api/auth/confirm`, {
+    const confirmed = await postHubJson(this.fetchFn, `${pending.url}/api/auth/confirm`, {
       sessionId: pending.sessionId,
       challengeCode: effectiveCode,
       expectedHomeId: pending.homeId,
@@ -87,7 +92,7 @@ export class HubPairingClient {
       grant.clientId !== client.clientId
     )
       throw new Error('The Hub identity changed during pairing. Start again.');
-    await this.manager.onboard(base, grant);
+    await this.manager.onboard(pending.url, grant, undefined, pending.transportTrust);
     return pending.name;
   }
 
