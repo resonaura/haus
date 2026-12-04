@@ -81,10 +81,7 @@ export function SceneTargetInspector({
     const q = replaceQuery.trim().toLowerCase();
     const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
     return [...replacementCandidates]
-      .filter(
-        (item) =>
-          !q || `${item.name} ${item.roomName} ${item.id}`.toLowerCase().includes(q),
-      )
+      .filter((item) => !q || `${item.name} ${item.roomName} ${item.id}`.toLowerCase().includes(q))
       .sort((a, b) => {
         const aMatch = a.domain === missingDomain ? 0 : 1;
         const bMatch = b.domain === missingDomain ? 0 : 1;
@@ -135,7 +132,7 @@ export function SceneTargetInspector({
         </Row>
         <HausButton
           id={`scene-inspector-close-${id}`}
-          variant="ghost"
+          variant="plain"
           size="sm"
           aria-label="Close accessory settings"
           onPress={onClose}
@@ -192,8 +189,7 @@ export function SceneTargetInspector({
               <Stack gapPx={6} style={{ layout: { maxHeight: px(180), overflowY: 'scroll' } }}>
                 {filteredCandidates.slice(0, 24).map((candidate) => {
                   const sameType = candidate.domain === missingDomain;
-                  const icon =
-                    candidate.iconName ?? DEVICE_ICONS[candidate.category ?? 'other'];
+                  const icon = candidate.iconName ?? DEVICE_ICONS[candidate.category ?? 'other'];
                   return (
                     <Pressable
                       key={candidate.id}
@@ -213,7 +209,11 @@ export function SceneTargetInspector({
                         corners: corners(10),
                       }}
                     >
-                      <Row align="center" gapPx={8} style={{ layout: { flexGrow: 1, minWidth: px(0) } }}>
+                      <Row
+                        align="center"
+                        gapPx={8}
+                        style={{ layout: { flexGrow: 1, minWidth: px(0) } }}
+                      >
                         <UiIcon name={icon} size={15} />
                         <Stack gapPx={1} style={{ layout: { flexGrow: 1, minWidth: px(0) } }}>
                           <Text size={12.5} weight={600}>
@@ -391,7 +391,7 @@ export function SceneTargetInspector({
 
       <Row align="center" justify="between" gapPx={10} wrap>
         <HausButton
-          variant="ghost"
+          variant="plain"
           size="sm"
           onPress={() => {
             if (!showRawJson) {
@@ -404,7 +404,13 @@ export function SceneTargetInspector({
           <UiIcon name={showRawJson ? 'chevron-up' : 'chevron-down'} size={13} />
           <Text size={11.5}>{showRawJson ? 'Hide JSON' : 'Stored target JSON'}</Text>
         </HausButton>
-        <HausButton id={`scene-remove-${id}`} variant="danger" size="sm" onPress={onRemove}>
+        <HausButton
+          id={`scene-remove-${id}`}
+          variant="filled"
+          destructive
+          size="sm"
+          onPress={onRemove}
+        >
           <UiIcon name="trash-2" size={13} />
           <Text size={11.5}>{removeLabel}</Text>
         </HausButton>

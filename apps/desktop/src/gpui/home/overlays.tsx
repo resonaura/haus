@@ -1,3 +1,4 @@
+import type { CameraPreviewSnapshot } from '../../shared/camera.js';
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { EditableKind, ManagementPort, PendingPairingRequest } from '@haus/core/transport';
@@ -53,7 +54,10 @@ export interface CameraModalOverlayProps {
   readonly disabled: boolean;
   readonly streaming?: { readonly hub: string; readonly streams: GpuiCameraStreams };
   readonly cameraApi?: GpuiCameraApi;
-  readonly fetchSnapshot?: (id: string) => Promise<string | null>;
+  readonly fetchSnapshot?: (
+    id: string,
+    cachedOnly?: boolean,
+  ) => Promise<CameraPreviewSnapshot | null>;
   readonly onControl: DeviceControl;
   readonly onToggleFullscreen?: () => void;
   readonly onPreferencesPatch?: (patch: Partial<Preferences>) => void;

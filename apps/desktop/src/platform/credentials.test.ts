@@ -1,11 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { describe, expect, it } from 'vitest';
-import {
-  gpuiStateDirectory,
-  openGpuiCredentialStore,
-  type KeyringEntry,
-} from './credentials.js';
+import { gpuiStateDirectory, openGpuiCredentialStore, type KeyringEntry } from './credentials.js';
 
 function memoryKeyring() {
   const values = new Map<string, string>();
@@ -127,7 +123,10 @@ describe('openGpuiCredentialStore', () => {
       createEntry: keyring.createEntry,
     });
     keyring.values.set('Haus GPUIX\0hub-session', '{bad-json');
-    keyring.values.set('Haus GPUIX\0ha-session', JSON.stringify({ url: 'ftp://bad', refreshToken: '' }));
+    keyring.values.set(
+      'Haus GPUIX\0ha-session',
+      JSON.stringify({ url: 'ftp://bad', refreshToken: '' }),
+    );
     await expect(store.loadHubSession()).rejects.toThrow('saved Hub session could not be read');
     await expect(store.loadSession()).rejects.toThrow(
       'saved Home Assistant session could not be read',

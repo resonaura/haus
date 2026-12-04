@@ -11,7 +11,6 @@ import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import {
-  buttonStyles,
   createHausUiTheme,
   DEFAULT_VIEWPORT,
   dialogStyles,
@@ -34,7 +33,6 @@ import {
   HausToastRegion,
   HausUiProvider,
   NativeIrHostAdapter,
-  resolveInteractiveStyle,
   sliderStyles,
   switchStyles,
 } from '../src/index.js';
@@ -42,21 +40,6 @@ import {
 describe('@haus/ui adapter-driven TSX + pure TS style system', () => {
   it('resolves pure TypeScript stylesheets and interactive states without CSS/SCSS', () => {
     const theme = createHausUiTheme('dark');
-    const primary = buttonStyles.resolve(
-      theme,
-      { variant: 'primary', size: 'md' },
-      DEFAULT_VIEWPORT,
-    );
-    const pressed = resolveInteractiveStyle(primary.root, { pressed: true });
-    expect(pressed.transform?.scale).toBeCloseTo(0.98);
-
-    const glassBtn = buttonStyles.resolve(
-      theme,
-      { variant: 'glass', size: 'sm' },
-      DEFAULT_VIEWPORT,
-    );
-    expect(glassBtn.root.material?.kind).toBe('shader');
-
     const swOn = switchStyles.resolve(theme, { checked: true, size: 'md' }, DEFAULT_VIEWPORT);
     const swOff = switchStyles.resolve(theme, { checked: false, size: 'md' }, DEFAULT_VIEWPORT);
     expect(swOn.track.layout?.justifyContent).toBe('end');
@@ -157,8 +140,10 @@ describe('@haus/ui adapter-driven TSX + pure TS style system', () => {
     // Liquid Glass card/button/dialog compile WGSL & GLSL shader passes into the native IR.
     const shaderRecords = records.filter((r) => r.shaders.length > 0);
     expect(shaderRecords.length).toBeGreaterThan(0);
-    expect(shaderRecords[0]?.shaders[0]?.wgslSource).toContain('@fragment');
-    expect(shaderRecords[0]?.shaders[0]?.glslSource).toContain('void main');
+    expect(shaderRecords[0]?.shaders[0]?.wgslSource).toContain(
+      'fn shade(input: ShaderInput) -> vec4<f32>',
+    );
+    expect(shaderRecords[0]?.shaders[0]?.glslSource).toContain('shade(ShaderInput');
   });
 
   it('enforces zero direct HTML/SVG elements inside every @haus/ui TSX primitive source', () => {

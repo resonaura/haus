@@ -24,7 +24,7 @@ export function RoomEditAction({
     <>
       <HausButton
         id={room ? 'edit-room' : 'create-room'}
-        variant="outline"
+        variant="plain"
         disabled={disabled}
         onPress={() => setOpen(true)}
       >
@@ -60,7 +60,7 @@ export function RoomsList({
         <HausButton
           key={room.area_id}
           id={`room-${room.area_id}`}
-          variant="secondary"
+          variant="plain"
           onPress={() => openRoom(room.area_id)}
         >
           <UiIcon name={roomIcon(room.name)} size={18} />

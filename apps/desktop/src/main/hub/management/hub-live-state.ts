@@ -7,7 +7,8 @@
 
 import type { NativeEvent } from '../../../shared/native';
 import type { HomeCache } from '../../home-cache';
-import type { HubCommand } from '../commands';
+import { SERVICES, type HubCommand } from '../commands';
+import { decodeHaSnapshot } from '@haus/ha/snapshot';
 import { buildView } from '../entities';
 import {
   isRecord,
@@ -288,4 +289,31 @@ export function createInitialHubRefreshState(): HubRefreshSnapshotState {
     devicesAt: 0,
     view: { states: [], devices: [], entities: [], areas: [], bindings: new Map() },
   };
+}
+
+/** Decode the cached projection using the current home identity and role. */
+export function readCachedHubHome(view: CompatView, homeName: string, isAdmin: boolean) {
+  return decodeHaSnapshot({
+    ...view,
+    config: { location_name: homeName },
+    user: { name: 'Haus Desktop', is_admin: isAdmin },
+    services: SERVICES,
+  });
+}
+
+/** Fetch optional registry metadata together with current states and rules. */
+export function fetchHubRefreshPayloads(
+  api: (path: string) => Promise<unknown>,
+  rules: Pick<HubRulesBridge, 'fetchIfStale'>,
+  stale: boolean,
+) {
+  return Promise.all([
+    stale ? api('/api/devices') : Promise.resolve(undefined),
+    stale ? api('/api/rooms').catch(() => undefined) : Promise.resolve(undefined),
+    api('/api/states'),
+    stale
+      ? api('/api/commissioning/integrations').catch(() => undefined)
+      : Promise.resolve(undefined),
+    rules.fetchIfStale(stale),
+  ]);
 }

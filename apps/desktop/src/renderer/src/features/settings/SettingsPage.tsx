@@ -143,12 +143,12 @@ export function SettingsPage({
             </HausButton>
           )}
           {session && mode === 'demo' && (
-            <HausButton variant="secondary" onPress={() => onConnect()}>
+            <HausButton variant="plain" onPress={() => onConnect()}>
               Manage connection
             </HausButton>
           )}
           {session && (
-            <HausButton variant="ghost" onPress={() => void onDisconnect()}>
+            <HausButton variant="plain" onPress={() => void onDisconnect()}>
               Disconnect
             </HausButton>
           )}
@@ -201,7 +201,7 @@ export function SettingsPage({
           separately.
         </Text>
         {!!preferences.disabledLightGroups?.length && (
-          <HausButton variant="ghost" onPress={() => savePreferences({ disabledLightGroups: [] })}>
+          <HausButton variant="plain" onPress={() => savePreferences({ disabledLightGroups: [] })}>
             Reset separated light groups
           </HausButton>
         )}

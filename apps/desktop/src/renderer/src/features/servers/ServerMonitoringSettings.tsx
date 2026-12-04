@@ -70,17 +70,13 @@ export function ServerMonitoringSettings({
           </Box>
         </Box>
         {!connected && (
-          <HausButton
-            variant="secondary"
-            isDisabled={busy || !fresh || !supported}
-            onPress={onConnect}
-          >
+          <HausButton variant="plain" isDisabled={busy || !fresh || !supported} onPress={onConnect}>
             <Activity size={16} />
             Connect monitoring
           </HausButton>
         )}
         {connected && !serverHasNvr(server) && (
-          <HausButton variant="ghost" isDisabled={busy || !fresh} onPress={() => setConfirm(true)}>
+          <HausButton variant="plain" isDisabled={busy || !fresh} onPress={() => setConfirm(true)}>
             <Unplug size={16} />
             Disconnect monitoring
           </HausButton>
@@ -103,10 +99,15 @@ export function ServerMonitoringSettings({
             </Text>
           )}
           <Box className="registry-dialog-actions">
-            <HausButton variant="ghost" isDisabled={pending} onPress={() => setConfirm(false)}>
+            <HausButton variant="plain" isDisabled={pending} onPress={() => setConfirm(false)}>
               Keep connected
             </HausButton>
-            <HausButton variant="danger" isPending={pending} onPress={() => void disconnect()}>
+            <HausButton
+              variant="filled"
+              destructive
+              isPending={pending}
+              onPress={() => void disconnect()}
+            >
               Disconnect monitoring
             </HausButton>
           </Box>

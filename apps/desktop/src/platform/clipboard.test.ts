@@ -25,14 +25,10 @@ describe('NativeClipboard', () => {
 
   it('uses Wayland first when WAYLAND_DISPLAY is present and falls back to xclip on X11', async () => {
     const calls: string[] = [];
-    const wayland = new NativeClipboard(
-      'linux',
-      { WAYLAND_DISPLAY: 'wayland-0' },
-      async (cmd) => {
-        calls.push(cmd);
-        return { code: cmd === 'wl-copy' || cmd === 'wl-paste' ? 0 : 1, stdout: 'ok', stderr: '' };
-      },
-    );
+    const wayland = new NativeClipboard('linux', { WAYLAND_DISPLAY: 'wayland-0' }, async (cmd) => {
+      calls.push(cmd);
+      return { code: cmd === 'wl-copy' || cmd === 'wl-paste' ? 0 : 1, stdout: 'ok', stderr: '' };
+    });
     await wayland.writeText('token');
     await expect(wayland.readText()).resolves.toBe('ok');
     expect(calls).toEqual(['wl-copy', 'wl-paste']);

@@ -47,11 +47,7 @@ export function hsvToRgb(h: number, s: number, v = 100): [number, number, number
   else if (hue < 240) [r, g, b] = [0, x, c];
   else if (hue < 300) [r, g, b] = [x, 0, c];
   else [r, g, b] = [c, 0, x];
-  return [
-    Math.round((r + m) * 255),
-    Math.round((g + m) * 255),
-    Math.round((b + m) * 255),
-  ];
+  return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
 }
 
 export function rgbToHsv(r: number, g: number, b: number): [number, number, number] {
@@ -217,7 +213,8 @@ function supplyColorHex(text: string): string {
   if (lower.includes('magenta')) return '#ec4899';
   if (lower.includes('yellow')) return '#eab308';
   if (lower.includes('black') || lower.includes('mono') || lower.includes('bk')) return '#52525b';
-  if (lower.includes('tri') || lower.includes('color') || lower.includes('colour')) return '#8b5cf6';
+  if (lower.includes('tri') || lower.includes('color') || lower.includes('colour'))
+    return '#8b5cf6';
   return '#60a5fa';
 }
 
@@ -227,7 +224,9 @@ export function extractPrinterSupplies(
 ): PrinterSupplyItem[] {
   return entities
     .filter((item) =>
-      /ink|toner|cartridge/i.test(`${item.entity_id} ${String(item.attributes.friendly_name ?? '')}`),
+      /ink|toner|cartridge/i.test(
+        `${item.entity_id} ${String(item.attributes.friendly_name ?? '')}`,
+      ),
     )
     .map((item) => {
       const num =
@@ -273,7 +272,9 @@ export function orderPowerStripOutlets<T extends TransportEntityState>(
   });
 }
 
-export function collectHistoryEntities<T extends TransportEntityState>(entities: readonly T[]): T[] {
+export function collectHistoryEntities<T extends TransportEntityState>(
+  entities: readonly T[],
+): T[] {
   return entities.filter(
     (item) =>
       /^(sensor|binary_sensor|light|switch|climate|cover|fan|lock|media_player|water_heater)\./.test(

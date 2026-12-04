@@ -5,11 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import {
-  lightColor,
-  lightProfile,
-  lightTemperature,
-} from '../../optimistic/index.js';
+import { lightColor, lightProfile, lightTemperature } from '../../optimistic/index.js';
 import {
   describeSceneTargetState,
   inferSceneTargetDomain,
@@ -118,7 +114,8 @@ export function resolveSceneTargetVisual(
     domain === 'light' &&
     (profile ? profile.brightness : !hasAdvertisedModes || rawBrightness !== undefined);
   const hasTemperature =
-    domain === 'light' && (profile ? profile.temperature : finite(config.color_temp_kelvin) != null);
+    domain === 'light' &&
+    (profile ? profile.temperature : finite(config.color_temp_kelvin) != null);
   const hasColor = domain === 'light' && (profile ? profile.color : targetColorKey(config) != null);
 
   const minTemp = finite(attrs.min_temp) ?? 7;

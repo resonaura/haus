@@ -35,7 +35,7 @@ export function ActionMenuDialog({
       <Stack gapPx={4}>
         {activeSubmenu && (
           <Row justify="start" style={{ layout: { padding: insets(0, 0, 6, 0) } }}>
-            <HausButton id="menu-back" size="sm" variant="ghost" onPress={() => setSubmenuId(null)}>
+            <HausButton id="menu-back" size="sm" variant="plain" onPress={() => setSubmenuId(null)}>
               <Row align="center" gapPx={6}>
                 <UiIcon name="chevron-left" size={14} />
                 Back

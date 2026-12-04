@@ -200,7 +200,7 @@ export function FirmwareUpdateCard({
           <Row gapPx={8} wrap>
             {effectiveNotes && effectiveNotes.length > 140 && (
               <HausButton
-                variant="ghost"
+                variant="plain"
                 size="sm"
                 onPress={() => setNotesExpanded((prev) => !prev)}
               >
@@ -209,7 +209,7 @@ export function FirmwareUpdateCard({
             )}
             {releaseUrl && (
               <HausButton
-                variant="ghost"
+                variant="plain"
                 size="sm"
                 onPress={() => {
                   if (window.hausNative) {
@@ -243,7 +243,7 @@ export function FirmwareUpdateCard({
           <Row justify="end" gapPx={8} wrap>
             {skippedVersion && !updateAvailable && (
               <HausButton
-                variant="secondary"
+                variant="plain"
                 size="sm"
                 disabled={pending}
                 label="Restore skipped update"
@@ -253,7 +253,7 @@ export function FirmwareUpdateCard({
             {updateAvailable && (
               <>
                 <HausButton
-                  variant="ghost"
+                  variant="plain"
                   size="sm"
                   disabled={pending}
                   label="Skip version"
@@ -261,7 +261,7 @@ export function FirmwareUpdateCard({
                 />
                 {canInstall && (
                   <HausButton
-                    variant="primary"
+                    variant="filled"
                     size="sm"
                     disabled={pending}
                     label={latestVersion ? `Install ${latestVersion}` : 'Install update'}

@@ -1,3 +1,4 @@
+import type { CameraPreviewSnapshot } from '../../shared/camera.js';
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { memo, type ReactNode, type RefObject } from 'react';
@@ -68,7 +69,10 @@ export interface WorkspaceShellViewProps {
   readonly platform?: GpuiPlatform;
   readonly mainScrollRef: RefObject<HausScrollHandle | null>;
   readonly userLightOffRef?: RefObject<Map<string, number>>;
-  readonly fetchCameraSnapshot?: (id: string) => Promise<string | null>;
+  readonly fetchCameraSnapshot?: (
+    id: string,
+    cachedOnly?: boolean,
+  ) => Promise<CameraPreviewSnapshot | null>;
   readonly boundOpenExternal?: (url: string) => Promise<void>;
   readonly copyText?: (text: string) => void;
   readonly onGo: (route: HomeRoute) => void;

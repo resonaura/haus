@@ -91,10 +91,10 @@ export function AddHacsRepoDialog({
           </Text>
         )}
         <Box className="management-action-row">
-          <HausButton type="button" variant="ghost" isDisabled={busy} onPress={onClose}>
+          <HausButton type="button" variant="plain" isDisabled={busy} onPress={onClose}>
             Cancel
           </HausButton>
-          <HausButton type="submit" variant="primary" isPending={busy} isDisabled={busy}>
+          <HausButton type="submit" variant="filled" isPending={busy} isDisabled={busy}>
             Add repository
           </HausButton>
         </Box>

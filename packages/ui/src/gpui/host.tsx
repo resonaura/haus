@@ -28,6 +28,8 @@ import { GpuiScrollView } from './scroll-view.js';
 import { styleFor } from './style.js';
 import { GpuiVector } from './shape.js';
 import { GpuiVideo } from './video.js';
+import { GpuiImage } from './image/sample.js';
+import { GpuiMeasuredBounds } from './layout/bounds.js';
 import { motion } from '@gpuix/react';
 import { renderProgressiveBlur } from './progressive-blur.js';
 import { GpuiCameraFilmstrip } from './filmstrip/view.js';
@@ -131,25 +133,8 @@ export const GPUIX_CONTENT_HOST: UiContentHost = {
   renderSelect: (props, context) => (
     <GpuiSelect props={props} style={styleFor(props.style, context)} context={context} />
   ),
-  renderImage: ({ id, src, alt, ariaHidden, objectFit, transitionMs, style, onLoad }, context) => (
-    <img
-      testId={id}
-      src={src}
-      alt={alt}
-      role={ariaHidden ? 'presentation' : 'img'}
-      aria-label={ariaHidden ? undefined : alt}
-      style={styleFor(style, context)}
-      objectFit={objectFit ?? 'fill'}
-      transitionMs={transitionMs}
-      onLoad={
-        onLoad
-          ? (event: EventPayload) => {
-              if (typeof event.width === 'number' && typeof event.height === 'number')
-                onLoad({ width: event.width, height: event.height });
-            }
-          : undefined
-      }
-    />
+  renderImage: (props, context) => (
+    <GpuiImage image={props} style={styleFor(props.style, context)} />
   ),
   renderVideo: (props, context) => (
     <GpuiVideo video={props} style={styleFor(props.style, context)} />
@@ -158,6 +143,13 @@ export const GPUIX_CONTENT_HOST: UiContentHost = {
     <GpuiCanvas canvas={props} style={styleFor(props.style, context)} />
   ),
   renderBox: (boxProps, context) => {
+    if (boxProps.onBoundsChange)
+      return (
+        <GpuiMeasuredBounds
+          props={boxProps}
+          render={(props) => GPUIX_CONTENT_HOST.renderBox(props, context)}
+        />
+      );
     const {
       children,
       style,

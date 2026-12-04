@@ -87,7 +87,7 @@ export function ServersOverviewView({
       <Row align="center" justify="end" gapPx={8} style={{ layout: { width: pct(100) } }}>
         <HausButton
           id="servers-refresh"
-          variant="outline"
+          variant="plain"
           size="sm"
           disabled={loading}
           onPress={onRefresh}
@@ -98,7 +98,7 @@ export function ServersOverviewView({
           </Row>
         </HausButton>
         {canManage && onAddHub && (
-          <HausButton id="servers-add-hub" variant="secondary" size="sm" onPress={onAddHub}>
+          <HausButton id="servers-add-hub" variant="plain" size="sm" onPress={onAddHub}>
             <Row align="center" gapPx={6}>
               <UiIcon name="plus" size={14} />
               <Text size={12.5}>Add server</Text>

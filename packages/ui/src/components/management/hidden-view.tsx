@@ -110,7 +110,7 @@ export function HiddenItemsView({
                 </Pressable>
                 <HausButton
                   id={`restore-hidden-${cam.id}`}
-                  variant="secondary"
+                  variant="plain"
                   size="sm"
                   onPress={() => onRestoreEntity(cam.id)}
                 >

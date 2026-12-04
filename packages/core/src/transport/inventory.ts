@@ -1,11 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 export type InventoryDeviceStatus =
-  | 'available'
-  | 'unavailable'
-  | 'unknown'
-  | 'no_entities'
-  | 'disabled';
+  'available' | 'unavailable' | 'unknown' | 'no_entities' | 'disabled';
 
 export type InventoryFilterId = 'all' | 'network' | 'printers' | 'unavailable' | 'no_entities';
 
@@ -55,7 +51,8 @@ export function classifyInventoryStatus({
   if (disabled || (totalEntities > 0 && enabledEntities === 0)) return 'disabled';
   if (!entityStates.length) return 'no_entities';
   if (entityStates.every((state) => state === 'unavailable')) return 'unavailable';
-  if (entityStates.every((state) => state === 'unknown' || state === 'unavailable')) return 'unknown';
+  if (entityStates.every((state) => state === 'unknown' || state === 'unavailable'))
+    return 'unknown';
   return 'available';
 }
 
@@ -74,7 +71,8 @@ export function scopeInventoryDevices<T extends InventoryDeviceSummary>(
     const areaMatch = area === 'all' || (device.areaId ?? 'unassigned') === area;
     if (!areaMatch) return false;
     if (!needle) return true;
-    const hay = `${device.name} ${device.manufacturer} ${device.model} ${device.hausId} ${device.id}`.toLowerCase();
+    const hay =
+      `${device.name} ${device.manufacturer} ${device.model} ${device.hausId} ${device.id}`.toLowerCase();
     return hay.includes(needle);
   });
 }
@@ -161,7 +159,10 @@ export interface BuildInventoryOptions<
   readonly accessories: readonly TAccessory[];
   readonly effectiveEntities?: Iterable<TEntity>;
   readonly resolveEffectiveEntity?: (entityId: string) => TEntity | undefined;
-  readonly resolveAreaId?: (device: TDevice, devices: readonly TDevice[]) => string | null | undefined;
+  readonly resolveAreaId?: (
+    device: TDevice,
+    devices: readonly TDevice[],
+  ) => string | null | undefined;
   readonly resolveHausId?: (args: {
     readonly device: TDevice;
     readonly category: string;
@@ -262,10 +263,7 @@ export function buildInventoryRecords<
         accessory?.category,
       );
       const areaId =
-        accessory?.areaId ??
-        resolveAreaId?.(device, devices) ??
-        device.area_id ??
-        undefined;
+        accessory?.areaId ?? resolveAreaId?.(device, devices) ?? device.area_id ?? undefined;
       const hausId =
         accessory?.hausId ??
         resolveHausId?.({ device, category, areaId, used: usedHausIds }) ??

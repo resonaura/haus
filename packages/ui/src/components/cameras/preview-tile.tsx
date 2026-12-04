@@ -193,7 +193,6 @@ export function CameraPreviewTile({
           padding: insets(10, 12, 14, 16),
         },
         material: new SolidMaterial(colorToken('surfaceHover')),
-        border: { width: 1, color: rgba(255, 255, 255, 0.06) },
         shadows: [{ offsetX: 0, offsetY: 3, blurRadius: 12, color: rgba(0, 0, 0, 0.08) }],
         corners: cameraPreviewCorners,
       }}
@@ -325,7 +324,6 @@ export function CameraPreviewTile({
           style={{
             layout: { padding: insets(4, 8), minHeight: px(24) },
             material: cameraGlass(0.38),
-            border: { width: 1, color: rgba(255, 255, 255, 0.1) },
             shadows: [{ offsetX: 0, offsetY: 2, blurRadius: 6, color: rgba(0, 0, 0, 0.12) }],
             corners: corners(9),
           }}

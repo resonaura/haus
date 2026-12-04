@@ -73,7 +73,12 @@ it('upgrades an existing paired desktop session, persists trust, preserves activ
     if (!device) throw new Error('fixture_sink_missing');
     const sink = join(root, 'pcm.f32'); media.registerPhysicalLoopbackSink(device.id, sink);
     const actor = { userId: original.clientId, homeId: identity.homeId, role: 'admin' as const, grantedScopes: [] };
-    const route = await media.startRoute({ sourceKind: 'client-system-audio', destinationDeviceIds: [device.id], actor });
+    const route = await media.startRoute({
+      sourceKind: 'client-system-audio',
+      sourceLabel: 'Desktop system audio',
+      destinationDeviceIds: [device.id],
+      actor,
+    });
     client = await openNativeRouteChannel({ url: base, token: original.sessionToken, routeId: route.routeId, sampleRate: 48000, channels: 2 });
     const pcm = Buffer.alloc(960 * 8);
     for (let at = 0; at < pcm.length; at += 4) pcm.writeFloatLE(0.25, at);

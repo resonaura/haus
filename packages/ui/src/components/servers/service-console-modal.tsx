@@ -31,7 +31,7 @@ export function ServiceConsoleModal({
       onClose={onClose}
       footer={
         <Row justify="end" style={{ layout: { width: pct(100) } }}>
-          <HausButton id="service-console-done" variant="secondary" onPress={onClose}>
+          <HausButton id="service-console-done" variant="plain" onPress={onClose}>
             Done
           </HausButton>
         </Row>
@@ -43,7 +43,7 @@ export function ServiceConsoleModal({
             <HausButton
               id="service-console-mode-logs"
               size="sm"
-              variant={consoleState.target.kind === 'docker-logs' ? 'secondary' : 'ghost'}
+              variant={consoleState.target.kind === 'docker-logs' ? 'filled' : 'plain'}
               onPress={() => onChangeMode(switchServiceConsoleMode(consoleState, 'logs'))}
             >
               <UiIcon name="file-text" size={14} />
@@ -52,7 +52,7 @@ export function ServiceConsoleModal({
             <HausButton
               id="service-console-mode-terminal"
               size="sm"
-              variant={consoleState.target.kind === 'docker-exec' ? 'secondary' : 'ghost'}
+              variant={consoleState.target.kind === 'docker-exec' ? 'filled' : 'plain'}
               disabled={!consoleState.running}
               onPress={() => onChangeMode(switchServiceConsoleMode(consoleState, 'terminal'))}
             >

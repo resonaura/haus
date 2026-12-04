@@ -140,11 +140,11 @@ export function CameraDeviceSettings({
         />
       )}
       <Box className="camera-visibility">
-        <HausButton variant="secondary" onPress={onToggleHomeVisibility}>
+        <HausButton variant="plain" onPress={onToggleHomeVisibility}>
           {hiddenFromHome ? <Eye size={15} /> : <EyeOff size={15} />}
           {hiddenFromHome ? 'Show on Home' : 'Hide from Home view'}
         </HausButton>
-        <HausButton variant="secondary" onPress={onToggleAppVisibility}>
+        <HausButton variant="plain" onPress={onToggleAppVisibility}>
           {hiddenFromApp ? <Eye size={15} /> : <EyeOff size={15} />}
           {hiddenFromApp ? 'Restore to app' : 'Hide from app'}
         </HausButton>

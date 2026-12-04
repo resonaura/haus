@@ -3,15 +3,7 @@
 import type { ReactNode } from 'react';
 import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
-import {
-  Box,
-  HausButton,
-  Heading,
-  Pressable,
-  Row,
-  Stack,
-  Text,
-} from '../../primitives/index.js';
+import { Box, HausButton, Heading, Pressable, Row, Stack, Text } from '../../primitives/index.js';
 import { UiIcon } from '../icon.js';
 
 export interface PortableHomeNotice {
@@ -159,7 +151,7 @@ export function AttentionFeed({
             {notice.notificationId && onDismissNotice ? (
               <HausButton
                 id={`dismiss-notice-${notice.notificationId}`}
-                variant="ghost"
+                variant="plain"
                 onPress={() => onDismissNotice(notice.notificationId!)}
               >
                 Dismiss
@@ -168,7 +160,7 @@ export function AttentionFeed({
               onReviewNotice && (
                 <HausButton
                   id={`review-notice-${notice.id}`}
-                  variant="secondary"
+                  variant="plain"
                   onPress={() => onReviewNotice(notice)}
                 >
                   Review

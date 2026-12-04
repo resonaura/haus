@@ -34,4 +34,3 @@ export function extractClusterUrls(
     ...(merged.length > 1 ? { clusterUrls: merged } : {}),
   };
 }
-

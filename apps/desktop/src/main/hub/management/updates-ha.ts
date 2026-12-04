@@ -26,6 +26,13 @@ export async function installHubUpdate(api: HubApiFn, id: string): Promise<unkno
   return api('/api/updates/install', { method: 'POST', body: { id } });
 }
 
+export async function fetchHubUpdateOperation(
+  api: HubApiFn,
+  operationId: string,
+): Promise<unknown> {
+  return api(`/api/updates/operations/${encodeURIComponent(operationId)}`);
+}
+
 /** Queries unified integration domain metadata + persisted counts from the Hub. */
 export async function fetchHubIntegrationMeta(
   api: HubApiFn,

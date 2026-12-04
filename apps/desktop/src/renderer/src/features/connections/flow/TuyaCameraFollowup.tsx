@@ -318,7 +318,7 @@ export function TuyaCameraFollowup({
           </Text>
 
           <Box className="tuya-followup-actions">
-            <HausButton variant="ghost" isDisabled={busy} onPress={handleCancel}>
+            <HausButton variant="plain" isDisabled={busy} onPress={handleCancel}>
               Skip for now
             </HausButton>
             <HausButton isPending={busy} isDisabled={busy} onPress={handleConnectCameras}>
@@ -371,7 +371,7 @@ export function TuyaCameraFollowup({
             })}
           </Box>
           <Box className="tuya-followup-actions">
-            <HausButton variant="ghost" isDisabled={busy} onPress={handleCancel}>
+            <HausButton variant="plain" isDisabled={busy} onPress={handleCancel}>
               Skip for now
             </HausButton>
             <HausButton
@@ -444,7 +444,7 @@ export function TuyaCameraFollowup({
             />
           </Text>
           <Box className="tuya-followup-actions">
-            <HausButton variant="ghost" isDisabled={busy} onPress={handleCancel}>
+            <HausButton variant="plain" isDisabled={busy} onPress={handleCancel}>
               Skip for now
             </HausButton>
             <HausButton type="submit" isPending={busy} isDisabled={busy}>

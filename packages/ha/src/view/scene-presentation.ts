@@ -20,8 +20,14 @@ function resolveFallbackSceneArtwork(
   if (Array.isArray(rawColors)) {
     for (const entry of rawColors) {
       if (typeof entry === 'string' && entry.trim()) inline.push(entry.trim());
-      else if (Array.isArray(entry) && entry.length === 3 && entry.every((n) => typeof n === 'number')) {
-        inline.push(`rgb(${Math.round(entry[0])}, ${Math.round(entry[1])}, ${Math.round(entry[2])})`);
+      else if (
+        Array.isArray(entry) &&
+        entry.length === 3 &&
+        entry.every((n) => typeof n === 'number')
+      ) {
+        inline.push(
+          `rgb(${Math.round(entry[0])}, ${Math.round(entry[1])}, ${Math.round(entry[2])})`,
+        );
       }
     }
   }

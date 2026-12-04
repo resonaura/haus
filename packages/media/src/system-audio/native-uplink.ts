@@ -117,7 +117,7 @@ function postBinaryChunkToHub(
 
 /**
  * Streams real Float32LE PCM directly from the OS virtual playback driver (`--capture-driver`
- * on macOS exclusively via HAL SHM; raw monitor stream on Linux)
+ * on macOS via the authenticated HAL PCM broker; raw monitor stream on Linux)
  * with zero microphone capture and bounded 20ms batching.
  */
 export function startSystemAudioNativeUplink(options: NativeSystemAudioUplinkOptions): () => void {

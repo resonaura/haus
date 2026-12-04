@@ -293,7 +293,7 @@ export function KettleEntityIdentity({
       </Text>
       {!scan ? (
         <HausButton
-          variant="secondary"
+          variant="plain"
           isDisabled={busy || !snapshot.user.is_admin}
           onPress={() => {
             setBusy(true);
@@ -323,7 +323,7 @@ export function KettleEntityIdentity({
             </Text>
           )}
           <HausButton
-            variant="secondary"
+            variant="plain"
             isDisabled={busy || !snapshot.user.is_admin || scan.blockers.length > 0}
             onPress={() => void run()}
           >

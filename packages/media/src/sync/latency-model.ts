@@ -5,11 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import type {
-  LatencyComponentKind,
-  LatencyObservation,
-  LatencyProvenance,
-} from '@haus/core/media';
+import type { LatencyComponentKind, LatencyObservation, LatencyProvenance } from '@haus/core/media';
 
 export interface DeduplicatedObservationNote {
   readonly component: LatencyComponentKind;
@@ -43,23 +39,24 @@ const PROVENANCE_RANK: Readonly<Record<LatencyProvenance, number>> = {
   unknown: 0,
 };
 
-const END_TO_END_ACOUSTIC_SUPERSEDED: ReadonlySet<LatencyComponentKind> = new Set<LatencyComponentKind>([
-  'source-capture',
-  'virtual-driver-buffer',
-  'ipc-ring-buffer',
-  'pcm-framing',
-  'encoder-algorithmic',
-  'protocol-packetization',
-  'network-rtt-one-way',
-  'jitter-buffer',
-  'receiver-prebuffer',
-  'decoder-algorithmic',
-  'dsp-pipeline',
-  'resampler-group-delay',
-  'os-audio-stack',
-  'hardware-dac-output',
-  'bluetooth-transport',
-]);
+const END_TO_END_ACOUSTIC_SUPERSEDED: ReadonlySet<LatencyComponentKind> =
+  new Set<LatencyComponentKind>([
+    'source-capture',
+    'virtual-driver-buffer',
+    'ipc-ring-buffer',
+    'pcm-framing',
+    'encoder-algorithmic',
+    'protocol-packetization',
+    'network-rtt-one-way',
+    'jitter-buffer',
+    'receiver-prebuffer',
+    'decoder-algorithmic',
+    'dsp-pipeline',
+    'resampler-group-delay',
+    'os-audio-stack',
+    'hardware-dac-output',
+    'bluetooth-transport',
+  ]);
 
 /**
  * Aggregates multi-layer `LatencyObservation` records into an honest per-endpoint latency estimate.
@@ -128,7 +125,9 @@ export class UnifiedLatencyAggregator {
 
     for (const obs of endpointMap.values()) {
       const expired =
-        obs.validityMs > 0 && Number.isFinite(obs.validityMs) && nowMs - obs.observedAtMs > obs.validityMs;
+        obs.validityMs > 0 &&
+        Number.isFinite(obs.validityMs) &&
+        nowMs - obs.observedAtMs > obs.validityMs;
       if (expired) {
         staleComponents.push(obs.component);
         continue;
@@ -277,7 +276,9 @@ export class UnifiedLatencyAggregator {
     return {
       endpointId,
       effectiveLatencyMs: hasUnknownComponents && knownCount === 0 ? null : Math.max(0, totalMs),
-      totalUncertaintyMs: hasUnknownComponents ? Math.max(totalUncertaintyMs, 75) : totalUncertaintyMs,
+      totalUncertaintyMs: hasUnknownComponents
+        ? Math.max(totalUncertaintyMs, 75)
+        : totalUncertaintyMs,
       provenance,
       confidence,
       hasUnknownComponents,

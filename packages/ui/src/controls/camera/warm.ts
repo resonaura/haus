@@ -39,6 +39,7 @@ export class CameraWarmLease {
       readonly onError: (error: unknown) => void;
       readonly onIdle?: () => void;
       readonly retentionMs?: number;
+      readonly canRetain?: () => boolean;
     },
   ) {}
 
@@ -59,8 +60,11 @@ export class CameraWarmLease {
       signal.removeEventListener('abort', stop);
       if (!this.views.delete(view)) return;
       if (!this.views.size) {
-        this.until = 0;
-        clearTimeout(this.expiry);
+        if (this.options.canRetain?.() && this.state?.retentionAllowed) this.retain();
+        else {
+          this.until = 0;
+          clearTimeout(this.expiry);
+        }
       }
       if (!this.failing) this.wake();
     };
@@ -96,21 +100,27 @@ export class CameraWarmLease {
     if (!this.readers.delete(reader)) return;
     reader.detach();
     reader.controller.abort(reason);
-    if (!this.readers.size && !this.failing && this.views.size) {
-      const duration = this.options.retentionMs ?? 30_000;
-      this.until = Date.now() + duration;
-      this.expiry = setTimeout(() => {
-        this.until = 0;
-        this.wake();
-      }, duration);
-    }
+    if (!this.readers.size && !this.failing && (this.views.size || this.options.canRetain?.()))
+      this.retain();
     if (!this.failing) this.wake();
+  }
+
+  private retain(): void {
+    clearTimeout(this.expiry);
+    const duration = this.options.retentionMs ?? 30_000;
+    this.until = Date.now() + duration;
+    this.expiry = setTimeout(() => {
+      this.until = 0;
+      this.wake();
+    }, duration);
   }
 
   private wanted(): boolean {
     return (
       this.readers.size > 0 ||
-      (this.views.size > 0 && this.state?.retentionAllowed === true && this.until > Date.now())
+      ((this.views.size > 0 || this.options.canRetain?.() === true) &&
+        this.state?.retentionAllowed === true &&
+        this.until > Date.now())
     );
   }
 

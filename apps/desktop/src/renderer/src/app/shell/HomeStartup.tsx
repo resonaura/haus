@@ -38,20 +38,20 @@ export function HomeStartup({
       </Text>
       {failed ? (
         <Box className="home-startup__actions">
-          <HausButton variant="secondary" onPress={onRetry}>
+          <HausButton variant="plain" onPress={onRetry}>
             <RefreshCw size={16} /> Try again
           </HausButton>
-          <HausButton variant="secondary" onPress={() => triggerDemoMode(true)}>
+          <HausButton variant="plain" onPress={() => triggerDemoMode(true)}>
             Open demo mode
           </HausButton>
-          <HausButton variant="ghost" onPress={onConnect}>
+          <HausButton variant="plain" onPress={onConnect}>
             Manage connection
           </HausButton>
         </Box>
       ) : (
         <Box className="home-startup__actions">
           <Text className="home-startup__progress" ariaHidden />
-          <HausButton variant="ghost" size="sm" onPress={() => triggerDemoMode(true)}>
+          <HausButton variant="plain" size="sm" onPress={() => triggerDemoMode(true)}>
             Open demo mode
           </HausButton>
         </Box>

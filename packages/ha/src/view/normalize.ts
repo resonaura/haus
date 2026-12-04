@@ -353,7 +353,11 @@ export function normalizeHome(
       id: primary.entity_id,
       deviceId,
       primaryEntityId: primary.entity_id,
-      entityIds: [primary.entity_id, ...secondaryEntities.map((entity) => entity.entity_id)],
+      entityIds: [
+        primary.entity_id,
+        ...secondaryEntities.map((entity) => entity.entity_id),
+        ...(cameraPrimary ? separatedLights.map((entity) => entity.entity_id) : []),
+      ],
       areaId,
       manufacturer: device?.manufacturer,
       model: device?.model,

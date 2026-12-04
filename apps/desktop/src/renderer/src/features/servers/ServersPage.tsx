@@ -159,7 +159,7 @@ export function ServersPage({
         <HausButton
           aria-label="Add server"
           className="add-button"
-          variant="outline"
+          variant="plain"
           onPress={() => setAddMenu(true)}
         >
           <Plus size={17} />
@@ -292,7 +292,7 @@ export function ServersPage({
           tabIndex={-1}
         >
           {!contextualNavigation && (
-            <HausButton variant="ghost" className="server-back" onPress={back}>
+            <HausButton variant="plain" className="server-back" onPress={back}>
               <ArrowLeft size={17} />
               All servers
             </HausButton>

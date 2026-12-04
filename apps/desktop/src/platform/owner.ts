@@ -31,7 +31,9 @@ function loadFirstAvailableLibrary(
       lastError = error;
     }
   }
-  throw lastError instanceof Error ? lastError : new Error('Required Windows lock runtime missing.');
+  throw lastError instanceof Error
+    ? lastError
+    : new Error('Required Windows lock runtime missing.');
 }
 
 async function lockWindowsFd(fd: number): Promise<boolean> {
@@ -53,9 +55,7 @@ async function lockWindowsFd(fd: number): Promise<boolean> {
   if (handle === INVALID_WIN32_HANDLE) return false;
   const overlapped = koffi.alloc(overlappedType, 1);
   try {
-    return (
-      lockFileEx(handle, LOCKFILE_EXCLUSIVE_AND_FAIL_IMMEDIATELY, 0, 1, 0, overlapped) !== 0
-    );
+    return lockFileEx(handle, LOCKFILE_EXCLUSIVE_AND_FAIL_IMMEDIATELY, 0, 1, 0, overlapped) !== 0;
   } finally {
     koffi.free(overlapped);
   }

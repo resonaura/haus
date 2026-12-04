@@ -169,11 +169,12 @@ export function RemoveServerDialog({
         </Text>
       )}
       <Box className="registry-dialog-actions">
-        <HausButton variant="ghost" isDisabled={busy || removingBusy} onPress={onClose}>
+        <HausButton variant="plain" isDisabled={busy || removingBusy} onPress={onClose}>
           Keep connected
         </HausButton>
         <HausButton
-          variant="danger"
+          variant="filled"
+          destructive
           isPending={busy || removingBusy || planLoading}
           isDisabled={
             removing.kind !== 'ssh' &&

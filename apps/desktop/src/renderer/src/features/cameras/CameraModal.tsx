@@ -652,7 +652,7 @@ export function CameraModal({
                 <Box className="recording-error camera-playback-error" role="alert">
                   <Text>{recordingError}</Text>
                   <Button
-                    variant="danger"
+                    destructive
                     onPress={() => {
                       const selectedRecording = recording,
                         player = recordedVideo.current;

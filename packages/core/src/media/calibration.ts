@@ -5,10 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import type {
-  CalibrationAudioBackend,
-  CalibrationBluetoothProfile,
-} from './latency.js';
+import type { CalibrationAudioBackend, CalibrationBluetoothProfile } from './latency.js';
 import type { ChannelLayoutId, MediaProtocolId } from './types.js';
 
 export type CalibrationCaptureMode = 'desktop-mic' | 'mobile-app' | 'mobile-browser';

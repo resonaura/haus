@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { HaFlowRuntimeOptions } from './types.js';
+import { resolveActiveHaPythonBin } from './environment.js';
 
 export class HaFlowWorkerError extends Error {
   readonly code: string;
@@ -113,6 +114,16 @@ export function resolveWorkerScriptPath(metaUrl: string): string {
 export function resolveDefaultPythonBin(metaUrl: string, explicit?: string): string {
   if (explicit) return explicit;
   const envBin = process.env.HAUS_HA_PYTHON;
+  const flowDir = process.env.HAUS_HA_FLOW_DIR?.trim();
+  const dataDir = process.env.HAUS_DATA_DIR?.trim() ?? process.env.HAUS_DATA?.trim();
+  if (flowDir || dataDir) {
+    const basePythonBin = envBin ?? '/opt/ha-venv/bin/python';
+    const activePythonBin = resolveActiveHaPythonBin({
+      storageDir: join(resolve(flowDir || join(dataDir || '/data', 'ha-flow')), 'runtime'),
+      basePythonBin,
+    });
+    if (activePythonBin !== basePythonBin && existsSync(activePythonBin)) return activePythonBin;
+  }
   if (envBin && existsSync(envBin)) return envBin;
 
   const candidates = [

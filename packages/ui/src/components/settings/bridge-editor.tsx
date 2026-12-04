@@ -56,7 +56,7 @@ export function BridgeSetupCard({
             {`Port ${bridge.port} · ID ${bridge.username} · ${bridge.devices.length} ${bridge.devices.length === 1 ? 'accessory' : 'accessories'}`}
           </Text>
         </Stack>
-        <HausButton variant="ghost" size="sm" onPress={onClose}>
+        <HausButton variant="plain" size="sm" onPress={onClose}>
           Done
         </HausButton>
       </Row>
@@ -108,7 +108,8 @@ export function BridgeSetupCard({
             <Row gapPx={8}>
               <HausButton
                 id={`apple-home-bridge-reset-confirm-${bridge.id}`}
-                variant="danger"
+                variant="filled"
+                destructive
                 size="sm"
                 disabled={busy}
                 onPress={() => {
@@ -119,7 +120,7 @@ export function BridgeSetupCard({
                 Reset pairing
               </HausButton>
               <HausButton
-                variant="outline"
+                variant="plain"
                 size="sm"
                 disabled={busy}
                 onPress={() => setConfirmReset(false)}
@@ -132,7 +133,7 @@ export function BridgeSetupCard({
           <Row justify="start">
             <HausButton
               id={`apple-home-bridge-reset-${bridge.id}`}
-              variant="outline"
+              variant="plain"
               size="sm"
               disabled={busy}
               onPress={() => setConfirmReset(true)}
@@ -291,7 +292,7 @@ export function BridgeEditorCard({
         <Row gapPx={8}>
           {eligibleDevices.length > 0 && (
             <HausButton
-              variant="ghost"
+              variant="plain"
               size="sm"
               disabled={busy}
               onPress={() =>
@@ -307,7 +308,7 @@ export function BridgeEditorCard({
           )}
         </Row>
         <Row gapPx={8}>
-          <HausButton variant="outline" size="sm" disabled={busy} onPress={onCancel}>
+          <HausButton variant="plain" size="sm" disabled={busy} onPress={onCancel}>
             Cancel
           </HausButton>
           <HausButton

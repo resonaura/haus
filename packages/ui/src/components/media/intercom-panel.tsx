@@ -82,7 +82,7 @@ export function IntercomWorkspacePanel({
           <HausButton
             id="intercom-emergency-stop"
             size="sm"
-            variant="secondary"
+            variant="plain"
             onPress={onEmergencyStop}
           >
             End all immediately
@@ -158,7 +158,7 @@ export function IntercomWorkspacePanel({
               <HausButton
                 id="intercom-accept-incoming"
                 size="sm"
-                variant="primary"
+                variant="filled"
                 onPress={onAcceptIncoming}
               >
                 Respond
@@ -168,7 +168,7 @@ export function IntercomWorkspacePanel({
               <HausButton
                 id="intercom-decline-incoming"
                 size="sm"
-                variant="outline"
+                variant="plain"
                 onPress={onEndSession}
               >
                 Dismiss
@@ -196,7 +196,7 @@ export function IntercomWorkspacePanel({
             <HausButton
               id="intercom-grant-mic"
               size="sm"
-              variant="secondary"
+              variant="plain"
               onPress={onRequestMicPermission}
             >
               Allow microphone
@@ -371,7 +371,7 @@ export function IntercomWorkspacePanel({
               <HausButton
                 id="intercom-mute-toggle"
                 size="md"
-                variant={activeSession.muted ? 'secondary' : 'outline'}
+                variant={activeSession.muted ? 'filled' : 'plain'}
                 onPress={() => onToggleMute(!activeSession.muted)}
               >
                 <Row align="center" gapPx={6}>
@@ -383,7 +383,7 @@ export function IntercomWorkspacePanel({
           )}
 
           {onEndSession && (
-            <HausButton id="intercom-end-call" size="md" variant="primary" onPress={onEndSession}>
+            <HausButton id="intercom-end-call" size="md" variant="filled" onPress={onEndSession}>
               End communication
             </HausButton>
           )}
@@ -393,7 +393,7 @@ export function IntercomWorkspacePanel({
           <HausButton
             id="intercom-start"
             size="md"
-            variant="primary"
+            variant="filled"
             disabled={!microphonePermissionGranted || selectedIds.length === 0}
             onPress={() => onStartSession(selectedIds, mode)}
           >

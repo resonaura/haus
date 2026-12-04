@@ -127,7 +127,7 @@ export function RemoteKeyInspector({
           </Text>
           <HausButton
             id="remote-icon-toggle"
-            variant="secondary"
+            variant="plain"
             size="sm"
             onPress={() => setIconsOpen(!iconsOpen)}
           >
@@ -137,7 +137,7 @@ export function RemoteKeyInspector({
             <HausButton
               id="remote-icon-clear"
               aria-label="Remove icon"
-              variant="secondary"
+              variant="plain"
               size="sm"
               isIconOnly
               onPress={() => onChange(withoutKey(keyDef, 'icon'))}
@@ -237,7 +237,7 @@ export function RemoteKeyInspector({
             {learning ? (
               <HausButton
                 id="remote-learn-cancel"
-                variant="primary"
+                variant="filled"
                 size="sm"
                 onPress={onCancelLearn}
               >
@@ -248,7 +248,7 @@ export function RemoteKeyInspector({
               <>
                 <HausButton
                   id="remote-learn"
-                  variant="secondary"
+                  variant="plain"
                   size="sm"
                   disabled={Boolean(learnDisabledReason)}
                   title={learnDisabledReason}
@@ -260,7 +260,7 @@ export function RemoteKeyInspector({
                 {signals.length > 0 && signals.length < REMOTE_LIMITS.maxSignals && (
                   <HausButton
                     id="remote-learn-add"
-                    variant="secondary"
+                    variant="plain"
                     size="sm"
                     disabled={Boolean(learnDisabledReason)}
                     onPress={() => onLearn('append')}
@@ -272,7 +272,7 @@ export function RemoteKeyInspector({
                 {signals.length > 0 && canTransmit && (
                   <HausButton
                     id="remote-signal-send"
-                    variant="secondary"
+                    variant="plain"
                     size="sm"
                     onPress={onTransmit}
                   >
@@ -336,7 +336,7 @@ export function RemoteKeyInspector({
             <Row>
               <HausButton
                 id="remote-binding-run"
-                variant="secondary"
+                variant="plain"
                 size="sm"
                 onPress={() => keyDef.binding && onRunBinding(keyDef.binding)}
               >
@@ -352,7 +352,7 @@ export function RemoteKeyInspector({
                 <Row>
                   <HausButton
                     id="remote-enable-listen"
-                    variant="secondary"
+                    variant="plain"
                     size="sm"
                     onPress={onEnableListen}
                   >

@@ -13,15 +13,7 @@ import {
 import { SolidMaterial } from '../../ir/materials.js';
 import { useHausUi } from '../../primitives/context.js';
 import { GlassRim } from '../../primitives/glass-rim.js';
-import {
-  Box,
-  Grid,
-  Pressable,
-  Row,
-  Stack,
-  Text,
-  TextInput,
-} from '../../primitives/index.js';
+import { Box, Grid, Pressable, Row, Stack, Text, TextInput } from '../../primitives/index.js';
 import { resolveColorToCss } from '../../renderers/contract.js';
 
 export const HAUS_ASCII_LOGO_LINES: ReadonlyArray<{
@@ -42,7 +34,11 @@ export const HAUS_ASCII_LOGO_LINES: ReadonlyArray<{
 ];
 
 export const ANSI_TERMINAL_SWATCHES: ReadonlyArray<
-  ReadonlyArray<{ readonly name: string; readonly hex: string; readonly rgb: readonly [number, number, number] }>
+  ReadonlyArray<{
+    readonly name: string;
+    readonly hex: string;
+    readonly rgb: readonly [number, number, number];
+  }>
 > = [
   [
     { name: 'ansi-0 black', hex: '#1c1e26', rgb: [28, 30, 38] },
@@ -107,7 +103,10 @@ export function StoryboardConsoleHero({
     { key: 'Theme', value: `Haus (${theme.mode})` },
     { key: 'Accent', value: 'Monochrome Pill + Contrasting Capsule' },
     { key: 'Surfaces', value: 'Superellipse · GlassRim · Motion Wash' },
-    { key: 'Radii', value: `card ${theme.palette.radii.card}px · control ${theme.palette.radii.control}px · pill 999px` },
+    {
+      key: 'Radii',
+      value: `card ${theme.palette.radii.card}px · control ${theme.palette.radii.control}px · pill 999px`,
+    },
     { key: 'Viewport', value: `${Math.round(viewport.width)}×${Math.round(viewport.height)}` },
     { key: 'Shortcut', value: '⌘⇧U / Ctrl+Shift+U · Option+` · Esc' },
   ];
@@ -188,18 +187,10 @@ export function StoryboardConsoleHero({
               }}
             />
           </Row>
-          <Text
-            size={11.5}
-            mono
-            style={{ typography: { color: rgba(192, 202, 245, 0.72) } }}
-          >
+          <Text size={11.5} mono style={{ typography: { color: rgba(192, 202, 245, 0.72) } }}>
             haus — zsh — storyboard console
           </Text>
-          <Text
-            size={11}
-            mono
-            style={{ typography: { color: rgba(158, 206, 106, 0.9) } }}
-          >
+          <Text size={11} mono style={{ typography: { color: rgba(158, 206, 106, 0.9) } }}>
             {selectedAnsi ?? '16 ANSI + 16 semantic'}
           </Text>
         </Row>
@@ -209,7 +200,11 @@ export function StoryboardConsoleHero({
             <Text size={12.5} mono style={{ typography: { color: rgba(158, 206, 106, 1) } }}>
               ➜
             </Text>
-            <Text size={12.5} mono style={{ typography: { color: rgba(125, 207, 255, 1), weight: 600 } }}>
+            <Text
+              size={12.5}
+              mono
+              style={{ typography: { color: rgba(125, 207, 255, 1), weight: 600 } }}
+            >
               haus
             </Text>
             <Text size={12.5} mono style={{ typography: { color: rgba(122, 162, 247, 1) } }}>
@@ -262,11 +257,7 @@ export function StoryboardConsoleHero({
               >
                 haus@design-system.local
               </Text>
-              <Text
-                size={12}
-                mono
-                style={{ typography: { color: rgba(255, 255, 255, 0.32) } }}
-              >
+              <Text size={12} mono style={{ typography: { color: rgba(255, 255, 255, 0.32) } }}>
                 ──────────────────────────────
               </Text>
               {infoRows.map((row) => (
@@ -387,7 +378,12 @@ export function StoryboardConsoleHero({
               id="storyboard-console-run"
               onActivate={() => runCommand()}
               style={{
-                layout: { height: px(36), padding: insets(0, 14), alignItems: 'center', justifyContent: 'center' },
+                layout: {
+                  height: px(36),
+                  padding: insets(0, 14),
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                },
                 material: new SolidMaterial(rgba(255, 255, 255, 0.92)),
                 corners: corners(10),
                 cursor: 'pointer',
@@ -426,10 +422,19 @@ export function StoryboardConsoleHero({
                 }}
               />
               <Stack gapPx={1} style={{ layout: { minWidth: px(0), flexGrow: 1 } }}>
-                <Text size={11.5} weight={600} style={{ typography: { maxLines: 1, truncate: true } }}>
+                <Text
+                  size={11.5}
+                  weight={600}
+                  style={{ typography: { maxLines: 1, truncate: true } }}
+                >
                   {item.label}
                 </Text>
-                <Text size={10} tone="muted" mono style={{ typography: { maxLines: 1, truncate: true } }}>
+                <Text
+                  size={10}
+                  tone="muted"
+                  mono
+                  style={{ typography: { maxLines: 1, truncate: true } }}
+                >
                   {css}
                 </Text>
               </Stack>

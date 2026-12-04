@@ -123,7 +123,8 @@ export function AutomationEditorModal({
             {canDelete && (
               <HausButton
                 id="config-editor-delete"
-                variant="danger"
+                variant="filled"
+                destructive
                 disabled={busy}
                 onPress={onRequestDelete}
               >
@@ -133,7 +134,7 @@ export function AutomationEditorModal({
             {onTestActions && (
               <HausButton
                 id="config-editor-test"
-                variant="secondary"
+                variant="plain"
                 disabled={demo || busy || draft.steps.length === 0}
                 onPress={onTestActions}
               >
@@ -143,12 +144,12 @@ export function AutomationEditorModal({
             )}
           </Row>
           <Row align="center" gapPx={8}>
-            <HausButton id="config-editor-cancel" variant="ghost" onPress={onRequestClose}>
+            <HausButton id="config-editor-cancel" variant="plain" onPress={onRequestClose}>
               <Text size={12.5}>Cancel</Text>
             </HausButton>
             <HausButton
               id="config-editor-save"
-              variant="primary"
+              variant="filled"
               isPending={busy}
               disabled={busy}
               onPress={onSave}
@@ -232,29 +233,32 @@ export function AutomationEditorModal({
             )}
           </Stack>
 
-          {!editing && onApplyTemplate && draft.triggers.length === 0 && draft.steps.length === 0 && (
-            <Row align="center" gapPx={6} wrap>
-              <Text size={11} weight={600} tone="muted">
-                Quick start:
-              </Text>
-              {AUTOMATION_STARTER_TEMPLATES.map((tpl) => (
-                <Pressable
-                  key={tpl.id}
-                  onActivate={() => onApplyTemplate(tpl.id)}
-                  style={{
-                    layout: { padding: insets(5, 10) },
-                    material: new SolidMaterial(colorToken('surfaceSecondary')),
-                    border: { width: 1, color: colorToken('border') },
-                    corners: corners(999, 'round'),
-                  }}
-                >
-                  <Text size={11.5} weight={500}>
-                    {tpl.title}
-                  </Text>
-                </Pressable>
-              ))}
-            </Row>
-          )}
+          {!editing &&
+            onApplyTemplate &&
+            draft.triggers.length === 0 &&
+            draft.steps.length === 0 && (
+              <Row align="center" gapPx={6} wrap>
+                <Text size={11} weight={600} tone="muted">
+                  Quick start:
+                </Text>
+                {AUTOMATION_STARTER_TEMPLATES.map((tpl) => (
+                  <Pressable
+                    key={tpl.id}
+                    onActivate={() => onApplyTemplate(tpl.id)}
+                    style={{
+                      layout: { padding: insets(5, 10) },
+                      material: new SolidMaterial(colorToken('surfaceSecondary')),
+                      border: { width: 1, color: colorToken('border') },
+                      corners: corners(999, 'round'),
+                    }}
+                  >
+                    <Text size={11.5} weight={500}>
+                      {tpl.title}
+                    </Text>
+                  </Pressable>
+                ))}
+              </Row>
+            )}
 
           <Row align="center" justify="between" gapPx={10} wrap>
             <Box style={{ layout: { width: px(250) } }}>
@@ -319,10 +323,10 @@ export function AutomationEditorModal({
             >
               <Text size={12.5}>Discard unsaved automation changes?</Text>
               <Row gapPx={8}>
-                <HausButton variant="danger" size="sm" onPress={onConfirmDiscard}>
+                <HausButton variant="filled" destructive size="sm" onPress={onConfirmDiscard}>
                   <Text size={12}>Discard</Text>
                 </HausButton>
-                <HausButton variant="ghost" size="sm" onPress={onCancelDiscard}>
+                <HausButton variant="plain" size="sm" onPress={onCancelDiscard}>
                   <Text size={12}>Keep editing</Text>
                 </HausButton>
               </Row>
@@ -346,14 +350,15 @@ export function AutomationEditorModal({
               <Text size={12.5}>{`Delete "${draft.alias || 'automation'}" permanently?`}</Text>
               <Row gapPx={8}>
                 <HausButton
-                  variant="danger"
+                  variant="filled"
+                  destructive
                   size="sm"
                   disabled={busy}
                   onPress={onConfirmDelete}
                 >
                   <Text size={12}>Delete permanently</Text>
                 </HausButton>
-                <HausButton variant="ghost" size="sm" onPress={onCancelDelete}>
+                <HausButton variant="plain" size="sm" onPress={onCancelDelete}>
                   <Text size={12}>Keep</Text>
                 </HausButton>
               </Row>

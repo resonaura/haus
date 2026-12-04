@@ -158,7 +158,7 @@ export function IntegrationEntryCardView({
             {isReauth && onReauth && (
               <HausButton
                 id={`entry-reauth-${entry.entryId}`}
-                variant="primary"
+                variant="filled"
                 size="sm"
                 disabled={busy}
                 onPress={() => onReauth(entry)}
@@ -175,7 +175,7 @@ export function IntegrationEntryCardView({
             {entry.supportsOptions !== false && onOptions && !entry.disabledBy && (
               <HausButton
                 id={`entry-options-${entry.entryId}`}
-                variant="secondary"
+                variant="plain"
                 size="sm"
                 disabled={busy}
                 onPress={() => onOptions(entry)}
@@ -187,7 +187,7 @@ export function IntegrationEntryCardView({
             {onReconfigure && !entry.disabledBy && (
               <HausButton
                 id={`entry-reconfigure-${entry.entryId}`}
-                variant="outline"
+                variant="plain"
                 size="sm"
                 disabled={busy}
                 onPress={() => onReconfigure(entry)}
@@ -199,7 +199,7 @@ export function IntegrationEntryCardView({
             {!entry.disabledBy && (
               <HausButton
                 id={`entry-reload-${entry.entryId}`}
-                variant="outline"
+                variant="plain"
                 size="sm"
                 disabled={busy}
                 onPress={() => onReload(entry.entryId)}
@@ -210,7 +210,7 @@ export function IntegrationEntryCardView({
             )}
             <HausButton
               id={`entry-toggle-disable-${entry.entryId}`}
-              variant="ghost"
+              variant="plain"
               size="sm"
               disabled={busy}
               onPress={() => onToggleDisabled(entry.entryId, !entry.disabledBy)}
@@ -221,7 +221,7 @@ export function IntegrationEntryCardView({
             {onDelete && (
               <HausButton
                 id={`entry-delete-${entry.entryId}`}
-                variant="ghost"
+                variant="plain"
                 size="sm"
                 disabled={busy}
                 onPress={() => onDelete(entry)}

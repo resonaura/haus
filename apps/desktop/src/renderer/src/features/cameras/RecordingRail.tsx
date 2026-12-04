@@ -86,7 +86,7 @@ export function RecordingRail({
           ) : (
             <HausButton
               key="earlier"
-              variant="ghost"
+              variant="plain"
               isDisabled={loading}
               onPress={onEarlier}
               style={{ layout: { position: 'absolute', inset: { left: px(item.start) } } }}

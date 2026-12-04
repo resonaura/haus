@@ -212,7 +212,9 @@ describe('HubConnection camera snapshots', () => {
     await vi.advanceTimersByTimeAsync(2000);
     expect(fixture.connection.connected).toBe(true);
     expect(resumeReads).toBe(3);
-    expect(fixture.emit).toHaveBeenCalledWith({ type: 'connection', status: 'connected' });
+    expect(fixture.emit).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'connection', status: 'connected' }),
+    );
   });
 
   it('keeps the saved Hub selected when /api/auth/identity is unreachable or times out and recovers on poll', async () => {

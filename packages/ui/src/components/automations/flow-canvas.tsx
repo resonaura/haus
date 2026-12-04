@@ -87,7 +87,7 @@ export function AutomationFlowCanvas({
       <Row align="center" gapPx={8} style={{ layout: { padding: insets(2, 0, 2, 8) } }}>
         <HausButton
           id="automation-add-triggers"
-          variant="ghost"
+          variant="plain"
           size="sm"
           onPress={() =>
             onCommitDraft({
@@ -186,7 +186,10 @@ export function AutomationFlowCanvas({
           onCommitDraft({
             ...draft,
             triggers: visibleTriggers,
-            steps: [...draft.steps, { id: `do-${Date.now()}`, kind: 'control_devices', targets: {} }],
+            steps: [
+              ...draft.steps,
+              { id: `do-${Date.now()}`, kind: 'control_devices', targets: {} },
+            ],
           })
         }
         onAddScene={() =>

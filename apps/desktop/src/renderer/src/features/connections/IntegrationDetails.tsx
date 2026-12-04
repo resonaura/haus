@@ -132,7 +132,7 @@ export function IntegrationDetails({
 
   return (
     <Box className="connection-detail-page">
-      <HausButton variant="ghost" className="connection-back" onPress={onClose}>
+      <HausButton variant="plain" className="connection-back" onPress={onClose}>
         <ArrowLeft size={17} />
         Integrations
       </HausButton>

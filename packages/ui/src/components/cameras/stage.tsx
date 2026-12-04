@@ -60,7 +60,7 @@ export function CameraPlaybackError({
       <Text size={12} style={{ typography: { color: rgba(255, 255, 255, 0.96) } }}>
         {message}
       </Text>
-      <HausButton variant="secondary" onPress={onRetry}>
+      <HausButton variant="plain" onPress={onRetry}>
         Retry
       </HausButton>
     </Stack>
@@ -153,6 +153,7 @@ export function CameraMediaStage({
               fill={fill}
               ambilight={ambilight}
               onLoad={onPosterLoad}
+              contrastActive={covered}
             />
           </Box>
         )}

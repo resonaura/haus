@@ -204,7 +204,7 @@ export function FlowResultStepView({
           <Row justify="end">
             <HausButton
               id="flow-oauth-save-creds"
-              variant="secondary"
+              variant="plain"
               size="sm"
               disabled={busy || !clientId.trim()}
               onPress={() => onSaveAppCredentials?.(clientId.trim(), clientSecret.trim())}
@@ -275,7 +275,7 @@ export function FlowUnsupportedView({
         <Row justify="end">
           <HausButton
             id="flow-open-ha-web"
-            variant="primary"
+            variant="filled"
             size="sm"
             onPress={() => onOpenWeb(unsupported.fallbackUrl!)}
           >
@@ -331,7 +331,7 @@ export function FlowTargetFallbackView({
           </Text>
           <Row gapPx={8} wrap>
             {onRetry && (
-              <HausButton id="flow-target-retry" variant="primary" size="sm" onPress={onRetry}>
+              <HausButton id="flow-target-retry" variant="filled" size="sm" onPress={onRetry}>
                 <UiIcon name="refresh-cw" size={14} color={primaryFg} />
                 <Text
                   size={12}
@@ -342,12 +342,7 @@ export function FlowTargetFallbackView({
               </HausButton>
             )}
             {onBrowseAll && (
-              <HausButton
-                id="flow-target-browse"
-                variant="secondary"
-                size="sm"
-                onPress={onBrowseAll}
-              >
+              <HausButton id="flow-target-browse" variant="plain" size="sm" onPress={onBrowseAll}>
                 <Text size={12}>Browse all integrations</Text>
               </HausButton>
             )}

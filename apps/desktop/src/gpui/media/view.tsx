@@ -246,7 +246,7 @@ export function GpuiMediaCategoryBanner(props: GpuiMediaProps) {
           <HausButton
             id="open-gpui-audio-studio"
             size="sm"
-            variant="secondary"
+            variant="plain"
             onPress={() => props.onGo?.('audio')}
           >
             <Row align="center" gapPx={6}>

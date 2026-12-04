@@ -5,11 +5,37 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { BadRequestException, Body, Controller, Delete, Get, HttpCode, HttpException, HttpStatus, Inject, Optional, Param, Post, Put, Req, UseGuards } from '@nestjs/common';
+import { parseIntercomPcm, type StartMediaRouteBody } from './media-http.js';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpException,
+  HttpStatus,
+  Inject,
+  Optional,
+  Param,
+  Post,
+  Put,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { isValidMediaSafeId, type HubMediaReceiverConfig, type IntercomMode, type ManualIdentityRule, type PlaybackProfileId } from '@haus/core/media';
+import {
+  isValidMediaSafeId,
+  type HubMediaReceiverConfig,
+  type IntercomMode,
+  type ManualIdentityRule,
+} from '@haus/core/media';
 import { AuthGuard } from '../auth/auth.guard.js';
-import { actorFromMediaRequest as actorFromRequest, mapMediaServiceError as mapServiceError, parseRoutePcmUpload } from './media-http.js';
+import {
+  actorFromMediaRequest as actorFromRequest,
+  mapMediaServiceError as mapServiceError,
+  parseRoutePcmUpload,
+} from './media-http.js';
 import { HUB_MEDIA_SERVICE, HubMediaService } from './media.service.js';
 
 @ApiTags('Media')
@@ -25,7 +51,10 @@ export class MediaController {
 
   private requireService(): HubMediaService {
     if (!this.mediaService) {
-      throw new HttpException({ error: 'media_service_unavailable' }, HttpStatus.SERVICE_UNAVAILABLE);
+      throw new HttpException(
+        { error: 'media_service_unavailable' },
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
     }
     return this.mediaService;
   }
@@ -53,18 +82,7 @@ export class MediaController {
   async startRoute(
     @Req() req: object,
     @Body()
-    body: {
-      sourceKind?: 'home-device' | 'client-system-audio' | 'client-media' | 'hub-input';
-      sourceLabel?: string;
-      destinationDeviceIds?: string[];
-      groupId?: string;
-      profile?: PlaybackProfileId;
-      initialVolumePct?: number;
-      initialMuted?: boolean;
-      gainAuthority?: 'auto' | 'software-pcm';
-      controllerIsRemote?: boolean;
-      authLeaseTtlMs?: number;
-    },
+    body: StartMediaRouteBody,
   ) {
     const service = this.requireService();
     const { actor, sessionId } = actorFromRequest(req, service);
@@ -76,15 +94,26 @@ export class MediaController {
         actor,
         clientSessionId: sessionId,
         sourceKind: body?.sourceKind ?? 'client-system-audio',
-        sourceLabel: typeof body?.sourceLabel === 'string' && body.sourceLabel.trim() ? body.sourceLabel.trim().slice(0, 128) : 'Haus Audio',
-        destinationDeviceIds: Array.isArray(body?.destinationDeviceIds) ? body.destinationDeviceIds : [],
+        sourceLabel:
+          typeof body?.sourceLabel === 'string' && body.sourceLabel.trim()
+            ? body.sourceLabel.trim().slice(0, 128)
+            : 'Haus Audio',
+        destinationDeviceIds: Array.isArray(body?.destinationDeviceIds)
+          ? body.destinationDeviceIds
+          : [],
         groupId: typeof body?.groupId === 'string' ? body.groupId : undefined,
         profile: body?.profile,
-        ...(typeof body?.initialVolumePct === 'number' && Number.isFinite(body.initialVolumePct) ? { initialVolumePct: body.initialVolumePct } : {}),
+        ...(typeof body?.initialVolumePct === 'number' && Number.isFinite(body.initialVolumePct)
+          ? { initialVolumePct: body.initialVolumePct }
+          : {}),
         ...(typeof body?.initialMuted === 'boolean' ? { initialMuted: body.initialMuted } : {}),
-        ...(body?.gainAuthority === 'auto' || body?.gainAuthority === 'software-pcm' ? { gainAuthority: body.gainAuthority } : {}),
+        ...(body?.gainAuthority === 'auto' || body?.gainAuthority === 'software-pcm'
+          ? { gainAuthority: body.gainAuthority }
+          : {}),
         controllerIsRemote: Boolean(body?.controllerIsRemote),
-        ...(typeof body?.authLeaseTtlMs === 'number' && Number.isFinite(body.authLeaseTtlMs) ? { authLeaseTtlMs: body.authLeaseTtlMs } : {}),
+        ...(typeof body?.authLeaseTtlMs === 'number' && Number.isFinite(body.authLeaseTtlMs)
+          ? { authLeaseTtlMs: body.authLeaseTtlMs }
+          : {}),
       });
     } catch (err: unknown) {
       mapServiceError(err);
@@ -125,7 +154,14 @@ export class MediaController {
     }
   }
 
-  private async withRouteActor<T>(req: object, routeId: string, fn: (service: HubMediaService, actor: ReturnType<typeof actorFromRequest>['actor']) => Promise<T>): Promise<T> {
+  private async withRouteActor<T>(
+    req: object,
+    routeId: string,
+    fn: (
+      service: HubMediaService,
+      actor: ReturnType<typeof actorFromRequest>['actor'],
+    ) => Promise<T>,
+  ): Promise<T> {
     if (!isValidMediaSafeId(routeId)) throw new BadRequestException({ error: 'invalid_route_id' });
     const service = this.requireService();
     const { actor } = actorFromRequest(req, service);
@@ -139,30 +175,58 @@ export class MediaController {
   @ApiOperation({ summary: 'Adjust live volume on an active media route' })
   @HttpCode(200)
   @Post('routes/:routeId/volume')
-  setRouteVolume(@Req() req: object, @Param('routeId') routeId: string, @Body() body?: { volumePct?: number }) {
-    if (typeof body?.volumePct !== 'number' || !Number.isFinite(body.volumePct) || body.volumePct < 0 || body.volumePct > 100) {
+  setRouteVolume(
+    @Req() req: object,
+    @Param('routeId') routeId: string,
+    @Body() body?: { volumePct?: number },
+  ) {
+    if (
+      typeof body?.volumePct !== 'number' ||
+      !Number.isFinite(body.volumePct) ||
+      body.volumePct < 0 ||
+      body.volumePct > 100
+    ) {
       throw new BadRequestException({ error: 'invalid_volume_pct' });
     }
-    return this.withRouteActor(req, routeId, (s, a) => s.setRouteVolume(routeId, a, body.volumePct!));
+    return this.withRouteActor(req, routeId, (s, a) =>
+      s.setRouteVolume(routeId, a, body.volumePct!),
+    );
   }
 
   @ApiOperation({ summary: 'Mute or unmute an active media route' })
   @HttpCode(200)
   @Post('routes/:routeId/mute')
-  setRouteMute(@Req() req: object, @Param('routeId') routeId: string, @Body() body?: { muted?: boolean }) {
-    if (typeof body?.muted !== 'boolean') throw new BadRequestException({ error: 'invalid_mute_flag' });
+  setRouteMute(
+    @Req() req: object,
+    @Param('routeId') routeId: string,
+    @Body() body?: { muted?: boolean },
+  ) {
+    if (typeof body?.muted !== 'boolean')
+      throw new BadRequestException({ error: 'invalid_mute_flag' });
     return this.withRouteActor(req, routeId, (s, a) => s.setRouteMute(routeId, a, body.muted!));
   }
 
   @ApiOperation({ summary: 'Adjust individual destination volume or mute within an active route' })
   @HttpCode(200)
   @Post('routes/:routeId/endpoint-volume')
-  setRouteEndpointVolume(@Req() req: object, @Param('routeId') routeId: string, @Body() body?: { deviceId?: string; volumePct?: number; muted?: boolean }) {
-    if (!body?.deviceId || !isValidMediaSafeId(body.deviceId)) throw new BadRequestException({ error: 'invalid_device_id' });
-    if (body.volumePct !== undefined && (typeof body.volumePct !== 'number' || !Number.isFinite(body.volumePct) || body.volumePct < 0 || body.volumePct > 100)) {
+  setRouteEndpointVolume(
+    @Req() req: object,
+    @Param('routeId') routeId: string,
+    @Body() body?: { deviceId?: string; volumePct?: number; muted?: boolean },
+  ) {
+    if (!body?.deviceId || !isValidMediaSafeId(body.deviceId))
+      throw new BadRequestException({ error: 'invalid_device_id' });
+    if (
+      body.volumePct !== undefined &&
+      (typeof body.volumePct !== 'number' ||
+        !Number.isFinite(body.volumePct) ||
+        body.volumePct < 0 ||
+        body.volumePct > 100)
+    ) {
       throw new BadRequestException({ error: 'invalid_volume_pct' });
     }
-    if (body.muted !== undefined && typeof body.muted !== 'boolean') throw new BadRequestException({ error: 'invalid_mute_flag' });
+    if (body.muted !== undefined && typeof body.muted !== 'boolean')
+      throw new BadRequestException({ error: 'invalid_mute_flag' });
     return this.withRouteActor(req, routeId, (s, a) =>
       s.setRouteEndpointVolume(routeId, a, body.deviceId!, {
         ...(body.volumePct !== undefined ? { volumePct: body.volumePct } : {}),
@@ -253,7 +317,10 @@ export class MediaController {
       return service.startIntercom({
         actor,
         clientSessionId: sessionId,
-        sourceEndpointId: typeof body?.sourceEndpointId === 'string' && body.sourceEndpointId.trim() ? body.sourceEndpointId.trim().slice(0, 128) : 'client-local',
+        sourceEndpointId:
+          typeof body?.sourceEndpointId === 'string' && body.sourceEndpointId.trim()
+            ? body.sourceEndpointId.trim().slice(0, 128)
+            : 'client-local',
         destinationIds: Array.isArray(body?.destinationIds) ? body.destinationIds : [],
         mode: body?.mode ?? 'announce',
       });
@@ -265,7 +332,11 @@ export class MediaController {
   @ApiOperation({ summary: 'Renew push-to-talk lease heartbeat' })
   @HttpCode(200)
   @Post('intercom/calls/:callId/heartbeat')
-  heartbeatIntercom(@Req() req: object, @Param('callId') callId: string, @Body() body?: { pttPressed?: boolean }) {
+  heartbeatIntercom(
+    @Req() req: object,
+    @Param('callId') callId: string,
+    @Body() body?: { pttPressed?: boolean },
+  ) {
     if (!isValidMediaSafeId(callId)) {
       throw new BadRequestException({ error: 'invalid_call_id' });
     }
@@ -283,29 +354,17 @@ export class MediaController {
   @ApiOperation({ summary: 'Stream Intercom uplink microphone PCM frame for AEC & routing' })
   @HttpCode(200)
   @Post('intercom/calls/:callId/audio')
-  async pushIntercomAudio(@Req() req: object, @Param('callId') callId: string, @Body() body?: { samplesBase64?: string; referenceBase64?: string }) {
+  async pushIntercomAudio(
+    @Req() req: object,
+    @Param('callId') callId: string,
+    @Body() body?: { samplesBase64?: string; referenceBase64?: string },
+  ) {
     if (!isValidMediaSafeId(callId)) {
       throw new BadRequestException({ error: 'invalid_call_id' });
     }
     const service = this.requireService();
     const { actor } = actorFromRequest(req, service);
-    if (typeof body?.samplesBase64 !== 'string') {
-      throw new BadRequestException({ error: 'missing_intercom_audio_samples' });
-    }
-    const micBuf = Buffer.from(body.samplesBase64, 'base64');
-    if (micBuf.byteLength === 0 || micBuf.byteLength % 4 !== 0 || micBuf.byteLength > 256 * 1024) {
-      throw new BadRequestException({ error: 'invalid_intercom_audio_frame' });
-    }
-    const mic = new Float32Array(micBuf.byteLength / 4);
-    for (let i = 0; i < mic.length; i++) mic[i] = micBuf.readFloatLE(i * 4);
-    let ref: Float32Array | undefined;
-    if (typeof body.referenceBase64 === 'string') {
-      const refBuf = Buffer.from(body.referenceBase64, 'base64');
-      if (refBuf.byteLength === micBuf.byteLength) {
-        ref = new Float32Array(refBuf.byteLength / 4);
-        for (let i = 0; i < ref.length; i++) ref[i] = refBuf.readFloatLE(i * 4);
-      }
-    }
+    const { mic, ref } = parseIntercomPcm(body);
     try {
       return await service.processIntercomUplinkAudio({
         callId,
@@ -323,7 +382,11 @@ export class MediaController {
   })
   @HttpCode(200)
   @Post('intercom/calls/:callId/mute')
-  setIntercomMuted(@Req() req: object, @Param('callId') callId: string, @Body() body?: { muted?: boolean }) {
+  setIntercomMuted(
+    @Req() req: object,
+    @Param('callId') callId: string,
+    @Body() body?: { muted?: boolean },
+  ) {
     if (!isValidMediaSafeId(callId)) throw new BadRequestException({ error: 'invalid_call_id' });
     const service = this.requireService();
     const { actor } = actorFromRequest(req, service);
@@ -376,7 +439,10 @@ export class MediaController {
   @ApiOperation({ summary: 'Play a bounded safe channel-identification tone' })
   @HttpCode(200)
   @Post('test-tone')
-  async playTestTone(@Req() req: object, @Body() body: { targetDeviceId?: string; role?: string; levelDbfs?: number }) {
+  async playTestTone(
+    @Req() req: object,
+    @Body() body: { targetDeviceId?: string; role?: string; levelDbfs?: number },
+  ) {
     const service = this.requireService();
     const { actor } = actorFromRequest(req, service);
     if (!body?.targetDeviceId || !isValidMediaSafeId(body.targetDeviceId)) {

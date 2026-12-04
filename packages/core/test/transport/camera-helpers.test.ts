@@ -140,8 +140,8 @@ describe('camera-history core helpers', () => {
     const demo = demoCameraEvents('camera.living_room', sample);
     expect(demo).toHaveLength(4);
     expect(demo[0].id).toBe('demo-camera.living_room-0');
-    expect(demo.every((e) => e.status === 'ready' && e.startAt >= range.from && e.startAt < range.to)).toBe(
-      true,
-    );
+    expect(
+      demo.every((e) => e.status === 'ready' && e.startAt >= range.from && e.startAt < range.to),
+    ).toBe(true);
   });
 });

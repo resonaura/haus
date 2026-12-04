@@ -73,12 +73,7 @@ export function SecondaryEntity({
           onChange={() => act('toggle')}
         />
       ) : ['button', 'input_button'].includes(domain) ? (
-        <HausButton
-          size="sm"
-          variant="secondary"
-          isDisabled={disabled}
-          onPress={() => act('press')}
-        >
+        <HausButton size="sm" variant="plain" isDisabled={disabled} onPress={() => act('press')}>
           Run
         </HausButton>
       ) : ['select', 'input_select'].includes(domain) ? (
@@ -110,7 +105,7 @@ export function SecondaryEntity({
             disabled={disabled}
             onChange={setDraft}
           />
-          <HausButton type="submit" size="sm" variant="secondary" isDisabled={disabled}>
+          <HausButton type="submit" size="sm" variant="plain" isDisabled={disabled}>
             Set
           </HausButton>
         </HausForm>

@@ -1,3 +1,4 @@
+import { installDockerApp } from './apps/install.js';
 /*
  * Haus — A thoughtful home.
  * Copyright © 2026 Andrii Vynohradov. All rights reserved.
@@ -237,36 +238,19 @@ export class StandaloneAppManager {
           config ?? {},
         );
         try {
-          const res = await this.lifecycle.install(
-            validation.manifest,
-            grantedPermissions,
-            runtimeEnvironment,
-            (progress) => this.progressTracker.update(appId, progress),
-          );
+          const res = await installDockerApp({
+            lifecycle: this.lifecycle,
+            trustedManifest: this.catalog.get(appId)?.manifest,
+            config,
+            manifest: validation.manifest,
+            permissions: grantedPermissions,
+            environment: runtimeEnvironment ?? {},
+            progress: (update) => this.progressTracker.update(appId, update),
+          });
           containerId = res.containerId;
           image = res.image;
-          this.progressTracker.update(
-            appId,
-            {
-              stage: 'starting',
-              logLine: `Created container ${containerId.slice(0, 12)}; starting service…`,
-            },
-            image,
-          );
-          try {
-            await this.lifecycle.start(containerId);
-          } catch {
-            throw Error('app_start_failed');
-          }
         } catch (error) {
           this.supervisor?.unregister(validation.manifest.id);
-          if (containerId) {
-            try {
-              await this.lifecycle.remove(containerId, true);
-            } catch {
-              // The original install/start error remains the actionable failure.
-            }
-          }
           throw error;
         }
       } else {

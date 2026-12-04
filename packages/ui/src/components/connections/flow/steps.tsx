@@ -207,7 +207,7 @@ export function FlowOAuthStepView({
           {url && (
             <HausButton
               id="flow-open-external"
-              variant="primary"
+              variant="filled"
               disabled={busy}
               onPress={onOpenExternal}
             >
@@ -279,7 +279,7 @@ export function FlowOAuthStepView({
               <Row justify="end">
                 <HausButton
                   id="flow-oauth-callback-submit"
-                  variant="secondary"
+                  variant="plain"
                   size="sm"
                   disabled={busy || !callbackInput.trim()}
                   onPress={handleManual}

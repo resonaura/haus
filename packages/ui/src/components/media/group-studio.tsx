@@ -337,13 +337,13 @@ export function AudioGroupStudio({
 
       <Row justify="end" gapPx={8} style={{ layout: { width: pct(100) } }}>
         {onCancel && (
-          <HausButton id="group-studio-cancel" variant="outline" size="sm" onPress={onCancel}>
+          <HausButton id="group-studio-cancel" variant="plain" size="sm" onPress={onCancel}>
             Cancel
           </HausButton>
         )}
         <HausButton
           id="group-studio-save"
-          variant="primary"
+          variant="filled"
           size="sm"
           disabled={!canSave}
           onPress={() =>

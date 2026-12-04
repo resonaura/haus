@@ -1,6 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { parseSetupCode, validateHomeKitPin, validateVerhoeff } from '../commissioning/code-parser.js';
+import {
+  parseSetupCode,
+  validateHomeKitPin,
+  validateVerhoeff,
+} from '../commissioning/code-parser.js';
 import type { CommissioningProtocol, ParsedSetupCode } from '../commissioning/types.js';
 
 export type SetupCodeDetectionKind =

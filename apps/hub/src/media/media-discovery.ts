@@ -96,18 +96,18 @@ export function mapLanAdvertisementToMediaObservation(
   const castUuid = protocol === 'cast' ? readStr(details, 'id', 'cast_uuid') : undefined;
   const airplayDeviceId =
     protocol === 'airplay2' || protocol === 'airplay1'
-      ? readStr(details, 'deviceid', 'pk') ?? adv.mac
+      ? (readStr(details, 'deviceid', 'pk') ?? adv.mac)
       : undefined;
   const upnpUdn = protocol === 'dlna' ? readStr(details, 'udn', 'usn') : undefined;
   const hardwareMac =
     readStr(details, 'bs', 'deviceid', 'mac', 'macaddress') ?? adv.mac ?? undefined;
-  const displayName =
-    readStr(details, 'fn', 'friendlyName') ?? adv.name?.trim() ?? host;
+  const displayName = readStr(details, 'fn', 'friendlyName') ?? adv.name?.trim() ?? host;
   const model = readStr(details, 'md', 'model', 'am');
   const manufacturer =
     readStr(details, 'manufacturer') ?? (protocol === 'cast' ? 'Google' : undefined);
   const serviceType = readStr(details, 'serviceType', 'st');
-  const port = typeof adv.port === 'number' && adv.port > 0 ? adv.port : defaultPortForProtocol(protocol);
+  const port =
+    typeof adv.port === 'number' && adv.port > 0 ? adv.port : defaultPortForProtocol(protocol);
   const endpointStableId =
     castUuid ??
     airplayDeviceId ??
@@ -147,7 +147,13 @@ export function extractHomeDeviceMediaRefs(
   mediaEndpoint?: HausEndpoint,
 ): Pick<
   ExistingHomeMediaEntity,
-  'hausId' | 'platform' | 'castUuid' | 'airplayDeviceId' | 'upnpUdn' | 'hardwareMac' | 'serialNumber'
+  | 'hausId'
+  | 'platform'
+  | 'castUuid'
+  | 'airplayDeviceId'
+  | 'upnpUdn'
+  | 'hardwareMac'
+  | 'serialNumber'
 > {
   const hausId = device.address ?? mediaEndpoint?.address;
   let platform: string | undefined;
@@ -160,7 +166,10 @@ export function extractHomeDeviceMediaRefs(
     const meta = (ref as { metadata?: Record<string, unknown> }).metadata;
     const p = typeof meta?.platform === 'string' ? meta.platform.toLowerCase() : undefined;
     if (p && !platform) platform = p;
-    const ext = typeof ref.externalId === 'string' && ref.externalId.trim() ? ref.externalId.trim() : undefined;
+    const ext =
+      typeof ref.externalId === 'string' && ref.externalId.trim()
+        ? ref.externalId.trim()
+        : undefined;
     if (!ext) continue;
     if (p === 'cast' && !castUuid) castUuid = ext;
     else if ((p === 'apple_tv' || p === 'airplay') && !airplayDeviceId) {
@@ -172,7 +181,10 @@ export function extractHomeDeviceMediaRefs(
   }
   for (const ref of device.sourceRefs ?? []) {
     const inst = typeof ref.instanceId === 'string' ? ref.instanceId.toLowerCase() : '';
-    if (!platform && (inst === 'cast' || inst === 'apple_tv' || inst === 'sonos' || inst === 'dlna_dmr')) {
+    if (
+      !platform &&
+      (inst === 'cast' || inst === 'apple_tv' || inst === 'sonos' || inst === 'dlna_dmr')
+    ) {
       platform = inst;
     }
   }

@@ -34,6 +34,9 @@ export class NativeConnection {
   get credentialScope(): string | undefined {
     return this.hubActive ? this.hub.credentialScope : this.ha.credentialScope;
   }
+  getTerminalAccess() {
+    return this.hubActive ? this.hub.getTerminalAccess() : null;
+  }
   getBearerToken(): string | undefined {
     return this.hubActive ? this.hub.getBearerToken() : undefined;
   }
@@ -166,6 +169,7 @@ export type NativeConnectionPort = {
       | 'nativeProviders'
       | 'isHub'
       | 'getBearerToken'
+      | 'getTerminalAccess'
       | 'refreshHub'
       | 'applyHubStateChanges'
       | 'brandIconTile'

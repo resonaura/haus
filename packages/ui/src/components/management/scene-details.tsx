@@ -60,27 +60,33 @@ export function SceneDetailsModal({
       onClose={onClose}
       footer={
         <Row align="center" justify="between" gapPx={10} style={{ layout: { width: pct(100) } }}>
-          <HausButton id="scene-details-edit" variant="ghost" disabled={!canEdit} onPress={onEdit}>
+          <HausButton id="scene-details-edit" variant="plain" disabled={!canEdit} onPress={onEdit}>
             <UiIcon name="info" size={14} />
             <Text size={12.5}>Edit scene</Text>
           </HausButton>
           {hiddenView && onRestore ? (
-            <HausButton id="scene-details-restore" variant="primary" onPress={onRestore}>
+            <HausButton id="scene-details-restore" variant="filled" onPress={onRestore}>
               <UiIcon name="eye" size={14} color={primaryFg} />
-              <Text size={12.5} style={{ typography: { color: colorToken('accentForeground'), weight: 600 } }}>
+              <Text
+                size={12.5}
+                style={{ typography: { color: colorToken('accentForeground'), weight: 600 } }}
+              >
                 Restore to Haus
               </Text>
             </HausButton>
           ) : (
             <HausButton
               id="scene-details-apply"
-              variant="primary"
+              variant="filled"
               disabled={Boolean(applying || unavailable)}
               isPending={applying}
               onPress={onApply}
             >
               <UiIcon name="play" size={14} color={primaryFg} />
-              <Text size={12.5} style={{ typography: { color: colorToken('accentForeground'), weight: 600 } }}>
+              <Text
+                size={12.5}
+                style={{ typography: { color: colorToken('accentForeground'), weight: 600 } }}
+              >
                 {applying ? 'Applying…' : 'Apply scene'}
               </Text>
             </HausButton>
@@ -145,7 +151,8 @@ export function SceneDetailsModal({
           </Stack>
         ) : (
           <Text size={12.5} tone="muted">
-            This scene does not have target accessories yet. Edit the scene to add target accessories.
+            This scene does not have target accessories yet. Edit the scene to add target
+            accessories.
           </Text>
         )}
       </Stack>

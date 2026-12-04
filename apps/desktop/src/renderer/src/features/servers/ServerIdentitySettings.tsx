@@ -85,7 +85,7 @@ export function ServerIdentitySettings({
       <Box className="server-identity-actions">
         <HausButton
           type="submit"
-          variant="secondary"
+          variant="plain"
           isDisabled={!changed || !name.trim()}
           isPending={busy}
         >

@@ -199,7 +199,7 @@ export const AppCatalogBrowser = memo(function AppCatalogBrowser({
     return (
       <UiBox className="haus-govee-group-view">
         <UiBox className="haus-govee-back-row">
-          <HausButton variant="ghost" size="sm" onPress={() => setActiveGroup(null)}>
+          <HausButton variant="plain" size="sm" onPress={() => setActiveGroup(null)}>
             <ArrowLeft size={15} />
             Back to catalog
           </HausButton>
@@ -255,11 +255,11 @@ export const AppCatalogBrowser = memo(function AppCatalogBrowser({
             onChange={setQuery}
           />
         </Text>
-        <HausButton variant="secondary" onPress={() => setReposOpen(true)}>
+        <HausButton variant="plain" onPress={() => setReposOpen(true)}>
           <FolderGit2 size={15} />
           Repositories
         </HausButton>
-        <HausButton variant="ghost" isDisabled={loading} onPress={() => void load(true)}>
+        <HausButton variant="plain" isDisabled={loading} onPress={() => void load(true)}>
           <RefreshCw size={16} className={loading ? 'spin' : ''} />
           Refresh
         </HausButton>
@@ -327,7 +327,7 @@ export const AppCatalogBrowser = memo(function AppCatalogBrowser({
       {visibleLimit < vendorGroups.length && (
         <Row justify="center">
           <HausButton
-            variant="secondary"
+            variant="plain"
             onPress={() => setVisibleLimit((prev) => prev + CATALOG_PAGE_BATCH)}
           >
             Show more ({(vendorGroups.length - visibleLimit).toLocaleString()} brands remaining)

@@ -68,7 +68,7 @@ export function ServerOptionsDialog({
     <Dialog title={server.name} onClose={onClose}>
       <Stack gapPx={8} style={{ layout: { minWidth: px(260) } }}>
         <HausButton
-          variant="secondary"
+          variant="plain"
           size="sm"
           onPress={() => {
             onClose();
@@ -82,7 +82,7 @@ export function ServerOptionsDialog({
         </HausButton>
         {canManage && (
           <HausButton
-            variant="ghost"
+            variant="plain"
             size="sm"
             onPress={() => {
               onClose();
@@ -96,7 +96,7 @@ export function ServerOptionsDialog({
           </HausButton>
         )}
         <HausButton
-          variant="ghost"
+          variant="plain"
           size="sm"
           onPress={() => {
             onClose();
@@ -115,7 +115,7 @@ export function ServerOptionsDialog({
           </Row>
         </HausButton>
         <HausButton
-          variant="ghost"
+          variant="plain"
           size="sm"
           onPress={() => {
             onClose();

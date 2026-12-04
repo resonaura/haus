@@ -35,7 +35,9 @@ export class MediaPeerController {
   constructor(
     @Optional() @Inject(HUB_MEDIA_SERVICE) private readonly mediaService?: HubMediaService,
     @Optional() @Inject(MediaClusterBridge) private readonly clusterBridge?: MediaClusterBridge,
-    @Optional() @Inject(HubBluetoothService) private readonly bluetoothService?: HubBluetoothService,
+    @Optional()
+    @Inject(HubBluetoothService)
+    private readonly bluetoothService?: HubBluetoothService,
   ) {}
 
   private requireAuthorizedPeer(req: AuthenticatedPeerRequest): {

@@ -11,10 +11,7 @@ import { access, mkdir, open, rm, stat } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
-import {
-  verifyMacosDriverBundleIntegrity,
-  type DriverSigningStatus,
-} from './integrity.js';
+import { verifyMacosDriverBundleIntegrity, type DriverSigningStatus } from './integrity.js';
 import {
   probeHostLinuxAudioCapabilities,
   startLinuxVirtualSinkSession,
@@ -87,7 +84,7 @@ interface MacProbePayload {
 }
 
 function defaultExecRunner(file: string, args: readonly string[]): Promise<ExecRunnerResult> {
-  return execFileAsync(file, [...args], { timeout: 25_000 });
+  return execFileAsync(file, [...args], { timeout: file === 'osascript' ? 120_000 : 25_000 });
 }
 
 async function defaultFileExists(path: string): Promise<boolean> {
@@ -126,7 +123,9 @@ export function resolveMacosPrivilegeInstallCommand(
     `mv ${partial} ${dst}`,
   ];
   if (options?.restartCoreAudio !== false) {
-    steps.push(`launchctl kickstart -kp system/com.apple.audio.coreaudiod || killall coreaudiod || true`);
+    steps.push(
+      `launchctl kickstart -kp system/com.apple.audio.coreaudiod || killall coreaudiod || true`,
+    );
   }
   return steps.join(' && ');
 }
@@ -363,7 +362,11 @@ export class SystemAudioDriverLifecycle {
         this.runExec,
         hasTrustedManifest ? manifestCandidate : undefined,
       );
-      if (!srcIntegrity.validStructure || srcIntegrity.signingStatus === 'invalid' || srcIntegrity.signingStatus === 'unsigned') {
+      if (
+        !srcIntegrity.validStructure ||
+        srcIntegrity.signingStatus === 'invalid' ||
+        srcIntegrity.signingStatus === 'unsigned'
+      ) {
         throw new Error(srcIntegrity.reason ?? 'driver_bundle_integrity_check_failed');
       }
       // Idempotence: if driver is already healthy and SHA-256 identical, do NOT reinstall or restart coreaudiod

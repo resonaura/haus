@@ -229,7 +229,7 @@ export function NetworkDetails({ accessory, pending = false, onAction }: Network
           </Row>
 
           {managementUrl && (
-            <HausButton variant="primary" size="sm" onPress={openInBrowser}>
+            <HausButton variant="filled" size="sm" onPress={openInBrowser}>
               <Row gapPx={6}>
                 <ExternalLink size={14} />
                 Open in Browser

@@ -1,9 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import {
-  statePresetsForEntity,
-  type AutomationConditionBlock,
-} from '@haus/core/transport';
+import { statePresetsForEntity, type AutomationConditionBlock } from '@haus/core/transport';
 import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
 import {
@@ -47,7 +44,7 @@ export function AutomationIfSection({
       <Row align="center" gapPx={8} style={{ layout: { padding: insets(0, 0, 0, 8) } }}>
         <HausButton
           id="automation-add-conditions"
-          variant="ghost"
+          variant="plain"
           size="sm"
           onPress={onAddCondition}
         >
@@ -65,7 +62,12 @@ export function AutomationIfSection({
       gapPx={10}
       dataAttrs={{ 'data-haus-glass-rim': 'managed' }}
       style={{
-        layout: { width: pct(100), padding: insets(14, 16), position: 'relative', overflow: 'hidden' },
+        layout: {
+          width: pct(100),
+          padding: insets(14, 16),
+          position: 'relative',
+          overflow: 'hidden',
+        },
         material: new SolidMaterial(colorToken('surfaceSecondary')),
         border: { width: 1, color: colorToken('border') },
         corners: corners(22, 'superellipse', 1.4),
@@ -119,7 +121,7 @@ export function AutomationIfSection({
         </Row>
         <HausButton
           id="automation-add-conditions"
-          variant="ghost"
+          variant="plain"
           size="sm"
           onPress={onAddCondition}
         >
@@ -190,7 +192,7 @@ export function AutomationIfSection({
                 );
               })}
             </Row>
-            <HausButton variant="ghost" size="sm" onPress={() => onRemoveCondition(index)}>
+            <HausButton variant="plain" size="sm" onPress={() => onRemoveCondition(index)}>
               <UiIcon name="x" size={13} />
             </HausButton>
           </Row>
@@ -213,9 +215,7 @@ export function AutomationIfSection({
                     <Pressable
                       key={preset.value}
                       ariaPressed={active}
-                      onActivate={() =>
-                        onUpdateCondition(index, { ...cond, state: preset.value })
-                      }
+                      onActivate={() => onUpdateCondition(index, { ...cond, state: preset.value })}
                       style={automationPillStyle({
                         active,
                         padding: insets(5, 10),
@@ -245,9 +245,7 @@ export function AutomationIfSection({
                   <Pressable
                     key={key}
                     ariaPressed={active}
-                    onActivate={() =>
-                      onUpdateCondition(index, { ...cond, after, before })
-                    }
+                    onActivate={() => onUpdateCondition(index, { ...cond, after, before })}
                     style={{
                       layout: { padding: insets(6, 12) },
                       material: new SolidMaterial(

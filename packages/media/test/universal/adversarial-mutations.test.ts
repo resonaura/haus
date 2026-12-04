@@ -148,9 +148,16 @@ describe('Mandatory Adversarial Regression Matrix (Section 23 — Mutations #1-#
       });
 
       const installA = clientA.installDriver(true);
-      await Promise.race([firstStarted, installA.then(() => { throw new Error('install_did_not_reach_privileged_fixture_gate'); })]);
+      await Promise.race([
+        firstStarted,
+        installA.then(() => {
+          throw new Error('install_did_not_reach_privileged_fixture_gate');
+        }),
+      ]);
       // Mutation #19: concurrent desktop client MUST be blocked by cross-process install lock!
-      await expect(clientB.installDriver(true)).rejects.toThrow(/lockfile_busy|already_in_progress/i);
+      await expect(clientB.installDriver(true)).rejects.toThrow(
+        /lockfile_busy|already_in_progress/i,
+      );
       unblockFirst();
 
       const resA = await installA;
@@ -201,7 +208,10 @@ describe('Mandatory Adversarial Regression Matrix (Section 23 — Mutations #1-#
         fcastErrored = true;
       },
     });
-    const [castBound, fcastBound] = await Promise.all([castRx.start(0, '127.0.0.1'), fcastRx.start()]);
+    const [castBound, fcastBound] = await Promise.all([
+      castRx.start(0, '127.0.0.1'),
+      fcastRx.start(),
+    ]);
     const castTx = new CastV2SenderClient({ host: '127.0.0.1', port: castBound.port });
     const fcastTx = new FCastSenderClient({ host: '127.0.0.1', port: fcastBound.port });
 
@@ -266,8 +276,10 @@ describe('Mandatory Adversarial Regression Matrix (Section 23 — Mutations #1-#
           cmds.push(cmd);
           if (cmd.includes('hostname')) return { exitCode: 0, stdout: 'lab-hub\n', stderr: '' };
           if (cmd.includes('machine-id')) return { exitCode: 0, stdout: 'mach-123\n', stderr: '' };
-          if (cmd.includes('is-active shairport-sync')) return { exitCode: 0, stdout: 'active\n', stderr: '' };
-          if (cmd.includes('is-enabled shairport-sync')) return { exitCode: 0, stdout: 'enabled\n', stderr: '' };
+          if (cmd.includes('is-active shairport-sync'))
+            return { exitCode: 0, stdout: 'active\n', stderr: '' };
+          if (cmd.includes('is-enabled shairport-sync'))
+            return { exitCode: 0, stdout: 'enabled\n', stderr: '' };
           return { exitCode: 0, stdout: '', stderr: '' };
         },
       },
@@ -276,6 +288,8 @@ describe('Mandatory Adversarial Regression Matrix (Section 23 — Mutations #1-#
 
     expect(result.status).toBe('rolled-back');
     expect(result.verificationPassed).toBe(false);
-    expect(cmds.some((c) => c.includes('systemctl start') && c.includes('shairport-sync'))).toBe(true);
+    expect(cmds.some((c) => c.includes('systemctl start') && c.includes('shairport-sync'))).toBe(
+      true,
+    );
   });
 });

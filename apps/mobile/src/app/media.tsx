@@ -29,7 +29,7 @@ export default function MobileMediaScreen() {
         <HausScrollArea style={{ layout: { flexGrow: 1, padding: insets(20) } }}>
           <Stack gapPx={18} style={{ layout: { padding: { bottom: px(28) } } }}>
             <Row justify="between" align="center">
-              <HausButton variant="ghost" onPress={() => router.back()}>
+              <HausButton variant="plain" onPress={() => router.back()}>
                 Back
               </HausButton>
               <Text size={15} weight={600}>

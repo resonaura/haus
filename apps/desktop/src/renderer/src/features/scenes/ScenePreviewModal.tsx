@@ -39,10 +39,7 @@ export function ScenePreviewModal({
   onRestore: () => void;
   onRun: () => void;
 }) {
-  const details = useMemo(
-    () => buildSceneTargetDetails(targets, snapshot),
-    [snapshot, targets],
-  );
+  const details = useMemo(() => buildSceneTargetDetails(targets, snapshot), [snapshot, targets]);
 
   return (
     <SceneDetailsModal

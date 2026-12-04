@@ -115,7 +115,7 @@ export function IntegrationBrandDetail({
     <Box className="integration-picker-panel">
       <Box className="vendor-brand-detail-scroll">
         <Box className="haus-govee-back-row">
-          <HausButton variant="ghost" size="sm" onPress={onBack}>
+          <HausButton variant="plain" size="sm" onPress={onBack}>
             <ArrowLeft size={15} />
             Back to all brands
           </HausButton>
@@ -216,7 +216,7 @@ export function IntegrationBrandDetail({
                   </Box>
                   <HausButton
                     size="sm"
-                    variant={index === 0 ? 'primary' : 'secondary'}
+                    variant={index === 0 ? 'filled' : 'plain'}
                     isDisabled={busy}
                     onPress={() => onLaunchDriver(driver)}
                   >

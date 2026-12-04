@@ -5,6 +5,13 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
+export interface HostBounds {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface HostPointerEvent {
   readonly target: unknown;
   readonly currentTarget: { contains(node: unknown): boolean };

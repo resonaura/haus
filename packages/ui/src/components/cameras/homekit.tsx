@@ -175,12 +175,7 @@ export function CameraHomeKitActions({
       </Row>
 
       {!paired && !code && onPair && (
-        <HausButton
-          id="camera-homekit-pair"
-          variant="secondary"
-          disabled={pending}
-          onPress={onPair}
-        >
+        <HausButton id="camera-homekit-pair" variant="plain" disabled={pending} onPress={onPair}>
           Add to Apple Home
         </HausButton>
       )}
@@ -210,7 +205,7 @@ export function CameraHomeKitActions({
           {onStopPairing && (
             <HausButton
               id="camera-homekit-stop-pair"
-              variant="ghost"
+              variant="plain"
               size="sm"
               disabled={pending}
               onPress={onStopPairing}
@@ -232,7 +227,8 @@ export function CameraHomeKitActions({
             <Row gapPx={8} wrap>
               <HausButton
                 id="camera-homekit-reset-confirm"
-                variant="danger"
+                variant="filled"
+                destructive
                 disabled={pending}
                 onPress={() => {
                   setConfirm(false);
@@ -241,7 +237,7 @@ export function CameraHomeKitActions({
               >
                 Reset pairing
               </HausButton>
-              <HausButton variant="secondary" disabled={pending} onPress={() => setConfirm(false)}>
+              <HausButton variant="plain" disabled={pending} onPress={() => setConfirm(false)}>
                 Cancel
               </HausButton>
             </Row>
@@ -249,7 +245,7 @@ export function CameraHomeKitActions({
         ) : (
           <HausButton
             id="camera-homekit-reset"
-            variant="secondary"
+            variant="plain"
             disabled={pending}
             onPress={() => setConfirm(true)}
           >

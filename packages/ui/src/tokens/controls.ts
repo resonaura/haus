@@ -21,6 +21,35 @@ import type { UiTheme } from '../ir/node.js';
 
 export type ControlSize = 'sm' | 'md' | 'lg';
 
+/** Optical control surface shared by Buttons and camera chrome; tint is opt-in. */
+export function createControlGlassMaterial(
+  theme: UiTheme,
+  settings?: PersistentBarGlassConfig,
+  reducedTransparency = false,
+  tintOpacity = 0,
+  tintColor?: ColorValue,
+): SurfaceMaterial {
+  if (reducedTransparency) return new SolidMaterial(theme.color('card'));
+  const resolved = resolvePersistentBarGlass(settings, theme.mode === 'dark');
+  const effectiveTintColor = tintColor ?? theme.color('canvas');
+  if (settings?.enabled === false) {
+    return new BackdropMaterial({
+      blurRadius: resolved.blurRadius,
+      saturation: resolved.saturation,
+      tintColor: effectiveTintColor,
+      tintOpacity,
+    });
+  }
+  return new LiquidGlassMaterial({
+    ...resolved,
+    tintColor: effectiveTintColor,
+    tintOpacity,
+    nativeRim: true,
+    rimPreset: 'none',
+    cornerExponent: 1,
+  });
+}
+
 export const CONTROL_SIZES: Readonly<
   Record<ControlSize, { readonly height: number; readonly padX: number; readonly fontSize: number }>
 > = {

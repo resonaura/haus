@@ -3,12 +3,12 @@
 ESPHome firmware for the Haus IR node: an ESP32 with a demodulating IR receiver (VS1838B/TSOP style).
 Haus recognises it by its `haus.foxyir` project name and unlocks the **Remotes** screen.
 
-| File | Purpose |
-| --- | --- |
-| `foxyir.yaml` | Receive-only node (sensor `OUT` on `GPIO32`). |
-| `foxyir-tx.yaml` | Same node plus an IR LED on `GPIO33` and an `IR Transmit` entity. |
-| `transmitter.yaml` | Package used by `foxyir-tx.yaml`. |
-| `secrets.example.yaml` | Template for the untracked `secrets.yaml`. |
+| File                   | Purpose                                                           |
+| ---------------------- | ----------------------------------------------------------------- |
+| `foxyir.yaml`          | Receive-only node (sensor `OUT` on `GPIO32`).                     |
+| `foxyir-tx.yaml`       | Same node plus an IR LED on `GPIO33` and an `IR Transmit` entity. |
+| `transmitter.yaml`     | Package used by `foxyir-tx.yaml`.                                 |
+| `secrets.example.yaml` | Template for the untracked `secrets.yaml`.                        |
 
 ## Build and flash
 

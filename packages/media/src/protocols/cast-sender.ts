@@ -178,10 +178,8 @@ export class CastV2SenderClient {
     const requestId = this.launch(appId);
     const reply = await this.waitForRequest(requestId, 15_000);
     const status = reply.status as
-      | { applications?: { appId?: string; transportId?: string; sessionId?: string }[] }
-      | undefined;
-    const app =
-      status?.applications?.find((a) => a.appId === appId) ?? status?.applications?.[0];
+      { applications?: { appId?: string; transportId?: string; sessionId?: string }[] } | undefined;
+    const app = status?.applications?.find((a) => a.appId === appId) ?? status?.applications?.[0];
     const transportId = app?.transportId ?? app?.sessionId ?? 'receiver-0';
     this.sendMessage({
       protocolVersion: 0,

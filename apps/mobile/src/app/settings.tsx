@@ -19,7 +19,7 @@ export default function Settings() {
       >
         <HausScrollArea style={{ layout: { flexGrow: 1, padding: insets(20) } }}>
           <Stack gapPx={20} style={{ layout: { padding: { bottom: px(24) } } }}>
-            <HausButton variant="ghost" onPress={() => router.back()}>
+            <HausButton variant="plain" onPress={() => router.back()}>
               Back
             </HausButton>
             <HapticSettingsPanel />

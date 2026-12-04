@@ -132,7 +132,7 @@ export function IntegrationDetailsView({
   return (
     <Stack gapPx={16} style={{ layout: { width: pct(100), flexShrink: 0 } }}>
       <Row align="center" justify="between" gapPx={10} wrap style={{ layout: { width: pct(100) } }}>
-        <HausButton id="integration-detail-back" variant="ghost" size="sm" onPress={onBack}>
+        <HausButton id="integration-detail-back" variant="plain" size="sm" onPress={onBack}>
           <UiIcon name="arrow-left" size={16} />
           <Text size={13}>Integrations</Text>
         </HausButton>
@@ -140,7 +140,7 @@ export function IntegrationDetailsView({
           {documentationUrl && onOpenExternal && (
             <HausButton
               id="integration-detail-docs"
-              variant="ghost"
+              variant="plain"
               size="sm"
               onPress={() => onOpenExternal(documentationUrl)}
             >
@@ -149,7 +149,7 @@ export function IntegrationDetailsView({
             </HausButton>
           )}
           {onOpenHacs && (
-            <HausButton variant="secondary" size="sm" onPress={onOpenHacs}>
+            <HausButton variant="plain" size="sm" onPress={onOpenHacs}>
               <UiIcon name="sparkles" size={14} />
               <Text size={12.5}>Open in HACS</Text>
             </HausButton>
@@ -157,7 +157,7 @@ export function IntegrationDetailsView({
           {updateItem?.updateAvailable && onInstallUpdate && canManage && (
             <HausButton
               id="integration-detail-update"
-              variant="secondary"
+              variant="plain"
               size="sm"
               disabled={busy || installingUpdateId === updateItem.id}
               onPress={() => onInstallUpdate(updateItem)}
@@ -173,7 +173,7 @@ export function IntegrationDetailsView({
           {canManage && onAddEntry && (
             <HausButton
               id="integration-detail-add-entry"
-              variant="primary"
+              variant="filled"
               size="sm"
               disabled={busy}
               onPress={onAddEntry}
@@ -337,12 +337,13 @@ export function IntegrationDetailsView({
           onClose={() => setConfirmDelete(null)}
           footer={
             <Row justify="end" gapPx={8} style={{ layout: { width: pct(100) } }}>
-              <HausButton variant="ghost" onPress={() => setConfirmDelete(null)}>
+              <HausButton variant="plain" onPress={() => setConfirmDelete(null)}>
                 <Text size={12.5}>Cancel</Text>
               </HausButton>
               <HausButton
                 id="integration-confirm-delete"
-                variant="danger"
+                variant="filled"
+                destructive
                 disabled={busy}
                 onPress={() => {
                   const targetId = confirmDelete.entryId;

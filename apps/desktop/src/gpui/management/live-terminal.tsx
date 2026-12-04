@@ -393,7 +393,7 @@ export function GpuiLiveTerminal({
           {onSwitchToLogs && (
             <HausButton
               id="console-switch-to-logs"
-              variant="secondary"
+              variant="plain"
               size="sm"
               onPress={onSwitchToLogs}
             >

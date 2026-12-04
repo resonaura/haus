@@ -55,7 +55,13 @@ export function encodeNativeDspParamsCommand(params: NativeDspCommandParams): Bu
 export function encodeNativeBiquadBandCommand(
   bandIdx: number,
   enabled: boolean,
-  coeffs: { readonly b0: number; readonly b1: number; readonly b2: number; readonly a1: number; readonly a2: number },
+  coeffs: {
+    readonly b0: number;
+    readonly b1: number;
+    readonly b2: number;
+    readonly a1: number;
+    readonly a2: number;
+  },
 ): Buffer {
   const buf = Buffer.allocUnsafe(23);
   buf[0] = 4;
@@ -133,11 +139,7 @@ export class NativeRealtimeAudioGraphRunner {
   private started = false;
   private framesSubmitted = 0;
 
-  private constructor(
-    child: ChildProcess,
-    sampleRate: number,
-    inChannels: number,
-  ) {
+  private constructor(child: ChildProcess, sampleRate: number, inChannels: number) {
     this.child = child;
     this.sampleRate = sampleRate;
     this.inChannels = inChannels;

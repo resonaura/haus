@@ -48,7 +48,13 @@ const cardStyle: UiStyleSpec = {
 };
 
 const iconBadgeStyle: UiStyleSpec = {
-  layout: { width: px(42), height: px(42), alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  layout: {
+    width: px(42),
+    height: px(42),
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
   material: new SolidMaterial(colorToken('surfaceSecondary')),
   border: { width: 1, color: colorToken('borderSubtle') },
   corners: corners(14),
@@ -182,7 +188,11 @@ export function SettingsPanel({
         {hasSession && securityStatusText && (
           <>
             <SettingRow label="Transport security" value={securityStatusText} />
-            {securityDetailText && <Text size={11} tone="muted">{securityDetailText}</Text>}
+            {securityDetailText && (
+              <Text size={11} tone="muted">
+                {securityDetailText}
+              </Text>
+            )}
           </>
         )}
         <Row justify="between" align="center" gapPx={14}>
@@ -206,7 +216,11 @@ export function SettingsPanel({
         </Row>
         <Row gapPx={10} align="center">
           {mode === 'demo' && hasSession && onToggleDemo ? (
-            <HausButton id="settings-return-live" disabled={busy} onPress={() => onToggleDemo(false)}>
+            <HausButton
+              id="settings-return-live"
+              disabled={busy}
+              onPress={() => onToggleDemo(false)}
+            >
               Return to live home
               <UiIcon name="arrow-right" size={15} />
             </HausButton>
@@ -219,12 +233,22 @@ export function SettingsPanel({
             )
           )}
           {hasSession && mode === 'demo' && onConnect && (
-            <HausButton id="settings-manage-connection" variant="secondary" disabled={busy} onPress={onConnect}>
+            <HausButton
+              id="settings-manage-connection"
+              variant="plain"
+              disabled={busy}
+              onPress={onConnect}
+            >
               Manage connection
             </HausButton>
           )}
           {hasSession && onDisconnect && (
-            <HausButton id="settings-disconnect" variant="ghost" disabled={busy} onPress={onDisconnect}>
+            <HausButton
+              id="settings-disconnect"
+              variant="plain"
+              disabled={busy}
+              onPress={onDisconnect}
+            >
               Disconnect
             </HausButton>
           )}
@@ -276,7 +300,7 @@ export function SettingsPanel({
             <Row>
               <HausButton
                 id="settings-reset-light-groups"
-                variant="ghost"
+                variant="plain"
                 disabled={busy}
                 onPress={onResetLightGroups}
               >

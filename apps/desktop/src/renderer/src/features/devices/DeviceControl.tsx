@@ -231,7 +231,7 @@ export function DeviceControl({
           />
           <Button
             isIconOnly
-            variant="ghost"
+            variant="plain"
             className="haus-controller-favorite"
             aria-label={favorite ? 'Remove from Favorites' : 'Add to Favorites'}
             aria-pressed={favorite}
@@ -326,7 +326,7 @@ export function DeviceControl({
                               <Button
                                 key={item.entity_id}
                                 className={`haus-entity-option ${item.entity_id === entity.entity_id ? 'is-selected' : ''}`}
-                                variant="ghost"
+                                variant="plain"
                                 aria-pressed={item.entity_id === entity.entity_id}
                                 onPress={() => setSelectedEntityId(item.entity_id)}
                               >
@@ -400,7 +400,7 @@ export function DeviceControl({
                       />
                       {refreshEntity && (
                         <Button
-                          variant="ghost"
+                          variant="plain"
                           className="haus-kettle-refresh"
                           isDisabled={pending || refreshEntity.state === 'unavailable'}
                           onPress={() =>
@@ -530,7 +530,7 @@ export function DeviceControl({
                           </Text>
                         </Text>
                       </Text>
-                      <Button variant="secondary" onPress={onToggleHomeVisibility}>
+                      <Button variant="plain" onPress={onToggleHomeVisibility}>
                         {hiddenFromHome ? 'Show on Home' : 'Hide from Home view'}
                       </Button>
                     </Box>
@@ -544,7 +544,7 @@ export function DeviceControl({
                           </Text>
                         </Text>
                       </Text>
-                      <Button variant="secondary" onPress={onToggleAppVisibility}>
+                      <Button variant="plain" onPress={onToggleAppVisibility}>
                         {hiddenFromApp ? 'Restore to app' : 'Hide from app'}
                       </Button>
                     </Box>
@@ -571,7 +571,7 @@ export function DeviceControl({
                     </Text>
                     <Button
                       type="submit"
-                      variant="secondary"
+                      variant="plain"
                       isDisabled={
                         pending ||
                         !snapshot.user.is_admin ||
@@ -607,7 +607,7 @@ export function DeviceControl({
                     </Text>
                     <Button
                       type="submit"
-                      variant="secondary"
+                      variant="plain"
                       isDisabled={
                         pending || !snapshot.user.is_admin || room === (accessory.areaId ?? '')
                       }

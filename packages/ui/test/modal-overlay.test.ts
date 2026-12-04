@@ -33,7 +33,9 @@ describe('HausModalOverlay container size propagation', () => {
       ),
     );
 
-    const containerMatch = /<div class="modal__container camera-modal-container"([^>]*)>/.exec(html);
+    const containerMatch = /<div class="modal__container camera-modal-container"([^>]*)>/.exec(
+      html,
+    );
     expect(containerMatch).not.toBeNull();
     expect(containerMatch?.[1]).toContain('position:fixed');
     expect(containerMatch?.[1]).toContain('width:100%');
@@ -41,9 +43,8 @@ describe('HausModalOverlay container size propagation', () => {
     expect(containerMatch?.[1]).toContain('align-items:stretch');
     expect(containerMatch?.[1]).not.toContain('padding-top');
 
-    const dialogMatch = /<section[^>]*class="modal__dialog camera-dialog camera-viewer"([^>]*)>/.exec(
-      html,
-    );
+    const dialogMatch =
+      /<section[^>]*class="modal__dialog camera-dialog camera-viewer"([^>]*)>/.exec(html);
     expect(dialogMatch).not.toBeNull();
     expect(dialogMatch?.[1]).toContain('width:100%');
     expect(dialogMatch?.[1]).toContain('height:100%');

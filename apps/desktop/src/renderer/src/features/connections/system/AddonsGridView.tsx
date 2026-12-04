@@ -190,7 +190,7 @@ const AddonCard = memo(function AddonCard({
         <Row align="center" gapPx={8}>
           {!viewStore && admin && (
             <Button
-              variant="ghost"
+              variant="plain"
               size="sm"
               isDisabled={busy}
               aria-label={`${running ? 'Stop' : 'Start'} ${addon.name}`}
@@ -200,7 +200,7 @@ const AddonCard = memo(function AddonCard({
             </Button>
           )}
           <Button
-            variant="secondary"
+            variant="plain"
             size="sm"
             aria-label={`${viewStore ? 'View details for' : 'Manage'} ${addon.name}`}
             onPress={() =>
@@ -262,7 +262,7 @@ export function AddonRepositoriesModal({
                     </Text>
                     {admin && !['core', 'local'].includes(repo.slug) && (
                       <Button
-                        variant="ghost"
+                        variant="plain"
                         onPress={() =>
                           onConfirm({
                             title: `Remove ${repo.name}?`,
@@ -302,7 +302,7 @@ export function AddonRepositoriesModal({
               </HausForm>
             </Modal.Body>
             <Modal.Footer>
-              <Button variant="ghost" onPress={onClose}>
+              <Button variant="plain" onPress={onClose}>
                 Done
               </Button>
               <Button type="submit" form="add-repository" isDisabled={busy || !admin}>

@@ -1,3 +1,4 @@
+import type { CameraPreviewSnapshot } from '../../shared/camera.js';
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { type ReactNode, type RefObject } from 'react';
@@ -109,7 +110,7 @@ export function HomeRouteContent({
   sessionMeta?: HomeSessionStatusInfo;
   alertsNotices?: readonly PortableHomeNotice[];
   alertsError?: string;
-  fetchCameraSnapshot?: (id: string) => Promise<string | null>;
+  fetchCameraSnapshot?: (id: string, cachedOnly?: boolean) => Promise<CameraPreviewSnapshot | null>;
   onDismissNotice?: (notificationId: string) => void;
   onReviewNotice?: (notice: PortableHomeNotice) => void;
   onOpenEntity?: (entityId: string) => void;

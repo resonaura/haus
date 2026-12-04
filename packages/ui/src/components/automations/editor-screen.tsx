@@ -131,10 +131,16 @@ export function AutomationEditorScreen({
       style={{ layout: { width: pct(100), flexShrink: 0 } }}
     >
       <Stack gapPx={18} style={{ layout: { width: pct(100) } }}>
-        <Row align="center" justify="between" gapPx={12} wrap style={{ layout: { width: pct(100) } }}>
+        <Row
+          align="center"
+          justify="between"
+          gapPx={12}
+          wrap
+          style={{ layout: { width: pct(100) } }}
+        >
           <HausButton
             id="automation-editor-back"
-            variant="ghost"
+            variant="plain"
             size="sm"
             onPress={onRequestClose}
           >
@@ -160,7 +166,7 @@ export function AutomationEditorScreen({
             {onTestActions && (
               <HausButton
                 id="config-editor-test"
-                variant="secondary"
+                variant="plain"
                 size="sm"
                 disabled={demo || busy || draft.steps.length === 0}
                 onPress={onTestActions}
@@ -173,7 +179,8 @@ export function AutomationEditorScreen({
             {canDelete && (
               <HausButton
                 id="config-editor-delete"
-                variant="danger"
+                variant="filled"
+                destructive
                 size="sm"
                 disabled={busy}
                 onPress={onRequestDelete}
@@ -184,7 +191,7 @@ export function AutomationEditorScreen({
 
             <HausButton
               id="config-editor-cancel"
-              variant="ghost"
+              variant="plain"
               size="sm"
               onPress={onRequestClose}
             >
@@ -193,7 +200,7 @@ export function AutomationEditorScreen({
 
             <HausButton
               id="config-editor-save"
-              variant="primary"
+              variant="filled"
               size="sm"
               isPending={busy}
               disabled={busy}
@@ -227,13 +234,14 @@ export function AutomationEditorScreen({
             <Row gapPx={8}>
               <HausButton
                 id="automation-discard-confirm"
-                variant="danger"
+                variant="filled"
+                destructive
                 size="sm"
                 onPress={onConfirmDiscard}
               >
                 <Text size={12}>Discard</Text>
               </HausButton>
-              <HausButton variant="ghost" size="sm" onPress={onCancelDiscard}>
+              <HausButton variant="plain" size="sm" onPress={onCancelDiscard}>
                 <Text size={12}>Keep editing</Text>
               </HausButton>
             </Row>
@@ -257,14 +265,15 @@ export function AutomationEditorScreen({
             <Text size={12.5}>{`Delete "${draft.alias || 'automation'}" permanently?`}</Text>
             <Row gapPx={8}>
               <HausButton
-                variant="danger"
+                variant="filled"
+                destructive
                 size="sm"
                 disabled={busy}
                 onPress={onConfirmDelete}
               >
                 <Text size={12}>Delete permanently</Text>
               </HausButton>
-              <HausButton variant="ghost" size="sm" onPress={onCancelDelete}>
+              <HausButton variant="plain" size="sm" onPress={onCancelDelete}>
                 <Text size={12}>Keep</Text>
               </HausButton>
             </Row>
@@ -306,7 +315,13 @@ export function AutomationEditorScreen({
                 corners: corners(22, 'superellipse', 1.4),
               }}
             >
-              <Row align="center" justify="between" gapPx={10} wrap style={{ layout: { zIndex: 1 } }}>
+              <Row
+                align="center"
+                justify="between"
+                gapPx={10}
+                wrap
+                style={{ layout: { zIndex: 1 } }}
+              >
                 <Row align="center" gapPx={10}>
                   <Heading level={2} size={17} weight={600}>
                     {editing ? 'Edit automation' : 'New automation'}
@@ -322,7 +337,12 @@ export function AutomationEditorScreen({
                 )}
               </Row>
 
-              <Row align="center" gapPx={14} wrap style={{ layout: { width: pct(100), zIndex: 1 } }}>
+              <Row
+                align="center"
+                gapPx={14}
+                wrap
+                style={{ layout: { width: pct(100), zIndex: 1 } }}
+              >
                 <DeviceTileIconOrb
                   active={Boolean(draft.alias.trim())}
                   deviceColor={tileTokens.deviceNeutral}

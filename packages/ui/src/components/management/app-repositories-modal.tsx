@@ -67,7 +67,7 @@ export function AppRepositoriesModal({
       }}
       footer={
         <Row justify="end" style={{ layout: { width: pct(100) } }}>
-          <HausButton id="app-repos-done" variant="secondary" disabled={busy} onPress={onClose}>
+          <HausButton id="app-repos-done" variant="plain" disabled={busy} onPress={onClose}>
             Done
           </HausButton>
         </Row>
@@ -110,7 +110,7 @@ export function AppRepositoriesModal({
             </Stack>
             <HausButton
               id="app-repos-add"
-              variant="primary"
+              variant="filled"
               size="sm"
               disabled={busy || !url.trim()}
               onPress={submitAdd}
@@ -133,7 +133,7 @@ export function AppRepositoriesModal({
           {canManage && repositories.length > 0 && (
             <HausButton
               id="app-repos-reload-all"
-              variant="ghost"
+              variant="plain"
               size="sm"
               disabled={busy || loading}
               onPress={onReloadAll}
@@ -226,7 +226,7 @@ export function AppRepositoriesModal({
                     {onOpenExternal && (
                       <HausButton
                         id={`app-repo-open-${repo.id}`}
-                        variant="ghost"
+                        variant="plain"
                         size="sm"
                         aria-label={`Open ${repo.name}`}
                         onPress={() => onOpenExternal(repo.infoUrl || repo.url.replace(/#.*$/, ''))}
@@ -238,7 +238,7 @@ export function AppRepositoriesModal({
                       <>
                         <HausButton
                           id={`app-repo-reload-${repo.id}`}
-                          variant="ghost"
+                          variant="plain"
                           size="sm"
                           disabled={busy}
                           aria-label={`Reload ${repo.name}`}
@@ -248,7 +248,8 @@ export function AppRepositoriesModal({
                         </HausButton>
                         <HausButton
                           id={`app-repo-remove-${repo.id}`}
-                          variant="danger-soft"
+                          variant="glass"
+                          destructive
                           size="sm"
                           disabled={busy}
                           aria-label={`Remove ${repo.name}`}

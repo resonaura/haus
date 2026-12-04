@@ -213,7 +213,7 @@ export function HausGoveeGroupView({
     <Box className="haus-govee-group-view">
       {onBack && (
         <Box className="haus-govee-back-row">
-          <HausButton variant="ghost" size="sm" isDisabled={busy} onPress={onBack}>
+          <HausButton variant="plain" size="sm" isDisabled={busy} onPress={onBack}>
             <ArrowLeft size={15} />
             Back
           </HausButton>
@@ -287,7 +287,7 @@ export function HausGoveeGroupView({
             <Box className="plugin-install-actions">
               <Box className="plugin-install-actions-right">
                 <HausButton
-                  variant="primary"
+                  variant="filled"
                   isDisabled={!admin || busy}
                   isPending={busy}
                   onPress={() => void handleCombinedSubmit()}
@@ -335,7 +335,7 @@ export function HausGoveeGroupView({
                   </Box>
                   <Text semantic="p">{engine.description}</Text>
                 </Box>
-                <HausButton size="sm" variant="secondary" onPress={engine.onConfigureSeparately}>
+                <HausButton size="sm" variant="plain" onPress={engine.onConfigureSeparately}>
                   <Settings2 size={14} />
                   Configure separately
                 </HausButton>

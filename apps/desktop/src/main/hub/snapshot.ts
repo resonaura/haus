@@ -57,7 +57,7 @@ export class HubSnapshot {
     return manager.getSession()?.homeId === home ? frame : null;
   }
 
-  async capture(entityId: unknown): Promise<CameraSnapshotFrame> {
+  async capture(entityId: unknown, cachedOnly = false): Promise<CameraSnapshotFrame> {
     if (!isCameraId(entityId)) throw new Error('Select a valid camera.');
     const { manager, ensureSession } = this.dependencies;
     if (!manager.bearer()) await ensureSession();
@@ -65,11 +65,11 @@ export class HubSnapshot {
     const home = manager.getSession()?.homeId;
     if (!bearer || !home) throw new Error('Connect to your Haus Hub first.');
 
-    const key = `${home}\0${entityId}`;
+    const key = `${home}\0${entityId}\0${cachedOnly}`;
     const existing = this.pending.get(key);
     if (existing) return existing;
     if (this.pending.size >= 8) throw new Error('Camera snapshots are busy; try again shortly.');
-    const task = this.download(bearer.url, home, entityId)
+    const task = this.download(bearer.url, home, entityId, cachedOnly)
       .catch(async (error) => {
         const cached = await this.dependencies.cache?.get(home, entityId);
         if (cached) return { ...cached, fresh: false };
@@ -80,8 +80,8 @@ export class HubSnapshot {
     return task;
   }
 
-  private async download(base: string, home: string, entityId: string) {
-    const response = await this.request(base, entityId);
+  private async download(base: string, home: string, entityId: string, cachedOnly: boolean) {
+    const response = await this.request(base, entityId, cachedOnly);
     if (!response.ok) {
       await response.body?.cancel();
       throw new Error('This camera is not providing a snapshot right now.');
@@ -138,12 +138,12 @@ export class HubSnapshot {
     return { image, receivedAt, capturedAt, fresh };
   }
 
-  private async request(base: string, entityId: string): Promise<Response> {
+  private async request(base: string, entityId: string, cachedOnly: boolean): Promise<Response> {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const bearer = this.dependencies.manager.bearer();
       if (!bearer || bearer.url !== base) throw new Error('The connected home changed.');
       const response = await this.dependencies.fetchFn(
-        `${base}/api/cameras/${encodeURIComponent(entityId)}/snapshot`,
+        `${base}/api/cameras/${encodeURIComponent(entityId)}/snapshot${cachedOnly ? '?cached=1' : ''}`,
         {
           headers: { authorization: `Bearer ${bearer.token}` },
           redirect: 'error',

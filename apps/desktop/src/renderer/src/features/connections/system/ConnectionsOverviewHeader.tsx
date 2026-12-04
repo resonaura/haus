@@ -163,7 +163,7 @@ export const ConnectionsOverviewHeader = memo(function ConnectionsOverviewHeader
         actions={
           <>
             <HausButton
-              variant={kind === 'integrations' ? 'primary' : 'secondary'}
+              variant={kind === 'integrations' ? 'filled' : 'plain'}
               size="sm"
               isDisabled={!admin || demo}
               onPress={() => (kind === 'integrations' ? onOpenFlow({}) : onToggleStore())}
@@ -177,20 +177,20 @@ export const ConnectionsOverviewHeader = memo(function ConnectionsOverviewHeader
             </HausButton>
             {kind === 'integrations' && admin && !demo && (
               <>
-                <HausButton variant="secondary" size="sm" isDisabled={busy} onPress={onOpenUpdates}>
+                <HausButton variant="plain" size="sm" isDisabled={busy} onPress={onOpenUpdates}>
                   <ArrowUpCircle size={15} />
                   {updates && updates.availableCount > 0
                     ? `Updates (${updates.availableCount})`
                     : 'Updates'}
                 </HausButton>
                 {hasHacs && (
-                  <HausButton variant="secondary" size="sm" isDisabled={busy} onPress={onOpenHacs}>
+                  <HausButton variant="plain" size="sm" isDisabled={busy} onPress={onOpenHacs}>
                     <Box size={15} />
                     Community · HACS
                   </HausButton>
                 )}
                 <HausButton
-                  variant="secondary"
+                  variant="plain"
                   size="sm"
                   isDisabled={busy}
                   onPress={() => setHaImportOpen(true)}
@@ -223,16 +223,11 @@ export const ConnectionsOverviewHeader = memo(function ConnectionsOverviewHeader
         trailing={
           <Row align="center" gapPx={8}>
             {viewStore && (
-              <HausButton variant="outline" size="sm" onPress={onOpenRepoDialog}>
+              <HausButton variant="plain" size="sm" onPress={onOpenRepoDialog}>
                 Repositories
               </HausButton>
             )}
-            <HausButton
-              variant="outline"
-              size="sm"
-              isDisabled={loading || busy}
-              onPress={onRefresh}
-            >
+            <HausButton variant="plain" size="sm" isDisabled={loading || busy} onPress={onRefresh}>
               <RefreshCw size={14} className={loading ? 'spin' : ''} />
               Refresh
             </HausButton>

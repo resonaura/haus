@@ -1,9 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import {
-  statePresetsForEntity,
-  type AutomationTriggerBlock,
-} from '@haus/core/transport';
+import { statePresetsForEntity, type AutomationTriggerBlock } from '@haus/core/transport';
 import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
 import {
@@ -54,13 +51,7 @@ export function AutomationFlowSpine({ label }: { readonly label?: string }) {
   );
 }
 
-type EditableTriggerKind =
-  | 'button_event'
-  | 'bus_event'
-  | 'time'
-  | 'sun'
-  | 'device'
-  | 'threshold';
+type EditableTriggerKind = 'button_event' | 'bus_event' | 'time' | 'sun' | 'device' | 'threshold';
 
 const TRIGGER_KIND_PILLS: readonly {
   readonly kind: EditableTriggerKind;
@@ -171,7 +162,12 @@ export function AutomationWhenCard({
       gapPx={12}
       dataAttrs={{ 'data-haus-glass-rim': 'managed' }}
       style={{
-        layout: { width: pct(100), padding: insets(14, 16), position: 'relative', overflow: 'hidden' },
+        layout: {
+          width: pct(100),
+          padding: insets(14, 16),
+          position: 'relative',
+          overflow: 'hidden',
+        },
         material: new SolidMaterial(colorToken('surfaceSecondary')),
         border: { width: 1, color: colorToken('border') },
         corners: corners(22, 'superellipse', 1.4),
@@ -199,7 +195,7 @@ export function AutomationWhenCard({
         </Row>
 
         {canRemove && (
-          <HausButton variant="ghost" size="sm" onPress={onRemove}>
+          <HausButton variant="plain" size="sm" onPress={onRemove}>
             <UiIcon name="x" size={13} />
           </HausButton>
         )}

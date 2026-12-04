@@ -1,3 +1,4 @@
+import type { CameraPreviewSnapshot } from '../../shared/camera.js';
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { AlertsTransport, ClientVisibilityPreferences } from '@haus/core/transport';
@@ -271,9 +272,17 @@ export async function readGpuiCameraSnapshot(
   haConnection: HomeAssistantConnection | undefined,
   entityId: string,
   allowWorker = false,
-): Promise<string | null> {
+  cachedOnly = false,
+): Promise<CameraPreviewSnapshot | null> {
   return observeDesktopOperation('haus:camera-snapshot', async () => {
-    if (sessionKind === 'haus-hub' && allowWorker) {
+    if (cachedOnly) {
+      const last =
+        sessionKind === 'home-assistant' && haConnection
+          ? await haConnection.cameraLastSnapshot(entityId)
+          : await hubConnection.cameraLastSnapshot(entityId);
+      if (last) return { ...last, fresh: false };
+    }
+    if (sessionKind === 'haus-hub' && allowWorker && !cachedOnly) {
       const token = hubConnection.getBearerToken();
       const url = hubConnection.serverUrl;
       const homeId = hubConnection.credentialScope;
@@ -284,14 +293,17 @@ export async function readGpuiCameraSnapshot(
           homeId,
           entityId,
         );
-        if (workerResult) return workerResult.filePath;
+        if (workerResult) return { ...workerResult, image: workerResult.filePath };
       }
     }
     const frame =
       sessionKind === 'home-assistant' && haConnection
         ? await haConnection.cameraLastSnapshot(entityId)
-        : await hubConnection.cameraSnapshot(entityId);
-    return frame?.image ?? null;
+        : await hubConnection.cameraSnapshot(entityId, cachedOnly);
+    if (!frame) return null;
+    return 'fresh' in frame && typeof frame.fresh === 'boolean'
+      ? { ...frame, fresh: frame.fresh }
+      : frame.image;
   });
 }
 

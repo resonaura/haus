@@ -5,7 +5,12 @@ import { buildHubConfigEntries } from '../flow-entries.js';
 import type { HubIntegrationFlowManager } from '../flows.js';
 import type { EntityBinding, HubDevice } from '../types.js';
 import { hubFlowTranslations } from './normalize.js';
-import { fetchHubIntegrationMeta, fetchHubUpdates, installHubUpdate } from './updates-ha.js';
+import {
+  fetchHubIntegrationMeta,
+  fetchHubUpdateOperation,
+  fetchHubUpdates,
+  installHubUpdate,
+} from './updates-ha.js';
 
 export interface HubManagementRpcContext {
   api: (path: string, init?: { method?: string; body?: unknown }) => Promise<unknown>;
@@ -169,6 +174,15 @@ export async function handleHubIntegrationRpc(
         handled: true,
         result: await ctx.api('/api/updates/operations'),
       };
+
+    case 'haus/updates/operation': {
+      const operationId = String(message.operation_id ?? '');
+      if (!operationId) throw new Error('Select an update operation.');
+      return {
+        handled: true,
+        result: await fetchHubUpdateOperation(ctx.api, operationId),
+      };
+    }
 
     case 'haus/integration_meta':
       return { handled: true, result: await fetchHubIntegrationMeta(ctx.api) };

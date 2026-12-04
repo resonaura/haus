@@ -3,15 +3,7 @@
 import { useEffect, useState } from 'react';
 import { colorToken, corners, insets, pct, px } from '../../../ir/geometry.js';
 import { SolidMaterial } from '../../../ir/materials.js';
-import {
-  Box,
-  Grid,
-  HausSlider,
-  Row,
-  SelectInput,
-  Stack,
-  Text,
-} from '../../../primitives/index.js';
+import { Box, Grid, HausSlider, Row, SelectInput, Stack, Text } from '../../../primitives/index.js';
 import { UiIcon } from '../../icon.js';
 import type { UiIconName } from '../../icons.js';
 import { DeviceModalOrbStage, DeviceModalSurfaceCard } from './surfaces.js';
@@ -57,7 +49,12 @@ export function ButtonRemoteModalPanel({
               <Row align="center" gapPx={8}>
                 <Box
                   style={{
-                    layout: { width: px(30), height: px(30), alignItems: 'center', justifyContent: 'center' },
+                    layout: {
+                      width: px(30),
+                      height: px(30),
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    },
                     corners: corners(999, 'round'),
                     material: new SolidMaterial(colorToken('soft')),
                   }}
@@ -65,11 +62,19 @@ export function ButtonRemoteModalPanel({
                   <UiIcon name={btn.rotary ? 'rotate-cw' : 'radio'} size={15} />
                 </Box>
                 <Stack gapPx={1} style={{ layout: { minWidth: px(0), flexGrow: 1 } }}>
-                  <Text size={12.5} weight={600} style={{ typography: { maxLines: 1, truncate: true } }}>
+                  <Text
+                    size={12.5}
+                    weight={600}
+                    style={{ typography: { maxLines: 1, truncate: true } }}
+                  >
                     {btn.label}
                   </Text>
                   {btn.lastAction && (
-                    <Text size={10.5} tone="muted" style={{ typography: { maxLines: 1, truncate: true } }}>
+                    <Text
+                      size={10.5}
+                      tone="muted"
+                      style={{ typography: { maxLines: 1, truncate: true } }}
+                    >
                       {btn.lastAction}
                     </Text>
                   )}
@@ -85,7 +90,11 @@ export function ButtonRemoteModalPanel({
                   {btn.linkedAutomations.map((name) => (
                     <Row key={name} align="center" gapPx={5}>
                       <UiIcon name="sparkles" size={11} />
-                      <Text size={11} weight={500} style={{ typography: { maxLines: 1, truncate: true } }}>
+                      <Text
+                        size={11}
+                        weight={500}
+                        style={{ typography: { maxLines: 1, truncate: true } }}
+                      >
                         {name}
                       </Text>
                     </Row>
@@ -223,7 +232,12 @@ export function SensorValueModalPanel({
                 <Text size={10.5} tone="muted">
                   {m.label}
                 </Text>
-                <Text size={12.5} weight={600} mono style={{ typography: { maxLines: 1, truncate: true } }}>
+                <Text
+                  size={12.5}
+                  weight={600}
+                  mono
+                  style={{ typography: { maxLines: 1, truncate: true } }}
+                >
                   {m.value}
                 </Text>
               </Stack>

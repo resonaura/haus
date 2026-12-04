@@ -245,7 +245,7 @@ export function PluginInstallStep({
               {detail.documentationUrl && (
                 <HausButton
                   size="sm"
-                  variant="ghost"
+                  variant="plain"
                   onPress={() =>
                     void nativeApi()
                       .openExternal(detail.documentationUrl!)
@@ -259,7 +259,7 @@ export function PluginInstallStep({
               {detail.repositoryUrl && (
                 <HausButton
                   size="sm"
-                  variant="ghost"
+                  variant="plain"
                   onPress={() =>
                     void nativeApi()
                       .openExternal(detail.repositoryUrl!)
@@ -323,23 +323,23 @@ export function PluginInstallStep({
 
       <Box className="plugin-install-actions">
         {onBack && (
-          <HausButton variant="ghost" isDisabled={busy} onPress={onBack}>
+          <HausButton variant="plain" isDisabled={busy} onPress={onBack}>
             <ArrowLeft size={15} />
             Back
           </HausButton>
         )}
         <Box className="plugin-install-actions-right">
-          <HausButton variant="ghost" isDisabled={busy} onPress={onCancel}>
+          <HausButton variant="plain" isDisabled={busy} onPress={onCancel}>
             {installed ? 'Close' : 'Cancel'}
           </HausButton>
           {installed ? (
-            <HausButton variant="secondary" onPress={onInstalled}>
+            <HausButton variant="plain" onPress={onInstalled}>
               <Check size={15} />
               Done
             </HausButton>
           ) : (
             <HausButton
-              variant="primary"
+              variant="filled"
               isDisabled={loading || busy || (!detail && runtime !== 'hacs')}
               isPending={busy}
               onPress={() => void handleInstall()}

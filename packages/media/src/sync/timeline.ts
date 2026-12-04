@@ -25,7 +25,8 @@ export interface TimelineFrameStamp {
 
 export interface TimelineRecoveryEvent {
   readonly epoch: number;
-  readonly reason: 'reconnect' | 'suspend-resume' | 'sample-rate-change' | 'leader-failover' | 'manual';
+  readonly reason:
+    'reconnect' | 'suspend-resume' | 'sample-rate-change' | 'leader-failover' | 'manual';
   readonly atUs: number;
 }
 
@@ -54,7 +55,8 @@ export class CommonPresentationTimeline {
     readonly leaderMinHoldMs?: number;
   }) {
     this.sampleRate = Math.max(8000, Math.round(options.sampleRate));
-    this.masterOriginUs = options.startTimeUs ?? Math.round(Number(process.hrtime.bigint() / 1000n));
+    this.masterOriginUs =
+      options.startTimeUs ?? Math.round(Number(process.hrtime.bigint() / 1000n));
     this.targetGroupLatencyUs = Math.max(0, (options.targetGroupLatencyMs ?? 120) * 1000);
     this.leaderSelector = new ClockLeaderSelector(options.leaderMinHoldMs ?? 15_000, 15);
     this.leaderSelector.evaluate(

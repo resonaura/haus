@@ -46,7 +46,7 @@ export function ServerBackups({
       {admin && (
         <Box className="server-backup-actions">
           <HausButton
-            variant="secondary"
+            variant="plain"
             isDisabled={busy || backupBusy}
             onPress={() =>
               void act(() => serverRequest('POST', '/api/backups/create', { kind: 'haus' })).catch(
@@ -57,7 +57,7 @@ export function ServerBackups({
             Back up Haus
           </HausButton>
           <HausButton
-            variant="ghost"
+            variant="plain"
             isDisabled={busy}
             onPress={() =>
               void act(async () => {

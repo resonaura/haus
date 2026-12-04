@@ -76,7 +76,9 @@ export function SceneVisualSection({
   readonly icon?: string;
   readonly search: string;
   readonly accessories: readonly PortableSceneAccessoryOption[];
-  readonly selectedTargets: Readonly<Record<string, { readonly on: boolean; readonly brightness?: number }>>;
+  readonly selectedTargets: Readonly<
+    Record<string, { readonly on: boolean; readonly brightness?: number }>
+  >;
   readonly onIconChange: (icon: string) => void;
   readonly onSearchChange: (value: string) => void;
   readonly onToggleAccessory: (entityId: string) => void;
@@ -154,7 +156,10 @@ export function SceneVisualSection({
                   material: new SolidMaterial(
                     included ? colorToken('surfaceActive') : colorToken('surfaceSecondary'),
                   ),
-                  border: { width: 1, color: included ? colorToken('accent') : colorToken('border') },
+                  border: {
+                    width: 1,
+                    color: included ? colorToken('accent') : colorToken('border'),
+                  },
                   corners: corners(12),
                 }}
               >
@@ -231,7 +236,11 @@ export function AutomationBlockList({
 }) {
   const heading = kind === 'triggers' ? 'When' : kind === 'conditions' ? 'Only if' : 'Then';
   const addLabel =
-    kind === 'triggers' ? '+ Add trigger' : kind === 'conditions' ? '+ Add condition' : '+ Add action';
+    kind === 'triggers'
+      ? '+ Add trigger'
+      : kind === 'conditions'
+        ? '+ Add condition'
+        : '+ Add action';
   const typeOptions =
     kind === 'triggers'
       ? [
@@ -247,7 +256,7 @@ export function AutomationBlockList({
         <Heading level={3} size={13.5} weight={600}>
           {heading}
         </Heading>
-        <HausButton id={`automation-add-${kind}`} variant="ghost" size="sm" onPress={onAdd}>
+        <HausButton id={`automation-add-${kind}`} variant="plain" size="sm" onPress={onAdd}>
           <Text size={12}>{addLabel}</Text>
         </HausButton>
       </Row>
@@ -266,7 +275,7 @@ export function AutomationBlockList({
             <Text size={11.5} weight={600} tone="muted">
               {`#${index + 1}`}
             </Text>
-            <HausButton variant="ghost" size="sm" onPress={() => onRemove(index)}>
+            <HausButton variant="plain" size="sm" onPress={() => onRemove(index)}>
               <Text size={11.5}>Remove</Text>
             </HausButton>
           </Row>

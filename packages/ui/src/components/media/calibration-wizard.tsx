@@ -5,13 +5,18 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import type {
-  CalibrationCaptureMode,
-  CalibrationSessionSnapshot,
-} from '@haus/core/media';
+import type { CalibrationCaptureMode, CalibrationSessionSnapshot } from '@haus/core/media';
 import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
-import { Box, HausButton, Pressable, Row, Stack, Text, VectorGraphic } from '../../primitives/index.js';
+import {
+  Box,
+  HausButton,
+  Pressable,
+  Row,
+  Stack,
+  Text,
+  VectorGraphic,
+} from '../../primitives/index.js';
 import { UiIcon } from '../icon.js';
 
 export interface CalibrationQrSvgData {
@@ -125,7 +130,7 @@ export function AcousticCalibrationWizard({
               </Text>
             </Row>
           )}
-          <HausButton id="close-calibration-wizard" size="sm" variant="ghost" onPress={onClose}>
+          <HausButton id="close-calibration-wizard" size="sm" variant="plain" onPress={onClose}>
             Done
           </HausButton>
         </Row>
@@ -172,7 +177,7 @@ export function AcousticCalibrationWizard({
             <HausButton
               id="start-calibration-session"
               size="sm"
-              variant="primary"
+              variant="filled"
               onPress={() => onStartSession(selectedMode)}
             >
               Start Calibration
@@ -226,7 +231,7 @@ export function AcousticCalibrationWizard({
                     <HausButton
                       id="copy-calibration-link"
                       size="sm"
-                      variant="secondary"
+                      variant="plain"
                       onPress={() => onCopyUrl(activeUrl)}
                     >
                       Copy Calibration Link
@@ -298,7 +303,7 @@ export function AcousticCalibrationWizard({
               <HausButton
                 id="cancel-calibration-session"
                 size="sm"
-                variant="secondary"
+                variant="plain"
                 onPress={onCancelSession}
               >
                 Stop & Cancel

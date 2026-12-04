@@ -4,6 +4,7 @@
 #include "hal_driver_state.hpp"
 #include "hal_properties.hpp"
 #include "shm_ring.hpp"
+#include "broker.hpp"
 #include <CoreAudio/AudioServerPlugIn.h>
 #include <CoreFoundation/CoreFoundation.h>
 #include <mach/mach_time.h>
@@ -17,6 +18,7 @@ namespace {
 using namespace haus::hal_driver;
 
 DriverState g_state;
+haus::hal::PcmBroker g_broker;
 
 void notify_host_property(AudioObjectID obj, AudioObjectPropertySelector sel, AudioObjectPropertyScope scope = kAudioObjectPropertyScopeGlobal) noexcept {
     haus::hal_driver::notify_host_property(g_state, obj, sel, scope);
@@ -47,6 +49,7 @@ ULONG Haus_AddRef(void*) {
 ULONG Haus_Release(void*) {
     const auto prev = g_state.ref_count.fetch_sub(1, std::memory_order_acq_rel);
     if (prev == 1u) {
+        g_broker.stop();
         haus::hal_driver::stop_latency_watcher(g_state);
         g_state.host = nullptr;
     }
@@ -67,6 +70,17 @@ OSStatus Haus_Initialize(AudioServerPlugInDriverRef, AudioServerPlugInHostRef in
         g_state.ring_ptr.store(g_state.shm.ring(), std::memory_order_release);
     } else {
         g_state.ring_ptr.store(&g_state.fallback_ring, std::memory_order_release);
+    }
+    auto* active = g_state.active_ring();
+    std::atomic_ref<uint32_t>(active->abi_flags).store(haus::hal::kDriverVersion);
+    active->producer_pid.store(static_cast<uint32_t>(::getpid()));
+    active->producer_uid.store(static_cast<uint32_t>(::geteuid()));
+    const char* isolated_broker = std::getenv("HAUS_AUDIO_BROKER_PATH");
+    if (isolated_broker || !std::getenv("HAUS_AUDIO_SHM_PATH")) {
+        const std::string path = isolated_broker ? isolated_broker :
+            "/tmp/haus-audio-" + std::to_string(::geteuid()) + ".sock";
+        try { if (!g_broker.start(*active, path)) return kAudioHardwareUnspecifiedError; }
+        catch (...) { g_broker.stop(); return kAudioHardwareUnspecifiedError; }
     }
     update_clock_scale();
     haus::hal_driver::start_latency_watcher(g_state);

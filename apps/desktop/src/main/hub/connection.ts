@@ -20,12 +20,13 @@ import {
   applyHubStateDelta,
   CoalescedHubRefresh,
   createInitialHubRefreshState,
+  readCachedHubHome,
+  fetchHubRefreshPayloads,
   dispatchHubCommandsParallel,
   shouldRefreshAfterCommands,
   type HubRefreshSnapshotState,
 } from './management/hub-live-state';
 import { isRecord } from './types';
-import { decodeHaSnapshot } from '@haus/ha/snapshot';
 import { HubPairingClient } from './pairing/client';
 import { HubSnapshot } from './snapshot';
 import { HubProviders } from './providers';
@@ -114,14 +115,13 @@ export class HubConnection {
   get credentialScope(): string | undefined {
     return this.serverUrl;
   }
+  getTerminalAccess = () => this.manager.bearer();
   getBearerToken(): string | undefined {
     return this.manager.bearer()?.token;
   }
 
   /** True when the address answers like a Haus Hub (and not Home Assistant). */
-  async probe(url: string): Promise<boolean> {
-    return transport.probeHubAddress(this.fetchFn, url);
-  }
+  probe = (url: string): Promise<boolean> => transport.probeHubAddress(this.fetchFn, url);
 
   async getSession(): Promise<NativeSession | null> {
     if (!this.manager.bearer()) await this.manager.resume();
@@ -198,12 +198,11 @@ export class HubConnection {
   }
   currentHome() {
     if (!this.connected || !this.snapshot.devicesAt) return undefined;
-    return decodeHaSnapshot({
-      ...this.snapshot.view,
-      config: { location_name: this.hubName },
-      user: { name: 'Haus Desktop', is_admin: this.manager.getSession()?.clientRole === 'admin' },
-      services: SERVICES,
-    });
+    return readCachedHubHome(
+      this.snapshot.view,
+      this.hubName,
+      this.manager.getSession()?.clientRole === 'admin',
+    );
   }
 
   readPreferences(): Promise<unknown> {
@@ -220,8 +219,8 @@ export class HubConnection {
   cameraLastSnapshot(entityId: unknown) {
     return this.snapshotClient.last(entityId);
   }
-  cameraSnapshot(entityId: unknown) {
-    return this.snapshotClient.capture(entityId);
+  cameraSnapshot(entityId: unknown, cachedOnly = false) {
+    return this.snapshotClient.capture(entityId, cachedOnly);
   }
   async getSceneConfig(entityId?: unknown, sceneId?: unknown) {
     return this.rules.getSceneConfig(entityId, sceneId);
@@ -479,15 +478,8 @@ export class HubConnection {
     const generation = this.generation;
     const stale =
       force || Date.now() - this.snapshot.devicesAt > DEVICES_MS || !this.snapshot.devices.length;
-    const [devicesBody, roomsBody, statesBody, integrationsBody, nextRules] = await Promise.all([
-      stale ? this.api('/api/devices') : Promise.resolve(undefined),
-      stale ? this.api('/api/rooms').catch(() => undefined) : Promise.resolve(undefined),
-      this.api('/api/states'),
-      stale
-        ? this.api('/api/commissioning/integrations').catch(() => undefined)
-        : Promise.resolve(undefined),
-      this.rules.fetchIfStale(stale),
-    ]);
+    const [devicesBody, roomsBody, statesBody, integrationsBody, nextRules] =
+      await fetchHubRefreshPayloads((path) => this.api(path), this.rules, stale);
     if (generation !== this.generation) return;
     applyHubRefreshPayloads({
       state: this.snapshot,

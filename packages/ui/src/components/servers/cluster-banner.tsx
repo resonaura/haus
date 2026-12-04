@@ -82,7 +82,7 @@ export function ClusterMeshBanner({
               {onRebalance && (
                 <HausButton
                   id="cluster-rebalance"
-                  variant="outline"
+                  variant="plain"
                   size="sm"
                   disabled={busy || Boolean(cluster.fenced)}
                   onPress={onRebalance}
@@ -93,7 +93,7 @@ export function ClusterMeshBanner({
               {onReconcile && (
                 <HausButton
                   id="cluster-reconcile"
-                  variant="ghost"
+                  variant="plain"
                   size="sm"
                   disabled={busy}
                   onPress={onReconcile}
@@ -121,7 +121,7 @@ export function ClusterMeshBanner({
             />
             <HausButton
               id="cluster-transfer-leadership"
-              variant="secondary"
+              variant="plain"
               size="sm"
               disabled={busy || !selectedTarget || Boolean(cluster.fenced)}
               onPress={() => onTransferLeadership(selectedTarget)}

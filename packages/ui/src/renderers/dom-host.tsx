@@ -80,7 +80,7 @@ export class DomHostAdapter implements UiHostAdapter {
         <DomImperativeMotionBox props={props} render={(next) => this.renderBox(next, context)} />
       );
     }
-    if (props.onLayout)
+    if (props.onLayout || props.onBoundsChange)
       return (
         <DomMeasuredBox props={props} render={(measured) => this.renderBox(measured, context)} />
       );
@@ -202,6 +202,8 @@ export class DomHostAdapter implements UiHostAdapter {
         aria-pressed={props.ariaPressed}
         aria-expanded={props.ariaExpanded}
         aria-controls={props.ariaControls}
+        aria-activedescendant={props.ariaActiveDescendant}
+        aria-required={props.ariaRequired}
         data-haus-kind={props.dataKind ?? 'button'}
         data-haus-variant={props.dataVariant}
         data-haus-shader={shaderId}

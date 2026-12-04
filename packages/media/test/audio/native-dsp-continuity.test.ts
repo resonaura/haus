@@ -24,10 +24,20 @@ import { AdaptiveClockFollower } from '../../src/sync/clock-follower.js';
 function resolveOutputBinary(): string {
   const fromEnv = process.env.HAUS_AUDIO_OUTPUT_BIN;
   if (fromEnv && existsSync(fromEnv)) return fromEnv;
-  return fileURLToPath(new URL(`../../../../.cache/media-audio/${process.platform}-${process.arch}/haus-media-output`, import.meta.url));
+  return fileURLToPath(
+    new URL(
+      `../../../../.cache/media-audio/${process.platform}-${process.arch}/haus-media-output`,
+      import.meta.url,
+    ),
+  );
 }
 
-function estimateChannelHz(interleaved: Float32Array, chCount: number, chIdx: number, sr: number): number {
+function estimateChannelHz(
+  interleaved: Float32Array,
+  chCount: number,
+  chIdx: number,
+  sr: number,
+): number {
   const frames = Math.floor(interleaved.length / chCount);
   let crossings = 0;
   for (let f = 1; f < frames; f++) {

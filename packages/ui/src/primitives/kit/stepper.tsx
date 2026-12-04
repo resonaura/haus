@@ -16,7 +16,7 @@ import {
   type ControlSize,
 } from '../../tokens/controls.js';
 import { useHausUi } from '../context.js';
-import { Box, Pressable, SelectInput, Text, VectorGraphic } from '../elements.js';
+import { Box, Pressable, Text, VectorGraphic } from '../elements.js';
 import { GlassRim } from '../glass-rim.js';
 import { GlassWithinContext, useControlSize, useControllable } from './controllable.js';
 import { useInteractivePress } from './press.js';
@@ -246,131 +246,7 @@ export function Stepper({
 
 export const HausStepper = Stepper;
 
-export interface SelectFieldItem<T extends string = string> {
-  readonly value: T;
-  readonly label: string;
-  readonly disabled?: boolean;
-}
-
-export interface SelectFieldProps<T extends string = string> {
-  readonly id?: string;
-  readonly items: readonly SelectFieldItem<T>[];
-  readonly value?: T;
-  readonly defaultValue?: T;
-  readonly disabled?: boolean;
-  readonly required?: boolean;
-  readonly size?: ControlSize;
-  readonly 'aria-label'?: string;
-  readonly className?: string;
-  readonly style?: UiStyleSpec;
-  readonly onChange?: (value: T) => void;
-  readonly onValueChange?: (value: T) => void;
-}
-
-const CHEVRONS_UP_DOWN = [{ d: 'm5 6.5 3-3 3 3M5 9.5l3 3 3-3' }] as const;
-
-export function Select<T extends string = string>({
-  id,
-  items,
-  value: controlled,
-  defaultValue,
-  disabled = false,
-  required,
-  size: explicitSize,
-  'aria-label': ariaLabel,
-  className,
-  style,
-  onChange,
-  onValueChange,
-}: SelectFieldProps<T>): React.ReactElement {
-  const ctx = useHausUi();
-  const within = React.useContext(GlassWithinContext);
-  const size = useControlSize(explicitSize, 'md');
-  const dim = CONTROL_SIZES[size];
-  const fallback = (defaultValue ?? items[0]?.value ?? '') as T;
-  const emit = React.useCallback(
-    (next: T) => {
-      onChange?.(next);
-      onValueChange?.(next);
-    },
-    [onChange, onValueChange],
-  );
-  const [value, setValue] = useControllable<T>(controlled, fallback, emit);
-
-  return (
-    <Box
-      className={className}
-      dataKind="select-field"
-      style={composeStyles(
-        {
-          layout: {
-            position: 'relative',
-            display: 'inline-flex',
-            direction: 'row',
-            alignItems: 'center',
-            height: px(dim.height),
-            overflow: 'hidden',
-          },
-          material: createGlassSurfaceMaterial(ctx.theme, {
-            variant: within ? 'within' : 'field',
-            rimPreset: 'none',
-            reducedTransparency: ctx.viewport.reducedTransparency,
-          }),
-          corners: corners(999, 'round'),
-          border: { width: 0.5, style: 'solid', color: colorToken('materialEdge') },
-          opacity: disabled ? 0.38 : 1,
-        },
-        style,
-      )}
-    >
-      <SelectInput
-        id={id}
-        value={value}
-        options={items}
-        disabled={disabled}
-        required={required}
-        ariaLabel={ariaLabel}
-        onChange={(next) => setValue(next as T)}
-        style={{
-          layout: { height: pct(100), padding: insets(0, dim.padX + 18, 0, dim.padX) },
-          material: new SolidMaterial(transparentColor),
-          border: { width: 0, style: 'none', color: transparentColor },
-          typography: { size: dim.fontSize, weight: 500, color: colorToken('textPrimary') },
-        }}
-      />
-      <Box
-        ariaHidden
-        style={{
-          layout: {
-            position: 'absolute',
-            inset: { right: px(10) },
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          },
-          typography: { color: colorToken('textMuted') },
-          pointerEvents: 'none',
-        }}
-      >
-        <VectorGraphic
-          viewWidth={16}
-          viewHeight={16}
-          width={14}
-          height={14}
-          stroke="currentColor"
-          strokeWidth={1.6}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          paths={CHEVRONS_UP_DOWN}
-          ariaHidden
-        />
-      </Box>
-      {!ctx.viewport.reducedTransparency && (
-        <GlassRim preset="pill" radiusPx={Math.round(dim.height / 2)} opacity={0.55} />
-      )}
-    </Box>
-  );
-}
+export { Select, type SelectFieldItem, type SelectFieldProps } from './select.js';
 
 export interface ProgressProps {
   readonly id?: string;

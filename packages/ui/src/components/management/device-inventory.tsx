@@ -187,7 +187,7 @@ export function DeviceInventoryView({
         <Row align="center" gapPx={10} wrap>
           <HausButton
             id="inventory-toggle-select"
-            variant="ghost"
+            variant="plain"
             size="sm"
             onPress={onToggleSelecting}
           >
@@ -198,7 +198,7 @@ export function DeviceInventoryView({
             <>
               <HausButton
                 id="inventory-select-all"
-                variant="ghost"
+                variant="plain"
                 size="sm"
                 disabled={!items.length}
                 onPress={onSelectAll}
@@ -210,7 +210,7 @@ export function DeviceInventoryView({
               </Text>
               <HausButton
                 id="inventory-move-selected"
-                variant="secondary"
+                variant="plain"
                 size="sm"
                 disabled={selectedCount === 0}
                 onPress={onMoveSelected}
@@ -423,7 +423,7 @@ export function DeviceInventoryView({
               <HausButton
                 id={`inventory-manage-${item.id}`}
                 isIconOnly
-                variant="ghost"
+                variant="plain"
                 size="sm"
                 aria-label={`Manage ${item.name}`}
                 onPress={() => onManageItem(item.id)}
@@ -449,7 +449,7 @@ export function DeviceInventoryView({
             </Text>
             <HausButton
               id="inventory-clear-filters"
-              variant="secondary"
+              variant="plain"
               size="sm"
               onPress={onClearFilters}
             >
@@ -464,7 +464,7 @@ export function DeviceInventoryView({
           {`${items.length} of ${totalCount} devices · Live entities / registered entities`}
         </Text>
         {onAddDevice && (
-          <HausButton id="inventory-add-device" variant="ghost" size="sm" onPress={onAddDevice}>
+          <HausButton id="inventory-add-device" variant="plain" size="sm" onPress={onAddDevice}>
             <UiIcon name="plus" size={14} />
             <Text size={12}>Add a device</Text>
           </HausButton>

@@ -19,7 +19,12 @@ import {
   UnifiedLatencyAggregator,
 } from '../../src/index.js';
 
-function measuredObs(endpointId: string, ms: number, nowMs = 1000, validityMs = 60_000): LatencyObservation {
+function measuredObs(
+  endpointId: string,
+  ms: number,
+  nowMs = 1000,
+  validityMs = 60_000,
+): LatencyObservation {
   return {
     id: `${endpointId}:e2e`,
     endpointId,
@@ -44,16 +49,26 @@ describe('Adaptive sync controller adversarial invariants (budget, stale, negati
     });
     ctrl.addEndpoint(
       {
-        endpointId: 'fast', physicalDeviceId: 'fast', label: 'Fast DAC', protocol: 'physical',
-        supportsScheduledTimestamps: true, supportsHardwareTimestamp: true, supportsLossless: true,
+        endpointId: 'fast',
+        physicalDeviceId: 'fast',
+        label: 'Fast DAC',
+        protocol: 'physical',
+        supportsScheduledTimestamps: true,
+        supportsHardwareTimestamp: true,
+        supportsLossless: true,
       },
       [measuredObs('fast', 10)],
       1000,
     );
     ctrl.addEndpoint(
       {
-        endpointId: 'ultra-slow', physicalDeviceId: 'ultra-slow', label: 'Slow TV', protocol: 'dlna',
-        supportsScheduledTimestamps: false, supportsHardwareTimestamp: false, supportsLossless: true,
+        endpointId: 'ultra-slow',
+        physicalDeviceId: 'ultra-slow',
+        label: 'Slow TV',
+        protocol: 'dlna',
+        supportsScheduledTimestamps: false,
+        supportsHardwareTimestamp: false,
+        supportsLossless: true,
       },
       [measuredObs('ultra-slow', 4500)],
       1000,
@@ -82,16 +97,26 @@ describe('Adaptive sync controller adversarial invariants (budget, stale, negati
     });
     ctrl.addEndpoint(
       {
-        endpointId: 'ep-a', physicalDeviceId: 'ep-a', label: 'Speaker A', protocol: 'haus-native',
-        supportsScheduledTimestamps: true, supportsHardwareTimestamp: true, supportsLossless: true,
+        endpointId: 'ep-a',
+        physicalDeviceId: 'ep-a',
+        label: 'Speaker A',
+        protocol: 'haus-native',
+        supportsScheduledTimestamps: true,
+        supportsHardwareTimestamp: true,
+        supportsLossless: true,
       },
       [measuredObs('ep-a', 40, 1000, 10_000)],
       1000,
     );
     ctrl.addEndpoint(
       {
-        endpointId: 'ep-b', physicalDeviceId: 'ep-b', label: 'Speaker B', protocol: 'haus-native',
-        supportsScheduledTimestamps: true, supportsHardwareTimestamp: true, supportsLossless: true,
+        endpointId: 'ep-b',
+        physicalDeviceId: 'ep-b',
+        label: 'Speaker B',
+        protocol: 'haus-native',
+        supportsScheduledTimestamps: true,
+        supportsHardwareTimestamp: true,
+        supportsLossless: true,
       },
       [measuredObs('ep-b', 100, 1000, 10_000)],
       1000,
@@ -118,16 +143,26 @@ describe('Adaptive sync controller adversarial invariants (budget, stale, negati
     });
     ctrl.addEndpoint(
       {
-        endpointId: 'sp-a', physicalDeviceId: 'sp-a', label: 'A', protocol: 'haus-native',
-        supportsScheduledTimestamps: true, supportsHardwareTimestamp: true, supportsLossless: true,
+        endpointId: 'sp-a',
+        physicalDeviceId: 'sp-a',
+        label: 'A',
+        protocol: 'haus-native',
+        supportsScheduledTimestamps: true,
+        supportsHardwareTimestamp: true,
+        supportsLossless: true,
       },
       [measuredObs('sp-a', 50)],
       1000,
     );
     ctrl.addEndpoint(
       {
-        endpointId: 'sp-b', physicalDeviceId: 'sp-b', label: 'B', protocol: 'haus-native',
-        supportsScheduledTimestamps: true, supportsHardwareTimestamp: true, supportsLossless: true,
+        endpointId: 'sp-b',
+        physicalDeviceId: 'sp-b',
+        label: 'B',
+        protocol: 'haus-native',
+        supportsScheduledTimestamps: true,
+        supportsHardwareTimestamp: true,
+        supportsLossless: true,
       },
       [measuredObs('sp-b', 50)],
       1000,
@@ -149,8 +184,13 @@ describe('Adaptive sync controller adversarial invariants (budget, stale, negati
     });
     ctrl.addEndpoint(
       {
-        endpointId: 'ep-irreg', physicalDeviceId: 'ep-irreg', label: 'Irregular', protocol: 'haus-native',
-        supportsScheduledTimestamps: true, supportsHardwareTimestamp: true, supportsLossless: true,
+        endpointId: 'ep-irreg',
+        physicalDeviceId: 'ep-irreg',
+        label: 'Irregular',
+        protocol: 'haus-native',
+        supportsScheduledTimestamps: true,
+        supportsHardwareTimestamp: true,
+        supportsLossless: true,
       },
       [measuredObs('ep-irreg', 50, 0, 600_000)],
       0,
@@ -167,7 +207,7 @@ describe('Adaptive sync controller adversarial invariants (budget, stale, negati
       expect(Number.isFinite(ppm)).toBe(true);
       expect(Math.abs(ppm)).toBeLessThanOrEqual(250);
       // Plant: +50 ppm crystal drift + controller correction
-      errMs += ((-50 - ppm) * 1e-6) * dt * 1000;
+      errMs += (-50 - ppm) * 1e-6 * dt * 1000;
     }
     expect(Math.abs(errMs)).toBeLessThan(0.5);
 
@@ -211,12 +251,24 @@ describe('Adaptive sync controller adversarial invariants (budget, stale, negati
     const agg = new UnifiedLatencyAggregator();
     const unknownBt = buildBluetoothLatencyObservations(
       {
-        id: 'bt:hub:aabbccddeeff', address: 'AA:BB:CC:DD:EE:FF', name: 'Test BT',
-        hubId: 'hub-1', adapterId: 'hci0', paired: true, trusted: true, connected: true,
-        blocked: false, activeProfile: 'a2dp', supportedRoles: ['a2dp-sink'],
-        negotiatedCodec: 'sbc', reportedDelayMs: null, state: 'connected', lastSeenAt: 1000,
+        id: 'bt:hub:aabbccddeeff',
+        address: 'AA:BB:CC:DD:EE:FF',
+        name: 'Test BT',
+        hubId: 'hub-1',
+        adapterId: 'hci0',
+        paired: true,
+        trusted: true,
+        connected: true,
+        blocked: false,
+        activeProfile: 'a2dp',
+        supportedRoles: ['a2dp-sink'],
+        negotiatedCodec: 'sbc',
+        reportedDelayMs: null,
+        state: 'connected',
+        lastSeenAt: 1000,
       },
-      'ep-bt-unknown', 1000,
+      'ep-bt-unknown',
+      1000,
     );
     agg.recordMany(unknownBt);
     const resUnknown = agg.aggregate('ep-bt-unknown', 1000);
@@ -240,9 +292,20 @@ describe('Adaptive sync controller adversarial invariants (budget, stale, negati
     expect(resDedup.effectiveLatencyMs).toBeCloseTo(195, 1);
     expect(resDedup.deduplicated.some((d) => d.component === 'bluetooth-transport')).toBe(true);
 
-    const ctrl = new AdaptiveLatencySyncController({ routeId: 'honest-status', leaderNodeId: 'hub-1' });
+    const ctrl = new AdaptiveLatencySyncController({
+      routeId: 'honest-status',
+      leaderNodeId: 'hub-1',
+    });
     ctrl.addEndpoint(
-      { endpointId: 'ep-opaque', physicalDeviceId: 'dev-opaque', label: 'Opaque BT', protocol: 'bluetooth', supportsScheduledTimestamps: false, supportsHardwareTimestamp: false, supportsLossless: false },
+      {
+        endpointId: 'ep-opaque',
+        physicalDeviceId: 'dev-opaque',
+        label: 'Opaque BT',
+        protocol: 'bluetooth',
+        supportsScheduledTimestamps: false,
+        supportsHardwareTimestamp: false,
+        supportsLossless: false,
+      },
       unknownBt.map((o) => ({ ...o, endpointId: 'ep-opaque' })),
       1000,
     );
@@ -251,12 +314,28 @@ describe('Adaptive sync controller adversarial invariants (budget, stale, negati
     expect(snap.endpoints[0]?.latencyKnown).toBe(false);
 
     const savedProfile: ExtendedCalibrationProfile = {
-      id: 'cal-1', contextKey: 'dev|ep|bluetooth|hub|pipewire|a2dp|aac|48000|2.0|default',
-      physicalDeviceId: 'dev', endpointId: 'ep', protocol: 'bluetooth', hubId: 'hub',
-      audioBackend: 'pipewire', bluetoothProfile: 'a2dp', codec: 'aac', sampleRate: 48_000,
-      channelLayout: '2.0', listeningPositionId: 'default', measuredTotalLatencyMs: 185,
-      relativeOffsetMs: 170, manualOffsetMs: 0, includesAcousticDistance: true, confidence: 0.9,
-      snrDb: 28, trialCount: 3, residualJitterMs: 0.6, method: 'acoustic-mobile-browser', calibratedAt: 1000,
+      id: 'cal-1',
+      contextKey: 'dev|ep|bluetooth|hub|pipewire|a2dp|aac|48000|2.0|default',
+      physicalDeviceId: 'dev',
+      endpointId: 'ep',
+      protocol: 'bluetooth',
+      hubId: 'hub',
+      audioBackend: 'pipewire',
+      bluetoothProfile: 'a2dp',
+      codec: 'aac',
+      sampleRate: 48_000,
+      channelLayout: '2.0',
+      listeningPositionId: 'default',
+      measuredTotalLatencyMs: 185,
+      relativeOffsetMs: 170,
+      manualOffsetMs: 0,
+      includesAcousticDistance: true,
+      confidence: 0.9,
+      snrDb: 28,
+      trialCount: 3,
+      residualJitterMs: 0.6,
+      method: 'acoustic-mobile-browser',
+      calibratedAt: 1000,
     };
     const validation = validateCalibrationProfileForContext(savedProfile, {
       ...savedProfile,
@@ -266,7 +345,11 @@ describe('Adaptive sync controller adversarial invariants (budget, stale, negati
     expect(validation.valid).toBe(false);
     expect(validation.reasons.some((r) => r.includes('bluetooth_profile_changed'))).toBe(true);
 
-    const multiProc = await NativeDspPipeProcessor.start({ sampleRate: 44_100, inChannels: 6, outChannels: 6 });
+    const multiProc = await NativeDspPipeProcessor.start({
+      sampleRate: 44_100,
+      inChannels: 6,
+      outChannels: 6,
+    });
     try {
       multiProc.setDelayMs(25, true);
       multiProc.setDriftPpm(-50);
@@ -276,7 +359,9 @@ describe('Adaptive sync controller adversarial invariants (budget, stale, negati
       const before = await multiProc.processBlock(block, 0);
       expect(before.length).toBeGreaterThan(0);
       const stallEnd = Date.now() + 210;
-      while (Date.now() < stallEnd) { /* deliberate stall */ }
+      while (Date.now() < stallEnd) {
+        /* deliberate stall */
+      }
       const after = await multiProc.processBlock(new Float32Array(512 * 6), 512 / 44_100);
       expect(after.length).toBeGreaterThan(0);
     } finally {

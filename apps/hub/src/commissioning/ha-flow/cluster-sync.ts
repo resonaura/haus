@@ -38,15 +38,21 @@ export class HaClusterIntegrationSync {
     private readonly syncService?: ClusterSyncService,
   ) {}
 
-  attach(bindings: HaEntrySyncBindings): void {
+  attach(
+    bindings: HaEntrySyncBindings,
+    withRuntimeUse?: <T>(action: () => Promise<T>) => Promise<T>,
+  ): void {
     if (this.syncService && !this.unsubscribe) {
-      this.unsubscribe = this.syncService.onSnapshotApplied(async (appliedKinds) => {
-        if (this.destroyed || (!appliedKinds.has('config') && !appliedKinds.has('credential'))) {
-          return;
-        }
-        const entries = await bindings.reloadEntries();
-        await this.ensureEntryWorkloads(entries, bindings);
-        await bindings.syncRuntimeState().catch(() => undefined);
+      this.unsubscribe = this.syncService.onSnapshotApplied((appliedKinds) => {
+        const reconcile = async () => {
+          if (this.destroyed || (!appliedKinds.has('config') && !appliedKinds.has('credential'))) {
+            return;
+          }
+          const entries = await bindings.reloadEntries();
+          await this.ensureEntryWorkloads(entries, bindings, { deferRuntimeSync: true });
+          await bindings.syncRuntimeState().catch(() => undefined);
+        };
+        return withRuntimeUse ? withRuntimeUse(reconcile) : reconcile();
       });
     }
   }
@@ -76,6 +82,7 @@ export class HaClusterIntegrationSync {
   async ensureEntryWorkloads(
     entries: readonly PersistedIntegrationEntry[],
     bindings: HaEntrySyncBindings,
+    options: { readonly deferRuntimeSync?: boolean } = {},
   ): Promise<readonly PersistedIntegrationEntry[]> {
     const active: PersistedIntegrationEntry[] = [];
     let reactivated = false;
@@ -147,9 +154,8 @@ export class HaClusterIntegrationSync {
     } finally {
       this.entrySyncDepth -= 1;
     }
-    if (reactivated && this.entrySyncDepth === 0) {
+    if (reactivated && this.entrySyncDepth === 0 && !options.deferRuntimeSync)
       await bindings.syncRuntimeState();
-    }
     return active;
   }
 }

@@ -110,7 +110,7 @@ export function OAuthExternalStep({
                 />
               </Text>
               <HausButton
-                variant="secondary"
+                variant="plain"
                 isPending={submitting}
                 isDisabled={submitting || !callbackInput.trim()}
                 onPress={() => void submitManualCallback()}
@@ -187,7 +187,7 @@ export function ApplicationCredentialsPrompt({
         />
       </Text>
       <HausButton
-        variant="secondary"
+        variant="plain"
         isPending={saving}
         isDisabled={saving || !clientId.trim()}
         onPress={() => void saveAndRetry()}

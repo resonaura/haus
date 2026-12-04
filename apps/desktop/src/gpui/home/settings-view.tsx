@@ -184,9 +184,8 @@ export function SettingsView({
         : sessionMeta?.syncStatus === 'offline'
           ? 'Saved locally · hub sync will retry'
           : 'Local cache';
-  const securityInfo = effectiveKind === 'haus-hub' && hasSession
-    ? describeHubSecurity(sessionMeta)
-    : undefined;
+  const securityInfo =
+    effectiveKind === 'haus-hub' && hasSession ? describeHubSecurity(sessionMeta) : undefined;
 
   return (
     <SettingsPanel

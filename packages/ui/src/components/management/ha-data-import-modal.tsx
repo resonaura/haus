@@ -73,7 +73,7 @@ export function HaDataImportModal({
         <Row justify="end" gapPx={8} style={{ layout: { width: pct(100) } }}>
           <HausButton
             id="ha-data-import-close"
-            variant="ghost"
+            variant="plain"
             size="sm"
             disabled={!canClose}
             onPress={onClose}
@@ -83,7 +83,7 @@ export function HaDataImportModal({
           {!complete && (
             <HausButton
               id="ha-data-import-submit"
-              variant="primary"
+              variant="filled"
               size="sm"
               disabled={busy || importing || entries.length === 0}
               onPress={onImport}
@@ -112,7 +112,7 @@ export function HaDataImportModal({
             {onPickFile && (
               <HausButton
                 id="ha-data-import-choose-file"
-                variant="secondary"
+                variant="plain"
                 size="sm"
                 disabled={busy || importing}
                 onPress={onPickFile}
@@ -124,7 +124,7 @@ export function HaDataImportModal({
             {onLoadSample && (
               <HausButton
                 id="ha-data-import-load-sample"
-                variant="ghost"
+                variant="plain"
                 size="sm"
                 disabled={busy || importing}
                 onPress={onLoadSample}
@@ -152,7 +152,7 @@ export function HaDataImportModal({
               <Row justify="start">
                 <HausButton
                   id="ha-data-import-parse-json"
-                  variant="secondary"
+                  variant="plain"
                   size="sm"
                   disabled={busy || importing || !rawJson.trim()}
                   onPress={onParseJson}

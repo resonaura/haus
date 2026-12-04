@@ -31,10 +31,7 @@ export type LatencyComponentKind =
 export type LatencyProvenance = 'measured' | 'reported' | 'inferred' | 'manual' | 'unknown';
 
 export type LatencyOverlapGroup =
-  | 'none'
-  | 'output-device-tail'
-  | 'network-transport'
-  | 'acoustic-room';
+  'none' | 'output-device-tail' | 'network-transport' | 'acoustic-room';
 
 /**
  * Single latency observation for one physical/logical pipeline layer.
@@ -76,12 +73,7 @@ export interface PresentationStageTimestamps {
 }
 
 export type PlaybackModeId =
-  | 'automatic'
-  | 'synchronized-music'
-  | 'cinema'
-  | 'low-latency'
-  | 'intercom'
-  | 'bit-perfect';
+  'automatic' | 'synchronized-music' | 'cinema' | 'low-latency' | 'intercom' | 'bit-perfect';
 
 export interface PlaybackModePolicy {
   readonly id: PlaybackModeId;
@@ -138,7 +130,8 @@ export const PLAYBACK_MODE_POLICIES: Readonly<Record<PlaybackModeId, PlaybackMod
   'low-latency': {
     id: 'low-latency',
     label: 'Low Latency',
-    description: 'Minimizes buffering for interactive audio; warns when a speaker forces higher delay.',
+    description:
+      'Minimizes buffering for interactive audio; warns when a speaker forces higher delay.',
     safetyHeadroomMs: 10,
     maxAcceptableGroupLatencyMs: 100,
     targetSkewToleranceMs: 3.5,
@@ -359,7 +352,10 @@ export function validateCalibrationProfileForContext(
   if (profile.invalidatedReason) {
     reasons.push(`explicitly_invalidated:${profile.invalidatedReason}`);
   }
-  if (profile.physicalDeviceId !== current.physicalDeviceId || profile.endpointId !== current.endpointId) {
+  if (
+    profile.physicalDeviceId !== current.physicalDeviceId ||
+    profile.endpointId !== current.endpointId
+  ) {
     reasons.push('endpoint_changed');
   }
   if (profile.protocol !== current.protocol) {
@@ -372,7 +368,9 @@ export function validateCalibrationProfileForContext(
     reasons.push(`backend_changed:${profile.audioBackend}->${current.audioBackend}`);
   }
   if (profile.bluetoothProfile !== current.bluetoothProfile) {
-    reasons.push(`bluetooth_profile_changed:${profile.bluetoothProfile}->${current.bluetoothProfile}`);
+    reasons.push(
+      `bluetooth_profile_changed:${profile.bluetoothProfile}->${current.bluetoothProfile}`,
+    );
   }
   if (profile.codec.toLowerCase() !== current.codec.toLowerCase()) {
     reasons.push(`codec_changed:${profile.codec}->${current.codec}`);

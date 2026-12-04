@@ -79,7 +79,7 @@ export function HaScenesImportModal({
         <Row justify="end" gapPx={8} style={{ layout: { width: pct(100) } }}>
           <HausButton
             id="ha-scenes-import-close"
-            variant="ghost"
+            variant="plain"
             size="sm"
             disabled={!canClose}
             onPress={onClose}
@@ -89,7 +89,7 @@ export function HaScenesImportModal({
           {!complete && (
             <HausButton
               id="ha-scenes-import-submit"
-              variant="primary"
+              variant="filled"
               size="sm"
               disabled={importing || entries.length === 0}
               onPress={onImport}
@@ -118,7 +118,7 @@ export function HaScenesImportModal({
             {onPickFile && (
               <HausButton
                 id="ha-scenes-import-choose-file"
-                variant="secondary"
+                variant="plain"
                 size="sm"
                 disabled={importing}
                 onPress={onPickFile}
@@ -130,7 +130,7 @@ export function HaScenesImportModal({
             {onLoadSample && (
               <HausButton
                 id="ha-scenes-import-load-sample"
-                variant="ghost"
+                variant="plain"
                 size="sm"
                 disabled={importing}
                 onPress={onLoadSample}
@@ -158,7 +158,7 @@ export function HaScenesImportModal({
               <Row justify="start">
                 <HausButton
                   id="ha-scenes-import-parse-json"
-                  variant="secondary"
+                  variant="plain"
                   size="sm"
                   disabled={importing || !rawJson.trim()}
                   onPress={onParseJson}

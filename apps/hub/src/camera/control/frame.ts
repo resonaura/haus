@@ -285,3 +285,17 @@ export async function loadCameraSnapshot(ctx: SnapshotLoadContext): Promise<Came
   if (cached) return { mime: cached.mime, buffer: cached.buffer, at: cached.at, stale: true };
   throw new Error('snapshot_unavailable');
 }
+
+/** Cache-only reads never acquire a camera lease or invoke the media runtime. */
+export async function loadCachedCameraSnapshot(
+  id: string,
+  target: unknown,
+  cache: ReadonlyMap<string, CachedCameraSnapshot>,
+  snapshots?: CameraSnapshots,
+): Promise<CameraSnapshot> {
+  if (!target) throw Error('camera_not_found');
+  const last = cache.get(id);
+  if (last) return { ...last, stale: true };
+  if (snapshots) return snapshots.last(id);
+  throw Error('snapshot_unavailable');
+}

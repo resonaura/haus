@@ -194,9 +194,7 @@ export async function loadHomeAlerts(transport: AlertsTransport): Promise<Alerts
       .request<{ issues?: RepairIssue[] }>({ type: 'repairs/list_issues' })
       .catch(() => null),
     transport.supportsPairingRequests && transport.management
-      ? transport
-          .management({ method: 'GET', path: 'auth/pairing-requests' })
-          .catch(() => null)
+      ? transport.management({ method: 'GET', path: 'auth/pairing-requests' }).catch(() => null)
       : Promise.resolve(null),
   ]);
 

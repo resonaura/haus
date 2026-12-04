@@ -136,7 +136,9 @@ export async function installWindowsVirtualAudioDriver(options: {
   return {
     ok: status.driverInstalled,
     status,
-    ...(status.driverInstalled ? {} : { error: 'Driver installed in store but device registration not observed.' }),
+    ...(status.driverInstalled
+      ? {}
+      : { error: 'Driver installed in store but device registration not observed.' }),
   };
 }
 

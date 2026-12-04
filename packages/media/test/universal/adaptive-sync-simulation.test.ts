@@ -7,7 +7,11 @@
 
 import { describe, expect, it } from 'vitest';
 import { type LatencyObservation } from '@haus/core/media';
-import { AdaptiveJitterBuffer, AdaptiveLatencySyncController, NativeDspPipeProcessor } from '../../src/index.js';
+import {
+  AdaptiveJitterBuffer,
+  AdaptiveLatencySyncController,
+  NativeDspPipeProcessor,
+} from '../../src/index.js';
 
 function percentile(sorted: readonly number[], p: number): number {
   if (sorted.length === 0) return 0;
@@ -124,7 +128,10 @@ describe('Adaptive latency compensation & heterogeneous synchronization simulati
           block[local] = 0.85;
           block[local + 1] = 0.85;
         }
-        const [outFast, outSlow] = await Promise.all([fastProc.processBlock(block, processed / 48_000), slowProc.processBlock(block, processed / 48_000)]);
+        const [outFast, outSlow] = await Promise.all([
+          fastProc.processBlock(block, processed / 48_000),
+          slowProc.processBlock(block, processed / 48_000),
+        ]);
         for (let f = 0; f < outFast.length / 2; f++) {
           const v = Math.abs(outFast[f * 2]!);
           if (v > fastMax) {
@@ -295,12 +302,16 @@ describe('Adaptive latency compensation & heterogeneous synchronization simulati
       const targetMs = controller.targetLatencyMs();
       let stepMaxNativeErr = 0;
       const stepPresentationsMs: number[] = [];
-      const inDisturbanceWindow = step <= 150 || (step >= 3000 && step <= 3025) || (step >= 9000 && step <= 9050);
+      const inDisturbanceWindow =
+        step <= 150 || (step >= 3000 && step <= 3025) || (step >= 9000 && step <= 9050);
 
       for (const ep of simEndpoints) {
         const drop = rng() < 0.01;
         if (!drop) {
-          ep.jitterBuf.push({ sequence: step, ptsUs: nowMs * 1000, samples: pcmDummy }, nowMs + rng() * 6);
+          ep.jitterBuf.push(
+            { sequence: step, ptsUs: nowMs * 1000, samples: pcmDummy },
+            nowMs + rng() * 6,
+          );
         }
         const popped = ep.jitterBuf.pop(outDummy);
         if (popped.status === 'underrun') totalUnderruns += 1;
@@ -309,7 +320,8 @@ describe('Adaptive latency compensation & heterogeneous synchronization simulati
         const netRatePpm = -ep.trueDriftPpm - ep.appliedDriftPpm;
         ep.accumulatedDriftErrMs += netRatePpm * 1e-6 * dtSec * 1000;
 
-        const actualPresentationMs = ep.baseLatencyMs + ep.appliedDelayMs + ep.accumulatedDriftErrMs;
+        const actualPresentationMs =
+          ep.baseLatencyMs + ep.appliedDelayMs + ep.accumulatedDriftErrMs;
         const trueErrMs = actualPresentationMs - targetMs;
         const absErr = Math.abs(trueErrMs);
         const noisyObsMs = trueErrMs + (rng() - 0.5) * 0.3;
@@ -341,7 +353,8 @@ describe('Adaptive latency compensation & heterogeneous synchronization simulati
         const snap = controller.snapshot(nowMs);
         for (const es of snap.endpoints) {
           const se = simEndpoints.find((e) => e.id === es.endpointId);
-          if (se) se.maxFilteredErrorMs = Math.max(se.maxFilteredErrorMs, Math.abs(es.smoothedErrorMs));
+          if (se)
+            se.maxFilteredErrorMs = Math.max(se.maxFilteredErrorMs, Math.abs(es.smoothedErrorMs));
         }
       }
 

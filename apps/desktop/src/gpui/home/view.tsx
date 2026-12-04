@@ -292,7 +292,7 @@ export function LiveHome({
             <Row gapPx={8}>
               <HausButton
                 id="hub-reconnect"
-                variant="secondary"
+                variant="plain"
                 disabled={state.busy}
                 onPress={() => void runtime.reconnect()}
               >
@@ -300,7 +300,7 @@ export function LiveHome({
               </HausButton>
               <HausButton
                 id="hub-sign-out"
-                variant="secondary"
+                variant="plain"
                 disabled={state.busy}
                 onPress={() => void runtime.disconnect()}
               >

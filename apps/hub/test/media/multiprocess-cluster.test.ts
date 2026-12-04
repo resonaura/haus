@@ -393,6 +393,7 @@ describe('@haus/hub — Genuine Multi-Process OS Cluster Execution, Signed Revoc
     expect(failoverStart.status).toBe(201);
     const failoverRoute = (await failoverStart.json()) as { routeId: string };
     const tone880 = makeSineStereoInterleaved(880, 480);
+    const pcmBeforeFailover = receivedPcm.length;
     await fetch(`${hubB.url}/api/media/routes/${failoverRoute.routeId}/pcm`, {
       method: 'POST',
       headers: adminHeaders,
@@ -402,8 +403,18 @@ describe('@haus/hub — Genuine Multi-Process OS Cluster Execution, Signed Revoc
         ptsUs: 50_000,
       }),
     });
-    await new Promise((r) => setTimeout(r, 80));
-    expect(goertzelMag(receivedPcm.at(-1)!, 880)).toBeGreaterThan(0.2);
+    const failoverDeadline = Date.now() + 2_000;
+    while (receivedPcm.length <= pcmBeforeFailover && Date.now() < failoverDeadline)
+      await new Promise((r) => setTimeout(r, 10));
+    expect(receivedPcm.length).toBeGreaterThan(pcmBeforeFailover);
+    const failoverReference = tone880.map(
+      (sample, index) =>
+        sample * (1 - Math.exp(-(Math.floor(index / 2) + 1) / (48000 * 0.012))),
+    );
+    expect(goertzelMag(receivedPcm.at(-1)!, 880)).toBeCloseTo(
+      goertzelMag(failoverReference, 880),
+      5,
+    );
 
     // Respawn stale Primary Hub A in fenced state -> MUST refuse new route creation (zero duplicate playback!)
     const staleHubA = await spawnHubProcess({

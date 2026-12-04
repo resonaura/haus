@@ -125,7 +125,7 @@ export function RegistryDeviceDialog({
           </Text>
         )}
         <Box className="registry-dialog-actions">
-          <HausButton variant="ghost" isDisabled={busy} onPress={onClose}>
+          <HausButton variant="plain" isDisabled={busy} onPress={onClose}>
             Cancel
           </HausButton>
           <HausButton

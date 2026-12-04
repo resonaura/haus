@@ -11,7 +11,12 @@ import {
 } from '@nestjs/common';
 import type { ExternalFlowProgressEntry, FlowInitOptions, IntegrationFlowStep } from '@haus/core';
 import { HaConfigFlowBridge } from '@haus/ha/node/flow-bridge';
-import { HaFlowRuntime, type HaEntryImport, type HaSyncCredentialInput } from '@haus/kitsune';
+import {
+  HaFlowRuntime,
+  type HaEntryImport,
+  type HaFlowHealth,
+  type HaSyncCredentialInput,
+} from '@haus/kitsune';
 import { STANDALONE_HOME_SERVICE, type StandaloneHomeService } from '../../home/home.service.js';
 import { HUB_DATA_DIRECTORY } from '../../cluster/crypto/master-key.js';
 import { ClusterLeaseService } from '../../cluster/coordination/leases.js';
@@ -24,9 +29,12 @@ import { CommissioningService } from '../service.js';
 import { HaClusterIntegrationSync } from './cluster-sync.js';
 import { HaIntegrationEntities } from './entities.js';
 import { HaEntryImporter } from './entry-importer.js';
+import { createHaFlowRuntime } from './runtime-factory.js';
+import { HaFlowRuntimeMaintenance } from './runtime-maintenance.js';
+import { syncHaFlowState } from './state-sync.js';
+import { HaFlowEntryLifecycle } from './entry-lifecycle.js';
+import { HaFlowActions } from './flow-actions.js';
 import {
-  buildHaSyncEntries,
-  collectHaAreaNames,
   getEntityImage,
   getHueSceneDiagnostics,
   getUpdateReleaseNotes,
@@ -56,11 +64,13 @@ export class HaFlowBridgeService implements OnModuleInit, OnModuleDestroy {
   private activeOverlayDir?: string;
   private startPromise?: Promise<HaConfigFlowBridge | undefined>;
   private workerReady = false;
-  private stateSyncTimer?: NodeJS.Timeout;
   private destroyed = false;
+  readonly runtimeMaintenance: HaFlowRuntimeMaintenance;
   private discoveryFlowEnsurer?: DiscoveryFlowEnsurer;
   private readonly entities: HaIntegrationEntities;
   private readonly entryImporter: HaEntryImporter;
+  private readonly entryLifecycle: HaFlowEntryLifecycle;
+  private readonly flowActions: HaFlowActions;
 
   constructor(
     private readonly commissioning: CommissioningService,
@@ -87,11 +97,7 @@ export class HaFlowBridgeService implements OnModuleInit, OnModuleDestroy {
     this.entities = new HaIntegrationEntities(
       homeService,
       async (id, state, reason) => {
-        await this.entriesService.setEntryState(
-          id,
-          state,
-          state === 'loaded' ? null : (reason ?? 'ha_runtime_unavailable'),
-        );
+        await this.entriesService.setEntryState(id, state, state === 'loaded' ? null : reason);
       },
       (entry) =>
         persistRuntimeEntry(entry, this.entriesService, this.secretsStore, (step, source) =>
@@ -101,17 +107,35 @@ export class HaFlowBridgeService implements OnModuleInit, OnModuleDestroy {
     );
     this.secretsStore = new EncryptedHaSecretsStore(transactions, dataDir);
     this.entryImporter = new HaEntryImporter(entriesService, this.secretsStore, homeService, {
-      ensureStarted: () => this.ensureStarted(),
+      ensureStarted: () => this.ensureStarted(true),
       getRuntime: () => this.runtime,
       supportsDomain: (domain) => Boolean(this.bridge?.supportsDomain(domain)),
       persist: (step, source) => this.persistCompletedStep(step, source),
-      syncAllState: () => this.syncAllState(),
-      cancelPendingSync: () => {
-        clearTimeout(this.stateSyncTimer);
-        this.stateSyncTimer = undefined;
-      },
+      syncAllState: () => this.syncAllStateInternal(),
+      cancelPendingSync: () => this.entryLifecycle.cancelPendingSync(),
     });
     this.clusterHaSync = new HaClusterIntegrationSync(clusterLeases, clusterSync);
+    this.runtimeMaintenance = new HaFlowRuntimeMaintenance(async () => {
+      return (await this.runtime?.listProgressFlows())?.flows.length ?? 0;
+    });
+    this.flowActions = new HaFlowActions({
+      maintenance: this.runtimeMaintenance,
+      ensureStarted: () => this.ensureStarted(true),
+      isDestroyed: () => this.destroyed,
+      completeExternal: (input) => this.commissioning.flows.completeExternalFlow(input),
+      persist: (step, source) => this.persistCompletedStep(step, source),
+    });
+    this.entryLifecycle = new HaFlowEntryLifecycle({
+      entries: this.entriesService,
+      secrets: this.secretsStore,
+      entities: this.entities,
+      cluster: this.clusterHaSync,
+      maintenance: this.runtimeMaintenance,
+      getRuntime: () => this.runtime,
+      hasBridge: () => Boolean(this.bridge),
+      syncAllState: () => this.syncAllState(),
+      logger: this.logger,
+    });
     this.wireHooks();
   }
 
@@ -150,48 +174,16 @@ export class HaFlowBridgeService implements OnModuleInit, OnModuleDestroy {
   }
 
   private wireHooks(): void {
-    this.clusterHaSync.attach(this.getSyncBindings());
+    this.clusterHaSync.attach(this.getSyncBindings(), (action) =>
+      this.runtimeMaintenance.runWhenAvailable(action),
+    );
     this.networkCredentials?.onCredentialChange((resourceId) => {
       this.clusterHaSync.scheduleSync('credential', resourceId);
     });
     this.commissioning.setHaCatalogRefreshHook(async () => {
       await this.handleCatalogUpdated();
     });
-    this.entriesService.setHaFlowHooks({
-      onEntryPersisted: async (entry, rawData, rawOptions) => {
-        if (entry.domain === 'tuya' || entry.source === 'app') return;
-        const prev = await this.secretsStore.getEntryPayload(entry.entry_id);
-        await this.secretsStore.saveEntryPayload(
-          entry.entry_id,
-          rawData ? { ...prev?.data, ...rawData } : (prev?.data ?? entry.data),
-          rawOptions ? { ...prev?.options, ...rawOptions } : (prev?.options ?? entry.options),
-        );
-        this.entities.forceRetryEntry(entry.entry_id);
-        this.clusterHaSync.scheduleSync('credential', `ha:${entry.entry_id}`);
-        this.stateSyncTimer ??= setTimeout(() => {
-          this.stateSyncTimer = undefined;
-          void this.syncAllState().catch(() =>
-            this.logger.warn('Integration state synchronization unavailable.'),
-          );
-        }, 100);
-        this.stateSyncTimer.unref();
-      },
-      onEntryRemoved: async (entryId) => {
-        await this.secretsStore.deleteEntryPayload(entryId);
-        this.clusterHaSync.scheduleSync('config', `ha:${entryId}`);
-        await this.runtime?.removeEntry(entryId).catch(() => undefined);
-      },
-      onEntryUpdated: async (entry) => {
-        this.clusterHaSync.scheduleSync('config', `ha:${entry.entry_id}`);
-        if (this.bridge) await this.syncAllState();
-      },
-      onEntryReloaded: async (entry) => {
-        this.entities.forceRetryEntry(entry.entry_id);
-        await this.runtime?.unloadEntry(entry.entry_id).catch(() => undefined);
-        if (this.bridge) await this.syncAllState();
-      },
-      getRuntimeEntryPayload: (entryId) => this.secretsStore.getEntryPayload(entryId),
-    });
+    this.entryLifecycle.register();
     this.initBridgeSyncOnly();
   }
 
@@ -202,49 +194,37 @@ export class HaFlowBridgeService implements OnModuleInit, OnModuleDestroy {
     return new HaConfigFlowBridge(runtime, this.commissioning.catalog, {
       ensureReady,
       ensureEntrySynced: async () => {
-        await this.syncAllState({ skipEntitySync: true });
+        await this.syncAllStateInternal({ skipEntitySync: true });
       },
+      withRuntimeUse: (action) => this.runtimeMaintenance.run(action),
       ensureDiscoveryFlow: (domain, candidateId) =>
         this.discoveryFlowEnsurer?.(domain, candidateId) ?? Promise.resolve(undefined),
     });
   }
 
-  private initBridgeSyncOnly(): void {
-    const rt = this.createRuntime();
+  private initBridgeSyncOnly(pythonBin?: string): void {
+    const rt = this.createRuntime(pythonBin);
     this.runtime = rt;
     this.entryImporter.reset();
     this.bridge = this.createBridge(rt, async () => {
+      if (this.runtimeMaintenance.isActive) throw new Error('ha_runtime_update_in_progress');
       if (!(await this.ensureStarted())) throw new Error('ha_flow_runtime_unavailable');
     });
     this.commissioning.flows.setExternalRuntime(this.bridge);
   }
 
-  private createRuntime(): HaFlowRuntime {
+  private createRuntime(pythonBin?: string): HaFlowRuntime {
     const overlayDir = this.commissioning.catalog.getComponentsOverlayDir();
     this.activeOverlayDir = overlayDir;
     const baseDir = resolveHaDataDir();
-    const rt = new HaFlowRuntime({
+    return createHaFlowRuntime({
+      pythonBin,
       configDir: join(baseDir, 'config'),
       depsDir: join(baseDir, 'deps'),
       frontendBase: resolveFrontendBase(),
       componentsOverlayDir: overlayDir,
-      startupTimeoutMs: 60_000,
+      logger: this.logger,
     });
-    let tracebackLines = 0;
-    rt.onWorkerStderr((line) => {
-      if (this.destroyed) return;
-      if (/\bTraceback\b/i.test(line)) tracebackLines = 16;
-      const isImportant =
-        tracebackLines > 0 ||
-        /\b(?:WARNING|ERROR|CRITICAL|Exception)\b|\b[A-Za-z0-9_.]+(?:Error|Exception|NotLoaded|NotFound|Failed):/i.test(
-          line,
-        );
-      if (isImportant) {
-        if (tracebackLines > 0) tracebackLines -= 1;
-        this.logger.warn(`[HAWorker] ${line.slice(0, 400)}`);
-      }
-    });
-    return rt;
   }
 
   onModuleInit(): void {
@@ -265,7 +245,7 @@ export class HaFlowBridgeService implements OnModuleInit, OnModuleDestroy {
 
   async onModuleDestroy(): Promise<void> {
     this.destroyed = true;
-    clearTimeout(this.stateSyncTimer);
+    this.entryLifecycle.dispose();
     await this.entities.close();
     this.clusterHaSync.dispose();
     this.secretsStore.close();
@@ -299,10 +279,10 @@ export class HaFlowBridgeService implements OnModuleInit, OnModuleDestroy {
     return this.secretsStore.listCredentialsPublic();
   }
   importEntry(input: HaEntryImport) {
-    return this.entryImporter.importEntry(input);
+    return this.runtimeMaintenance.run(() => this.entryImporter.importEntry(input));
   }
 
-  async ensureStarted(): Promise<HaConfigFlowBridge | undefined> {
+  async ensureStarted(maintenanceOperation = false): Promise<HaConfigFlowBridge | undefined> {
     if (this.destroyed || process.env.HAUS_DISABLE_HA_FLOW === '1') return undefined;
     if (this.workerReady && !this.runtime?.isRunning()) {
       this.workerReady = false;
@@ -310,7 +290,7 @@ export class HaFlowBridgeService implements OnModuleInit, OnModuleDestroy {
       this.entryImporter.reset();
     }
     if (!this.startPromise) {
-      const starting = this.performStart().then(
+      const starting = this.performStart(maintenanceOperation).then(
         (bridge) => {
           if (this.startPromise === starting) this.workerReady = Boolean(bridge);
           return bridge;
@@ -325,7 +305,9 @@ export class HaFlowBridgeService implements OnModuleInit, OnModuleDestroy {
     return this.startPromise;
   }
 
-  private async performStart(): Promise<HaConfigFlowBridge | undefined> {
+  private async performStart(
+    maintenanceOperation = false,
+  ): Promise<HaConfigFlowBridge | undefined> {
     if (this.destroyed) return undefined;
     if (!this.runtime || !this.bridge) {
       this.initBridgeSyncOnly();
@@ -336,75 +318,86 @@ export class HaFlowBridgeService implements OnModuleInit, OnModuleDestroy {
     if (this.destroyed) return undefined;
     await bridge.warmupHandlers();
     if (this.destroyed) return undefined;
-    await this.syncAllState();
+    if (maintenanceOperation || this.runtimeMaintenance.isActive)
+      await this.syncAllStateDuringMaintenance();
+    else await this.syncAllState();
     return bridge;
   }
 
   async syncAllState(options?: { readonly skipEntitySync?: boolean }): Promise<void> {
-    const rt = this.runtime;
-    if (!rt || this.destroyed) return;
-    await this.entriesService.ensureLoaded();
-    await this.secretsStore.ensureLoaded();
-
-    const persistedEntries = await this.entriesService.listEntries();
-    const activeEntries = await this.clusterHaSync.ensureEntryWorkloads(
-      persistedEntries,
-      this.getSyncBindings(),
-    );
-    for (const item of activeEntries) {
-      if (item.state !== 'loaded' || item.reason) this.entities.invalidateState(item.entry_id);
-    }
-    const haEntries = await buildHaSyncEntries(activeEntries, this.secretsStore);
-    const areas = collectHaAreaNames(this.homeService?.listDevices() ?? []);
-    const applicationCredentials = await this.secretsStore.getCredentialsForHaSync();
-    await rt.syncState({
-      entries: haEntries,
-      areas,
-      applicationCredentials,
-      frontendBase: resolveFrontendBase(),
-    });
-    if (!process.env.VITEST && process.env.NODE_ENV !== 'test') {
-      const restoreIssues = await this.entryImporter.restoreRegistries(rt, haEntries);
-      for (const issue of restoreIssues) {
-        this.logger.warn(
-          `Skipped restoring the ${issue.domain} HA registry (${issue.code}); other integrations remain available.`,
-        );
-      }
-    }
-    if (!options?.skipEntitySync && !process.env.VITEST && process.env.NODE_ENV !== 'test') {
-      this.entities.sync(rt, haEntries);
-    }
+    await this.runtimeMaintenance.runWhenAvailable(() => this.syncAllStateInternal(options));
   }
 
+  private async syncAllStateDuringMaintenance(): Promise<void> {
+    await this.syncAllStateInternal();
+  }
+
+  private async syncAllStateInternal(options?: {
+    readonly skipEntitySync?: boolean;
+  }): Promise<void> {
+    return syncHaFlowState({
+      runtime: this.runtime,
+      destroyed: this.destroyed,
+      ...options,
+      entries: this.entriesService,
+      secrets: this.secretsStore,
+      cluster: this.clusterHaSync,
+      bindings: this.getSyncBindings(),
+      home: this.homeService,
+      importer: this.entryImporter,
+      entities: this.entities,
+      logger: this.logger,
+    });
+  }
   async handleCatalogUpdated(): Promise<void> {
     const nextOverlay = this.commissioning.catalog.getComponentsOverlayDir();
     if (nextOverlay === this.activeOverlayDir && this.runtime) return;
+    await this.restartRuntime().catch(() => undefined);
+  }
+  async getRuntimeHealth(): Promise<HaFlowHealth | undefined> {
+    const bridge = await this.ensureStarted();
+    if (!bridge || !this.runtime) return undefined;
+    return this.runtime.health();
+  }
+  async restartRuntime(pythonBin?: string): Promise<HaFlowHealth> {
+    return this.runtimeMaintenance.runWhenAvailable(() => this.restartRuntimeInternal(pythonBin));
+  }
 
+  async restartRuntimeForUpdate(pythonBin: string): Promise<HaFlowHealth> {
+    this.runtimeMaintenance.assertActive();
+    return this.restartRuntimeInternal(pythonBin);
+  }
+
+  private async restartRuntimeInternal(pythonBin?: string): Promise<HaFlowHealth> {
+    if (this.destroyed) throw Error('ha_flow_runtime_stopped');
     const oldRuntime = this.runtime;
     this.runtime = undefined;
     this.startPromise = undefined;
     this.workerReady = false;
     if (oldRuntime) await oldRuntime.dispose().catch(() => undefined);
-    if (!this.destroyed) {
-      this.initBridgeSyncOnly();
-      if (process.env.HAUS_DISABLE_HA_FLOW !== '1') {
-        await this.ensureStarted().catch(() => undefined);
-      }
-    }
+    if (this.destroyed || process.env.HAUS_DISABLE_HA_FLOW === '1')
+      throw Error('ha_flow_runtime_disabled');
+    this.initBridgeSyncOnly(pythonBin);
+    const bridge = await this.ensureStarted(true);
+    const runtime = this.currentRuntime();
+    if (!bridge || !runtime) throw Error('ha_flow_runtime_unavailable');
+    const health = await runtime.health();
+    if (!health.ok) throw Error('ha_flow_runtime_unhealthy');
+    return health;
   }
-
+  private currentRuntime(): HaFlowRuntime | undefined {
+    return this.runtime;
+  }
   async listProgressFlows(): Promise<readonly ExternalFlowProgressEntry[]> {
     const bridge = await this.ensureStarted().catch(() => this.bridge);
     return bridge ? await bridge.listProgressFlows().catch(() => []) : [];
   }
-
   getNativeDiscoveryDomains(): readonly string[] {
     const domains = this.commissioning.getMatcherRules().map((rule) => rule.domain);
     return Array.from(new Set(domains)).filter(
       (domain) => domain !== 'tuya' && this.bridge?.supportsDomain(domain),
     );
   }
-
   async getTranslations(
     category: string,
     integrations?: readonly string[],
@@ -417,43 +410,28 @@ export class HaFlowBridgeService implements OnModuleInit, OnModuleDestroy {
       ensureStarted: () => this.ensureStarted(),
     });
   }
-
   async triggerDiscovery(input: {
     readonly domain: string;
     readonly protocol: string;
     readonly info: Record<string, unknown>;
     readonly discoveryKey?: string;
   }): Promise<{ readonly outcome: string; readonly step?: IntegrationFlowStep } | undefined> {
-    const bridge = await this.ensureStarted().catch(() => undefined);
-    if (!bridge || this.destroyed) return undefined;
-    const res = await bridge.triggerDiscovery(input);
-    if (this.destroyed) return res;
-    if (res.step && (res.step.type === 'create_entry' || Boolean(res.step.result?.entryId))) {
-      await this.persistCompletedStep(res.step, input.protocol);
-    }
-    return res;
+    return this.flowActions.triggerDiscovery(input);
   }
-
   async completeExternalFlow(input: {
     readonly flowId?: string;
     readonly state?: unknown;
     readonly code?: string;
     readonly error?: string;
   }): Promise<IntegrationFlowStep> {
-    const bridge = await this.ensureStarted();
-    if (!bridge) throw new Error('ha_flow_runtime_unavailable');
-    const step = await this.commissioning.flows.completeExternalFlow(input);
-    if (step.type === 'create_entry' || Boolean(step.result?.entryId)) {
-      await this.persistCompletedStep(step, 'user');
-    }
-    return step;
+    return this.flowActions.completeExternal(input);
   }
-
   private readonly startFn = () => this.ensureStarted();
   private readonly runtimeFn = () => this.runtime;
-
   uploadFile(filename: string, content: Buffer) {
-    return uploadRuntimeFile(filename, content, this.startFn, this.runtimeFn);
+    return this.runtimeMaintenance.runWhenAvailable(() =>
+      uploadRuntimeFile(filename, content, this.startFn, this.runtimeFn),
+    );
   }
   getHueSceneDiagnostics(entryId: string) {
     return getHueSceneDiagnostics(entryId, this.startFn, this.runtimeFn);
@@ -465,19 +443,29 @@ export class HaFlowBridgeService implements OnModuleInit, OnModuleDestroy {
     return getUpdateReleaseNotes(entityId, this.startFn, this.runtimeFn);
   }
   async addApplicationCredential(input: HaSyncCredentialInput): Promise<StoredAppCredentialPublic> {
+    return this.runtimeMaintenance.run(() => this.addApplicationCredentialAvailable(input));
+  }
+
+  private async addApplicationCredentialAvailable(
+    input: HaSyncCredentialInput,
+  ): Promise<StoredAppCredentialPublic> {
     const stored = await this.secretsStore.saveCredential(input);
     this.clusterHaSync.scheduleSync('credential', `ha_app:${input.domain}`);
     if (this.runtime) {
-      await this.ensureStarted()
+      await this.ensureStarted(true)
         .then(() => this.runtime?.addApplicationCredential(input))
         .catch(() => undefined);
     }
     return stored;
   }
   async removeApplicationCredential(domain: string): Promise<boolean> {
+    return this.runtimeMaintenance.run(() => this.removeApplicationCredentialAvailable(domain));
+  }
+
+  private async removeApplicationCredentialAvailable(domain: string): Promise<boolean> {
     const removed = await this.secretsStore.deleteCredential(domain);
     if (removed) this.clusterHaSync.scheduleSync('credential', `ha_app:${domain}`);
-    if (removed && this.bridge) await this.syncAllState().catch(() => undefined);
+    if (removed && this.bridge) await this.syncAllStateInternal().catch(() => undefined);
     return removed;
   }
   async startFlowDirect(options: FlowInitOptions): Promise<IntegrationFlowStep> {
@@ -485,6 +473,7 @@ export class HaFlowBridgeService implements OnModuleInit, OnModuleDestroy {
     return this.commissioning.startFlow(options);
   }
   async reloadCustomComponents(): Promise<readonly string[]> {
+    this.runtimeMaintenance.assertAvailable();
     const bridge = await this.ensureStarted().catch(() => undefined);
     if (!bridge || this.destroyed) return [];
     return bridge.reloadCustomComponents();

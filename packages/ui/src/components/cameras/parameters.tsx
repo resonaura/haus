@@ -178,12 +178,7 @@ export function CameraParameterControl({
             onChange={() => send('toggle')}
           />
         ) : item.kind === 'button' ? (
-          <HausButton
-            size="sm"
-            variant="secondary"
-            disabled={disabled}
-            onPress={() => send('press')}
-          >
+          <HausButton size="sm" variant="plain" disabled={disabled} onPress={() => send('press')}>
             Run
           </HausButton>
         ) : item.kind === 'readonly' ? (

@@ -110,7 +110,10 @@ function unwrapIpv4MappedIpv6(host: string): string | undefined {
 }
 
 export function classifyIpOrHost(rawHost: string): IpAddressClass {
-  const host = rawHost.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  const host = rawHost
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '');
   if (!host) return 'unspecified';
   if (BLOCKED_METADATA_HOSTS.has(host)) return 'cloud-metadata';
 
@@ -157,7 +160,10 @@ export function evaluateResolvedIpTrust(
   policy: MediaNetworkTrustPolicy = {},
   scheme: 'http:' | 'https:' | 'tcp:' | 'udp:' = 'http:',
 ): MediaTargetValidationResult {
-  const normalizedHost = ipAddress.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  const normalizedHost = ipAddress
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '');
   const ipClass = classifyIpOrHost(normalizedHost);
 
   if (ipClass === 'cloud-metadata') {
@@ -168,7 +174,11 @@ export function evaluateResolvedIpTrust(
   }
 
   const explicitlyAllowlisted = (policy.allowedHostnamesOrIps ?? []).some(
-    (entry) => entry.trim().toLowerCase().replace(/^\[|\]$/g, '') === normalizedHost,
+    (entry) =>
+      entry
+        .trim()
+        .toLowerCase()
+        .replace(/^\[|\]$/g, '') === normalizedHost,
   );
 
   if (!policy.allowAdminPorts && !explicitlyAllowlisted && BLOCKED_INTERNAL_ADMIN_PORTS.has(port)) {
@@ -233,20 +243,34 @@ export function evaluateMediaUrlTrust(
   const host = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
   if (!host) return { allowed: false, reason: 'empty_media_host' };
 
-  const port = parsed.port ? Number.parseInt(parsed.port, 10) : parsed.protocol === 'https:' ? 443 : 80;
+  const port = parsed.port
+    ? Number.parseInt(parsed.port, 10)
+    : parsed.protocol === 'https:'
+      ? 443
+      : 80;
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     return { allowed: false, reason: 'invalid_media_port' };
   }
 
   const ipClass = classifyIpOrHost(host);
   if (ipClass === 'cloud-metadata') {
-    return { allowed: false, reason: 'blocked_cloud_metadata_ssrf', normalizedHost: host, port, ipClass };
+    return {
+      allowed: false,
+      reason: 'blocked_cloud_metadata_ssrf',
+      normalizedHost: host,
+      port,
+      ipClass,
+    };
   }
   if (ipClass === 'hostname') {
     const explicitlyAllowlisted = (policy.allowedHostnamesOrIps ?? []).some(
       (entry) => entry.trim().toLowerCase() === host,
     );
-    if (!policy.allowAdminPorts && !explicitlyAllowlisted && BLOCKED_INTERNAL_ADMIN_PORTS.has(port)) {
+    if (
+      !policy.allowAdminPorts &&
+      !explicitlyAllowlisted &&
+      BLOCKED_INTERNAL_ADMIN_PORTS.has(port)
+    ) {
       return {
         allowed: false,
         reason: `blocked_internal_admin_port:${port}`,
@@ -255,7 +279,11 @@ export function evaluateMediaUrlTrust(
         ipClass,
       };
     }
-    if (!host.endsWith('.local') && !explicitlyAllowlisted && !(policy.allowHttpsPublic && parsed.protocol === 'https:')) {
+    if (
+      !host.endsWith('.local') &&
+      !explicitlyAllowlisted &&
+      !(policy.allowHttpsPublic && parsed.protocol === 'https:')
+    ) {
       return {
         allowed: false,
         reason: 'untrusted_external_media_hostname',

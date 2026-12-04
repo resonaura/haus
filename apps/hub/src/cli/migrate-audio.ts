@@ -114,7 +114,7 @@ export async function verifyReplacementHausReceiver(
   // RECORD -> transmit deterministic 440 Hz stereo RTP audio packets -> verify UDP delivery -> TEARDOWN.
   const portsExpr = options.airplayPort ? `[${options.airplayPort}]` : '[7000,5000]';
   const probeScript = [
-    'node -e \'',
+    "node -e '",
     'const net=require("node:net"),dgram=require("node:dgram");',
     `const ports=${portsExpr};`,
     'async function req(s,raw){return new Promise((res,rej)=>{let b="";const t=setTimeout(()=>rej(new Error("timeout")),2500);const onD=(d)=>{b+=d.toString("latin1");const i=b.indexOf("\\r\\n\\r\\n");if(i>=0){const h=b.slice(0,i);const m=/content-length:\\s*(\\d+)/i.exec(h);const l=m?+m[1]:0;if(b.length>=i+4+l){clearTimeout(t);s.off("data",onD);res({head:h,body:b.slice(i+4,i+4+l)});}}};s.on("data",onD);s.write(raw);});}',
@@ -135,7 +135,7 @@ export async function verifyReplacementHausReceiver(
     'const r6=await req(s,"TEARDOWN rtsp://127.0.0.1/1 RTSP/1.0\\r\\nCSeq: 6\\r\\n\\r\\n");s.destroy();',
     'const dm=/x-haus-decoded-frames:\\s*(\\d+)/i.exec(r6.head);const decoded=dm?+dm[1]:0;',
     'if(!icmpErr&&r6.head.includes("200")&&decoded>=1000){console.log("media_rx_session_ok:"+audioPort+":"+decoded);process.exit(0);}',
-    '}catch{}}process.exit(1);})()\'',
+    "}catch{}}process.exit(1);})()'",
   ].join('');
   const mediaProbeRes = await executor.exec(probeScript);
   if (mediaProbeRes.exitCode !== 0 || !mediaProbeRes.stdout.includes('media_rx_session_ok:')) {

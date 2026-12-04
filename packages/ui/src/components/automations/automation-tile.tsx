@@ -213,9 +213,7 @@ export function AutomationTile({
                   justifyContent: 'center',
                 },
                 cursor: 'pointer',
-                material: new SolidMaterial(
-                  mixColor(transparentColor, colorToken('ink'), 0.07),
-                ),
+                material: new SolidMaterial(mixColor(transparentColor, colorToken('ink'), 0.07)),
                 border: {
                   width: 1,
                   color: mixColor(transparentColor, colorToken('ink'), 0.12),
@@ -224,7 +222,9 @@ export function AutomationTile({
                 transitionMs: 160,
                 states: {
                   hover: {
-                    material: new SolidMaterial(mixColor(transparentColor, colorToken('ink'), 0.14)),
+                    material: new SolidMaterial(
+                      mixColor(transparentColor, colorToken('ink'), 0.14),
+                    ),
                   },
                   pressed: { transform: { scale: 0.9 } },
                 },
@@ -257,7 +257,12 @@ export function AutomationTile({
                 border: { width: 1, color: mixColor(transparentColor, colorToken('ink'), 0.1) },
               }}
             >
-              <Text size={8.5} weight={600} tone="muted" style={{ typography: { lineHeight: 1.1 } }}>
+              <Text
+                size={8.5}
+                weight={600}
+                tone="muted"
+                style={{ typography: { lineHeight: 1.1 } }}
+              >
                 HA Cutover
               </Text>
             </Box>

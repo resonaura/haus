@@ -391,7 +391,7 @@ export function LiveTerminal({
           <Heading level={3}>No shell in this container</Heading>
           <Text semantic="p">{error}</Text>
           {onSwitchToLogs && (
-            <HausButton variant="secondary" onPress={onSwitchToLogs}>
+            <HausButton variant="plain" onPress={onSwitchToLogs}>
               <FileText size={15} />
               Open Live logs
             </HausButton>

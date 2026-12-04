@@ -76,3 +76,26 @@ it('does not keep a visible battery/legacy source warm without Hub permission', 
     await streams.close();
   }
 });
+
+it('retains an allowed owner briefly across tab dismissal while the window remains active', async () => {
+  vi.useFakeTimers();
+  const { streams, requests } = fixture(true, undefined, false, true);
+  streams.setWindowActive(() => true);
+  const view = new AbortController();
+  streams.hold(hub, id, view.signal);
+  const frames = streams.open(hub, id, new AbortController().signal);
+  try {
+    await frames.next();
+    await frames.return(undefined);
+    view.abort();
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(requests.filter((active) => !active)).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1_001);
+    expect(requests.at(-1)).toBe(false);
+  } finally {
+    view.abort();
+    await frames.return(undefined);
+    await streams.close();
+    vi.useRealTimers();
+  }
+});

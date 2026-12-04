@@ -60,7 +60,11 @@ export class HubBluetoothAudioReceiver {
   }
 
   state(nowMs = Date.now()): BluetoothReceiverState {
-    if (this.discoverable && this.discoverableExpiresAtMs && nowMs >= this.discoverableExpiresAtMs) {
+    if (
+      this.discoverable &&
+      this.discoverableExpiresAtMs &&
+      nowMs >= this.discoverableExpiresAtMs
+    ) {
       this.discoverable = false;
       this.discoverableExpiresAtMs = undefined;
     }

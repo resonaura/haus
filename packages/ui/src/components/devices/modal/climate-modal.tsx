@@ -1,14 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useEffect, useState } from 'react';
-import {
-  colorToken,
-  corners,
-  insets,
-  pct,
-  px,
-  rgba,
-} from '../../../ir/geometry.js';
+import { colorToken, corners, insets, pct, px, rgba } from '../../../ir/geometry.js';
 import { SolidMaterial } from '../../../ir/materials.js';
 import {
   Box,
@@ -130,7 +123,12 @@ export function ClimateModalPanel({
               disabled={disabled || shownTarget <= minTemp}
               onActivate={() => adjustStep(-step)}
               style={{
-                layout: { width: px(42), height: px(42), alignItems: 'center', justifyContent: 'center' },
+                layout: {
+                  width: px(42),
+                  height: px(42),
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                },
                 corners: corners(999, 'round'),
                 material: new SolidMaterial(colorToken('controlFill')),
                 border: { width: 1, color: colorToken('border') },
@@ -149,7 +147,11 @@ export function ClimateModalPanel({
           )}
 
           <Stack align="center" gapPx={2}>
-            <Text size={32} weight={600} style={{ typography: { tabularNums: true, lineHeight: 1.1 } }}>
+            <Text
+              size={32}
+              weight={600}
+              style={{ typography: { tabularNums: true, lineHeight: 1.1 } }}
+            >
               {ranged
                 ? `${shownLow}${unit} – ${shownHigh}${unit}`
                 : targetTemp !== undefined
@@ -168,7 +170,12 @@ export function ClimateModalPanel({
               disabled={disabled || shownTarget >= maxTemp}
               onActivate={() => adjustStep(step)}
               style={{
-                layout: { width: px(42), height: px(42), alignItems: 'center', justifyContent: 'center' },
+                layout: {
+                  width: px(42),
+                  height: px(42),
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                },
                 corners: corners(999, 'round'),
                 material: new SolidMaterial(colorToken('controlFill')),
                 border: { width: 1, color: colorToken('border') },

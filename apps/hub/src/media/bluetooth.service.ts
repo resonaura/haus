@@ -215,7 +215,10 @@ export class HubBluetoothService implements OnModuleDestroy {
       if (transition.invalidated) {
         this.invalidatedReasons.set(key, transition.reasons);
         for (const [profId, prof] of this.extendedProfiles) {
-          if (prof.physicalDeviceId === next.id || prof.endpointId.includes(key.replaceAll(':', '').toLowerCase())) {
+          if (
+            prof.physicalDeviceId === next.id ||
+            prof.endpointId.includes(key.replaceAll(':', '').toLowerCase())
+          ) {
             this.extendedProfiles.set(profId, {
               ...prof,
               invalidatedReason: transition.reasons.join(','),
@@ -243,7 +246,8 @@ export class HubBluetoothService implements OnModuleDestroy {
   }
 
   async setDiscovery(adapterId: string, enabled: boolean): Promise<{ readonly ok: boolean }> {
-    const ok = process.platform === 'linux' ? await this.bluez.setDiscovery(adapterId, enabled) : false;
+    const ok =
+      process.platform === 'linux' ? await this.bluez.setDiscovery(adapterId, enabled) : false;
     this.liveService?.publish('media');
     return { ok };
   }
@@ -253,7 +257,11 @@ export class HubBluetoothService implements OnModuleDestroy {
     readonly adapterId?: string;
     readonly address: string;
     readonly trust?: boolean;
-  }): Promise<{ readonly ok: boolean; readonly lease?: BluetoothOwnershipLease; readonly reason: string }> {
+  }): Promise<{
+    readonly ok: boolean;
+    readonly lease?: BluetoothOwnershipLease;
+    readonly reason: string;
+  }> {
     const adapterId = input.adapterId ?? 'hci0';
     const addr = normalizeBluetoothAddress(input.address);
     const claim = this.ownership.acquireOwnership({
@@ -277,7 +285,11 @@ export class HubBluetoothService implements OnModuleDestroy {
     readonly adapterId?: string;
     readonly address: string;
     readonly explicitTransfer?: boolean;
-  }): Promise<{ readonly ok: boolean; readonly lease?: BluetoothOwnershipLease; readonly reason: string }> {
+  }): Promise<{
+    readonly ok: boolean;
+    readonly lease?: BluetoothOwnershipLease;
+    readonly reason: string;
+  }> {
     const adapterId = input.adapterId ?? 'hci0';
     const addr = normalizeBluetoothAddress(input.address);
     const hubId = this.getHubId();

@@ -112,7 +112,11 @@ describe('Hub Tuya camera suppression, setup alerts, and QR session expiry recon
         },
         last_changed: '',
       }),
-    ).toEqual({ bridgeId: 'bridge-tuya-1', cameraName: 'Narnia Camera' });
+    ).toEqual({
+      bridgeId: 'bridge-tuya-1',
+      cameraId: 'camera.narnia_camera',
+      cameraName: 'Narnia Camera',
+    });
 
     expect(
       tuyaReconnectTargetForEntity({

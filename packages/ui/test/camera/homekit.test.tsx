@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { BridgeSuggestionsPanel, CameraSettingsPanel } from '../src/components/index.js';
+import { BridgeSuggestionsPanel, CameraSettingsPanel } from '../../src/components/index.js';
 
 describe('Apple Home Bridges & Camera HomeKit UI', () => {
   it('renders active Apple Home bridges, New bridge action, and Create bridge actions on suggestions', () => {

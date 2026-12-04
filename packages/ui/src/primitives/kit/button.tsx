@@ -11,6 +11,7 @@ import {
   corners,
   insets,
   mixColor,
+  pct,
   px,
   rgba,
   transparentColor,
@@ -18,12 +19,10 @@ import {
 } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
 import type { UiStyleSpec } from '../../ir/node.js';
-import { resolveCapsuleThumbColor } from '../../styles/controls.js';
 import { composeStyles } from '../../styles/sheet.js';
 import {
   CONTROL_SIZES,
-  createGlassSurfaceMaterial,
-  createPersistentBarBackdropMaterial,
+  createControlGlassMaterial,
   parseColorInput,
   type ControlSize,
 } from '../../tokens/controls.js';
@@ -31,16 +30,20 @@ import { useHausUi } from '../context.js';
 import { Box, Pressable, Text } from '../elements.js';
 import { GlassRim } from '../glass-rim.js';
 import { HausSpinner } from '../spinner.js';
-import { GlassWithinContext, useControlSize } from './controllable.js';
+import { ButtonGroupContext, useControlSize } from './controllable.js';
 import { useInteractivePress } from './press.js';
 import { createSpring } from './spring.js';
+import { buttonInk } from './button/contrast.js';
+import { ForegroundContext } from '../text/foreground.js';
 
 export interface ButtonProps {
+  readonly deviceAction?: import('../../controls/haptics.js').DeviceHapticAction;
+  readonly ref?: React.Ref<unknown>;
+  readonly fullWidth?: boolean;
   readonly id?: string;
   /** Leading glyph; when `children` is omitted, renders a circular icon-only button. */
   readonly icon?: React.ReactNode;
   readonly variant?: 'glass' | 'filled' | 'plain';
-  readonly backdropBlur?: boolean;
   readonly destructive?: boolean;
   readonly tint?: string | ColorValue;
   readonly loading?: boolean;
@@ -62,14 +65,16 @@ export interface ButtonProps {
 }
 
 /**
- * Interactive Liquid Glass or accent-filled capsule button with spring-morphing
+ * Plain, Liquid Glass or accent-filled capsule button with spring-morphing
  * loading spinner, pointer radial sheen, and elastic drag pull.
  */
 export function Button({
+  deviceAction,
+  ref,
+  fullWidth = false,
   id,
   icon,
-  variant = 'glass',
-  backdropBlur = false,
+  variant = 'plain',
   destructive = false,
   tint,
   loading = false,
@@ -90,7 +95,7 @@ export function Button({
   children,
 }: ButtonProps): React.ReactElement {
   const ctx = useHausUi();
-  const within = React.useContext(GlassWithinContext);
+  const grouped = React.useContext(ButtonGroupContext);
   const resolvedSize = useControlSize(explicitSize, 'lg');
   const dim = CONTROL_SIZES[resolvedSize];
   const slides = icon == null && children != null;
@@ -132,6 +137,7 @@ export function Button({
     active: !disabled && !loading,
     disabled: disabled || loading,
     reducedMotion: ctx.viewport.reducedMotion,
+    pressedScale: 0.96,
   });
 
   const resolvedTint =
@@ -142,6 +148,11 @@ export function Button({
         : undefined;
 
   const filledLook = variant === 'filled' || destructive;
+  const plain = variant === 'plain' && !filledLook;
+  const [interaction, setInteraction] = React.useState<'rest' | 'hover' | 'pressed'>('rest');
+  React.useEffect(() => {
+    if (disabled || loading) setInteraction('rest');
+  }, [disabled, loading]);
   const fillBase: ColorValue =
     variant === 'filled'
       ? (resolvedTint ?? colorToken('controlAccent'))
@@ -149,34 +160,45 @@ export function Button({
         ? mixColor(transparentColor, resolvedTint ?? colorToken('critical'), 0.86)
         : colorToken('glassField');
 
-  const labelColor: ColorValue = destructive
-    ? rgba(255, 255, 255, 1)
-    : variant === 'filled'
-      ? resolveCapsuleThumbColor(resolvedTint, ctx.theme)
-      : (resolvedTint ?? colorToken('textPrimary'));
+  const hoverFill = mixColor(fillBase, rgba(255, 255, 255, 1), 0.12);
+  const pressedFill = mixColor(fillBase, rgba(0, 0, 0, 1), 0.15);
+  const currentFill =
+    disabled || loading
+      ? fillBase
+      : interaction === 'pressed'
+        ? pressedFill
+        : interaction === 'hover'
+          ? hoverFill
+          : fillBase;
+  const labelColor = filledLook
+    ? buttonInk(currentFill, ctx.theme)
+    : (resolvedTint ?? colorToken('textPrimary'));
 
   const surfaceMaterial = React.useMemo(
     () =>
-      variant === 'plain'
-        ? new SolidMaterial(transparentColor)
+      plain
+        ? new SolidMaterial(
+            grouped
+              ? transparentColor
+              : ctx.viewport.reducedTransparency
+                ? ctx.theme.color('controlFill')
+                : mixColor(transparentColor, ctx.theme.color('textPrimary'), 0.1),
+          )
         : filledLook
           ? new SolidMaterial(fillBase)
-          : backdropBlur
-            ? createPersistentBarBackdropMaterial(ctx.theme, ctx.liquidGlass)
-            : createGlassSurfaceMaterial(ctx.theme, {
-                variant: within ? 'within' : 'field',
-                rimPreset: 'none',
-                reducedTransparency: ctx.viewport.reducedTransparency,
-              }),
+          : createControlGlassMaterial(
+              ctx.theme,
+              ctx.liquidGlass,
+              ctx.viewport.reducedTransparency,
+            ),
     [
-      backdropBlur,
       ctx.liquidGlass,
       ctx.theme,
       ctx.viewport.reducedTransparency,
       fillBase,
       filledLook,
-      variant,
-      within,
+      grouped,
+      plain,
     ],
   );
 
@@ -221,7 +243,14 @@ export function Button({
     <Box
       motionLayer={press.motionLayer}
       motionLayerRef={press.motionLayerRef}
-      style={{ layout: { display: 'inline-flex', position: 'relative', flexShrink: 0 } }}
+      style={{
+        layout: {
+          display: 'inline-flex',
+          position: 'relative',
+          flexShrink: 0,
+          ...(fullWidth ? { width: pct(100) } : {}),
+        },
+      }}
       onLayout={press.onLayout}
       onPointerDownEvent={press.onPointerDownEvent}
       onPointerMoveEvent={press.onPointerMoveEvent}
@@ -229,6 +258,8 @@ export function Button({
       onPointerCancel={press.onPointerCancel}
     >
       <Pressable
+        deviceAction={deviceAction}
+        pressableRef={ref}
         id={id}
         type={type}
         form={form}
@@ -239,12 +270,31 @@ export function Button({
         ariaControls={ariaControls}
         ariaHasPopup={ariaHasPopup}
         ariaBusy={loading || undefined}
-        disabled={disabled}
+        disabled={disabled || loading}
         className={className}
         dataKind="button"
         dataVariant={variant}
         onKeyDown={press.onKeyDown}
-        onBlur={press.onBlur}
+        onBlur={() => {
+          setInteraction('rest');
+          press.onBlur();
+          press.onPressEnd();
+        }}
+        onPointerEnter={() =>
+          setInteraction((current) => (current === 'pressed' ? current : 'hover'))
+        }
+        onPointerLeave={() => {
+          setInteraction('rest');
+          press.onPressEnd();
+        }}
+        onPointerDown={() => {
+          setInteraction('pressed');
+          press.onPressStart();
+        }}
+        onPointerUp={() => {
+          setInteraction('hover');
+          press.onPressEnd();
+        }}
         onActivate={() => {
           if (loading || disabled) return;
           onClick?.();
@@ -262,6 +312,7 @@ export function Button({
               height: px(dim.height),
               minHeight: px(dim.height),
               flexShrink: 0,
+              ...(fullWidth ? { width: pct(100) } : {}),
               ...(iconOnly
                 ? { width: px(dim.height), padding: insets(0) }
                 : { padding: insets(0, dim.padX, 0, icon != null ? dim.padX - 4 : dim.padX) }),
@@ -270,7 +321,7 @@ export function Button({
             material: surfaceMaterial,
             corners: corners(999, 'round'),
             border: {
-              width: variant === 'plain' ? 0 : 0.5,
+              width: plain ? 0 : 0.5,
               style: 'solid',
               color: colorToken('materialEdge'),
             },
@@ -285,30 +336,27 @@ export function Button({
             opacity: disabled ? 0.35 : 1,
             cursor: disabled || loading ? 'default' : 'pointer',
             selectNone: true,
+            transitionMs: 160,
             states:
               disabled || loading
                 ? undefined
                 : {
-                    hover:
-                      variant === 'plain'
-                        ? { material: new SolidMaterial(colorToken('glassWithin')) }
-                        : filledLook
-                          ? {
-                              material: new SolidMaterial(
-                                mixColor(fillBase, rgba(255, 255, 255, 1), 0.12),
-                              ),
-                            }
-                          : {
-                              material: createGlassSurfaceMaterial(ctx.theme, {
-                                variant: within ? 'within' : 'field',
-                                active: true,
-                                rimPreset: 'none',
-                                reducedTransparency: ctx.viewport.reducedTransparency,
-                              }),
-                            },
+                    hover: plain
+                      ? {
+                          material: new SolidMaterial(
+                            mixColor(transparentColor, ctx.theme.color('textPrimary'), 0.07),
+                          ),
+                        }
+                      : filledLook
+                        ? {
+                            material: new SolidMaterial(hoverFill),
+                          }
+                        : {
+                            material: style?.material ?? surfaceMaterial,
+                          },
                     pressed: filledLook
                       ? {
-                          material: new SolidMaterial(mixColor(fillBase, rgba(0, 0, 0, 1), 0.15)),
+                          material: new SolidMaterial(pressedFill),
                         }
                       : undefined,
                     focus: {
@@ -319,30 +367,32 @@ export function Button({
           style,
         )}
       >
-        {leadingNode}
-        {typeof children === 'string' || typeof children === 'number' ? (
-          <Text
-            style={{
-              typography: {
-                size: dim.fontSize,
-                weight: 500,
-                lineHeight: 1.2,
-                whiteSpace: 'nowrap',
-                color: labelColor,
-              },
-              pointerEvents: 'none',
-            }}
-          >
-            {children}
-          </Text>
-        ) : (
-          children
-        )}
-        {variant !== 'plain' && !ctx.viewport.reducedTransparency && (
+        <ForegroundContext.Provider value={labelColor}>
+          {leadingNode}
+          {typeof children === 'string' || typeof children === 'number' ? (
+            <Text
+              style={{
+                typography: {
+                  size: dim.fontSize,
+                  weight: 500,
+                  lineHeight: 1.2,
+                  whiteSpace: 'nowrap',
+                  color: labelColor,
+                },
+                pointerEvents: 'none',
+              }}
+            >
+              {children}
+            </Text>
+          ) : (
+            children
+          )}
+        </ForegroundContext.Provider>
+        {!filledLook && !(plain && grouped) && !ctx.viewport.reducedTransparency && (
           <GlassRim
             preset="pill"
             radiusPx={Math.round(dim.height / 2)}
-            opacity={filledLook ? 0.35 : 0.6}
+            opacity={plain ? 0.42 : 0.6}
           />
         )}
       </Pressable>

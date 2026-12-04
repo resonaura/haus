@@ -24,7 +24,6 @@ from homeassistant.helpers.json import ExtendedJSONEncoder, json_dumps
 from homeassistant.util import raise_if_invalid_filename
 from homeassistant.util.ulid import ulid_hex
 
-# Covers a 16 MiB upload after base64 encoding plus its JSON-RPC envelope.
 MAX_REQUEST_FRAME_BYTES = 24 * 1024 * 1024
 
 _PKG_DIR = str(Path(__file__).resolve().parent)
@@ -91,13 +90,15 @@ class HaFlowWorker:
     async def handle_command(self, cmd: str, params: dict[str, Any]) -> Any:
         hass = self.state.hass
         if cmd == "health":
+            entries = hass.config_entries.async_entries()
             return {
                 "ok": True,
                 "pythonVersion": sys.version.split()[0],
                 "haVersion": pkg_version("homeassistant"),
                 "depsDir": str(self.state.installer.deps_dir),
                 "autoInstallReqs": self.state.installer.auto_install,
-                "entriesCount": len(hass.config_entries.async_entries()),
+                "entriesCount": len(entries),
+                "entries": [{"entryId": e.entry_id, "state": getattr(e.state, "value", str(e.state))} for e in entries],
             }
 
         if cmd == "sync_state":

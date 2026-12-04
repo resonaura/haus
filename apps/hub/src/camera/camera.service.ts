@@ -1,3 +1,4 @@
+import { writeCameraOperating } from './control/operating.js';
 /*
  * Haus — A thoughtful home
  * Copyright © 2026 Andrii Vynohradov. All rights reserved.
@@ -11,6 +12,7 @@ import { randomBytes } from 'node:crypto';
 import { defaultMediaRuntime, type MediaRuntime } from '@haus/media/pipeline';
 import {
   loadCameraSnapshot,
+  loadCachedCameraSnapshot,
   SNAPSHOT_CACHE_FRESH_MS,
   type CachedCameraSnapshot,
 } from './control/frame.js';
@@ -38,9 +40,15 @@ import type { RecorderCamera, RecorderSensor } from '../events/recorder/types.js
 import { Motion } from './motion/motion.js';
 import { CameraActivity } from './control/activity.js';
 import { RecordingOwner } from '../events/owner.js';
-import { PREFERENCES_SERVICE, type IPreferencesService } from '../preferences/preferences.controller.js';
+import {
+  PREFERENCES_SERVICE,
+  type IPreferencesService,
+} from '../preferences/preferences.controller.js';
 import { HUB_MEDIA_SERVICE, type HubMediaService } from '../media/media.service.js';
-import { handleExternalTalkbackRedirect, hasExternalCameraTalkbackRoute } from './control/talkback-redirect.js';
+import {
+  handleExternalTalkbackRedirect,
+  hasExternalCameraTalkbackRoute,
+} from './control/talkback-redirect.js';
 import {
   asCameraOverride,
   buildFallbackHomeKitPairing,
@@ -216,6 +224,9 @@ export class DefaultCameraService implements CameraService {
     return { token, expiresAt, clientId, cameraId };
   }
 
+  getCachedSnapshot = (id: string): Promise<CameraSnapshot> =>
+    loadCachedCameraSnapshot(id, this.findAnyCamera(id), this.cachedSnapshots, this.snapshots);
+
   getSnapshot(cameraId: string, force = false): Promise<CameraSnapshot> {
     if (!force) {
       const cached = this.cachedSnapshots.get(cameraId);
@@ -370,22 +381,14 @@ export class DefaultCameraService implements CameraService {
     entityId: string,
     value: boolean,
   ): Promise<{ accepted: boolean }> {
-    const cam = this.cameras.get(cameraId);
-    if (cam?.onOperatingChange && entityId === `native:${cam.id}:${control}`) {
-      await cam.onOperatingChange(control, value);
-      this.observeOperating(cameraId, control, value);
-      return { accepted: true };
-    }
-    if (this.nativeCameras?.manages(cameraId)) {
-      await this.nativeCameras.writeOperating(cameraId, control, entityId, value);
-      return { accepted: true };
-    }
-    if (!cam) throw new Error('camera_not_found');
-    if (cam.onOperatingChange) {
-      await cam.onOperatingChange(control, value);
-    }
-    this.observeOperating(cameraId, control, value);
-    return { accepted: true };
+    return writeCameraOperating(
+      this.cameras.get(cameraId),
+      this.nativeCameras,
+      cameraId,
+      control,
+      entityId,
+      value,
+    );
   }
 
   observeOperating(cameraId: string, control: 'indicator' | 'nightVision', value: boolean): void {

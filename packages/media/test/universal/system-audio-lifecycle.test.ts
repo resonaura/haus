@@ -34,7 +34,9 @@ describe('System Audio Driver Lifecycle & Linux Runtime Sessions', () => {
     writeFileSync(join(bundle, 'Contents', 'MacOS', 'HausAudio'), Buffer.alloc(4096));
     return bundle;
   };
-  afterEach(() => { for (const dir of bundles.splice(0)) rmSync(dir, { recursive: true, force: true }); });
+  afterEach(() => {
+    for (const dir of bundles.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
   it('enforces explicit confirmation and transitions driver states on macOS probe/install/switch/restore', async () => {
     const execCalls: Array<{ file: string; args: readonly string[] }> = [];
     let installed = false;
@@ -198,7 +200,10 @@ describe('System Audio Driver Lifecycle & Linux Runtime Sessions', () => {
         runExec: async (file, args) => {
           execLog.push(`${file} ${args.join(' ')}`);
           if (file === 'pw-cli' && args[0] === 'ls') {
-            return { stdout: 'id 99, type PipeWire:Interface:Node\n\tnode.name = "haus_audio"\n', stderr: '' };
+            return {
+              stdout: 'id 99, type PipeWire:Interface:Node\n\tnode.name = "haus_audio"\n',
+              stderr: '',
+            };
           }
           return { stdout: '', stderr: '' };
         },
@@ -355,7 +360,9 @@ describe('System Audio Driver Lifecycle & Linux Runtime Sessions', () => {
           return { stdout: '', stderr: '' };
         },
       });
-      await expect(lifecycle.installDriver(true)).rejects.toThrow('driver_manifest_digest_mismatch');
+      await expect(lifecycle.installDriver(true)).rejects.toThrow(
+        'driver_manifest_digest_mismatch',
+      );
       expect(osascriptCalled).toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });

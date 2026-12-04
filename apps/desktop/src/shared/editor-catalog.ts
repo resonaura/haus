@@ -84,14 +84,15 @@ export function buildDesktopEditorCatalog(snapshot: Snapshot): DesktopEditorCata
     const id = entity.entity_id;
     const acc = owners.get(id);
     const reg = registry.get(id);
-    const devEntry = (reg?.device_id ? devicesById.get(reg.device_id) : undefined) ??
+    const devEntry =
+      (reg?.device_id ? devicesById.get(reg.device_id) : undefined) ??
       (acc?.deviceId ? devicesById.get(acc.deviceId) : undefined);
     const areaId = acc?.areaId ?? reg?.area_id ?? devEntry?.area_id ?? undefined;
     const roomName = (areaId ? rooms.get(areaId) : undefined) ?? 'Other accessories';
     const rawFriendly =
       typeof entity.attributes.friendly_name === 'string' && entity.attributes.friendly_name.trim()
         ? entity.attributes.friendly_name
-        : acc?.name ?? id;
+        : (acc?.name ?? id);
     const cleanName = deviceDisplayName(rawFriendly, areaId ? rooms.get(areaId) : undefined);
     nameById.set(id, cleanName);
 
@@ -148,9 +149,10 @@ export function buildDesktopEditorCatalog(snapshot: Snapshot): DesktopEditorCata
             : undefined,
         powerStrip: Boolean(acc?.powerStrip),
       };
-      const liveStateText = acc && acc.primaryEntityId === id
-        ? describeAccessory(acc)
-        : entity.state.replaceAll('_', ' ');
+      const liveStateText =
+        acc && acc.primaryEntityId === id
+          ? describeAccessory(acc)
+          : entity.state.replaceAll('_', ' ');
 
       devices.push({
         entityId: id,
@@ -176,8 +178,7 @@ export function buildDesktopEditorCatalog(snapshot: Snapshot): DesktopEditorCata
         collator.compare(a.entity_id, b.entity_id),
       );
       const isFourButtonHue =
-        bucket.isHue &&
-        sorted.filter((e) => !/rotary|dial/i.test(e.entity_id)).length === 4;
+        bucket.isHue && sorted.filter((e) => !/rotary|dial/i.test(e.entity_id)).length === 4;
 
       const buttons: AutomationButtonEndpointChoice[] = sorted.map((ent, idx) => {
         const isDial = /rotary|dial/i.test(ent.entity_id);
@@ -194,11 +195,16 @@ export function buildDesktopEditorCatalog(snapshot: Snapshot): DesktopEditorCata
         );
         const label = isDial
           ? 'Rotary Dial'
-          : isFourButtonHue && subtype && HUE_DIMMER_LABELS[subtype] && /^button\s*\d+$/i.test(rawBtnName)
+          : isFourButtonHue &&
+              subtype &&
+              HUE_DIMMER_LABELS[subtype] &&
+              /^button\s*\d+$/i.test(rawBtnName)
             ? HUE_DIMMER_LABELS[subtype]!
             : rawBtnName;
         const rawEventTypes = Array.isArray(ent.attributes.event_types)
-          ? ent.attributes.event_types.filter((t): t is string => typeof t === 'string' && t.length > 0)
+          ? ent.attributes.event_types.filter(
+              (t): t is string => typeof t === 'string' && t.length > 0,
+            )
           : [];
         const eventTypes =
           rawEventTypes.length > 0
@@ -208,8 +214,7 @@ export function buildDesktopEditorCatalog(snapshot: Snapshot): DesktopEditorCata
               : [...DEFAULT_HUE_BUTTON_EVENT_TYPES];
 
         const combinedBtnName =
-          sorted.length > 1 &&
-          !label.toLowerCase().includes(bucket.name.toLowerCase())
+          sorted.length > 1 && !label.toLowerCase().includes(bucket.name.toLowerCase())
             ? `${bucket.name} · ${label}`
             : label;
         nameById.set(ent.entity_id, combinedBtnName);

@@ -5,12 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import {
-  BadRequestException,
-  ForbiddenException,
-  HttpException,
-  HttpStatus,
-} from '@nestjs/common';
+import { BadRequestException, ForbiddenException, HttpException, HttpStatus } from '@nestjs/common';
 import type { ClientSession } from '@haus/core/auth';
 import type { MediaActorContext } from '@haus/core/media';
 import type { HubMediaService } from './media.service.js';
@@ -124,3 +119,38 @@ export async function parseRoutePcmUpload(
   for (let i = 0; i < sampleCount; i++) interleaved[i] = pcmBytes.readFloatLE(i * 4);
   return { interleaved, channels, ptsUs, eof };
 }
+
+export function parseIntercomPcm(body?: { samplesBase64?: string; referenceBase64?: string }) {
+  if (typeof body?.samplesBase64 !== 'string') {
+    throw new BadRequestException({ error: 'missing_intercom_audio_samples' });
+  }
+  const micBuf = Buffer.from(body.samplesBase64, 'base64');
+  if (micBuf.byteLength === 0 || micBuf.byteLength % 4 !== 0 || micBuf.byteLength > 256 * 1024) {
+    throw new BadRequestException({ error: 'invalid_intercom_audio_frame' });
+  }
+  const mic = new Float32Array(micBuf.byteLength / 4);
+  for (let i = 0; i < mic.length; i++) mic[i] = micBuf.readFloatLE(i * 4);
+  let ref: Float32Array | undefined;
+  if (typeof body.referenceBase64 === 'string') {
+    const refBuf = Buffer.from(body.referenceBase64, 'base64');
+    if (refBuf.byteLength === micBuf.byteLength) {
+      ref = new Float32Array(refBuf.byteLength / 4);
+      for (let i = 0; i < ref.length; i++) ref[i] = refBuf.readFloatLE(i * 4);
+    }
+  }
+  return { mic, ref };
+}
+
+import type { PlaybackProfileId } from '@haus/core/media';
+export type StartMediaRouteBody = {
+  sourceKind?: 'home-device' | 'client-system-audio' | 'client-media' | 'hub-input';
+  sourceLabel?: string;
+  destinationDeviceIds?: string[];
+  groupId?: string;
+  profile?: PlaybackProfileId;
+  initialVolumePct?: number;
+  initialMuted?: boolean;
+  gainAuthority?: 'auto' | 'software-pcm';
+  controllerIsRemote?: boolean;
+  authLeaseTtlMs?: number;
+};

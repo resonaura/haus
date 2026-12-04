@@ -73,7 +73,7 @@ export function AppDetailsModal({
       }}
       footer={
         <Row justify="end" style={{ layout: { width: pct(100) } }}>
-          <HausButton id="app-detail-done" variant="secondary" disabled={busy} onPress={onClose}>
+          <HausButton id="app-detail-done" variant="plain" disabled={busy} onPress={onClose}>
             Done
           </HausButton>
         </Row>
@@ -173,7 +173,7 @@ export function AppDetailsModal({
                   <HausButton
                     key={action}
                     id={`app-detail-action-${action}`}
-                    variant={action === 'start' ? 'primary' : 'outline'}
+                    variant={action === 'start' ? 'filled' : 'plain'}
                     size="sm"
                     disabled={busy}
                     onPress={() => onAction(action)}
@@ -226,7 +226,8 @@ export function AppDetailsModal({
                     </Stack>
                     <HausButton
                       id="app-detail-remove"
-                      variant="danger-soft"
+                      variant="glass"
+                      destructive
                       size="sm"
                       disabled={busy}
                       onPress={() => setConfirmRemove(true)}
@@ -243,7 +244,7 @@ export function AppDetailsModal({
                     <Row align="center" gapPx={8}>
                       <HausButton
                         id="app-detail-remove-cancel"
-                        variant="ghost"
+                        variant="plain"
                         size="sm"
                         disabled={busy}
                         onPress={() => setConfirmRemove(false)}
@@ -252,7 +253,8 @@ export function AppDetailsModal({
                       </HausButton>
                       <HausButton
                         id="app-detail-remove-confirm"
-                        variant="danger"
+                        variant="filled"
+                        destructive
                         size="sm"
                         disabled={busy}
                         onPress={onRemove}
@@ -275,7 +277,7 @@ export function AppDetailsModal({
               </Text>
               <HausButton
                 id="app-detail-refresh-logs"
-                variant="ghost"
+                variant="plain"
                 size="sm"
                 disabled={logsLoading}
                 onPress={onRefreshLogs}

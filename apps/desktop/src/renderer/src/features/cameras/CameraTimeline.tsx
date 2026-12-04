@@ -253,7 +253,7 @@ export function CameraTimeline({
         </Box>
         {!expanded && (
           <HausButton
-            variant="secondary"
+            variant="plain"
             className="recording-live-button"
             aria-pressed={!selected}
             onPress={() => {
@@ -399,12 +399,12 @@ export function CameraTimeline({
             </Text>
           )}
           <Box className="recording-actions">
-            <HausButton variant="secondary" isDisabled={recording} onPress={() => void record()}>
+            <HausButton variant="plain" isDisabled={recording} onPress={() => void record()}>
               <Film size={15} />
               Record a moment
             </HausButton>
             {onOpenSettings && (
-              <HausButton variant="ghost" onPress={onOpenSettings}>
+              <HausButton variant="plain" onPress={onOpenSettings}>
                 <Settings2 size={15} />
                 Detectors &amp; recording
               </HausButton>

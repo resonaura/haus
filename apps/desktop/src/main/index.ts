@@ -371,6 +371,7 @@ else {
     helper = recordingHelper;
     const cameraSessions = new CameraWarmSessions({
       currentHub: () => connection?.serverUrl,
+      canRetain: () => Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()),
       createViewer: (hub) => {
         if (!connection) throw new Error('Connect to a home first.');
         return createCameraHelper(connection, hub);

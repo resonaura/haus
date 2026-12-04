@@ -164,7 +164,13 @@ describe('@haus/core shared home helpers', () => {
     expect(rgbToHsv(...rgb)).toEqual([240, 100, 100]);
 
     const supplies = extractPrinterSupplies(
-      [{ entity_id: 'sensor.hp_cyan_ink', state: '64', attributes: { friendly_name: 'HP Cyan Ink' } }],
+      [
+        {
+          entity_id: 'sensor.hp_cyan_ink',
+          state: '64',
+          attributes: { friendly_name: 'HP Cyan Ink' },
+        },
+      ],
       'HP',
     );
     expect(supplies[0]).toMatchObject({ label: 'Cyan Ink', percentage: 64, colorHex: '#06b6d4' });
@@ -179,10 +185,22 @@ describe('@haus/core shared home helpers', () => {
     expect(outlets.map((o) => o.label)).toEqual(['Desk', 'All Outlets']);
 
     const net = classifyNetworkStates(
-      { entity_id: 'binary_sensor.router_status', state: 'on', attributes: { device_class: 'connectivity' } },
+      {
+        entity_id: 'binary_sensor.router_status',
+        state: 'on',
+        attributes: { device_class: 'connectivity' },
+      },
       [
-        { entity_id: 'sensor.router_download_speed', state: '420', attributes: { friendly_name: 'Download speed' } },
-        { entity_id: 'button.router_restart', state: 'unknown', attributes: { friendly_name: 'Restart' } },
+        {
+          entity_id: 'sensor.router_download_speed',
+          state: '420',
+          attributes: { friendly_name: 'Download speed' },
+        },
+        {
+          entity_id: 'button.router_restart',
+          state: 'unknown',
+          attributes: { friendly_name: 'Restart' },
+        },
       ],
     );
     expect(net.downloadSpeedEntity?.state).toBe('420');

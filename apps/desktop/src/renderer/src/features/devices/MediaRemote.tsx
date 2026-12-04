@@ -102,7 +102,7 @@ export function MediaRemote({
             key={command}
             className={`remote-${command}`}
             isIconOnly
-            variant="ghost"
+            variant="plain"
             aria-label={label}
             isDisabled={disabled}
             {...pressProps(command)}
@@ -123,7 +123,7 @@ export function MediaRemote({
           <HausButton
             key={command}
             isIconOnly
-            variant="secondary"
+            variant="plain"
             aria-label={label}
             isDisabled={disabled}
             {...pressProps(command)}

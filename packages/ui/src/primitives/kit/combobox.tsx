@@ -6,17 +6,17 @@
  */
 
 import * as React from 'react';
-import { colorToken, corners, insets, pct, px, transparentColor } from '../../ir/geometry.js';
+import { colorToken, insets, pct, px, transparentColor } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
 import type { UiStyleSpec } from '../../ir/node.js';
+import { keepElementVisibleInScroll } from '../../renderers/scroll-handle.js';
 import { composeStyles } from '../../styles/sheet.js';
-import { createGlassSurfaceMaterial, type ControlSize } from '../../tokens/controls.js';
+import type { ControlSize } from '../../tokens/controls.js';
 import { useHausUi } from '../context.js';
 import { Box, Pressable, Text, VectorGraphic } from '../elements.js';
-import { HausPopover } from '../feedback.js';
-import { useControllable } from './controllable.js';
+import { nowMs, useControllable } from './controllable.js';
 import { Input } from './input.js';
-import { createSpring } from './spring.js';
+import { PickerOptionRow, PickerPopover, usePopoverSpringPresence } from './picker/menu.js';
 
 export interface ComboboxItem<T extends string = string> {
   readonly value: T;
@@ -29,6 +29,8 @@ export interface ComboboxProps<T extends string = string> {
   readonly items: readonly ComboboxItem<T>[];
   readonly value?: T | null;
   readonly defaultValue?: T | null;
+  readonly open?: boolean;
+  readonly defaultOpen?: boolean;
   readonly inputValue?: string;
   readonly placeholder?: string;
   readonly icon?: React.ReactNode;
@@ -41,11 +43,11 @@ export interface ComboboxProps<T extends string = string> {
   readonly filter?: (item: ComboboxItem<T>, query: string) => boolean;
   readonly onChange?: (value: T | null) => void;
   readonly onValueChange?: (value: T | null) => void;
+  readonly onOpenChange?: (open: boolean) => void;
   readonly onInputValueChange?: (text: string) => void;
 }
 
 const CHEVRON_DOWN = [{ d: 'M4.5 6.5 8 10l3.5-3.5' }] as const;
-const CHECK_MARK = [{ d: 'm3.5 8.5 3 3 6-7' }] as const;
 const itemLabel = <T extends string>(item: ComboboxItem<T>): string => item.label ?? item.value;
 const defaultFilter = <T extends string>(item: ComboboxItem<T>, query: string): boolean =>
   itemLabel(item).toLowerCase().includes(query.trim().toLowerCase());
@@ -55,6 +57,8 @@ export function Combobox<T extends string = string>({
   items,
   value: controlled,
   defaultValue = null,
+  open: controlledOpen,
+  defaultOpen = false,
   inputValue,
   placeholder,
   icon,
@@ -67,6 +71,7 @@ export function Combobox<T extends string = string>({
   filter = defaultFilter,
   onChange,
   onValueChange,
+  onOpenChange,
   onInputValueChange,
 }: ComboboxProps<T>): React.ReactElement {
   const ctx = useHausUi();
@@ -87,13 +92,15 @@ export function Combobox<T extends string = string>({
     onInputValueChange,
   );
 
-  const [open, setOpen] = React.useState(false);
+  const [openState, setOpenState] = useControllable(controlledOpen, defaultOpen, onOpenChange);
+  const open = openState && !disabled;
+  const [width, setWidth] = React.useState(220);
   const [typed, setTyped] = React.useState(false);
   const [activeVal, setActiveVal] = React.useState<T | null>(null);
-  const [openProgress, setOpenProgress] = React.useState(0);
-
-  const reducedRef = React.useRef(ctx.viewport.reducedMotion);
-  reducedRef.current = ctx.viewport.reducedMotion;
+  const { shown, progress } = usePopoverSpringPresence(open, ctx.viewport.reducedMotion);
+  const scrollRef = React.useRef<unknown>(null);
+  const optionRefs = React.useRef(new Map<T, unknown>());
+  const lastTriggerCloseAtRef = React.useRef(-Infinity);
 
   React.useEffect(() => {
     if (!open && chosen && text !== itemLabel(chosen)) {
@@ -102,35 +109,36 @@ export function Combobox<T extends string = string>({
   }, [chosen, open, setText, text]);
 
   React.useEffect(() => {
-    if (!open) {
-      setOpenProgress(0);
-      return undefined;
-    }
-    const spring = createSpring(
-      0,
-      1296,
-      72,
-      (v) => setOpenProgress(Number(Math.max(0, Math.min(1, v)).toFixed(3))),
-      () => reducedRef.current,
-    );
-    spring.set(1, false, 8);
-    return () => spring.stop();
-  }, [open]);
+    if (disabled && openState) setOpenState(false);
+  }, [disabled, openState, setOpenState]);
 
   const listed = typed && text.trim() ? items.filter((it) => filter(it, text)) : items;
+  const lastListedRef = React.useRef(listed);
+  if (open) lastListedRef.current = listed;
+  const visibleItems = open ? listed : lastListedRef.current;
+
   const reachable = listed.filter((it) => !it.disabled);
   const activeItem = open ? reachable.find((it) => it.value === activeVal) : undefined;
+
+  React.useEffect(() => {
+    if (!open || activeVal === null) return;
+    keepElementVisibleInScroll(scrollRef.current, optionRefs.current.get(activeVal), {
+      axis: 'y',
+      align: 'nearest',
+      reducedMotion: ctx.viewport.reducedMotion,
+    });
+  }, [open, activeVal, ctx.viewport.reducedMotion]);
 
   const chooseItem = (item: ComboboxItem<T>) => {
     if (item.disabled) return;
     setValue(item.value);
     setText(itemLabel(item));
     setTyped(false);
-    setOpen(false);
+    setOpenState(false);
   };
 
   const closeMenu = () => {
-    setOpen(false);
+    setOpenState(false);
     setTyped(false);
     if (text.trim() === '') {
       if (value !== null) setValue(null);
@@ -142,6 +150,7 @@ export function Combobox<T extends string = string>({
 
   const trigger = (
     <Box
+      onLayout={(bounds) => setWidth(Math.max(220, bounds.width))}
       style={composeStyles(
         { layout: { position: 'relative', width: pct(100), maxWidth: px(360) } },
         style,
@@ -169,11 +178,13 @@ export function Combobox<T extends string = string>({
             ariaExpanded={open}
             disabled={disabled}
             onActivate={() => {
-              if (open) closeMenu();
-              else {
+              if (open) {
+                lastTriggerCloseAtRef.current = nowMs();
+                closeMenu();
+              } else if (!shown && nowMs() - lastTriggerCloseAtRef.current >= 320) {
                 setTyped(false);
                 setActiveVal(chosen && !chosen.disabled ? chosen.value : null);
-                setOpen(true);
+                setOpenState(true);
               }
             }}
             style={{
@@ -211,13 +222,13 @@ export function Combobox<T extends string = string>({
           setTyped(true);
           const matches = next.trim() ? items.filter((it) => filter(it, next)) : items;
           setActiveVal(next.trim() ? (matches.find((it) => !it.disabled)?.value ?? null) : null);
-          setOpen(true);
+          setOpenState(true);
         }}
         onFocus={() => {
           if (!open && !disabled) {
             setTyped(false);
             setActiveVal(chosen && !chosen.disabled ? chosen.value : null);
-            setOpen(true);
+            setOpenState(true);
           }
         }}
         onKeyDown={(ev) => {
@@ -232,7 +243,7 @@ export function Combobox<T extends string = string>({
                   ? chosen.value
                   : ((down ? all[0] : all[all.length - 1])?.value ?? null),
               );
-              setOpen(true);
+              setOpenState(true);
               return;
             }
             if (reachable.length === 0) return;
@@ -258,93 +269,46 @@ export function Combobox<T extends string = string>({
   );
 
   return (
-    <HausPopover
+    <PickerPopover
+      baseId={baseId}
       open={open}
-      placement="bottom"
-      align="start"
+      shown={shown}
+      progress={progress}
+      minWidth={width}
+      ariaLabel={ariaLabel}
+      trigger={trigger}
+      scrollRef={scrollRef}
       onOpenChange={(next) => {
         if (!next) closeMenu();
-        else setOpen(true);
-      }}
-      trigger={trigger}
-      style={{
-        layout: { minWidth: px(220), maxHeight: px(280), padding: insets(6), overflow: 'auto' },
-        material: createGlassSurfaceMaterial(ctx.theme, {
-          variant: 'menu',
-          rimPreset: 'panel',
-          reducedTransparency: ctx.viewport.reducedTransparency,
-        }),
-        corners: corners(20, 'superellipse', 1.4),
-        border: { width: 0.5, style: 'solid', color: colorToken('materialEdge') },
-        shadows: [{ offsetX: 0, offsetY: 12, blurRadius: 40, color: colorToken('shadow') }],
-        opacity: openProgress,
-        transform: { scale: Number((0.88 + 0.12 * openProgress).toFixed(3)) },
+        else setOpenState(true);
       }}
     >
-      <Box id={`${baseId}-listbox`} role="listbox" ariaLabel={ariaLabel}>
-        {listed.map((item) => {
-          const isChosen = item.value === value;
-          const isHighlighted = activeItem?.value === item.value;
-          return (
-            <Pressable
-              key={item.value}
-              id={`${baseId}-opt-${item.value}`}
-              role="option"
-              ariaSelected={isChosen}
-              disabled={item.disabled}
-              onPointerEnter={() => {
-                if (!item.disabled) setActiveVal(item.value);
-              }}
-              onActivate={() => chooseItem(item)}
-              style={{
-                layout: {
-                  display: 'flex',
-                  direction: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'between',
-                  gap: px(10),
-                  width: pct(100),
-                  minHeight: px(32),
-                  padding: insets(6, 12),
-                },
-                material: new SolidMaterial(
-                  isHighlighted ? colorToken('selectionHighlight') : transparentColor,
-                ),
-                corners: corners(14, 'superellipse', 1.4),
-                border: { width: 0, style: 'none', color: transparentColor },
-                opacity: item.disabled ? 0.38 : 1,
-                cursor: item.disabled ? 'default' : 'pointer',
-              }}
-            >
-              <Text size={13.5} weight={isChosen ? 600 : 500}>
-                {itemLabel(item)}
-              </Text>
-              {isChosen && (
-                <VectorGraphic
-                  viewWidth={16}
-                  viewHeight={16}
-                  width={15}
-                  height={15}
-                  stroke="currentColor"
-                  strokeWidth={1.75}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  paths={CHECK_MARK}
-                  ariaHidden
-                />
-              )}
-            </Pressable>
-          );
-        })}
-        {listed.length === 0 && (
-          <Box style={{ layout: { padding: insets(10, 12) } }}>
-            <Text size={13} tone="muted">
-              {empty}
-            </Text>
-          </Box>
-        )}
-      </Box>
-    </HausPopover>
+      {visibleItems.map((item) => (
+        <PickerOptionRow
+          key={item.value}
+          id={`${baseId}-opt-${item.value}`}
+          label={itemLabel(item)}
+          selected={item.value === value}
+          highlighted={activeItem?.value === item.value}
+          disabled={item.disabled}
+          pressableRef={(node) => {
+            if (node) optionRefs.current.set(item.value, node);
+            else optionRefs.current.delete(item.value);
+          }}
+          onPointerEnter={() => {
+            if (!item.disabled) setActiveVal(item.value);
+          }}
+          onActivate={() => chooseItem(item)}
+        />
+      ))}
+      {visibleItems.length === 0 && (
+        <Box style={{ layout: { padding: insets(10, 12) } }}>
+          <Text size={13} tone="muted">
+            {empty}
+          </Text>
+        </Box>
+      )}
+    </PickerPopover>
   );
 }
 

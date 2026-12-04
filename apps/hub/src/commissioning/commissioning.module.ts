@@ -22,6 +22,7 @@ import { MatterHandoffService } from './matter-handoff.service.js';
 import { HubNetworkDeviceService } from './network/service.js';
 import { HubTuyaService } from './tuya/service.js';
 import { HubUpdatesService } from './updates.js';
+import { HaRuntimeUpdatesService } from './updates/ha-runtime.js';
 import { VendorCommissioningController } from './vendor.controller.js';
 import { VendorCommissioningService } from './vendor.service.js';
 import { HaFlowBridgeService } from './ha-flow/bridge.service.js';
@@ -52,6 +53,7 @@ import { HaFlowController, HaOAuthCallbackController } from './ha-flow/ha-flow.c
     HaFlowDiscoverySyncService,
     HubRepairsService,
     HubUpdatesService,
+    HaRuntimeUpdatesService,
     MatterHandoffService,
     VendorCommissioningService,
   ],
@@ -66,6 +68,7 @@ import { HaFlowController, HaOAuthCallbackController } from './ha-flow/ha-flow.c
     HaFlowDiscoverySyncService,
     HubRepairsService,
     HubUpdatesService,
+    HaRuntimeUpdatesService,
     MatterHandoffService,
     VendorCommissioningService,
   ],

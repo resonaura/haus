@@ -194,7 +194,7 @@ export function DiscoveredIntegrationsPanel({
                 {onIgnore && (
                   <HausButton
                     id={`discovered-ignore-${item.flowId}`}
-                    variant="ghost"
+                    variant="plain"
                     size="sm"
                     disabled={busy}
                     onPress={() => onIgnore(item)}
@@ -206,7 +206,7 @@ export function DiscoveredIntegrationsPanel({
                 )}
                 <HausButton
                   id={`discovered-configure-${item.flowId}`}
-                  variant="primary"
+                  variant="filled"
                   size="sm"
                   disabled={busy}
                   onPress={() => onConfigure(item)}

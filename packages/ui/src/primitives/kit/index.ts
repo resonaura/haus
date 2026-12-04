@@ -92,3 +92,5 @@ export {
   type ToolbarProps,
   type ToolbarTitleProps,
 } from './toolbar.js';
+
+export { Card, type CardProps } from './card.js';

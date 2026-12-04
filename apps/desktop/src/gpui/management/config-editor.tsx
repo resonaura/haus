@@ -4,10 +4,7 @@ import { useMemo } from 'react';
 import type { EditableKind, ManagementPort } from '@haus/core/transport';
 import type { HassEntity, Snapshot } from '@haus/ha/types';
 import { UnifiedConfigEditorModal } from '@haus/ui/components';
-import {
-  buildDesktopEditorCatalog,
-  toEditableEntitySeed,
-} from '../../shared/editor-catalog.js';
+import { buildDesktopEditorCatalog, toEditableEntitySeed } from '../../shared/editor-catalog.js';
 
 export function GpuiConfigEditor({
   kind,

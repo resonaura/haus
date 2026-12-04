@@ -8,15 +8,7 @@ import {
 } from '@haus/core/transport';
 import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
-import {
-  Box,
-  HausButton,
-  Pressable,
-  Row,
-  Stack,
-  Text,
-  TextInput,
-} from '../../primitives/index.js';
+import { Box, HausButton, Pressable, Row, Stack, Text, TextInput } from '../../primitives/index.js';
 import { UiIcon } from '../icon.js';
 import { automationPillStyle } from './theme.js';
 
@@ -176,7 +168,7 @@ export function WhenBusEventControls({
                 style={inputStyle}
               />
             </Box>
-            <HausButton variant="ghost" size="sm" onPress={() => patchData(key, undefined)}>
+            <HausButton variant="plain" size="sm" onPress={() => patchData(key, undefined)}>
               <UiIcon name="x" size={13} />
             </HausButton>
           </Row>
@@ -202,7 +194,7 @@ export function WhenBusEventControls({
             />
           </Box>
           <HausButton
-            variant="secondary"
+            variant="plain"
             size="sm"
             disabled={!newKey.trim()}
             onPress={() => {

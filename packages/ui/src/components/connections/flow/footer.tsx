@@ -71,7 +71,7 @@ export function ConfigFlowDialogFooter({
     return (
       <Row justify="between" align="center" style={{ layout: { width: pct(100) } }}>
         {onBackFromPlugin && !busy ? (
-          <HausButton id="plugin-install-back" variant="ghost" size="sm" onPress={onBackFromPlugin}>
+          <HausButton id="plugin-install-back" variant="plain" size="sm" onPress={onBackFromPlugin}>
             <UiIcon name="arrow-left" size={14} />
             <Text size={12.5}>Back</Text>
           </HausButton>
@@ -79,13 +79,13 @@ export function ConfigFlowDialogFooter({
           <Row />
         )}
         <Row align="center" gapPx={8}>
-          <HausButton variant="ghost" disabled={busy} onPress={animatedClose}>
+          <HausButton variant="plain" disabled={busy} onPress={animatedClose}>
             <Text size={12.5}>{pluginInstalled ? 'Done' : 'Cancel'}</Text>
           </HausButton>
           {!pluginInstalled && (
             <HausButton
               id="plugin-install-submit"
-              variant="primary"
+              variant="filled"
               disabled={busy || pluginLoading}
               onPress={() => onInstallPlugin?.()}
             >
@@ -111,7 +111,7 @@ export function ConfigFlowDialogFooter({
   if (!step || unsupported) {
     return (
       <Row justify="end" style={{ layout: { width: pct(100) } }}>
-        <HausButton variant="ghost" onPress={animatedClose}>
+        <HausButton variant="plain" onPress={animatedClose}>
           <Text size={12.5}>Close</Text>
         </HausButton>
       </Row>
@@ -121,10 +121,10 @@ export function ConfigFlowDialogFooter({
   if (step.type === 'form') {
     return (
       <Row justify="end" gapPx={8} style={{ layout: { width: pct(100) } }}>
-        <HausButton variant="ghost" disabled={busy} onPress={animatedClose}>
+        <HausButton variant="plain" disabled={busy} onPress={animatedClose}>
           <Text size={12.5}>Cancel</Text>
         </HausButton>
-        <HausButton id="flow-submit" variant="primary" disabled={busy} onPress={onSubmitForm}>
+        <HausButton id="flow-submit" variant="filled" disabled={busy} onPress={onSubmitForm}>
           {primaryLabel(busy ? 'Working…' : submitLabel)}
         </HausButton>
       </Row>
@@ -134,12 +134,12 @@ export function ConfigFlowDialogFooter({
   if (step.type === 'menu') {
     return (
       <Row justify="end" gapPx={8} style={{ layout: { width: pct(100) } }}>
-        <HausButton variant="ghost" disabled={busy} onPress={animatedClose}>
+        <HausButton variant="plain" disabled={busy} onPress={animatedClose}>
           <Text size={12.5}>Cancel</Text>
         </HausButton>
         <HausButton
           id="flow-menu-next"
-          variant="primary"
+          variant="filled"
           disabled={busy || !activeMenuKey}
           onPress={() => activeMenuKey && onSelectMenu(activeMenuKey)}
         >
@@ -153,7 +153,7 @@ export function ConfigFlowDialogFooter({
   if (step.type === 'create_entry' || step.type === 'abort') {
     return (
       <Row justify="end" style={{ layout: { width: pct(100) } }}>
-        <HausButton id="flow-done" variant="primary" onPress={animatedClose}>
+        <HausButton id="flow-done" variant="filled" onPress={animatedClose}>
           {primaryLabel('Done')}
         </HausButton>
       </Row>
@@ -162,7 +162,7 @@ export function ConfigFlowDialogFooter({
 
   return (
     <Row justify="end" style={{ layout: { width: pct(100) } }}>
-      <HausButton variant="ghost" onPress={animatedClose}>
+      <HausButton variant="plain" onPress={animatedClose}>
         <Text size={12.5}>Cancel</Text>
       </HausButton>
     </Row>

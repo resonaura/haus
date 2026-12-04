@@ -152,7 +152,7 @@ export function TuyaBridgeQrStep({
           <Text>{busy ? 'Signed in to Tuya. Loading cameras…' : 'Signed in to Tuya.'}</Text>
         </Box>
         <Box className="tuya-followup-actions">
-          <HausButton variant="ghost" isDisabled={busy} onPress={onCancel}>
+          <HausButton variant="plain" isDisabled={busy} onPress={onCancel}>
             Finish later
           </HausButton>
           <HausButton isPending={busy} isDisabled={busy} onPress={() => void onCamerasReady(true)}>
@@ -223,12 +223,12 @@ export function TuyaBridgeQrStep({
       )}
 
       <Box className="tuya-followup-actions">
-        <HausButton variant="ghost" isDisabled={busy} onPress={onCancel}>
+        <HausButton variant="plain" isDisabled={busy} onPress={onCancel}>
           Finish later
         </HausButton>
         {!isHub && addon && (addon.ingress || addon.webui) && (
           <HausButton
-            variant="secondary"
+            variant="plain"
             isDisabled={busy}
             onPress={() =>
               void nativeApi()
@@ -242,7 +242,7 @@ export function TuyaBridgeQrStep({
         )}
         {isHub && (
           <HausButton
-            variant="secondary"
+            variant="plain"
             isDisabled={busy || loadingQr}
             onPress={() => setRequest({ region })}
           >

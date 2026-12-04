@@ -44,8 +44,12 @@ export class MediaSyncAndBluetoothController {
 
   constructor(
     @Optional() @Inject(HUB_MEDIA_SERVICE) private readonly mediaService?: HubMediaService,
-    @Optional() @Inject(HubBluetoothService) private readonly bluetoothService?: HubBluetoothService,
-    @Optional() @Inject(HubCalibrationService) private readonly calibrationService?: HubCalibrationService,
+    @Optional()
+    @Inject(HubBluetoothService)
+    private readonly bluetoothService?: HubBluetoothService,
+    @Optional()
+    @Inject(HubCalibrationService)
+    private readonly calibrationService?: HubCalibrationService,
   ) {}
 
   private assertRouteControlAuthorized(req: object, routeId: string) {
@@ -70,7 +74,8 @@ export class MediaSyncAndBluetoothController {
   @ApiOperation({ summary: 'Get real-time adaptive synchronization telemetry for an active route' })
   @Get('routes/:routeId/sync')
   getRouteSyncTelemetry(@Req() req: object, @Param('routeId') routeId: string) {
-    if (!isValidMediaSafeId(routeId) || !this.mediaService) throw new BadRequestException({ error: 'invalid_route_id' });
+    if (!isValidMediaSafeId(routeId) || !this.mediaService)
+      throw new BadRequestException({ error: 'invalid_route_id' });
     actorFromMediaRequest(req, this.mediaService);
     const handle = this.mediaService.getRouteExecutionHandle(routeId);
     if (!handle) throw new NotFoundException({ error: 'route_not_found' });
@@ -80,7 +85,11 @@ export class MediaSyncAndBluetoothController {
   @ApiOperation({ summary: 'Change playback synchronization mode for an active route' })
   @HttpCode(200)
   @Post('routes/:routeId/sync/mode')
-  setRoutePlaybackMode(@Req() req: object, @Param('routeId') routeId: string, @Body() body?: { mode?: PlaybackModeId }) {
+  setRoutePlaybackMode(
+    @Req() req: object,
+    @Param('routeId') routeId: string,
+    @Body() body?: { mode?: PlaybackModeId },
+  ) {
     if (!body?.mode) throw new BadRequestException({ error: 'invalid_playback_mode' });
     const { handle } = this.assertRouteControlAuthorized(req, routeId);
     return handle.setPlaybackMode(body.mode);
@@ -104,7 +113,9 @@ export class MediaSyncAndBluetoothController {
     return handle.setEndpointManualOffset(body.deviceId, body.offsetMs);
   }
 
-  @ApiOperation({ summary: 'Ingest an authorized 4-timestamp clock sync sample for an active route endpoint' })
+  @ApiOperation({
+    summary: 'Ingest an authorized 4-timestamp clock sync sample for an active route endpoint',
+  })
   @HttpCode(200)
   @Post('routes/:routeId/sync/clock')
   ingestRouteClockSample(
@@ -153,50 +164,84 @@ export class MediaSyncAndBluetoothController {
     return handle.ingestClockSample(body.deviceId, body.sample);
   }
 
-  @ApiOperation({ summary: 'Get distributed Bluetooth audio adapters, devices, leases, and receiver state' })
+  @ApiOperation({
+    summary: 'Get distributed Bluetooth audio adapters, devices, leases, and receiver state',
+  })
   @Get('bluetooth')
   async getBluetoothOverview(@Req() req: object) {
-    if (!this.mediaService || !this.bluetoothService) throw new NotFoundException({ error: 'bluetooth_service_unavailable' });
+    if (!this.mediaService || !this.bluetoothService)
+      throw new NotFoundException({ error: 'bluetooth_service_unavailable' });
     actorFromMediaRequest(req, this.mediaService);
     return this.bluetoothService.refreshFromHost();
   }
 
   @HttpCode(200)
   @Post('bluetooth/scan')
-  async setBluetoothScan(@Req() req: object, @Body() body?: { adapterId?: string; enabled?: boolean }) {
-    if (!this.mediaService || !this.bluetoothService) throw new NotFoundException({ error: 'bluetooth_service_unavailable' });
+  async setBluetoothScan(
+    @Req() req: object,
+    @Body() body?: { adapterId?: string; enabled?: boolean },
+  ) {
+    if (!this.mediaService || !this.bluetoothService)
+      throw new NotFoundException({ error: 'bluetooth_service_unavailable' });
     actorFromMediaRequest(req, this.mediaService);
     return this.bluetoothService.setDiscovery(body?.adapterId ?? 'hci0', body?.enabled !== false);
   }
 
   @HttpCode(200)
   @Post('bluetooth/pair')
-  async pairBluetooth(@Req() req: object, @Body() body?: { adapterId?: string; address?: string; trust?: boolean }) {
-    if (!this.mediaService || !this.bluetoothService || !body?.address) throw new BadRequestException({ error: 'invalid_bluetooth_address' });
+  async pairBluetooth(
+    @Req() req: object,
+    @Body() body?: { adapterId?: string; address?: string; trust?: boolean },
+  ) {
+    if (!this.mediaService || !this.bluetoothService || !body?.address)
+      throw new BadRequestException({ error: 'invalid_bluetooth_address' });
     actorFromMediaRequest(req, this.mediaService);
-    return this.bluetoothService.pairDevice({ adapterId: body.adapterId, address: body.address, trust: body.trust });
+    return this.bluetoothService.pairDevice({
+      adapterId: body.adapterId,
+      address: body.address,
+      trust: body.trust,
+    });
   }
 
   @HttpCode(200)
   @Post('bluetooth/connect')
-  async connectBluetooth(@Req() req: object, @Body() body?: { adapterId?: string; address?: string; explicitTransfer?: boolean }) {
-    if (!this.mediaService || !this.bluetoothService || !body?.address) throw new BadRequestException({ error: 'invalid_bluetooth_address' });
+  async connectBluetooth(
+    @Req() req: object,
+    @Body() body?: { adapterId?: string; address?: string; explicitTransfer?: boolean },
+  ) {
+    if (!this.mediaService || !this.bluetoothService || !body?.address)
+      throw new BadRequestException({ error: 'invalid_bluetooth_address' });
     actorFromMediaRequest(req, this.mediaService);
-    return this.bluetoothService.connectDevice({ adapterId: body.adapterId, address: body.address, explicitTransfer: body.explicitTransfer });
+    return this.bluetoothService.connectDevice({
+      adapterId: body.adapterId,
+      address: body.address,
+      explicitTransfer: body.explicitTransfer,
+    });
   }
 
   @HttpCode(200)
   @Post('bluetooth/disconnect')
-  async disconnectBluetooth(@Req() req: object, @Body() body?: { adapterId?: string; address?: string }) {
-    if (!this.mediaService || !this.bluetoothService || !body?.address) throw new BadRequestException({ error: 'invalid_bluetooth_address' });
+  async disconnectBluetooth(
+    @Req() req: object,
+    @Body() body?: { adapterId?: string; address?: string },
+  ) {
+    if (!this.mediaService || !this.bluetoothService || !body?.address)
+      throw new BadRequestException({ error: 'invalid_bluetooth_address' });
     actorFromMediaRequest(req, this.mediaService);
-    return this.bluetoothService.disconnectDevice({ adapterId: body.adapterId, address: body.address });
+    return this.bluetoothService.disconnectDevice({
+      adapterId: body.adapterId,
+      address: body.address,
+    });
   }
 
   @HttpCode(200)
   @Post('bluetooth/forget')
-  async forgetBluetooth(@Req() req: object, @Body() body?: { adapterId?: string; address?: string }) {
-    if (!this.mediaService || !this.bluetoothService || !body?.address) throw new BadRequestException({ error: 'invalid_bluetooth_address' });
+  async forgetBluetooth(
+    @Req() req: object,
+    @Body() body?: { adapterId?: string; address?: string },
+  ) {
+    if (!this.mediaService || !this.bluetoothService || !body?.address)
+      throw new BadRequestException({ error: 'invalid_bluetooth_address' });
     actorFromMediaRequest(req, this.mediaService);
     return this.bluetoothService.forgetDevice({ adapterId: body.adapterId, address: body.address });
   }
@@ -205,22 +250,35 @@ export class MediaSyncAndBluetoothController {
   @Post('bluetooth/receiver')
   async configureBluetoothReceiver(
     @Req() req: object,
-    @Body() body?: { enabled?: boolean; adapterId?: string; acceptOnlyTrusted?: boolean; targetDeviceIds?: string[] },
+    @Body()
+    body?: {
+      enabled?: boolean;
+      adapterId?: string;
+      acceptOnlyTrusted?: boolean;
+      targetDeviceIds?: string[];
+    },
   ) {
-    if (!this.mediaService || !this.bluetoothService) throw new NotFoundException({ error: 'bluetooth_service_unavailable' });
+    if (!this.mediaService || !this.bluetoothService)
+      throw new NotFoundException({ error: 'bluetooth_service_unavailable' });
     actorFromMediaRequest(req, this.mediaService);
     return this.bluetoothService.configureReceiver(body ?? {});
   }
 
   @HttpCode(200)
   @Post('bluetooth/receiver/discoverable')
-  async openBluetoothDiscoverableWindow(@Req() req: object, @Body() body?: { timeoutSec?: number }) {
-    if (!this.mediaService || !this.bluetoothService) throw new NotFoundException({ error: 'bluetooth_service_unavailable' });
+  async openBluetoothDiscoverableWindow(
+    @Req() req: object,
+    @Body() body?: { timeoutSec?: number },
+  ) {
+    if (!this.mediaService || !this.bluetoothService)
+      throw new NotFoundException({ error: 'bluetooth_service_unavailable' });
     actorFromMediaRequest(req, this.mediaService);
     return this.bluetoothService.enableReceiverPairingWindow(body?.timeoutSec ?? 60);
   }
 
-  @ApiOperation({ summary: 'Create a cross-device acoustic calibration session (desktop/mobile/QR browser)' })
+  @ApiOperation({
+    summary: 'Create a cross-device acoustic calibration session (desktop/mobile/QR browser)',
+  })
   @Post('calibration/sessions')
   createCalibrationSession(
     @Req() req: object,
@@ -234,15 +292,20 @@ export class MediaSyncAndBluetoothController {
       trialsPerSpeaker?: number;
     },
   ) {
-    if (!this.mediaService || !this.calibrationService) throw new NotFoundException({ error: 'calibration_service_unavailable' });
+    if (!this.mediaService || !this.calibrationService)
+      throw new NotFoundException({ error: 'calibration_service_unavailable' });
     actorFromMediaRequest(req, this.mediaService);
     const devices = this.mediaService.listReconciledDevices();
     const hubId = this.bluetoothService?.getHubId() ?? 'hub-standalone-01';
-    const wantedIds = Array.isArray(body?.deviceIds) && body.deviceIds.length > 0 ? body.deviceIds : undefined;
-    const matched = wantedIds ? devices.filter((d) => wantedIds.includes(d.id)) : devices.slice(0, 6);
+    const wantedIds =
+      Array.isArray(body?.deviceIds) && body.deviceIds.length > 0 ? body.deviceIds : undefined;
+    const matched = wantedIds
+      ? devices.filter((d) => wantedIds.includes(d.id))
+      : devices.slice(0, 6);
 
     const targets = matched.map((dev) => {
-      const ep = dev.endpoints.find((e) => e.protocol === dev.preferredProtocol) ?? dev.endpoints[0];
+      const ep =
+        dev.endpoints.find((e) => e.protocol === dev.preferredProtocol) ?? dev.endpoints[0];
       const protocol = ep?.protocol ?? dev.preferredProtocol;
       return {
         physicalDeviceId: dev.id,
@@ -250,14 +313,18 @@ export class MediaSyncAndBluetoothController {
         label: dev.name,
         protocol,
         hubId,
-        audioBackend: protocol === 'physical' || protocol === 'bluetooth' ? ('coreaudio' as const) : ('network-protocol' as const),
+        audioBackend:
+          protocol === 'physical' || protocol === 'bluetooth'
+            ? ('coreaudio' as const)
+            : ('network-protocol' as const),
         bluetoothProfile: protocol === 'bluetooth' ? ('a2dp' as const) : ('none' as const),
         codec: protocol === 'bluetooth' ? 'aac' : 'pcm-f32le',
         sampleRate: 48_000,
         channelLayout: '2.0' as const,
       };
     });
-    if (targets.length === 0) throw new BadRequestException({ error: 'no_calibration_speakers_selected' });
+    if (targets.length === 0)
+      throw new BadRequestException({ error: 'no_calibration_speakers_selected' });
 
     const baselineCompensationByEndpoint = new Map<string, number>();
     if (body?.routeId) {

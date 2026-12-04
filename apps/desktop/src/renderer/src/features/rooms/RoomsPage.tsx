@@ -58,7 +58,7 @@ export function RoomsPage({
           />
         </Text>
         <HausButton
-          variant="secondary"
+          variant="plain"
           isDisabled={!snapshot.user.is_admin}
           onPress={() => setEditing(null)}
         >
@@ -98,7 +98,7 @@ export function RoomsPage({
                 <Box className="room-management-actions">
                   <HausButton
                     isIconOnly
-                    variant="ghost"
+                    variant="plain"
                     aria-label={`Add devices to ${room.name}`}
                     isDisabled={!snapshot.user.is_admin}
                     onPress={() => setAddingDevices(room)}
@@ -107,7 +107,7 @@ export function RoomsPage({
                   </HausButton>
                   <HausButton
                     isIconOnly
-                    variant="ghost"
+                    variant="plain"
                     aria-label={`Settings for ${room.name}`}
                     isDisabled={!snapshot.user.is_admin}
                     onPress={() => setEditing(room)}
@@ -116,7 +116,7 @@ export function RoomsPage({
                   </HausButton>
                   <HausButton
                     isIconOnly
-                    variant="ghost"
+                    variant="plain"
                     aria-label={`Remove ${room.name}`}
                     isDisabled={!snapshot.user.is_admin}
                     onPress={() => setDeleting(room)}
@@ -144,7 +144,7 @@ export function RoomsPage({
             {query ? 'Try another room name.' : 'Create a room to bring its devices together.'}
           </Text>
           {!query && snapshot.user.is_admin && (
-            <HausButton variant="secondary" onPress={() => setEditing(null)}>
+            <HausButton variant="plain" onPress={() => setEditing(null)}>
               <Plus size={16} />
               Create room
             </HausButton>

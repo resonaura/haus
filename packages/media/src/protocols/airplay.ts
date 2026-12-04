@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync } from 'node:crypto';
+import { createPrivateKey, createPublicKey, generateKeyPairSync } from 'node:crypto';
 import { createServer, type Server, type Socket } from 'node:net';
 import { AIRPLAY_RECEIVER_CATEGORIES, type AirPlayReceiverCategory } from '@haus/core/media';
 import { AirPlayHapPairVerifyServer } from './airplay-pairing.js';
@@ -17,183 +17,6 @@ import {
 
 export * from './airplay-pairing.js';
 export * from './airplay-transport.js';
-
-/**
- * Documented `_airplay._tcp` 64-bit feature flags (split into `0xLOW,0xHIGH` hex TXT string).
- * Only capabilities genuinely implemented and verified in a given configuration are advertised.
- */
-export const AIRPLAY_FEATURE_BITS = {
-  Audio: 1n << 9n,
-  RedundantAudio: 1n << 11n,
-  AudioPcm: 1n << 18n,
-  AudioAlac: 1n << 19n,
-  AudioAac: 1n << 20n,
-  SupportsLegacyPairing: 1n << 27n,
-  SupportsUnifiedMediaControl: 1n << 30n,
-  SupportsCoreUtilsPairingAndEncryption: 1n << 38n,
-  SupportsBufferedAudio: 1n << 40n,
-  SupportsPTP: 1n << 41n,
-  SupportsHKPairingAndAccessControl: 1n << 46n,
-  SupportsTransientPairing: 1n << 48n,
-} as const;
-
-export interface ParsedAirPlayTxt {
-  readonly deviceId?: string;
-  readonly model?: string;
-  readonly publicIdentity?: string;
-  readonly groupUuid?: string;
-  readonly featuresMask: bigint;
-  readonly supportsAirPlay2Multiroom: boolean;
-  readonly supportsPtpClock: boolean;
-  readonly supportsHomeKitSpeakerPairing: boolean;
-  readonly requiresPasswordOrPin: boolean;
-}
-
-export function parseAirPlayFeaturesField(raw?: string): bigint {
-  if (!raw) return 0n;
-  const parts = raw.split(',').map((p) => p.trim());
-  const parseHex = (s?: string): bigint => {
-    if (!s) return 0n;
-    const clean = s.toLowerCase().replace(/^0x/, '');
-    if (!/^[0-9a-f]+$/.test(clean)) return 0n;
-    return BigInt(`0x${clean}`);
-  };
-  const low = parseHex(parts[0]);
-  const high = parseHex(parts[1]);
-  return (high << 32n) | (low & 0xffffffffn);
-}
-
-export function formatAirPlayFeaturesField(mask: bigint): string {
-  const low = Number(mask & 0xffffffffn) >>> 0;
-  const high = Number((mask >> 32n) & 0xffffffffn) >>> 0;
-  return high > 0
-    ? `0x${low.toString(16).toUpperCase()},0x${high.toString(16).toUpperCase()}`
-    : `0x${low.toString(16).toUpperCase()}`;
-}
-
-export function parseAirPlayAdvertisementTxt(
-  txt: Readonly<Record<string, string>>,
-): ParsedAirPlayTxt {
-  const featuresMask = parseAirPlayFeaturesField(txt.features ?? txt.ft);
-  const flags = Number.parseInt(String(txt.flags ?? txt.sf ?? '0').replace(/^0x/i, ''), 16) || 0;
-
-  return {
-    deviceId: txt.deviceid ?? txt.id,
-    model: txt.model ?? txt.am,
-    publicIdentity: txt.pi ?? txt.psi,
-    groupUuid: txt.gid,
-    featuresMask,
-    supportsAirPlay2Multiroom:
-      (featuresMask & AIRPLAY_FEATURE_BITS.SupportsBufferedAudio) !== 0n &&
-      (featuresMask & AIRPLAY_FEATURE_BITS.SupportsPTP) !== 0n,
-    supportsPtpClock: (featuresMask & AIRPLAY_FEATURE_BITS.SupportsPTP) !== 0n,
-    supportsHomeKitSpeakerPairing:
-      (featuresMask & AIRPLAY_FEATURE_BITS.SupportsHKPairingAndAccessControl) !== 0n,
-    requiresPasswordOrPin: (flags & 0x80) !== 0 || txt.pw === 'true' || txt.pw === '1',
-  };
-}
-
-export interface AirPlayReceiverAdvertisementSpec {
-  readonly hubId: string;
-  readonly friendlyName: string;
-  readonly category: AirPlayReceiverCategory;
-  readonly port: number;
-  readonly deviceMacId: string;
-  readonly ed25519PublicKeyHex: string;
-  readonly ptpAvailable: boolean;
-  readonly appleHomeEnabled: boolean;
-  readonly requiresPin: boolean;
-}
-
-/**
- * Builds truthful `_airplay._tcp` and `_raop._tcp` DNS-SD advertisements.
- * Advertises PTP / AirPlay 2 multiroom & Apple Home speaker pairing ONLY when `ptpAvailable` / `appleHomeEnabled` are active.
- */
-export function buildAirPlayReceiverAdvertisements(spec: AirPlayReceiverAdvertisementSpec): {
-  readonly airplayService: {
-    readonly name: string;
-    readonly type: '_airplay._tcp';
-    readonly port: number;
-    readonly txt: Record<string, string>;
-  };
-  readonly raopService: {
-    readonly name: string;
-    readonly type: '_raop._tcp';
-    readonly port: number;
-    readonly txt: Record<string, string>;
-  };
-} {
-  let mask =
-    AIRPLAY_FEATURE_BITS.Audio |
-    AIRPLAY_FEATURE_BITS.RedundantAudio |
-    AIRPLAY_FEATURE_BITS.AudioPcm |
-    AIRPLAY_FEATURE_BITS.AudioAlac |
-    AIRPLAY_FEATURE_BITS.AudioAac |
-    AIRPLAY_FEATURE_BITS.SupportsCoreUtilsPairingAndEncryption |
-    AIRPLAY_FEATURE_BITS.SupportsTransientPairing;
-
-  if (spec.ptpAvailable) {
-    mask |=
-      AIRPLAY_FEATURE_BITS.SupportsBufferedAudio |
-      AIRPLAY_FEATURE_BITS.SupportsPTP |
-      AIRPLAY_FEATURE_BITS.SupportsUnifiedMediaControl;
-  }
-  if (spec.appleHomeEnabled && spec.ptpAvailable) {
-    mask |= AIRPLAY_FEATURE_BITS.SupportsHKPairingAndAccessControl;
-  }
-
-  const categoryMeta = AIRPLAY_RECEIVER_CATEGORIES[spec.category];
-  const publicUuid = createHash('sha256')
-    .update(`haus-airplay-pi:${spec.hubId}`)
-    .digest('hex')
-    .slice(0, 32)
-    .replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
-
-  const flags = spec.requiresPin ? '0x84' : '0x4';
-  const compactHexMac = spec.deviceMacId.replace(/[^0-9A-Fa-f]/g, '').toUpperCase();
-
-  return {
-    airplayService: {
-      name: spec.friendlyName,
-      type: '_airplay._tcp',
-      port: spec.port,
-      txt: {
-        acl: '0',
-        deviceid: spec.deviceMacId.toUpperCase(),
-        features: formatAirPlayFeaturesField(mask),
-        flags,
-        model: categoryMeta.advertisedModelToken,
-        manufacturer: 'Haus',
-        pi: publicUuid,
-        pk: spec.ed25519PublicKeyHex,
-        srcvers: '366.0',
-        vv: '2',
-      },
-    },
-    raopService: {
-      name: `${compactHexMac}@${spec.friendlyName}`,
-      type: '_raop._tcp',
-      port: spec.port,
-      txt: {
-        ch: '2',
-        cn: '0,1,2',
-        da: 'true',
-        et: '0,4',
-        ft: formatAirPlayFeaturesField(mask),
-        md: '0,1,2',
-        am: categoryMeta.advertisedModelToken,
-        pk: spec.ed25519PublicKeyHex,
-        pw: spec.requiresPin ? 'true' : 'false',
-        sf: flags,
-        sr: '44100',
-        ss: '16',
-        tp: 'UDP',
-        vn: '65537',
-        vs: '366.0',
-      },
-    },
-  };
-}
 
 /**
  * Generates a persistent Ed25519 AirPlay / HomeKit speaker identity keypair for a Haus Hub.
@@ -322,9 +145,9 @@ export class AirPlayRtspControlServer {
             for (let i = 1; i < lines.length; i++) {
               const idx = lines[i]!.indexOf(':');
               if (idx > 0) {
-                headers[lines[i]!.slice(0, idx).trim().toLowerCase()] = lines[i]!
-                  .slice(idx + 1)
-                  .trim();
+                headers[lines[i]!.slice(0, idx).trim().toLowerCase()] = lines[i]!.slice(
+                  idx + 1,
+                ).trim();
               }
             }
             const contentLen = Math.max(
@@ -333,7 +156,9 @@ export class AirPlayRtspControlServer {
             );
             if (rawBuf.byteLength < headerEnd + 4 + contentLen) return;
 
-            const bodyBytes = Buffer.from(rawBuf.subarray(headerEnd + 4, headerEnd + 4 + contentLen));
+            const bodyBytes = Buffer.from(
+              rawBuf.subarray(headerEnd + 4, headerEnd + 4 + contentLen),
+            );
             rawBuf = rawBuf.subarray(headerEnd + 4 + contentLen);
             this.handleRtsp(socket, pairServer, reqLine, headers, bodyBytes);
           }
@@ -399,17 +224,33 @@ export class AirPlayRtspControlServer {
         if (path === '/info') {
           const model = AIRPLAY_RECEIVER_CATEGORIES[this.options.category].advertisedModelToken;
           if ((headers.accept ?? '').toLowerCase().includes('application/json')) {
-            reply('200 OK', { 'Content-Type': 'application/json' }, JSON.stringify({
-              name: this.options.friendlyName, deviceid: this.options.deviceMacId, model,
-              pk: this.identity.publicKeyHex, pairVerifySupported: true, fairPlayDrmSupported: false,
-            }));
+            reply(
+              '200 OK',
+              { 'Content-Type': 'application/json' },
+              JSON.stringify({
+                name: this.options.friendlyName,
+                deviceid: this.options.deviceMacId,
+                model,
+                pk: this.identity.publicKeyHex,
+                pairVerifySupported: true,
+                fairPlayDrmSupported: false,
+              }),
+            );
           } else {
-            reply('200 OK', { 'Content-Type': 'text/x-apple-plist+xml' }, formatAirPlayInfoPlistXml({
-              friendlyName: this.options.friendlyName, deviceMacId: this.options.deviceMacId,
-              model, publicKeyHex: this.identity.publicKeyHex,
-            }));
+            reply(
+              '200 OK',
+              { 'Content-Type': 'text/x-apple-plist+xml' },
+              formatAirPlayInfoPlistXml({
+                friendlyName: this.options.friendlyName,
+                deviceMacId: this.options.deviceMacId,
+                model,
+                publicKeyHex: this.identity.publicKeyHex,
+              }),
+            );
           }
-        } else { reply('200 OK'); }
+        } else {
+          reply('200 OK');
+        }
         break;
       case 'POST':
         if (path === '/pair-verify') {
@@ -493,3 +334,16 @@ export class AirPlayRtspControlServer {
     await new Promise<void>((resolve) => srv.close(() => resolve()));
   }
 }
+
+export {
+  AIRPLAY_FEATURE_BITS,
+  parseAirPlayFeaturesField,
+  formatAirPlayFeaturesField,
+  parseAirPlayAdvertisementTxt,
+  buildAirPlayReceiverAdvertisements,
+} from './airplay/advertisement.js';
+
+export type {
+  ParsedAirPlayTxt,
+  AirPlayReceiverAdvertisementSpec,
+} from './airplay/advertisement.js';

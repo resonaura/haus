@@ -238,7 +238,7 @@ export function MediaCategoryBanner({
         <HausButton
           id="open-electron-audio-studio"
           size="sm"
-          variant="secondary"
+          variant="plain"
           onPress={onOpenStudio}
         >
           <Row align="center" gapPx={6}>

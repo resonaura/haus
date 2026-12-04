@@ -6,12 +6,14 @@
  */
 
 import * as React from 'react';
+import { renderBoxWithRim, renderPressableWithRim } from './rim.js';
 import { colorToken, insets, pct, px } from '../ir/geometry.js';
 import { SolidMaterial } from '../ir/materials.js';
 import type { UiMotionSpec } from '../ir/motion.js';
 import type { UiStyleSpec } from '../ir/node.js';
 import type {
   HostBlurEvent,
+  HostBounds,
   HostBoxSemantic,
   HostDataAttrs,
   HostKeyEvent,
@@ -27,9 +29,11 @@ import type {
 import { composeStyles, resolveInteractiveStyle } from '../styles/sheet.js';
 import { useHausUi } from './context.js';
 import { withHapticFeedback } from './activation.js';
+import { ForegroundContext } from './text/foreground.js';
 export * from './media.js';
 
 export interface BoxProps {
+  readonly onBoundsChange?: (bounds: HostBounds) => void;
   readonly id?: string;
   readonly className?: string;
   readonly semantic?: HostBoxSemantic;
@@ -115,7 +119,7 @@ export function Box({
       : undefined,
     style,
   );
-  return ctx.contentHost.renderBox({ ...rest, style: merged, dataKind }, ctx);
+  return renderBoxWithRim({ ...rest, style: merged, dataKind }, ctx);
 }
 
 export interface StackProps extends BoxProps {
@@ -146,7 +150,7 @@ export function Stack({
     },
     style,
   );
-  return ctx.contentHost.renderBox({ ...rest, style: merged, dataKind: 'stack' }, ctx);
+  return renderBoxWithRim({ ...rest, style: merged, dataKind: 'stack' }, ctx);
 }
 
 export interface RowProps extends StackProps {
@@ -178,7 +182,7 @@ export function Row({
     },
     style,
   );
-  return ctx.contentHost.renderBox({ ...rest, style: merged, dataKind: 'row' }, ctx);
+  return renderBoxWithRim({ ...rest, style: merged, dataKind: 'row' }, ctx);
 }
 
 export interface GridProps extends BoxProps {
@@ -210,7 +214,7 @@ export function Grid({
     },
     style,
   );
-  return ctx.contentHost.renderBox({ ...rest, style: merged, dataKind: 'grid' }, ctx);
+  return renderBoxWithRim({ ...rest, style: merged, dataKind: 'grid' }, ctx);
 }
 
 export interface TextProps {
@@ -246,8 +250,10 @@ const TONE_MAP = {
 
 export function Text({ tone, size, weight, mono, style, ...rest }: TextProps): React.ReactElement {
   const ctx = useHausUi();
+  const foreground = React.useContext(ForegroundContext);
   const hasTypography = tone !== undefined || size !== undefined || weight !== undefined || mono;
   const merged = composeStyles(
+    foreground ? { typography: { color: foreground } } : undefined,
     hasTypography
       ? {
           typography: {
@@ -308,6 +314,8 @@ export function Heading({
 }
 
 export interface PressableProps {
+  readonly onPointerDown?: () => void;
+  readonly onPointerUp?: () => void;
   readonly id?: string;
   readonly className?: string;
   readonly style?: UiStyleSpec;
@@ -327,6 +335,8 @@ export interface PressableProps {
   readonly ariaPressed?: boolean;
   readonly ariaExpanded?: boolean;
   readonly ariaControls?: string;
+  readonly ariaActiveDescendant?: string;
+  readonly ariaRequired?: boolean;
   readonly disabled?: boolean;
   /** Opt in only at a device power or lock command; navigation and settings have no power action. */
   readonly deviceAction?: import('../controls/haptics.js').DeviceHapticAction;
@@ -356,6 +366,8 @@ function StateTrackedPressable({
   selected,
   onPointerEnter,
   onPointerLeave,
+  onPointerDown,
+  onPointerUp,
   onKeyDown,
   onFocus,
   onBlur,
@@ -371,7 +383,7 @@ function StateTrackedPressable({
     ? resolveInteractiveStyle(style, { hovered, pressed, focused, disabled, selected })
     : undefined;
 
-  return ctx.contentHost.renderPressable(
+  return renderPressableWithRim(
     {
       ...rest,
       disabled,
@@ -390,10 +402,12 @@ function StateTrackedPressable({
         pointerDownRef.current = true;
         setFocused(false);
         setPressed(true);
+        onPointerDown?.();
       },
       onPointerUp: () => {
         pointerDownRef.current = false;
         setPressed(false);
+        onPointerUp?.();
       },
       onKeyDown: (event) => {
         pointerDownRef.current = false;
@@ -423,14 +437,17 @@ function StateTrackedPressable({
 export function Pressable(input: PressableProps): React.ReactElement {
   const ctx = useHausUi();
   const props = withHapticFeedback(input, ctx.haptics);
-  if (ctx.contentHost.nativeInteractiveStates) {
+  const rimStates = Object.values(props.style?.states ?? {}).some(
+    (state) => state?.glassRim !== undefined,
+  );
+  if (ctx.contentHost.nativeInteractiveStates && !rimStates) {
     const resolvedStyle = props.style
       ? resolveInteractiveStyle(props.style, {
           disabled: props.disabled,
           selected: props.selected,
         })
       : undefined;
-    return ctx.contentHost.renderPressable(
+    return renderPressableWithRim(
       {
         ...props,
         style: resolvedStyle,

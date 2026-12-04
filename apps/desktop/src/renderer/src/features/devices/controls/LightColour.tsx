@@ -121,7 +121,7 @@ export function LightColour({
       {effectsControl}
       <Button
         className="haus-colour-expand"
-        variant="ghost"
+        variant="plain"
         aria-expanded={expanded}
         onPress={() => setExpanded(!expanded)}
       >

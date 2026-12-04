@@ -17,6 +17,12 @@ export function GpuiSelect({
   style: StyleDesc;
   context: RenderContext;
 }) {
+  // Hidden `SelectInput` instances emitted purely for HTML `<form>` submission have no form role
+  // in GPUIX and must never mount a focusable or layout-occupying native `<Select>`.
+  if (props.ariaHidden || props.tabIndex === -1 || style.pointerEvents === 'none') {
+    return null;
+  }
+
   const foreground = resolveColorToCss(colorToken('textPrimary'), context.theme, false);
   const muted = resolveColorToCss(colorToken('textMuted'), context.theme, false);
   const surface = resolveColorToCss(colorToken('surfaceElevated'), context.theme, false);

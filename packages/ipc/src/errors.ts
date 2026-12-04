@@ -5,11 +5,13 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
+import type { SecureHttpTrust } from './http.js';
 import type { TerminalRuntimeScope, TerminalTarget } from '@haus/core/protocol';
 
 export interface TerminalAccessCredentials {
   readonly url: string;
   readonly token: string;
+  readonly tls?: Omit<SecureHttpTrust, 'origin'>;
 }
 
 /** Injectable pin store for Hub Ed25519 identity fingerprints per `(homeId, targetHubId)`. */

@@ -72,10 +72,7 @@ function ensureMacMenuTarget(koffi: typeof import('koffi')): { target: Pointer; 
     if (!targetClass) throw new Error('Could not register AppKit context menu target.');
     const signature = koffi.proto('void HausMenuSelect(void *self, void *cmd, void *sender)');
     const callback = koffi.register((_self: Pointer, _cmd: Pointer, sender: Pointer) => {
-      const tag = objc.func('objc_msgSend', 'long', ['void *', 'void *'])(
-        sender,
-        selector('tag'),
-      );
+      const tag = objc.func('objc_msgSend', 'long', ['void *', 'void *'])(sender, selector('tag'));
       macMenuSelectedTag = Number(tag);
     }, koffi.pointer(signature));
     if (!addMethod(targetClass, sel, callback, 'v@:@')) {
@@ -102,7 +99,11 @@ export async function showMacContextMenu(
   const objc = koffi.load('/usr/lib/libobjc.A.dylib');
   const bridge = appKitBridge(koffi);
   const selector = objc.func('void *sel_registerName(const char *name)');
-  const nsStringWithUtf8 = objc.func('objc_msgSend', 'void *', ['void *', 'void *', 'const char *']);
+  const nsStringWithUtf8 = objc.func('objc_msgSend', 'void *', [
+    'void *',
+    'void *',
+    'const char *',
+  ]);
   const initWithTitle = objc.func('objc_msgSend', 'void *', ['void *', 'void *', 'void *']);
   const initMenuItem = objc.func('objc_msgSend', 'void *', [
     'void *',
@@ -135,7 +136,11 @@ export async function showMacContextMenu(
   const idsByTag = new Map<number, string>();
   let nextTag = 1;
   const buildMenu = (entries: readonly ContextMenuItem[], title: string): Pointer => {
-    const menu = initWithTitle(bridge.id(nsMenuClass, 'alloc'), selector('initWithTitle:'), toNsString(title));
+    const menu = initWithTitle(
+      bridge.id(nsMenuClass, 'alloc'),
+      selector('initWithTitle:'),
+      toNsString(title),
+    );
     bridge.flag(menu, 'setAutoenablesItems:', false);
     for (const entry of entries) {
       if (entry.type === 'separator') {
@@ -186,7 +191,9 @@ export class NativeMenuService {
     private readonly macPresenter: (items: readonly ContextMenuItem[]) => Promise<string | null> = (
       items,
     ) => showMacContextMenu(items),
-    private readonly fallbackPresenter?: (items: readonly ContextMenuItem[]) => Promise<string | null>,
+    private readonly fallbackPresenter?: (
+      items: readonly ContextMenuItem[],
+    ) => Promise<string | null>,
   ) {}
 
   async showContextMenu(items: readonly ContextMenuItem[]): Promise<string | null> {

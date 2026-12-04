@@ -82,7 +82,8 @@ export function sanitizeSessionForRenderer(
 export function validateSessionCredentials(value: unknown): ClientSessionCredentials | null {
   if (typeof value !== 'object' || value === null) return null;
   const candidate = value as Record<string, unknown>;
-  if (candidate.transportTrust !== undefined && !validHubTransportTrust(candidate.transportTrust)) return null;
+  if (candidate.transportTrust !== undefined && !validHubTransportTrust(candidate.transportTrust))
+    return null;
 
   if (
     typeof candidate.hubUrl !== 'string' ||

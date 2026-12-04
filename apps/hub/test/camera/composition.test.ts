@@ -250,6 +250,14 @@ describe('Native camera controls in the Nest Hub composition', () => {
     expect(stale.status).toBe(200);
     expect(stale.headers.get('x-haus-snapshot-stale')).toBe('1');
     expect(stale.headers.get('x-haus-snapshot-captured-at')).toBe('1700000000000');
+
+    snapshotFrame.capture.mockClear();
+    const cached = await request(`/api/cameras/${cameraId}/snapshot?cached=1`);
+    expect(cached.status).toBe(200);
+    expect(cached.headers.get('x-haus-snapshot-stale')).toBe('1');
+    expect(cached.headers.get('x-haus-snapshot-captured-at')).toBe('1700000000000');
+    expect(Buffer.from(await cached.arrayBuffer())).toEqual(Buffer.from([255, 216, 255, 217]));
+    expect(snapshotFrame.capture).not.toHaveBeenCalled();
   });
 
   it('requires an authenticated session before requesting a native snapshot', async () => {
@@ -257,6 +265,7 @@ describe('Native camera controls in the Nest Hub composition', () => {
     const response = await fetch(`${origin}/api/cameras/${cameraId}/snapshot`);
     expect(response.status).toBe(401);
     expect(snapshotFrame.capture).not.toHaveBeenCalled();
+    expect((await fetch(`${origin}/api/cameras/${cameraId}/snapshot?cached=1`)).status).toBe(401);
   });
 
   it('returns not found for snapshots of cameras that are not imported', async () => {

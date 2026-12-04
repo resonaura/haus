@@ -123,7 +123,8 @@ export function SceneEditorModal({
             {canDelete && (
               <HausButton
                 id="config-editor-delete"
-                variant="danger"
+                variant="filled"
+                destructive
                 disabled={busy}
                 onPress={onRequestDelete}
               >
@@ -132,7 +133,7 @@ export function SceneEditorModal({
             )}
             <HausButton
               id="config-editor-test"
-              variant="secondary"
+              variant="plain"
               disabled={demo || busy || Object.keys(entities).length === 0}
               onPress={onTestScene}
             >
@@ -141,12 +142,12 @@ export function SceneEditorModal({
             </HausButton>
           </Row>
           <Row align="center" gapPx={8}>
-            <HausButton id="config-editor-cancel" variant="ghost" onPress={onRequestClose}>
+            <HausButton id="config-editor-cancel" variant="plain" onPress={onRequestClose}>
               <Text size={12.5}>Cancel</Text>
             </HausButton>
             <HausButton
               id="config-editor-save"
-              variant="primary"
+              variant="filled"
               isPending={busy}
               disabled={busy}
               onPress={onSave}
@@ -338,10 +339,10 @@ export function SceneEditorModal({
             >
               <Text size={12.5}>Discard unsaved scene changes?</Text>
               <Row gapPx={8}>
-                <HausButton variant="danger" size="sm" onPress={onConfirmDiscard}>
+                <HausButton variant="filled" destructive size="sm" onPress={onConfirmDiscard}>
                   <Text size={12}>Discard</Text>
                 </HausButton>
-                <HausButton variant="ghost" size="sm" onPress={onCancelDiscard}>
+                <HausButton variant="plain" size="sm" onPress={onCancelDiscard}>
                   <Text size={12}>Keep editing</Text>
                 </HausButton>
               </Row>
@@ -365,14 +366,15 @@ export function SceneEditorModal({
               <Text size={12.5}>{`Delete "${nameValue || 'scene'}" permanently?`}</Text>
               <Row gapPx={8}>
                 <HausButton
-                  variant="danger"
+                  variant="filled"
+                  destructive
                   size="sm"
                   disabled={busy}
                   onPress={onConfirmDelete}
                 >
                   <Text size={12}>Delete permanently</Text>
                 </HausButton>
-                <HausButton variant="ghost" size="sm" onPress={onCancelDelete}>
+                <HausButton variant="plain" size="sm" onPress={onCancelDelete}>
                   <Text size={12}>Keep</Text>
                 </HausButton>
               </Row>

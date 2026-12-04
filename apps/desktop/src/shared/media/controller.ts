@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
+import { useMicrophonePermission } from './runtime.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   MEDIA_API_PATHS,
@@ -15,11 +16,16 @@ import {
   type PhysicalMediaDevice,
   type SavedMediaGroup,
 } from '@haus/core/media';
-import type { Preferences } from '@haus/core/preferences';
-import { projectUniversalMediaFromSnapshot, type UniversalMediaProjection } from '@haus/ha/media';
-import type { HausAction, Snapshot } from '@haus/ha/types';
-import type { ActiveIntercomUiSession, SystemDriverUiStatus, UniversalMediaWorkspaceProps } from '@haus/ui/components';
-import { attachPttWindowSafetyRelease, clampVolumePct, filterActiveLocalVolumes, invokeStartIntercomSession, mergeNowPlayingSessionsWithHubRoute, recordExpiringLocalVolume } from './helpers';
+import { projectUniversalMediaFromSnapshot } from '@haus/ha/media';
+import type { ActiveIntercomUiSession, UniversalMediaWorkspaceProps } from '@haus/ui/components';
+import {
+  attachPttWindowSafetyRelease,
+  clampVolumePct,
+  filterActiveLocalVolumes,
+  invokeStartIntercomSession,
+  mergeNowPlayingSessionsWithHubRoute,
+  recordExpiringLocalVolume,
+} from './helpers';
 import {
   applyDeviceVolumeControl,
   buildSystemDriverWorkspaceProps,
@@ -32,32 +38,11 @@ import {
   saveAndSyncReceiverConfig,
 } from './route-helpers';
 import { useMediaSyncBluetoothCalibration } from './sync-hooks';
+import type { UniversalMediaRuntime, UniversalMediaControllerResult } from './runtime.js';
 
-export interface UniversalMediaRuntime {
-  readonly snapshot: Pick<Snapshot, 'states' | 'areas' | 'devices' | 'entities' | 'config'>;
-  readonly preferences: Pick<Preferences, 'mediaGroups' | 'mediaReceivers' | 'cameraTalkbackTargets' | 'hiddenApp'>;
-  readonly hubId?: string;
-  readonly hubName?: string;
-  readonly call: (action: HausAction) => Promise<unknown>;
-  readonly savePreferences: (patch: Partial<Preferences>) => void;
-  readonly requestHub?: (method: 'GET' | 'POST' | 'PATCH', path: string, body?: Record<string, unknown>) => Promise<unknown>;
-  readonly checkMicrophonePermission?: () => Promise<boolean>;
-  readonly requestMicrophonePermission?: () => Promise<boolean>;
-  readonly systemDriverStatus?: SystemDriverUiStatus;
-  readonly firstTimeHausAudioPrompt?: boolean;
-  readonly onInstallSystemDriver?: () => Promise<void>;
-  readonly onSelectSystemAudioAsDefault?: () => Promise<void>;
-  readonly restorePreviousOsOutput?: () => Promise<void>;
-  readonly onActiveRouteChange?: (routeId: string | undefined) => void;
-  readonly onError?: (error: unknown) => void;
-}
-
-export interface UniversalMediaControllerResult {
-  readonly projection: UniversalMediaProjection;
-  readonly workspaceProps: UniversalMediaWorkspaceProps;
-}
-
-export function useUniversalMediaController(runtime: UniversalMediaRuntime): UniversalMediaControllerResult {
+export function useUniversalMediaController(
+  runtime: UniversalMediaRuntime,
+): UniversalMediaControllerResult {
   const latest = useRef(runtime);
   latest.current = runtime;
 
@@ -65,7 +50,9 @@ export function useUniversalMediaController(runtime: UniversalMediaRuntime): Uni
   const [selectedGroupId, setSelectedGroupId] = useState<string | undefined>();
   const [activeRouteId, setActiveRouteId] = useState<string | undefined>();
   const [activeRouteLabel, setActiveRouteLabel] = useState<string | undefined>();
-  const [activeRouteVolumePct, setActiveRouteVolumePct] = useState<number>(SAFE_DEFAULT_STARTUP_VOLUME_PCT);
+  const [activeRouteVolumePct, setActiveRouteVolumePct] = useState<number>(
+    SAFE_DEFAULT_STARTUP_VOLUME_PCT,
+  );
   const [activeRouteMuted, setActiveRouteMuted] = useState<boolean>(false);
   const [routeError, setRouteError] = useState<string | undefined>();
   const selectedDeviceIdsRef = useRef<readonly string[]>([]);
@@ -74,27 +61,14 @@ export function useUniversalMediaController(runtime: UniversalMediaRuntime): Uni
   activeRouteIdRef.current = activeRouteId;
   const routeOpSeqRef = useRef(0);
   const [protocolOverrides, setProtocolOverrides] = useState<Record<string, MediaProtocolId>>({});
-  const [localVolumes, setLocalVolumes] = useState<Record<string, { value: number; expiresAt: number }>>({});
+  const [localVolumes, setLocalVolumes] = useState<
+    Record<string, { value: number; expiresAt: number }>
+  >({});
   const [activeIntercom, setActiveIntercom] = useState<ActiveIntercomUiSession | undefined>();
-  const [micPermissionGranted, setMicPermissionGranted] = useState(false);
+  const [micPermissionGranted, setMicPermissionGranted] = useMicrophonePermission(
+    runtime.checkMicrophonePermission,
+  );
   const [authorizedNearbyIds, setAuthorizedNearbyIds] = useState<readonly string[]>([]);
-
-  useEffect(() => {
-    let cancelled = false;
-    if (runtime.checkMicrophonePermission) {
-      void runtime
-        .checkMicrophonePermission()
-        .then((granted) => {
-          if (!cancelled) setMicPermissionGranted(granted);
-        })
-        .catch(() => {
-          if (!cancelled) setMicPermissionGranted(false);
-        });
-    }
-    return () => {
-      cancelled = true;
-    };
-  }, [runtime.checkMicrophonePermission]);
 
   const projection = useMemo(
     () =>
@@ -106,14 +80,22 @@ export function useUniversalMediaController(runtime: UniversalMediaRuntime): Uni
     [protocolOverrides, runtime.hubId, runtime.hubName, runtime.preferences, runtime.snapshot],
   );
 
-  const mergedVolumes = useMemo(() => filterActiveLocalVolumes(projection.deviceVolumesPct, localVolumes), [localVolumes, projection.deviceVolumesPct]);
+  const mergedVolumes = useMemo(
+    () => filterActiveLocalVolumes(projection.deviceVolumesPct, localVolumes),
+    [localVolumes, projection.deviceVolumesPct],
+  );
 
   const reportError = useCallback((err: unknown) => {
     latest.current.onError?.(err);
   }, []);
 
   const startHubRoute = useCallback(
-    async (deviceIds: readonly string[], label: string, groupId?: string, sourceKind: 'home-device' | 'client-system-audio' = 'home-device') => {
+    async (
+      deviceIds: readonly string[],
+      label: string,
+      groupId?: string,
+      sourceKind: 'home-device' | 'client-system-audio' = 'home-device',
+    ) => {
       const opSeq = ++routeOpSeqRef.current;
       await executeStartHubRoute(
         { opSeq, deviceIds, label, groupId, sourceKind },
@@ -149,7 +131,9 @@ export function useUniversalMediaController(runtime: UniversalMediaRuntime): Uni
       setActiveRouteVolumePct(safe);
       const rid = activeRouteIdRef.current;
       if (rid && latest.current.requestHub) {
-        void latest.current.requestHub('POST', MEDIA_API_PATHS.routeVolume(rid), { volumePct: safe }).catch(reportError);
+        void latest.current
+          .requestHub('POST', MEDIA_API_PATHS.routeVolume(rid), { volumePct: safe })
+          .catch(reportError);
       }
     },
     [reportError],
@@ -160,7 +144,9 @@ export function useUniversalMediaController(runtime: UniversalMediaRuntime): Uni
       setActiveRouteMuted(muted);
       const rid = activeRouteIdRef.current;
       if (rid && latest.current.requestHub) {
-        void latest.current.requestHub('POST', MEDIA_API_PATHS.routeMute(rid), { muted }).catch(reportError);
+        void latest.current
+          .requestHub('POST', MEDIA_API_PATHS.routeMute(rid), { muted })
+          .catch(reportError);
       }
     },
     [reportError],
@@ -183,7 +169,11 @@ export function useUniversalMediaController(runtime: UniversalMediaRuntime): Uni
   }, [reportError]);
 
   const dispatchSessionCommand = useCallback(
-    (sessionId: string, command: 'play-pause' | 'next' | 'previous' | 'stop' | 'volume' | 'mute' | 'seek', val?: number | boolean) =>
+    (
+      sessionId: string,
+      command: 'play-pause' | 'next' | 'previous' | 'stop' | 'volume' | 'mute' | 'seek',
+      val?: number | boolean,
+    ) =>
       dispatchUnifiedSessionCommand({
         sessionId,
         command,
@@ -209,7 +199,9 @@ export function useUniversalMediaController(runtime: UniversalMediaRuntime): Uni
     (deviceId: string) => {
       setSelectedGroupId(undefined);
       const cur = selectedDeviceIdsRef.current;
-      const next = cur.includes(deviceId) ? cur.filter((id) => id !== deviceId) : [...cur, deviceId];
+      const next = cur.includes(deviceId)
+        ? cur.filter((id) => id !== deviceId)
+        : [...cur, deviceId];
       selectedDeviceIdsRef.current = next;
       setSelectedDeviceIds(next);
       void startHubRoute(next, formatRouteDisplayLabel(projection.devices, next));
@@ -237,7 +229,11 @@ export function useUniversalMediaController(runtime: UniversalMediaRuntime): Uni
   );
 
   const onPlayEverywhere = useCallback(() => {
-    const allHomeSpeakers = projection.devices.filter((d: PhysicalMediaDevice) => d.supportsSpeaker && d.available && d.scope !== 'client-local').map((d) => d.id);
+    const allHomeSpeakers = projection.devices
+      .filter(
+        (d: PhysicalMediaDevice) => d.supportsSpeaker && d.available && d.scope !== 'client-local',
+      )
+      .map((d) => d.id);
     setSelectedGroupId(undefined);
     selectedDeviceIdsRef.current = allHomeSpeakers;
     setSelectedDeviceIds(allHomeSpeakers);
@@ -261,14 +257,17 @@ export function useUniversalMediaController(runtime: UniversalMediaRuntime): Uni
     [projection.devices, reportError],
   );
 
-  const onOverrideProtocol = useCallback((deviceId: string, protocol: MediaProtocolId | undefined) => {
-    setProtocolOverrides((prev) => {
-      const next = { ...prev };
-      if (protocol) next[deviceId] = protocol;
-      else delete next[deviceId];
-      return next;
-    });
-  }, []);
+  const onOverrideProtocol = useCallback(
+    (deviceId: string, protocol: MediaProtocolId | undefined) => {
+      setProtocolOverrides((prev) => {
+        const next = { ...prev };
+        if (protocol) next[deviceId] = protocol;
+        else delete next[deviceId];
+        return next;
+      });
+    },
+    [],
+  );
 
   const onSaveGroup = useCallback(
     (group: SavedMediaGroup) => {
@@ -288,7 +287,9 @@ export function useUniversalMediaController(runtime: UniversalMediaRuntime): Uni
   const onTestChannelTone = useCallback(
     (targetDeviceId: string, role: string) => {
       if (!latest.current.requestHub) return;
-      void latest.current.requestHub('POST', MEDIA_API_PATHS.testTone, { targetDeviceId, role, levelDbfs: -24 }).catch(reportError);
+      void latest.current
+        .requestHub('POST', MEDIA_API_PATHS.testTone, { targetDeviceId, role, levelDbfs: -24 })
+        .catch(reportError);
     },
     [reportError],
   );
@@ -364,13 +365,17 @@ export function useUniversalMediaController(runtime: UniversalMediaRuntime): Uni
     const callId = activeIntercom?.callId;
     setActiveIntercom(undefined);
     if (callId && latest.current.requestHub) {
-      void latest.current.requestHub('POST', MEDIA_API_PATHS.intercomStop(callId), {}).catch(reportError);
+      void latest.current
+        .requestHub('POST', MEDIA_API_PATHS.intercomStop(callId), {})
+        .catch(reportError);
     }
   }, [activeIntercom?.callId, reportError]);
   const onEmergencyStopIntercom = useCallback(() => {
     setActiveIntercom(undefined);
     if (latest.current.requestHub) {
-      void latest.current.requestHub('POST', MEDIA_API_PATHS.intercomEmergencyStop, {}).catch(reportError);
+      void latest.current
+        .requestHub('POST', MEDIA_API_PATHS.intercomEmergencyStop, {})
+        .catch(reportError);
     }
   }, [reportError]);
 
@@ -383,13 +388,18 @@ export function useUniversalMediaController(runtime: UniversalMediaRuntime): Uni
     (deviceId: string) => {
       setAuthorizedNearbyIds((prev) => (prev.includes(deviceId) ? prev : [...prev, deviceId]));
       if (latest.current.requestHub) {
-        void latest.current.requestHub('POST', MEDIA_API_PATHS.nearbyAuthorize, { deviceId }).catch(reportError);
+        void latest.current
+          .requestHub('POST', MEDIA_API_PATHS.nearbyAuthorize, { deviceId })
+          .catch(reportError);
       }
     },
     [reportError],
   );
 
-  const rooms = useMemo(() => runtime.snapshot.areas.map((a) => ({ id: a.area_id, name: a.name })), [runtime.snapshot.areas]);
+  const rooms = useMemo(
+    () => runtime.snapshot.areas.map((a) => ({ id: a.area_id, name: a.name })),
+    [runtime.snapshot.areas],
+  );
   const syncAndCal = useMediaSyncBluetoothCalibration({
     activeRouteId,
     requestHub: runtime.requestHub,
@@ -407,7 +417,15 @@ export function useUniversalMediaController(runtime: UniversalMediaRuntime): Uni
         destinationDeviceIds: selectedDeviceIds,
         primaryProtocol: resolveDeviceProtocolHint(projection.devices, selectedDeviceIds),
       }),
-    [activeRouteId, activeRouteLabel, activeRouteMuted, activeRouteVolumePct, projection.devices, projection.nowPlayingSessions, selectedDeviceIds],
+    [
+      activeRouteId,
+      activeRouteLabel,
+      activeRouteMuted,
+      activeRouteVolumePct,
+      projection.devices,
+      projection.nowPlayingSessions,
+      selectedDeviceIds,
+    ],
   );
 
   const workspaceProps: UniversalMediaWorkspaceProps = {
@@ -457,7 +475,10 @@ export function useUniversalMediaController(runtime: UniversalMediaRuntime): Uni
     onStartIntercom,
     onEngagePushToTalk: () => sendPttHeartbeat(true),
     onReleasePushToTalk: () => sendPttHeartbeat(false),
-    onToggleMuteIntercom: (muted) => setActiveIntercom((cur) => (cur ? { ...cur, muted, microphoneActive: !muted && cur.microphoneActive } : cur)),
+    onToggleMuteIntercom: (muted) =>
+      setActiveIntercom((cur) =>
+        cur ? { ...cur, muted, microphoneActive: !muted && cur.microphoneActive } : cur,
+      ),
     onEndIntercom,
     onEmergencyStopIntercom,
     onSaveReceiverConfig,
@@ -466,3 +487,5 @@ export function useUniversalMediaController(runtime: UniversalMediaRuntime): Uni
 
   return { projection, workspaceProps };
 }
+
+export type { UniversalMediaRuntime, UniversalMediaControllerResult } from './runtime.js';

@@ -104,7 +104,7 @@ export function WaterHeaterControls({
           {modes.map((option) => (
             <HausButton
               key={option}
-              variant="secondary"
+              variant="plain"
               isDisabled={disabled}
               aria-pressed={mode === option}
               onPress={() => act('heater-mode', option)}

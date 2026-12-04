@@ -91,7 +91,9 @@ export function PortableConfigEditorModal({
   readonly sceneIcon?: string;
   readonly sceneSearch: string;
   readonly sceneAccessories: readonly PortableSceneAccessoryOption[];
-  readonly sceneTargets: Readonly<Record<string, { readonly on: boolean; readonly brightness?: number }>>;
+  readonly sceneTargets: Readonly<
+    Record<string, { readonly on: boolean; readonly brightness?: number }>
+  >;
   readonly triggers: readonly PortableAutomationBlock[];
   readonly conditions: readonly PortableAutomationBlock[];
   readonly actions: readonly PortableAutomationBlock[];
@@ -133,23 +135,32 @@ export function PortableConfigEditorModal({
         <Row align="center" justify="between" gapPx={10} style={{ layout: { width: pct(100) } }}>
           <Box>
             {canDelete && (
-              <HausButton id="config-editor-delete" variant="danger" disabled={busy} onPress={onRequestDelete}>
+              <HausButton
+                id="config-editor-delete"
+                variant="filled"
+                destructive
+                disabled={busy}
+                onPress={onRequestDelete}
+              >
                 <Text size={12.5}>Delete</Text>
               </HausButton>
             )}
           </Box>
           <Row align="center" gapPx={8}>
-            <HausButton id="config-editor-cancel" variant="ghost" onPress={onRequestClose}>
+            <HausButton id="config-editor-cancel" variant="plain" onPress={onRequestClose}>
               <Text size={12.5}>Cancel</Text>
             </HausButton>
             <HausButton
               id="config-editor-save"
-              variant="primary"
+              variant="filled"
               isPending={busy}
               disabled={busy}
               onPress={onSave}
             >
-              <Text size={12.5} style={{ typography: { color: colorToken('accentForeground'), weight: 600 } }}>
+              <Text
+                size={12.5}
+                style={{ typography: { color: colorToken('accentForeground'), weight: 600 } }}
+              >
                 {demo ? 'Connect to save' : 'Save'}
               </Text>
             </HausButton>
@@ -219,7 +230,7 @@ export function PortableConfigEditorModal({
               <Row align="center" gapPx={10} wrap>
                 <HausButton
                   id="config-editor-test"
-                  variant="secondary"
+                  variant="plain"
                   size="sm"
                   disabled={demo || busy || Object.keys(sceneTargets).length === 0}
                   onPress={onTestScene}
@@ -252,7 +263,11 @@ export function PortableConfigEditorModal({
                   key={blockKind}
                   kind={blockKind}
                   blocks={
-                    blockKind === 'triggers' ? triggers : blockKind === 'conditions' ? conditions : actions
+                    blockKind === 'triggers'
+                      ? triggers
+                      : blockKind === 'conditions'
+                        ? conditions
+                        : actions
                   }
                   entityOptions={entityOptions}
                   serviceOptions={serviceOptions}
@@ -301,10 +316,10 @@ export function PortableConfigEditorModal({
             >
               <Text size={12.5}>Discard unsaved changes?</Text>
               <Row gapPx={8}>
-                <HausButton variant="danger" size="sm" onPress={onConfirmDiscard}>
+                <HausButton variant="filled" destructive size="sm" onPress={onConfirmDiscard}>
                   <Text size={12}>Discard</Text>
                 </HausButton>
-                <HausButton variant="ghost" size="sm" onPress={onCancelDiscard}>
+                <HausButton variant="plain" size="sm" onPress={onCancelDiscard}>
                   <Text size={12}>Keep editing</Text>
                 </HausButton>
               </Row>
@@ -327,10 +342,16 @@ export function PortableConfigEditorModal({
             >
               <Text size={12.5}>{`Delete "${nameValue || kind}" from Haus Hub?`}</Text>
               <Row gapPx={8}>
-                <HausButton variant="danger" size="sm" disabled={busy} onPress={onConfirmDelete}>
+                <HausButton
+                  variant="filled"
+                  destructive
+                  size="sm"
+                  disabled={busy}
+                  onPress={onConfirmDelete}
+                >
                   <Text size={12}>Delete permanently</Text>
                 </HausButton>
-                <HausButton variant="ghost" size="sm" onPress={onCancelDelete}>
+                <HausButton variant="plain" size="sm" onPress={onCancelDelete}>
                   <Text size={12}>Keep</Text>
                 </HausButton>
               </Row>

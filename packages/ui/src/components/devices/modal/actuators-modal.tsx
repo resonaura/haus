@@ -113,7 +113,7 @@ export function CoverModalPanel({
               <HausButton
                 id={`${idPrefix}-open`}
                 size="sm"
-                variant="secondary"
+                variant="plain"
                 fullWidth
                 disabled={disabled}
                 onPress={onOpen}
@@ -126,7 +126,7 @@ export function CoverModalPanel({
               <HausButton
                 id={`${idPrefix}-stop`}
                 size="sm"
-                variant="outline"
+                variant="plain"
                 fullWidth
                 disabled={disabled}
                 onPress={onStop}
@@ -139,7 +139,7 @@ export function CoverModalPanel({
               <HausButton
                 id={`${idPrefix}-close`}
                 size="sm"
-                variant="secondary"
+                variant="plain"
                 fullWidth
                 disabled={disabled}
                 onPress={onClose}
@@ -277,7 +277,7 @@ export function LockModalPanel({
                 <HausButton
                   id={`${idPrefix}-lock-cancel`}
                   size="sm"
-                  variant="secondary"
+                  variant="plain"
                   fullWidth
                   onPress={() => setConfirming(null)}
                 >
@@ -287,7 +287,8 @@ export function LockModalPanel({
                   id={`${idPrefix}-lock-confirm`}
                   deviceAction={confirming}
                   size="sm"
-                  variant={confirming === 'unlock' ? 'danger' : 'primary'}
+                  variant={'filled'}
+                  destructive={confirming === 'unlock'}
                   fullWidth
                   disabled={blocked || confirming !== nextIntent}
                   onPress={() => {
@@ -304,7 +305,7 @@ export function LockModalPanel({
             <HausButton
               id={`${idPrefix}-lock-action`}
               size="md"
-              variant="secondary"
+              variant="plain"
               fullWidth
               disabled={blocked}
               onPress={() => setConfirming(nextIntent)}

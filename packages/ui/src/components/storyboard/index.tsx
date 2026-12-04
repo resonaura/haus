@@ -4,15 +4,7 @@ import { useState } from 'react';
 import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
 import { BackdropMaterial, SolidMaterial } from '../../ir/materials.js';
 import { HausUiThemeScope, useHausUi } from '../../primitives/context.js';
-import {
-  Box,
-  HausButton,
-  Heading,
-  Row,
-  ScrollView,
-  Stack,
-  Text,
-} from '../../primitives/index.js';
+import { Box, HausButton, Heading, Row, ScrollView, Stack, Text } from '../../primitives/index.js';
 import { UiIcon } from '../icon.js';
 import { StoryboardCardsShowcase } from './cards-showcase.js';
 import { StoryboardConsoleHero } from './console-hero.js';
@@ -114,13 +106,13 @@ export function HausComponentStoryboard({
           <HausButton
             id="storyboard-toggle-theme"
             size="sm"
-            variant="secondary"
+            variant="plain"
             onPress={() => setOverrideMode(activeMode === 'dark' ? 'light' : 'dark')}
           >
             <UiIcon name={activeMode === 'dark' ? 'sun' : 'moon'} size={14} />
             <Text size={12}>{activeMode === 'dark' ? 'Light preview' : 'Dark preview'}</Text>
           </HausButton>
-          <HausButton id="storyboard-close" size="sm" variant="primary" onPress={onClose}>
+          <HausButton id="storyboard-close" size="sm" variant="filled" onPress={onClose}>
             Done
           </HausButton>
         </Row>

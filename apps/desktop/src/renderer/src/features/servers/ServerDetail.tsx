@@ -299,13 +299,13 @@ export function ServerDetail({
               </Box>
               <Box>
                 {(server.kind === 'nvr' || server.kind === 'hub' || server.managedId) && (
-                  <HausButton variant="secondary" isDisabled={busy || !fresh} onPress={onToggle}>
+                  <HausButton variant="plain" isDisabled={busy || !fresh} onPress={onToggle}>
                     {server.enabled === false ? <Play size={15} /> : <Pause size={15} />}{' '}
                     {server.enabled === false ? 'Resume connection' : 'Pause connection'}
                   </HausButton>
                 )}
                 <HausButton
-                  variant="ghost"
+                  variant="plain"
                   isDisabled={busy || (server.kind !== 'ssh' && !fresh)}
                   onPress={onRemove}
                 >

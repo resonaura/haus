@@ -175,13 +175,13 @@ export function AppCatalogDetails({
       }}
       actions={
         entry.installed ? (
-          <HausButton variant="secondary" onPress={() => onManageApp(entry.id)}>
+          <HausButton variant="plain" onPress={() => onManageApp(entry.id)}>
             <Check size={16} />
             Manage App
           </HausButton>
         ) : (
           <HausButton
-            variant="primary"
+            variant="filled"
             isDisabled={!admin || busy || !detail}
             isPending={busy}
             onPress={() => void submitInstall()}
@@ -232,7 +232,7 @@ export function AppCatalogDetails({
               {docUrl && (
                 <HausButton
                   size="sm"
-                  variant="ghost"
+                  variant="plain"
                   onPress={() =>
                     void nativeApi()
                       .openExternal(docUrl)
@@ -246,7 +246,7 @@ export function AppCatalogDetails({
               {repoUrl && (
                 <HausButton
                   size="sm"
-                  variant="ghost"
+                  variant="plain"
                   onPress={() =>
                     void nativeApi()
                       .openExternal(repoUrl)
@@ -324,7 +324,7 @@ export function AppCatalogDetails({
           {!entry.installed && detail && (
             <Box className="native-app-actions">
               <HausButton
-                variant="primary"
+                variant="filled"
                 isDisabled={!admin || busy}
                 isPending={busy}
                 onPress={() => void submitInstall()}
@@ -332,7 +332,7 @@ export function AppCatalogDetails({
                 <Download size={16} />
                 {busy ? 'Installing…' : 'Install App'}
               </HausButton>
-              <HausButton variant="ghost" isDisabled={busy} onPress={onBack}>
+              <HausButton variant="plain" isDisabled={busy} onPress={onBack}>
                 Cancel
               </HausButton>
             </Box>

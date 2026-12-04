@@ -28,7 +28,7 @@ constexpr const char* kDefaultShmName = "/haus-audio-v3"; // <= 30 chars for mac
 // Optional ABI-v3 metadata: bit 31 marks a reported driver version (major:7/minor:8/patch:16).
 // Older producers leave abi_flags=0; older consumers ignore the field.
 constexpr uint32_t kDriverVersionFlag = 0x80000000u;
-constexpr uint32_t kDriverVersion = kDriverVersionFlag | (1u << 24) | 1u; // 1.0.1
+constexpr uint32_t kDriverVersion = kDriverVersionFlag | (1u << 24) | 2u; // 1.0.2
 
 struct alignas(64) SharedAudioRing {
     uint32_t magic{kShmMagic};

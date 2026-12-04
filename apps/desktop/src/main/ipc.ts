@@ -115,11 +115,7 @@ export function registerNativeIpc(
     publishTerminalEvent,
   );
   const hubTerminals = new HausTerminalClient(
-    () => {
-      if (!connection.isHub || !connection.serverUrl) return null;
-      const token = connection.getBearerToken();
-      return token ? { url: connection.serverUrl, token } : null;
-    },
+    () => connection.getTerminalAccess(),
     new HubKeyStore(app.getPath('userData')),
     publishTerminalEvent,
   );

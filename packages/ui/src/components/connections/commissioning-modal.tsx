@@ -137,12 +137,12 @@ export function CommissioningModal({
     if (stage === 'code_entry') {
       return (
         <Row justify="end" gapPx={8} style={{ layout: { width: pct(100) } }}>
-          <HausButton variant="ghost" disabled={busy} onPress={onCancel}>
+          <HausButton variant="plain" disabled={busy} onPress={onCancel}>
             <Text size={12.5}>Cancel</Text>
           </HausButton>
           <HausButton
             id="commissioning-start"
-            variant="primary"
+            variant="filled"
             disabled={!detected.valid || busy}
             onPress={onStart}
           >
@@ -154,12 +154,12 @@ export function CommissioningModal({
     if (stage === 'credentials') {
       return (
         <Row justify="end" gapPx={8} style={{ layout: { width: pct(100) } }}>
-          <HausButton variant="ghost" disabled={busy} onPress={onCancel}>
+          <HausButton variant="plain" disabled={busy} onPress={onCancel}>
             <Text size={12.5}>Cancel</Text>
           </HausButton>
           <HausButton
             id="commissioning-submit-creds"
-            variant="primary"
+            variant="filled"
             disabled={busy || !ssid.trim()}
             onPress={() =>
               onSubmitCredentials({
@@ -178,12 +178,7 @@ export function CommissioningModal({
     if (stage === 'complete') {
       return (
         <Row justify="end" style={{ layout: { width: pct(100) } }}>
-          <HausButton
-            id="commissioning-finish"
-            variant="primary"
-            disabled={busy}
-            onPress={onFinish}
-          >
+          <HausButton id="commissioning-finish" variant="filled" disabled={busy} onPress={onFinish}>
             {primaryLabel(busy ? 'Saving…' : 'Done')}
           </HausButton>
         </Row>
@@ -192,10 +187,10 @@ export function CommissioningModal({
     if (stage === 'error') {
       return (
         <Row justify="end" gapPx={8} style={{ layout: { width: pct(100) } }}>
-          <HausButton variant="ghost" onPress={onCancel}>
+          <HausButton variant="plain" onPress={onCancel}>
             <Text size={12.5}>Close</Text>
           </HausButton>
-          <HausButton id="commissioning-retry" variant="primary" onPress={onRetry}>
+          <HausButton id="commissioning-retry" variant="filled" onPress={onRetry}>
             {primaryLabel('Try again')}
           </HausButton>
         </Row>
@@ -203,7 +198,7 @@ export function CommissioningModal({
     }
     return (
       <Row justify="end" style={{ layout: { width: pct(100) } }}>
-        <HausButton variant="ghost" disabled={busy} onPress={onCancel}>
+        <HausButton variant="plain" disabled={busy} onPress={onCancel}>
           <Text size={12.5}>Cancel</Text>
         </HausButton>
       </Row>
@@ -292,7 +287,7 @@ export function CommissioningModal({
                   <HausButton
                     id={`commissioning-candidate-${cand.identifier}`}
                     size="sm"
-                    variant="primary"
+                    variant="filled"
                     disabled={busy}
                     onPress={() => onSelectCandidate(cand.identifier)}
                   >

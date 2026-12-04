@@ -23,6 +23,9 @@ import type {
 } from '../renderers/host.js';
 import { sliderDetent } from '../controls/haptics.js';
 import { useHausUi } from './context.js';
+import { ForegroundContext } from './text/foreground.js';
+import { resolveColorToCss } from '../renderers/contract.js';
+import { composeStyles } from '../styles/sheet.js';
 
 /** Blurs the content underneath, increasing the radius toward `edge` (`bottom` by default, or `top`). */
 export function ProgressiveBlur({
@@ -116,7 +119,20 @@ export function Image(props: HostImageProps): React.ReactElement {
 /** Platform-neutral vector graphic leaf (QR matrices, charts, icons) delegated to `UiHostAdapter`. */
 export function VectorGraphic(props: HostVectorProps): React.ReactElement {
   const ctx = useHausUi();
-  return ctx.contentHost.renderVector(props, ctx);
+  const foreground = React.useContext(ForegroundContext);
+  return ctx.contentHost.renderVector(
+    foreground
+      ? {
+          ...props,
+          stroke:
+            props.stroke === 'currentColor'
+              ? resolveColorToCss(foreground, ctx.theme, false)
+              : props.stroke,
+          style: composeStyles({ typography: { color: foreground } }, props.style),
+        }
+      : props,
+    ctx,
+  );
 }
 
 /** Platform-neutral video surface delegated strictly to `UiHostAdapter` (DOM video / native decoder texture). */

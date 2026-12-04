@@ -149,7 +149,7 @@ export function AppDetails({
       {app.actions.map((action) => (
         <HausButton
           key={action}
-          variant={action === 'start' ? 'primary' : 'secondary'}
+          variant={action === 'start' ? 'filled' : 'plain'}
           size="sm"
           isDisabled={!admin || busy || !app.managed || !app.available}
           onPress={() => execute(action)}
@@ -162,7 +162,7 @@ export function AppDetails({
       ))}
       {updateStatus?.updateAvailable && (
         <HausButton
-          variant="primary"
+          variant="filled"
           size="sm"
           isDisabled={!admin || busy || !app.managed || !app.available}
           isPending={busy}
@@ -265,7 +265,7 @@ export function AppDetails({
                 {updateStatus.releaseNotes && <Text semantic="p">{updateStatus.releaseNotes}</Text>}
               </Box>
               <HausButton
-                variant="primary"
+                variant="filled"
                 size="sm"
                 isDisabled={!admin || busy || !app.managed || !app.available}
                 isPending={busy}
@@ -292,7 +292,7 @@ export function AppDetails({
                 {app.accessories.camera && (
                   <HausButton
                     isDisabled={!admin || busy || app.state !== 'running'}
-                    variant="secondary"
+                    variant="plain"
                     size="sm"
                     onPress={() =>
                       run(async () => {
@@ -376,7 +376,7 @@ export function AppDetails({
               </Box>
               {!confirmRemove ? (
                 <HausButton
-                  variant="ghost"
+                  variant="plain"
                   size="sm"
                   className="native-app-danger-trigger"
                   isDisabled={busy}
@@ -387,11 +387,17 @@ export function AppDetails({
                 </HausButton>
               ) : (
                 <Box className="native-app-row-actions">
-                  <HausButton variant="danger" size="sm" isDisabled={busy} onPress={removeApp}>
+                  <HausButton
+                    variant="filled"
+                    destructive
+                    size="sm"
+                    isDisabled={busy}
+                    onPress={removeApp}
+                  >
                     Confirm removal
                   </HausButton>
                   <HausButton
-                    variant="ghost"
+                    variant="plain"
                     size="sm"
                     isDisabled={busy}
                     onPress={() => setConfirmRemove(false)}
@@ -440,7 +446,7 @@ export function AppDetails({
               </Text>
               {app.actions.includes('start') && (
                 <HausButton
-                  variant="secondary"
+                  variant="plain"
                   isDisabled={busy || !app.managed || !app.available}
                   onPress={() => execute('start')}
                 >

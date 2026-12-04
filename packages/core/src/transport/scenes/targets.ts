@@ -166,7 +166,9 @@ export function sceneTargetSummary(id: string, setting: unknown): string {
   return parts.join(' · ');
 }
 
-export function isSegmentLikeEntity(entity: Pick<SceneEntityLike, 'entity_id' | 'attributes'>): boolean {
+export function isSegmentLikeEntity(
+  entity: Pick<SceneEntityLike, 'entity_id' | 'attributes'>,
+): boolean {
   return /segment|pixel|(?:^|[_.\s-])zone(?:$|[_.\s-])/i.test(
     `${entity.entity_id} ${String(entity.attributes.friendly_name ?? '')}`,
   );

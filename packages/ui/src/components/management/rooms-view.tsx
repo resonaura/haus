@@ -133,7 +133,12 @@ function RoomManagementCard({
           ariaExpanded={picking}
           onActivate={onTogglePicker}
           style={{
-            layout: { width: px(38), height: px(38), alignItems: 'center', justifyContent: 'center' },
+            layout: {
+              width: px(38),
+              height: px(38),
+              alignItems: 'center',
+              justifyContent: 'center',
+            },
             cursor: 'pointer',
             material: new SolidMaterial(
               mixColor(transparentColor, colorToken('ink'), picking ? 0.14 : 0.07),
@@ -160,7 +165,7 @@ function RoomManagementCard({
             <HausButton
               id={`room-add-devices-${room.id}`}
               isIconOnly
-              variant="ghost"
+              variant="plain"
               size="sm"
               aria-label={`Add devices to ${room.name}`}
               disabled={!canManage}
@@ -171,7 +176,7 @@ function RoomManagementCard({
             <HausButton
               id={`room-edit-${room.id}`}
               isIconOnly
-              variant="ghost"
+              variant="plain"
               size="sm"
               aria-label={`Settings for ${room.name}`}
               disabled={!canManage}
@@ -182,7 +187,7 @@ function RoomManagementCard({
             <HausButton
               id={`room-delete-${room.id}`}
               isIconOnly
-              variant="ghost"
+              variant="plain"
               size="sm"
               aria-label={`Remove ${room.name}`}
               disabled={!canManage}
@@ -195,7 +200,11 @@ function RoomManagementCard({
       </Row>
 
       {picking && (
-        <Row gapPx={6} wrap style={{ layout: { width: pct(100), position: 'relative', zIndex: 1 } }}>
+        <Row
+          gapPx={6}
+          wrap
+          style={{ layout: { width: pct(100), position: 'relative', zIndex: 1 } }}
+        >
           {iconOptions.map((opt) => {
             const active = room.iconId === opt.id;
             return (
@@ -338,7 +347,7 @@ export function RoomsManagerView({
         </Row>
         <HausButton
           id="create-room"
-          variant="secondary"
+          variant="plain"
           size="sm"
           disabled={!canManage}
           onPress={onCreateRoom}
@@ -427,7 +436,12 @@ export function RoomsManagerView({
           gapPx={8}
           dataAttrs={{ 'data-haus-glass-rim': 'managed' }}
           style={{
-            layout: { width: pct(100), padding: insets(34, 20), position: 'relative', overflow: 'hidden' },
+            layout: {
+              width: pct(100),
+              padding: insets(34, 20),
+              position: 'relative',
+              overflow: 'hidden',
+            },
             material: new SolidMaterial(colorToken('surfaceSecondary')),
             border: { width: 1, color: colorToken('border') },
             corners: corners(20),
@@ -438,7 +452,9 @@ export function RoomsManagerView({
             {hasAnyRooms ? 'No rooms match' : 'Make room for home'}
           </Heading>
           <Text size={12.5} tone="muted">
-            {hasAnyRooms ? 'Try another room name.' : 'Create a room to bring its devices together.'}
+            {hasAnyRooms
+              ? 'Try another room name.'
+              : 'Create a room to bring its devices together.'}
           </Text>
           <GlassRim preset="card" variant="card" opacity={0.48} />
         </Stack>

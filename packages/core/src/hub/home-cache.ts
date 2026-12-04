@@ -48,9 +48,9 @@ const SNAPSHOT_DOCUMENTS: Readonly<Record<string, string>> = {
 };
 
 /** Cached topology is readable context, never proof that a device is online. */
-export function decodeCachedHomeSnapshot<
-  TSnapshot = CachedHomeSnapshotShape,
->(value: unknown): TSnapshot | undefined {
+export function decodeCachedHomeSnapshot<TSnapshot = CachedHomeSnapshotShape>(
+  value: unknown,
+): TSnapshot | undefined {
   if (
     !isRecord(value) ||
     !isRecord(value.config) ||
@@ -130,8 +130,8 @@ export class HomeCache<TSnapshot = CachedHomeSnapshotShape> {
     ) {
       return;
     }
-    const previous = this.snapshot.states.filter(
-      (entry): entry is Record<string, unknown> => isRecord(entry),
+    const previous = this.snapshot.states.filter((entry): entry is Record<string, unknown> =>
+      isRecord(entry),
     );
     const next = data.new_state;
     if (next !== null && (!isRecord(next) || next.entity_id !== data.entity_id)) return;

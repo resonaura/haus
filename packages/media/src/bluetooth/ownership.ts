@@ -137,7 +137,8 @@ export class DistributedBluetoothOwnershipCoordinator {
     return {
       granted: true,
       lease,
-      reason: existing && input.explicitUserTransfer ? 'ownership_transferred' : 'ownership_acquired',
+      reason:
+        existing && input.explicitUserTransfer ? 'ownership_transferred' : 'ownership_acquired',
     };
   }
 
@@ -146,7 +147,9 @@ export class DistributedBluetoothOwnershipCoordinator {
     const existing = this.leases.get(addr);
     if (!existing || existing.ownerHubId !== hubId) return false;
     this.leases.delete(addr);
-    this.activeStreamsByAdapter.get(`${existing.ownerHubId}:${existing.ownerAdapterId}`)?.delete(addr);
+    this.activeStreamsByAdapter
+      .get(`${existing.ownerHubId}:${existing.ownerAdapterId}`)
+      ?.delete(addr);
     return true;
   }
 
@@ -172,10 +175,7 @@ export class DistributedBluetoothOwnershipCoordinator {
           reason: `stale_bluetooth_lease_epoch:${existing.leaseEpoch}`,
         };
       }
-      if (
-        existing.ownerHubId !== input.lease.ownerHubId &&
-        !input.explicitUserTransfer
-      ) {
+      if (existing.ownerHubId !== input.lease.ownerHubId && !input.explicitUserTransfer) {
         return {
           granted: false,
           conflictOwner: existing,
@@ -194,7 +194,8 @@ export class DistributedBluetoothOwnershipCoordinator {
     return {
       granted: true,
       lease: normalized,
-      reason: existing && input.explicitUserTransfer ? 'peer_ownership_transferred' : 'peer_lease_synced',
+      reason:
+        existing && input.explicitUserTransfer ? 'peer_ownership_transferred' : 'peer_lease_synced',
     };
   }
 

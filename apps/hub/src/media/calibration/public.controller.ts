@@ -55,15 +55,21 @@ const MAX_REQUESTS_PER_WINDOW = 120;
 @ApiTags('Media Calibration Session')
 @Controller('api/media/calibration')
 export class MediaCalibrationPublicController {
-  private readonly rateWindowBySession = new Map<string, { windowStartMs: number; count: number }>();
+  private readonly rateWindowBySession = new Map<
+    string,
+    { windowStartMs: number; count: number }
+  >();
 
   constructor(
-    @Optional() @Inject(HubCalibrationService) private readonly calibrationService?: HubCalibrationService,
+    @Optional()
+    @Inject(HubCalibrationService)
+    private readonly calibrationService?: HubCalibrationService,
     @Optional() @Inject(HUB_AUTH_SERVICE) private readonly authService?: HubAuthService,
   ) {}
 
   private requireCoordinator(): CalibrationSessionCoordinator {
-    if (!this.calibrationService) throw new NotFoundException({ error: 'calibration_service_unavailable' });
+    if (!this.calibrationService)
+      throw new NotFoundException({ error: 'calibration_service_unavailable' });
     return this.calibrationService.coordinator;
   }
 
@@ -76,12 +82,16 @@ export class MediaCalibrationPublicController {
     }
     bucket.count += 1;
     if (bucket.count > MAX_REQUESTS_PER_WINDOW) {
-      throw new HttpException({ error: 'calibration_rate_limit_exceeded' }, HttpStatus.TOO_MANY_REQUESTS);
+      throw new HttpException(
+        { error: 'calibration_rate_limit_exceeded' },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
     }
   }
 
   private async verifySessionAccess(req: object, sessionId: string): Promise<void> {
-    if (!isValidMediaSafeId(sessionId)) throw new BadRequestException({ error: 'invalid_session_id' });
+    if (!isValidMediaSafeId(sessionId))
+      throw new BadRequestException({ error: 'invalid_session_id' });
     this.enforceRateLimit(sessionId);
     const token = extractBearer(req);
     const coord = this.requireCoordinator();
@@ -108,7 +118,8 @@ export class MediaCalibrationPublicController {
     "default-src 'self'; script-src 'unsafe-inline' blob:; worker-src blob:; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none';",
   )
   serveCalibrationWebApp(@Param('sessionId') sessionId: string): string {
-    if (!isValidMediaSafeId(sessionId)) throw new BadRequestException({ error: 'invalid_session_id' });
+    if (!isValidMediaSafeId(sessionId))
+      throw new BadRequestException({ error: 'invalid_session_id' });
     const snap = this.requireCoordinator().getSnapshot(sessionId);
     if (!snap) throw new NotFoundException({ error: 'calibration_session_not_found' });
     return renderCalibrationBrowserHtml(sessionId);
@@ -121,7 +132,8 @@ export class MediaCalibrationPublicController {
     @Param('sessionId') sessionId: string,
     @Body() body?: { clientKind?: string; deviceLabel?: string },
   ) {
-    if (!isValidMediaSafeId(sessionId)) throw new BadRequestException({ error: 'invalid_session_id' });
+    if (!isValidMediaSafeId(sessionId))
+      throw new BadRequestException({ error: 'invalid_session_id' });
     this.enforceRateLimit(sessionId);
     const token = extractBearer(req);
     try {
@@ -154,7 +166,12 @@ export class MediaCalibrationPublicController {
   async connectMic(
     @Req() req: object,
     @Param('sessionId') sessionId: string,
-    @Body() body?: { micLabel?: string; captureMode?: CalibrationCaptureMode; capabilities?: CalibrationMicrophoneCapabilities },
+    @Body()
+    body?: {
+      micLabel?: string;
+      captureMode?: CalibrationCaptureMode;
+      capabilities?: CalibrationMicrophoneCapabilities;
+    },
   ) {
     await this.verifySessionAccess(req, sessionId);
     if (!body?.capabilities) throw new BadRequestException({ error: 'missing_mic_capabilities' });

@@ -15,10 +15,7 @@ import {
   type CastWireMessage,
   type OpenScreenReceiverIdentity,
 } from './cast.js';
-import {
-  startSafeMediaUrlPlayback,
-  type DecodedMediaStreamHandle,
-} from './network-guard.js';
+import { startSafeMediaUrlPlayback, type DecodedMediaStreamHandle } from './network-guard.js';
 import { generateSelfSignedDevTlsCert } from './tls-dev-cert.js';
 
 export { CastV2SenderClient } from './cast-sender.js';

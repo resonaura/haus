@@ -265,7 +265,7 @@ export function RemoteEditor({
         <Row gapPx={8}>
           <HausButton
             id="remote-cancel"
-            variant="secondary"
+            variant="plain"
             size="sm"
             disabled={saving}
             onPress={onClose}
@@ -339,7 +339,7 @@ export function RemoteEditor({
               <Row justify="between">
                 <HausButton
                   id="remote-deselect"
-                  variant="ghost"
+                  variant="plain"
                   size="sm"
                   onPress={() => select(null)}
                 >
@@ -348,7 +348,8 @@ export function RemoteEditor({
                 </HausButton>
                 <HausButton
                   id="remote-item-delete"
-                  variant="danger-soft"
+                  variant="glass"
+                  destructive
                   size="sm"
                   onPress={() => {
                     setDraft(removeItem(draft, item.id));

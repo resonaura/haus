@@ -269,7 +269,9 @@ export class LinuxBluetoothSinkCapture {
         for (let i = 0; i < f32.length; i++) {
           f32[i] = slice.readFloatLE(i * 4);
         }
-        const ptsUs = Math.round((this.framesCaptured / Math.max(1, source.sampleRate)) * 1_000_000);
+        const ptsUs = Math.round(
+          (this.framesCaptured / Math.max(1, source.sampleRate)) * 1_000_000,
+        );
         this.framesCaptured += blockFrames;
         void Promise.resolve(
           this.options.onAudioFrame(f32, source.sampleRate, source.channels, ptsUs),
@@ -303,14 +305,17 @@ export class LinuxBluetoothSinkCapture {
       if (this.restartCount < maxRestarts) {
         this.restartCount += 1;
         this.emitState();
-        this.restartTimer = setTimeout(() => {
-          if (this.stopped) return;
-          void this.resolveSourceNode()
-            .then((next) => {
-              if (next && !this.stopped) this.spawnCaptureProcess(next);
-            })
-            .catch(() => undefined);
-        }, Math.min(2000, 250 * this.restartCount));
+        this.restartTimer = setTimeout(
+          () => {
+            if (this.stopped) return;
+            void this.resolveSourceNode()
+              .then((next) => {
+                if (next && !this.stopped) this.spawnCaptureProcess(next);
+              })
+              .catch(() => undefined);
+          },
+          Math.min(2000, 250 * this.restartCount),
+        );
         this.restartTimer.unref();
       } else {
         this.emitState();

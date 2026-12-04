@@ -219,7 +219,7 @@ export function DeviceDetailsTab({
               ) : item.kind === 'button' ? (
                 <HausButton
                   size="sm"
-                  variant="secondary"
+                  variant="plain"
                   disabled={disabled}
                   onPress={() => onPressSecondary(item.id)}
                 >
@@ -304,7 +304,7 @@ export function DeviceSettingsTab({
           <HausButton
             id="device-toggle-home"
             size="sm"
-            variant="secondary"
+            variant="plain"
             onPress={onToggleHomeVisibility}
           >
             {hiddenHome ? 'Show on Home' : 'Hide from Home view'}
@@ -325,7 +325,7 @@ export function DeviceSettingsTab({
           <HausButton
             id="device-toggle-app"
             size="sm"
-            variant="secondary"
+            variant="plain"
             onPress={onToggleAppVisibility}
           >
             {hiddenApp ? 'Restore to app' : 'Hide from app'}
@@ -355,7 +355,7 @@ export function DeviceSettingsTab({
           <HausButton
             id="device-rename-save"
             size="sm"
-            variant="secondary"
+            variant="plain"
             disabled={!canEdit || !name.trim() || name.trim() === initialName}
             onPress={() => onRename(name.trim())}
           >
@@ -385,7 +385,7 @@ export function DeviceSettingsTab({
           <HausButton
             id="device-move-room-save"
             size="sm"
-            variant="secondary"
+            variant="plain"
             disabled={!canEdit || areaId === initialAreaId}
             onPress={() => onMoveRoom(areaId)}
           >

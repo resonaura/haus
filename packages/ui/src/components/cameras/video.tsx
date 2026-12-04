@@ -2,6 +2,7 @@
 
 import type { HostVideoProps } from '../../renderers/host-media.js';
 import { VideoSurface } from '../../primitives/media.js';
+import { useCameraSample } from './chrome/context.js';
 
 export interface CameraVideoProps extends HostVideoProps {
   readonly loading?: boolean;
@@ -17,6 +18,8 @@ export function CameraVideo({
   loading,
   ...video
 }: CameraVideoProps) {
+  const objectFit = video.objectFit ?? (fill ? 'cover' : 'contain');
+  const sample = useCameraSample(video.frameSource ?? video.src, objectFit, Boolean(ambilight));
   return (
     <VideoSurface
       autoPlay
@@ -24,9 +27,11 @@ export function CameraVideo({
       controls={false}
       preload={mode === 'live' ? 'none' : 'auto'}
       {...video}
+      onVisualSample={sample?.sample ?? video.onVisualSample}
+      onPictureBounds={sample?.bounds ?? video.onPictureBounds}
       ambilight={ambilight}
       composition={{ fitTransitionMs: 260, loading, ...video.composition }}
-      objectFit={video.objectFit ?? (fill ? 'cover' : 'contain')}
+      objectFit={objectFit}
     />
   );
 }

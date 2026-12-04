@@ -1,11 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useMemo, useState } from 'react';
-import {
-  buildRoomDeviceCandidates,
-  mergeRoomIcons,
-  ROOM_ICON_OPTIONS,
-} from '@haus/core/transport';
+import { buildRoomDeviceCandidates, mergeRoomIcons, ROOM_ICON_OPTIONS } from '@haus/core/transport';
 import type { Area, Snapshot } from '@haus/ha/types';
 import type { RegistryController } from '@haus/ha/ui/registry';
 import type { Preferences } from '@haus/ha/view/preferences';
@@ -109,7 +105,14 @@ export function GpuiRoomsView({
       ...item,
       selected: selectedDeviceIds.has(item.id),
     }));
-  }, [addingDevices, candidateQuery, deviceAreaById, selectedDeviceIds, snapshot.areas, snapshot.devices]);
+  }, [
+    addingDevices,
+    candidateQuery,
+    deviceAreaById,
+    selectedDeviceIds,
+    snapshot.areas,
+    snapshot.devices,
+  ]);
 
   const roomById = (roomId: string) => snapshot.areas.find((a) => a.area_id === roomId);
 

@@ -152,7 +152,7 @@ export function CodeFirstCommissioningDialog({
           </Box>
 
           <Box className="registry-dialog-actions" surfaceTokens={ACTIONS_ROW}>
-            <HausButton variant="ghost" onPress={onClose} isDisabled={session.isSubmitting}>
+            <HausButton variant="plain" onPress={onClose} isDisabled={session.isSubmitting}>
               Cancel
             </HausButton>
             <HausButton
@@ -210,7 +210,7 @@ export function CodeFirstCommissioningDialog({
             ))}
           </Box>
           <Box className="registry-dialog-actions" surfaceTokens={ACTIONS_ROW}>
-            <HausButton variant="ghost" onPress={() => void session.cancelCommissioning()}>
+            <HausButton variant="plain" onPress={() => void session.cancelCommissioning()}>
               Cancel
             </HausButton>
           </Box>
@@ -248,7 +248,7 @@ export function CodeFirstCommissioningDialog({
                 surfaceTokens={{ flex: 1 }}
               />
               <HausButton
-                variant="secondary"
+                variant="plain"
                 size="sm"
                 onPress={() => setShowPassword((prev) => !prev)}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
@@ -310,7 +310,7 @@ export function CodeFirstCommissioningDialog({
 
           <Box className="registry-dialog-actions" surfaceTokens={ACTIONS_ROW}>
             <HausButton
-              variant="ghost"
+              variant="plain"
               onPress={() => void session.cancelCommissioning()}
               isDisabled={session.isSubmitting}
             >
@@ -384,7 +384,7 @@ export function CodeFirstCommissioningDialog({
           </Box>
 
           <Box className="registry-dialog-actions" surfaceTokens={ACTIONS_ROW}>
-            <HausButton variant="ghost" onPress={() => void session.cancelCommissioning()}>
+            <HausButton variant="plain" onPress={() => void session.cancelCommissioning()}>
               Cancel setup
             </HausButton>
           </Box>
@@ -467,7 +467,7 @@ export function CodeFirstCommissioningDialog({
           )}
 
           <Box className="registry-dialog-actions" surfaceTokens={ACTIONS_ROW}>
-            <HausButton variant="ghost" onPress={onClose}>
+            <HausButton variant="plain" onPress={onClose}>
               Cancel
             </HausButton>
             <HausButton onPress={session.retry}>

@@ -20,6 +20,7 @@ import { convertHaSchemaToFlowFields, sanitizeHaFormValues } from './schema.js';
 
 export interface HaConfigFlowBridgeOptions {
   readonly ensureReady?: () => Promise<void>;
+  readonly withRuntimeUse?: <T>(action: () => Promise<T>) => Promise<T>;
   readonly ensureEntrySynced?: (entryId: string) => Promise<void>;
   readonly ensureDiscoveryFlow?: (
     domain: string,
@@ -107,6 +108,10 @@ export class HaConfigFlowBridge implements ExternalFlowRuntime {
     private readonly options: HaConfigFlowBridgeOptions = {},
   ) {}
 
+  private withRuntimeUse<T>(action: () => Promise<T>): Promise<T> {
+    return this.options.withRuntimeUse ? this.options.withRuntimeUse(action) : action();
+  }
+
   async warmupHandlers(): Promise<void> {
     if (this.handlersWarmed) return;
     const { handlers } = await this.runtime.listFlowHandlers();
@@ -114,7 +119,11 @@ export class HaConfigFlowBridge implements ExternalFlowRuntime {
     this.handlersWarmed = true;
   }
 
-  async reloadCustomComponents(): Promise<readonly string[]> {
+  reloadCustomComponents(): Promise<readonly string[]> {
+    return this.withRuntimeUse(() => this.reloadCustomComponentsAvailable());
+  }
+
+  private async reloadCustomComponentsAvailable(): Promise<readonly string[]> {
     const { handlers, customDomains } = await this.runtime.reloadCustomComponents();
     this.dynamicHandlers.clear();
     for (const handler of handlers) this.dynamicHandlers.add(handler);
@@ -132,7 +141,13 @@ export class HaConfigFlowBridge implements ExternalFlowRuntime {
     return extra.includes(domain);
   }
 
-  async startFlow(options: FlowInitOptions): Promise<IntegrationFlowStep | undefined> {
+  startFlow(options: FlowInitOptions): Promise<IntegrationFlowStep | undefined> {
+    return this.withRuntimeUse(() => this.startFlowAvailable(options));
+  }
+
+  private async startFlowAvailable(
+    options: FlowInitOptions,
+  ): Promise<IntegrationFlowStep | undefined> {
     const source: FlowSource = options.source ?? 'user';
     const flowKind: 'config' | 'options' = source === 'options' ? 'options' : 'config';
     const targetEntryId = options.entryId ?? options.reauthEntryId;
@@ -206,7 +221,11 @@ export class HaConfigFlowBridge implements ExternalFlowRuntime {
     }
   }
 
-  async getFlow(flowId: string): Promise<IntegrationFlowStep | undefined> {
+  getFlow(flowId: string): Promise<IntegrationFlowStep | undefined> {
+    return this.withRuntimeUse(() => this.getFlowAvailable(flowId));
+  }
+
+  private async getFlowAvailable(flowId: string): Promise<IntegrationFlowStep | undefined> {
     const tracked = this.tracked.get(flowId);
     if (tracked && (tracked.step.type === 'create_entry' || tracked.step.type === 'abort')) {
       return tracked.step;
@@ -222,7 +241,13 @@ export class HaConfigFlowBridge implements ExternalFlowRuntime {
     }
   }
 
-  async submitStep(submission: FlowSubmissionOptions): Promise<IntegrationFlowStep> {
+  submitStep(submission: FlowSubmissionOptions): Promise<IntegrationFlowStep> {
+    return this.withRuntimeUse(() => this.submitStepAvailable(submission));
+  }
+
+  private async submitStepAvailable(
+    submission: FlowSubmissionOptions,
+  ): Promise<IntegrationFlowStep> {
     const tracked = this.tracked.get(submission.flowId);
     const kind = tracked?.kind ?? 'config';
 
@@ -271,7 +296,11 @@ export class HaConfigFlowBridge implements ExternalFlowRuntime {
     return this.recordEnvelope(env, kind, tracked?.domain);
   }
 
-  async abortFlow(flowId: string, source?: FlowSource): Promise<void> {
+  abortFlow(flowId: string, source?: FlowSource): Promise<void> {
+    return this.withRuntimeUse(() => this.abortFlowAvailable(flowId, source));
+  }
+
+  private async abortFlowAvailable(flowId: string, source?: FlowSource): Promise<void> {
     const tracked = this.tracked.get(flowId);
     this.tracked.delete(flowId);
     const kind = tracked?.kind ?? (source === 'options' ? 'options' : 'config');
@@ -285,7 +314,16 @@ export class HaConfigFlowBridge implements ExternalFlowRuntime {
     }
   }
 
-  async completeExternal(input: {
+  completeExternal(input: {
+    readonly flowId?: string;
+    readonly state?: unknown;
+    readonly code?: string;
+    readonly error?: string;
+  }): Promise<IntegrationFlowStep> {
+    return this.withRuntimeUse(() => this.completeExternalAvailable(input));
+  }
+
+  private async completeExternalAvailable(input: {
     readonly flowId?: string;
     readonly state?: unknown;
     readonly code?: string;
@@ -308,7 +346,16 @@ export class HaConfigFlowBridge implements ExternalFlowRuntime {
     }));
   }
 
-  async triggerDiscovery(input: {
+  triggerDiscovery(input: {
+    readonly domain: string;
+    readonly protocol: string;
+    readonly info: Record<string, unknown>;
+    readonly discoveryKey?: string;
+  }): Promise<{ readonly outcome: string; readonly step?: IntegrationFlowStep }> {
+    return this.withRuntimeUse(() => this.triggerDiscoveryAvailable(input));
+  }
+
+  private async triggerDiscoveryAvailable(input: {
     readonly domain: string;
     readonly protocol: string;
     readonly info: Record<string, unknown>;

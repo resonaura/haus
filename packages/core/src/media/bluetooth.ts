@@ -8,13 +8,7 @@
 import type { CalibrationBluetoothProfile } from './latency.js';
 
 export type BluetoothAudioRole =
-  | 'a2dp-source'
-  | 'a2dp-sink'
-  | 'avrcp'
-  | 'hfp'
-  | 'hsp'
-  | 'le-audio-bap'
-  | 'auracast';
+  'a2dp-source' | 'a2dp-sink' | 'avrcp' | 'hfp' | 'hsp' | 'le-audio-bap' | 'auracast';
 
 export type BluetoothCodecId =
   | 'sbc'
@@ -30,13 +24,7 @@ export type BluetoothCodecId =
   | 'unknown';
 
 export type BluetoothConnectionState =
-  | 'disconnected'
-  | 'discovering'
-  | 'pairing'
-  | 'connecting'
-  | 'connected'
-  | 'streaming'
-  | 'error';
+  'disconnected' | 'discovering' | 'pairing' | 'connecting' | 'connected' | 'streaming' | 'error';
 
 export interface BluetoothAdapterDescriptor {
   readonly adapterId: string;
@@ -131,7 +119,10 @@ export interface BluetoothPlatformCapabilityRow {
 }
 
 export function normalizeBluetoothAddress(address: string): string {
-  const cleaned = address.trim().toUpperCase().replace(/[^0-9A-F]/g, '');
+  const cleaned = address
+    .trim()
+    .toUpperCase()
+    .replace(/[^0-9A-F]/g, '');
   if (cleaned.length !== 12) return address.trim().toUpperCase();
   return cleaned.match(/.{2}/g)!.join(':');
 }

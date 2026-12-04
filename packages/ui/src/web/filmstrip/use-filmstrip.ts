@@ -19,14 +19,15 @@ import { paintFilmstrip } from '../../controls/camera/paint.js';
 import { ThumbnailPool } from './thumbnails.js';
 import type { HostCameraFilmstripProps } from '../../renderers/camera/filmstrip.js';
 const CANVAS_BUFFER = 64;
+type FilmstripRendering = {
+  surface: HTMLCanvasElement | OffscreenCanvas;
+  context: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+};
 
 export function useDomFilmstrip(props: HostCameraFilmstripProps) {
   const scroll = useRef<HTMLDivElement>(null),
     canvas = useRef<HTMLCanvasElement>(null);
-  const rendering = useRef<{
-    surface: HTMLCanvasElement | OffscreenCanvas;
-    context: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
-  } | null>(null);
+  const rendering = useRef<FilmstripRendering | null>(null);
   const layout = useMemo(
     () => filmstripLayout(props.events, props.offline),
     [props.events, props.offline],
@@ -65,17 +66,23 @@ export function useDomFilmstrip(props: HostCameraFilmstripProps) {
       element = canvas.current;
     if (!viewport || !element) return;
     if (!rendering.current) {
-      const surface =
-        typeof element.transferControlToOffscreen === 'function'
-          ? element.transferControlToOffscreen()
-          : element;
       // Canvas paints and its compositor translation must commit together when
       // the buffered origin changes; desynchronized canvases can expose a jump.
-      const context = surface.getContext('2d', { alpha: true, desynchronized: false });
-      if (!context) return;
-      rendering.current = { surface, context };
+      const options = { alpha: true, desynchronized: false };
+      if (typeof element.transferControlToOffscreen === 'function') {
+        const surface = element.transferControlToOffscreen();
+        const context = surface.getContext('2d', options);
+        if (!context) return;
+        rendering.current = { surface, context };
+      } else {
+        const context = element.getContext('2d', options);
+        if (!context || !('drawImage' in context)) return;
+        rendering.current = { surface: element, context };
+      }
     }
-    const { surface, context } = rendering.current;
+    const activeRendering = rendering.current;
+    if (!activeRendering) return;
+    const { surface, context } = activeRendering;
     const stage = viewport.firstElementChild as HTMLElement;
     const shell = viewport.parentElement!;
     const centerHost = latest.current.props.centerRef?.current;

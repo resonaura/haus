@@ -161,7 +161,7 @@ export function SurroundStageEditor({
             <HausButton
               id={`test-tone-${selectedRole}`}
               size="sm"
-              variant="outline"
+              variant="plain"
               onPress={() => onTestChannelTone(roleAssignments[selectedRole]!, selectedRole)}
             >
               Play safe test tone

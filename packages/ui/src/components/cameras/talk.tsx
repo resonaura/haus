@@ -7,6 +7,7 @@ import { corners, px, rgba } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
 import { cameraGlass, useCameraControlGlass } from './surfaces.js';
 import { CameraControlIcon } from './chrome/glyph.js';
+import { CameraChromeScope } from './chrome/context.js';
 
 export function CameraTalkControl({
   port,
@@ -83,61 +84,64 @@ export function CameraTalkControl({
     }
   };
   return (
-    <Box style={{ layout: { position: 'relative' } }}>
-      <Button
-        id="camera-talk"
-        size="lg"
-        style={{ material }}
-        aria-label={
-          state === 'speaking'
-            ? 'Stop talking'
-            : state === 'connecting'
-              ? 'Cancel talkback connection'
-              : 'Talk through camera'
-        }
-        aria-pressed={state === 'speaking'}
-        icon={
-          state === 'connecting' ? (
-            <HausSpinner size={16} label="Connecting talkback" />
-          ) : state === 'speaking' ? (
-            <Row align="center" gapPx={2} ariaHidden style={{ pointerEvents: 'none' }}>
-              {[0.5, 0.8, 1, 0.8, 0.5].map((weight, index) => (
-                <Box
-                  key={index}
-                  style={{
-                    layout: { width: px(2), height: px(3 + 15 * Math.min(1, level) * weight) },
-                    corners: corners(2),
-                    material: new SolidMaterial(rgba(255, 255, 255, 1)),
-                    transitionMs: 60,
-                  }}
-                />
-              ))}
-            </Row>
-          ) : (
-            <CameraControlIcon name={available && port ? 'mic' : 'mic-off'} />
-          )
-        }
-        onPress={() => (state === 'idle' ? void start() : stop())}
-      />
-      {error && (
-        <Box
-          role="alert"
-          style={{
-            layout: {
-              position: 'absolute',
-              inset: { top: px(40), right: px(0) },
-              width: px(240),
-              padding: { top: px(10), bottom: px(10), left: px(12), right: px(12) },
-            },
-            corners: corners(12),
-            material: cameraGlass(0.74, 18),
-          }}
-        >
-          <Text size={11} style={{ typography: { color: rgba(255, 255, 255, 0.94) } }}>
-            {error}
-          </Text>
-        </Box>
-      )}
-    </Box>
+    <CameraChromeScope name="talk">
+      <Box style={{ layout: { position: 'relative' } }}>
+        <Button
+          id="camera-talk"
+          variant="glass"
+          size="lg"
+          style={{ material }}
+          aria-label={
+            state === 'speaking'
+              ? 'Stop talking'
+              : state === 'connecting'
+                ? 'Cancel talkback connection'
+                : 'Talk through camera'
+          }
+          aria-pressed={state === 'speaking'}
+          icon={
+            state === 'connecting' ? (
+              <HausSpinner size={16} label="Connecting talkback" />
+            ) : state === 'speaking' ? (
+              <Row align="center" gapPx={2} ariaHidden style={{ pointerEvents: 'none' }}>
+                {[0.5, 0.8, 1, 0.8, 0.5].map((weight, index) => (
+                  <Box
+                    key={index}
+                    style={{
+                      layout: { width: px(2), height: px(3 + 15 * Math.min(1, level) * weight) },
+                      corners: corners(2),
+                      material: new SolidMaterial(rgba(255, 255, 255, 1)),
+                      transitionMs: 60,
+                    }}
+                  />
+                ))}
+              </Row>
+            ) : (
+              <CameraControlIcon name={available && port ? 'mic' : 'mic-off'} />
+            )
+          }
+          onPress={() => (state === 'idle' ? void start() : stop())}
+        />
+        {error && (
+          <Box
+            role="alert"
+            style={{
+              layout: {
+                position: 'absolute',
+                inset: { top: px(40), right: px(0) },
+                width: px(240),
+                padding: { top: px(10), bottom: px(10), left: px(12), right: px(12) },
+              },
+              corners: corners(12),
+              material: cameraGlass(0.74, 18),
+            }}
+          >
+            <Text size={11} style={{ typography: { color: rgba(255, 255, 255, 0.94) } }}>
+              {error}
+            </Text>
+          </Box>
+        )}
+      </Box>
+    </CameraChromeScope>
   );
 }

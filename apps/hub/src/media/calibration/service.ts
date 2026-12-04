@@ -9,7 +9,10 @@ import { Inject, Injectable, type OnModuleDestroy, Optional } from '@nestjs/comm
 import type { ExtendedCalibrationProfile } from '@haus/core/media';
 import { LIVE_SERVICE } from '../../live/tokens.js';
 import type { LiveService } from '../../live/types.js';
-import { PREFERENCES_SERVICE, type IPreferencesService } from '../../preferences/preferences.controller.js';
+import {
+  PREFERENCES_SERVICE,
+  type IPreferencesService,
+} from '../../preferences/preferences.controller.js';
 import { HubBluetoothService } from '../bluetooth.service.js';
 import { HUB_MEDIA_SERVICE, type HubMediaService } from '../media.service.js';
 import { CalibrationSessionCoordinator } from './session.js';
@@ -20,7 +23,9 @@ export class HubCalibrationService implements OnModuleDestroy {
 
   constructor(
     @Optional() @Inject(HUB_MEDIA_SERVICE) private readonly mediaService?: HubMediaService,
-    @Optional() @Inject(HubBluetoothService) private readonly bluetoothService?: HubBluetoothService,
+    @Optional()
+    @Inject(HubBluetoothService)
+    private readonly bluetoothService?: HubBluetoothService,
     @Optional() @Inject(PREFERENCES_SERVICE) private readonly preferences?: IPreferencesService,
     @Optional() @Inject(LIVE_SERVICE) private readonly liveService?: LiveService,
   ) {

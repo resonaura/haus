@@ -389,7 +389,7 @@ export function IntegrationCatalogPicker({
                 >
                   <HausButton
                     id="flow-picker-load-more"
-                    variant="secondary"
+                    variant="plain"
                     size="sm"
                     onPress={() => setVisibleLimit((prev) => prev + PAGE_SIZE)}
                   >

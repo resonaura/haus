@@ -140,7 +140,7 @@ export function InstalledAppGlassCard({
           {canManage && onQuickToggle && app.managed && (
             <HausButton
               id={`app-toggle-${app.id}`}
-              variant="ghost"
+              variant="plain"
               size="sm"
               disabled={busy}
               onPress={() => onQuickToggle(app, isRunning ? 'stop' : 'start')}
@@ -150,7 +150,7 @@ export function InstalledAppGlassCard({
           )}
           <HausButton
             id={`app-manage-${app.id}`}
-            variant="secondary"
+            variant="plain"
             size="sm"
             onPress={() => onManage(app)}
           >
@@ -251,7 +251,7 @@ export function CatalogAppGlassCard({
         {entry.installed ? (
           <HausButton
             id={`catalog-manage-${entry.id}`}
-            variant="secondary"
+            variant="plain"
             size="sm"
             onPress={() => onSelect(entry)}
           >
@@ -261,7 +261,7 @@ export function CatalogAppGlassCard({
         ) : (
           <HausButton
             id={`catalog-install-${entry.id}`}
-            variant={canManage ? 'primary' : 'secondary'}
+            variant={canManage ? 'filled' : 'plain'}
             size="sm"
             disabled={busy}
             onPress={() => onSelect(entry)}

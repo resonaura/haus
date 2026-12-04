@@ -55,7 +55,13 @@ export function AutomationsPage({
     if (!api) return undefined;
     return {
       management: <T = unknown,>(input: ManagementRequest) =>
-        api.management(input as { method: 'GET' | 'POST' | 'DELETE'; path: string; data?: Record<string, unknown> }) as Promise<T>,
+        api.management(
+          input as {
+            method: 'GET' | 'POST' | 'DELETE';
+            path: string;
+            data?: Record<string, unknown>;
+          },
+        ) as Promise<T>,
     };
   }, []);
 

@@ -238,7 +238,9 @@ export function createNativeOutputFeedbackBridge(input: {
 
       const timeSec = typeof data.time === 'number' && Number.isFinite(data.time) ? data.time : 0;
       const queuedFrames =
-        typeof data.queued === 'number' && Number.isFinite(data.queued) ? Math.max(0, data.queued) : 0;
+        typeof data.queued === 'number' && Number.isFinite(data.queued)
+          ? Math.max(0, data.queued)
+          : 0;
       const renderedFrames =
         typeof data.renderedFrames === 'number' && Number.isFinite(data.renderedFrames)
           ? Math.max(0, data.renderedFrames)
@@ -356,29 +358,32 @@ export function startDlnaPositionPoller(input: {
 }): { readonly stop: () => void } {
   let stopped = false;
   let inFlight = false;
-  const timer = setInterval(() => {
-    if (stopped || inFlight) return;
-    inFlight = true;
-    void input.ctrl
-      .getPositionInfo()
-      .then((pos) => {
-        if (stopped || pos.relTimeSec === undefined) return;
-        input.emit({
-          kind: 'media-position',
-          deviceId: input.deviceId,
-          protocol: 'dlna',
-          mediaPositionSec: pos.relTimeSec,
-          expectedMediaPositionSec: Math.max(0, input.getExpectedMediaPositionSec()),
-          isHardwareDacTimestamp: false,
-          source: 'dlna-upnp-get-position-info',
-          observedAtMs: Date.now(),
+  const timer = setInterval(
+    () => {
+      if (stopped || inFlight) return;
+      inFlight = true;
+      void input.ctrl
+        .getPositionInfo()
+        .then((pos) => {
+          if (stopped || pos.relTimeSec === undefined) return;
+          input.emit({
+            kind: 'media-position',
+            deviceId: input.deviceId,
+            protocol: 'dlna',
+            mediaPositionSec: pos.relTimeSec,
+            expectedMediaPositionSec: Math.max(0, input.getExpectedMediaPositionSec()),
+            isHardwareDacTimestamp: false,
+            source: 'dlna-upnp-get-position-info',
+            observedAtMs: Date.now(),
+          });
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          inFlight = false;
         });
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        inFlight = false;
-      });
-  }, Math.max(500, input.intervalMs ?? 2000));
+    },
+    Math.max(500, input.intervalMs ?? 2000),
+  );
   timer.unref();
   return {
     stop: () => {

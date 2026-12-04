@@ -40,7 +40,7 @@ export function TerminalHostKeyBanner({
         </Text>
         <Text semantic="p">{hostKey.fingerprint}</Text>
       </Box>
-      <HausButton variant="secondary" onPress={onTrust}>
+      <HausButton variant="plain" onPress={onTrust}>
         Trust and connect
       </HausButton>
     </Box>

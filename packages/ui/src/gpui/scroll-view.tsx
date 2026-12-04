@@ -20,6 +20,19 @@ import { styleFor } from './style.js';
 
 const SMOOTH_SCROLL_MS = 220;
 const SMOOTH_FRAME_MS = 16;
+const scrollListeners = new Set<() => void>();
+
+/** Subscribes floating GPUIX popovers to re-evaluate placement when any ScrollView scrolls. */
+export function subscribeGpuiScroll(listener: () => void): () => void {
+  scrollListeners.add(listener);
+  return () => {
+    scrollListeners.delete(listener);
+  };
+}
+
+function emitGpuiScroll(): void {
+  for (const listener of scrollListeners) listener();
+}
 
 function toNativeScrollCoord(positiveOffset: number): number {
   const clamped = Math.max(0, positiveOffset);
@@ -158,6 +171,7 @@ export function GpuiScrollView({
       const dy = targetTop - currentTop;
       if (!smooth || (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5)) {
         controller.scrollTo(toNativeScrollCoord(targetLeft), toNativeScrollCoord(targetTop));
+        emitGpuiScroll();
         return;
       }
 
@@ -170,6 +184,7 @@ export function GpuiScrollView({
           toNativeScrollCoord(currentLeft + dx * eased),
           toNativeScrollCoord(currentTop + dy * eased),
         );
+        emitGpuiScroll();
         if (progress < 1) {
           animTimerRef.current = setTimeout(step, SMOOTH_FRAME_MS);
         } else {
@@ -280,7 +295,10 @@ export function GpuiScrollView({
       testId={id}
       role={role}
       aria-label={ariaLabel}
-      onScrollChange={onScroll}
+      onScrollChange={() => {
+        emitGpuiScroll();
+        onScroll?.();
+      }}
       style={buildGpuiScrollViewStyle(props, context, controller.scrollId)}
     >
       {children}

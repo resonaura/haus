@@ -135,11 +135,22 @@ export function DomScrollView({
 
   const ref = React.useRef<HTMLDivElement | null>(null);
   const lastAppliedRef = React.useRef<{ start: string; end: string }>({ start: '', end: '' });
+  const unmaskTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearUnmaskTimer = React.useCallback(() => {
+    if (unmaskTimerRef.current !== null) {
+      clearTimeout(unmaskTimerRef.current);
+      unmaskTimerRef.current = null;
+    }
+  }, []);
+
+  React.useEffect(() => clearUnmaskTimer, [clearUnmaskTimer]);
 
   const syncMask = React.useCallback(() => {
     const el = ref.current;
     if (!el) return;
     if (!shadowActive) {
+      clearUnmaskTimer();
       if (lastAppliedRef.current.start !== '0px' || lastAppliedRef.current.end !== '0px') {
         lastAppliedRef.current = { start: '0px', end: '0px' };
         el.style.setProperty('--haus-ss-start', '0px');
@@ -161,8 +172,22 @@ export function DomScrollView({
       endEnabled: edges.end,
     });
     const masked = targets.startPx > 0.5 || targets.endPx > 0.5;
-    if (masked) el.dataset.hausSsMasked = 'true';
-    else delete el.dataset.hausSsMasked;
+    if (masked) {
+      clearUnmaskTimer();
+      el.dataset.hausSsMasked = 'true';
+    } else if (
+      el.dataset.hausSsStatic === 'true' ||
+      transitionMs <= 0 ||
+      el.dataset.hausSsMasked !== 'true'
+    ) {
+      clearUnmaskTimer();
+      delete el.dataset.hausSsMasked;
+    } else if (unmaskTimerRef.current === null) {
+      unmaskTimerRef.current = setTimeout(() => {
+        unmaskTimerRef.current = null;
+        if (ref.current === el) delete el.dataset.hausSsMasked;
+      }, transitionMs);
+    }
     const nextStart = `${targets.startPx.toFixed(2)}px`;
     const nextEnd = `${targets.endPx.toFixed(2)}px`;
     if (lastAppliedRef.current.start !== nextStart) {
@@ -173,7 +198,7 @@ export function DomScrollView({
       lastAppliedRef.current.end = nextEnd;
       el.style.setProperty('--haus-ss-end', nextEnd);
     }
-  }, [orientation, size, shadowActive, edges.start, edges.end]);
+  }, [orientation, size, shadowActive, edges.start, edges.end, transitionMs, clearUnmaskTimer]);
 
   React.useLayoutEffect(() => {
     ensureDomScrollShadowStyle(ref.current?.ownerDocument);

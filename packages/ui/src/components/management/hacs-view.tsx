@@ -99,7 +99,7 @@ export function HacsCommunityView({
   return (
     <Stack gapPx={16} style={{ layout: { width: pct(100) } }}>
       <Row align="center" justify="between" gapPx={10} wrap>
-        <HausButton id="hacs-back" variant="ghost" size="sm" onPress={onBack}>
+        <HausButton id="hacs-back" variant="plain" size="sm" onPress={onBack}>
           <UiIcon name="arrow-left" size={16} />
           <Text size={13}>Back</Text>
         </HausButton>
@@ -107,7 +107,7 @@ export function HacsCommunityView({
           {pendingUpgradeCount > 0 && (
             <HausButton
               id="hacs-update-all"
-              variant="primary"
+              variant="filled"
               size="sm"
               disabled={busy || loading}
               onPress={onUpdateAll}
@@ -123,7 +123,7 @@ export function HacsCommunityView({
           )}
           <HausButton
             id="hacs-add-source"
-            variant="secondary"
+            variant="plain"
             size="sm"
             disabled={busy || loading}
             onPress={onOpenAdd}
@@ -132,7 +132,7 @@ export function HacsCommunityView({
             <Text size={12.5}>Add source</Text>
           </HausButton>
           {onOpenSettings && (
-            <HausButton id="hacs-settings" variant="ghost" size="sm" onPress={onOpenSettings}>
+            <HausButton id="hacs-settings" variant="plain" size="sm" onPress={onOpenSettings}>
               Settings
             </HausButton>
           )}
@@ -193,7 +193,7 @@ export function HacsCommunityView({
           </Stack>
           <HausButton
             id={`hacs-critical-ack-${index}`}
-            variant="secondary"
+            variant="plain"
             size="sm"
             disabled={busy}
             onPress={() => onAcknowledgeCritical(item)}
@@ -242,7 +242,7 @@ export function HacsCommunityView({
         />
         <HausButton
           id="hacs-refresh"
-          variant="outline"
+          variant="plain"
           size="sm"
           disabled={busy || loading}
           onPress={onRefresh}
@@ -370,7 +370,7 @@ export function HacsCommunityView({
                 {repo.pending_upgrade ? (
                   <HausButton
                     id={`hacs-update-${repo.id}`}
-                    variant="primary"
+                    variant="filled"
                     size="sm"
                     disabled={busy}
                     onPress={() => onUpdateRepo(repo)}

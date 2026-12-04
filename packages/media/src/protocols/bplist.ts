@@ -151,7 +151,13 @@ export function encodeBplist(root: BplistValue): Buffer {
   }
   const offsetTableOffset = pos;
   const offsetIntSize =
-    offsetTableOffset <= 0xff ? 1 : offsetTableOffset <= 0xffff ? 2 : offsetTableOffset <= 0xffffffff ? 4 : 8;
+    offsetTableOffset <= 0xff
+      ? 1
+      : offsetTableOffset <= 0xffff
+        ? 2
+        : offsetTableOffset <= 0xffffffff
+          ? 4
+          : 8;
   const offsetTable = Buffer.concat(offsets.map((off) => writeUintBE(off, offsetIntSize)));
 
   const trailer = Buffer.alloc(32, 0);
@@ -177,7 +183,11 @@ export function decodeBplist(buf: Buffer): BplistValue {
   const numObjects = Number(buf.readBigUInt64BE(trailerStart + 8));
   const topObject = Number(buf.readBigUInt64BE(trailerStart + 16));
   const offsetTableOffset = Number(buf.readBigUInt64BE(trailerStart + 24));
-  if (numObjects <= 0 || numObjects > 100_000 || offsetTableOffset + numObjects * offsetIntSize > trailerStart) {
+  if (
+    numObjects <= 0 ||
+    numObjects > 100_000 ||
+    offsetTableOffset + numObjects * offsetIntSize > trailerStart
+  ) {
     throw new Error('corrupt_bplist_trailer');
   }
 
@@ -247,7 +257,9 @@ export function decodeBplist(buf: Buffer): BplistValue {
       const out: Record<string, BplistValue> = {};
       const valStart = next + count * objectRefSize;
       for (let i = 0; i < count; i++) {
-        const k = String(parseObj(readUintBE(buf, next + i * objectRefSize, objectRefSize), depth + 1));
+        const k = String(
+          parseObj(readUintBE(buf, next + i * objectRefSize, objectRefSize), depth + 1),
+        );
         const v = parseObj(readUintBE(buf, valStart + i * objectRefSize, objectRefSize), depth + 1);
         out[k] = v;
       }

@@ -1,3 +1,4 @@
+import { Card } from './kit/card.js';
 /*
  * Haus — A thoughtful home.
  * Copyright © 2026 Andrii Vynohradov. All rights reserved.
@@ -118,16 +119,21 @@ export function HausCard({
   title,
   subtitle,
   badge,
-  glass = true,
+  glass = false,
   paddingPx = 14,
   style,
   className,
   headerRight,
   children,
 }: HausCardProps): React.ReactElement {
-  const SurfaceComp = glass ? HausGlassSurface : HausSurface;
   return (
-    <SurfaceComp id={id} paddingPx={paddingPx} style={style} className={className}>
+    <Card
+      id={id}
+      variant={glass ? 'glass' : 'plain'}
+      paddingPx={paddingPx}
+      style={style}
+      className={className}
+    >
       {(title || subtitle || badge || headerRight) && (
         <Row
           justify="between"
@@ -155,7 +161,7 @@ export function HausCard({
         </Row>
       )}
       {children}
-    </SurfaceComp>
+    </Card>
   );
 }
 
@@ -201,7 +207,7 @@ export function HausModal({
   title,
   subtitle,
   size = 'adaptive',
-  glass = true,
+  glass = false,
   richContentCount,
   style: customStyle,
   headerActions,

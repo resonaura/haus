@@ -8,6 +8,7 @@ import { assignRef } from './scroll-handle.js';
 import { MediaComposition } from '../primitives/composition.js';
 import { playbackVolume, type MediaSize } from '../controls/camera/presentation.js';
 import { observeAmbientVideo } from '../web/ambient.js';
+import { createDomPixelSampler } from './media/sample.js';
 
 function wrapVideoEvent(event: React.SyntheticEvent<HTMLVideoElement>): HostVideoEvent {
   const el = event.currentTarget;
@@ -39,6 +40,21 @@ export function DomVideo({
     [props.videoRef],
   );
   const composed = Boolean(props.composition || props.ambilight);
+  React.useEffect(() => {
+    const video = element.current;
+    const callback = props.onVisualSample;
+    if (!video || !callback) return;
+    const sample = createDomPixelSampler();
+    const tick = () => {
+      if (video.readyState < 2) return;
+      const frame = sample(video);
+      callback(frame);
+      if (!frame) clearInterval(timer);
+    };
+    const timer = setInterval(tick, 250);
+    tick();
+    return () => clearInterval(timer);
+  }, [props.src, props.onVisualSample, composed]);
   React.useEffect(() => {
     if (element.current) element.current.volume = playbackVolume(props.volume);
   }, [props.volume, composed]);
@@ -105,6 +121,7 @@ export function DomVideo({
       id={props.id}
       dataAttrs={{ ...props.dataAttrs, 'data-haus-video-composition': true }}
       size={size}
+      onPictureBounds={props.onPictureBounds}
       objectFit={props.objectFit}
       ambilight={props.ambilight}
       options={props.composition ?? {}}

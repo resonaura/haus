@@ -2,7 +2,9 @@
 import type { SecureStore } from '../../secure-store';
 import type { DesktopHubSessionManager } from '../../hub-session';
 type SnapshotCache = Pick<SecureStore['cameraSnapshots'], 'get' | 'put'>;
-export type HubConnectionStore = ConstructorParameters<typeof DesktopHubSessionManager>[0]['store'] & {
+export type HubConnectionStore = ConstructorParameters<
+  typeof DesktopHubSessionManager
+>[0]['store'] & {
   cameraSnapshots?: SnapshotCache;
   loadHomeCache?: () => Promise<unknown>;
   saveHomeCache?: (value: unknown) => Promise<void>;

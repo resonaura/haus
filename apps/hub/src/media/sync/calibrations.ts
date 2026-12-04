@@ -29,7 +29,8 @@ export function isLosslessProtocol(protocol: MediaProtocolId): boolean {
 export function clockDomainForProtocol(protocol: MediaProtocolId): ClockDomainKind {
   if (protocol === 'airplay2') return 'ptp';
   if (protocol === 'haus-native' || protocol === 'physical') return 'haus-monotonic';
-  if (protocol === 'cast' || protocol === 'fcast' || protocol === 'airplay1') return 'protocol-buffered';
+  if (protocol === 'cast' || protocol === 'fcast' || protocol === 'airplay1')
+    return 'protocol-buffered';
   return 'uncontrolled';
 }
 
@@ -63,19 +64,20 @@ export function buildCalibratedEndpointLatenciesMap(input: {
       const backend = defaultAudioBackendForProtocol(ep.protocol);
       const btProfile: CalibrationBluetoothProfile = ep.protocol === 'bluetooth' ? 'a2dp' : 'none';
 
-      const extMatch = extList.find((p) =>
-        validateCalibrationProfileForContext(p, {
-          physicalDeviceId: device.id,
-          endpointId: ep.endpointId,
-          protocol: ep.protocol,
-          hubId: input.hubId,
-          audioBackend: backend,
-          bluetoothProfile: btProfile,
-          codec: p.codec,
-          sampleRate: 48_000,
-          channelLayout: p.channelLayout,
-          listeningPositionId: p.listeningPositionId,
-        }).valid,
+      const extMatch = extList.find(
+        (p) =>
+          validateCalibrationProfileForContext(p, {
+            physicalDeviceId: device.id,
+            endpointId: ep.endpointId,
+            protocol: ep.protocol,
+            hubId: input.hubId,
+            audioBackend: backend,
+            bluetoothProfile: btProfile,
+            codec: p.codec,
+            sampleRate: 48_000,
+            channelLayout: p.channelLayout,
+            listeningPositionId: p.listeningPositionId,
+          }).valid,
       );
       if (extMatch) {
         out.set(key, extMatch.measuredTotalLatencyMs);

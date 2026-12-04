@@ -200,7 +200,7 @@ export function AddonDetails({
           <Box className="management-action-row">
             {installed && (current.ingress || current.webui) && (
               <HausButton
-                variant="secondary"
+                variant="plain"
                 isDisabled={current.state !== 'started' || busy}
                 onPress={() =>
                   void nativeApi()
@@ -216,13 +216,13 @@ export function AddonDetails({
               <>
                 <HausButton
                   isDisabled={!admin || busy}
-                  variant="secondary"
+                  variant="plain"
                   onPress={() => onAction(current, current.state === 'started' ? 'stop' : 'start')}
                 >
                   {current.state === 'started' ? 'Stop' : 'Start'}
                 </HausButton>
                 <HausButton
-                  variant="secondary"
+                  variant="plain"
                   isDisabled={!admin || busy || current.state !== 'started'}
                   onPress={() => onAction(current, 'restart')}
                 >
@@ -238,7 +238,7 @@ export function AddonDetails({
                 )}
                 {current.repository === 'local' && (
                   <HausButton
-                    variant="ghost"
+                    variant="plain"
                     isDisabled={!admin || busy}
                     onPress={() => onAction(current, 'rebuild')}
                   >

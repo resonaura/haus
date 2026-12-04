@@ -33,7 +33,7 @@ export function RemoteItemGeometry({
         {onToggleMove && (
           <HausButton
             id="remote-item-move"
-            variant={moving ? 'primary' : 'secondary'}
+            variant={moving ? 'filled' : 'plain'}
             size="sm"
             onPress={onToggleMove}
           >
@@ -89,7 +89,7 @@ function ArrowButton({
     <HausButton
       aria-label={label}
       title={label}
-      variant="secondary"
+      variant="plain"
       size="sm"
       isIconOnly
       onPress={onPress}

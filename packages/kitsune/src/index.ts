@@ -130,6 +130,8 @@ export type * from './contracts.js';
 export {
   HaFlowRuntime,
   HaFlowWorkerError,
+  HaRuntimeEnvironmentManager,
+  resolveActiveHaPythonBin,
   type HaCreatedConfigEntry,
   type HaDiscoveryTriggerResult,
   type HaFlowHealth,
@@ -149,4 +151,7 @@ export {
   type HaEntitySnapshot,
   type HaEntityImageResult,
   type HaUpdateReleaseNotesResult,
+  type HaRuntimeEnvironment,
+  type HaRuntimeEnvironmentOptions,
+  type HaRuntimeInstallPhase,
 } from './ha-flow/index.js';

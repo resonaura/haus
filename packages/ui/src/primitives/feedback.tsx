@@ -194,11 +194,14 @@ function HausToastCard({
 export interface HausPopoverProps {
   readonly id?: string;
   readonly open: boolean;
+  readonly closing?: boolean;
   readonly placement?: 'top' | 'bottom' | 'left' | 'right';
+  readonly placementStrategy?: 'flip' | 'more-space';
   readonly align?: 'start' | 'center' | 'end';
   readonly className?: string;
   readonly style?: UiStyleSpec;
   readonly onOpenChange: (open: boolean) => void;
+  readonly onResolvedPlacementChange?: (placement: 'top' | 'bottom' | 'left' | 'right') => void;
   readonly trigger: React.ReactNode;
   readonly children: React.ReactNode;
 }
@@ -206,11 +209,14 @@ export interface HausPopoverProps {
 export function HausPopover({
   id,
   open,
+  closing = false,
   placement = 'bottom',
+  placementStrategy,
   align,
   className,
   style,
   onOpenChange,
+  onResolvedPlacementChange,
   trigger,
   children,
 }: HausPopoverProps): React.ReactElement {
@@ -219,20 +225,23 @@ export function HausPopover({
   const surfaceStyle = composeStyles(styles.surface, style);
 
   React.useEffect(() => {
-    if (!open) return undefined;
+    if (!open || closing) return undefined;
     return ctx.host.subscribeEscape?.(() => onOpenChange(false));
-  }, [open, onOpenChange, ctx.host]);
+  }, [open, closing, onOpenChange, ctx.host]);
 
   if (ctx.contentHost.renderPopover) {
     return ctx.contentHost.renderPopover(
       {
         id,
         open,
+        closing,
         placement,
+        placementStrategy,
         align,
         className,
         portal: ctx.portal,
         onOpenChange,
+        onResolvedPlacementChange,
         anchorStyle: styles.anchor,
         surfaceStyle,
         trigger,

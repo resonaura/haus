@@ -361,7 +361,7 @@ export function ServerServicesTab({
                       >
                         <HausButton
                           id={`service-logs-${service.rawId ?? service.id}`}
-                          variant="ghost"
+                          variant="plain"
                           size="sm"
                           aria-label={`Live logs for ${service.name}`}
                           onPress={() => onInspectService(service, 'logs')}
@@ -374,7 +374,7 @@ export function ServerServicesTab({
                         {service.manager === 'docker' && (
                           <HausButton
                             id={`service-terminal-${service.rawId ?? service.id}`}
-                            variant="ghost"
+                            variant="plain"
                             size="sm"
                             disabled={!service.running}
                             aria-label={`Open terminal in ${service.name}`}

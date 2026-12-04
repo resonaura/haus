@@ -188,7 +188,6 @@ it('rejects a different Hub identity at the secure endpoint before pairing', asy
 it('keeps the active verified channel when fresh pairing fails identity pinning', async () => {
   const previousOrigin = 'https://192.168.1.10:9443';
   const baseUrl = 'http://192.168.1.20:8790';
-  const secureOrigin = 'https://192.168.1.20:9443';
   const previousFingerprint = '11:'.repeat(31) + '11';
   const nextFingerprint = '22:'.repeat(31) + '22';
   const fallback: HttpFetch = vi.fn(async () =>

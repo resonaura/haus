@@ -305,7 +305,13 @@ describe('@haus/ui unified SceneEditorModal & DeviceTile-based Automations UI', 
         { mode: 'dark' },
         createElement(RoomsManagerView, {
           rooms: [
-            { id: 'living', name: 'Living Room', iconId: 'sofa', iconName: 'armchair', deviceCount: 6 },
+            {
+              id: 'living',
+              name: 'Living Room',
+              iconId: 'sofa',
+              iconName: 'armchair',
+              deviceCount: 6,
+            },
           ],
           iconOptions: [{ id: 'sofa', label: 'Sofa', iconName: 'armchair' }],
           query: '',

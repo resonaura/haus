@@ -308,7 +308,7 @@ export function ClusterCoordinationPanel({
       )}
       <Box className="server-backup-actions">
         <HausButton
-          variant="secondary"
+          variant="plain"
           isDisabled={loadingWorkloads}
           onPress={() => void loadWorkloads()}
         >
@@ -318,13 +318,13 @@ export function ClusterCoordinationPanel({
         {admin && (
           <>
             <HausButton
-              variant="secondary"
+              variant="plain"
               isDisabled={busy || Boolean(cluster.fenced)}
               onPress={handleRebalance}
             >
               Rebalance load
             </HausButton>
-            <HausButton variant="ghost" isDisabled={busy} onPress={handleReconcile}>
+            <HausButton variant="plain" isDisabled={busy} onPress={handleReconcile}>
               <ShieldAlert size={16} />
               Reconcile split-brain
             </HausButton>
@@ -346,7 +346,7 @@ export function ClusterCoordinationPanel({
             />
           </Text>
           <HausButton
-            variant="secondary"
+            variant="plain"
             isDisabled={busy || !selectedTarget || Boolean(cluster.fenced)}
             onPress={handleTransfer}
           >

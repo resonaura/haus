@@ -58,7 +58,7 @@ function CameraFrame({
             Live playback stopped.
           </Text>
           <HausButton
-            variant="secondary"
+            variant="plain"
             onPress={() => {
               setState('connecting');
               setAttempt((value) => value + 1);

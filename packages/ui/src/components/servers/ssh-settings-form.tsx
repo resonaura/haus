@@ -163,7 +163,7 @@ export function SshSettingsForm({
 
       <HausButton
         id="ssh-settings-connect"
-        variant="secondary"
+        variant="plain"
         disabled={!loaded || connecting}
         onPress={onSubmit}
       >

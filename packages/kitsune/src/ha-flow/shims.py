@@ -9,6 +9,7 @@ import sys
 import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from importlib.metadata import version as package_version
 from pathlib import Path
 from types import MappingProxyType, ModuleType, SimpleNamespace
 from typing import Any
@@ -69,11 +70,13 @@ if __package__:
     from .deps import HaRequirementsInstaller
     from .entities import apply_config_subentries, config_subentries, signature_parameters
     from .entity_media import patch_deprecated_device_registry
+    from .overlay import apply_components_overlay
     from .transports import setup_transport_shims
 else:
     from deps import HaRequirementsInstaller
     from entities import apply_config_subentries, config_subentries, signature_parameters
     from entity_media import patch_deprecated_device_registry
+    from overlay import apply_components_overlay
     from transports import setup_transport_shims
 
 _LOGGER = logging.getLogger(__name__)
@@ -173,21 +176,6 @@ class HaFlowRuntimeState:
     setup_on_create: bool = False
 
 
-def _apply_components_overlay(components_overlay_dir: str | None) -> None:
-    if not components_overlay_dir:
-        return
-    overlay = Path(components_overlay_dir).resolve()
-    if not overlay.is_dir():
-        return
-    # Allow an extracted updated wheel's homeassistant/components tree to take precedence.
-    overlay_str = str(overlay)
-    if overlay_str not in ha_components.__path__:
-        ha_components.__path__.insert(0, overlay_str)
-    parent = str(overlay.parent)
-    if parent not in sys.path:
-        sys.path.insert(0, parent)
-
-
 def _patch_async_add(state: HaFlowRuntimeState) -> None:
     """Keep ConfigEntry creation fast & isolated unless setup_on_create is enabled."""
     orig_async_add = state.hass.config_entries.async_add
@@ -237,7 +225,11 @@ async def create_headless_hass(
     setup_on_create: bool = False,
 ) -> HaFlowRuntimeState:
     """Create and initialize a headless HomeAssistant instance for config/options flows."""
-    _apply_components_overlay(components_overlay_dir)
+    apply_components_overlay(
+        components_overlay_dir,
+        ha_components.__path__,
+        package_version("homeassistant"),
+    )
 
     cfg_path = Path(config_dir).resolve()
     cfg_path.mkdir(parents=True, exist_ok=True)

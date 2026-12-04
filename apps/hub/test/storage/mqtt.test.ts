@@ -7,6 +7,7 @@ import type { DataSource } from 'typeorm';
 import { openCatalog } from '../../src/storage/source.js';
 import { MqttRetainedEntity } from '../../src/storage/mqtt/entities.js';
 import { parseDiscoveryClaims } from '@haus/mqtt';
+import { MqttClaims1794239000000 } from '../../src/storage/mqtt/claims.js';
 
 let source: DataSource | undefined;
 let directory: string | undefined;
@@ -21,14 +22,14 @@ it('backfills active identities for an older multi-level-prefixed retained catal
   directory = await mkdtemp(join(tmpdir(), 'haus-mqtt-claims-migration-'));
   const path = join(directory, 'catalog.sqlite');
   source = await openCatalog(path);
-  while (
-    (
-      (await source.query(
-        "SELECT name FROM haus_platform_migrations WHERE name = 'MqttClaims1794239000000'",
-      )) as Array<{ name: string }>
-    ).length > 0
-  ) {
-    await source.undoLastMigration({ transaction: 'all' });
+  const runner = source.createQueryRunner();
+  try {
+    await new MqttClaims1794239000000().down(runner);
+    await source.query('DELETE FROM haus_platform_migrations WHERE name = ?', [
+      'MqttClaims1794239000000',
+    ]);
+  } finally {
+    await runner.release();
   }
   const topic = 'floor/house/ha/device/panel/config';
   const discovery = JSON.stringify({

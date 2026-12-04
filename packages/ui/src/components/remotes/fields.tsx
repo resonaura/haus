@@ -63,7 +63,7 @@ export function Stepper({
         <HausButton
           id={`${id}-minus`}
           aria-label={`Decrease ${label}`}
-          variant="secondary"
+          variant="plain"
           size="sm"
           isIconOnly
           disabled={value <= min}
@@ -84,7 +84,7 @@ export function Stepper({
         <HausButton
           id={`${id}-plus`}
           aria-label={`Increase ${label}`}
-          variant="secondary"
+          variant="plain"
           size="sm"
           isIconOnly
           disabled={value >= max}
@@ -246,7 +246,7 @@ export function RemotePlacementChooser({
         <Text size={14} weight={600}>
           {`Add at col ${slot.col + 1}, row ${slot.row + 1}`}
         </Text>
-        <HausButton id="remote-place-cancel" variant="ghost" size="sm" onPress={onCancel}>
+        <HausButton id="remote-place-cancel" variant="plain" size="sm" onPress={onCancel}>
           <UiIcon name="x" size={14} />
           <Text size={12}>Cancel</Text>
         </HausButton>

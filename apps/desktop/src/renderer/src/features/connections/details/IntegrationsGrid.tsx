@@ -176,7 +176,7 @@ const IntegrationCard = memo(function IntegrationCard({
               {updatingThis ? 'Updating…' : `Update (${card.domainUpdate.latestVersion})`}
             </HausButton>
           )}
-          <HausButton variant="secondary" size="sm" onPress={() => onSelect(card.domain)}>
+          <HausButton variant="plain" size="sm" onPress={() => onSelect(card.domain)}>
             Manage
             <ChevronRight size={15} />
           </HausButton>

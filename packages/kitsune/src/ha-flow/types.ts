@@ -200,6 +200,7 @@ export interface HaFlowHealth {
   readonly depsDir: string;
   readonly autoInstallReqs: boolean;
   readonly entriesCount: number;
+  readonly entries?: readonly { readonly entryId: string; readonly state: string }[];
 }
 
 export interface HaEntityImageResult {

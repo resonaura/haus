@@ -39,7 +39,8 @@ export function gpuiStateDirectory(
   home: string = homedir(),
 ): string {
   if (platform === 'darwin') return join(home, 'Library', 'Application Support', 'Haus GPUIX');
-  if (platform === 'win32') return join(env.LOCALAPPDATA || join(home, 'AppData', 'Local'), 'Haus GPUIX');
+  if (platform === 'win32')
+    return join(env.LOCALAPPDATA || join(home, 'AppData', 'Local'), 'Haus GPUIX');
   return join(env.XDG_DATA_HOME || join(home, '.local', 'share'), 'haus-gpuix');
 }
 

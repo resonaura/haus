@@ -158,7 +158,7 @@ export function IntegrationsOverviewView({
             {onAddDevice && (
               <HausButton
                 id="integrations-add-device"
-                variant="primary"
+                variant="filled"
                 size="sm"
                 onPress={onAddDevice}
               >
@@ -173,7 +173,7 @@ export function IntegrationsOverviewView({
             )}
             <HausButton
               id="integrations-open-updates"
-              variant="secondary"
+              variant="plain"
               size="sm"
               onPress={onOpenUpdates}
             >
@@ -182,7 +182,7 @@ export function IntegrationsOverviewView({
             </HausButton>
             <HausButton
               id="integrations-open-repairs"
-              variant="secondary"
+              variant="plain"
               size="sm"
               onPress={onOpenRepairs}
             >
@@ -192,7 +192,7 @@ export function IntegrationsOverviewView({
             {onOpenHacs && (
               <HausButton
                 id="integrations-open-hacs"
-                variant="secondary"
+                variant="plain"
                 size="sm"
                 onPress={onOpenHacs}
               >
@@ -203,7 +203,7 @@ export function IntegrationsOverviewView({
             {onImportHa && (
               <HausButton
                 id="integrations-import-ha"
-                variant="secondary"
+                variant="plain"
                 size="sm"
                 onPress={onImportHa}
               >
@@ -231,7 +231,7 @@ export function IntegrationsOverviewView({
         value={query}
         onChange={onQueryChange}
         trailing={
-          <HausButton variant="outline" size="sm" disabled={loading} onPress={onRefresh}>
+          <HausButton variant="plain" size="sm" disabled={loading} onPress={onRefresh}>
             <UiIcon name="refresh-cw" size={14} />
             <Text size={12.5}>Refresh</Text>
           </HausButton>
@@ -288,7 +288,7 @@ export function IntegrationsOverviewView({
                 {`${discoveredCount} newly discovered ${discoveredCount === 1 ? 'device' : 'devices'} ready for setup.`}
               </Text>
             </Row>
-            <HausButton variant="primary" size="sm" onPress={onConfigureDiscovered}>
+            <HausButton variant="filled" size="sm" onPress={onConfigureDiscovered}>
               <Text
                 size={12}
                 style={{ typography: { color: colorToken('accentForeground'), weight: 600 } }}
@@ -312,7 +312,7 @@ export function IntegrationsOverviewView({
             }
             action={
               onAddDevice && !query.trim() ? (
-                <HausButton variant="primary" size="sm" onPress={onAddDevice}>
+                <HausButton variant="filled" size="sm" onPress={onAddDevice}>
                   <UiIcon name="plus" size={14} color={primaryFg} />
                   <Text
                     size={12.5}
@@ -448,7 +448,7 @@ export function IntegrationsOverviewView({
                       {card.updateItem && canManage && onInstallUpdate && (
                         <HausButton
                           id={`integration-update-${card.domain}`}
-                          variant="primary"
+                          variant="filled"
                           size="sm"
                           disabled={
                             Boolean(installingUpdateId) ||
@@ -473,7 +473,7 @@ export function IntegrationsOverviewView({
                       )}
                       <HausButton
                         id={`integration-manage-${card.domain}`}
-                        variant="secondary"
+                        variant="plain"
                         size="sm"
                         onPress={() => onSelectDomain(card.domain)}
                       >

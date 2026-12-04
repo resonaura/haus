@@ -50,7 +50,10 @@ export async function resolveAndValidateMediaHost(
   scheme: 'http:' | 'https:' | 'tcp:' | 'udp:' = 'http:',
   lookupImpl: DnsLookupFn = lookup,
 ): Promise<{ readonly host: string; readonly resolvedIps: readonly string[] }> {
-  const cleanHost = host.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  const cleanHost = host
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '');
   const ipClass = classifyIpOrHost(cleanHost);
   if (ipClass !== 'hostname') {
     const res = evaluateResolvedIpTrust(cleanHost, port, policy, scheme);
@@ -89,10 +92,16 @@ export function assertSafeMediaHostPort(
   policy: MediaNetworkTrustPolicy = { allowPrivateLan: true, allowLoopback: true },
   scheme: 'http:' | 'https:' | 'tcp:' | 'udp:' = 'tcp:',
 ): void {
-  const cleanHost = host.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  const cleanHost = host
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '');
   const cls = classifyIpOrHost(cleanHost);
   if (cls === 'hostname') {
-    if (!cleanHost.endsWith('.local') && !(policy.allowedHostnamesOrIps ?? []).includes(cleanHost)) {
+    if (
+      !cleanHost.endsWith('.local') &&
+      !(policy.allowedHostnamesOrIps ?? []).includes(cleanHost)
+    ) {
       throw new Error(`media_untrusted_host:${cleanHost}`);
     }
     return;
@@ -135,7 +144,9 @@ export async function safeFetchMediaResponse(
     );
 
     const timeoutSignal = AbortSignal.timeout(options.timeoutMs ?? 15_000);
-    const signal = options.signal ? AbortSignal.any([options.signal, timeoutSignal]) : timeoutSignal;
+    const signal = options.signal
+      ? AbortSignal.any([options.signal, timeoutSignal])
+      : timeoutSignal;
 
     const response = await fetchImpl(check.url.toString(), {
       method: options.method ?? 'GET',
@@ -234,7 +245,10 @@ export function startSafeMediaUrlPlayback(input: {
     releaseSlot();
   };
 
-  const done = (async (): Promise<{ readonly totalFrames: number; readonly bytesFetched: number }> => {
+  const done = (async (): Promise<{
+    readonly totalFrames: number;
+    readonly bytesFetched: number;
+  }> => {
     let totalFrames = 0;
     let bytesFetched = 0;
     const durationTimer =
@@ -270,7 +284,13 @@ export function startSafeMediaUrlPlayback(input: {
         const reader = response.body.getReader();
         let hdrBuf: Buffer = Buffer.alloc(0);
         let parsedHeader:
-          | { readonly audioFormat: number; readonly ch: number; readonly sr: number; readonly bits: number; readonly dataOffset: number }
+          | {
+              readonly audioFormat: number;
+              readonly ch: number;
+              readonly sr: number;
+              readonly bits: number;
+              readonly dataOffset: number;
+            }
           | undefined;
         let pcmRem: Buffer = Buffer.alloc(0);
 
@@ -310,9 +330,7 @@ export function startSafeMediaUrlPlayback(input: {
             const out = new Float32Array(frames * ch);
             for (let i = 0; i < out.length; i++) {
               out[i] =
-                bits === 16
-                  ? combined.readInt16LE(i * 2) / 32768
-                  : combined.readFloatLE(i * 4);
+                bits === 16 ? combined.readInt16LE(i * 2) / 32768 : combined.readFloatLE(i * 4);
             }
             totalFrames += frames;
             input.onPcmFrame(out, frames, sr, ch);
@@ -334,7 +352,11 @@ export function startSafeMediaUrlPlayback(input: {
             if (!parsedHeader) {
               hdrBuf = hdrBuf.length > 0 ? Buffer.concat([hdrBuf, buf]) : buf;
               const parsed = tryParseWavHeader(hdrBuf);
-              if (parsed && ((parsed.audioFormat === 1 && parsed.bits === 16) || (parsed.audioFormat === 3 && parsed.bits === 32))) {
+              if (
+                parsed &&
+                ((parsed.audioFormat === 1 && parsed.bits === 16) ||
+                  (parsed.audioFormat === 3 && parsed.bits === 32))
+              ) {
                 parsedHeader = parsed;
                 const trailing = hdrBuf.subarray(parsed.dataOffset);
                 hdrBuf = Buffer.alloc(0);
@@ -426,7 +448,9 @@ export function startSafeMediaUrlPlayback(input: {
             throw new Error('media_url_stream_too_large');
           }
           if (proc.stdin && !proc.stdin.destroyed) {
-            const ok = proc.stdin.write(Buffer.from(value.buffer, value.byteOffset, value.byteLength));
+            const ok = proc.stdin.write(
+              Buffer.from(value.buffer, value.byteOffset, value.byteLength),
+            );
             if (!ok) {
               await new Promise<void>((resolve) => {
                 proc.stdin?.once('drain', resolve);

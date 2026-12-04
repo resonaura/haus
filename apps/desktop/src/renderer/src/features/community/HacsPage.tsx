@@ -181,7 +181,7 @@ export function HacsPage({
               </HausButton>
             )}
             <HausButton
-              variant="secondary"
+              variant="plain"
               isDisabled={busy || loading}
               onPress={() => setAdding(true)}
             >
@@ -190,7 +190,7 @@ export function HacsPage({
             </HausButton>
             {entry?.supports_options && (
               <HausButton
-                variant="ghost"
+                variant="plain"
                 onPress={() => onFlow({ domain: 'hacs', entryId: entry.entry_id, kind: 'options' })}
               >
                 Settings
@@ -221,7 +221,7 @@ export function HacsPage({
                 </Text>
               </Box>
               <HausButton
-                variant="secondary"
+                variant="plain"
                 isDisabled={busy}
                 onPress={() =>
                   setConfirm({
@@ -257,7 +257,7 @@ export function HacsPage({
             onChange={setCategory}
           />
           <HausButton
-            variant="ghost"
+            variant="plain"
             isDisabled={busy || loading}
             onPress={() =>
               void perform(async () => {

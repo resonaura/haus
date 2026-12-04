@@ -1,14 +1,11 @@
+import type { CameraPreviewSnapshot } from '../../shared/camera.js';
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useMemo, type ReactNode } from 'react';
 import { restoreFromAppPatch } from '@haus/core/transport';
 import type { HassEntity, Snapshot } from '@haus/ha/types';
 import type { Preferences } from '@haus/ha/view/preferences';
-import {
-  HiddenItemsView,
-  UiIcon,
-  type PortableHiddenCameraItem,
-} from '@haus/ui/components';
+import { HiddenItemsView, UiIcon, type PortableHiddenCameraItem } from '@haus/ui/components';
 import { insets, pct, px } from '@haus/ui/ir';
 import { HausButton, Heading, Row, Stack, Text } from '@haus/ui/primitives';
 import { LiveCameraThumbnail } from '../home/cards.js';
@@ -29,7 +26,7 @@ export function GpuiHiddenView({
   readonly preferences: Preferences;
   readonly home: ReturnType<typeof homeDashboard>;
   readonly demo?: boolean;
-  readonly fetchCameraSnapshot?: (id: string) => Promise<string | null>;
+  readonly fetchCameraSnapshot?: (id: string) => Promise<CameraPreviewSnapshot | null>;
   readonly renderDevices: (devices: readonly HomeDevice[]) => ReactNode;
   readonly renderScenes: (scenes: readonly HassEntity[], showAccessoryCount?: boolean) => ReactNode;
   readonly onOpenCamera: (id: string) => void;
@@ -42,7 +39,10 @@ export function GpuiHiddenView({
 
   const groupedAccessories = useMemo(() => {
     const areaName = new Map(snapshot.areas.map((area) => [area.area_id, area.name]));
-    const buckets = new Map<string, { readonly id: string; readonly name: string; devices: HomeDevice[] }>();
+    const buckets = new Map<
+      string,
+      { readonly id: string; readonly name: string; devices: HomeDevice[] }
+    >();
     for (const device of home.hiddenDevices) {
       const areaId = device.accessory.areaId ?? 'unassigned';
       const existing = buckets.get(areaId);
@@ -103,7 +103,7 @@ export function GpuiHiddenView({
                   key={device.id}
                   id={`restore-device-${device.id}`}
                   size="sm"
-                  variant="ghost"
+                  variant="plain"
                   onPress={() => restoreEntity(device.id)}
                 >
                   <Row align="center" gapPx={6}>
@@ -128,7 +128,7 @@ export function GpuiHiddenView({
               key={scene.entity_id}
               id={`restore-scene-${scene.entity_id}`}
               size="sm"
-              variant="ghost"
+              variant="plain"
               onPress={() => restoreEntity(scene.entity_id)}
             >
               <Row align="center" gapPx={6}>

@@ -52,11 +52,11 @@ export function UnsupportedFlowFallback({
       )}
 
       <Box className="flow-unsupported-actions">
-        <HausButton variant="primary" onPress={handleOpenWeb}>
+        <HausButton variant="filled" onPress={handleOpenWeb}>
           Open in Home Assistant Web
           <ExternalLink size={15} />
         </HausButton>
-        <HausButton variant="ghost" onPress={onClose}>
+        <HausButton variant="plain" onPress={onClose}>
           Cancel
         </HausButton>
       </Box>

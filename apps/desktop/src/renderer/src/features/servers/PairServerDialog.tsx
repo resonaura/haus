@@ -241,7 +241,7 @@ export function PairServerDialog({
           {existingServers.map((server) => (
             <HausButton
               key={server.id}
-              variant="secondary"
+              variant="plain"
               isDisabled={busy || !canSubmit}
               onPress={() => void link(server)}
             >
@@ -429,7 +429,7 @@ export function PairServerDialog({
         </Text>
       )}
       <Box className="registry-dialog-actions">
-        <HausButton variant="ghost" isDisabled={busy} onPress={onClose}>
+        <HausButton variant="plain" isDisabled={busy} onPress={onClose}>
           Cancel
         </HausButton>
         <HausButton

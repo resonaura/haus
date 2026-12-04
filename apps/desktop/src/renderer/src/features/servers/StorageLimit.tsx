@@ -61,7 +61,7 @@ export function StorageLimit({
       </Box>
       <Box className="server-limit-modes" ariaLabel="NVR storage limit">
         <HausButton
-          variant={current === null ? 'secondary' : 'ghost'}
+          variant={current === null ? 'filled' : 'plain'}
           aria-pressed={current === null}
           isDisabled={!admin || busy || !server.online}
           onPress={() => update(null)}
@@ -70,7 +70,7 @@ export function StorageLimit({
           Unlimited
         </HausButton>
         <HausButton
-          variant={current !== null ? 'secondary' : 'ghost'}
+          variant={current !== null ? 'filled' : 'plain'}
           aria-pressed={current !== null}
           isDisabled={!admin || busy || !server.online}
           onPress={() => {
@@ -150,7 +150,7 @@ export function StorageLimit({
         </Text>
         {admin && (
           <HausButton
-            variant={changed ? 'primary' : 'ghost'}
+            variant={changed ? 'filled' : 'plain'}
             isPending={busy}
             isDisabled={busy || !changed || !server.online}
             onPress={() => {

@@ -435,8 +435,8 @@ export async function resolveWheelUrlFromPyPi(
 
 /**
  * Extracts `homeassistant/components/**` files from an HA wheel into a local
- * directory suitable for `componentsOverlayDir`, so runtime config flows match
- * the upgraded catalog version without modifying the base Python venv.
+ * directory suitable for `componentsOverlayDir`. Executable overlays require
+ * the same HA release as the base Python runtime, including its core/helpers.
  */
 export function extractComponentsOverlayFromWheel(
   wheelBuffer: Buffer,

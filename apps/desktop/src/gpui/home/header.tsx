@@ -102,7 +102,7 @@ export function WorkspacePageHeader({
         {route === 'home' && (demo || isAdmin) && onAddDevice && (
           <HausButton
             id="home-add-device"
-            variant="secondary"
+            variant="plain"
             disabled={disabled}
             onPress={() => onAddDevice({ mode: 'picker' })}
           >
@@ -113,7 +113,7 @@ export function WorkspacePageHeader({
           </HausButton>
         )}
         {onConnect && (
-          <HausButton id="connect-home" variant="outline" onPress={onConnect}>
+          <HausButton id="connect-home" variant="plain" onPress={onConnect}>
             <Row gapPx={8}>
               <UiIcon name="plus" size={17} />
               <Text size={13}>Connect your home</Text>
@@ -121,7 +121,7 @@ export function WorkspacePageHeader({
           </HausButton>
         )}
         {onRefresh && (
-          <HausButton id="hub-reconnect" variant="outline" disabled={disabled} onPress={onRefresh}>
+          <HausButton id="hub-reconnect" variant="plain" disabled={disabled} onPress={onRefresh}>
             Refresh home
           </HausButton>
         )}

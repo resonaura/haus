@@ -120,14 +120,14 @@ export function CameraSetupModal({
       footer={
         <Row justify="between" align="center" style={{ layout: { width: pct(100) } }}>
           {onBack ? (
-            <HausButton variant="ghost" size="sm" onPress={onBack}>
+            <HausButton variant="plain" size="sm" onPress={onBack}>
               <UiIcon name="arrow-left" size={14} />
               <Text size={12.5}>Back</Text>
             </HausButton>
           ) : (
             <Box />
           )}
-          <HausButton variant="ghost" onPress={onClose}>
+          <HausButton variant="plain" onPress={onClose}>
             <Text size={12.5}>Cancel</Text>
           </HausButton>
         </Row>
@@ -246,17 +246,17 @@ export function ManualCameraSetupModal({
       }}
       footer={
         <Row justify="between" align="center" style={{ layout: { width: pct(100) } }}>
-          <HausButton variant="ghost" size="sm" disabled={busy} onPress={onBack}>
+          <HausButton variant="plain" size="sm" disabled={busy} onPress={onBack}>
             <UiIcon name="arrow-left" size={14} />
             <Text size={12.5}>Back</Text>
           </HausButton>
           <Row align="center" gapPx={8}>
-            <HausButton variant="ghost" disabled={busy} onPress={onClose}>
+            <HausButton variant="plain" disabled={busy} onPress={onClose}>
               <Text size={12.5}>Cancel</Text>
             </HausButton>
             <HausButton
               id="manual-camera-submit"
-              variant="primary"
+              variant="filled"
               disabled={busy || !canSubmit}
               onPress={() => {
                 if (mode === 'existing') {

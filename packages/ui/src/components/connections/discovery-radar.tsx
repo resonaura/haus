@@ -319,7 +319,7 @@ export function DiscoveryRadarPanel({
             </Row>
             <HausButton
               id="add-device-rescan"
-              variant="outline"
+              variant="plain"
               size="sm"
               disabled={loading}
               onPress={onRescan}
@@ -383,7 +383,7 @@ export function DiscoveryRadarPanel({
                     </Row>
                     <HausButton
                       id={`add-device-discovered-${item.flowId}`}
-                      variant="primary"
+                      variant="filled"
                       size="sm"
                       onPress={() => onSelectDiscovered(item)}
                     >

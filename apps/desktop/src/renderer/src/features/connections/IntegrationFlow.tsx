@@ -461,7 +461,7 @@ export function IntegrationFlow({
             </Modal.Body>
             {!selectedApp && !(terminal && tuyaFollowup === 'active') && (
               <Modal.Footer>
-                <Button variant="ghost" onPress={onClose}>
+                <Button variant="plain" onPress={onClose}>
                   {error && !step ? 'Close' : terminal ? 'Done' : 'Cancel'}
                 </Button>
                 {!unsupported && step?.type === 'form' && (
@@ -475,7 +475,7 @@ export function IntegrationFlow({
                   </Button>
                 )}
                 {error && !step && retryable && (
-                  <Button variant="secondary" onPress={retry} isPending={busy} isDisabled={busy}>
+                  <Button variant="plain" onPress={retry} isPending={busy} isDisabled={busy}>
                     <RefreshCw size={15} />
                     Retry
                   </Button>

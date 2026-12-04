@@ -94,10 +94,10 @@ export function CameraReconnectDialog({
           </Text>
         )}
         <Row gapPx={8} justify="end">
-          <HausButton variant="ghost" onPress={onClose}>
+          <HausButton variant="plain" onPress={onClose}>
             Close
           </HausButton>
-          <HausButton variant="secondary" isDisabled={pending} onPress={() => void session.open()}>
+          <HausButton variant="plain" isDisabled={pending} onPress={() => void session.open()}>
             {state.phase === 'connected' ? 'Reconnect camera' : 'Refresh QR'}
           </HausButton>
         </Row>
@@ -133,12 +133,7 @@ export function CameraReconnectAction({
   if (!supported) return null;
   return (
     <>
-      <HausButton
-        size="sm"
-        variant="secondary"
-        id="camera-reconnect-qr"
-        onPress={() => setOpen(true)}
-      >
+      <HausButton size="sm" variant="plain" id="camera-reconnect-qr" onPress={() => setOpen(true)}>
         <UiIcon name="qr-code" size={14} />
         Reconnect QR
       </HausButton>
@@ -222,7 +217,7 @@ export function CameraOfflinePanel({
         <Row gapPx={8} align="center" justify="center">
           <HausButton
             size="sm"
-            variant="secondary"
+            variant="plain"
             isPending={pending}
             isDisabled={pending}
             onPress={() => void retry()}

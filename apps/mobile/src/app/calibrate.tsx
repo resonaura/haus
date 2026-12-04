@@ -8,10 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import {
-  isValidMediaSafeId,
-  type CalibrationSessionSnapshot,
-} from '@haus/core/media';
+import { isValidMediaSafeId, type CalibrationSessionSnapshot } from '@haus/core/media';
 import {
   checkMobileMicrophonePermission,
   measureMobileAmbientNoise,
@@ -82,7 +79,7 @@ export default function MobileCalibrationScreen() {
   }, []);
 
   const callCalibrationApi = useCallback(
-    async <T = CalibrationSessionSnapshot>(
+    async <T = CalibrationSessionSnapshot,>(
       suffix: string,
       method: 'GET' | 'POST' = 'GET',
       body?: Record<string, unknown>,
@@ -243,10 +240,17 @@ export default function MobileCalibrationScreen() {
       }
 
       setStatusMessage('Applying calculated delays and running verification pass...');
-      const appliedSnap = await callCalibrationApi<CalibrationSessionSnapshot>('/apply', 'POST', {});
+      const appliedSnap = await callCalibrationApi<CalibrationSessionSnapshot>(
+        '/apply',
+        'POST',
+        {},
+      );
       setSnapshot(appliedSnap);
 
-      const verificationArrivals: Array<{ readonly endpointId: string; readonly arrivalMs: number }> = [];
+      const verificationArrivals: Array<{
+        readonly endpointId: string;
+        readonly arrivalMs: number;
+      }> = [];
       for (let i = 0; i < appliedSnap.targets.length; i++) {
         if (abortedRef.current) return;
         const target = appliedSnap.targets[i]!;
@@ -273,7 +277,8 @@ export default function MobileCalibrationScreen() {
       setStatusMessage(
         finalSnap.stage === 'completed'
           ? `Calibration verified. Residual skew: ${finalSnap.verificationResidualMs ?? 0} ms.`
-          : (finalSnap.errorMessage ?? 'Calibration verification failed; previous delays restored.'),
+          : (finalSnap.errorMessage ??
+              'Calibration verification failed; previous delays restored.'),
       );
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Native calibration failed.');

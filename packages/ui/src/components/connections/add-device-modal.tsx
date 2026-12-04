@@ -241,7 +241,7 @@ export const AddDeviceModal = memo(function AddDeviceModal({
                           </Row>
                           <HausButton
                             id={`add-device-choice-${item.id}`}
-                            variant="secondary"
+                            variant="plain"
                             size="sm"
                             onPress={() => onSelectBrand?.(item)}
                           >
@@ -300,7 +300,7 @@ export const AddDeviceModal = memo(function AddDeviceModal({
                       </Row>
                       <HausButton
                         id={`add-device-choice-${item.domain}`}
-                        variant="secondary"
+                        variant="plain"
                         size="sm"
                         onPress={() => onSelectCatalog(item)}
                       >

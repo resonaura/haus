@@ -74,9 +74,7 @@ export function ScenePresentTile({
           alignItems: 'center',
           justifyContent: 'center',
         },
-        material: new SolidMaterial(
-          included ? colorToken('accent') : rgba(128, 128, 128, 0.18),
-        ),
+        material: new SolidMaterial(included ? colorToken('accent') : rgba(128, 128, 128, 0.18)),
         border: {
           width: 1,
           color: included ? colorToken('accent') : colorToken('border'),

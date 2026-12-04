@@ -5,31 +5,30 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { PLAYBACK_MODE_POLICIES, type ClockEstimate, type ClockSyncSample, type LatencyBudgetReport, type LatencyObservation, type PlaybackModeId } from '@haus/core/media';
+import { stepEndpointControl, type EndpointControlState } from './control.js';
+import {
+  PLAYBACK_MODE_POLICIES,
+  type ClockEstimate,
+  type ClockSyncSample,
+  type LatencyBudgetReport,
+  type LatencyObservation,
+  type PlaybackModeId,
+} from '@haus/core/media';
 import { type EndpointLatencyAggregate, UnifiedLatencyAggregator } from './latency-model.js';
-import { buildGroupSyncTelemetrySnapshot, type EndpointControlAction, type EndpointRuntimeSnapshotSource, type GroupSyncTelemetrySnapshot, type SyncEndpointDescriptor } from './telemetry.js';
+import {
+  buildGroupSyncTelemetrySnapshot,
+  type EndpointControlAction,
+  type GroupSyncTelemetrySnapshot,
+  type SyncEndpointDescriptor,
+} from './telemetry.js';
 import { CommonPresentationTimeline } from './timeline.js';
 
-export type { EndpointControlAction, EndpointSyncTelemetry, GroupSyncTelemetrySnapshot, SyncEndpointDescriptor } from './telemetry.js';
-
-interface EndpointControlState extends EndpointRuntimeSnapshotSource {
-  descriptor: SyncEndpointDescriptor;
-  compensationDelayMs: number;
-  driftPpm: number;
-  integralErrorMsSec: number;
-  lastErrorMs: number;
-  smoothedErrorMs: number;
-  resyncCount: number;
-  underrunCount: number;
-  overrunCount: number;
-  lastStepAdjustmentMs: number;
-  lastResyncMs: number;
-  joinedAtMs: number;
-  samplesObserved: number;
-  lastStepAtMs?: number;
-  driftSaturatedSinceMs?: number;
-  driftSaturated: boolean;
-}
+export type {
+  EndpointControlAction,
+  EndpointSyncTelemetry,
+  GroupSyncTelemetrySnapshot,
+  SyncEndpointDescriptor,
+} from './telemetry.js';
 
 export interface AdaptiveSyncControllerOptions {
   readonly routeId: string;
@@ -79,7 +78,10 @@ export class AdaptiveLatencySyncController {
   constructor(options: AdaptiveSyncControllerOptions) {
     this.routeId = options.routeId;
     this.playbackMode = options.playbackMode ?? 'automatic';
-    this.maxCompensationDelayMs = Math.max(500, Math.min(10_000, options.maxCompensationDelayMs ?? 4000));
+    this.maxCompensationDelayMs = Math.max(
+      500,
+      Math.min(10_000, options.maxCompensationDelayMs ?? 4000),
+    );
     // Critically damped PI defaults (zeta ~= 0.79 for plant d(errMs)/dt = -1e-3 * driftPpm):
     // eliminates underdamped ringing across irregular feedback intervals while keeping pitch shifts inaudible.
     this.kpPpmPerMs = options.kpPpmPerMs ?? 55;
@@ -103,7 +105,10 @@ export class AdaptiveLatencySyncController {
     return this.recomputeGroupDelays(nowMs, false);
   }
 
-  setMaxCompensationDelayMs(nextMaxMs: number, nowMs = Date.now()): readonly EndpointControlAction[] {
+  setMaxCompensationDelayMs(
+    nextMaxMs: number,
+    nowMs = Date.now(),
+  ): readonly EndpointControlAction[] {
     this.maxCompensationDelayMs = Math.max(500, Math.min(10_000, Math.round(nextMaxMs)));
     return this.recomputeGroupDelays(nowMs, false);
   }
@@ -121,7 +126,11 @@ export class AdaptiveLatencySyncController {
     this.calibrating = active;
   }
 
-  setManualOffsetMs(endpointId: string, manualOffsetMs: number, nowMs = Date.now()): readonly EndpointControlAction[] {
+  setManualOffsetMs(
+    endpointId: string,
+    manualOffsetMs: number,
+    nowMs = Date.now(),
+  ): readonly EndpointControlAction[] {
     const st = this.endpoints.get(endpointId);
     if (!st) return [];
     st.descriptor = {
@@ -139,7 +148,11 @@ export class AdaptiveLatencySyncController {
     return this.timeline.ingestEndpointClockSample(endpointId, sample);
   }
 
-  addEndpoint(descriptor: SyncEndpointDescriptor, initialObservations: readonly LatencyObservation[] = [], nowMs = Date.now()): readonly EndpointControlAction[] {
+  addEndpoint(
+    descriptor: SyncEndpointDescriptor,
+    initialObservations: readonly LatencyObservation[] = [],
+    nowMs = Date.now(),
+  ): readonly EndpointControlAction[] {
     this.aggregator.recordMany(initialObservations);
     const existing = this.endpoints.get(descriptor.endpointId);
     if (existing) {
@@ -165,7 +178,9 @@ export class AdaptiveLatencySyncController {
     });
 
     const actions = this.recomputeGroupDelays(nowMs, this.endpoints.size === 1);
-    return actions.map((a) => (a.endpointId === descriptor.endpointId ? { ...a, delayInstant: true } : a));
+    return actions.map((a) =>
+      a.endpointId === descriptor.endpointId ? { ...a, delayInstant: true } : a,
+    );
   }
 
   removeEndpoint(endpointId: string, nowMs = Date.now()): readonly EndpointControlAction[] {
@@ -194,7 +209,11 @@ export class AdaptiveLatencySyncController {
     else st.overrunCount += 1;
   }
 
-  recomputeGroupDelays(nowMs = Date.now(), instant = false, forceExact = true): readonly EndpointControlAction[] {
+  recomputeGroupDelays(
+    nowMs = Date.now(),
+    instant = false,
+    forceExact = true,
+  ): readonly EndpointControlAction[] {
     const policy = PLAYBACK_MODE_POLICIES[this.playbackMode];
     const aggregates = new Map<string, EndpointLatencyAggregate>();
     let maxKnownLatencyMs = 0;
@@ -218,19 +237,31 @@ export class AdaptiveLatencySyncController {
     const isSingle = this.endpoints.size <= 1;
     const manualGroupShiftMs = isSingle ? 0 : -minManualOffsetMs;
     const headroomMs = isSingle ? 0 : policy.safetyHeadroomMs;
-    const requiredGroupLatencyMs = knownCount === 0 ? headroomMs + manualGroupShiftMs : maxKnownLatencyMs + headroomMs + manualGroupShiftMs;
+    const requiredGroupLatencyMs =
+      knownCount === 0
+        ? headroomMs + manualGroupShiftMs
+        : maxKnownLatencyMs + headroomMs + manualGroupShiftMs;
 
     const incompatibleEndpointIds: string[] = [];
     if (requiredGroupLatencyMs > this.maxCompensationDelayMs) {
       for (const [id, agg] of aggregates) {
-        if (agg.effectiveLatencyMs !== null && agg.effectiveLatencyMs + policy.safetyHeadroomMs + manualGroupShiftMs > this.maxCompensationDelayMs) {
+        if (
+          agg.effectiveLatencyMs !== null &&
+          agg.effectiveLatencyMs + policy.safetyHeadroomMs + manualGroupShiftMs >
+            this.maxCompensationDelayMs
+        ) {
           incompatibleEndpointIds.push(id);
         }
       }
     }
-    const spreadExceedsBuffer = knownCount > 1 && maxKnownLatencyMs - minKnownLatencyMs + manualGroupShiftMs > this.maxCompensationDelayMs;
+    const spreadExceedsBuffer =
+      knownCount > 1 &&
+      maxKnownLatencyMs - minKnownLatencyMs + manualGroupShiftMs > this.maxCompensationDelayMs;
     const budgetCompatible = incompatibleEndpointIds.length === 0 && !spreadExceedsBuffer;
-    const suggestedBudgetMs = !budgetCompatible && requiredGroupLatencyMs <= 10_000 ? Math.ceil(requiredGroupLatencyMs / 250) * 250 : undefined;
+    const suggestedBudgetMs =
+      !budgetCompatible && requiredGroupLatencyMs <= 10_000
+        ? Math.ceil(requiredGroupLatencyMs / 250) * 250
+        : undefined;
     this.latestBudgetReport = {
       compatible: budgetCompatible,
       requiredGroupLatencyMs: Number(requiredGroupLatencyMs.toFixed(2)),
@@ -269,12 +300,22 @@ export class AdaptiveLatencySyncController {
       const agg = aggregates.get(id) ?? this.aggregator.aggregate(id, nowMs);
       const manual = st.descriptor.manualOffsetMs ?? 0;
       // Group-relative manual shift so negative offsets delay other speakers instead of clamping to 0.
-      const relativeManual = this.endpoints.size > 1 ? manual - minManualOffsetMs : Math.max(0, manual);
+      const relativeManual =
+        this.endpoints.size > 1 ? manual - minManualOffsetMs : Math.max(0, manual);
       let desiredDelayMs: number;
       if (agg.effectiveLatencyMs === null || this.endpoints.size === 1) {
         desiredDelayMs = Math.max(0, Math.min(this.maxCompensationDelayMs, relativeManual));
       } else {
-        desiredDelayMs = Math.max(0, Math.min(this.maxCompensationDelayMs, this.targetGroupLatencyMs - manualGroupShiftMs - agg.effectiveLatencyMs + relativeManual));
+        desiredDelayMs = Math.max(
+          0,
+          Math.min(
+            this.maxCompensationDelayMs,
+            this.targetGroupLatencyMs -
+              manualGroupShiftMs -
+              agg.effectiveLatencyMs +
+              relativeManual,
+          ),
+        );
       }
       const threshold = forceExact || instant ? 0.05 : Math.max(4, this.stepAdjustThresholdMs);
       const delayChanged = Math.abs(desiredDelayMs - st.compensationDelayMs) >= threshold;
@@ -292,134 +333,42 @@ export class AdaptiveLatencySyncController {
     return actions;
   }
 
-  stepEndpointControl(endpointId: string, observedErrorMs: number, dtSec: number, nowMs = Date.now()): readonly EndpointControlAction[] {
-    const st = this.endpoints.get(endpointId);
-    if (!st || st.descriptor.disconnected || !Number.isFinite(observedErrorMs)) return [];
-    const safeDt = Math.max(0.01, Math.min(2.0, dtSec));
-
-    st.samplesObserved += 1;
-    st.lastStepAtMs = nowMs;
-    st.lastErrorMs = observedErrorMs;
-    const alpha = st.samplesObserved === 1 ? 1 : 1 - Math.exp(-safeDt / 0.5);
-    st.smoothedErrorMs = alpha * observedErrorMs + (1 - alpha) * st.smoothedErrorMs;
-    const absErr = Math.abs(observedErrorMs);
-
-    if (this.endpoints.size > 1 && absErr >= this.resyncThresholdMs && nowMs - st.lastResyncMs >= this.resyncCooldownMs) {
-      st.resyncCount += 1;
-      st.lastResyncMs = nowMs;
-      st.integralErrorMsSec = 0;
-      st.driftPpm = 0;
-      st.compensationDelayMs = Math.max(0, Math.min(this.maxCompensationDelayMs, st.compensationDelayMs - observedErrorMs));
-      return [
-        {
-          endpointId,
-          physicalDeviceId: st.descriptor.physicalDeviceId,
-          compensationDelayMs: st.compensationDelayMs,
-          delayChanged: true,
-          delayInstant: false,
-          driftPpm: 0,
-          resyncTriggered: true,
-        },
-      ];
-    }
-
-    if (
-      this.endpoints.size > 1 &&
-      absErr >= this.stepAdjustThresholdMs &&
-      nowMs - st.lastStepAtMs >= 0 &&
-      nowMs - st.lastStepAdjustmentMs >= 350 &&
-      PLAYBACK_MODE_POLICIES[this.playbackMode].allowCrossfadedDelayAdjustment
-    ) {
-      st.lastStepAdjustmentMs = nowMs;
-      st.integralErrorMsSec = 0;
-      if (observedErrorMs > 0 && st.compensationDelayMs > 0.5) {
-        const drop = Math.min(st.compensationDelayMs, observedErrorMs);
-        st.compensationDelayMs = Math.max(0, st.compensationDelayMs - drop);
-        const remainingLate = observedErrorMs - drop;
-        if (remainingLate > 2 && this.targetGroupLatencyMs + remainingLate <= this.maxCompensationDelayMs) {
-          return this.shiftGroupTargetLatency(remainingLate, endpointId);
-        }
-        return [
-          {
-            endpointId,
-            physicalDeviceId: st.descriptor.physicalDeviceId,
-            compensationDelayMs: st.compensationDelayMs,
-            delayChanged: true,
-            delayInstant: false,
-            driftPpm: st.driftPpm,
-            resyncTriggered: false,
-          },
-        ];
-      }
-      if (observedErrorMs > 0 && st.compensationDelayMs <= 0.5) {
-        return this.shiftGroupTargetLatency(observedErrorMs, endpointId);
-      }
-      const added = Math.min(this.maxCompensationDelayMs - st.compensationDelayMs, -observedErrorMs);
-      st.compensationDelayMs += Math.max(0, added);
-      return [
-        {
-          endpointId,
-          physicalDeviceId: st.descriptor.physicalDeviceId,
-          compensationDelayMs: st.compensationDelayMs,
-          delayChanged: added > 0.05,
-          delayInstant: false,
-          driftPpm: st.driftPpm,
-          resyncTriggered: false,
-        },
-      ];
-    }
-
-    if (this.playbackMode === 'bit-perfect' && this.endpoints.size === 1) {
-      st.driftPpm = 0;
-      return [
-        {
-          endpointId,
-          physicalDeviceId: st.descriptor.physicalDeviceId,
-          compensationDelayMs: st.compensationDelayMs,
-          delayChanged: false,
-          delayInstant: false,
-          driftPpm: 0,
-          resyncTriggered: false,
-        },
-      ];
-    }
-
-    const effectiveError = absErr <= this.deadbandMs ? 0 : observedErrorMs - Math.sign(observedErrorMs) * this.deadbandMs;
-    const maxIntegral = this.maxDriftPpm / Math.max(0.05, this.kiPpmPerMsSec);
-    const nextIntegral = Math.max(-maxIntegral, Math.min(maxIntegral, st.integralErrorMsSec + effectiveError * safeDt));
-    const rawPpm = this.kpPpmPerMs * effectiveError + this.kiPpmPerMsSec * nextIntegral;
-    const clampedPpm = Math.max(-this.maxDriftPpm, Math.min(this.maxDriftPpm, rawPpm));
-    if (Math.abs(rawPpm) <= this.maxDriftPpm || Math.sign(effectiveError) !== Math.sign(rawPpm)) {
-      st.integralErrorMsSec = nextIntegral;
-    }
-    const maxSlew = 45 * safeDt;
-    const deltaPpm = Math.max(-maxSlew, Math.min(maxSlew, clampedPpm - st.driftPpm));
-    st.driftPpm = Math.max(-this.maxDriftPpm, Math.min(this.maxDriftPpm, st.driftPpm + deltaPpm));
-
-    const atRail = Math.abs(st.driftPpm) >= this.maxDriftPpm - 1 && Math.abs(observedErrorMs) > 2.0;
-    if (atRail) {
-      if (st.driftSaturatedSinceMs === undefined) st.driftSaturatedSinceMs = nowMs;
-      if (nowMs - st.driftSaturatedSinceMs >= 4000) st.driftSaturated = true;
-    } else {
-      st.driftSaturatedSinceMs = undefined;
-      st.driftSaturated = false;
-    }
-
-    return [
+  stepEndpointControl(
+    endpointId: string,
+    observedErrorMs: number,
+    dtSec: number,
+    nowMs = Date.now(),
+  ): readonly EndpointControlAction[] {
+    return stepEndpointControl(
       {
-        endpointId,
-        physicalDeviceId: st.descriptor.physicalDeviceId,
-        compensationDelayMs: st.compensationDelayMs,
-        delayChanged: false,
-        delayInstant: false,
-        driftPpm: st.driftPpm,
-        resyncTriggered: false,
+        endpoints: this.endpoints,
+        resyncThresholdMs: this.resyncThresholdMs,
+        resyncCooldownMs: this.resyncCooldownMs,
+        maxCompensationDelayMs: this.maxCompensationDelayMs,
+        stepAdjustThresholdMs: this.stepAdjustThresholdMs,
+        playbackMode: this.playbackMode,
+        targetGroupLatencyMs: this.targetGroupLatencyMs,
+        shiftGroupTargetLatency: (delta, id) => this.shiftGroupTargetLatency(delta, id),
+        deadbandMs: this.deadbandMs,
+        maxDriftPpm: this.maxDriftPpm,
+        kiPpmPerMsSec: this.kiPpmPerMsSec,
+        kpPpmPerMs: this.kpPpmPerMs,
       },
-    ];
+      endpointId,
+      observedErrorMs,
+      dtSec,
+      nowMs,
+    );
   }
 
-  private shiftGroupTargetLatency(deltaMs: number, slowestEndpointId: string): readonly EndpointControlAction[] {
-    const safeDelta = Math.max(0, Math.min(this.maxCompensationDelayMs - this.targetGroupLatencyMs, deltaMs));
+  private shiftGroupTargetLatency(
+    deltaMs: number,
+    slowestEndpointId: string,
+  ): readonly EndpointControlAction[] {
+    const safeDelta = Math.max(
+      0,
+      Math.min(this.maxCompensationDelayMs - this.targetGroupLatencyMs, deltaMs),
+    );
     if (safeDelta <= 0.1) return [];
     this.targetGroupLatencyMs += safeDelta;
     this.timeline.setTargetGroupLatencyMs(this.targetGroupLatencyMs);
@@ -427,7 +376,10 @@ export class AdaptiveLatencySyncController {
     for (const [id, other] of this.endpoints) {
       if (other.descriptor.disconnected) continue;
       if (id !== slowestEndpointId) {
-        other.compensationDelayMs = Math.min(this.maxCompensationDelayMs, other.compensationDelayMs + safeDelta);
+        other.compensationDelayMs = Math.min(
+          this.maxCompensationDelayMs,
+          other.compensationDelayMs + safeDelta,
+        );
       }
       actions.push({
         endpointId: id,

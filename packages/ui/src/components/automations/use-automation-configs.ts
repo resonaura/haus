@@ -1,11 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useEffect, useState } from 'react';
-import {
-  readEditableConfig,
-  type EditableConfig,
-  type ManagementPort,
-} from '@haus/core/transport';
+import { readEditableConfig, type EditableConfig, type ManagementPort } from '@haus/core/transport';
 
 /** Loads editable automation configurations in the background so Gallery cards render rich When -> Do summaries. */
 export function useAutomationConfigs(
@@ -14,9 +10,7 @@ export function useAutomationConfigs(
   demo?: boolean,
 ): Readonly<Record<string, EditableConfig>> {
   const [configs, setConfigs] = useState<Record<string, EditableConfig>>({});
-  const signature = rules
-    .map((r) => `${r.entityId}:${r.ruleId}`)
-    .join('|');
+  const signature = rules.map((r) => `${r.entityId}:${r.ruleId}`).join('|');
 
   useEffect(() => {
     if (demo || !management || rules.length === 0) return;

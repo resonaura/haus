@@ -82,7 +82,7 @@ export function SpotlightDialog({
             <HausButton
               id="spotlight-clear"
               size="sm"
-              variant="ghost"
+              variant="plain"
               onPress={() => onQueryChange('')}
             >
               <UiIcon name="x" size={14} />

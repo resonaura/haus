@@ -88,15 +88,24 @@ async function run() {
     await clickById(win, deviceIds[1]);
     await new Promise((r) => setTimeout(r, 180));
     const twoDestRoute = state.hubRequests.find(
-      (r) => r.method === 'POST' && r.path === '/api/media/routes' && r.body?.destinationDeviceIds?.length === 2,
+      (r) =>
+        r.method === 'POST' &&
+        r.path === '/api/media/routes' &&
+        r.body?.destinationDeviceIds?.length === 2,
     );
     assert(twoDestRoute, 'Adding a second destination did not POST a 2-destination route');
     await clickById(win, deviceIds[1]);
     await new Promise((r) => setTimeout(r, 180));
     const singleAgainCount = state.hubRequests.filter(
-      (r) => r.method === 'POST' && r.path === '/api/media/routes' && r.body?.destinationDeviceIds?.length === 1,
+      (r) =>
+        r.method === 'POST' &&
+        r.path === '/api/media/routes' &&
+        r.body?.destinationDeviceIds?.length === 1,
     ).length;
-    assert(singleAgainCount >= 2, 'Removing second destination did not restore 1-destination route');
+    assert(
+      singleAgainCount >= 2,
+      'Removing second destination did not restore 1-destination route',
+    );
 
     // 3. Now Playing + Live VU Meter telemetry (no fake waveform when silent!)
     await clickById(win, 'media-tab-now-playing');
@@ -108,7 +117,11 @@ async function run() {
     const meterBefore = await win.webContents.executeJavaScript(
       `Boolean(document.getElementById(${JSON.stringify(`media-meter-${cardSessionId}`)}))`,
     );
-    assert.equal(meterBefore, false, 'VU meter must stay hidden when no live signal telemetry is active');
+    assert.equal(
+      meterBefore,
+      false,
+      'VU meter must stay hidden when no live signal telemetry is active',
+    );
 
     win.webContents.send('haus:event', {
       type: 'helper-live',
@@ -120,7 +133,10 @@ async function run() {
           routeId: cardSessionId,
           timestampMs: Date.now(),
           active: true,
-          channels: [{ peak: 0.69, rms: 0.45 }, { peak: 0.64, rms: 0.41 }],
+          channels: [
+            { peak: 0.69, rms: 0.45 },
+            { peak: 0.64, rms: 0.41 },
+          ],
           peakDbfs: -3.2,
           rmsDbfs: -7.1,
         },
@@ -130,7 +146,10 @@ async function run() {
     const meterText = await win.webContents.executeJavaScript(
       `document.getElementById(${JSON.stringify(`media-meter-${cardSessionId}`)})?.innerText || ''`,
     );
-    assert(meterText.includes('-3.2 dBFS'), `Expected live -3.2 dBFS meter reading, got: ${meterText}`);
+    assert(
+      meterText.includes('-3.2 dBFS'),
+      `Expected live -3.2 dBFS meter reading, got: ${meterText}`,
+    );
 
     const playableId = await win.webContents.executeJavaScript(`
       [...document.querySelectorAll('[id^="np-play-"]')].find((button) => !button.id.includes('hub-route:'))?.id
@@ -138,7 +157,9 @@ async function run() {
     assert(playableId, 'Missing play/pause control for the independent HA media session');
     await clickById(win, playableId);
     assert(
-      state.serviceCalls.some((c) => c.domain === 'media_player' && c.service === 'media_play_pause'),
+      state.serviceCalls.some(
+        (c) => c.domain === 'media_player' && c.service === 'media_play_pause',
+      ),
       'Now Playing Play/Pause did not dispatch call_service media_play_pause',
     );
 
@@ -169,7 +190,10 @@ async function run() {
     await clickById(win, 'group-studio-save');
     await new Promise((r) => setTimeout(r, 200));
     const savedGroupIds = Object.keys(state.savedPreferences.mediaGroups ?? {});
-    assert(savedGroupIds.length >= 1, 'Saving surround group did not persist mediaGroups in preferences');
+    assert(
+      savedGroupIds.length >= 1,
+      'Saving surround group did not persist mediaGroups in preferences',
+    );
 
     // 5. Switch to saved group in Speakers & TV picker -> triggers group route
     await clickById(win, 'media-tab-destinations');
@@ -183,7 +207,10 @@ async function run() {
     const routeCountAfterGroup = state.hubRequests.filter(
       (r) => r.method === 'POST' && r.path === '/api/media/routes',
     ).length;
-    assert(routeCountAfterGroup > routeCountBeforeGroup, 'Selecting saved group did not issue route request');
+    assert(
+      routeCountAfterGroup > routeCountBeforeGroup,
+      'Selecting saved group did not issue route request',
+    );
 
     // 6. Hub Receivers settings -> Rename receiver & Save -> verifies updated friendlyName sent to Hub
     await clickById(win, 'media-tab-receivers');
@@ -223,7 +250,10 @@ async function run() {
     await new Promise((r) => setTimeout(r, 200));
     assert(
       state.hubRequests.some(
-        (r) => r.method === 'POST' && r.path.includes('/api/media/intercom/calls/') && r.path.endsWith('/stop'),
+        (r) =>
+          r.method === 'POST' &&
+          r.path.includes('/api/media/intercom/calls/') &&
+          r.path.endsWith('/stop'),
       ),
       'Ending Intercom did not POST stop endpoint',
     );
@@ -238,24 +268,40 @@ async function run() {
       const checkedDevices = [...document.querySelectorAll('[id^="media-picker-device-"][aria-checked="true"]')];
       return { alertText: alert?.textContent || '', checkedCount: checkedDevices.length };
     })()`);
-    assert(errorState.alertText.includes('Playback route interrupted'), `Missing route error alert: ${JSON.stringify(errorState)}`);
-    assert.equal(errorState.checkedCount, 0, 'Failed route execution must clear destination selection');
+    assert(
+      errorState.alertText.includes('Playback route interrupted'),
+      `Missing route error alert: ${JSON.stringify(errorState)}`,
+    );
+    assert.equal(
+      errorState.checkedCount,
+      0,
+      'Failed route execution must clear destination selection',
+    );
     await clickById(win, 'media-picker-restore-os');
     await new Promise((r) => setTimeout(r, 150));
-    assert(state.osRestoreInvokedCount >= 1, 'Restore system speaker button did not invoke restore IPC');
-    assert.equal(rendererErrors.length, 0, `Uncaught renderer errors: ${rendererErrors.join(' | ')}`);
+    assert(
+      state.osRestoreInvokedCount >= 1,
+      'Restore system speaker button did not invoke restore IPC',
+    );
+    assert.equal(
+      rendererErrors.length,
+      0,
+      `Uncaught renderer errors: ${rendererErrors.join(' | ')}`,
+    );
 
-    console.log(JSON.stringify({
-      ok: true,
-      electronVersion: process.versions.electron,
-      simulatedOsIpcOnly: true,
-      realLoopbackHubHttp: true,
-      hubRequestsObserved: state.hubRequests.map((r) => `${r.method} ${r.path}`),
-      serviceCallsObserved: state.serviceCalls.length,
-      savedGroupsCount: savedGroupIds.length,
-      renamedReceiver: receiverPost.body?.friendlyName,
-      osRestoreInvokedCount: state.osRestoreInvokedCount,
-    }));
+    console.log(
+      JSON.stringify({
+        ok: true,
+        electronVersion: process.versions.electron,
+        simulatedOsIpcOnly: true,
+        realLoopbackHubHttp: true,
+        hubRequestsObserved: state.hubRequests.map((r) => `${r.method} ${r.path}`),
+        serviceCallsObserved: state.serviceCalls.length,
+        savedGroupsCount: savedGroupIds.length,
+        renamedReceiver: receiverPost.body?.friendlyName,
+        osRestoreInvokedCount: state.osRestoreInvokedCount,
+      }),
+    );
   } catch (err) {
     console.error('Electron media E2E failed:', err);
     process.exitCode = 1;

@@ -86,7 +86,12 @@ describe('Stage C protocol interoperability, encryption, and receiver policies',
       expect(verifiedPeer).toBe('haus-controller-test');
 
       // Verify FairPlay DRM endpoint returns honest 501 Not Implemented (distinct from ordinary encrypted session)
-      const fpRes = await paired.sendControlRequest('POST', '/fp-setup', {}, Buffer.from([1, 2, 3]));
+      const fpRes = await paired.sendControlRequest(
+        'POST',
+        '/fp-setup',
+        {},
+        Buffer.from([1, 2, 3]),
+      );
       expect(fpRes.status).toBe(501);
       expect(fpRes.headers['x-haus-fairplay-drm']).toBe('unsupported');
 

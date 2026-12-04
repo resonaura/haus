@@ -185,7 +185,9 @@ export async function stopMobileSystemAudioCapture(): Promise<boolean> {
   return native.stopSystemAudioCapture();
 }
 
-export async function getMobileOutputTimingSnapshot(): Promise<MobileOutputTimingSnapshot | undefined> {
+export async function getMobileOutputTimingSnapshot(): Promise<
+  MobileOutputTimingSnapshot | undefined
+> {
   const native = getNativeModule();
   if (!native?.getOutputTimingSnapshot) return undefined;
   return native.getOutputTimingSnapshot();

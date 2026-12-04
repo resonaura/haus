@@ -7,6 +7,7 @@
 
 import type * as React from 'react';
 import type { UiStyleSpec } from '../ir/node.js';
+import type { HostBounds } from './host-events.js';
 
 export type HostMediaDataAttrs = Readonly<Record<string, string | boolean | undefined>>;
 export type HostMediaSurfaceTokens = Readonly<Record<string, string | number | undefined>>;
@@ -232,6 +233,7 @@ export interface HostVideoFramePlayback {
 }
 
 export interface HostVideoProps {
+  readonly onPictureBounds?: (bounds: HostBounds) => void;
   readonly onVisualSample?: (sample: HostPixelSample | null) => void;
   readonly composition?: import('../controls/camera/presentation.js').MediaCompositionOptions;
   readonly id?: string;

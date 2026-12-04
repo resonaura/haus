@@ -262,7 +262,7 @@ describe('HeroUI-styled HausSwitch & HausSlider, Unified Scenes, Device Modals &
         <SensorValueModalPanel idPrefix="sn1" reading="23.4 °C" />
       </HausUiProvider>,
     );
-    expect(html).toContain('White warmth');
+    expect(html).toContain('aria-label="White color temperature"');
     expect(html).toContain('Thermostat');
     expect(html).toContain('Shade aperture');
     expect(html).toContain('Secured');
@@ -355,7 +355,7 @@ describe('HeroUI-styled HausSwitch & HausSlider, Unified Scenes, Device Modals &
     expect(desktopHtml).toContain('d="M7 21h10"');
     expect(desktopHtml).not.toContain('>OK<');
     expect(desktopHtml).toContain('width:236px');
-    expect(desktopHtml).toContain('transition:all 150ms');
+    expect(desktopHtml).toContain('transition:background-color 120ms');
 
     const tintedRemoteHtml = renderToStaticMarkup(
       <HausUiProvider mode="dark">

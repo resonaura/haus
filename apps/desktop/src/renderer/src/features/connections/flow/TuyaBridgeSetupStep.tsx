@@ -76,10 +76,10 @@ export function TuyaBridgeSetupStep({
       )}
 
       <Box className="tuya-followup-actions">
-        <HausButton variant="ghost" isDisabled={busy} onPress={onCancel}>
+        <HausButton variant="plain" isDisabled={busy} onPress={onCancel}>
           Finish without cameras
         </HausButton>
-        <HausButton variant="secondary" isDisabled={busy} onPress={onManualPair}>
+        <HausButton variant="plain" isDisabled={busy} onPress={onManualPair}>
           <Link size={14} />
           Pair bridge manually
         </HausButton>

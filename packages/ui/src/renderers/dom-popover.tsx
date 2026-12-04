@@ -41,6 +41,7 @@ export function computePopoverPosition({
   surface,
   viewport,
   placement,
+  placementStrategy = 'flip',
   align = 'start',
   gap = DEFAULT_GAP,
   padding = DEFAULT_VIEWPORT_PADDING,
@@ -49,6 +50,7 @@ export function computePopoverPosition({
   readonly surface: { readonly width: number; readonly height: number };
   readonly viewport: { readonly width: number; readonly height: number };
   readonly placement: 'top' | 'bottom' | 'left' | 'right';
+  readonly placementStrategy?: 'flip' | 'more-space';
   readonly align?: 'start' | 'center' | 'end';
   readonly gap?: number;
   readonly padding?: number;
@@ -63,7 +65,13 @@ export function computePopoverPosition({
   const spaceRight = viewport.width - anchor.right - padding - gap;
 
   let resolved = placement;
-  if (placement === 'bottom' && surface.height > spaceBelow && spaceAbove > spaceBelow) {
+  if (placementStrategy === 'more-space') {
+    if (placement === 'bottom' || placement === 'top') {
+      resolved = spaceAbove > spaceBelow ? 'top' : 'bottom';
+    } else {
+      resolved = spaceLeft > spaceRight ? 'left' : 'right';
+    }
+  } else if (placement === 'bottom' && surface.height > spaceBelow && spaceAbove > spaceBelow) {
     resolved = 'top';
   } else if (placement === 'top' && surface.height > spaceAbove && spaceBelow > spaceAbove) {
     resolved = 'bottom';
@@ -98,6 +106,17 @@ export function computePopoverPosition({
   };
 }
 
+function placementTransformOrigin(
+  resolvedPlacement: 'top' | 'bottom' | 'left' | 'right',
+  align: 'start' | 'center' | 'end',
+): string {
+  const cross = align === 'start' ? '0%' : align === 'end' ? '100%' : '50%';
+  if (resolvedPlacement === 'top') return `${cross} 100%`;
+  if (resolvedPlacement === 'bottom') return `${cross} 0%`;
+  if (resolvedPlacement === 'left') return `100% ${cross}`;
+  return `0% ${cross}`;
+}
+
 /** Browser / Electron portal-backed popover that avoids ancestor backdrop-filter trapping. */
 export function DomPopover({
   props,
@@ -111,36 +130,63 @@ export function DomPopover({
   const [coords, setCoords] = React.useState<{
     readonly top: number;
     readonly left: number;
+    readonly placement: 'top' | 'bottom' | 'left' | 'right';
   } | null>(null);
 
-  const { open, placement, align = 'start', onOpenChange, portal } = props;
+  const {
+    open,
+    closing = false,
+    placement,
+    placementStrategy = 'flip',
+    align = 'start',
+    onOpenChange,
+    portal,
+  } = props;
+  const resolvedPlacementRef = React.useRef(props.onResolvedPlacementChange);
+  resolvedPlacementRef.current = props.onResolvedPlacementChange;
+  const lastReportedPlacementRef = React.useRef<'top' | 'bottom' | 'left' | 'right' | null>(null);
 
   React.useLayoutEffect(() => {
     if (!open) {
       setCoords(null);
+      lastReportedPlacementRef.current = null;
       return undefined;
     }
     const updatePosition = () => {
       const anchorEl = anchorRef.current;
       const surfaceEl = surfaceRef.current;
       if (!anchorEl || !surfaceEl || typeof window === 'undefined') return;
+      const surfaceRect = surfaceEl.getBoundingClientRect();
       const next = computePopoverPosition({
         anchor: anchorEl.getBoundingClientRect(),
-        surface: surfaceEl.getBoundingClientRect(),
+        surface: {
+          width: surfaceEl.offsetWidth || surfaceRect.width,
+          height: surfaceEl.offsetHeight || surfaceRect.height,
+        },
         viewport: { width: window.innerWidth, height: window.innerHeight },
         placement,
+        placementStrategy,
         align,
       });
+      if (lastReportedPlacementRef.current !== next.placement) {
+        lastReportedPlacementRef.current = next.placement;
+        resolvedPlacementRef.current?.(next.placement);
+      }
       setCoords((prev) =>
-        prev && prev.top === next.top && prev.left === next.left
+        prev &&
+        prev.top === next.top &&
+        prev.left === next.left &&
+        prev.placement === next.placement
           ? prev
-          : { top: next.top, left: next.left },
+          : { top: next.top, left: next.left, placement: next.placement },
       );
     };
 
     updatePosition();
     window.addEventListener('resize', updatePosition);
     window.addEventListener('scroll', updatePosition, true);
+    window.visualViewport?.addEventListener('scroll', updatePosition);
+    window.visualViewport?.addEventListener('resize', updatePosition);
     let ro: ResizeObserver | undefined;
     if (typeof ResizeObserver !== 'undefined') {
       ro = new ResizeObserver(updatePosition);
@@ -150,12 +196,14 @@ export function DomPopover({
     return () => {
       window.removeEventListener('resize', updatePosition);
       window.removeEventListener('scroll', updatePosition, true);
+      window.visualViewport?.removeEventListener('scroll', updatePosition);
+      window.visualViewport?.removeEventListener('resize', updatePosition);
       ro?.disconnect();
     };
-  }, [open, placement, align]);
+  }, [open, placement, placementStrategy, align]);
 
   React.useEffect(() => {
-    if (!open || typeof document === 'undefined') return undefined;
+    if (!open || closing || typeof document === 'undefined') return undefined;
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target;
       if (!(target instanceof Node)) return;
@@ -164,7 +212,7 @@ export function DomPopover({
     };
     document.addEventListener('pointerdown', onPointerDown, true);
     return () => document.removeEventListener('pointerdown', onPointerDown, true);
-  }, [open, onOpenChange]);
+  }, [open, closing, onOpenChange]);
 
   const { style: anchorCss } = compileStyleToReactCss(props.anchorStyle, context);
   const {
@@ -189,6 +237,9 @@ export function DomPopover({
     typeof cleanSurfaceCss.zIndex === 'number'
       ? cleanSurfaceCss.zIndex
       : Number(cleanSurfaceCss.zIndex) || 0;
+  const resolvedPlacement = coords?.placement ?? placement;
+  const transformOrigin =
+    cleanSurfaceCss.transformOrigin ?? placementTransformOrigin(resolvedPlacement, align);
 
   const surfaceElement = open ? (
     <div
@@ -197,9 +248,12 @@ export function DomPopover({
       role="dialog"
       className={props.className}
       data-haus-kind="popover"
+      data-placement={resolvedPlacement}
+      data-closing={closing ? 'true' : undefined}
       data-haus-shader={surfaceShaderId}
       style={{
         ...cleanSurfaceCss,
+        transformOrigin,
         position: 'fixed',
         top: coords?.top ?? 0,
         left: coords?.left ?? 0,

@@ -27,36 +27,13 @@ import {
 } from './updates/addon-upstream.js';
 import { collectDeviceFirmwareUpdates } from './updates/device-firmware.js';
 import { collectInstalledHacsUpdates, syncHacsCatalogEntries } from './updates/hacs-sync.js';
-
-export type UpdateCategory =
-  'core' | 'integration' | 'plugin' | 'addon' | 'homebridge' | 'scrypted' | 'hacs' | 'firmware';
-
-export interface UnifiedUpdateItem {
-  readonly id: string;
-  readonly domain: string;
-  readonly title: string;
-  readonly category: UpdateCategory;
-  readonly installedVersion: string;
-  readonly latestVersion: string;
-  readonly updateAvailable: boolean;
-  readonly canInstall: boolean;
-  readonly inProgress?: boolean;
-  readonly skippedVersion?: string;
-  readonly releaseUrl?: string;
-  readonly releaseSummary?: string;
-  readonly checkedAt: string;
-  readonly hacsRepositoryId?: string;
-  readonly compatibility?: 'verified' | 'unknown' | 'incompatible';
-  readonly compatibilityReason?: string;
-  readonly pendingRestart?: boolean;
-}
-
-export interface UnifiedUpdatesResponse {
-  readonly checkedAt: string;
-  readonly total: number;
-  readonly availableCount: number;
-  readonly items: readonly UnifiedUpdateItem[];
-}
+import { collectHaCatalogUpdate } from './updates/ha-catalog-item.js';
+import { buildHacsRuntimeHooks } from './updates/hacs-hooks.js';
+import { collectHaRuntimeUpdate } from './updates/ha-runtime-item.js';
+import { HaRuntimeUpdatesService, type HaRuntimeUpdateOperation } from './updates/ha-runtime.js';
+import { UpdateMutationGate } from './updates/mutation-gate.js';
+import type { UnifiedUpdateItem, UnifiedUpdatesResponse } from './updates/types.js';
+export type { UpdateCategory, UnifiedUpdateItem, UnifiedUpdatesResponse } from './updates/types.js';
 
 const UPDATE_CACHE_TTL_MS = 10 * 60_000;
 const NETWORK_TIMEOUT_MS = 2_500;
@@ -75,6 +52,7 @@ export class HubUpdatesService implements OnModuleInit, OnModuleDestroy {
   private hacsInitialized = false;
   private customHacsHooks: Partial<HacsRuntimeHooks> = {};
   private readonly syncedHacsAppIds = new Set<string>();
+  private readonly updateMutationGate = new UpdateMutationGate();
 
   constructor(
     private readonly commissioning: CommissioningService,
@@ -85,6 +63,9 @@ export class HubUpdatesService implements OnModuleInit, OnModuleDestroy {
     @Optional()
     @Inject(HaFlowBridgeService)
     private readonly haFlowBridge?: HaFlowBridgeService,
+    @Optional()
+    @Inject(HaRuntimeUpdatesService)
+    private readonly haRuntimeUpdates?: HaRuntimeUpdatesService,
   ) {}
 
   onModuleInit(): void {
@@ -116,86 +97,20 @@ export class HubUpdatesService implements OnModuleInit, OnModuleDestroy {
 
   setHacsHooksForTesting(hooks: Partial<HacsRuntimeHooks>): void {
     this.customHacsHooks = { ...this.customHacsHooks, ...hooks };
-    this.hacsManager?.setHooks(this.buildHacsHooks());
+    this.hacsManager?.setHooks(this.hacsHooks());
   }
 
   private getDataDirectory(): string {
     return resolve(process.env.HAUS_DATA_DIR ?? process.env.HAUS_DATA ?? '/data');
   }
 
-  private buildHacsHooks(): HacsRuntimeHooks {
-    return {
-      getRuntimeHaVersion: () =>
-        this.customHacsHooks.getRuntimeHaVersion?.() ?? this.commissioning.catalog.getVersion(),
-      getAffectedEntries: async (domain) => {
-        if (this.customHacsHooks.getAffectedEntries) {
-          return this.customHacsHooks.getAffectedEntries(domain);
-        }
-        const all = await this.entries.listEntries();
-        return all.filter((e) => e.domain === domain).map((e) => e.entry_id);
-      },
-      captureEntryCheckpoint: async (domain) => {
-        if (this.customHacsHooks.captureEntryCheckpoint) {
-          return this.customHacsHooks.captureEntryCheckpoint(domain);
-        }
-        const all = await this.entries.listEntries();
-        return all
-          .filter((e) => e.domain === domain)
-          .map((e) => ({ entryId: e.entry_id, domain: e.domain, version: e.version ?? '0.0.0' }));
-      },
-      restoreEntryCheckpoint: async (domain, checkpoints) => {
-        if (this.customHacsHooks.restoreEntryCheckpoint) {
-          await this.customHacsHooks.restoreEntryCheckpoint(domain, checkpoints);
-          return;
-        }
-        const prevVersion = checkpoints[0]?.version;
-        if (prevVersion) {
-          await this.entries.setDomainVersion(domain, prevVersion);
-        }
-      },
-      beforeActivate: this.customHacsHooks.beforeActivate,
-      prepareRequirements: this.customHacsHooks.prepareRequirements,
-      verifyActivation: async (domain, version, affectedEntries) => {
-        if (this.customHacsHooks.verifyActivation) {
-          return this.customHacsHooks.verifyActivation(domain, version, affectedEntries);
-        }
-        let reauthRequired = false;
-        for (const entryId of affectedEntries) {
-          const reloaded = await this.entries.reloadEntry(entryId);
-          const state = reloaded.entry?.state;
-          if (state === 'setup_error' || state === 'failed_unload') {
-            return {
-              ok: false,
-              reason: reloaded.entry?.reason ?? `entry_reload_failed:${entryId}`,
-            };
-          }
-          if (reloaded.entry?.reason?.toLowerCase().includes('reauth')) {
-            reauthRequired = true;
-          }
-        }
-        return { ok: true, ...(reauthRequired ? { reauthRequired: true } : {}) };
-      },
-      fenceCandidate: this.customHacsHooks.fenceCandidate,
-      verifyRestoredRuntime: async (domain, version, affectedEntries) => {
-        if (this.customHacsHooks.verifyRestoredRuntime) {
-          await this.customHacsHooks.verifyRestoredRuntime(domain, version, affectedEntries);
-          return;
-        }
-        for (const entryId of affectedEntries) {
-          await this.entries.reloadEntry(entryId).catch(() => undefined);
-        }
-      },
-      onInstalled: async (domain, version) => {
-        await this.entries.setDomainVersion(domain, version);
-        await this.haFlowBridge?.reloadCustomComponents().catch(() => undefined);
-        await this.customHacsHooks.onInstalled?.(domain, version);
-      },
-      onRemoved: async (domain) => {
-        await this.haFlowBridge?.reloadCustomComponents().catch(() => undefined);
-        await this.customHacsHooks.onRemoved?.(domain);
-      },
-      onProgress: this.customHacsHooks.onProgress,
-    };
+  private hacsHooks(): HacsRuntimeHooks {
+    return buildHacsRuntimeHooks({
+      custom: this.customHacsHooks,
+      commissioning: this.commissioning,
+      entries: this.entries,
+      bridge: this.haFlowBridge,
+    });
   }
 
   private get hacs(): HacsUpdateManager {
@@ -206,7 +121,7 @@ export class HubUpdatesService implements OnModuleInit, OnModuleDestroy {
         customComponentsDir: join(haDir, 'config', 'custom_components'),
         fetchFn: this.fetchImpl,
         networkTimeoutMs: NETWORK_TIMEOUT_MS,
-        hooks: this.buildHacsHooks(),
+        hooks: this.hacsHooks(),
       });
       this.hacsManager.setOnCatalogChanged(async () => {
         await this.syncHacsIntoAppCatalog().catch(() => undefined);
@@ -271,33 +186,9 @@ export class HubUpdatesService implements OnModuleInit, OnModuleDestroy {
   ): Promise<UnifiedUpdatesResponse> {
     const checkedAt = new Date(now).toISOString();
 
-    const [catalogItems, appItems, npmItems, hacsItems] = await Promise.all([
-      // 1. HA integration catalog version check
-      (async (): Promise<UnifiedUpdateItem[]> => {
-        try {
-          const upstream = await this.commissioning.catalog.checkUpstreamVersion();
-          return [
-            {
-              id: 'catalog:ha-integrations',
-              domain: 'homeassistant',
-              title: 'Integration Compatibility Catalog',
-              category: 'core',
-              installedVersion: upstream.currentVersion,
-              latestVersion: upstream.latestVersion ?? upstream.currentVersion,
-              updateAvailable: upstream.updateAvailable,
-              canInstall: true,
-              inProgress: this.installing.has('catalog:ha-integrations'),
-              releaseUrl: 'https://github.com/home-assistant/core/releases',
-              releaseSummary: upstream.updateAvailable
-                ? `Catalog ${upstream.latestVersion} available (${upstream.releaseSource})`
-                : 'Up to date',
-              checkedAt,
-            },
-          ];
-        } catch {
-          return [];
-        }
-      })(),
+    const [catalogItems, runtimeItems, appItems, npmItems, hacsItems] = await Promise.all([
+      collectHaCatalogUpdate(this.commissioning, this.installing, checkedAt),
+      collectHaRuntimeUpdate(this.haRuntimeUpdates, checkedAt),
 
       // 2. Installed Apps / Add-ons / Homebridge catalog apps
       (async (): Promise<UnifiedUpdateItem[]> => {
@@ -340,10 +231,32 @@ export class HubUpdatesService implements OnModuleInit, OnModuleDestroy {
       installing: this.installing,
       checkedAt,
     });
+    const coreUpdateActive = runtimeItems.some((item) => item.inProgress);
+    const safeHacsItems = coreUpdateActive
+      ? hacsItems.map((item) => ({
+          ...item,
+          canInstall: false,
+          releaseSummary: 'Wait for the Home Assistant Core update to finish.',
+        }))
+      : hacsItems;
+    const safeRuntimeItems = this.hasActiveHacsMutation()
+      ? runtimeItems.map((item) => ({
+          ...item,
+          canInstall: false,
+          releaseSummary: 'Wait for the active custom integration update to finish.',
+        }))
+      : runtimeItems;
 
     const seenIds = new Set<string>();
     const items: UnifiedUpdateItem[] = [];
-    for (const group of [catalogItems, appItems, npmItems, hacsItems, firmwareItems]) {
+    for (const group of [
+      catalogItems,
+      safeRuntimeItems,
+      appItems,
+      npmItems,
+      safeHacsItems,
+      firmwareItems,
+    ]) {
       for (const item of group) {
         if (seenIds.has(item.id)) continue;
         seenIds.add(item.id);
@@ -380,13 +293,35 @@ export class HubUpdatesService implements OnModuleInit, OnModuleDestroy {
     readonly version?: string;
     readonly error?: string;
     readonly operation?: HacsUpdateOperation;
+    readonly runtimeOperation?: HaRuntimeUpdateOperation;
   }> {
+    const releaseMutation =
+      id === 'runtime:ha-core'
+        ? this.updateMutationGate.acquire('ha-core')
+        : id.startsWith('hacs:')
+          ? this.updateMutationGate.acquire('hacs')
+          : undefined;
     this.installing.add(id);
     this.cache = undefined;
     try {
       if (id === 'catalog:ha-integrations') {
         const updated = await this.commissioning.refreshCatalog();
         return { status: 'updated', id, version: updated.getVersion() };
+      }
+      if (id === 'runtime:ha-core' && this.haRuntimeUpdates) {
+        await this.ensureHacsInitialized();
+        if (this.hasActiveHacsMutation()) throw Error('hacs_runtime_update_in_progress');
+        const info = await this.haRuntimeUpdates.getUpdateInfo();
+        const operation = await this.haRuntimeUpdates.startUpdate(
+          options.version ?? info.latestVersion,
+        );
+        this.cache = undefined;
+        return {
+          status: operation.status === 'running' ? 'started' : operation.status,
+          id,
+          version: operation.targetVersion,
+          runtimeOperation: operation,
+        };
       }
       if (id.startsWith('app:') && this.homeService) {
         const appId = id.slice('app:'.length);
@@ -428,6 +363,8 @@ export class HubUpdatesService implements OnModuleInit, OnModuleDestroy {
         return { status: 'updated', id, ...(options.version ? { version: options.version } : {}) };
       }
       if (id.startsWith('hacs:')) {
+        if (await this.haRuntimeUpdates?.hasActiveUpdate())
+          throw Error('ha_runtime_update_in_progress');
         await this.ensureHacsInitialized();
         const entries = await this.entries.listEntries();
         const configuredEntries = entries.map((e) => ({ domain: e.domain, version: e.version }));
@@ -463,34 +400,68 @@ export class HubUpdatesService implements OnModuleInit, OnModuleDestroy {
       return { status: 'unsupported', id, error: 'update_install_not_supported' };
     } finally {
       this.installing.delete(id);
+      releaseMutation?.();
     }
   }
 
   async installBatch(ids: readonly string[]): Promise<HacsBatchUpdateResult> {
-    await this.ensureHacsInitialized();
-    const entries = await this.entries.listEntries();
-    const configuredEntries = entries.map((e) => ({ domain: e.domain, version: e.version }));
-    const res = await this.hacs.installBatch(ids, { configuredEntries });
-    this.cache = undefined;
-    return res;
+    if (ids.includes('runtime:ha-core')) throw Error('ha_runtime_update_requires_explicit_install');
+    const releaseMutation = this.updateMutationGate.acquire('hacs');
+    try {
+      if (await this.haRuntimeUpdates?.hasActiveUpdate())
+        throw Error('ha_runtime_update_in_progress');
+      await this.ensureHacsInitialized();
+      const entries = await this.entries.listEntries();
+      const configuredEntries = entries.map((e) => ({ domain: e.domain, version: e.version }));
+      const res = await this.hacs.installBatch(ids, { configuredEntries });
+      this.cache = undefined;
+      return res;
+    } finally {
+      releaseMutation();
+    }
   }
 
-  async listOperations(): Promise<readonly HacsUpdateOperation[]> {
+  async listOperations(): Promise<readonly (HacsUpdateOperation | HaRuntimeUpdateOperation)[]> {
     await this.ensureHacsInitialized();
-    return this.hacs.listOperations();
+    const [hacs, runtime] = await Promise.all([
+      Promise.resolve(this.hacs.listOperations()),
+      this.haRuntimeUpdates?.listOperations() ?? Promise.resolve([]),
+    ]);
+    return [...hacs, ...runtime];
   }
 
-  async getOperation(operationId: string): Promise<HacsUpdateOperation | undefined> {
+  async getOperation(
+    operationId: string,
+  ): Promise<HacsUpdateOperation | HaRuntimeUpdateOperation | undefined> {
     await this.ensureHacsInitialized();
-    return this.hacs.getOperation(operationId);
+    const runtimeOperation = await this.haRuntimeUpdates?.getOperation(operationId);
+    return runtimeOperation ?? this.hacs.getOperation(operationId);
   }
 
   async handleHacsCommand(command: Record<string, unknown>): Promise<unknown> {
-    await this.ensureHacsInitialized();
-    const entries = await this.entries.listEntries();
-    const configuredEntries = entries.map((e) => ({ domain: e.domain, version: e.version }));
-    const result = await this.hacs.handleHacsCommand(command, configuredEntries);
-    this.cache = undefined;
-    return result;
+    const mutatesRuntime = ['hacs/repository/download', 'hacs/repository/remove'].includes(
+      String(command.type ?? ''),
+    );
+    const releaseMutation = mutatesRuntime ? this.updateMutationGate.acquire('hacs') : undefined;
+    try {
+      if (mutatesRuntime && (await this.haRuntimeUpdates?.hasActiveUpdate()))
+        throw Error('ha_runtime_update_in_progress');
+      await this.ensureHacsInitialized();
+      const entries = await this.entries.listEntries();
+      const configuredEntries = entries.map((e) => ({ domain: e.domain, version: e.version }));
+      const result = await this.hacs.handleHacsCommand(command, configuredEntries);
+      this.cache = undefined;
+      return result;
+    } finally {
+      releaseMutation?.();
+    }
+  }
+
+  private hasActiveHacsMutation(): boolean {
+    return this.hacs
+      .listOperations()
+      .some((operation) =>
+        ['review', 'prepare', 'download', 'activate', 'verify'].includes(operation.phase),
+      );
   }
 }

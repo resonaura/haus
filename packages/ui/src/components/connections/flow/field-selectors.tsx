@@ -130,7 +130,7 @@ export function QrCodeFlowField({
         </Row>
         {qrData && onCopyText && (
           <HausButton
-            variant="secondary"
+            variant="plain"
             size="sm"
             onPress={() => {
               onCopyText(qrData);

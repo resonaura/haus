@@ -1,3 +1,4 @@
+import { reconcilePersistedCameras } from './control/recovery.js';
 /*
  * Haus — A thoughtful home.
  * Copyright © 2026 Andrii Vynohradov. All rights reserved.
@@ -212,8 +213,13 @@ export class CameraIntegrationService implements OnApplicationBootstrap, OnAppli
   }
 
   private async initEufyWebSocket(): Promise<void> {
+    if (this.isShuttingDown) return;
     const url = this.eufyWebSocketUrl();
-    if (!url || this.isShuttingDown) return;
+    if (!url) {
+      this.eufyReconnectTimer = setTimeout(() => void this.initEufyWebSocket(), 10_000);
+      this.eufyReconnectTimer.unref();
+      return;
+    }
     const session = new EufyCameraSession(url);
     this.eufySession = session;
     session.once('disconnected', () => this.resetEufySession(session));
@@ -444,31 +450,10 @@ export class CameraIntegrationService implements OnApplicationBootstrap, OnAppli
     this.logger.log('Registered a configured native camera.');
   }
 
-  private async reconcilePersistedCameraDevices(): Promise<void> {
-    if (!this.homeService) return;
-    const activeIds = new Set((await this.cameraService.listCameras()).map((cam) => cam.id));
-    for (const device of this.homeService.listDevices()) {
-      if (device.source.instanceId !== 'haus-cameras' || activeIds.has(device.id)) continue;
-      const hasUserPlacement = Boolean(
-        (device.roomId && device.roomId !== 'unassigned' && device.roomId !== 'default') ||
-        device.opaqueMetadata?.roomAssignment ||
-        device.opaqueMetadata?.nameAssignment,
-      );
-      if (!this.isCameraSourceConfigured(device) && !hasUserPlacement) {
-        this.homeService.removeDevice(device.id);
-        continue;
-      }
-      const endpoints = device.endpoints.map((endpoint) =>
-        endpoint.capabilities.some((cap) => cap.id === 'video') && !endpoint.mediaId
-          ? { ...endpoint, mediaId: device.id, category: endpoint.category ?? 'cameras' }
-          : endpoint,
-      );
-      this.homeService.registerDevice({
-        ...device,
-        availability: 'offline',
-        endpoints,
-      });
-    }
+  private reconcilePersistedCameraDevices(): Promise<void> {
+    return reconcilePersistedCameras(this.homeService, this.cameraService, (device) =>
+      this.isCameraSourceConfigured(device),
+    );
   }
 
   private isCameraSourceConfigured(device: HausDevice): boolean {
@@ -480,13 +465,20 @@ export class CameraIntegrationService implements OnApplicationBootstrap, OnAppli
       return Boolean(
         process.env.HAUS_TUYA_URL?.trim() && process.env.HAUS_TUYA_RTSP_BASE_URL?.trim(),
       );
-    if (device.manufacturer === 'Eufy Security') return Boolean(this.eufyWebSocketUrl());
+    if (device.manufacturer === 'Eufy Security')
+      return Boolean(
+        this.eufyWebSocketUrl() || this.homeService?.appManager.getInstalledApp('eufy-security-ws'),
+      );
     return true;
   }
 
   private eufyWebSocketUrl(): string | undefined {
     return (
-      this.recordingConfig?.eufy_ws_url?.trim() || process.env.HAUS_EUFY_WS_URL?.trim() || undefined
+      this.recordingConfig?.eufy_ws_url?.trim() ||
+      process.env.HAUS_EUFY_WS_URL?.trim() ||
+      (this.homeService?.appManager.isAppRunning('eufy-security-ws')
+        ? 'ws://127.0.0.1:3791'
+        : undefined)
     );
   }
 }

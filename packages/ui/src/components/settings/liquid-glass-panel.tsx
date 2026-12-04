@@ -116,7 +116,7 @@ export function LiquidGlassSettingsPanel({ value, onChange }: LiquidGlassSetting
           <Row justify="between">
             <HausButton
               id="liquid-glass-advanced"
-              variant="ghost"
+              variant="plain"
               size="sm"
               onPress={() => setShowAdvanced((prev) => !prev)}
             >
@@ -124,7 +124,7 @@ export function LiquidGlassSettingsPanel({ value, onChange }: LiquidGlassSetting
             </HausButton>
             {showAdvanced && (
               <HausButton
-                variant="secondary"
+                variant="plain"
                 size="sm"
                 onPress={() => applyRecipePreset(settings.recipe)}
               >

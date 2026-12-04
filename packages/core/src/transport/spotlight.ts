@@ -35,7 +35,12 @@ export type SpotlightTarget =
   | { readonly kind: 'room'; readonly id: string; readonly name: string }
   | { readonly kind: 'camera'; readonly id: string; readonly name: string }
   | { readonly kind: 'scene'; readonly id: string; readonly name: string }
-  | { readonly kind: 'device'; readonly id: string; readonly name: string; readonly areaId?: string };
+  | {
+      readonly kind: 'device';
+      readonly id: string;
+      readonly name: string;
+      readonly areaId?: string;
+    };
 
 export interface SpotlightCatalogEntry {
   readonly key: string;

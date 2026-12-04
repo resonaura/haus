@@ -64,12 +64,12 @@ export function RepairsPanelView({
   return (
     <Stack gapPx={16} style={{ layout: { width: pct(100) } }}>
       <Row align="center" justify="between" gapPx={10}>
-        <HausButton id="repairs-back" variant="ghost" size="sm" onPress={onBack}>
+        <HausButton id="repairs-back" variant="plain" size="sm" onPress={onBack}>
           <UiIcon name="arrow-left" size={16} />
           <Text size={13}>Back</Text>
         </HausButton>
         {ignoredCount > 0 && (
-          <HausButton variant="secondary" size="sm" onPress={() => setShowIgnored((prev) => !prev)}>
+          <HausButton variant="plain" size="sm" onPress={() => setShowIgnored((prev) => !prev)}>
             <Text size={12.5}>
               {showIgnored ? 'Hide ignored' : `Show ignored (${ignoredCount})`}
             </Text>
@@ -161,7 +161,7 @@ export function RepairsPanelView({
                     {issue.learn_more_url && onOpenExternal && (
                       <HausButton
                         id={`repair-docs-${issue.issue_id}`}
-                        variant="ghost"
+                        variant="plain"
                         size="sm"
                         onPress={() => onOpenExternal(issue.learn_more_url!)}
                       >
@@ -171,7 +171,7 @@ export function RepairsPanelView({
                     )}
                     <HausButton
                       id={`repair-ignore-${issue.issue_id}`}
-                      variant="secondary"
+                      variant="plain"
                       size="sm"
                       disabled={busy}
                       onPress={() => onToggleIgnore(issue, !issue.ignored)}
@@ -181,7 +181,7 @@ export function RepairsPanelView({
                     {canFix && (
                       <HausButton
                         id={`repair-fix-${issue.issue_id}`}
-                        variant="primary"
+                        variant="filled"
                         size="sm"
                         disabled={busy}
                         onPress={() => onFix?.(issue)}
@@ -244,20 +244,20 @@ export function UpdatesPanelView({
   return (
     <Stack gapPx={16} style={{ layout: { width: pct(100) } }}>
       <Row align="center" justify="between" gapPx={10} wrap>
-        <HausButton id="updates-back" variant="ghost" size="sm" onPress={onBack}>
+        <HausButton id="updates-back" variant="plain" size="sm" onPress={onBack}>
           <UiIcon name="arrow-left" size={16} />
           <Text size={13}>Back</Text>
         </HausButton>
         <Row align="center" gapPx={8} wrap>
           {onOpenHacs && (
-            <HausButton id="updates-open-hacs" variant="secondary" size="sm" onPress={onOpenHacs}>
+            <HausButton id="updates-open-hacs" variant="plain" size="sm" onPress={onOpenHacs}>
               <UiIcon name="sparkles" size={14} />
               <Text size={12.5}>Community</Text>
             </HausButton>
           )}
           {onInstallAll && installable.length > 1 && (
             <HausButton
-              variant="primary"
+              variant="filled"
               size="sm"
               disabled={Boolean(installingId) || checking}
               onPress={() => onInstallAll(installable)}
@@ -271,7 +271,7 @@ export function UpdatesPanelView({
               </Text>
             </HausButton>
           )}
-          <HausButton variant="outline" size="sm" disabled={checking} onPress={onCheck}>
+          <HausButton variant="plain" size="sm" disabled={checking} onPress={onCheck}>
             <UiIcon name="refresh-cw" size={14} />
             <Text size={12.5}>{checking ? 'Checking…' : 'Check for updates'}</Text>
           </HausButton>
@@ -365,7 +365,7 @@ export function UpdatesPanelView({
                 </Row>
                 {item.updateAvailable ? (
                   <HausButton
-                    variant="primary"
+                    variant="filled"
                     size="sm"
                     disabled={!item.canInstall || Boolean(installingId)}
                     onPress={() => onInstall(item)}

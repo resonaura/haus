@@ -67,7 +67,9 @@ async function startLoopbackRelay(
   const lifetime = new AbortController();
   const prefix = `/${randomBytes(24).toString('hex')}/`;
   let host = '';
-  const server = createServer((request, response) => void onRequest(request, response, host, lifetime));
+  const server = createServer(
+    (request, response) => void onRequest(request, response, host, lifetime),
+  );
   server.maxConnections = 12;
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
@@ -187,8 +189,7 @@ export async function openLocalMediaRelay(
         if (scope.aborted || (!content.ok && content.status !== 206)) {
           await content.body?.cancel();
           if (!scope.aborted) {
-            const status =
-              content.status === 404 || content.status === 416 ? content.status : 502;
+            const status = content.status === 404 || content.status === 416 ? content.status : 502;
             response.writeHead(status).end();
           }
           return;

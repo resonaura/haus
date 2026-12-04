@@ -19,50 +19,19 @@ import {
   type PlaybackModeId,
   type SavedMediaGroup,
 } from '@haus/core/media';
-import { AdaptiveClockFollower, MediaGraphEngine, type GroupSyncTelemetrySnapshot } from '@haus/media';
+import { AdaptiveClockFollower, MediaGraphEngine } from '@haus/media';
 import { NativeRouteDspPipeline } from './native-route-pipeline.js';
 import type { MediaSenderSessionPool, PooledRouteSinkBinding } from './sender-pool.js';
 import { RouteGainController } from './sync/gain.js';
-import { buildCompiledRouteGraph, computeAggregateRouteStatus, computeRouteMeterEvent } from './sync/graph-helpers.js';
-import { HubRouteSyncManager, type RouteSyncFeedbackStats } from './sync-engine.js';
+import {
+  buildCompiledRouteGraph,
+  computeAggregateRouteStatus,
+  computeRouteMeterEvent,
+} from './sync/graph-helpers.js';
+import { HubRouteSyncManager } from './sync-engine.js';
+import type { ActiveExecutedRouteHandle, RouteSinkFrameWriter } from './routes/execution.js';
 
 export type { MediaRouteExecutionStatus };
-
-export interface ActiveExecutedRouteHandle {
-  readonly routeId: string;
-  readonly graph: MediaGraph;
-  readonly engine: MediaGraphEngine;
-  readonly processingEngine: 'native-cpp' | 'ts-fallback';
-  readonly status: MediaRouteExecutionStatus;
-  readonly processedBlocks: number;
-  readonly deliveredSinkFrames: Readonly<Record<string, number>>;
-  readonly sinkStatuses: Readonly<Record<string, MediaRouteExecutionStatus>>;
-  readonly sinkErrors: Readonly<Record<string, string>>;
-  readonly ingestClockSample: (deviceId: string, sample: ClockSyncSample) => ClockEstimate;
-  readonly getClockEstimate: (deviceId: string) => ClockEstimate | undefined;
-  readonly getSyncTelemetry: () => GroupSyncTelemetrySnapshot;
-  readonly getSyncFeedbackStats: () => RouteSyncFeedbackStats;
-  readonly setPlaybackMode: (mode: PlaybackModeId) => GroupSyncTelemetrySnapshot;
-  readonly setEndpointManualOffset: (deviceId: string, offsetMs: number) => GroupSyncTelemetrySnapshot;
-  readonly applyCalibratedCompensations: (map: ReadonlyMap<string, number>) => void;
-  readonly getLastRenderedReference: (sampleCount: number) => Float32Array | undefined;
-  readonly updateSinkDsp: (deviceId: string, cfg: DspNodeConfig, instant?: boolean) => void;
-  readonly updateSinkMatrix: (deviceId: string, cells: readonly ChannelMatrixCell[]) => void;
-  readonly feedBlock: (planarChannels: readonly Float32Array[], frames: number, ptsUs: number) => void;
-  readonly feedInterleaved: (interleaved: Float32Array, channels: number, ptsUs: number) => Promise<void>;
-  readonly volumePct: number;
-  readonly muted: boolean;
-  readonly endpointVolumesPct: Readonly<Record<string, number>>;
-  readonly endpointMuted: Readonly<Record<string, boolean>>;
-  readonly setVolumePct: (volumePct: number, instant?: boolean) => Promise<void>;
-  readonly setMuted: (muted: boolean, instant?: boolean) => Promise<void>;
-  readonly setEndpointVolume: (deviceId: string, opts: { readonly volumePct?: number; readonly muted?: boolean; readonly instant?: boolean }) => Promise<void>;
-  readonly setGainAuthority: (deviceId: string, softwarePcm: boolean, instant?: boolean) => void;
-  readonly flush: () => Promise<void>;
-  readonly stop: () => Promise<void>;
-}
-
-export type RouteSinkFrameWriter = (device: PhysicalMediaDevice, node: MediaGraphNode, samples: Float32Array, frames: number, ptsUs: number) => void | Promise<void>;
 
 /**
  * Compiles group channel mappings, spatial/DSP filters, calibration delays, and closed-loop
@@ -86,7 +55,11 @@ export function startMediaRouteExecution(input: {
   readonly initialSinkStatuses?: Readonly<Record<string, MediaRouteExecutionStatus>>;
   readonly initialSinkErrors?: Readonly<Record<string, string>>;
   readonly onSinkFrame?: RouteSinkFrameWriter;
-  readonly onStatusChange?: (status: MediaRouteExecutionStatus, sinkStatuses: Readonly<Record<string, MediaRouteExecutionStatus>>, sinkErrors: Readonly<Record<string, string>>) => void;
+  readonly onStatusChange?: (
+    status: MediaRouteExecutionStatus,
+    sinkStatuses: Readonly<Record<string, MediaRouteExecutionStatus>>,
+    sinkErrors: Readonly<Record<string, string>>,
+  ) => void;
   readonly onMeter?: (event: MediaMeterTelemetryEvent) => void;
 }): ActiveExecutedRouteHandle {
   const byId = new Map(input.targets.map((t) => [t.id, t]));
@@ -116,18 +89,31 @@ export function startMediaRouteExecution(input: {
     const u = b.subscribeTimingFeedback?.((ev) => syncManager.handleSinkTimingFeedback(ev));
     if (u) feedbackUnsubs.push(u);
   }
-  const processingEngine: 'native-cpp' | 'ts-fallback' = nativePipeline ? 'native-cpp' : 'ts-fallback';
+  const processingEngine: 'native-cpp' | 'ts-fallback' = nativePipeline
+    ? 'native-cpp'
+    : 'ts-fallback';
   const followers = new Map<string, AdaptiveClockFollower>();
   for (const node of graph.nodes) {
     if (node.kind === 'sink' && node.physicalDeviceId) {
-      followers.set(node.physicalDeviceId, new AdaptiveClockFollower(node.format.channels, node.format.sampleRate, node.format.sampleRate));
+      followers.set(
+        node.physicalDeviceId,
+        new AdaptiveClockFollower(
+          node.format.channels,
+          node.format.sampleRate,
+          node.format.sampleRate,
+        ),
+      );
     }
   }
 
   const deliveredSinkFrames: Record<string, number> = {};
   const sinkStatuses: Record<string, MediaRouteExecutionStatus> = { ...input.initialSinkStatuses };
   const sinkErrors: Record<string, string> = { ...input.initialSinkErrors };
-  let currentStatus: MediaRouteExecutionStatus = computeAggregateRouteStatus(sinkStatuses, targetIds, 'connecting');
+  let currentStatus: MediaRouteExecutionStatus = computeAggregateRouteStatus(
+    sinkStatuses,
+    targetIds,
+    'connecting',
+  );
   let stopped = false;
   let lastMeterAtMs = 0;
   let nativeBlocksProcessed = 0;
@@ -156,7 +142,14 @@ export function startMediaRouteExecution(input: {
     }
   };
 
-  const emitSinkOutput = (dev: PhysicalMediaDevice, node: MediaGraphNode, finalSamples: Float32Array, finalFrames: number, outPtsUs: number, writeTasks: Promise<void>[]) => {
+  const emitSinkOutput = (
+    dev: PhysicalMediaDevice,
+    node: MediaGraphNode,
+    finalSamples: Float32Array,
+    finalFrames: number,
+    outPtsUs: number,
+    writeTasks: Promise<void>[],
+  ) => {
     const binding = input.sinkBindings?.get(dev.id);
     if (binding) {
       const emittedPtsUs = syncManager.computeEmittedWaveformPtsUs(dev.id, outPtsUs);
@@ -199,7 +192,11 @@ export function startMediaRouteExecution(input: {
     }
   };
 
-  const dispatchInterleaved = (interleaved: Float32Array, channels: number, ptsUs: number): Promise<void>[] => {
+  const dispatchInterleaved = (
+    interleaved: Float32Array,
+    channels: number,
+    ptsUs: number,
+  ): Promise<void>[] => {
     const frames = Math.floor(interleaved.length / Math.max(1, channels));
     if (stopped || frames <= 0) return [];
     pushEchoReference(interleaved, channels, frames);
@@ -207,7 +204,15 @@ export function startMediaRouteExecution(input: {
     if (input.onMeter && now - lastMeterAtMs >= 100) {
       lastMeterAtMs = now;
       const firstFollower = followers.values().next().value;
-      input.onMeter(computeRouteMeterEvent(input.routeId, interleaved, channels, frames, firstFollower?.currentEstimate()?.driftPpm));
+      input.onMeter(
+        computeRouteMeterEvent(
+          input.routeId,
+          interleaved,
+          channels,
+          frames,
+          firstFollower?.currentEstimate()?.driftPpm,
+        ),
+      );
     }
 
     if (nativePipeline) {
@@ -352,7 +357,10 @@ export function startMediaRouteExecution(input: {
     },
     async flush() {
       if (pendingWrites.size > 0) await Promise.all(pendingWrites);
-      if (input.sinkBindings) await Promise.all([...input.sinkBindings.values()].map((b) => b.flush().catch(() => undefined)));
+      if (input.sinkBindings)
+        await Promise.all(
+          [...input.sinkBindings.values()].map((b) => b.flush().catch(() => undefined)),
+        );
     },
     async stop() {
       if (stopped) return;
@@ -392,7 +400,11 @@ export async function startProductionMediaRouteExecution(input: {
   readonly initialMuted?: boolean;
   readonly gainAuthority?: 'auto' | 'software-pcm';
   readonly senderPool: MediaSenderSessionPool;
-  readonly onStatusChange?: (status: MediaRouteExecutionStatus, sinkStatuses: Readonly<Record<string, MediaRouteExecutionStatus>>, sinkErrors: Readonly<Record<string, string>>) => void;
+  readonly onStatusChange?: (
+    status: MediaRouteExecutionStatus,
+    sinkStatuses: Readonly<Record<string, MediaRouteExecutionStatus>>,
+    sinkErrors: Readonly<Record<string, string>>,
+  ) => void;
   readonly onMeter?: (event: MediaMeterTelemetryEvent) => void;
 }): Promise<ActiveExecutedRouteHandle> {
   const precompiledGraph = buildCompiledRouteGraph(input);
@@ -437,3 +449,5 @@ export async function startProductionMediaRouteExecution(input: {
   await handle.setVolumePct(handle.volumePct, false);
   return handle;
 }
+
+export type { ActiveExecutedRouteHandle, RouteSinkFrameWriter } from './routes/execution.js';

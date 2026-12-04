@@ -86,7 +86,7 @@ export function RemoteSettings({
           </Text>
           <HausButton
             id="remote-settings-icon"
-            variant="secondary"
+            variant="plain"
             size="sm"
             onPress={() => setIconsOpen(!iconsOpen)}
           >
@@ -154,7 +154,8 @@ export function RemoteSettings({
         <Row>
           <HausButton
             id="remote-delete"
-            variant={confirm ? 'danger' : 'secondary'}
+            variant={confirm ? 'filled' : 'plain'}
+            destructive={confirm}
             size="sm"
             onPress={() => (confirm ? onDelete() : setConfirm(true))}
           >

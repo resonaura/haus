@@ -79,7 +79,12 @@ export function AutomationDoStepCard({
       gapPx={12}
       dataAttrs={{ 'data-haus-glass-rim': 'managed' }}
       style={{
-        layout: { width: pct(100), padding: insets(14, 16), position: 'relative', overflow: 'hidden' },
+        layout: {
+          width: pct(100),
+          padding: insets(14, 16),
+          position: 'relative',
+          overflow: 'hidden',
+        },
         material: new SolidMaterial(colorToken('surfaceSecondary')),
         border: { width: 1, color: colorToken('border') },
         corners: corners(22, 'superellipse', 1.4),
@@ -115,7 +120,7 @@ export function AutomationDoStepCard({
           {total > 1 && (
             <>
               <HausButton
-                variant="ghost"
+                variant="plain"
                 size="sm"
                 disabled={index === 0}
                 aria-label="Move step up"
@@ -124,7 +129,7 @@ export function AutomationDoStepCard({
                 <UiIcon name="arrow-up" size={13} />
               </HausButton>
               <HausButton
-                variant="ghost"
+                variant="plain"
                 size="sm"
                 disabled={index === total - 1}
                 aria-label="Move step down"
@@ -134,12 +139,7 @@ export function AutomationDoStepCard({
               </HausButton>
             </>
           )}
-          <HausButton
-            variant="ghost"
-            size="sm"
-            aria-label="Remove step"
-            onPress={onRemove}
-          >
+          <HausButton variant="plain" size="sm" aria-label="Remove step" onPress={onRemove}>
             <UiIcon name="x" size={14} />
           </HausButton>
         </Row>
@@ -304,7 +304,7 @@ export function AutomationAddStepPalette({
       <Row gapPx={8} wrap>
         <HausButton
           id="automation-add-actions"
-          variant="secondary"
+          variant="plain"
           size="sm"
           onPress={onAddControlDevices}
         >
@@ -312,31 +312,16 @@ export function AutomationAddStepPalette({
           <Text size={12}>Set Accessories</Text>
         </HausButton>
         {hasScenes && (
-          <HausButton
-            id="automation-add-scene"
-            variant="secondary"
-            size="sm"
-            onPress={onAddScene}
-          >
+          <HausButton id="automation-add-scene" variant="plain" size="sm" onPress={onAddScene}>
             <UiIcon name="sparkles" size={13} />
             <Text size={12}>Run Scene</Text>
           </HausButton>
         )}
-        <HausButton
-          id="automation-add-wait"
-          variant="secondary"
-          size="sm"
-          onPress={onAddWait}
-        >
+        <HausButton id="automation-add-wait" variant="plain" size="sm" onPress={onAddWait}>
           <UiIcon name="timer" size={13} />
           <Text size={12}>Wait</Text>
         </HausButton>
-        <HausButton
-          id="automation-add-service"
-          variant="ghost"
-          size="sm"
-          onPress={onAddService}
-        >
+        <HausButton id="automation-add-service" variant="plain" size="sm" onPress={onAddService}>
           <UiIcon name="zap" size={13} />
           <Text size={12}>Custom Service</Text>
         </HausButton>

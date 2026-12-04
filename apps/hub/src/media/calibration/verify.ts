@@ -64,7 +64,9 @@ export function buildInitialSessionSnapshot(input: {
     browserUrl: `${origin}/api/media/calibration/web/${encodeURIComponent(input.sessionId)}#token=${encodeURIComponent(input.scopedToken)}`,
     secureContextRequired: classified.secureContextRequired,
     qrReachableFromPhone: classified.qrReachableFromPhone,
-    ...(classified.qrReachabilityReason ? { qrReachabilityReason: classified.qrReachabilityReason } : {}),
+    ...(classified.qrReachabilityReason
+      ? { qrReachabilityReason: classified.qrReachabilityReason }
+      : {}),
     savedProfileIds: [],
   };
 }
@@ -150,8 +152,7 @@ export function evaluatePostApplyVerification(options: {
       reason: 'Verification measurement missing; previous delays restored.',
     };
   }
-  const improved =
-    options.preCalibrationSkewMs <= 5.0 || residualMs < options.preCalibrationSkewMs;
+  const improved = options.preCalibrationSkewMs <= 5.0 || residualMs < options.preCalibrationSkewMs;
   const passed = residualMs <= 5.0 && improved;
   return {
     passed,

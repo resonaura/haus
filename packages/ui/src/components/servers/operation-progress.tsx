@@ -424,7 +424,7 @@ export function OperationProgressPanel({
             </Pressable>
           )}
           {onDismiss && state !== 'running' && (
-            <HausButton id={`${id}-dismiss`} variant="ghost" size="sm" onPress={onDismiss}>
+            <HausButton id={`${id}-dismiss`} variant="plain" size="sm" onPress={onDismiss}>
               Close
             </HausButton>
           )}

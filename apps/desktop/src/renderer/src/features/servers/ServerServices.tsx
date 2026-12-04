@@ -310,7 +310,7 @@ export function ServerServices({
               {[all, ...groups].map(({ id, name, total }) => (
                 <HausButton
                   key={id}
-                  variant={tab === id ? 'secondary' : 'ghost'}
+                  variant={tab === id ? 'filled' : 'plain'}
                   aria-pressed={tab === id}
                   onPress={() => {
                     setTab(id);

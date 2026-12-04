@@ -43,68 +43,71 @@ describe.runIf(process.platform === 'darwin')(
       }
     });
 
-    it.each([2048, 8192])('delivers %i six-channel burst frames from a bounded private driver ring without arbitrary stale drops', async (expectedFrames) => {
-      const dir = await mkdtemp(join(tmpdir(), 'haus-driver-pcm-'));
-      const ringPath = join(dir, 'ring');
-      const outputPath = join(dir, 'pcm');
-      const producer = spawn(
-        join(build, 'haus-media-hal-ipc-producer'),
-        [ringPath, '48000', '6', String(expectedFrames), 'wait-consumer', 'burst'],
-        { stdio: 'ignore' },
-      );
-      const exited = new Promise<number | null>((done, reject) => {
-        producer.once('error', reject);
-        producer.once('exit', done);
-      });
-      try {
-        const { stdout } = await run(
-          binary,
-          [
-            '--capture-driver',
-            '--channels',
-            '6',
-            '--max-frames',
-            String(expectedFrames),
-            '--capture-out-file',
-            outputPath,
-          ],
-          {
-            env: { ...process.env, HAUS_AUDIO_SHM_PATH: ringPath },
-            timeout: 5000,
-          },
+    it.each([2048, 8192])(
+      'delivers %i six-channel burst frames from a bounded private driver ring without arbitrary stale drops',
+      async (expectedFrames) => {
+        const dir = await mkdtemp(join(tmpdir(), 'haus-driver-pcm-'));
+        const ringPath = join(dir, 'ring');
+        const outputPath = join(dir, 'pcm');
+        const producer = spawn(
+          join(build, 'haus-media-hal-ipc-producer'),
+          [ringPath, '48000', '6', String(expectedFrames), 'wait-consumer', 'burst'],
+          { stdio: 'ignore' },
         );
-        expect(await exited).toBe(0);
-        const events: unknown[] = stdout
-          .trim()
-          .split('\n')
-          .map((line) => JSON.parse(line));
-        expect(events).toContainEqual(
-          expect.objectContaining({
-            type: 'ready',
-            backend: 'driver-ipc',
-            ipcAbiVersion: 3,
-            sampleRate: 48000,
-            channels: 6,
-            sampleFormat: 'float32le',
-          }),
-        );
-        const bytes = await readFile(outputPath);
-        let frames = 0;
-        for (let offset = 0; offset < bytes.length;) {
-          const size = bytes.readUInt32LE(offset);
-          expect((size - 8) % 24).toBe(0);
-          for (let i = offset + 12; i < offset + 4 + size; i += 24) {
-            expect(bytes.readFloatLE(i + 20)).toBeCloseTo(0.3, 6);
+        const exited = new Promise<number | null>((done, reject) => {
+          producer.once('error', reject);
+          producer.once('exit', done);
+        });
+        try {
+          const { stdout } = await run(
+            binary,
+            [
+              '--capture-driver',
+              '--channels',
+              '6',
+              '--max-frames',
+              String(expectedFrames),
+              '--capture-out-file',
+              outputPath,
+            ],
+            {
+              env: { ...process.env, HAUS_AUDIO_SHM_PATH: ringPath },
+              timeout: 5000,
+            },
+          );
+          expect(await exited).toBe(0);
+          const events: unknown[] = stdout
+            .trim()
+            .split('\n')
+            .map((line) => JSON.parse(line));
+          expect(events).toContainEqual(
+            expect.objectContaining({
+              type: 'ready',
+              backend: 'driver-ipc',
+              ipcAbiVersion: 3,
+              sampleRate: 48000,
+              channels: 6,
+              sampleFormat: 'float32le',
+            }),
+          );
+          const bytes = await readFile(outputPath);
+          let frames = 0;
+          for (let offset = 0; offset < bytes.length;) {
+            const size = bytes.readUInt32LE(offset);
+            expect((size - 8) % 24).toBe(0);
+            for (let i = offset + 12; i < offset + 4 + size; i += 24) {
+              expect(bytes.readFloatLE(i + 20)).toBeCloseTo(0.3, 6);
+            }
+            frames += (size - 8) / 24;
+            offset += 4 + size;
           }
-          frames += (size - 8) / 24;
-          offset += 4 + size;
+          expect(frames).toBe(expectedFrames);
+        } finally {
+          producer.kill();
+          await exited;
+          await rm(dir, { recursive: true, force: true });
         }
-        expect(frames).toBe(expectedFrames);
-      } finally {
-        producer.kill();
-        await exited;
-        await rm(dir, { recursive: true, force: true });
-      }
-    });
+      },
+    );
   },
 );

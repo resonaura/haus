@@ -21,7 +21,12 @@ function resolveNativeBinaries(): { outputBin: string; producerBin: string } {
   const outputBin =
     fromEnv && existsSync(fromEnv)
       ? fromEnv
-      : fileURLToPath(new URL(`../../../../.cache/media-audio/${process.platform}-${process.arch}/haus-media-output`, import.meta.url));
+      : fileURLToPath(
+          new URL(
+            `../../../../.cache/media-audio/${process.platform}-${process.arch}/haus-media-output`,
+            import.meta.url,
+          ),
+        );
   const producerBin = join(dirname(outputBin), 'haus-media-hal-ipc-producer');
   return { outputBin, producerBin };
 }

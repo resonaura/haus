@@ -7,11 +7,18 @@ import { HYBRID_TLS_GROUP } from '@haus/core/protocol';
 export class HubConnectionSecurity {
   private httpsPort?: number;
   publish(httpsPort: number): void {
-    if (!Number.isInteger(httpsPort) || httpsPort < 1 || httpsPort > 65535) throw new Error('invalid_secure_port');
+    if (!Number.isInteger(httpsPort) || httpsPort < 1 || httpsPort > 65535)
+      throw new Error('invalid_secure_port');
     this.httpsPort = httpsPort;
   }
   offer() {
-    return this.httpsPort === undefined ? undefined : { version: 1, httpsPort: this.httpsPort,
-      negotiatedGroupRequired: HYBRID_TLS_GROUP, authentication: 'classical-certificate' };
+    return this.httpsPort === undefined
+      ? undefined
+      : {
+          version: 1,
+          httpsPort: this.httpsPort,
+          negotiatedGroupRequired: HYBRID_TLS_GROUP,
+          authentication: 'classical-certificate',
+        };
   }
 }

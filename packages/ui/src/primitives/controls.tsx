@@ -8,111 +8,46 @@
 import * as React from 'react';
 import type { PersistentBarGlassConfig } from '../ir/liquid-glass-shader.js';
 import type { UiStyleSpec } from '../ir/node.js';
-import { buttonStyles, type HausButtonVariant, type HausControlSize } from '../styles/controls.js';
-import { composeStyles } from '../styles/sheet.js';
-import { useHausStyles } from './context.js';
-import { Box, Pressable, Stack } from './elements.js';
-import { ModalControlSizeContext } from './kit/controllable.js';
+import type { HausControlSize } from '../styles/controls.js';
+import { Box, Stack } from './elements.js';
+import { Button, type ButtonProps } from './kit/button.js';
 import { SegmentedControl, type SegmentedControlItem } from './kit/segments.js';
 import { HausSlider, type SliderProps } from './kit/slider.js';
 import { HausSwitch, type SwitchProps } from './kit/switch.js';
-import { HausSpinner } from './spinner.js';
 
 export type HausSwitchProps = SwitchProps;
 export type HausSliderProps = SliderProps;
 export { HausSwitch, HausSlider };
 
-export interface HausButtonProps {
-  readonly deviceAction?: import('../controls/haptics.js').DeviceHapticAction;
-  readonly id?: string;
+export interface HausButtonProps extends ButtonProps {
   readonly label?: string;
-  readonly variant?: HausButtonVariant;
-  readonly size?: HausControlSize;
-  readonly type?: 'button' | 'submit' | 'reset';
-  readonly form?: string;
-  readonly disabled?: boolean;
   readonly isDisabled?: boolean;
   readonly isPending?: boolean;
-  readonly loading?: boolean;
   readonly isIconOnly?: boolean;
-  readonly fullWidth?: boolean;
-  readonly title?: string;
-  readonly 'aria-label'?: string;
-  readonly 'aria-pressed'?: boolean;
-  readonly 'aria-expanded'?: boolean;
-  readonly 'aria-controls'?: string;
-  readonly ref?: React.Ref<unknown>;
-  readonly className?: string;
-  readonly style?: UiStyleSpec;
-  readonly onPress?: () => void;
-  readonly onClick?: () => void;
-  readonly children?: React.ReactNode;
 }
 
 export function HausButton({
-  deviceAction,
-  id,
   label,
-  variant = 'primary',
-  size: explicitSize,
-  type = 'button',
-  form,
   disabled,
   isDisabled,
   isPending,
   loading,
   isIconOnly,
-  fullWidth,
-  title,
   'aria-label': ariaLabel,
-  'aria-pressed': ariaPressed,
-  'aria-expanded': ariaExpanded,
-  'aria-controls': ariaControls,
-  ref,
-  className,
-  style,
-  onPress,
-  onClick,
+  icon,
   children,
+  ...props
 }: HausButtonProps): React.ReactElement {
-  const modalSize = React.useContext(ModalControlSizeContext);
-  const size = explicitSize ?? modalSize ?? 'md';
-  const busy = Boolean(isPending ?? loading);
-  const effectiveDisabled = Boolean(disabled ?? isDisabled ?? busy);
-  const styles = useHausStyles(buttonStyles, {
-    variant,
-    size,
-    disabled: Boolean(disabled ?? isDisabled),
-    fullWidth,
-    isIconOnly,
-  });
-
   return (
-    <Pressable
-      deviceAction={deviceAction}
-      id={id}
-      type={type}
-      form={form}
-      className={className}
-      title={title}
-      ariaBusy={busy || undefined}
-      ariaLabel={ariaLabel ?? label}
-      ariaPressed={ariaPressed}
-      ariaExpanded={ariaExpanded}
-      ariaControls={ariaControls}
-      pressableRef={ref}
-      disabled={effectiveDisabled}
-      dataKind="button"
-      dataVariant={variant}
-      style={composeStyles(styles.root, style)}
-      onActivate={() => {
-        onClick?.();
-        onPress?.();
-      }}
+    <Button
+      {...props}
+      disabled={disabled ?? isDisabled}
+      loading={isPending ?? loading}
+      aria-label={ariaLabel ?? label}
+      icon={isIconOnly ? (icon ?? children ?? label) : icon}
     >
-      {busy && <HausSpinner size={size === 'sm' ? 14 : 16} />}
-      {isIconOnly && busy ? null : (children ?? label)}
-    </Pressable>
+      {isIconOnly ? undefined : (children ?? label)}
+    </Button>
   );
 }
 

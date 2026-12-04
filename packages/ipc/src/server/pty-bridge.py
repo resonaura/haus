@@ -56,31 +56,39 @@ def set_winsize(master_fd: int, rows: int, cols: int) -> None:
     fcntl.ioctl(master_fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
 
 
-def terminate_group(pid: int) -> None:
+def wait_for_child(pid: int, timeout: float) -> int | None:
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            done, status = os.waitpid(pid, os.WNOHANG)
+        except ChildProcessError:
+            return None
+        if done == pid:
+            return status
+        if time.monotonic() >= deadline:
+            return None
+        time.sleep(0.01)
+
+
+def terminate_group(pid: int) -> int | None:
     for sig in (signal.SIGHUP, signal.SIGTERM):
         try:
             os.killpg(pid, sig)
         except ProcessLookupError:
-            return
+            break
         except OSError:
             pass
-    deadline = time.monotonic() + 0.8
-    while time.monotonic() < deadline:
-        try:
-            done, _ = os.waitpid(pid, os.WNOHANG)
-            if done == pid:
-                return
-        except ChildProcessError:
-            return
-        time.sleep(0.04)
+    status = wait_for_child(pid, 0.8)
+    if status is not None:
+        return status
     try:
         os.killpg(pid, signal.SIGKILL)
     except OSError:
         pass
     try:
-        os.waitpid(pid, 0)
+        return os.waitpid(pid, 0)[1]
     except ChildProcessError:
-        pass
+        return None
 
 
 def main() -> int:
@@ -190,10 +198,12 @@ def main() -> int:
         code = -1
         sig_name = ""
         try:
-            done_pid, status = os.waitpid(pid, os.WNOHANG)
-            if done_pid == 0:
-                terminate_group(pid)
-            else:
+            # A PTY can reach EOF just before the shell becomes waitable. Give a
+            # normal exit time to finish before cleanup sends termination signals.
+            status = wait_for_child(pid, 0.5 if master_eof and not stdin_eof else 0)
+            if status is None:
+                status = terminate_group(pid)
+            if status is not None:
                 if os.WIFEXITED(status):
                     code = os.WEXITSTATUS(status)
                 elif os.WIFSIGNALED(status):

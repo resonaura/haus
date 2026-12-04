@@ -297,6 +297,9 @@ impl Element for CachedSubtreeElement {
                             && record.text_style == text_style
                             && record.rem_size == rem_size
                             && record.scale_bits == scale_bits
+                            // Recorded glyph colors include the inherited alpha. A replay
+                            // cannot recover their original coverage after an ancestor fades.
+                            && (record.opacity - window.element_opacity()).abs() <= 1e-5
                             && !window.has_any_dirty_view(&record.accessed_entities);
                         if !base_valid {
                             return None;

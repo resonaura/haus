@@ -6,8 +6,8 @@
  */
 
 import { colorToken, corners, insets, pct, px, rgba, type ColorValue } from '../ir/geometry.js';
-import { LiquidGlassMaterial, SolidMaterial } from '../ir/materials.js';
-import type { UiStyleSpec, UiTheme } from '../ir/node.js';
+import { SolidMaterial } from '../ir/materials.js';
+import type { UiTheme } from '../ir/node.js';
 import { defineStyleSheet } from './sheet.js';
 import {
   createGlassSurfaceMaterial,
@@ -40,158 +40,7 @@ export function resolveCapsuleThumbColor(
   return theme.color('accentForeground');
 }
 
-export type HausButtonVariant =
-  'primary' | 'secondary' | 'outline' | 'ghost' | 'danger' | 'danger-soft' | 'glass';
 export type HausControlSize = 'sm' | 'md' | 'lg';
-
-export interface ButtonStyleProps {
-  readonly variant: HausButtonVariant;
-  readonly size: HausControlSize;
-  readonly disabled?: boolean;
-  readonly fullWidth?: boolean;
-  readonly isIconOnly?: boolean;
-}
-
-const BUTTON_SIZES = {
-  sm: { py: 6, px: 12, fontSize: 12.5, radius: 10, minHeight: 30, gap: 6 },
-  md: { py: 8, px: 16, fontSize: 13.5, radius: 12, minHeight: 36, gap: 8 },
-  lg: { py: 11, px: 20, fontSize: 14.5, radius: 14, minHeight: 42, gap: 8 },
-} as const;
-
-export const buttonStyles = defineStyleSheet('button', (theme, props: ButtonStyleProps) => {
-  const dim = BUTTON_SIZES[props.size];
-  const isDark = theme.mode === 'dark';
-
-  const variantStyle = (): UiStyleSpec => {
-    switch (props.variant) {
-      case 'primary':
-        return {
-          material: new SolidMaterial(theme.color('accent')),
-          typography: { color: colorToken('accentForeground'), weight: 600 },
-          border: { width: 1, style: 'solid', color: colorToken('accent') },
-          shadows: [
-            {
-              offsetX: 0,
-              offsetY: 4,
-              blurRadius: 12,
-              spreadRadius: -4,
-              color: rgba(0, 0, 0, 0.25),
-            },
-          ],
-          states: {
-            hover: { opacity: 0.92 },
-            pressed: { opacity: 0.85, transform: { scale: 0.98 } },
-          },
-        };
-      case 'secondary':
-        return {
-          material: new SolidMaterial(theme.color('controlFill')),
-          typography: { color: colorToken('textPrimary'), weight: 500 },
-          border: { width: 1, style: 'solid', color: colorToken('border') },
-          states: {
-            hover: {
-              material: new SolidMaterial(theme.color('controlFillHover')),
-            },
-            pressed: { transform: { scale: 0.98 } },
-          },
-        };
-      case 'outline':
-        return {
-          material: new SolidMaterial(rgba(0, 0, 0, 0)),
-          typography: { color: colorToken('textPrimary'), weight: 500 },
-          border: { width: 1, style: 'solid', color: colorToken('materialEdge') },
-          states: {
-            hover: {
-              material: new SolidMaterial(theme.color('controlFill')),
-            },
-            pressed: { transform: { scale: 0.98 } },
-          },
-        };
-      case 'ghost':
-        return {
-          material: new SolidMaterial(rgba(0, 0, 0, 0)),
-          typography: { color: colorToken('textSecondary'), weight: 500 },
-          border: { width: 1, style: 'solid', color: rgba(0, 0, 0, 0) },
-          states: {
-            hover: {
-              material: new SolidMaterial(theme.color('controlFill')),
-              textColor: colorToken('textPrimary'),
-            },
-            pressed: { transform: { scale: 0.98 } },
-          },
-        };
-      case 'danger':
-        return {
-          material: new SolidMaterial(theme.color('critical')),
-          typography: { color: rgba(255, 255, 255, 0.98), weight: 600 },
-          border: { width: 1, style: 'solid', color: colorToken('critical') },
-          states: {
-            hover: { opacity: 0.92 },
-            pressed: { opacity: 0.84, transform: { scale: 0.98 } },
-          },
-        };
-      case 'danger-soft':
-        return {
-          material: new SolidMaterial(rgba(239, 68, 68, isDark ? 0.16 : 0.12)),
-          typography: { color: colorToken('critical'), weight: 500 },
-          border: { width: 1, style: 'solid', color: rgba(239, 68, 68, isDark ? 0.32 : 0.24) },
-          states: {
-            hover: { material: new SolidMaterial(rgba(239, 68, 68, isDark ? 0.24 : 0.18)) },
-            pressed: { transform: { scale: 0.98 } },
-          },
-        };
-      case 'glass':
-        return {
-          material: new LiquidGlassMaterial({
-            tintColor: theme.color('materialTop'),
-            blurRadius: theme.palette.blur.md,
-            refractionStrength: 12,
-            saturation: 1.35,
-            tintOpacity: 0.28,
-            rimPreset: 'pill',
-          }),
-          typography: { color: colorToken('textPrimary'), weight: 500 },
-          border: { width: 1, style: 'solid', color: colorToken('materialEdge') },
-          states: {
-            hover: { opacity: 0.95 },
-            pressed: { transform: { scale: 0.98 } },
-          },
-        };
-    }
-  };
-
-  const baseVariant = variantStyle();
-
-  return {
-    root: {
-      ...baseVariant,
-      layout: {
-        display: 'inline-flex',
-        direction: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: px(dim.gap),
-        minHeight: px(dim.minHeight),
-        ...(props.fullWidth ? { width: pct(100) } : {}),
-        ...(props.isIconOnly
-          ? { width: px(dim.minHeight), height: px(dim.minHeight), padding: insets(0) }
-          : { padding: insets(dim.py, dim.px) }),
-      },
-      typography: {
-        fontFamily: 'sans',
-        size: dim.fontSize,
-        lineHeight: 1.2,
-        whiteSpace: 'nowrap',
-        ...baseVariant.typography,
-      },
-      corners: corners(dim.radius, 'superellipse', 1.4),
-      selectNone: true,
-      cursor: props.disabled ? 'not-allowed' : 'pointer',
-      opacity: props.disabled ? 0.45 : 1,
-      transitionMs: 150,
-    },
-  };
-});
 
 export interface SwitchStyleProps {
   readonly checked: boolean;

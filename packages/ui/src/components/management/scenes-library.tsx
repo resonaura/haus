@@ -1,17 +1,18 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { ReactNode } from 'react';
-import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
+import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
 import {
   Box,
+  GlassRim,
   HausButton,
   HausSelect,
   Heading,
+  Input,
   Row,
   Stack,
   Text,
-  TextInput,
 } from '../../primitives/index.js';
 import { UiIcon } from '../icon.js';
 
@@ -58,9 +59,9 @@ export function ScenesLibraryView({
         wrap
         style={{
           layout: { width: pct(100), padding: insets(20) },
-          material: new SolidMaterial(colorToken('surfaceSecondary')),
+          material: new SolidMaterial(colorToken('surface')),
           border: { width: 1, color: colorToken('border') },
-          corners: corners(17, 'superellipse', 1.4),
+          corners: corners(22),
         }}
       >
         <Row align="center" gapPx={16} style={{ layout: { flexGrow: 1, minWidth: px(240) } }}>
@@ -73,11 +74,12 @@ export function ScenesLibraryView({
                 justifyContent: 'center',
                 flexShrink: 0,
               },
-              material: new SolidMaterial(rgba(120, 160, 255, 0.14)),
-              corners: corners(15),
+              material: new SolidMaterial(colorToken('surfaceSecondary')),
+              corners: corners(17),
             }}
           >
             <UiIcon name="sparkles" size={24} />
+            <GlassRim radiusPx={15} />
           </Box>
           <Stack gapPx={4} style={{ layout: { flexGrow: 1, minWidth: px(0) } }}>
             <Text size={15} weight={600}>
@@ -92,7 +94,7 @@ export function ScenesLibraryView({
           {canImportHa && onImportHa && (
             <HausButton
               id="scenes-import-ha"
-              variant="secondary"
+              variant="plain"
               size="sm"
               disabled={!canCreate}
               onPress={onImportHa}
@@ -101,42 +103,21 @@ export function ScenesLibraryView({
               <Text size={12}>Import HA scenes</Text>
             </HausButton>
           )}
-          <HausButton id="scenes-create" variant="secondary" size="sm" disabled={!canCreate} onPress={onCreate}>
+          <HausButton id="scenes-create" variant="plain" disabled={!canCreate} onPress={onCreate}>
             <UiIcon name="sparkles" size={14} />
-            <Text size={12}>Create scene</Text>
+            Create scene
           </HausButton>
         </Row>
+        <GlassRim radiusPx={20} />
       </Row>
 
       <Row align="center" gapPx={10} wrap style={{ layout: { width: pct(100) } }}>
-        <Row
-          align="center"
-          gapPx={8}
-          style={{
-            layout: {
-              flexGrow: 1,
-              minWidth: px(200),
-              minHeight: px(38),
-              padding: insets(0, 12),
-            },
-            material: new SolidMaterial(colorToken('surfaceSecondary')),
-            border: { width: 1, color: colorToken('border') },
-            corners: corners(12),
-          }}
-        >
-          <UiIcon name="search" size={16} />
-          <TextInput
-            id="scenes-search"
-            ariaLabel="Search scenes"
-            placeholder="Find a mood or a moment"
-            value={query}
-            onChange={onQueryChange}
-            style={{
-              layout: { flexGrow: 1, minWidth: px(0), height: px(34) },
-              typography: { size: 13, color: colorToken('textPrimary') },
-            }}
-          />
-        </Row>
+        <Input
+          icon={<UiIcon name="search" size={16} />}
+          placeholder="Find a mood or a moment"
+          value={query}
+          onChange={onQueryChange}
+        />
         <Box style={{ layout: { width: px(180), flexShrink: 0 } }}>
           <HausSelect
             id="scenes-scope"

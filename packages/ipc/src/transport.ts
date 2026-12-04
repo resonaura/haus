@@ -6,7 +6,8 @@
  */
 
 import { connect as tcpConnect, Socket } from 'node:net';
-import { connect as tlsConnect } from 'node:tls';
+import { connectSecureChannel } from './tls.js';
+import type { SecureHttpTrust } from './http.js';
 import type { Duplex } from 'node:stream';
 import {
   TERMINAL_FRAME_HEADER_BYTES,
@@ -87,11 +88,12 @@ export interface DialRawIpcResult {
  * Opens a direct TCP/TLS socket with TCP_NODELAY and performs an HTTP/1.1 101 Upgrade to
  * `haus-terminal-ipc` — bypassing WebSocket framing and client XOR masking completely.
  */
-export function dialRawTerminalIpc(params: {
+export async function dialRawTerminalIpc(params: {
   readonly origin: string;
   readonly path: string;
   readonly headers: Record<string, string>;
   readonly timeoutMs?: number;
+  readonly tls?: Omit<SecureHttpTrust, 'origin'>;
 }): Promise<DialRawIpcResult> {
   const parsed = new URL(params.origin);
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
@@ -119,10 +121,18 @@ export function dialRawTerminalIpc(params: {
   }
   const requestPayload = Buffer.from(`${lines.join('\r\n')}\r\n\r\n`, 'utf8');
 
+  const socket: Socket = isTls
+    ? (
+        await connectSecureChannel({
+          host: hostname,
+          port,
+          ca: params.tls?.ca,
+          expectedFingerprint256: params.tls?.expectedFingerprint256,
+          timeoutMs: params.timeoutMs,
+        })
+      ).socket
+    : tcpConnect({ host: hostname, port, noDelay: true });
   return new Promise<DialRawIpcResult>((resolve, reject) => {
-    const socket: Socket = isTls
-      ? tlsConnect({ host: hostname, port, servername: hostname })
-      : tcpConnect({ host: hostname, port, noDelay: true });
     configureLowLatencySocket(socket);
 
     let settled = false;
@@ -197,8 +207,10 @@ export function dialRawTerminalIpc(params: {
     socket.on('data', onData);
     socket.once('error', onError);
     socket.once('close', onClose);
-    socket.once(isTls ? 'secureConnect' : 'connect', () => {
-      if (!settled) socket.write(requestPayload);
-    });
+    if (isTls) socket.write(requestPayload);
+    else
+      socket.once('connect', () => {
+        if (!settled) socket.write(requestPayload);
+      });
   });
 }

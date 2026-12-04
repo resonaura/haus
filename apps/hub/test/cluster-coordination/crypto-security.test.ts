@@ -14,6 +14,7 @@ import { ClusterCryptoIdentity } from '../../src/cluster/crypto/identity.js';
 import { resolveOrProvisionMasterKey } from '../../src/cluster/crypto/master-key.js';
 import { openCatalog } from '../../src/storage/source.js';
 import { ClusterStateEntity } from '../../src/storage/cluster/entities.js';
+import { ClusterCoordination1794700000000 } from '../../src/storage/cluster/migration.js';
 import { createLiveClusterNode } from './harness.js';
 import {
   BoundedReplayGuard,
@@ -315,9 +316,11 @@ describe('Cluster cryptographic isolation, E2EE envelopes & peer security', () =
     const dir = await mkdtemp(join(tmpdir(), 'haus-cluster-mig-'));
     dirs.push(dir);
     const source = await openCatalog(join(dir, 'catalog.sqlite'));
+    const migration = new ClusterCoordination1794700000000();
+    const runner = source.createQueryRunner();
     try {
-      await source.undoLastMigration({ transaction: 'all' });
-      await source.runMigrations({ transaction: 'all' });
+      await migration.down(runner);
+      await migration.up(runner);
 
       await source.manager.save(ClusterStateEntity, {
         id: 1,
@@ -330,11 +333,12 @@ describe('Cluster cryptographic isolation, E2EE envelopes & peer security', () =
         updatedAt: Date.now(),
       });
 
-      await expect(source.undoLastMigration({ transaction: 'all' })).rejects.toThrow(
+      await expect(migration.down(runner)).rejects.toThrow(
         'cluster_coordination_rollback_requires_explicit_data_migration',
       );
       expect(await source.manager.findOneBy(ClusterStateEntity, { id: 1 })).toBeTruthy();
     } finally {
+      await runner.release();
       await source.destroy();
     }
   });

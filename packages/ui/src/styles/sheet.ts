@@ -64,6 +64,7 @@ function applyStateOverlay(base: UiStyleSpec, overlay?: UiInteractiveStateStyle)
   return mergeStyleSpecs(base, {
     ...(overlay.material ? { material: overlay.material } : {}),
     ...(overlay.border ? { border: overlay.border } : {}),
+    ...(overlay.glassRim !== undefined ? { glassRim: overlay.glassRim } : {}),
     ...(overlay.opacity !== undefined ? { opacity: overlay.opacity } : {}),
     ...(overlay.transform ? { transform: overlay.transform } : {}),
     ...(overlay.shadows ? { shadows: overlay.shadows } : {}),

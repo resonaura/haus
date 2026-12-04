@@ -181,7 +181,7 @@ export function ServerSettingsTab({
               )}
               <HausButton
                 id="server-identity-save"
-                variant={identityChanged ? 'primary' : 'secondary'}
+                variant={identityChanged ? 'filled' : 'plain'}
                 size="sm"
                 disabled={savingIdentity || !identityChanged || !name.trim()}
                 onPress={submitIdentity}
@@ -212,7 +212,7 @@ export function ServerSettingsTab({
                 (server.kind === 'nvr' || server.kind === 'hub' || Boolean(server.managedId)) && (
                   <HausButton
                     id="server-connection-toggle"
-                    variant="secondary"
+                    variant="plain"
                     size="sm"
                     disabled={busy}
                     onPress={onToggleEnabled}
@@ -229,7 +229,7 @@ export function ServerSettingsTab({
               {onRemoveServer && (
                 <HausButton
                   id="server-connection-disconnect"
-                  variant="ghost"
+                  variant="plain"
                   size="sm"
                   disabled={busy}
                   onPress={() => {
@@ -267,7 +267,7 @@ export function ServerSettingsTab({
             )}
             <Row align="center" justify="end" gapPx={8}>
               <HausButton
-                variant="ghost"
+                variant="plain"
                 size="sm"
                 disabled={disconnecting}
                 onPress={() => setConfirmDisconnect(false)}
@@ -275,7 +275,8 @@ export function ServerSettingsTab({
                 <Text size={12}>Keep connected</Text>
               </HausButton>
               <HausButton
-                variant="danger"
+                variant="filled"
+                destructive
                 size="sm"
                 disabled={disconnecting}
                 onPress={confirmRemove}

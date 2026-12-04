@@ -1,3 +1,4 @@
+import type { CameraPreviewSnapshot } from '../../shared/camera.js';
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { AlertsTransport, ManagementPort } from '@haus/core/transport';
@@ -107,12 +108,8 @@ export class GpuiHomeRuntime {
       request: this.requestRpc,
     });
     this.systemAccess = createGpuiRuntimeSystem({
-      getHubAccess: () => {
-        const token =
-          this.state.sessionKind === 'haus-hub' ? this.connection.getBearerToken() : undefined;
-        const url = this.connection.serverUrl;
-        return url && token ? { url, token } : null;
-      },
+      getHubAccess: () =>
+        this.state.sessionKind === 'haus-hub' ? this.connection.getTerminalAccess() : null,
       getHelper: () => {
         const url = this.connection.serverUrl;
         return this.state.sessionKind === 'haus-hub' && url ? this.createCameraViewer(url) : null;
@@ -159,14 +156,15 @@ export class GpuiHomeRuntime {
       message,
       this.requestRpc,
     );
-  readCameraSnapshot = (id: string): Promise<string | null> =>
-    this.state.session && !this.state.offline
+  readCameraSnapshot = (id: string, cachedOnly = false): Promise<CameraPreviewSnapshot | null> =>
+    this.state.session
       ? readGpuiCameraSnapshot(
           this.state.sessionKind,
           this.connection,
           this.ha,
           id,
           this.allowSnapshotWorker,
+          cachedOnly || this.state.offline,
         )
       : Promise.resolve(null);
   get systemPorts(): GpuiSystemPorts {

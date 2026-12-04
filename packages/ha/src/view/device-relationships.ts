@@ -33,7 +33,10 @@ export function relatedCameraAccessories(
     accessories.find((item) => item.entityIds.includes(cameraId));
   if (!owner) return [];
   return accessories.filter(
-    (item) => item === owner || Boolean(owner.deviceId && item.deviceId === owner.deviceId),
+    (item) =>
+      item === owner ||
+      owner.entityIds.includes(item.primaryEntityId) ||
+      Boolean(owner.deviceId && item.deviceId === owner.deviceId),
   );
 }
 

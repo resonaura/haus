@@ -96,7 +96,7 @@ export function RoomNameEditor({
           portable ? { layout: { direction: 'row', justifyContent: 'end', gap: px(8) } } : undefined
         }
       >
-        <HausButton variant="ghost" disabled={busy} onPress={close}>
+        <HausButton variant="plain" disabled={busy} onPress={close}>
           Cancel
         </HausButton>
         <HausButton

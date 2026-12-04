@@ -5,10 +5,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import {
   colorToken,
-  corners,
   insets,
   pct,
   px,
@@ -19,7 +18,7 @@ import {
 import { SolidMaterial, type MaterialIR } from '../../ir/materials.js';
 import type { UiStyleSpec } from '../../ir/node.js';
 import { Box, Text } from '../../primitives/elements.js';
-import { GlassRim } from '../../primitives/glass-rim.js';
+import { Card } from '../../primitives/kit/card.js';
 
 export function serverPanelSurface(): {
   readonly material: MaterialIR;
@@ -49,35 +48,15 @@ export function ServerGlassPanel({
   readonly style?: UiStyleSpec;
   readonly children: ReactNode;
 }) {
-  const [hovered, setHovered] = useState(false);
-  const surface = serverPanelSurface();
-
   return (
-    <Box
-      semantic="section"
+    <Card
       ariaLabel={ariaLabel}
-      onPointerEnter={interactive ? () => setHovered(true) : undefined}
-      onPointerLeave={interactive ? () => setHovered(false) : undefined}
-      style={{
-        ...style,
-        layout: {
-          display: 'flex',
-          direction: 'column',
-          flexShrink: 0,
-          position: 'relative',
-          overflow: 'hidden',
-          padding,
-          ...style?.layout,
-        },
-        material: surface.material,
-        border: { width: 1, color: surface.borderColor },
-        shadows: surface.shadows,
-        corners: corners(radius),
-      }}
+      radiusPx={radius}
+      interactive={interactive}
+      style={{ ...style, layout: { padding, ...style?.layout } }}
     >
       {children}
-      <GlassRim preset="card" radiusPx={Math.max(8, radius - 1)} opacity={hovered ? 0.68 : 0.46} />
-    </Box>
+    </Card>
   );
 }
 

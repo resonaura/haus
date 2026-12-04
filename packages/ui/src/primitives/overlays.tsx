@@ -1,3 +1,4 @@
+import { Select } from './kit/select.js';
 /*
  * Haus — A thoughtful home.
  * Copyright © 2026 Andrii Vynohradov. All rights reserved.
@@ -29,7 +30,6 @@ import {
   Pressable,
   Row,
   ScrollView,
-  SelectInput,
   Stack,
   Text,
   TextInput,
@@ -421,19 +421,17 @@ export function HausSelect<T extends string = string>({
   style,
   onChange,
 }: HausSelectProps<T>): React.ReactElement {
-  const styles = useHausStyles(fieldStyles, { disabled });
-
   return (
-    <SelectInput
+    <Select
       id={id}
-      className={className}
       value={value}
-      options={options}
+      items={options}
       disabled={disabled}
       required={required}
-      ariaLabel={ariaLabel ?? label}
-      style={composeStyles(styles.select, style)}
-      onChange={(next) => onChange(next as T)}
+      aria-label={ariaLabel ?? label}
+      className={className}
+      style={style}
+      onChange={onChange}
     />
   );
 }

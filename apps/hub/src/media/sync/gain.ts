@@ -111,7 +111,8 @@ export class RouteGainController {
   }
 
   async setMasterVolumePct(nextPct: number, instant = false): Promise<void> {
-    if (!Number.isFinite(nextPct) || nextPct < 0 || nextPct > 100) throw new Error('invalid_volume_pct');
+    if (!Number.isFinite(nextPct) || nextPct < 0 || nextPct > 100)
+      throw new Error('invalid_volume_pct');
     this.masterVolumePct = normalizeVolumePct(nextPct, this.masterVolumePct);
     for (const entry of this.entries.values()) {
       entry.volumePct = normalizeVolumePct(
@@ -135,7 +136,8 @@ export class RouteGainController {
     const entry = this.entries.get(deviceId);
     if (!entry) return;
     if (opts.volumePct !== undefined) {
-      if (!Number.isFinite(opts.volumePct) || opts.volumePct < 0 || opts.volumePct > 100) throw new Error('invalid_volume_pct');
+      if (!Number.isFinite(opts.volumePct) || opts.volumePct < 0 || opts.volumePct > 100)
+        throw new Error('invalid_volume_pct');
       entry.volumePct = normalizeVolumePct(opts.volumePct, entry.volumePct);
       entry.ratio = this.masterVolumePct > 0 ? entry.volumePct / this.masterVolumePct : 1;
     }

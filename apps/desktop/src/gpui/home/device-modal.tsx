@@ -276,7 +276,7 @@ export function DeviceDetailsModal({
           <HausButton
             id={`device-${device.id}-favorite`}
             size="sm"
-            variant={device.favorite ? 'secondary' : 'ghost'}
+            variant={device.favorite ? 'filled' : 'plain'}
             disabled={!canFavorite || Boolean(lightGroup)}
             onPress={() => onFavorite(device.id, !device.favorite)}
           >

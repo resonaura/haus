@@ -104,14 +104,14 @@ export const CatalogAppCard = memo(function CatalogAppCard({
         </Row>
         <Row align="center" gapPx={8}>
           {entry.installed ? (
-            <HausButton variant="secondary" size="sm" onPress={() => onManageApp(entry.id)}>
+            <HausButton variant="plain" size="sm" onPress={() => onManageApp(entry.id)}>
               <Check size={15} />
               Manage
               <ChevronRight size={14} />
             </HausButton>
           ) : (
             <HausButton
-              variant={admin ? 'primary' : 'secondary'}
+              variant={admin ? 'filled' : 'plain'}
               size="sm"
               onPress={() => onSelectEntry(entry)}
             >
@@ -174,7 +174,7 @@ export const CatalogVendorGroupCard = memo(function CatalogVendorGroupCard({
             </Text>
           </Stack>
         </Row>
-        <HausButton variant="secondary" size="sm" onPress={() => onOpenGroup(group)}>
+        <HausButton variant="plain" size="sm" onPress={() => onOpenGroup(group)}>
           <Layers size={14} />
           {group.isCombinedHausGovee
             ? 'Combined & Separate Setup'

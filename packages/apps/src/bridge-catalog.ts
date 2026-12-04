@@ -1,3 +1,4 @@
+import { buildEufyCommand } from './bridges/eufy.js';
 /*
  * Haus — A thoughtful home.
  * Copyright © 2026 Andrii Vynohradov. All rights reserved.
@@ -104,6 +105,39 @@ export function registerBridgeCatalogEntries(catalog: AppCatalog): void {
         releaseNotes: 'Improved P2P reconnection stability and reduced snapshot latency.',
       },
     ],
+  });
+
+  catalog.register({
+    category: 'security',
+    runtimeType: 'docker',
+    featured: true,
+    vendorId: 'eufy',
+    vendorName: 'Eufy Security',
+    author: 'bropat',
+    repositoryUrl: 'https://github.com/bropat/eufy-security-ws',
+    documentationUrl: 'https://bropat.github.io/eufy-security-ws/',
+    manifest: {
+      id: 'eufy-security-ws',
+      name: 'Eufy Security Bridge',
+      version: '3.1.0',
+      image:
+        'bropat/eufy-security-ws:3.1.0@sha256:d41169205f4e20e1e7e173283aaf8bb2d68e2abecb42bc1500a5fac5bb7a8750',
+      description:
+        'Eufy Security cameras and HomeBase connection for Haus. Keeps login and pairing state in persistent App data.',
+      architectures: ['amd64', 'arm64'],
+      network: { mode: 'host' },
+      lifecycle: { restartPolicy: 'unless-stopped' },
+      mounts: [
+        { target: 'data', containerPath: '/data' },
+        { target: 'data', containerPath: '/haus-config', readOnly: true },
+      ],
+      options: [
+        { name: 'username', type: 'string', required: true, description: 'Eufy account email.' },
+        { name: 'country', type: 'string', default: 'US', description: 'Account country code.' },
+      ],
+      secrets: [{ name: 'password', required: true, description: 'Eufy account password.' }],
+      cmd: buildEufyCommand(),
+    },
   });
 
   catalog.register({

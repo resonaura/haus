@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useTouchBar } from '@haus/touchbar/react';
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { insets, pct, px, rgba } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
-import { Box, HausDialog, Pressable, Row, Stack, Text } from '../../primitives/index.js';
+import { Box, HausDialog, Pressable, Row, Stack, Text, useHausUi } from '../../primitives/index.js';
 import { UiIcon } from '../icon.js';
 import {
   CameraStageBackdrop,
@@ -14,6 +14,8 @@ import {
 } from './chrome.js';
 import { CameraFloatingPanel } from './panel.js';
 import { CameraToolbar, CameraToolButton } from './toolbar.js';
+import { CameraChromeContrast } from './chrome/contrast.js';
+import { CameraChromeScope, CameraContrastContext } from './chrome/context.js';
 
 export function CameraModalView({
   title,
@@ -74,6 +76,10 @@ export function CameraModalView({
   readonly onDismissDrawers: () => void;
   readonly onClose: () => void;
 }) {
+  const contrast = useMemo(() => new CameraChromeContrast(), []);
+  const {
+    viewport: { reducedTransparency },
+  } = useHausUi();
   useTouchBar(
     {
       title,
@@ -99,6 +105,7 @@ export function CameraModalView({
   const dialog = (
     <HausDialog size="cover" chromeless title={title} backdrop="blur" onClose={onClose}>
       <Box
+        onBoundsChange={reducedTransparency ? undefined : (bounds) => contrast.setViewport(bounds)}
         style={{
           layout: { position: 'relative', width: pct(100), height: pct(100), overflow: 'hidden' },
           material: new SolidMaterial(rgba(8, 8, 8, 1)),
@@ -176,7 +183,9 @@ export function CameraModalView({
 
         {/* Layer 4A: Floating top-left Live/Events control */}
         <Box style={{ layout: { position: 'absolute', inset: { top: px(20), left: px(24) } } }}>
-          <CameraViewPicker view={view} onChange={onSelectView} />
+          <CameraChromeScope name="view">
+            <CameraViewPicker view={view} onChange={onSelectView} />
+          </CameraChromeScope>
         </Box>
 
         {/* Layer 4B: Floating top-center recording date */}
@@ -187,55 +196,60 @@ export function CameraModalView({
             pointerEvents: 'none',
           }}
         >
-          <Box style={{ pointerEvents: 'auto' }}>{calendar}</Box>
+          <CameraChromeScope name="date">{calendar}</CameraChromeScope>
         </Stack>
 
         {/* Layer 4C: Floating top-right toolbar + settings + close */}
-        <Row
-          align="center"
-          gapPx={10}
-          style={{ layout: { position: 'absolute', inset: { top: px(20), right: px(24) } } }}
-        >
-          <CameraToolbar
-            fill={fill}
-            muted={muted}
-            muteDisabled={muteDisabled}
-            muteLabel={muteLabel}
-            playing={playing}
-            onTogglePlay={hasSelection ? onTogglePlay : undefined}
-            onToggleMute={onToggleMute}
-            onToggleFill={onToggleFill}
-            onToggleFullscreen={onToggleFullscreen}
-            extras={
-              !hasSelection
-                ? [
-                    talkControl,
-                    ...(hasPtz
-                      ? [
-                          <CameraToolButton
-                            id="camera-ptz-toggle"
-                            icon="move"
-                            label="Camera controls"
-                            active={ptzOpen}
-                            onPress={onTogglePtz}
-                          />,
-                        ]
-                      : []),
-                  ]
-                : undefined
-            }
-          />
-          <Row align="center" gapPx={10}>
-            <CameraToolButton
-              id="camera-settings-toggle"
-              icon="settings-2"
-              label="Camera settings"
-              active={settingsOpen}
-              onPress={onToggleSettings}
-            />
-            <CameraToolButton id="dialog-close" icon="x" label="Close dialog" onPress={onClose} />
-          </Row>
-        </Row>
+        <Box style={{ layout: { position: 'absolute', inset: { top: px(20), right: px(24) } } }}>
+          <>
+            <Row align="center" gapPx={10}>
+              <CameraToolbar
+                fill={fill}
+                muted={muted}
+                muteDisabled={muteDisabled}
+                muteLabel={muteLabel}
+                playing={playing}
+                onTogglePlay={hasSelection ? onTogglePlay : undefined}
+                onToggleMute={onToggleMute}
+                onToggleFill={onToggleFill}
+                onToggleFullscreen={onToggleFullscreen}
+                extras={
+                  !hasSelection
+                    ? [
+                        talkControl,
+                        ...(hasPtz
+                          ? [
+                              <CameraToolButton
+                                id="camera-ptz-toggle"
+                                icon="move"
+                                label="Camera controls"
+                                active={ptzOpen}
+                                onPress={onTogglePtz}
+                              />,
+                            ]
+                          : []),
+                      ]
+                    : undefined
+                }
+              />
+              <Row align="center" gapPx={10}>
+                <CameraToolButton
+                  id="camera-settings-toggle"
+                  icon="settings-2"
+                  label="Camera settings"
+                  active={settingsOpen}
+                  onPress={onToggleSettings}
+                />
+                <CameraToolButton
+                  id="dialog-close"
+                  icon="x"
+                  label="Close dialog"
+                  onPress={onClose}
+                />
+              </Row>
+            </Row>
+          </>
+        </Box>
 
         {/* Layer 5: Floating PTZ & Settings popovers */}
         {ptzOpen && ptzPanel && (
@@ -252,5 +266,11 @@ export function CameraModalView({
       </Box>
     </HausDialog>
   );
-  return <CameraSurfaceTheme>{dialog}</CameraSurfaceTheme>;
+  return (
+    <CameraSurfaceTheme>
+      <CameraContrastContext.Provider value={reducedTransparency ? undefined : contrast}>
+        {dialog}
+      </CameraContrastContext.Provider>
+    </CameraSurfaceTheme>
+  );
 }

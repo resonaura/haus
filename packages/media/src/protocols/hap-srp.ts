@@ -5,13 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import {
-  createCipheriv,
-  createDecipheriv,
-  createHash,
-  hkdfSync,
-  randomBytes,
-} from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from 'node:crypto';
 
 // RFC 5054 Appendix A.4 3072-bit safe prime used by Apple HomeKit / AirPlay 2 HAP SRP-6a.
 const HAP_SRP_N_HEX =
@@ -131,7 +125,13 @@ export function computeHapSrpClientStep(input: {
 
 export function deriveHapSessionKey(sharedSecret: Uint8Array, salt: string, info: string): Buffer {
   return Buffer.from(
-    hkdfSync('sha512', Buffer.from(sharedSecret), Buffer.from(salt, 'ascii'), Buffer.from(info, 'ascii'), 32),
+    hkdfSync(
+      'sha512',
+      Buffer.from(sharedSecret),
+      Buffer.from(salt, 'ascii'),
+      Buffer.from(info, 'ascii'),
+      32,
+    ),
   );
 }
 
@@ -159,12 +159,17 @@ export class HapChaChaSession {
     const parts: Buffer[] = [];
     let offset = 0;
     while (offset < plaintext.byteLength) {
-      const chunk = plaintext.subarray(offset, Math.min(plaintext.byteLength, offset + HapChaChaSession.MAX_FRAME));
+      const chunk = plaintext.subarray(
+        offset,
+        Math.min(plaintext.byteLength, offset + HapChaChaSession.MAX_FRAME),
+      );
       offset += chunk.byteLength;
       const lenHdr = Buffer.alloc(2);
       lenHdr.writeUInt16LE(chunk.byteLength, 0);
       const nonce = makeCounterNonce12(this.outCounter++);
-      const cipher = createCipheriv('chacha20-poly1305', this.outKey32, nonce, { authTagLength: 16 });
+      const cipher = createCipheriv('chacha20-poly1305', this.outKey32, nonce, {
+        authTagLength: 16,
+      });
       cipher.setAAD(lenHdr);
       const ct = Buffer.concat([cipher.update(chunk), cipher.final()]);
       parts.push(lenHdr, ct, cipher.getAuthTag());
@@ -184,7 +189,9 @@ export class HapChaChaSession {
       const tag = this.rxBuf.subarray(2 + bodyLen, total);
       this.rxBuf = this.rxBuf.subarray(total);
       const nonce = makeCounterNonce12(this.inCounter++);
-      const decipher = createDecipheriv('chacha20-poly1305', this.inKey32, nonce, { authTagLength: 16 });
+      const decipher = createDecipheriv('chacha20-poly1305', this.inKey32, nonce, {
+        authTagLength: 16,
+      });
       decipher.setAAD(lenHdr);
       decipher.setAuthTag(tag);
       out.push(decipher.update(ct), decipher.final());
@@ -250,7 +257,9 @@ export class AirPlay2AudioPacketizer {
 
       const nonce12 = Buffer.alloc(12, 0);
       nonce12.writeBigUInt64LE(this.audioNonceCounter++, 4);
-      const cipher = createCipheriv('chacha20-poly1305', audioKey32, nonce12, { authTagLength: 16 });
+      const cipher = createCipheriv('chacha20-poly1305', audioKey32, nonce12, {
+        authTagLength: 16,
+      });
       cipher.setAAD(hdr.subarray(4, 12));
       const ct = Buffer.concat([cipher.update(pcm), cipher.final()]);
       const packet = Buffer.concat([hdr, ct, cipher.getAuthTag(), nonce12.subarray(4, 12)]);
@@ -272,7 +281,8 @@ export class AirPlay2AudioPacketizer {
     };
 
     if (this.inputSampleRate === AP2_TARGET_SAMPLE_RATE) {
-      for (let f = 0; f < inFrames; f++) push(pcmFloat32Stereo[f * 2]!, pcmFloat32Stereo[f * 2 + 1]!);
+      for (let f = 0; f < inFrames; f++)
+        push(pcmFloat32Stereo[f * 2]!, pcmFloat32Stereo[f * 2 + 1]!);
       return;
     }
 
@@ -281,10 +291,15 @@ export class AirPlay2AudioPacketizer {
     while (pos < inFrames) {
       const i0 = Math.floor(pos);
       const frac = pos - i0;
-      const l0 = i0 < 0 ? (this.hasPrev ? this.prevL : pcmFloat32Stereo[0]!) : pcmFloat32Stereo[i0 * 2]!;
-      const r0 = i0 < 0 ? (this.hasPrev ? this.prevR : pcmFloat32Stereo[1]!) : pcmFloat32Stereo[i0 * 2 + 1]!;
+      const l0 =
+        i0 < 0 ? (this.hasPrev ? this.prevL : pcmFloat32Stereo[0]!) : pcmFloat32Stereo[i0 * 2]!;
+      const r0 =
+        i0 < 0 ? (this.hasPrev ? this.prevR : pcmFloat32Stereo[1]!) : pcmFloat32Stereo[i0 * 2 + 1]!;
       const i1 = Math.min(inFrames - 1, i0 + 1);
-      push(l0 + (pcmFloat32Stereo[i1 * 2]! - l0) * frac, r0 + (pcmFloat32Stereo[i1 * 2 + 1]! - r0) * frac);
+      push(
+        l0 + (pcmFloat32Stereo[i1 * 2]! - l0) * frac,
+        r0 + (pcmFloat32Stereo[i1 * 2 + 1]! - r0) * frac,
+      );
       pos += step;
     }
     this.resampleFrac = pos - inFrames;

@@ -18,7 +18,7 @@ import { useHausUi } from '../context.js';
 import { Box, HausLink, Row, Stack, Text } from '../elements.js';
 import { GlassRim } from '../glass-rim.js';
 import { Button } from './button.js';
-import { useControlSize } from './controllable.js';
+import { ButtonGroupContext, useControlSize } from './controllable.js';
 
 export interface ToolbarItem {
   readonly id?: string;
@@ -251,7 +251,7 @@ export function ToolbarGroup({
         style,
       )}
     >
-      {children}
+      <ButtonGroupContext.Provider value={true}>{children}</ButtonGroupContext.Provider>
       {!ctx.viewport.reducedTransparency && (
         <GlassRim preset="pill" radiusPx={height / 2} opacity={0.55} />
       )}

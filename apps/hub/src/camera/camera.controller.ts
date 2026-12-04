@@ -16,6 +16,7 @@ import {
   NotFoundException,
   Optional,
   Param,
+  Query,
   Patch,
   Post,
   Req,
@@ -81,9 +82,17 @@ export class CamerasController {
   @Get('api/cameras/:id/snapshot')
   @ApiOperation({ summary: 'Retrieve latest cached or real-time camera snapshot' })
   @ApiParam({ name: 'id', description: 'Camera entity ID', example: 'camera.porch' })
-  async getSnapshot(@Param('id') id: string, @Res() res: FastifyReply) {
+  async getSnapshot(
+    @Param('id') id: string,
+    @Res() res: FastifyReply,
+    @Query('cached') cached?: string,
+  ) {
     try {
-      const snapshot = await this.cameraService.getSnapshot(id);
+      const snapshot =
+        cached === '1'
+          ? await (this.cameraService.getCachedSnapshot?.(id) ??
+              Promise.reject(Error('snapshot_unavailable')))
+          : await this.cameraService.getSnapshot(id);
       res.header('Content-Type', snapshot.mime);
       res.header('Cache-Control', 'no-store');
       res.header('X-Haus-Snapshot-Stale', snapshot.stale ? '1' : '0');

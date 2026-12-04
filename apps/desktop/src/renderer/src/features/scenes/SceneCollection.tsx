@@ -151,7 +151,7 @@ export function SceneCollection({
                   trigger={
                     <Button
                       isIconOnly
-                      variant="ghost"
+                      variant="plain"
                       className="mood-details button"
                       aria-label={`Options for ${name}${source ? `, ${source}` : ''}`}
                       onPress={() =>

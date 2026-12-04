@@ -43,7 +43,7 @@ export function HacsConfirmDialog({
         <Row justify="end" gapPx={8} style={{ layout: { width: pct(100) } }}>
           <HausButton
             id="hacs-confirm-cancel"
-            variant="ghost"
+            variant="plain"
             size="sm"
             disabled={busy}
             onPress={onClose}
@@ -52,7 +52,8 @@ export function HacsConfirmDialog({
           </HausButton>
           <HausButton
             id="hacs-confirm-submit"
-            variant={confirmation.danger ? 'danger' : 'primary'}
+            variant={'filled'}
+            destructive={confirmation.danger}
             size="sm"
             disabled={busy}
             onPress={onConfirm}
@@ -100,7 +101,7 @@ export function AddHacsRepositoryModal({
         <Row justify="end" gapPx={8} style={{ layout: { width: pct(100) } }}>
           <HausButton
             id="hacs-add-repo-cancel"
-            variant="ghost"
+            variant="plain"
             size="sm"
             disabled={busy}
             onPress={onClose}
@@ -109,7 +110,7 @@ export function AddHacsRepositoryModal({
           </HausButton>
           <HausButton
             id="hacs-add-repo-submit"
-            variant="primary"
+            variant="filled"
             size="sm"
             disabled={busy || !source.trim()}
             onPress={() => onSubmit(source, category)}

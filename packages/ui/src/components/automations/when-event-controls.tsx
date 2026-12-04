@@ -7,14 +7,7 @@ import {
 } from '@haus/core/transport';
 import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
-import {
-  HausSelect,
-  Pressable,
-  Row,
-  Stack,
-  Text,
-  TextInput,
-} from '../../primitives/index.js';
+import { HausSelect, Pressable, Row, Stack, Text, TextInput } from '../../primitives/index.js';
 import { UiIcon } from '../icon.js';
 import { automationPillStyle } from './theme.js';
 
@@ -231,8 +224,7 @@ export function WhenButtonEventControls({
                   ariaPressed={active}
                   onActivate={() => {
                     const basePrefix =
-                      trigger.entityId.startsWith('event.') &&
-                      trigger.entityId.includes('_button_')
+                      trigger.entityId.startsWith('event.') && trigger.entityId.includes('_button_')
                         ? trigger.entityId.replace(/_button_\d+$/, '')
                         : 'event.hue_switch';
                     onChange({

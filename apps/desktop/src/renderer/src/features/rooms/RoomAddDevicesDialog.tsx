@@ -98,7 +98,7 @@ export function RoomAddDevicesDialog({
         {unassignedIds.length > 0 && (
           <HausButton
             size="sm"
-            variant="ghost"
+            variant="plain"
             isDisabled={busy}
             onPress={() => setSelected((prev) => [...new Set([...prev, ...unassignedIds])])}
           >
@@ -106,7 +106,7 @@ export function RoomAddDevicesDialog({
           </HausButton>
         )}
         {selected.length > 0 && (
-          <HausButton size="sm" variant="ghost" isDisabled={busy} onPress={() => setSelected([])}>
+          <HausButton size="sm" variant="plain" isDisabled={busy} onPress={() => setSelected([])}>
             Clear
           </HausButton>
         )}
@@ -174,7 +174,7 @@ export function RoomAddDevicesDialog({
       )}
       <Box className="registry-dialog-actions">
         <Text role="status">{busy ? `Adding ${done} of ${activePlan.length}…` : ''}</Text>
-        <HausButton variant="ghost" isDisabled={busy} onPress={onClose}>
+        <HausButton variant="plain" isDisabled={busy} onPress={onClose}>
           {results && !results.some((r) => r.error) ? 'Done' : 'Cancel'}
         </HausButton>
         {(!results || results.some((result) => result.error)) && (

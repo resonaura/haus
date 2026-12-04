@@ -141,7 +141,7 @@ export function CustomRepositoriesDialog({
               onChange={setUrl}
             />
           </Text>
-          <HausButton type="submit" variant="primary" isPending={busy} isDisabled={busy}>
+          <HausButton type="submit" variant="filled" isPending={busy} isDisabled={busy}>
             <Plus size={15} />
             Add
           </HausButton>
@@ -155,7 +155,7 @@ export function CustomRepositoriesDialog({
         {admin && repositories.length > 0 && (
           <HausButton
             size="sm"
-            variant="ghost"
+            variant="plain"
             isDisabled={busy || loading}
             onPress={() => void handleReload()}
           >
@@ -198,7 +198,7 @@ export function CustomRepositoriesDialog({
             <Box className="addon-actions">
               <HausButton
                 size="sm"
-                variant="ghost"
+                variant="plain"
                 aria-label={`Open ${repo.name}`}
                 onPress={() =>
                   void nativeApi()
@@ -212,7 +212,7 @@ export function CustomRepositoriesDialog({
                 <>
                   <HausButton
                     size="sm"
-                    variant="ghost"
+                    variant="plain"
                     isDisabled={busy}
                     aria-label={`Reload ${repo.name}`}
                     onPress={() => void handleReload(repo.id)}
@@ -221,7 +221,8 @@ export function CustomRepositoriesDialog({
                   </HausButton>
                   <HausButton
                     size="sm"
-                    variant="danger-soft"
+                    variant="glass"
+                    destructive
                     isDisabled={busy}
                     aria-label={`Remove ${repo.name}`}
                     onPress={() => void handleRemove(repo)}

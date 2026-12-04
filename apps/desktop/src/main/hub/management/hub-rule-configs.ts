@@ -154,7 +154,8 @@ export function automationToHaConfig(
           typeof t.endpointId === 'string' && t.endpointId
             ? (epMap.get(t.endpointId)?.entityId ?? t.endpointId)
             : '';
-        const eventType = typeof t.eventType === 'string' && t.eventType ? t.eventType : 'initial_press';
+        const eventType =
+          typeof t.eventType === 'string' && t.eventType ? t.eventType : 'initial_press';
         if (entityId) {
           return {
             trigger: 'event.received',

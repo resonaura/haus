@@ -1,3 +1,4 @@
+import type { CameraPreviewSnapshot } from '../../shared/camera.js';
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useEffect, useMemo, useState } from 'react';
@@ -62,7 +63,7 @@ export function GpuiCameraModal({
   readonly disabled: boolean;
   readonly streaming?: { readonly hub: string; readonly streams: GpuiCameraStreams };
   readonly cameraApi?: GpuiCameraApi;
-  readonly fetchSnapshot?: (id: string) => Promise<string | null>;
+  readonly fetchSnapshot?: (id: string) => Promise<CameraPreviewSnapshot | null>;
   readonly onControl: DeviceControl;
   readonly onPreferencesPatch?: (patch: Partial<Preferences>) => void;
   readonly onClose: () => void;
@@ -154,7 +155,7 @@ export function GpuiCameraModal({
     const poll = () => {
       void fetchSnapshot(cameraId)
         .then((next) => {
-          if (alive && next) setSnapshotSrc(next);
+          if (alive && next) setSnapshotSrc(typeof next === 'string' ? next : next.image);
         })
         .catch(() => undefined);
     };

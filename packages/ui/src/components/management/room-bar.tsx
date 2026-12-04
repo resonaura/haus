@@ -37,9 +37,14 @@ export function RoomCategoryBarView({
           style={{
             layout: { direction: 'row', alignItems: 'center', gap: px(7), padding: insets(7, 12) },
             material: new SolidMaterial(
-              selectedCategory === 'all' ? colorToken('surfaceActive') : colorToken('surfaceSecondary'),
+              selectedCategory === 'all'
+                ? colorToken('surfaceActive')
+                : colorToken('surfaceSecondary'),
             ),
-            border: { width: 1, color: selectedCategory === 'all' ? colorToken('accent') : colorToken('border') },
+            border: {
+              width: 1,
+              color: selectedCategory === 'all' ? colorToken('accent') : colorToken('border'),
+            },
             corners: corners(999),
           }}
         >
@@ -61,7 +66,12 @@ export function RoomCategoryBarView({
               ariaPressed={selected}
               onActivate={() => onSelect(selected ? 'all' : cat.id)}
               style={{
-                layout: { direction: 'row', alignItems: 'center', gap: px(7), padding: insets(7, 12) },
+                layout: {
+                  direction: 'row',
+                  alignItems: 'center',
+                  gap: px(7),
+                  padding: insets(7, 12),
+                },
                 material: new SolidMaterial(
                   selected ? colorToken('surfaceActive') : colorToken('surfaceSecondary'),
                 ),

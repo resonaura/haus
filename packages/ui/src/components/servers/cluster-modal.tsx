@@ -206,7 +206,7 @@ export function AddClusterHubModal({
               {onRescan && (
                 <HausButton
                   id="add-hub-rescan"
-                  variant="ghost"
+                  variant="plain"
                   size="sm"
                   disabled={busy || scanning}
                   onPress={onRescan}
@@ -344,7 +344,7 @@ export function AddClusterHubModal({
         )}
 
         <Row align="center" justify="end" gapPx={8}>
-          <HausButton variant="ghost" disabled={busy} onPress={onClose}>
+          <HausButton variant="plain" disabled={busy} onPress={onClose}>
             Cancel
           </HausButton>
           <HausButton

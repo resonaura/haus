@@ -367,7 +367,7 @@ export function FlowFieldInput({
           {displayLabel}
         </Text>
         {isPassword ? (
-          <HausButton variant="ghost" size="sm" onPress={() => setRevealed((prev) => !prev)}>
+          <HausButton variant="plain" size="sm" onPress={() => setRevealed((prev) => !prev)}>
             <UiIcon name={revealed ? 'eye-off' : 'eye'} size={13} />
             <Text size={11}>{revealed ? 'Hide' : 'Show'}</Text>
           </HausButton>

@@ -13,6 +13,7 @@ import { StandaloneHomeService } from '../../src/home/home.service.js';
 import { MqttService } from '../../src/mqtt/service.js';
 import { openCatalog, Transactions } from '../../src/storage/index.js';
 import { OrmMqttRetention } from '../../src/storage/mqtt/retention.js';
+import { MqttClaims1794239000000 } from '../../src/storage/mqtt/claims.js';
 import { StandaloneHomeEntryEntity } from '../../src/storage/standalone/entities.js';
 import { CatalogLifetime } from '../../src/storage/lifetime.js';
 
@@ -229,14 +230,14 @@ it('migrates the prior catalog without losing home entries and refuses destructi
       updatedAt: 1,
     }),
   );
-  while (
-    (
-      (await old.query(
-        "SELECT name FROM haus_platform_migrations WHERE name = 'MqttClaims1794239000000'",
-      )) as Array<{ name: string }>
-    ).length > 0
-  ) {
-    await old.undoLastMigration({ transaction: 'all' });
+  const oldRunner = old.createQueryRunner();
+  try {
+    await new MqttClaims1794239000000().down(oldRunner);
+    await old.query('DELETE FROM haus_platform_migrations WHERE name = ?', [
+      'MqttClaims1794239000000',
+    ]);
+  } finally {
+    await oldRunner.release();
   }
   await old.destroy();
   const current = await openCatalog(path);
@@ -251,18 +252,14 @@ it('migrates the prior catalog without losing home entries and refuses destructi
   const binary = Buffer.from([0xff, 0x00, 0x80, 0x21]);
   await store.save({ topic: 'fixture/binary', payload: binary, qos: 1 });
   expect((await store.load())[0]?.payload).toEqual(binary);
-  while (
-    (
-      (await current.query(
-        'SELECT name FROM haus_platform_migrations ORDER BY timestamp DESC, id DESC LIMIT 1',
-      )) as Array<{ name: string }>
-    )[0]?.name !== 'MqttClaims1794239000000'
-  ) {
-    await current.undoLastMigration({ transaction: 'all' });
+  const currentRunner = current.createQueryRunner();
+  try {
+    await expect(new MqttClaims1794239000000().down(currentRunner)).rejects.toThrow(
+      'mqtt_retention_rollback_requires_data_export',
+    );
+  } finally {
+    await currentRunner.release();
   }
-  await expect(current.undoLastMigration({ transaction: 'all' })).rejects.toThrow(
-    'mqtt_retention_rollback_requires_data_export',
-  );
   expect((await store.load())[0]?.payload).toEqual(binary);
 });
 

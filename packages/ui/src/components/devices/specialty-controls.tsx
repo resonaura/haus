@@ -53,7 +53,7 @@ export function LightGroupPanel({
         <HausButton
           id="separate-light-group"
           size="sm"
-          variant="secondary"
+          variant="plain"
           disabled={disabled}
           onPress={onSeparate}
         >
@@ -373,7 +373,7 @@ export function NetworkDetailsPanel({
         ) : (
           <HausButton
             key={item.id}
-            variant="secondary"
+            variant="plain"
             size="sm"
             disabled={disabled || item.disabled}
             onPress={() => onPressButton(item.id)}
@@ -384,7 +384,7 @@ export function NetworkDetailsPanel({
       )}
 
       {managementUrl && onManage && (
-        <HausButton variant="outline" size="sm" onPress={() => onManage(managementUrl)}>
+        <HausButton variant="plain" size="sm" onPress={() => onManage(managementUrl)}>
           Open in browser
         </HausButton>
       )}

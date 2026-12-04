@@ -146,7 +146,7 @@ export function HacsRepositoryDetails({
         </HausButton>
         {info.installed && info.config_flow && info.domain && (
           <HausButton
-            variant="secondary"
+            variant="plain"
             isDisabled={busy}
             onPress={() => onFlow({ domain: info.domain })}
           >
@@ -154,7 +154,7 @@ export function HacsRepositoryDetails({
           </HausButton>
         )}
         <HausButton
-          variant="secondary"
+          variant="plain"
           isDisabled={busy}
           onPress={() => void mutate('repository/refresh')}
         >
@@ -162,7 +162,7 @@ export function HacsRepositoryDetails({
           Refresh
         </HausButton>
         <HausButton
-          variant="ghost"
+          variant="plain"
           onPress={() =>
             void nativeApi()
               .openExternal(`https://github.com/${info.full_name}`)
@@ -234,7 +234,8 @@ export function HacsRepositoryDetails({
       <Box className="management-action-row">
         {info.installed && (
           <HausButton
-            variant="danger-soft"
+            variant="glass"
+            destructive
             isDisabled={busy}
             onPress={() =>
               onConfirm({
@@ -252,7 +253,8 @@ export function HacsRepositoryDetails({
         )}
         {info.custom && !info.installed && (
           <HausButton
-            variant="danger-soft"
+            variant="glass"
+            destructive
             isDisabled={busy}
             onPress={() =>
               onConfirm({

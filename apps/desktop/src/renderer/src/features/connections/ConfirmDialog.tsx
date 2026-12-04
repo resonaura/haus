@@ -27,11 +27,12 @@ export function ConfirmDialog({
       onClose={onClose}
       footer={
         <>
-          <HausButton variant="ghost" onPress={onClose}>
+          <HausButton variant="plain" onPress={onClose}>
             Cancel
           </HausButton>
           <HausButton
-            variant={confirmation.danger ? 'danger' : 'primary'}
+            variant={'filled'}
+            destructive={confirmation.danger}
             isDisabled={busy}
             onPress={onConfirm}
           >

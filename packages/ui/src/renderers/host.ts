@@ -10,8 +10,7 @@ import type { HostTextProps, HostHeadingProps } from './typography.js';
 export type { HostTextProps, HostHeadingProps } from './typography.js';
 import type { HostCameraFilmstripProps } from './camera/filmstrip.js';
 export type { HostCameraFilmstripProps } from './camera/filmstrip.js';
-import type { ColorValue } from '../ir/geometry.js';
-import type { GlassRimEffectMotion, GlassRimPresetName } from '../ir/glass-rim.js';
+import type { GlassRimStyle } from '../ir/glass-rim.js';
 import type { ShaderRegistry } from '../ir/materials.js';
 import type { UiMotionSpec } from '../ir/motion.js';
 import type { UiStyleSpec } from '../ir/node.js';
@@ -19,6 +18,7 @@ import type { RenderContext } from './contract.js';
 import type { ScrollShadowEdge } from './scroll-shadow.js';
 import type {
   HostBlurEvent,
+  HostBounds,
   HostBoxSemantic,
   HostDataAttrs,
   HostKeyEvent,
@@ -38,6 +38,7 @@ import type {
 
 export type {
   HostBlurEvent,
+  HostBounds,
   HostBoxSemantic,
   HostDataAttrs,
   HostKeyEvent,
@@ -87,6 +88,7 @@ export interface HostMotionLayerHandle {
 }
 
 export interface HostBoxProps {
+  readonly onBoundsChange?: (bounds: HostBounds) => void;
   readonly onLayout?: (size: { readonly width: number; readonly height: number }) => void;
   readonly id?: string;
   readonly className?: string;
@@ -150,17 +152,7 @@ export interface HostBoxProps {
   readonly children?: React.ReactNode;
 }
 
-export interface HostGlassRimProps {
-  readonly preset?: GlassRimPresetName;
-  readonly radiusPx?: number;
-  readonly opacity?: number;
-  readonly zIndex?: number;
-  readonly tintColor?: ColorValue;
-  readonly effectColors?: readonly [ColorValue?, ColorValue?, ColorValue?];
-  readonly effectMotion?: GlassRimEffectMotion;
-  readonly variant?: 'card' | 'panel';
-  readonly continuous?: boolean;
-}
+export type HostGlassRimProps = GlassRimStyle;
 
 export interface HostPressableProps {
   readonly id?: string;
@@ -182,6 +174,8 @@ export interface HostPressableProps {
   readonly ariaPressed?: boolean;
   readonly ariaExpanded?: boolean;
   readonly ariaControls?: string;
+  readonly ariaActiveDescendant?: string;
+  readonly ariaRequired?: boolean;
   readonly disabled?: boolean;
   readonly stopPropagation?: boolean;
   readonly pressableRef?: React.Ref<unknown>;
@@ -253,6 +247,7 @@ export interface HostTextInputProps {
   readonly ariaExpanded?: boolean;
   readonly ariaControls?: string;
   readonly ariaActiveDescendant?: string;
+  readonly ariaRequired?: boolean;
   readonly suggestions?: readonly (string | { readonly value: string; readonly label?: string })[];
   readonly className?: string;
   readonly style?: UiStyleSpec;
@@ -273,6 +268,8 @@ export interface HostSelectOption {
 
 export interface HostSelectProps {
   readonly id?: string;
+  readonly tabIndex?: number;
+  readonly ariaHidden?: boolean;
   readonly name?: string;
   readonly value: string;
   readonly values?: readonly string[];
@@ -401,11 +398,14 @@ export interface HostDisclosureProps {
 export interface HostPopoverProps {
   readonly id?: string;
   readonly open: boolean;
+  readonly closing?: boolean;
   readonly placement: 'top' | 'bottom' | 'left' | 'right';
+  readonly placementStrategy?: 'flip' | 'more-space';
   readonly align?: 'start' | 'center' | 'end';
   readonly className?: string;
   readonly portal?: (node: React.ReactNode) => React.ReactNode;
   readonly onOpenChange: (open: boolean) => void;
+  readonly onResolvedPlacementChange?: (placement: 'top' | 'bottom' | 'left' | 'right') => void;
   readonly anchorStyle: UiStyleSpec;
   readonly surfaceStyle: UiStyleSpec;
   readonly trigger: React.ReactNode;

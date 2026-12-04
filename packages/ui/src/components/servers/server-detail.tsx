@@ -132,7 +132,7 @@ export function ServerDetailView({
               wrap
               style={{ layout: { width: pct(100) } }}
             >
-              <HausButton id="server-detail-back" variant="ghost" size="sm" onPress={onBack}>
+              <HausButton id="server-detail-back" variant="plain" size="sm" onPress={onBack}>
                 <Row align="center" gapPx={6}>
                   <UiIcon name="arrow-left" size={15} />
                   <Text size={12.5}>All servers</Text>
@@ -154,7 +154,7 @@ export function ServerDetailView({
                   </Text>
                 </Row>
                 {canManage && onToggleEnabled && server.kind !== 'ssh' && !server.local && (
-                  <HausButton variant="outline" size="sm" disabled={busy} onPress={onToggleEnabled}>
+                  <HausButton variant="plain" size="sm" disabled={busy} onPress={onToggleEnabled}>
                     <Row align="center" gapPx={6}>
                       <UiIcon name={server.enabled ? 'pause' : 'play'} size={13} />
                       <Text size={12}>{server.enabled ? 'Pause' : 'Resume'}</Text>

@@ -103,6 +103,13 @@ describe('CameraSnapshots', () => {
       at += 4000;
       assert.equal((await snapshots.snapshot(camera)).stale, true);
       const restarted = new CameraSnapshots(options);
+      const beforeCachedRead=captures;
+      const last=await restarted.last(camera.id);
+      assert.equal(last.stale,true);
+      assert.deepEqual(last.buffer,a.buffer);
+      assert.equal(last.at,a.at);
+      assert.equal(captures,beforeCachedRead,'cached reads must not acquire or wake a source');
+      await assert.rejects(restarted.last('camera.unknown'),/snapshot_unavailable/);
       assert.deepEqual((await restarted.snapshot(camera)).buffer, a.buffer);
       assert.equal((await restarted.snapshot(camera)).stale, true);
     } finally {

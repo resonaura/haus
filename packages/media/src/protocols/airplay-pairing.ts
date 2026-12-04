@@ -8,7 +8,6 @@
 import {
   createCipheriv,
   createDecipheriv,
-  createHash,
   createPrivateKey,
   createPublicKey,
   diffieHellman,
@@ -18,7 +17,6 @@ import {
   verify,
   type KeyObject,
 } from 'node:crypto';
-import type { AirPlayReceiverCategory } from '@haus/core/media';
 
 // Apple HomeKit Accessory Protocol (HAP) TLV8 tags for AirPlay 2 ordinary session security
 export const HAP_TLV = {
@@ -217,7 +215,13 @@ export class AirPlayHapPairVerifyServer {
       };
     }
 
-    if (state === 3 && this.verifyEncryptKey && this.sharedSecret && this.ephemeralPubRaw && this.clientEphemeralPubRaw) {
+    if (
+      state === 3 &&
+      this.verifyEncryptKey &&
+      this.sharedSecret &&
+      this.ephemeralPubRaw &&
+      this.clientEphemeralPubRaw
+    ) {
       const enc = tlv.get(HAP_TLV.EncryptedData);
       if (!enc) {
         return {
@@ -244,14 +248,31 @@ export class AirPlayHapPairVerifyServer {
           clientIdBuf,
           this.ephemeralPubRaw,
         ]);
-        const valid = verify(null, signedMaterial, importRawEd25519PublicKey(verifyKeyRaw), clientSig);
+        const valid = verify(
+          null,
+          signedMaterial,
+          importRawEd25519PublicKey(verifyKeyRaw),
+          clientSig,
+        );
         if (!valid) throw new Error('invalid_client_signature');
 
         const establishedKeys: AirPlayVerifiedSessionKeys = {
           peerId: clientId,
-          controlWriteKey: deriveHapKey(this.sharedSecret, 'Control-Salt', 'Control-Read-Encryption-Key'),
-          controlReadKey: deriveHapKey(this.sharedSecret, 'Control-Salt', 'Control-Write-Encryption-Key'),
-          audioSessionKey: deriveHapKey(this.sharedSecret, 'AirPlay-Audio-Salt', 'AirPlay-Audio-Encryption-Key'),
+          controlWriteKey: deriveHapKey(
+            this.sharedSecret,
+            'Control-Salt',
+            'Control-Read-Encryption-Key',
+          ),
+          controlReadKey: deriveHapKey(
+            this.sharedSecret,
+            'Control-Salt',
+            'Control-Write-Encryption-Key',
+          ),
+          audioSessionKey: deriveHapKey(
+            this.sharedSecret,
+            'AirPlay-Audio-Salt',
+            'AirPlay-Audio-Encryption-Key',
+          ),
           transientMode: !pinnedKey,
         };
         return {
@@ -371,9 +392,21 @@ export class AirPlayHapPairVerifyClient {
     if (!this.sharedSecret) throw new Error('airplay_pair_verify_not_initialized');
     return {
       peerId: serverId,
-      controlWriteKey: deriveHapKey(this.sharedSecret, 'Control-Salt', 'Control-Write-Encryption-Key'),
-      controlReadKey: deriveHapKey(this.sharedSecret, 'Control-Salt', 'Control-Read-Encryption-Key'),
-      audioSessionKey: deriveHapKey(this.sharedSecret, 'AirPlay-Audio-Salt', 'AirPlay-Audio-Encryption-Key'),
+      controlWriteKey: deriveHapKey(
+        this.sharedSecret,
+        'Control-Salt',
+        'Control-Write-Encryption-Key',
+      ),
+      controlReadKey: deriveHapKey(
+        this.sharedSecret,
+        'Control-Salt',
+        'Control-Read-Encryption-Key',
+      ),
+      audioSessionKey: deriveHapKey(
+        this.sharedSecret,
+        'AirPlay-Audio-Salt',
+        'AirPlay-Audio-Encryption-Key',
+      ),
       transientMode: !this.expectedServerEd25519PubHex,
     };
   }
@@ -406,63 +439,4 @@ export function openEncryptedAirPlayRtpPacket(
   return { rtpHeader12, plainPayload };
 }
 
-/**
- * Generates Apple Home AirPlay 2 speaker onboarding descriptor (HAP Category 34 Audio Receiver /
- * Category 26 Speaker — never a fake switch or lightbulb).
- */
-export function buildAppleHomeAirPlayAccessoryDescriptor(input: {
-  readonly hubId: string;
-  readonly friendlyName: string;
-  readonly deviceMacId: string;
-  readonly category: AirPlayReceiverCategory;
-  readonly ed25519PublicKeyHex: string;
-  readonly setupCode?: string;
-}): {
-  readonly hapCategoryId: number;
-  readonly accessoryId: string;
-  readonly setupId: string;
-  readonly setupCode: string;
-  readonly advertisedTxt: Readonly<Record<string, string>>;
-  readonly supportedCapabilities: {
-    readonly appleHomeRoomAssignment: true;
-    readonly nativeAirPlayPicker: true;
-    readonly volumeControl: true;
-    readonly siriTargetRequiresAppleDeviceVerification: true;
-    readonly protectedFairPlayDrm: false;
-  };
-} {
-  const hash = createHash('sha256').update(`haus-apple-home-speaker:${input.hubId}`).digest();
-  const alphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-  let setupId = '';
-  for (let i = 0; i < 4; i++) setupId += alphabet[hash[i]! % alphabet.length];
-  const hapCategoryId = input.category === 'receiver' ? 34 : input.category === 'tv' ? 31 : 26;
-  const setupCode = input.setupCode ?? '412-88-319';
-
-  return {
-    hapCategoryId,
-    accessoryId: input.deviceMacId.toUpperCase(),
-    setupId,
-    setupCode,
-    advertisedTxt: {
-      'c#': '1',
-      ff: '0',
-      id: input.deviceMacId.toUpperCase(),
-      md: input.friendlyName,
-      pv: '1.1',
-      's#': '1',
-      sf: '1',
-      ci: String(hapCategoryId),
-      sh: createHash('sha512')
-        .update(`${setupId}${input.deviceMacId.toUpperCase()}`)
-        .digest('base64')
-        .slice(0, 6),
-    },
-    supportedCapabilities: {
-      appleHomeRoomAssignment: true,
-      nativeAirPlayPicker: true,
-      volumeControl: true,
-      siriTargetRequiresAppleDeviceVerification: true,
-      protectedFairPlayDrm: false,
-    },
-  };
-}
+export { buildAppleHomeAirPlayAccessoryDescriptor } from './airplay/descriptor.js';

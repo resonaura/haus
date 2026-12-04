@@ -144,7 +144,8 @@ export function buildGroupSyncTelemetrySnapshot(input: {
         : 'calibrated';
 
     const latencyKnown = agg.effectiveLatencyMs !== null && !agg.hasUnknownComponents;
-    const allObservationsExpired = agg.staleComponents.length > 0 && agg.activeObservations.length === 0;
+    const allObservationsExpired =
+      agg.staleComponents.length > 0 && agg.activeObservations.length === 0;
     const feedbackStale =
       st.samplesObserved > 0 &&
       st.lastStepAtMs !== undefined &&
@@ -221,7 +222,9 @@ export function buildGroupSyncTelemetrySnapshot(input: {
       driftPpm: Number(st.driftPpm.toFixed(2)),
       lastErrorMs: Number(st.lastErrorMs.toFixed(3)),
       smoothedErrorMs: Number(st.smoothedErrorMs.toFixed(3)),
-      confidence: stale ? Number((agg.confidence * 0.35).toFixed(3)) : Number(agg.confidence.toFixed(3)),
+      confidence: stale
+        ? Number((agg.confidence * 0.35).toFixed(3))
+        : Number(agg.confidence.toFixed(3)),
       measurementSource: primarySource,
       provenance: agg.provenance,
       calibrationStatus: calStatus,
@@ -245,9 +248,11 @@ export function buildGroupSyncTelemetrySnapshot(input: {
   if (
     input.endpoints.size === 1 &&
     [...input.endpoints.values()][0] &&
-    (([...input.endpoints.values()][0]!.descriptor.manualOffsetMs ?? 0) < 0)
+    ([...input.endpoints.values()][0]!.descriptor.manualOffsetMs ?? 0) < 0
   ) {
-    warnings.push('Negative manual offset on a lone speaker cannot advance live audio before arrival.');
+    warnings.push(
+      'Negative manual offset on a lone speaker cannot advance live audio before arrival.',
+    );
   }
 
   if (
@@ -302,7 +307,10 @@ export function buildGroupSyncTelemetrySnapshot(input: {
     statusSummary = 'Synchronized within the timing limits of these speakers.';
   } else if (anyStillConverging || endpointSnapshots.length === 0) {
     groupStatus = 'synchronizing';
-    statusSummary = endpointSnapshots.length === 0 ? 'Waiting for active speakers.' : 'Aligning speaker playback timing.';
+    statusSummary =
+      endpointSnapshots.length === 0
+        ? 'Waiting for active speakers.'
+        : 'Aligning speaker playback timing.';
   } else {
     groupStatus = 'synchronized';
     statusSummary =

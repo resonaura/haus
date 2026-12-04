@@ -173,7 +173,7 @@ export function TemperatureDial({
       <Box className="haus-temperature-dial__stepper">
         <HausButton
           isIconOnly
-          variant="secondary"
+          variant="plain"
           isDisabled={disabled || draft <= min}
           aria-label="Lower target temperature"
           onPress={() => {
@@ -187,7 +187,7 @@ export function TemperatureDial({
         <Text>Swipe the dial or adjust</Text>
         <HausButton
           isIconOnly
-          variant="secondary"
+          variant="plain"
           isDisabled={disabled || draft >= max}
           aria-label="Raise target temperature"
           onPress={() => {

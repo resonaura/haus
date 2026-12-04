@@ -63,17 +63,20 @@ export function RegistryDeviceModal({
       }}
       footer={
         <Row justify="end" gapPx={8} style={{ layout: { width: pct(100) } }}>
-          <HausButton variant="ghost" disabled={busy} onPress={onClose}>
+          <HausButton variant="plain" disabled={busy} onPress={onClose}>
             <Text size={13}>Cancel</Text>
           </HausButton>
           <HausButton
             id="registry-device-save"
-            variant="primary"
+            variant="filled"
             disabled={busy || !canEdit || !name.trim()}
             isPending={busy}
             onPress={onSave}
           >
-            <Text size={13} style={{ typography: { color: colorToken('accentForeground'), weight: 600 } }}>
+            <Text
+              size={13}
+              style={{ typography: { color: colorToken('accentForeground'), weight: 600 } }}
+            >
               {busy ? 'Saving…' : 'Save'}
             </Text>
           </HausButton>
@@ -188,18 +191,23 @@ export function DeviceMoveModal({
       }}
       footer={
         <Row justify="end" gapPx={8} style={{ layout: { width: pct(100) } }}>
-          <HausButton variant="ghost" disabled={busy} onPress={onClose}>
+          <HausButton variant="plain" disabled={busy} onPress={onClose}>
             <Text size={13}>Cancel</Text>
           </HausButton>
           <HausButton
             id="device-move-confirm"
-            variant="primary"
+            variant="filled"
             disabled={busy || !destination || !plan.length}
             isPending={busy}
             onPress={onConfirm}
           >
-            <Text size={13} style={{ typography: { color: colorToken('accentForeground'), weight: 600 } }}>
-              {busy ? 'Moving…' : `Move ${plan.length || deviceCount} ${plan.length === 1 ? 'device' : 'devices'}`}
+            <Text
+              size={13}
+              style={{ typography: { color: colorToken('accentForeground'), weight: 600 } }}
+            >
+              {busy
+                ? 'Moving…'
+                : `Move ${plan.length || deviceCount} ${plan.length === 1 ? 'device' : 'devices'}`}
             </Text>
           </HausButton>
         </Row>

@@ -134,14 +134,14 @@ export function AppsWorkspaceView({
         onChange={onQueryChange}
         trailing={
           <Row align="center" gapPx={8}>
-            <HausButton variant="outline" size="sm" disabled={loading} onPress={onRefresh}>
+            <HausButton variant="plain" size="sm" disabled={loading} onPress={onRefresh}>
               <UiIcon name="refresh-cw" size={14} />
               <Text size={12.5}>Refresh</Text>
             </HausButton>
             {canManage && onOpenRepositories && (
               <HausButton
                 id="apps-open-repositories"
-                variant="outline"
+                variant="plain"
                 size="sm"
                 disabled={loading}
                 onPress={onOpenRepositories}
@@ -193,7 +193,7 @@ export function AppsWorkspaceView({
             title="No matching Apps"
             subtitle="Try another search term, clear filters, or browse the Catalog."
             action={
-              <HausButton variant="secondary" size="sm" onPress={() => onTabChange('catalog')}>
+              <HausButton variant="plain" size="sm" onPress={() => onTabChange('catalog')}>
                 <Text size={12.5}>{`Browse ${catalogTabLabel}`}</Text>
                 <UiIcon name="chevron-right" size={14} />
               </HausButton>

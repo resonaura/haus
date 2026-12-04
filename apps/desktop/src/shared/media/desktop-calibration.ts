@@ -5,10 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import {
-  MEDIA_API_PATHS,
-  type CalibrationSessionSnapshot,
-} from '@haus/core/media';
+import { MEDIA_API_PATHS, type CalibrationSessionSnapshot } from '@haus/core/media';
 
 type HubRequester = (
   method: 'GET' | 'POST' | 'PATCH',
@@ -16,7 +13,10 @@ type HubRequester = (
   body?: Record<string, unknown>,
 ) => Promise<unknown>;
 
-function buildLogChirp(spec: CalibrationSessionSnapshot['chirpSpec'], sampleRate: number): Float32Array {
+function buildLogChirp(
+  spec: CalibrationSessionSnapshot['chirpSpec'],
+  sampleRate: number,
+): Float32Array {
   const total = Math.max(64, Math.round((sampleRate * spec.durationMs) / 1000));
   const out = new Float32Array(total);
   const f1 = spec.startHz || 250;
@@ -93,7 +93,10 @@ function measureLocalArrival(
     }
   }
   const snrDb =
-    20 * Math.log10(Math.max(1e-6, Math.abs(bestCorr) / Math.max(1e-6, Math.sqrt(sumSq / Math.max(1, count)))));
+    20 *
+    Math.log10(
+      Math.max(1e-6, Math.abs(bestCorr) / Math.max(1e-6, Math.sqrt(sumSq / Math.max(1, count)))),
+    );
   const valid = snrDb >= 10 && bestCorr >= 0.18;
   let confidence = valid ? Math.min(0.95, Math.max(0.35, (snrDb - 5) / 25)) : 0;
   if (!processingControlled) confidence = Math.min(confidence, 0.72);
@@ -138,7 +141,11 @@ export async function runDesktopMicCalibration(options: {
   let totalSamples = 0;
 
   const stopMic = () => {
-    try { captureNode?.disconnect(); } catch { /* ignore */ }
+    try {
+      captureNode?.disconnect();
+    } catch {
+      /* ignore */
+    }
     captureNode = null;
     if (mediaStream) {
       for (const track of mediaStream.getTracks()) track.stop();
@@ -171,23 +178,41 @@ export async function runDesktopMicCalibration(options: {
 
   const sleep = (ms: number) =>
     new Promise<void>((resolve, reject) => {
-      if (signal.aborted) { reject(new Error('calibration_aborted')); return; }
+      if (signal.aborted) {
+        reject(new Error('calibration_aborted'));
+        return;
+      }
       const t = setTimeout(resolve, ms);
-      signal.addEventListener('abort', () => { clearTimeout(t); reject(new Error('calibration_aborted')); }, { once: true });
+      signal.addEventListener(
+        'abort',
+        () => {
+          clearTimeout(t);
+          reject(new Error('calibration_aborted'));
+        },
+        { once: true },
+      );
     });
 
   try {
     mediaStream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
+      audio: {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+        channelCount: 1,
+      },
       video: false,
     });
     if (signal.aborted) return;
 
     const track = mediaStream.getAudioTracks()[0];
     const settings = track && typeof track.getSettings === 'function' ? track.getSettings() : {};
-    const ec = settings.echoCancellation === undefined ? 'unknown' : Boolean(settings.echoCancellation);
-    const ns = settings.noiseSuppression === undefined ? 'unknown' : Boolean(settings.noiseSuppression);
-    const agc = settings.autoGainControl === undefined ? 'unknown' : Boolean(settings.autoGainControl);
+    const ec =
+      settings.echoCancellation === undefined ? 'unknown' : Boolean(settings.echoCancellation);
+    const ns =
+      settings.noiseSuppression === undefined ? 'unknown' : Boolean(settings.noiseSuppression);
+    const agc =
+      settings.autoGainControl === undefined ? 'unknown' : Boolean(settings.autoGainControl);
     const processingControlled = ec === false && ns === false && agc === false;
 
     const Ctx = globalThis.AudioContext;
@@ -196,7 +221,11 @@ export async function runDesktopMicCalibration(options: {
     const source = audioCtx.createMediaStreamSource(mediaStream);
     let captureMechanism: 'audio-worklet' | 'script-processor' = 'script-processor';
 
-    if (audioCtx.audioWorklet && typeof Blob !== 'undefined' && typeof URL.createObjectURL === 'function') {
+    if (
+      audioCtx.audioWorklet &&
+      typeof Blob !== 'undefined' &&
+      typeof URL.createObjectURL === 'function'
+    ) {
       const code =
         'class P extends AudioWorkletProcessor{process(i){if(i[0]&&i[0][0]){this.port.postMessage(i[0][0].slice(0));}return true;}}registerProcessor("haus-desktop-cal",P);';
       const blobUrl = URL.createObjectURL(new Blob([code], { type: 'application/javascript' }));
@@ -219,19 +248,23 @@ export async function runDesktopMicCalibration(options: {
     }
 
     const sr = audioCtx.sampleRate || 48_000;
-    let current = (await requestHub('POST', MEDIA_API_PATHS.calibrationConnectMic(session.sessionId), {
-      micLabel: track?.label || 'Computer Microphone',
-      captureMode: 'desktop-mic',
-      capabilities: {
-        sampleRate: sr,
-        channelCount: 1,
-        echoCancellation: ec,
-        noiseSuppression: ns,
-        autoGainControl: agc,
-        processingControlled,
-        captureMechanism,
+    let current = (await requestHub(
+      'POST',
+      MEDIA_API_PATHS.calibrationConnectMic(session.sessionId),
+      {
+        micLabel: track?.label || 'Computer Microphone',
+        captureMode: 'desktop-mic',
+        capabilities: {
+          sampleRate: sr,
+          channelCount: 1,
+          echoCancellation: ec,
+          noiseSuppression: ns,
+          autoGainControl: agc,
+          processingControlled,
+          captureMechanism,
+        },
       },
-    })) as CalibrationSessionSnapshot;
+    )) as CalibrationSessionSnapshot;
     onUpdate(current);
 
     await sleep(320);
@@ -254,14 +287,26 @@ export async function runDesktopMicCalibration(options: {
       for (let tr = 0; tr < trials; tr++) {
         if (signal.aborted) return;
         const startSample = totalSamples;
-        await requestHub('POST', MEDIA_API_PATHS.calibrationProbe(session.sessionId), { speakerIndex: i });
+        await requestHub('POST', MEDIA_API_PATHS.calibrationProbe(session.sessionId), {
+          speakerIndex: i,
+        });
         await sleep(360);
         const cap = snapshotRecent(Math.max(ref.length + 1024, totalSamples - startSample));
-        const measurement = measureLocalArrival(ref, cap.samples, cap.startSamplePos, sr, processingControlled);
-        current = (await requestHub('POST', MEDIA_API_PATHS.calibrationMeasurement(session.sessionId), {
-          endpointId: target.endpointId,
-          measurement,
-        })) as CalibrationSessionSnapshot;
+        const measurement = measureLocalArrival(
+          ref,
+          cap.samples,
+          cap.startSamplePos,
+          sr,
+          processingControlled,
+        );
+        current = (await requestHub(
+          'POST',
+          MEDIA_API_PATHS.calibrationMeasurement(session.sessionId),
+          {
+            endpointId: target.endpointId,
+            measurement,
+          },
+        )) as CalibrationSessionSnapshot;
         onUpdate(current);
         if (current.stage === 'cancelled') return;
       }
@@ -279,18 +324,33 @@ export async function runDesktopMicCalibration(options: {
       if (signal.aborted) return;
       const target = applied.targets[i]!;
       const startSample = totalSamples;
-      await requestHub('POST', MEDIA_API_PATHS.calibrationProbe(session.sessionId), { speakerIndex: i });
+      await requestHub('POST', MEDIA_API_PATHS.calibrationProbe(session.sessionId), {
+        speakerIndex: i,
+      });
       await sleep(360);
       const cap = snapshotRecent(Math.max(ref.length + 1024, totalSamples - startSample));
-      const measurement = measureLocalArrival(ref, cap.samples, cap.startSamplePos, sr, processingControlled);
+      const measurement = measureLocalArrival(
+        ref,
+        cap.samples,
+        cap.startSamplePos,
+        sr,
+        processingControlled,
+      );
       if (measurement.valid) {
-        verificationArrivals.push({ endpointId: target.endpointId, arrivalMs: measurement.delayMs });
+        verificationArrivals.push({
+          endpointId: target.endpointId,
+          arrivalMs: measurement.delayMs,
+        });
       }
     }
 
-    const finalSnap = (await requestHub('POST', MEDIA_API_PATHS.calibrationFinalize(session.sessionId), {
-      verificationArrivals,
-    })) as CalibrationSessionSnapshot;
+    const finalSnap = (await requestHub(
+      'POST',
+      MEDIA_API_PATHS.calibrationFinalize(session.sessionId),
+      {
+        verificationArrivals,
+      },
+    )) as CalibrationSessionSnapshot;
     onUpdate(finalSnap);
   } finally {
     stopMic();

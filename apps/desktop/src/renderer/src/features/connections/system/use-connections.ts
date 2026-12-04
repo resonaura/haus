@@ -38,6 +38,31 @@ interface WarmAddonsState {
   repositories: Repository[];
 }
 
+interface HaRuntimeUpdateOperationView {
+  readonly operationId: string;
+  readonly targetVersion: string;
+  readonly previousVersion: string;
+  readonly status: 'running' | 'completed' | 'failed' | 'interrupted';
+  readonly phase: string;
+  readonly errorCode?: string;
+}
+
+function describeUpdateError(error: unknown, title: string): string {
+  const message = error instanceof Error ? error.message : '';
+  const code = message.match(/:\s*([a-z][a-z0-9_]+)\)\.?$/)?.[1];
+  if (code === 'ha_flow_setup_in_progress')
+    return 'Finish or cancel the active integration setup, then retry the HA Core update.';
+  if (code === 'hacs_runtime_update_in_progress' || code === 'hacs_update_in_progress')
+    return 'Wait for the custom integration update to finish, then retry the HA Core update.';
+  if (code === 'ha_runtime_update_in_progress')
+    return 'A Home Assistant Core update is already in progress.';
+  if (code === 'ha_runtime_update_not_offered')
+    return 'The available HA Core version changed. Check for updates and try again.';
+  if (code === 'ha_runtime_active_version_mismatch')
+    return 'The Hub could not confirm the active HA Core version. Check the Hub connection and retry.';
+  return message || `Could not update ${title}.`;
+}
+
 // Keep last known live snapshot in memory so switching tabs renders instantaneously (0ms)
 // while fresh server state streams in cleanly in the background.
 let warmIntegrations: WarmIntegrationsState | null = null;
@@ -107,6 +132,65 @@ export function useConnectionsData({
       loadGenRef.current += 1;
     };
   }, []);
+
+  const runtimeOperationId =
+    updates?.items.find((item) => item.id === 'runtime:ha-core' && item.inProgress)?.operationId ??
+    null;
+
+  useEffect(() => {
+    if (!runtimeOperationId || demo || kind !== 'integrations') return;
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      try {
+        const operation = await nativeApi().request<HaRuntimeUpdateOperationView>({
+          type: 'haus/updates/operation',
+          operation_id: runtimeOperationId,
+        });
+        if (disposed) return;
+        if (operation.status === 'running') {
+          setUpdates((current) => {
+            if (!current) return current;
+            const next = {
+              ...current,
+              items: current.items.map((item) =>
+                item.operationId === runtimeOperationId
+                  ? { ...item, inProgress: true, updatePhase: operation.phase }
+                  : item,
+              ),
+            };
+            if (warmIntegrations) warmIntegrations = { ...warmIntegrations, updates: next };
+            return next;
+          });
+          timer = setTimeout(() => void poll(), 2_000);
+          return;
+        }
+
+        if (operation.status === 'completed') {
+          setNotice(`Home Assistant Core updated to ${operation.targetVersion}.`);
+        } else if (operation.errorCode === 'ha_runtime_update_rolled_back') {
+          setError(
+            `The HA Core update failed. The previous version ${operation.previousVersion} was restored.`,
+          );
+        } else {
+          setError('The HA Core update failed. Check the Hub status before retrying.');
+        }
+        const fresh = await nativeApi().request<UnifiedUpdatesResponse>({
+          type: 'haus/updates/check',
+        });
+        if (disposed) return;
+        setUpdates(fresh);
+        if (warmIntegrations) warmIntegrations = { ...warmIntegrations, updates: fresh };
+      } catch {
+        if (!disposed) timer = setTimeout(() => void poll(), 5_000);
+      }
+    };
+    void poll();
+    return () => {
+      disposed = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [demo, kind, runtimeOperationId]);
 
   const pretty = useCallback(
     (domain: string) => titles[domain] ?? metaByDomain.get(domain)?.name ?? domain,
@@ -317,9 +401,13 @@ export function useConnectionsData({
       try {
         await nativeApi().request({ type: 'haus/updates/install', update_id: item.id });
         await load({ silent: true });
-        setNotice(`Updated ${item.title}.`);
+        setNotice(
+          item.id === 'runtime:ha-core'
+            ? 'Home Assistant Core update started. The Hub will verify integrations and restore the prior runtime if needed.'
+            : `Updated ${item.title}.`,
+        );
       } catch (e) {
-        setError(e instanceof Error ? e.message : `Could not update ${item.title}.`);
+        setError(describeUpdateError(e, item.title));
       } finally {
         installingUpdateRef.current = null;
         setInstallingUpdateId(null);

@@ -170,7 +170,7 @@ export function RemotesWorkspace({ port }: { readonly port: RemotesPort }) {
         </Row>
         <HausButton
           id="remote-create"
-          variant="secondary"
+          variant="plain"
           size="sm"
           disabled={!port.canEdit}
           onPress={create}
@@ -245,7 +245,7 @@ export function RemotesWorkspace({ port }: { readonly port: RemotesPort }) {
             <Row gapPx={8}>
               <HausButton
                 id="remote-listen-toggle"
-                variant={remote.listen ? 'secondary' : 'outline'}
+                variant={remote.listen ? 'filled' : 'plain'}
                 size="sm"
                 disabled={!port.canEdit}
                 onPress={toggleListen}
@@ -255,7 +255,7 @@ export function RemotesWorkspace({ port }: { readonly port: RemotesPort }) {
               </HausButton>
               <HausButton
                 id="remote-edit"
-                variant="secondary"
+                variant="plain"
                 size="sm"
                 disabled={!port.canEdit}
                 onPress={() => {

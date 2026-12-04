@@ -14,13 +14,7 @@ import {
 import { isRecord } from '@haus/core/record';
 import { HACS_COMMANDS, validateHacsRequest } from './hacs-validation.js';
 
-export {
-  isLocalHostname,
-  isRecord,
-  normalizeServerUrl,
-  validateExternalUrl,
-  validatePreferences,
-};
+export { isLocalHostname, isRecord, normalizeServerUrl, validateExternalUrl, validatePreferences };
 
 const REQUEST_TYPES = new Set([
   ...HACS_COMMANDS,

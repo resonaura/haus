@@ -55,12 +55,12 @@ export function GpuiTerminalHostKeyBanner({
         </Text>
       </Stack>
       <Row align="center" gapPx={8}>
-        <HausButton id="console-dismiss-host-key" variant="ghost" size="sm" onPress={onDismiss}>
+        <HausButton id="console-dismiss-host-key" variant="plain" size="sm" onPress={onDismiss}>
           Cancel
         </HausButton>
         <HausButton
           id="console-trust-host-key"
-          variant="primary"
+          variant="filled"
           size="sm"
           onPress={() => onTrust(hostKey.fingerprint)}
         >

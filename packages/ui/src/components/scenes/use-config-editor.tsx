@@ -185,7 +185,9 @@ export function UnifiedConfigEditorModal({
       return;
     }
     if (demo || !management) {
-      setError('Connect your home to save this configuration. This preview has not changed any devices.');
+      setError(
+        'Connect your home to save this configuration. This preview has not changed any devices.',
+      );
       return;
     }
     if (entity && !original) {

@@ -347,7 +347,7 @@ export function ManualCameraSetup({
               </HausForm>
             </Modal.Body>
             <Modal.Footer>
-              <Button variant="ghost" onPress={onClose} isDisabled={busy}>
+              <Button variant="plain" onPress={onClose} isDisabled={busy}>
                 Cancel
               </Button>
               <Button

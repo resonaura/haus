@@ -105,12 +105,12 @@ describe('@haus/core transport inventory helpers', () => {
       'dev-1',
       'dev-3',
     ]);
-    expect(scopeInventoryDevices(items, { area: 'unassigned', query: '' }).map((d) => d.id)).toEqual([
-      'dev-2',
-    ]);
-    expect(scopeInventoryDevices(items, { area: 'all', query: 'signify' }).map((d) => d.id)).toEqual([
-      'dev-3',
-    ]);
+    expect(
+      scopeInventoryDevices(items, { area: 'unassigned', query: '' }).map((d) => d.id),
+    ).toEqual(['dev-2']);
+    expect(
+      scopeInventoryDevices(items, { area: 'all', query: 'signify' }).map((d) => d.id),
+    ).toEqual(['dev-3']);
 
     expect(filterInventoryDevices(items, 'network').map((d) => d.id)).toEqual(['dev-1']);
     expect(filterInventoryDevices(items, 'printers').map((d) => d.id)).toEqual(['dev-2']);
@@ -128,11 +128,40 @@ describe('@haus/core transport inventory helpers', () => {
 
   it('builds sorted inventory records with alias collapsing, heuristics, and app filtering', () => {
     const devices = [
-      { id: 'd-printer', name: 'Office Laser', manufacturer: 'Brother', model: 'HL-L2350', area_id: null },
-      { id: 'd-router', name: 'Main Router', manufacturer: 'eero', model: 'Pro 6', area_id: 'living' },
-      { id: 'd-alias', name: 'Matter Duplicate', manufacturer: 'Matter', model: 'Bridge', area_id: 'living' },
-      { id: 'd-app', name: 'Haus App Service', manufacturer: 'Home Assistant', model: 'Home Assistant App' },
-      { id: 'd-disabled', name: 'Old Plug', manufacturer: 'Hue', model: 'Plug', disabled_by: 'user' },
+      {
+        id: 'd-printer',
+        name: 'Office Laser',
+        manufacturer: 'Brother',
+        model: 'HL-L2350',
+        area_id: null,
+      },
+      {
+        id: 'd-router',
+        name: 'Main Router',
+        manufacturer: 'eero',
+        model: 'Pro 6',
+        area_id: 'living',
+      },
+      {
+        id: 'd-alias',
+        name: 'Matter Duplicate',
+        manufacturer: 'Matter',
+        model: 'Bridge',
+        area_id: 'living',
+      },
+      {
+        id: 'd-app',
+        name: 'Haus App Service',
+        manufacturer: 'Home Assistant',
+        model: 'Home Assistant App',
+      },
+      {
+        id: 'd-disabled',
+        name: 'Old Plug',
+        manufacturer: 'Hue',
+        model: 'Plug',
+        disabled_by: 'user',
+      },
     ];
     const entities = [
       { entity_id: 'sensor.printer_status', device_id: 'd-printer', platform: 'ipp' },
@@ -161,7 +190,9 @@ describe('@haus/core transport inventory helpers', () => {
       resolveEffectiveEntity: (id) => effective.get(id),
     });
 
-    expect(records.map((r) => [r.name, r.category, r.status, r.entityCount, r.activeEntityCount])).toEqual([
+    expect(
+      records.map((r) => [r.name, r.category, r.status, r.entityCount, r.activeEntityCount]),
+    ).toEqual([
       ['Main Router', 'network', 'available', 2, 1],
       ['Office Laser', 'printers', 'unavailable', 1, 1],
       ['Old Plug', 'other', 'disabled', 1, 1],

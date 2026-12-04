@@ -38,7 +38,7 @@ export function ConnectionDetailLayout({
       className={`connection-detail-page${className ? ` ${className}` : ''}`}
       ariaLabel={title}
     >
-      <HausButton variant="ghost" className="connection-back" onPress={onBack}>
+      <HausButton variant="plain" className="connection-back" onPress={onBack}>
         <ArrowLeft size={17} />
         Back
       </HausButton>

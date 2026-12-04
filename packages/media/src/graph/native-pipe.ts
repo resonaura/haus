@@ -355,9 +355,7 @@ export class NativeDspPipeProcessor {
     this.fd3.end();
     const res = await Promise.race([
       this.endedPromise,
-      new Promise<NativeDspPipeTelemetry>((r) =>
-        setTimeout(() => r(this.telemetry()), 1200),
-      ),
+      new Promise<NativeDspPipeTelemetry>((r) => setTimeout(() => r(this.telemetry()), 1200)),
     ]);
     if (this.child.exitCode === null) this.child.kill('SIGKILL');
     return res;

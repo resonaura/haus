@@ -30,6 +30,7 @@ export class CameraWarmSessions {
   constructor(
     private readonly port: {
       readonly currentHub: () => string | undefined;
+      readonly canRetain?: () => boolean;
       readonly createViewer: (hub: string) => CameraWarmViewer;
       readonly onError: (error: unknown) => void;
       readonly onInterrupted: (id: string) => void;
@@ -142,6 +143,7 @@ export class CameraWarmSessions {
           ),
       },
       {
+        canRetain: () => this.port.currentHub() === hub && this.port.canRetain?.() === true,
         onError: this.port.onError,
         onIdle: () => {
           if (this.owners.get(key) !== owner) return;

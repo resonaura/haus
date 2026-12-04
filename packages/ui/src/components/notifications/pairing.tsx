@@ -86,7 +86,7 @@ export function PortablePairingRequestDialog({
             <HausButton
               id="pairing-copy-code"
               size="sm"
-              variant="secondary"
+              variant="plain"
               onPress={() => void handleCopy()}
             >
               <Row align="center" gapPx={6}>
@@ -103,7 +103,7 @@ export function PortablePairingRequestDialog({
           <Row justify="end" style={{ layout: { width: pct(100), gap: px(8) } }}>
             <HausButton
               id="pairing-dismiss"
-              variant="ghost"
+              variant="plain"
               onPress={() => onDismiss(request.sessionId)}
             >
               Dismiss

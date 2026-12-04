@@ -301,13 +301,12 @@ describe('shared CameraPreviewTile and Servers UI parity', () => {
     expect(modalHtml).toContain(
       'style="width:100%;height:100%;position:relative;overflow:hidden;background-color:rgb(8, 8, 8)"',
     );
-    expect(modalHtml).toContain('id="camera-back-live"');
-    expect(modalHtml).toContain('min-width:54px');
-    expect(modalHtml).toContain('height:34px');
-    expect(modalHtml).toContain('font-size:11.5px');
+    expect(modalHtml).toContain('id="camera-view-live"');
+    expect(modalHtml).toContain('height:40px;min-height:40px');
+    expect(modalHtml).toContain('font-size:14px');
     expect(modalHtml).toContain('min-height:54px');
     expect(modalHtml).toContain(
-      'padding-top:2px;padding-right:9px;padding-bottom:2px;padding-left:9px',
+      'padding-top:2px;padding-right:8px;padding-bottom:2px;padding-left:8px',
     );
   });
 

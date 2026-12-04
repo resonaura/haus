@@ -95,9 +95,7 @@ describe('@haus/core/hub desktop & cache utilities', () => {
       appId: 'homebridge-govee',
       tail: 200,
     });
-    expect(() =>
-      validateHubDesktopRpcCommand({ type: 'apps/logs', appId: '../bad' }),
-    ).toThrow();
+    expect(() => validateHubDesktopRpcCommand({ type: 'apps/logs', appId: '../bad' })).toThrow();
   });
 });
 
@@ -299,9 +297,7 @@ describe('@haus/core/transport shared Scene & Automation flow models', () => {
     };
     const haHueDraft = parseAutomationFlow(haHueDeviceConfig, {
       resolveDeviceEventEntity: ({ deviceId, subtype }) =>
-        deviceId === 'hue_dev_42' && subtype === '1'
-          ? 'event.bedroom_hue_button_1'
-          : undefined,
+        deviceId === 'hue_dev_42' && subtype === '1' ? 'event.bedroom_hue_button_1' : undefined,
     });
     expect(haHueDraft.triggers).toHaveLength(1);
     expect(haHueDraft.triggers[0]).toEqual({
@@ -313,8 +309,20 @@ describe('@haus/core/transport shared Scene & Automation flow models', () => {
     });
     const compiledHaHue = compileAutomationFlow(haHueDraft, { targetPlatform: 'ha' });
     expect(compiledHaHue.triggers).toEqual([
-      { trigger: 'device', domain: 'hue', device_id: 'hue_dev_42', type: 'initial_press', subtype: '1' },
-      { trigger: 'device', domain: 'hue', device_id: 'hue_dev_42', type: 'short_release', subtype: '1' },
+      {
+        trigger: 'device',
+        domain: 'hue',
+        device_id: 'hue_dev_42',
+        type: 'initial_press',
+        subtype: '1',
+      },
+      {
+        trigger: 'device',
+        domain: 'hue',
+        device_id: 'hue_dev_42',
+        type: 'short_release',
+        subtype: '1',
+      },
     ]);
 
     // 3. Home Assistant generic event.* entity state + event_type condition round-trip

@@ -90,7 +90,14 @@ function createTestSrpServer(username: string, pin: string) {
       const hG = sha512(toBytes(G));
       const hXor = Buffer.alloc(hN.length);
       for (let i = 0; i < hN.length; i++) hXor[i] = hN[i]! ^ hG[i]!;
-      const expectedM1 = sha512(hXor, sha512(Buffer.from(username, 'utf8')), salt, clientPub, pubB, K);
+      const expectedM1 = sha512(
+        hXor,
+        sha512(Buffer.from(username, 'utf8')),
+        salt,
+        clientPub,
+        pubB,
+        K,
+      );
       if (!expectedM1.equals(clientProof)) throw new Error('server_srp_m1_mismatch');
       return { serverProof: sha512(clientPub, clientProof, K), sessionKey: K };
     },
@@ -101,7 +108,10 @@ describe('AirPlay 2 HAP Transient Pairing, bplist00, and ChaCha20 RTP streaming'
   const cleanups: Array<() => Promise<void>> = [];
 
   afterEach(async () => {
-    while (cleanups.length > 0) await cleanups.pop()?.().catch(() => undefined);
+    while (cleanups.length > 0)
+      await cleanups
+        .pop()?.()
+        .catch(() => undefined);
   });
 
   it('encodes and decodes Apple bplist00 payloads matching native macOS/Python plist parsers', () => {
@@ -236,7 +246,10 @@ describe('AirPlay 2 HAP Transient Pairing, bplist00, and ChaCha20 RTP streaming'
           const hdrs: Record<string, string> = {};
           for (let i = 1; i < headLines.length; i++) {
             const c = headLines[i]!.indexOf(':');
-            if (c > 0) hdrs[headLines[i]!.slice(0, c).trim().toLowerCase()] = headLines[i]!.slice(c + 1).trim();
+            if (c > 0)
+              hdrs[headLines[i]!.slice(0, c).trim().toLowerCase()] = headLines[i]!.slice(
+                c + 1,
+              ).trim();
           }
           const len = Number.parseInt(hdrs['content-length'] ?? '0', 10) || 0;
           if (buf.length < sep + 4 + len) break;
@@ -265,8 +278,16 @@ describe('AirPlay 2 HAP Transient Pairing, bplist00, and ChaCha20 RTP streaming'
                 [HAP_TLV.Proof, verified.serverProof],
               ]);
               writeResp('200 OK', { 'Content-Type': 'application/octet-stream' }, m4, 'HTTP/1.1');
-              const readKey = deriveHapSessionKey(verified.sessionKey, 'Control-Salt', 'Control-Write-Encryption-Key');
-              const writeKey = deriveHapSessionKey(verified.sessionKey, 'Control-Salt', 'Control-Read-Encryption-Key');
+              const readKey = deriveHapSessionKey(
+                verified.sessionKey,
+                'Control-Salt',
+                'Control-Write-Encryption-Key',
+              );
+              const writeKey = deriveHapSessionKey(
+                verified.sessionKey,
+                'Control-Salt',
+                'Control-Read-Encryption-Key',
+              );
               serverCrypto = new HapChaChaSession(writeKey, readKey);
             }
           } else if (method === 'SETUP') {
@@ -277,10 +298,18 @@ describe('AirPlay 2 HAP Transient Pairing, bplist00, and ChaCha20 RTP streaming'
               const resp = encodeBplist({
                 streams: [{ dataPort: audioPort, controlPort, type: 0x60 }],
               });
-              writeResp('200 OK', { ...cseqHdr, 'Content-Type': 'application/x-apple-binary-plist' }, resp);
+              writeResp(
+                '200 OK',
+                { ...cseqHdr, 'Content-Type': 'application/x-apple-binary-plist' },
+                resp,
+              );
             } else {
               const resp = encodeBplist({ eventPort, timingPort: controlPort });
-              writeResp('200 OK', { ...cseqHdr, 'Content-Type': 'application/x-apple-binary-plist' }, resp);
+              writeResp(
+                '200 OK',
+                { ...cseqHdr, 'Content-Type': 'application/x-apple-binary-plist' },
+                resp,
+              );
             }
           } else {
             writeResp('200 OK', cseqHdr);

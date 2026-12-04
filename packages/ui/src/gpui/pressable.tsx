@@ -16,6 +16,7 @@ import { resolveColorToCss, type RenderContext } from '../renderers/contract.js'
 import type { HostKeyEvent, HostPressableProps } from '../renderers/host.js';
 import { assignRef } from '../renderers/scroll-handle.js';
 import { styleFor } from './style.js';
+import { useHoverFill } from './pressable/hover.js';
 
 function gpuiSecondaryHandler(onSecondaryPress?: () => void) {
   if (!onSecondaryPress) return undefined;
@@ -103,6 +104,12 @@ export function GpuiAnimatedPressable({
   rendererRef.current = renderer;
 
   const durationSec = Math.max(0.05, transitionMs / 1000);
+  const fill = useHoverFill(
+    resolved.backgroundColor,
+    nativeHover?.backgroundColor,
+    transitionMs,
+    disabled,
+  );
   const pressDurationSec = Math.min(0.11, durationSec * 0.7);
   const hoveredRef = useRef(false);
   const allocatedRef = useRef<Set<string>>(new Set());
@@ -113,6 +120,7 @@ export function GpuiAnimatedPressable({
     !disabled &&
     Boolean(
       nativeHover &&
+      !fill.enabled &&
       (nativeHover.backgroundColor !== undefined ||
         nativeHover.background !== undefined ||
         nativeHover.borderColor !== undefined ||
@@ -175,6 +183,7 @@ export function GpuiAnimatedPressable({
     if (disabled || !nativeHover) return;
     ensureEngaged();
     hoveredRef.current = entering;
+    fill.animate(entering);
     if (hasHoverLayer) {
       runAnimate(hoverId, entering ? 1 : 0, durationSec, HOVER_EASE);
     }
@@ -277,15 +286,12 @@ export function GpuiAnimatedPressable({
       }}
       style={{
         ...resolved,
+        ...(fill.enabled ? { backgroundColor: fill.color } : {}),
         ...(needsRelative ? { position: 'relative' } : {}),
         ...(binds.length > 0 ? { motionBind: binds } : {}),
         cursor: disabled ? 'default' : (resolved.cursor ?? 'pointer'),
-        ...(engaged ? (remainingHover ? { hover: remainingHover } : {}) : { hover: nativeHover }),
-        ...(engaged
-          ? remainingActive
-            ? { active: remainingActive }
-            : {}
-          : { active: nativeActive }),
+        hover: engaged || fill.enabled ? remainingHover : nativeHover,
+        active: engaged ? remainingActive : nativeActive,
         ...(nativeFocusVisible ? { focusVisible: nativeFocusVisible } : {}),
       }}
     >

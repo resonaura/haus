@@ -90,7 +90,7 @@ export function BluetoothAudioPanel({
             <HausButton
               id="bluetooth-scan-toggle"
               size="sm"
-              variant={scanning ? 'primary' : 'secondary'}
+              variant={scanning ? 'filled' : 'plain'}
               onPress={() => onToggleScan(defaultAdapterId, !scanning)}
             >
               <Text size={11.5} weight={600}>
@@ -99,7 +99,7 @@ export function BluetoothAudioPanel({
             </HausButton>
           )}
           {onRefresh && (
-            <HausButton id="bluetooth-refresh" size="sm" variant="ghost" onPress={onRefresh}>
+            <HausButton id="bluetooth-refresh" size="sm" variant="plain" onPress={onRefresh}>
               <UiIcon name="refresh-cw" size={14} />
             </HausButton>
           )}
@@ -119,8 +119,8 @@ export function BluetoothAudioPanel({
             No Bluetooth audio devices discovered yet
           </Text>
           <Text size={11.5} tone="muted">
-            Put a Bluetooth speaker or pair of headphones into pairing mode, then choose Scan
-            Nearby to pair explicitly.
+            Put a Bluetooth speaker or pair of headphones into pairing mode, then choose Scan Nearby
+            to pair explicitly.
           </Text>
         </Stack>
       ) : (
@@ -172,7 +172,7 @@ export function BluetoothAudioPanel({
                 {!dev.paired && onPairDevice && (
                   <HausButton
                     size="sm"
-                    variant="primary"
+                    variant="filled"
                     onPress={() => onPairDevice(dev.adapterId, dev.address)}
                   >
                     Pair
@@ -181,7 +181,7 @@ export function BluetoothAudioPanel({
                 {dev.paired && !dev.connected && onConnectDevice && (
                   <HausButton
                     size="sm"
-                    variant="primary"
+                    variant="filled"
                     onPress={() => onConnectDevice(dev.adapterId, dev.address)}
                   >
                     Connect
@@ -190,25 +190,21 @@ export function BluetoothAudioPanel({
                 {dev.connected && onDisconnectDevice && (
                   <HausButton
                     size="sm"
-                    variant="secondary"
+                    variant="plain"
                     onPress={() => onDisconnectDevice(dev.adapterId, dev.address)}
                   >
                     Disconnect
                   </HausButton>
                 )}
                 {dev.connected && onCalibrateDevice && (
-                  <HausButton
-                    size="sm"
-                    variant="secondary"
-                    onPress={() => onCalibrateDevice(dev.id)}
-                  >
+                  <HausButton size="sm" variant="plain" onPress={() => onCalibrateDevice(dev.id)}>
                     Calibrate
                   </HausButton>
                 )}
                 {dev.paired && onForgetDevice && (
                   <HausButton
                     size="sm"
-                    variant="ghost"
+                    variant="plain"
                     onPress={() => onForgetDevice(dev.adapterId, dev.address)}
                   >
                     Forget
@@ -252,7 +248,7 @@ export function BluetoothAudioPanel({
                 <HausButton
                   id="bluetooth-receiver-toggle"
                   size="sm"
-                  variant={receiver.enabled ? 'secondary' : 'primary'}
+                  variant={receiver.enabled ? 'plain' : 'filled'}
                   onPress={() => onToggleReceiverEnabled(!receiver.enabled)}
                 >
                   {receiver.enabled ? 'Disable Receiver' : 'Enable Receiver'}
@@ -262,7 +258,7 @@ export function BluetoothAudioPanel({
                 <HausButton
                   id="bluetooth-receiver-pair-window"
                   size="sm"
-                  variant="primary"
+                  variant="filled"
                   onPress={onOpenReceiverPairingWindow}
                 >
                   {receiver.discoverable ? 'Pairing Open…' : 'Pair Phone (60s)'}

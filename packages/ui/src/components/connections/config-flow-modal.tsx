@@ -222,7 +222,7 @@ export const ConfigFlowModal = memo(function ConfigFlowModal({
   const headerActions = docsUrl ? (
     <HausButton
       id="flow-header-docs"
-      variant="ghost"
+      variant="plain"
       size="sm"
       title="Open integration documentation"
       aria-label="Open documentation"

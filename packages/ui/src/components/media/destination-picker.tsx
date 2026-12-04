@@ -171,7 +171,7 @@ export function MediaDestinationPicker({
             <HausButton
               id={`${idPrefix}-everywhere`}
               size="sm"
-              variant="secondary"
+              variant="plain"
               onPress={onPlayEverywhere}
             >
               Play everywhere
@@ -181,7 +181,7 @@ export function MediaDestinationPicker({
             <HausButton
               id={`${idPrefix}-compose-group`}
               size="sm"
-              variant="outline"
+              variant="plain"
               onPress={onOpenGroupComposer}
             >
               Group…
@@ -235,7 +235,7 @@ export function MediaDestinationPicker({
             <HausButton
               id={`${idPrefix}-restore-os`}
               size="sm"
-              variant="secondary"
+              variant="plain"
               onPress={onRestorePreviousOsOutput}
             >
               Restore system speaker
@@ -263,7 +263,7 @@ export function MediaDestinationPicker({
                 <HausButton
                   id={`${idPrefix}-master-mute`}
                   size="sm"
-                  variant={activeRouteMuted ? 'secondary' : 'outline'}
+                  variant={activeRouteMuted ? 'filled' : 'plain'}
                   onPress={() => onMasterMute(!activeRouteMuted)}
                 >
                   {activeRouteMuted ? 'Unmute' : 'Mute'}
@@ -273,7 +273,7 @@ export function MediaDestinationPicker({
                 <HausButton
                   id={`${idPrefix}-emergency-stop`}
                   size="sm"
-                  variant="secondary"
+                  variant="plain"
                   onPress={onEmergencyStop}
                 >
                   Stop Audio
@@ -399,7 +399,7 @@ export function MediaDestinationPicker({
 
       {onClose && (
         <Row justify="end" style={{ layout: { width: pct(100) } }}>
-          <HausButton id={`${idPrefix}-done`} size="sm" variant="primary" onPress={onClose}>
+          <HausButton id={`${idPrefix}-done`} size="sm" variant="filled" onPress={onClose}>
             Done
           </HausButton>
         </Row>

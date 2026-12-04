@@ -89,7 +89,7 @@ const InstalledAppCard = memo(function InstalledAppCard({
           </Stack>
         </Row>
         <HausButton
-          variant="secondary"
+          variant="plain"
           size="sm"
           onPress={() => onSelect(app.id)}
           aria-label={`Manage ${app.name}`}
@@ -148,7 +148,7 @@ const InstalledHausGoveeGroupCard = memo(function InstalledHausGoveeGroupCard({
             </Text>
           </Stack>
         </Row>
-        <HausButton variant="secondary" size="sm" onPress={onOpenGroup}>
+        <HausButton variant="plain" size="sm" onPress={onOpenGroup}>
           <Layers size={14} />
           Open Group
           <ChevronRight size={15} />
@@ -290,7 +290,7 @@ export const InstalledApps = memo(function InstalledApps({ admin }: { admin: boo
         <>
           <UiBox className="management-toolbar">
             {admin && (
-              <HausButton variant="secondary" onPress={() => setExternal(true)}>
+              <HausButton variant="plain" onPress={() => setExternal(true)}>
                 <Box size={16} />
                 Connect a camera App
               </HausButton>
@@ -304,7 +304,7 @@ export const InstalledApps = memo(function InstalledApps({ admin }: { admin: boo
                 onChange={setQuery}
               />
             </Text>
-            <HausButton variant="ghost" isDisabled={loading} onPress={() => void load()}>
+            <HausButton variant="plain" isDisabled={loading} onPress={() => void load()}>
               <RefreshCw size={16} className={loading ? 'spin' : ''} />
               Refresh
             </HausButton>
@@ -321,7 +321,7 @@ export const InstalledApps = memo(function InstalledApps({ admin }: { admin: boo
               title="Your Apps live here"
               description="Install Apps from the catalog or add accessories connected through an App."
               action={
-                <HausButton variant="secondary" onPress={() => setTab('catalog')}>
+                <HausButton variant="plain" onPress={() => setTab('catalog')}>
                   Browse App catalog
                 </HausButton>
               }

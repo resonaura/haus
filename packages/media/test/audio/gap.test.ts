@@ -6,8 +6,17 @@ import { expect, it } from 'vitest';
 import { NativeDspPipeProcessor } from '../../src/graph/native-pipe.js';
 
 it('ramps from muted startup when a smooth gain command follows an instant mute', async () => {
-  const binaryPath = fileURLToPath(new URL(`../../../../.cache/media-audio/${process.platform}-${process.arch}/haus-media-output`, import.meta.url));
-  const processor = await NativeDspPipeProcessor.start({ binaryPath, inChannels: 2, outChannels: 2 });
+  const binaryPath = fileURLToPath(
+    new URL(
+      `../../../../.cache/media-audio/${process.platform}-${process.arch}/haus-media-output`,
+      import.meta.url,
+    ),
+  );
+  const processor = await NativeDspPipeProcessor.start({
+    binaryPath,
+    inChannels: 2,
+    outChannels: 2,
+  });
   try {
     processor.setVolume(0, true);
     processor.setVolume(0.02, false);
@@ -24,7 +33,9 @@ it('ramps from muted startup when a smooth gain command follows an instant mute'
     processor.setVolume(0, true);
     const muted = await processor.processBlock(new Float32Array(1920).fill(0.5), 1.02);
     expect(muted.every((sample) => sample === 0)).toBe(true);
-  } finally { await processor.close(); }
+  } finally {
+    await processor.close();
+  }
 });
 
 it('resumes the production output callback after a source underrun without discarding all subsequent PCM', async () => {

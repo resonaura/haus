@@ -52,6 +52,7 @@ export interface CameraService {
   listDetectors(): Promise<DetectorSummary[]>;
   bootstrapAccess(cameraId: string, clientId: string): Promise<CameraAccessResult>;
   getSnapshot(cameraId: string): Promise<CameraSnapshot>;
+  getCachedSnapshot?(cameraId: string): Promise<CameraSnapshot>;
   updateCamera(cameraId: string, update: Record<string, unknown>): Promise<CameraSummary>;
   setOperating(
     cameraId: string,

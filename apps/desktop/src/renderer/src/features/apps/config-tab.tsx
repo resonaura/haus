@@ -220,7 +220,7 @@ export function AppConfigTab({
 
       <Box className="native-app-row-actions">
         <HausButton
-          variant="primary"
+          variant="filled"
           isDisabled={busy || loading}
           isPending={busy}
           onPress={() => saveConfiguration(false)}
@@ -229,7 +229,7 @@ export function AppConfigTab({
         </HausButton>
         {app.state === 'running' && (
           <HausButton
-            variant="secondary"
+            variant="plain"
             isDisabled={busy || loading}
             onPress={() => saveConfiguration(true)}
           >

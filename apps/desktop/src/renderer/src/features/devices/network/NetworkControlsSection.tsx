@@ -75,7 +75,7 @@ export function NetworkControlsSection({
           headerRight={
             onAction ? (
               <HausButton
-                variant={lightOn ? 'secondary' : 'primary'}
+                variant={lightOn ? 'plain' : 'filled'}
                 size="sm"
                 disabled={pending || statusLightEntity.state === 'unavailable'}
                 label={lightOn ? 'Turn Off' : 'Turn On'}
@@ -173,7 +173,8 @@ export function NetworkControlsSection({
                   return (
                     <HausButton
                       key={btn.entity_id}
-                      variant={isReboot ? 'danger' : 'secondary'}
+                      variant={isReboot ? 'filled' : 'plain'}
+                      destructive={isReboot}
                       size="sm"
                       disabled={pending || btn.state === 'unavailable' || !onAction}
                       label={label}

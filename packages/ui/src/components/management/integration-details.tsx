@@ -55,7 +55,7 @@ export function IntegrationDetailsModal({
       }}
       footer={
         <Row justify="end" style={{ layout: { width: pct(100) } }}>
-          <HausButton variant="secondary" disabled={busy} onPress={onClose}>
+          <HausButton variant="plain" disabled={busy} onPress={onClose}>
             Done
           </HausButton>
         </Row>
@@ -127,7 +127,7 @@ export function IntegrationDetailsModal({
               {canManage && (
                 <Row align="center" gapPx={6}>
                   <HausButton
-                    variant="outline"
+                    variant="plain"
                     size="sm"
                     disabled={busy || Boolean(entry.disabledBy)}
                     onPress={() => onReloadEntry(entry.entryId)}
@@ -136,7 +136,7 @@ export function IntegrationDetailsModal({
                     <Text size={12}>Reload</Text>
                   </HausButton>
                   <HausButton
-                    variant="ghost"
+                    variant="plain"
                     size="sm"
                     disabled={busy}
                     onPress={() => onToggleDisabled(entry.entryId, !entry.disabledBy)}
@@ -158,7 +158,7 @@ export function IntegrationDetailsModal({
               {deviceNames.slice(0, 12).map((device) => (
                 <HausButton
                   key={device.id}
-                  variant="outline"
+                  variant="plain"
                   size="sm"
                   onPress={() => {
                     onClose();

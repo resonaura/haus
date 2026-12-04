@@ -231,7 +231,7 @@ function Desktop() {
         <Text tone="critical" role="alert">
           {error}
         </Text>
-        <HausButton variant="secondary" onPress={() => setError(undefined)}>
+        <HausButton variant="plain" onPress={() => setError(undefined)}>
           Back to demo home
         </HausButton>
       </CompactDashboard>

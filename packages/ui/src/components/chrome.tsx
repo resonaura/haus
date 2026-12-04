@@ -399,17 +399,13 @@ export function SidebarNavButton({
               material: active
                 ? new GradientMaterial(
                     [
-                      { offset: 0, color: mixColor(transparentColor, colorToken('ink'), 0.15) },
-                      { offset: 1, color: mixColor(transparentColor, colorToken('ink'), 0.07) },
+                      { offset: 0, color: mixColor(transparentColor, colorToken('ink'), 0.1) },
+                      { offset: 1, color: mixColor(transparentColor, colorToken('ink'), 0.0) },
                     ],
                     165,
                     'linear',
                   )
                 : undefined,
-              border: {
-                width: 1,
-                color: active ? colorToken('materialEdge') : transparentColor,
-              },
               shadows: active
                 ? [{ offsetX: 0, offsetY: 1, blurRadius: 3, color: rgba(0, 0, 0, 0.08) }]
                 : undefined,

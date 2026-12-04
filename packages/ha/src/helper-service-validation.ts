@@ -5,7 +5,12 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { isIconAppearance, isIconTintColor, isIconVariation } from '@haus/core/preferences';
+import {
+  isIconAppearance,
+  isIconTintColor,
+  isIconVariation,
+  sharedPreferenceKeys,
+} from '@haus/core/preferences';
 import { isRecord } from '@haus/core/record';
 
 export { recordingSource } from '@haus/core/hub';
@@ -22,6 +27,7 @@ const videoRemovePath = new RegExp(`^/api/cluster/nodes/${HA_VIDEO_NODE_ID}/remo
 const videoNodeIdExact = new RegExp(`^${HA_VIDEO_NODE_ID}$`);
 
 const HA_VIDEO_ROLES = ['storage', 'stream'];
+const sharedPreferenceKeySet = new Set<string>(sharedPreferenceKeys);
 
 /**
  * Validates service operations for Home Assistant hubs (`haus-helper` add-on / HA appliance).
@@ -122,23 +128,7 @@ export function validateServiceOperation(method: unknown, path: string, data: un
     return (
       typeof data.baseRevision === 'string' &&
       isRecord(data.patch) &&
-      Object.keys(data.patch).every((key) =>
-        [
-          'favorites',
-          'hiddenApp',
-          'hiddenHome',
-          'unhiddenApp',
-          'deviceOrder',
-          'autoGroupLights',
-          'disabledLightGroups',
-          'roomIcons',
-          'serverDevices',
-          'remotes',
-          'iconAppearance',
-          'iconVariation',
-          'iconTintColor',
-        ].includes(key),
-      ) &&
+      Object.keys(data.patch).every((key) => sharedPreferenceKeySet.has(key)) &&
       (!('iconAppearance' in data.patch) || isIconAppearance(data.patch.iconAppearance)) &&
       (!('iconVariation' in data.patch) || isIconVariation(data.patch.iconVariation)) &&
       (!('iconTintColor' in data.patch) || isIconTintColor(data.patch.iconTintColor))

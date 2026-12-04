@@ -53,12 +53,12 @@ export function RoomAddDevicesModal({
       onClose={onClose}
       footer={
         <Row justify="end" gapPx={8} style={{ layout: { width: pct(100) } }}>
-          <HausButton variant="ghost" disabled={busy} onPress={onClose}>
+          <HausButton variant="plain" disabled={busy} onPress={onClose}>
             <Text size={13}>Cancel</Text>
           </HausButton>
           <HausButton
             id="room-add-devices-submit"
-            variant="primary"
+            variant="filled"
             disabled={busy || selectedCount === 0}
             isPending={busy}
             onPress={onConfirm}
@@ -95,7 +95,10 @@ export function RoomAddDevicesModal({
             {error}
           </Text>
         )}
-        <Stack gapPx={6} style={{ layout: { width: pct(100), maxHeight: px(300), overflowY: 'scroll' } }}>
+        <Stack
+          gapPx={6}
+          style={{ layout: { width: pct(100), maxHeight: px(300), overflowY: 'scroll' } }}
+        >
           {candidates.map((item) => (
             <Pressable
               key={item.id}
@@ -114,7 +117,10 @@ export function RoomAddDevicesModal({
                 material: new SolidMaterial(
                   item.selected ? colorToken('surfaceActive') : colorToken('surfaceSecondary'),
                 ),
-                border: { width: 1, color: item.selected ? colorToken('accent') : colorToken('border') },
+                border: {
+                  width: 1,
+                  color: item.selected ? colorToken('accent') : colorToken('border'),
+                },
                 corners: corners(10),
                 transitionMs: 150,
                 states: { hover: { material: new SolidMaterial(colorToken('surfaceHover')) } },
@@ -162,12 +168,13 @@ export function RoomDeleteModal({
       onClose={onClose}
       footer={
         <Row justify="end" gapPx={8} style={{ layout: { width: pct(100) } }}>
-          <HausButton variant="ghost" disabled={busy} onPress={onClose}>
+          <HausButton variant="plain" disabled={busy} onPress={onClose}>
             <Text size={13}>Cancel</Text>
           </HausButton>
           <HausButton
             id="room-delete-confirm"
-            variant="danger"
+            variant="filled"
+            destructive
             disabled={busy}
             isPending={busy}
             onPress={onConfirm}

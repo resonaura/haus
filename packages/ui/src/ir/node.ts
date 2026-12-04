@@ -1,3 +1,4 @@
+import type { GlassRimStyle } from './glass-rim.js';
 /*
  * Haus — A thoughtful home.
  * Copyright © 2026 Andrii Vynohradov. All rights reserved.
@@ -50,6 +51,7 @@ export type UiNodeKind =
 export interface UiInteractiveStateStyle {
   readonly material?: SurfaceMaterial | MaterialIR;
   readonly border?: BorderSpec;
+  readonly glassRim?: boolean | GlassRimStyle;
   readonly opacity?: number;
   readonly transform?: TransformSpec;
   readonly textColor?: ColorValue;
@@ -63,6 +65,7 @@ export interface UiStyleSpec {
   readonly mask?: SurfaceMask | MaskIR;
   readonly typography?: TypographyStyle;
   readonly border?: BorderSpec;
+  readonly glassRim?: boolean | GlassRimStyle;
   readonly corners?: CornerRadius;
   readonly shadows?: readonly ShadowSpec[];
   readonly transform?: TransformSpec;
@@ -89,6 +92,7 @@ export interface SerializedStyleIR {
   readonly mask?: MaskIR;
   readonly typography?: TypographyStyle;
   readonly border?: BorderSpec;
+  readonly glassRim?: boolean | GlassRimStyle;
   readonly corners?: CornerRadius;
   readonly shadows?: readonly ShadowSpec[];
   readonly transform?: TransformSpec;
@@ -117,6 +121,7 @@ export function mergeStyleSpecs(...specs: readonly (UiStyleSpec | undefined)[]):
   let mask: SurfaceMask | MaskIR | undefined;
   let typography: TypographyStyle | undefined;
   let border: BorderSpec | undefined;
+  let glassRim: UiStyleSpec['glassRim'];
   let corners: CornerRadius | undefined;
   let shadows: readonly ShadowSpec[] | undefined;
   let transform: TransformSpec | undefined;
@@ -135,6 +140,11 @@ export function mergeStyleSpecs(...specs: readonly (UiStyleSpec | undefined)[]):
     if (spec.mask) mask = spec.mask;
     if (spec.typography) typography = { ...typography, ...spec.typography };
     if (spec.border) border = spec.border;
+    if (spec.glassRim !== undefined)
+      glassRim =
+        typeof spec.glassRim === 'object' && typeof glassRim === 'object'
+          ? { ...glassRim, ...spec.glassRim }
+          : spec.glassRim;
     if (spec.corners) corners = spec.corners;
     if (spec.shadows) shadows = spec.shadows;
     if (spec.transform) transform = { ...transform, ...spec.transform };
@@ -169,6 +179,7 @@ export function mergeStyleSpecs(...specs: readonly (UiStyleSpec | undefined)[]):
     ...(mask ? { mask } : {}),
     ...(typography ? { typography } : {}),
     ...(border ? { border } : {}),
+    ...(glassRim !== undefined ? { glassRim } : {}),
     ...(corners ? { corners } : {}),
     ...(shadows ? { shadows } : {}),
     ...(transform ? { transform } : {}),
@@ -324,6 +335,7 @@ export class UiNode {
         ...(resolved.mask ? { mask: normalizeMaskIR(resolved.mask) } : {}),
         ...(resolved.typography ? { typography: resolved.typography } : {}),
         ...(resolved.border ? { border: resolved.border } : {}),
+        ...(resolved.glassRim !== undefined ? { glassRim: resolved.glassRim } : {}),
         ...(resolved.corners ? { corners: resolved.corners } : {}),
         ...(resolved.shadows ? { shadows: resolved.shadows } : {}),
         ...(resolved.transform ? { transform: resolved.transform } : {}),

@@ -47,6 +47,8 @@ import { clusterEntities } from './cluster/entities.js';
 import { ClusterCoordination1794700000000 } from './cluster/migration.js';
 import { StorageIndexes1794690000000 } from './migrations/pg-indexes.js';
 import { CameraAddress1796285400000 } from './migrations/camera-address.js';
+import { HaRuntimeUpdateEntity } from './updates/ha-runtime-entities.js';
+import { HaRuntimeUpdates1796400000000 } from './updates/ha-runtime-migration.js';
 import { configurePgTypeParsers, createPostgresPoolExtra, isPostgresUrl } from './dialect.js';
 
 export async function openCatalog(database: string): Promise<DataSource> {
@@ -83,6 +85,7 @@ export async function openCatalog(database: string): Promise<DataSource> {
     ...standaloneEntities,
     ...clusterEntities,
     isPg ? createMqttRetainedEntity(true) : MqttRetainedEntity,
+    HaRuntimeUpdateEntity,
   ];
   const migrations = [
     Identity1793793227000,
@@ -101,6 +104,7 @@ export async function openCatalog(database: string): Promise<DataSource> {
     StorageIndexes1794690000000,
     ClusterCoordination1794700000000,
     CameraAddress1796285400000,
+    HaRuntimeUpdates1796400000000,
   ];
 
   const options: DataSourceOptions = isPg

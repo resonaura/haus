@@ -384,7 +384,7 @@ export function AddDeviceFlow(props: {
               </Box>
             </Modal.Body>
             <Modal.Footer>
-              <Button variant="ghost" onPress={onClose}>
+              <Button variant="plain" onPress={onClose}>
                 Cancel
               </Button>
               <Button

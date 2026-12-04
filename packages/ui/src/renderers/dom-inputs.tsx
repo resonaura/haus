@@ -163,12 +163,17 @@ export function DomSelect({
   readonly context: RenderContext;
 }): React.ReactElement {
   const { style } = compileStyleToReactCss(props.style ?? {}, context);
-  const mergedStyle = mergeSurfaceStyle(style, props.surfaceTokens);
+  const mergedStyle = mergeSurfaceStyle(
+    props.ariaHidden ? { ...style, zIndex: -1, pointerEvents: 'none' } : style,
+    props.surfaceTokens,
+  );
   return (
     <select
       id={props.id}
       name={props.name}
       className={props.className}
+      tabIndex={props.tabIndex}
+      aria-hidden={props.ariaHidden}
       multiple={props.multiple}
       value={props.multiple ? [...(props.values ?? [])] : props.value}
       disabled={props.disabled}

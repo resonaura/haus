@@ -139,7 +139,7 @@ export function DeviceInventory({
       {snapshot.user.is_admin && (
         <Box className="inventory-selection-bar">
           <HausButton
-            variant="ghost"
+            variant="plain"
             onPress={() => {
               setSelecting(!selecting);
               setSelected([]);
@@ -151,7 +151,7 @@ export function DeviceInventory({
           {selecting && (
             <>
               <HausButton
-                variant="ghost"
+                variant="plain"
                 isDisabled={!items.length}
                 onPress={() =>
                   setSelected((previous) => [
@@ -168,7 +168,7 @@ export function DeviceInventory({
                   : ''}
               </Text>
               <HausButton
-                variant="secondary"
+                variant="plain"
                 isDisabled={!selected.length}
                 onPress={() => setMoving([...selected])}
               >
@@ -252,7 +252,7 @@ export function DeviceInventory({
             <Heading level={3}>No devices match</Heading>
             <Text semantic="p">Try another name, room or filter.</Text>
             <HausButton
-              variant="secondary"
+              variant="plain"
               onPress={() => {
                 setQuery('');
                 setArea('all');

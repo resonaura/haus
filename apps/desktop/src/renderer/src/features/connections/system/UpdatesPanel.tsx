@@ -51,7 +51,9 @@ export function UpdatesPanel({
   );
   const items = updates?.items ?? [];
   const availableItems = items.filter((i) => i.updateAvailable);
-  const installableItems = availableItems.filter((i) => i.canInstall !== false);
+  const installableItems = availableItems.filter(
+    (i) => i.canInstall !== false && i.id !== 'runtime:ha-core',
+  );
   const availableCount = availableItems.length;
   const visible = items.filter((item) => matchesFilter(item, filter));
   const batchBusy = installingId === '__batch__';
@@ -59,13 +61,13 @@ export function UpdatesPanel({
   return (
     <UiBox semantic="section" className="connection-detail-page" ariaLabel="Updates">
       <UiBox className="system-panel-topbar">
-        <HausButton variant="ghost" className="connection-back" onPress={onBack}>
+        <HausButton variant="plain" className="connection-back" onPress={onBack}>
           <ArrowLeft size={17} />
           Back
         </HausButton>
         <UiBox className="system-item-actions">
           {onOpenHacs && (
-            <HausButton size="sm" variant="secondary" onPress={onOpenHacs}>
+            <HausButton size="sm" variant="plain" onPress={onOpenHacs}>
               <Box size={14} />
               Community · HACS
             </HausButton>
@@ -84,7 +86,7 @@ export function UpdatesPanel({
           )}
           <HausButton
             size="sm"
-            variant="secondary"
+            variant="plain"
             isDisabled={checking || Boolean(installingId)}
             onPress={() => void onCheck()}
           >
@@ -169,13 +171,16 @@ export function UpdatesPanel({
                   {item.compatibilityReason && (
                     <Text semantic="small">{item.compatibilityReason}</Text>
                   )}
+                  {item.inProgress && item.updatePhase && (
+                    <Text semantic="small">{item.updatePhase.replaceAll('_', ' ')}</Text>
+                  )}
                   {item.releaseSummary && <Text semantic="small">{item.releaseSummary}</Text>}
                 </UiBox>
                 <UiBox className="system-item-actions">
                   {item.releaseUrl && (
                     <HausButton
                       size="sm"
-                      variant="ghost"
+                      variant="plain"
                       onPress={() =>
                         void nativeApi()
                           .openExternal(item.releaseUrl!)
@@ -189,10 +194,15 @@ export function UpdatesPanel({
                   {(item.updateAvailable || item.category === 'hacs') && (
                     <HausButton
                       size="sm"
-                      variant={item.updateAvailable ? 'primary' : 'secondary'}
+                      variant={item.updateAvailable ? 'filled' : 'plain'}
                       className={item.updateAvailable ? 'flow-next-pill' : undefined}
                       isPending={busy}
-                      isDisabled={Boolean(installingId) || item.compatibility === 'incompatible'}
+                      isDisabled={
+                        Boolean(installingId) ||
+                        Boolean(item.inProgress) ||
+                        item.canInstall === false ||
+                        item.compatibility === 'incompatible'
+                      }
                       onPress={() => void onInstall(item)}
                     >
                       {busy ? 'Updating…' : item.updateAvailable ? 'Update' : 'Reinstall'}

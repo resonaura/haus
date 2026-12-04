@@ -37,6 +37,10 @@ export interface UnifiedUpdateItem {
   readonly compatibility?: 'verified' | 'unknown' | 'incompatible';
   readonly compatibilityReason?: string;
   readonly pendingRestart?: boolean;
+  readonly operationId?: string;
+  readonly updatePhase?: string;
+  readonly updateStatus?: 'running' | 'completed' | 'failed' | 'interrupted';
+  readonly updateErrorCode?: string;
 }
 
 export interface UnifiedUpdatesResponse {

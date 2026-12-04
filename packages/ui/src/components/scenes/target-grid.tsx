@@ -55,10 +55,7 @@ export function SceneTargetGrid({
   const [search, setSearch] = useState('');
   const [roomFilter, setRoomFilter] = useState('all');
 
-  const byId = useMemo(
-    () => new Map(devices.map((item) => [item.entityId, item])),
-    [devices],
-  );
+  const byId = useMemo(() => new Map(devices.map((item) => [item.entityId, item])), [devices]);
   const collator = useMemo(
     () => new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }),
     [],
@@ -99,10 +96,7 @@ export function SceneTargetGrid({
         if (!query) return true;
         return `${dev.name} ${dev.roomName} ${dev.entityId}`.toLowerCase().includes(query);
       })
-      .sort(
-        (a, b) =>
-          collator.compare(a.roomName, b.roomName) || collator.compare(a.name, b.name),
-      );
+      .sort((a, b) => collator.compare(a.roomName, b.roomName) || collator.compare(a.name, b.name));
   }, [adding, collator, devices, entities, query, roomFilter]);
 
   const groupedRooms = useMemo(() => {
@@ -183,7 +177,7 @@ export function SceneTargetGrid({
         </Stack>
         <HausButton
           id="scene-toggle-picker"
-          variant={adding ? 'primary' : 'secondary'}
+          variant={adding ? 'filled' : 'plain'}
           size="sm"
           onPress={() => {
             setAdding(!adding);
@@ -205,7 +199,11 @@ export function SceneTargetGrid({
                 : undefined
             }
           >
-            {adding ? 'Done choosing' : includedIds.length > 0 ? 'Add or remove' : 'Add accessories'}
+            {adding
+              ? 'Done choosing'
+              : includedIds.length > 0
+                ? 'Add or remove'
+                : 'Add accessories'}
           </Text>
         </HausButton>
       </Row>
@@ -282,10 +280,14 @@ export function SceneTargetGrid({
           <Text size={13.5} weight={600}>
             {emptyTitle}
           </Text>
-          <Text size={12} tone="muted" style={{ typography: { align: 'center', lineHeight: 1.45 } }}>
+          <Text
+            size={12}
+            tone="muted"
+            style={{ typography: { align: 'center', lineHeight: 1.45 } }}
+          >
             {emptySubtitle}
           </Text>
-          <HausButton variant="secondary" size="sm" onPress={() => setAdding(true)}>
+          <HausButton variant="plain" size="sm" onPress={() => setAdding(true)}>
             <UiIcon name="plus" size={14} />
             <Text size={12}>Choose accessories</Text>
           </HausButton>

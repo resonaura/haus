@@ -8,10 +8,7 @@
 import { useMemo } from 'react';
 import type { EditableKind, ManagementPort, ManagementRequest } from '@haus/core/transport';
 import { UnifiedConfigEditorModal } from '@haus/ui/components';
-import {
-  buildDesktopEditorCatalog,
-  toEditableEntitySeed,
-} from '../../../../shared/editor-catalog';
+import { buildDesktopEditorCatalog, toEditableEntitySeed } from '../../../../shared/editor-catalog';
 import type { HassEntity, Snapshot } from '../../model';
 
 export function ConfigEditor({
@@ -41,7 +38,13 @@ export function ConfigEditor({
     if (!api) return undefined;
     return {
       management: <T = unknown,>(input: ManagementRequest) =>
-        api.management(input as { method: 'GET' | 'POST' | 'DELETE'; path: string; data?: Record<string, unknown> }) as Promise<T>,
+        api.management(
+          input as {
+            method: 'GET' | 'POST' | 'DELETE';
+            path: string;
+            data?: Record<string, unknown>;
+          },
+        ) as Promise<T>,
     };
   }, []);
 

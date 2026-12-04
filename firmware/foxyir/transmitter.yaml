@@ -17,7 +17,7 @@ text:
     min_length: 0
     max_length: 48
     optimistic: true
-    initial_value: ""
+    initial_value: ''
     set_action:
       - lambda: |-
           id(ir_mute_until) = millis() + 400;

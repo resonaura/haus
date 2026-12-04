@@ -215,9 +215,7 @@ export class MediaClusterBridge {
     });
   }
 
-  async broadcastOwnershipClaim(
-    record: RemoteRouteOwnershipRecord,
-  ): Promise<PeerRevocationReport> {
+  async broadcastOwnershipClaim(record: RemoteRouteOwnershipRecord): Promise<PeerRevocationReport> {
     return this.fanOutSignedPost('/api/media/peer/ownership', { ...record });
   }
 
@@ -242,7 +240,8 @@ export class MediaClusterBridge {
       ...(input.lease ? { lease: input.lease } : {}),
     });
     const conflict = Object.values(report.errors ?? {}).some(
-      (msg) => msg.includes('409') || msg.includes('owned_by') || msg.includes('stale_bluetooth_lease'),
+      (msg) =>
+        msg.includes('409') || msg.includes('owned_by') || msg.includes('stale_bluetooth_lease'),
     );
     return { ...report, conflict };
   }

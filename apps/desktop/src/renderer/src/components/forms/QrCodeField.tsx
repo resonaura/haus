@@ -89,7 +89,7 @@ export function QrCodeField({
               <HausButton
                 type="button"
                 size="sm"
-                variant="secondary"
+                variant="plain"
                 onPress={() => void copyPayload()}
               >
                 {copied ? <Check size={13} /> : <Copy size={13} />}

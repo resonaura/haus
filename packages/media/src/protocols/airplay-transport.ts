@@ -74,10 +74,7 @@ export function encodeAirPlayRtpL16Packet(input: {
   return Buffer.concat([header, payload]);
 }
 
-export function parseAirPlayRtpL16Packet(
-  pkt: Buffer,
-  audioSessionKey?: Buffer,
-): AirPlayRtpFrame {
+export function parseAirPlayRtpL16Packet(pkt: Buffer, audioSessionKey?: Buffer): AirPlayRtpFrame {
   if (pkt.length < 12) throw new Error('truncated_rtp_packet');
   const version = (pkt[0]! >> 6) & 0x03;
   const payloadType = pkt[1]! & 0x7f;

@@ -52,7 +52,8 @@ export function GpuiRoomDetailView({
   const roomTemp = useMemo(() => home.roomTemperature(roomId), [home, roomId]);
 
   const categoryBuckets = useMemo(() => {
-    const entries: { readonly pill: PortableRoomCategoryPill; readonly devices: HomeDevice[] }[] = [];
+    const entries: { readonly pill: PortableRoomCategoryPill; readonly devices: HomeDevice[] }[] =
+      [];
     for (const cat of categories) {
       const matched = accessoriesForCategory(roomRaw, cat.id, {
         services: snapshot.services,
@@ -81,7 +82,8 @@ export function GpuiRoomDetailView({
   }, [home, roomId, roomRaw, roomTemp, snapshot.services]);
 
   const effectiveCategory =
-    selectedCategory === 'all' || categoryBuckets.some((entry) => entry.pill.id === selectedCategory)
+    selectedCategory === 'all' ||
+    categoryBuckets.some((entry) => entry.pill.id === selectedCategory)
       ? selectedCategory
       : 'all';
 
@@ -107,7 +109,7 @@ export function GpuiRoomDetailView({
                 Run a scene without leaving the room.
               </Text>
             </Stack>
-            <HausButton variant="ghost" size="sm" onPress={() => onGo('scenes')}>
+            <HausButton variant="plain" size="sm" onPress={() => onGo('scenes')}>
               All scenes
             </HausButton>
           </Row>
@@ -142,7 +144,7 @@ export function GpuiRoomDetailView({
           <Text size={12} tone="muted" style={{ typography: { align: 'center' } }}>
             Accessories appear here as you add them to your home.
           </Text>
-          <HausButton variant="outline" onPress={() => onGo('rooms')}>
+          <HausButton variant="plain" onPress={() => onGo('rooms')}>
             Manage rooms
           </HausButton>
         </Stack>

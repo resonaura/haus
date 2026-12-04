@@ -87,11 +87,21 @@ export class DesktopHubSessionManager {
   }
 
   /** Main-process only: the Hub origin and bearer for REST calls. Never crosses IPC. */
-  bearer(): { url: string; token: string; clusterUrls?: readonly string[] } | null {
+  bearer(): {
+    url: string;
+    token: string;
+    clusterUrls?: readonly string[];
+    tls?: { expectedFingerprint256: string };
+  } | null {
     return this.credentials
       ? {
           url: this.credentials.hubUrl.replace(/\/+$/, ''),
           token: this.credentials.sessionToken,
+          ...(this.credentials.transportTrust
+            ? {
+                tls: { expectedFingerprint256: this.credentials.transportTrust.peerFingerprint256 },
+              }
+            : {}),
           ...(this.credentials.clusterUrls ? { clusterUrls: this.credentials.clusterUrls } : {}),
         }
       : null;

@@ -391,7 +391,7 @@ export function AppConfigEditorPanel({
         </Row>
         <HausButton
           id="app-config-reload"
-          variant="ghost"
+          variant="plain"
           size="sm"
           disabled={loading || busy}
           onPress={onReload}
@@ -463,7 +463,7 @@ export function AppConfigEditorPanel({
       <Row align="center" gapPx={8} wrap>
         <HausButton
           id="app-config-save"
-          variant="primary"
+          variant="filled"
           size="sm"
           disabled={busy || loading}
           onPress={() => handleSave(false)}
@@ -478,7 +478,7 @@ export function AppConfigEditorPanel({
         {appRunning && (
           <HausButton
             id="app-config-save-restart"
-            variant="outline"
+            variant="plain"
             size="sm"
             disabled={busy || loading}
             onPress={() => handleSave(true)}

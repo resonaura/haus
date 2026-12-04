@@ -150,7 +150,7 @@ export function IntegrationHeader({
       <UiBox className="system-item-actions">
         {updateItem && onInstallUpdate && (updateItem.updateAvailable || isCustomOrHacs) && (
           <HausButton
-            variant={updateItem.updateAvailable ? 'primary' : 'secondary'}
+            variant={updateItem.updateAvailable ? 'filled' : 'plain'}
             className={updateItem.updateAvailable ? 'flow-next-pill' : undefined}
             isPending={updatingThis}
             isDisabled={Boolean(installingUpdateId) || updateItem.compatibility === 'incompatible'}
@@ -166,7 +166,7 @@ export function IntegrationHeader({
         )}
         {isCustomOrHacs && onCheckUpdates && (
           <HausButton
-            variant="secondary"
+            variant="plain"
             isDisabled={Boolean(checkingUpdates) || Boolean(installingUpdateId)}
             onPress={() => void onCheckUpdates()}
           >
@@ -175,7 +175,7 @@ export function IntegrationHeader({
           </HausButton>
         )}
         {isCustomOrHacs && onOpenHacs && (
-          <HausButton variant="secondary" onPress={onOpenHacs}>
+          <HausButton variant="plain" onPress={onOpenHacs}>
             <Box size={15} />
             HACS
           </HausButton>

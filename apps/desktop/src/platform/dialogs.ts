@@ -72,7 +72,11 @@ async function promptMacSavePanel(options: {
   const objc = koffi.load('/usr/lib/libobjc.A.dylib');
   const bridge = appKitBridge(koffi);
   const selector = objc.func('void *sel_registerName(const char *name)');
-  const nsStringWithUtf8 = objc.func('objc_msgSend', 'void *', ['void *', 'void *', 'const char *']);
+  const nsStringWithUtf8 = objc.func('objc_msgSend', 'void *', [
+    'void *',
+    'void *',
+    'const char *',
+  ]);
   const runModal = objc.func('objc_msgSend', 'long', ['void *', 'void *']);
   const nsStringClass = bridge.klass('NSString');
   const toNsString = (value: string): Pointer =>
@@ -121,7 +125,10 @@ export async function promptSaveFilePath(
   if (platform === 'win32') {
     const filter = options.filters?.length
       ? options.filters
-          .map((f) => `${f.name}|${f.extensions.map((ext) => `*.${ext.replace(/[^a-zA-Z0-9]/g, '')}`).join(';')}`)
+          .map(
+            (f) =>
+              `${f.name}|${f.extensions.map((ext) => `*.${ext.replace(/[^a-zA-Z0-9]/g, '')}`).join(';')}`,
+          )
           .join('|')
       : 'All files (*.*)|*.*';
     const script = [

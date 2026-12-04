@@ -240,7 +240,7 @@ export function ConnectHomePanel({
           {!pairingUrl && onScan && (
             <HausButton
               id="hub-discover"
-              variant="ghost"
+              variant="plain"
               size="sm"
               disabled={pending || scanning}
               onPress={onScan}
@@ -337,7 +337,7 @@ export function ConnectHomePanel({
           {pairingUrl && onCancelPairing && (
             <HausButton
               id="hub-cancel-pairing"
-              variant="ghost"
+              variant="plain"
               disabled={pending}
               onPress={onCancelPairing}
             >
@@ -351,7 +351,7 @@ export function ConnectHomePanel({
         {onToggleExplicitHa ? (
           <HausButton
             id="hub-explicit-ha"
-            variant="ghost"
+            variant="plain"
             size="sm"
             disabled={pending || Boolean(pairingUrl)}
             onPress={() => onToggleExplicitHa(!explicitHa)}
@@ -364,7 +364,7 @@ export function ConnectHomePanel({
           <Box />
         )}
         {onClose && (
-          <HausButton id="hub-close" variant="ghost" size="sm" disabled={pending} onPress={onClose}>
+          <HausButton id="hub-close" variant="plain" size="sm" disabled={pending} onPress={onClose}>
             {cancelLabel}
           </HausButton>
         )}

@@ -19,7 +19,13 @@ describe('@haus/core transport integrations & apps helpers', () => {
   it('groups, filters, and counts integrations including issues and updates', () => {
     const entries: IntegrationEntryRecord[] = [
       { entry_id: 'e1', domain: 'hue', title: 'Hue Bridge', state: 'loaded', disabled_by: null },
-      { entry_id: 'e2', domain: 'tuya', title: 'Tuya Home', state: 'setup_error', disabled_by: null },
+      {
+        entry_id: 'e2',
+        domain: 'tuya',
+        title: 'Tuya Home',
+        state: 'setup_error',
+        disabled_by: null,
+      },
       {
         entry_id: 'e3',
         domain: 'tuya_rtsp_bridge',
@@ -27,7 +33,13 @@ describe('@haus/core transport integrations & apps helpers', () => {
         state: 'loaded',
         disabled_by: null,
       },
-      { entry_id: 'e4', domain: 'sonos', title: 'Sonos Living Room', state: 'loaded', disabled_by: 'user' },
+      {
+        entry_id: 'e4',
+        domain: 'sonos',
+        title: 'Sonos Living Room',
+        state: 'loaded',
+        disabled_by: 'user',
+      },
     ];
     const issues: RepairIssueRecord[] = [
       { domain: 'hue', issue_id: 'auth_expired', severity: 'error' },
@@ -115,8 +127,20 @@ describe('@haus/core transport integrations & apps helpers', () => {
     expect(filterInstalledApps(apps, 'running', 'zigbee').map((a) => a.id)).toEqual(['z2m']);
 
     const supervisor = parseSupervisorAddonsPayload(
-      { addons: [{ slug: 'mosquitto', name: 'Mosquitto broker', state: 'started', version: '6.4' }] },
-      { addons: [{ slug: 'mosquitto', name: 'Mosquitto broker', version: '6.4', version_latest: '6.5', update_available: true }] },
+      {
+        addons: [{ slug: 'mosquitto', name: 'Mosquitto broker', state: 'started', version: '6.4' }],
+      },
+      {
+        addons: [
+          {
+            slug: 'mosquitto',
+            name: 'Mosquitto broker',
+            version: '6.4',
+            version_latest: '6.5',
+            update_available: true,
+          },
+        ],
+      },
     );
     expect(supervisor.installed[0]?.sourceKind).toBe('supervisor-addon');
     expect(supervisor.catalog[0]?.installed).toBe(true);

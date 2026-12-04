@@ -244,7 +244,9 @@ export class FCastReceiverServer {
             onError: (err) => {
               this.playbackState = 0;
               this.handlers.onPlaybackError?.(err);
-              this.broadcast(encodeFCastPacket(FCastOpcode.PlaybackError, { message: err.message }));
+              this.broadcast(
+                encodeFCastPacket(FCastOpcode.PlaybackError, { message: err.message }),
+              );
               this.broadcastPlaybackUpdate(0);
             },
           });

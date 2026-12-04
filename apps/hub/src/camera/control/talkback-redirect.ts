@@ -7,11 +7,7 @@
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { resolveCameraTalkbackRouting, sanitizeCameraTalkbackTargets } from '@haus/core/media';
-import {
-  defaultMediaRuntime,
-  spawnTalkbackPcmDecoder,
-  type MediaRuntime,
-} from '@haus/media';
+import { defaultMediaRuntime, spawnTalkbackPcmDecoder, type MediaRuntime } from '@haus/media';
 import type { HubMediaService } from '../../media/media.service.js';
 import type { IPreferencesService } from '../../preferences/preferences.controller.js';
 
@@ -66,9 +62,7 @@ export async function handleExternalTalkbackRedirect(input: {
   const runtime = input.mediaRuntime ?? defaultMediaRuntime;
   const gainLinear = Math.max(0, Math.min(1, (cfg.speakerVolumePct ?? 80) / 100));
 
-  let session:
-    | Awaited<ReturnType<HubMediaService['openExternalTalkbackSession']>>
-    | undefined;
+  let session: Awaited<ReturnType<HubMediaService['openExternalTalkbackSession']>> | undefined;
   let decoder: ReturnType<typeof spawnTalkbackPcmDecoder> | undefined;
   let closed = false;
   let aborted = false;
@@ -222,7 +216,12 @@ export async function handleExternalTalkbackRedirect(input: {
 
     await cleanup();
 
-    if (!aborted && bytesReceived > 0 && decodedFrames === 0 && (input.mediaService || input.onDecodedPcm)) {
+    if (
+      !aborted &&
+      bytesReceived > 0 &&
+      decodedFrames === 0 &&
+      (input.mediaService || input.onDecodedPcm)
+    ) {
       throw new Error('talkback_decode_empty');
     }
     return true;

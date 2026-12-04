@@ -715,7 +715,7 @@ export function App() {
                   <HausButton
                     aria-label={mode === 'demo' ? 'Connect your home' : 'Add device'}
                     className="add-button"
-                    variant="outline"
+                    variant="plain"
                     onPress={() =>
                       mode === 'demo' ? setConnectOpen(true) : setAddDeviceOpen(true)
                     }

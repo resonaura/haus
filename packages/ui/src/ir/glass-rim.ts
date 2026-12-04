@@ -1,3 +1,4 @@
+import type { ColorValue } from './geometry.js';
 /*
  * Haus — A thoughtful home.
  * Copyright © 2026 Andrii Vynohradov. All rights reserved.
@@ -421,4 +422,17 @@ export function renderGlassRimNineSlice(options: {
     totalHeightPts,
     pixels,
   };
+}
+
+/** Independent optical edge overlay; it never replaces a surface's ordinary border. */
+export interface GlassRimStyle {
+  readonly preset?: GlassRimPresetName;
+  readonly radiusPx?: number;
+  readonly opacity?: number;
+  readonly zIndex?: number;
+  readonly tintColor?: ColorValue;
+  readonly effectColors?: readonly [ColorValue?, ColorValue?, ColorValue?];
+  readonly effectMotion?: GlassRimEffectMotion;
+  readonly variant?: 'card' | 'panel';
+  readonly continuous?: boolean;
 }

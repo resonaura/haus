@@ -117,7 +117,10 @@ describe.skipIf(!binary)('one-owner native audio/video playback', () => {
       const originalSpawn = runtime.spawn.bind(runtime);
       const trace = vi.spyOn(runtime, 'spawn').mockImplementation((tool, args, options) => {
         const child = originalSpawn(tool, args, options);
-        if (tool === 'ffmpeg') child.stderr?.on('data', (bytes: Buffer) => { ffmpegStderr = (ffmpegStderr + bytes.toString()).slice(-131072); });
+        if (tool === 'ffmpeg')
+          child.stderr?.on('data', (bytes: Buffer) => {
+            ffmpegStderr = (ffmpegStderr + bytes.toString()).slice(-131072);
+          });
         return child;
       });
       try {
@@ -179,8 +182,24 @@ describe.skipIf(!binary)('one-owner native audio/video playback', () => {
         }
       } catch (error) {
         // This fixture contains only synthetic loopback media, never a real camera URL or credentials.
-        await writeFile(fileURLToPath(new URL(`../../../../.cache/takeover-ffmpeg-${kind}-${Date.now()}.log`, import.meta.url)),
-          JSON.stringify({ kind, pictures: times.length, lastVideo: times.at(-1), clock: player?.clock, lastTelemetry: telemetry.at(-1) }) + '\n' + ffmpegStderr, { mode: 0o600 });
+        await writeFile(
+          fileURLToPath(
+            new URL(
+              `../../../../.cache/takeover-ffmpeg-${kind}-${Date.now()}.log`,
+              import.meta.url,
+            ),
+          ),
+          JSON.stringify({
+            kind,
+            pictures: times.length,
+            lastVideo: times.at(-1),
+            clock: player?.clock,
+            lastTelemetry: telemetry.at(-1),
+          }) +
+            '\n' +
+            ffmpegStderr,
+          { mode: 0o600 },
+        );
         throw error;
       } finally {
         trace.mockRestore();

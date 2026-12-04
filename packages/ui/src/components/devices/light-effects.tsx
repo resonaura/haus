@@ -65,7 +65,7 @@ export function LightEffectsPanel({
           </Row>
         )}
         {active && stop && (
-          <HausButton size="sm" variant="ghost" disabled={disabled} onPress={() => onSelect(stop)}>
+          <HausButton size="sm" variant="plain" disabled={disabled} onPress={() => onSelect(stop)}>
             Stop
           </HausButton>
         )}
@@ -148,7 +148,7 @@ export function LightEffectsPanel({
       {hasOverflow && (
         <HausButton
           size="sm"
-          variant="ghost"
+          variant="plain"
           aria-expanded={expanded}
           onPress={() => {
             setExpanded(!expanded);

@@ -57,7 +57,7 @@ export function IntegrationRepairList({
             </Box>
             {issue.is_fixable && (
               <HausButton
-                variant="secondary"
+                variant="plain"
                 isDisabled={!admin}
                 onPress={() => onFlow({ domain: issue.domain, repair: issue })}
               >

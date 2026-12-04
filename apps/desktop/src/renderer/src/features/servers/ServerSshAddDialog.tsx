@@ -226,7 +226,7 @@ export function ServerSshAddDialog({
             </Text>
           </Box>
           <HausButton
-            variant="secondary"
+            variant="plain"
             isDisabled={busy}
             onPress={() => void connect(challenge.fingerprint)}
           >
@@ -241,11 +241,11 @@ export function ServerSshAddDialog({
       )}
       {!challenge && (
         <Box className="registry-dialog-actions">
-          <HausButton variant="ghost" isDisabled={busy} onPress={onClose}>
+          <HausButton variant="plain" isDisabled={busy} onPress={onClose}>
             Cancel
           </HausButton>
           <HausButton
-            variant="primary"
+            variant="filled"
             isPending={busy}
             isDisabled={
               !profile.host ||

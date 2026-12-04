@@ -5,11 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import type {
-  ClockSyncSample,
-  MediaActorContext,
-  PhysicalMediaDevice,
-} from '@haus/core/media';
+import type { ClockSyncSample, MediaActorContext, PhysicalMediaDevice } from '@haus/core/media';
 
 const MAC_ADDRESS_RE = /^(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}$/i;
 

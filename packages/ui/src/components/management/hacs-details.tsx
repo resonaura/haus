@@ -207,7 +207,7 @@ export function HacsRepositoryDetailsView({
   return (
     <Stack gapPx={16} style={{ layout: { width: pct(100) } }}>
       <Row align="center" justify="between" gapPx={10}>
-        <HausButton id="hacs-details-back" variant="ghost" size="sm" onPress={onBack}>
+        <HausButton id="hacs-details-back" variant="plain" size="sm" onPress={onBack}>
           <UiIcon name="arrow-left" size={16} />
           <Text size={13}>Back</Text>
         </HausButton>
@@ -277,7 +277,7 @@ export function HacsRepositoryDetailsView({
       <Row gapPx={8} wrap>
         <HausButton
           id="hacs-download-btn"
-          variant="primary"
+          variant="filled"
           size="sm"
           disabled={busy || reading || repository.can_download === false}
           onPress={onDownload}
@@ -294,7 +294,7 @@ export function HacsRepositoryDetailsView({
           onSetupIntegration && (
             <HausButton
               id="hacs-setup-integration"
-              variant="secondary"
+              variant="plain"
               size="sm"
               disabled={busy}
               onPress={() => onSetupIntegration(repository.domain!)}
@@ -304,7 +304,7 @@ export function HacsRepositoryDetailsView({
           )}
         <HausButton
           id="hacs-details-refresh"
-          variant="secondary"
+          variant="plain"
           size="sm"
           disabled={busy}
           onPress={onRefresh}
@@ -315,7 +315,7 @@ export function HacsRepositoryDetailsView({
         {onOpenSource && (
           <HausButton
             id="hacs-details-source"
-            variant="ghost"
+            variant="plain"
             size="sm"
             onPress={() => onOpenSource(`https://github.com/${repository.full_name}`)}
           >
@@ -427,7 +427,8 @@ export function HacsRepositoryDetailsView({
           {repository.installed && (
             <HausButton
               id="hacs-remove-download"
-              variant="danger"
+              variant="filled"
+              destructive
               size="sm"
               disabled={busy}
               onPress={onRemoveDownload}
@@ -438,7 +439,8 @@ export function HacsRepositoryDetailsView({
           {repository.custom && !repository.installed && (
             <HausButton
               id="hacs-remove-custom"
-              variant="danger"
+              variant="filled"
+              destructive
               size="sm"
               disabled={busy}
               onPress={onRemoveCustom}

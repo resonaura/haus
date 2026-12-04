@@ -163,19 +163,19 @@ export function ServerConsoleView({
           </Text>
         </Row>
         <Row align="center" gapPx={6} wrap>
-          <HausButton id="console-pause-toggle" variant="ghost" size="sm" onPress={onTogglePause}>
+          <HausButton id="console-pause-toggle" variant="plain" size="sm" onPress={onTogglePause}>
             <UiIcon name={paused ? 'play' : 'pause'} size={13} />
             <Text size={12}>{paused ? 'Resume' : 'Pause'}</Text>
           </HausButton>
           {!readOnly && onSendInterrupt && (
-            <HausButton id="console-ctrl-c" variant="ghost" size="sm" onPress={onSendInterrupt}>
+            <HausButton id="console-ctrl-c" variant="plain" size="sm" onPress={onSendInterrupt}>
               <Text size={12}>Ctrl+C</Text>
             </HausButton>
           )}
           {!readOnly && onSwitchToLogs && (
             <HausButton
               id="console-switch-to-logs"
-              variant="ghost"
+              variant="plain"
               size="sm"
               onPress={onSwitchToLogs}
             >
@@ -185,7 +185,7 @@ export function ServerConsoleView({
           )}
           <HausButton
             id="console-search-toggle"
-            variant={searchOpen ? 'secondary' : 'ghost'}
+            variant={searchOpen ? 'filled' : 'plain'}
             size="sm"
             onPress={() => setSearchOpen((prev) => !prev)}
           >
@@ -195,7 +195,7 @@ export function ServerConsoleView({
           {onCopyOutput && (
             <HausButton
               id="console-copy"
-              variant="ghost"
+              variant="plain"
               size="sm"
               disabled={!output}
               onPress={() => {
@@ -207,11 +207,11 @@ export function ServerConsoleView({
               <Text size={12}>{copied ? 'Copied' : 'Copy'}</Text>
             </HausButton>
           )}
-          <HausButton id="console-clear" variant="ghost" size="sm" onPress={onClear}>
+          <HausButton id="console-clear" variant="plain" size="sm" onPress={onClear}>
             <UiIcon name="trash-2" size={13} />
             <Text size={12}>Clear</Text>
           </HausButton>
-          <HausButton id="console-reconnect" variant="outline" size="sm" onPress={onReconnect}>
+          <HausButton id="console-reconnect" variant="plain" size="sm" onPress={onReconnect}>
             <UiIcon name="rotate-cw" size={13} />
             <Text size={12}>Reconnect</Text>
           </HausButton>
@@ -241,7 +241,7 @@ export function ServerConsoleView({
               </Text>
               <HausButton
                 id="console-search-filter-toggle"
-                variant="ghost"
+                variant="plain"
                 size="sm"
                 onPress={() => setFilterMatchesOnly((prev) => !prev)}
               >
@@ -281,7 +281,7 @@ export function ServerConsoleView({
             {onDismissHostKey && (
               <HausButton
                 id="console-dismiss-host-key"
-                variant="ghost"
+                variant="plain"
                 size="sm"
                 onPress={onDismissHostKey}
               >
@@ -291,7 +291,7 @@ export function ServerConsoleView({
             {onTrustHostKey && (
               <HausButton
                 id="console-trust-host-key"
-                variant="primary"
+                variant="filled"
                 size="sm"
                 onPress={() => onTrustHostKey(pendingHostKey.fingerprint)}
               >

@@ -219,7 +219,7 @@ export function NativeCameraSetup({
                     {providers?.map((provider) => (
                       <Button
                         key={provider.id ?? provider.bridgeId}
-                        variant="secondary"
+                        variant="plain"
                         className="setup-path"
                         isDisabled={busy}
                         onPress={() => choose(provider)}
@@ -242,7 +242,7 @@ export function NativeCameraSetup({
                       </Button>
                     ))}
                     <Button
-                      variant="secondary"
+                      variant="plain"
                       className="setup-path"
                       isDisabled={busy}
                       onPress={() => setManual(true)}
@@ -269,7 +269,7 @@ export function NativeCameraSetup({
               )}
             </Modal.Body>
             <Modal.Footer>
-              <Button variant="ghost" isDisabled={busy} onPress={onClose}>
+              <Button variant="plain" isDisabled={busy} onPress={onClose}>
                 Cancel
               </Button>
               {manual && !cameras && (

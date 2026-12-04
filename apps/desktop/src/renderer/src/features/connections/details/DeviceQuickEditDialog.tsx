@@ -91,7 +91,7 @@ export function DeviceQuickEditDialog({
           </Text>
         )}
         <Box className="management-action-row">
-          <HausButton type="button" variant="ghost" isDisabled={busy} onPress={onClose}>
+          <HausButton type="button" variant="plain" isDisabled={busy} onPress={onClose}>
             Cancel
           </HausButton>
           <HausButton type="submit" isPending={busy} isDisabled={busy}>

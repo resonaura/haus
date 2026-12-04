@@ -5,15 +5,18 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
+import { PLAYBACK_MODE_POLICIES, type PlaybackModeId, type SyncUiStatus } from '@haus/core/media';
 import { useState } from 'react';
-import {
-  PLAYBACK_MODE_POLICIES,
-  type PlaybackModeId,
-  type SyncUiStatus,
-} from '@haus/core/media';
 import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
-import { HausButton, Pressable, Row, Stack, Text } from '../../primitives/index.js';
+import {
+  GlassRim,
+  HausButton,
+  Row,
+  SegmentedControl,
+  Stack,
+  Text,
+} from '../../primitives/index.js';
 import { UiIcon } from '../icon.js';
 
 export interface SyncEndpointUiMetric {
@@ -55,19 +58,21 @@ export interface MediaSyncStatusBarProps {
   readonly onOpenCalibration?: () => void;
 }
 
-const STATUS_META: Readonly<
-  Record<SyncUiStatus, { readonly label: string; readonly bg: string }>
-> = {
-  synchronized: { label: 'Synchronized', bg: 'rgba(48, 209, 88, 0.16)' },
-  synchronizing: { label: 'Synchronizing', bg: 'rgba(10, 132, 255, 0.16)' },
-  calibrating: { label: 'Calibrating', bg: 'rgba(10, 132, 255, 0.2)' },
-  'limited-sync': { label: 'Limited synchronization', bg: 'rgba(255, 214, 10, 0.16)' },
-  'unknown-latency': { label: 'Unknown latency', bg: 'rgba(255, 214, 10, 0.18)' },
-  reconnecting: { label: 'Reconnecting', bg: 'rgba(255, 159, 10, 0.18)' },
-  'calibration-recommended': { label: 'Calibration recommended', bg: 'rgba(255, 214, 10, 0.18)' },
-  'incompatible-latency-budget': { label: 'Latency budget exceeded', bg: 'rgba(255, 69, 58, 0.18)' },
-  'calibration-failed': { label: 'Calibration failed', bg: 'rgba(255, 69, 58, 0.2)' },
-};
+const STATUS_META: Readonly<Record<SyncUiStatus, { readonly label: string; readonly bg: string }>> =
+  {
+    synchronized: { label: 'Synchronized', bg: 'rgba(48, 209, 88, 0.16)' },
+    synchronizing: { label: 'Synchronizing', bg: 'rgba(10, 132, 255, 0.16)' },
+    calibrating: { label: 'Calibrating', bg: 'rgba(10, 132, 255, 0.2)' },
+    'limited-sync': { label: 'Limited synchronization', bg: 'rgba(255, 214, 10, 0.16)' },
+    'unknown-latency': { label: 'Unknown latency', bg: 'rgba(255, 214, 10, 0.18)' },
+    reconnecting: { label: 'Reconnecting', bg: 'rgba(255, 159, 10, 0.18)' },
+    'calibration-recommended': { label: 'Calibration recommended', bg: 'rgba(255, 214, 10, 0.18)' },
+    'incompatible-latency-budget': {
+      label: 'Latency budget exceeded',
+      bg: 'rgba(255, 69, 58, 0.18)',
+    },
+    'calibration-failed': { label: 'Calibration failed', bg: 'rgba(255, 69, 58, 0.2)' },
+  };
 
 const MODE_ORDER: readonly PlaybackModeId[] = [
   'automatic',
@@ -93,8 +98,7 @@ export function MediaSyncStatusBar({
 
   const activeStatus: SyncUiStatus = telemetry?.status ?? 'synchronizing';
   const meta = STATUS_META[activeStatus];
-  const activeMode: PlaybackModeId =
-    telemetry?.playbackMode ?? selectedPlaybackMode ?? 'automatic';
+  const activeMode: PlaybackModeId = telemetry?.playbackMode ?? selectedPlaybackMode ?? 'automatic';
 
   return (
     <Stack
@@ -102,9 +106,9 @@ export function MediaSyncStatusBar({
       gapPx={10}
       style={{
         layout: { width: pct(100), padding: insets(12, 14) },
-        material: new SolidMaterial(colorToken('surfaceSecondary')),
-        border: { width: 1, color: colorToken('borderSubtle') },
-        corners: corners(16),
+        material: new SolidMaterial(colorToken('card')),
+        corners: corners(22),
+        border: { width: 1, color: colorToken('border') },
       }}
     >
       <Row justify="between" align="center" gapPx={10} wrap>
@@ -140,7 +144,7 @@ export function MediaSyncStatusBar({
             <HausButton
               id="open-acoustic-calibration"
               size="sm"
-              variant={activeStatus === 'calibration-recommended' ? 'primary' : 'secondary'}
+              variant={activeStatus === 'calibration-recommended' ? 'filled' : 'plain'}
               onPress={onOpenCalibration}
             >
               <Row align="center" gapPx={6}>
@@ -154,7 +158,7 @@ export function MediaSyncStatusBar({
           <HausButton
             id="toggle-sync-advanced-inspector"
             size="sm"
-            variant="ghost"
+            variant="plain"
             onPress={() => setShowAdvanced((v) => !v)}
           >
             <Row align="center" gapPx={4}>
@@ -169,34 +173,11 @@ export function MediaSyncStatusBar({
 
       {onChangePlaybackMode && (
         <Row gapPx={6} wrap>
-          {MODE_ORDER.map((modeId) => {
-            const policy = PLAYBACK_MODE_POLICIES[modeId];
-            const selected = activeMode === modeId;
-            return (
-              <Pressable
-                key={modeId}
-                id={`playback-mode-${modeId}`}
-                role="button"
-                ariaPressed={selected}
-                onActivate={() => onChangePlaybackMode(modeId)}
-                style={{
-                  layout: { padding: insets(5, 10) },
-                  material: new SolidMaterial(
-                    selected ? rgba(255, 255, 255, 0.15) : rgba(255, 255, 255, 0.04),
-                  ),
-                  border: {
-                    width: 1,
-                    color: selected ? colorToken('border') : colorToken('borderSubtle'),
-                  },
-                  corners: corners(999, 'round'),
-                }}
-              >
-                <Text size={11} weight={selected ? 600 : 500}>
-                  {policy.label}
-                </Text>
-              </Pressable>
-            );
-          })}
+          <SegmentedControl
+            value={activeMode}
+            onChange={(m) => onChangePlaybackMode(m)}
+            items={MODE_ORDER.map((m) => ({ label: PLAYBACK_MODE_POLICIES[m].label, value: m }))}
+          />
         </Row>
       )}
 
@@ -259,7 +240,7 @@ export function MediaSyncStatusBar({
                 <Row align="center" gapPx={6}>
                   <HausButton
                     size="sm"
-                    variant="secondary"
+                    variant="plain"
                     onPress={() =>
                       onAdjustManualOffset(ep.physicalDeviceId, ep.manualOffsetMs - 10)
                     }
@@ -273,7 +254,7 @@ export function MediaSyncStatusBar({
                   </Text>
                   <HausButton
                     size="sm"
-                    variant="secondary"
+                    variant="plain"
                     onPress={() =>
                       onAdjustManualOffset(ep.physicalDeviceId, ep.manualOffsetMs + 10)
                     }
@@ -288,6 +269,8 @@ export function MediaSyncStatusBar({
           ))}
         </Stack>
       )}
+
+      <GlassRim preset="card" variant="card" radiusPx={20} />
     </Stack>
   );
 }

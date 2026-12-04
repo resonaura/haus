@@ -121,7 +121,7 @@ export class AuthModule implements OnModuleInit {
             useValue: serviceOrConfig,
           },
           HubConnectionSecurity,
-    AuthGuard,
+          AuthGuard,
         ],
         exports: [HUB_AUTH_SERVICE, AuthGuard, HubConnectionSecurity],
       };
@@ -139,7 +139,7 @@ export class AuthModule implements OnModuleInit {
           inject: [{ token: CATALOG_TRANSACTIONS, optional: true }],
         },
         HubConnectionSecurity,
-    AuthGuard,
+        AuthGuard,
       ],
       exports: [HUB_AUTH_SERVICE, AuthGuard, HubConnectionSecurity],
     };

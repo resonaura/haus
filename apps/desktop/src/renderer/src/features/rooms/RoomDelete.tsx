@@ -56,11 +56,12 @@ export function RoomDelete({
         </Text>
       )}
       <Box className="registry-dialog-actions">
-        <HausButton variant="ghost" isDisabled={busy} onPress={onClose}>
+        <HausButton variant="plain" isDisabled={busy} onPress={onClose}>
           Keep room
         </HausButton>
         <HausButton
-          variant="danger"
+          variant="filled"
+          destructive
           isPending={busy}
           isDisabled={busy}
           onPress={() => {

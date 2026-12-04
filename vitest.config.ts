@@ -12,7 +12,7 @@ export default defineConfig({
     environment: 'node',
     include: [
       'apps/desktop/src/**/*.test.ts',
-      'packages/*/test/**/*.test.ts',
+      'packages/*/test/**/*.test.{ts,tsx}',
       'apps/*/test/**/*.test.ts',
     ],
     exclude: ['**/node_modules/**', '**/dist/**', '**/._*'],

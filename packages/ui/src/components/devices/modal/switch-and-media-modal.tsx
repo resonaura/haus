@@ -86,7 +86,7 @@ export function SwitchActionModalPanel({
             <HausButton
               id={`${idPrefix}-action`}
               size="md"
-              variant="secondary"
+              variant="plain"
               fullWidth
               disabled={disabled}
               onPress={onActivate}
@@ -322,7 +322,7 @@ export function MediaModalPanel({
         {(!canVolume || !onVolume) && canMute && onToggleMute && (
           <HausButton
             id={`${idPrefix}-mute-btn`}
-            variant={muted ? 'secondary' : 'outline'}
+            variant={muted ? 'filled' : 'plain'}
             size="sm"
             disabled={disabled}
             onPress={() => onToggleMute(!muted)}

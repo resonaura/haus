@@ -31,7 +31,10 @@ function shannonEntropy(bytes: Uint8Array): number {
   return entropy;
 }
 
-async function startWireTapProxy(targetHost: string, targetPort: number): Promise<{
+async function startWireTapProxy(
+  targetHost: string,
+  targetPort: number,
+): Promise<{
   readonly port: number;
   readonly capturedClientToServer: Buffer[];
   readonly stop: () => Promise<void>;

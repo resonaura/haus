@@ -156,7 +156,7 @@ export function BridgeSuggestionsPanel({
         {status === 'loaded' && onCreateBridge && !creating && (
           <HausButton
             id="apple-home-new-bridge"
-            variant="secondary"
+            variant="plain"
             size="sm"
             disabled={busy}
             onPress={() => {
@@ -190,7 +190,7 @@ export function BridgeSuggestionsPanel({
             Couldn’t load Apple Home bridges.
           </Text>
           {onRetry && (
-            <HausButton id="apple-home-bridges-retry" variant="outline" size="sm" onPress={onRetry}>
+            <HausButton id="apple-home-bridges-retry" variant="plain" size="sm" onPress={onRetry}>
               Retry
             </HausButton>
           )}
@@ -240,7 +240,7 @@ export function BridgeSuggestionsPanel({
                       <Row gapPx={6} wrap>
                         <HausButton
                           id={`apple-home-bridge-pair-${bridge.id}`}
-                          variant={isSetupOpen ? 'primary' : 'outline'}
+                          variant={isSetupOpen ? 'filled' : 'plain'}
                           size="sm"
                           disabled={busy}
                           onPress={() => {
@@ -255,7 +255,7 @@ export function BridgeSuggestionsPanel({
                         {onUpdateBridge && (
                           <HausButton
                             id={`apple-home-bridge-edit-${bridge.id}`}
-                            variant={isEditing ? 'primary' : 'outline'}
+                            variant={isEditing ? 'filled' : 'plain'}
                             size="sm"
                             disabled={busy}
                             onPress={() => {
@@ -270,7 +270,7 @@ export function BridgeSuggestionsPanel({
                         {onDeleteBridge && !isConfirmingDelete && (
                           <HausButton
                             id={`apple-home-bridge-delete-${bridge.id}`}
-                            variant="ghost"
+                            variant="plain"
                             size="sm"
                             disabled={busy}
                             onPress={() => {
@@ -293,7 +293,8 @@ export function BridgeSuggestionsPanel({
                         <Row gapPx={8}>
                           <HausButton
                             id={`apple-home-bridge-delete-confirm-${bridge.id}`}
-                            variant="danger"
+                            variant="filled"
+                            destructive
                             size="sm"
                             disabled={busy}
                             onPress={() => {
@@ -304,7 +305,7 @@ export function BridgeSuggestionsPanel({
                             Remove bridge
                           </HausButton>
                           <HausButton
-                            variant="outline"
+                            variant="plain"
                             size="sm"
                             disabled={busy}
                             onPress={() => setConfirmDeleteId(null)}
@@ -373,7 +374,7 @@ export function BridgeSuggestionsPanel({
                       {onCreateBridge && (
                         <HausButton
                           id={`apple-home-create-suggested-${index}`}
-                          variant="secondary"
+                          variant="plain"
                           size="sm"
                           disabled={busy}
                           onPress={() =>

@@ -19,9 +19,9 @@ describe('@haus/core transport config-editor & rooms helpers', () => {
     expect(editableConfigPath('scene', 'evening_1')).toBe('config/scene/config/evening_1');
     expect(() => editableConfigPath('automation', '../secret')).toThrow(/editable configuration/i);
 
-    expect(() => validateEditableConfig('scene', { name: '  ', entities: { 'light.a': 'on' } })).toThrow(
-      'Give this item a name.',
-    );
+    expect(() =>
+      validateEditableConfig('scene', { name: '  ', entities: { 'light.a': 'on' } }),
+    ).toThrow('Give this item a name.');
     expect(() => validateEditableConfig('scene', { name: 'Cozy', entities: {} })).toThrow(
       'Add at least one accessory to the scene.',
     );
@@ -43,7 +43,10 @@ describe('@haus/core transport config-editor & rooms helpers', () => {
         }
         if (req.path === 'haus/rules/automations/cutover') {
           return {
-            automation: { enabled: true, metadata: { migration: { cutoverAt: '2026-11-24T00:00:00Z' } } },
+            automation: {
+              enabled: true,
+              metadata: { migration: { cutoverAt: '2026-11-24T00:00:00Z' } },
+            },
           } as T;
         }
         return {} as T;

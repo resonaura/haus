@@ -104,9 +104,7 @@ export function WhenTimeControls({
           );
         })}
         <Pressable
-          onActivate={() =>
-            onChange({ ...trigger, weekdays: ['mon', 'tue', 'wed', 'thu', 'fri'] })
-          }
+          onActivate={() => onChange({ ...trigger, weekdays: ['mon', 'tue', 'wed', 'thu', 'fri'] })}
           style={{
             layout: { padding: insets(5, 9) },
             material: new SolidMaterial(colorToken('surface')),

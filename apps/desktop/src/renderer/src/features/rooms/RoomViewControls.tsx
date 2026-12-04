@@ -38,7 +38,7 @@ export function RoomHeaderActions({
 
   return (
     <>
-      <HausButton variant="secondary" onPress={() => setAdding(true)}>
+      <HausButton variant="plain" onPress={() => setAdding(true)}>
         <Plus size={15} />
         <Text>Add devices</Text>
       </HausButton>
@@ -120,7 +120,7 @@ export function RoomEmptyAction({
   return (
     <>
       <Box className="room-empty-action">
-        <HausButton variant="secondary" onPress={() => setAdding(true)}>
+        <HausButton variant="plain" onPress={() => setAdding(true)}>
           <Plus size={15} />
           Add devices to {area.name}
         </HausButton>

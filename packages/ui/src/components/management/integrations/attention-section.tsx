@@ -100,7 +100,7 @@ export function IntegrationAttentionSection({
               {canManage && actionHandler && (
                 <HausButton
                   id={`attention-action-${entry.entryId}`}
-                  variant="primary"
+                  variant="filled"
                   size="sm"
                   disabled={busy}
                   onPress={() => actionHandler(entry)}
@@ -161,7 +161,7 @@ export function IntegrationAttentionSection({
               <Row align="center" gapPx={6} wrap style={{ layout: { flexShrink: 0 } }}>
                 {issue.learn_more_url && onOpenExternal && (
                   <HausButton
-                    variant="ghost"
+                    variant="plain"
                     size="sm"
                     onPress={() => onOpenExternal(issue.learn_more_url!)}
                   >
@@ -171,7 +171,7 @@ export function IntegrationAttentionSection({
                 )}
                 {onToggleIgnoreRepair && (
                   <HausButton
-                    variant="secondary"
+                    variant="plain"
                     size="sm"
                     disabled={busy}
                     onPress={() => onToggleIgnoreRepair(issue, true)}
@@ -182,7 +182,7 @@ export function IntegrationAttentionSection({
                 {canManage && issue.is_fixable !== false && onFixRepair && (
                   <HausButton
                     id={`integration-detail-fix-${issue.issue_id}`}
-                    variant="primary"
+                    variant="filled"
                     size="sm"
                     disabled={busy}
                     onPress={() => onFixRepair(issue)}
@@ -227,7 +227,7 @@ export function IntegrationAttentionSection({
             </Stack>
             {canManage && onConfigureDiscovered && (
               <HausButton
-                variant="primary"
+                variant="filled"
                 size="sm"
                 disabled={busy}
                 onPress={() => onConfigureDiscovered(item)}

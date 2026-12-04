@@ -250,12 +250,14 @@ export class DynamicCatalogService {
     }
   }
 
-  async checkUpstreamVersion(): Promise<UpstreamVersionCheck> {
+  async checkUpstreamVersion(
+    currentVersion = this.activeCatalog.getVersion(),
+  ): Promise<UpstreamVersionCheck> {
     const result = await checkUpstreamReleaseVersion({
       fetcher: createTimedFetcher(this.getBaseFetch(), DEFAULT_METADATA_TIMEOUT_MS),
       pypiUrl: this.pypiUrl,
       githubReleasesUrl: this.githubReleasesUrl,
-      currentVersion: this.activeCatalog.getVersion(),
+      currentVersion,
       lastETag: this.lastETag,
     });
     this.lastETag = result.etag;

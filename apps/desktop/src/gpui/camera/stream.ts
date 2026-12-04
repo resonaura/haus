@@ -20,9 +20,8 @@ interface RecordingPlaybackOptions {
   readonly onStatus?: PlaybackStatus;
   readonly audio?: PlaybackAudioOptions;
 }
-const MAX_RESTARTS = 3;
 const STABLE_PLAYBACK_MS = 30_000;
-export const CAMERA_STREAM_LIFECYCLE = 4;
+export const CAMERA_STREAM_LIFECYCLE = 5;
 
 interface CameraPlayback {
   readonly hub: string;
@@ -101,6 +100,7 @@ export class GpuiCameraStreams {
         },
       },
       {
+        canRetain: () => this.windowActive(),
         onError: () => desktopLog.warn('Camera warm session requires recovery.'),
         onIdle: () => this.retire(camera),
       },
@@ -337,7 +337,6 @@ export class GpuiCameraStreams {
     onStatus?: PlaybackStatus,
     audio?: PlaybackAudioOptions,
   ): AsyncGenerator<VideoFrame, void> {
-    let hasPlayed = false;
     let restarts = 0;
     try {
       for (;;) {
@@ -348,7 +347,6 @@ export class GpuiCameraStreams {
             const now = performance.now();
             if (firstFrameAt === undefined) {
               firstFrameAt = now;
-              hasPlayed = true;
               onStatus?.('playing');
             } else if (now - firstFrameAt >= STABLE_PLAYBACK_MS) {
               restarts = 0;
@@ -356,12 +354,13 @@ export class GpuiCameraStreams {
             yield frame;
           }
           throw new Error('The live camera stream ended.');
-        } catch (error) {
+        } catch {
           signal.throwIfAborted();
-          if (camera.lease.releasePending || !hasPlayed || restarts >= MAX_RESTARTS) throw error;
+          // The same owner must confirm cleanup before any new acquisition.
+          if (camera.lease.releasePending) await camera.lease.flush();
         }
         onStatus?.('reconnecting');
-        await delay(computeReconnectDelayMs(restarts++, 1000, 5000), undefined, { signal });
+        await delay(computeReconnectDelayMs(restarts++, 1000, 30_000), undefined, { signal });
       }
     } finally {
       const active = camera.active;

@@ -159,7 +159,9 @@ export function parseBluezManagedObjects(
         discoverableTimeoutSec: Number(unwrap(adapter.DiscoverableTimeout) ?? 180),
         supportsA2dpSource: uuids.length === 0 || uuids.some((u) => u.startsWith(UUID_A2DP_SOURCE)),
         supportsA2dpSink: uuids.some((u) => u.startsWith(UUID_A2DP_SINK)),
-        supportsLeAudio: uuids.some((u) => u.startsWith(UUID_BAP_SINK) || u.startsWith(UUID_BAP_SOURCE)),
+        supportsLeAudio: uuids.some(
+          (u) => u.startsWith(UUID_BAP_SINK) || u.startsWith(UUID_BAP_SOURCE),
+        ),
         activeStreamCount: 0,
         maxConcurrentStreams: 2,
       });
@@ -168,7 +170,8 @@ export function parseBluezManagedObjects(
     const transport = ifaces['org.bluez.MediaTransport1'];
     if (transport) {
       const devPath = String(unwrap(transport.Device) ?? '');
-      const addrMatch = /dev_([0-9A-Fa-f_]{17})/.exec(devPath) ?? /dev_([0-9A-Fa-f_]{17})/.exec(path);
+      const addrMatch =
+        /dev_([0-9A-Fa-f_]{17})/.exec(devPath) ?? /dev_([0-9A-Fa-f_]{17})/.exec(path);
       const addr = addrMatch ? normalizeBluetoothAddress(addrMatch[1]!.replaceAll('_', ':')) : '';
       const uuid = String(unwrap(transport.UUID) ?? '');
       const codecByte = Number(unwrap(transport.Codec) ?? 0xff);
@@ -185,7 +188,10 @@ export function parseBluezManagedObjects(
         codecByte,
         state,
         rawDelayTenthMs,
-        volume: typeof unwrap(transport.Volume) === 'number' ? Number(unwrap(transport.Volume)) : undefined,
+        volume:
+          typeof unwrap(transport.Volume) === 'number'
+            ? Number(unwrap(transport.Volume))
+            : undefined,
       };
       transports.push(snap);
       if (addr && (state === 'active' || !transportsByAddr.has(addr))) {
@@ -245,7 +251,12 @@ export function parseBluezManagedObjects(
             : 'none';
 
     const negotiatedCodec: BluetoothCodecId = transport
-      ? decodeBluezCodec(transport.uuid, transport.codecByte, transport.vendorId, transport.vendorCodecId)
+      ? decodeBluezCodec(
+          transport.uuid,
+          transport.codecByte,
+          transport.vendorId,
+          transport.vendorCodecId,
+        )
       : 'unknown';
 
     devices.push({
@@ -269,12 +280,7 @@ export function parseBluezManagedObjects(
       reportedDelayMs: bluezTenthMsDelayToMs(transport?.rawDelayTenthMs),
       audioSinkName: `bluez_output.${address.replaceAll(':', '_')}.1`,
       audioSourceName: `bluez_input.${address.replaceAll(':', '_')}.1`,
-      state:
-        transport?.state === 'active'
-          ? 'streaming'
-          : connected
-            ? 'connected'
-            : 'disconnected',
+      state: transport?.state === 'active' ? 'streaming' : connected ? 'connected' : 'disconnected',
       lastSeenAt: nowMs,
     });
   }
@@ -369,11 +375,7 @@ export class BluezDbusAdapter {
     }
   }
 
-  async setDiscoverable(
-    adapterId: string,
-    enabled: boolean,
-    timeoutSec = 60,
-  ): Promise<boolean> {
+  async setDiscoverable(adapterId: string, enabled: boolean, timeoutSec = 60): Promise<boolean> {
     const safeTimeout = Math.max(10, Math.min(120, Math.round(timeoutSec)));
     const path = `/org/bluez/${adapterId}`;
     try {

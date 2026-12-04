@@ -5,6 +5,7 @@ import { pct } from '../../ir/geometry.js';
 import { MediaComposition } from '../../primitives/composition.js';
 import { Image } from '../../primitives/media.js';
 import type { UiStyleSpec } from '../../ir/node.js';
+import { useCameraSample } from './chrome/context.js';
 
 /** Snapshot, live and recording surfaces use the same fit, centring and edge-light policy. */
 export function CameraStill({
@@ -16,6 +17,7 @@ export function CameraStill({
   transitionMs,
   onLoad,
   style,
+  contrastActive = true,
 }: {
   readonly id?: string;
   readonly src: string;
@@ -25,7 +27,9 @@ export function CameraStill({
   readonly transitionMs?: number;
   readonly onLoad?: () => void;
   readonly style?: UiStyleSpec;
+  readonly contrastActive?: boolean;
 }) {
+  const sample = useCameraSample(src, fill ? 'cover' : 'contain', ambilight, contrastActive);
   const [intrinsic, setIntrinsic] = useState<{ src: string; size: MediaSize }>();
   const loaded = useCallback(
     (size: MediaSize) => {
@@ -48,6 +52,7 @@ export function CameraStill({
       objectFit={fill ? 'cover' : 'contain'}
       ambilight={ambilight}
       options={{ fitTransitionMs: 260 }}
+      onPictureBounds={sample?.bounds}
       style={style}
       picture={(fit) => (
         <Image
@@ -55,6 +60,7 @@ export function CameraStill({
           src={src}
           alt={alt}
           onLoad={loaded}
+          onVisualSample={sample?.sample}
           objectFit={fit}
           transitionMs={transitionMs}
           style={full}

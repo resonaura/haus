@@ -86,11 +86,12 @@ export function buildRoomDeviceCandidates(
     const currentAreaId = resolveDeviceArea(device);
     if (currentAreaId === roomId) continue;
 
-    const rawName = typeof device.name_by_user === 'string' && device.name_by_user.trim()
-      ? device.name_by_user.trim()
-      : typeof device.name === 'string' && device.name.trim()
-        ? device.name.trim()
-        : 'Connected device';
+    const rawName =
+      typeof device.name_by_user === 'string' && device.name_by_user.trim()
+        ? device.name_by_user.trim()
+        : typeof device.name === 'string' && device.name.trim()
+          ? device.name.trim()
+          : 'Connected device';
     const manufacturer = typeof device.manufacturer === 'string' ? device.manufacturer : '';
     const model = typeof device.model === 'string' ? device.model : '';
     const detail = [manufacturer, model].filter(Boolean).join(' · ');

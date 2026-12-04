@@ -2,18 +2,11 @@
 
 import { corners, insets, pct, rgba } from '../../ir/geometry.js';
 import { useMemo } from 'react';
-import {
-  resolvePersistentBarGlass,
-  type PersistentBarGlassConfig,
-} from '../../ir/liquid-glass-shader.js';
-import {
-  BackdropMaterial,
-  LiquidGlassMaterial,
-  SolidMaterial,
-  type SurfaceMaterial,
-} from '../../ir/materials.js';
+import type { PersistentBarGlassConfig } from '../../ir/liquid-glass-shader.js';
+import { BackdropMaterial, type SurfaceMaterial } from '../../ir/materials.js';
 import type { UiStyleSpec } from '../../ir/node.js';
 import { useHausUi } from '../../primitives/context.js';
+import { createControlGlassMaterial } from '../../tokens/controls.js';
 
 export const cameraPreviewCorners = corners(26);
 export const cameraStageCorners = corners(20, 'superellipse', 1.4);
@@ -44,25 +37,8 @@ export const cameraPopupSurface: UiStyleSpec = {
 export function useCameraControlGlass(override?: PersistentBarGlassConfig): SurfaceMaterial {
   const { theme, viewport, liquidGlass } = useHausUi();
   const settings = override ?? liquidGlass;
-  return useMemo(() => {
-    if (viewport.reducedTransparency) return new SolidMaterial(theme.color('card'));
-    const resolved = resolvePersistentBarGlass(settings, theme.mode === 'dark');
-    const tintColor = theme.color('canvas');
-    if (settings?.enabled === false) {
-      return new BackdropMaterial({
-        blurRadius: resolved.blurRadius,
-        saturation: resolved.saturation,
-        tintColor,
-        tintOpacity: 0.05,
-      });
-    }
-    return new LiquidGlassMaterial({
-      ...resolved,
-      tintColor,
-      tintOpacity: 0.05,
-      nativeRim: true,
-      rimPreset: 'none',
-      cornerExponent: 1,
-    });
-  }, [settings, theme, viewport.reducedTransparency]);
+  return useMemo(
+    () => createControlGlassMaterial(theme, settings, viewport.reducedTransparency, 0.05),
+    [settings, theme, viewport.reducedTransparency],
+  );
 }

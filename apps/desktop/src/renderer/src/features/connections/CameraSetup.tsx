@@ -81,7 +81,7 @@ export function CameraSetup({
                 sign-in steps.
               </Text>
               <UiBox className="setup-paths">
-                <Button variant="secondary" className="setup-path" onPress={onApps}>
+                <Button variant="plain" className="setup-path" onPress={onApps}>
                   <Box />
                   <Text>
                     <Text semantic="strong">Manage camera Apps</Text>
@@ -90,7 +90,7 @@ export function CameraSetup({
                   <ChevronRight />
                 </Button>
                 <Button
-                  variant="secondary"
+                  variant="plain"
                   className="setup-path"
                   onPress={() => setPath('integration')}
                 >
@@ -103,7 +103,7 @@ export function CameraSetup({
                 </Button>
                 {!!count && (
                   <Button
-                    variant="secondary"
+                    variant="plain"
                     className="setup-path"
                     onPress={() => setPath('existing')}
                   >
@@ -115,11 +115,7 @@ export function CameraSetup({
                     <ChevronRight />
                   </Button>
                 )}
-                <Button
-                  variant="secondary"
-                  className="setup-path"
-                  onPress={() => setPath('manual')}
-                >
+                <Button variant="plain" className="setup-path" onPress={() => setPath('manual')}>
                   <Link />
                   <Text>
                     <Text semantic="strong">Connect with an address</Text>
@@ -134,7 +130,7 @@ export function CameraSetup({
               </Text>
             </Modal.Body>
             <Modal.Footer>
-              <Button variant="ghost" onPress={onClose}>
+              <Button variant="plain" onPress={onClose}>
                 Cancel
               </Button>
             </Modal.Footer>

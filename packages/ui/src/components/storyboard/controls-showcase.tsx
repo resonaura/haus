@@ -159,26 +159,17 @@ export function StoryboardControlsShowcase() {
         subtitle="Superellipse surfaces without vertical hover-lift jitter"
       >
         <Row gapPx={8} wrap>
-          <HausButton id="sb-btn-primary" variant="primary" size="sm">
-            Primary
+          <HausButton id="sb-btn-filled" variant="filled" size="sm">
+            Filled
           </HausButton>
-          <HausButton id="sb-btn-secondary" variant="secondary" size="sm">
-            Secondary
-          </HausButton>
-          <HausButton id="sb-btn-outline" variant="outline" size="sm">
-            Outline
-          </HausButton>
-          <HausButton id="sb-btn-ghost" variant="ghost" size="sm">
-            Ghost
+          <HausButton id="sb-btn-plain" size="sm">
+            Plain
           </HausButton>
           <HausButton id="sb-btn-glass" variant="glass" size="sm">
             Liquid Glass
           </HausButton>
-          <HausButton id="sb-btn-danger-soft" variant="danger-soft" size="sm">
-            Danger Soft
-          </HausButton>
-          <HausButton id="sb-btn-danger" variant="danger" size="sm">
-            Danger
+          <HausButton id="sb-btn-destructive" destructive size="sm">
+            Destructive
           </HausButton>
         </Row>
         <HausSegmentedControl

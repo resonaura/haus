@@ -69,7 +69,7 @@ export function IntegrationBrandDetailView({
   return (
     <Stack gapPx={14} style={{ layout: { width: pct(100) } }}>
       <Row align="center" justify="between">
-        <HausButton id="brand-detail-back" variant="ghost" size="sm" onPress={onBack}>
+        <HausButton id="brand-detail-back" variant="plain" size="sm" onPress={onBack}>
           <UiIcon name="arrow-left" size={14} />
           <Text size={12.5}>Back to all brands</Text>
         </HausButton>
@@ -184,7 +184,7 @@ export function IntegrationBrandDetailView({
 
                 <HausButton
                   id={`brand-driver-launch-${driver.id}`}
-                  variant={isTop ? 'primary' : 'secondary'}
+                  variant={isTop ? 'filled' : 'plain'}
                   size="sm"
                   disabled={busy}
                   style={{ layout: { flexShrink: 0 } }}

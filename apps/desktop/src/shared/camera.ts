@@ -1,4 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
+import type { CameraSnapshotFrame } from './native.js';
+export type CameraPreviewSnapshot = CameraSnapshotFrame | string;
+
 export interface CameraWarmRequest {
   readonly id: string;
   readonly camera: string;

@@ -45,24 +45,23 @@ it('shares a bounded authenticated thumbnail cache across poster/strip readers a
   expect(clear).toHaveBeenCalledTimes(media.mock.calls.length);
 });
 
-it('bounds repeated decoder exits and renews the same warm owner', async () => {
+it('recovers repeated decoder exits beyond the former retry cap and releases on dismissal', async () => {
   const { createViewer, requests, streams } = fixture();
   const status = vi.fn();
-  const frames = streams.open(hub, id, new AbortController().signal, status);
-  for (let i = 0; i < 4; i++) expect((await frames.next()).done).toBe(false);
-  await expect(frames.next()).rejects.toThrow('The live camera stream ended.');
-  expect(status.mock.calls.map(([value]) => value)).toEqual([
-    'playing',
-    'reconnecting',
-    'playing',
-    'reconnecting',
-    'playing',
-    'reconnecting',
-    'playing',
-  ]);
-  expect(createViewer).toHaveBeenCalledOnce();
-  expect(requests).toEqual([true, false, true, false, true, false, true, false]);
-  await streams.close();
+  const controller = new AbortController();
+  const frames = streams.open(hub, id, controller.signal, status);
+  try {
+    for (let n = 0; n < 7; n++) expect((await frames.next()).done).toBe(false);
+    expect(status.mock.calls.filter(([state]) => state === 'reconnecting')).toHaveLength(6);
+    expect(createViewer).toHaveBeenCalledOnce();
+    controller.abort();
+    await expect(frames.next()).rejects.toMatchObject({ name: 'AbortError' });
+    expect(requests).toEqual(Array.from({ length: 14 }, (_, n) => n % 2 === 0));
+  } finally {
+    controller.abort();
+    await frames.return(undefined);
+    await streams.close();
+  }
 });
 
 it('falls back to HLS when a worker does not support the advertised native stream', async () => {
@@ -131,13 +130,16 @@ it('cancels a pending restart when the view closes', async () => {
   await streams.close();
 });
 
-it('leaves failed initial negotiation to the manual Retry control', async () => {
+it('automatically retries an unavailable first frame and cancels cleanly when dismissed', async () => {
   const { requests, streams } = fixture(false);
-  const status = vi.fn();
-  const frames = streams.open(hub, id, new AbortController().signal, status);
-  await expect(frames.next()).rejects.toThrow('Haus Hub did not provide an HLS camera stream.');
-  expect(status).not.toHaveBeenCalled();
-  expect(requests).toEqual([true, false]);
+  const controller = new AbortController();
+  let retries = 0;
+  const frames = streams.open(hub, id, controller.signal, (state) => {
+    if (state === 'reconnecting' && ++retries === 2) controller.abort();
+  });
+  await expect(frames.next()).rejects.toMatchObject({ name: 'AbortError' });
+  expect(retries).toBe(2);
+  expect(requests).toEqual([true, false, true, false]);
   await streams.close();
 });
 

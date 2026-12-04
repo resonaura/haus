@@ -65,14 +65,10 @@ export class GpuiOptimisticBridge {
         .map((state) => state.entity_id),
     );
     const preservedArtwork = prev?.sceneArtwork
-      ? Object.fromEntries(
-          Object.entries(prev.sceneArtwork).filter(([id]) => sceneIds.has(id)),
-        )
+      ? Object.fromEntries(Object.entries(prev.sceneArtwork).filter(([id]) => sceneIds.has(id)))
       : undefined;
     const preservedConfigs = prev?.sceneConfigs
-      ? Object.fromEntries(
-          Object.entries(prev.sceneConfigs).filter(([id]) => sceneIds.has(id)),
-        )
+      ? Object.fromEntries(Object.entries(prev.sceneConfigs).filter(([id]) => sceneIds.has(id)))
       : undefined;
     const merged: Snapshot = {
       ...snapshot,

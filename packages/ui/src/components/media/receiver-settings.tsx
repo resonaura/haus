@@ -351,7 +351,7 @@ export function HubReceiverSettingsPanel({
               <HausButton
                 id="migration-inspect"
                 size="sm"
-                variant="secondary"
+                variant="plain"
                 onPress={onInspectLegacyMigration}
               >
                 Inspect host
@@ -361,7 +361,7 @@ export function HubReceiverSettingsPanel({
               <HausButton
                 id="migration-rollback"
                 size="sm"
-                variant="outline"
+                variant="plain"
                 onPress={onRollbackLegacyMigration}
               >
                 Rollback cutover
@@ -374,7 +374,7 @@ export function HubReceiverSettingsPanel({
       <Row justify="end" style={{ layout: { width: pct(100) } }}>
         <HausButton
           id="receiver-save"
-          variant="primary"
+          variant="filled"
           size="sm"
           onPress={() => {
             if (draft.friendlyName.trim() && draft.friendlyName.trim() !== config.friendlyName) {

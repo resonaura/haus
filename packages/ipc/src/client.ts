@@ -6,6 +6,7 @@
  */
 
 import type { Socket } from 'node:net';
+import { fetchTerminalTicket } from './ticket.js';
 import {
   TERMINAL_MAX_INPUT_BYTES,
   TERMINAL_PROOF_HEADER,
@@ -63,7 +64,7 @@ export class HausTerminalClient {
     private readonly getHubAccess: () => TerminalAccessCredentials | null,
     private readonly keyStore: TerminalKeyStorePort,
     private readonly publish: (event: HausTerminalEvent) => void,
-    private readonly fetchFn: typeof fetch = fetch,
+    private readonly fetchFn?: typeof fetch,
   ) {}
 
   has(id: unknown): boolean {
@@ -115,33 +116,38 @@ export class HausTerminalClient {
     this.publish({ sessionId: id, type: 'status', state: 'connecting', transport: 'hub' });
 
     const keypair = generateClientTerminalKeypair();
-    let rawResponse: Response;
+    let rawResponse: Awaited<ReturnType<typeof fetchTerminalTicket>>;
     try {
-      rawResponse = await this.fetchFn(`${origin}/api/servers/terminal/ticket`, {
-        method: 'POST',
-        redirect: 'error',
-        headers: {
-          authorization: `Bearer ${access.token}`,
-          'x-haus-client': '1',
-          'content-type': 'application/json',
+      rawResponse = await fetchTerminalTicket(
+        origin,
+        access,
+        {
+          method: 'POST',
+          redirect: 'error',
+          headers: {
+            authorization: `Bearer ${access.token}`,
+            'x-haus-client': '1',
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({
+            targetServerId: serverId,
+            cols,
+            rows,
+            clientEphemeralPublicKey: keypair.publicKeyPem,
+            clientNonce: keypair.clientNonce,
+            ...(request.target ? { target: request.target } : {}),
+          }),
+          signal: AbortSignal.timeout(TICKET_TIMEOUT_MS),
         },
-        body: JSON.stringify({
-          targetServerId: serverId,
-          cols,
-          rows,
-          clientEphemeralPublicKey: keypair.publicKeyPem,
-          clientNonce: keypair.clientNonce,
-          ...(request.target ? { target: request.target } : {}),
-        }),
-        signal: AbortSignal.timeout(TICKET_TIMEOUT_MS),
-      });
+        this.fetchFn,
+      );
     } catch {
       throw Error('Could not reach the Haus Hub to establish a secure terminal.');
     }
 
     if (operation.cancelled) return;
 
-    const rawText = await rawResponse.text();
+    const rawText = rawResponse.text;
     if (!rawResponse.ok) {
       let code = `http_${rawResponse.status}`;
       try {
@@ -209,6 +215,7 @@ export class HausTerminalClient {
           [TERMINAL_PROOF_HEADER]: crypto.proof,
         },
         timeoutMs: IPC_HANDSHAKE_TIMEOUT_MS,
+        tls: access.tls,
       });
       socket = dialed.socket;
       head = dialed.head;

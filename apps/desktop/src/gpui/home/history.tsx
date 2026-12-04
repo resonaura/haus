@@ -168,7 +168,7 @@ export function Statistics({ request }: { request?: StatisticsRequest }) {
             <HausButton
               key={item.id}
               size="sm"
-              variant={selected?.id === item.id ? 'secondary' : 'ghost'}
+              variant={selected?.id === item.id ? 'filled' : 'plain'}
               onPress={() => setSelected(item)}
             >
               <Text size={12}>{item.label}</Text>

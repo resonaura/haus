@@ -86,7 +86,7 @@ export function PairingRequestDialog({
         >
           {formatted}
         </Box>
-        <HausButton size="sm" variant="secondary" onPress={() => void copyCode()}>
+        <HausButton size="sm" variant="plain" onPress={() => void copyCode()}>
           {copied ? <Check size={14} /> : <Copy size={14} />}
           {copied ? 'Copied' : 'Copy code'}
         </HausButton>
@@ -102,7 +102,7 @@ export function PairingRequestDialog({
 
       <Box surfaceTokens={{ display: 'flex', justifyContent: 'center', marginTop: 16 }}>
         <HausButton
-          variant="ghost"
+          variant="plain"
           onPress={() => onDismiss(request.sessionId)}
           style={{ layout: { minWidth: px(120) } }}
         >

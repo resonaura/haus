@@ -1,10 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { Button, Toolbar } from '../../primitives/index.js';
+import { Button, Toolbar, ToolbarGroup } from '../../primitives/index.js';
 import type { ToolbarEntry, ToolbarItem } from '../../primitives/index.js';
 import type { UiIconName } from '../icons.js';
 import { CameraControlIcon } from './chrome/glyph.js';
 import { useCameraControlGlass } from './surfaces.js';
+import { CameraChromeScope } from './chrome/context.js';
 
 function createUiIcon(name: UiIconName) {
   return <CameraControlIcon name={name} />;
@@ -28,9 +29,10 @@ export function CameraToolButton({
   readonly onPress: () => void;
 }) {
   const material = useCameraControlGlass();
-  return (
+  const control = (
     <Button
       id={id}
+      variant="glass"
       size="lg"
       style={{ material }}
       icon={<CameraControlIcon name={icon} />}
@@ -42,6 +44,15 @@ export function CameraToolButton({
       onPress={onPress}
     />
   );
+  const region =
+    id === 'dialog-close'
+      ? 'close'
+      : id === 'camera-settings-toggle'
+        ? 'settings'
+        : id === 'camera-ptz-toggle'
+          ? 'ptz'
+          : undefined;
+  return region ? <CameraChromeScope name={region}>{control}</CameraChromeScope> : control;
 }
 
 export function CameraToolbar({
@@ -110,8 +121,27 @@ export function CameraToolbar({
     <Toolbar
       className={className}
       size="lg"
-      groupStyle={{ material }}
-      items={[items, ...(extras ?? [])]}
+      items={[
+        <CameraChromeScope key="tools" name="tools">
+          <ToolbarGroup size="lg" style={{ material }}>
+            {items.map((item) => (
+              <Button
+                key={item.id}
+                id={item.id}
+                size="lg"
+                variant="plain"
+                icon={item.icon}
+                title={item.label}
+                aria-label={item.label}
+                aria-pressed={item.pressed}
+                disabled={item.disabled}
+                onPress={item.onSelect}
+              />
+            ))}
+          </ToolbarGroup>
+        </CameraChromeScope>,
+        ...(extras ?? []),
+      ]}
     />
   );
 }

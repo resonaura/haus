@@ -89,13 +89,22 @@ export function AutomationsGalleryView({
         wrap
         dataAttrs={{ 'data-haus-glass-rim': 'managed' }}
         style={{
-          layout: { width: pct(100), padding: insets(20), position: 'relative', overflow: 'hidden' },
+          layout: {
+            width: pct(100),
+            padding: insets(20),
+            position: 'relative',
+            overflow: 'hidden',
+          },
           material: new SolidMaterial(colorToken('surfaceSecondary')),
           border: { width: 1, color: colorToken('border') },
           corners: corners(22, 'superellipse', 1.4),
         }}
       >
-        <Row align="center" gapPx={16} style={{ layout: { flexGrow: 1, minWidth: px(240), zIndex: 1 } }}>
+        <Row
+          align="center"
+          gapPx={16}
+          style={{ layout: { flexGrow: 1, minWidth: px(240), zIndex: 1 } }}
+        >
           <Box
             style={{
               layout: {
@@ -118,7 +127,8 @@ export function AutomationsGalleryView({
               Automations for a thoughtful home
             </Text>
             <Text size={11.5} tone="muted" style={{ typography: { lineHeight: 1.5 } }}>
-              Connect switches, events, schedules, and accessories visually — or start from a template.
+              Connect switches, events, schedules, and accessories visually — or start from a
+              template.
             </Text>
           </Stack>
         </Row>
@@ -127,7 +137,7 @@ export function AutomationsGalleryView({
           {canImportHa && onImportHa && (
             <HausButton
               id="automations-import-ha"
-              variant="secondary"
+              variant="plain"
               size="sm"
               disabled={!canCreate}
               onPress={onImportHa}
@@ -138,7 +148,7 @@ export function AutomationsGalleryView({
           )}
           <HausButton
             id="automations-create"
-            variant="primary"
+            variant="filled"
             size="sm"
             disabled={!canCreate}
             onPress={onCreate}
@@ -175,7 +185,13 @@ export function AutomationsGalleryView({
       )}
 
       {items.length > 0 && (
-        <Row align="center" justify="between" gapPx={10} wrap style={{ layout: { width: pct(100) } }}>
+        <Row
+          align="center"
+          justify="between"
+          gapPx={10}
+          wrap
+          style={{ layout: { width: pct(100) } }}
+        >
           <Row
             align="center"
             gapPx={8}
@@ -256,7 +272,12 @@ export function AutomationsGalleryView({
           gapPx={8}
           dataAttrs={{ 'data-haus-glass-rim': 'managed' }}
           style={{
-            layout: { width: pct(100), padding: insets(34, 20), position: 'relative', overflow: 'hidden' },
+            layout: {
+              width: pct(100),
+              padding: insets(34, 20),
+              position: 'relative',
+              overflow: 'hidden',
+            },
             material: new SolidMaterial(colorToken('surfaceSecondary')),
             border: { width: 1, color: colorToken('border') },
             corners: corners(22, 'superellipse', 1.4),

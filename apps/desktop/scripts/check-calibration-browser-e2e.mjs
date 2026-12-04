@@ -42,10 +42,21 @@ function createDisposableHttpsCertForIp(ip) {
   execFileSync(
     'openssl',
     [
-      'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
-      '-keyout', keyPath, '-out', certPath, '-days', '1',
-      '-subj', `/CN=${ip}`,
-      '-addext', `subjectAltName=IP:${ip}`,
+      'req',
+      '-x509',
+      '-newkey',
+      'rsa:2048',
+      '-nodes',
+      '-keyout',
+      keyPath,
+      '-out',
+      certPath,
+      '-days',
+      '1',
+      '-subj',
+      `/CN=${ip}`,
+      '-addext',
+      `subjectAltName=IP:${ip}`,
     ],
     { stdio: 'pipe' },
   );
@@ -119,96 +130,101 @@ async function run() {
       callback(-2);
     });
 
-    server = https.createServer({ key: tlsMaterial.key, cert: tlsMaterial.cert }, async (req, res) => {
-      const url = new URL(req.url ?? '/', `https://${TEST_HOST}`);
-      const auth = String(req.headers.authorization ?? '');
-      const bearer = auth.toLowerCase().startsWith('bearer ') ? auth.slice(7).trim() : '';
+    server = https.createServer(
+      { key: tlsMaterial.key, cert: tlsMaterial.cert },
+      async (req, res) => {
+        const url = new URL(req.url ?? '/', `https://${TEST_HOST}`);
+        const auth = String(req.headers.authorization ?? '');
+        const bearer = auth.toLowerCase().startsWith('bearer ') ? auth.slice(7).trim() : '';
 
-      if (url.pathname === '/api/media/overview' || url.pathname === '/api/devices') {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'unauthorized_general_api' }));
-        return;
-      }
-
-      const webMatch = /^\/api\/media\/calibration\/web\/([^/]+)$/.exec(url.pathname);
-      if (webMatch && req.method === 'GET') {
-        const sid = decodeURIComponent(webMatch[1]);
-        if (!coordinator.getSnapshot(sid)) {
-          res.writeHead(404);
-          res.end('not_found');
-          return;
-        }
-        res.writeHead(200, {
-          'Content-Type': 'text/html; charset=utf-8',
-          'Cache-Control': 'no-store',
-          'X-Frame-Options': 'DENY',
-          'Referrer-Policy': 'no-referrer',
-          'X-Content-Type-Options': 'nosniff',
-        });
-        res.end(renderCalibrationBrowserHtml(sid));
-        return;
-      }
-
-      const apiMatch = /^\/api\/media\/calibration\/sessions\/([^/]+)(?:\/([^/]+))?$/.exec(
-        url.pathname,
-      );
-      if (apiMatch) {
-        const sid = decodeURIComponent(apiMatch[1]);
-        const action = apiMatch[2] ?? '';
-
-        if (action === 'claim' && req.method === 'POST') {
-          try {
-            const body = await readJsonBody(req);
-            const claimed = coordinator.claimParticipant(sid, bearer, body);
-            res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify(claimed));
-          } catch (err) {
-            const msg = err instanceof Error ? err.message : String(err);
-            const code = msg === 'calibration_session_already_claimed' ? 409 : 401;
-            res.writeHead(code, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ error: msg }));
-          }
-          return;
-        }
-
-        if (!coordinator.validateScopedToken(sid, bearer)) {
+        if (url.pathname === '/api/media/overview' || url.pathname === '/api/devices') {
           res.writeHead(401, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'invalid_calibration_token' }));
+          res.end(JSON.stringify({ error: 'unauthorized_general_api' }));
           return;
         }
-        try {
-          if (req.method === 'GET' && !action) {
-            res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify(coordinator.getSnapshot(sid)));
-            return;
-          }
-          const body = await readJsonBody(req);
-          let snap;
-          if (action === 'connect-mic') snap = coordinator.connectMicrophone(sid, body);
-          else if (action === 'ambient') snap = coordinator.reportAmbientNoise(sid, body);
-          else if (action === 'probe') snap = await coordinator.triggerSpeakerProbe(sid, body.speakerIndex ?? 0);
-          else if (action === 'measurement') snap = coordinator.recordClientTrialMeasurement(sid, body);
-          else if (action === 'apply') snap = await coordinator.applyComputedCompensation(sid);
-          else if (action === 'finalize') snap = await coordinator.finalizeAndApply(sid, body);
-          else if (action === 'cancel') snap = coordinator.cancelSession(sid, body.reason);
-          else {
-            res.writeHead(404);
-            res.end('unknown_action');
-            return;
-          }
-          res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify(snap));
-          return;
-        } catch (err) {
-          res.writeHead(400, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: err instanceof Error ? err.message : String(err) }));
-          return;
-        }
-      }
 
-      res.writeHead(404);
-      res.end('not_found');
-    });
+        const webMatch = /^\/api\/media\/calibration\/web\/([^/]+)$/.exec(url.pathname);
+        if (webMatch && req.method === 'GET') {
+          const sid = decodeURIComponent(webMatch[1]);
+          if (!coordinator.getSnapshot(sid)) {
+            res.writeHead(404);
+            res.end('not_found');
+            return;
+          }
+          res.writeHead(200, {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Cache-Control': 'no-store',
+            'X-Frame-Options': 'DENY',
+            'Referrer-Policy': 'no-referrer',
+            'X-Content-Type-Options': 'nosniff',
+          });
+          res.end(renderCalibrationBrowserHtml(sid));
+          return;
+        }
+
+        const apiMatch = /^\/api\/media\/calibration\/sessions\/([^/]+)(?:\/([^/]+))?$/.exec(
+          url.pathname,
+        );
+        if (apiMatch) {
+          const sid = decodeURIComponent(apiMatch[1]);
+          const action = apiMatch[2] ?? '';
+
+          if (action === 'claim' && req.method === 'POST') {
+            try {
+              const body = await readJsonBody(req);
+              const claimed = coordinator.claimParticipant(sid, bearer, body);
+              res.writeHead(200, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify(claimed));
+            } catch (err) {
+              const msg = err instanceof Error ? err.message : String(err);
+              const code = msg === 'calibration_session_already_claimed' ? 409 : 401;
+              res.writeHead(code, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ error: msg }));
+            }
+            return;
+          }
+
+          if (!coordinator.validateScopedToken(sid, bearer)) {
+            res.writeHead(401, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'invalid_calibration_token' }));
+            return;
+          }
+          try {
+            if (req.method === 'GET' && !action) {
+              res.writeHead(200, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify(coordinator.getSnapshot(sid)));
+              return;
+            }
+            const body = await readJsonBody(req);
+            let snap;
+            if (action === 'connect-mic') snap = coordinator.connectMicrophone(sid, body);
+            else if (action === 'ambient') snap = coordinator.reportAmbientNoise(sid, body);
+            else if (action === 'probe')
+              snap = await coordinator.triggerSpeakerProbe(sid, body.speakerIndex ?? 0);
+            else if (action === 'measurement')
+              snap = coordinator.recordClientTrialMeasurement(sid, body);
+            else if (action === 'apply') snap = await coordinator.applyComputedCompensation(sid);
+            else if (action === 'finalize') snap = await coordinator.finalizeAndApply(sid, body);
+            else if (action === 'cancel') snap = coordinator.cancelSession(sid, body.reason);
+            else {
+              res.writeHead(404);
+              res.end('unknown_action');
+              return;
+            }
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify(snap));
+            return;
+          } catch (err) {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: err instanceof Error ? err.message : String(err) }));
+            return;
+          }
+        }
+
+        res.writeHead(404);
+        res.end('not_found');
+      },
+    );
 
     await new Promise((resolve) => server.listen(0, TEST_HOST, resolve));
     const port = server.address().port;
@@ -216,14 +232,28 @@ async function run() {
 
     const targets = [
       {
-        physicalDeviceId: 'spk-dac', endpointId: 'spk-dac:ep', label: 'Narnia DAC',
-        protocol: 'physical', hubId: 'hub-narnia', audioBackend: 'coreaudio',
-        bluetoothProfile: 'none', codec: 'pcm-f32le', sampleRate: 48_000, channelLayout: '2.0',
+        physicalDeviceId: 'spk-dac',
+        endpointId: 'spk-dac:ep',
+        label: 'Narnia DAC',
+        protocol: 'physical',
+        hubId: 'hub-narnia',
+        audioBackend: 'coreaudio',
+        bluetoothProfile: 'none',
+        codec: 'pcm-f32le',
+        sampleRate: 48_000,
+        channelLayout: '2.0',
       },
       {
-        physicalDeviceId: 'spk-bt', endpointId: 'spk-bt:ep', label: 'Narnia Bluetooth',
-        protocol: 'bluetooth', hubId: 'hub-narnia', audioBackend: 'pipewire',
-        bluetoothProfile: 'a2dp', codec: 'aac', sampleRate: 48_000, channelLayout: '2.0',
+        physicalDeviceId: 'spk-bt',
+        endpointId: 'spk-bt:ep',
+        label: 'Narnia Bluetooth',
+        protocol: 'bluetooth',
+        hubId: 'hub-narnia',
+        audioBackend: 'pipewire',
+        bluetoothProfile: 'a2dp',
+        codec: 'aac',
+        sampleRate: 48_000,
+        channelLayout: '2.0',
       },
     ];
 
@@ -236,9 +266,19 @@ async function run() {
       targets,
     });
     const sessionId = created.snapshot.sessionId;
-    assert.equal(created.snapshot.qrReachableFromPhone, true, 'Non-localhost HTTPS origin must be phone-reachable');
-    assert.equal(created.snapshot.secureContextRequired, false, 'HTTPS origin satisfies secure context');
-    const qrModules = QRCode.create(created.snapshot.browserUrl, { errorCorrectionLevel: 'M' }).modules;
+    assert.equal(
+      created.snapshot.qrReachableFromPhone,
+      true,
+      'Non-localhost HTTPS origin must be phone-reachable',
+    );
+    assert.equal(
+      created.snapshot.secureContextRequired,
+      false,
+      'HTTPS origin satisfies secure context',
+    );
+    const qrModules = QRCode.create(created.snapshot.browserUrl, {
+      errorCorrectionLevel: 'M',
+    }).modules;
     assert.ok(qrModules.size >= 29, 'QR matrix must encode actual HTTPS browser URL');
 
     // 2. Open real headless Chromium directly at the non-localhost HTTPS QR URL!
@@ -250,7 +290,13 @@ async function run() {
     });
     await win.loadURL(created.snapshot.browserUrl);
 
-    let initialState = { hash: '', isSecureContext: false, speakers: 0, claimed: false, openAppHref: '' };
+    let initialState = {
+      hash: '',
+      isSecureContext: false,
+      speakers: 0,
+      claimed: false,
+      openAppHref: '',
+    };
     const loadDeadline = Date.now() + 6000;
     while (Date.now() < loadDeadline) {
       initialState = await win.webContents.executeJavaScript(`({
@@ -263,11 +309,22 @@ async function run() {
       if (initialState.speakers === 2 && initialState.claimed) break;
       await new Promise((r) => setTimeout(r, 80));
     }
-    assert.equal(initialState.isSecureContext, true, 'Non-localhost HTTPS origin must establish real window.isSecureContext');
-    assert.equal(initialState.hash, '', 'URL fragment token must be stripped via history.replaceState');
+    assert.equal(
+      initialState.isSecureContext,
+      true,
+      'Non-localhost HTTPS origin must establish real window.isSecureContext',
+    );
+    assert.equal(
+      initialState.hash,
+      '',
+      'URL fragment token must be stripped via history.replaceState',
+    );
     assert.equal(initialState.speakers, 2, 'Mobile browser must display both speakers');
     assert.equal(initialState.claimed, true, 'First browser must claim one-time QR token');
-    assert.ok(initialState.openAppHref.startsWith('haus://calibrate?'), 'Open in Haus App handoff link must be configured');
+    assert.ok(
+      initialState.openAppHref.startsWith('haus://calibrate?'),
+      'Open in Haus App handoff link must be configured',
+    );
 
     // 3. Adversarial #18: Second attacker browser trying to reuse the ORIGINAL QR token MUST be rejected!
     const replayClaimRes = await win.webContents.executeJavaScript(`(async () => {
@@ -282,9 +339,21 @@ async function run() {
       });
       return { replayClaimStatus: r1.status, replayGetStatus: r2.status, generalApiStatus: r3.status };
     })()`);
-    assert.equal(replayClaimRes.replayClaimStatus, 409, 'Second claim of QR token must fail with HTTP 409');
-    assert.equal(replayClaimRes.replayGetStatus, 401, 'Original QR token must be dead after claim (HTTP 401)');
-    assert.equal(replayClaimRes.generalApiStatus, 401, 'Calibration token must fail on /api/media/overview (HTTP 401)');
+    assert.equal(
+      replayClaimRes.replayClaimStatus,
+      409,
+      'Second claim of QR token must fail with HTTP 409',
+    );
+    assert.equal(
+      replayClaimRes.replayGetStatus,
+      401,
+      'Original QR token must be dead after claim (HTTP 401)',
+    );
+    assert.equal(
+      replayClaimRes.generalApiStatus,
+      401,
+      'Calibration token must fail on /api/media/overview (HTTP 401)',
+    );
 
     // 4. Start real AudioWorklet microphone capture over HTTPS
     await win.webContents.executeJavaScript(`document.getElementById('btn-start').click()`);
@@ -303,12 +372,32 @@ async function run() {
     await coordinator.triggerSpeakerProbe(sessionId, 0);
     coordinator.recordClientTrialMeasurement(sessionId, {
       endpointId: 'spk-dac:ep',
-      measurement: { valid: true, delayMs: 14.2, delaySamples: 682, snrDb: 29, confidence: 0.93, clipped: false, directPathSelected: true, sampleRate: 48_000, clockDomain: 'browser-audio-context' },
+      measurement: {
+        valid: true,
+        delayMs: 14.2,
+        delaySamples: 682,
+        snrDb: 29,
+        confidence: 0.93,
+        clipped: false,
+        directPathSelected: true,
+        sampleRate: 48_000,
+        clockDomain: 'browser-audio-context',
+      },
     });
     await coordinator.triggerSpeakerProbe(sessionId, 1);
     coordinator.recordClientTrialMeasurement(sessionId, {
       endpointId: 'spk-bt:ep',
-      measurement: { valid: true, delayMs: 196.7, delaySamples: 9442, snrDb: 25, confidence: 0.89, clipped: false, directPathSelected: true, sampleRate: 48_000, clockDomain: 'browser-audio-context' },
+      measurement: {
+        valid: true,
+        delayMs: 196.7,
+        delaySamples: 9442,
+        snrDb: 25,
+        confidence: 0.89,
+        clipped: false,
+        directPathSelected: true,
+        sampleRate: 48_000,
+        clockDomain: 'browser-audio-context',
+      },
     });
     await coordinator.applyComputedCompensation(sessionId);
     const completed = await coordinator.finalizeAndApply(sessionId, {

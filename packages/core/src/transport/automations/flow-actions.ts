@@ -199,7 +199,10 @@ export function parseDeviceActionTargets(
     };
   } else if (
     domain === 'media_player' &&
-    (method === 'turn_off' || method === 'turn_on' || method === 'media_play' || method === 'media_pause')
+    (method === 'turn_off' ||
+      method === 'turn_on' ||
+      method === 'media_play' ||
+      method === 'media_pause')
   ) {
     baseTarget = {
       state:

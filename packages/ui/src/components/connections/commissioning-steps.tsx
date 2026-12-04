@@ -69,7 +69,7 @@ export function CommissioningCodeStep({
           </Text>
           <HausButton
             id="commissioning-demo-pin"
-            variant="secondary"
+            variant="plain"
             size="sm"
             onPress={() => onCodeChange('482-91-635')}
           >
@@ -77,7 +77,7 @@ export function CommissioningCodeStep({
           </HausButton>
           <HausButton
             id="commissioning-demo-matter"
-            variant="secondary"
+            variant="plain"
             size="sm"
             onPress={() => onCodeChange('MT:Y.K9042C00KA0648G00')}
           >
@@ -171,7 +171,7 @@ export function CommissioningCredentialsStep({
           <Text size={12} weight={600}>
             Wi-Fi password
           </Text>
-          <HausButton variant="ghost" size="sm" onPress={onToggleShowPassword}>
+          <HausButton variant="plain" size="sm" onPress={onToggleShowPassword}>
             <UiIcon name={showPassword ? 'eye-off' : 'eye'} size={13} />
             <Text size={11.5}>{showPassword ? 'Hide' : 'Show'}</Text>
           </HausButton>

@@ -88,7 +88,7 @@ export function hueSceneArtwork(
     const groupName =
       typeof state.attributes.group_name === 'string'
         ? state.attributes.group_name
-        : (areaId ? areas.get(areaId) : undefined) ?? device?.name ?? undefined;
+        : ((areaId ? areas.get(areaId) : undefined) ?? device?.name ?? undefined);
     const name =
       typeof state.attributes.name === 'string'
         ? state.attributes.name
@@ -97,8 +97,7 @@ export function hueSceneArtwork(
     const strippedUniqueId = rawUniqueId.replace(/^ep_/, '').replace(/:scene$/, '');
     const exact = scenes.filter(
       (scene) =>
-        typeof scene.id === 'string' &&
-        (scene.id === rawUniqueId || scene.id === strippedUniqueId),
+        typeof scene.id === 'string' && (scene.id === rawUniqueId || scene.id === strippedUniqueId),
     );
     const byGroup = exact.length
       ? exact
@@ -108,7 +107,11 @@ export function hueSceneArtwork(
           if (typeof groupId !== 'string') return false;
           if (groupIds.includes(groupId)) return true;
           const bridgeGroupName = groups.get(groupId);
-          if (groupName && bridgeGroupName && normalized(bridgeGroupName) === normalized(groupName)) {
+          if (
+            groupName &&
+            bridgeGroupName &&
+            normalized(bridgeGroupName) === normalized(groupName)
+          ) {
             return true;
           }
           if (bridgeGroupName) {

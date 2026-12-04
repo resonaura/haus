@@ -119,10 +119,16 @@ export function startIsolatedLoopbackHub(state) {
         }
         if (req.method === 'POST' && url === '/api/media/intercom/calls') {
           res.writeHead(201, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ callId: 'ic-electron-1', state: 'speaking', playbackDucked: true }));
+          res.end(
+            JSON.stringify({ callId: 'ic-electron-1', state: 'speaking', playbackDucked: true }),
+          );
           return;
         }
-        if (req.method === 'POST' && url.includes('/api/media/intercom/calls/') && url.endsWith('/stop')) {
+        if (
+          req.method === 'POST' &&
+          url.includes('/api/media/intercom/calls/') &&
+          url.endsWith('/stop')
+        ) {
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ stopped: true }));
           return;
@@ -152,7 +158,11 @@ export function startIsolatedLoopbackHub(state) {
 export function registerIsolatedIpc(hubUrl, getWin, state) {
   const handle = (ch, fn) => ipcMain.handle(ch, fn);
   handle('haus:cached-home', () => ({ capturedAt: Date.now(), snapshot: SYNTHETIC_SNAPSHOT }));
-  handle('haus:session', () => ({ url: hubUrl, name: 'Isolated Narnia Lab Hub', kind: 'haus-hub' }));
+  handle('haus:session', () => ({
+    url: hubUrl,
+    name: 'Isolated Narnia Lab Hub',
+    kind: 'haus-hub',
+  }));
   handle('haus:preferences', () => state.savedPreferences);
   handle('haus:set-preferences', (_ev, patch) => {
     state.savedPreferences = { ...state.savedPreferences, ...patch };
@@ -224,7 +234,11 @@ export function registerIsolatedIpc(hubUrl, getWin, state) {
     return state.driverStatus;
   });
   handle('haus:system-audio-select-default', () => {
-    state.driverStatus = { ...state.driverStatus, state: 'installed-active', isDefaultOutput: true };
+    state.driverStatus = {
+      ...state.driverStatus,
+      state: 'installed-active',
+      isDefaultOutput: true,
+    };
     getWin()?.webContents.send('haus:event', {
       type: 'system-audio-default-changed',
       status: state.driverStatus,

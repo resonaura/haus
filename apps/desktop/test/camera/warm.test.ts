@@ -8,7 +8,7 @@ const hub = 'https://warm.invalid',
 const first = '00000000-0000-0000-0000-000000000001',
   second = '00000000-0000-0000-0000-000000000002';
 const command = (action: CameraWarmRequest['action'], id = first) => ({ id, camera, hub, action });
-function fixture(retentionAllowed = true) {
+function fixture(retentionAllowed = true, canRetain = false) {
   const requests: boolean[] = [];
   const state = { hub, failRelease: false, failRenew: false };
   const request = vi.fn(async (input: unknown) => {
@@ -33,6 +33,7 @@ function fixture(retentionAllowed = true) {
     onError = vi.fn();
   const sessions = new CameraWarmSessions({
     currentHub: () => state.hub,
+    canRetain: () => canRetain,
     createViewer,
     onInterrupted: interrupted,
     onError,
@@ -41,6 +42,25 @@ function fixture(retentionAllowed = true) {
 }
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
+
+it('keeps one permitted warm owner across tab unmounts, then releases after the bounded grace period', async () => {
+  const { sessions, requests, createViewer } = fixture(true, true);
+  await sessions.request(command('open'));
+  await sessions.request(command('play'));
+  await sessions.request(command('close'));
+  await vi.advanceTimersByTimeAsync(5_000);
+  await sessions.request(command('open', second));
+  await sessions.request(command('play', second));
+  expect(createViewer).toHaveBeenCalledOnce();
+  expect(requests).toEqual([true]);
+  await sessions.request(command('close', second));
+  await vi.advanceTimersByTimeAsync(29_999);
+  expect(requests).not.toContain(false);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(requests.at(-1)).toBe(false);
+  await sessions.close();
+  expect(vi.getTimerCount()).toBe(0);
+});
 
 it('retains one server owner through recordings and routes media/signalling to that viewer', async () => {
   const { sessions, requests, viewer, createViewer } = fixture();

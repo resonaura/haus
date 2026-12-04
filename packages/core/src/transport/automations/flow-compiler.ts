@@ -75,13 +75,13 @@ export function parseAutomationFlow(
 
   const absorbedConditionIndices = new Set<number>();
   let absorbedWeekdays: AutomationWeekday[] = [];
-  if (rawTriggers.length === 1 && (rawTriggers[0]?.trigger ?? rawTriggers[0]?.platform) === 'time') {
+  if (
+    rawTriggers.length === 1 &&
+    (rawTriggers[0]?.trigger ?? rawTriggers[0]?.platform) === 'time'
+  ) {
     const weekdayIdx = rawConditions.findIndex(
       (cond) =>
-        cond.condition === 'time' &&
-        Array.isArray(cond.weekday) &&
-        !cond.after &&
-        !cond.before,
+        cond.condition === 'time' && Array.isArray(cond.weekday) && !cond.after && !cond.before,
     );
     if (weekdayIdx >= 0) {
       absorbedConditionIndices.add(weekdayIdx);
@@ -98,7 +98,12 @@ export function parseAutomationFlow(
     const id = `when-${triggers.length}`;
 
     if (type === 'time' && typeof item.at === 'string') {
-      triggers.push({ id, kind: 'time', at: normalizeTimeDisplay(item.at), weekdays: absorbedWeekdays });
+      triggers.push({
+        id,
+        kind: 'time',
+        at: normalizeTimeDisplay(item.at),
+        weekdays: absorbedWeekdays,
+      });
       continue;
     }
     if (type === 'sun') {

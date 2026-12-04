@@ -161,7 +161,7 @@ export function DeviceMoveDialog({
       )}
       <Box className="registry-dialog-actions">
         <Text role="status">{busy ? `Moving ${done} of ${activePlan.length}…` : ''}</Text>
-        <HausButton variant="ghost" isDisabled={busy} onPress={onClose}>
+        <HausButton variant="plain" isDisabled={busy} onPress={onClose}>
           {results ? 'Done' : 'Cancel'}
         </HausButton>
         {(!results || results.some((result) => result.error)) && (

@@ -141,3 +141,31 @@ export function cameraOperating({
     },
   };
 }
+
+import type { IntegratedCameraConfig } from './integrated.js';
+import type { NativeCameraRuntime } from './runtime.js';
+export async function writeCameraOperating(
+  camera: IntegratedCameraConfig | undefined,
+  native: NativeCameraRuntime | undefined,
+  cameraId: string,
+  control: 'indicator' | 'nightVision',
+  entityId: string,
+  value: boolean,
+): Promise<{ accepted: boolean }> {
+  const cam = camera;
+  if (cam?.onOperatingChange && entityId === `native:${cam.id}:${control}`) {
+    await cam.onOperatingChange(control, value);
+    if (cam) cam.operating = { ...cam.operating, [control]: value };
+    return { accepted: true };
+  }
+  if (native?.manages(cameraId)) {
+    await native.writeOperating(cameraId, control, entityId, value);
+    return { accepted: true };
+  }
+  if (!cam) throw new Error('camera_not_found');
+  if (cam.onOperatingChange) {
+    await cam.onOperatingChange(control, value);
+  }
+  if (cam) cam.operating = { ...cam.operating, [control]: value };
+  return { accepted: true };
+}

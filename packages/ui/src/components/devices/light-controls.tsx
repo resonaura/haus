@@ -1,14 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useEffect, useState } from 'react';
-import {
-  colorToken,
-  corners,
-  insets,
-  pct,
-  px,
-  rgba,
-} from '../../ir/geometry.js';
+import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
 import {
   Box,
@@ -132,7 +125,9 @@ export function LightColorPanel({
                       justifyContent: 'center',
                     },
                     corners: corners(999, 'round'),
-                    material: new SolidMaterial(rgba(preset.rgb[0], preset.rgb[1], preset.rgb[2], 1)),
+                    material: new SolidMaterial(
+                      rgba(preset.rgb[0], preset.rgb[1], preset.rgb[2], 1),
+                    ),
                     border: {
                       width: selected ? 2 : 1,
                       color: selected ? colorToken('textPrimary') : colorToken('borderSubtle'),
@@ -187,7 +182,7 @@ export function LightColorPanel({
           <HausButton
             id={`${idPrefix}-hsv-toggle`}
             size="sm"
-            variant="ghost"
+            variant="plain"
             onPress={() => setExpanded((prev) => !prev)}
           >
             <Row align="center" gapPx={6} style={{ pointerEvents: 'none' }}>

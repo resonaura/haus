@@ -109,7 +109,7 @@ export function PluginInstallFlowView({
     <Stack gapPx={14} style={{ layout: { width: pct(100) } }}>
       {!hideInlineActions && onBack && !busy && (
         <Row>
-          <HausButton id="plugin-install-back" variant="ghost" size="sm" onPress={onBack}>
+          <HausButton id="plugin-install-back" variant="plain" size="sm" onPress={onBack}>
             <UiIcon name="arrow-left" size={14} />
             <Text size={12.5}>Back</Text>
           </HausButton>
@@ -175,7 +175,7 @@ export function PluginInstallFlowView({
             <Row gapPx={8} wrap>
               {plugin.documentationUrl && (
                 <HausButton
-                  variant="ghost"
+                  variant="plain"
                   size="sm"
                   onPress={() => onOpenExternal(plugin.documentationUrl!)}
                 >
@@ -185,7 +185,7 @@ export function PluginInstallFlowView({
               )}
               {plugin.repositoryUrl && (
                 <HausButton
-                  variant="ghost"
+                  variant="plain"
                   size="sm"
                   onPress={() => onOpenExternal(plugin.repositoryUrl!)}
                 >
@@ -249,7 +249,7 @@ export function PluginInstallFlowView({
                 </Stack>
               </Row>
               {onContinueSetup && (
-                <HausButton variant="primary" size="sm" onPress={onContinueSetup}>
+                <HausButton variant="filled" size="sm" onPress={onContinueSetup}>
                   <Text
                     size={12}
                     style={{ typography: { color: colorToken('accentForeground'), weight: 600 } }}
@@ -265,7 +265,7 @@ export function PluginInstallFlowView({
             <Row justify="end" gapPx={8} style={{ layout: { width: pct(100) } }}>
               <HausButton
                 id="plugin-install-submit"
-                variant="primary"
+                variant="filled"
                 disabled={busy}
                 onPress={onInstall}
               >

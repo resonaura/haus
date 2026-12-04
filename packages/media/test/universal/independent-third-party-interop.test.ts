@@ -12,10 +12,7 @@ import { createServer as createNetServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  AirPlayRtspControlServer,
-  AirPlayRtspSenderClient,
-} from '../../src/protocols/airplay.js';
+import { AirPlayRtspControlServer, AirPlayRtspSenderClient } from '../../src/protocols/airplay.js';
 import {
   CastV2DevReceiverServer,
   createOpenScreenDeveloperReceiverIdentity,
@@ -96,7 +93,10 @@ describe('Independent Third-Party Protocol Interoperability (Sections 11 & 12)',
   const cleanups: Array<() => Promise<void>> = [];
 
   afterEach(async () => {
-    while (cleanups.length > 0) await cleanups.pop()?.().catch(() => undefined);
+    while (cleanups.length > 0)
+      await cleanups
+        .pop()?.()
+        .catch(() => undefined);
   });
 
   it.skipIf(!HAS_INTEROP_PYTHON)(

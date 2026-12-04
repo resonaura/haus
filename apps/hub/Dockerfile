@@ -103,7 +103,7 @@ RUN --mount=type=bind,source=apps/hub/test,target=/workspace/apps/hub/test,reado
 FROM ghcr.io/astral-sh/uv:0.11 AS uv-bin
 
 FROM node:24-bookworm-slim AS ha-venv-builder
-ARG HA_VERSION=""
+ARG HA_VERSION=2026.11.2
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates build-essential pkg-config libffi-dev libssl-dev zlib1g-dev libjpeg62-turbo-dev libusb-1.0-0-dev libudev-dev \
     && rm -rf /var/lib/apt/lists/*
@@ -137,6 +137,7 @@ COPY --from=ha-venv-builder /opt/ha-venv /opt/ha-venv
 WORKDIR /app
 COPY --chown=node:node LICENSE /usr/share/licenses/haus/LICENSE
 COPY --chown=node:node THIRD_PARTY_NOTICES /usr/share/licenses/haus/THIRD_PARTY_NOTICES
+COPY --chown=node:node apps/hub/deploy/requirements.py /app/deploy/requirements.py
 COPY --from=media-verification --chown=node:node /prod/hub ./
 COPY --from=camera-media-builder /src/build/haus-camera-media /usr/local/bin/haus-camera-media
 COPY --from=camera-media-builder /src/build-vision/haus-vision-worker /usr/local/bin/haus-vision-worker
@@ -147,7 +148,7 @@ RUN node dist/cli/catalog.js seed --out-dir /opt/ha-catalog-seed \
     && ln -sfn /data/ha-flow/config /config \
     && chown -R node:node /data /opt/ha-catalog-seed
 USER node
-ENV NODE_ENV=production HAUS_DATA=/data HAUS_CONTAINER=true HAUS_CATALOG_SEED_DIR=/opt/ha-catalog-seed HAUS_VISION_BIN=/usr/local/bin/haus-vision-worker HAUS_CAMERA_MEDIA_BIN=/usr/local/bin/haus-camera-media HAUS_ICON_WORKER_BIN=/usr/local/bin/haus-icon-worker HAUS_HA_PYTHON=/opt/ha-venv/bin/python UV_CACHE_DIR=/data/uv-cache
+ENV NODE_ENV=production HAUS_DATA=/data HAUS_CONTAINER=true HAUS_CATALOG_SEED_DIR=/opt/ha-catalog-seed HAUS_VISION_BIN=/usr/local/bin/haus-vision-worker HAUS_CAMERA_MEDIA_BIN=/usr/local/bin/haus-camera-media HAUS_ICON_WORKER_BIN=/usr/local/bin/haus-icon-worker HAUS_HA_PYTHON=/opt/ha-venv/bin/python HAUS_HA_REQUIREMENTS_SCRIPT=/app/deploy/requirements.py HAUS_UV_BIN=/usr/local/bin/uv UV_CACHE_DIR=/data/uv-cache
 EXPOSE 8790 8098 8099 8555-8586/udp 8600-8631/udp
 VOLUME ["/data"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=45s CMD ["node", "dist/cli/health.js"]

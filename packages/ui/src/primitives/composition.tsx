@@ -8,7 +8,7 @@ import {
 import { insets, pct, rgba } from '../ir/geometry.js';
 import { GradientMaterial } from '../ir/materials.js';
 import type { UiStyleSpec } from '../ir/node.js';
-import type { HostDataAttrs } from '../renderers/host.js';
+import type { HostBounds, HostDataAttrs } from '../renderers/host.js';
 import { composeStyles } from '../styles/sheet.js';
 import { useHausUi } from './context.js';
 import { Box } from './elements.js';
@@ -24,6 +24,7 @@ export function MediaComposition({
   style,
   picture,
   ambient,
+  onPictureBounds,
 }: {
   readonly id?: string;
   readonly dataAttrs?: HostDataAttrs;
@@ -34,6 +35,7 @@ export function MediaComposition({
   readonly style?: UiStyleSpec;
   readonly picture: (fit: 'cover' | 'contain' | 'fill') => ReactNode;
   readonly ambient?: ReactNode;
+  readonly onPictureBounds?: (bounds: HostBounds) => void;
 }) {
   const { viewport } = useHausUi();
   const [bounds, setBounds] = useState<MediaSize>({ width: 0, height: 0 });
@@ -68,6 +70,26 @@ export function MediaComposition({
       id={id && `${id}-composition`}
       dataAttrs={dataAttrs}
       onLayout={onLayout}
+      onBoundsChange={
+        onPictureBounds
+          ? (rect) => {
+              const picture = mediaFrameLayout(rect, size);
+              if (!picture || objectFit === 'fill') {
+                onPictureBounds(rect);
+                return;
+              }
+              const scale = cover ? picture.coverScale : 1;
+              const width = picture.width * scale,
+                height = picture.height * scale;
+              onPictureBounds({
+                x: rect.x + (rect.width - width) / 2,
+                y: rect.y + (rect.height - height) / 2,
+                width,
+                height,
+              });
+            }
+          : undefined
+      }
       style={composeStyles(
         {
           layout: { position: 'relative', width: pct(100), height: pct(100), overflow: 'hidden' },

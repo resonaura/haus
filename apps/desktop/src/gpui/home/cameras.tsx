@@ -1,3 +1,4 @@
+import type { CameraPreviewSnapshot } from '../../shared/camera.js';
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useEffect, useState } from 'react';
@@ -29,7 +30,7 @@ export function LiveCameraThumbnail({
   demoScene?: string;
   index: number;
   available?: boolean;
-  fetchSnapshot?: (id: string) => Promise<string | null>;
+  fetchSnapshot?: (id: string, cachedOnly?: boolean) => Promise<CameraPreviewSnapshot | null>;
   onSnapshotLoaded?: (timestamp: number) => void;
   onOfflineChange?: (offline: boolean) => void;
   onRecoveryChange?: (recovering: boolean) => void;
@@ -48,12 +49,20 @@ export function LiveCameraThumbnail({
       onRecoveryChange?.(false);
       return;
     }
+    if (!fetchSnapshot) return;
     if (!available) {
       onOfflineChange?.(true);
       onRecoveryChange?.(false);
-      return;
+      let active = true;
+      void fetchSnapshot(cameraId, true)
+        .then((next) => {
+          if (active && next) setLiveSrc(typeof next === 'string' ? next : next.image);
+        })
+        .catch(() => undefined);
+      return () => {
+        active = false;
+      };
     }
-    if (!fetchSnapshot) return;
     let alive = true;
     let isOffline = false;
     let offlineTimer: ReturnType<typeof setTimeout> | undefined;
@@ -69,11 +78,21 @@ export function LiveCameraThumbnail({
     };
 
     armOfflineTimer();
+    let pending = false;
     const poll = () => {
+      if (pending) return;
+      pending = true;
       void fetchSnapshot(cameraId)
         .then((next) => {
           if (!alive || !next) return;
           const now = Date.now();
+          setLiveSrc(typeof next === 'string' ? next : next.image);
+          if (typeof next !== 'string' && !next.fresh) {
+            isOffline = true;
+            onOfflineChange?.(true);
+            onRecoveryChange?.(false);
+            return;
+          }
           armOfflineTimer();
           if (isOffline) {
             isOffline = false;
@@ -84,10 +103,12 @@ export function LiveCameraThumbnail({
               if (alive) onRecoveryChange?.(false);
             }, 1200);
           }
-          setLiveSrc(next);
-          onSnapshotLoaded?.(now);
+          onSnapshotLoaded?.(typeof next === 'string' ? now : (next.capturedAt ?? next.receivedAt));
         })
-        .catch(() => undefined);
+        .catch(() => undefined)
+        .finally(() => {
+          pending = false;
+        });
     };
     poll();
     const timer = setInterval(poll, 10_000);
@@ -186,7 +207,10 @@ function GpuiCameraPreviewItem({
   };
   readonly index: number;
   readonly demo?: boolean;
-  readonly fetchSnapshot?: (id: string) => Promise<string | null>;
+  readonly fetchSnapshot?: (
+    id: string,
+    cachedOnly?: boolean,
+  ) => Promise<CameraPreviewSnapshot | null>;
   readonly onOpen: (id: string) => void;
   readonly onReorder?: (id: string, direction: -1 | 1) => void;
   readonly onContextMenu?: (id: string) => void;
@@ -264,7 +288,7 @@ export function CameraPreviews({
   }[];
   columns: number;
   demo?: boolean;
-  fetchSnapshot?: (id: string) => Promise<string | null>;
+  fetchSnapshot?: (id: string, cachedOnly?: boolean) => Promise<CameraPreviewSnapshot | null>;
   onOpen: (id: string) => void;
   onReorder?: (id: string, direction: -1 | 1) => void;
   onContextMenu?: (id: string) => void;

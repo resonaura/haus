@@ -5,12 +5,12 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { memo, useEffect, useState } from 'react';
 import {
   interpolatePlaybackPosition,
   MEDIA_PROTOCOL_CAPABILITIES,
   type UnifiedNowPlayingSession,
 } from '@haus/core/media';
+import { memo, useEffect, useState } from 'react';
 import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
 import { LiquidGlassMaterial, SolidMaterial } from '../../ir/materials.js';
 import {
@@ -296,9 +296,9 @@ export function NowPlayingSessionCard({
       gapPx={12}
       style={{
         layout: { width: pct(100), padding: insets(16) },
-        material: new SolidMaterial(colorToken('surfaceSecondary')),
-        border: { width: 1, color: colorToken('borderSubtle') },
-        corners: corners(20),
+        material: new SolidMaterial(colorToken('card')),
+        corners: corners(22),
+        border: { width: 1, color: colorToken('border') },
       }}
     >
       <Row justify="between" align="start" gapPx={12} style={{ layout: { width: pct(100) } }}>
@@ -338,7 +338,7 @@ export function NowPlayingSessionCard({
             <HausButton
               id={`np-route-${session.sessionId}`}
               size="sm"
-              variant="secondary"
+              variant="plain"
               onPress={onOpenDestinations}
             >
               Speakers
@@ -348,7 +348,7 @@ export function NowPlayingSessionCard({
             <HausButton
               id={`np-diag-${session.sessionId}`}
               size="sm"
-              variant="outline"
+              variant="plain"
               onPress={() => setShowDiagnostics((v) => !v)}
             >
               {showDiagnostics ? 'Hide stats' : 'Signal'}
@@ -371,7 +371,7 @@ export function NowPlayingSessionCard({
             <HausButton
               id={`np-prev-${session.sessionId}`}
               size="sm"
-              variant="outline"
+              variant="plain"
               aria-label="Previous track"
               onPress={onPrevious}
             >
@@ -382,7 +382,7 @@ export function NowPlayingSessionCard({
             <HausButton
               id={`np-play-${session.sessionId}`}
               size="sm"
-              variant="primary"
+              variant="filled"
               aria-label={playing ? 'Pause' : 'Play'}
               onPress={onPlayPause}
             >
@@ -396,7 +396,7 @@ export function NowPlayingSessionCard({
             <HausButton
               id={`np-next-${session.sessionId}`}
               size="sm"
-              variant="outline"
+              variant="plain"
               aria-label="Next track"
               onPress={onNext}
             >
@@ -407,7 +407,7 @@ export function NowPlayingSessionCard({
             <HausButton
               id={`np-stop-${session.sessionId}`}
               size="sm"
-              variant="outline"
+              variant="plain"
               aria-label="Stop playback"
               onPress={onStop}
             >
@@ -420,7 +420,7 @@ export function NowPlayingSessionCard({
           <HausButton
             id={`np-mute-${session.sessionId}`}
             size="sm"
-            variant={session.muted ? 'secondary' : 'outline'}
+            variant={session.muted ? 'filled' : 'plain'}
             aria-label={session.muted ? 'Unmute' : 'Mute'}
             onPress={() => onToggleMute(!session.muted)}
           >
@@ -476,6 +476,8 @@ export function NowPlayingSessionCard({
           ))}
         </Grid>
       )}
+
+      <GlassRim preset="card" variant="card" radiusPx={20} />
     </Stack>
   );
 }

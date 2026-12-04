@@ -6,6 +6,7 @@
 #include "macos_process_tap.hpp"
 #include "pipe_mode.hpp"
 #include "shm_capture.hpp"
+#include "broker_capture.hpp"
 #include <miniaudio.h>
 #include <algorithm>
 #include <array>
@@ -430,8 +431,11 @@ int main(int argc, char** argv) {
     }
     if (opts.capture_driver) {
 #ifdef __APPLE__
-        // Virtual playback mode has exactly one backend. No TCC recording APIs or input devices.
+        // Explicit private mappings remain available to isolated fixtures only.
         const char* env_shm = std::getenv("HAUS_AUDIO_SHM_PATH");
+        if (!env_shm || !env_shm[0]) return haus::audio::run_broker_capture(
+            opts.probe_uid, opts.capture_out_file, opts.capture_out_fd,
+            opts.sample_rate_hz, opts.out_channels, opts.max_frames);
         const std::string shm_target = (env_shm && env_shm[0]) ? std::string(env_shm) : std::string(haus::hal::kDefaultShmName);
         return haus::audio::run_shm_capture(
             shm_target, opts.capture_out_file, opts.capture_out_fd,

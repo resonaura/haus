@@ -36,6 +36,8 @@ export interface InteractivePressState {
   readonly onPointerCancel: () => void;
   readonly onKeyDown: (event: HostKeyEvent) => void;
   readonly onBlur: () => void;
+  readonly onPressStart: () => void;
+  readonly onPressEnd: () => void;
 }
 
 /**
@@ -48,8 +50,15 @@ export function useInteractivePress(options: {
   readonly disabled?: boolean;
   readonly stretches?: boolean;
   readonly reducedMotion?: boolean;
+  readonly pressedScale?: number;
 }): InteractivePressState {
-  const { active = true, disabled = false, stretches = true, reducedMotion = false } = options;
+  const {
+    active = true,
+    disabled = false,
+    stretches = true,
+    reducedMotion = false,
+    pressedScale,
+  } = options;
 
   const motionLayerRef = React.useRef<HostMotionLayerHandle | null>(null);
   const sizeRef = React.useRef({ width: 96, height: 40 });
@@ -133,7 +142,7 @@ export function useInteractivePress(options: {
       if (!p) return;
       const width = Math.max(1, p.width);
       const height = Math.max(1, p.height);
-      const base = 1 + p.feel.grow / Math.max(width, height);
+      const base = pressedScale ?? 1 + p.feel.grow / Math.max(width, height);
       const aspect = width / height;
       const dx = (event.clientX - p.x) / Math.max(0.01, aspect);
       const dy = event.clientY - p.y;
@@ -157,7 +166,7 @@ export function useInteractivePress(options: {
         p.feel.press,
       );
     },
-    [setTargets, stretches],
+    [setTargets, stretches, pressedScale],
   );
 
   const endPointer = React.useCallback(
@@ -216,11 +225,12 @@ export function useInteractivePress(options: {
     (event: HostKeyEvent) => {
       if (!active || disabled || pointerRef.current) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
-      if (event.key !== 'Enter' && event.key !== ' ') return;
+      const key = event.key.toLowerCase();
+      if (key !== 'enter' && key !== ' ' && key !== 'space') return;
       if (keyTimerRef.current !== null) clearTimeout(keyTimerRef.current);
       pressedRef.current = true;
       const { width, height } = sizeRef.current;
-      const grown = 1 + POINTER_FEEL.grow / Math.max(width, height, 1);
+      const grown = pressedScale ?? 1 + POINTER_FEEL.grow / Math.max(width, height, 1);
       setTargets([grown, grown, 0, 0], POINTER_FEEL.press);
       const started = nowMs();
       keyTimerRef.current = setTimeout(
@@ -233,7 +243,7 @@ export function useInteractivePress(options: {
         Math.max(16, KEY_HELD_MS - (nowMs() - started)),
       );
     },
-    [active, disabled, setTargets],
+    [active, disabled, setTargets, pressedScale],
   );
 
   const onBlur = React.useCallback(() => {
@@ -245,6 +255,19 @@ export function useInteractivePress(options: {
       pressedRef.current = false;
       setTargets([1, 1, 0, 0], POINTER_FEEL.release);
     }
+  }, [setTargets]);
+
+  const onPressStart = React.useCallback(() => {
+    if (!active || disabled) return;
+    pressedRef.current = true;
+    const scale =
+      pressedScale ??
+      1 + POINTER_FEEL.grow / Math.max(sizeRef.current.width, sizeRef.current.height, 1);
+    setTargets([scale, scale, 0, 0], POINTER_FEEL.press);
+  }, [active, disabled, pressedScale, setTargets]);
+  const onPressEnd = React.useCallback(() => {
+    pressedRef.current = false;
+    setTargets([1, 1, 0, 0], POINTER_FEEL.release);
   }, [setTargets]);
 
   const onLayout = React.useCallback(
@@ -266,5 +289,7 @@ export function useInteractivePress(options: {
     onPointerCancel,
     onKeyDown,
     onBlur,
+    onPressStart,
+    onPressEnd,
   };
 }

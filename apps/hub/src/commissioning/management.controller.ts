@@ -41,6 +41,16 @@ function resolveHomeId(req: FastifyRequest & { session?: { homeId?: string } }):
   return headerHome ?? req.session?.homeId ?? process.env.HAUS_HOME_ID ?? 'home-default';
 }
 
+const SAFE_RUNTIME_UPDATE_ERRORS = new Set([
+  'ha_flow_setup_in_progress',
+  'hacs_runtime_update_in_progress',
+  'hacs_update_in_progress',
+  'ha_runtime_update_in_progress',
+  'ha_runtime_update_not_offered',
+  'ha_runtime_active_version_mismatch',
+  'ha_runtime_update_requires_explicit_install',
+]);
+
 @ApiTags('Integration Management')
 @ApiBearerAuth('bearer')
 @UseGuards(AuthGuard)
@@ -294,22 +304,26 @@ export class ManagementController {
   @ApiOperation({
     summary: 'List updates across integrations, apps, Homebridge, Scrypted, and HACS',
   })
-  async listUpdates(@Query('refresh') refresh?: string) {
-    return this.updates.listUpdates(refresh === '1' || refresh === 'true');
+  async listUpdates(
+    @Req() req: FastifyRequest & { session?: { clientRole?: string } },
+    @Query('refresh') refresh?: string,
+  ) {
+    const response = await this.updates.listUpdates(refresh === '1' || refresh === 'true');
+    return this.forUpdateRole(response, req.session?.clientRole);
   }
 
   @Post('updates/check')
   @HttpCode(200)
   @ApiOperation({ summary: 'Force refresh update check across all runtimes' })
-  async checkUpdates() {
-    return this.updates.listUpdates(true);
+  async checkUpdates(@Req() req: FastifyRequest & { session?: { clientRole?: string } }) {
+    return this.forUpdateRole(await this.updates.listUpdates(true), req.session?.clientRole);
   }
 
   @Post('updates/install')
   @HttpCode(200)
   @ApiOperation({ summary: 'Install an available update by item id' })
   async installUpdate(
-    @Req() req: FastifyRequest & { session?: { clientId?: string } },
+    @Req() req: FastifyRequest & { session?: { clientId?: string; clientRole?: string } },
     @Body()
     body: {
       id?: string;
@@ -319,11 +333,23 @@ export class ManagementController {
     },
   ) {
     if (!body?.id) throw new BadRequestException({ error: 'update_id_required' });
-    const res = await this.updates.installUpdate(body.id, req.session?.clientId ?? 'hub', {
-      version: body.version,
-      expectedDigest: body.expectedDigest,
-      activate: body.activate,
-    });
+    if (body.id === 'runtime:ha-core' && req.session?.clientRole !== 'admin') {
+      throw new ForbiddenException({ error: 'admin_required' });
+    }
+    let res: Awaited<ReturnType<HubUpdatesService['installUpdate']>>;
+    try {
+      res = await this.updates.installUpdate(body.id, req.session?.clientId ?? 'hub', {
+        version: body.version,
+        expectedDigest: body.expectedDigest,
+        activate: body.activate,
+      });
+    } catch (error: unknown) {
+      const code = error instanceof Error ? error.message : '';
+      if (body.id === 'runtime:ha-core' && SAFE_RUNTIME_UPDATE_ERRORS.has(code)) {
+        throw new BadRequestException({ error: code });
+      }
+      throw error;
+    }
     if (res.status === 'error' || res.status === 'unsupported') {
       throw new BadRequestException(res);
     }
@@ -337,7 +363,13 @@ export class ManagementController {
     if (!Array.isArray(body?.ids) || body.ids.length === 0) {
       throw new BadRequestException({ error: 'update_ids_required' });
     }
-    return this.updates.installBatch(body.ids);
+    try {
+      return await this.updates.installBatch(body.ids);
+    } catch (error: unknown) {
+      const code = error instanceof Error ? error.message : '';
+      if (SAFE_RUNTIME_UPDATE_ERRORS.has(code)) throw new BadRequestException({ error: code });
+      throw error;
+    }
   }
 
   @Get('updates/operations')
@@ -352,6 +384,19 @@ export class ManagementController {
     const op = await this.updates.getOperation(operationId);
     if (!op) throw new BadRequestException({ error: 'operation_not_found' });
     return op;
+  }
+
+  private forUpdateRole<T extends { items: readonly { id: string; canInstall: boolean }[] }>(
+    response: T,
+    clientRole?: string,
+  ): T {
+    if (clientRole === 'admin') return response;
+    return {
+      ...response,
+      items: response.items.map((item) =>
+        item.id === 'runtime:ha-core' ? { ...item, canInstall: false } : item,
+      ),
+    };
   }
 
   @Post('hacs')

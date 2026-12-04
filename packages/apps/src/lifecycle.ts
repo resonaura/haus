@@ -289,8 +289,8 @@ export class DockerAppLifecycle {
         throw Error('app_update_previous_state_unknown');
       }
       previousState = previous.state;
-      const mountOverrides =
-        this.hostDataRoot === this.dataRoot ? collectMountOverrides(previous) : undefined;
+      // Inspect reports Docker-host paths, including a legacy service's persistent data.
+      const mountOverrides = collectMountOverrides(previous);
 
       const installResult = await this.createContainer(
         targetManifest,

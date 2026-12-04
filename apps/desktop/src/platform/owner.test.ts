@@ -39,7 +39,10 @@ it('enforces single-owner fencing and releases handles cleanly on Windows', asyn
     return true;
   };
   try {
-    const owner = await acquireHubSessionOwner(directory, { platform: 'win32', lockFileDescriptor });
+    const owner = await acquireHubSessionOwner(directory, {
+      platform: 'win32',
+      lockFileDescriptor,
+    });
     await expect(
       acquireHubSessionOwner(directory, { platform: 'win32', lockFileDescriptor }),
     ).rejects.toThrow('Another Haus GPUIX process owns the Hub session.');

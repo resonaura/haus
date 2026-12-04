@@ -159,6 +159,7 @@ export function GpuiVideo({ video, style }: { video: HostVideoProps; style: Styl
             setSize(intrinsic.current);
           }
           target.setImagePixels(frame.width, frame.height, frame.pixels, { format: frame.format });
+          callbacks.current.onVisualSample?.(frame);
           lastFrame.current = frame;
           presented.current = true;
           const now = performance.now();
@@ -215,6 +216,7 @@ export function GpuiVideo({ video, style }: { video: HostVideoProps; style: Styl
         <MediaComposition
           id={id}
           size={size}
+          onPictureBounds={video.onPictureBounds}
           objectFit={video.objectFit}
           ambilight={ambilight}
           options={composition}

@@ -85,7 +85,7 @@ export function HapticSettingsPanel() {
                 <HausButton
                   key={style}
                   size="sm"
-                  variant={prefs.style === style ? 'primary' : 'secondary'}
+                  variant={prefs.style === style ? 'filled' : 'plain'}
                   aria-pressed={prefs.style === style}
                   disabled={pending || !prefs.enabled}
                   onPress={() => void save({ style })}
@@ -132,7 +132,7 @@ export function HapticSettingsPanel() {
         Actuator technique: nospeaker by Cody Collier · MIT.
       </Text>
       <HausButton
-        variant="ghost"
+        variant="plain"
         size="sm"
         aria-expanded={showLicense}
         onPress={() => setShowLicense(!showLicense)}

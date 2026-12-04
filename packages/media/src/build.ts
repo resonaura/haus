@@ -7,7 +7,9 @@ import { fileURLToPath } from 'node:url';
 import { audioOutputName } from './pipeline/assets.js';
 
 async function sha256File(filePath: string): Promise<string> {
-  return createHash('sha256').update(await readFile(filePath)).digest('hex');
+  return createHash('sha256')
+    .update(await readFile(filePath))
+    .digest('hex');
 }
 
 async function runCmd(cmd: string, args: readonly string[]): Promise<void> {

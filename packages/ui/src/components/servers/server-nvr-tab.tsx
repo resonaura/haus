@@ -371,7 +371,7 @@ export function ServerNvrTab({
               {canManage && onSaveStorageLimit && (
                 <HausButton
                   id="server-save-storage-limit"
-                  variant={changed ? 'primary' : 'ghost'}
+                  variant={changed ? 'filled' : 'plain'}
                   size="sm"
                   disabled={busy || !changed || !live}
                   onPress={handleSave}

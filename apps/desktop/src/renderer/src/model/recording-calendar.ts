@@ -5,8 +5,4 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-export {
-  recordingDay,
-  recordingDayRange,
-  recordingMonthBoundaries,
-} from '@haus/core/transport';
+export { recordingDay, recordingDayRange, recordingMonthBoundaries } from '@haus/core/transport';

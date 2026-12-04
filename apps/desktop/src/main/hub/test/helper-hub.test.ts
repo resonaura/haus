@@ -21,6 +21,7 @@ describe('HausHelper and Hub integration', () => {
         title: 'Haus Hub',
       }),
       getBearerToken: vi.fn().mockReturnValue('hub-bearer-123'),
+
       getSession: vi.fn(),
       connect: vi.fn(),
       disconnect: vi.fn(),

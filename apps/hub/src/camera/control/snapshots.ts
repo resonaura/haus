@@ -108,6 +108,25 @@ export class CameraSnapshots {
     return join(this.root, `${createHash('sha256').update(id).digest('hex')}.jpg`);
   }
 
+  async last(cameraId: string): Promise<SnapshotEntry> {
+    if (!/^camera\.[a-z0-9_]+$/.test(cameraId)) throw Error('invalid_camera');
+    const old = this.cache.get(cameraId);
+    if (old) return { ...old, stale: true };
+    const file = this.file(cameraId);
+    const buffer = await readFile(file).catch(() => {
+      throw Error('snapshot_unavailable');
+    });
+    if (buffer.length > 6 * 1024 ** 2 || buffer[0] !== 255 || buffer[1] !== 216)
+      throw Error('snapshot_unavailable');
+    return {
+      buffer,
+      mime: 'image/jpeg',
+      at: (await stat(file)).mtimeMs,
+      stale: true,
+      checkedAt: this.now(),
+    };
+  }
+
   async snapshot(camera: SnapshotCamera | undefined): Promise<SnapshotEntry> {
     if (!camera || !/^camera\.[a-z0-9_]+$/.test(camera.id)) throw Error('invalid_camera');
     const old = this.cache.get(camera.id);

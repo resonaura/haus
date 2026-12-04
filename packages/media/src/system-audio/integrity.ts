@@ -12,11 +12,7 @@ import { join } from 'node:path';
 import type { ExecRunner } from './lifecycle.js';
 
 export type DriverSigningStatus =
-  | 'signed-valid'
-  | 'ad-hoc-dev'
-  | 'unsigned'
-  | 'invalid'
-  | 'unknown';
+  'signed-valid' | 'ad-hoc-dev' | 'unsigned' | 'invalid' | 'unknown';
 
 export interface TrustedDriverManifest {
   readonly schemaVersion: 1;
@@ -44,7 +40,11 @@ export async function verifyMacosDriverBundleIntegrity(
   try {
     const [pStat, bStat] = await Promise.all([stat(plistPath), stat(binPath)]);
     if (!pStat.isFile() || !bStat.isFile() || bStat.size < 4096) {
-      return { validStructure: false, signingStatus: 'unknown', reason: 'incomplete_driver_bundle' };
+      return {
+        validStructure: false,
+        signingStatus: 'unknown',
+        reason: 'incomplete_driver_bundle',
+      };
     }
     const [plistBytes, binBytes] = await Promise.all([readFile(plistPath), readFile(binPath)]);
     const sha256 = createHash('sha256').update(binBytes).digest('hex');
@@ -53,7 +53,9 @@ export async function verifyMacosDriverBundleIntegrity(
     let manifestVerified: boolean | undefined;
     if (trustedManifestPath) {
       try {
-        const raw = JSON.parse(await readFile(trustedManifestPath, 'utf8')) as Partial<TrustedDriverManifest>;
+        const raw = JSON.parse(
+          await readFile(trustedManifestPath, 'utf8'),
+        ) as Partial<TrustedDriverManifest>;
         manifestVerified =
           raw.driverBinarySha256 === sha256 && raw.driverPlistSha256 === plistSha256;
         if (!manifestVerified) {
@@ -101,7 +103,11 @@ export async function verifyMacosDriverBundleIntegrity(
       signingStatus,
     };
   } catch {
-    return { validStructure: false, signingStatus: 'unknown', reason: 'missing_driver_bundle_files' };
+    return {
+      validStructure: false,
+      signingStatus: 'unknown',
+      reason: 'missing_driver_bundle_files',
+    };
   }
 }
 
