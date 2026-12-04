@@ -23,6 +23,7 @@ import {
   resolveColorToSrgb,
   type RenderContext,
 } from '../renderers/contract.js';
+import { normalizeMaskIR } from '../ir/masks.js';
 import { ReactNativeRenderer } from '../renderers/react-native.js';
 import { resolveShaderBackdrop } from '../renderers/shader/uniforms.js';
 
@@ -37,6 +38,18 @@ interface MaterialResolution {
   readonly cornerSmoothing?: number;
   readonly liquidGlass?: LiquidGlassDesc;
   readonly shader?: CustomShaderDesc;
+}
+
+/** GPUIX natively supports edge-fade masks; gradient masks need a native renderer pass. */
+function resolveMask(spec: UiStyleSpec['mask']): StyleDesc['mask'] {
+  const mask = normalizeMaskIR(spec);
+  if (mask?.kind !== 'edges') return undefined;
+  return {
+    ...(mask.top ? { fadeTop: mask.top } : {}),
+    ...(mask.bottom ? { fadeBottom: mask.bottom } : {}),
+    ...(mask.left ? { fadeLeft: mask.left } : {}),
+    ...(mask.right ? { fadeRight: mask.right } : {}),
+  };
 }
 
 function resolveTransform(spec: TransformSpec | undefined): {
@@ -367,6 +380,7 @@ function buildSingleStyle(style: UiStyleSpec | undefined, context: RenderContext
     ...(material.blur !== undefined ? { blur: material.blur } : {}),
     ...(material.liquidGlass ? { liquidGlass: material.liquidGlass } : {}),
     ...(material.shader ? { shader: material.shader } : {}),
+    ...(resolveMask(style?.mask) ? { mask: resolveMask(style?.mask) } : {}),
     ...(cornerSmoothing !== undefined ? { cornerSmoothing } : {}),
     ...(boxShadow ? { boxShadow } : {}),
     ...(transform ? { transform } : {}),

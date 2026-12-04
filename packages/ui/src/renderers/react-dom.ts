@@ -13,6 +13,7 @@ import {
   type ShadowSpec,
   type TypographyStyle,
 } from '../ir/geometry.js';
+import { maskToCss, normalizeMaskIR } from '../ir/masks.js';
 import type { MaterialIR, RimLightingPass } from '../ir/materials.js';
 import { buildBackdropFilterCss, renderSvgShaderDefs, tagForNodeKind } from './dom-helpers.js';
 export { renderSvgShaderDefs };
@@ -330,6 +331,17 @@ export function compileStyleToReactCss(
     const res = applyMaterialCss(materialIR, resolved.corners, context, shadowParts, css);
     shaderId = res.shaderId;
     shaderBackdrop = res.shaderBackdrop;
+  }
+
+  const maskIR = normalizeMaskIR(resolved.mask);
+  const maskCss = maskIR ? maskToCss(maskIR) : undefined;
+  if (maskCss) {
+    css.maskImage = maskCss.image;
+    css.WebkitMaskImage = maskCss.image;
+    if (maskCss.composite) {
+      css.maskComposite = maskCss.composite;
+      css.WebkitMaskComposite = 'source-in';
+    }
   }
 
   if (shadowParts.length > 0) {

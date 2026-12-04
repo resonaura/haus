@@ -47,6 +47,21 @@ function easeToCss(ease: UiMotionEase | undefined): string {
   }
 }
 
+const MASK_VARS = {
+  maskFrom: { name: '--haus-mask-from', unit: '%', scale: 100 },
+  maskTo: { name: '--haus-mask-to', unit: '%', scale: 100 },
+  maskTop: { name: '--haus-mask-top', unit: '', scale: 1 },
+  maskRight: { name: '--haus-mask-right', unit: '', scale: 1 },
+  maskBottom: { name: '--haus-mask-bottom', unit: '', scale: 1 },
+  maskLeft: { name: '--haus-mask-left', unit: '', scale: 1 },
+} as const;
+const MASK_KEYS = Object.keys(MASK_VARS) as (keyof typeof MASK_VARS)[];
+
+function maskValue(key: keyof typeof MASK_VARS, value: number): string {
+  const { unit, scale } = MASK_VARS[key];
+  return `${Number((value * scale).toFixed(3))}${unit}`;
+}
+
 function finalScalar(value: UiMotionValue | undefined): number | undefined {
   if (value === undefined) return undefined;
   if (typeof value === 'number') return value;
@@ -99,6 +114,7 @@ function scalarSnapshot(animate: UiMotionSpec['animate']): UiMotionScalarTarget 
     scaleY: finalScalar(animate.scaleY),
     rotate: finalScalar(animate.rotate),
     blur: finalScalar(animate.blur),
+    ...Object.fromEntries(MASK_KEYS.map((key) => [key, finalScalar(animate[key])])),
   };
 }
 
@@ -112,7 +128,8 @@ function hasKeyframeArray(animate: UiMotionSpec['animate']): boolean {
     Array.isArray(animate.scaleX) ||
     Array.isArray(animate.scaleY) ||
     Array.isArray(animate.rotate) ||
-    Array.isArray(animate.blur)
+    Array.isArray(animate.blur) ||
+    MASK_KEYS.some((key) => Array.isArray(animate[key]))
   );
 }
 
@@ -144,6 +161,10 @@ function buildWaaKeyframes(motion: UiMotionSpec, baseTransform: string | undefin
     Array.isArray(animate.scaleY) ? animate.scaleY.length : 0,
     Array.isArray(animate.rotate) ? animate.rotate.length : 0,
     Array.isArray(animate.blur) ? animate.blur.length : 0,
+    ...MASK_KEYS.map((key) => {
+      const value = animate[key];
+      return Array.isArray(value) ? value.length : 0;
+    }),
   ];
   const frameCount = Math.max(2, ...counts);
   const frames: Keyframe[] = [];
@@ -155,6 +176,11 @@ function buildWaaKeyframes(motion: UiMotionSpec, baseTransform: string | undefin
     if (left !== undefined) frame.left = `${left}px`;
     const blur = valueAt(animate.blur, i, frameCount);
     if (blur !== undefined) frame.filter = blur > 0 ? `blur(${blur}px)` : 'blur(0px)';
+    for (const key of MASK_KEYS) {
+      const value = valueAt(animate[key], i, frameCount);
+      if (value !== undefined)
+        (frame as Record<string, unknown>)[MASK_VARS[key].name] = maskValue(key, value);
+    }
     const transform = resolveTransformString(
       {
         x: valueAt(animate.x, i, frameCount),
@@ -188,6 +214,11 @@ function applyScalarTransitionCss(
   if (scalars.blur !== undefined) {
     next.filter = scalars.blur > 0 ? `blur(${scalars.blur}px)` : 'blur(0px)';
   }
+  for (const key of MASK_KEYS) {
+    const value = scalars[key];
+    if (value !== undefined)
+      (next as Record<string, unknown>)[MASK_VARS[key].name] = maskValue(key, value);
+  }
   if (motion.originX !== undefined || motion.originY !== undefined) {
     next.transformOrigin = `${(motion.originX ?? 0.5) * 100}% ${(motion.originY ?? 0.5) * 100}%`;
   }
@@ -207,6 +238,13 @@ function applyScalarTransitionCss(
     }
     if (scalars.blur !== undefined) {
       transitions.push(`filter ${blurDur}ms ${blurEase}`);
+    }
+    const maskDur = motion.propertyDurationsMs?.mask ?? motion.durationMs;
+    const maskEase = easeToCss(motion.propertyEases?.mask ?? motion.ease);
+    for (const key of MASK_KEYS) {
+      if (scalars[key] !== undefined) {
+        transitions.push(`${MASK_VARS[key].name} ${maskDur}ms ${maskEase}`);
+      }
     }
     if (typeof target.transition === 'string' && target.transition) {
       transitions.unshift(target.transition);

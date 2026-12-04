@@ -6,6 +6,7 @@
  */
 
 import type { LayoutStyle, ViewportMetrics } from '../ir/geometry.js';
+import { normalizeMaskIR, type MaskIR } from '../ir/masks.js';
 import type { MaterialIR, RimLightingPreset, ShaderUniformValue } from '../ir/materials.js';
 import {
   normalizeMaterialIR,
@@ -106,6 +107,8 @@ export interface NativePaintPassIR {
   readonly rimLight?: NativeRimLightIR;
   readonly shaderIndex?: number;
   readonly shaderUniforms?: Readonly<Record<string, ShaderUniformValue>>;
+  /** Alpha mask applied to the node's painted content and children. */
+  readonly mask?: MaskIR;
 }
 
 export interface NativeTypographyIR {
@@ -270,6 +273,7 @@ export class NativeSceneGraphRenderer implements UiRenderer<HausSceneGraphIR> {
       );
       const layout = buildTaffyLayout(resolved.layout, context);
       const material = normalizeMaterialIR(resolved.material);
+      const maskIR = normalizeMaskIR(resolved.mask);
 
       const corners: NativeCornerGeometryIR = resolved.corners
         ? {
@@ -447,6 +451,7 @@ export class NativeSceneGraphRenderer implements UiRenderer<HausSceneGraphIR> {
           ...(rimLight ? { rimLight } : {}),
           ...(shaderIndex !== undefined ? { shaderIndex } : {}),
           ...(shaderUniforms ? { shaderUniforms } : {}),
+          ...(maskIR ? { mask: maskIR } : {}),
         },
         ...(typography ? { typography } : {}),
         ...(node.props.text !== undefined ? { text: node.props.text } : {}),

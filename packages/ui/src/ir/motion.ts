@@ -29,6 +29,14 @@ export interface UiMotionScalarTarget {
   readonly scaleY?: number;
   readonly rotate?: number;
   readonly blur?: number;
+  /** Mask gradient window start/end as a 0..1 fraction of the element; animates wipes and reveals. */
+  readonly maskFrom?: number;
+  readonly maskTo?: number;
+  /** Edge-mask strength 0..1 scaling the px fade of an `EdgeMask`; animates edge fades in/out. */
+  readonly maskTop?: number;
+  readonly maskRight?: number;
+  readonly maskBottom?: number;
+  readonly maskLeft?: number;
 }
 
 export type UiMotionValue = number | readonly (number | null)[];
@@ -54,11 +62,13 @@ export interface UiMotionSpec {
     readonly opacity?: number;
     readonly transform?: number;
     readonly blur?: number;
+    readonly mask?: number;
   };
   readonly propertyEases?: {
     readonly opacity?: UiMotionEase;
     readonly transform?: UiMotionEase;
     readonly blur?: UiMotionEase;
+    readonly mask?: UiMotionEase;
   };
   readonly originX?: number;
   readonly originY?: number;

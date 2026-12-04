@@ -21,6 +21,7 @@ import {
   type ViewportMetrics,
 } from './geometry.js';
 import type { MaterialIR, SurfaceMaterial } from './materials.js';
+import { normalizeMaskIR, type MaskIR, type SurfaceMask } from './masks.js';
 
 export type UiNodeKind =
   | 'surface'
@@ -59,6 +60,7 @@ export interface UiInteractiveStateStyle {
 export interface UiStyleSpec {
   readonly layout?: LayoutStyle;
   readonly material?: SurfaceMaterial | MaterialIR;
+  readonly mask?: SurfaceMask | MaskIR;
   readonly typography?: TypographyStyle;
   readonly border?: BorderSpec;
   readonly corners?: CornerRadius;
@@ -84,6 +86,7 @@ export interface UiStyleSpec {
 export interface SerializedStyleIR {
   readonly layout?: LayoutStyle;
   readonly material?: MaterialIR;
+  readonly mask?: MaskIR;
   readonly typography?: TypographyStyle;
   readonly border?: BorderSpec;
   readonly corners?: CornerRadius;
@@ -111,6 +114,7 @@ export function normalizeMaterialIR(
 export function mergeStyleSpecs(...specs: readonly (UiStyleSpec | undefined)[]): UiStyleSpec {
   let layout: LayoutStyle | undefined;
   let material: SurfaceMaterial | MaterialIR | undefined;
+  let mask: SurfaceMask | MaskIR | undefined;
   let typography: TypographyStyle | undefined;
   let border: BorderSpec | undefined;
   let corners: CornerRadius | undefined;
@@ -128,6 +132,7 @@ export function mergeStyleSpecs(...specs: readonly (UiStyleSpec | undefined)[]):
     if (!spec) continue;
     if (spec.layout) layout = { ...layout, ...spec.layout };
     if (spec.material) material = spec.material;
+    if (spec.mask) mask = spec.mask;
     if (spec.typography) typography = { ...typography, ...spec.typography };
     if (spec.border) border = spec.border;
     if (spec.corners) corners = spec.corners;
@@ -161,6 +166,7 @@ export function mergeStyleSpecs(...specs: readonly (UiStyleSpec | undefined)[]):
   return {
     ...(layout ? { layout } : {}),
     ...(material ? { material } : {}),
+    ...(mask ? { mask } : {}),
     ...(typography ? { typography } : {}),
     ...(border ? { border } : {}),
     ...(corners ? { corners } : {}),
@@ -315,6 +321,7 @@ export class UiNode {
       style: {
         ...(resolved.layout ? { layout: resolved.layout } : {}),
         ...(resolved.material ? { material: normalizeMaterialIR(resolved.material) } : {}),
+        ...(resolved.mask ? { mask: normalizeMaskIR(resolved.mask) } : {}),
         ...(resolved.typography ? { typography: resolved.typography } : {}),
         ...(resolved.border ? { border: resolved.border } : {}),
         ...(resolved.corners ? { corners: resolved.corners } : {}),

@@ -210,27 +210,31 @@ export function CameraModalView({
               !hasSelection
                 ? [
                     talkControl,
-                    hasPtz && (
-                      <CameraToolButton
-                        id="camera-ptz-toggle"
-                        icon="move"
-                        label="Camera controls"
-                        active={ptzOpen}
-                        onPress={onTogglePtz}
-                      />
-                    ),
+                    ...(hasPtz
+                      ? [
+                          <CameraToolButton
+                            id="camera-ptz-toggle"
+                            icon="move"
+                            label="Camera controls"
+                            active={ptzOpen}
+                            onPress={onTogglePtz}
+                          />,
+                        ]
+                      : []),
                   ]
                 : undefined
             }
           />
-          <CameraToolButton
-            id="camera-settings-toggle"
-            icon="settings-2"
-            label="Camera settings"
-            active={settingsOpen}
-            onPress={onToggleSettings}
-          />
-          <CameraToolButton id="dialog-close" icon="x" label="Close dialog" onPress={onClose} />
+          <Row align="center" gapPx={10}>
+            <CameraToolButton
+              id="camera-settings-toggle"
+              icon="settings-2"
+              label="Camera settings"
+              active={settingsOpen}
+              onPress={onToggleSettings}
+            />
+            <CameraToolButton id="dialog-close" icon="x" label="Close dialog" onPress={onClose} />
+          </Row>
         </Row>
 
         {/* Layer 5: Floating PTZ & Settings popovers */}

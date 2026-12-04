@@ -14,6 +14,12 @@ const RESET_STYLE_ATTR = 'data-haus-ui-reset';
  * without UA margins, button chrome, list bullets, or fieldset borders leaking through.
  */
 export const HAUS_DOM_RESET_CSS = `
+@property --haus-mask-from { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+@property --haus-mask-to { syntax: '<percentage>'; inherits: false; initial-value: 100%; }
+@property --haus-mask-top { syntax: '<number>'; inherits: false; initial-value: 1; }
+@property --haus-mask-right { syntax: '<number>'; inherits: false; initial-value: 1; }
+@property --haus-mask-bottom { syntax: '<number>'; inherits: false; initial-value: 1; }
+@property --haus-mask-left { syntax: '<number>'; inherits: false; initial-value: 1; }
 :where(*, *::before, *::after) {
   box-sizing: border-box;
   border: 0 solid transparent;

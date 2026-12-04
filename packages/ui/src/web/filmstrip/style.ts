@@ -2,7 +2,7 @@
 
 const css = `
 .history-canvas-shell { position:relative;min-width:0;overflow:hidden; }
-.history-canvas-shell > canvas { position:absolute;left:0;top:0;pointer-events:none;contain:strict;display:block;opacity:0;animation:haus-filmstrip-arrive 220ms ease-out forwards;will-change:transform; }
+.history-canvas-shell > canvas { position:absolute;left:0;top:0;max-width:none;flex:none;pointer-events:none;contain:strict;display:block;opacity:0;animation:haus-filmstrip-arrive 220ms ease-out forwards;will-change:transform; }
 .history-canvas-viewport { position:relative;width:100%;min-height:48px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;scroll-behavior:auto;touch-action:pan-x;overflow-anchor:none; }
 .history-canvas-viewport::-webkit-scrollbar { display:none; }
 .history-canvas-stage { position:relative;height:48px; }

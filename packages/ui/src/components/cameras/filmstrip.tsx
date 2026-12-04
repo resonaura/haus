@@ -2,9 +2,11 @@
 
 import type { HostCameraFilmstripProps } from '../../renderers/camera/filmstrip.js';
 import { useCallback, useRef, useState } from 'react';
-import { pct, px, rgba } from '../../ir/geometry.js';
-import { GradientMaterial } from '../../ir/materials.js';
+import { pct, px } from '../../ir/geometry.js';
+import { EdgeMask } from '../../ir/masks.js';
 import { Box, Text, useHausUi } from '../../primitives/index.js';
+
+const EDGE_FADE_PX = 24;
 
 export function CameraFilmstrip(props: HostCameraFilmstripProps) {
   const context = useHausUi();
@@ -28,36 +30,15 @@ export function CameraFilmstrip(props: HostCameraFilmstripProps) {
     <Box
       style={{
         layout: { position: 'relative', width: pct(100), minWidth: px(0), overflow: 'hidden' },
+        mask: new EdgeMask({ left: EDGE_FADE_PX, right: EDGE_FADE_PX }),
+      }}
+      motion={{
+        initial: false,
+        animate: { maskLeft: overflow.left ? 1 : 0, maskRight: overflow.right ? 1 : 0 },
+        durationMs: context.viewport.reducedMotion ? 0 : 160,
       }}
     >
       {host({ ...props, onOverflowChange }, context)}
-      {(['left', 'right'] as const).map((edge) => (
-        <Box
-          key={edge}
-          id={`camera-history-scroll-shadow-${edge}`}
-          ariaHidden
-          style={{
-            layout: {
-              position: 'absolute',
-              inset: { top: px(0), bottom: px(0), [edge]: px(0) },
-              width: px(24),
-            },
-            pointerEvents: 'none',
-            material: new GradientMaterial(
-              [
-                { offset: 0, color: rgba(0, 0, 0, 0.7) },
-                { offset: 1, color: rgba(0, 0, 0, 0) },
-              ],
-              edge === 'left' ? 90 : 270,
-            ),
-          }}
-          motion={{
-            initial: false,
-            animate: { opacity: overflow[edge] ? 1 : 0 },
-            durationMs: context.viewport.reducedMotion ? 0 : 160,
-          }}
-        />
-      ))}
     </Box>
   ) : (
     <Text>Recording timeline is unavailable on this host.</Text>
