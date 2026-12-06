@@ -91,8 +91,8 @@ describe.skipIf(!process.env.HAUS_AUDIO_OUTPUT_BIN)('camera audio output recover
         openedAt = 0;
       const source = await fixture({
         controls: () => ({ muted: true, volume: 1 }),
-        output: async (runtime, signal) => {
-          const player = await openAudioOutput(runtime, signal, { synthetic: true });
+        output: async (runtime, signal, mode) => {
+          const player = await openAudioOutput(runtime, signal, { synthetic: true, ...mode });
           return {
             get clock() {
               return player.clock;
@@ -140,10 +140,11 @@ describe.skipIf(!process.env.HAUS_AUDIO_OUTPUT_BIN)('camera audio output recover
       const source = await fixture({
         controls: () => ({ muted: false, volume: 1 }),
         onState: (state) => states.push(state),
-        output: async (runtime, signal) => {
+        output: async (runtime, signal, mode) => {
           operations.push({ operation: 'open' });
           if (++attempts === 1) throw new Error('Fixture device temporarily missing');
           const player = await openAudioOutput(runtime, signal, {
+            ...mode,
             synthetic: true,
             onTelemetry: (data) => {
               if (typeof data.outputPeak === 'number') outputPeaks.push(data.outputPeak);
@@ -208,10 +209,11 @@ describe.skipIf(!process.env.HAUS_AUDIO_OUTPUT_BIN)('camera audio output recover
       let lastVideo: number | undefined, lastClock: unknown;
       const source = await fixture({
         controls: () => ({ muted: false, volume: 1 }),
-        output: async (runtime, signal) => {
+        output: async (runtime, signal, mode) => {
           const index = players.length;
           peaks[index] = [];
           const output = await openAudioOutput(runtime, signal, {
+            ...mode,
             synthetic: true,
             onTelemetry: (data) => {
               if (data.type === 'clock') lastClock = data;
@@ -265,9 +267,10 @@ describe.skipIf(!process.env.HAUS_AUDIO_OUTPUT_BIN)('camera audio output recover
       const source = await fixture({
         controls: () => ({ muted: false, volume: broken ? 0.5 : 1 }),
         onState: (state) => states.push(state),
-        output: async (runtime, signal) => {
+        output: async (runtime, signal, mode) => {
           const first = ++attempts === 1;
           const player = await openAudioOutput(runtime, signal, {
+            ...mode,
             synthetic: true,
             onTelemetry: (data) => {
               if (!first && typeof data.outputPeak === 'number')
@@ -338,8 +341,9 @@ it.skipIf(process.platform !== 'darwin' || process.env.HAUS_TEST_COREAUDIO !== '
     const source = await fixture({
       controls: () => ({ muted: true, volume: 1 }),
       onState: (state) => states.push(state),
-      output: (runtime, signal) =>
+      output: (runtime, signal, mode) =>
         openAudioOutput(runtime, signal, {
+          ...mode,
           onTelemetry: (data) => {
             if (data.type === 'clock' && typeof data.time === 'number') clocks.push(data.time);
             if (typeof data.outputPeak === 'number') peaks.push(data.outputPeak);

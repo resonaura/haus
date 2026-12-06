@@ -56,6 +56,7 @@ export interface BoxProps {
   readonly ariaLabelledBy?: string;
   readonly ariaDescribedBy?: string;
   readonly ariaModal?: boolean;
+  readonly ariaMultiSelectable?: boolean;
   readonly ariaHidden?: boolean;
   readonly ariaBusy?: boolean;
   readonly ariaSelected?: boolean;
@@ -337,6 +338,7 @@ export interface PressableProps {
   readonly ariaControls?: string;
   readonly ariaActiveDescendant?: string;
   readonly ariaRequired?: boolean;
+  readonly ariaInvalid?: boolean;
   readonly disabled?: boolean;
   /** Opt in only at a device power or lock command; navigation and settings have no power action. */
   readonly deviceAction?: import('../controls/haptics.js').DeviceHapticAction;

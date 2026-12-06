@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { Box, HausButton, HausForm, HausSwitch, SelectInput, Text, TextInput } from '@haus/ui';
+import { Box, HausButton, HausForm, HausSwitch, Select, Text, TextInput } from '@haus/ui';
 import { HausIdValue } from '../../components/ui/haus-id';
 import { buildAction, type HassEntity as Entity } from '../../model';
 import { binaryStateDescription } from '../../model/device-appearance';
@@ -77,13 +77,13 @@ export function SecondaryEntity({
           Run
         </HausButton>
       ) : ['select', 'input_select'].includes(domain) ? (
-        <SelectInput
-          ariaLabel={
+        <Select
+          aria-label={
             typeof attrs.friendly_name === 'string' ? attrs.friendly_name : entity.entity_id
           }
           disabled={disabled}
           value={entity.state}
-          options={strings(attrs.options).map((option) => ({ value: option, label: option }))}
+          items={strings(attrs.options).map((option) => ({ value: option, label: option }))}
           onChange={(next) => act('select', next)}
         />
       ) : ['number', 'input_number'].includes(domain) ? (

@@ -58,7 +58,7 @@ export class IntegratedCameraSources {
     for (const cam of this.cameras.values()) {
       const override = overrides[cam.id];
       const rawMotion = (override?.motionDetection ?? cam.motionDetection) as
-        { enabled?: boolean; mode?: unknown } | undefined;
+        { enabled?: boolean; mode?: unknown; processor?: unknown } | undefined;
       const enabled =
         typeof override?.enabled === 'boolean' ? override.enabled : cam.enabled === true;
       list.push({
@@ -74,6 +74,9 @@ export class IntegratedCameraSources {
           ? {
               enabled: rawMotion.enabled === true,
               mode: rawMotion.mode === 'motion' ? 'motion' : 'objects',
+              ...(typeof rawMotion.processor === 'string'
+                ? { processor: rawMotion.processor }
+                : {}),
             }
           : { enabled: false, mode: 'objects' },
         ...(cam.motionSensors?.length ? { sensors: cam.motionSensors } : {}),

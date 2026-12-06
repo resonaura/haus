@@ -10,6 +10,7 @@ namespace haus::audio {
 
 struct Options {
     bool test_null{false};
+    bool live{false};
     bool dsp_pipe{false};
     bool list_devices{false};
     bool probe_macos_hal{false};
@@ -35,6 +36,7 @@ inline bool parse_args(int argc, char** argv, Options& opts) {
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--test-null") { opts.test_null = true; }
+        else if (arg == "--live") { opts.live = true; }
         else if (arg == "--dsp-pipe") { opts.dsp_pipe = true; }
         else if (arg == "--list-devices") { opts.list_devices = true; }
         else if (arg == "--probe-macos-hal") {

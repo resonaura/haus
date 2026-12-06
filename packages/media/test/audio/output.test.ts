@@ -66,7 +66,10 @@ it.each([true, false])(
       expect(bytes.length % 8).toBe(0);
       if (audio) {
         expect(bytes.length).toBeGreaterThan(48000 * 0.3 * 8);
-        expect(Buffer.concat(log).toString()).toMatch(/ashowinfo.*nb_samples:/);
+        let peak = 0;
+        for (let offset = 0; offset < bytes.length; offset += 4)
+          peak = Math.max(peak, Math.abs(bytes.readFloatLE(offset)));
+        expect(peak).toBeGreaterThan(0.01);
       } else expect(bytes.length).toBe(0);
     } finally {
       await rm(directory, { recursive: true, force: true });

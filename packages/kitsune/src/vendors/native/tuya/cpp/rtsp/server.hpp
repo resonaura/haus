@@ -18,10 +18,12 @@
 #include <netinet/in.h>
 #include "../media/reassembler.hpp"
 #include "media/rtp_ingress.hpp"
+#include "rtsp/sender.hpp"
 
 namespace haus {
 
 struct RTSPClientSession {
+    std::shared_ptr<RtspSender> sender;
     int socket_fd = -1;
     std::string session_id;
     bool is_playing = false;
@@ -88,7 +90,11 @@ private:
     void client_loop(int client_fd);
     void handle_rtsp_request(int client_fd, const std::string& req, RTSPClientSession& session);
 
-    void send_interleaved_packet(int fd, uint8_t channel, const uint8_t* rtp_data, size_t len);
+    void send_interleaved_packet(int fd, uint8_t channel, const uint8_t* data, size_t len) {
+        const auto client = clients_.find(fd);
+        if (client != clients_.end() && client->second.sender &&
+            !client->second.sender->packet(channel, data, len)) shutdown(fd, SHUT_RDWR);
+    }
     void send_client_rtp_packet(int fd, RTSPClientSession& session, bool is_video, const uint8_t* data, size_t len);
     void packetize_and_send_video(const uint8_t* nalu, size_t len, uint32_t ts_90k, bool is_key);
     void packetize_and_send_audio(const uint8_t* data, size_t len, uint32_t ts_samples);

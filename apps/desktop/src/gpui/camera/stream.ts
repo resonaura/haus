@@ -21,7 +21,8 @@ interface RecordingPlaybackOptions {
   readonly audio?: PlaybackAudioOptions;
 }
 const STABLE_PLAYBACK_MS = 30_000;
-export const CAMERA_STREAM_LIFECYCLE = 5;
+const NATIVE_RETRY_MS = 60_000;
+export const CAMERA_STREAM_LIFECYCLE = 8;
 
 interface CameraPlayback {
   readonly hub: string;
@@ -29,6 +30,8 @@ interface CameraPlayback {
   readonly key: string;
   readonly viewer: Viewer;
   readonly lease: CameraWarmLease;
+  nativeFailures: number;
+  nativeRetryAt: number;
   active?: {
     frames: AsyncGenerator<VideoFrame, void>;
     finished: Promise<void>;
@@ -66,6 +69,7 @@ export class GpuiCameraStreams {
     private readonly media: MediaRuntime,
     private readonly createViewer: (hub: string) => Viewer,
     private readonly audioOutput?: PlaybackAudioOptions['output'],
+    private readonly liveTransport: 'hls' | 'mpegts' = 'mpegts',
   ) {}
 
   private windowActive: () => boolean = () => false;
@@ -105,7 +109,15 @@ export class GpuiCameraStreams {
         onIdle: () => this.retire(camera),
       },
     );
-    const camera: CameraPlayback = { hub, id, key, viewer, lease };
+    const camera: CameraPlayback = {
+      hub,
+      id,
+      key,
+      viewer,
+      lease,
+      nativeFailures: 0,
+      nativeRetryAt: 0,
+    };
     this.cameras.set(key, camera);
     return camera;
   }
@@ -338,26 +350,52 @@ export class GpuiCameraStreams {
     audio?: PlaybackAudioOptions,
   ): AsyncGenerator<VideoFrame, void> {
     let restarts = 0;
+    let hadFrames = false;
+    const preExistingReleasePending = camera.lease.releasePending;
     try {
       for (;;) {
         signal.throwIfAborted();
         let firstFrameAt: number | undefined;
+        let returning = false;
+        const preferHls =
+          this.liveTransport === 'hls' ||
+          (camera.nativeFailures >= 2 && performance.now() < camera.nativeRetryAt);
         try {
-          for await (const frame of this.play(camera, signal, audio)) {
+          for await (const frame of this.play(camera, signal, audio, preferHls)) {
             const now = performance.now();
             if (firstFrameAt === undefined) {
               firstFrameAt = now;
+              hadFrames = true;
               onStatus?.('playing');
             } else if (now - firstFrameAt >= STABLE_PLAYBACK_MS) {
               restarts = 0;
+              if (!preferHls) camera.nativeFailures = 0;
             }
+            returning = true;
             yield frame;
+            returning = false;
           }
           throw new Error('The live camera stream ended.');
-        } catch {
+        } catch (error) {
           signal.throwIfAborted();
+          if (returning) throw error;
+          // A few pictures do not prove recovery. Keep the cooldown through tab changes.
+          if (!preferHls && ++camera.nativeFailures >= 2)
+            camera.nativeRetryAt = performance.now() + NATIVE_RETRY_MS;
+          const detail = error instanceof Error ? error.message : 'Camera stream interrupted.';
+          desktopLog.warnThrottled(
+            `gpui-stream:${camera.id}`,
+            `Camera stream recovering (${camera.id}): ${detail}`,
+            15_000,
+          );
           // The same owner must confirm cleanup before any new acquisition.
-          if (camera.lease.releasePending) await camera.lease.flush();
+          if (camera.lease.releasePending) {
+            try {
+              await camera.lease.flush();
+            } catch (flushError) {
+              if (preExistingReleasePending && !hadFrames) throw flushError;
+            }
+          }
         }
         onStatus?.('reconnecting');
         await delay(computeReconnectDelayMs(restarts++, 1000, 30_000), undefined, { signal });
@@ -377,6 +415,7 @@ export class GpuiCameraStreams {
     camera: CameraPlayback,
     signal: AbortSignal,
     audio?: PlaybackAudioOptions,
+    preferHls = false,
   ): AsyncGenerator<VideoFrame, void> {
     const { id, viewer } = camera;
     const lifetime = new AbortController();
@@ -385,7 +424,7 @@ export class GpuiCameraStreams {
     try {
       const warmed = await camera.lease.acquire(scope);
       scope = warmed.signal;
-      continuous = warmed.state.nativeStreamPath === `/api/cameras/${id}/live.ts`;
+      continuous = !preferHls && warmed.state.nativeStreamPath === `/api/cameras/${id}/live.ts`;
       scope.throwIfAborted();
       let initial: Response | undefined;
       if (continuous) {
@@ -420,6 +459,7 @@ export class GpuiCameraStreams {
           source: relay.url,
           live: true,
           hls: !continuous,
+          discardPreroll: continuous,
           audio: audio && { ...audio, output: audio.output ?? this.audioOutput },
           signal: scope,
         });

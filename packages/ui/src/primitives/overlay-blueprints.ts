@@ -90,7 +90,7 @@ export interface SelectBlueprintProps {
 export class SelectBlueprint implements UiComponent<SelectBlueprintProps> {
   readonly name = 'HausSelect';
 
-  build(props: SelectBlueprintProps, theme: UiTheme): UiNode {
+  build(props: SelectBlueprintProps, _theme: UiTheme): UiNode {
     return new UiNode({
       kind: 'select',
       id: props.id,
@@ -105,18 +105,7 @@ export class SelectBlueprint implements UiComponent<SelectBlueprintProps> {
           if (typeof next === 'string') props.onChange?.(next);
         },
       },
-      style: mergeStyleSpecs(
-        {
-          layout: { padding: insets(7, 11) },
-          material: new SolidMaterial(theme.color('soft')),
-          corners: corners(theme.palette.radii.field, 'superellipse', 1.4),
-          border: { width: 1, style: 'solid', color: colorToken('border') },
-          typography: { size: 12.5, color: colorToken('textPrimary') },
-          opacity: props.disabled ? 0.5 : 1,
-          cursor: props.disabled ? 'not-allowed' : 'pointer',
-        },
-        props.style,
-      ),
+      style: props.style,
     });
   }
 }

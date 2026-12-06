@@ -124,12 +124,12 @@ describe('Camera settings & Activity assist exposure', () => {
       // Update a native camera by alias: persist both enabled=true (stream & record) and motionDetection=enabled
       const updatedNative = await service.updateCamera('camera.outdoor_alias', {
         enabled: true,
-        motionDetection: { enabled: true, mode: 'motion' },
+        motionDetection: { enabled: true, mode: 'motion', processor: 'miku' },
       });
       expect(updatedNative).toMatchObject({
         id: 'camera.outdoor_camera',
         enabled: true,
-        motionDetection: { enabled: true, mode: 'motion' },
+        motionDetection: { enabled: true, mode: 'motion', processor: 'miku' },
         motionStatus: { placement: 'nvr', processor: 'Miku' },
       });
       expect(markChanged).toHaveBeenCalled();
@@ -138,25 +138,25 @@ describe('Camera settings & Activity assist exposure', () => {
       // Synchronous RecordingStore cache reflects persisted override immediately for RECORDING_CAMERAS
       expect(store.overridesSnapshot()['camera.outdoor_camera']).toMatchObject({
         enabled: true,
-        motionDetection: { enabled: true, mode: 'motion' },
+        motionDetection: { enabled: true, mode: 'motion', processor: 'miku' },
       });
 
       // Update integrated camera: persist enabled=true and then back to enabled=false without marking camera offline
       const updatedSide = await service.updateCamera('camera.outdoor_side_camera', {
         enabled: false,
-        motionDetection: { enabled: true, mode: 'objects' },
+        motionDetection: { enabled: true, mode: 'objects', processor: 'home' },
       });
       expect(updatedSide).toMatchObject({
         id: 'camera.outdoor_side_camera',
         state: 'online',
         enabled: false,
-        motionDetection: { enabled: true, mode: 'objects' },
+        motionDetection: { enabled: true, mode: 'objects', processor: 'home' },
       });
       expect(integrated.recordingCameras(store.overridesSnapshot())[0]).toMatchObject({
         id: 'camera.outdoor_side_camera',
         enabled: false,
         available: true,
-        motionDetection: { enabled: true, mode: 'objects' },
+        motionDetection: { enabled: true, mode: 'objects', processor: 'home' },
       });
     } finally {
       await store.close();
@@ -209,7 +209,7 @@ describe('Camera settings & Activity assist exposure', () => {
         },
         body: JSON.stringify({
           enabled: true,
-          motionDetection: { enabled: true, mode: 'motion' },
+          motionDetection: { enabled: true, mode: 'motion', processor: 'miku' },
         }),
       });
       expect(patchRes.status).toBe(200);
@@ -217,11 +217,11 @@ describe('Camera settings & Activity assist exposure', () => {
       expect(patched).toMatchObject({
         id: 'camera.porch',
         enabled: true,
-        motionDetection: { enabled: true, mode: 'motion' },
+        motionDetection: { enabled: true, mode: 'motion', processor: 'miku' },
         camera: {
           id: 'camera.porch',
           enabled: true,
-          motionDetection: { enabled: true, mode: 'motion' },
+          motionDetection: { enabled: true, mode: 'motion', processor: 'miku' },
         },
       });
 

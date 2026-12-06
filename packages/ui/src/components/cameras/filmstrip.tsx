@@ -38,7 +38,7 @@ export function CameraFilmstrip(props: HostCameraFilmstripProps) {
         durationMs: context.viewport.reducedMotion ? 0 : 160,
       }}
     >
-      {host({ ...props, onOverflowChange }, context)}
+      {host({ ...props, appearance: context.globalTheme.mode, onOverflowChange }, context)}
     </Box>
   ) : (
     <Text>Recording timeline is unavailable on this host.</Text>

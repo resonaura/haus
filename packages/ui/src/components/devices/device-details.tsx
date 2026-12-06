@@ -10,7 +10,7 @@ import {
   HausSwitch,
   Row,
   ScrollView,
-  SelectInput,
+  Select,
   Stack,
   Text,
   TextInput,
@@ -64,11 +64,11 @@ export function DeviceHistoryPanel({
     <Stack gapPx={12} style={{ layout: { width: pct(100) } }}>
       <Row gapPx={8} align="center" justify="between" wrap>
         <Box style={{ layout: { flexGrow: 1, minWidth: px(160) } }}>
-          <SelectInput
+          <Select
             id="device-history-entity"
-            ariaLabel="History measurement"
+            aria-label="History measurement"
             value={selectedEntityId}
-            options={entities.map((e) => ({ value: e.id, label: e.label }))}
+            items={entities.map((e) => ({ value: e.id, label: e.label }))}
             onChange={onSelectEntity}
           />
         </Box>
@@ -227,10 +227,10 @@ export function DeviceDetailsTab({
                 </HausButton>
               ) : item.kind === 'select' && item.options?.length ? (
                 <Box style={{ layout: { minWidth: px(120) } }}>
-                  <SelectInput
+                  <Select
                     value={item.valueText}
                     disabled={disabled}
-                    options={item.options.map((opt) => ({ value: opt, label: opt }))}
+                    items={item.options.map((opt) => ({ value: opt, label: opt }))}
                     onChange={(next) => onSelectSecondary(item.id, next)}
                   />
                 </Box>
@@ -370,12 +370,12 @@ export function DeviceSettingsTab({
         </Text>
         <Row gapPx={8} align="center" style={{ layout: { width: pct(100) } }}>
           <Box style={{ layout: { flexGrow: 1, minWidth: px(0) } }}>
-            <SelectInput
+            <Select
               id="device-room-select"
-              ariaLabel="Room"
+              aria-label="Room"
               value={areaId}
               disabled={!canEdit}
-              options={[
+              items={[
                 { value: '', label: 'Unassigned' },
                 ...areas.map((area) => ({ value: area.id, label: area.name })),
               ]}

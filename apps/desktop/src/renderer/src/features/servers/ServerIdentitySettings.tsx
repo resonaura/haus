@@ -6,7 +6,7 @@
  */
 
 import { useState } from 'react';
-import { Box, HausButton, HausForm, Heading, SelectInput, Text, TextInput } from '@haus/ui';
+import { Box, HausButton, HausForm, Heading, Select, Text, TextInput } from '@haus/ui';
 import type { HomeServer } from './types';
 import type { ServerDevicePreference, ServerRoom } from './server-rooms';
 import { sanitizeServerIcon } from '../../model/server-icon';
@@ -65,10 +65,10 @@ export function ServerIdentitySettings({
         </Text>
         <Text semantic="label" className="management-field">
           <Text>Room</Text>
-          <SelectInput
+          <Select
             value={areaId}
             disabled={busy}
-            options={[
+            items={[
               { value: '', label: 'Unassigned' },
               ...rooms.map((room) => ({ value: room.id, label: room.name })),
             ]}

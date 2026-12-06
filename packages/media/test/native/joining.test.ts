@@ -108,5 +108,15 @@ test(
       6000,
       'the first dependent frame keeps its source video clock after the clean IDR, even when both arrive together',
     );
+    await connected.request('OPTIONS');
+    const afterKeepalive = rtp(Buffer.from([0x41, 6]), 14, 48000);
+    await send(afterKeepalive);
+    await waitUntil(
+      () =>
+        connected.packets.some((packet) => packet.subarray(12).equals(afterKeepalive.subarray(12))),
+      'control replies stay serialized with live RTP after PLAY',
+    );
+    await connected.request('PLAY');
+    await connected.request('OPTIONS');
   },
 );

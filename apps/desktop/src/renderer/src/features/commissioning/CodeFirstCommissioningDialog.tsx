@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useState } from 'react';
-import { Box, CheckboxInput, HausButton, Heading, SelectInput, Text, TextInput } from '@haus/ui';
+import { Box, CheckboxInput, HausButton, Heading, Select, Text, TextInput } from '@haus/ui';
 import {
   AlertTriangle,
   ArrowRight,
@@ -413,10 +413,10 @@ export function CodeFirstCommissioningDialog({
             surfaceTokens={{ textAlign: 'left', margin: '16px 0' }}
           >
             <Text>Assign to room</Text>
-            <SelectInput
+            <Select
               value={selectedRoom}
               disabled={movingRoom}
-              options={[
+              items={[
                 { value: '', label: 'Choose a room (optional)' },
                 ...snapshot.areas.map((area) => ({ value: area.area_id, label: area.name })),
               ]}

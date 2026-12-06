@@ -18,7 +18,7 @@ import {
   RadioGroup,
   Row,
   SearchField,
-  SelectInput,
+  Select,
   Stack,
   Stepper,
   TabBar,
@@ -203,11 +203,11 @@ export function StoryboardControlsShowcase() {
             corners: corners(12),
           }}
         />
-        <SelectInput
+        <Select
           id="sb-select-input"
-          ariaLabel="Room assignment"
+          aria-label="Room assignment"
           value={roomOpt}
-          options={[
+          items={[
             { value: 'bedroom', label: 'Bedroom' },
             { value: 'living', label: 'Living Room' },
             { value: 'studio', label: 'Studio' },

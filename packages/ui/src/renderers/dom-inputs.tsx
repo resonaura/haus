@@ -162,6 +162,27 @@ export function DomSelect({
   readonly props: HostSelectProps;
   readonly context: RenderContext;
 }): React.ReactElement {
+  const selectRef = React.useRef<HTMLSelectElement>(null);
+  const onReset = React.useRef(props.onReset);
+  onReset.current = props.onReset;
+  React.useEffect(() => {
+    const form = selectRef.current?.form;
+    if (!form) return;
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    const reset = (event: Event) => {
+      // A microtask can precede later reset listeners and the browser's default reset action.
+      const timer = setTimeout(() => {
+        timers.delete(timer);
+        if (!event.defaultPrevented && selectRef.current?.isConnected) onReset.current?.();
+      }, 0);
+      timers.add(timer);
+    };
+    form.addEventListener('reset', reset);
+    return () => {
+      form.removeEventListener('reset', reset);
+      for (const timer of timers) clearTimeout(timer);
+    };
+  }, []);
   const { style } = compileStyleToReactCss(props.style ?? {}, context);
   const mergedStyle = mergeSurfaceStyle(
     props.ariaHidden ? { ...style, zIndex: -1, pointerEvents: 'none' } : style,
@@ -169,6 +190,7 @@ export function DomSelect({
   );
   return (
     <select
+      ref={selectRef}
       id={props.id}
       name={props.name}
       className={props.className}

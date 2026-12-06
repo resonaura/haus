@@ -8,6 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { expect, it } from 'vitest';
 import { MediaRuntime } from '../../src/pipeline/tools.js';
 import { decodeVideoFrames } from '../../src/pipeline/video.js';
+import { openAudioOutput, type PlaybackAudioState } from '../../src/audio/output.js';
 import { cameraTransportStream } from '../../src/stream/continuous.js';
 import { nativeWorker, binary } from '../support/native/worker.js';
 import { freeTcpPort, freeUdpPort } from '../support/native/ports.js';
@@ -120,10 +121,18 @@ it(
       await once(server, 'listening');
       const address = server.address();
       if (!address || typeof address === 'string') throw new Error('No listener.');
+      const audioStates: PlaybackAudioState[] = [];
       const frames = decodeVideoFrames(measured, {
         source: new URL(`http://127.0.0.1:${address.port}/live.ts`),
         signal: lifetime.signal,
         live: true,
+        discardPreroll: true,
+        audio: {
+          controls: () => ({ muted: true, volume: 0 }),
+          onState: (state) => audioStates.push(state),
+          output: (runtime, signal, mode) =>
+            openAudioOutput(runtime, signal, { synthetic: true, ...mode }),
+        },
       });
       const images = new Set<string>();
       let count = 0;
@@ -140,6 +149,7 @@ it(
         expect(count).toBe(35);
         expect(images.size).toBeGreaterThan(5);
         expect((count - 1) / ((performance.now() - started) / 1000)).toBeGreaterThan(20);
+        expect(audioStates).toContain('available');
       } finally {
         lifetime.abort();
         await frames.return(undefined);
@@ -151,7 +161,7 @@ it(
       await Promise.all([stopProcess(source), ...children.map(stopProcess)]);
       await native.close();
     }
-    expect(children.length).toBe(2);
+    expect(children.length).toBe(3);
     expect(children.every((child) => child.exitCode !== null || child.signalCode !== null)).toBe(
       true,
     );

@@ -1,6 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { formatEventKindLabel, recordingStart, type CameraEvent } from '@haus/core/transport';
+import {
+  formatEventKindLabel,
+  recordingLabel,
+  recordingStart,
+  type CameraEvent,
+} from '@haus/core/transport';
 import { useMemo } from 'react';
 import { formatDuration } from '../../formatters/index.js';
 import { corners, insets, pct, px, rgba } from '../../ir/geometry.js';
@@ -37,10 +42,7 @@ export function cameraEventItems(
     endAt: event.endAt,
     duration: event.duration,
     mediaStartAt: event.mediaStartAt,
-    timeLabel: new Date(event.startAt).toLocaleTimeString([], {
-      hour: '2-digit',
-      minute: '2-digit',
-    }),
+    timeLabel: recordingLabel(event.startAt),
     durationLabel: formatDuration(event.duration),
     kinds: event.kinds.map(formatEventKindLabel),
     rawKinds: event.kinds,
@@ -64,6 +66,12 @@ export function cameraRecordingClock(
 
 export function CameraOverlayTimeline({
   events,
+  offline = [],
+  hasEarlier,
+  hasLater,
+  onEarlier,
+  onLater,
+  loading,
   hasSelection,
   playing,
   selectedTimeClock,
@@ -79,6 +87,12 @@ export function CameraOverlayTimeline({
   thumbnailSource,
 }: {
   readonly events: readonly PortableCameraEventItem[];
+  readonly offline?: HostCameraFilmstripProps['offline'];
+  readonly hasEarlier?: boolean;
+  readonly hasLater?: boolean;
+  readonly onEarlier?: () => void;
+  readonly onLater?: () => void;
+  readonly loading?: boolean;
   readonly hasSelection: boolean;
   readonly playing?: boolean;
   readonly selectedTimeClock?: string;
@@ -93,7 +107,6 @@ export function CameraOverlayTimeline({
   readonly thumbnailSource?: HostCameraFilmstripProps['thumbnailSource'];
   readonly onSelectEvent: (id: string) => void;
 }) {
-  const offline = useMemo(() => [], []);
   const clips = useMemo(
     () =>
       events.map((item) => ({
@@ -170,11 +183,16 @@ export function CameraOverlayTimeline({
           </Pressable>
         )}
 
-        {events.length > 0 ? (
+        {events.length > 0 || offline.length > 0 ? (
           <Box style={{ layout: { flexGrow: 1, minWidth: px(0), overflow: 'hidden' } }}>
             <CameraFilmstrip
               events={clips}
               offline={offline}
+              hasEarlier={hasEarlier}
+              hasLater={hasLater}
+              onEarlier={onEarlier}
+              onLater={onLater}
+              loading={loading}
               selected={selected}
               playback={{
                 seconds: playbackSeconds,

@@ -63,6 +63,28 @@ function fixture() {
 }
 
 describe('CameraActivity', () => {
+  it('delivers Outdoor native rising edges with Assist disabled, coalesces held sensors and re-arms', () => {
+    const {activity, camera, captures, advance} = fixture();
+    camera.id = 'camera.outdoor_camera';
+    camera.motionDetection = {enabled:false};
+    camera.sensors[0].active = false;
+    activity.sync([camera]);
+    activity.tick();
+    camera.sensors[0].active = true;
+    activity.tick();
+    activity.tick();
+    assert.equal(captures.length,1);
+    assert.equal(captures[0][0],camera.id);
+    assert.equal(captures[0][2],camera.sensors[0].id);
+    assert.equal(activity.status(camera.id).source,'native');
+    camera.sensors[0].active = false;
+    activity.tick();
+    advance(4000);
+    camera.sensors[0].active = true;
+    activity.tick();
+    assert.equal(captures.length,2);
+  });
+
   it('Assist validates native generic movement rather than recording leaves first', () => {
     const { activity, captures, camera } = fixture();
     activity.native(camera.id, 'motion', camera.sensors[0].id);

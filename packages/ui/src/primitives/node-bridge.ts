@@ -8,6 +8,7 @@
 import * as React from 'react';
 import type { UiNode } from '../ir/node.js';
 import type { HausUiContextValue } from './context.js';
+import { Select } from './kit/select.js';
 
 /** Renders any pure OOP `UiNode` tree strictly through the active `UiHostAdapter`. */
 export function renderUiNodeThroughHost(node: UiNode, ctx: HausUiContextValue): React.ReactElement {
@@ -95,19 +96,16 @@ export function renderUiNodeThroughHost(node: UiNode, ctx: HausUiContextValue): 
         ctx,
       );
     case 'select':
-      return ctx.host.renderSelect(
-        {
-          id: node.id,
-          className: node.props.className,
-          value: String(node.props.value ?? ''),
-          options: node.props.options ?? [],
-          disabled: node.props.disabled,
-          ariaLabel: node.props.ariaLabel,
-          style: node.style,
-          onChange: (value) => node.events.onChange?.(value),
-        },
-        ctx,
-      );
+      return React.createElement(Select, {
+        id: node.id,
+        className: node.props.className,
+        value: String(node.props.value ?? ''),
+        items: node.props.options ?? [],
+        disabled: node.props.disabled,
+        'aria-label': node.props.ariaLabel,
+        style: node.style,
+        onChange: (value: string) => node.events.onChange?.(value),
+      });
     case 'scroll':
       return ctx.host.renderScrollView(
         { id: node.id, className: node.props.className, style: node.style, children },

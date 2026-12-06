@@ -52,6 +52,13 @@ describe('Motion controller and settings', () => {
     await motion.stop();
   });
 
+  it('accepts bounded processor IDs and rejects transport/config injection', () => {
+    expect(motionSettings({enabled:true,mode:'objects',processor:'miku'})).toEqual({enabled:true,mode:'objects',processor:'miku'});
+    for (const processor of ['', '../miku', 'https://private', 'x'.repeat(129), 1, null]) {
+      expect(() => motionSettings({enabled:true,mode:'objects',processor})).toThrow('invalid_motion_detection');
+    }
+  });
+
   it('requires explicit opt-in for software detection and rejects unknown configuration', () => {
     expect(motionSettings({ enabled: false, mode: 'objects' })).toEqual({
       enabled: false,

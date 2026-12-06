@@ -5,14 +5,14 @@ import { px } from '../../ir/geometry.js';
 import {
   Button,
   HausCalendar,
-  HausPopover,
+  Popover,
   Pressable,
   Stack,
   Text,
   ToolbarGroup,
 } from '../../primitives/index.js';
 import { CameraControlIcon, CameraControlText } from './chrome/glyph.js';
-import { cameraPopupSurface, useCameraControlGlass } from './surfaces.js';
+import { useCameraControlGlass } from './surfaces.js';
 
 export function CameraRecordingCalendar({
   day,
@@ -75,12 +75,14 @@ export function CameraRecordingCalendar({
   return (
     <ToolbarGroup size="lg" style={{ material }}>
       {dayButton(false)}
-      <HausPopover
-        id="camera-calendar-popover"
+      <Popover
+        baseId="camera-calendar"
+        minWidth={294}
+        maxHeight={450}
+        paddingPx={12}
+        align="center"
         open={open}
         onOpenChange={setOpen}
-        placement="bottom"
-        style={cameraPopupSurface}
         trigger={
           <Button
             id="camera-calendar-toggle"
@@ -130,7 +132,7 @@ export function CameraRecordingCalendar({
             </Pressable>
           )}
         </Stack>
-      </HausPopover>
+      </Popover>
       {dayButton(true)}
     </ToolbarGroup>
   );

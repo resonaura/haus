@@ -47,9 +47,10 @@ let active = 0,
   frames = 0,
   failure = false;
 const measured = new MeasuredMediaRuntime();
-const streams = new GpuiCameraStreams(measured, fixture.viewer, async (runtime, signal) => {
+const streams = new GpuiCameraStreams(measured, fixture.viewer, async (runtime, signal, mode) => {
   const index = players.length;
   const player = await openAudioOutput(runtime, signal, {
+    ...mode,
     synthetic: true,
     onTelemetry: (data) => telemetry.push({ player: index, data }),
   });

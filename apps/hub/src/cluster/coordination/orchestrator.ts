@@ -452,8 +452,8 @@ export class ClusterOrchestrator
     };
   }
 
-  triggerInitialPeerSync(hubId: string): void {
-    void (async () => {
+  triggerInitialPeerSync(hubId: string): Promise<void> {
+    return (async () => {
       if (this.destroyed) return;
       await this.syncService.syncPeer(hubId, { includeHomeKit: true, force: true });
       if (this.destroyed) return;

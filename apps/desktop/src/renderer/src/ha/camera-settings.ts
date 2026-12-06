@@ -7,14 +7,7 @@
 
 import { parseCameraSpotlight } from '@haus/core/transport';
 
-export interface ActivityStatus {
-  state: string;
-  fresh?: boolean;
-  processor?: string;
-  placement?: 'nvr' | 'home';
-  fallbackReason?: 'no_nodes' | 'no_analysis_nodes' | 'nodes_unavailable' | 'nodes_busy';
-  blocked?: 'capacity' | 'unsupported';
-}
+export type ActivityStatus = import('@haus/core/transport').CameraActivityStatus;
 export interface CameraSettings {
   spotlight?: import('@haus/core/transport').CameraSpotlightState;
   operating?: Partial<
@@ -43,7 +36,7 @@ export interface CameraSettings {
   enabled: boolean;
   aliases?: string[];
   talkAvailable?: boolean;
-  motionDetection?: { enabled: boolean; mode: 'objects' | 'motion' };
+  motionDetection?: { enabled: boolean; mode: 'objects' | 'motion'; processor?: string };
   motionStatus?: ActivityStatus;
   activity?: {
     available: boolean;

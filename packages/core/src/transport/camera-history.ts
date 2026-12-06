@@ -37,6 +37,8 @@ export interface CameraActivityStatus {
   readonly state: string;
   readonly fresh?: boolean;
   readonly processor?: string;
+  readonly processorId?: string;
+  readonly processors?: readonly { value: string; label: string; disabled?: boolean }[];
   readonly placement?: 'nvr' | 'home';
   readonly fallbackReason?: 'no_nodes' | 'no_analysis_nodes' | 'nodes_unavailable' | 'nodes_busy';
   readonly blocked?: 'capacity' | 'unsupported';
@@ -67,7 +69,7 @@ export interface CameraDeviceConfig {
   enabled: boolean;
   aliases?: string[];
   talkAvailable?: boolean;
-  motionDetection?: { enabled: boolean; mode: 'objects' | 'motion' };
+  motionDetection?: { enabled: boolean; mode: 'objects' | 'motion'; processor?: string };
   motionStatus?: CameraActivityStatus;
   activity?: {
     available: boolean;
@@ -122,6 +124,29 @@ export function nextRecording(
 export function recordingDay(at: number | Date): string {
   const date = new Date(at);
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+const historyTime = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+const historyDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+const historyYear = new Intl.DateTimeFormat(undefined, {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+});
+
+/** Compact local date for camera history, including DST-safe yesterday boundaries. */
+export function recordingLabel(at: number, now = Date.now()): string {
+  const date = new Date(at);
+  const today = new Date(now);
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  const time = historyTime.format(date);
+  if (recordingDay(date) === recordingDay(today)) return time;
+  const label =
+    recordingDay(date) === recordingDay(yesterday)
+      ? 'Yesterday'
+      : (date.getFullYear() === today.getFullYear() ? historyDate : historyYear).format(date);
+  return `${label} · ${time}`;
 }
 
 export function recordingDayRange(day: string): { readonly from: number; readonly to: number } {

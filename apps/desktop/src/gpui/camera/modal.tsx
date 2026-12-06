@@ -1,9 +1,8 @@
 import type { CameraPreviewSnapshot } from '../../shared/camera.js';
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  demoCameraEvents,
   recordingDay,
   recordingDayRange,
   nextRecording,
@@ -26,6 +25,7 @@ import {
   cameraRecordingClock,
   useCameraAudio,
 } from '@haus/ui/components';
+import { CameraSourceGrace, cameraSourceAvailable } from '../../shared/camera/source-grace.js';
 import type { DeviceControl } from '../home/cards.js';
 import { availableAction } from '../home/model.js';
 import { CameraSettingsTabContent } from './modal-settings.js';
@@ -36,8 +36,9 @@ import {
 } from './modal-stage.js';
 import { demoCameraPreviewSrc } from './preview-image.js';
 import type { GpuiCameraStreams } from './stream.js';
-import type { CameraServiceAvailability, GpuiCameraApi } from './transport.js';
+import type { GpuiCameraApi } from './transport.js';
 import { useNativeCameraPlayback } from './playback.js';
+import { useCameraHistory } from './history.js';
 import { useRelatedCameraControls } from './related.js';
 
 export function GpuiCameraModal({
@@ -84,9 +85,25 @@ export function GpuiCameraModal({
     typeof cameraEntity?.attributes.demo_scene === 'string'
       ? cameraEntity.attributes.demo_scene
       : undefined;
-  const available = cameraEntity
-    ? !['unavailable', 'unknown', 'off'].includes(cameraEntity.state)
-    : false;
+  const entityState = cameraEntity?.state ?? 'unavailable';
+  const sourceGrace = useRef<CameraSourceGrace | null>(null);
+  if (!sourceGrace.current)
+    sourceGrace.current = new CameraSourceGrace(demo ? 'idle' : entityState);
+  const [available, setAvailable] = useState(
+    () => Boolean(demo) || cameraSourceAvailable(entityState),
+  );
+  useEffect(() => {
+    const grace = sourceGrace.current;
+    if (!grace) return;
+    const observed = grace.observe(entityState, performance.now());
+    setAvailable(Boolean(demo) || observed);
+    if (!demo && ['unknown', 'unavailable'].includes(entityState) && observed) {
+      const timer = setTimeout(() => {
+        setAvailable(grace.observe(entityState, performance.now()));
+      }, grace.remaining(performance.now()));
+      return () => clearTimeout(timer);
+    }
+  }, [demo, entityState]);
 
   const [view, setView] = useState<CameraViewMode>(CameraViewMode.Live);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -108,10 +125,22 @@ export function GpuiCameraModal({
     readPlaybackClock,
     retry,
   } = useNativeCameraPlayback(cameraId, selectedRecording, streaming);
-  const [events, setEvents] = useState<CameraEvent[]>([]);
-  const [eventsLoading, setEventsLoading] = useState(false);
-  const [eventsError, setEventsError] = useState('');
-  const [availability, setAvailability] = useState<CameraServiceAvailability>();
+  const history = useCameraHistory(
+    cameraId,
+    cameraApi,
+    Boolean(demo),
+    day,
+    view === CameraViewMode.Events,
+    kind,
+  );
+  const {
+    events,
+    setEvents,
+    loading: eventsLoading,
+    error: eventsError,
+    setError: setEventsError,
+    availability,
+  } = history;
   const [settings, setSettings] = useState<CameraDeviceConfig | undefined>(() =>
     demo ? createDemoCameraConfig(cameraId) : undefined,
   );
@@ -168,60 +197,6 @@ export function GpuiCameraModal({
   }, [cameraId, demo, fetchSnapshot, selectedRecording, streaming, liveState]);
 
   useEffect(() => {
-    if (demo) {
-      if (day === today) {
-        const list = demoCameraEvents(cameraId);
-        setEvents(kind === 'all' ? list : list.filter((item) => item.kinds.includes(kind)));
-      } else {
-        setEvents([]);
-      }
-      setEventsLoading(false);
-      setEventsError('');
-      return;
-    }
-    if (!cameraApi) {
-      setEventsLoading(false);
-      return;
-    }
-    let active = true;
-    let inFlight = false;
-    setEventsLoading(true);
-    setEventsError('');
-    const { from, to } = recordingDayRange(day);
-    const loadEvents = (initial: boolean) => {
-      if (inFlight) return;
-      inFlight = true;
-      void cameraApi
-        .availability()
-        .then(async (avail) => {
-          if (!active) return;
-          setAvailability(avail);
-          if (!avail.installed || avail.state !== 'started') {
-            setEvents([]);
-            return;
-          }
-          const list = await cameraApi.listEvents(cameraId, { from, to: to - 1, kind });
-          if (active) setEvents(list);
-        })
-        .catch((err: unknown) => {
-          if (active && initial) {
-            setEventsError(err instanceof Error ? err.message : 'Failed to load events.');
-          }
-        })
-        .finally(() => {
-          inFlight = false;
-          if (active && initial) setEventsLoading(false);
-        });
-    };
-    loadEvents(true);
-    const timer = setInterval(() => loadEvents(false), 3000);
-    return () => {
-      active = false;
-      clearInterval(timer);
-    };
-  }, [demo, cameraApi, cameraId, day, today, kind]);
-
-  useEffect(() => {
     if (demo || !cameraApi) return;
     let active = true;
     void cameraApi
@@ -245,12 +220,12 @@ export function GpuiCameraModal({
     [events, selectedRecording?.id, demo, demoScene],
   );
 
-  if (!cameraEntity) return null;
-
   const reconnectPort = useMemo(
     () => (!demo ? cameraApi?.reconnect(cameraId) : undefined),
     [cameraApi, cameraId, demo],
   );
+
+  if (!cameraEntity) return null;
   const viewport = (
     <CameraModalViewport
       cameraId={cameraId}
@@ -337,6 +312,12 @@ export function GpuiCameraModal({
           : undefined
       }
       events={portableEvents}
+      offline={history.periods}
+      hasEarlier={Boolean(history.older)}
+      hasLater={Boolean(history.newer)}
+      onEarlier={history.earlier}
+      onLater={history.later}
+      loading={eventsLoading}
       hasSelection={Boolean(selectedRecording)}
       playing={playing}
       selectedTimeClock={clock?.time}

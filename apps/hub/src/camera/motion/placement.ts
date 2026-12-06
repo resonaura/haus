@@ -129,3 +129,33 @@ export function analysisCandidates<TNode extends AnalysisNode>(
       );
     });
 }
+
+export function analysisPreference(camera?: { motionDetection?: { processor?: string } }): string {
+  return camera?.motionDetection?.processor ?? 'auto';
+}
+export function analysisAssignment(
+  camera: { motionDetection?: { processor?: string } },
+  job: AssignedAnalysisJob,
+): boolean {
+  const preference = analysisPreference(camera);
+  return preference === 'auto' || (preference === 'home' ? !job.node : job.node?.id === preference);
+}
+
+export function analysisProcessors(
+  nodes: readonly AnalysisNode[],
+  health: ReadonlyMap<string, AnalysisNodeHealth>,
+  localSupported: boolean,
+) {
+  return [
+    { value: 'auto', label: 'Automatic · balance across Hubs' },
+    { value: 'home', label: 'This Hub · CPU', disabled: !localSupported },
+    ...nodes
+      .filter((node) => node.enabled && node.roles.includes('stream'))
+      .map((node) => ({
+        value: node.id,
+        label: node.name ?? node.id,
+        disabled:
+          !health.get(node.id)?.online || !health.get(node.id)?.remote?.detectors?.supported,
+      })),
+  ];
+}

@@ -6,7 +6,7 @@
  */
 
 import { useState } from 'react';
-import { Box, HausButton, HausForm, SelectInput, Text, TextInput } from '@haus/ui';
+import { Box, HausButton, HausForm, Select, Text, TextInput } from '@haus/ui';
 import { AlertTriangle } from 'lucide-react';
 import { Dialog } from '@haus/ui/components';
 import { HausIdProperties } from '../../components/ui/haus-id';
@@ -100,12 +100,12 @@ export function RegistryDeviceDialog({
         </Text>
         <Text semantic="label" className="management-field">
           <Text>Room</Text>
-          <SelectInput
-            ariaLabel="Device room"
+          <Select
+            aria-label="Device room"
             value={areaId}
             disabled={!snapshot.user.is_admin || busy}
             onChange={setAreaId}
-            options={[
+            items={[
               {
                 value: 'none',
                 label: device.parent_device_id ? 'Follow parent room' : 'Unassigned',

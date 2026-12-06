@@ -18,6 +18,7 @@ import type {
 } from './host.js';
 
 export interface RawPointerEventLike {
+  readonly target?: EventTarget | null;
   readonly pointerId: number;
   readonly pointerType: string;
   readonly button: number;
@@ -28,9 +29,15 @@ export interface RawPointerEventLike {
 }
 
 export function wrapSurfacePointerEvent(event: RawPointerEventLike): HostSurfacePointerEvent {
-  const target = event.currentTarget;
+  const surface = event.currentTarget;
+  const interactive =
+    typeof Element !== 'undefined' && event.target instanceof Element
+      ? event.target.closest('button, input, select, textarea, a[href]')
+      : null;
+  // A motion wrapper must not steal a button's click target (including submit/reset defaults).
+  const target = interactive && surface.contains(interactive) ? interactive : surface;
   const pointerId = event.pointerId;
-  const rect = target.getBoundingClientRect();
+  const rect = surface.getBoundingClientRect();
   return {
     pointerId,
     pointerType: event.pointerType,
@@ -149,6 +156,7 @@ export function buildDomBoxProps(
     'aria-hidden': props.ariaHidden,
     'aria-busy': props.ariaBusy,
     'aria-selected': props.ariaSelected,
+    'aria-multiselectable': props.ariaMultiSelectable,
     'aria-expanded': props.ariaExpanded,
     'aria-level': props.ariaLevel,
     'aria-live': props.ariaLive,

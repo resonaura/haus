@@ -53,6 +53,7 @@ export function resolveMotionDetection(value: unknown): MotionDetectionSettings 
       return {
         enabled: record.enabled,
         mode: record.mode === 'motion' ? 'motion' : 'objects',
+        ...(typeof record.processor === 'string' ? { processor: record.processor } : {}),
       };
     }
   }

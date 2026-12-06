@@ -24,7 +24,7 @@ export interface CameraSummary {
   available?: boolean;
   enabled?: boolean;
   aliases?: string[];
-  motionDetection?: { enabled: boolean; mode: 'objects' | 'motion' };
+  motionDetection?: { enabled: boolean; mode: 'objects' | 'motion'; processor?: string };
   motionStatus?: Record<string, unknown>;
   activity?: CameraActivityStatus | Record<string, unknown>;
   homekit?: Record<string, unknown>;

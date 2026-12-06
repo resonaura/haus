@@ -10,9 +10,10 @@ import {
   type ControlSize,
 } from '../../tokens/controls.js';
 import { useHausUi } from '../context.js';
-import { Box, Pressable, SelectInput, Text, VectorGraphic } from '../elements.js';
+import { Box, Pressable, Text, VectorGraphic } from '../elements.js';
 import { GlassWithinContext, nowMs, useControlSize, useControllable } from './controllable.js';
 import { PickerOptionRow, PickerPopover, usePopoverSpringPresence } from './picker/menu.js';
+import { SelectFormInput } from './picker/form.js';
 
 export interface SelectFieldItem<T extends string = string> {
   readonly value: T;
@@ -25,6 +26,9 @@ export interface SelectFieldProps<T extends string = string> {
   readonly items: readonly SelectFieldItem<T>[];
   readonly value?: T;
   readonly defaultValue?: T;
+  readonly multiple?: boolean;
+  readonly values?: readonly T[];
+  readonly defaultValues?: readonly T[];
   readonly open?: boolean;
   readonly defaultOpen?: boolean;
   readonly placeholder?: string;
@@ -32,10 +36,12 @@ export interface SelectFieldProps<T extends string = string> {
   readonly required?: boolean;
   readonly size?: ControlSize;
   readonly 'aria-label'?: string;
+  readonly 'aria-invalid'?: boolean;
   readonly className?: string;
   readonly style?: UiStyleSpec;
   readonly onChange?: (value: T) => void;
   readonly onValueChange?: (value: T) => void;
+  readonly onMultiChange?: (values: T[]) => void;
   readonly onOpenChange?: (open: boolean) => void;
 }
 const CHEVRONS = [{ d: 'm5 6 3-3 3 3M5 10l3 3 3-3' }] as const;
@@ -47,6 +53,9 @@ export function Select<T extends string = string>({
   items,
   value: controlled,
   defaultValue,
+  multiple = false,
+  values: controlledValues,
+  defaultValues,
   open: controlledOpen,
   defaultOpen = false,
   placeholder = 'Select…',
@@ -54,10 +63,12 @@ export function Select<T extends string = string>({
   required,
   size: explicitSize,
   'aria-label': ariaLabel,
+  'aria-invalid': ariaInvalid,
   className,
   style,
   onChange,
   onValueChange,
+  onMultiChange,
   onOpenChange,
 }: SelectFieldProps<T>) {
   const ctx = useHausUi();
@@ -74,6 +85,11 @@ export function Select<T extends string = string>({
     }
   });
   const [width, setWidth] = React.useState(220);
+  const [values, setValues] = useControllable<readonly T[], T[]>(
+    controlledValues,
+    defaultValues ?? [],
+    onMultiChange,
+  );
   const [openState, setOpenState] = useControllable(controlledOpen, defaultOpen, onOpenChange);
   const open = openState && !disabled;
   const [active, setActive] = React.useState<T | undefined>();
@@ -83,18 +99,22 @@ export function Select<T extends string = string>({
   const optionRefs = React.useRef(new Map<T, unknown>());
   const query = React.useRef({ text: '', at: 0 });
   const lastTriggerCloseAtRef = React.useRef(-Infinity);
-  const chosen = items.find((item) => item.value === value);
+  const selected = (item: SelectFieldItem<T>) =>
+    multiple ? values.includes(item.value) : item.value === value;
+  const chosen = items.find(selected);
   const reachable = items.filter((item) => !item.disabled);
-  const close = (restore = false) => {
-    setOpenState(false);
+  const focusTrigger = () => {
     if (
-      restore &&
       triggerRef.current &&
       typeof triggerRef.current === 'object' &&
       'focus' in triggerRef.current &&
       typeof triggerRef.current.focus === 'function'
     )
       triggerRef.current.focus();
+  };
+  const close = (restore = false) => {
+    setOpenState(false);
+    if (restore) focusTrigger();
   };
   const show = (last = false) => {
     if (disabled || !reachable.length) return;
@@ -105,8 +125,16 @@ export function Select<T extends string = string>({
   };
   const choose = (item: SelectFieldItem<T>) => {
     if (disabled || item.disabled) return;
-    setValue(item.value);
-    close(true);
+    if (multiple) {
+      setValues(
+        selected(item) ? values.filter((value) => value !== item.value) : [...values, item.value],
+      );
+      setActive(item.value);
+      focusTrigger();
+    } else {
+      setValue(item.value);
+      close(true);
+    }
   };
   React.useEffect(() => {
     if (disabled && openState) setOpenState(false);
@@ -138,7 +166,7 @@ export function Select<T extends string = string>({
           maxWidth: style?.layout?.maxWidth,
           flexGrow: style?.layout?.flexGrow,
           flexShrink: style?.layout?.flexShrink,
-          alignSelf: style?.layout?.alignSelf,
+          alignSelf: style?.layout?.alignSelf ?? 'stretch',
         },
       }}
     >
@@ -153,6 +181,7 @@ export function Select<T extends string = string>({
           open && active !== undefined ? `${baseId}-opt-${encodeURIComponent(active)}` : undefined
         }
         ariaRequired={required}
+        ariaInvalid={ariaInvalid}
         disabled={disabled}
         pressableRef={triggerRef}
         onActivate={() => {
@@ -215,7 +244,11 @@ export function Select<T extends string = string>({
             );
             if (found) {
               setActive(found.value);
-              if (!open) setValue(found.value);
+              if (!open && !multiple) setValue(found.value);
+              else if (!open) {
+                show();
+                setActive(found.value);
+              }
             }
           }
         }}
@@ -225,6 +258,7 @@ export function Select<T extends string = string>({
               position: 'relative',
               display: 'inline-flex',
               direction: 'row',
+              alignSelf: 'stretch',
               alignItems: 'center',
               justifyContent: 'between',
               gap: px(12),
@@ -251,7 +285,12 @@ export function Select<T extends string = string>({
         )}
       >
         <Text size={dim.fontSize} weight={500} style={{ layout: { flexGrow: 1, minWidth: px(0) } }}>
-          {chosen?.label ?? placeholder}
+          {(multiple
+            ? items
+                .filter(selected)
+                .map((item) => item.label)
+                .join(', ')
+            : chosen?.label) || placeholder}
         </Text>
         <Box
           ariaHidden
@@ -275,17 +314,37 @@ export function Select<T extends string = string>({
           />
         </Box>
       </Pressable>
-      <SelectInput
+      <SelectFormInput
         id={`${baseId}-form`}
         name={name}
         tabIndex={-1}
         ariaHidden
         value={value ?? ''}
+        multiple={multiple}
+        values={values}
         options={chosen ? items : [{ value: '', label: placeholder, disabled: true }, ...items]}
         disabled={disabled}
         required={required}
         ariaLabel={ariaLabel}
+        ariaInvalid={ariaInvalid}
+        onReset={() => {
+          if (multiple) setValues([...(defaultValues ?? [])]);
+          else setValue(fallback);
+          close();
+        }}
+        onMultiChange={(next) => {
+          if (disabled) return;
+          const allowed = new Set(next);
+          setValues(
+            items
+              .filter((item) =>
+                item.disabled ? values.includes(item.value) : allowed.has(item.value),
+              )
+              .map((item) => item.value),
+          );
+        }}
         onChange={(next) => {
+          if (disabled) return;
           const item = items.find((item) => item.value === next);
           if (item && !item.disabled) setValue(item.value);
         }}
@@ -305,6 +364,7 @@ export function Select<T extends string = string>({
       progress={progress}
       minWidth={width}
       ariaLabel={ariaLabel}
+      multiple={multiple}
       trigger={trigger}
       scrollRef={scrollRef}
       onOpenChange={(next) => (next ? show() : close())}
@@ -314,7 +374,7 @@ export function Select<T extends string = string>({
           key={item.value}
           id={`${baseId}-opt-${encodeURIComponent(item.value)}`}
           label={item.label}
-          selected={item.value === value}
+          selected={selected(item)}
           highlighted={item.value === active}
           disabled={item.disabled}
           tabIndex={-1}

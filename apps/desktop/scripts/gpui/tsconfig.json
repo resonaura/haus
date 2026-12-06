@@ -16,7 +16,10 @@
     "verify.ts",
     "../checks/camera-dom.ts",
     "../checks/presentation.tsx",
+    "../checks/select-dom.ts",
+    "../checks/select-entry.tsx",
     "checks/camera-playback.tsx",
+    "checks/select-layout.tsx",
     "checks/camera/*.tsx"
   ]
 }

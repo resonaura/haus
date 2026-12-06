@@ -6,7 +6,7 @@
  */
 
 import { useState } from 'react';
-import { Box, HausButton, HausForm, SelectInput, Text, TextInput } from '@haus/ui';
+import { Box, HausButton, HausForm, Select, Text, TextInput } from '@haus/ui';
 import { Dialog } from '@haus/ui/components';
 import { HausIdProperties } from '../../../components/ui/haus-id';
 import { nativeApi } from '../../../ha/management';
@@ -76,10 +76,10 @@ export function DeviceQuickEditDialog({
         </Text>
         <Text semantic="label" className="management-field">
           <Text>Room / Area</Text>
-          <SelectInput
+          <Select
             value={areaId}
             onChange={setAreaId}
-            options={[
+            items={[
               { value: 'none', label: 'No area assigned' },
               ...snapshot.areas.map((area) => ({ value: area.area_id, label: area.name })),
             ]}

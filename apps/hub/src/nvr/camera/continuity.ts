@@ -216,7 +216,7 @@ export class CameraContinuity {
         return;
       });
     this.tail = task;
-    return task;
+    return task.then(() => this.status());
   }
   async release(id: string): Promise<void> {
     const ownerValue = owner(id);

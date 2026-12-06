@@ -12,6 +12,7 @@ import {
   formatEventKindLabel,
   isHiddenCameraControl,
   nextRecording,
+  recordingLabel,
   recordingDay,
   recordingDayRange,
   recordingMonthBoundaries,
@@ -144,4 +145,19 @@ describe('camera-history core helpers', () => {
       demo.every((e) => e.status === 'ready' && e.startAt >= range.from && e.startAt < range.to),
     ).toBe(true);
   });
+});
+
+it('formats camera dates relative to local calendar days across midnight and year boundaries', () => {
+  const now = new Date(2026, 11, 5, 0, 5).getTime();
+  const time = (at: number) =>
+    new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const today = new Date(2026, 11, 5, 0, 1).getTime();
+  expect(recordingLabel(today, now)).toBe(time(today));
+  const previous = new Date(2026, 11, 4, 23, 59).getTime();
+  expect(recordingLabel(previous, now)).toBe(`Yesterday · ${time(previous)}`);
+  expect(recordingLabel(new Date(2026, 11, 3).getTime(), now)).toContain('3');
+  expect(recordingLabel(new Date(2025, 11, 3).getTime(), now)).toContain('2025');
+  expect(
+    recordingLabel(new Date(2026, 2, 8, 23, 59).getTime(), new Date(2026, 2, 9, 0, 1).getTime()),
+  ).toMatch(/^Yesterday/);
 });

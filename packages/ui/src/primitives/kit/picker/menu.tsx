@@ -83,6 +83,10 @@ export function usePopoverSpringPresence(
 }
 
 export interface PickerPopoverProps {
+  readonly multiple?: boolean;
+  readonly align?: 'start' | 'center' | 'end';
+  readonly role?: 'listbox' | 'dialog';
+  readonly paddingPx?: number;
   readonly baseId: string;
   readonly open: boolean;
   readonly shown: boolean;
@@ -102,6 +106,10 @@ export interface PickerPopoverProps {
  */
 export function PickerPopover({
   baseId,
+  multiple,
+  align = 'start',
+  role = 'listbox',
+  paddingPx = 6,
   open,
   shown,
   progress,
@@ -146,13 +154,18 @@ export function PickerPopover({
       closing={!open && shown}
       placement="bottom"
       placementStrategy="more-space"
-      align="start"
+      align={align}
       onResolvedPlacementChange={setResolvedPlacement}
       onOpenChange={onOpenChange}
       trigger={trigger}
       style={{
         layout: {
-          minWidth: px(minWidth),
+          width:
+            role === 'dialog'
+              ? px(Math.max(0, Math.min(minWidth, ctx.viewport.width - 24)))
+              : undefined,
+          minWidth: px(Math.max(0, Math.min(minWidth, ctx.viewport.width - 24))),
+          maxWidth: px(Math.max(0, ctx.viewport.width - 24)),
           padding: insets(0),
           overflow: 'hidden',
         },
@@ -187,15 +200,16 @@ export function PickerPopover({
           style={{
             layout: {
               width: pct(100),
-              maxHeight: px(maxHeight),
+              maxHeight: px(Math.min(maxHeight, ctx.viewport.height - 100)),
             },
           }}
         >
           <Box
             id={`${baseId}-listbox`}
-            role="listbox"
+            role={role}
             ariaLabel={ariaLabel}
-            style={{ layout: { padding: insets(6) } }}
+            ariaMultiSelectable={role === 'listbox' && multiple ? true : undefined}
+            style={{ layout: { padding: insets(paddingPx) } }}
           >
             {children}
           </Box>
@@ -289,4 +303,11 @@ export function PickerOptionRow({
       )}
     </Pressable>
   );
+}
+
+/** Kit popup with the same optics, presence and masked scrolling as Select. */
+export function Popover(props: Omit<PickerPopoverProps, 'shown' | 'progress' | 'role'>) {
+  const { viewport } = useHausUi();
+  const presence = usePopoverSpringPresence(props.open, viewport.reducedMotion);
+  return <PickerPopover {...props} {...presence} role="dialog" />;
 }

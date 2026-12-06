@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 import { useState } from 'react';
-import { Box, SelectInput, Text } from '@haus/ui';
+import { Box, Select, Text } from '@haus/ui';
 import { serverRequest } from './server-api';
 import { serverManagementId } from './server-connections';
 import type { HomeServer } from './types';
@@ -33,10 +33,10 @@ export function LivePriority({ server, disabled }: { server: HomeServer; disable
     <Box className="server-nvr-priority">
       <Text semantic="label">
         Live Media Priority{' '}
-        <SelectInput
+        <Select
           value={String(value)}
           disabled={disabled || pending}
-          options={[
+          items={[
             { value: '0', label: 'Automatic' },
             { value: '25', label: 'Low' },
             { value: '50', label: 'Preferred' },

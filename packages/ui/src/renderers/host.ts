@@ -110,6 +110,7 @@ export interface HostBoxProps {
   readonly ariaLabelledBy?: string;
   readonly ariaDescribedBy?: string;
   readonly ariaModal?: boolean;
+  readonly ariaMultiSelectable?: boolean;
   readonly ariaHidden?: boolean;
   readonly ariaBusy?: boolean;
   readonly ariaSelected?: boolean;
@@ -176,6 +177,7 @@ export interface HostPressableProps {
   readonly ariaControls?: string;
   readonly ariaActiveDescendant?: string;
   readonly ariaRequired?: boolean;
+  readonly ariaInvalid?: boolean;
   readonly disabled?: boolean;
   readonly stopPropagation?: boolean;
   readonly pressableRef?: React.Ref<unknown>;
@@ -284,6 +286,7 @@ export interface HostSelectProps {
   readonly surfaceTokens?: HostSurfaceTokens;
   readonly onChange?: (value: string) => void;
   readonly onMultiChange?: (values: string[]) => void;
+  readonly onReset?: () => void;
 }
 
 export interface HostCheckboxProps {

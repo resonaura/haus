@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { Box, CheckboxInput, HausButton, SelectInput, Text, TextInput } from '@haus/ui';
+import { Box, CheckboxInput, HausButton, Select, Text, TextInput } from '@haus/ui';
 import { ShieldCheck } from 'lucide-react';
 import { Dialog } from '@haus/ui/components';
 import type { ServerSshInput, ServerTerminalEvent } from '../../../../shared/terminal';
@@ -170,11 +170,11 @@ export function ServerSshAddDialog({
         </Text>
         <Text semantic="label">
           Authentication
-          <SelectInput
+          <Select
             value={profile.auth}
             onChange={(value) => change({ auth: value as 'password' | 'agent' })}
             disabled={busy}
-            options={[
+            items={[
               { value: 'password', label: 'Password' },
               { value: 'agent', label: 'System SSH agent' },
             ]}
@@ -196,11 +196,11 @@ export function ServerSshAddDialog({
         {rooms.length > 0 && (
           <Text semantic="label">
             Room
-            <SelectInput
+            <Select
               value={areaId}
               onChange={setAreaId}
               disabled={busy}
-              options={rooms.map((room) => ({ value: room.id, label: room.name }))}
+              items={rooms.map((room) => ({ value: room.id, label: room.name }))}
             />
           </Text>
         )}

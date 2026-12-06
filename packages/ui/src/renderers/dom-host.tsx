@@ -204,6 +204,7 @@ export class DomHostAdapter implements UiHostAdapter {
         aria-controls={props.ariaControls}
         aria-activedescendant={props.ariaActiveDescendant}
         aria-required={props.ariaRequired}
+        aria-invalid={props.ariaInvalid}
         data-haus-kind={props.dataKind ?? 'button'}
         data-haus-variant={props.dataVariant}
         data-haus-shader={shaderId}

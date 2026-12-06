@@ -11,7 +11,7 @@ import {
   HausSlider,
   Row,
   ScrollView,
-  SelectInput,
+  Select,
   Stack,
   Text,
 } from '../../../primitives/index.js';
@@ -264,11 +264,11 @@ export function MediaModalPanel({
             onSelect={onSelectSource}
           />
         ) : (
-          <SelectInput
+          <Select
             id={`${idPrefix}-source-select`}
-            ariaLabel="Select app or input"
+            aria-label="Select app or input"
             value={source ?? sourceList[0] ?? ''}
-            options={sourceList.map((item) => ({ value: item, label: item }))}
+            items={sourceList.map((item) => ({ value: item, label: item }))}
             disabled={disabled}
             onChange={onSelectSource}
           />

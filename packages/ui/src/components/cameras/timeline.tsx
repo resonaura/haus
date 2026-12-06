@@ -2,7 +2,7 @@
 
 import { corners, insets, pct, px, rgba } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
-import { Box, Image, Pressable, Row, Stack, Text } from '../../primitives/index.js';
+import { Box, Image, Pressable, Row, Stack, Text, useHausUi } from '../../primitives/index.js';
 import { UiIcon } from '../icon.js';
 import type { PortableCameraEventItem } from './overlay-timeline.js';
 import { cameraGlass } from './surfaces.js';
@@ -95,6 +95,8 @@ export function CameraEventsSheet({
   readonly onOpenSettings?: () => void;
   readonly onSelectEvent: (id: string) => void;
 }) {
+  const { globalTheme } = useHausUi();
+  const placeholder = globalTheme.mode === 'dark' ? rgba(32, 32, 32, 1) : rgba(218, 218, 218, 1);
   const segments = buildRulerSegments(dayRange.from, dayRange.to, events);
 
   return (
@@ -276,7 +278,7 @@ export function CameraEventsSheet({
                             alignItems: 'end',
                             padding: insets(4, 6),
                           },
-                          material: new SolidMaterial(rgba(26, 26, 30, 1)),
+                          material: new SolidMaterial(placeholder),
                           corners: corners(11),
                           border: {
                             width: event.selected ? 2 : 1,

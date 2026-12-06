@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useEffectEvent, useState } from 'react';
-import { Box, HausButton, HausSpinner, SelectInput, Text } from '@haus/ui';
+import { Box, HausButton, HausSpinner, Select, Text } from '@haus/ui';
 import { AlertTriangle, Check, ExternalLink, RefreshCw } from 'lucide-react';
 import { QrCodeField } from '../../../components/forms/QrCodeField';
 import { nativeApi } from '../../../ha/management';
@@ -182,14 +182,14 @@ export function TuyaBridgeQrStep({
         <>
           <Text semantic="label" className="tuya-region-row">
             <Text>Tuya account region</Text>
-            <SelectInput
+            <Select
               value={region}
               disabled={loadingQr || busy}
               onChange={(nextValue) => {
                 setRegion(nextValue);
                 setRequest({ region: nextValue });
               }}
-              options={regions.map((item) => ({ value: item.id, label: item.label }))}
+              items={regions.map((item) => ({ value: item.id, label: item.label }))}
             />
           </Text>
 

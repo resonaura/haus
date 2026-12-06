@@ -483,6 +483,13 @@ describe('AutonomousActivity controller', () => {
       expect(
         Number((await queryOne(f.source, 'SELECT count(*) n FROM nvr_activity_releases')).n),
       ).toBe(0);
+      const ownerHealth = f.cluster.health.get('a');
+      if (!ownerHealth) throw Error('missing fixture owner');
+      ownerHealth.online = false;
+      await expect(f.activity.prepareLocal(f.camera.id)).rejects.toThrow('activity_owner_revocation_pending');
+      ownerHealth.online = true;
+      await f.activity.prepareLocal(f.camera.id);
+      expect(f.plans.get('a')?.length).toBe(0);
     } finally {
       await f.close();
     }

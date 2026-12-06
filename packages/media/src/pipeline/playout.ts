@@ -8,6 +8,9 @@ export class VideoPlayoutClock {
   private presentedAt?: number;
   private interval = 1 / 30;
   private audioJoined = false;
+  private audioOffset = 0;
+  private overdueStartedAt?: number;
+  private lastOverdueWall?: number;
 
   constructor(
     private readonly audioTime: () => number | undefined,
@@ -19,13 +22,13 @@ export class VideoPlayoutClock {
     const audio = this.audioTime();
     if (audio !== undefined && Number.isFinite(audio)) {
       const elapsed = this.anchor ? Math.max(0, (wall - this.anchor.wall) / 1000) : 0;
-      const predicted = this.anchor ? this.anchor.media + elapsed : audio;
-      const phase = audio - predicted;
+      const predicted = this.anchor ? this.anchor.media + elapsed : audio + this.audioOffset;
+      const phase = audio + this.audioOffset - predicted;
       // IPC telemetry can arrive late even while the audio callback keeps perfect time.
       // Follow small clock corrections gradually; real discontinuities still catch up immediately.
       const next =
         !this.audioJoined || Math.abs(phase) > 0.1
-          ? audio
+          ? audio + this.audioOffset
           : predicted + Math.max(-elapsed * 0.03, Math.min(elapsed * 0.03, phase));
       this.audioJoined = true;
       this.anchor = { media: next, wall };
@@ -41,7 +44,7 @@ export class VideoPlayoutClock {
     if (this.previous !== undefined) {
       const delta = media - this.previous;
       if (delta < -0.5) throw new Error('Video presentation timestamps moved backwards.');
-      if (delta > 0 && delta <= 1) this.interval = delta;
+      if (delta >= 1 / 120 && delta <= 1) this.interval = delta;
     }
     this.previous = media;
     for (;;) {
@@ -51,14 +54,36 @@ export class VideoPlayoutClock {
       if (this.presentedAt !== undefined) {
         // Discard expired pictures instead of replaying a stalled queue in a catch-up burst.
         if (ahead < -Math.min(0.05, this.interval * 0.75)) {
-          if (this.options.live !== false || this.audioJoined) return false;
-          // A silent file has no external clock to catch up with. Resume its cadence after a stall.
-          this.anchor = { media, wall };
-          ahead = 0;
+          if (this.options.live === false && !this.audioJoined) {
+            // A silent file has no external clock to catch up with. Resume its cadence after a stall.
+            this.anchor = { media, wall };
+            ahead = 0;
+          } else {
+            // If frames continue arriving in real time past a brief burst, re-anchor to absorb
+            // live camera clock skew or post-stall offset instead of dropping all future frames.
+            const sustained =
+              this.overdueStartedAt !== undefined &&
+              wall - this.overdueStartedAt >= 150 &&
+              this.lastOverdueWall !== undefined &&
+              wall - this.lastOverdueWall >= 15;
+            if (sustained && this.options.live !== false) {
+              this.overdueStartedAt = undefined;
+              this.lastOverdueWall = undefined;
+              if (this.audioJoined) this.audioOffset += ahead;
+              else this.anchor = { media, wall };
+              ahead = 0;
+            } else {
+              this.overdueStartedAt ??= wall;
+              this.lastOverdueWall = wall;
+              return false;
+            }
+          }
         }
         if (ahead <= 0 && wall - this.presentedAt < Math.min(20, this.interval * 450)) return false;
       }
       if (ahead <= 0.001) {
+        this.overdueStartedAt = undefined;
+        this.lastOverdueWall = undefined;
         this.presentedAt = wall;
         return true;
       }

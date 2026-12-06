@@ -27,12 +27,13 @@ export class RecordingOwner implements OnApplicationBootstrap, OnModuleDestroy {
   private ticker?: NodeJS.Timeout;
 
   constructor(
-    @Inject(Recorder) private readonly recorder: Recorder,
-    @Inject(WarmStreams) private readonly warm: WarmStreams,
-    @Inject(Motion) private readonly motion: Motion,
-    @Inject(CameraActivity) private readonly activity: CameraActivity,
-    @Inject(CameraAvailability) private readonly availability: CameraAvailability,
-    @Inject(RecordingStore) private readonly store: RecordingStore,
+    @Inject(Recorder) private readonly recorder: Pick<Recorder, 'initialize' | 'sync' | 'buffers'>,
+    @Inject(WarmStreams) private readonly warm: Pick<WarmStreams, 'sync' | 'tick'>,
+    @Inject(Motion) private readonly motion: Pick<Motion, 'initialize' | 'sync' | 'tick'>,
+    @Inject(CameraActivity) private readonly activity: Pick<CameraActivity, 'sync' | 'tick'>,
+    @Inject(CameraAvailability) private readonly availability: Pick<CameraAvailability, 'apply'>,
+    @Inject(RecordingStore)
+    private readonly store: Pick<RecordingStore, 'overrides' | 'observeAvailability'>,
     @Inject(RECORDING_CAMERAS) private readonly cameras: () => RecorderCamera[],
     @Optional() @Inject(StandaloneHaClient) private readonly ha?: StandaloneHaClient,
   ) {}
@@ -69,6 +70,7 @@ export class RecordingOwner implements OnApplicationBootstrap, OnModuleDestroy {
     this.warm.sync(cameras);
     this.motion.sync(cameras);
     this.activity.sync(cameras);
+    this.activity.tick();
     void this.observeAvailability(cameras);
   }
 
@@ -93,9 +95,8 @@ export class RecordingOwner implements OnApplicationBootstrap, OnModuleDestroy {
 
   private tick(): void {
     void this.warm.tick().catch(() => {});
-    void this.motion
-      .tick()
-      .then(() => this.activity.tick())
-      .catch(() => {});
+    // Native sensor delivery must not wait for remote inference or its retries.
+    this.activity.tick();
+    void this.motion.tick().catch(() => {});
   }
 }

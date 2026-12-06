@@ -47,7 +47,7 @@ export function useDomFilmstrip(props: HostCameraFilmstripProps) {
   useEffect(() => {
     dirty.current = true;
     wake.current();
-  }, [layout, props.selected?.id]);
+  }, [layout, props.selected?.id, props.appearance]);
   useEffect(() => {
     // Media timeupdates wake a paused strip without repainting the buffered
     // thumbnails. Playback position normally moves only on the compositor.
@@ -182,6 +182,8 @@ export function useDomFilmstrip(props: HostCameraFilmstripProps) {
           position.pixel,
           latest.current.props.selected?.id,
           (id) => pool.get(id, performance.now()),
+          undefined,
+          latest.current.props.appearance,
         );
       schedule();
     };
@@ -295,6 +297,8 @@ export function useDomFilmstrip(props: HostCameraFilmstripProps) {
           position.pixel,
           preview?.id ?? current.selected?.id,
           (id) => pool.get(id, now),
+          undefined,
+          current.appearance,
         );
         dirty.current = false;
       }

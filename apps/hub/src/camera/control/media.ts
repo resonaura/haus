@@ -57,7 +57,8 @@ export class CameraMediaCoordinator {
   recordingCameras(cameras: Map<string, CameraMediaConfig>): RecorderCamera[] {
     const list: RecorderCamera[] = [];
     for (const cam of cameras.values()) {
-      const motion = cam.motionDetection as { enabled?: boolean; mode?: unknown } | undefined;
+      const motion = cam.motionDetection as
+        { enabled?: boolean; mode?: unknown; processor?: unknown } | undefined;
       list.push({
         id: cam.id,
         enabled: cam.enabled === true,
@@ -69,6 +70,7 @@ export class CameraMediaCoordinator {
           ? {
               enabled: motion.enabled === true,
               mode: motion.mode === 'motion' ? 'motion' : 'objects',
+              ...(typeof motion.processor === 'string' ? { processor: motion.processor } : {}),
             }
           : { enabled: false, mode: 'objects' },
         ...(cam.motionSensors?.length ? { sensors: cam.motionSensors } : {}),

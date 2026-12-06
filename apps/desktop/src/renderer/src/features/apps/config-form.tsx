@@ -5,7 +5,7 @@ import {
   isSecretConfigKey,
   type NativeConfigFieldMeta,
 } from '@haus/core/transport';
-import { Box, HausSwitch, SelectInput, Text, TextArea, TextInput } from '@haus/ui';
+import { Box, HausSwitch, Select, Text, TextArea, TextInput } from '@haus/ui';
 import type { AppOptionSchema, AppSecretDeclaration } from '@haus/apps';
 
 export { REDACTED_SECRET_PLACEHOLDER, type NativeConfigFieldMeta };
@@ -199,10 +199,10 @@ export function NativeAppConfigFields({
           return (
             <Text semantic="label" className="native-app-field" key={key}>
               <Text>{label}</Text>
-              <SelectInput
+              <Select
                 disabled={disabled}
                 value={stringVal}
-                options={optionsList.map((choice) => ({ value: choice, label: choice }))}
+                items={optionsList.map((choice) => ({ value: choice, label: choice }))}
                 onChange={(next) => onChange(key, next)}
               />
               {meta.description && <Text semantic="small">{meta.description}</Text>}
@@ -307,10 +307,10 @@ export function AppConfigFields({
                 {opt.name}
                 {opt.required ? ' *' : ''}
               </Text>
-              <SelectInput
+              <Select
                 disabled={disabled}
                 value={String(values[opt.name] ?? opt.choices[0])}
-                options={opt.choices.map((choice) => ({
+                items={opt.choices.map((choice) => ({
                   value: String(choice),
                   label: String(choice),
                 }))}

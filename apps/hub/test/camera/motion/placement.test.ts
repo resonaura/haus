@@ -53,6 +53,108 @@ function createFixture() {
 }
 
 describe('motion placement and processor status', () => {
+  it('keeps a pending source across unchanged registry refreshes and cancels changed settings', async () => {
+    let resolveSource = (_value: string) => {};
+    const source = new Promise<string>((resolve) => {
+      resolveSource = resolve;
+    });
+    let starts = 0;
+    class Worker {
+      state = 'running';
+      constructor() {
+        starts++;
+      }
+      stop() {}
+    }
+    const motion = new Motion({
+      recorder: {},
+      warm: { leases: new Map() },
+      ha: { stream: () => source },
+      worker: Worker,
+    });
+    motion.localSupported = true;
+    motion.capacity = { detectors: 1, pressured: false };
+    const camera = {
+      id: 'camera.slow',
+      enabled: true,
+      available: true,
+      motionDetection: { enabled: true, mode: 'motion' as const, processor: 'home' },
+    };
+    motion.sync([camera]);
+    const epoch = motion.epoch;
+    const pending = motion.start(camera);
+    await Promise.resolve();
+    motion.sync([{ ...camera }]);
+    motion.sync([{ ...camera }]);
+    expect(motion.epoch).toBe(epoch);
+    motion.sync([{ ...camera }, { id: 'camera.unrelated', available: false }]);
+    expect(motion.isCurrent(camera)).toBe(true);
+    resolveSource('rtsp://fixture.invalid/slow');
+    await pending;
+    expect(starts).toBe(1);
+    expect(motion.jobs.size).toBe(1);
+    const beforeChange = motion.epoch;
+    motion.sync([
+      { ...camera, motionDetection: { ...camera.motionDetection, processor: 'missing' } },
+    ]);
+    expect(motion.epoch).toBe(beforeChange + 1);
+    await motion.releases.get(camera.id);
+    expect(motion.jobs.size).toBe(0);
+    await motion.stop();
+  });
+
+  it('waits for the prior worker to stop before starting on a new selected processor', async () => {
+    const { motion } = createFixture();
+    let finish = () => {};
+    const stopped = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const camera = {
+      id: 'camera.move',
+      available: true,
+      enabled: true,
+      motionDetection: { enabled: true, mode: 'motion' as const, processor: 'missing' },
+    };
+    motion.jobs.set(camera.id, {
+      local: true,
+      mode: 'motion',
+      worker: { state: 'running', stop: () => stopped },
+    });
+    const release = motion.release(camera.id);
+    let completed = false;
+    const start = motion.start(camera).then(() => {
+      completed = true;
+    });
+    await Promise.resolve();
+    expect(completed).toBe(false);
+    expect(motion.jobs.size).toBe(0);
+    finish();
+    await release;
+    await start;
+    expect(completed).toBe(true);
+    expect(motion.jobs.size).toBe(0);
+    await motion.stop();
+  });
+
+  it('respects per-camera placement without ignoring pressure or capacity', () => {
+    const { motion, health } = createFixture();
+    const camera = {
+      id: 'camera.outdoor',
+      motionDetection: { enabled: true, mode: 'motion' as const, processor: 'busy' },
+    };
+    motion.sync([camera]);
+    expect(motion.candidates(camera).map((node) => node.id)).toEqual(['busy']);
+    const target = health.get('busy');
+    if (!target?.remote?.resources) throw Error('missing fixture');
+    target.remote.resources.analysisPressured = true;
+    expect(motion.candidates(camera)).toEqual([]);
+    expect(motion.status(camera.id).processor).toBe('busy');
+    camera.motionDetection.processor = 'home';
+    expect(motion.candidates(camera)).toEqual([]);
+    camera.motionDetection.processor = 'auto';
+    expect(motion.candidates(camera).map((node) => node.id)).toEqual(['idle']);
+  });
+
   it('selects the least loaded eligible analysis node using CPU, memory and reserved slots', () => {
     const { nodes, health, motion, rank } = createFixture();
     expect(rank()).toEqual(['idle', 'busy']);
@@ -146,6 +248,13 @@ describe('motion placement and processor status', () => {
       state: 'off',
       processor: 'idle',
       placement: 'nvr',
+      processorId: 'auto',
+      processors: [
+        { value: 'auto', label: 'Automatic · balance across Hubs' },
+        { value: 'home', label: 'This Hub · CPU', disabled: true },
+        { value: 'busy', label: 'busy', disabled: false },
+        { value: 'idle', label: 'idle', disabled: false },
+      ],
     });
     motion.jobs.set('camera.test', {
       local: true,
@@ -163,6 +272,11 @@ describe('motion placement and processor status', () => {
       processor: 'Home Assistant',
       placement: 'home',
       fallbackReason: 'no_nodes',
+      processorId: 'auto',
+      processors: [
+        { value: 'auto', label: 'Automatic · balance across Hubs' },
+        { value: 'home', label: 'This Hub · CPU', disabled: false },
+      ],
     });
     motion.capacity.pressured = true;
     expect(motion.status('camera.test').blocked).toBe('capacity');

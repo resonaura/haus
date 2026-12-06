@@ -4,7 +4,7 @@ import { useTouchBar } from '@haus/touchbar/react';
 import { useMemo, type ReactNode } from 'react';
 import { insets, pct, px, rgba } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
-import { Box, HausDialog, Pressable, Row, Stack, Text, useHausUi } from '../../primitives/index.js';
+import { Box, HausDialog, Popover, Row, Stack, Text, useHausUi } from '../../primitives/index.js';
 import { UiIcon } from '../icon.js';
 import {
   CameraStageBackdrop,
@@ -12,7 +12,6 @@ import {
   CameraViewMode,
   CameraViewPicker,
 } from './chrome.js';
-import { CameraFloatingPanel } from './panel.js';
 import { CameraToolbar, CameraToolButton } from './toolbar.js';
 import { CameraChromeContrast } from './chrome/contrast.js';
 import { CameraChromeScope, CameraContrastContext } from './chrome/context.js';
@@ -43,7 +42,6 @@ export function CameraModalView({
   onToggleMute,
   onToggleFill,
   onToggleSettings,
-  onDismissDrawers,
   onClose,
 }: {
   readonly title: string;
@@ -163,24 +161,6 @@ export function CameraModalView({
           </Box>
         )}
 
-        {/* Layer 3: Click-outside drawer dismiss below header & floating popovers */}
-        {(ptzOpen || settingsOpen) && (
-          <Pressable
-            id="camera-drawer-backdrop"
-            ariaLabel="Close floating camera panel"
-            onActivate={onDismissDrawers}
-            style={{
-              layout: {
-                position: 'absolute',
-                inset: insets(0),
-                width: pct(100),
-                height: pct(100),
-              },
-              pointerEvents: 'auto',
-            }}
-          />
-        )}
-
         {/* Layer 4A: Floating top-left Live/Events control */}
         <Box style={{ layout: { position: 'absolute', inset: { top: px(20), left: px(24) } } }}>
           <CameraChromeScope name="view">
@@ -219,13 +199,29 @@ export function CameraModalView({
                         talkControl,
                         ...(hasPtz
                           ? [
-                              <CameraToolButton
-                                id="camera-ptz-toggle"
-                                icon="move"
-                                label="Camera controls"
-                                active={ptzOpen}
-                                onPress={onTogglePtz}
-                              />,
+                              <Popover
+                                key="ptz"
+                                baseId="camera-ptz"
+                                open={ptzOpen}
+                                onOpenChange={(next) => {
+                                  if (next !== ptzOpen) onTogglePtz();
+                                }}
+                                minWidth={208}
+                                maxHeight={350}
+                                paddingPx={14}
+                                align="end"
+                                trigger={
+                                  <CameraToolButton
+                                    id="camera-ptz-toggle"
+                                    icon="move"
+                                    label="Camera controls"
+                                    active={ptzOpen}
+                                    onPress={onTogglePtz}
+                                  />
+                                }
+                              >
+                                {ptzPanel}
+                              </Popover>,
                             ]
                           : []),
                       ]
@@ -233,13 +229,28 @@ export function CameraModalView({
                 }
               />
               <Row align="center" gapPx={10}>
-                <CameraToolButton
-                  id="camera-settings-toggle"
-                  icon="settings-2"
-                  label="Camera settings"
-                  active={settingsOpen}
-                  onPress={onToggleSettings}
-                />
+                <Popover
+                  baseId="camera-settings"
+                  open={settingsOpen}
+                  onOpenChange={(next) => {
+                    if (next !== settingsOpen) onToggleSettings();
+                  }}
+                  minWidth={350}
+                  maxHeight={640}
+                  paddingPx={20}
+                  align="end"
+                  trigger={
+                    <CameraToolButton
+                      id="camera-settings-toggle"
+                      icon="settings-2"
+                      label="Camera settings"
+                      active={settingsOpen}
+                      onPress={onToggleSettings}
+                    />
+                  }
+                >
+                  {settingsPanel}
+                </Popover>
                 <CameraToolButton
                   id="dialog-close"
                   icon="x"
@@ -250,19 +261,6 @@ export function CameraModalView({
             </Row>
           </>
         </Box>
-
-        {/* Layer 5: Floating PTZ & Settings popovers */}
-        {ptzOpen && ptzPanel && (
-          <Box
-            style={{
-              layout: { position: 'absolute', inset: { top: px(68), right: px(122) } },
-            }}
-          >
-            {ptzPanel}
-          </Box>
-        )}
-
-        <CameraFloatingPanel open={settingsOpen}>{settingsPanel}</CameraFloatingPanel>
       </Box>
     </HausDialog>
   );

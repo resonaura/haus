@@ -18,7 +18,7 @@ export async function serveCameraTransport(
   const lifetime = new AbortController();
   const closed = () => lifetime.abort();
   response.once('close', closed);
-  response.setTimeout(10000, () => lifetime.abort());
+  response.setTimeout(25000, () => lifetime.abort());
   // A reader cannot keep a revoked/expired session alive. Warm heartbeats remain its owner.
   const lease = setInterval(() => {
     if (

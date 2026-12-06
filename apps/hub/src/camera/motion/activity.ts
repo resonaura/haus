@@ -8,7 +8,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { nodeJson } from '@haus/servers';
 import { nvrCameraSource } from '../source-url.js';
-import type { AnalysisNode } from './placement.js';
+import { analysisAssignment, type AnalysisNode } from './placement.js';
 import type {
   ActivityCatalogPort,
   ActivityEventPayload,
@@ -213,7 +213,7 @@ export class AutonomousActivity {
     const expiresAt = this.now() + 86340000;
     for (const policy of this.catalog.policies(node.id)) {
       const camera = registry.cameras.find((item) => item.id === policy.cameraId);
-      if (!this.enabled(camera)) {
+      if (!this.enabled(camera) || !analysisAssignment(camera, { node })) {
         await this.retire(policy);
         continue;
       }
@@ -249,6 +249,12 @@ export class AutonomousActivity {
       expiresAt,
     );
     this.sent.set(node.id, { fingerprint, at: this.now() });
+  }
+
+  async prepareLocal(id: string): Promise<void> {
+    await this.revoke(id);
+    await this.drainReleases(id);
+    if (this.catalog.releases(id).length) throw Error('activity_owner_revocation_pending');
   }
 
   async revoke(id: string): Promise<void> {

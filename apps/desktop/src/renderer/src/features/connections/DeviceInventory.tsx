@@ -12,7 +12,7 @@ import {
   Heading,
   ManagementFilterBar,
   Pressable,
-  SelectInput,
+  Select,
   Text,
   TextInput,
 } from '@haus/ui';
@@ -125,11 +125,11 @@ export function DeviceInventory({
             </Pressable>
           )}
         </Text>
-        <SelectInput
-          ariaLabel="Filter devices by room"
+        <Select
+          aria-label="Filter devices by room"
           value={area}
           onChange={setArea}
-          options={[
+          items={[
             { value: 'all', label: 'Every room' },
             ...snapshot.areas.map((a) => ({ value: a.area_id, label: a.name })),
             { value: 'unassigned', label: 'Unassigned' },

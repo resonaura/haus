@@ -7,7 +7,7 @@ import {
   HausCode,
   HausSwitch,
   Row,
-  SelectInput,
+  Select,
   Stack,
   Text,
   QrGraphic,
@@ -136,17 +136,15 @@ export function CameraHomeKitActions({
           <Text size={11} weight={500} style={mutedText}>
             Video processing
           </Text>
-          <SelectInput
+          <Select
             id="camera-homekit-processor"
-            ariaLabel="Video processing"
+            size="md"
+            aria-label="Video processing"
             value={processor ?? 'auto'}
             disabled={pending}
-            options={[...processorOptions]}
+            items={[...processorOptions]}
             onChange={onChangeProcessor}
-            style={{
-              layout: { width: pct(100), minWidth: px(0), height: px(30), padding: insets(4, 9) },
-              typography: { size: 11, weight: 500 },
-            }}
+            style={{ layout: { width: pct(100), minWidth: px(0) } }}
           />
         </Stack>
       )}

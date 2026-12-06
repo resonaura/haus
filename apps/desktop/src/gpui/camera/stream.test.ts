@@ -76,7 +76,7 @@ it('falls back to HLS when a worker does not support the advertised native strea
       expect.arrayContaining(['-live_start_index', '-1']),
       expect.anything(),
     );
-    expect(spawn.mock.calls[0]?.flat()).toContain('-re');
+    expect(spawn.mock.calls[0]?.flat()).not.toContain('-re');
   } finally {
     await frames.return(undefined);
     await streams.close();
@@ -85,38 +85,51 @@ it('falls back to HLS when a worker does not support the advertised native strea
   expect(requests).toEqual([true, false]);
 });
 
-it('prefers continuous original video, leaves out HLS buffering and releases its owner', async () => {
-  const media = vi.fn(
-    async () => new Response(new Uint8Array([0x47]), { headers: { 'Content-Type': 'video/mp2t' } }),
-  );
-  const request = vi.fn(async () => ({
-    warm: true,
-    streamPath: `/api/cameras/${id}/live/index.m3u8`,
-    nativeStreamPath: `/api/cameras/${id}/live.ts`,
-  }));
-  const clear = vi.fn();
-  const spawn = vi.spyOn(OneFrameMedia.prototype, 'spawn');
-  const streams = new GpuiCameraStreams(new OneFrameMedia(), () => ({ request, media, clear }));
-  const frames = streams.open(hub, id, new AbortController().signal);
-  try {
-    expect((await frames.next()).value).toMatchObject({ width: 16, height: 8 });
-    expect(media).toHaveBeenCalledWith(
-      `haus-media://streams/${id}/live.ts`,
-      null,
-      expect.any(AbortSignal),
+it.each(['hls', 'mpegts'] as const)(
+  'uses original %s video and releases its owner',
+  async (transport) => {
+    const media = vi.fn(
+      async () =>
+        new Response(new Uint8Array([0x47]), { headers: { 'Content-Type': 'video/mp2t' } }),
     );
-    const args = spawn.mock.calls[0]?.[1];
-    expect(args).not.toContain('-live_start_index');
-    expect(args).not.toContain('-re');
-    expect(args).toContain('vflip,showinfo=checksum=0');
-  } finally {
-    await frames.return(undefined);
-    await streams.close();
-    spawn.mockRestore();
-  }
-  expect(request.mock.calls).toHaveLength(2);
-  expect(clear).toHaveBeenCalledOnce();
-});
+    const request = vi.fn(async () => ({
+      warm: true,
+      streamPath: `/api/cameras/${id}/live/index.m3u8`,
+      nativeStreamPath: `/api/cameras/${id}/live.ts`,
+    }));
+    const clear = vi.fn();
+    const spawn = vi.spyOn(OneFrameMedia.prototype, 'spawn');
+    const streams = new GpuiCameraStreams(
+      new OneFrameMedia(),
+      () => ({ request, media, clear }),
+      undefined,
+      transport === 'hls' ? transport : undefined,
+    );
+    const frames = streams.open(hub, id, new AbortController().signal);
+    try {
+      expect((await frames.next()).value).toMatchObject({ width: 16, height: 8 });
+      if (transport === 'mpegts')
+        expect(media).toHaveBeenCalledWith(
+          `haus-media://streams/${id}/live.ts`,
+          null,
+          expect.any(AbortSignal),
+        );
+      else expect(media.mock.calls.flat()).not.toContain(`haus-media://streams/${id}/live.ts`);
+      const args = spawn.mock.calls[0]?.[1];
+      if (transport === 'mpegts') {
+        expect(args).not.toContain('-live_start_index');
+        expect(args).not.toContain('-re');
+      } else expect(args).toContain('-live_start_index');
+      expect(args).toContain('vflip,showinfo=checksum=0');
+    } finally {
+      await frames.return(undefined);
+      await streams.close();
+      spawn.mockRestore();
+    }
+    expect(request.mock.calls).toHaveLength(2);
+    expect(clear).toHaveBeenCalledOnce();
+  },
+);
 
 it('cancels a pending restart when the view closes', async () => {
   const { requests, streams } = fixture();
@@ -319,5 +332,104 @@ it('validates recording UUIDs and tears down relay and viewer cleanly on openRec
     expect(clear).toHaveBeenCalledTimes(1);
     await streams.close();
     spawn.mockRestore();
+  }
+});
+
+it('falls back to HLS after consecutive continuous transport failures without frames', async () => {
+  const media = vi.fn(async (url: string) => {
+    if (url.endsWith('/live.ts')) return new Response(null, { status: 503 });
+    return new Response(null, { status: 404 });
+  });
+  const request = vi.fn(async () => ({
+    warm: true,
+    streamPath: `/api/cameras/${id}/live/index.m3u8`,
+    nativeStreamPath: `/api/cameras/${id}/live.ts`,
+  }));
+  const spawn = vi.spyOn(OneFrameMedia.prototype, 'spawn');
+  const streams = new GpuiCameraStreams(
+    new OneFrameMedia(),
+    () => ({
+      request,
+      media,
+      clear: vi.fn(),
+    }),
+    undefined,
+    'mpegts',
+  );
+  const frames = streams.open(hub, id, new AbortController().signal);
+  try {
+    expect((await frames.next()).value).toMatchObject({ width: 16, height: 8 });
+    expect(media.mock.calls.filter(([url]) => url.endsWith('/live.ts'))).toHaveLength(2);
+    expect(spawn).toHaveBeenCalledWith(
+      'ffmpeg',
+      expect.arrayContaining(['-live_start_index', '-1']),
+      expect.anything(),
+    );
+  } finally {
+    await frames.return(undefined);
+    await streams.close();
+    spawn.mockRestore();
+  }
+});
+
+it('survives a transient lease release failure mid-stream and recovers', async () => {
+  let failFirstRelease = true;
+  let warmCalls = 0;
+  const { streams } = fixture(true, async (active) => {
+    if (active) warmCalls++;
+    else if (failFirstRelease) {
+      failFirstRelease = false;
+      throw new Error('Transient release timeout.');
+    }
+  });
+  const statuses: string[] = [];
+  const frames = streams.open(hub, id, new AbortController().signal, (status) => {
+    statuses.push(status);
+  });
+  try {
+    expect((await frames.next()).done).toBe(false);
+    expect((await frames.next()).done).toBe(false);
+    expect(warmCalls).toBe(2);
+    expect(statuses).toContain('reconnecting');
+  } finally {
+    await frames.return(undefined);
+    await streams.close();
+  }
+});
+
+it('remembers mid-view native failures across tab return and retries native after its cooldown', async () => {
+  const media = vi.fn(async () => new Response(new Uint8Array([0x47])));
+  const request = vi.fn(async () => ({
+    warm: true,
+    streamPath: `/api/cameras/${id}/live/index.m3u8`,
+    nativeStreamPath: `/api/cameras/${id}/live.ts`,
+  }));
+  const create = vi.fn(() => ({ request, media, clear: vi.fn() }));
+  const spawn = vi.spyOn(OneFrameMedia.prototype, 'spawn');
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
+  const streams = new GpuiCameraStreams(new OneFrameMedia(), create, undefined, 'mpegts');
+  const controller = new AbortController();
+  const release = streams.hold(hub, id, controller.signal);
+  const frames = streams.open(hub, id, controller.signal);
+  let reopened: ReturnType<GpuiCameraStreams['open']> | undefined;
+  try {
+    for (let attempt = 0; attempt < 3; attempt++) expect((await frames.next()).done).toBe(false);
+    expect(spawn.mock.calls[2]?.[1]).toContain('-live_start_index');
+    await frames.return(undefined);
+    reopened = streams.open(hub, id, controller.signal);
+    expect((await reopened.next()).done).toBe(false);
+    expect(spawn.mock.calls[3]?.[1]).toContain('-live_start_index');
+    expect(create).toHaveBeenCalledOnce();
+    clock.mockReturnValue(62_000);
+    expect((await reopened.next()).done).toBe(false);
+    expect(spawn.mock.calls[4]?.[1]).not.toContain('-live_start_index');
+  } finally {
+    controller.abort();
+    release();
+    await frames.return(undefined);
+    await reopened?.return(undefined);
+    await streams.close();
+    spawn.mockRestore();
+    clock.mockRestore();
   }
 });

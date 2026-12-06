@@ -13,7 +13,7 @@ import {
 } from '@haus/core/media';
 import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
-import { Box, Pressable, Row, SelectInput, Stack, Text } from '../../primitives/index.js';
+import { Box, Pressable, Row, Select, Stack, Text } from '../../primitives/index.js';
 import { UiIcon } from '../icon.js';
 import type { UiIconName } from '../icons.js';
 import { MediaVolumeSlider } from './volume.js';
@@ -215,11 +215,11 @@ export function MediaDestinationRow({
           <Text size={10.5} tone="muted">
             Protocol path (Automatic chooses lowest-latency lossless support)
           </Text>
-          <SelectInput
+          <Select
             id={`${idPrefix}-proto-select-${device.id}`}
-            ariaLabel={`Protocol override for ${device.name}`}
+            aria-label={`Protocol override for ${device.name}`}
             value={device.protocolOverride ?? 'auto'}
-            options={[
+            items={[
               { value: 'auto', label: `Automatic (${protoLabel ?? 'Best available'})` },
               ...device.endpoints.map((ep) => ({
                 value: ep.protocol,

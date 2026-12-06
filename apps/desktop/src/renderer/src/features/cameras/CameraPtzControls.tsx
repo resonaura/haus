@@ -1,9 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useMemo, useState } from 'react';
-import { HausPopover } from '@haus/ui';
+import { Popover } from '@haus/ui';
 import { CameraPtzPanel, CameraToolButton } from '@haus/ui/components';
-import { insets, rgba, SolidMaterial } from '@haus/ui/ir';
 import { buildAction, type HassEntity } from '../../model';
 import type { Action } from '../../hooks/useHaus';
 import { cameraPtzButtons } from './ptz-controls';
@@ -25,17 +24,14 @@ export function CameraPtzControls({
     return Boolean(entity && !['unavailable', 'unknown'].includes(entity.state));
   };
   return (
-    <HausPopover
-      id="camera-ptz-panel"
+    <Popover
+      baseId="camera-ptz"
+      minWidth={208}
+      maxHeight={350}
+      paddingPx={14}
       open={open}
       onOpenChange={setOpen}
-      placement="bottom"
       align="end"
-      style={{
-        layout: { padding: insets(0) },
-        border: { width: 0, color: rgba(0, 0, 0, 0) },
-        material: new SolidMaterial(rgba(0, 0, 0, 0)),
-      }}
       trigger={
         <CameraToolButton
           id="camera-ptz-toggle"
@@ -63,6 +59,6 @@ export function CameraPtzControls({
           if (entity && available(key)) void onAction(buildAction(entity, 'press')).catch(onError);
         }}
       />
-    </HausPopover>
+    </Popover>
   );
 }

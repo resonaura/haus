@@ -15,7 +15,6 @@ import type {
   HostProgressiveBlurProps,
   HostRangeInputProps,
   HostScrollViewProps,
-  HostSelectProps,
   HostTextAreaProps,
   HostTextInputProps,
   HostVectorProps,
@@ -86,11 +85,7 @@ export function TextArea(props: HostTextAreaProps): React.ReactElement {
   return ctx.contentHost.renderTextArea?.(props, ctx) ?? ctx.host.renderTextArea(props, ctx);
 }
 
-/** Platform-neutral select leaf delegated strictly to `UiHostAdapter`. */
-export function SelectInput(props: HostSelectProps): React.ReactElement {
-  const ctx = useHausUi();
-  return ctx.contentHost.renderSelect?.(props, ctx) ?? ctx.host.renderSelect(props, ctx);
-}
+export { SelectInput } from './kit/picker/legacy.js';
 
 /** Platform-neutral checkbox leaf delegated strictly to `UiHostAdapter`. */
 export function CheckboxInput(props: HostCheckboxProps): React.ReactElement {

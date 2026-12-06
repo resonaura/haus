@@ -27,7 +27,11 @@ export interface PcmOutput {
 export interface PlaybackAudioOptions {
   readonly controls: () => PlaybackAudioControls;
   readonly onState?: (state: PlaybackAudioState) => void;
-  readonly output?: (runtime: MediaRuntime, signal: AbortSignal) => Promise<PcmOutput>;
+  readonly output?: (
+    runtime: MediaRuntime,
+    signal: AbortSignal,
+    mode: { readonly live: boolean },
+  ) => Promise<PcmOutput>;
 }
 export function openAudioOutput(
   runtime: MediaRuntime,
@@ -35,6 +39,8 @@ export function openAudioOutput(
   options: {
     /** Isolated verification: run the native device callback without opening physical speakers. */
     readonly synthetic?: boolean;
+    /** Keep the media clock advancing through live source gaps. */
+    readonly live?: boolean;
     /** Isolated loopback capture sink file written by `haus-media-output --loopback-sink <path>`. */
     readonly loopbackSinkPath?: string;
     /** Explicit OS audio output device selector passed to `haus-media-output --device <selector>`. */
@@ -46,6 +52,7 @@ export function openAudioOutput(
 ): Promise<PcmOutput> {
   return NativePcmOutput.open(runtime, signal, {
     testNull: options.synthetic,
+    live: options.live,
     loopbackSinkPath: options.loopbackSinkPath,
     deviceSelector: options.deviceSelector,
     channels: options.channels,

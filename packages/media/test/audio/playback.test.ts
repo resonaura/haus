@@ -67,10 +67,10 @@ describe.skipIf(!binary)('one-owner native audio/video playback', () => {
         live: true,
         audio: {
           controls: () => ({ muted: false, volume: 0.25 }),
-          output: async (runtime, signal) => {
+          output: async (runtime, signal, mode) => {
             opening = true;
             await delay(10000, undefined, { signal });
-            return NativePcmOutput.open(runtime, signal, { testNull: true });
+            return NativePcmOutput.open(runtime, signal, { testNull: true, ...mode });
           },
         },
       })) {
@@ -130,9 +130,10 @@ describe.skipIf(!binary)('one-owner native audio/video playback', () => {
           audio: {
             controls: () => ({ muted, volume: 0.25 }),
             onState: (state) => statuses.push(state),
-            output: async (media, signal) => {
+            output: async (media, signal, mode) => {
               opened++;
               player = await NativePcmOutput.open(media, signal, {
+                ...mode,
                 testNull: true,
                 onTelemetry: (event) => telemetry.push(event),
               });

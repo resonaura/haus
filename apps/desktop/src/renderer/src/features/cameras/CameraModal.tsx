@@ -13,6 +13,8 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import {
   Box,
   CanvasSurface,
+  Popover,
+  Stack,
   HausButton as Button,
   HausModalOverlay as Modal,
   Text,
@@ -29,7 +31,6 @@ import {
   CameraStageBackdrop,
   CameraMediaStage,
   cameraStageMediaStyle,
-  CameraFloatingPanel,
   CameraVideo,
   CameraToolbar,
   CameraToolButton,
@@ -140,23 +141,6 @@ export function CameraModal({
   }, [sourceAvailable, sourceUnavailableMessage, entity.entity_id, entity.state]);
   const [muted, setMuted] = useState(false);
   const [controlsOpen, setControlsOpen] = useState(false);
-  useEffect(() => {
-    if (!controlsOpen) return;
-    const dismiss = (event: KeyboardEvent) => {
-      if (
-        event.key !== 'Escape' ||
-        event.defaultPrevented ||
-        document.querySelector('[role="listbox"]') ||
-        document.querySelector('[data-haus-kind="popover"]')
-      ) {
-        return;
-      }
-      event.stopPropagation();
-      setControlsOpen(false);
-    };
-    document.addEventListener('keydown', dismiss, true);
-    return () => document.removeEventListener('keydown', dismiss, true);
-  }, [controlsOpen]);
   const [videoReady, setVideoReady] = useState(false);
   const [view, setView] = useState<CameraViewMode>(CameraViewMode.Live);
   const [endedId, setEndedId] = useState<string>();
@@ -281,18 +265,6 @@ export function CameraModal({
         variant="blur"
         style={{ layout: { padding: insets(0) } }}
         isDismissable={!controlsOpen}
-        onPointerDownCapture={(event) => {
-          const target = event.target;
-          if (
-            controlsOpen &&
-            target instanceof Element &&
-            event.currentTarget.contains(target) &&
-            !target.closest('.camera-settings-drawer, .camera-settings-trigger')
-          ) {
-            event.stopPropagation();
-            setControlsOpen(false);
-          }
-        }}
       >
         <Modal.Container size="cover" className="camera-modal-container">
           <Modal.Dialog
@@ -307,13 +279,43 @@ export function CameraModal({
               className="camera-close-trigger"
               onPress={onClose}
             />
-            <CameraToolButton
-              icon="settings-2"
-              label="Camera settings"
-              className="camera-settings-trigger"
-              active={controlsOpen}
-              onPress={() => setControlsOpen((value) => !value)}
-            />
+            <Box className="camera-settings-trigger">
+              <Popover
+                baseId="camera-settings"
+                open={controlsOpen}
+                onOpenChange={setControlsOpen}
+                minWidth={350}
+                maxHeight={640}
+                paddingPx={20}
+                align="end"
+                trigger={
+                  <CameraToolButton
+                    icon="settings-2"
+                    label="Camera settings"
+                    active={controlsOpen}
+                    onPress={() => setControlsOpen((value) => !value)}
+                  />
+                }
+              >
+                <Box className="camera-settings-drawer">
+                  <Stack gapPx={14} className="camera-settings-content">
+                    <Suspense fallback={<Box role="status">Loading camera controls…</Box>}>
+                      <CameraDeviceSettings
+                        entity={entity}
+                        related={related}
+                        hiddenFromHome={hiddenFromHome}
+                        hiddenFromApp={hiddenFromApp}
+                        onToggleHomeVisibility={onToggleHomeVisibility}
+                        onToggleAppVisibility={onToggleAppVisibility}
+                        onAction={onAction}
+                        onOpenRelated={onOpenRelated}
+                        onError={(reason) => setError(message(reason))}
+                      />
+                    </Suspense>
+                  </Stack>
+                </Box>
+              </Popover>
+            </Box>
             <Modal.Header className="camera-modal-header">
               <Box className="camera-modal-title">
                 {room && (
@@ -681,21 +683,6 @@ export function CameraModal({
                   </Button>
                 </Box>
               )}
-              <CameraFloatingPanel open={controlsOpen} className="camera-settings-drawer">
-                <Suspense fallback={<Box role="status">Loading camera controls…</Box>}>
-                  <CameraDeviceSettings
-                    entity={entity}
-                    related={related}
-                    hiddenFromHome={hiddenFromHome}
-                    hiddenFromApp={hiddenFromApp}
-                    onToggleHomeVisibility={onToggleHomeVisibility}
-                    onToggleAppVisibility={onToggleAppVisibility}
-                    onAction={onAction}
-                    onOpenRelated={onOpenRelated}
-                    onError={(reason) => setError(message(reason))}
-                  />
-                </Suspense>
-              </CameraFloatingPanel>
             </Modal.Body>
           </Modal.Dialog>
         </Modal.Container>

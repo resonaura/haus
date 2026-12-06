@@ -11,7 +11,7 @@ import {
   CheckboxInput,
   HausDisclosure,
   Pressable,
-  SelectInput,
+  Select,
   Text,
   TextArea,
   TextInput,
@@ -407,13 +407,13 @@ export function SchemaFields({
               )}
             </Text>
             {options.length && !config.custom_value ? (
-              <SelectInput
+              <Select
                 required={field.required}
                 multiple={multiple}
-                ariaInvalid={hasError || undefined}
+                aria-invalid={hasError || undefined}
                 value={String(value ?? '')}
                 values={Array.isArray(value) ? value.map(String) : []}
-                options={multiple ? options : [{ value: '', label: 'Choose…' }, ...options]}
+                items={multiple ? options : [{ value: '', label: 'Choose…' }, ...options]}
                 onMultiChange={set}
                 onChange={(nextVal) => set(!field.required && nextVal === '' ? undefined : nextVal)}
               />

@@ -97,3 +97,34 @@ it('rejects invalid timing and cancels pending presentation without another pict
   abort.abort();
   await expect(clock.wait(3)).rejects.toMatchObject({ name: 'AbortError' });
 });
+
+it('re-anchors live playback after real-time clock skew or post-stall offset instead of freezing', async () => {
+  const clock = new VideoPlayoutClock(() => undefined, new AbortController().signal, {
+    live: true,
+  });
+  for (let i = 0; i < 4; i++) expect(await clock.wait(i / 30)).toBe(true);
+  // Simulate a 120ms stream stall followed by real-time 30fps frames with unchanged media PTS.
+  wall.ms += 120;
+  const presented: number[] = [];
+  for (let i = 4; i < 20; i++) {
+    wall.ms += 33;
+    if (await clock.wait(i / 30)) presented.push(i);
+  }
+  expect(presented.length).toBeGreaterThanOrEqual(8);
+  expect(presented.at(-1)).toBe(19);
+});
+
+it('re-aligns live video with an active audio clock after a sustained video stall', async () => {
+  const clock = new VideoPlayoutClock(() => wall.ms / 1000, new AbortController().signal, {
+    live: true,
+  });
+  for (let i = 0; i < 4; i++) expect(await clock.wait(i / 30)).toBe(true);
+  wall.ms += 200;
+  const presented: number[] = [];
+  for (let i = 4; i < 20; i++) {
+    wall.ms += 33;
+    if (await clock.wait(i / 30)) presented.push(i);
+  }
+  expect(presented.length).toBeGreaterThanOrEqual(8);
+  expect(presented.at(-1)).toBe(19);
+});

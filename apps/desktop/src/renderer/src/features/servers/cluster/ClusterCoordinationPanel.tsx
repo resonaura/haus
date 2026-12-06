@@ -6,7 +6,7 @@
  */
 
 import { useCallback, useState } from 'react';
-import { Box, HausButton, Heading, SelectInput, Text } from '@haus/ui';
+import { Box, HausButton, Heading, Select, Text } from '@haus/ui';
 import { OperationProgressPanel } from '@haus/ui/components';
 import { ArrowRightLeft, Layers, RefreshCw, ShieldAlert } from 'lucide-react';
 import {
@@ -335,11 +335,11 @@ export function ClusterCoordinationPanel({
         <Box className="server-backup-actions">
           <Text semantic="label" className="server-muted">
             Transfer coordinator to:{' '}
-            <SelectInput
-              ariaLabel="Target coordinator Hub"
+            <Select
+              aria-label="Target coordinator Hub"
               value={selectedTarget}
               onChange={setTransferTargetId}
-              options={coordinatorCandidates.map((node) => ({
+              items={coordinatorCandidates.map((node) => ({
                 value: node.id,
                 label: `${node.name} (${node.id})`,
               }))}

@@ -6,7 +6,7 @@ import {
   HausDialog,
   HausSpinner,
   Row,
-  SelectInput,
+  Select,
   Stack,
   Text,
   QrGraphic,
@@ -55,11 +55,11 @@ export function CameraReconnectDialog({
           your phone.
         </Text>
         {state.regions.length > 0 && (
-          <SelectInput
-            ariaLabel="Camera account region"
+          <Select
+            aria-label="Camera account region"
             value={state.region}
             disabled={pending}
-            options={state.regions.map((region) => ({
+            items={state.regions.map((region) => ({
               value: region.id,
               label: `${region.name} (${region.id})`,
             }))}

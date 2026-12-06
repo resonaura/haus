@@ -15,7 +15,7 @@ import {
   Heading,
   Pressable,
   Row,
-  SelectInput,
+  Select,
   Stack,
   Text,
   TextInput,
@@ -227,11 +227,11 @@ export function HacsCommunityView({
             }}
           />
         </Row>
-        <SelectInput
+        <Select
           id="hacs-category"
-          ariaLabel="Community category"
+          aria-label="Community category"
           value={category}
-          options={[
+          items={[
             { value: 'all', label: 'Every type' },
             ...(info?.categories ?? DEFAULT_HACS_CATEGORIES).map((value) => ({
               value,

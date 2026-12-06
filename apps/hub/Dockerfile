@@ -87,7 +87,7 @@ COPY packages/kitsune/src/vendors/native/tuya/cpp ./packages/kitsune/src/vendors
 COPY packages/ai/native ./packages/ai/native
 COPY packages/icons/native ./packages/icons/native
 RUN cmake -S native -B build -DCMAKE_BUILD_TYPE=Release -DOPENSSL_ROOT_DIR=/usr -DKITSUNE_NATIVE_DIR=/src/packages/kitsune/src/vendors/native/tuya/cpp \
-    && cmake --build build --target haus-camera-media haus-camera-feedback-test haus-media-continuity-test haus-media-writer-test haus-media-pacer-test --parallel 2 \
+    && cmake --build build --parallel 2 \
     && ctest --test-dir build -L haus --output-on-failure
 RUN cmake -S packages/ai/native -B build-vision -DCMAKE_BUILD_TYPE=Release \
     && cmake --build build-vision --target haus-vision-worker haus-vision-test --parallel 2 \

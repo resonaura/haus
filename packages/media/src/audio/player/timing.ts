@@ -16,6 +16,8 @@ export class AudioTimestamps {
   private mapping = false;
   private mappedAudio = false;
   private missing = false;
+  private lastEndTime = 0;
+  private consumed = 0;
   constructor(private readonly onMapping: (present: boolean) => void) {}
 
   read(bytes: Buffer): void {
@@ -32,12 +34,19 @@ export class AudioTimestamps {
         this.onMapping(false);
       }
       for (const match of line.matchAll(
-        /\[(?:Parsed_)?ashowinfo(?:_|\s)[^\]]*\].*?\bn:\s*(\d+).*?\bpts_time:\s*([-+\d.eE]+).*?\brate:\s*(\d+).*?\bnb_samples:\s*(\d+)/g,
+        /\[(?:Parsed_)?ashowinfo(?:_|\s)[^\]]*\].*?\bn:\s*(\d+).*?\bpts_time:\s*(\S+).*?\brate:\s*(\d+).*?\bnb_samples:\s*(\d+)/g,
       )) {
         const index = Number(match[1]),
-          time = Number(match[2]),
+          rawTime = match[2] ?? '',
           rate = Number(match[3]),
           frames = Number(match[4]);
+        const numericTime = Number(rawTime);
+        const synthetic = /^(?:n\/a|nan)$/i.test(rawTime);
+        const time = Number.isFinite(numericTime)
+          ? numericTime
+          : synthetic
+            ? this.lastEndTime
+            : NaN;
         if (
           !Number.isSafeInteger(index) ||
           !Number.isFinite(time) ||
@@ -47,9 +56,12 @@ export class AudioTimestamps {
           frames > 65536
         )
           throw new Error('Invalid decoded audio timing.');
+        this.lastEndTime = time + frames / rate;
+        if (index < this.consumed) continue;
         this.present();
         const packet = { time, frames };
         if (this.waiting?.index === index) {
+          this.consumed = Math.max(this.consumed, index + 1);
           this.waiting.resolve(packet);
           this.waiting = undefined;
         } else {
@@ -69,6 +81,7 @@ export class AudioTimestamps {
   take(index: number): Promise<Packet | undefined> {
     const packet = this.packets.get(index);
     if (packet) {
+      this.consumed = Math.max(this.consumed, index + 1);
       this.packets.delete(index);
       return Promise.resolve(packet);
     }
@@ -114,4 +127,31 @@ export async function* readPcm(pipe: Readable, timing: AudioTimestamps): AsyncGe
     }
   }
   if (filled) throw new Error('Truncated decoded audio.');
+}
+
+/** The resampler fills timestamp gaps: PCM sample count is the clock, independent of logs. */
+export async function* readContinuousPcm(pipe: Readable): AsyncGenerator<PcmFrame> {
+  const packetFrames = 960,
+    sampleBytes = 8,
+    rate = 48000;
+  let samples = Buffer.allocUnsafe(packetFrames * sampleBytes);
+  let filled = 0,
+    consumed = 0;
+  for await (const value of pipe) {
+    const bytes: unknown = value;
+    if (!Buffer.isBuffer(bytes)) throw new Error('Invalid decoded audio.');
+    let offset = 0;
+    while (offset < bytes.byteLength) {
+      const copied = bytes.copy(samples, filled, offset, offset + samples.length - filled);
+      filled += copied;
+      offset += copied;
+      if (filled !== samples.length) continue;
+      yield { time: consumed / rate, samples };
+      consumed += packetFrames;
+      samples = Buffer.allocUnsafe(packetFrames * sampleBytes);
+      filled = 0;
+    }
+  }
+  if (filled % sampleBytes) throw new Error('Truncated decoded audio.');
+  if (filled) yield { time: consumed / rate, samples: samples.subarray(0, filled) };
 }

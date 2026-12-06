@@ -72,6 +72,8 @@ export class AtomicRoomMoveCoordinator {
 
   async registerRoom(room: Room): Promise<Room> {
     return this.enqueue(async () => {
+      const current = this.state.rooms[room.id];
+      if (current && current.name === room.name && current.icon === room.icon) return room;
       const next = structuredClone(this.state);
       next.rooms[room.id] = room;
       await this.repository.save(next);
@@ -82,6 +84,9 @@ export class AtomicRoomMoveCoordinator {
 
   async registerDevice(device: HausDevice): Promise<HausDevice> {
     return this.enqueue(async () => {
+      const current = this.state.devices[device.id];
+      if (current && JSON.stringify(current) === JSON.stringify(device))
+        return structuredClone(current);
       const next: RoomMovePersistenceState = {
         ...this.state,
         rooms: { ...this.state.rooms },

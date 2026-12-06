@@ -6,7 +6,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Box, HausButton, Heading, SegmentedControl, SelectInput, Text, TextInput } from '@haus/ui';
+import { Box, HausButton, Heading, SegmentedControl, Select, Text, TextInput } from '@haus/ui';
 import { ArrowUpCircle, Plus, RefreshCw, Search } from 'lucide-react';
 import { BrandIcon } from '../../components/brand/BrandIcon';
 import { ConnectionDetailLayout } from '../connections/ConnectionDetailLayout';
@@ -247,10 +247,10 @@ export function HacsPage({
               onChange={setQuery}
             />
           </Text>
-          <SelectInput
-            ariaLabel="Community category"
+          <Select
+            aria-label="Community category"
             value={category}
-            options={[
+            items={[
               { value: 'all', label: 'Every type' },
               ...(info?.categories ?? []).map((value) => ({ value, label: value })),
             ]}

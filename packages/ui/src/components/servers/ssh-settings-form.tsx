@@ -4,14 +4,7 @@ import type { ServerSshProfileInput } from '@haus/core/transport';
 import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
 import type { UiStyleSpec } from '../../ir/node.js';
-import {
-  HausButton,
-  HausSwitch,
-  SelectInput,
-  Stack,
-  Text,
-  TextInput,
-} from '../../primitives/index.js';
+import { HausButton, HausSwitch, Select, Stack, Text, TextInput } from '../../primitives/index.js';
 
 export type { ServerSshProfileInput };
 
@@ -104,12 +97,12 @@ export function SshSettingsForm({
         <Text size={12} weight={600} semantic="label">
           Authentication
         </Text>
-        <SelectInput
+        <Select
           id="ssh-settings-auth"
-          ariaLabel="Authentication"
+          aria-label="Authentication"
           value={profile.auth}
           onChange={(value) => onChange({ auth: value === 'agent' ? 'agent' : 'password' })}
-          options={[
+          items={[
             { value: 'password', label: 'Password' },
             { value: 'agent', label: 'System SSH agent' },
           ]}
@@ -140,12 +133,12 @@ export function SshSettingsForm({
           <Text size={12} weight={600} semantic="label">
             Environment
           </Text>
-          <SelectInput
+          <Select
             id="ssh-settings-env"
-            ariaLabel="Environment"
+            aria-label="Environment"
             value={profile.environment}
             onChange={(value) => onChange({ environment: value === 'wsl' ? 'wsl' : 'native' })}
-            options={[
+            items={[
               { value: 'native', label: 'Windows' },
               { value: 'wsl', label: 'WSL' },
             ]}

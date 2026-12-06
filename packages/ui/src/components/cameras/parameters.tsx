@@ -14,7 +14,7 @@ import {
   HausSlider,
   HausSwitch,
   Row,
-  SelectInput,
+  Select,
   Stack,
   Text,
 } from '../../primitives/index.js';
@@ -148,13 +148,14 @@ export function CameraParameterControl({
           onTemperature={(kelvin) => send('temperature', kelvin)}
         />
         {item.effects.length > 0 && (
-          <SelectInput
-            ariaLabel={`${item.label} effect`}
+          <Select
+            size="md"
+            aria-label={`${item.label} effect`}
             value={item.effect ?? ''}
-            options={item.effects.map((effect) => ({ value: effect, label: effect }))}
+            items={item.effects.map((effect) => ({ value: effect, label: effect }))}
             disabled={disabled}
             onChange={(effect) => send('effect', effect)}
-            style={{ layout: { width: pct(100), minWidth: px(0) }, typography: { size: 11.5 } }}
+            style={{ layout: { width: pct(100), minWidth: px(0) } }}
           />
         )}
       </Stack>
@@ -188,16 +189,14 @@ export function CameraParameterControl({
         ) : null}
       </Row>
       {item.kind === 'select' && (
-        <SelectInput
-          ariaLabel={item.label}
+        <Select
+          size="md"
+          aria-label={item.label}
           value={item.valueText}
           disabled={disabled}
-          options={item.options.map((option) => ({ value: option, label: option }))}
+          items={item.options.map((option) => ({ value: option, label: option }))}
           onChange={(value) => send('select', value)}
-          style={{
-            layout: { width: pct(100), minWidth: px(0), height: px(30) },
-            typography: { size: 11.5 },
-          }}
+          style={{ layout: { width: pct(100), minWidth: px(0) } }}
         />
       )}
     </Stack>

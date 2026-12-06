@@ -40,7 +40,7 @@ export function videoOutputArgs({
           '-ar',
           '48000',
           '-af',
-          'aresample=48000,aformat=sample_fmts=flt:channel_layouts=stereo,ashowinfo',
+          'aresample=48000:async=1:first_pts=0,aformat=sample_fmts=flt:channel_layouts=stereo',
           '-f',
           'tee',
           `[select=v:f=${format}:flush_packets=1]pipe:1|[select=a:f=f32le:onfail=ignore:flush_packets=1]pipe:3`,

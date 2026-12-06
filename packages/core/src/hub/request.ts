@@ -134,9 +134,12 @@ export function validateHubServiceRequest(input: unknown): HubServiceRequest {
       const motion = input.data.motionDetection;
       if (
         !isRecord(motion) ||
-        Object.keys(motion).some((key) => !['enabled', 'mode'].includes(key)) ||
+        Object.keys(motion).some((key) => !['enabled', 'mode', 'processor'].includes(key)) ||
         typeof motion.enabled !== 'boolean' ||
-        !['objects', 'motion'].includes(String(motion.mode))
+        !['objects', 'motion'].includes(String(motion.mode)) ||
+        (motion.processor !== undefined &&
+          (typeof motion.processor !== 'string' ||
+            !/^[a-zA-Z0-9_.:-]{1,128}$/.test(motion.processor)))
       )
         throw new Error('Invalid motion recording settings.');
     }

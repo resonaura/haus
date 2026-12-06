@@ -13,6 +13,7 @@ export type MotionDetectionMode = 'objects' | 'motion';
 export interface MotionDetectionSettings {
   enabled: boolean;
   mode: MotionDetectionMode;
+  processor?: string;
 }
 
 export function motionSettings(value: unknown): MotionDetectionSettings {
@@ -21,11 +22,18 @@ export function motionSettings(value: unknown): MotionDetectionSettings {
   }
   const record = value as Record<string, unknown>;
   if (
-    Object.keys(record).some((key) => !['enabled', 'mode'].includes(key)) ||
+    Object.keys(record).some((key) => !['enabled', 'mode', 'processor'].includes(key)) ||
     typeof record.enabled !== 'boolean' ||
+    (record.processor !== undefined &&
+      (typeof record.processor !== 'string' ||
+        !/^[a-zA-Z0-9_.:-]{1,128}$/.test(record.processor))) ||
     (record.mode !== 'objects' && record.mode !== 'motion')
   ) {
     throw new Error('invalid_motion_detection');
   }
-  return { enabled: record.enabled, mode: record.mode };
+  return {
+    enabled: record.enabled,
+    mode: record.mode,
+    ...(typeof record.processor === 'string' ? { processor: record.processor } : {}),
+  };
 }

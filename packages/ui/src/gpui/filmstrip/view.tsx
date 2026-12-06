@@ -41,7 +41,7 @@ export function GpuiCameraFilmstrip({
   const latest = useRef({ props, layout });
   latest.current = { props, layout };
   const wake = useRef(() => undefined as void);
-  useEffect(() => wake.current(), [layout, props.selected?.id, props.playback]);
+  useEffect(() => wake.current(), [layout, props.selected?.id, props.playback, props.appearance]);
   const canvas = useRef<GpuiCanvasElement | null>(null);
   const bounds = useRef({ x: 0, width: 0 });
   const drag = useRef<{ x: number; left: number; moved: boolean } | undefined>(undefined);
@@ -156,6 +156,7 @@ export function GpuiCameraFilmstrip({
           current.selected?.id,
           (id) => pool.get(id, now),
           width / 2 + BUFFER,
+          current.appearance,
         );
         dirty = false;
         lastSelected = current.selected?.id;
@@ -171,7 +172,7 @@ export function GpuiCameraFilmstrip({
       wake.current = () => undefined;
       pool.dispose();
     };
-  }, [width, ratio, reducedMotion, translate]);
+  }, [width, ratio, reducedMotion, translate, props.appearance]);
 
   const gesture = (left: number) => {
     const { props: current, layout } = latest.current;

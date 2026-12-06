@@ -8,15 +8,7 @@
 import type { PhysicalMediaDevice, SpeakerRole } from '@haus/core/media';
 import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
-import {
-  Box,
-  HausButton,
-  Pressable,
-  Row,
-  SelectInput,
-  Stack,
-  Text,
-} from '../../primitives/index.js';
+import { Box, HausButton, Pressable, Row, Select, Stack, Text } from '../../primitives/index.js';
 
 export const STAGE_ROLE_COORDS: Readonly<
   Record<SpeakerRole, { xPct: number; yPct: number; label: string }>
@@ -168,11 +160,11 @@ export function SurroundStageEditor({
             </HausButton>
           )}
         </Row>
-        <SelectInput
+        <Select
           id={`assign-speaker-${selectedRole}`}
-          ariaLabel={`Speaker for ${STAGE_ROLE_COORDS[selectedRole].label}`}
+          aria-label={`Speaker for ${STAGE_ROLE_COORDS[selectedRole].label}`}
           value={roleAssignments[selectedRole] ?? ''}
-          options={[
+          items={[
             { value: '', label: '— Choose speaker or Hub output —' },
             ...speakerDevices.map((d) => ({
               value: d.id,

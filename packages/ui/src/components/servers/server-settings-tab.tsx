@@ -18,7 +18,7 @@ import {
   HausButton,
   Heading,
   Row,
-  SelectInput,
+  Select,
   Stack,
   Text,
   TextInput,
@@ -137,12 +137,12 @@ export function ServerSettingsTab({
                 <Text size={12} weight={500}>
                   Room
                 </Text>
-                <SelectInput
+                <Select
                   id="server-identity-room"
-                  ariaLabel="Server room"
+                  aria-label="Server room"
                   value={areaId}
                   disabled={savingIdentity}
-                  options={[
+                  items={[
                     { value: '', label: 'Unassigned' },
                     ...rooms.map((room) => ({ value: room.id, label: room.name })),
                   ]}

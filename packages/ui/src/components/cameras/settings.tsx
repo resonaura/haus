@@ -3,7 +3,7 @@
 import { corners, insets, pct, px, rgba } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
 import { Pressable, Row, Stack, Text } from '../../primitives/index.js';
-import { HausSwitch, SelectInput } from '../../primitives/index.js';
+import { HausSwitch, Select } from '../../primitives/index.js';
 import type {
   CameraTalkbackDestinationConfig,
   CameraTalkbackDestinationMode,
@@ -39,12 +39,12 @@ export function CameraTalkbackDestinationCard({
       <Text size={13} weight={600} style={inkText}>
         Talkback & Intercom Speaker
       </Text>
-      <SelectInput
+      <Select<CameraTalkbackDestinationMode>
         id="camera-talkback-mode"
-        ariaLabel="Talkback output speaker"
+        aria-label="Talkback output speaker"
         value={destination.mode}
         disabled={pending}
-        options={[
+        items={[
           { value: 'camera-native', label: 'Camera built-in speaker' },
           { value: 'haus-hub', label: 'Nearby Haus Hub speaker' },
           { value: 'media-endpoint', label: 'Home speaker or display' },
@@ -53,29 +53,29 @@ export function CameraTalkbackDestinationCard({
         onChange={(val) =>
           onChange({
             ...destination,
-            mode: val as CameraTalkbackDestinationMode,
+            mode: val,
           })
         }
       />
       {(destination.mode === 'haus-hub' || destination.mode === 'combined-camera-and-hub') &&
         hubOptions &&
         hubOptions.length > 0 && (
-          <SelectInput
+          <Select
             id="camera-talkback-hub-select"
-            ariaLabel="Target Haus Hub for talkback"
+            aria-label="Target Haus Hub for talkback"
             value={destination.targetHubId ?? hubOptions[0]?.value ?? ''}
             disabled={pending}
-            options={hubOptions}
+            items={hubOptions}
             onChange={(targetHubId) => onChange({ ...destination, targetHubId })}
           />
         )}
       {destination.mode === 'media-endpoint' && speakerOptions && speakerOptions.length > 0 && (
-        <SelectInput
+        <Select
           id="camera-talkback-speaker-select"
-          ariaLabel="Target speaker for talkback"
+          aria-label="Target speaker for talkback"
           value={destination.targetDeviceId ?? speakerOptions[0]?.value ?? ''}
           disabled={pending}
-          options={speakerOptions}
+          items={speakerOptions}
           onChange={(targetDeviceId) => onChange({ ...destination, targetDeviceId })}
         />
       )}
@@ -101,6 +101,10 @@ export function CameraSettingsPanel({
   activityAssistEnabled,
   activityAssistMode,
   activityAssistSupported,
+  activityAssistProcessor,
+  activityAssistProcessors,
+  activityAssistStatus,
+  onChangeActivityProcessor,
   indicatorLight,
   nightVision,
   homekitEnabled,
@@ -142,6 +146,14 @@ export function CameraSettingsPanel({
   readonly activityAssistEnabled: boolean;
   readonly activityAssistMode: 'objects' | 'motion';
   readonly activityAssistSupported: boolean;
+  readonly activityAssistProcessor?: string;
+  readonly activityAssistProcessors?: readonly {
+    value: string;
+    label: string;
+    disabled?: boolean;
+  }[];
+  readonly activityAssistStatus?: string;
+  readonly onChangeActivityProcessor?: (processor: string) => void;
   readonly indicatorLight?: { readonly available: boolean; readonly value: boolean };
   readonly nightVision?: { readonly available: boolean; readonly value: boolean };
   readonly homekitEnabled: boolean;
@@ -233,6 +245,10 @@ export function CameraSettingsPanel({
         activityAssistEnabled={activityAssistEnabled}
         activityAssistMode={activityAssistMode}
         activityAssistSupported={activityAssistSupported}
+        activityAssistProcessor={activityAssistProcessor}
+        activityAssistProcessors={activityAssistProcessors}
+        activityAssistStatus={activityAssistStatus}
+        onChangeActivityProcessor={onChangeActivityProcessor}
         pending={pending}
         onSetRecordingEnabled={onSetRecordingEnabled}
         onSetActivityAssist={onSetActivityAssist}

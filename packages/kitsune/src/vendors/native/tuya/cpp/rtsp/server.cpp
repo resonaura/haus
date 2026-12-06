@@ -6,7 +6,7 @@
  */
 
 #include "server.hpp"
-#include "rtsp/interleaved-writer.hpp"
+#include "rtsp/sender.hpp"
 #include <iostream>
 #include <sstream>
 #include <cstring>
@@ -345,8 +345,7 @@ void RTSPServer::accept_loop() {
         setsockopt(client_fd, IPPROTO_TCP, TCP_NODELAY, &opt, sizeof(opt));
         int sndbuf = 256 * 1024;
         setsockopt(client_fd, SOL_SOCKET, SO_SNDBUF, &sndbuf, sizeof(sndbuf));
-        // MSG_DONTWAIT is used for media writes. Also bound a single write on
-        // platforms that can still wait for socket space despite that flag.
+        // Bound setup responses before the asynchronous media writer takes over.
         timeval send_timeout{};
         send_timeout.tv_usec = 10000;
         setsockopt(client_fd, SOL_SOCKET, SO_SNDTIMEO, &send_timeout, sizeof(send_timeout));
@@ -389,6 +388,7 @@ void RTSPServer::client_loop(int client_fd) {
         std::lock_guard<std::mutex> lock(clients_mutex_);
         clients_.erase(client_fd);
     }
+    session.sender.reset();
     close(client_fd);
 }
 
@@ -573,8 +573,8 @@ void RTSPServer::handle_rtsp_request(int client_fd, const std::string& req, RTSP
             // newer frame between the cached still and the fresh-IDR gate.
             std::lock_guard<std::mutex> clients_lock(clients_mutex_);
             const std::string resp_str = resp.str();
-            if (send(client_fd, resp_str.data(), resp_str.length(), MSG_NOSIGNAL) !=
-                static_cast<ssize_t>(resp_str.length())) {
+            if (!session.sender) session.sender = std::make_shared<RtspSender>(client_fd);
+            if (!session.sender->response({reinterpret_cast<const uint8_t*>(resp_str.data()), resp_str.size()})) {
                 shutdown(client_fd, SHUT_RDWR);
                 return;
             }
@@ -626,15 +626,9 @@ void RTSPServer::handle_rtsp_request(int client_fd, const std::string& req, RTSP
     }
 
     std::string resp_str = resp.str();
-    send(client_fd, resp_str.data(), resp_str.length(), 0);
-}
-
-void RTSPServer::send_interleaved_packet(int fd, uint8_t channel, const uint8_t* rtp_data, size_t len) {
-    if (!write_interleaved_packet(fd, channel, rtp_data, len)) {
-        // Once a packet is only partly written, continuing would corrupt the
-        // TCP framing. Wake the client reader and let it reconnect cleanly.
-        shutdown(fd, SHUT_RDWR);
-    }
+    if (session.sender)
+        session.sender->response({reinterpret_cast<const uint8_t*>(resp_str.data()), resp_str.size()});
+    else send(client_fd, resp_str.data(), resp_str.length(), 0);
 }
 
 void RTSPServer::send_client_rtp_packet(int fd, RTSPClientSession& session, bool is_video, const uint8_t* data,

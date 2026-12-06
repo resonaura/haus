@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { Box, SelectInput, Text } from '@haus/ui';
+import { Box, Select, Text } from '@haus/ui';
 import type { HausAccessory } from '../../model';
 import { historyPoints, numericState, type HistoryPoint } from '../../model/device-history';
 import { formatTemperature } from '../../model/format-temperature';
@@ -77,10 +77,10 @@ export function DeviceHistory({ accessory, demo }: { accessory: HausAccessory; d
       <Box className="device-history-filters">
         <Text semantic="label">
           Measurement
-          <SelectInput
-            ariaLabel="History measurement"
+          <Select
+            aria-label="History measurement"
             value={id}
-            options={entities.map((item) => ({
+            items={entities.map((item) => ({
               value: item.entity_id,
               label: String(item.attributes.friendly_name ?? item.entity_id),
             }))}
@@ -89,10 +89,10 @@ export function DeviceHistory({ accessory, demo }: { accessory: HausAccessory; d
         </Text>
         <Text semantic="label">
           Period
-          <SelectInput
-            ariaLabel="History period"
+          <Select
+            aria-label="History period"
             value={String(days)}
-            options={[
+            items={[
               { value: '1', label: '24 hours' },
               { value: '7', label: '7 days' },
             ]}

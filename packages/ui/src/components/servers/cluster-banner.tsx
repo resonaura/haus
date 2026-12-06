@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { insets, pct, px } from '../../ir/geometry.js';
-import { HausButton, Heading, Row, SelectInput, Stack, Text } from '../../primitives/index.js';
+import { HausButton, Heading, Row, Select, Stack, Text } from '../../primitives/index.js';
 import { UiIcon } from '../icon.js';
 import { OperationProgressPanel } from './operation-progress.js';
 import { ServerGlassPanel } from './server-surfaces.js';
@@ -110,11 +110,11 @@ export function ClusterMeshBanner({
             <Text size={12} tone="muted">
               Transfer coordinator to:
             </Text>
-            <SelectInput
-              ariaLabel="Target coordinator Hub"
+            <Select
+              aria-label="Target coordinator Hub"
               value={selectedTarget}
               onChange={setTargetId}
-              options={candidates.map((node) => ({
+              items={candidates.map((node) => ({
                 value: node.id,
                 label: `${node.name} (${node.id})`,
               }))}

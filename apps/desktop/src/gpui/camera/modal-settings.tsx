@@ -100,7 +100,12 @@ export function CameraSettingsTabContent({
   }, [paired, homekitConfig.enabled]);
 
   useEffect(() => {
-    if (demo || !cameraApi || (!homekitConfig.enabled && !paired)) return;
+    if (
+      demo ||
+      !cameraApi ||
+      (!homekitConfig.enabled && !paired && !settings?.motionDetection?.enabled)
+    )
+      return;
     const timer = setInterval(() => {
       void cameraApi
         .loadSettings(cameraId)
@@ -110,7 +115,15 @@ export function CameraSettingsTabContent({
         .catch(() => undefined);
     }, 2500);
     return () => clearInterval(timer);
-  }, [demo, cameraApi, cameraId, homekitConfig.enabled, paired, onSettingsChange]);
+  }, [
+    demo,
+    cameraApi,
+    cameraId,
+    homekitConfig.enabled,
+    paired,
+    settings?.motionDetection?.enabled,
+    onSettingsChange,
+  ]);
 
   const operatingIds = new Set(
     Object.values(settings?.operating ?? {})
@@ -233,6 +246,31 @@ export function CameraSettingsTabContent({
       activityAssistEnabled={settings?.motionDetection?.enabled === true}
       activityAssistMode={settings?.motionDetection?.mode ?? 'objects'}
       activityAssistSupported={Boolean(settings?.motionDetection)}
+      activityAssistProcessor={settings?.motionDetection?.processor}
+      activityAssistProcessors={settings?.motionStatus?.processors}
+      activityAssistStatus={
+        settings?.motionStatus
+          ? settings.motionStatus.fresh
+            ? `Watching · ${settings.motionStatus.processor}`
+            : `Waiting · ${settings.motionStatus.processor ?? 'available capacity'}`
+          : undefined
+      }
+      onChangeActivityProcessor={(processor) => {
+        if (!settings?.motionDetection) return;
+        const motionDetection = { ...settings.motionDetection, processor };
+        if (demo) {
+          onSettingsChange({ ...settings, motionDetection });
+          return;
+        }
+        if (cameraApi)
+          runTask(
+            () =>
+              cameraApi
+                .patchSettings(cameraId, { motionDetection })
+                .then(() => void refreshSettings()),
+            'Failed to change analysis processor.',
+          );
+      }}
       indicatorLight={settings?.operating?.indicator}
       nightVision={settings?.operating?.nightVision}
       homekitEnabled={homekitConfig.enabled === true}
@@ -285,7 +323,7 @@ export function CameraSettingsTabContent({
       onSetActivityAssist={(enabled, mode) => {
         if (demo) {
           onSettingsChange((prev) =>
-            prev ? { ...prev, motionDetection: { enabled, mode } } : prev,
+            prev ? { ...prev, motionDetection: { ...prev.motionDetection, enabled, mode } } : prev,
           );
           return;
         }
@@ -293,7 +331,9 @@ export function CameraSettingsTabContent({
         runTask(
           () =>
             cameraApi
-              .patchSettings(cameraId, { motionDetection: { enabled, mode } })
+              .patchSettings(cameraId, {
+                motionDetection: { ...settings?.motionDetection, enabled, mode },
+              })
               .then(() => void refreshSettings()),
           'Failed to update activity assist.',
         );

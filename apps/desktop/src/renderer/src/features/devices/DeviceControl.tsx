@@ -30,7 +30,7 @@ import {
   HausScrollArea as ScrollShadow,
   HausTabsView as Tabs,
   Heading,
-  SelectInput,
+  Select,
   Text,
   TextArea,
   TextInput,
@@ -459,11 +459,11 @@ export function DeviceControl({
                     >
                       <Text semantic="label" className="haus-field">
                         Action
-                        <SelectInput
+                        <Select
                           required
                           value={service}
                           disabled={disabled}
-                          options={[
+                          items={[
                             { value: '', label: 'Choose an action' },
                             ...availableServices.map((item) => ({
                               value: item,
@@ -592,10 +592,10 @@ export function DeviceControl({
                   >
                     <Text semantic="label" className="haus-field">
                       Room
-                      <SelectInput
+                      <Select
                         value={room}
                         disabled={pending || !snapshot.user.is_admin}
-                        options={[
+                        items={[
                           { value: '', label: 'Unassigned' },
                           ...snapshot.areas.map((item) => ({
                             value: item.area_id,

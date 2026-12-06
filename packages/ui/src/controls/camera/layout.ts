@@ -7,6 +7,7 @@
 
 import {
   chronologicalRecordings,
+  recordingDay,
   type CameraAvailability,
   type CameraEvent,
 } from '@haus/core/transport';
@@ -54,7 +55,12 @@ export function filmstripLayout(
   let size = 0;
   items.forEach((item, i) => {
     offsets[i] = size;
-    widths[i] = item.type === 'recording' ? 86 : 58;
+    widths[i] =
+      item.type === 'recording'
+        ? recordingDay(item.event.startAt) === recordingDay(Date.now())
+          ? 86
+          : 126
+        : 58;
     size += widths[i] + 5;
     if (item.type === 'recording') byId.set(item.event.id, i);
   });

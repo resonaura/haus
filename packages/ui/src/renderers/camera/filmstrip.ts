@@ -5,6 +5,7 @@ import type { CameraAvailability } from '@haus/core/transport';
 import type { CameraFilmstripEvent } from '../../controls/camera/layout.js';
 export interface HostCameraFilmstripProps {
   readonly onOverflowChange?: (edges: { readonly left: boolean; readonly right: boolean }) => void;
+  readonly appearance?: 'dark' | 'light';
   readonly events: readonly CameraFilmstripEvent[];
   readonly offline: readonly CameraAvailability[];
   readonly selected?: CameraFilmstripEvent;

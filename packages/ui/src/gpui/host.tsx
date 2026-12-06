@@ -130,9 +130,7 @@ export const GPUIX_CONTENT_HOST: UiContentHost = {
   renderDialogFrame: renderGpuiDialogFrame,
   renderScrollView: (props, context) => <GpuiScrollView props={props} context={context} />,
   renderRangeInput: (props) => <GpuiRange {...props} />,
-  renderSelect: (props, context) => (
-    <GpuiSelect props={props} style={styleFor(props.style, context)} context={context} />
-  ),
+  renderSelect: (props) => <GpuiSelect props={props} />,
   renderImage: (props, context) => (
     <GpuiImage image={props} style={styleFor(props.style, context)} />
   ),

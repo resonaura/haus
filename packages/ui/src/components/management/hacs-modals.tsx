@@ -7,7 +7,7 @@ import {
   HausButton,
   HausDialog,
   Row,
-  SelectInput,
+  Select,
   Stack,
   Text,
   TextInput,
@@ -145,12 +145,12 @@ export function AddHacsRepositoryModal({
           <Text size={12} weight={600}>
             Category
           </Text>
-          <SelectInput
+          <Select
             id="hacs-add-repo-category"
-            ariaLabel="Repository category"
+            aria-label="Repository category"
             value={category}
             disabled={busy}
-            options={categories.map((value) => ({ value, label: value }))}
+            items={categories.map((value) => ({ value, label: value }))}
             onChange={setCategory}
           />
         </Stack>

@@ -6,7 +6,7 @@
  */
 
 import { useMemo, useState } from 'react';
-import { Box, CheckboxInput, HausButton, SelectInput, Text } from '@haus/ui';
+import { Box, CheckboxInput, HausButton, Select, Text } from '@haus/ui';
 import { ArrowRight, Check, MoveRight } from 'lucide-react';
 import { Dialog } from '@haus/ui/components';
 import { deviceArea, planDeviceMoves, type DeviceMove } from '../../model/registry';
@@ -75,15 +75,15 @@ export function DeviceMoveDialog({
       </Text>
       <Text semantic="label" className="management-field">
         <Text>Destination room</Text>
-        <SelectInput
-          ariaLabel="Destination room"
+        <Select
+          aria-label="Destination room"
           value={destination}
           disabled={busy}
           onChange={(nextValue) => {
             setDestination(nextValue);
             setError('');
           }}
-          options={[
+          items={[
             { value: '', label: 'Choose a room' },
             ...snapshot.areas.map((area) => ({ value: area.area_id, label: area.name })),
             { value: 'none', label: 'Unassigned · parts follow their parent' },

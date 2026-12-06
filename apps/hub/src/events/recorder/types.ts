@@ -37,6 +37,7 @@ export interface RecorderCamera {
   kitsuneSource?: { url: string; kind?: string };
   sensors?: RecorderSensor[];
   motionDetection?: {
+    processor?: string;
     enabled?: boolean;
     mode: 'objects' | 'motion';
   };

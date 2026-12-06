@@ -13,6 +13,7 @@ export interface MotionCamera extends NvrCameraWithSources {
   enabled?: boolean;
   available?: boolean;
   motionDetection?: {
+    processor?: string;
     enabled?: boolean;
     mode: MotionDetectionMode;
   };

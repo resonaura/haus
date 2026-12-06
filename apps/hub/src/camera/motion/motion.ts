@@ -8,9 +8,15 @@
 import { access } from 'node:fs/promises';
 import { nodeJson, nodeRequest } from '@haus/servers';
 import { AutonomousActivity, type NodeTarget } from './activity.js';
-import { analysisCandidates, type AnalysisNode } from './placement.js';
+import {
+  analysisCandidates,
+  analysisPreference,
+  analysisAssignment,
+  analysisProcessors,
+  type AnalysisNode,
+} from './placement.js';
 import { MAX_ASSIST_DELAY_MS, type MotionDetectionMode } from './settings.js';
-import { startMotionCamera, startNvrMotionCamera } from './start.js';
+import { motionRevision, startMotionCamera, startNvrMotionCamera } from './start.js';
 import type {
   ActivityStorePort,
   LocalCapacityMonitor,
@@ -68,12 +74,14 @@ export class Motion {
   worker?: LocalVisionWorkerConstructor;
   onDetection?: (cameraId: string, event: MotionDetectionEvent) => unknown;
   readonly jobs = new Map<string, MotionJob>();
+  readonly releases = new Map<string, Promise<void>>();
   readonly cooldowns = new Map<string, number>();
   cameras: MotionCamera[] = [];
   localSupported = false;
   capacity?: LocalCapacityMonitor;
   readonly abort = new AbortController();
   readonly autonomous?: AutonomousActivity;
+  private revision = '';
   epoch = 0;
   stopped = false;
   busy = false;
@@ -132,7 +140,9 @@ export class Motion {
   }
 
   sync(cameras: MotionCamera[]): void {
-    this.epoch = (this.epoch ?? 0) + 1;
+    const revision = motionRevision(cameras);
+    if (this.revision !== revision) this.epoch += 1;
+    this.revision = revision;
     this.cameras = cameras;
     for (const [id, job] of this.jobs) {
       const camera = cameras.find((item) => item.id === id);
@@ -146,6 +156,7 @@ export class Motion {
         !camera ||
         (!camera.available &&
           !(this.autonomous?.active(camera.id) && this.autonomous.enabled(camera))) ||
+        !analysisAssignment(camera, job) ||
         !camera.motionDetection?.enabled ||
         camera.motionDetection.mode !== job.mode ||
         Boolean(job.autonomous) !== wantsAutonomous
@@ -158,8 +169,9 @@ export class Motion {
   status(id: string): { state: string; fresh: boolean; [key: string]: unknown } {
     const job = this.jobs.get(id);
     const camera = this.cameras.find((item) => item.id === id);
-    const candidate = job ? undefined : this.candidates()[0];
-    const home = !job?.node && !candidate;
+    const candidate = job ? undefined : this.candidates(camera)[0];
+    const preference = analysisPreference(camera);
+    const home = preference === 'home' || (preference === 'auto' && !job?.node && !candidate);
     const blocked =
       home &&
       (!this.localSupported ||
@@ -183,11 +195,20 @@ export class Motion {
         : camera?.motionDetection?.enabled
           ? 'waiting'
           : 'off') as string,
+      processorId: job?.node?.id ?? (job?.local ? 'home' : preference),
+      processors: analysisProcessors(
+        this.cluster.nodes(),
+        this.cluster.health,
+        this.localSupported,
+      ),
       processor: home
         ? this.config.standalone
           ? 'Haus server'
           : 'Home Assistant'
-        : (job?.node?.name ?? candidate?.name),
+        : (job?.node?.name ??
+          candidate?.name ??
+          this.cluster.nodes().find((node) => node.id === preference)?.name ??
+          'Selected Hub unavailable'),
       placement: home ? 'home' : 'nvr',
       ...(home
         ? {
@@ -215,7 +236,15 @@ export class Motion {
       : 'no_analysis_nodes';
   }
 
-  async release(id: string): Promise<void> {
+  release(id: string): Promise<void> {
+    const existing = this.releases.get(id);
+    if (existing) return existing;
+    const task = this.releaseJob(id).finally(() => this.releases.delete(id));
+    this.releases.set(id, task);
+    return task;
+  }
+
+  private async releaseJob(id: string): Promise<void> {
     const job = this.jobs.get(id);
     if (!job) return;
     this.jobs.delete(id);
@@ -262,9 +291,10 @@ export class Motion {
     } catch {}
   }
 
-  candidates(): AnalysisNode[] {
+  candidates(camera?: MotionCamera): AnalysisNode[] {
+    const preference = analysisPreference(camera);
     return analysisCandidates(
-      this.cluster.nodes(),
+      this.cluster.nodes().filter((node) => preference === 'auto' || node.id === preference),
       this.cluster.health,
       this.jobs,
       this.cooldowns,
@@ -272,11 +302,18 @@ export class Motion {
     );
   }
 
+  isCurrent(camera: MotionCamera): boolean {
+    const current = this.cameras.find((item) => item.id === camera.id);
+    return Boolean(current && motionRevision([current]) === motionRevision([camera]));
+  }
+
   async start(camera: MotionCamera): Promise<void> {
+    await this.releases.get(camera.id);
     await startMotionCamera(this, camera);
   }
 
   async startNvr(camera: MotionCamera, epoch: number, mode: MotionDetectionMode): Promise<void> {
+    await this.releases.get(camera.id);
     await startNvrMotionCamera(this, camera, epoch, mode);
   }
 
@@ -309,6 +346,7 @@ export class Motion {
         );
         if (
           !camera ||
+          !analysisAssignment(camera, job) ||
           camera.motionDetection?.mode !== job.mode ||
           Boolean(job.autonomous) !== wantsAutonomous
         ) {
@@ -321,7 +359,7 @@ export class Motion {
               throw new Error('local_detector_failed');
             }
             // Move a local fallback to a recovered NVR without disturbing other cameras.
-            if (this.candidates().length) {
+            if (analysisPreference(camera) !== 'home' && this.candidates(camera).length) {
               await this.release(id);
               return;
             }
@@ -427,5 +465,6 @@ export class Motion {
     await this.autonomous?.stop();
     this.capacity?.stop?.();
     await Promise.allSettled([...this.jobs.keys()].map((id) => this.release(id)));
+    await Promise.allSettled(this.releases.values());
   }
 }

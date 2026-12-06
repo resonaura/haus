@@ -13,7 +13,7 @@ import { message } from '../../hooks/useHaus';
 import { activityPlacementNotice } from './activity-assist-status';
 import { cameraSettings } from '../../ha/camera-settings';
 import { useCameraSettings } from '../../hooks/useCameraSettings';
-type Settings = { enabled: boolean; mode: 'objects' | 'motion' };
+type Settings = { enabled: boolean; mode: 'objects' | 'motion'; processor?: string };
 export function MotionCaptureSettings({ cameraId }: { cameraId: string }) {
   const camera = useCameraSettings(cameraId);
   const settings: Settings = camera?.motionDetection ?? { enabled: false, mode: 'objects' };
@@ -58,9 +58,12 @@ export function MotionCaptureSettings({ cameraId }: { cameraId: string }) {
       activityAssistEnabled={settings.enabled}
       activityAssistMode={settings.mode}
       activityAssistSupported={Boolean(camera?.motionDetection)}
+      activityAssistProcessor={settings.processor}
+      activityAssistProcessors={camera?.motionStatus?.processors}
+      onChangeActivityProcessor={(processor) => void save({ ...settings, processor })}
       pending={pending}
       onSetRecordingEnabled={(value) => void saveRecording(value)}
-      onSetActivityAssist={(enabled, mode) => void save({ enabled, mode })}
+      onSetActivityAssist={(enabled, mode) => void save({ ...settings, enabled, mode })}
     >
       {activity && (
         <Box className="camera-analysis-placement" role="status" ariaLabel="Camera activity">

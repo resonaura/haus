@@ -11,6 +11,12 @@ import type {
 import { parseCameraSpotlight, recordingDay, recordingMonthBoundaries } from '@haus/core/transport';
 import type { HausHelper } from '../../main/helper.js';
 import { isRecord } from '../../main/hub/types.js';
+import {
+  parseHistoryPage,
+  parseEvent,
+  asStringArray,
+  type CameraHistoryPage,
+} from '../../shared/camera/history.js';
 import { createCameraReconnectPort } from '../../shared/camera/reconnect.js';
 
 export type GpuiCameraViewer = Pick<HausHelper, 'request' | 'media' | 'clear'>;
@@ -21,52 +27,12 @@ export interface CameraServiceAvailability {
 }
 
 export interface CameraEventsQuery {
-  readonly from: number;
-  readonly to: number;
+  readonly from?: number;
+  readonly to?: number;
   readonly kind?: string;
-}
-
-function asStringArray(value: unknown): string[] {
-  return Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === 'string')
-    : [];
-}
-
-function parseEvent(raw: unknown): CameraEvent | undefined {
-  if (
-    !isRecord(raw) ||
-    typeof raw.id !== 'string' ||
-    typeof raw.cameraId !== 'string' ||
-    typeof raw.startAt !== 'number' ||
-    typeof raw.endAt !== 'number' ||
-    typeof raw.status !== 'string' ||
-    typeof raw.duration !== 'number'
-  ) {
-    return undefined;
-  }
-  return {
-    id: raw.id,
-    cameraId: raw.cameraId,
-    startAt: raw.startAt,
-    mediaStartAt: typeof raw.mediaStartAt === 'number' ? raw.mediaStartAt : undefined,
-    endAt: raw.endAt,
-    status: raw.status,
-    kinds: asStringArray(raw.kinds),
-    duration: raw.duration,
-    originalDuration: typeof raw.originalDuration === 'number' ? raw.originalDuration : undefined,
-    error: typeof raw.error === 'string' ? raw.error : undefined,
-    playbackInfo: isRecord(raw.playbackInfo)
-      ? {
-          originalCompatible: raw.playbackInfo.originalCompatible === true,
-          originalPolicyVersion:
-            typeof raw.playbackInfo.originalPolicyVersion === 'number'
-              ? raw.playbackInfo.originalPolicyVersion
-              : undefined,
-          audio: raw.playbackInfo.audio === true,
-        }
-      : undefined,
-    bytes: typeof raw.bytes === 'number' ? raw.bytes : 0,
-  };
+  readonly status?: string;
+  readonly cursor?: string;
+  readonly direction?: 'older' | 'newer';
 }
 
 function parseOperating(raw: unknown): CameraDeviceConfig['operating'] | undefined {
@@ -120,6 +86,10 @@ function parseCameraConfig(raw: unknown): CameraDeviceConfig | undefined {
   const motion = isRecord(raw.motionDetection)
     ? {
         enabled: raw.motionDetection.enabled === true,
+        processor:
+          typeof raw.motionDetection.processor === 'string'
+            ? raw.motionDetection.processor
+            : undefined,
         mode: raw.motionDetection.mode === 'motion' ? ('motion' as const) : ('objects' as const),
       }
     : undefined;
@@ -129,6 +99,24 @@ function parseCameraConfig(raw: unknown): CameraDeviceConfig | undefined {
     aliases: asStringArray(raw.aliases),
     talkAvailable: raw.talkAvailable === true,
     motionDetection: motion,
+    motionStatus:
+      isRecord(raw.motionStatus) && typeof raw.motionStatus.state === 'string'
+        ? {
+            state: raw.motionStatus.state,
+            fresh: raw.motionStatus.fresh === true,
+            processor:
+              typeof raw.motionStatus.processor === 'string'
+                ? raw.motionStatus.processor
+                : undefined,
+            processors: Array.isArray(raw.motionStatus.processors)
+              ? raw.motionStatus.processors.flatMap((item) =>
+                  isRecord(item) && typeof item.value === 'string' && typeof item.label === 'string'
+                    ? [{ value: item.value, label: item.label, disabled: item.disabled === true }]
+                    : [],
+                )
+              : [],
+          }
+        : undefined,
     operating: parseOperating(raw.operating),
     homekit: parseHomeKit(raw.homekit),
     spotlight: parseCameraSpotlight(raw.spotlight),
@@ -139,6 +127,7 @@ export interface GpuiCameraApi {
   reconnect(cameraId: string): ReturnType<typeof createCameraReconnectPort>;
   setSpotlight(cameraId: string, entityId: string, value: CameraSpotlightCommand): Promise<void>;
   availability(): Promise<CameraServiceAvailability>;
+  historyPage(cameraId: string, query: CameraEventsQuery): Promise<CameraHistoryPage>;
   listEvents(cameraId: string, query: CameraEventsQuery): Promise<CameraEvent[]>;
   recordedDays(cameraId: string, month: string): Promise<readonly string[]>;
   loadSettings(cameraId: string): Promise<CameraDeviceConfig | undefined>;
@@ -192,24 +181,17 @@ export function createGpuiCameraApi(
       };
     },
     async listEvents(cameraId, query) {
-      const params = new URLSearchParams({
-        camera_id: cameraId,
-        from: String(query.from),
-        to: String(query.to),
-        limit: '100',
-      });
-      if (query.kind && query.kind !== 'all') params.set('kind', query.kind);
-      const res = await viewer().request({ method: 'GET', path: `/api/events?${params}` });
-      if (!isRecord(res)) return [];
-      const list = Array.isArray(res.events)
-        ? res.events
-        : Array.isArray(res.items)
-          ? res.items
-          : [];
-      return list.flatMap((entry) => {
-        const parsed = parseEvent(entry);
-        return parsed ? [parsed] : [];
-      });
+      return (await this.historyPage(cameraId, query)).events;
+    },
+    async historyPage(cameraId, query) {
+      const params = new URLSearchParams({ camera_id: cameraId, limit: '100' });
+      for (const key of ['from', 'to', 'kind', 'status', 'cursor', 'direction'] as const) {
+        const value = query[key];
+        if (value !== undefined && value !== 'all') params.set(key, String(value));
+      }
+      return parseHistoryPage(
+        await viewer().request({ method: 'GET', path: `/api/events?${params}` }),
+      );
     },
     async recordedDays(cameraId, month) {
       const params = new URLSearchParams({

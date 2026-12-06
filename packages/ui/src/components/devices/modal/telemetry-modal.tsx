@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { colorToken, corners, insets, pct, px } from '../../../ir/geometry.js';
 import { SolidMaterial } from '../../../ir/materials.js';
-import { Box, Grid, HausSlider, Row, SelectInput, Stack, Text } from '../../../primitives/index.js';
+import { Box, Grid, HausSlider, Row, Select, Stack, Text } from '../../../primitives/index.js';
 import { UiIcon } from '../../icon.js';
 import type { UiIconName } from '../../icons.js';
 import { DeviceModalOrbStage, DeviceModalSurfaceCard } from './surfaces.js';
@@ -204,12 +204,12 @@ export function SensorValueModalPanel({
 
       {select && select.options.length > 0 && (
         <DeviceModalSurfaceCard title={select.label}>
-          <SelectInput
+          <Select
             id={`${idPrefix}-select`}
-            ariaLabel={select.label}
+            aria-label={select.label}
             value={select.value}
             disabled={disabled}
-            options={select.options.map((opt) => ({ value: opt, label: opt }))}
+            items={select.options.map((opt) => ({ value: opt, label: opt }))}
             onChange={select.onChange}
           />
         </DeviceModalSurfaceCard>

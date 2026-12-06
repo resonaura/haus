@@ -6,15 +6,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import {
-  Box,
-  CheckboxInput,
-  HausButton,
-  Heading,
-  SegmentedControl,
-  SelectInput,
-  Text,
-} from '@haus/ui';
+import { Box, CheckboxInput, HausButton, Heading, SegmentedControl, Select, Text } from '@haus/ui';
 import { ExternalLink, RefreshCw } from 'lucide-react';
 import { ConnectionDetailLayout } from '../connections/ConnectionDetailLayout';
 import { BrandIcon } from '../../components/brand/BrandIcon';
@@ -176,10 +168,10 @@ export function HacsRepositoryDetails({
       <Box className="hacs-release-settings">
         <Text semantic="label" className="management-field">
           <Text>Version</Text>
-          <SelectInput
+          <Select
             value={version}
             disabled={busy || reading}
-            options={[
+            items={[
               ...new Set(
                 [
                   info.available_version,

@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { Writable } from 'node:stream';
 import { expect, it } from 'vitest';
 import { NativeDspPipeProcessor } from '../../src/graph/native-pipe.js';
+import { NativePcmOutput } from '../../src/audio/player/native.js';
+import { MediaRuntime } from '../../src/pipeline/tools.js';
 
 it('ramps from muted startup when a smooth gain command follows an instant mute', async () => {
   const binaryPath = fileURLToPath(
@@ -86,5 +88,34 @@ it('resumes the production output callback after a source underrun without disca
     pcm.end();
     child.stdin.end();
     await exited;
+  }
+});
+
+it('keeps live audio/video time advancing during an underrun and plays fresh PCM after it', async () => {
+  const binary = fileURLToPath(
+    new URL(
+      `../../../../.cache/media-audio/${process.platform}-${process.arch}/haus-media-output`,
+      import.meta.url,
+    ),
+  );
+  const events: Readonly<Record<string, unknown>>[] = [];
+  const output = await NativePcmOutput.open(
+    new MediaRuntime({ tools: { audio: binary } }),
+    new AbortController().signal,
+    { testNull: true, live: true, onTelemetry: (event) => events.push(event) },
+  );
+  try {
+    const samples = new Uint8Array(new Float32Array(960 * 2).fill(0.125).buffer);
+    await output.write({ time: 0, samples });
+    await output.start(0);
+    await expect.poll(() => output.clock?.time ?? 0).toBeGreaterThan(0.15);
+    await output.write({ time: (output.clock?.time ?? 0) + 0.05, samples });
+    await output.end();
+    const ended = events.find((event) => event.type === 'ended');
+    expect(ended?.renderedFrames).toBe(1920);
+    expect(ended?.droppedStale).toBe(0);
+    expect(Number(ended?.underruns)).toBeGreaterThan(0);
+  } finally {
+    await output.close();
   }
 });

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createElement, useState } from 'react';
 import { createTestRoot, hasNativeTestRenderer } from '@gpuix/react/testing';
-import { pct, px } from '@haus/ui/ir';
+import { insets, pct, px } from '@haus/ui/ir';
 import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
 import { HausSelect, HausUiProvider, Row, SelectInput, Stack, Text } from '@haus/ui/primitives';
 import { requireGpuiBun } from '../../../src/gpui/bun.js';
@@ -21,7 +21,7 @@ async function main(): Promise<void> {
       { mode: 'dark', contentHost: GPUIX_CONTENT_HOST },
       createElement(
         Stack,
-        { gapPx: 14, style: { layout: { width: px(320), padding: px(16) } } },
+        { gapPx: 14, style: { layout: { width: px(320), padding: insets(16) } } },
         createElement(HausSelect, {
           id: 'stack-select',
           'aria-label': 'Stack select',

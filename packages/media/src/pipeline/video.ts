@@ -28,6 +28,8 @@ export interface VideoDecodeOptions {
   readonly fps?: number;
   readonly live?: boolean;
   readonly hls?: boolean;
+  /** A continuous relay may include cached pictures solely for decoder initialization. */
+  readonly discardPreroll?: boolean;
   readonly startSeconds?: number;
   readonly signal: AbortSignal;
 }
@@ -45,6 +47,7 @@ export async function* decodeVideoFrames(
     fps,
     live = false,
     hls = false,
+    discardPreroll = false,
     startSeconds,
     signal,
     audio,
@@ -88,10 +91,19 @@ export async function* decodeVideoFrames(
       '-protocol_whitelist',
       'http,tcp,crypto',
       ...(live
-        ? ['-probesize', '262144', '-analyzeduration', '200000', '-flags', 'low_delay']
+        ? [
+            '-fflags',
+            '+genpts+discardcorrupt',
+            '-probesize',
+            '1048576',
+            '-analyzeduration',
+            '1500000',
+            '-flags',
+            'low_delay',
+          ]
         : []),
-      // Limit demux ahead for files/HLS; rendered pictures always follow their timestamp clock.
-      ...(!live || hls ? ['-re'] : []),
+      // Live pictures use the presentation clock; a second demux clock stalls segmented inputs.
+      ...(!live ? ['-re'] : []),
       ...(hls ? ['-live_start_index', '-1'] : []),
       '-hwaccel',
       'auto',
@@ -144,14 +156,21 @@ export async function* decodeVideoFrames(
     let filled = 0;
     const bitmap = new VideoBitmapReader();
     let frameIndex = 0;
+    let primingTime: number | undefined;
     let firstTime: number | undefined;
     let prepared = false;
     const playout = new VideoPlayoutClock(() => sound?.playbackTime(), scope, { live });
     const stamp = async (frame: VideoFrame): Promise<VideoFrame | undefined> => {
       const time = timingAvailable ? await timestamps.take(frameIndex++, scope) : undefined;
+      if (time === undefined || !Number.isFinite(time)) return frame;
+      // Decode the cached IDR to initialize references, but wait for live cadence before
+      // anchoring video/audio or announcing playback. Duplicate AUD pictures are pre-roll too.
+      if (discardPreroll) {
+        primingTime ??= time;
+        if (time - primingTime < 1 / 120) return undefined;
+      }
       firstTime ??= time;
-      if (firstTime !== undefined) sound?.setOrigin(firstTime);
-      if (time === undefined) return frame;
+      sound?.setOrigin(firstTime);
       const seconds = Math.max(0, time - (firstTime ?? 0)) + (startSeconds ?? 0);
       if (!prepared) {
         // A cold live audio device overlaps picture startup; video still keeps its own clock.
@@ -168,7 +187,10 @@ export async function* decodeVideoFrames(
         if (!profiled) {
           for (const frame of bitmap.read(bytes)) {
             clearTimeout(frameDeadline);
-            frameDeadline = setTimeout(abortStalledDecoder, FRAME_TIMEOUT_MS);
+            frameDeadline = setTimeout(
+              abortStalledDecoder,
+              firstTime === undefined ? FIRST_FRAME_TIMEOUT_MS : FRAME_TIMEOUT_MS,
+            );
             const ready = await stamp(frame);
             if (ready) yield ready;
           }
@@ -190,7 +212,10 @@ export async function* decodeVideoFrames(
           });
           if (ready) yield ready;
           scope.throwIfAborted();
-          frameDeadline = setTimeout(abortStalledDecoder, FRAME_TIMEOUT_MS);
+          frameDeadline = setTimeout(
+            abortStalledDecoder,
+            firstTime === undefined ? FIRST_FRAME_TIMEOUT_MS : FRAME_TIMEOUT_MS,
+          );
           pixels = Buffer.allocUnsafe(frameLength);
           filled = 0;
         }
@@ -200,9 +225,9 @@ export async function* decodeVideoFrames(
       if (!(await completion) || filled !== 0)
         throw new Error('The video stream ended unexpectedly.');
     }
-    // With audio, its device clock paces an ordered, bounded reader. Selecting only the
-    // newest picture before waiting for that clock repeatedly skips the intervening frames.
-    for await (const frame of live && !sound ? latestFrames(read(), scope, cancel) : read()) {
+    // Live presentation always drains the newest paced picture so GPU/UI hiccups never
+    // backpressure FFmpeg or overflow the timestamp buffer.
+    for await (const frame of live ? latestFrames(read(), scope, cancel) : read()) {
       yield frame;
       // A live picture never waits for the audio device's start acknowledgement.
       if (frame.time !== undefined) await sound?.presentedFrame(frame.time, !live);

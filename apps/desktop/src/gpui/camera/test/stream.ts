@@ -81,6 +81,11 @@ export function fixture(
   return {
     requests,
     createViewer,
-    streams: new GpuiCameraStreams(new OneFrameMedia(), createViewer),
+    streams: new GpuiCameraStreams(
+      new OneFrameMedia(),
+      createViewer,
+      undefined,
+      native ? 'mpegts' : 'hls',
+    ),
   };
 }

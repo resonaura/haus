@@ -6,7 +6,7 @@
  */
 
 import { useId, useState } from 'react';
-import { SelectInput, Text, TextInput } from '@haus/ui';
+import { Select, Text, TextInput } from '@haus/ui';
 import type { HassEntity } from '../../model';
 export function EntityPicker({
   entities,
@@ -39,11 +39,11 @@ export function EntityPicker({
         placeholder="Find an accessory…"
         ariaLabel={`Find ${label.toLowerCase()}`}
       />
-      <SelectInput
-        ariaLabel={label}
+      <Select
+        aria-label={label}
         id={id}
         value={value}
-        options={[
+        items={[
           { value: '', label: 'Choose an accessory' },
           ...visible.map((item) => ({
             value: item.entity_id,

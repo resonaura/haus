@@ -27,6 +27,7 @@ export class NativePcmOutput implements PcmOutput {
     signal: AbortSignal,
     options: {
       testNull?: boolean;
+      live?: boolean;
       loopbackSinkPath?: string;
       deviceSelector?: string;
       channels?: number;
@@ -39,6 +40,7 @@ export class NativePcmOutput implements PcmOutput {
     const sampleRate = Math.max(8000, Math.min(192000, Math.round(options.sampleRate ?? 48000)));
     const args: string[] = [];
     if (options.testNull) args.push('--test-null');
+    if (options.live) args.push('--live');
     if (options.loopbackSinkPath) args.push('--loopback-sink', options.loopbackSinkPath);
     if (!options.testNull && options.deviceSelector && options.deviceSelector.trim().length > 0) {
       args.push('--device', options.deviceSelector.trim());

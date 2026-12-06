@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react';
 import { corners, insets, pct, rgba } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
-import { HausSwitch, Pressable, Row, Stack, Text } from '../../primitives/index.js';
+import { HausSwitch, Select, Pressable, Row, Stack, Text } from '../../primitives/index.js';
 export const surfaceCardStyle = {
   layout: { padding: insets(14) },
   material: new SolidMaterial(rgba(255, 255, 255, 0.06)),
@@ -19,6 +19,10 @@ export function CameraRecordingSettings({
   activityAssistEnabled,
   activityAssistMode,
   activityAssistSupported,
+  activityAssistProcessor,
+  activityAssistProcessors,
+  activityAssistStatus,
+  onChangeActivityProcessor,
   pending,
   onSetRecordingEnabled,
   onSetActivityAssist,
@@ -29,6 +33,14 @@ export function CameraRecordingSettings({
   readonly activityAssistEnabled: boolean;
   readonly activityAssistMode: 'objects' | 'motion';
   readonly activityAssistSupported: boolean;
+  readonly activityAssistProcessor?: string;
+  readonly activityAssistProcessors?: readonly {
+    value: string;
+    label: string;
+    disabled?: boolean;
+  }[];
+  readonly activityAssistStatus?: string;
+  readonly onChangeActivityProcessor?: (processor: string) => void;
   readonly pending: boolean;
   readonly onSetRecordingEnabled: (enabled: boolean) => void;
   readonly onSetActivityAssist: (enabled: boolean, mode: 'objects' | 'motion') => void;
@@ -115,6 +127,28 @@ export function CameraRecordingSettings({
             onSetActivityAssist(true, 'motion'),
           )}
         </Row>
+      )}
+      {activityAssistSupported && onChangeActivityProcessor && activityAssistProcessors?.length && (
+        <Stack gapPx={6}>
+          <Text size={11} style={mutedText}>
+            Process on
+          </Text>
+          <Select
+            aria-label="Activity Assist processor"
+            value={activityAssistProcessor ?? 'auto'}
+            items={activityAssistProcessors}
+            disabled={pending || !settingsLoaded}
+            onChange={onChangeActivityProcessor}
+          />
+          <Text size={11} style={mutedText}>
+            Choose a Hub per camera, or let Automatic distribute analysis by available capacity.
+          </Text>
+        </Stack>
+      )}
+      {activityAssistEnabled && activityAssistStatus && (
+        <Text size={11} ariaLive="polite" style={mutedText}>
+          {activityAssistStatus}
+        </Text>
       )}
       {children}
     </Stack>

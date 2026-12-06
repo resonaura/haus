@@ -1,9 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { corners, insets, pct, px, rgba } from '../../ir/geometry.js';
+import { pct, px, rgba } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
-import { Box, Pressable, Row, Stack, Text, useHausUi } from '../../primitives/index.js';
-import { cameraGlass } from './surfaces.js';
+import { Box, Button, Row, Stack, Text } from '../../primitives/index.js';
 import { UiIcon } from '../icon.js';
 import type { UiIconName } from '../icons.js';
 
@@ -43,7 +42,6 @@ export function CameraPtzPanel({
   readonly disabled: boolean;
   readonly onPress: (control: keyof CameraPtzControlAvailability) => void;
 }) {
-  const { viewport } = useHausUi();
   const hasAny =
     controls.up ||
     controls.down ||
@@ -53,100 +51,60 @@ export function CameraPtzPanel({
     controls.zoomOut;
   if (!hasAny) return null;
 
-  const padButton = (
-    key: keyof CameraPtzControlAvailability,
-    sizePx: number,
-    radiusPx: number,
-    emphasis = false,
-  ) => {
+  const padButton = (key: keyof CameraPtzControlAvailability, emphasis = false) => {
     const enabled = controls[key];
     const spec = PTZ_LABELS[key];
     return (
-      <Pressable
+      <Button
         key={key}
         id={`camera-ptz-${spec.id}`}
-        ariaLabel={spec.label}
+        aria-label={spec.label}
         disabled={disabled || !enabled}
-        onActivate={() => onPress(key)}
-        style={{
-          layout: {
-            width: px(sizePx),
-            height: px(sizePx),
-            alignItems: 'center',
-            justifyContent: 'center',
-          },
-          corners: corners(radiusPx),
-          material: new SolidMaterial(rgba(255, 255, 255, emphasis ? 0.14 : 0.08)),
-          border: { width: 1, color: rgba(255, 255, 255, 0.12) },
-          opacity: disabled || !enabled ? 0.28 : 1,
-          states:
-            disabled || !enabled
-              ? undefined
-              : { hover: { material: new SolidMaterial(rgba(255, 255, 255, 0.16)) } },
-        }}
-      >
-        <Box style={{ pointerEvents: 'none' }}>
-          <UiIcon
-            name={spec.icon}
-            size={sizePx <= 32 ? 14 : 16}
-            color="rgba(255, 255, 255, 0.94)"
-          />
-        </Box>
-      </Pressable>
+        onPress={() => onPress(key)}
+        variant={emphasis ? 'filled' : 'plain'}
+        size="lg"
+        icon={<UiIcon name={spec.icon} size={16} />}
+      />
     );
   };
 
-  const spacer = <Box style={{ layout: { width: px(42), height: px(42) } }} />;
+  const spacer = <Box style={{ layout: { width: px(40), height: px(40) } }} />;
 
   return (
-    <Stack
-      gapPx={11}
-      motion={{
-        initial: { opacity: 0, y: -5 },
-        animate: { opacity: 1, y: 0 },
-        durationMs: viewport.reducedMotion ? 0 : 180,
-        ease: 'easeOut',
-      }}
-      style={{
-        layout: { width: px(208), padding: insets(13) },
-        material: cameraGlass(0.7, 24),
-        border: { width: 1, color: rgba(255, 255, 255, 0.14) },
-        corners: corners(21),
-      }}
-    >
+    <Stack gapPx={11} style={{ layout: { width: pct(100) } }}>
       <Row justify="between" align="center" style={{ layout: { width: pct(100) } }}>
         <Text size={12} weight={600} style={{ typography: { color: rgba(255, 255, 255, 0.82) } }}>
           Camera position
         </Text>
-        {controls.home && padButton('home', 30, 11)}
+        {controls.home && padButton('home')}
       </Row>
 
       <Stack align="center" gapPx={5}>
         <Row justify="center" gapPx={5}>
           {spacer}
-          {padButton('up', 42, 15)}
+          {padButton('up')}
           {spacer}
         </Row>
         <Row justify="center" gapPx={5}>
-          {padButton('left', 42, 15)}
+          {padButton('left')}
           {controls.stop ? (
-            padButton('stop', 42, 15, true)
+            padButton('stop', true)
           ) : (
             <Row
               align="center"
               justify="center"
-              style={{ layout: { width: px(42), height: px(42) } }}
+              style={{ layout: { width: px(40), height: px(40) } }}
             >
               <Text size={14} style={{ typography: { color: rgba(255, 255, 255, 0.35) } }}>
                 ·
               </Text>
             </Row>
           )}
-          {padButton('right', 42, 15)}
+          {padButton('right')}
         </Row>
         <Row justify="center" gapPx={5}>
           {spacer}
-          {padButton('down', 42, 15)}
+          {padButton('down')}
           {spacer}
         </Row>
       </Stack>
@@ -160,8 +118,8 @@ export function CameraPtzPanel({
             }}
           />
           <Row justify="center" gapPx={8}>
-            {padButton('zoomOut', 36, 13)}
-            {padButton('zoomIn', 36, 13)}
+            {padButton('zoomOut')}
+            {padButton('zoomIn')}
           </Row>
         </>
       )}

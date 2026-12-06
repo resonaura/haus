@@ -38,21 +38,33 @@ beforeAll(async () => {
   clip = Buffer.concat(chunks);
 });
 
-it.each([false, true])(
-  'paces a real 720p30 live transport burst, including a stalled consumer (%s)',
+it.each([
+  { stall: false, hls: false },
+  { stall: true, hls: false },
+  { stall: false, hls: true },
+  { stall: true, hls: true },
+])(
+  'paces original 720p30 with stall=$stall and hls=$hls',
   { timeout: 15000 },
-  async (stall) => {
-    const server = createServer((_request, response) =>
-      response.writeHead(200, { 'content-type': 'video/mp2t' }).end(clip),
-    );
+  async ({ stall, hls }) => {
+    const server = createServer((request, response) => {
+      if (hls && request.url === '/index.m3u8') {
+        response
+          .writeHead(200, { 'content-type': 'application/vnd.apple.mpegurl' })
+          .end(
+            '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:2,\nsegment.ts\n#EXT-X-ENDLIST\n',
+          );
+      } else response.writeHead(200, { 'content-type': 'video/mp2t' }).end(clip);
+    });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const address = server.address();
     if (!address || typeof address === 'string')
       throw new Error('The burst fixture did not listen');
     const abort = new AbortController();
     const frames = decodeVideoFrames(new MediaRuntime(), {
-      source: new URL(`http://127.0.0.1:${address.port}/live.ts`),
+      source: new URL(`http://127.0.0.1:${address.port}/${hls ? 'index.m3u8' : 'live.ts'}`),
       live: true,
+      hls,
       signal: abort.signal,
     });
     const presented: { time: number; at: number }[] = [];

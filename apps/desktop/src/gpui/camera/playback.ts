@@ -13,6 +13,7 @@ export function useNativeCameraPlayback(
 ) {
   const [attempt, setAttempt] = useState(0);
   const [liveState, setLiveState] = useState<CameraLiveState>('connecting');
+  const reconnectingRef = useRef(false);
   const [playing, updatePlaying] = useState(true);
   const [seconds, setSeconds] = useState(0);
   const position = useRef({ id: '', seconds: 0 });
@@ -32,8 +33,17 @@ export function useNativeCameraPlayback(
   }, [streams, hub, cameraId]);
   const original = recording ? canPlayOriginalImmediately(recording) : false;
   const status = useCallback((state: 'playing' | 'reconnecting') => {
-    // The surface, rather than decoder acquisition, confirms a presented first frame.
-    if (state === 'reconnecting') setLiveState(state);
+    if (state === 'reconnecting') {
+      reconnectingRef.current = true;
+      setLiveState('reconnecting');
+      return;
+    }
+    // Initial startup waits for the surface's first onPlaying confirmation; after a reconnect,
+    // clear the reconnecting overlay once the newly yielded frame reaches the surface.
+    if (reconnectingRef.current) {
+      reconnectingRef.current = false;
+      queueMicrotask(() => setLiveState('playing'));
+    }
   }, []);
   const liveFrames = useCallback(
     (signal: AbortSignal, playback?: HostVideoFramePlayback) => {

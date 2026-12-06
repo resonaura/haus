@@ -6,7 +6,7 @@
  */
 
 import { useState } from 'react';
-import { Box, HausButton, HausCode, HausForm, SelectInput, Text, TextInput } from '@haus/ui';
+import { Box, HausButton, HausCode, HausForm, Select, Text, TextInput } from '@haus/ui';
 import { Dialog } from '@haus/ui/components';
 import {
   communityRepositoryName,
@@ -78,10 +78,10 @@ export function AddHacsRepoDialog({
         </Text>
         <Text semantic="label" className="management-field">
           <Text>Category</Text>
-          <SelectInput
+          <Select
             value={category}
             disabled={busy}
-            options={categories.map((value) => ({ value, label: value }))}
+            items={categories.map((value) => ({ value, label: value }))}
             onChange={setCategory}
           />
         </Text>

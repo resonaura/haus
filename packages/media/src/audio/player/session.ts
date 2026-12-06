@@ -8,7 +8,7 @@ import {
   type PlaybackAudioOptions,
   type PlaybackAudioState,
 } from '../output.js';
-import { AudioTimestamps, readPcm } from './timing.js';
+import { AudioTimestamps, readContinuousPcm } from './timing.js';
 
 const SAMPLE_BYTES = 8,
   RATE = 48000,
@@ -70,14 +70,15 @@ export class DecodedAudio {
     this.pipe = pipe;
     this.reading = (async () => {
       try {
-        for await (const frame of readPcm(pipe, this.timing)) {
+        for await (const frame of readContinuousPcm(pipe)) {
           if (this.closing || this.signal.aborted) break;
           if (this.failed) continue;
           this.hasSamples = true;
           this.mapped(true);
           while (
             this.origin !== undefined &&
-            ((!this.live && !this.recoveringOutput) || (this.started && !this.starting)) &&
+            !this.live &&
+            !this.recoveringOutput &&
             this.queued >= QUEUE_FRAMES &&
             !this.closing &&
             !this.failed
@@ -88,12 +89,13 @@ export class DecodedAudio {
           if (this.closing || this.failed) continue;
           this.queue.push(frame);
           this.queued += frame.samples.byteLength / SAMPLE_BYTES;
-          // Drain pre-roll and live device initialization without delaying the first picture.
+          // Drain pre-roll and live device initialization without stalling FFmpeg's shared muxer.
           while (
             this.queue.length > 1 &&
-            (this.origin === undefined ||
-              ((this.live || this.recoveringOutput) && (!this.started || this.starting))) &&
-            this.queued > QUEUE_FRAMES
+            ((this.live && this.queued > RATE) ||
+              ((this.origin === undefined ||
+                ((this.live || this.recoveringOutput) && (!this.started || this.starting))) &&
+                this.queued > QUEUE_FRAMES))
           )
             this.shift();
           this.updateState();
@@ -118,7 +120,9 @@ export class DecodedAudio {
       try {
         await this.disposing;
         if (this.closing || this.failed || this.ending || this.signal.aborted) return;
-        const output = await (this.options.output ?? openAudioOutput)(this.runtime, this.signal);
+        const output = await (this.options.output ?? openAudioOutput)(this.runtime, this.signal, {
+          live: this.live,
+        });
         if (this.closing || this.failed || this.ending || this.signal.aborted) {
           await output.close();
           return;

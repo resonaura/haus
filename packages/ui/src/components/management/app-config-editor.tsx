@@ -16,7 +16,7 @@ import {
   Pressable,
   Row,
   ScrollView,
-  SelectInput,
+  Select,
   Stack,
   Text,
   TextArea,
@@ -298,12 +298,12 @@ export function AppConfigEditorPanel({
       const stringValue = value === undefined || value === null ? '' : String(value);
       return (
         <FieldBlock key={key} label={label} description={meta.description}>
-          <SelectInput
+          <Select
             id={`app-config-field-${key}`}
-            ariaLabel={label}
+            aria-label={label}
             disabled={busy}
             value={stringValue}
-            options={meta.choices.map((choice) => ({
+            items={meta.choices.map((choice) => ({
               value: String(choice),
               label: String(choice),
             }))}

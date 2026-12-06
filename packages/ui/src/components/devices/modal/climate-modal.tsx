@@ -9,7 +9,7 @@ import {
   HausSlider,
   Pressable,
   Row,
-  SelectInput,
+  Select,
   Stack,
   Text,
 } from '../../../primitives/index.js';
@@ -277,12 +277,12 @@ export function ClimateModalPanel({
               style={{ layout: { width: pct(100) } }}
             />
           ) : (
-            <SelectInput
+            <Select
               id={`${idPrefix}-mode`}
-              ariaLabel={kettle ? 'Heater mode' : 'HVAC mode'}
+              aria-label={kettle ? 'Heater mode' : 'HVAC mode'}
               value={mode}
               disabled={disabled}
-              options={modes.map((m) => ({ value: m.value, label: m.label }))}
+              items={modes.map((m) => ({ value: m.value, label: m.label }))}
               onChange={onModeChange}
             />
           )}

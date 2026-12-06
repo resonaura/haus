@@ -16,7 +16,7 @@ import {
   Heading,
   Pressable,
   Row,
-  SelectInput,
+  Select,
   Stack,
   Text,
 } from '../../primitives/index.js';
@@ -330,12 +330,12 @@ export function HacsRepositoryDetailsView({
           <Text size={12} weight={600}>
             Version
           </Text>
-          <SelectInput
+          <Select
             id="hacs-version-select"
-            ariaLabel="Repository version"
+            aria-label="Repository version"
             value={selectedVersion}
             disabled={busy || reading || versionOptions.length === 0}
-            options={versionOptions}
+            items={versionOptions}
             onChange={onSelectVersion}
           />
         </Stack>

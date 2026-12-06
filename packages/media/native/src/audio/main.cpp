@@ -42,6 +42,7 @@ struct Output {
     uint32_t rate{sample_rate};
     uint32_t in_ch{channels};
     uint32_t ch{channels};
+    bool live{false};
     std::atomic<int64_t> position{0};
     std::atomic<float> volume{0};
     std::atomic<float> input_peak{0}, output_peak{0};
@@ -192,9 +193,8 @@ void render(ma_device* device, void* output, const void*, ma_uint32 count) noexc
             frame = state.ring.peek();
         }
         if (!frame) {
-            // Silence an underrun without advancing the media cursor past PCM that has
-            // not arrived. Otherwise one scheduling gap makes every later packet stale
-            // forever when the source resumes at its normal sample rate.
+            // Live time continues through silence; ordered playback preserves delayed PCM.
+            if (state.live) position += count - i;
             had_underrun = !state.loopback_enabled && !state.ended.load(std::memory_order_acquire);
             break;
         }
@@ -289,6 +289,7 @@ bool handle_control_command(Output& state, int command) {
 int run_playback(const Options& opts) {
     Output state;
     state.rate = opts.sample_rate_hz;
+    state.live = opts.live;
     state.ch = opts.out_channels;
     state.in_ch = opts.in_channels > 0 ? opts.in_channels : opts.out_channels;
     state.dsp = std::make_unique<NativeDspGraph>(state.rate);

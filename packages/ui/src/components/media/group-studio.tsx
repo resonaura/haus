@@ -25,7 +25,7 @@ import {
   HausSwitch,
   Pressable,
   Row,
-  SelectInput,
+  Select,
   Stack,
   Text,
   TextInput,
@@ -198,11 +198,11 @@ export function AudioGroupStudio({
       </Grid>
 
       {mode === 'surround' && (
-        <SelectInput
+        <Select
           id="group-surround-layout"
-          ariaLabel="Surround channel layout"
+          aria-label="Surround channel layout"
           value={layout}
-          options={SURROUND_LAYOUT_OPTIONS}
+          items={SURROUND_LAYOUT_OPTIONS}
           onChange={(val) => setLayout(val as Exclude<ChannelLayoutId, 'custom'>)}
         />
       )}

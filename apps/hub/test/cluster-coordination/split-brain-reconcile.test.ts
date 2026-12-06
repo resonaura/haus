@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AesGcmCredentialCipher } from '../../src/commissioning/credentials.service.js';
 import { sendSignedPeerRequest } from '../../src/cluster/crypto/transport.js';
 import { StandaloneHomeEntryEntity } from '../../src/storage/standalone/entities.js';
@@ -31,7 +31,14 @@ describe('Cluster split-brain reconciliation, Ed25519 fencing proof & credential
       homeId: hubA.homeId,
     });
     nodes.push(hubA, hubB);
+    const bootstrap = vi.spyOn(hubA.orchestrator, 'triggerInitialPeerSync');
     await pairAndJoinPeer({ coordinator: hubA, secondary: hubB });
+    // A partition starts after joining settles; its initial rebalance must not race seeded claims.
+    expect(bootstrap).toHaveBeenCalledOnce();
+    const joining = bootstrap.mock.results[0]?.value;
+    bootstrap.mockRestore();
+    expect(joining).toBeInstanceOf(Promise);
+    await joining;
 
     // Dual-active tracking flags simulating two hardware hubs both running conflicting workloads
     let runningCamA = true;

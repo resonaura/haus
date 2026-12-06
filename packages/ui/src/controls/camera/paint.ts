@@ -5,11 +5,10 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
+import { recordingLabel } from '@haus/core/transport';
 import type { FilmstripLayout } from './layout.js';
 import { filmstripRange } from './layout.js';
 const THUMB_HEIGHT = 37;
-const timeFormatter = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
-const stamp = (at: number) => timeFormatter.format(at);
 export type FilmstripPaintContext<TImage> = Pick<
   CanvasRenderingContext2D,
   | 'arc'
@@ -51,6 +50,7 @@ export function paintFilmstrip<TImage>(
     id: string,
   ) => { image: TImage; width: number; height: number; opacity: number } | undefined,
   center = viewportWidth / 2,
+  appearance: 'dark' | 'light' = 'dark',
 ) {
   context.clearRect(0, 0, viewportWidth, 47);
   // Canvas font parsing can resolve document styles. Keep the font in the
@@ -83,7 +83,7 @@ export function paintFilmstrip<TImage>(
     } else {
       const asset = thumbnail(item.event.id);
       const image = asset?.image;
-      context.fillStyle = '#26262b';
+      context.fillStyle = appearance === 'dark' ? '#292929' : '#d6d6d6';
       context.fillRect(x, y, width, THUMB_HEIGHT);
       if (image && asset && asset.width > 0) {
         context.imageSmoothingEnabled = true;
@@ -101,18 +101,12 @@ export function paintFilmstrip<TImage>(
           imageHeight,
         );
         context.restore();
-      } else {
-        const gradient = context.createLinearGradient(x, y, x + width, y + THUMB_HEIGHT);
-        gradient.addColorStop(0, '#414148');
-        gradient.addColorStop(1, '#1b1b20');
-        context.fillStyle = gradient;
-        context.fillRect(x, y, width, THUMB_HEIGHT);
       }
       context.fillStyle = 'rgba(0, 0, 0, .44)';
       context.fillRect(x, y + THUMB_HEIGHT - 13, width, 13);
       context.fillStyle = '#fff';
       context.textAlign = 'left';
-      context.fillText(stamp(item.event.startAt), x + 5, y + THUMB_HEIGHT - 4, width - 10);
+      context.fillText(recordingLabel(item.event.startAt), x + 5, y + THUMB_HEIGHT - 4, width - 10);
     }
     context.restore();
     if (item.type === 'recording') {

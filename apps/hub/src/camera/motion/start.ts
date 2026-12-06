@@ -10,7 +10,7 @@ import { once } from 'node:events';
 import { nodeJson } from '@haus/servers';
 import { nvrCameraSource } from '../source-url.js';
 import type { AutonomousActivity, NodeTarget } from './activity.js';
-import type { AnalysisNode } from './placement.js';
+import { analysisAssignment, analysisPreference, type AnalysisNode } from './placement.js';
 import type { MotionDetectionMode } from './settings.js';
 import type {
   LocalCapacityMonitor,
@@ -22,6 +22,25 @@ import type {
   MotionJob,
   MotionWarmPort,
 } from './types.js';
+
+/** Registry polls and changing sensor states do not revoke an unchanged acquisition. */
+export function motionRevision(cameras: readonly MotionCamera[]): string {
+  return JSON.stringify(
+    cameras
+      .map((camera) => [
+        camera.id,
+        camera.enabled,
+        camera.available,
+        camera.motionDetection,
+        camera.nativeSource,
+        camera.kitsuneSource,
+        camera.independentSource,
+        camera.playbackSource,
+        camera.aliases,
+      ])
+      .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+  );
+}
 
 export interface MotionStartController {
   stopped: boolean;
@@ -41,9 +60,20 @@ export interface MotionStartController {
   jobs: Map<string, MotionJob>;
   cooldowns: Map<string, number>;
   now(): number;
-  candidates(): AnalysisNode[];
+  isCurrent?(camera: MotionCamera): boolean;
+  candidates(camera?: MotionCamera): AnalysisNode[];
   release(cameraId: string): Promise<void>;
   deliver(camera: MotionCamera, event: MotionDetectionEvent, expected?: MotionJob): unknown;
+}
+
+function currentAcquisition(
+  controller: MotionStartController,
+  camera: MotionCamera,
+  epoch: number,
+): boolean {
+  return (
+    !controller.stopped && (controller.epoch === epoch || controller.isCurrent?.(camera) === true)
+  );
 }
 
 export async function startMotionCamera(
@@ -58,10 +88,12 @@ export async function startMotionCamera(
     await startNvrMotionCamera(controller, camera, epoch, mode);
     return;
   }
-  const candidates = controller.candidates().slice(0, 3);
+  const candidates = controller.candidates(camera).slice(0, 3);
   if (
     !candidates.length &&
-    (!controller.localSupported || [...controller.jobs.values()].some((job) => job.local))
+    (!['auto', 'home'].includes(analysisPreference(camera)) ||
+      !controller.localSupported ||
+      [...controller.jobs.values()].some((job) => job.local))
   ) {
     return;
   }
@@ -73,8 +105,8 @@ export async function startMotionCamera(
       throw new Error('detector_source_timeout');
     }),
   ]);
-  if (controller.stopped || controller.epoch !== epoch) return;
-  for (const node of controller.candidates().slice(0, 3)) {
+  if (!currentAcquisition(controller, camera, epoch)) return;
+  for (const node of controller.candidates(camera).slice(0, 3)) {
     const entry = { id: camera.id, source, expires: controller.now() + 45000 };
     const lease = randomBytes(24).toString('hex');
     controller.warm.leases.set(lease, entry);
@@ -101,7 +133,7 @@ export async function startMotionCamera(
         sequence: 0,
       };
       controller.jobs.set(camera.id, job);
-      if (controller.stopped || controller.epoch !== epoch) {
+      if (!currentAcquisition(controller, camera, epoch)) {
         await controller.release(camera.id);
       }
       return;
@@ -112,7 +144,8 @@ export async function startMotionCamera(
   }
   // Only one bounded local fallback. Production images include the same worker as the NVR.
   if (
-    controller.candidates().length ||
+    !['auto', 'home'].includes(analysisPreference(camera)) ||
+    controller.candidates(camera).length ||
     !controller.localSupported ||
     [...controller.jobs.values()].some((job) => job.local)
   ) {
@@ -137,7 +170,7 @@ export async function startMotionCamera(
   });
   job.worker = worker;
   controller.jobs.set(camera.id, job);
-  if (controller.stopped || controller.epoch !== epoch) {
+  if (!currentAcquisition(controller, camera, epoch)) {
     await controller.release(camera.id);
   }
 }
@@ -152,8 +185,8 @@ export async function startNvrMotionCamera(
   if (!sessions) return;
   const owner = `assist-${randomUUID()}`;
   const prior = controller.autonomous?.priorNode(camera);
-  const choices = controller.candidates();
-  if (prior) {
+  const choices = controller.candidates(camera);
+  if (prior && analysisAssignment(camera, { node: prior })) {
     const index = choices.findIndex((node) => node.id === prior.id);
     if (index >= 0) choices.splice(index, 1);
     choices.unshift(prior);
@@ -174,7 +207,7 @@ export async function startNvrMotionCamera(
           state: status.state,
           sequence: 0,
         });
-        if (controller.stopped || controller.epoch !== epoch) {
+        if (!currentAcquisition(controller, camera, epoch)) {
           await controller.release(camera.id);
         }
         return;
@@ -199,7 +232,7 @@ export async function startNvrMotionCamera(
         state: 'starting',
         sequence: 0,
       });
-      if (controller.stopped || controller.epoch !== epoch) {
+      if (!currentAcquisition(controller, camera, epoch)) {
         await controller.release(camera.id);
       }
       return;
@@ -209,17 +242,20 @@ export async function startNvrMotionCamera(
     }
   }
   if (
-    controller.candidates().length ||
+    !['auto', 'home'].includes(analysisPreference(camera)) ||
+    controller.candidates(camera).length ||
     !controller.localSupported ||
     [...controller.jobs.values()].some((job) => job.local) ||
     !controller.capacity?.detectors ||
     controller.localPressured ||
     controller.stopped ||
-    controller.epoch !== epoch ||
+    !currentAcquisition(controller, camera, epoch) ||
     !controller.worker
   ) {
     return;
   }
+  await controller.autonomous?.prepareLocal(camera.id);
+  if (!currentAcquisition(controller, camera, epoch)) return;
   const source = nvrCameraSource(camera, sessions.registry());
   const job: MotionJob = { local: true, mode };
   const WorkerCtor = controller.worker;

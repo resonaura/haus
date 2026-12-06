@@ -21,7 +21,7 @@ import {
   HausSlider,
   HausSwitch,
   Row,
-  SelectInput,
+  Select,
   Stack,
   Text,
   TextInput,
@@ -152,11 +152,11 @@ export function HubReceiverSettingsPanel({
         </Text>
 
         {rooms.length > 0 && (
-          <SelectInput
+          <Select
             id="receiver-room-select"
-            ariaLabel="Assigned room"
+            aria-label="Assigned room"
             value={draft.roomId ?? ''}
-            options={[
+            items={[
               { value: '', label: 'Unassigned room' },
               ...rooms.map((r) => ({ value: r.id, label: r.name })),
             ]}
@@ -164,11 +164,11 @@ export function HubReceiverSettingsPanel({
           />
         )}
 
-        <SelectInput
+        <Select
           id="receiver-airplay-category"
-          ariaLabel="AirPlay advertised device category"
+          aria-label="AirPlay advertised device category"
           value={draft.airplayCategory}
-          options={Object.values(AIRPLAY_RECEIVER_CATEGORIES).map((c) => ({
+          items={Object.values(AIRPLAY_RECEIVER_CATEGORIES).map((c) => ({
             value: c.category,
             label: `AirPlay Picker Icon: ${c.label}`,
           }))}
@@ -193,11 +193,11 @@ export function HubReceiverSettingsPanel({
         <Text size={13} weight={600}>
           Physical Audio Output & Volume Safety
         </Text>
-        <SelectInput
+        <Select
           id="receiver-physical-output"
-          ariaLabel="Physical audio hardware output"
+          aria-label="Physical audio hardware output"
           value={draft.physicalOutputDeviceId}
-          options={physicalOutputs.map((o) => ({ value: o.id, label: o.label }))}
+          items={physicalOutputs.map((o) => ({ value: o.id, label: o.label }))}
           onChange={(physicalOutputDeviceId) => setDraft({ ...draft, physicalOutputDeviceId })}
         />
         <HausSlider
@@ -275,11 +275,11 @@ export function HubReceiverSettingsPanel({
         <Text size={13} weight={600}>
           Access Control, Arbitration & Apple Home
         </Text>
-        <SelectInput
+        <Select
           id="receiver-access-policy"
-          ariaLabel="Who can stream to this Hub"
+          aria-label="Who can stream to this Hub"
           value={draft.accessPolicy}
-          options={[
+          items={[
             { value: 'home-members', label: 'Authenticated Home Members (Recommended)' },
             { value: 'paired-devices', label: 'Trusted Paired Devices Only' },
             { value: 'pin-protected', label: 'Require On-Screen / Setup PIN' },
@@ -287,11 +287,11 @@ export function HubReceiverSettingsPanel({
           ]}
           onChange={(val) => setDraft({ ...draft, accessPolicy: val as ReceiverAccessPolicy })}
         />
-        <SelectInput
+        <Select
           id="receiver-arbitration-policy"
-          ariaLabel="Competing session policy"
+          aria-label="Competing session policy"
           value={draft.arbitrationPolicy}
-          options={[
+          items={[
             {
               value: 'prioritize-intercom',
               label: 'Prioritize Intercom & Duck Active Music (Recommended)',
