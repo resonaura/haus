@@ -19,6 +19,9 @@ export interface HomeKitSettings {
 export interface Camera {
   id: string;
   name?: string;
+  manufacturer?: string;
+  model?: string;
+  hausId?: string;
   available: boolean;
 }
 export interface Registry {
@@ -26,7 +29,7 @@ export interface Registry {
 }
 export interface Node {
   id: string;
-  name: string;
+  name?: string;
   url: string;
   key: string;
   enabled: boolean;
@@ -104,7 +107,7 @@ export type MediaCommand =
   | (MediaContext & { action: 'snapshot' })
   | (MediaContext & { action: 'lease'; sessionID?: string });
 export interface PrepareReply {
-  addressOverride: string;
+  addressOverride?: string;
   video: { port: number; ssrc: number; srtp_key?: Buffer; srtp_salt?: Buffer };
   audio: { port: number; ssrc: number; srtp_key?: Buffer; srtp_salt?: Buffer };
 }
@@ -143,10 +146,36 @@ export interface MediaSession {
   talkPort?: number;
   talk?: PassThrough;
   talkClaimed?: boolean;
+  talkAudio?: Start['request']['audio'];
+  talkVolume?: number;
+  talkChild?: ChildProcess;
+  talkIdleTimer?: NodeJS.Timeout;
+  talkStarting?: Promise<void>;
+  talkPending?: Buffer[];
+  onVideoPacket?: (packet: Buffer) => void;
   started?: boolean;
+  nativeActive?: boolean;
+}
+export interface HomeKitNativeLiveTrack {
+  port: number;
+  payloadType: number;
+  ssrc: number;
+  key: string;
+  salt: string;
+}
+export interface HomeKitNativeLiveStart {
+  streamId: string;
+  context: MediaContext;
+  video: HomeKitNativeLiveTrack;
+  audio: HomeKitNativeLiveTrack;
+}
+export interface HomeKitNativeLive {
+  start(options: HomeKitNativeLiveStart): Promise<boolean>;
+  stop(streamId: string): void;
 }
 export interface MediaOptions {
   input: (context: MediaContext) => Promise<string>;
+  nativeLive?: HomeKitNativeLive;
   capacity?: { pressured?: boolean };
   maxEncoders?: number;
   spawnProcess?: typeof spawn;
@@ -195,6 +224,7 @@ export interface Entry {
   generation: number;
   closed: boolean;
   talkAvailable?: boolean;
+  talkCheckedAt?: number;
   recordingActive?: boolean;
   configuration?: Hap.CameraRecordingConfiguration;
   error?: string;
@@ -222,6 +252,7 @@ export interface BridgeOptions {
     health: Map<string, { remote?: { features?: { homekitMedia?: boolean } } }>;
   };
   sessions: {
+    localNode?: { node: Node };
     ensure: (
       camera: Camera,
       owner: string,

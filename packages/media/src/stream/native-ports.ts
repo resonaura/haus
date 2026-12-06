@@ -43,3 +43,31 @@ export async function reservePort(protocol: 'tcp' | 'udp'): Promise<PortReservat
     release: () => new Promise<void>((resolve) => socket.close(() => resolve())),
   };
 }
+
+export async function reserveSessionPorts(): Promise<{
+  rtspPort: number;
+  videoPort: number;
+  audioPort: number;
+  opusAudioPort: number;
+  release: () => Promise<void>;
+}> {
+  const reservations: PortReservation[] = [];
+  try {
+    reservations.push(await reservePort('tcp'));
+    reservations.push(await reservePort('udp'));
+    reservations.push(await reservePort('udp'));
+    reservations.push(await reservePort('udp'));
+  } catch (error) {
+    await Promise.allSettled(reservations.map(({ release }) => release()));
+    throw error;
+  }
+  return {
+    rtspPort: reservations[0]!.port,
+    videoPort: reservations[1]!.port,
+    audioPort: reservations[2]!.port,
+    opusAudioPort: reservations[3]!.port,
+    release: async () => {
+      await Promise.all(reservations.map(({ release }) => release()));
+    },
+  };
+}

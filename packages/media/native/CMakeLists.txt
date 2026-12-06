@@ -157,7 +157,7 @@ add_executable(
   src/main.cpp
 )
 target_include_directories(haus-camera-media PRIVATE src ${KITSUNE_NATIVE_DIR} ${glaze_SOURCE_DIR}/include)
-target_link_libraries(haus-camera-media PRIVATE glaze::glaze LibDataChannel::LibDataChannel pthread)
+target_link_libraries(haus-camera-media PRIVATE glaze::glaze LibDataChannel::LibDataChannel libSRTP::srtp2 pthread)
 
 # This regression uses the pinned production RTCP implementation. Keep it in the
 # builder stage, with assertions enabled even for the Release media image.
@@ -165,7 +165,18 @@ add_executable(haus-camera-feedback-test tests/feedback.cpp)
 target_include_directories(haus-camera-feedback-test PRIVATE src)
 target_link_libraries(haus-camera-feedback-test PRIVATE LibDataChannel::LibDataChannel)
 
+if(UNIX)
+  add_executable(haus-media-homekit-test tests/homekit.cpp)
+  target_include_directories(haus-media-homekit-test PRIVATE src)
+  target_link_libraries(haus-media-homekit-test PRIVATE libSRTP::srtp2 pthread)
+  target_compile_options(haus-media-homekit-test PRIVATE -UNDEBUG)
+endif()
+
 if(BUILD_TESTING)
   add_test(NAME media-feedback COMMAND haus-camera-feedback-test)
   set_tests_properties(media-feedback PROPERTIES TIMEOUT 10 LABELS haus)
+  if(UNIX)
+    add_test(NAME media-homekit COMMAND haus-media-homekit-test)
+    set_tests_properties(media-homekit PROPERTIES TIMEOUT 15 LABELS haus)
+  endif()
 endif()

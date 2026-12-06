@@ -152,6 +152,13 @@ export function Select<T extends string = string>({
       reducedMotion: ctx.viewport.reducedMotion,
     });
   }, [open, active, ctx.viewport.reducedMotion]);
+  const displayLabel =
+    (multiple
+      ? items
+          .filter(selected)
+          .map((item) => item.label)
+          .join(', ')
+      : chosen?.label) || placeholder;
   const trigger = (
     <Box
       className={className}
@@ -161,11 +168,12 @@ export function Select<T extends string = string>({
         layout: {
           position: 'relative',
           display: 'inline-flex',
+          direction: 'column',
           width: style?.layout?.width,
-          minWidth: style?.layout?.minWidth,
-          maxWidth: style?.layout?.maxWidth,
+          minWidth: style?.layout?.minWidth ?? px(0),
+          maxWidth: style?.layout?.maxWidth ?? pct(100),
           flexGrow: style?.layout?.flexGrow,
-          flexShrink: style?.layout?.flexShrink,
+          flexShrink: style?.layout?.flexShrink ?? 1,
           alignSelf: style?.layout?.alignSelf ?? 'stretch',
         },
       }}
@@ -173,6 +181,7 @@ export function Select<T extends string = string>({
       <Pressable
         id={baseId}
         role="combobox"
+        title={displayLabel}
         ariaLabel={ariaLabel}
         ariaHasPopup="listbox"
         ariaExpanded={open}
@@ -263,6 +272,7 @@ export function Select<T extends string = string>({
               justifyContent: 'between',
               gap: px(12),
               minWidth: px(100),
+              maxWidth: pct(100),
               height: px(dim.height),
               padding: insets(0, dim.padX),
               overflow: 'hidden',
@@ -284,13 +294,27 @@ export function Select<T extends string = string>({
           style,
         )}
       >
-        <Text size={dim.fontSize} weight={500} style={{ layout: { flexGrow: 1, minWidth: px(0) } }}>
-          {(multiple
-            ? items
-                .filter(selected)
-                .map((item) => item.label)
-                .join(', ')
-            : chosen?.label) || placeholder}
+        <Text
+          size={dim.fontSize}
+          weight={500}
+          style={{
+            layout: {
+              display: 'block',
+              flexGrow: 1,
+              flexShrink: 1,
+              minWidth: px(0),
+              overflow: 'hidden',
+            },
+            typography: {
+              align: 'left',
+              maxLines: 1,
+              truncate: true,
+              whiteSpace: 'nowrap',
+            },
+            pointerEvents: 'none',
+          }}
+        >
+          {displayLabel}
         </Text>
         <Box
           ariaHidden
@@ -365,6 +389,17 @@ export function Select<T extends string = string>({
       minWidth={width}
       ariaLabel={ariaLabel}
       multiple={multiple}
+      anchorStyle={{
+        layout: {
+          direction: 'column',
+          width: style?.layout?.width,
+          minWidth: style?.layout?.minWidth ?? px(0),
+          maxWidth: style?.layout?.maxWidth ?? pct(100),
+          flexGrow: style?.layout?.flexGrow,
+          flexShrink: style?.layout?.flexShrink ?? 1,
+          alignSelf: style?.layout?.alignSelf,
+        },
+      }}
       trigger={trigger}
       scrollRef={scrollRef}
       onOpenChange={(next) => (next ? show() : close())}

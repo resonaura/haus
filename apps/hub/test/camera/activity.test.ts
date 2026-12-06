@@ -192,4 +192,28 @@ describe('CameraActivity', () => {
     assert.equal(native, 1);
     assert.equal(captures.length, 0);
   });
+
+  it('notifies immediate onActivity listeners on software detections and native sensor edges', () => {
+    const { activity, camera } = fixture();
+    camera.motionDetection = { enabled: false };
+    const notifications: Array<{ id: string; active: boolean }> = [];
+    activity.onActivity = (id) => {
+      notifications.push({ id, active: activity.status(id).active });
+    };
+    activity.observeNativeSensor(camera.id, {
+      id: 'eufy:motion',
+      kind: 'motion',
+      active: true,
+    });
+    assert.equal(notifications.at(-1)?.active, true);
+    activity.observeNativeSensor(camera.id, {
+      id: 'eufy:motion',
+      kind: 'motion',
+      active: false,
+    });
+    assert.equal(notifications.length, 2);
+    activity.software(camera.id, { kind: 'person', at: 100000 });
+    assert.equal(notifications.length, 3);
+    assert.equal(notifications.at(-1)?.active, true);
+  });
 });

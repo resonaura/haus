@@ -138,7 +138,6 @@ export function CameraHomeKitActions({
           </Text>
           <Select
             id="camera-homekit-processor"
-            size="md"
             aria-label="Video processing"
             value={processor ?? 'auto'}
             disabled={pending}

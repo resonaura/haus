@@ -7,13 +7,23 @@
 
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { networkInterfaces } from 'node:os';
+import { isIP } from 'node:net';
+import { cpus } from 'node:os';
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
-import { Readable, PassThrough } from 'node:stream';
+import { Readable } from 'node:stream';
 import { HomeKitMedia } from './media.js';
 import { syncCameraSpotlight } from './spotlight.js';
 import { syncCameraOperating } from './operating.js';
+import { syncAccessoryInformation } from './camera/metadata.js';
+import { isLocalMediaNode, redactHomeKitError, selectHomeKitLanAddress } from './camera/net.js';
+import {
+  buildRecordingProfile,
+  streamHomeKitRecording,
+  updateHomeKitRecording,
+} from './camera/recording.js';
+import { resolveHomeKitRoute } from './camera/route.js';
+import { runCameraTalkLoop, syncCameraTalkback } from './camera/talkback.js';
 import type * as Hap from '@homebridge/hap-nodejs';
 import type {
   BridgeOptions,
@@ -23,13 +33,12 @@ import type {
   Route,
   Live,
   PrepareReply,
-  PacketReply,
   MediaCommand,
 } from './contracts.js';
 
-const privateV4 = (ip: string) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
 const ownerFor = (id: string) =>
   `homekit-${createHash('sha256').update(id).digest('hex').slice(0, 32)}`;
+const configuredHapStorage = new WeakMap<typeof Hap, string>();
 const failure = () => Error('HomeKit media is unavailable. Check the camera worker in Haus.');
 const resolutions: [number, number, number][] = [
   [1920, 1080, 30],
@@ -59,28 +68,7 @@ export function homekitSettings(value: unknown) {
 }
 
 export function recordingProfile(configuration: Hap.CameraRecordingConfiguration, audio: boolean) {
-  if (
-    !configuration ||
-    configuration.videoCodec?.type !== 0 ||
-    configuration.audioCodec?.type !== 0
-  )
-    throw Error('invalid_homekit_recording');
-  const [width, height, fps] = configuration.videoCodec.resolution;
-  return {
-    video: {
-      width,
-      height,
-      fps,
-      bitrate: configuration.videoCodec.parameters.bitRate,
-      profile: configuration.videoCodec.parameters.profile,
-      level: configuration.videoCodec.parameters.level,
-    },
-    fragmentLength: configuration.mediaContainerConfiguration.fragmentLength,
-    prebufferLength: configuration.prebufferLength,
-    audio,
-    audioRate: [8000, 16000, 24000, 32000, 44100, 48000][configuration.audioCodec.samplerate],
-    audioBitrate: configuration.audioCodec.bitrate,
-  };
+  return buildRecordingProfile(configuration, audio);
 }
 
 /** HAP identity lives on HA. Workers receive only expiring camera/media leases. */
@@ -203,7 +191,11 @@ export class HomeKitCameras {
   async loadHap() {
     if (!this.hap) this.hap = await import('@homebridge/hap-nodejs');
     if (!this.storageReady) {
-      this.hap.HAPStorage.setCustomStoragePath(join(this.root, 'persist'));
+      const persistPath = join(this.root, 'persist');
+      if (configuredHapStorage.get(this.hap) !== persistPath) {
+        this.hap.HAPStorage.setCustomStoragePath(persistPath);
+        configuredHapStorage.set(this.hap, persistPath);
+      }
       this.storageReady = true;
     }
     return this.hap;
@@ -230,17 +222,7 @@ export class HomeKitCameras {
     return identity;
   }
   address() {
-    const assigned = Object.values(networkInterfaces())
-      .flatMap((addresses) => addresses ?? [])
-      .filter((item) => item.family === 'IPv4' && !item.internal && privateV4(item.address));
-    if (this.config.homekit_address) {
-      if (!assigned.some((item) => item.address === this.config.homekit_address))
-        throw Error('Choose a Home Assistant LAN address in the Haus add-on options.');
-      return this.config.homekit_address;
-    }
-    const selected = assigned.find((item) => !/^172\.(17|18|30)\./.test(item.address));
-    if (!selected) throw Error('HomeKit needs Home Assistant host networking and a LAN address.');
-    return selected.address;
+    return selectHomeKitLanAddress(this.config.homekit_address);
   }
   async create(camera: Camera) {
     const h = await this.loadHap();
@@ -249,11 +231,7 @@ export class HomeKitCameras {
       h.uuid.generate(`haus-hksv:${camera.id}`),
     );
     const identity = await this.identity(camera.id);
-    accessory
-      .getService(h.Service.AccessoryInformation)!
-      .setCharacteristic(h.Characteristic.Manufacturer, 'Haus')
-      .setCharacteristic(h.Characteristic.Model, 'Secure Video Camera')
-      .setCharacteristic(h.Characteristic.SerialNumber, identity.username.replaceAll(':', ''));
+    syncAccessoryInformation(accessory, h, camera, identity);
     const motion = new h.Service.MotionSensor('Camera Activity');
     accessory.addService(motion);
     const entry: Entry = {
@@ -269,24 +247,43 @@ export class HomeKitCameras {
       closed: false,
     };
     syncCameraSpotlight(entry, h, this.spotlight);
-    entry.talkAvailable = await this.talkback.available(camera, this.registry());
+    entry.talkAvailable = await this.talkback.available(camera, this.registry()).catch(() => false);
+    entry.talkCheckedAt = this.now();
     const delegate: Hap.CameraStreamingDelegate & Hap.CameraRecordingDelegate = {
       handleSnapshotRequest: (_request, callback) => {
         void this.snapshot(entry).then(
           (buffer) => callback(undefined, buffer),
-          () => callback(failure()),
+          (error) => {
+            console.warn(
+              `[homekit] snapshot failed (${entry.cameraId}):`,
+              redactHomeKitError(error),
+            );
+            callback(failure());
+          },
         );
       },
       prepareStream: (request, callback) => {
         void this.prepare(entry, request).then(
           (value) => callback(undefined, value),
-          () => callback(failure()),
+          (error) => {
+            console.warn(
+              `[homekit] prepareStream failed (${entry.cameraId}):`,
+              redactHomeKitError(error),
+            );
+            callback(failure());
+          },
         );
       },
       handleStreamRequest: (request, callback) => {
         void this.stream(entry, request).then(
           () => callback(),
-          () => callback(failure()),
+          (error) => {
+            console.warn(
+              `[homekit] stream ${request.type} failed (${entry.cameraId}):`,
+              redactHomeKitError(error),
+            );
+            callback(failure());
+          },
         );
       },
       updateRecordingActive: (active) => {
@@ -342,7 +339,17 @@ export class HomeKitCameras {
       void this.updateRecording(entry).catch(() => {});
     };
     controller.on('microphone-change', privacyChanged);
-    controller.on('speaker-change', privacyChanged);
+    controller.on('speaker-change', (muted: boolean) => {
+      for (const state of entry.live.values()) {
+        if (muted) {
+          const previous = state.talk;
+          state.talk = undefined;
+          previous?.abort.abort();
+        } else if (entry.talkAvailable && !state.talk && !state.abort.signal.aborted) {
+          this.attachTalk(entry, state);
+        }
+      }
+    });
     controller
       .recordingManagement!.operatingModeService.getCharacteristic(
         h.Characteristic.HomeKitCameraActive,
@@ -423,7 +430,7 @@ export class HomeKitCameras {
   async localWorker() {
     if (this.local) return this.local;
     this.local = new HomeKitMedia({
-      maxEncoders: 2,
+      maxEncoders: Math.max(4, Math.min(8, cpus().length)),
       rtpPortRange: [0, 0],
       input: async (value) => {
         const input = this.localInputs.get(value.owner);
@@ -434,46 +441,7 @@ export class HomeKitCameras {
     return this.local;
   }
   async route(entry: Entry, owner: string, live = false): Promise<Route> {
-    const camera = this.registry().cameras.find((camera) => camera.id === entry.cameraId);
-    if (!camera?.available || entry.closed || !this.cameraActive(entry)) throw failure();
-    const settings = this.settings(camera.id);
-    if (
-      settings.processor === 'home' ||
-      (settings.processor === 'auto' &&
-        !this.cluster.nodes().some((node) => node.enabled && node.roles.includes('stream')))
-    ) {
-      const { url } = this.resolveSource(camera, this.registry(), { local: true });
-      if (!url) throw failure();
-      this.localInputs.set(owner, { cameraId: camera.id, url });
-      return {
-        local: await this.localWorker(),
-        name: 'Home Assistant',
-        context: { cameraId: camera.id, sessionId: randomUUID(), owner, address: this.address() },
-      };
-    }
-    let source;
-    if (settings.processor !== 'auto') {
-      const node = this.cluster.nodes().find((node) => node.id === settings.processor);
-      if (!node || this.cluster.health.get(node.id)?.remote?.features?.homekitMedia !== true)
-        throw failure();
-      source = await this.sessions.ensure(camera, owner, false, node, true);
-    } else
-      source = live
-        ? await this.sessions.ensureLive(camera, owner)
-        : await this.sessions.ensure(camera, owner, false, undefined, true);
-    if (!this.cluster.health.get(source.node.id)?.remote?.features?.homekitMedia)
-      throw Error('Update this NVR worker to enable HomeKit media.');
-    return {
-      node: source.node,
-      name: source.node.name,
-      source,
-      context: {
-        cameraId: camera.id,
-        sessionId: source.id,
-        owner,
-        address: await this.sessions.advertiseHost(source.node),
-      },
-    };
+    return resolveHomeKitRoute(this, entry, owner, live);
   }
   async call<T = { ready: boolean }>(
     route: Route,
@@ -509,10 +477,13 @@ export class HomeKitCameras {
       await response.body?.cancel();
       throw failure();
     }
-    if (input.action === 'talk')
-      return {
-        stream: Readable.fromWeb(response.body! as unknown as NodeReadableStream<Uint8Array>),
-      };
+    if (input.action === 'talk') {
+      const stream = Readable.fromWeb(response.body! as unknown as NodeReadableStream<Uint8Array>);
+      // Keep a permanent error sink so aborting the fetch signal never turns a synchronous
+      // Readable.fromWeb AbortError emission into an uncaught process exception.
+      stream.on('error', () => {});
+      return { stream };
+    }
     const data = Buffer.from(await response.arrayBuffer());
     if (data.length > 2 * 1024 ** 2) throw failure();
     return { buffer: data };
@@ -555,7 +526,9 @@ export class HomeKitCameras {
   }
   async prepare(entry: Entry, request: Hap.PrepareStreamRequest) {
     if (entry.live.has(request.sessionID)) throw failure();
+    const t0 = Date.now();
     const route = await this.route(entry, `hk-live-${request.sessionID}`, true);
+    const routeMs = Date.now() - t0;
     if (entry.closed || !this.cameraActive(entry)) {
       await this.release(route);
       throw failure();
@@ -563,6 +536,7 @@ export class HomeKitCameras {
     const state: Live = { route, request, abort: new AbortController() };
     entry.live.set(request.sessionID, state);
     try {
+      const tPrepare = Date.now();
       const result = await this.call<PrepareReply>(
         route,
         {
@@ -593,6 +567,21 @@ export class HomeKitCameras {
           srtp_key: request[kind].srtp_key,
           srtp_salt: request[kind].srtp_salt,
         });
+      // For same-host media (localWorker or local-camera-runtime), omit addressOverride so
+      // HAP-NodeJS answers with the exact local IP family and interface of the active HAP session.
+      if (route.local || isLocalMediaNode(route.node?.id)) {
+        delete result.addressOverride;
+      } else if (result.addressOverride) {
+        const overrideVersion = isIP(result.addressOverride) === 4 ? 'ipv4' : 'ipv6';
+        if (overrideVersion !== request.addressVersion) {
+          console.warn(
+            `[homekit] address version mismatch (${entry.cameraId}): expected ${request.addressVersion}, worker advertised ${overrideVersion}`,
+          );
+        }
+      }
+      console.log(
+        `[homekit] prepare ${entry.cameraId} via ${route.name}: route=${routeMs}ms prepare=${Date.now() - tPrepare}ms`,
+      );
       return result;
     } catch (error) {
       await this.stopLive(entry, request.sessionID);
@@ -617,7 +606,8 @@ export class HomeKitCameras {
     await previousTalk?.task;
     if (state.abort.signal.aborted || entry.live.get(request.sessionID) !== state) throw failure();
     state.started = request;
-    await this.call(
+    const tStart = Date.now();
+    const reply = await this.call<{ started?: boolean; native?: boolean }>(
       state.route,
       {
         action: 'start',
@@ -630,54 +620,29 @@ export class HomeKitCameras {
       },
       state.abort.signal,
     );
+    console.log(
+      `[homekit] start ${entry.cameraId} (${request.video.width}x${request.video.height}@${request.video.fps} mtu=${request.video.mtu}): mode=${reply?.native ? 'native-srtp' : 'ffmpeg'} start=${Date.now() - tStart}ms`,
+    );
     if (talk && !state.abort.signal.aborted && entry.live.get(request.sessionID) === state) {
-      const abort = new AbortController();
-      const signal = AbortSignal.any([state.abort.signal, abort.signal]);
-      const task = this.talk(entry, state, signal).catch(() => {});
-      state.talk = { abort, task };
+      this.attachTalk(entry, state);
     }
   }
+  private attachTalk(entry: Entry, state: Live) {
+    const abort = new AbortController();
+    const signal = AbortSignal.any([state.abort.signal, abort.signal]);
+    const task = this.talk(entry, state, signal).catch(() => {});
+    state.talk = { abort, task };
+  }
   async talk(entry: Entry, state: Live, signal = state.abort.signal) {
-    const { stream } = await this.binary(
-      state.route,
-      { action: 'talk', sessionID: state.request.sessionID },
-      signal,
-    );
-    if (!stream) throw failure();
-    if (signal.aborted) {
-      stream.destroy();
-      throw failure();
-    }
-    const req = Object.assign(new PassThrough(), { headers: {} as Record<string, string> });
-    req.headers = { 'x-haus-client': '1', 'content-type': 'audio/webm' };
-    const res = Object.assign(new PassThrough(), { writeHead: () => res, flushHeaders: () => {} });
-    res.resume();
-    res.writeHead = () => res;
-    res.flushHeaders = () => {};
-    const stop = () => {
-      stream.destroy();
-      req.destroy();
-      res.destroy();
-    };
-    signal.addEventListener('abort', stop, { once: true });
-    stream.on('error', stop);
-    stream.pipe(req);
-    try {
-      await this.talkback.stream(
-        this.registry().cameras.find((camera) => camera.id === entry.cameraId)!,
-        this.registry(),
-        req,
-        res,
-      );
-    } finally {
-      signal.removeEventListener('abort', stop);
-      stop();
-    }
+    return runCameraTalkLoop(this, entry, state, signal);
   }
   async stopLive(entry: Entry, id: string) {
     const state = entry.live.get(id);
     entry.live.delete(id);
     if (!state) return;
+    const talk = state.talk;
+    state.talk = undefined;
+    talk?.abort.abort();
     state.abort.abort();
     await this.call(state.route, { action: 'stop', sessionID: id }).catch(() => {});
     await this.release(state.route);
@@ -697,132 +662,19 @@ export class HomeKitCameras {
     entry.prebufferReady = false;
   }
   async updateRecording(entry: Entry) {
-    if (entry.updating || entry.closed) return;
-    entry.updating = true;
-    const generation = entry.generation;
-    try {
-      const management = entry.controller.recordingManagement;
-      const enabled = entry.recordingActive && !!entry.configuration && this.cameraActive(entry);
-      if (!enabled) {
-        if (entry.recordRoute) {
-          for (const stream of entry.recordStreams.values()) stream.abort();
-          await this.call(entry.recordRoute, {
-            action: 'configure',
-            configuration: null,
-            generation,
-          }).catch(() => {});
-          await this.release(entry.recordRoute);
-          entry.recordRoute = undefined;
-        }
-        entry.prebufferReady = false;
-        return;
-      }
-      const audio = Boolean(
-        management.recordingManagementService.getCharacteristic(
-          this.hap.Characteristic.RecordingAudioActive,
-        ).value,
-      );
-      const configuration = recordingProfile(entry.configuration!, audio);
-      const settings = this.settings(entry.cameraId);
-      const fingerprint = JSON.stringify([settings.processor, configuration]);
-      // Never change the negotiated format of a recording already being consumed.
-      if (entry.recordStreams.size && entry.fingerprint !== fingerprint) return;
-      if (!entry.recordRoute || entry.fingerprint !== fingerprint) {
-        if (entry.recordRoute) {
-          await this.call(entry.recordRoute, {
-            action: 'configure',
-            configuration: null,
-            generation,
-          }).catch(() => {});
-          await this.release(entry.recordRoute);
-        }
-        entry.recordRoute = await this.route(entry, entry.owner);
-        entry.fingerprint = fingerprint;
-      }
-      if (entry.recordRoute.node) {
-        const source = await this.sessions.ensure(
-          this.registry().cameras.find((camera) => camera.id === entry.cameraId)!,
-          entry.owner,
-        );
-        if (
-          source.id !== entry.recordRoute.context.sessionId ||
-          source.node.id !== entry.recordRoute.node.id
-        ) {
-          for (const stream of entry.recordStreams.values()) stream.abort();
-          entry.recordRoute = {
-            node: source.node,
-            source,
-            name: source.node.name,
-            context: {
-              ...entry.recordRoute.context,
-              sessionId: source.id,
-              address: await this.sessions.advertiseHost(source.node),
-            },
-          };
-        }
-      }
-      if (generation !== entry.generation || entry.closed) {
-        this.stopRecordingNow(entry);
-        return;
-      }
-      const result = await this.call(entry.recordRoute, {
-        action: 'configure',
-        configuration,
-        generation,
-      });
-      if (generation !== entry.generation || entry.closed) {
-        this.stopRecordingNow(entry);
-        return;
-      }
-      entry.prebufferReady = result.ready === true;
-      entry.error = undefined;
-    } catch (error) {
-      entry.error = /Update this NVR/.test(error instanceof Error ? error.message : '')
-        ? (error as Error).message
-        : 'HomeKit is waiting for an available media worker. Haus keeps the camera’s Apple Home pairing.';
-      entry.prebufferReady = false;
-      if (entry.recordRoute) {
-        await this.release(entry.recordRoute);
-        entry.recordRoute = undefined;
-      }
-    } finally {
-      entry.updating = false;
-    }
+    return updateHomeKitRecording(this, entry);
   }
-  async *recording(entry: Entry, streamId: number, signal?: AbortSignal) {
-    const abort = new AbortController();
-    entry.recordStreams.set(streamId, abort);
-    const route = entry.recordRoute;
-    if (!route) {
-      entry.recordStreams.delete(streamId);
-      throw failure();
-    }
-    const combined = signal ? AbortSignal.any([signal, abort.signal]) : abort.signal;
-    let reader: PacketReply | undefined;
-    try {
-      reader = await this.call<PacketReply>(route, { action: 'open' }, combined);
-      yield { data: Buffer.from(reader.data!, 'base64'), isLast: false };
-      let cursor = reader.cursor;
-      const started = this.now();
-      while (!combined.aborted) {
-        const packet = await this.call<PacketReply>(
-          route,
-          { action: 'next', readerId: reader.readerId, cursor },
-          combined,
-        );
-        if (combined.aborted) return;
-        if (!packet.data) continue;
-        cursor = packet.cursor;
-        const last =
-          this.now() - (entry.lastActivity ?? started) > 10000 || this.now() - started > 300000;
-        yield { data: Buffer.from(packet.data, 'base64'), isLast: last };
-        if (last) return;
-      }
-    } finally {
-      entry.recordStreams.delete(streamId);
-      if (reader)
-        await this.call(route, { action: 'close', readerId: reader.readerId }).catch(() => {});
-    }
+  recording(entry: Entry, streamId: number, signal?: AbortSignal) {
+    return streamHomeKitRecording(this, entry, streamId, signal);
+  }
+  /** Push motion state into HAP immediately so HKSV does not wait for the periodic poll. */
+  syncMotion(cameraId: string) {
+    const entry = this.entries.get(cameraId);
+    if (!entry || entry.closed) return;
+    const activity = this.activity.status(cameraId);
+    const active = Boolean(activity.available && activity.active && this.cameraActive(entry));
+    entry.motion.updateCharacteristic(this.hap.Characteristic.MotionDetected, active);
+    if (active) entry.lastActivity = this.now();
   }
   async remove(entry: Entry) {
     entry.closed = true;
@@ -862,6 +714,14 @@ export class HomeKitCameras {
       let entry = this.entries.get(camera.id);
       try {
         entry ??= await this.create(camera);
+        syncAccessoryInformation(entry.accessory, this.hap, camera, entry.identity);
+        if (!entry.talkCheckedAt || this.now() - entry.talkCheckedAt >= 15000) {
+          entry.talkCheckedAt = this.now();
+          const talkAvailable = await this.talkback
+            .available(camera, this.registry())
+            .catch(() => false);
+          syncCameraTalkback(entry, this.hap, talkAvailable);
+        }
         // Paired identities are always reachable; an unpaired advertisement needs an explicit window.
         if (!entry.published && this.hap.AccessoryInfo.load(entry.identity.username)?.paired())
           await this.publish(entry);
@@ -873,12 +733,9 @@ export class HomeKitCameras {
           await entry.accessory.unpublish();
           entry.published = false;
         }
-        const activity = this.activity.status(camera.id);
-        const active = activity.available && activity.active && this.cameraActive(entry);
-        entry.motion.updateCharacteristic(this.hap.Characteristic.MotionDetected, !!active);
+        this.syncMotion(camera.id);
         syncCameraSpotlight(entry, this.hap, this.spotlight);
         syncCameraOperating(entry, this.hap, this.operating);
-        if (active) entry.lastActivity = this.now();
         await this.updateRecording(entry);
         for (const state of entry.live.values()) {
           if (state.route.node) {
@@ -895,7 +752,14 @@ export class HomeKitCameras {
               continue;
             }
           }
-          await this.call(state.route, { action: 'lease', sessionID: state.request.sessionID });
+          try {
+            await this.call(state.route, { action: 'lease', sessionID: state.request.sessionID });
+          } catch (error) {
+            console.warn(
+              `[homekit] live lease renewal failed (${entry.cameraId}):`,
+              redactHomeKitError(error),
+            );
+          }
         }
       } catch {
         if (entry)

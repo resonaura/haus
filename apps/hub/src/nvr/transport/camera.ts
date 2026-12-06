@@ -48,7 +48,14 @@ export async function cameraRoutes(
         res.end(value.buffer);
         return true;
       }
-      if ('stream' in value && value.stream) await pipeline(value.stream, res);
+      if ('stream' in value && value.stream) {
+        res.flushHeaders();
+        try {
+          await pipeline(value.stream, res);
+        } catch (error) {
+          if (!controller.signal.aborted && !res.destroyed) throw error;
+        }
+      }
       return true;
     }
     return reply(res, 200, value);

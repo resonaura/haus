@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react';
 import { corners, insets, pct, rgba } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
-import { HausSwitch, Select, Pressable, Row, Stack, Text } from '../../primitives/index.js';
+import { Button, Grid, HausSwitch, Row, Select, Stack, Text } from '../../primitives/index.js';
 export const surfaceCardStyle = {
   layout: { padding: insets(14) },
   material: new SolidMaterial(rgba(255, 255, 255, 0.06)),
@@ -46,43 +46,19 @@ export function CameraRecordingSettings({
   readonly onSetActivityAssist: (enabled: boolean, mode: 'objects' | 'motion') => void;
   readonly children?: ReactNode;
 }) {
-  const pillChoice = (id: string, label: string, selected: boolean, onActivate: () => void) => (
-    <Pressable
+  const controlsDisabled = pending || !settingsLoaded;
+  const choiceButton = (id: string, label: string, selected: boolean, onPress: () => void) => (
+    <Button
       key={id}
       id={id}
-      disabled={pending || !settingsLoaded}
-      ariaPressed={selected}
-      onActivate={onActivate}
-      style={{
-        layout: {
-          flexGrow: 1,
-          padding: insets(8, 10),
-          alignItems: 'center',
-          justifyContent: 'center',
-        },
-        corners: corners(11),
-        material: new SolidMaterial(
-          selected ? rgba(255, 255, 255, 0.94) : rgba(255, 255, 255, 0.08),
-        ),
-        border: { width: 1, color: rgba(255, 255, 255, selected ? 0.94 : 0.12) },
-        opacity: pending || !settingsLoaded ? 0.5 : 1,
-      }}
+      fullWidth
+      variant={selected ? 'filled' : 'plain'}
+      aria-pressed={selected}
+      disabled={controlsDisabled}
+      onPress={onPress}
     >
-      <Text
-        size={11.5}
-        weight={600}
-        style={{
-          pointerEvents: 'none',
-          typography: {
-            size: 11.5,
-            weight: 600,
-            color: selected ? rgba(18, 18, 20, 1) : rgba(255, 255, 255, 0.92),
-          },
-        }}
-      >
-        {label}
-      </Text>
-    </Pressable>
+      {label}
+    </Button>
   );
 
   return (
@@ -90,14 +66,14 @@ export function CameraRecordingSettings({
       <Text size={13} weight={600} style={inkText}>
         Viewing & recording
       </Text>
-      <Row gapPx={8} style={{ layout: { width: pct(100) } }}>
-        {pillChoice('camera-policy-stream', 'Stream only', !recordingEnabled, () =>
-          onSetRecordingEnabled(false),
-        )}
-        {pillChoice('camera-policy-record', 'Stream & record', recordingEnabled, () =>
-          onSetRecordingEnabled(true),
-        )}
-      </Row>
+      <Grid columns={2} gapPx={8}>
+        {choiceButton('camera-policy-stream', 'Stream only', !recordingEnabled, () => {
+          if (recordingEnabled) onSetRecordingEnabled(false);
+        })}
+        {choiceButton('camera-policy-record', 'Stream & Record', recordingEnabled, () => {
+          if (!recordingEnabled) onSetRecordingEnabled(true);
+        })}
+      </Grid>
       <Text size={11} style={mutedText}>
         {!settingsLoaded
           ? 'Connect Haus Hub to configure camera recording settings.'
@@ -114,19 +90,24 @@ export function CameraRecordingSettings({
           id="camera-activity-assist"
           aria-label="Activity assist"
           checked={activityAssistEnabled}
-          disabled={pending || !settingsLoaded || !activityAssistSupported}
+          disabled={controlsDisabled || !activityAssistSupported}
           onChange={(enabled) => onSetActivityAssist(enabled, activityAssistMode)}
         />
       </Row>
       {activityAssistEnabled && activityAssistSupported && (
-        <Row gapPx={6} style={{ layout: { width: pct(100) } }}>
-          {pillChoice('camera-activity-objects', 'Objects', activityAssistMode === 'objects', () =>
-            onSetActivityAssist(true, 'objects'),
+        <Grid columns={2} gapPx={8}>
+          {choiceButton(
+            'camera-activity-objects',
+            'Objects',
+            activityAssistMode === 'objects',
+            () => {
+              if (activityAssistMode !== 'objects') onSetActivityAssist(true, 'objects');
+            },
           )}
-          {pillChoice('camera-activity-motion', 'Motion', activityAssistMode === 'motion', () =>
-            onSetActivityAssist(true, 'motion'),
-          )}
-        </Row>
+          {choiceButton('camera-activity-motion', 'Motion', activityAssistMode === 'motion', () => {
+            if (activityAssistMode !== 'motion') onSetActivityAssist(true, 'motion');
+          })}
+        </Grid>
       )}
       {activityAssistSupported && onChangeActivityProcessor && activityAssistProcessors?.length && (
         <Stack gapPx={6}>

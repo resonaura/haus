@@ -17,6 +17,11 @@ import type { RecorderCamera, RecorderSensor } from '../../events/recorder/types
 export interface CameraMediaConfig {
   id: string;
   name?: string;
+  manufacturer?: string;
+  model?: string;
+  hausId?: string;
+  eufySerial?: string;
+  talkback?: { url?: string; entityId?: string } | null;
   rtspUrl?: string;
   enabled?: boolean;
   snapshotFetch?: unknown;
@@ -61,6 +66,12 @@ export class CameraMediaCoordinator {
         { enabled?: boolean; mode?: unknown; processor?: unknown } | undefined;
       list.push({
         id: cam.id,
+        ...(cam.name ? { name: cam.name } : {}),
+        ...(cam.manufacturer ? { manufacturer: cam.manufacturer } : {}),
+        ...(cam.model ? { model: cam.model } : {}),
+        ...(cam.hausId ? { hausId: cam.hausId } : {}),
+        ...(cam.eufySerial ? { eufySerial: cam.eufySerial } : {}),
+        ...(cam.talkback !== undefined ? { talkback: cam.talkback } : {}),
         enabled: cam.enabled === true,
         available: Boolean(cam.rtspUrl || cam.snapshotFetch || cam.available === true),
         ...(cam.rtspUrl && typeof cam.rtspUrl === 'string'

@@ -313,21 +313,36 @@ export const GPUIX_CONTENT_HOST: UiContentHost = {
     return <div {...props} />;
   },
   renderDivider: ({ id, style }, context) => <div testId={id} style={styleFor(style, context)} />,
-  renderText: ({ id, children, style, role, ariaLabel }, context) => (
-    <text
-      testId={id}
-      role={role}
-      aria-label={ariaLabel}
-      style={{
-        color: resolveColorToCss(colorToken('textPrimary'), context.theme, false),
-        ...styleFor(style, context),
-        textOverflow: style?.typography?.maxLines === 1 ? 'ellipsis' : undefined,
-        lineClamp: style?.typography?.maxLines === 1 ? 1 : undefined,
-      }}
-    >
-      {children}
-    </text>
-  ),
+  renderText: ({ id, children, style, role, ariaLabel }, context) => {
+    const typography = style?.typography;
+    const singleLine = Boolean(typography?.truncate) || typography?.maxLines === 1;
+    return (
+      <text
+        testId={id}
+        role={role}
+        aria-label={ariaLabel}
+        style={{
+          color: resolveColorToCss(colorToken('textPrimary'), context.theme, false),
+          ...styleFor(style, context),
+          ...(singleLine
+            ? {
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                lineClamp: 1,
+              }
+            : {
+                ...(typography?.whiteSpace === 'nowrap' ? { whiteSpace: 'nowrap' } : {}),
+                ...(typography?.maxLines && typography.maxLines > 1
+                  ? { lineClamp: typography.maxLines }
+                  : {}),
+              }),
+        }}
+      >
+        {children}
+      </text>
+    );
+  },
   renderCode: ({ id, ariaLabel, title, children, style }, context) => (
     <text
       testId={id}

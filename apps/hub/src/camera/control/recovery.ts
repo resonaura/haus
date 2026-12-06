@@ -32,6 +32,9 @@ export async function reconcilePersistedCameras(
       cameras.registerCamera({
         id: device.id,
         name: device.name,
+        ...(device.manufacturer ? { manufacturer: device.manufacturer } : {}),
+        ...(device.model ? { model: device.model } : {}),
+        ...(device.address ? { hausId: device.address } : {}),
         enabled: false,
         providerAvailable: false,
       });

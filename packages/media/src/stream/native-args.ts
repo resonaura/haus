@@ -75,6 +75,34 @@ export function producerArgs(session: NativeCameraSession): string[] {
     '-payload_type',
     '97',
     `rtp://127.0.0.1:${session.audioPort}?pkt_size=1200`,
+    ...(session.opusAudioPort
+      ? [
+          '-map',
+          '0:a:0',
+          '-vn',
+          '-c:a',
+          'libopus',
+          '-application',
+          'lowdelay',
+          '-frame_duration',
+          '20',
+          '-ar',
+          '24000',
+          '-ac',
+          '1',
+          '-b:a',
+          '24k',
+          '-af',
+          'aresample=async=1:first_pts=0',
+          '-f',
+          'rtp',
+          '-payload_type',
+          '110',
+          '-flush_packets',
+          '1',
+          `rtp://127.0.0.1:${session.opusAudioPort}?pkt_size=400`,
+        ]
+      : []),
   ];
 }
 

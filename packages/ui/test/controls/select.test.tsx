@@ -12,6 +12,14 @@ import {
   renderUiNodeThroughHost,
   useHausUi,
 } from '../../src/index.js';
+import { GPUIX_CONTENT_HOST } from '../../src/gpui/index.js';
+import { createHausUiTheme } from '../../src/generated/index.js';
+import { createDefaultShaderRegistry } from '../../src/ir/materials.js';
+import { DOM_HOST_ADAPTER } from '../../src/renderers/dom-host.js';
+import { NativeSceneGraphRenderer } from '../../src/renderers/native-ir.js';
+import { ReactDomRenderer } from '../../src/renderers/react-dom.js';
+import { ReactNativeRenderer } from '../../src/renderers/react-native.js';
+import { Theme } from '../../src/ir/theme.js';
 
 const items = [
   { value: 'auto', label: 'Automatic' },
@@ -79,4 +87,59 @@ it('prevents application dropdowns from bypassing kit Select', () => {
     }
   }
   expect(violations).toEqual([]);
+});
+
+it('truncates long Select trigger labels with single-line ellipsis in DOM and GPUIX', () => {
+  const longLabel = 'NVR automatically · follow Live priorities across all rooms';
+  const html = renderToStaticMarkup(
+    <HausUiProvider>
+      <Select id="long-select" value="auto" items={[{ value: 'auto', label: longLabel }]} />
+    </HausUiProvider>,
+  );
+  expect(html).toContain(`title="${longLabel}"`);
+  expect(html).toMatch(
+    /<button\b(?=[^>]* id="long-select")[^>]*>.*?<span\b(?=[^>]*white-space:nowrap)(?=[^>]*overflow:hidden)(?=[^>]*text-overflow:ellipsis)[^>]*>NVR automatically · follow Live priorities across all rooms<\/span>/,
+  );
+  expect(html).toMatch(/data-haus-kind="popover-anchor"[^>]*min-width:0px;max-width:100%/);
+
+  const theme = createHausUiTheme('dark');
+  const element = GPUIX_CONTENT_HOST.renderText(
+    {
+      children: longLabel,
+      style: { typography: { truncate: true, maxLines: 1, whiteSpace: 'nowrap' } },
+    },
+    {
+      theme,
+      viewport: {
+        width: 1280,
+        height: 800,
+        dpr: 2,
+        reducedMotion: false,
+        reducedTransparency: false,
+        highContrast: false,
+      },
+      shaders: createDefaultShaderRegistry(),
+      themeDefinition: Theme.dark,
+      globalTheme: theme,
+      globalThemeDefinition: Theme.dark,
+      host: DOM_HOST_ADAPTER,
+      contentHost: GPUIX_CONTENT_HOST,
+      domRenderer: new ReactDomRenderer(),
+      nativeRenderer: new NativeSceneGraphRenderer(),
+      reactNativeRenderer: new ReactNativeRenderer(),
+      compileToNativeIR: () => {
+        throw new Error('unused');
+      },
+      compileToReactNative: () => {
+        throw new Error('unused');
+      },
+    },
+  ) as React.ReactElement<{ readonly style?: Record<string, unknown> }>;
+
+  expect(element.props.style).toMatchObject({
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    lineClamp: 1,
+  });
 });

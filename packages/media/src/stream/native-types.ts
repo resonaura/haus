@@ -16,6 +16,7 @@ export interface NativeCameraSession {
   rtspPort: number;
   videoPort: number;
   audioPort: number;
+  opusAudioPort?: number;
   viewers: Set<string>;
   stopped: boolean;
   restarts: number;
@@ -61,4 +62,18 @@ export interface NativeWaiter {
 
 export interface NativeMediaLog {
   (event: string, fields: Record<string, unknown>): void;
+}
+
+export interface NativeHomeKitTrack {
+  port: number;
+  payloadType: number;
+  ssrc: number;
+  keyHex: string;
+}
+
+export interface NativeHomeKitStreamOptions {
+  streamId: string;
+  sessionId: string;
+  video: NativeHomeKitTrack;
+  audio: NativeHomeKitTrack;
 }

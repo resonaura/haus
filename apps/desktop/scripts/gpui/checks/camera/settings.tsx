@@ -105,7 +105,7 @@ try {
   await delay(600);
   const qrBounds = await qr.bounds();
   const selectBounds = await app.getByTestId('camera-homekit-processor').bounds();
-  assert(selectBounds.height <= 32, `Oversized processor selector: ${selectBounds.height}`);
+  assert(selectBounds.height <= 40, `Oversized processor selector: ${selectBounds.height}`);
   assert(selectBounds.width <= 310, `Processor selector overflow: ${selectBounds.width}`);
   const screenshot = `${output}/pairing.png`;
   window.renderer.captureScreenshot(screenshot);

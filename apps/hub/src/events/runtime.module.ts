@@ -2,6 +2,7 @@
 
 import { Module, type DynamicModule } from '@nestjs/common';
 import { join, resolve } from 'node:path';
+import { deriveDeviceHausAddress } from '@haus/core';
 import { mediaInputArguments } from '@haus/media/pipeline';
 import { BackupCatalog } from '../backup/catalog.js';
 import { Backups } from '../backup/backups.js';
@@ -18,6 +19,15 @@ import { NativeCameraSources } from '../camera/control/sources.js';
 import { IntegratedCameraSources } from '../camera/control/integrated.js';
 import { CameraSnapshots } from '../camera/control/snapshots.js';
 import { createTalkback, type Talkback } from '../camera/control/talkback.js';
+import {
+  handleExternalTalkbackRedirect,
+  hasExternalCameraTalkbackRoute,
+} from '../camera/control/talkback-redirect.js';
+import {
+  PREFERENCES_SERVICE,
+  type IPreferencesService,
+} from '../preferences/preferences.controller.js';
+import { HUB_MEDIA_SERVICE, type HubMediaService } from '../media/media.service.js';
 import { CAMERA_SNAPSHOTS, CAMERA_TALKBACK } from '../camera/tokens.js';
 import { NativeCameraControls } from '../camera/control/native.js';
 import { cameraSpotlight } from '../camera/control/spotlight.js';
@@ -47,6 +57,7 @@ import type { Transactions } from '../storage/transactions.js';
 import { RecordingStore } from './recording.store.js';
 import { LIVE_SERVICE } from '../live/tokens.js';
 import type { LiveService } from '../live/types.js';
+import { STANDALONE_HOME_SERVICE, type StandaloneHomeService } from '../home/home.service.js';
 
 export {
   RECORDING_BACKUPS,
@@ -132,23 +143,72 @@ export class RecordingRuntimeModule {
         },
         {
           provide: RECORDING_CAMERAS,
-          inject: [NativeCameraSources, IntegratedCameraSources, RecordingStore],
+          inject: [
+            NativeCameraSources,
+            IntegratedCameraSources,
+            RecordingStore,
+            { token: STANDALONE_HOME_SERVICE, optional: true },
+          ],
           useFactory:
             (
               sources: NativeCameraSources,
               integrated: IntegratedCameraSources,
               store: RecordingStore,
+              homeService?: StandaloneHomeService,
             ) =>
             () => {
               const overrides = store.overridesSnapshot();
-              const native = sources.merge(
-                { cameras: [], devices: [], entities: [], states: [] },
-                overrides,
-              );
+              const enrich = <
+                T extends {
+                  id: string;
+                  name?: string;
+                  manufacturer?: string;
+                  model?: string;
+                  hausId?: string;
+                  areaId?: string;
+                  nativeProvider?: { manufacturer?: string; model?: string };
+                  playbackSource?: { manufacturer?: string; model?: string };
+                },
+              >(
+                camera: T,
+              ): T => {
+                const device = homeService?.getDevice(camera.id);
+                const name = device?.name || camera.name;
+                const manufacturer =
+                  device?.manufacturer ||
+                  camera.manufacturer ||
+                  camera.nativeProvider?.manufacturer ||
+                  camera.playbackSource?.manufacturer;
+                const model =
+                  device?.model ||
+                  camera.model ||
+                  camera.nativeProvider?.model ||
+                  camera.playbackSource?.model;
+                const hausId =
+                  device?.address ||
+                  camera.hausId ||
+                  deriveDeviceHausAddress({
+                    category: 'cameras',
+                    areaId: device?.roomId ?? camera.areaId,
+                    deviceName: name ?? camera.id,
+                    deviceId: camera.id,
+                  });
+                return {
+                  ...camera,
+                  ...(name ? { name } : {}),
+                  ...(manufacturer ? { manufacturer } : {}),
+                  ...(model ? { model } : {}),
+                  ...(hausId ? { hausId } : {}),
+                };
+              };
+              const native = sources
+                .merge({ cameras: [], devices: [], entities: [], states: [] }, overrides)
+                .map((camera) => enrich(camera));
               const seen = new Set(native.map((camera) => camera.id));
               const extra = integrated
                 .recordingCameras(overrides)
-                .filter((camera) => !seen.has(camera.id));
+                .filter((camera) => !seen.has(camera.id))
+                .map((camera) => enrich(camera));
               return [...native, ...extra];
             },
         },
@@ -265,15 +325,28 @@ export class RecordingRuntimeModule {
         },
         {
           provide: CAMERA_TALKBACK,
-          inject: [CatalogLifetime, RECORDING_CONFIG],
+          inject: [
+            CatalogLifetime,
+            RECORDING_CONFIG,
+            { token: STANDALONE_HOME_SERVICE, optional: true },
+          ],
           useFactory: (
             lifetime: CatalogLifetime,
             config: { token?: string; eufy_ws_url?: string },
+            homeService?: StandaloneHomeService,
           ) => {
             const talkback = createTalkback({
               config: {
                 token: config.token,
-                eufy_ws_url: config.eufy_ws_url?.trim() || process.env.HAUS_EUFY_WS_URL?.trim(),
+                get eufy_ws_url() {
+                  return (
+                    config.eufy_ws_url?.trim() ||
+                    process.env.HAUS_EUFY_WS_URL?.trim() ||
+                    (homeService?.appManager.isAppRunning('eufy-security-ws')
+                      ? 'ws://127.0.0.1:3791'
+                      : undefined)
+                  );
+                },
               },
             });
             lifetime.defer(() => talkback.stopAll());
@@ -295,6 +368,8 @@ export class RecordingRuntimeModule {
             CATALOG_TRANSACTIONS,
             NativeCameraControls,
             StandaloneHaClient,
+            { token: PREFERENCES_SERVICE, optional: true },
+            { token: HUB_MEDIA_SERVICE, optional: true },
           ],
           useFactory: async (
             lifetime: CatalogLifetime,
@@ -309,9 +384,32 @@ export class RecordingRuntimeModule {
             transactions: Transactions,
             nativeControls: NativeCameraControls,
             ha: StandaloneHaClient,
+            preferences?: IPreferencesService,
+            mediaService?: HubMediaService,
           ): Promise<HomeKitCameras> => {
             await store.overrides().catch(() => ({}));
             const registry = () => ({ cameras: cameras(), devices: [], entities: [], states: [] });
+            const externalTalkBusy = new Set<string>();
+            const homekitTalkback: Talkback = {
+              stopAll: () => talkback.stopAll(),
+              available: async (camera, reg) =>
+                (await hasExternalCameraTalkbackRoute(camera.id, preferences)) ||
+                (await talkback.available(camera, reg)),
+              stream: async (camera, reg, req, res) => {
+                if (
+                  await handleExternalTalkbackRedirect({
+                    cameraId: camera.id,
+                    req,
+                    res,
+                    busySet: externalTalkBusy,
+                    preferences,
+                    mediaService,
+                  })
+                )
+                  return;
+                await talkback.stream(camera, reg, req, res);
+              },
+            };
             const homekit = new HomeKitCameras({
               config,
               store: { overrides: () => store.overridesSnapshot() },
@@ -322,7 +420,7 @@ export class RecordingRuntimeModule {
                   ConstructorParameters<typeof HomeKitCameras>[0]['registry']
                 >,
               activity: activity as ConstructorParameters<typeof HomeKitCameras>[0]['activity'],
-              talkback,
+              talkback: homekitTalkback,
               snapshot: (camera) => snapshots.snapshot(camera),
               spotlight: cameraSpotlight({
                 ha,
@@ -337,7 +435,16 @@ export class RecordingRuntimeModule {
               identityTransactions: transactions,
             });
             await homekit.initialize();
-            lifetime.defer(() => homekit.stop());
+            const previousOnActivity = activity.onActivity;
+            const onActivity = (cameraId: string) => {
+              previousOnActivity?.(cameraId);
+              homekit.syncMotion(cameraId);
+            };
+            activity.onActivity = onActivity;
+            lifetime.defer(async () => {
+              if (activity.onActivity === onActivity) activity.onActivity = previousOnActivity;
+              await homekit.stop();
+            });
             return homekit;
           },
         },

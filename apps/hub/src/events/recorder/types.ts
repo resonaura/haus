@@ -31,6 +31,12 @@ export interface RecorderSensor {
 
 export interface RecorderCamera {
   id: string;
+  name?: string;
+  manufacturer?: string;
+  model?: string;
+  hausId?: string;
+  eufySerial?: string;
+  talkback?: { url?: string; entityId?: string } | null;
   enabled?: boolean;
   available?: boolean;
   independentSource?: boolean;

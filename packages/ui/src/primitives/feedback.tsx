@@ -199,6 +199,7 @@ export interface HausPopoverProps {
   readonly placementStrategy?: 'flip' | 'more-space';
   readonly align?: 'start' | 'center' | 'end';
   readonly className?: string;
+  readonly anchorStyle?: UiStyleSpec;
   readonly style?: UiStyleSpec;
   readonly onOpenChange: (open: boolean) => void;
   readonly onResolvedPlacementChange?: (placement: 'top' | 'bottom' | 'left' | 'right') => void;
@@ -214,6 +215,7 @@ export function HausPopover({
   placementStrategy,
   align,
   className,
+  anchorStyle,
   style,
   onOpenChange,
   onResolvedPlacementChange,
@@ -222,6 +224,7 @@ export function HausPopover({
 }: HausPopoverProps): React.ReactElement {
   const ctx = useHausUi();
   const styles = useHausStyles(popoverStyles, placement);
+  const resolvedAnchorStyle = composeStyles(styles.anchor, anchorStyle);
   const surfaceStyle = composeStyles(styles.surface, style);
 
   React.useEffect(() => {
@@ -242,7 +245,7 @@ export function HausPopover({
         portal: ctx.portal,
         onOpenChange,
         onResolvedPlacementChange,
-        anchorStyle: styles.anchor,
+        anchorStyle: resolvedAnchorStyle,
         surfaceStyle,
         trigger,
         children,
@@ -252,7 +255,7 @@ export function HausPopover({
   }
 
   return (
-    <Box style={styles.anchor} dataKind="popover-anchor">
+    <Box style={resolvedAnchorStyle} dataKind="popover-anchor">
       {trigger}
       {open && (
         <Box id={id} role="dialog" className={className} style={surfaceStyle} dataKind="popover">

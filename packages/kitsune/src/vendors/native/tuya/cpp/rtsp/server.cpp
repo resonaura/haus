@@ -6,6 +6,7 @@
  */
 
 #include "server.hpp"
+#include "mulaw.hpp"
 #include "rtsp/sender.hpp"
 #include <iostream>
 #include <sstream>
@@ -220,7 +221,7 @@ static int bind_udp_ingest_socket(int port) {
     return fd;
 }
 
-bool RTSPServer::start_udp_ingest(int video_port, int audio_port) {
+bool RTSPServer::start_udp_ingest(int video_port, int audio_port, int opus_audio_port) {
     if (!running_ || (udp_fd_ >= 0 && audio_udp_fd_ >= 0))
         return false;
 
@@ -237,6 +238,15 @@ bool RTSPServer::start_udp_ingest(int video_port, int audio_port) {
             return false;
         }
         audio_udp_thread_ = std::thread(&RTSPServer::udp_ingest_loop, this, audio_udp_fd_, false);
+    }
+
+    if (opus_audio_port > 0 && opus_udp_fd_ < 0) {
+        opus_udp_fd_ = bind_udp_ingest_socket(opus_audio_port);
+        if (opus_udp_fd_ < 0)
+            return false;
+        opus_udp_thread_ = std::thread([this, fd = opus_udp_fd_]() {
+            live_gop_cache_.run_opus_ingest(fd, running_);
+        });
     }
     return true;
 }
@@ -283,6 +293,7 @@ void RTSPServer::notify_video_discontinuity() {
     media_video_ready_.store(false, std::memory_order_release);
     media_audio_ready_.store(false, std::memory_order_release);
     media_ready_sent_.store(false, std::memory_order_release);
+    live_gop_cache_.clear();
     if (kf_req_cb_)
         kf_req_cb_();
 }
@@ -304,6 +315,11 @@ void RTSPServer::stop() {
         close(audio_udp_fd_);
         audio_udp_fd_ = -1;
     }
+    if (opus_udp_fd_ >= 0) {
+        shutdown(opus_udp_fd_, SHUT_RDWR);
+        close(opus_udp_fd_);
+        opus_udp_fd_ = -1;
+    }
     {
         std::lock_guard<std::mutex> lock(clients_mutex_);
         for (auto& [fd, session] : clients_)
@@ -315,6 +331,8 @@ void RTSPServer::stop() {
         udp_thread_.join();
     if (audio_udp_thread_.joinable())
         audio_udp_thread_.join();
+    if (opus_udp_thread_.joinable())
+        opus_udp_thread_.join();
     if (silence_thread_.joinable())
         silence_thread_.join();
     {
@@ -884,45 +902,6 @@ void RTSPServer::packetize_and_send_audio(const uint8_t* data, size_t len, uint3
     }
 }
 
-static inline uint8_t linear_to_mulaw(int16_t pcm_val) {
-    int16_t mask;
-    int16_t seg;
-    uint8_t uval;
-
-    if (pcm_val == -32768)
-        pcm_val = -32767;
-    if (pcm_val < 0) {
-        pcm_val = -pcm_val;
-        mask = 0x7F;
-    } else {
-        mask = 0xFF;
-    }
-
-    if (pcm_val > 32635)
-        pcm_val = 32635;
-    pcm_val += 0x84;
-
-    if (pcm_val >= (0x4000))
-        seg = 7;
-    else if (pcm_val >= (0x2000))
-        seg = 6;
-    else if (pcm_val >= (0x1000))
-        seg = 5;
-    else if (pcm_val >= (0x0800))
-        seg = 4;
-    else if (pcm_val >= (0x0400))
-        seg = 3;
-    else if (pcm_val >= (0x0200))
-        seg = 2;
-    else if (pcm_val >= (0x0100))
-        seg = 1;
-    else
-        seg = 0;
-
-    uval = static_cast<uint8_t>((seg << 4) | ((pcm_val >> (seg + 3)) & 0x0F));
-    return (uval ^ mask);
-}
-
 void RTSPServer::feed_raw_rtp(const uint8_t* data, size_t len, bool is_video) {
     if (!data || len <= 12)
         return;
@@ -979,6 +958,7 @@ void RTSPServer::feed_raw_rtp(const uint8_t* data, size_t len, bool is_video) {
 
     // Video packet processing
     if (!is_hevc_) {
+        live_gop_cache_.on_video_rtp(data, len);
         const uint8_t nal_type = data[12] & 0x1F;
         const bool is_fu = nal_type == 28 && len >= 14;
         const uint8_t fu_type = is_fu ? (data[13] & 0x1F) : 0;

@@ -6,3 +6,4 @@ export * from './relay.js';
 export * from './continuous.js';
 export * from './homekit.js';
 export * from './native.js';
+export type { NativeHomeKitStreamOptions, NativeHomeKitTrack } from './native-types.js';

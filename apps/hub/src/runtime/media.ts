@@ -80,16 +80,19 @@ export async function composeMedia(
   const playback = await initialize(
     own(new Playback(join(root, 'playback'), blobs, capacity, { runtime })),
   );
+  const nativeMedia = new NativeCameraMedia(join(root, 'camera-runtime'), {
+    runtime,
+    viewerLimit: Math.min(8, capacity.streams * 2),
+  });
   const cameras = await initialize(
     own(
-      new CameraSessions(
-        join(root, 'camera-sessions'),
-        new NativeCameraMedia(join(root, 'camera-runtime'), {
-          runtime,
-          viewerLimit: Math.min(8, capacity.streams * 2),
-        }),
-        { capacity, blobs, max: capacity.streams, recordings: cameraRecordings, runtime },
-      ),
+      new CameraSessions(join(root, 'camera-sessions'), nativeMedia, {
+        capacity,
+        blobs,
+        max: capacity.streams,
+        recordings: cameraRecordings,
+        runtime,
+      }),
     ),
   );
   // Empty origin denies external detector inputs while allowing explicitly owned local sessions.
@@ -120,6 +123,29 @@ export async function composeMedia(
         const session = cameras.owned(value.sessionId, value.owner);
         if (session.cameraId !== value.cameraId) throw Error('invalid_homekit_context');
         return cameras.engine.localRtsp(session.id);
+      },
+      nativeLive: {
+        start: async (options) => {
+          const session = cameras.owned(options.context.sessionId, options.context.owner);
+          if (session.cameraId !== options.context.cameraId) throw Error('invalid_homekit_context');
+          return nativeMedia.startHomeKit({
+            streamId: options.streamId,
+            sessionId: session.id,
+            video: {
+              port: options.video.port,
+              payloadType: options.video.payloadType,
+              ssrc: options.video.ssrc,
+              keyHex: `${options.video.key}${options.video.salt}`,
+            },
+            audio: {
+              port: options.audio.port,
+              payloadType: options.audio.payloadType,
+              ssrc: options.audio.ssrc,
+              keyHex: `${options.audio.key}${options.audio.salt}`,
+            },
+          });
+        },
+        stop: (streamId) => nativeMedia.stopHomeKit(streamId),
       },
       capacity,
       maxEncoders: Math.max(

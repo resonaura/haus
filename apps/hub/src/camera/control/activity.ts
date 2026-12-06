@@ -61,6 +61,7 @@ export class CameraActivity {
   now: () => number;
   entries = new Map<string, CameraActivityEntry>();
   captureNative?: (id: string, kind: string, source: string, at: number) => boolean;
+  onActivity?: (cameraId: string) => void;
 
   constructor({
     recorder,
@@ -152,6 +153,7 @@ export class CameraActivity {
     entry.until = Math.max(entry.until, this.now() + 10000);
     entry.lastDetectedAt = at;
     entry.kind = kind;
+    this.onActivity?.(id);
     if (this.now() - (entry.delivered.get(kind) ?? -Infinity) < 3000) return;
     entry.delivered.set(kind, this.now());
     if (recordingManaged || this.captureNative?.(id, kind, source, at)) return;
@@ -159,6 +161,22 @@ export class CameraActivity {
       void this.recorder.trigger(id, kind, source, at).catch(() => {});
     } catch {
       /* State remains useful in stream-only mode. */
+    }
+  }
+
+  observeNativeSensor(id: string, sensor: CameraActivitySensor): void {
+    const entry = this.entries.get(id);
+    if (!entry) return;
+    const prev = entry.camera.sensors ?? [];
+    entry.camera = {
+      ...entry.camera,
+      sensors: [...prev.filter((item) => item.id !== sensor.id), sensor],
+    };
+    if (sensor.active && sensor.available !== false) {
+      this.native(id, sensor.kind, sensor.id);
+    } else if (!sensor.active) {
+      entry.nativeActive?.delete(sensor.id);
+      this.onActivity?.(id);
     }
   }
 

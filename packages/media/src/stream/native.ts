@@ -20,11 +20,12 @@ import {
   stopSessionProducers,
   terminateChildProcess,
 } from './native-producer.js';
-import { reservePort } from './native-ports.js';
-import type { PortReservation } from './native-ports.js';
+import { reserveSessionPorts } from './native-ports.js';
+import { startNativeHomeKitStream, stopNativeHomeKitStream } from './native-homekit.js';
 import type {
   NativeCameraSession,
   NativeCameraViewer,
+  NativeHomeKitStreamOptions,
   NativeMediaEvent,
   NativeMediaLog,
   NativeWaiter,
@@ -170,6 +171,8 @@ export class NativeCameraMedia {
       return;
     }
     if (event.event === 'ready') this.resolve('', 'ready', event);
+    if (event.event === 'homekit_started' && typeof event.stream_id === 'string')
+      this.resolve(event.stream_id, 'homekit_started', event);
     if (
       (event.event === 'relay_started' || event.event === 'relay_reset') &&
       typeof event.did === 'string'
@@ -285,24 +288,17 @@ export class NativeCameraMedia {
     if (!['rtsp', 'p2p-restream'].includes(sourceKind) || typeof cameraId !== 'string')
       throw new Error('invalid_camera_session');
     if (this.sessions.has(id)) throw new Error('camera_session_exists');
-    const reservations: PortReservation[] = [];
-    try {
-      reservations.push(await reservePort('tcp'));
-      reservations.push(await reservePort('udp'));
-      reservations.push(await reservePort('udp'));
-    } catch (error) {
-      await Promise.allSettled(reservations.map(({ release }) => release()));
-      throw error;
-    }
+    const ports = await reserveSessionPorts();
     const session: NativeCameraSession = {
       id,
       cameraId,
       sourceKind,
       source,
       startedAt: this.now(),
-      rtspPort: reservations[0].port,
-      videoPort: reservations[1].port,
-      audioPort: reservations[2].port,
+      rtspPort: ports.rtspPort,
+      videoPort: ports.videoPort,
+      audioPort: ports.audioPort,
+      opusAudioPort: ports.opusAudioPort,
       viewers: new Set(),
       stopped: false,
       restarts: 0,
@@ -312,7 +308,7 @@ export class NativeCameraMedia {
     session.readyPromise = this.newReadyPromise(session);
     this.sessions.set(id, session);
     try {
-      await Promise.all(reservations.map(({ release }) => release()));
+      await ports.release();
       await this.command(
         {
           cmd: 'start_relay',
@@ -320,6 +316,7 @@ export class NativeCameraMedia {
           rtsp_port: session.rtspPort,
           rtp_port: session.videoPort,
           audio_rtp_port: session.audioPort,
+          opus_audio_rtp_port: session.opusAudioPort,
           rtsp_path: id,
         },
         'relay_started',
@@ -416,6 +413,14 @@ export class NativeCameraMedia {
 
   closeViewer(viewerId: string, owner?: string): void {
     this.viewerManager.closeViewer(viewerId, owner);
+  }
+
+  startHomeKit(options: NativeHomeKitStreamOptions): Promise<boolean> {
+    return startNativeHomeKitStream(this, options);
+  }
+
+  stopHomeKit(streamId: string): void {
+    stopNativeHomeKitStream(this, streamId);
   }
 
   async trackTermination(child: ChildProcess): Promise<void> {

@@ -11,6 +11,9 @@ import type { RecorderCamera, RecorderSensor } from '../../events/recorder/types
 export interface IntegratedCameraConfig {
   id: string;
   name: string;
+  manufacturer?: string;
+  model?: string;
+  hausId?: string;
   rtspUrl?: string;
   eufySerial?: string;
   snapshotUrl?: string;
@@ -61,8 +64,18 @@ export class IntegratedCameraSources {
         { enabled?: boolean; mode?: unknown; processor?: unknown } | undefined;
       const enabled =
         typeof override?.enabled === 'boolean' ? override.enabled : cam.enabled === true;
+      const talkback =
+        override && 'talkback' in override
+          ? (override.talkback as { url?: string; entityId?: string } | null | undefined)
+          : cam.talkback;
       list.push({
         id: cam.id,
+        ...(cam.name ? { name: cam.name } : {}),
+        ...(cam.manufacturer ? { manufacturer: cam.manufacturer } : {}),
+        ...(cam.model ? { model: cam.model } : {}),
+        ...(cam.hausId ? { hausId: cam.hausId } : {}),
+        ...(cam.eufySerial ? { eufySerial: cam.eufySerial } : {}),
+        ...(talkback !== undefined ? { talkback } : {}),
         enabled,
         available:
           cam.providerAvailable !== false &&

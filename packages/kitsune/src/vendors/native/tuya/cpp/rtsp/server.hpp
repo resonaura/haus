@@ -17,6 +17,7 @@
 #include <unordered_map>
 #include <netinet/in.h>
 #include "../media/reassembler.hpp"
+#include "homekit/cache.hpp"
 #include "media/rtp_ingress.hpp"
 #include "rtsp/sender.hpp"
 
@@ -68,9 +69,11 @@ public:
     ~RTSPServer();
 
     bool start();
-    bool start_udp_ingest(int video_port, int audio_port = 0);
+    bool start_udp_ingest(int video_port, int audio_port = 0, int opus_audio_port = 0);
     void stop();
     void notify_video_discontinuity();
+    bool is_hevc() const { return is_hevc_; }
+    LiveGopCache& live_gop_cache() { return live_gop_cache_; }
 
     void feed_frame(const MediaFrame& frame);
     void feed_raw_rtp(const uint8_t* data, size_t len, bool is_video);
@@ -109,10 +112,13 @@ private:
     int server_fd_ = -1;
     int udp_fd_ = -1;
     int audio_udp_fd_ = -1;
+    int opus_udp_fd_ = -1;
     std::atomic<bool> running_{false};
     std::thread accept_thread_;
     std::thread udp_thread_;
     std::thread audio_udp_thread_;
+    std::thread opus_udp_thread_;
+    LiveGopCache live_gop_cache_;
     std::mutex client_threads_mutex_;
     std::vector<std::thread> client_threads_;
 

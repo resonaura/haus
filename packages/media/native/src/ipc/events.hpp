@@ -147,6 +147,14 @@ struct EventSnapshot {
     std::string data_base64;
 };
 
+struct EventHomeKitStarted {
+    std::string event = "homekit_started";
+    std::string stream_id;
+    std::string did;
+    bool started = false;
+    std::string reason;
+};
+
 template<typename T>
 std::string to_json(const T& val) {
     std::string out;

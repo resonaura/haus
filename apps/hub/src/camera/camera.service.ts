@@ -438,6 +438,7 @@ export class DefaultCameraService implements CameraService {
 
   setMotionSensor(cameraId: string, sensor: RecorderSensor): void {
     this.mediaCoordinator.setMotionSensor(cameraId, sensor, this.cameras);
+    this.activity?.observeNativeSensor(cameraId, sensor);
   }
 
   recordingCameras(): RecorderCamera[] {

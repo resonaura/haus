@@ -60,6 +60,7 @@ struct IpcCommandDto {
     int rtsp_port = 8554;
     int rtp_port = 0;
     int audio_rtp_port = 0;
+    int opus_audio_rtp_port = 0;
     std::string rtsp_path;
     int p2p_quality_channel = 0;
     std::vector<IceServerDto> ice_servers;
@@ -70,6 +71,15 @@ struct IpcCommandDto {
     int channel = 0;
     std::string direction;
     std::string viewer_id;
+    std::string stream_id;
+    int video_port = 0;
+    int video_pt = 99;
+    uint32_t video_ssrc = 0;
+    std::string video_key_hex;
+    int audio_port = 0;
+    int audio_pt = 110;
+    uint32_t audio_ssrc = 0;
+    std::string audio_key_hex;
     int action = 0;
     int speed = 50;
 };
@@ -79,6 +89,7 @@ IpcServer::IpcServer() = default;
 IpcServer::~IpcServer() {
     running_ = false;
     std::lock_guard<std::mutex> lock(sessions_mutex_);
+    homekit_streams_.clear();
     viewers_.clear();
     relays_.clear();
     sessions_.clear();
@@ -174,6 +185,7 @@ void IpcServer::handle_command(const std::string& line) {
             return;
         }
         std::lock_guard<std::mutex> lock(sessions_mutex_);
+        std::erase_if(homekit_streams_, [&](const auto& entry) { return entry.second->did() == cmd_dto.did; });
         relays_.erase(cmd_dto.did);
         auto relay = std::make_shared<RTSPServer>(cmd_dto.rtsp_port, cmd_dto.rtsp_path, nullptr, false, true);
         relay->set_media_ready_callback([this, did = cmd_dto.did]() {
@@ -193,7 +205,8 @@ void IpcServer::handle_command(const std::string& line) {
                 .receive_buffer_bytes = stats.receive_buffer_bytes,
             }));
         });
-        if (!relay->start() || !relay->start_udp_ingest(cmd_dto.rtp_port, cmd_dto.audio_rtp_port)) {
+        if (!relay->start() ||
+            !relay->start_udp_ingest(cmd_dto.rtp_port, cmd_dto.audio_rtp_port, cmd_dto.opus_audio_rtp_port)) {
             relay->stop();
             send_event(to_json(EventError{.did = cmd_dto.did, .message = "Failed to start H264 relay"}));
             return;
@@ -202,7 +215,77 @@ void IpcServer::handle_command(const std::string& line) {
         send_event(to_json(EventRelayStarted{.did = cmd_dto.did}));
     } else if (cmd == "stop_relay") {
         std::lock_guard<std::mutex> lock(sessions_mutex_);
+        std::erase_if(homekit_streams_, [&](const auto& entry) { return entry.second->did() == cmd_dto.did; });
         relays_.erase(cmd_dto.did);
+    } else if (cmd == "start_homekit") {
+        if (cmd_dto.stream_id.empty() || cmd_dto.did.empty()) {
+            send_event(to_json(EventHomeKitStarted{
+                .stream_id = cmd_dto.stream_id,
+                .did = cmd_dto.did,
+                .started = false,
+                .reason = "invalid_request",
+            }));
+            return;
+        }
+        std::lock_guard<std::mutex> lock(sessions_mutex_);
+        homekit_streams_.erase(cmd_dto.stream_id);
+        auto it = relays_.find(cmd_dto.did);
+        if (it == relays_.end()) {
+            send_event(to_json(EventHomeKitStarted{
+                .stream_id = cmd_dto.stream_id,
+                .did = cmd_dto.did,
+                .started = false,
+                .reason = "relay_not_found",
+            }));
+            return;
+        }
+        if (it->second->is_hevc()) {
+            send_event(to_json(EventHomeKitStarted{
+                .stream_id = cmd_dto.stream_id,
+                .did = cmd_dto.did,
+                .started = false,
+                .reason = "not_h264",
+            }));
+            return;
+        }
+        HomeKitStreamConfig cfg;
+        cfg.stream_id = cmd_dto.stream_id;
+        cfg.did = cmd_dto.did;
+        cfg.video = {
+            .dest_port = cmd_dto.video_port,
+            .payload_type = static_cast<uint8_t>(cmd_dto.video_pt),
+            .ssrc = cmd_dto.video_ssrc,
+            .clock_rate = 90000,
+            .default_step = 3000,
+            .key_hex = cmd_dto.video_key_hex,
+        };
+        cfg.audio = {
+            .dest_port = cmd_dto.audio_port,
+            .payload_type = static_cast<uint8_t>(cmd_dto.audio_pt),
+            .ssrc = cmd_dto.audio_ssrc,
+            .clock_rate = 48000,
+            .default_step = 960,
+            .key_hex = cmd_dto.audio_key_hex,
+        };
+        auto stream = std::make_unique<HomeKitStream>();
+        if (!stream->start(it->second->live_gop_cache(), cfg)) {
+            send_event(to_json(EventHomeKitStarted{
+                .stream_id = cmd_dto.stream_id,
+                .did = cmd_dto.did,
+                .started = false,
+                .reason = "not_ready",
+            }));
+            return;
+        }
+        homekit_streams_[cmd_dto.stream_id] = std::move(stream);
+        send_event(to_json(EventHomeKitStarted{
+            .stream_id = cmd_dto.stream_id,
+            .did = cmd_dto.did,
+            .started = true,
+        }));
+    } else if (cmd == "stop_homekit") {
+        std::lock_guard<std::mutex> lock(sessions_mutex_);
+        homekit_streams_.erase(cmd_dto.stream_id);
     } else if (cmd == "reset_relay") {
         std::lock_guard<std::mutex> lock(sessions_mutex_);
         auto it = relays_.find(cmd_dto.did);

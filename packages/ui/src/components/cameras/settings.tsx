@@ -1,9 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { corners, insets, pct, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { Pressable, Row, Stack, Text } from '../../primitives/index.js';
-import { HausSwitch, Select } from '../../primitives/index.js';
+import { pct } from '../../ir/geometry.js';
+import { Button, HausSwitch, Row, Select, Stack, Text } from '../../primitives/index.js';
 import type {
   CameraTalkbackDestinationConfig,
   CameraTalkbackDestinationMode,
@@ -194,39 +192,6 @@ export function CameraSettingsPanel({
   readonly onToggleAppVisibility: () => void;
   readonly onRelatedAction: CameraControlAction;
 }) {
-  const drawerButton = (
-    id: string,
-    label: string,
-    icon: 'eye' | 'eye-off' | undefined,
-    onActivate: () => void,
-  ) => (
-    <Pressable
-      id={id}
-      onActivate={onActivate}
-      style={{
-        layout: {
-          display: 'flex',
-          direction: 'row',
-          alignItems: 'center',
-          gap: px(8),
-          width: pct(100),
-          padding: insets(8, 12),
-        },
-        corners: corners(11),
-        material: new SolidMaterial(rgba(255, 255, 255, 0.08)),
-        border: { width: 1, color: rgba(255, 255, 255, 0.12) },
-        states: { hover: { material: new SolidMaterial(rgba(255, 255, 255, 0.14)) } },
-      }}
-    >
-      <Row align="center" gapPx={8} style={{ pointerEvents: 'none' }}>
-        {icon && <UiIcon name={icon} size={14} color="rgba(255, 255, 255, 0.85)" />}
-        <Text size={11.5} weight={500} style={inkText}>
-          {label}
-        </Text>
-      </Row>
-    </Pressable>
-  );
-
   return (
     <Stack gapPx={14} style={{ layout: { width: pct(100) } }}>
       <Text size={16} weight={600} style={inkText}>
@@ -307,18 +272,24 @@ export function CameraSettingsPanel({
         <Text size={13} weight={600} style={inkText}>
           Visibility
         </Text>
-        {drawerButton(
-          'camera-toggle-home',
-          hiddenHome ? 'Show on Home view' : 'Hide from Home view',
-          hiddenHome ? 'eye' : 'eye-off',
-          onToggleHomeVisibility,
-        )}
-        {drawerButton(
-          'camera-toggle-app',
-          hiddenApp ? 'Restore to Haus' : 'Hide from Haus',
-          hiddenApp ? 'eye' : 'eye-off',
-          onToggleAppVisibility,
-        )}
+        <Button
+          id="camera-toggle-home"
+          fullWidth
+          variant="plain"
+          icon={<UiIcon name={hiddenHome ? 'eye' : 'eye-off'} size={15} />}
+          onPress={onToggleHomeVisibility}
+        >
+          {hiddenHome ? 'Show on Home view' : 'Hide from Home view'}
+        </Button>
+        <Button
+          id="camera-toggle-app"
+          fullWidth
+          variant="plain"
+          icon={<UiIcon name={hiddenApp ? 'eye' : 'eye-off'} size={15} />}
+          onPress={onToggleAppVisibility}
+        >
+          {hiddenApp ? 'Restore to Haus' : 'Hide from Haus'}
+        </Button>
       </Stack>
 
       <CameraMetadata rows={metadata} />

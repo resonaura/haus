@@ -392,6 +392,8 @@ export class CameraIntegrationService implements OnApplicationBootstrap, OnAppli
       this.cameraService.registerCamera({
         id: config.id,
         name: config.name,
+        manufacturer: config.manufacturer,
+        model: config.model,
         rtspUrl: config.rtspUrl,
         eufySerial: config.eufySerial,
         snapshotFetch: config.snapshotFetch,

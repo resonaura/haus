@@ -17,6 +17,7 @@ import {
 } from '../../../ir/geometry.js';
 import { SolidMaterial } from '../../../ir/materials.js';
 import type { HostKeyEvent } from '../../../renderers/host.js';
+import type { UiStyleSpec } from '../../../ir/node.js';
 import {
   resolvePersistentBarGlass,
   type PersistentBarGlassConfig,
@@ -94,6 +95,7 @@ export interface PickerPopoverProps {
   readonly minWidth: number;
   readonly maxHeight?: number;
   readonly ariaLabel?: string;
+  readonly anchorStyle?: UiStyleSpec;
   readonly trigger: React.ReactNode;
   readonly scrollRef?: React.Ref<unknown>;
   readonly onOpenChange: (open: boolean) => void;
@@ -116,6 +118,7 @@ export function PickerPopover({
   minWidth,
   maxHeight = DEFAULT_MENU_MAX_HEIGHT_PX,
   ariaLabel,
+  anchorStyle,
   trigger,
   scrollRef,
   onOpenChange,
@@ -157,6 +160,7 @@ export function PickerPopover({
       align={align}
       onResolvedPlacementChange={setResolvedPlacement}
       onOpenChange={onOpenChange}
+      anchorStyle={anchorStyle}
       trigger={trigger}
       style={{
         layout: {
@@ -283,23 +287,29 @@ export function PickerOptionRow({
         size={13.5}
         weight={selected ? 600 : 500}
         tone="primary"
-        style={{ layout: { flexGrow: 1, minWidth: px(0) }, pointerEvents: 'none' }}
+        style={{
+          layout: { flexGrow: 1, flexShrink: 1, minWidth: px(0) },
+          typography: { align: 'left' },
+          pointerEvents: 'none',
+        }}
       >
         {label}
       </Text>
       {selected && (
-        <VectorGraphic
-          viewWidth={16}
-          viewHeight={16}
-          width={15}
-          height={15}
-          stroke="currentColor"
-          strokeWidth={1.75}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          paths={CHECK_MARK}
-          ariaHidden
-        />
+        <Box ariaHidden style={{ layout: { flexShrink: 0 }, pointerEvents: 'none' }}>
+          <VectorGraphic
+            viewWidth={16}
+            viewHeight={16}
+            width={15}
+            height={15}
+            stroke="currentColor"
+            strokeWidth={1.75}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            paths={CHECK_MARK}
+            ariaHidden
+          />
+        </Box>
       )}
     </Pressable>
   );

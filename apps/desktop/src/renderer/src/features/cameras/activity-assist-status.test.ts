@@ -60,15 +60,15 @@ it('distinguishes node outages, capacity waiting and an unsupported host', () =>
   expect(activityPlacementNotice({ state: 'off' })).toBeUndefined();
 });
 
-it('selects Stream only by default when recording is false, omitted, or still loading, and switches to Stream & record when enabled', () => {
+it('selects Stream only by default when recording is false, omitted, or still loading, and switches to Stream & Record when enabled', () => {
   const selectedStreamOnly =
-    /<button\b(?=[^>]* aria-pressed="true")(?=[^>]* id="camera-policy-stream")[^>]*><span\b[^>]*>Stream only<\/span><\/button>/;
+    /<button\b(?=[^>]* aria-pressed="true")(?=[^>]* id="camera-policy-stream")(?=[^>]* data-haus-variant="filled")[^>]*><span\b[^>]*>Stream only<\/span>(?:<span\b[^>]*aria-hidden="true"[^>]*><\/span>)?<\/button>/;
   const unselectedStreamOnly =
-    /<button\b(?=[^>]* aria-pressed="false")(?=[^>]* id="camera-policy-stream")[^>]*><span\b[^>]*>Stream only<\/span><\/button>/;
+    /<button\b(?=[^>]* aria-pressed="false")(?=[^>]* id="camera-policy-stream")(?=[^>]* data-haus-variant="plain")[^>]*><span\b[^>]*>Stream only<\/span>(?:<span\b[^>]*aria-hidden="true"[^>]*><\/span>)?<\/button>/;
   const selectedRecord =
-    /<button\b(?=[^>]* aria-pressed="true")(?=[^>]* id="camera-policy-record")[^>]*><span\b[^>]*>Stream &amp; record<\/span><\/button>/;
+    /<button\b(?=[^>]* aria-pressed="true")(?=[^>]* id="camera-policy-record")(?=[^>]* data-haus-variant="filled")[^>]*><span\b[^>]*>Stream &amp; Record<\/span>(?:<span\b[^>]*aria-hidden="true"[^>]*><\/span>)?<\/button>/;
   const unselectedRecord =
-    /<button\b(?=[^>]* aria-pressed="false")(?=[^>]* id="camera-policy-record")[^>]*><span\b[^>]*>Stream &amp; record<\/span><\/button>/;
+    /<button\b(?=[^>]* aria-pressed="false")(?=[^>]* id="camera-policy-record")(?=[^>]* data-haus-variant="plain")[^>]*><span\b[^>]*>Stream &amp; Record<\/span>(?:<span\b[^>]*aria-hidden="true"[^>]*><\/span>)?<\/button>/;
 
   mockedCamera = undefined;
   const loadingHtml = renderToStaticMarkup(
