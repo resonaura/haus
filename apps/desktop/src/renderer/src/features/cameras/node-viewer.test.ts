@@ -169,6 +169,17 @@ describe('NVR viewer signaling', () => {
     await task;
     expect(vi.getTimerCount()).toBe(0);
   });
+  it('settles quickly after a LAN UDP host candidate arrives without waiting for virtual NIC timeouts', async () => {
+    vi.useFakeTimers();
+    const peer = new Peer();
+    const task = gatherViewerIce(rtc(peer), new AbortController().signal, 2500);
+    const event = new Event('icecandidate') as Event & { candidate?: { candidate: string } };
+    event.candidate = { candidate: 'candidate:1 1 udp 2122260223 192.168.5.10 51234 typ host' };
+    peer.dispatchEvent(event);
+    await vi.advanceTimersByTimeAsync(45);
+    await task;
+    expect(vi.getTimerCount()).toBe(0);
+  });
   it('classifies invalid signaling answers without retaining remote details', async () => {
     const peer = new Peer();
     peer.iceGatheringState = 'complete';

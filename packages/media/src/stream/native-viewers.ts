@@ -57,6 +57,7 @@ export class NativeCameraViewers {
         cameraId: viewer.session.cameraId,
         viewerId: viewer.id,
         handshakeMs: Math.max(0, this.host.now() - viewer.startedAt),
+        directMedia: viewer.directMedia === true,
       });
       this.activateViewer(viewer);
     } else if (event.state === 'closed') {
@@ -129,10 +130,12 @@ export class NativeCameraViewers {
         sdp: offer,
       });
       const answer = await response;
-      if (!mediaPort(answer.rtp_port) || !mediaPort(answer.audio_rtp_port))
+      const directMedia = answer.direct_media === true;
+      if (!directMedia && (!mediaPort(answer.rtp_port) || !mediaPort(answer.audio_rtp_port)))
         throw new Error('camera_webrtc_failed');
-      viewer.videoPort = answer.rtp_port;
-      viewer.audioPort = answer.audio_rtp_port;
+      viewer.directMedia = directMedia;
+      viewer.videoPort = mediaPort(answer.rtp_port) ? answer.rtp_port : 0;
+      viewer.audioPort = mediaPort(answer.audio_rtp_port) ? answer.audio_rtp_port : 0;
       viewer.signaled = true;
       if (!viewer.connected) {
         viewer.connectTimer = setTimeout(() => this.closeViewer(viewer.id, viewer.owner), 15000);
@@ -240,6 +243,7 @@ export class NativeCameraViewers {
   private activateViewer(viewer: NativeCameraViewer): void {
     if (
       viewer.closed ||
+      viewer.directMedia ||
       !viewer.connected ||
       !viewer.signaled ||
       viewer.process ||

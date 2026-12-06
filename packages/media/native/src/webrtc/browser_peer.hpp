@@ -15,6 +15,8 @@
 #include <thread>
 #include <vector>
 #include <rtc/rtc.hpp>
+#include "rtsp/server.hpp"
+#include "webrtc/direct.hpp"
 
 namespace haus {
 
@@ -26,11 +28,12 @@ public:
                 std::vector<rtc::IceServer> ice_servers = {});
     ~BrowserPeer();
 
-    bool start(const std::string& remote_offer);
+    bool start(const std::string& remote_offer, std::shared_ptr<RTSPServer> relay = nullptr);
     void add_candidate(const std::string& candidate, const std::string& mid);
     void stop();
     int rtp_port() const { return rtp_port_; }
     int audio_rtp_port() const { return audio_rtp_port_; }
+    bool direct_media() const { return direct_media_; }
 
 private:
     void receive_loop(int socket_fd, bool is_video);
@@ -46,6 +49,8 @@ private:
     std::shared_ptr<rtc::RtpPacketizationConfig> audio_rtp_config_;
     std::shared_ptr<rtc::RtcpSrReporter> video_reporter_;
     std::shared_ptr<rtc::RtcpSrReporter> audio_reporter_;
+    std::shared_ptr<DirectWebRtcFeed> direct_feed_;
+    bool direct_media_ = false;
     std::atomic<bool> running_{false};
     std::atomic<bool> answer_sent_{false};
     std::thread receiver_thread_;

@@ -41,6 +41,7 @@ export interface NativeCameraViewer {
   closed: boolean;
   connected: boolean;
   signaled: boolean;
+  directMedia?: boolean;
   restarts: number;
   processStartedAt?: number;
   process?: ChildProcess;

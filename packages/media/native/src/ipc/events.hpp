@@ -110,6 +110,7 @@ struct EventViewerOffer {
     std::string sdp;
     int rtp_port = 0;
     int audio_rtp_port = 0;
+    bool direct_media = false;
 };
 
 struct EventViewerState {

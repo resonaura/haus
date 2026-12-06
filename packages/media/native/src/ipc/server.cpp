@@ -314,9 +314,11 @@ void IpcServer::handle_command(const std::string& line) {
             }
             ice_servers.push_back(srv);
         }
+        auto relay_it = relays_.find(cmd_dto.did);
+        std::shared_ptr<RTSPServer> relay = (relay_it != relays_.end()) ? relay_it->second : nullptr;
         auto viewer = std::make_unique<BrowserPeer>(
             cmd_dto.viewer_id, cmd_dto.did, [this](const std::string& evt) { send_event(evt); }, ice_servers);
-        if (!viewer->start(cmd_dto.sdp)) {
+        if (!viewer->start(cmd_dto.sdp, std::move(relay))) {
             send_event(to_json(EventError{.did = cmd_dto.did, .message = "Failed to start browser WebRTC viewer", .viewer_id = cmd_dto.viewer_id}));
             return;
         }

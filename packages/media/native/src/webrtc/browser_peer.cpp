@@ -38,11 +38,13 @@ BrowserPeer::~BrowserPeer() {
     stop();
 }
 
-bool BrowserPeer::start(const std::string& remote_offer) {
+bool BrowserPeer::start(const std::string& remote_offer, std::shared_ptr<RTSPServer> relay) {
     std::lock_guard<std::mutex> lock(mutex_);
     std::cerr << "[BrowserPeer] Starting for " << did_ << " remote_offer_len=" << remote_offer.size() << std::endl;
     if (running_)
         return true;
+
+    direct_media_ = relay && !relay->is_hevc() && relay->live_gop_cache().is_homekit_ready(true);
 
     auto bind_receiver = [](int& socket_fd, int& port) {
         socket_fd = socket(AF_INET, SOCK_DGRAM, 0);
@@ -69,14 +71,16 @@ bool BrowserPeer::start(const std::string& remote_offer) {
         return true;
     };
 
-    if (!bind_receiver(socket_fd_, rtp_port_) || !bind_receiver(audio_socket_fd_, audio_rtp_port_)) {
-        if (socket_fd_ >= 0)
-            close(socket_fd_);
-        if (audio_socket_fd_ >= 0)
-            close(audio_socket_fd_);
-        socket_fd_ = -1;
-        audio_socket_fd_ = -1;
-        return false;
+    if (!direct_media_) {
+        if (!bind_receiver(socket_fd_, rtp_port_) || !bind_receiver(audio_socket_fd_, audio_rtp_port_)) {
+            if (socket_fd_ >= 0)
+                close(socket_fd_);
+            if (audio_socket_fd_ >= 0)
+                close(audio_socket_fd_);
+            socket_fd_ = -1;
+            audio_socket_fd_ = -1;
+            return false;
+        }
     }
 
     rtc::Configuration config;
@@ -155,6 +159,7 @@ bool BrowserPeer::start(const std::string& remote_offer) {
             .sdp = sdp_str,
             .rtp_port = rtp_port_,
             .audio_rtp_port = audio_rtp_port_,
+            .direct_media = direct_media_,
         }));
     };
 
@@ -172,8 +177,10 @@ bool BrowserPeer::start(const std::string& remote_offer) {
     });
 
     running_ = true;
-    receiver_thread_ = std::thread(&BrowserPeer::receive_loop, this, socket_fd_, true);
-    audio_receiver_thread_ = std::thread(&BrowserPeer::receive_loop, this, audio_socket_fd_, false);
+    if (!direct_media_) {
+        receiver_thread_ = std::thread(&BrowserPeer::receive_loop, this, socket_fd_, true);
+        audio_receiver_thread_ = std::thread(&BrowserPeer::receive_loop, this, audio_socket_fd_, false);
+    }
     try {
         // Parse dynamic payload types from the browser offer
         video_pt_ = 102;
@@ -204,12 +211,6 @@ bool BrowserPeer::start(const std::string& remote_offer) {
         video_reporter_ = std::make_shared<rtc::RtcpSrReporter>(video_rtp_config_);
         video_reporter_->addToChain(std::make_shared<TrackNackResponder>(ssrc_, 2048));
         video_track_->setMediaHandler(video_reporter_);
-        video_track_->onOpen([this]() {
-            std::cerr << "[BrowserPeer " << viewer_id_ << "] Video track OPENED (WebRTC streaming active)!"
-                      << std::endl;
-            if (event_cb_)
-                event_cb_(to_json(EventKeyframeRequested{.did = did_}));
-        });
 
         rtc::Description::Audio audio("1", rtc::Description::Direction::SendOnly);
         audio.addOpusCodec(audio_pt_);
@@ -219,20 +220,55 @@ bool BrowserPeer::start(const std::string& remote_offer) {
         audio_reporter_ = std::make_shared<rtc::RtcpSrReporter>(audio_rtp_config_);
         audio_reporter_->addToChain(std::make_shared<TrackNackResponder>(audio_ssrc_, 512));
         audio_track_->setMediaHandler(audio_reporter_);
-        audio_track_->onOpen(
-            [this]() { std::cerr << "[BrowserPeer " << viewer_id_ << "] Audio track OPENED!" << std::endl; });
+
+        if (direct_media_ && relay) {
+            direct_feed_ = std::make_shared<DirectWebRtcFeed>(
+                relay->live_gop_cache(),
+                relay,
+                DirectWebRtcFeed::Config{
+                    .video_pt = video_pt_,
+                    .audio_pt = audio_pt_,
+                    .video_ssrc = ssrc_,
+                    .audio_ssrc = audio_ssrc_,
+                    .video_track = video_track_,
+                    .audio_track = audio_track_,
+                    .video_rtp_config = video_rtp_config_,
+                    .audio_rtp_config = audio_rtp_config_,
+                    .video_reporter = video_reporter_,
+                    .audio_reporter = audio_reporter_,
+                });
+        }
+        std::weak_ptr<DirectWebRtcFeed> weak_feed = direct_feed_;
+        video_track_->onOpen([this, weak_feed]() {
+            std::cerr << "[BrowserPeer " << viewer_id_ << "] Video track OPENED (WebRTC streaming active)!"
+                      << std::endl;
+            if (auto feed = weak_feed.lock())
+                feed->notify_track_open();
+            if (event_cb_)
+                event_cb_(to_json(EventKeyframeRequested{.did = did_}));
+        });
+
+        audio_track_->onOpen([this, weak_feed]() {
+            std::cerr << "[BrowserPeer " << viewer_id_ << "] Audio track OPENED!" << std::endl;
+            if (auto feed = weak_feed.lock())
+                feed->notify_track_open();
+        });
+
+        if (direct_feed_)
+            direct_feed_->start();
 
         pc_->setRemoteDescription(rtc::Description(remote_offer, "offer"));
         pc_->setLocalDescription(rtc::Description::Type::Answer);
-        answer_timer_thread_ = std::thread([this, emit_answer_if_ready]() {
-            for (int i = 0; i < 20 && !answer_sent_.load() && running_.load(); ++i) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        const int settle_ticks = ice_servers_.empty() ? 2 : 19;
+        answer_timer_thread_ = std::thread([this, emit_answer_if_ready, settle_ticks]() {
+            for (int i = 0; i < 100 && !answer_sent_.load() && running_.load(); ++i) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
                 bool has_cands = false;
                 {
                     std::lock_guard<std::mutex> lk(cand_mutex_);
                     has_cands = !local_candidates_.empty();
                 }
-                if (has_cands && i >= 3) {
+                if (has_cands && i >= settle_ticks) {
                     emit_answer_if_ready();
                     break;
                 }
@@ -326,6 +362,8 @@ void BrowserPeer::add_candidate(const std::string& candidate, const std::string&
 
 void BrowserPeer::stop() {
     running_ = false;
+    if (direct_feed_)
+        direct_feed_->stop();
     if (socket_fd_ >= 0) {
         shutdown(socket_fd_, SHUT_RDWR);
         close(socket_fd_);
@@ -365,6 +403,7 @@ void BrowserPeer::stop() {
         }
         pc_.reset();
     }
+    direct_feed_.reset();
 }
 
 }  // namespace haus

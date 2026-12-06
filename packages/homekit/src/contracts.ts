@@ -236,6 +236,7 @@ export interface Entry {
   updating?: boolean;
   fingerprint?: string;
   lastActivity?: number;
+  motionActive?: boolean;
 }
 export interface RpcOptions {
   method: string;

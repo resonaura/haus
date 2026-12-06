@@ -673,6 +673,12 @@ export class HomeKitCameras {
     if (!entry || entry.closed) return;
     const activity = this.activity.status(cameraId);
     const active = Boolean(activity.available && activity.active && this.cameraActive(entry));
+    if (entry.motionActive !== active) {
+      entry.motionActive = active;
+      console.log(
+        `[homekit] motion ${cameraId}: ${active ? 'detected' : 'clear'} (recordingActive=${Boolean(entry.recordingActive)} prebufferReady=${Boolean(entry.prebufferReady)})`,
+      );
+    }
     entry.motion.updateCharacteristic(this.hap.Characteristic.MotionDetected, active);
     if (active) entry.lastActivity = this.now();
   }

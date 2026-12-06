@@ -54,9 +54,12 @@ export function gatherViewerIce(peer: RTCPeerConnection, signal: AbortSignal, ti
   if (signal.aborted) return Promise.reject(new Error('Viewer closed.'));
   if (peer.iceGatheringState === 'complete') return Promise.resolve();
   return new Promise<void>((resolve, reject) => {
+    let settleTimer: ReturnType<typeof setTimeout> | undefined;
     const finish = () => {
       clearTimeout(timer);
+      if (settleTimer) clearTimeout(settleTimer);
       peer.removeEventListener('icegatheringstatechange', changed);
+      peer.removeEventListener('icecandidate', onCandidate);
       signal.removeEventListener('abort', aborted);
       if (signal.aborted) reject(new Error('Viewer closed.'));
       else resolve();
@@ -64,9 +67,22 @@ export function gatherViewerIce(peer: RTCPeerConnection, signal: AbortSignal, ti
     const changed = () => {
       if (peer.iceGatheringState === 'complete') finish();
     };
+    const onCandidate = (event: Event) => {
+      const candidate = (event as RTCPeerConnectionIceEvent).candidate?.candidate;
+      if (!candidate) {
+        finish();
+        return;
+      }
+      // Once a real LAN UDP host candidate arrives, settle briefly for sibling NICs
+      // instead of blocking on virtual/mDNS interface timeouts.
+      if (!settleTimer && /\budp\b/i.test(candidate) && /\btyp host\b/i.test(candidate)) {
+        settleTimer = setTimeout(finish, Math.min(40, timeoutMs));
+      }
+    };
     const aborted = () => finish();
     const timer = setTimeout(finish, timeoutMs);
     peer.addEventListener('icegatheringstatechange', changed);
+    peer.addEventListener('icecandidate', onCandidate);
     signal.addEventListener('abort', aborted, { once: true });
   });
 }

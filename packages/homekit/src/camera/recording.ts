@@ -192,7 +192,9 @@ export async function* streamHomeKitRecording(
   }
   const combined = signal ? AbortSignal.any([signal, abort.signal]) : abort.signal;
   let reader: PacketReply | undefined;
+  let fragments = 0;
   try {
+    console.log(`[homekit] hksv stream started (${entry.cameraId}, streamId=${streamId})`);
     reader = await host.call<PacketReply>(route, { action: 'open' }, combined);
     yield { data: Buffer.from(reader.data!, 'base64'), isLast: false };
     let cursor = reader.cursor;
@@ -206,6 +208,7 @@ export async function* streamHomeKitRecording(
       if (combined.aborted) return;
       if (!packet.data) continue;
       cursor = packet.cursor;
+      fragments++;
       if (host.activity.status(entry.cameraId).active) entry.lastActivity = host.now();
       const lastActivity = Math.max(entry.lastActivity ?? 0, started);
       const last = host.now() - lastActivity > 10000 || host.now() - started > 300000;
@@ -218,6 +221,9 @@ export async function* streamHomeKitRecording(
     }
     throw error;
   } finally {
+    console.log(
+      `[homekit] hksv stream finished (${entry.cameraId}, streamId=${streamId}, fragments=${fragments})`,
+    );
     entry.recordStreams.delete(streamId);
     if (reader)
       await host.call(route, { action: 'close', readerId: reader.readerId }).catch(() => {});
