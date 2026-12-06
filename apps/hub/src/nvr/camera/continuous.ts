@@ -32,7 +32,10 @@ export async function serveCameraTransport(
   lease.unref();
   service.serving++;
   try {
-    const stream = cameraTransportStream(runtime, service.engine.localRtsp(id), lifetime.signal);
+    const stream =
+      (await service.engine.openTransportStream?.(id, lifetime.signal)) ??
+      cameraTransportStream(runtime, service.engine.localRtsp(id), lifetime.signal);
+    response.socket?.setNoDelay(true);
     response.writeHead(200, {
       'Content-Type': 'video/mp2t',
       'Cache-Control': 'no-store',

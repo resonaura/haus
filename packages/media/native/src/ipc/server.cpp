@@ -90,6 +90,7 @@ IpcServer::~IpcServer() {
     running_ = false;
     std::lock_guard<std::mutex> lock(sessions_mutex_);
     homekit_streams_.clear();
+    mpegts_streams_.clear();
     viewers_.clear();
     relays_.clear();
     sessions_.clear();
@@ -186,6 +187,7 @@ void IpcServer::handle_command(const std::string& line) {
         }
         std::lock_guard<std::mutex> lock(sessions_mutex_);
         std::erase_if(homekit_streams_, [&](const auto& entry) { return entry.second->did() == cmd_dto.did; });
+        std::erase_if(mpegts_streams_, [&](const auto& entry) { return entry.second->did() == cmd_dto.did; });
         relays_.erase(cmd_dto.did);
         auto relay = std::make_shared<RTSPServer>(cmd_dto.rtsp_port, cmd_dto.rtsp_path, nullptr, false, true);
         relay->set_media_ready_callback([this, did = cmd_dto.did]() {
@@ -216,6 +218,7 @@ void IpcServer::handle_command(const std::string& line) {
     } else if (cmd == "stop_relay") {
         std::lock_guard<std::mutex> lock(sessions_mutex_);
         std::erase_if(homekit_streams_, [&](const auto& entry) { return entry.second->did() == cmd_dto.did; });
+        std::erase_if(mpegts_streams_, [&](const auto& entry) { return entry.second->did() == cmd_dto.did; });
         relays_.erase(cmd_dto.did);
     } else if (cmd == "start_homekit") {
         if (cmd_dto.stream_id.empty() || cmd_dto.did.empty()) {
@@ -286,6 +289,58 @@ void IpcServer::handle_command(const std::string& line) {
     } else if (cmd == "stop_homekit") {
         std::lock_guard<std::mutex> lock(sessions_mutex_);
         homekit_streams_.erase(cmd_dto.stream_id);
+    } else if (cmd == "start_mpegts") {
+        if (cmd_dto.stream_id.empty() || cmd_dto.did.empty()) {
+            send_event(to_json(EventMpegTsStarted{
+                .stream_id = cmd_dto.stream_id,
+                .did = cmd_dto.did,
+                .started = false,
+                .reason = "invalid_request",
+            }));
+            return;
+        }
+        std::lock_guard<std::mutex> lock(sessions_mutex_);
+        mpegts_streams_.erase(cmd_dto.stream_id);
+        auto it = relays_.find(cmd_dto.did);
+        if (it == relays_.end()) {
+            send_event(to_json(EventMpegTsStarted{
+                .stream_id = cmd_dto.stream_id,
+                .did = cmd_dto.did,
+                .started = false,
+                .reason = "relay_not_found",
+            }));
+            return;
+        }
+        if (it->second->is_hevc()) {
+            send_event(to_json(EventMpegTsStarted{
+                .stream_id = cmd_dto.stream_id,
+                .did = cmd_dto.did,
+                .started = false,
+                .reason = "not_h264",
+            }));
+            return;
+        }
+        auto stream = std::make_unique<MpegTsStream>();
+        if (!stream->start(it->second->live_gop_cache(), cmd_dto.stream_id, cmd_dto.did)) {
+            send_event(to_json(EventMpegTsStarted{
+                .stream_id = cmd_dto.stream_id,
+                .did = cmd_dto.did,
+                .started = false,
+                .reason = "not_ready",
+            }));
+            return;
+        }
+        const int port = stream->port();
+        mpegts_streams_[cmd_dto.stream_id] = std::move(stream);
+        send_event(to_json(EventMpegTsStarted{
+            .stream_id = cmd_dto.stream_id,
+            .did = cmd_dto.did,
+            .port = port,
+            .started = true,
+        }));
+    } else if (cmd == "stop_mpegts") {
+        std::lock_guard<std::mutex> lock(sessions_mutex_);
+        mpegts_streams_.erase(cmd_dto.stream_id);
     } else if (cmd == "reset_relay") {
         std::lock_guard<std::mutex> lock(sessions_mutex_);
         auto it = relays_.find(cmd_dto.did);

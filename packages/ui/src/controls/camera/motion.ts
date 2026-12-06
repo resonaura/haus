@@ -12,6 +12,7 @@ export class FilmstripMotion {
   private gestureUntil = 0;
   private pinned = false;
   private finalSeek = false;
+  private browseTarget: number | undefined;
   private seekAt = -Infinity;
   private seekLeft = NaN;
   private inputAt = -Infinity;
@@ -23,10 +24,20 @@ export class FilmstripMotion {
     this.left = left;
     this.initialized = true;
     this.gestureUntil = now + 180;
+    this.browseTarget = undefined;
     this.pinned = true;
     this.finalSeek = true;
   }
+  /** Scroll the timeline to a browsed position without seeking or hijacking active playback. */
+  scrollTo(left: number) {
+    this.browseTarget = left;
+    this.pinned = true;
+    this.finalSeek = false;
+    this.gestureUntil = 0;
+    this.fastUntil = 0;
+  }
   follow() {
+    this.browseTarget = undefined;
     this.pinned = false;
     this.finalSeek = false;
     this.gestureUntil = 0;
@@ -38,6 +49,7 @@ export class FilmstripMotion {
   shift(delta: number) {
     this.left += delta;
     this.seekLeft += delta;
+    if (this.browseTarget !== undefined) this.browseTarget += delta;
   }
   step(input: {
     now: number;
@@ -68,6 +80,13 @@ export class FilmstripMotion {
       this.left = input.nativeLeft;
       this.finalSeek = false;
       seek = settled = true;
+    } else if (this.browseTarget !== undefined) {
+      const distance = this.browseTarget - this.left;
+      this.left =
+        !this.initialized || input.reduced || Math.abs(distance) < 0.01
+          ? this.browseTarget
+          : this.left + distance * (1 - Math.exp(-input.delta / 40));
+      if (Math.abs(this.browseTarget - this.left) < 0.01) this.left = this.browseTarget;
     } else {
       if (input.playing) this.pinned = false;
       if (!this.pinned) {
@@ -84,12 +103,16 @@ export class FilmstripMotion {
       }
     }
     this.initialized = true;
+    const easing =
+      this.browseTarget !== undefined
+        ? Math.abs(this.browseTarget - this.left) >= 0.01
+        : !this.pinned && Math.abs(input.target - this.left) >= 0.01;
     return {
       left: this.left,
       manual: manual || this.pinned,
       seek,
       settled,
-      animating: manual || (!this.pinned && Math.abs(input.target - this.left) >= 0.01),
+      animating: manual || easing,
     };
   }
 }

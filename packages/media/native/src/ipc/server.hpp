@@ -14,6 +14,7 @@
 #include <atomic>
 #include "session.hpp"
 #include "homekit/stream.hpp"
+#include "mpegts/stream.hpp"
 #include "webrtc/browser_peer.hpp"
 
 namespace haus {
@@ -35,6 +36,7 @@ private:
     std::unordered_map<std::string, std::unique_ptr<StreamSession>> sessions_;
     std::unordered_map<std::string, std::unique_ptr<BrowserPeer>> viewers_;
     std::unordered_map<std::string, std::unique_ptr<HomeKitStream>> homekit_streams_;
+    std::unordered_map<std::string, std::unique_ptr<MpegTsStream>> mpegts_streams_;
     std::unordered_map<std::string, std::shared_ptr<RTSPServer>> relays_;
 };
 

@@ -8,6 +8,7 @@ import {
   CameraOfflinePanel,
   type CameraReconnectPort,
   CameraVideo,
+  CameraViewMode,
   CameraStill,
   cameraStageMediaStyle,
 } from '@haus/ui/components';
@@ -18,6 +19,49 @@ import { demoCameraPreviewSrc } from './preview-image.js';
 import type { GpuiCameraStreams } from './stream.js';
 
 export type CameraLiveState = 'connecting' | 'playing' | 'reconnecting' | 'stopped';
+
+export interface CameraViewState {
+  readonly view: CameraViewMode;
+  readonly selectedRecording?: CameraEvent;
+  readonly liveState: CameraLiveState;
+  readonly playing: boolean;
+}
+
+export type CameraViewAction =
+  | { readonly type: 'noop' }
+  | { readonly type: 'retry' }
+  | {
+      readonly type: 'transition';
+      readonly view: CameraViewMode;
+      readonly selectedRecording?: CameraEvent;
+      readonly liveState?: CameraLiveState;
+      readonly playing?: boolean;
+    };
+
+/** Resolve Live/Events tab switches without resetting an already-playing live viewport. */
+export function resolveCameraViewSelection(
+  current: CameraViewState,
+  nextView: CameraViewMode,
+): CameraViewAction {
+  if (nextView === CameraViewMode.Live) {
+    if (current.view === CameraViewMode.Live && !current.selectedRecording) {
+      return current.liveState === 'stopped' ? { type: 'retry' } : { type: 'noop' };
+    }
+    return {
+      type: 'transition',
+      view: CameraViewMode.Live,
+      selectedRecording: undefined,
+      liveState: 'connecting',
+      playing: true,
+    };
+  }
+  if (current.view === nextView) return { type: 'noop' };
+  return {
+    type: 'transition',
+    view: nextView,
+    selectedRecording: current.selectedRecording,
+  };
+}
 
 export function shiftCameraDay(day: string, delta: number): string {
   const date = new Date(`${day}T12:00:00`);

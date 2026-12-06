@@ -27,6 +27,7 @@ struct LiveGopSink {
     virtual ~LiveGopSink() = default;
     virtual void on_video_rtp(const uint8_t* data, size_t len) = 0;
     virtual void on_opus_rtp(const uint8_t* data, size_t len) = 0;
+    virtual void on_aac_rtp(const uint8_t* /*data*/, size_t /*len*/) {}
     virtual void on_discontinuity() = 0;
 };
 
@@ -34,6 +35,8 @@ struct LiveGopSnapshot {
     uint64_t id = 0;
     std::vector<std::vector<uint8_t>> gop_video;
     std::vector<std::vector<uint8_t>> recent_audio;
+    std::vector<std::vector<uint8_t>> recent_aac;
+    bool aac_fresh = false;
 };
 
 inline size_t rtp_header_length(const uint8_t* data, size_t len) {
@@ -88,7 +91,9 @@ public:
     static constexpr size_t kMaxGopBytes = 8 * 1024 * 1024;
     static constexpr size_t kMaxGopPackets = 8192;
     static constexpr size_t kMaxOpusRing = 2;
+    static constexpr size_t kMaxAacRing = 4;
     static constexpr int64_t kOpusStaleMs = 5000;
+    static constexpr int64_t kAacStaleMs = 5000;
 
     void on_video_rtp(const uint8_t* data, size_t len) {
         const size_t hdr = rtp_header_length(data, len);
@@ -219,6 +224,24 @@ public:
             sink->on_opus_rtp(data, len);
     }
 
+    void on_aac_rtp(const uint8_t* data, size_t len) {
+        if (!data || len <= 12 || (data[0] >> 6) != 2)
+            return;
+        std::vector<std::shared_ptr<LiveGopSink>> sinks;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (aac_ring_.size() >= kMaxAacRing)
+                aac_ring_.pop_front();
+            aac_ring_.emplace_back(data, data + len);
+            last_aac_ms_ = steady_now_ms();
+            sinks.reserve(subscribers_.size());
+            for (const auto& entry : subscribers_)
+                sinks.push_back(entry.sink);
+        }
+        for (const auto& sink : sinks)
+            sink->on_aac_rtp(data, len);
+    }
+
     void clear() {
         std::vector<std::shared_ptr<LiveGopSink>> sinks;
         {
@@ -231,6 +254,8 @@ public:
             in_idr_ = false;
             opus_ring_.clear();
             last_opus_ms_ = 0;
+            aac_ring_.clear();
+            last_aac_ms_ = 0;
             sinks.reserve(subscribers_.size());
             for (const auto& entry : subscribers_)
                 sinks.push_back(entry.sink);
@@ -250,6 +275,11 @@ public:
         return (steady_now_ms() - last_opus_ms_) < kOpusStaleMs;
     }
 
+    bool is_mpegts_ready() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return has_gop_ && !gop_pkts_.empty();
+    }
+
     LiveGopSnapshot subscribe(std::shared_ptr<LiveGopSink> sink) {
         std::lock_guard<std::mutex> lock(mutex_);
         LiveGopSnapshot snap;
@@ -257,6 +287,8 @@ public:
         if (has_gop_)
             snap.gop_video = gop_pkts_;
         snap.recent_audio.assign(opus_ring_.begin(), opus_ring_.end());
+        snap.recent_aac.assign(aac_ring_.begin(), aac_ring_.end());
+        snap.aac_fresh = !aac_ring_.empty() && (steady_now_ms() - last_aac_ms_) < kAacStaleMs;
         subscribers_.push_back({snap.id, std::move(sink)});
         return snap;
     }
@@ -305,6 +337,8 @@ private:
     uint32_t idr_ts_ = 0;
     std::deque<std::vector<uint8_t>> opus_ring_;
     int64_t last_opus_ms_ = 0;
+    std::deque<std::vector<uint8_t>> aac_ring_;
+    int64_t last_aac_ms_ = 0;
     uint64_t next_id_ = 0;
     std::vector<SubscriberEntry> subscribers_;
 };

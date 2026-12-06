@@ -94,24 +94,34 @@ export async function* decodeVideoFrames(
         ? [
             '-fflags',
             '+genpts+discardcorrupt',
+            '-fpsprobesize',
+            '0',
             '-probesize',
-            '1048576',
+            hls ? '262144' : '131072',
             '-analyzeduration',
-            '1500000',
+            hls ? '500000' : '50000',
             '-flags',
             'low_delay',
+            ...(!hls ? ['-thread_type', 'slice'] : []),
           ]
-        : []),
-      // Live pictures use the presentation clock; a second demux clock stalls segmented inputs.
-      ...(!live ? ['-re'] : []),
-      ...(hls ? ['-live_start_index', '-1'] : []),
-      '-hwaccel',
-      'auto',
+        : [
+            '-fpsprobesize',
+            '0',
+            '-probesize',
+            '131072',
+            '-analyzeduration',
+            '100000',
+            '-flags',
+            'low_delay',
+            '-thread_type',
+            'slice',
+          ]),
+      ...(hls ? ['-live_start_index', '-1', '-hwaccel', 'auto'] : []),
       ...(live ? ['-f', hls ? 'hls' : 'mpegts'] : []),
       ...seekArgs,
       '-i',
       source.href,
-      ...videoOutputArgs({ width, height, fps, audio: Boolean(audio) }),
+      ...videoOutputArgs({ width, height, fps, audio: Boolean(audio), discardPreroll }),
     ],
     { stdio: audio ? ['ignore', 'pipe', 'pipe', 'pipe'] : ['ignore', 'pipe', 'pipe'] },
   );
@@ -156,19 +166,12 @@ export async function* decodeVideoFrames(
     let filled = 0;
     const bitmap = new VideoBitmapReader();
     let frameIndex = 0;
-    let primingTime: number | undefined;
     let firstTime: number | undefined;
     let prepared = false;
     const playout = new VideoPlayoutClock(() => sound?.playbackTime(), scope, { live });
     const stamp = async (frame: VideoFrame): Promise<VideoFrame | undefined> => {
       const time = timingAvailable ? await timestamps.take(frameIndex++, scope) : undefined;
       if (time === undefined || !Number.isFinite(time)) return frame;
-      // Decode the cached IDR to initialize references, but wait for live cadence before
-      // anchoring video/audio or announcing playback. Duplicate AUD pictures are pre-roll too.
-      if (discardPreroll) {
-        primingTime ??= time;
-        if (time - primingTime < 1 / 120) return undefined;
-      }
       firstTime ??= time;
       sound?.setOrigin(firstTime);
       const seconds = Math.max(0, time - (firstTime ?? 0)) + (startSeconds ?? 0);

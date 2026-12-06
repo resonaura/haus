@@ -156,6 +156,15 @@ struct EventHomeKitStarted {
     std::string reason;
 };
 
+struct EventMpegTsStarted {
+    std::string event = "mpegts_started";
+    std::string stream_id;
+    std::string did;
+    int port = 0;
+    bool started = false;
+    std::string reason;
+};
+
 template<typename T>
 std::string to_json(const T& val) {
     std::string out;

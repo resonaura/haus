@@ -119,8 +119,13 @@ it.each(['hls', 'mpegts'] as const)(
       if (transport === 'mpegts') {
         expect(args).not.toContain('-live_start_index');
         expect(args).not.toContain('-re');
-      } else expect(args).toContain('-live_start_index');
-      expect(args).toContain('vflip,showinfo=checksum=0');
+        expect(args).toContain(
+          'select=isnan(start_t)+gte(t-start_t\\,1/120),vflip,showinfo=checksum=0',
+        );
+      } else {
+        expect(args).toContain('-live_start_index');
+        expect(args).toContain('vflip,showinfo=checksum=0');
+      }
     } finally {
       await frames.return(undefined);
       await streams.close();
@@ -298,16 +303,17 @@ it('keeps cameras with the same entity ID on different Hubs independent', async 
   }
 });
 
-it('validates recording UUIDs and tears down relay and viewer cleanly on openRecording', async () => {
+it('validates recording UUIDs, reuses a warm hub viewer across scrubs, and clears on shutdown', async () => {
   const clear = vi.fn();
   const media = vi.fn(async () => new Response(null, { status: 404 }));
-  const spawn = vi.spyOn(OneFrameMedia.prototype, 'spawn');
-  const runtime = new OneFrameMedia();
-  const streams = new GpuiCameraStreams(runtime, () => ({
+  const createViewer = vi.fn(() => ({
     request: async () => ({}),
     media,
     clear,
   }));
+  const spawn = vi.spyOn(OneFrameMedia.prototype, 'spawn');
+  const runtime = new OneFrameMedia();
+  const streams = new GpuiCameraStreams(runtime, createViewer);
 
   const bad = streams.openRecording(hub, 'not-a-uuid', new AbortController().signal);
   await expect(bad.next()).rejects.toThrow('Invalid recording.');
@@ -319,18 +325,30 @@ it('validates recording UUIDs and tears down relay and viewer cleanly on openRec
     startSeconds: 4.5,
     onStatus: status,
   });
+  let scrubbed: ReturnType<GpuiCameraStreams['openRecording']> | undefined;
   try {
     expect((await frames.next()).done).toBe(false);
     expect(status).toHaveBeenCalledWith('playing');
     expect(spawn).toHaveBeenCalledWith(
       'ffmpeg',
-      expect.arrayContaining(['-ss', '4.5']),
+      expect.arrayContaining(['-ss', '4.5', '-thread_type', 'slice']),
       expect.anything(),
     );
+    expect(spawn.mock.calls[0]?.[1]).not.toContain('-re');
+    expect(spawn.mock.calls[0]?.[1]).not.toContain('-hwaccel');
+    await frames.return(undefined);
+    scrubbed = streams.openRecording(hub, validId, new AbortController().signal, {
+      original: true,
+      startSeconds: 9,
+    });
+    expect((await scrubbed.next()).done).toBe(false);
+    expect(createViewer).toHaveBeenCalledTimes(1);
+    expect(clear).toHaveBeenCalledTimes(0);
   } finally {
     await frames.return(undefined);
-    expect(clear).toHaveBeenCalledTimes(1);
+    await scrubbed?.return(undefined);
     await streams.close();
+    expect(clear).toHaveBeenCalledTimes(1);
     spawn.mockRestore();
   }
 });
@@ -431,5 +449,48 @@ it('remembers mid-view native failures across tab return and retries native afte
     await streams.close();
     spawn.mockRestore();
     clock.mockRestore();
+  }
+});
+
+it('overlaps live.ts HTTP roundtrip with local FFmpeg startup', async () => {
+  const responseGate = gate();
+  let spawnObservedBeforeHeaders = false;
+  let headersResolved = false;
+  const media = vi.fn(async () => {
+    await responseGate.promise;
+    headersResolved = true;
+    return new Response(new Uint8Array([0x47]), { headers: { 'Content-Type': 'video/mp2t' } });
+  });
+  const request = vi.fn(async () => ({
+    warm: true,
+    streamPath: `/api/cameras/${id}/live/index.m3u8`,
+    nativeStreamPath: `/api/cameras/${id}/live.ts`,
+  }));
+  const baseSpawn = OneFrameMedia.prototype.spawn;
+  const spawn = vi.spyOn(OneFrameMedia.prototype, 'spawn').mockImplementation(function (
+    this: OneFrameMedia,
+    ...args: Parameters<OneFrameMedia['spawn']>
+  ) {
+    if (!headersResolved) spawnObservedBeforeHeaders = true;
+    responseGate.resolve();
+    return baseSpawn.apply(this, args);
+  });
+  const streams = new GpuiCameraStreams(
+    new OneFrameMedia(),
+    () => ({ request, media, clear: vi.fn() }),
+    undefined,
+    'mpegts',
+  );
+  const frames = streams.open(hub, id, new AbortController().signal);
+  try {
+    expect((await frames.next()).value).toMatchObject({ width: 16, height: 8 });
+    expect(spawnObservedBeforeHeaders).toBe(true);
+    expect(spawn.mock.calls[0]?.[1]).toContain('-thread_type');
+    expect(spawn.mock.calls[0]?.[1]).toContain('slice');
+  } finally {
+    responseGate.resolve();
+    await frames.return(undefined);
+    await streams.close();
+    spawn.mockRestore();
   }
 });

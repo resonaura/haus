@@ -17,6 +17,8 @@ const cancelled = () =>
 export class CameraWarmLease {
   private readonly readers = new Set<Reader>();
   private readonly views = new Map<symbol, () => void>();
+  private readonly prewarms = new Map<symbol, () => void>();
+  private prewarmDenied = false;
   private state?: CameraWarmStatus;
   private possible = false;
   private retiring = false;
@@ -47,7 +49,7 @@ export class CameraWarmLease {
     return this.possible;
   }
   get hasViews(): boolean {
-    return this.views.size > 0;
+    return this.views.size > 0 || this.prewarms.size > 0;
   }
   get releasePending(): boolean {
     return this.possible && this.retiring;
@@ -70,6 +72,21 @@ export class CameraWarmLease {
     };
     this.views.set(view, stop);
     signal.addEventListener('abort', stop, { once: true });
+    return stop;
+  }
+
+  /** Eagerly warms a wired camera lease in the background; battery cameras release immediately. */
+  prewarm(signal: AbortSignal): () => void {
+    if (signal.aborted) throw signal.reason ?? cancelled();
+    const token = Symbol();
+    const stop = () => {
+      signal.removeEventListener('abort', stop);
+      if (!this.prewarms.delete(token)) return;
+      if (!this.failing) this.wake();
+    };
+    this.prewarms.set(token, stop);
+    signal.addEventListener('abort', stop, { once: true });
+    if (!this.failing && !this.prewarmDenied) this.wake();
     return stop;
   }
 
@@ -118,6 +135,9 @@ export class CameraWarmLease {
   private wanted(): boolean {
     return (
       this.readers.size > 0 ||
+      (this.prewarms.size > 0 &&
+        !this.prewarmDenied &&
+        (this.state === undefined || this.state.retentionAllowed === true)) ||
       ((this.views.size > 0 || this.options.canRetain?.() === true) &&
         this.state?.retentionAllowed === true &&
         this.until > Date.now())
@@ -164,6 +184,8 @@ export class CameraWarmLease {
               const state = await this.request(true, renewal ? 8000 : 20_000);
               if (!state.warm) throw new Error('The camera stream could not be warmed.');
               this.state = state;
+              if (!state.retentionAllowed && !this.readers.size && this.prewarms.size > 0)
+                this.prewarmDenied = true;
               this.armHeartbeat();
               continue;
             }
@@ -189,7 +211,8 @@ export class CameraWarmLease {
       .finally(() => {
         if (this.cycle === cycle) this.cycle = undefined;
         if (this.dirty && !this.failed) this.wake();
-        if (!this.possible && !this.readers.size && !this.views.size) this.options.onIdle?.();
+        if (!this.possible && !this.readers.size && !this.views.size && !this.prewarms.size)
+          this.options.onIdle?.();
       });
     this.cycle = cycle;
     return cycle;
@@ -238,6 +261,7 @@ export class CameraWarmLease {
       .then(async () => {
         this.failing = true;
         for (const stop of this.views.values()) stop();
+        for (const stop of this.prewarms.values()) stop();
         this.until = 0;
         clearTimeout(this.expiry);
         clearTimeout(this.heartbeat);

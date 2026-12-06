@@ -25,6 +25,8 @@ export interface HostCameraFilmstripProps {
   readonly hasEarlier?: boolean;
   readonly hasLater?: boolean;
   readonly followRevision?: number;
+  /** Scroll the timeline to a specific clip (or Live when `eventId` is omitted) without selecting it. */
+  readonly scrollTarget?: { readonly revision: number; readonly eventId?: string };
   readonly onLater?: () => void;
   readonly onDayChange?: (at: number) => void;
   readonly loading?: boolean;

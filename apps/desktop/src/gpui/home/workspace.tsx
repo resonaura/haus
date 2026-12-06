@@ -24,6 +24,7 @@ import { buildWorkspaceSpotlightItems, type ActiveFallbackMenu } from './menus.j
 import { collectDismissedLightIds, homeDashboard } from './model.js';
 import { navigation, WORKSPACE_ROUTE_LABELS } from './navigation.js';
 import { WorkspaceOverlays } from './overlays.js';
+import { usePrewarmCameras } from '../camera/prewarm.js';
 import { WorkspaceShellView } from './shell-view.js';
 import { NON_DEVICE_ROUTES } from './workspace-props.js';
 import type { HomeWorkspaceProps, WorkspaceEditingConfig } from './workspace-props.js';
@@ -48,6 +49,7 @@ export function HomeWorkspace(props: HomeWorkspaceProps) {
     onRefresh,
   } = props;
   const home = useMemo(() => homeDashboard(snapshot, preferences), [snapshot, preferences]);
+  usePrewarmCameras(props.streaming, home.allCameras, demo);
   const roomIcons = useMemo(
     () => mergeRoomIcons(snapshot.areas, preferences.roomIcons),
     [preferences.roomIcons, snapshot.areas],

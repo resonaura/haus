@@ -138,3 +138,32 @@ it('keeps slow playback in one buffered raster while preserving exact rapid gest
   expect(reverse.pixel + reverse.fraction).toBe(875.25);
   expect(reverse.shouldPaint).toBe(false);
 });
+
+it('scrollTo eases to a browsed calendar offset without seeking or snapping back during playback', () => {
+  const motion = new FilmstripMotion();
+  motion.step({ ...frame, target: 1000, live: true });
+  motion.scrollTo(200);
+  let state = motion.step({ ...frame, now: 16, target: 1000, playing: true });
+  expect(state.seek).toBe(false);
+  expect(state.settled).toBe(false);
+  expect(state.animating).toBe(true);
+  expect(state.left).toBeLessThan(1000);
+  for (let now = 32; now < 1500 && state.animating; now += 16) {
+    state = motion.step({ ...frame, now, target: 1000, playing: true });
+    expect(state.seek).toBe(false);
+  }
+  expect(state.left).toBe(200);
+  expect(state.animating).toBe(false);
+  // Stays pinned at the browsed position even while active video continues playing.
+  expect(motion.step({ ...frame, now: 1600, target: 1050, playing: true })).toMatchObject({
+    left: 200,
+    seek: false,
+    animating: false,
+  });
+  // Prepending older events shifts both current left and browseTarget together.
+  motion.shift(500);
+  expect(motion.step({ ...frame, now: 1616, target: 1550, playing: true }).left).toBe(700);
+  // Explicit follow returns to active video / Live cleanly.
+  motion.follow();
+  expect(motion.step({ ...frame, now: 1632, target: 1550, live: true }).left).toBe(1550);
+});

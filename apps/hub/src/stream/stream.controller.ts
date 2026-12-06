@@ -176,6 +176,7 @@ export class StreamController {
         await upstream.body?.cancel();
         throw new ServiceUnavailableException({ error: 'stream_unavailable' });
       }
+      res.raw.socket?.setNoDelay(true);
       res.header('Content-Type', 'video/mp2t');
       res.header('Cache-Control', 'no-store');
       res.header('X-Accel-Buffering', 'no');

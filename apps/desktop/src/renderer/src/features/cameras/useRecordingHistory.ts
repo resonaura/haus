@@ -6,6 +6,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { recordingDayRange } from '../../model/recording-calendar';
 import type { CameraAvailability, CameraEvent } from '../../model/camera-history';
 import { message } from '../../hooks/useHaus';
 
@@ -39,6 +40,16 @@ const mergeEvents = (old: CameraEvent[], page: CameraEvent[] = []) =>
   [...new Map([...old, ...(page ?? [])].map((event) => [event.id, event])).values()].sort(
     (a, b) => b.startAt - a.startAt || b.id.localeCompare(a.id),
   );
+function extractPage(page: EventsPage): { events: CameraEvent[]; nextCursor: string | null } {
+  const rec: Record<string, unknown> = Object(page);
+  const items = Array.isArray(page?.events)
+    ? page.events
+    : Array.isArray(rec.items)
+      ? (rec.items as CameraEvent[])
+      : [];
+  const nextCursor = page?.nextCursor ?? (typeof rec.cursor === 'string' ? rec.cursor : null);
+  return { events: items, nextCursor };
+}
 export const extractAvailability = (raw?: EventsPage['availability']): CameraAvailability[] =>
   Array.isArray(raw) ? raw : Array.isArray(raw?.segments) ? raw.segments : [];
 
@@ -73,6 +84,7 @@ export function useRecordingHistory(
   const paging = useRef(false);
   const paged = useRef(false);
   const retryAfter = useRef(0);
+  const initialLoad = useRef<Promise<void>>(Promise.resolve());
   const current = useRef({ data, key, allDays: filters.allDays });
   current.current = { data, key, allDays: filters.allDays };
   useEffect(() => {
@@ -90,6 +102,7 @@ export function useRecordingHistory(
     const api = window.hausNative;
     if (demo || !api) {
       setLoading(false);
+      initialLoad.current = Promise.resolve();
       return;
     }
     const refresh = async () => {
@@ -137,7 +150,7 @@ export function useRecordingHistory(
         if (active && !paging.current) setLoading(false);
       }
     };
-    void refresh();
+    initialLoad.current = refresh();
     const timer = setInterval(() => {
       const hasRecording = current.current.data.events.some((item) => item.status === 'recording');
       if (hasRecording || Date.now() % 8000 < 3000) void refresh();
@@ -150,7 +163,7 @@ export function useRecordingHistory(
         event.type === 'helper-live' &&
         (event.topic === 'events' || event.topic === 'cameras' || event.topic === 'home')
       ) {
-        void refresh();
+        initialLoad.current = refresh();
       }
     });
     document.addEventListener('visibilitychange', visible);
@@ -222,6 +235,81 @@ export function useRecordingHistory(
       setData((old) => ({ ...old, events: mergeEvents(old.events, [event]) })),
     [],
   );
+  const ensureDayLoaded = useCallback(
+    async (targetDay: string): Promise<readonly CameraEvent[]> => {
+      await initialLoad.current;
+      const { key: expected, allDays } = current.current;
+      if (demo || !allDays || !window.hausNative) return current.current.data.events;
+      const { from } = recordingDayRange(targetDay);
+      const isCovered = (snapshot: History) => {
+        const oldest = snapshot.events.at(-1);
+        return !snapshot.older || (oldest !== undefined && oldest.startAt < from);
+      };
+      if (isCovered(current.current.data)) return current.current.data.events;
+      const epoch = generation.current;
+      paging.current = true;
+      setLoading(true);
+      let merged = current.current.data;
+      try {
+        let pages = 0;
+        while (merged.older && !isCovered(merged) && pages < 6) {
+          const cursor = merged.older;
+          const pageQuery = new URLSearchParams(expected);
+          pageQuery.delete('to');
+          pageQuery.delete('from');
+          pageQuery.set('direction', 'older');
+          pageQuery.set('cursor', cursor);
+          const page = await window.hausNative.helper<EventsPage>({
+            method: 'GET',
+            path: `/api/events?${pageQuery}`,
+          });
+          if (epoch !== generation.current) return current.current.data.events;
+          const { events: pageEvents, nextCursor: nextCur } = extractPage(page);
+          paged.current = true;
+          merged = {
+            ...merged,
+            events: mergeEvents(merged.events, pageEvents),
+            periods: mergePeriods(merged.periods, page.availability),
+            older: nextCur === cursor ? null : nextCur,
+          };
+          current.current = { ...current.current, data: merged };
+          setData(merged);
+          pages++;
+        }
+        if (!isCovered(merged)) {
+          const jumpQuery = new URLSearchParams(expected);
+          jumpQuery.delete('to');
+          jumpQuery.set('from', String(from));
+          jumpQuery.set('direction', 'newer');
+          const page = await window.hausNative.helper<EventsPage>({
+            method: 'GET',
+            path: `/api/events?${jumpQuery}`,
+          });
+          if (epoch !== generation.current) return current.current.data.events;
+          const { events: pageEvents } = extractPage(page);
+          paged.current = true;
+          merged = {
+            ...merged,
+            events: mergeEvents(merged.events, pageEvents),
+            periods: mergePeriods(merged.periods, page.availability),
+          };
+          current.current = { ...current.current, data: merged };
+          setData(merged);
+        }
+        setError('');
+        return merged.events;
+      } catch (reason) {
+        if (epoch === generation.current) setError(message(reason));
+        return current.current.data.events;
+      } finally {
+        if (epoch === generation.current) {
+          paging.current = false;
+          setLoading(false);
+        }
+      }
+    },
+    [demo],
+  );
   const earlier = useCallback(() => void load('older'), [load]);
   const later = useCallback(() => void load('newer'), [load]);
   return useMemo(
@@ -234,7 +322,8 @@ export function useRecordingHistory(
       addEvent,
       earlier,
       later,
+      ensureDayLoaded,
     }),
-    [data, availability, error, loading, key, earlier, later, addEvent],
+    [data, availability, error, loading, key, earlier, later, addEvent, ensureDayLoaded],
   );
 }

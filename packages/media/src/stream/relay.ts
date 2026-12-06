@@ -138,7 +138,9 @@ export async function openLocalHlsRelay(
           const text = await readManifest(content.body);
           if (!scope.aborted) response.writeHead(200, headers).end(text);
         } else {
+          response.socket?.setNoDelay(true);
           response.writeHead(200, headers);
+          response.flushHeaders();
           await content.body.pipeTo(Writable.toWeb(response), { signal: scope });
         }
       } catch {
@@ -202,11 +204,13 @@ export async function openLocalMediaRelay(
           const val = content.headers.get(key);
           if (val) headers[key] = val;
         }
+        response.socket?.setNoDelay(true);
         response.writeHead(content.status, headers);
         if (method === 'HEAD' || !content.body) {
           await content.body?.cancel();
           response.end();
         } else {
+          response.flushHeaders();
           await content.body.pipeTo(Writable.toWeb(response), { signal: scope });
         }
       } catch {

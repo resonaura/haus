@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
+import type { Readable } from 'node:stream';
 import type { CameraRing, CameraRingOptions } from '@haus/media/recording';
 import type { MediaRuntime } from '@haus/media/pipeline';
 import type { OpenPeerRtspOptions, PeerRtspSession, cameraSource } from '@haus/media/camera';
@@ -37,6 +38,7 @@ export interface CameraSessionsEngine {
     input: { sourceKind: string; cameraId: string },
   ) => Promise<unknown>;
   localRtsp: (id: string) => string;
+  openTransportStream?: (id: string, signal: AbortSignal) => Promise<Readable | undefined>;
   log?: (event: string, payload: Record<string, unknown>) => void;
   remove: (id: string) => Promise<unknown> | unknown;
   stop: () => Promise<unknown> | unknown;

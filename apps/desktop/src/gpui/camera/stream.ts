@@ -3,12 +3,13 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { decodeVideoFrames, type MediaRuntime, type VideoFrame } from '@haus/media/pipeline';
 import type { PlaybackAudioOptions } from '@haus/media/audio';
-import { openLocalHlsRelay, openLocalMediaRelay } from '@haus/media/stream';
+import { openLocalHlsRelay } from '@haus/media/stream';
 import { parseCameraWarmStatus } from '@haus/core/transport';
 import { CameraWarmLease } from '@haus/ui/controls';
 import type { HausHelper } from '../../main/helper.js';
 import { desktopLog } from '../../main/logging/logger.js';
 import { nativeTalkPort } from './talk.js';
+import { openPrefetchedRecordingRelay, streamNativeLiveTransport } from './live-transport.js';
 import { computeReconnectDelayMs } from '../../shared/camera/retry.js';
 
 type Viewer = Pick<HausHelper, 'request' | 'media' | 'clear'> &
@@ -22,7 +23,7 @@ interface RecordingPlaybackOptions {
 }
 const STABLE_PLAYBACK_MS = 30_000;
 const NATIVE_RETRY_MS = 60_000;
-export const CAMERA_STREAM_LIFECYCLE = 8;
+export const CAMERA_STREAM_LIFECYCLE = 10;
 
 interface CameraPlayback {
   readonly hub: string;
@@ -58,6 +59,7 @@ export class GpuiCameraStreams {
   }
   private readonly shutdown = new AbortController();
   private readonly cameras = new Map<string, CameraPlayback>();
+  private readonly recordingViewers = new Map<string, Viewer>();
   private readonly thumbnails = new Map<string, string>();
   private thumbnailBytes = 0;
   private readonly talkJobs = new Set<Promise<void>>();
@@ -81,6 +83,12 @@ export class GpuiCameraStreams {
     const scope = AbortSignal.any([this.shutdown.signal, signal]);
     scope.throwIfAborted();
     return this.camera(hub, id).lease.hold(scope);
+  }
+
+  prewarm(hub: string, id: string, signal: AbortSignal): () => void {
+    const scope = AbortSignal.any([this.shutdown.signal, signal]);
+    scope.throwIfAborted();
+    return this.camera(hub, id).lease.prewarm(scope);
   }
 
   private camera(hub: string, id: string): CameraPlayback {
@@ -201,43 +209,51 @@ export class GpuiCameraStreams {
     }
   }
 
+  private recordingViewer(hub: string): Viewer {
+    const existing = this.recordingViewers.get(hub);
+    if (existing) return existing;
+    const viewer = this.createViewer(hub);
+    this.recordingViewers.set(hub, viewer);
+    return viewer;
+  }
+
   private async *record(
     hub: string,
     eventId: string,
     scope: AbortSignal,
     options?: RecordingPlaybackOptions,
   ): AsyncGenerator<VideoFrame, void> {
-    const viewer = this.createViewer(hub);
+    const viewer = this.recordingViewer(hub);
     const mediaUrl =
       `haus-media://recordings/${eventId}/video` +
       (options?.original ? '?format=1&original=1' : '');
+    const openedAt = performance.now();
     let firstFrame = true;
+    const relay = await openPrefetchedRecordingRelay(
+      (range, reqSignal) => viewer.media(mediaUrl, range, reqSignal),
+      scope,
+    );
     try {
-      const relay = await openLocalMediaRelay(
-        (range, reqSignal) => viewer.media(mediaUrl, range, reqSignal),
-        scope,
-      );
-      try {
-        for await (const frame of decodeVideoFrames(this.media, {
-          source: relay.url,
-          startSeconds: options?.startSeconds,
-          signal: scope,
-          audio: options?.audio && {
-            ...options.audio,
-            output: options.audio.output ?? this.audioOutput,
-          },
-        })) {
-          if (firstFrame) {
-            firstFrame = false;
-            options?.onStatus?.('playing');
-          }
-          yield frame;
+      for await (const frame of decodeVideoFrames(this.media, {
+        source: relay.url,
+        startSeconds: options?.startSeconds,
+        signal: scope,
+        audio: options?.audio && {
+          ...options.audio,
+          output: options.audio.output ?? this.audioOutput,
+        },
+      })) {
+        if (firstFrame) {
+          firstFrame = false;
+          desktopLog.info(
+            `Camera recording first frame (${eventId}): ${Math.round(performance.now() - openedAt)}ms`,
+          );
+          options?.onStatus?.('playing');
         }
-      } finally {
-        await relay.close();
+        yield frame;
       }
     } finally {
-      viewer.clear();
+      await relay.close();
     }
   }
 
@@ -330,6 +346,15 @@ export class GpuiCameraStreams {
       }
     }
     this.recordings.clear();
+    for (const [hub, viewer] of this.recordingViewers) {
+      try {
+        viewer.clear();
+        this.recordingViewers.delete(hub);
+      } catch (error) {
+        this.shutdownFailures.push(error);
+        failures.push(error);
+      }
+    }
     for (const camera of this.cameras.values()) {
       try {
         await camera.lease.close();
@@ -355,6 +380,7 @@ export class GpuiCameraStreams {
     try {
       for (;;) {
         signal.throwIfAborted();
+        const openedAt = performance.now();
         let firstFrameAt: number | undefined;
         let returning = false;
         const preferHls =
@@ -366,6 +392,9 @@ export class GpuiCameraStreams {
             if (firstFrameAt === undefined) {
               firstFrameAt = now;
               hadFrames = true;
+              desktopLog.info(
+                `Camera live first frame (${camera.id}, ${preferHls ? 'hls' : 'mpegts'}): ${Math.round(now - openedAt)}ms`,
+              );
               onStatus?.('playing');
             } else if (now - firstFrameAt >= STABLE_PLAYBACK_MS) {
               restarts = 0;
@@ -424,48 +453,35 @@ export class GpuiCameraStreams {
     try {
       const warmed = await camera.lease.acquire(scope);
       scope = warmed.signal;
+      const resolvedAudio = audio && { ...audio, output: audio.output ?? this.audioOutput };
       continuous = !preferHls && warmed.state.nativeStreamPath === `/api/cameras/${id}/live.ts`;
       scope.throwIfAborted();
-      let initial: Response | undefined;
       if (continuous) {
-        initial = await viewer.media(`haus-media://streams/${id}/live.ts`, null, scope);
-        if (!initial.ok) {
-          const unsupported = [404, 405, 501].includes(initial.status);
-          await initial.body?.cancel();
-          initial = undefined;
-          if (!unsupported) throw new Error('The camera transport is unavailable.');
-          continuous = false;
-        }
+        const nativeHandled = yield* streamNativeLiveTransport({
+          media: this.media,
+          cameraId: id,
+          readMedia: (url, range, requestSignal) => viewer.media(url, range, requestSignal),
+          scope,
+          audio: resolvedAudio,
+        });
+        if (nativeHandled) return;
       }
-      const relay = continuous
-        ? await openLocalMediaRelay(
-            (_range, requestSignal) => {
-              const response = initial;
-              initial = undefined;
-              return response
-                ? Promise.resolve(response)
-                : viewer.media(`haus-media://streams/${id}/live.ts`, null, requestSignal);
-            },
-            scope,
-            'live.ts',
-          )
-        : await openLocalHlsRelay(
-            (asset, requestSignal) =>
-              viewer.media(`haus-media://streams/${id}/${asset}`, null, requestSignal),
-            scope,
-          );
+      const relay = await openLocalHlsRelay(
+        (asset, requestSignal) =>
+          viewer.media(`haus-media://streams/${id}/${asset}`, null, requestSignal),
+        scope,
+      );
       try {
         yield* decodeVideoFrames(this.media, {
           source: relay.url,
           live: true,
-          hls: !continuous,
-          discardPreroll: continuous,
-          audio: audio && { ...audio, output: audio.output ?? this.audioOutput },
+          hls: true,
+          discardPreroll: false,
+          audio: resolvedAudio,
           signal: scope,
         });
       } finally {
         await relay.close();
-        await initial?.body?.cancel();
       }
     } finally {
       lifetime.abort();

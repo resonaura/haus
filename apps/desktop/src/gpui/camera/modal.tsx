@@ -3,8 +3,10 @@ import type { CameraPreviewSnapshot } from '../../shared/camera.js';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  activeCameraCalendarDay,
   recordingDay,
   recordingDayRange,
+  resolveCalendarTimelineTarget,
   nextRecording,
   type CameraDeviceConfig,
   type CameraEvent,
@@ -33,6 +35,7 @@ import {
   CameraModalViewport,
   createDemoCameraConfig,
   formatManualRecordingError,
+  resolveCameraViewSelection,
 } from './modal-stage.js';
 import { demoCameraPreviewSrc } from './preview-image.js';
 import type { GpuiCameraStreams } from './stream.js';
@@ -110,6 +113,12 @@ export function GpuiCameraModal({
   const [ptzOpen, setPtzOpen] = useState(false);
   const [fill, setFill] = useState(true);
   const [day, setDay] = useState(() => recordingDay(Date.now()));
+  const [followRevision, setFollowRevision] = useState(0);
+  const [scrollTarget, setScrollTarget] = useState<{
+    readonly revision: number;
+    readonly eventId?: string;
+  }>();
+  const jumpSeq = useRef(0);
   const [kind, setKind] = useState('all');
   const [selectedRecording, setSelectedRecording] = useState<CameraEvent>();
   const {
@@ -153,6 +162,12 @@ export function GpuiCameraModal({
   );
 
   const today = recordingDay(Date.now());
+  const calendarDay = activeCameraCalendarDay({
+    selectedRecording,
+    expanded: view === CameraViewMode.Events,
+    eventsDay: day,
+    today,
+  });
   const loadRecordingMonth = useMemo(
     () =>
       cameraApi && !demo ? (month: string) => cameraApi.recordedDays(cameraId, month) : undefined,
@@ -251,7 +266,7 @@ export function GpuiCameraModal({
         const next = selectedRecording && nextRecording(events, selectedRecording.id);
         setSelectedRecording(next);
         if (next) seekTo(0, next);
-        setPlaying(Boolean(next));
+        setPlaying(true);
         setLiveState('connecting');
       }}
     />
@@ -278,6 +293,8 @@ export function GpuiCameraModal({
   const chooseEvent = (eventId: string) => {
     const chosen = events.find((item) => item.id === eventId);
     if (!chosen) return;
+    jumpSeq.current++;
+    setFollowRevision((value) => value + 1);
     setSelectedRecording(chosen);
     setView(CameraViewMode.Live);
     seekTo(0, chosen);
@@ -285,11 +302,46 @@ export function GpuiCameraModal({
     setLiveState('connecting');
   };
 
+  const selectView = (nextView: CameraViewMode) => {
+    const action = resolveCameraViewSelection(
+      { view, selectedRecording, liveState, playing },
+      nextView,
+    );
+    if (action.type === 'noop') {
+      if (nextView === CameraViewMode.Live) setFollowRevision((value) => value + 1);
+      return;
+    }
+    if (action.type === 'retry') {
+      retry();
+      return;
+    }
+    setView(action.view);
+    setSelectedRecording(action.selectedRecording);
+    if (action.playing !== undefined) setPlaying(action.playing);
+    if (action.liveState !== undefined) setLiveState(action.liveState);
+  };
+
   const resetToLive = () => {
-    setSelectedRecording(undefined);
-    setLiveState('connecting');
-    setPlaying(false);
+    jumpSeq.current++;
+    setFollowRevision((value) => value + 1);
     setDay(recordingDay(Date.now()));
+    selectView(CameraViewMode.Live);
+  };
+
+  const onCalendarChange = (nextDay: string) => {
+    if (view === CameraViewMode.Events) {
+      setDay(nextDay);
+      return;
+    }
+    const seq = ++jumpSeq.current;
+    void history.ensureDayLoaded(nextDay).then((loaded) => {
+      if (jumpSeq.current !== seq) return;
+      const target = resolveCalendarTimelineTarget(loaded, nextDay);
+      setScrollTarget((previous) => ({
+        revision: (previous?.revision ?? 0) + 1,
+        eventId: target.kind === 'event' ? target.eventId : undefined,
+      }));
+    });
   };
 
   const clock = cameraRecordingClock(selectedRecording, seconds);
@@ -315,6 +367,8 @@ export function GpuiCameraModal({
       offline={history.periods}
       hasEarlier={Boolean(history.older)}
       hasLater={Boolean(history.newer)}
+      followRevision={followRevision}
+      scrollTarget={scrollTarget}
       onEarlier={history.earlier}
       onLater={history.later}
       loading={eventsLoading}
@@ -382,11 +436,11 @@ export function GpuiCameraModal({
       hasSelection={Boolean(selectedRecording)}
       calendar={
         <CameraRecordingCalendar
-          day={day}
+          day={calendarDay}
           today={today}
           markedDays={markedDays}
           loadMonth={loadRecordingMonth}
-          onChange={setDay}
+          onChange={onCalendarChange}
         />
       }
       playing={playing}
@@ -423,13 +477,7 @@ export function GpuiCameraModal({
           onPreferencesPatch={onPreferencesPatch}
         />
       }
-      onSelectView={(nextView) => {
-        setView(nextView);
-        if (nextView === CameraViewMode.Live) {
-          setLiveState('connecting');
-          setSelectedRecording(undefined);
-        }
-      }}
+      onSelectView={selectView}
       onTogglePlay={() => setPlaying((prev) => !prev)}
       onToggleFullscreen={onToggleFullscreen}
       onTogglePtz={() => {

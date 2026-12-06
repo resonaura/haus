@@ -92,6 +92,7 @@ export async function resolveHomeKitRoute(
       .nodes()
       .some((node) => node.enabled && node.roles.includes('stream'));
     if (!hasRemoteStream && !localNode) return localRoute(host, camera, owner);
+    let incompatibleWorker: string | undefined;
     try {
       const source = live
         ? await host.sessions.ensureLive(camera, owner)
@@ -99,12 +100,29 @@ export async function resolveHomeKitRoute(
       if (hasHomeKitMedia(host, source.node.id))
         return await sessionRoute(host, camera, owner, source);
       await host.sessions.release(camera.id, owner).catch(() => {});
+      incompatibleWorker = source.node.id;
+    } catch (error) {
+      if (hasRemoteStream) {
+        console.warn(
+          '[homekit] automatic worker route unavailable; preserving single camera owner:',
+          redactHomeKitError(error),
+        );
+        throw failure();
+      }
+      console.warn('[homekit] automatic worker route fallback:', redactHomeKitError(error));
+    }
+    if (incompatibleWorker) {
+      if (hasRemoteStream) {
+        console.warn(
+          '[homekit] worker lacks HomeKit media; waiting for compatible worker:',
+          incompatibleWorker,
+        );
+        throw failure();
+      }
       console.warn(
         '[homekit] worker lacks HomeKit media; falling back to local encoder:',
-        source.node.id,
+        incompatibleWorker,
       );
-    } catch (error) {
-      console.warn('[homekit] automatic worker route fallback:', redactHomeKitError(error));
     }
     return localRoute(host, camera, owner);
   }

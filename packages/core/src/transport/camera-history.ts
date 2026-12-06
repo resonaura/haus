@@ -156,6 +156,40 @@ export function recordingDayRange(day: string): { readonly from: number; readonl
   return { from, to: date.getTime() };
 }
 
+export type CalendarTimelineTarget =
+  { readonly kind: 'event'; readonly eventId: string } | { readonly kind: 'live' };
+
+/**
+ * Find the earliest ready recording on `targetDay`; if none exist on that day,
+ * fall forward to the earliest ready recording on the nearest subsequent day, or Live.
+ */
+export function resolveCalendarTimelineTarget(
+  events: readonly Pick<CameraEvent, 'id' | 'startAt' | 'status'>[],
+  targetDay: string,
+): CalendarTimelineTarget {
+  const { from } = recordingDayRange(targetDay);
+  const first = chronologicalRecordings(events).find(
+    (event) => event.status === 'ready' && event.startAt >= from,
+  );
+  return first ? { kind: 'event', eventId: first.id } : { kind: 'live' };
+}
+
+/** Date shown on the top calendar: the active video's date, or today when Live. */
+export function activeCameraCalendarDay({
+  selectedRecording,
+  expanded,
+  eventsDay,
+  today = recordingDay(Date.now()),
+}: {
+  readonly selectedRecording?: Pick<CameraEvent, 'startAt'>;
+  readonly expanded: boolean;
+  readonly eventsDay: string;
+  readonly today?: string;
+}): string {
+  if (selectedRecording) return recordingDay(selectedRecording.startAt);
+  return expanded ? eventsDay : today;
+}
+
 /** Local midnights, preserving 23/25-hour days at daylight-saving transitions. */
 export function recordingMonthBoundaries(month: string): number[] {
   const date = new Date(`${month}-01T00:00:00`);

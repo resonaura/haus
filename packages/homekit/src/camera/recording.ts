@@ -13,6 +13,7 @@ const failure = () => Error('HomeKit media is unavailable. Check the camera work
 
 export interface RecordingBridgeHost {
   hap: typeof Hap;
+  cluster?: BridgeOptions['cluster'];
   sessions: BridgeOptions['sessions'];
   registry: BridgeOptions['registry'];
   activity: BridgeOptions['activity'];
@@ -107,14 +108,29 @@ async function applyHomeKitRecording(
     const configuration = buildRecordingProfile(entry.configuration!, audio);
     const settings = host.settings(entry.cameraId);
     const fingerprint = JSON.stringify([settings.processor, configuration]);
-    // Never change the negotiated format of a recording already being consumed.
-    if (entry.recordStreams.size && entry.fingerprint !== fingerprint) return;
-    if (!entry.recordRoute || entry.fingerprint !== fingerprint) {
+    const shouldMigrateLocal =
+      settings.processor === 'auto' &&
+      Boolean(entry.recordRoute?.local) &&
+      Boolean(
+        host.cluster
+          ?.nodes()
+          .some(
+            (node) =>
+              node.enabled &&
+              node.roles.includes('stream') &&
+              host.cluster?.health.get(node.id)?.remote?.features?.homekitMedia === true,
+          ),
+      );
+    // Never change the negotiated format or active route of a recording already being consumed.
+    if (entry.recordStreams.size && (entry.fingerprint !== fingerprint || shouldMigrateLocal))
+      return;
+    if (!entry.recordRoute || entry.fingerprint !== fingerprint || shouldMigrateLocal) {
       if (entry.recordRoute) {
         await host
           .call(entry.recordRoute, { action: 'configure', configuration: null, generation })
           .catch(() => {});
         await host.release(entry.recordRoute);
+        entry.recordRoute = undefined;
       }
       entry.recordRoute = await host.route(entry, entry.owner);
       entry.fingerprint = fingerprint;

@@ -187,7 +187,7 @@ describe('DefaultCameraService standalone vs cluster snapshot fallback', () => {
     expect(snap.buffer.equals(VALID_JPEG)).toBe(true);
   });
 
-  it('falls back to fresh local RTSP capture when cluster snapshot returns a stale cached frame', async () => {
+  it('preserves single camera owner by returning stale cluster snapshot without local RTSP capture when stream nodes exist', async () => {
     const fixture = await createSessionsFixture();
     cleanups.push(fixture.cleanup);
 
@@ -202,6 +202,42 @@ describe('DefaultCameraService standalone vs cluster snapshot fallback', () => {
       at: 1000,
       stale: true,
       checkedAt: Date.now(),
+    });
+
+    const spawnPort = { spawn };
+    const spawnSpy = vi.spyOn(spawnPort, 'spawn');
+    const svc = new DefaultCameraService(
+      undefined,
+      undefined,
+      undefined,
+      snapshots,
+      undefined,
+      undefined,
+      undefined,
+      fixture.sessions,
+    );
+    Object.assign(svc, { mediaRuntime: new MediaRuntime({ spawnProcess: spawnPort.spawn }) });
+    svc.registerCamera({
+      id: 'camera.outdoor_side_camera',
+      name: 'Outdoor Side Camera',
+      rtspUrl: 'rtsp://127.0.0.1:554/live0',
+    });
+
+    const snap = await svc.getSnapshot('camera.outdoor_side_camera');
+    expect(snap.stale).toBe(true);
+    expect(snap.buffer.equals(staleJpeg)).toBe(true);
+    expect(snapSpy).toHaveBeenCalledTimes(1);
+    expect(spawnSpy).not.toHaveBeenCalled();
+  });
+
+  it('captures local RTSP snapshot on standalone hubs without enabled stream nodes', async () => {
+    const fixture = await createSessionsFixture();
+    cleanups.push(fixture.cleanup);
+    fixture.nodes.length = 0;
+
+    const snapshots = new CameraSnapshots({
+      config: { data: fixture.root },
+      sessions: fixture.sessions,
     });
     const rememberSpy = vi.spyOn(snapshots, 'remember');
 
@@ -222,26 +258,19 @@ describe('DefaultCameraService standalone vs cluster snapshot fallback', () => {
       ),
     });
     svc.registerCamera({
-      id: 'camera.outdoor_side_camera',
-      name: 'Outdoor Side Camera',
+      id: 'camera.standalone_cam',
+      name: 'Standalone Camera',
       rtspUrl: 'rtsp://127.0.0.1:554/live0',
     });
 
-    const snap = await svc.getSnapshot('camera.outdoor_side_camera');
+    const snap = await svc.getSnapshot('camera.standalone_cam');
     expect(snap.stale).toBe(false);
     expect(snap.buffer.equals(VALID_JPEG)).toBe(true);
     expect(rememberSpy).toHaveBeenCalledWith(
-      'camera.outdoor_side_camera',
+      'camera.standalone_cam',
       VALID_JPEG,
       expect.any(Number),
       false,
     );
-
-    // Subsequent refreshes skip the failing cluster node during cooldown and capture locally directly.
-    snapSpy.mockClear();
-    Object.assign(svc, { cachedSnapshots: new Map() });
-    const snap2 = await svc.getSnapshot('camera.outdoor_side_camera');
-    expect(snap2.stale).toBe(false);
-    expect(snapSpy).not.toHaveBeenCalled();
   });
 });

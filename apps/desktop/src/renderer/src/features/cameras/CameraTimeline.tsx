@@ -18,10 +18,12 @@ import { RecordingRail } from './RecordingRail';
 import { CameraFilmstrip, cameraGlass } from '@haus/ui/components';
 import { message } from '../../hooks/useHaus';
 import {
+  activeCameraCalendarDay,
   chronologicalRecordings,
   recordingStart,
   nextRecording,
   canPlayOriginalImmediately,
+  resolveCalendarTimelineTarget,
   type CameraEvent,
 } from '../../model/camera-history';
 export type { CameraEvent } from '../../model/camera-history';
@@ -68,8 +70,11 @@ export function CameraTimeline({
   onSelectionChange?: (event: CameraEvent | undefined) => void;
 }) {
   const [day, setDay] = useState(() => recordingDay(Date.now()));
-  const [anchor, setAnchor] = useState<number>();
-  const pendingDay = useRef<string | undefined>(undefined);
+  const [scrollTarget, setScrollTarget] = useState<{
+    readonly revision: number;
+    readonly eventId?: string;
+  }>();
+  const jumpSeq = useRef(0);
   const [kind, setKind] = useState('all');
   const [liveRevision, setLiveRevision] = useState(0);
   const [recording, setRecording] = useState(false);
@@ -81,7 +86,7 @@ export function CameraTimeline({
   const history = useRecordingHistory(
     cameraId,
     demo,
-    expanded ? { from, to: to - 1, kind } : { to: anchor, allDays: true },
+    expanded ? { from, to: to - 1, kind } : { allDays: true },
     onSelectionChange,
   );
   const { availability, events, periods, error, setError, loading, addEvent } = history;
@@ -89,25 +94,25 @@ export function CameraTimeline({
   useEffect(() => {
     if (!expanded) setKind('all');
   }, [expanded]);
-  useEffect(() => {
-    if (!pendingDay.current || loading) return;
-    pendingDay.current = undefined;
-    onSelectionChange?.(events.find((event) => event.status === 'ready'));
-  }, [loading, events, onSelectionChange]);
   const selectDay = (value: string) => {
-    setDay(value);
-    if (!expanded) {
-      const nextAnchor = recordingDayRange(value).to - 1;
-      if (anchor === nextAnchor)
-        onSelectionChange?.(events.find((event) => event.status === 'ready'));
-      else {
-        pendingDay.current = value;
-        setAnchor(nextAnchor);
-      }
+    if (expanded) {
+      setDay(value);
+      return;
     }
+    const seq = ++jumpSeq.current;
+    void history.ensureDayLoaded(value).then((loaded) => {
+      if (jumpSeq.current !== seq) return;
+      const target = resolveCalendarTimelineTarget(loaded, value);
+      setScrollTarget((previous) => ({
+        revision: (previous?.revision ?? 0) + 1,
+        eventId: target.kind === 'event' ? target.eventId : undefined,
+      }));
+    });
   };
   const choose = (event: CameraEvent) => {
     if (event.status !== 'ready') return;
+    jumpSeq.current++;
+    setLiveRevision((value) => value + 1);
     onSelectionChange?.(event);
   };
   useEffect(() => {
@@ -183,10 +188,16 @@ export function CameraTimeline({
       setRecording(false);
     }
   };
+  const calendarDay = activeCameraCalendarDay({
+    selectedRecording: selected,
+    expanded,
+    eventsDay: day,
+    today: recordingDay(Date.now()),
+  });
   const calendar = (
     <RecordingCalendar
       cameraId={cameraId}
-      day={day}
+      day={calendarDay}
       events={events}
       demo={demo}
       onChange={selectDay}
@@ -257,9 +268,8 @@ export function CameraTimeline({
             className="recording-live-button"
             aria-pressed={!selected}
             onPress={() => {
+              jumpSeq.current++;
               setDay(recordingDay(Date.now()));
-              setAnchor(undefined);
-              pendingDay.current = undefined;
               setLiveRevision((value) => value + 1);
               onSelectionChange?.(undefined);
             }}
@@ -367,6 +377,7 @@ export function CameraTimeline({
                 <CameraFilmstrip
                   thumbnailSource={(id) => `haus-media://recordings/${id}/thumbnail`}
                   followRevision={liveRevision}
+                  scrollTarget={scrollTarget}
                   centerRef={timeline}
                   events={ordered}
                   offline={offline}
@@ -384,7 +395,6 @@ export function CameraTimeline({
                   }}
                   hasLater={Boolean(history.newer)}
                   onLater={history.later}
-                  onDayChange={(at) => setDay(recordingDay(at))}
                   onScrub={(id, seconds, playing) => {
                     const event = events.find((item) => item.id === id);
                     if (event) onScrub(event, seconds, playing);

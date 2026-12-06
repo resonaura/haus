@@ -255,11 +255,7 @@ export async function loadCameraSnapshot(ctx: SnapshotLoadContext): Promise<Came
     return { mime: cached.mime, buffer: cached.buffer, at: cached.at, stale: false };
   }
 
-  const preferLocal =
-    Boolean(rtsp || bufferDir) &&
-    (!hasStreamNodes || (localSnapshotPreferredUntil.get(cameraId) ?? 0) > Date.now());
-
-  if (preferLocal) {
+  if (!hasStreamNodes && (rtsp || bufferDir)) {
     const local = await captureLocalSnapshot(mediaRuntime, rtsp, bufferDir);
     if (local) {
       await snapshots?.remember(cameraId, local.buffer, local.at, false).catch(() => undefined);
@@ -271,13 +267,22 @@ export async function loadCameraSnapshot(ctx: SnapshotLoadContext): Promise<Came
       return cluster;
     }
   } else {
+    localSnapshotPreferredUntil.delete(cameraId);
     const cluster = await tryClusterSnapshot(snapshots, target);
     if (cluster && !cluster.stale) return cluster;
-    const local = await captureLocalSnapshot(mediaRuntime, rtsp, bufferDir);
-    if (local) {
-      localSnapshotPreferredUntil.set(cameraId, Date.now() + 5 * 60_000);
-      await snapshots?.remember(cameraId, local.buffer, local.at, false).catch(() => undefined);
-      return local;
+    // Preserve single-owner RTSP access when a remote stream worker is configured:
+    // never open competing direct camera RTSP connections from the hub.
+    if (bufferDir) {
+      try {
+        const buf = await captureBufferFrame(mediaRuntime, bufferDir);
+        if (buf.length > 0) {
+          const at = Date.now();
+          await snapshots?.remember(cameraId, buf, at, false).catch(() => undefined);
+          return { mime: 'image/jpeg', buffer: buf, at, stale: false };
+        }
+      } catch {
+        // fall through to stale cluster or cached frame
+      }
     }
     if (cluster) return cluster;
   }

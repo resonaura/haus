@@ -38,6 +38,7 @@ export function useDomFilmstrip(props: HostCameraFilmstripProps) {
   const wake = useRef(() => {});
   const motion = useRef(new FilmstripMotion());
   const scrubPlayback = useRef(new FilmstripPlayback());
+  const pendingScroll = useRef<HostCameraFilmstripProps['scrollTarget']>(undefined);
   const raster = useRef(new FilmstripRaster(CANVAS_BUFFER));
   const suppressClickUntil = useRef(0);
   const directInput = useRef(false);
@@ -55,12 +56,21 @@ export function useDomFilmstrip(props: HostCameraFilmstripProps) {
   }, [props.playback]);
   useEffect(() => {
     // Live resets navigation, not the canvas, bitmap pool or input listeners.
+    pendingScroll.current = undefined;
     motion.current.follow();
     scrubPlayback.current.finish();
     drag.current = null;
     dirty.current = true;
     wake.current();
   }, [props.followRevision]);
+  useEffect(() => {
+    if (!props.scrollTarget) return;
+    pendingScroll.current = props.scrollTarget;
+    scrubPlayback.current.finish();
+    drag.current = null;
+    dirty.current = true;
+    wake.current();
+  }, [props.scrollTarget?.revision]);
   useEffect(() => {
     const viewport = scroll.current,
       element = canvas.current;
@@ -217,6 +227,13 @@ export function useDomFilmstrip(props: HostCameraFilmstripProps) {
         previousLayout = data;
         rangeKey = '';
         poolKey = '';
+        dirty.current = true;
+      }
+      if (pendingScroll.current) {
+        const scrollLeft = filmstripTarget(data, pendingScroll.current.eventId, 0, 1);
+        pendingScroll.current = undefined;
+        directInput.current = true;
+        motion.current.scrollTo(scrollLeft);
         dirty.current = true;
       }
       const media = current.playbackElement?.current;

@@ -69,6 +69,8 @@ export function CameraOverlayTimeline({
   offline = [],
   hasEarlier,
   hasLater,
+  followRevision,
+  scrollTarget,
   onEarlier,
   onLater,
   loading,
@@ -90,6 +92,8 @@ export function CameraOverlayTimeline({
   readonly offline?: HostCameraFilmstripProps['offline'];
   readonly hasEarlier?: boolean;
   readonly hasLater?: boolean;
+  readonly followRevision?: number;
+  readonly scrollTarget?: HostCameraFilmstripProps['scrollTarget'];
   readonly onEarlier?: () => void;
   readonly onLater?: () => void;
   readonly loading?: boolean;
@@ -190,6 +194,8 @@ export function CameraOverlayTimeline({
               offline={offline}
               hasEarlier={hasEarlier}
               hasLater={hasLater}
+              followRevision={followRevision}
+              scrollTarget={scrollTarget}
               onEarlier={onEarlier}
               onLater={onLater}
               loading={loading}

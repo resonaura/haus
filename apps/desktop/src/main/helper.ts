@@ -394,16 +394,14 @@ export class HausHelper {
             await result.body?.cancel();
           } else if (result.ok) {
             const data = (await result.json()) as { source?: unknown };
-            source = recordingSource(data.source);
-            if (source) {
-              if (this.mediaSources.size >= 16)
-                this.mediaSources.delete(this.mediaSources.keys().next().value!);
-              this.mediaSources.set(sourceKey, source);
-            }
+            source = recordingSource(data.source) ?? { url: '', expiresAt: Date.now() + 60000 };
+            if (this.mediaSources.size >= 16)
+              this.mediaSources.delete(this.mediaSources.keys().next().value!);
+            this.mediaSources.set(sourceKey, source);
           } else await result.body?.cancel();
         }
         if (epoch !== this.epoch) throw new Error('The connected home changed.');
-        if (source) {
+        if (source?.url) {
           response = await fetchMedia(source.url, {
             headers: range ? { Range: range } : {},
             redirect: 'error',

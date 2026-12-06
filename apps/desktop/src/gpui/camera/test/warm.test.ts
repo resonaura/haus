@@ -99,3 +99,38 @@ it('retains an allowed owner briefly across tab dismissal while the window remai
     vi.useRealTimers();
   }
 });
+
+it('prewarms wired cameras so open() skips the initial warm roundtrip and releases battery cameras immediately', async () => {
+  const wired = fixture(true, undefined, true, true);
+  const wiredView = new AbortController();
+  const stopWired = wired.streams.prewarm(hub, id, wiredView.signal);
+  try {
+    await vi.waitFor(() => expect(wired.requests).toEqual([true]));
+    const frames = wired.streams.open(hub, id, new AbortController().signal);
+    try {
+      expect((await frames.next()).done).toBe(false);
+      // Opening an already-prewarmed camera must not trigger a second POST /warm!
+      expect(wired.requests).toEqual([true]);
+    } finally {
+      await frames.return(undefined);
+    }
+    wiredView.abort();
+    stopWired();
+    await vi.waitFor(() => expect(wired.requests).toEqual([true, false]));
+  } finally {
+    wiredView.abort();
+    stopWired();
+    await wired.streams.close();
+  }
+
+  const battery = fixture(true, undefined, true, false);
+  const batteryView = new AbortController();
+  const stopBattery = battery.streams.prewarm(hub, id, batteryView.signal);
+  try {
+    await vi.waitFor(() => expect(battery.requests).toEqual([true, false]));
+  } finally {
+    batteryView.abort();
+    stopBattery();
+    await battery.streams.close();
+  }
+});

@@ -945,6 +945,8 @@ void RTSPServer::feed_raw_rtp(const uint8_t* data, size_t len, bool is_video) {
             return;
         }
 
+        if (audio_is_aac_)
+            live_gop_cache_.on_aac_rtp(data, len);
         last_audio_feed_ms_.store(steady_now_ms(), std::memory_order_relaxed);
         notify_media_ready(false, true);
         std::lock_guard<std::mutex> lock(clients_mutex_);

@@ -48,6 +48,7 @@ export function useNativeCameraPlayback(
   const liveFrames = useCallback(
     (signal: AbortSignal, playback?: HostVideoFramePlayback) => {
       if (!streams || !hub) throw new Error('Streaming unavailable.');
+      reconnectingRef.current = false;
       return streams.open(hub, cameraId, signal, status, playback?.audio);
     },
     [streams, hub, cameraId, status, attempt],

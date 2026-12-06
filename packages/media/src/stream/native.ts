@@ -5,11 +5,10 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { spawn } from 'node:child_process';
-import type { ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
+import type { Readable } from 'node:stream';
 import { privateIp } from '../camera/source.js';
 import { defaultMediaRuntime, MediaRuntime } from '../pipeline/tools.js';
-import type { MediaRuntime as MediaRuntimeType } from '../pipeline/tools.js';
 import { NativeCameraViewers } from './native-viewers.js';
 import { asEvent, isUuid, producerArgs, viewerArgs } from './native-args.js';
 import { logRtpStats, observeSourceRtpStats } from './native-events.js';
@@ -22,6 +21,7 @@ import {
 } from './native-producer.js';
 import { reserveSessionPorts } from './native-ports.js';
 import { startNativeHomeKitStream, stopNativeHomeKitStream } from './native-homekit.js';
+import { openNativeTransportStream } from './native-ts.js';
 import type {
   NativeCameraSession,
   NativeCameraViewer,
@@ -32,7 +32,7 @@ import type {
 } from './native-types.js';
 
 export interface NativeCameraMediaOptions {
-  runtime?: MediaRuntimeType;
+  runtime?: MediaRuntime;
   binary?: string;
   ffmpeg?: string;
   spawnProcess?: typeof spawn;
@@ -50,7 +50,7 @@ export class NativeCameraMedia {
   readonly viewers: Map<string, NativeCameraViewer>;
   readonly waiters = new Map<string, NativeWaiter>();
   readonly terminating = new Set<Promise<void>>();
-  readonly runtime: MediaRuntimeType;
+  readonly runtime: MediaRuntime;
   readonly now: () => number;
   readonly viewerLimit: number;
   readonly readyTimeoutMs: number;
@@ -171,8 +171,11 @@ export class NativeCameraMedia {
       return;
     }
     if (event.event === 'ready') this.resolve('', 'ready', event);
-    if (event.event === 'homekit_started' && typeof event.stream_id === 'string')
-      this.resolve(event.stream_id, 'homekit_started', event);
+    if (
+      (event.event === 'homekit_started' || event.event === 'mpegts_started') &&
+      typeof event.stream_id === 'string'
+    )
+      this.resolve(event.stream_id, event.event, event);
     if (
       (event.event === 'relay_started' || event.event === 'relay_reset') &&
       typeof event.did === 'string'
@@ -418,9 +421,11 @@ export class NativeCameraMedia {
   startHomeKit(options: NativeHomeKitStreamOptions): Promise<boolean> {
     return startNativeHomeKitStream(this, options);
   }
-
   stopHomeKit(streamId: string): void {
     stopNativeHomeKitStream(this, streamId);
+  }
+  openTransportStream(id: string, signal: AbortSignal): Promise<Readable | undefined> {
+    return openNativeTransportStream(this, id, signal);
   }
 
   async trackTermination(child: ChildProcess): Promise<void> {

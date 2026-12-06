@@ -47,14 +47,22 @@ export function GpuiCameraFilmstrip({
   const drag = useRef<{ x: number; left: number; moved: boolean } | undefined>(undefined);
   const model = useRef(new FilmstripMotion());
   const playback = useRef(new FilmstripPlayback());
+  const pendingScroll = useRef<HostCameraFilmstripProps['scrollTarget']>(undefined);
   const translate = useMotionValue(0);
   const [width, setWidth] = useState(0);
   const ratio = Math.max(1, Math.min(2, dpr));
   useEffect(() => {
+    pendingScroll.current = undefined;
     model.current.follow();
     playback.current.finish();
     wake.current();
   }, [props.followRevision]);
+  useEffect(() => {
+    if (!props.scrollTarget) return;
+    pendingScroll.current = props.scrollTarget;
+    playback.current.finish();
+    wake.current();
+  }, [props.scrollTarget?.revision]);
   useEffect(() => {
     if (!width) return;
     const raster = new FilmstripRaster(BUFFER);
@@ -83,9 +91,25 @@ export function GpuiCameraFilmstrip({
         delta = now - previous;
       previous = now;
       if (data !== layout) {
+        const oldIndex = filmstripIndex(data, model.current.left);
+        const anchor = data.items[oldIndex];
+        if (anchor?.type === 'recording') {
+          const newIndex = layout.byId.get(anchor.event.id);
+          if (newIndex !== undefined) {
+            const shift = layout.offsets[newIndex] - data.offsets[oldIndex];
+            model.current.shift(shift);
+            if (drag.current) drag.current.left += shift;
+          }
+        }
         data = layout;
         dirty = true;
         key = '';
+      }
+      if (pendingScroll.current) {
+        const target = filmstripTarget(layout, pendingScroll.current.eventId, 0, 1);
+        pendingScroll.current = undefined;
+        model.current.scrollTo(target);
+        dirty = true;
       }
       const actual = current.readPlaybackClock?.();
       const duration =

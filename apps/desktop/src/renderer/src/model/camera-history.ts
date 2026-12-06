@@ -7,11 +7,14 @@
 
 export {
   ORIGINAL_PLAYBACK_POLICY_VERSION,
+  activeCameraCalendarDay,
   canPlayOriginalImmediately,
   chronologicalRecordings,
   nextRecording,
   recordingSeek,
   recordingStart,
+  resolveCalendarTimelineTarget,
+  type CalendarTimelineTarget,
   type CameraAvailability,
   type CameraEvent,
 } from '@haus/core/transport';
