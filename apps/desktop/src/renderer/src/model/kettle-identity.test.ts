@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { normalizeHome } from './index';
-import { deviceTelemetryRegistry } from './device-telemetry';
+import { deviceTelemetryRegistry } from '@haus/ha/view/device-telemetry';
 import type { Snapshot } from './types';
 import { kettleIdentityFixture } from './kettle.fixture';
 

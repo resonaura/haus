@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { Box, Select, Text } from '@haus/ui';
 import { serverRequest } from './server-api';
 import { serverManagementId } from './server-connections';
-import type { HomeServer } from './types';
+import type { HomeServer } from '@haus/core/servers';
 export function LivePriority({ server, disabled }: { server: HomeServer; disabled: boolean }) {
   const [value, setValue] = useState(server.livePriority ?? 0);
   const [pending, setPending] = useState(false);

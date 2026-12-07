@@ -23,7 +23,7 @@ import {
   TextInput,
 } from '@haus/ui';
 import { ChevronRight } from 'lucide-react';
-import { BrandIcon } from '../../../components/brand/BrandIcon';
+import { BrandIcon } from '@haus/ui/components';
 import { humanize, supervisor, type AddonInfo } from '../../../ha/management';
 import type { Confirmation, Repository } from '../ManagementFeedback';
 import { groupAddonFamilies } from '../details/families';

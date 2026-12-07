@@ -20,7 +20,7 @@ import { House, ArrowRight, LayoutGrid, ChevronRight, Cable, Box } from 'lucide-
 import type { HausController } from '../../hooks/useHaus';
 import { triggerDemoMode } from '../../hooks/demo-override';
 import type { Route } from '../../app/navigation';
-import { titleCase } from '../../model/presentation';
+import { titleCase } from '@haus/ha/view/presentation';
 import { BridgeSuggestions } from './bridges';
 import { IconAppearancePicker } from './IconAppearancePicker';
 import { LiquidGlassSettingsPanel } from './LiquidGlassSettingsPanel';

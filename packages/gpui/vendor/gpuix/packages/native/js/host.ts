@@ -661,19 +661,22 @@ export interface HighlightSpec {
 /** Value an `aria-*` custom prop may carry, before the native mapper validates it. */
 export type AriaPropValue = string | number | boolean | undefined
 
+/** Event names whose native default action or propagation is controlled on an element. */
+export type GpuixEventControlList = boolean | readonly string[]
+
 export interface HostProps {
   style?: StyleDesc
 
   // ── Mouse events ───────────────────────────────────────────────
   /** Primary button only, like the DOM. Use `onAuxClick` for the others. */
-  onClick?: (event: EventPayload) => void
+  onClick?: (event: InteractiveEvent) => void
   /** Non-primary click, like the DOM `auxclick`. `isRightClick` says which. */
-  onAuxClick?: (event: EventPayload) => void
-  onMouseDown?: (event: EventPayload) => void
-  onMouseUp?: (event: EventPayload) => void
+  onAuxClick?: (event: InteractiveEvent) => void
+  onMouseDown?: (event: InteractiveEvent) => void
+  onMouseUp?: (event: InteractiveEvent) => void
   onMouseEnter?: (event: EventPayload) => void
   onMouseLeave?: (event: EventPayload) => void
-  onMouseMove?: (event: EventPayload) => void
+  onMouseMove?: (event: InteractiveEvent) => void
   /** Fires when user clicks OUTSIDE this element. Use for "click outside to close". */
   onMouseDownOutside?: (event: EventPayload) => void
 
@@ -687,7 +690,19 @@ export interface HostProps {
   onBlur?: (event: EventPayload) => void
 
   // ── Scroll events ──────────────────────────────────────────────
-  onScroll?: (event: EventPayload) => void
+  onScroll?: (event: InteractiveEvent) => void
+
+  /**
+   * Synchronously call native GPUI `prevent_default()` (and for `"scroll"`, block
+   * enclosing scroll containers from scrolling) on the listed event types (`true` for all,
+   * or an array such as `["scroll"]`).
+   */
+  preventDefaultEvents?: GpuixEventControlList
+  /**
+   * Synchronously call native GPUI `stop_propagation()` on the listed event types
+   * (`true` for all, or an array such as `["scroll", "mouseDown"]`).
+   */
+  stopPropagationEvents?: GpuixEventControlList
 
   /**
    * The scroll offset of a `overflow: "scroll"` element changed, however it
@@ -823,11 +838,11 @@ export interface ImgProps extends HostProps {
   transitionMs?: number
 }
 
-/** Byte order of a `setImagePixels` buffer. Alpha is straight in both. */
-export type ImagePixelFormat = "rgba" | "bgra"
+/** Byte order and row origin of a `setImagePixels` buffer. Alpha is straight in all formats. */
+export type ImagePixelFormat = "rgba" | "bgra" | "rgba-bottom-up" | "bgra-bottom-up"
 
 export interface ImagePixelsOptions {
-  /** Default `"rgba"`. `"bgra"` is GPUI's native order and skips a per-pixel pass. */
+  /** Default `"rgba"`. `"bgra"` skips swizzle; `*-bottom-up` flips OpenGL rows in native Rust. */
   format?: ImagePixelFormat
 }
 
@@ -1011,18 +1026,26 @@ export type HostEventHandler = { handle(event: EventPayload): void }["handle"]
 export type EventHandlerMap = Map<number, Map<string, HostEventHandler>>
 
 /**
+ * Interactive GPUIX event (`scroll`, `click`, `auxClick`, `mouseDown`, `mouseUp`,
+ * `mouseMove`, `keyDown`, `keyUp`). Handlers sharing one native GPUI dispatch share
+ * `defaultPrevented` / `propagationStopped` flags, matching DOM event propagation.
+ */
+export interface InteractiveEvent extends EventPayload {
+  /** True after any handler of this dispatch called `preventDefault()`. */
+  readonly defaultPrevented: boolean
+  /** True after any handler of this dispatch called `stopPropagation()`. */
+  readonly propagationStopped: boolean
+  /** Mark the event's default action as prevented. */
+  preventDefault(): void
+  /** Prevent ancestor handlers from running for this dispatch. */
+  stopPropagation(): void
+}
+
+/**
  * A `keyDown` / `keyUp` event. Element handlers and the window handler of one
  * keystroke share the flags, like one DOM event bubbling to `window`.
  */
-export interface KeyEvent extends EventPayload {
-  /** True after any handler of this keystroke called `preventDefault()`. */
-  readonly defaultPrevented: boolean
-  /** Cancel the default action, for example Tab moving focus. */
-  preventDefault(): void
-  /** Skip ancestor `onKeyDown` handlers and the window handler. The default
-   *  action still runs, like the DOM. */
-  stopPropagation(): void
-}
+export interface KeyEvent extends InteractiveEvent {}
 
 export type WindowKeyEventHandler = (
   event: KeyEvent,

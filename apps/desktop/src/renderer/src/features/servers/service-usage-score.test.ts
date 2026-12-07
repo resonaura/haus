@@ -7,7 +7,7 @@
 
 import { expect, it } from 'vitest';
 import { normalizeServiceCpu, serviceCpuBasis, serviceUsageScore } from './service-usage-score';
-import type { ServerHost } from './types';
+import type { ServerHost } from '@haus/core/servers';
 
 it('normalizes provider contracts once and never guesses Docker units from the client OS', () => {
   expect(normalizeServiceCpu(200, 'core', 8)).toBe(25);

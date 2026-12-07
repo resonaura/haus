@@ -6,5 +6,6 @@
  */
 
 export * from './types.js';
+export * from './history.js';
 export * from './storage-media.js';
 export * from './recording-input.js';

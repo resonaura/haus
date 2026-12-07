@@ -23,6 +23,8 @@ export function buildInitialSessionSnapshot(input: {
   readonly captureMode: CalibrationCaptureMode;
   readonly listeningPositionId?: string;
   readonly publicOrigin: string;
+  readonly selfSignedTls?: boolean;
+  readonly certificateDownloadUrl?: string;
   readonly targets: readonly Omit<CalibrationTargetSpeaker, 'status' | 'trialsCompleted'>[];
   readonly baselineMap: ReadonlyMap<string, number>;
   readonly ttlMs: number;
@@ -66,6 +68,10 @@ export function buildInitialSessionSnapshot(input: {
     qrReachableFromPhone: classified.qrReachableFromPhone,
     ...(classified.qrReachabilityReason
       ? { qrReachabilityReason: classified.qrReachabilityReason }
+      : {}),
+    ...(input.selfSignedTls ? { selfSignedTls: true } : {}),
+    ...(input.certificateDownloadUrl
+      ? { certificateDownloadUrl: input.certificateDownloadUrl }
       : {}),
     savedProfileIds: [],
   };

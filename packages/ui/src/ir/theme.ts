@@ -14,19 +14,26 @@ import {
   type SemanticColorToken,
 } from './geometry.js';
 import { UiTheme, type StyleRecipe, type ThemeMode, type ThemePalette } from './node.js';
+import {
+  deriveThemeSeriesPalette,
+  deriveThemeSpectrum,
+  type ThemeAccentSpec,
+  type ThemeChromaSpec,
+  type ThemeDataPaletteSpec,
+  type ThemeSpectrumRole,
+  type ThemeSpectrumSpecs,
+} from './palette.js';
+
+export type {
+  ThemeAccentSpec,
+  ThemeChromaSpec,
+  ThemeDataPaletteSpec,
+  ThemeSpectrumRole,
+  ThemeSpectrumSpecs,
+};
+export { DEFAULT_THEME_SPECTRUM } from './palette.js';
 
 export type ThemeAppearance = ThemeMode;
-
-export interface ThemeChromaSpec {
-  /** OKLCH hue angle in degrees (`0..360`). Ignored when `chroma === 0`. */
-  readonly hue: number;
-  /** OKLCH chroma (`0` = pure achromatic neutral without color cast). */
-  readonly chroma: number;
-}
-
-export type ThemeAccentSpec =
-  | { readonly mode: 'monochrome' }
-  | { readonly mode: 'chromatic'; readonly hue: number; readonly chroma: number };
 
 export interface ThemeBackdropSpec {
   /** Base RGB channels for modal backdrops; defaults to pure neutral black `[0, 0, 0]`. */
@@ -57,6 +64,7 @@ export interface ThemeDefinition {
   readonly neutral: ThemeChromaSpec;
   readonly accent: ThemeAccentSpec;
   readonly semantics?: ThemeSemanticSpecs;
+  readonly dataPalette?: ThemeDataPaletteSpec;
   readonly backdrop?: ThemeBackdropSpec;
   readonly fontFamilies?: Partial<ThemePalette['fontFamilies']>;
   readonly radii?: Partial<ThemePalette['radii']>;
@@ -214,6 +222,17 @@ function derivePalette(definition: ThemeDefinition, appearance: ThemeAppearance)
         ? oklch(base.l, base.c, base.h, alpha)
         : base;
 
+  const spectrum = deriveThemeSpectrum(definition.dataPalette?.spectrum, appearance);
+  const derivedSeries = deriveThemeSeriesPalette(
+    definition.accent,
+    accent,
+    spectrum,
+    definition.dataPalette,
+    appearance,
+  );
+  const seriesSlot = (idx: number): ColorValue =>
+    derivedSeries[idx % derivedSeries.length] ?? spectrum.blue;
+
   const baseColors: Record<SemanticColorToken, ColorValue> = {
     canvas: dark ? neutralColor(n, 0, 1, 0) : neutralColor(n, 0.973, 1, 0.6),
     background: dark ? neutralColor(n, 0, 1, 0) : neutralColor(n, 0.98, 1, 0.5),
@@ -289,6 +308,27 @@ function derivePalette(definition: ThemeDefinition, appearance: ThemeAppearance)
     placeholder: dark ? rgba(255, 255, 255, 0.66) : rgba(0, 0, 0, 0.5),
     separator: dark ? rgba(235, 235, 245, 0.16) : rgba(60, 60, 67, 0.15),
     focusRing: dark ? rgba(255, 255, 255, 0.5) : rgba(0, 0, 0, 0.4),
+    chart1: seriesSlot(0),
+    chart2: seriesSlot(1),
+    chart3: seriesSlot(2),
+    chart4: seriesSlot(3),
+    chart5: seriesSlot(4),
+    chart6: seriesSlot(5),
+    chart7: seriesSlot(6),
+    chart8: seriesSlot(7),
+    chartGrid: dark ? rgba(255, 255, 255, 0.08) : rgba(0, 0, 0, 0.075),
+    chartAxis: dark ? rgba(255, 255, 255, 0.15) : rgba(0, 0, 0, 0.14),
+    chartCrosshair: dark ? rgba(255, 255, 255, 0.34) : rgba(0, 0, 0, 0.28),
+    hueBlue: spectrum.blue,
+    hueCyan: spectrum.cyan,
+    hueTeal: spectrum.teal,
+    hueGreen: spectrum.green,
+    hueYellow: spectrum.yellow,
+    hueAmber: spectrum.amber,
+    hueOrange: spectrum.orange,
+    hueRed: spectrum.red,
+    hueRose: spectrum.rose,
+    hueViolet: spectrum.violet,
   };
 
   if (definition.semantics?.success) baseColors.success = semanticColor(sem.success, appearance);
@@ -302,9 +342,22 @@ function derivePalette(definition: ThemeDefinition, appearance: ThemeAppearance)
     }
   }
 
+  const chartSeries: readonly ColorValue[] = [
+    baseColors.chart1,
+    baseColors.chart2,
+    baseColors.chart3,
+    baseColors.chart4,
+    baseColors.chart5,
+    baseColors.chart6,
+    baseColors.chart7,
+    baseColors.chart8,
+    ...derivedSeries.slice(8),
+  ];
+
   return {
     mode: appearance,
     colors: baseColors,
+    chartSeries,
     fontFamilies: { ...DEFAULT_THEME_FONT_FAMILIES, ...definition.fontFamilies },
     radii: { ...DEFAULT_THEME_RADII, ...definition.radii },
     blur: { ...DEFAULT_THEME_BLUR, ...definition.blur },
@@ -382,6 +435,16 @@ export class Theme {
       neutral: patch.neutral ?? this.definition.neutral,
       accent: patch.accent ?? this.definition.accent,
       semantics: { ...this.definition.semantics, ...patch.semantics },
+      dataPalette:
+        this.definition.dataPalette || patch.dataPalette
+          ? {
+              series: patch.dataPalette?.series ?? this.definition.dataPalette?.series,
+              spectrum: {
+                ...this.definition.dataPalette?.spectrum,
+                ...patch.dataPalette?.spectrum,
+              },
+            }
+          : undefined,
       backdrop: { ...this.definition.backdrop, ...patch.backdrop },
       fontFamilies: { ...this.definition.fontFamilies, ...patch.fontFamilies },
       radii: { ...this.definition.radii, ...patch.radii },

@@ -11,7 +11,7 @@ import { Activity, Unplug } from 'lucide-react';
 import { Dialog } from '@haus/ui/components';
 import { serverRequest } from './server-api';
 import { serverHasNvr, serverManagementId } from './server-connections';
-import type { HomeServer } from './types';
+import type { HomeServer } from '@haus/core/servers';
 
 export function ServerMonitoringSettings({
   server,

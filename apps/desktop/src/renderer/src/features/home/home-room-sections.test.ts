@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { HausRoom } from '../../model';
-import type { HomeServer } from '../servers/types';
+import type { HomeServer } from '@haus/core/servers';
 import type { ServerDevicePreferences } from '../servers/server-rooms';
 import { homeRoomSections } from './home-room-sections';
 

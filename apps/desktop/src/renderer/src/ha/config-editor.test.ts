@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { saveConfig } from './config-editor';
+import { saveConfig } from '@haus/ha/ui/config-editor';
 describe('configuration editing', () => {
   it('preserves advanced automation fields and never triggers the automation while saving', async () => {
     const original = {

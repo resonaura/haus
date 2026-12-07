@@ -342,9 +342,75 @@ export function DomCanvas({
   const { style } = compileStyleToReactCss(props.style ?? {}, context);
   const mergedStyle = mergeSurfaceStyle(style, props.surfaceTokens);
   const dataProps = collectDataAttrs(props.dataAttrs);
+  const internalRef = React.useRef<HTMLCanvasElement | null>(null);
+  const onLayoutRef = React.useRef(props.onLayout);
+  onLayoutRef.current = props.onLayout;
+  const onCanvasReadyRef = React.useRef(props.onCanvasReady);
+  onCanvasReadyRef.current = props.onCanvasReady;
+  const onWheelEventRef = React.useRef(props.onWheelEvent);
+  onWheelEventRef.current = props.onWheelEvent;
+  const preventWheelScrollRef = React.useRef(Boolean(props.preventWheelScroll));
+  preventWheelScrollRef.current = Boolean(props.preventWheelScroll);
+
+  const setRef = React.useCallback(
+    (node: HTMLCanvasElement | null) => {
+      const prev = internalRef.current;
+      internalRef.current = node;
+      const ext = props.canvasRef;
+      if (ext) {
+        if (typeof ext === 'function') ext(node);
+        else if ('current' in ext) (ext as { current: unknown }).current = node;
+      }
+      if (prev !== node) {
+        onCanvasReadyRef.current?.(node);
+      }
+    },
+    [props.canvasRef],
+  );
+
+  React.useEffect(() => {
+    const node = internalRef.current;
+    if (!node || !onLayoutRef.current) return;
+    const report = () => {
+      const rect = node.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        onLayoutRef.current?.({ width: rect.width, height: rect.height });
+      }
+    };
+    report();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => report());
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [props.onLayout]);
+
+  // Attach a non-passive native wheel listener so `preventDefault()` actually blocks
+  // enclosing page/scroll-container scrolling in Chromium, Safari, and Electron.
+  React.useEffect(() => {
+    const node = internalRef.current;
+    if (!node || (!props.onWheelEvent && !props.preventWheelScroll)) return;
+    const onNativeWheel = (event: WheelEvent) => {
+      if (preventWheelScrollRef.current) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      onWheelEventRef.current?.({
+        deltaX: event.deltaX,
+        deltaY: event.deltaY,
+        deltaMode: event.deltaMode,
+        clientX: event.clientX,
+        clientY: event.clientY,
+        preventDefault: () => event.preventDefault(),
+        stopPropagation: () => event.stopPropagation(),
+      });
+    };
+    node.addEventListener('wheel', onNativeWheel, { passive: false });
+    return () => node.removeEventListener('wheel', onNativeWheel);
+  }, [Boolean(props.onWheelEvent), Boolean(props.preventWheelScroll)]);
+
   return (
     <canvas
-      ref={props.canvasRef as React.Ref<HTMLCanvasElement> | undefined}
+      ref={setRef}
       id={props.id}
       width={props.width}
       height={props.height}
@@ -360,6 +426,24 @@ export function DomCanvas({
       aria-valuetext={props.ariaValueText}
       data-haus-kind="canvas"
       {...dataProps}
+      onPointerEnter={props.onPointerEnter}
+      onPointerLeave={props.onPointerLeave}
+      onPointerDown={
+        props.onPointerDownEvent
+          ? (event) => props.onPointerDownEvent?.(wrapSurfacePointerEvent(event))
+          : undefined
+      }
+      onPointerMove={
+        props.onPointerMoveEvent
+          ? (event) => props.onPointerMoveEvent?.(wrapSurfacePointerEvent(event))
+          : undefined
+      }
+      onPointerUp={
+        props.onPointerUpEvent
+          ? (event) => props.onPointerUpEvent?.(wrapSurfacePointerEvent(event))
+          : undefined
+      }
+      onPointerCancel={props.onPointerCancel}
       onClick={
         props.onClickRatio
           ? (event) => {

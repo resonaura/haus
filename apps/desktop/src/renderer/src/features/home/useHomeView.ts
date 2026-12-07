@@ -6,7 +6,7 @@
  */
 
 import { useMemo } from 'react';
-import { buildHomeView, type HomeViewInput } from '../../model/home-view';
+import { buildHomeView, type HomeViewInput } from '@haus/ha/view/home-view';
 export function useHomeView({
   model,
   snapshot,

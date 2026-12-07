@@ -19,7 +19,7 @@ import {
   transferSceneTarget,
 } from '@haus/core/transport';
 import type { Category, HassEntity, HausAccessory } from '../../model';
-import { describeAccessory } from '../../model/presentation';
+import { describeAccessory } from '@haus/ha/view/presentation';
 
 export {
   describeSavedTargetValues,

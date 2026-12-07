@@ -10,8 +10,8 @@ import { Box, HausButton, HausForm, HausSwitch, Select, Text, TextInput } from '
 import { HausIdValue } from '../../components/ui/haus-id';
 import { buildAction, type HassEntity as Entity } from '../../model';
 import { binaryStateDescription } from '../../model/device-appearance';
-import { deviceDisplayName } from '../../model/device-name';
-import { formatTemperature } from '../../model/format-temperature';
+import { deviceDisplayName } from '@haus/ha/view/device-name';
+import { formatTemperature } from '@haus/ha/view/format-temperature';
 import { numeric, strings, humanize } from './controls/control-values';
 type Action = ReturnType<typeof buildAction>;
 type Intent = Parameters<typeof buildAction>[1];

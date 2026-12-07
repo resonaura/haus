@@ -17,6 +17,7 @@ import { CatalogLifetime } from '../storage/lifetime.js';
 import { createHubLogger } from './logger.js';
 import { assessWslEnvironment } from './wsl.js';
 import { openHybridHubListener } from '../http/secure.js';
+import { openLocalBrowserHttpsListener } from '../http/local-tls.js';
 import { HubConnectionSecurity } from '../http/security.js';
 
 const wslLog = createHubLogger('Hub');
@@ -121,6 +122,25 @@ export function createHubService(options: HubServiceOptions = {}): Service {
         app.get(HubConnectionSecurity).publish(secure.port);
         resources.defer(() => secure.close());
         options.secureReady?.(secure.port, secure.certificateFingerprint256);
+      }
+      try {
+        const browserHttps = await openLocalBrowserHttpsListener(server, {
+          dataDirectory: config.root,
+          address: config.address,
+          httpPort: address.port,
+          env: config.env,
+        });
+        if (browserHttps) {
+          app.get(HubConnectionSecurity).publishBrowserHttps({
+            port: browserHttps.port,
+            certPem: browserHttps.certPem,
+            fingerprint256: browserHttps.fingerprint256,
+            selfSigned: browserHttps.selfSigned,
+          });
+          resources.defer(() => browserHttps.close());
+        }
+      } catch {
+        options.diagnostic?.('hub_local_https_unavailable');
       }
       try {
         const advertise =

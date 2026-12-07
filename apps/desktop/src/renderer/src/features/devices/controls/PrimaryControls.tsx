@@ -41,7 +41,7 @@ import {
   type Snapshot,
 } from '../../../model';
 import { binaryStateDescription } from '../../../model/device-appearance';
-import { formatTemperature } from '../../../model/format-temperature';
+import { formatTemperature } from '@haus/ha/view/format-temperature';
 import { WaterHeaterControls } from './WaterHeaterControls';
 import { numeric, strings, humanize } from './control-values';
 

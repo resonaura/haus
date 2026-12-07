@@ -370,6 +370,10 @@ export function createNativeGlContext(): NativeGlContext {
     drawElementsInstanced: (mode, count, type, offset, ic) =>
       void s.glDrawElementsInstanced(mode, count | 0, type, offset, ic | 0),
     readPixelsRaw: (x, y, w, h, fmt, typ, dest) => void s.glReadPixels(x, y, w, h, fmt, typ, dest),
+    readFramebufferBgraRaw: (width, height, dest) => {
+      s.glPixelStorei(GL.PACK_ALIGNMENT, 4);
+      s.glReadPixels(0, 0, width, height, GL.BGRA, GL.UNSIGNED_INT_8_8_8_8_REV, dest);
+    },
     readFramebufferBgraFlipped: (width, height, dest) => {
       const byteLen = width * height * 4;
       if (flipScratch.length < byteLen) flipScratch = new Uint8Array(byteLen);

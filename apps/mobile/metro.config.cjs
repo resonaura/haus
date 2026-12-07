@@ -27,7 +27,9 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   // Resolve the UI peers from the app so React Native and shared JSX use the same React instance.
   if (
     reactPeerSources.some((directory) => context.originModulePath.startsWith(directory)) &&
-    /^(?:react(?:\/|$)|react-native(?:\/|$)|react-native-svg(?:\/|$))/.test(moduleName)
+    /^(?:react(?:\/|$)|react-native(?:\/|$)|react-native-svg(?:\/|$)|expo-gl(?:\/|$)|three(?:\/|$))/.test(
+      moduleName,
+    )
   ) {
     return context.resolveRequest(
       { ...context, originModulePath: appOrigin },

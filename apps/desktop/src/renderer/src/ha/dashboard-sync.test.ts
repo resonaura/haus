@@ -11,7 +11,7 @@ import {
   DashboardSaveError,
   syncDashboard,
   type DashboardRequest,
-} from './dashboard-sync';
+} from '@haus/ha/ui/dashboard-sync';
 
 const desired = { title: 'My Home · Haus', views: [{ title: 'Home', sections: [] }] };
 

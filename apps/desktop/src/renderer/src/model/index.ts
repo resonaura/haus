@@ -17,16 +17,17 @@ export type {
   HausRoom,
   Snapshot,
 } from './types';
-export { entityDomain, resolveCapabilities } from './capabilities';
+export { entityDomain, resolveCapabilities } from '@haus/ha/view/capabilities';
 export {
   effectiveArea,
   entityCategory,
   isSegmentEntity,
   isStatefulScene,
   normalizeHome,
-} from './normalize';
-export { applyDemoAction, buildAction } from './actions';
-export { createDemoSnapshot } from './demo';
+} from '@haus/ha/view/normalize';
+export { applyDemoAction } from '@haus/ha/view/demo/action';
+export { buildAction } from '@haus/ha/view/controls/action';
+export { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
 export { generateDashboard } from './dashboard';
 export {
   assignSnapshotHausIds,

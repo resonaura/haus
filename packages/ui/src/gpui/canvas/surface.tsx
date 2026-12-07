@@ -7,9 +7,17 @@
  */
 
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import type { EventPayload, ImgInstance, KeyEvent, PublicInstance, StyleDesc } from '@gpuix/react';
+import type {
+  EventPayload,
+  ImgInstance,
+  InteractiveEvent,
+  KeyEvent,
+  PublicInstance,
+  StyleDesc,
+} from '@gpuix/react';
 import { useGpuix } from '@gpuix/react';
 import type { HostCanvasProps } from '../../renderers/host.js';
+import type { HostSurfacePointerEvent } from '../../renderers/host-media.js';
 import { GpuiCanvasElement, installGpuiCanvasGlobals } from './element.js';
 
 export interface GpuiCanvasProps {
@@ -22,10 +30,10 @@ export interface GpuiCanvasProps {
     readonly width: number;
     readonly height: number;
   }) => void;
-  readonly onWheel?: (event: EventPayload) => void;
-  readonly onPointerDown?: (event: EventPayload) => void;
-  readonly onPointerMove?: (event: EventPayload) => void;
-  readonly onPointerUp?: (event: EventPayload) => void;
+  readonly onWheel?: (event: InteractiveEvent) => void;
+  readonly onPointerDown?: (event: InteractiveEvent) => void;
+  readonly onPointerMove?: (event: InteractiveEvent) => void;
+  readonly onPointerUp?: (event: InteractiveEvent) => void;
   readonly onRawKeyDown?: (event: KeyEvent) => void;
   readonly onFocusChange?: (focused: boolean) => void;
 }
@@ -97,7 +105,9 @@ export function GpuiCanvas({
     if (!el) return;
     el.attachImage(imageRef.current);
     assignRef(canvas.canvasRef, el);
+    callbacksRef.current.canvas.onCanvasReady?.(el);
     return () => {
+      callbacksRef.current.canvas.onCanvasReady?.(null);
       assignRef(canvas.canvasRef, null);
       el.attachImage(null);
     };
@@ -110,26 +120,59 @@ export function GpuiCanvas({
     };
   }, []);
 
-  const dispatchPointer = (type: string, event: EventPayload) => {
+  const toSurfacePointerEvent = (event: InteractiveEvent): HostSurfacePointerEvent => {
+    const el = elementRef.current;
+    const nodeId = containerRef.current?.id ?? event.elementId;
+    const liveBounds = nodeId !== undefined ? renderer?.getElementBounds?.(nodeId) : undefined;
+    const fallback = el?.getBoundingClientRect();
+    const rect =
+      liveBounds && liveBounds.width > 0 && liveBounds.height > 0
+        ? {
+            left: liveBounds.x,
+            top: liveBounds.y,
+            width: liveBounds.width,
+            height: liveBounds.height,
+          }
+        : {
+            left: fallback?.left ?? 0,
+            top: fallback?.top ?? 0,
+            width: fallback?.width ?? 0,
+            height: fallback?.height ?? 0,
+          };
+    return {
+      pointerId: 1,
+      pointerType: 'mouse',
+      button: event.button ?? 0,
+      buttons: event.pressedButton !== undefined ? 1 << event.pressedButton : 0,
+      clientX: event.x ?? rect.left,
+      clientY: event.y ?? rect.top,
+      rect,
+      setPointerCapture: () => undefined,
+      hasPointerCapture: () => false,
+      releasePointerCapture: () => undefined,
+      preventDefault: () => event.preventDefault?.(),
+      stopPropagation: () => event.stopPropagation?.(),
+    };
+  };
+
+  const dispatchPointer = (type: string, event: InteractiveEvent) => {
     const el = elementRef.current;
     if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const clientX = event.x ?? rect.left;
-    const clientY = event.y ?? rect.top;
+    const surfaceEv = toSurfacePointerEvent(event);
     el.dispatchEvent({
       type,
-      clientX,
-      clientY,
-      offsetX: clientX - rect.left,
-      offsetY: clientY - rect.top,
-      button: event.button ?? 0,
+      clientX: surfaceEv.clientX,
+      clientY: surfaceEv.clientY,
+      offsetX: surfaceEv.clientX - surfaceEv.rect.left,
+      offsetY: surfaceEv.clientY - surfaceEv.rect.top,
+      button: surfaceEv.button,
       buttons:
         event.pressedButton !== undefined ? 1 << event.pressedButton : event.button === 0 ? 1 : 0,
       pointerId: 1,
       pointerType: 'mouse',
       target: el,
-      preventDefault: () => undefined,
-      stopPropagation: () => undefined,
+      preventDefault: () => event.preventDefault?.(),
+      stopPropagation: () => event.stopPropagation?.(),
     });
   };
 
@@ -142,9 +185,18 @@ export function GpuiCanvas({
     const y = event.y ?? 0;
     el.setLayoutBounds(x, y, width, height);
     callbacksRef.current.onLayoutBounds?.({ x, y, width, height });
+    callbacksRef.current.canvas.onLayout?.({ width, height });
   };
 
-  const handleMouseDown = (event: EventPayload) => {
+  const handleMouseEnter = () => {
+    callbacksRef.current.canvas.onPointerEnter?.();
+  };
+
+  const handleMouseLeave = () => {
+    callbacksRef.current.canvas.onPointerLeave?.();
+  };
+
+  const handleMouseDown = (event: InteractiveEvent) => {
     const node = containerRef.current;
     if (node && (canvas.tabIndex !== undefined || callbacksRef.current.onRawKeyDown)) {
       renderer?.focusElement?.(node.id);
@@ -152,10 +204,11 @@ export function GpuiCanvas({
     dispatchPointer('pointerdown', event);
     dispatchPointer('mousedown', event);
     callbacksRef.current.onPointerDown?.(event);
+    const surfaceEv = toSurfacePointerEvent(event);
+    callbacksRef.current.canvas.onPointerDownEvent?.(surfaceEv);
     const onClickRatio = callbacksRef.current.canvas.onClickRatio;
-    const el = elementRef.current;
-    if (onClickRatio && el && event.x !== undefined && event.y !== undefined) {
-      const rect = el.getBoundingClientRect();
+    if (onClickRatio && event.x !== undefined && event.y !== undefined) {
+      const { rect } = surfaceEv;
       if (rect.width > 0 && rect.height > 0) {
         const rx = Math.max(0, Math.min(1, (event.x - rect.left) / rect.width));
         const ry = Math.max(0, Math.min(1, (event.y - rect.top) / rect.height));
@@ -164,31 +217,49 @@ export function GpuiCanvas({
     }
   };
 
-  const handleMouseMove = (event: EventPayload) => {
+  const handleMouseMove = (event: InteractiveEvent) => {
     dispatchPointer('pointermove', event);
     dispatchPointer('mousemove', event);
     callbacksRef.current.onPointerMove?.(event);
+    callbacksRef.current.canvas.onPointerMoveEvent?.(toSurfacePointerEvent(event));
   };
 
-  const handleMouseUp = (event: EventPayload) => {
+  const handleMouseUp = (event: InteractiveEvent) => {
     dispatchPointer('pointerup', event);
     dispatchPointer('mouseup', event);
     callbacksRef.current.onPointerUp?.(event);
+    callbacksRef.current.canvas.onPointerUpEvent?.(toSurfacePointerEvent(event));
   };
 
-  const handleScroll = (event: EventPayload) => {
+  const handleScroll = (event: InteractiveEvent) => {
     const el = elementRef.current;
+    const deltaX = event.deltaX ?? 0;
+    const deltaY = -(event.deltaY ?? 0);
+    const deltaMode = event.precise ? 0 : 1;
+    if (callbacksRef.current.canvas.preventWheelScroll) {
+      event.preventDefault?.();
+      event.stopPropagation?.();
+    }
     if (el) {
       el.dispatchEvent({
         type: 'wheel',
-        deltaX: event.deltaX ?? 0,
-        deltaY: -(event.deltaY ?? 0),
-        deltaMode: event.precise ? 0 : 1,
+        deltaX,
+        deltaY,
+        deltaMode,
         target: el,
-        preventDefault: () => undefined,
-        stopPropagation: () => undefined,
+        preventDefault: () => event.preventDefault?.(),
+        stopPropagation: () => event.stopPropagation?.(),
       });
     }
+    callbacksRef.current.canvas.onWheelEvent?.({
+      deltaX,
+      deltaY,
+      deltaMode,
+      clientX: event.x ?? 0,
+      clientY: event.y ?? 0,
+      preventDefault: () => event.preventDefault?.(),
+      stopPropagation: () => event.stopPropagation?.(),
+    });
     callbacksRef.current.onWheel?.(event);
   };
 
@@ -213,10 +284,14 @@ export function GpuiCanvas({
       tabIndex={canvas.tabIndex}
       autoFocus={autoFocus}
       onLayout={handleLayout}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
       onMouseDown={handleMouseDown}
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
       onScroll={handleScroll}
+      preventDefaultEvents={canvas.preventWheelScroll ? ['scroll'] : undefined}
+      stopPropagationEvents={canvas.preventWheelScroll ? ['scroll'] : undefined}
       onKeyDown={canvas.onKeyDown || onRawKeyDown ? handleKeyDown : undefined}
       onFocus={onFocusChange ? () => callbacksRef.current.onFocusChange?.(true) : undefined}
       onBlur={onFocusChange ? () => callbacksRef.current.onFocusChange?.(false) : undefined}

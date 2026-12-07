@@ -6,8 +6,14 @@
  */
 
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import { PreferenceSync, sharedPreferences, type SharedDocument } from '@haus/core/preferences';
-import { sanitizePreferences, defaults, type Preferences } from '../model/preferences';
+import {
+  PreferenceSync,
+  sharedPreferences,
+  type SharedDocument,
+  sanitizePreferences,
+  defaults,
+  type Preferences,
+} from '@haus/core/preferences';
 export const readPreferences = (): Preferences => {
   try {
     return sanitizePreferences(JSON.parse(localStorage.getItem('haus.preferences') ?? '{}'));

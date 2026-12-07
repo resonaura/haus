@@ -11,7 +11,7 @@ import { bytes, diskDisplayName, orderDisks, partitionPurpose } from './presenta
 import { DiskSpaceBar } from './DiskSpaceBar';
 import { DiskIcon, storageMediaLabel } from './DiskIcon';
 import { DiskTree } from './DiskTree';
-import type { ServerDisk } from './types';
+import type { ServerDisk } from '@haus/core/servers';
 
 export function ServerDisks({
   disks,

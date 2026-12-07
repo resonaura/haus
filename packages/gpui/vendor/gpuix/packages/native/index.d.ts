@@ -644,6 +644,13 @@ export interface EventPayload {
    */
   keystrokeId?: number
   /**
+   * Id of the GPUI pointer or scroll-wheel dispatch that produced this event.
+   * Shared by every bubbling listener fired during one native input dispatch so
+   * JS `stopPropagation()` / `preventDefault()` applies cleanly across ancestors.
+   * Populated for: click, auxClick, mouseDown, mouseUp, mouseMove, scroll.
+   */
+  dispatchId?: number
+  /**
    * Scroll delta on the X axis (pixels or lines, see `precise`).
    * Populated for: scroll.
    */

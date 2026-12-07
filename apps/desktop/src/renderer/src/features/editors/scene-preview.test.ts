@@ -7,8 +7,8 @@
 
 import { parseHausColor } from '@haus/ui';
 import { expect, it } from 'vitest';
-import { lightColor } from '../../model/light-color';
-import { sceneTargetEntity } from '../../model/scene-target';
+import { lightColor } from '@haus/core/optimistic';
+import { sceneTargetEntity } from '@haus/core/transport';
 
 it.each([
   [{ hs_color: [240, 100] }, '#0000ff'],

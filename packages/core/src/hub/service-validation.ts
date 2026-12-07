@@ -131,7 +131,13 @@ export function validateHubServiceOperation(method: unknown, path: string, data:
       '/api/preferences',
       '/api/media/overview',
       '/api/media/physical-outputs',
+      '/api/media/device-profiles',
+      '/api/media/bluetooth',
+      '/api/media/calibration/profiles',
+      '/api/media/calibration/cert.pem',
     ].includes(path) ||
+      /^\/api\/media\/routes\/[a-zA-Z0-9][a-zA-Z0-9_.:@-]{0,160}\/sync$/.test(path) ||
+      /^\/api\/media\/calibration\/sessions\/[a-zA-Z0-9][a-zA-Z0-9_.:@-]{0,160}$/.test(path) ||
       clusterDrainPlanPath.test(path));
   if (read) return true;
   if (!isRecord(data)) return false;
@@ -157,6 +163,7 @@ export function validateHubServiceOperation(method: unknown, path: string, data:
           'mediaRoutes',
           'mediaReceivers',
           'mediaCalibrations',
+          'mediaDeviceProfiles',
           'cameraTalkbackTargets',
           'iconAppearance',
           'iconVariation',
@@ -319,10 +326,25 @@ export function validateHubServiceOperation(method: unknown, path: string, data:
   if (method === 'POST') {
     if (
       path === '/api/media/receiver' ||
+      path === '/api/media/device-profiles' ||
       path === '/api/media/routes' ||
-      /^\/api\/media\/routes\/[a-zA-Z0-9][a-zA-Z0-9_.:@-]{0,160}\/stop$/.test(path) ||
+      /^\/api\/media\/routes\/[a-zA-Z0-9][a-zA-Z0-9_.:@-]{0,160}\/(?:stop|volume|mute|endpoint-volume|sync\/mode|sync\/offset|sync\/clock)$/.test(
+        path,
+      ) ||
+      path === '/api/media/emergency-stop' ||
+      path === '/api/media/bluetooth/scan' ||
+      path === '/api/media/bluetooth/pair' ||
+      path === '/api/media/bluetooth/connect' ||
+      path === '/api/media/bluetooth/disconnect' ||
+      path === '/api/media/bluetooth/forget' ||
+      path === '/api/media/bluetooth/receiver' ||
+      path === '/api/media/bluetooth/receiver/discoverable' ||
+      path === '/api/media/calibration/sessions' ||
+      /^\/api\/media\/calibration\/sessions\/[a-zA-Z0-9][a-zA-Z0-9_.:@-]{0,160}\/(?:claim|connect-mic|ambient|probe|measurement|apply|finalize|cancel)$/.test(
+        path,
+      ) ||
       path === '/api/media/intercom/calls' ||
-      /^\/api\/media\/intercom\/calls\/[a-zA-Z0-9][a-zA-Z0-9_.:@-]{0,160}\/(?:stop|heartbeat)$/.test(
+      /^\/api\/media\/intercom\/calls\/[a-zA-Z0-9][a-zA-Z0-9_.:@-]{0,160}\/(?:stop|heartbeat|mute)$/.test(
         path,
       ) ||
       path === '/api/media/intercom/emergency-stop' ||

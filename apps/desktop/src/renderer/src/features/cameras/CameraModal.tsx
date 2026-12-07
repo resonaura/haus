@@ -8,7 +8,7 @@
 import { CameraTalk } from './CameraTalk';
 import { CameraPtzControls } from './CameraPtzControls';
 import { SnapshotAge, cameraImage } from './CameraCard';
-import { deviceDisplayName } from '../../model/device-name';
+import { deviceDisplayName } from '@haus/ha/view/device-name';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Box,
@@ -32,6 +32,7 @@ import {
   CameraMediaStage,
   cameraStageMediaStyle,
   CameraVideo,
+  CameraCloseButton,
   CameraToolbar,
   CameraToolButton,
   CameraSurfaceTheme,
@@ -41,7 +42,7 @@ import {
 import { insets } from '@haus/ui/ir';
 import { useDelayedPending } from '../../hooks/useDelayedPending';
 import { CameraTimeline, type CameraEvent } from './CameraTimeline';
-import { canPlayOriginalImmediately, recordingSeek } from '../../model/camera-history';
+import { canPlayOriginalImmediately, recordingSeek } from '@haus/core/transport';
 import { cameraSourceAvailable, CameraSourceGrace } from './camera-source-grace';
 import { requestRecordingRepair } from './snapshots/repair';
 import {
@@ -257,6 +258,7 @@ export function CameraModal({
   const dialog = (
     <Modal
       isOpen
+      motion="zoom"
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
@@ -273,12 +275,7 @@ export function CameraModal({
             data-camera-view={view}
             data-video-fill={String(fill)}
           >
-            <CameraToolButton
-              icon="x"
-              label="Close dialog"
-              className="camera-close-trigger"
-              onPress={onClose}
-            />
+            <CameraCloseButton className="camera-close-trigger" onClose={onClose} />
             <Box className="camera-settings-trigger">
               <Popover
                 baseId="camera-settings"

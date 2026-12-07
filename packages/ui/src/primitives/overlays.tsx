@@ -18,10 +18,17 @@ import { composeStyles } from '../styles/sheet.js';
 import { useHausStyles, useHausUi } from './context.js';
 import {
   dialogBackdropMotion,
+  dialogEnterDurationMs,
+  dialogExitDurationMs,
   dialogPanelMotion,
+  HausDialogAnimatingContext,
   HausDialogCloseContext,
+  HausDialogClosingContext,
+  type DialogMotionPreset,
   useDialogTransition,
+  useHausDialogAnimating,
   useHausDialogClose,
+  useHausDialogClosing,
 } from './dialog-motion.js';
 import {
   Box,
@@ -98,7 +105,12 @@ export function HausScrollArea({
   );
 }
 
-export { useHausDialogClose };
+export {
+  useHausDialogAnimating,
+  useHausDialogClose,
+  useHausDialogClosing,
+  type DialogMotionPreset,
+};
 
 export interface HausDialogProps {
   readonly open?: boolean;
@@ -109,6 +121,7 @@ export interface HausDialogProps {
   readonly headerActions?: React.ReactNode;
   readonly size?: 'sm' | 'md' | 'lg' | 'xl' | 'adaptive' | 'cover';
   readonly backdrop?: 'blur' | 'liquid-glass' | 'dim';
+  readonly motion?: DialogMotionPreset;
   readonly scrollable?: boolean;
   readonly chromeless?: boolean;
   readonly className?: string;
@@ -128,6 +141,7 @@ export function HausDialog({
   headerActions,
   size = 'md',
   backdrop = 'blur',
+  motion,
   scrollable = true,
   chromeless = false,
   className,
@@ -139,10 +153,13 @@ export function HausDialog({
 }: HausDialogProps): React.ReactElement | null {
   const ctx = useHausUi();
   const styles = useHausStyles(dialogStyles, { size, backdrop });
-  const { mounted, closing, requestClose } = useDialogTransition({
+  const motionPreset: DialogMotionPreset = motion ?? (size === 'cover' ? 'zoom' : 'default');
+  const { mounted, closing, animating, requestClose } = useDialogTransition({
     open,
     reducedMotion: ctx.viewport.reducedMotion,
     onClose,
+    enterDurationMs: motionPreset === 'zoom' ? dialogEnterDurationMs(motionPreset) : 0,
+    exitDurationMs: dialogExitDurationMs(motionPreset),
   });
 
   React.useEffect(() => {
@@ -258,8 +275,12 @@ export function HausDialog({
     );
   const content = (
     <HausDialogCloseContext.Provider value={requestClose}>
-      {chromeless ? children : context}
-      {rimLayer}
+      <HausDialogClosingContext.Provider value={closing}>
+        <HausDialogAnimatingContext.Provider value={animating}>
+          {chromeless ? children : context}
+          {rimLayer}
+        </HausDialogAnimatingContext.Provider>
+      </HausDialogClosingContext.Provider>
     </HausDialogCloseContext.Provider>
   );
   if (ctx.contentHost.renderDialogFrame) {
@@ -268,6 +289,7 @@ export function HausDialog({
         title,
         onClose: requestClose,
         closing,
+        motion: motionPreset,
         backdrop: styles.backdrop,
         panel,
         children: content,
@@ -279,7 +301,7 @@ export function HausDialog({
   const dialog = (
     <Box
       style={styles.backdrop}
-      motion={dialogBackdropMotion(closing)}
+      motion={dialogBackdropMotion(closing, motionPreset)}
       onBackdropPress={() => {
         if (!closing) requestClose();
       }}
@@ -293,8 +315,8 @@ export function HausDialog({
         dataKind="modal"
         dataAttrs={{ 'data-haus-glass-rim': 'managed' }}
         className={['haus-dialog', className].filter(Boolean).join(' ')}
-        style={panel}
-        motion={dialogPanelMotion(closing)}
+        style={closing ? composeStyles(panel, { pointerEvents: 'none' }) : panel}
+        motion={dialogPanelMotion(closing, motionPreset)}
         stopPropagation
       >
         {content}

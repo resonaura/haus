@@ -8,6 +8,7 @@
 export const MEDIA_API_PATHS = {
   overview: '/api/media/overview',
   physicalOutputs: '/api/media/physical-outputs',
+  deviceProfiles: '/api/media/device-profiles',
   receiver: '/api/media/receiver',
   routes: '/api/media/routes',
   routeStop: (routeId: string) => `/api/media/routes/${encodeURIComponent(routeId)}/stop`,
@@ -53,6 +54,7 @@ export const MEDIA_API_PATHS = {
   calibrationCancel: (sessionId: string) =>
     `/api/media/calibration/sessions/${encodeURIComponent(sessionId)}/cancel`,
   calibrationProfiles: '/api/media/calibration/profiles',
+  calibrationCertificate: '/api/media/calibration/cert.pem',
   intercomCalls: '/api/media/intercom/calls',
   intercomStop: (callId: string) => `/api/media/intercom/calls/${encodeURIComponent(callId)}/stop`,
   intercomHeartbeat: (callId: string) =>

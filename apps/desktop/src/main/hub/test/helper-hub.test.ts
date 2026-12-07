@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { HausHelper } from '../../helper.js';
 import { NativeConnection, type NativeConnectionPort } from '../router.js';
 import type { HubConnection } from '../connection.js';
-import type { HomeAssistantConnection } from '../../connection.js';
+import type { HomeAssistantConnection } from '@haus/ha/native/connection';
 
 describe('HausHelper and Hub integration', () => {
   it('reports Hub as available without requesting supervisor add-ons', async () => {

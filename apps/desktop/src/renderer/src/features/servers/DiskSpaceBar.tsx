@@ -8,7 +8,7 @@
 import { Box, Heading, Pressable, Text } from '@haus/ui';
 import { diskSpace } from './disk-space';
 import { bytes } from './presentation';
-import type { ServerDisk } from './types';
+import type { ServerDisk } from '@haus/core/servers';
 
 export function DiskSpaceBar({
   disk,

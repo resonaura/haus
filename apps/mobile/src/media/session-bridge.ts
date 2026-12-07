@@ -10,6 +10,7 @@ import { AppState } from 'react-native';
 import {
   MEDIA_API_PATHS,
   SAFE_DEFAULT_STARTUP_VOLUME_PCT,
+  type DeviceAudioProfile,
   type HubMediaReceiverConfig,
   type IntercomMode,
   type MediaProtocolId,
@@ -23,6 +24,7 @@ import {
   checkMobileMicrophonePermission,
   requestMobileMicrophonePermission,
 } from '../../modules/haus-audio/src/index.js';
+import { createMobileTestToneHandlers } from './test-tone.js';
 
 export interface MobileMediaBridgeState {
   readonly snapshot: Snapshot | null;
@@ -271,6 +273,7 @@ export function useMobileMediaWorkspaceProps(): UniversalMediaWorkspaceProps {
   return {
     nowPlayingSessions: projection.nowPlayingSessions,
     devices: projection.devices,
+    deviceProfiles: projection.deviceProfiles,
     savedGroups: projection.savedGroups,
     selectedDeviceIds,
     ...(selectedGroupId ? { selectedGroupId } : {}),
@@ -389,12 +392,15 @@ export function useMobileMediaWorkspaceProps(): UniversalMediaWorkspaceProps {
     onSessionVolume: (id, vol) => dispatchSession(id, 'volume', vol),
     onSessionMute: (id, muted) => dispatchSession(id, 'mute', muted),
     onSaveGroup,
-    onTestChannelTone: (targetDeviceId, role) => {
-      if (!latestBridge.current.requestHub) return;
+    onSaveDeviceProfile: (profile: DeviceAudioProfile) => {
+      savePatch({
+        mediaDeviceProfiles: { ...preferences.mediaDeviceProfiles, [profile.deviceId]: profile },
+      });
       void latestBridge.current
-        .requestHub('POST', MEDIA_API_PATHS.testTone, { targetDeviceId, role, levelDbfs: -24 })
+        .requestHub?.('POST', MEDIA_API_PATHS.deviceProfiles, { ...profile })
         .catch(reportError);
     },
+    ...createMobileTestToneHandlers(projection.devices, () => latestBridge.current, reportError),
     onRequestMicPermission: () => {
       const requester =
         latestBridge.current.requestMicrophonePermission ?? requestMobileMicrophonePermission;

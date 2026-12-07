@@ -12,13 +12,13 @@ import { BackdropMaterial } from '@haus/ui/ir';
 import { QrCode } from 'lucide-react';
 import type { ContextMenuItem } from '../../../../shared/native';
 import type { HassEntity } from '../../model';
-import type { Preferences } from '../../model/preferences';
 import {
+  type Preferences,
   CAMERA_ORDER_SCOPE,
   cameraOrderPatch,
   moveCamera,
   orderCameras,
-} from '../../model/camera-order';
+} from '@haus/core/preferences';
 import { ContextMenu } from '@haus/ui/web';
 import { triggerHaptic } from '../../components/ui/haptics';
 import { CameraCard } from './CameraCard';

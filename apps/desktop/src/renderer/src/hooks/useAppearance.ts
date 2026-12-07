@@ -12,8 +12,8 @@ import {
   uniformsFromLiquidGlassSettings,
   type LiquidGlassSettings,
 } from '@haus/ui';
-import { syncDocumentGlassRimLighting } from '../components/ui/glass-rim-lighting';
-import type { Preferences } from '../model/preferences';
+import { syncDocumentGlassRimLighting } from '@haus/ui/renderers';
+import type { Preferences } from '@haus/core/preferences';
 
 export interface ActiveLiquidGlassState {
   readonly isDark: boolean;

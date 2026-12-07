@@ -8,7 +8,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { Box, HausButton, Text } from '@haus/ui';
 import { ArrowUpCircle, ChevronRight } from 'lucide-react';
-import { BrandIcon } from '../../components/brand/BrandIcon';
+import { BrandIcon } from '@haus/ui/components';
 import { VirtualSections } from '@haus/ui/web';
 import type { CommunityRepository } from './hacs';
 export function HacsCatalog({

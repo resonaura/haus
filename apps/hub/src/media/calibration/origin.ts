@@ -14,6 +14,13 @@ export interface ResolvedCalibrationOrigin {
   readonly qrReachableFromPhone: boolean;
   readonly secureContextRequired: boolean;
   readonly qrReachabilityReason?: string;
+  readonly selfSignedTls?: boolean;
+  readonly certificateDownloadUrl?: string;
+}
+
+export interface LocalBrowserHttpsHint {
+  readonly port: number;
+  readonly selfSigned: boolean;
 }
 
 function isStandardLoopbackHost(hostname: string): boolean {
@@ -93,11 +100,34 @@ export function classifyCalibrationOrigin(rawOrigin: string): ResolvedCalibratio
 export function resolveCalibrationOrigin(
   req: object,
   explicitOrigin?: string,
+  localBrowserHttps?: LocalBrowserHttpsHint,
 ): ResolvedCalibrationOrigin {
+  const upgradeToLocalHttps = (
+    classified: ResolvedCalibrationOrigin,
+  ): ResolvedCalibrationOrigin => {
+    if (!localBrowserHttps || classified.isHttps) return classified;
+    let host = '';
+    try {
+      host = new URL(classified.origin).hostname;
+    } catch {
+      host = '';
+    }
+    const targetHost =
+      host && !isStandardLoopbackHost(host) ? host : (findPrimaryLanIpv4() ?? host);
+    if (!targetHost || isStandardLoopbackHost(targetHost)) return classified;
+    const httpsOrigin = `https://${targetHost}:${localBrowserHttps.port}`;
+    const upgraded = classifyCalibrationOrigin(httpsOrigin);
+    return {
+      ...upgraded,
+      selfSignedTls: localBrowserHttps.selfSigned,
+      certificateDownloadUrl: `${httpsOrigin}/api/media/calibration/cert.pem`,
+    };
+  };
+
   const explicit = explicitOrigin ? normalizeOrigin(explicitOrigin) : undefined;
   if (explicit) {
     const classified = classifyCalibrationOrigin(explicit);
-    if (!classified.isLoopback) return classified;
+    if (!classified.isLoopback) return upgradeToLocalHttps(classified);
   }
 
   const configuredPublic = process.env.HAUS_PUBLIC_URL
@@ -105,7 +135,7 @@ export function resolveCalibrationOrigin(
     : undefined;
   if (configuredPublic) {
     const classified = classifyCalibrationOrigin(configuredPublic);
-    if (!classified.isLoopback) return classified;
+    if (!classified.isLoopback) return upgradeToLocalHttps(classified);
   }
 
   const r = req as {
@@ -133,10 +163,15 @@ export function resolveCalibrationOrigin(
     const direct = normalizeOrigin(`${proto}://${rawHost}`);
     if (direct) {
       const classified = classifyCalibrationOrigin(direct);
-      if (!classified.isLoopback) return classified;
+      if (!classified.isLoopback) return upgradeToLocalHttps(classified);
       const parsed = new URL(direct);
       const lanIp = findPrimaryLanIpv4();
       if (lanIp) {
+        if (localBrowserHttps && proto !== 'https') {
+          return upgradeToLocalHttps(
+            classifyCalibrationOrigin(`http://${lanIp}:${parsed.port || 4100}`),
+          );
+        }
         const portSuffix = parsed.port ? `:${parsed.port}` : '';
         return classifyCalibrationOrigin(`${proto}://${lanIp}${portSuffix}`);
       }
@@ -147,7 +182,7 @@ export function resolveCalibrationOrigin(
   const lanIp = findPrimaryLanIpv4();
   const port = r.socket?.localPort ?? 4100;
   if (lanIp) {
-    return classifyCalibrationOrigin(`${proto}://${lanIp}:${port}`);
+    return upgradeToLocalHttps(classifyCalibrationOrigin(`${proto}://${lanIp}:${port}`));
   }
   return classifyCalibrationOrigin(explicit ?? `${proto}://127.0.0.1:${port}`);
 }

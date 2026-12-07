@@ -10,7 +10,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { hostBatteryStatus, hostOperatingSystem, hostMetricsScope } from './host-system';
 import { ServerGraphics } from './ServerGraphics';
-import type { ServerHost } from './types';
+import type { ServerHost } from '@haus/core/servers';
 
 it('shows actual Windows identity while preserving the explicit WSL resource scope', () => {
   const host = {

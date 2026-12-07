@@ -8,6 +8,7 @@
 import type {
   AirPlayReceiverCategory,
   HubMediaReceiverConfig,
+  HubPhysicalOutputSlot,
   InterruptionBehavior,
   ReceiverAccessPolicy,
   SessionArbitrationPolicy,
@@ -19,7 +20,13 @@ import {
 } from './clock.js';
 import type { MediaGroupMember, MediaGroupMode, SavedMediaGroup } from './groups.js';
 import type { CameraTalkbackDestinationConfig, CameraTalkbackDestinationMode } from './intercom.js';
-import type { ChannelLayoutId, MediaProtocolId, SpeakerRole } from './types.js';
+import type {
+  ChannelLayoutId,
+  DeviceChannelMode,
+  MediaCodecId,
+  MediaProtocolId,
+  SpeakerRole,
+} from './types.js';
 
 export interface SavedSystemAudioRoute {
   readonly id: string;
@@ -127,6 +134,25 @@ const VALID_TALKBACK_MODES = new Set<CameraTalkbackDestinationMode>([
   'media-endpoint',
   'combined-camera-and-hub',
 ]);
+
+const VALID_CODECS = new Set<MediaCodecId>([
+  'pcm-f32le',
+  'pcm-s24le',
+  'pcm-s16le',
+  'flac',
+  'alac',
+  'opus',
+  'aac',
+  'mp3',
+  'vorbis',
+  'ac3',
+  'eac3',
+  'dts',
+  'pcmu',
+  'pcma',
+]);
+
+const VALID_CHANNEL_MODES = new Set<DeviceChannelMode>(['auto', 'mono', 'stereo', 'multichannel']);
 
 function isPlainObject(val: unknown): val is Record<string, unknown> {
   return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
@@ -262,6 +288,47 @@ export function sanitizeMediaReceivers(raw: unknown): Record<string, HubMediaRec
         )
       : (['haus-native', 'airplay2', 'fcast', 'dlna'] as MediaProtocolId[]);
 
+    const physicalOutputs: HubPhysicalOutputSlot[] | undefined = Array.isArray(item.physicalOutputs)
+      ? item.physicalOutputs
+          .slice(0, 16)
+          .filter(isPlainObject)
+          .flatMap((slot) => {
+            const slotId = cleanStr(slot.id, 160);
+            if (!slotId) return [];
+            const channelMode = VALID_CHANNEL_MODES.has(slot.channelMode as DeviceChannelMode)
+              ? (slot.channelMode as DeviceChannelMode)
+              : 'auto';
+            const assignedRoles = Array.isArray(slot.assignedRoles)
+              ? slot.assignedRoles.filter((r): r is SpeakerRole =>
+                  VALID_ROLES.has(r as SpeakerRole),
+                )
+              : (['FL', 'FR'] as SpeakerRole[]);
+            const label = cleanStr(slot.label, 120);
+            return [
+              {
+                id: slotId,
+                ...(label ? { label } : {}),
+                enabled: slot.enabled !== false,
+                channelMode,
+                assignedRoles:
+                  assignedRoles.length > 0 ? assignedRoles : (['FL', 'FR'] as SpeakerRole[]),
+                delayOffsetMs: clamp(slot.delayOffsetMs, 0, 1000, 0),
+                gainTrimDb: clamp(slot.gainTrimDb, -24, 12, 0),
+              },
+            ];
+          })
+      : undefined;
+
+    const outputLayout = VALID_LAYOUTS.has(item.outputLayout as ChannelLayoutId)
+      ? (item.outputLayout as ChannelLayoutId)
+      : undefined;
+
+    const acceptedCodecs = Array.isArray(item.acceptedCodecs)
+      ? item.acceptedCodecs.filter((c): c is MediaCodecId => VALID_CODECS.has(c as MediaCodecId))
+      : undefined;
+
+    const targetGroupId = cleanStr(item.targetGroupId, 128);
+
     out[hubId] = {
       hubId,
       enabled: item.enabled !== false,
@@ -270,6 +337,10 @@ export function sanitizeMediaReceivers(raw: unknown): Record<string, HubMediaRec
       hausIcon: cleanStr(item.hausIcon, 64) ?? 'speaker',
       airplayCategory,
       physicalOutputDeviceId: cleanStr(item.physicalOutputDeviceId, 160) ?? 'default',
+      ...(physicalOutputs && physicalOutputs.length > 0 ? { physicalOutputs } : {}),
+      ...(outputLayout ? { outputLayout } : {}),
+      ...(acceptedCodecs && acceptedCodecs.length > 0 ? { acceptedCodecs } : {}),
+      ...(targetGroupId ? { targetGroupId } : {}),
       ...(cleanStr(item.physicalInputDeviceId, 160)
         ? { physicalInputDeviceId: cleanStr(item.physicalInputDeviceId, 160) }
         : {}),

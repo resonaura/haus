@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { GLASS_RIM_PRESETS, renderGlassRimNineSlice } from './glass-rim-lighting';
+import { GLASS_RIM_PRESETS, renderGlassRimNineSlice } from '@haus/ui/ir';
 
 function pixelAt(
   raster: ReturnType<typeof renderGlassRimNineSlice>,

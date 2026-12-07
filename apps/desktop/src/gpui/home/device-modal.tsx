@@ -5,16 +5,15 @@ import {
   collectHistoryEntities,
   friendlyEntityLabel,
   historyPoints,
-  numericState,
   separateLightGroupPatch,
   toggleAppVisibilityPatch,
   toggleHomeVisibilityPatch,
-  type HistoryRow,
 } from '@haus/core/transport';
-import type { HassEntity, Snapshot } from '@haus/ha/types';
+import type { Snapshot } from '@haus/ha/types';
 import type { RegistryController } from '@haus/ha/ui/registry';
 import type { Preferences } from '@haus/ha/view/preferences';
 import type { HausAccessory } from '@haus/ha/view/types';
+import { HA_ATTRIBUTE_HISTORY_DOMAINS, type HaHistorySample } from '@haus/ui/charts';
 import {
   DeviceBrandIcon,
   DeviceDetailTabs,
@@ -26,7 +25,6 @@ import {
   useDelayedPending,
   type DeviceDetailTabKey,
   type SecondaryEntityControlItem,
-  type TrendPoint,
 } from '@haus/ui/components';
 import { DEVICE_FEEDBACK_DELAY_MS } from '@haus/ha/view/pending-feedback';
 import {
@@ -41,56 +39,9 @@ import {
 import { isRecord } from '../../main/hub/types.js';
 import type { DeviceControl } from './cards.js';
 import { DeviceControls } from './controls.js';
+import { demoHistorySamples, parseHistoryRows } from './history/demo.js';
 import type { StatisticsRequest } from './history.js';
 import { availableAction, type HomeDevice } from './model.js';
-
-function demoHistoryPoints(entity: HassEntity | undefined, days: 1 | 7): TrendPoint[] {
-  if (!entity) return [];
-  const end = Date.now();
-  const span = days * 86_400_000;
-  const count = 12;
-  const numeric = numericState(entity.state);
-  const brightness =
-    entity.entity_id.startsWith('light.') && typeof entity.attributes.brightness === 'number'
-      ? Math.round(entity.attributes.brightness / 2.55)
-      : undefined;
-  const base =
-    numeric ??
-    brightness ??
-    (['on', 'open', 'playing', 'locked', 'heat'].includes(entity.state) ? 100 : 20);
-  const spread = numeric !== undefined ? Math.max(1, Math.round(Math.abs(base) * 0.08)) : 18;
-  const points: TrendPoint[] = [];
-  for (let i = 0; i < count; i++) {
-    const t = end - span + Math.round((span * i) / (count - 1));
-    const offset = i === count - 1 ? 0 : ((i % 4) - 1.5) * (spread / 2);
-    points.push({ time: t, value: Math.max(0, Number((base + offset).toFixed(1))) });
-  }
-  return points;
-}
-
-function parseHistoryRows(value: unknown): HistoryRow[] {
-  if (!Array.isArray(value)) return [];
-  const rows: HistoryRow[] = [];
-  for (const item of value) {
-    if (isRecord(item)) rows.push(item as HistoryRow);
-  }
-  return rows;
-}
-
-function toTrendPoints(rawPoints: ReturnType<typeof historyPoints>): TrendPoint[] {
-  const result: TrendPoint[] = [];
-  for (const pt of rawPoints) {
-    const val = numericState(pt.state);
-    if (val !== undefined) {
-      result.push({ time: pt.at, value: val });
-    } else if (['on', 'open', 'locked', 'playing'].includes(pt.state)) {
-      result.push({ time: pt.at, value: 1 });
-    } else if (['off', 'closed', 'unlocked', 'idle', 'paused'].includes(pt.state)) {
-      result.push({ time: pt.at, value: 0 });
-    }
-  }
-  return result;
-}
 
 export function DeviceDetailsModal({
   device,
@@ -134,8 +85,10 @@ export function DeviceDetailsModal({
   const [liveHistory, setLiveHistory] = useState<{
     loading: boolean;
     error: string;
-    points: TrendPoint[];
-  }>({ loading: false, error: '', points: [] });
+    rawPoints: HaHistorySample[];
+    from: number;
+    to: number;
+  }>({ loading: false, error: '', rawPoints: [], from: Date.now() - 86_400_000, to: Date.now() });
   const [settingsError, setSettingsError] = useState('');
 
   const historyEntities = useMemo(
@@ -161,36 +114,42 @@ export function DeviceDetailsModal({
       setLiveHistory({
         loading: false,
         error: 'Live history requires a connected Home Hub.',
-        points: [],
+        rawPoints: [],
+        from: Date.now() - days * 86_400_000,
+        to: Date.now(),
       });
       return;
     }
     let active = true;
     const end = Date.now();
     const start = end - days * 86_400_000;
-    setLiveHistory({ loading: true, error: '', points: [] });
+    const domain = effectiveHistoryId.split('.')[0] ?? 'sensor';
+    const needsAttrs = HA_ATTRIBUTE_HISTORY_DOMAINS.has(domain);
+    setLiveHistory({ loading: true, error: '', rawPoints: [], from: start, to: end });
     void statistics({
       type: 'history/history_during_period',
       entity_ids: [effectiveHistoryId],
       start_time: new Date(start).toISOString(),
       end_time: new Date(end).toISOString(),
       minimal_response: true,
-      no_attributes: true,
+      no_attributes: !needsAttrs,
       include_start_time_state: true,
       significant_changes_only: false,
     })
       .then((payload) => {
         if (!active) return;
         const raw = isRecord(payload) ? parseHistoryRows(payload[effectiveHistoryId]) : [];
-        const points = toTrendPoints(historyPoints(raw, start, end));
-        setLiveHistory({ loading: false, error: '', points });
+        const rawPoints: HaHistorySample[] = historyPoints(raw, start, end);
+        setLiveHistory({ loading: false, error: '', rawPoints, from: start, to: end });
       })
       .catch((err: unknown) => {
         if (!active) return;
         setLiveHistory({
           loading: false,
           error: err instanceof Error ? err.message : 'Failed to load history.',
-          points: [],
+          rawPoints: [],
+          from: start,
+          to: end,
         });
       });
     return () => {
@@ -198,8 +157,8 @@ export function DeviceDetailsModal({
     };
   }, [tab, effectiveHistoryId, days, demo, statistics]);
 
-  const demoPoints = useMemo(
-    () => (demo && tab === 'history' ? demoHistoryPoints(selectedHistoryEntity, days) : []),
+  const demoSamples = useMemo(
+    () => (demo && tab === 'history' ? demoHistorySamples(selectedHistoryEntity, days) : []),
     [demo, tab, selectedHistoryEntity, days],
   );
 
@@ -311,16 +270,30 @@ export function DeviceDetailsModal({
       entities={historyEntities.map((item) => ({
         id: item.entity_id,
         label: friendlyEntityLabel(item, accessory.name),
+        domain: item.entity_id.split('.')[0],
+        deviceClass:
+          typeof item.attributes.device_class === 'string'
+            ? item.attributes.device_class
+            : undefined,
+        stateClass:
+          typeof item.attributes.state_class === 'string' ? item.attributes.state_class : undefined,
         unit:
           typeof item.attributes.unit_of_measurement === 'string'
             ? item.attributes.unit_of_measurement
+            : undefined,
+        precision:
+          typeof item.attributes.suggested_display_precision === 'number'
+            ? item.attributes.suggested_display_precision
             : undefined,
       }))}
       selectedEntityId={effectiveHistoryId}
       days={days}
       loading={demo ? false : liveHistory.loading}
       error={demo ? '' : liveHistory.error}
-      points={demo ? demoPoints : liveHistory.points}
+      points={[]}
+      rawPoints={demo ? demoSamples : liveHistory.rawPoints}
+      from={demo ? undefined : liveHistory.from}
+      to={demo ? undefined : liveHistory.to}
       onSelectEntity={setSelectedHistoryId}
       onSelectDays={setDays}
     />

@@ -11,7 +11,7 @@ import {
   sceneViews,
   sceneLightingIsDark,
   sortScenesByName,
-} from './scene-presentation';
+} from '@haus/ha/view/scene-presentation';
 import type { HassEntity } from './types';
 
 const scene = (id: string, name: string): HassEntity => ({

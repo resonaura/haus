@@ -6,7 +6,7 @@
  */
 
 import { expect, it } from 'vitest';
-import { isScenePickerTarget } from './scene-picker';
+import { isScenePickerTarget } from '@haus/core/transport';
 import type { HassEntity, HausAccessory } from './types';
 
 const state = (id: string): HassEntity => ({

@@ -7,8 +7,7 @@
 
 import { useEffect, useState } from 'react';
 import { Box, HausButton, Heading } from '@haus/ui';
-import type { RepairIssue } from '../../model/notifications';
-import { homeNotifications } from '../../model/notifications';
+import { type RepairIssue, homeNotifications } from '@haus/core/transport';
 import { nativeApi, translationStrings } from '../../ha/management';
 import { ServerMarkdown } from '../../components/ui/ServerMarkdown';
 import type { FlowTarget } from './IntegrationFlow';

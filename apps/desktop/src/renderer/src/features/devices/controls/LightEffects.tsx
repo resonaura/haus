@@ -7,11 +7,7 @@
 
 import { LightEffectsPanel } from '@haus/ui/components';
 import type { buildAction, HassEntity } from '../../../model';
-import {
-  lightActiveEffect,
-  lightDisableEffect,
-  lightEffectOptions,
-} from '../../../model/light-profile';
+import { lightActiveEffect, lightDisableEffect, lightEffectOptions } from '@haus/core/optimistic';
 import { triggerHaptic } from '../../../components/ui/haptics';
 
 export function LightEffects({

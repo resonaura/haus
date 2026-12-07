@@ -10,7 +10,7 @@ import { Box, HausButton, HausLabel, Heading, Text, TextInput } from '@haus/ui';
 import { HausRangeSlider as Slider } from '@haus/ui';
 import { Check, Infinity as InfinityIcon, HardDrive } from 'lucide-react';
 import { allocatedSpace, bytes, GIB, quotaRange } from './presentation';
-import type { HomeServer } from './types';
+import type { HomeServer } from '@haus/core/servers';
 
 export function StorageLimit({
   server,

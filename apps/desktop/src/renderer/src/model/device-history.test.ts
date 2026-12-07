@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { historyPoints, historyChart, nearestHistoryPoint } from './device-history';
+import { historyPoints, historyChart, nearestHistoryPoint } from '@haus/core/transport';
 describe('bounded device history charts', () => {
   it('normalizes compact HA timestamps, orders readings and keeps the final value at equal timestamps', () => {
     expect(

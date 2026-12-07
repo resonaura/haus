@@ -13,7 +13,7 @@ import {
   isStatelessAction,
   type EntityActionQueue,
   type OptimisticState,
-} from '../model/optimistic';
+} from '@haus/core/optimistic';
 
 type Action = ReturnType<typeof buildAction>;
 

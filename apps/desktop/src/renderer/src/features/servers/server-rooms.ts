@@ -5,9 +5,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import type { HomeServer } from './types';
-import type { ServerDevicePreference } from '../../model/preferences';
-export type { ServerDevicePreference } from '../../model/preferences';
+import type { HomeServer } from '@haus/core/servers';
+import type { ServerDevicePreference } from '@haus/core/preferences';
+export type { ServerDevicePreference } from '@haus/core/preferences';
 
 export interface ServerRoom {
   id: string;

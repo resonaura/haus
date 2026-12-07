@@ -18,7 +18,7 @@ import {
 import { Box, Pressable, Text } from '@haus/ui';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { ChevronRight, Search } from 'lucide-react';
-import { BrandIcon } from '../../../components/brand/BrandIcon';
+import { BrandIcon } from '@haus/ui/components';
 import { formatStabilityMedal } from '../../apps/vendor-grouping';
 import {
   buildIntegrationVirtualLayout,

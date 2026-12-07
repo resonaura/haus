@@ -6,7 +6,7 @@
  */
 
 import type { Area, Snapshot } from '../../model';
-import { deviceArea } from '../../model/registry';
+import { deviceArea } from '@haus/ha/view/registry';
 
 export interface RoomDeviceCandidate {
   id: string;

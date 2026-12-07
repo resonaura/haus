@@ -6,11 +6,14 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { LightOutputMemory, sanitizeLightMemory } from './light-memory';
-import { OptimisticState } from './optimistic';
-import { createDemoSnapshot } from './demo';
-import { buildAction } from './actions';
-import { lightColor } from './light-color';
+import {
+  LightOutputMemory,
+  sanitizeLightMemory,
+  OptimisticState,
+  lightColor,
+} from '@haus/core/optimistic';
+import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
+import { buildAction } from '@haus/ha/view/controls/action';
 import type { HassEntity } from './types';
 
 const lit = (attributes: Record<string, unknown> = {}): HassEntity => ({

@@ -7,7 +7,7 @@
 
 import { serviceSampleIsFresh } from './presentation';
 import { normalizeServiceCpu, serviceCpuBasis, serviceUsageScore } from './service-usage-score';
-import type { ServerHost } from './types';
+import type { ServerHost } from '@haus/core/servers';
 
 export type ServiceKind = 'docker' | 'pm2' | 'systemServices';
 

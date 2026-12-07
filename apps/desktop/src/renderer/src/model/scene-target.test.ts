@@ -11,8 +11,8 @@ import {
   patchSceneTarget,
   sceneTargetEntity,
   sceneTargetSummary,
-} from './scene-target';
-import { lightColor } from './light-color';
+} from '@haus/core/transport';
+import { lightColor } from '@haus/core/optimistic';
 import type { HassEntity } from './types';
 it('keeps the original draft intact while replacing competing light colour modes', () => {
   const original = {

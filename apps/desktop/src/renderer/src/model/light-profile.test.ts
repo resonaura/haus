@@ -6,16 +6,17 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { applyDemoAction, buildAction } from './actions';
-import { resolveCapabilities } from './capabilities';
+import { applyDemoAction } from '@haus/ha/view/demo/action';
+import { buildAction } from '@haus/ha/view/controls/action';
+import { resolveCapabilities } from '@haus/ha/view/capabilities';
 import { binaryStateDescription, deviceAppearance, deviceSurfaceVars } from './device-appearance';
-import { lightColor } from './light-color';
 import {
+  lightColor,
   lightActiveEffect,
   lightProfile,
   lightStateDescription,
   lightTemperature,
-} from './light-profile';
+} from '@haus/core/optimistic';
 import type { HassEntity, Snapshot } from './types';
 
 const entity = (

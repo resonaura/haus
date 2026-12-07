@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { diskSummary, serviceSummary } from './server-dashboard';
-import type { ServerDisk, ServerHost } from './types';
+import type { ServerDisk, ServerHost } from '@haus/core/servers';
 
 const disk = (id: string, changes: Partial<ServerDisk> = {}): ServerDisk => ({
   id,

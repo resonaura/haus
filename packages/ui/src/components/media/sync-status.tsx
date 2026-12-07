@@ -99,47 +99,52 @@ export function MediaSyncStatusBar({
   const activeStatus: SyncUiStatus = telemetry?.status ?? 'synchronizing';
   const meta = STATUS_META[activeStatus];
   const activeMode: PlaybackModeId = telemetry?.playbackMode ?? selectedPlaybackMode ?? 'automatic';
+  const isIdle = !telemetry;
+  const showModeBar = Boolean(onChangePlaybackMode) && (!isIdle || showAdvanced);
 
   return (
     <Stack
       id="media-sync-status-card"
-      gapPx={10}
+      gapPx={8}
       style={{
-        layout: { width: pct(100), padding: insets(12, 14) },
+        layout: { width: pct(100), padding: insets(isIdle && !showAdvanced ? 7 : 10, 12) },
         material: new SolidMaterial(colorToken('card')),
-        corners: corners(22),
-        border: { width: 1, color: colorToken('border') },
+        corners: corners(16),
+        border: { width: 1, color: colorToken('borderSubtle') },
       }}
     >
-      <Row justify="between" align="center" gapPx={10} wrap>
-        <Row align="center" gapPx={10} wrap>
+      <Row justify="between" align="center" gapPx={8} wrap>
+        <Row align="center" gapPx={8} wrap>
           <Row
             id="media-sync-status-pill"
             align="center"
-            gapPx={6}
+            gapPx={5}
             style={{
-              layout: { padding: insets(4, 10) },
+              layout: { padding: insets(3, 9) },
               material: new SolidMaterial(
                 activeStatus === 'synchronized'
                   ? rgba(48, 209, 88, 0.18)
                   : activeStatus === 'calibration-recommended' || activeStatus === 'limited-sync'
                     ? rgba(255, 214, 10, 0.18)
-                    : rgba(10, 132, 255, 0.18),
+                    : isIdle
+                      ? colorToken('surfaceSecondary')
+                      : rgba(10, 132, 255, 0.18),
               ),
               corners: corners(999, 'round'),
             }}
           >
-            <UiIcon name="activity" size={12} />
-            <Text size={11.5} weight={600}>
-              {meta.label}
+            <UiIcon name="activity" size={11} />
+            <Text size={11} weight={600}>
+              {isIdle ? 'Playback sync' : meta.label}
             </Text>
           </Row>
-          <Text size={12} tone="muted">
-            {telemetry?.statusSummary ?? 'Select speakers to begin synchronized playback.'}
+          <Text size={11.5} tone="muted">
+            {telemetry?.statusSummary ??
+              `${PLAYBACK_MODE_POLICIES[activeMode].label} · Select speakers to sync playback`}
           </Text>
         </Row>
 
-        <Row align="center" gapPx={8} wrap>
+        <Row align="center" gapPx={6} wrap>
           {onOpenCalibration && (
             <HausButton
               id="open-acoustic-calibration"
@@ -147,9 +152,9 @@ export function MediaSyncStatusBar({
               variant={activeStatus === 'calibration-recommended' ? 'filled' : 'plain'}
               onPress={onOpenCalibration}
             >
-              <Row align="center" gapPx={6}>
-                <UiIcon name="qr-code" size={13} />
-                <Text size={11.5} weight={600}>
+              <Row align="center" gapPx={5}>
+                <UiIcon name="qr-code" size={12} />
+                <Text size={11} weight={600}>
                   Calibrate
                 </Text>
               </Row>
@@ -162,16 +167,16 @@ export function MediaSyncStatusBar({
             onPress={() => setShowAdvanced((v) => !v)}
           >
             <Row align="center" gapPx={4}>
-              <Text size={11.5} tone="muted">
-                {showAdvanced ? 'Hide Details' : 'Details'}
+              <Text size={11} tone="muted">
+                {showAdvanced ? 'Hide' : isIdle ? 'Modes' : 'Details'}
               </Text>
-              <UiIcon name={showAdvanced ? 'chevron-up' : 'chevron-down'} size={13} />
+              <UiIcon name={showAdvanced ? 'chevron-up' : 'chevron-down'} size={12} />
             </Row>
           </HausButton>
         </Row>
       </Row>
 
-      {onChangePlaybackMode && (
+      {showModeBar && onChangePlaybackMode && (
         <Row gapPx={6} wrap>
           <SegmentedControl
             value={activeMode}

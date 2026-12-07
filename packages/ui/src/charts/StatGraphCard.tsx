@@ -1,22 +1,36 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import React, { useState } from 'react';
-import type { TimeRangePreset, StatGraphCardProps } from './types.js';
+import * as React from 'react';
+import { ChartCard } from './chart-card.js';
+import { formatChartNumber, normalizeTimestampMs } from './core/scales.js';
+import type { HausChartSpec } from './core/types.js';
 import { TimeRangeSelector } from './TimeRangeSelector.js';
-import { TimeseriesChart } from './TimeseriesChart.js';
+import type { StatGraphCardProps, TimeRangePreset } from './types.js';
 
+/**
+ * Apple-Way UI Kit telemetry stat card combining KPI header, `TimeRangeSelector`,
+ * interactive theme-aware `<HausChart />`, and tabular min/avg/max summary strip.
+ */
 export const StatGraphCard: React.FC<StatGraphCardProps> = ({
+  id,
   title,
+  subtitle,
   metadata,
   data,
   currentVal,
   unit = metadata?.unit ?? '',
+  strokeColor,
+  colors,
+  curve = 'smooth',
+  smoothing = 0.45,
+  kind,
+  variant = 'plain',
   selectedPreset = '24h',
   onPresetChange,
   isLoading = false,
-  className = '',
+  className,
 }) => {
-  const [internalPreset, setInternalPreset] = useState<TimeRangePreset>(selectedPreset);
+  const [internalPreset, setInternalPreset] = React.useState<TimeRangePreset>(selectedPreset);
   const activePreset = onPresetChange ? selectedPreset : internalPreset;
 
   const handlePresetSelect = (preset: TimeRangePreset) => {
@@ -24,15 +38,16 @@ export const StatGraphCard: React.FC<StatGraphCardProps> = ({
     onPresetChange?.(preset);
   };
 
-  // Compute summary stats from data
   let min = Number.POSITIVE_INFINITY;
   let max = Number.NEGATIVE_INFINITY;
   let sum = 0;
   let count = 0;
+  let firstVal: number | null = null;
 
   for (const p of data) {
     const val = p.value ?? p.mean ?? p.last;
-    if (val !== undefined && val !== null) {
+    if (val !== undefined && val !== null && Number.isFinite(val)) {
+      if (firstVal === null) firstVal = val;
       if (val < min) min = val;
       if (val > max) max = val;
       sum += val;
@@ -44,145 +59,119 @@ export const StatGraphCard: React.FC<StatGraphCardProps> = ({
   const latestValue =
     currentVal ??
     (data.length > 0
-      ? (data[data.length - 1]?.value ?? data[data.length - 1]?.last ?? null)
+      ? (data[data.length - 1]?.value ??
+        data[data.length - 1]?.mean ??
+        data[data.length - 1]?.last ??
+        null)
       : null);
 
-  return React.createElement(
-    'div',
-    {
-      className: `haus-stat-graph-card ${className}`.trim(),
-      style: {
-        backgroundColor: 'rgba(26, 26, 34, 0.75)',
-        border: '1px solid rgba(255, 255, 255, 0.08)',
-        borderRadius: '14px',
-        padding: '16px',
-        backdropFilter: 'blur(20px)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '12px',
-        boxShadow: '0 8px 24px rgba(0, 0, 0, 0.2)',
-      },
-    },
-    // Header
-    React.createElement(
-      'div',
-      {
-        style: {
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '8px',
-        },
-      },
-      React.createElement(
-        'div',
-        null,
-        React.createElement(
-          'div',
-          { style: { fontSize: '13px', fontWeight: 500, color: 'rgba(255, 255, 255, 0.65)' } },
-          title,
-        ),
-        React.createElement(
-          'div',
-          {
-            style: {
-              fontSize: '24px',
-              fontWeight: 700,
-              color: '#ffffff',
-              letterSpacing: '-0.5px',
-              display: 'flex',
-              alignItems: 'baseline',
-              gap: '4px',
-            },
-          },
-          latestValue !== null ? latestValue.toFixed(1) : '—',
-          unit &&
-            React.createElement(
-              'span',
-              { style: { fontSize: '13px', fontWeight: 500, color: 'rgba(255, 255, 255, 0.5)' } },
-              unit,
-            ),
-        ),
-      ),
-      React.createElement(TimeRangeSelector, {
-        selected: activePreset,
-        onChange: handlePresetSelect,
-      }),
-    ),
-    // Chart
-    React.createElement(
-      'div',
-      { style: { width: '100%', position: 'relative' } },
-      isLoading &&
-        React.createElement(
-          'div',
-          {
-            style: {
-              position: 'absolute',
-              inset: 0,
-              backgroundColor: 'rgba(26, 26, 34, 0.6)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              zIndex: 5,
-              color: 'rgba(255, 255, 255, 0.7)',
-              fontSize: '12px',
-            },
-          },
-          'Loading...',
-        ),
-      React.createElement(TimeseriesChart, {
-        data,
+  const delta = React.useMemo(() => {
+    if (firstVal === null || latestValue === null || count < 2) return undefined;
+    const diff = latestValue - firstVal;
+    if (Math.abs(diff) < 1e-4) return { text: '0.0', tone: 'neutral' as const };
+    const sign = diff > 0 ? '+' : '';
+    return {
+      text: `${sign}${formatChartNumber(diff, { precision: 1, unit })}`,
+      tone: diff > 0 ? ('positive' as const) : ('negative' as const),
+    };
+  }, [firstVal, latestValue, count, unit]);
+
+  const effectiveKind = kind ?? (metadata?.kind === 'counter' ? 'bar' : 'area');
+
+  const spec = React.useMemo<HausChartSpec>(() => {
+    if (effectiveKind === 'bar') {
+      const span =
+        data.length >= 2
+          ? Math.max(
+              1,
+              normalizeTimestampMs(data[data.length - 1]!.timestamp) -
+                normalizeTimestampMs(data[0]!.timestamp),
+            )
+          : 86_400_000;
+      return {
+        kind: 'bar',
         unit,
-        height: 160,
-        isLive: true,
-      }),
-    ),
-    // Footer Stats Summary
-    count > 0 &&
-      React.createElement(
-        'div',
-        {
-          style: {
-            display: 'flex',
-            justifyContent: 'space-around',
-            borderTop: '1px solid rgba(255, 255, 255, 0.06)',
-            paddingTop: '10px',
-            fontSize: '11px',
-            color: 'rgba(255, 255, 255, 0.55)',
-          },
+        colors,
+        bar: {
+          categories: data.map((p) => {
+            const d = new Date(normalizeTimestampMs(p.timestamp));
+            return span <= 86_400_000
+              ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+              : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+          }),
+          series: [
+            {
+              id: metadata?.statisticId ?? 'series',
+              name: title,
+              values: data.map((p) => p.value ?? p.sum ?? p.mean ?? p.last ?? null),
+              unit,
+              color: strokeColor,
+            },
+          ],
         },
-        React.createElement(
-          'div',
-          null,
-          'Min: ',
-          React.createElement(
-            'span',
-            { style: { color: '#ffffff', fontWeight: 600 } },
-            `${min.toFixed(1)} ${unit}`.trim(),
-          ),
-        ),
-        React.createElement(
-          'div',
-          null,
-          'Avg: ',
-          React.createElement(
-            'span',
-            { style: { color: '#ffffff', fontWeight: 600 } },
-            `${avg.toFixed(1)} ${unit}`.trim(),
-          ),
-        ),
-        React.createElement(
-          'div',
-          null,
-          'Max: ',
-          React.createElement(
-            'span',
-            { style: { color: '#ffffff', fontWeight: 600 } },
-            `${max.toFixed(1)} ${unit}`.trim(),
-          ),
-        ),
-      ),
+      };
+    }
+
+    return {
+      kind: effectiveKind,
+      unit,
+      colors,
+      smoothing: { curve, tension: smoothing },
+      xAxis: { kind: 'time' },
+      series: [
+        {
+          id: metadata?.statisticId ?? 'series',
+          name: title,
+          data: data.map((p) => ({
+            x: normalizeTimestampMs(p.timestamp),
+            y: p.value ?? p.mean ?? p.last ?? null,
+            min: p.min,
+            max: p.max,
+          })),
+          unit,
+          color: strokeColor,
+          curve,
+          smoothing,
+          showMinMaxBand: true,
+          isLive: true,
+        },
+      ],
+    };
+  }, [
+    effectiveKind,
+    data,
+    unit,
+    colors,
+    curve,
+    smoothing,
+    metadata?.statisticId,
+    title,
+    strokeColor,
+  ]);
+
+  return (
+    <ChartCard
+      id={id}
+      title={title}
+      subtitle={subtitle}
+      value={latestValue !== null ? formatChartNumber(latestValue, { precision: 1 }) : '—'}
+      unit={unit || undefined}
+      delta={delta}
+      spec={spec}
+      height={176}
+      variant={variant}
+      isLoading={isLoading}
+      className={className}
+      headerActions={<TimeRangeSelector selected={activePreset} onChange={handlePresetSelect} />}
+      stats={
+        count > 0
+          ? [
+              { label: 'Low', value: formatChartNumber(min, { precision: 1, unit }) },
+              { label: 'Average', value: formatChartNumber(avg, { precision: 1, unit }) },
+              { label: 'High', value: formatChartNumber(max, { precision: 1, unit }) },
+            ]
+          : undefined
+      }
+    />
   );
 };

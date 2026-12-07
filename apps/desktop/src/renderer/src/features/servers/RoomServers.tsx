@@ -27,7 +27,7 @@ export function RoomServers({
   serverDevices: ServerDevicePreferences;
   onServerDeviceChange?: (
     serverId: string,
-    value: import('../../model/preferences').ServerDevicePreference,
+    value: import('@haus/core/preferences').ServerDevicePreference,
   ) => void | Promise<void>;
   onOpen: (serverId: string) => void;
 }) {

@@ -65,7 +65,7 @@ export function ingestHubMediaMetersStateChanges(
   }
 }
 
-function subscribeRouteMeter(routeId: string, listener: () => void): () => void {
+export function subscribeRouteMeter(routeId: string, listener: () => void): () => void {
   let set = routeListeners.get(routeId);
   if (!set) {
     set = new Set();
@@ -78,7 +78,7 @@ function subscribeRouteMeter(routeId: string, listener: () => void): () => void 
   };
 }
 
-function getRouteMeter(routeId: string): MediaMeterTelemetryEvent | undefined {
+export function getRouteMeter(routeId: string): MediaMeterTelemetryEvent | undefined {
   return meterStore.get(routeId);
 }
 

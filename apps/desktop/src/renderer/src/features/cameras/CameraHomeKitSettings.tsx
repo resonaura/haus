@@ -12,7 +12,7 @@ import { encodeHomeKitQr } from '../../../../shared/qr';
 import { cameraSettings } from '../../ha/camera-settings';
 import { useCameraSettings } from '../../hooks/useCameraSettings';
 import { serverRequest } from '../servers/server-api';
-import type { ServersStatus } from '../servers/types';
+import type { ServersStatus } from '@haus/core/servers';
 
 type Setup = { code: string; setupUri: string; expiresAt: number };
 type Pairing = { paired: true } | (Setup & { paired: false });

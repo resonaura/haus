@@ -12,7 +12,17 @@ import type { HostDataAttrs, HostPointerEvent, HostSurfaceTokens } from '../rend
 import { dialogStyles, type DialogStyleProps } from '../styles/overlays.js';
 import { composeStyles } from '../styles/sheet.js';
 import { useHausStyles, useHausUi } from './context.js';
-import { dialogBackdropMotion, dialogPanelMotion, useDialogTransition } from './dialog-motion.js';
+import {
+  dialogBackdropMotion,
+  dialogEnterDurationMs,
+  dialogExitDurationMs,
+  dialogPanelMotion,
+  HausDialogAnimatingContext,
+  HausDialogCloseContext,
+  HausDialogClosingContext,
+  type DialogMotionPreset,
+  useDialogTransition,
+} from './dialog-motion.js';
 import { Box, Heading, Pressable, Row, VectorGraphic } from './elements.js';
 
 const MODAL_CLOSE_X_PATHS = [{ d: 'M18 6 6 18' }, { d: 'm6 6 12 12' }] as const;
@@ -21,6 +31,7 @@ type ModalContainerSize = 'xs' | 'sm' | 'md' | 'lg' | 'full' | 'cover';
 
 interface ModalOverlayCtx {
   readonly closing: boolean;
+  readonly motion: DialogMotionPreset;
   readonly onClose: () => void;
   readonly dismissableRef: React.MutableRefObject<boolean>;
 }
@@ -37,22 +48,26 @@ function resolveDialogSize(size: ModalContainerSize): DialogStyleProps['size'] {
 
 export interface HausModalRootProps {
   readonly isOpen?: boolean;
+  readonly motion?: DialogMotionPreset;
   readonly onOpenChange?: (open: boolean) => void;
   readonly children?: React.ReactNode;
 }
 
 function ModalRoot({
   isOpen = true,
+  motion = 'default',
   onOpenChange,
   children,
 }: HausModalRootProps): React.ReactElement | null {
   const ctx = useHausUi();
   const dismissableRef = React.useRef(true);
   const handleClose = React.useCallback(() => onOpenChange?.(false), [onOpenChange]);
-  const { mounted, closing, requestClose } = useDialogTransition({
+  const { mounted, closing, animating, requestClose } = useDialogTransition({
     open: isOpen,
     reducedMotion: ctx.viewport.reducedMotion,
     onClose: handleClose,
+    enterDurationMs: motion === 'zoom' ? dialogEnterDurationMs(motion) : 0,
+    exitDurationMs: dialogExitDurationMs(motion),
   });
 
   React.useEffect(() => {
@@ -65,9 +80,17 @@ function ModalRoot({
   if (!mounted) return null;
 
   const content = (
-    <ModalOverlayContext.Provider value={{ closing, onClose: requestClose, dismissableRef }}>
-      {children}
-    </ModalOverlayContext.Provider>
+    <HausDialogCloseContext.Provider value={requestClose}>
+      <HausDialogClosingContext.Provider value={closing}>
+        <HausDialogAnimatingContext.Provider value={animating}>
+          <ModalOverlayContext.Provider
+            value={{ closing, motion, onClose: requestClose, dismissableRef }}
+          >
+            {children}
+          </ModalOverlayContext.Provider>
+        </HausDialogAnimatingContext.Provider>
+      </HausDialogClosingContext.Provider>
+    </HausDialogCloseContext.Provider>
   );
   return <>{ctx.portal ? ctx.portal(content) : content}</>;
 }
@@ -77,6 +100,7 @@ function ModalBackdrop({
   onOpenChange,
   isDismissable = true,
   variant = 'blur',
+  motion,
   className,
   style,
   onPointerDownCapture,
@@ -86,6 +110,7 @@ function ModalBackdrop({
   readonly onOpenChange?: (open: boolean) => void;
   readonly isDismissable?: boolean;
   readonly variant?: 'blur' | 'liquid-glass' | 'dim' | 'opaque' | 'transparent';
+  readonly motion?: DialogMotionPreset;
   readonly className?: string;
   readonly style?: UiStyleSpec;
   readonly onPointerDownCapture?: (event: HostPointerEvent) => void;
@@ -93,6 +118,7 @@ function ModalBackdrop({
 }): React.ReactElement | null {
   const ctx = useHausUi();
   const parentCtx = React.useContext(ModalOverlayContext);
+  const resolvedMotion: DialogMotionPreset = motion ?? parentCtx?.motion ?? 'default';
   const standaloneDismissableRef = React.useRef(isDismissable);
   standaloneDismissableRef.current = isDismissable;
 
@@ -106,6 +132,8 @@ function ModalBackdrop({
     open: isStandalone ? isOpen !== false : true,
     reducedMotion: ctx.viewport.reducedMotion,
     onClose: standaloneClose,
+    enterDurationMs: resolvedMotion === 'zoom' ? dialogEnterDurationMs(resolvedMotion) : 0,
+    exitDurationMs: dialogExitDurationMs(resolvedMotion),
   });
   const closing = parentCtx ? parentCtx.closing : standaloneTransition.closing;
 
@@ -132,7 +160,7 @@ function ModalBackdrop({
     <Box
       className={['modal__backdrop', className].filter(Boolean).join(' ')}
       style={composeStyles(styles.backdrop, style)}
-      motion={dialogBackdropMotion(closing)}
+      motion={dialogBackdropMotion(closing, resolvedMotion)}
       dataKind="modal-backdrop"
       onBackdropPress={handleClose}
       stopPropagation
@@ -144,15 +172,22 @@ function ModalBackdrop({
 
   if (isStandalone) {
     const wrapped = (
-      <ModalOverlayContext.Provider
-        value={{
-          closing,
-          onClose: standaloneTransition.requestClose,
-          dismissableRef: standaloneDismissableRef,
-        }}
-      >
-        {backdropNode}
-      </ModalOverlayContext.Provider>
+      <HausDialogCloseContext.Provider value={standaloneTransition.requestClose}>
+        <HausDialogClosingContext.Provider value={closing}>
+          <HausDialogAnimatingContext.Provider value={standaloneTransition.animating}>
+            <ModalOverlayContext.Provider
+              value={{
+                closing,
+                motion: resolvedMotion,
+                onClose: standaloneTransition.requestClose,
+                dismissableRef: standaloneDismissableRef,
+              }}
+            >
+              {backdropNode}
+            </ModalOverlayContext.Provider>
+          </HausDialogAnimatingContext.Provider>
+        </HausDialogClosingContext.Provider>
+      </HausDialogCloseContext.Provider>
     );
     return <>{ctx.portal ? ctx.portal(wrapped) : wrapped}</>;
   }
@@ -224,6 +259,7 @@ function ModalContainer({
 
 function ModalDialog({
   size,
+  motion,
   className,
   style,
   surfaceTokens,
@@ -236,6 +272,7 @@ function ModalDialog({
   children,
 }: {
   readonly size?: DialogStyleProps['size'];
+  readonly motion?: DialogMotionPreset;
   readonly className?: string;
   readonly style?: UiStyleSpec;
   readonly surfaceTokens?: HostSurfaceTokens;
@@ -249,10 +286,19 @@ function ModalDialog({
 }): React.ReactElement {
   const modalCtx = React.useContext(ModalOverlayContext);
   const containerSize = React.useContext(ModalContainerContext);
+  const resolvedSize = size ?? resolveDialogSize(containerSize);
+  const resolvedMotion: DialogMotionPreset =
+    motion ??
+    (modalCtx?.motion && modalCtx.motion !== 'default'
+      ? modalCtx.motion
+      : resolvedSize === 'cover'
+        ? 'zoom'
+        : 'default');
   const styles = useHausStyles(dialogStyles, {
-    size: size ?? resolveDialogSize(containerSize),
+    size: resolvedSize,
     backdrop: 'blur',
   });
+  const closing = Boolean(modalCtx?.closing);
   const dataAttrs: HostDataAttrs = {
     'data-controller-kind': dataControllerKind,
     'data-active': dataActive,
@@ -261,14 +307,15 @@ function ModalDialog({
     'data-camera-view': dataCameraView,
     'data-video-fill': dataVideoFill,
   };
+  const panelStyle = composeStyles(styles.panel, style);
   return (
     <Box
       semantic="section"
       role="dialog"
       ariaModal
       className={['modal__dialog', className].filter(Boolean).join(' ')}
-      style={composeStyles(styles.panel, style)}
-      motion={dialogPanelMotion(Boolean(modalCtx?.closing))}
+      style={closing ? composeStyles(panelStyle, { pointerEvents: 'none' }) : panelStyle}
+      motion={dialogPanelMotion(closing, resolvedMotion)}
       surfaceTokens={surfaceTokens}
       dataAttrs={dataAttrs}
       dataKind="modal"

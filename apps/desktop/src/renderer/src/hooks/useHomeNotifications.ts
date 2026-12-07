@@ -11,7 +11,7 @@ import {
   homeNotifications,
   type PersistentNotice,
   type RepairIssue,
-} from '../model/notifications';
+} from '@haus/core/transport';
 import type { Snapshot } from '../model';
 export function useHomeNotifications(snapshot: Snapshot, connected: boolean, scope?: string) {
   const [persistent, setPersistent] = useState<PersistentNotice[]>([]);

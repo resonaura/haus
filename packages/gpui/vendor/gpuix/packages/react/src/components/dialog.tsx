@@ -8,9 +8,8 @@ import React, {
   useRef,
 } from "react"
 import type { ReactElement, ReactNode } from "react"
-import type { EventPayload } from "@gpuix/native"
 import { resolveFocusTarget } from "@gpuix/native/host"
-import type { FocusTarget, KeyEvent, Props, PublicInstance } from "../types/host.js"
+import type { FocusTarget, InteractiveEvent, KeyEvent, Props, PublicInstance } from "../types/host.js"
 import { useGpuix } from "../hooks/use-gpuix.js"
 import { buttonProps } from "./button.js"
 import {
@@ -165,7 +164,7 @@ export const DialogBackdrop = forwardRef<PublicInstance, DialogBackdropProps>(
           pointerEvents: "auto",
           ...style,
         }}
-        onMouseDown={(event: EventPayload) => {
+        onMouseDown={(event: InteractiveEvent) => {
           onMouseDown?.(event)
           if (!context.disablePointerDismissal) context.setOpen(false)
         }}

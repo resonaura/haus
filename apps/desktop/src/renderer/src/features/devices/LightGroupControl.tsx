@@ -21,8 +21,8 @@ import { LightModalPanel } from '@haus/ui/components';
 import { Layers } from 'lucide-react';
 import { buildAction, type HausAccessory, type HausAction } from '../../model';
 import { deviceAppearance, deviceSurfaceVars } from '../../model/device-appearance';
-import { deviceDisplayName, deviceSource } from '../../model/device-name';
-import { lightGroupDescription } from '../../model/room-devices';
+import { deviceDisplayName, deviceSource } from '@haus/ha/view/device-name';
+import { lightGroupDescription } from '@haus/ha/view/room-devices';
 import { useDelayedPending } from '../../hooks/useDelayedPending';
 
 function resolveGroupRgb(entity: HausAccessory['state']): [number, number, number] {

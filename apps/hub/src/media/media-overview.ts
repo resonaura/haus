@@ -30,6 +30,7 @@ import {
   reconcileNowPlayingSessions,
   sanitizeCameraTalkbackTargets,
   sanitizeMediaCalibrations,
+  sanitizeMediaDeviceProfiles,
   sanitizeSavedMediaGroups,
   sanitizeSavedMediaRoutes,
   selectMediaExecutionPlan,
@@ -85,6 +86,7 @@ export async function buildFullMediaOverview(input: {
   const groups = sanitizeSavedMediaGroups(prefs?.value?.mediaGroups);
   const savedRoutes = sanitizeSavedMediaRoutes(prefs?.value?.mediaRoutes);
   const calibrations = sanitizeMediaCalibrations(prefs?.value?.mediaCalibrations);
+  const deviceProfiles = sanitizeMediaDeviceProfiles(prefs?.value?.mediaDeviceProfiles);
   const cameraTalkbackTargets = sanitizeCameraTalkbackTargets(prefs?.value?.cameraTalkbackTargets);
 
   const partitioned = partitionDestinationsByScope(input.devices);
@@ -143,6 +145,7 @@ export async function buildFullMediaOverview(input: {
     groups: Object.values(groups),
     savedRoutes: Object.values(savedRoutes),
     calibrations: Object.values(calibrations),
+    deviceProfiles,
     cameraTalkbackTargets,
     nowPlaying: reconcileNowPlayingSessions(hausNowPlaying, haNowPlaying),
     activeRoutes: input.activeRoutes,
@@ -369,6 +372,7 @@ export async function prepareAndStartMediaRoute(input: {
   const prefs = await input.preferencesService?.get().catch(() => undefined);
   const savedGroups = sanitizeSavedMediaGroups(prefs?.value?.mediaGroups);
   const calibrations = sanitizeMediaCalibrations(prefs?.value?.mediaCalibrations);
+  const deviceProfiles = sanitizeMediaDeviceProfiles(prefs?.value?.mediaDeviceProfiles);
   const savedGroup = input.groupId ? savedGroups[input.groupId] : undefined;
 
   const routeId = `route-${randomUUID()}`;
@@ -382,6 +386,7 @@ export async function prepareAndStartMediaRoute(input: {
     targets,
     savedGroup,
     calibrations,
+    deviceProfiles,
     ...(input.initialVolumePct !== undefined ? { initialVolumePct: input.initialVolumePct } : {}),
     ...(input.initialMuted !== undefined ? { initialMuted: input.initialMuted } : {}),
     ...(input.gainAuthority !== undefined ? { gainAuthority: input.gainAuthority } : {}),

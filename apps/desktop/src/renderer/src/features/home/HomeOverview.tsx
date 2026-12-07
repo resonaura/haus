@@ -9,7 +9,7 @@ import { memo, useMemo, type ReactNode, type RefObject } from 'react';
 import { Text } from '@haus/ui';
 import { House, LayoutGrid, Radio } from 'lucide-react';
 import type { HausAccessory, HassEntity, HausModel, HausRoom } from '../../model';
-import type { Preferences } from '../../model/preferences';
+import type { Preferences } from '@haus/core/preferences';
 import type { Route } from '../../app/navigation';
 import {
   AttentionBanner,
@@ -20,7 +20,7 @@ import {
 import { VirtualSections } from '@haus/ui/web';
 import { RoomIconPicker } from '../rooms/RoomIconPicker';
 import { isEntityActive } from '../../model/device-appearance';
-import { groupNumberedLights } from '../../model/room-devices';
+import { groupNumberedLights } from '@haus/ha/view/room-devices';
 import { ServerCard } from '../servers/ServerCard';
 import { useServers } from '../servers/useServers';
 import { homeRoomSections } from './home-room-sections';

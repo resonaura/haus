@@ -8,13 +8,13 @@
 import { Box, HausButton, Text } from '@haus/ui';
 import type { HausAccessory, HassEntity, Snapshot } from '../../../model';
 import { resolveCapabilities } from '../../../model';
-import { formatTemperature } from '../../../model/format-temperature';
+import { formatTemperature } from '@haus/ha/view/format-temperature';
 import {
   heaterModeLabel,
   isKettle,
   kettleHasActiveTarget,
   knownTemperature,
-} from '../../../model/water-heater';
+} from '@haus/ha/view/water-heater';
 import { ControlRange } from './ControlRange';
 import { TemperatureDial } from './TemperatureDial';
 import './water-heater.scss';

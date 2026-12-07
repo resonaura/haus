@@ -6,7 +6,7 @@
  */
 
 import { expect, it } from 'vitest';
-import { securityIcon } from './security-icon';
+import { securityIcon } from '@haus/ha/view/device-state';
 const state = (kind: string, value: string) => ({
   entity_id: 'binary_sensor.test',
   state: value,

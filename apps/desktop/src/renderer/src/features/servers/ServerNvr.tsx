@@ -9,7 +9,7 @@ import type { ReactNode } from 'react';
 import { Box, Heading, Text } from '@haus/ui';
 import { Video } from 'lucide-react';
 import { StorageLimit } from './StorageLimit';
-import type { HomeServer } from './types';
+import type { HomeServer } from '@haus/core/servers';
 import { HausStorageUsage } from './HausStorageUsage';
 import { LivePriority } from './LivePriority';
 import { serverIsLocalHub } from './server-connections';

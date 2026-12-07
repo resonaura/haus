@@ -6,7 +6,7 @@
  */
 
 import { Box, LiquidGlassSettingsPanel as SharedLiquidGlassPanel } from '@haus/ui';
-import type { LiquidGlassPreference } from '../../model/preferences';
+import type { LiquidGlassPreference } from '@haus/core/preferences';
 
 export interface LiquidGlassSettingsPanelProps {
   readonly value?: LiquidGlassPreference;

@@ -13,12 +13,12 @@ import {
   type MediaProtocolId,
   type ReceiverAccessPolicy,
   type SessionArbitrationPolicy,
+  type SpeakerRole,
 } from '@haus/core/media';
 import { colorToken, corners, insets, pct, rgba } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
 import {
   HausButton,
-  HausSlider,
   HausSwitch,
   Row,
   Select,
@@ -27,11 +27,9 @@ import {
   TextInput,
 } from '../../primitives/index.js';
 import { UiIcon } from '../icon.js';
+import { HubMultiOutputMatrix, type HubPhysicalAudioDeviceChoice } from './receiver-outputs.js';
 
-export interface HubPhysicalAudioDeviceChoice {
-  readonly id: string;
-  readonly label: string;
-}
+export type { HubPhysicalAudioDeviceChoice };
 
 export interface HubReceiverSettingsPanelProps {
   readonly config: HubMediaReceiverConfig;
@@ -45,6 +43,7 @@ export interface HubReceiverSettingsPanelProps {
   };
   readonly onSave: (next: HubMediaReceiverConfig) => void;
   readonly onRenameHub?: (hubId: string, newFriendlyName: string) => void;
+  readonly onTestPhysicalOutput?: (outputDeviceId: string, role?: SpeakerRole) => void;
   readonly onInspectLegacyMigration?: () => void;
   readonly onRollbackLegacyMigration?: () => void;
 }
@@ -95,6 +94,7 @@ export function HubReceiverSettingsPanel({
   legacyMigrationSummary,
   onSave,
   onRenameHub,
+  onTestPhysicalOutput,
   onInspectLegacyMigration,
   onRollbackLegacyMigration,
 }: HubReceiverSettingsPanelProps) {
@@ -181,46 +181,12 @@ export function HubReceiverSettingsPanel({
         </Text>
       </Stack>
 
-      <Stack
-        gapPx={10}
-        style={{
-          layout: { width: pct(100), padding: insets(14) },
-          material: new SolidMaterial(colorToken('surfaceSecondary')),
-          border: { width: 1, color: colorToken('borderSubtle') },
-          corners: corners(16),
-        }}
-      >
-        <Text size={13} weight={600}>
-          Physical Audio Output & Volume Safety
-        </Text>
-        <Select
-          id="receiver-physical-output"
-          aria-label="Physical audio hardware output"
-          value={draft.physicalOutputDeviceId}
-          items={physicalOutputs.map((o) => ({ value: o.id, label: o.label }))}
-          onChange={(physicalOutputDeviceId) => setDraft({ ...draft, physicalOutputDeviceId })}
-        />
-        <HausSlider
-          id="receiver-default-vol"
-          label="Default startup volume"
-          valueLabel={`${draft.defaultVolumePct}%`}
-          value={draft.defaultVolumePct}
-          min={5}
-          max={100}
-          size="sm"
-          onChangeEnd={(defaultVolumePct) => setDraft({ ...draft, defaultVolumePct })}
-        />
-        <HausSlider
-          id="receiver-max-vol"
-          label="Maximum volume ceiling"
-          valueLabel={`${draft.maxVolumePct}%`}
-          value={draft.maxVolumePct}
-          min={20}
-          max={100}
-          size="sm"
-          onChangeEnd={(maxVolumePct) => setDraft({ ...draft, maxVolumePct })}
-        />
-      </Stack>
+      <HubMultiOutputMatrix
+        draft={draft}
+        physicalOutputs={physicalOutputs}
+        onChange={setDraft}
+        onTestPhysicalOutput={onTestPhysicalOutput}
+      />
 
       <Stack
         gapPx={10}

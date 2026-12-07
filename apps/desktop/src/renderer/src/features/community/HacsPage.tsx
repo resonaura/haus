@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Box, HausButton, Heading, SegmentedControl, Select, Text, TextInput } from '@haus/ui';
 import { ArrowUpCircle, Plus, RefreshCw, Search } from 'lucide-react';
-import { BrandIcon } from '../../components/brand/BrandIcon';
+import { BrandIcon } from '@haus/ui/components';
 import { ConnectionDetailLayout } from '../connections/ConnectionDetailLayout';
 import { ConfirmDialog } from '../connections/ConfirmDialog';
 import { ManagementFeedback, type Confirmation } from '../connections/ManagementFeedback';

@@ -8,7 +8,7 @@
 import { Box, HausScrollArea, Pressable, Text } from '@haus/ui';
 import { LayoutGrid } from 'lucide-react';
 import { categoryIcons } from '../../components/icons/Icon';
-import { accessoriesForCategory } from '../../model/categories';
+import { accessoriesForCategory } from '@haus/ha/view/categories';
 import { isEntityActive } from '../../model/device-appearance';
 import type { HausAccessory, Snapshot } from '../../model';
 

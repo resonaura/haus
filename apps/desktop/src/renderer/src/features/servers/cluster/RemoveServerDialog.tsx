@@ -10,7 +10,7 @@ import { Box, CheckboxInput, HausButton, Text } from '@haus/ui';
 import { Dialog } from '@haus/ui/components';
 import { serverRequest, type ClusterNodeDrainPlan } from '../server-api';
 import { serverManagementId } from '../server-connections';
-import type { HomeServer } from '../types';
+import type { HomeServer } from '@haus/core/servers';
 import { bytes as formatBytes } from '../presentation';
 import { clusterErrorMessage } from './errors';
 

@@ -7,7 +7,7 @@
 
 import { expect, it } from 'vitest';
 import { visibleDisks, diskTreeSubtitle } from './DiskTree';
-import type { ServerDisk } from './types';
+import type { ServerDisk } from '@haus/core/servers';
 const item = (id: string, parentId: string | null): ServerDisk => ({
   id,
   name: id,

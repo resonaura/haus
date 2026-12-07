@@ -7,8 +7,8 @@
 
 import type { Category, EntityRegistryEntry, HausAccessory, Snapshot } from './types';
 import { resolveDeviceHausId } from '@haus/ha/view/device-identity';
-import { deviceArea } from './registry';
-import { deviceTelemetryRegistry } from './device-telemetry';
+import { deviceArea } from '@haus/ha/view/registry';
+import { deviceTelemetryRegistry } from '@haus/ha/view/device-telemetry';
 
 export interface InventoryDevice {
   id: string;

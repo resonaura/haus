@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { serverContextItems, serverContextPreference } from './server-context-menu';
 import { serversForView, serverSearchItems } from './server-catalog';
 import { groupServersByRoom, namedServer } from './server-rooms';
-import type { HomeServer, ServerHost } from './types';
+import type { HomeServer, ServerHost } from '@haus/core/servers';
 import type { ServerDevicePreference, ServerDevicePreferences } from './server-rooms';
 
 const testServers: HomeServer[] = [

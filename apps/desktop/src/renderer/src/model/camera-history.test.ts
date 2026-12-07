@@ -11,7 +11,7 @@ import {
   nextRecording,
   recordingSeek,
   type CameraEvent,
-} from './camera-history';
+} from '@haus/core/transport';
 const event = (id: string, startAt: number, status = 'ready') =>
   ({ id, startAt, status }) as CameraEvent;
 it('plays available recordings chronologically, skips failed/pending clips, and stops at the end', () => {

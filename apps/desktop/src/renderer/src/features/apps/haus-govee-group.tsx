@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Box, HausButton, HausSpinner, Heading, Text } from '@haus/ui';
 import { ArrowLeft, Check, Layers, Settings2, ShieldCheck } from 'lucide-react';
-import { BrandIcon } from '../../components/brand/BrandIcon';
+import { BrandIcon } from '@haus/ui/components';
 import { appRequest, type InstalledApp } from './api';
 import {
   initialConfigFromManifest,

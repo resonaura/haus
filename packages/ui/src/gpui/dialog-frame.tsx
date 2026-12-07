@@ -2,40 +2,55 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { ReactElement, ReactNode } from 'react';
-import { motion } from '@gpuix/react';
+import { motion, type MotionEase, type MotionStyle, type MotionTargetStyle } from '@gpuix/react';
 import { Dialog, DialogBackdrop, DialogPopup, DialogPortal } from '@gpuix/react/dialog';
+import type { UiMotionSpec, UiMotionTarget } from '../ir/motion.js';
 import type { UiStyleSpec } from '../ir/node.js';
+import {
+  dialogBackdropMotion,
+  dialogPanelMotion,
+  type DialogMotionPreset,
+} from '../primitives/dialog-motion.js';
 import type { RenderContext } from '../renderers/contract.js';
 import { styleFor } from './style.js';
 
-const BACKDROP_INITIAL = { opacity: 0 } as const;
-const BACKDROP_OPEN = { opacity: 1 } as const;
-const BACKDROP_CLOSE = { opacity: 0 } as const;
-const BACKDROP_TRANSITION_OPEN = {
-  duration: 0.18,
-  ease: [0.22, 1, 0.36, 1] as [number, number, number, number],
-};
-const BACKDROP_TRANSITION_CLOSE = {
-  duration: 0.15,
-  ease: [0.4, 0, 1, 1] as [number, number, number, number],
-};
+function scalarTarget(animate: UiMotionTarget): MotionTargetStyle {
+  const out: MotionTargetStyle = {};
+  if (typeof animate.opacity === 'number') out.opacity = animate.opacity;
+  if (typeof animate.x === 'number') out.x = animate.x;
+  if (typeof animate.y === 'number') out.y = animate.y;
+  if (typeof animate.scale === 'number') out.scale = animate.scale;
+  return out;
+}
 
-const PANEL_INITIAL = { opacity: 0, scale: 0.96, y: 10 } as const;
-const PANEL_OPEN = { opacity: 1, scale: 1, y: 0 } as const;
-const PANEL_CLOSE = { opacity: 0, scale: 0.96, y: 8 } as const;
-const PANEL_TRANSITION_OPEN = {
-  duration: 0.21,
-  ease: [0.22, 1, 0.36, 1] as [number, number, number, number],
-};
-const PANEL_TRANSITION_CLOSE = {
-  duration: 0.155,
-  ease: [0.4, 0, 1, 1] as [number, number, number, number],
-};
+function initialMotion(initial: UiMotionSpec['initial']): MotionStyle | false | undefined {
+  if (initial === undefined || initial === false) return false;
+  return {
+    ...(initial.opacity !== undefined ? { opacity: initial.opacity } : {}),
+    ...(initial.x !== undefined ? { x: initial.x } : {}),
+    ...(initial.y !== undefined ? { y: initial.y } : {}),
+    ...(initial.scale !== undefined ? { scale: initial.scale } : {}),
+  };
+}
+
+function transitionFromSpec(spec: UiMotionSpec): {
+  readonly duration: number;
+  readonly ease?: MotionEase;
+} {
+  const ease: MotionEase | undefined = Array.isArray(spec.ease)
+    ? [spec.ease[0], spec.ease[1], spec.ease[2], spec.ease[3]]
+    : (spec.ease as MotionEase | undefined);
+  return {
+    duration: spec.durationMs / 1000,
+    ...(ease ? { ease } : {}),
+  };
+}
 
 export interface GpuiDialogFrameProps {
   readonly title: string;
   readonly onClose: () => void;
   readonly closing?: boolean;
+  readonly motion?: DialogMotionPreset;
   readonly backdrop: UiStyleSpec;
   readonly panel: UiStyleSpec;
   readonly children: ReactNode;
@@ -47,13 +62,24 @@ export interface GpuiDialogFrameProps {
  * keeping full window occlusion active through the exit transition).
  */
 export function renderGpuiDialogFrame(
-  { title, onClose, closing = false, backdrop, panel, children }: GpuiDialogFrameProps,
+  {
+    title,
+    onClose,
+    closing = false,
+    motion: motionPreset,
+    backdrop,
+    panel,
+    children,
+  }: GpuiDialogFrameProps,
   context: RenderContext,
 ): ReactElement {
   const backdropStyle = styleFor(backdrop, context);
   const panelStyle = styleFor(panel, context);
   const reduced = context.viewport.reducedMotion;
   const isCover = panelStyle.height === '100%';
+  const preset: DialogMotionPreset = motionPreset ?? (isCover ? 'zoom' : 'default');
+  const backdropMotion = dialogBackdropMotion(closing, preset);
+  const panelMotion = dialogPanelMotion(closing, preset);
   const backdropBase = {
     position: 'absolute' as const,
     top: 0,
@@ -74,8 +100,8 @@ export function renderGpuiDialogFrame(
     minHeight: 0,
     flexShrink: 1,
     ...(isCover ? { height: '100%' as const } : {}),
-    pointerEvents: 'auto' as const,
-    transformOrigin: { x: 0.5, y: 0.5 },
+    pointerEvents: closing ? ('none' as const) : ('auto' as const),
+    transformOrigin: { x: panelMotion.originX ?? 0.5, y: panelMotion.originY ?? 0.5 },
   };
   const popupShellStyle = {
     backgroundColor: 'transparent',
@@ -120,9 +146,9 @@ export function renderGpuiDialogFrame(
           <motion.div
             testId="dialog-backdrop"
             style={backdropBase}
-            initial={BACKDROP_INITIAL}
-            animate={closing ? BACKDROP_CLOSE : BACKDROP_OPEN}
-            transition={closing ? BACKDROP_TRANSITION_CLOSE : BACKDROP_TRANSITION_OPEN}
+            initial={initialMotion(backdropMotion.initial)}
+            animate={scalarTarget(backdropMotion.animate)}
+            transition={transitionFromSpec(backdropMotion)}
             onClick={handleBackdropClick}
           />
         )}
@@ -136,9 +162,9 @@ export function renderGpuiDialogFrame(
               testId="dialog-panel"
               aria-label={title}
               style={panelInnerStyle}
-              initial={PANEL_INITIAL}
-              animate={closing ? PANEL_CLOSE : PANEL_OPEN}
-              transition={closing ? PANEL_TRANSITION_CLOSE : PANEL_TRANSITION_OPEN}
+              initial={initialMotion(panelMotion.initial)}
+              animate={scalarTarget(panelMotion.animate)}
+              transition={transitionFromSpec(panelMotion)}
             >
               {children}
             </motion.div>

@@ -37,7 +37,7 @@ import {
   usePendingTuyaCameras,
   type TuyaPendingCamera,
 } from './flow/tuya-camera-pending';
-import type { RegistryController } from '../../ha/registry';
+import type { RegistryController } from '@haus/ha/ui/registry';
 
 export function DeviceInventory({
   snapshot,

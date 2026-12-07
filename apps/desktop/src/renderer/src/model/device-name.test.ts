@@ -6,7 +6,7 @@
  */
 
 import { expect, it } from 'vitest';
-import { deviceDisplayName } from './device-name';
+import { deviceDisplayName } from '@haus/ha/view/device-name';
 it('removes assigned room prefixes without changing other words or emptying a title', () => {
   expect(deviceDisplayName('Bedroom Bed Lamp', 'Bedroom')).toBe('Bed Lamp');
   expect(deviceDisplayName('bedroom — Ceiling Lamp 2', 'Bedroom')).toBe('Ceiling Lamp 2');

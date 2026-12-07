@@ -9,10 +9,10 @@ import { useMemo, useState } from 'react';
 import { Box, CheckboxInput, HausButton, Pressable, Text, TextInput } from '@haus/ui';
 import { Check, Plus, Search, X } from 'lucide-react';
 import { Dialog } from '@haus/ui/components';
-import { planDeviceMoves, type DeviceMove } from '../../model/registry';
+import { planDeviceMoves, type DeviceMove } from '@haus/ha/view/registry';
 import { buildRoomDeviceCandidates } from './room-candidates';
 import type { Area, Snapshot } from '../../model';
-import type { MoveResult, RegistryController } from '../../ha/registry';
+import type { MoveResult, RegistryController } from '@haus/ha/ui/registry';
 import './styles/_room-add-devices.scss';
 
 export function RoomAddDevicesDialog({

@@ -22,8 +22,7 @@ import {
   TextInput,
 } from '@haus/ui';
 import { Box, ChevronRight, Layers, RefreshCw, Search } from 'lucide-react';
-import { EmptyState, FeatureLoading } from '@haus/ui/components';
-import { BrandIcon } from '../../components/brand/BrandIcon';
+import { EmptyState, FeatureLoading, BrandIcon } from '@haus/ui/components';
 import { appRequest, parseApps, type InstalledApp } from './api';
 import type { CatalogAppSummary } from './catalog-api';
 import { AppCatalogBrowser } from './catalog';

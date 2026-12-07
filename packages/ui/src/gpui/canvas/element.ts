@@ -31,7 +31,7 @@ interface PendingFrame {
   readonly width: number;
   readonly height: number;
   readonly pixels: Uint8Array;
-  readonly format: 'rgba' | 'bgra';
+  readonly format: 'rgba' | 'bgra' | 'bgra-bottom-up';
 }
 
 const TRANSPARENT_PIXEL = new Uint8Array(4);
@@ -156,7 +156,7 @@ export class GpuiCanvasElement {
           this,
           options as NativeWebGLContextAttributes | undefined,
           (w, h, bgra) => {
-            this.presentFrame(w, h, bgra, 'bgra');
+            this.presentFrame(w, h, bgra, 'bgra-bottom-up');
           },
         );
       }
@@ -213,6 +213,11 @@ export class GpuiCanvasElement {
     } else if (this.webgl2) {
       this.webgl2.presentNow();
     }
+  }
+
+  /** Alias matching the cross-platform `UniversalCanvasElement.present()` contract. */
+  present(): void {
+    this.flush();
   }
 
   /** Internal helper used by `gl.texImage2D` so any `GpuiCanvasElement` works as a WebGL texture. */
@@ -293,7 +298,7 @@ export class GpuiCanvasElement {
     width: number,
     height: number,
     pixels: Uint8Array,
-    format: 'rgba' | 'bgra',
+    format: 'rgba' | 'bgra' | 'bgra-bottom-up',
   ): void {
     if (this.disposed) return;
     this.lastFrame = { width, height, pixels, format };
@@ -323,22 +328,42 @@ export function installGpuiCanvasGlobals(): void {
   if (g.document === undefined) g.document = createMiniDocument();
   if (g.self === undefined) g.self = globalThis;
   if (typeof g.requestAnimationFrame !== 'function') {
+    const FRAME_MS = 1000 / 120;
     let nextRafId = 1;
-    const timers = new Map<number, ReturnType<typeof setTimeout>>();
+    let pending = new Map<number, (time: number) => void>();
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let lastTickMs = 0;
+
+    const flushFrame = () => {
+      timer = null;
+      const now = performance.now();
+      lastTickMs = now;
+      const batch = pending;
+      pending = new Map();
+      for (const cb of batch.values()) {
+        cb(now);
+      }
+    };
+
+    const ensureScheduled = () => {
+      if (timer !== null || pending.size === 0) return;
+      const now = performance.now();
+      const target = lastTickMs > 0 ? Math.max(now + 1, lastTickMs + FRAME_MS) : now + FRAME_MS;
+      const delay = Math.max(1, Math.min(FRAME_MS, target - now));
+      timer = setTimeout(flushFrame, delay);
+    };
+
     g.requestAnimationFrame = (cb: (time: number) => void): number => {
       const id = nextRafId++;
-      const timer = setTimeout(() => {
-        timers.delete(id);
-        cb(performance.now());
-      }, 16);
-      timers.set(id, timer);
+      pending.set(id, cb);
+      ensureScheduled();
       return id;
     };
     g.cancelAnimationFrame = (id: number): void => {
-      const timer = timers.get(id);
-      if (timer) {
+      pending.delete(id);
+      if (pending.size === 0 && timer !== null) {
         clearTimeout(timer);
-        timers.delete(id);
+        timer = null;
       }
     };
   }

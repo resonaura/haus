@@ -19,7 +19,7 @@ import {
   Text,
 } from '@haus/ui';
 import { Check, ChevronRight, Download, Layers, Settings2 } from 'lucide-react';
-import { BrandIcon } from '../../components/brand/BrandIcon';
+import { BrandIcon } from '@haus/ui/components';
 import type { CatalogAppSummary } from './catalog-api';
 import { catalogIconKind } from './catalog-details';
 import {

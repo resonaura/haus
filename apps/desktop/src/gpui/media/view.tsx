@@ -73,9 +73,11 @@ function useGpuiMediaBridge({
       ) {
         const built = buildAction(entity, 'media-seek', action.service_data.seek_position);
         if (built) onControl(entityId, 'media-seek', action.service_data.seek_position);
+      } else if (management && hasNativeSystemAudio(management) && management.callService) {
+        await management.callService(action);
       }
     },
-    [onControl, snapshot.states],
+    [management, onControl, snapshot.states],
   );
 
   const requestHub = useCallback(

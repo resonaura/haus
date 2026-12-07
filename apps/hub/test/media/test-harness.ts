@@ -17,6 +17,11 @@ import { HUB_AUTH_SERVICE } from '../../src/auth/tokens.js';
 import { CamerasController } from '../../src/camera/camera.controller.js';
 import { DefaultCameraService } from '../../src/camera/camera.service.js';
 import { CAMERA_SERVICE } from '../../src/camera/tokens.js';
+import { HubConnectionSecurity } from '../../src/http/security.js';
+import { HubBluetoothService } from '../../src/media/bluetooth.service.js';
+import { MediaCalibrationPublicController } from '../../src/media/calibration/public.controller.js';
+import { HubCalibrationService } from '../../src/media/calibration/service.js';
+import { MediaSyncAndBluetoothController } from '../../src/media/calibration/sync-bt.controller.js';
 import { MediaController } from '../../src/media/media.controller.js';
 import { HUB_MEDIA_SERVICE, HubMediaService } from '../../src/media/media.service.js';
 import { NativeUplinkController } from '../../src/media/uplink/controller.js';
@@ -25,6 +30,7 @@ import {
   PREFERENCES_SERVICE,
   type IPreferencesService,
 } from '../../src/preferences/preferences.controller.js';
+import { DefaultPreferencesService } from '../../src/preferences/preferences.service.js';
 
 export function makeSineStereoInterleaved(
   freqHz: number,
@@ -227,5 +233,93 @@ export async function bootIsolatedMediaHub(
     mediaService,
     cameraService,
     baseUrl: `http://127.0.0.1:${addr.port}`,
+  };
+}
+
+/**
+ * Boots an isolated Fastify/NestJS media + calibration + preferences HTTP server
+ * using real `DefaultPreferencesService` validation (no mock shortcuts).
+ */
+export async function createMediaHttpHarness(options?: {
+  readonly hubId?: string;
+  readonly homeId?: string;
+  readonly apiToken?: string;
+}) {
+  const apiToken = options?.apiToken ?? 'admin-media-test-tok';
+  const authService = new HubAuthService({
+    hubId: options?.hubId ?? 'hub-local',
+    homeId: options?.homeId ?? 'home-alpha',
+    hubName: 'Haus Calibration Test Hub',
+    apiToken,
+  });
+  const preferences = new DefaultPreferencesService();
+  const connectionSecurity = new HubConnectionSecurity();
+  const mediaService = new HubMediaService(authService, preferences);
+  const bluetoothService = new HubBluetoothService(authService, mediaService);
+  const calibrationService = new HubCalibrationService(
+    mediaService,
+    bluetoothService,
+    preferences,
+  );
+
+  const mod = await Test.createTestingModule({
+    controllers: [
+      MediaController,
+      MediaSyncAndBluetoothController,
+      MediaCalibrationPublicController,
+    ],
+    providers: [
+      { provide: HUB_AUTH_SERVICE, useValue: authService },
+      { provide: HubConnectionSecurity, useValue: connectionSecurity },
+      { provide: PREFERENCES_SERVICE, useValue: preferences },
+      { provide: HubMediaService, useValue: mediaService },
+      { provide: HUB_MEDIA_SERVICE, useValue: mediaService },
+      { provide: HubBluetoothService, useValue: bluetoothService },
+      { provide: HubCalibrationService, useValue: calibrationService },
+      AuthGuard,
+    ],
+  }).compile();
+
+  const adapter = new FastifyAdapter();
+  const app = mod.createNestApplication<NestFastifyApplication>(adapter);
+  await app.init();
+  await app.getHttpAdapter().getInstance().ready();
+  await app.listen(0, '127.0.0.1');
+  const addr = app.getHttpServer().address();
+  if (!addr || typeof addr === 'string') throw new Error('missing_listen_address');
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  return {
+    app,
+    baseUrl,
+    authToken: apiToken,
+    preferences,
+    connectionSecurity,
+    mediaService,
+    bluetoothService,
+    calibrationService,
+    async request(method: string, path: string, body?: unknown): Promise<unknown> {
+      const res = await fetch(`${baseUrl}${path}`, {
+        method,
+        headers: {
+          Authorization: `Bearer ${apiToken}`,
+          ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        },
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      });
+      const text = await res.text();
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status} ${method} ${path}: ${text}`);
+      }
+      if (!text) return undefined;
+      try {
+        return JSON.parse(text) as unknown;
+      } catch {
+        return text;
+      }
+    },
+    async close(): Promise<void> {
+      await app.close();
+    },
   };
 }

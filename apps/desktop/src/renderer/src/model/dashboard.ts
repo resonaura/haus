@@ -5,8 +5,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { entityDomain } from './capabilities';
-import { normalizeHome } from './normalize';
+import { entityDomain } from '@haus/ha/view/capabilities';
+import { normalizeHome } from '@haus/ha/view/normalize';
 import type { HassEntity, HausAccessory, Snapshot } from './types';
 
 type Card = Record<string, unknown>;

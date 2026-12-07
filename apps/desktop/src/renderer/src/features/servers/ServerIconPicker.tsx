@@ -9,8 +9,8 @@ import { useId, useState } from 'react';
 import { Box, Pressable, Text } from '@haus/ui';
 import { Check, ChevronDown, RotateCcw } from 'lucide-react';
 import { ServerIcon } from '../../components/icons/ServerIcon';
-import { resolveServerIcon, serverIconOptions, type ServerIconId } from '../../model/server-icon';
-import type { HomeServer } from './types';
+import { resolveServerIcon, serverIconOptions, type ServerIconId } from '@haus/ha/view/server-icon';
+import type { HomeServer } from '@haus/core/servers';
 import './styles/icon-picker.scss';
 
 export function ServerIconPicker({

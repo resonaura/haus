@@ -10,7 +10,7 @@ import {
   type ServerDiskSpace,
   type ServerDiskSpaceSegment,
 } from '@haus/core/transport';
-import type { ServerDisk } from './types';
+import type { ServerDisk } from '@haus/core/servers';
 
 export type DiskSpaceSegment = ServerDiskSpaceSegment;
 export type DiskSpace = Omit<ServerDiskSpace, 'segments'> & {

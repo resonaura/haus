@@ -37,7 +37,7 @@ import {
   type ServerDevicePreferences,
   type ServerRoom,
 } from './server-rooms';
-import type { HomeServer } from './types';
+import type { HomeServer } from '@haus/core/servers';
 import { serversForView } from './server-catalog';
 import { serverIsLocalHub, serverManagementId } from './server-connections';
 

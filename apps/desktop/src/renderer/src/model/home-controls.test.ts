@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { createDemoSnapshot, normalizeHome } from './index';
-import { homeControls, stableQuickControls } from './home-controls';
+import { homeControls, stableQuickControls } from '@haus/ha/view/controls/home';
 
 function homeWithLampPower() {
   const snapshot = createDemoSnapshot();

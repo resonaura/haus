@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { serverSearchItems, serversForView } from './server-catalog';
 import type { ServerDevicePreferences } from './server-rooms';
-import type { HomeServer, ServerHost } from './types';
+import type { HomeServer, ServerHost } from '@haus/core/servers';
 
 const servers: HomeServer[] = [
   {

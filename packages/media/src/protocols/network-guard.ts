@@ -379,6 +379,8 @@ export function startSafeMediaUrlPlayback(input: {
         return { totalFrames, bytesFetched };
       }
 
+      const probeSize = channels > 2 ? '131072' : '32768';
+      const analyzeDur = channels > 2 ? '500000' : '250000';
       const proc = runtime.spawn(
         'ffmpeg',
         [
@@ -386,9 +388,9 @@ export function startSafeMediaUrlPlayback(input: {
           '-loglevel',
           'error',
           '-probesize',
-          '4096',
+          probeSize,
           '-analyzeduration',
-          '100000',
+          analyzeDur,
           '-i',
           'pipe:0',
           '-vn',
@@ -397,7 +399,7 @@ export function startSafeMediaUrlPlayback(input: {
           '-ar',
           String(sampleRate),
           '-ac',
-          String(channels),
+          String(Math.max(1, Math.min(8, channels))),
           '-flush_packets',
           '1',
           '-f',

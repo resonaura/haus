@@ -22,12 +22,20 @@ struct RetiredTexture {
     texture: AssertSend<metal::Texture>,
 }
 
+struct RetiredTile {
+    retire_after_seq: u64,
+    texture_id: AtlasTextureId,
+    tile_id: TileId,
+}
+
 pub struct MetalAtlas {
     state: Mutex<MetalAtlasState>,
     last_submission: Mutex<Option<AssertSend<metal::CommandBuffer>>>,
     compositor_flush: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
     has_tile_mutations: AtomicBool,
+    has_retired_tiles: AtomicBool,
     enqueued_scene_seq: AtomicU64,
+    gpu_completed_scene_seq: AtomicU64,
 }
 
 impl MetalAtlas {
@@ -39,6 +47,7 @@ impl MetalAtlas {
                 monochrome_textures: Default::default(),
                 polychrome_textures: Default::default(),
                 retired_textures: Vec::new(),
+                retired_tiles: Vec::new(),
                 tiles_by_key: Default::default(),
                 tile_generations: Default::default(),
                 next_tile_generation: 1,
@@ -46,7 +55,9 @@ impl MetalAtlas {
             last_submission: Mutex::new(None),
             compositor_flush: Mutex::new(None),
             has_tile_mutations: AtomicBool::new(false),
+            has_retired_tiles: AtomicBool::new(false),
             enqueued_scene_seq: AtomicU64::new(0),
+            gpu_completed_scene_seq: AtomicU64::new(0),
         }
     }
 
@@ -69,8 +80,28 @@ impl MetalAtlas {
         }
     }
 
+    pub(crate) fn complete_gpu_scene_seq(&self, completed_seq: u64) {
+        let prev = self
+            .gpu_completed_scene_seq
+            .fetch_max(completed_seq, Ordering::AcqRel);
+        let effective = prev.max(completed_seq);
+        if self.has_retired_tiles.load(Ordering::Acquire) {
+            let mut lock = self.state.lock();
+            lock.reclaim_retired_tiles_up_to(effective);
+            self.has_retired_tiles
+                .store(!lock.retired_tiles.is_empty(), Ordering::Release);
+        }
+    }
+
     pub(crate) fn reclaim_all_retired_textures(&self) {
+        if let Some(command_buffer) = self.last_submission.lock().take() {
+            command_buffer.wait_until_completed();
+        }
         let mut lock = self.state.lock();
+        if !lock.retired_tiles.is_empty() {
+            lock.reclaim_retired_tiles_up_to(u64::MAX);
+            self.has_retired_tiles.store(false, Ordering::Release);
+        }
         if !lock.retired_textures.is_empty() {
             lock.reclaim_retired_textures_before(u64::MAX);
         }
@@ -99,6 +130,8 @@ impl MetalAtlas {
         if let Some(command_buffer) = self.last_submission.lock().take() {
             command_buffer.wait_until_completed();
         }
+        let seq = self.enqueued_scene_seq.load(Ordering::Acquire);
+        self.complete_gpu_scene_seq(seq);
     }
 
     pub(crate) fn try_metal_texture(&self, id: AtlasTextureId) -> Option<metal::Texture> {
@@ -112,6 +145,7 @@ struct MetalAtlasState {
     monochrome_textures: AtlasTextureList<MetalAtlasTexture>,
     polychrome_textures: AtlasTextureList<MetalAtlasTexture>,
     retired_textures: Vec<RetiredTexture>,
+    retired_tiles: Vec<RetiredTile>,
     tiles_by_key: FxHashMap<AtlasKey, AtlasTile>,
     tile_generations: FxHashMap<(AtlasTextureId, TileId), u64>,
     next_tile_generation: u64,
@@ -182,10 +216,9 @@ impl PlatformAtlas for MetalAtlas {
         let id = tile.texture_id;
         lock.bump_tile_generation(id, tile.tile_id);
         self.has_tile_mutations.store(true, Ordering::Relaxed);
-        let retire_after_seq = self
-            .enqueued_scene_seq
-            .load(Ordering::Acquire)
-            .saturating_add(1);
+        let enqueued_seq = self.enqueued_scene_seq.load(Ordering::Acquire);
+        let gpu_done_seq = self.gpu_completed_scene_seq.load(Ordering::Acquire);
+        let retire_after_seq = enqueued_seq.saturating_add(1);
 
         let textures = match id.kind {
             AtlasTextureKind::Monochrome => &mut lock.monochrome_textures,
@@ -202,20 +235,34 @@ impl PlatformAtlas for MetalAtlas {
         };
 
         if let Some(mut texture) = texture_slot.take() {
-            texture.allocator.deallocate(tile.tile_id.into());
-            texture.decrement_ref_count();
-            if texture.is_unreferenced() {
-                if async_compositor {
-                    lock.retired_textures.push(RetiredTexture {
-                        retire_after_seq,
-                        id,
-                        texture: texture.metal_texture,
-                    });
-                } else {
-                    textures.free_list.push(id.index as usize);
-                }
-            } else {
+            if texture.live_atlas_keys > 1 && enqueued_seq > gpu_done_seq {
+                // Keep the sub-tile reserved while any earlier scene is still queued in
+                // MetalCompositor or executing on the GPU; otherwise a subsequent
+                // `replace_region` on shared unified memory overwrites pixels still being
+                // sampled by another sprite in flight.
                 *texture_slot = Some(texture);
+                lock.retired_tiles.push(RetiredTile {
+                    retire_after_seq: enqueued_seq,
+                    texture_id: id,
+                    tile_id: tile.tile_id,
+                });
+                self.has_retired_tiles.store(true, Ordering::Release);
+            } else {
+                texture.allocator.deallocate(tile.tile_id.into());
+                texture.decrement_ref_count();
+                if texture.is_unreferenced() {
+                    if async_compositor {
+                        lock.retired_textures.push(RetiredTexture {
+                            retire_after_seq,
+                            id,
+                            texture: texture.metal_texture,
+                        });
+                    } else {
+                        textures.free_list.push(id.index as usize);
+                    }
+                } else {
+                    *texture_slot = Some(texture);
+                }
             }
         }
     }
@@ -317,6 +364,39 @@ impl MetalAtlasState {
         .unwrap()
         .as_mut()
         .unwrap()
+    }
+
+    fn reclaim_retired_tiles_up_to(&mut self, completed_seq: u64) {
+        if self.retired_tiles.is_empty() {
+            return;
+        }
+        let mut keep = Vec::with_capacity(self.retired_tiles.len());
+        for entry in std::mem::take(&mut self.retired_tiles) {
+            if completed_seq >= entry.retire_after_seq {
+                let textures = match entry.texture_id.kind {
+                    AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
+                    AtlasTextureKind::Polychrome => &mut self.polychrome_textures,
+                    AtlasTextureKind::Subpixel => unreachable!(),
+                };
+                if let Some(texture_slot) = textures
+                    .textures
+                    .iter_mut()
+                    .find(|texture| texture.as_ref().is_some_and(|v| v.id == entry.texture_id))
+                    && let Some(mut texture) = texture_slot.take()
+                {
+                    texture.allocator.deallocate(entry.tile_id.into());
+                    texture.decrement_ref_count();
+                    if texture.is_unreferenced() {
+                        textures.free_list.push(entry.texture_id.index as usize);
+                    } else {
+                        *texture_slot = Some(texture);
+                    }
+                }
+            } else {
+                keep.push(entry);
+            }
+        }
+        self.retired_tiles = keep;
     }
 
     fn reclaim_retired_textures_before(&mut self, completed_seq: u64) {
@@ -573,6 +653,57 @@ mod tests {
         atlas.remove(&big_key_a);
         let tile_b = insert_tile(&atlas, &big_key_b, big);
         assert_eq!(tile_b.texture_id, keeper_tile.texture_id);
+    }
+
+    #[test]
+    fn test_remove_defers_tile_reuse_while_gpu_scene_is_in_flight() {
+        let Some(atlas) = create_atlas() else {
+            return;
+        };
+
+        let card_size = Size {
+            width: DevicePixels(256),
+            height: DevicePixels(64),
+        };
+        let cpu_f1 = make_image_key(10, 0);
+        let mem_f1 = make_image_key(11, 0);
+        let swap_f1 = make_image_key(12, 0);
+
+        let tile_cpu_f1 = insert_tile(&atlas, &cpu_f1, card_size);
+        let tile_mem_f1 = insert_tile(&atlas, &mem_f1, card_size);
+        let tile_swap_f1 = insert_tile(&atlas, &swap_f1, card_size);
+
+        // Simulate Frame 1 enqueued to MetalCompositor / GPU (not yet completed).
+        let seq1 = atlas.next_enqueued_scene_seq();
+
+        // Frame 2 drops all three previous live images before Frame 1 finishes on the GPU.
+        atlas.remove(&cpu_f1);
+        atlas.remove(&mem_f1);
+        atlas.remove(&swap_f1);
+
+        // New Frame 2 uploads MUST NOT reuse any of Frame 1's tile rectangles while seq1 is in flight!
+        let cpu_f2 = make_image_key(20, 0);
+        let mem_f2 = make_image_key(21, 0);
+        let swap_f2 = make_image_key(22, 0);
+        let tile_cpu_f2 = insert_tile(&atlas, &cpu_f2, card_size);
+        let tile_mem_f2 = insert_tile(&atlas, &mem_f2, card_size);
+        let tile_swap_f2 = insert_tile(&atlas, &swap_f2, card_size);
+
+        let frame1_rects = [
+            (tile_cpu_f1.texture_id, tile_cpu_f1.bounds),
+            (tile_mem_f1.texture_id, tile_mem_f1.bounds),
+            (tile_swap_f1.texture_id, tile_swap_f1.bounds),
+        ];
+        for (name, tile) in [("cpu", tile_cpu_f2), ("mem", tile_mem_f2), ("swap", tile_swap_f2)] {
+            assert!(
+                !frame1_rects.contains(&(tile.texture_id, tile.bounds)),
+                "Frame 2 {name} tile overwrote an in-flight Frame 1 atlas region!"
+            );
+        }
+
+        // Once the GPU completes seq1, retired Frame 1 tiles are reclaimed cleanly.
+        atlas.complete_gpu_scene_seq(seq1);
+        assert!(!atlas.has_retired_tiles.load(Ordering::Acquire));
     }
 
     #[test]

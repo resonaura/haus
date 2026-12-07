@@ -8,7 +8,7 @@
 import { Box as UiBox, Heading, Pressable, Text } from '@haus/ui';
 import { Box, Battery, Cpu, HardDrive, Layers, MemoryStick, Monitor } from 'lucide-react';
 import { ServerIcon } from '../../components/icons/ServerIcon';
-import { resolveServerIcon } from '../../model/server-icon';
+import { resolveServerIcon } from '@haus/ha/view/server-icon';
 import { BatteryLevelIcon } from '../../components/icons/Icon';
 import { ResourceCards } from './ResourceCards';
 import { bytes, percent, ratio } from './presentation';
@@ -16,7 +16,7 @@ import { diskSummary } from './server-dashboard';
 import { serviceActivity } from './service-activity';
 import { ServiceUsage } from './ServiceUsage';
 import { ServiceManagerIcon } from './ServiceManagerIcon';
-import type { HomeServer, ResourceSample } from './types';
+import type { HomeServer, ResourceSample } from '@haus/core/servers';
 import { hostBatteryStatus, hostMetricsScope, hostOperatingSystem } from './host-system';
 import { ServerGraphics } from './ServerGraphics';
 import { serverHasNvr } from './server-connections';

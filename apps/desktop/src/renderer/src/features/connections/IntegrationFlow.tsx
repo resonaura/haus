@@ -18,7 +18,7 @@ import { HelpCircle, RefreshCw } from 'lucide-react';
 import type { Snapshot } from '../../model';
 import { humanize, nativeApi, rest, schemaDefaults, type FlowStep } from '../../ha/management';
 import { CameraSetupPreview } from './CameraSetupPreview';
-import { BrandIcon } from '../../components/brand/BrandIcon';
+import { BrandIcon } from '@haus/ui/components';
 import { evaluateFlowStep } from '@haus/ha/flow';
 import { UnsupportedFlowFallback } from './UnsupportedFlowFallback';
 import { FlowFormStep, FlowMenuStep } from './flow/FlowMenuStep';

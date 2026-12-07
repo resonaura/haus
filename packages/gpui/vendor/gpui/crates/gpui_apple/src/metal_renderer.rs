@@ -1145,12 +1145,18 @@ impl MetalRenderer {
     }
 
     pub fn draw(&mut self, scene: &Scene) {
+        let seq = self.sprite_atlas.next_enqueued_scene_seq();
+        self.draw_for_scene_seq(scene, seq);
+    }
+
+    pub(crate) fn draw_for_scene_seq(&mut self, scene: &Scene, seq: u64) {
         let layer = match &self.layer {
             Some(l) => l.clone(),
             None => {
                 log::error!(
                     "draw() called on headless renderer - use render_scene_to_image() instead"
                 );
+                self.sprite_atlas.complete_gpu_scene_seq(seq);
                 return;
             }
         };
@@ -1166,6 +1172,7 @@ impl MetalRenderer {
                 "failed to retrieve next drawable, drawable size: {:?}",
                 viewport_size
             );
+            self.sprite_atlas.complete_gpu_scene_seq(seq);
             return;
         };
 
@@ -1173,6 +1180,7 @@ impl MetalRenderer {
             Ok(command_buffer) => command_buffer,
             Err(error) => {
                 log::error!("failed to render: {error:#}");
+                self.sprite_atlas.complete_gpu_scene_seq(seq);
                 return;
             }
         };
@@ -1180,7 +1188,12 @@ impl MetalRenderer {
         self.frame_pacing.in_flight.fetch_add(1, Ordering::SeqCst);
         self.frame_pacing.record_commit();
         let pacing = self.frame_pacing.clone();
-        let pacing_block = ConcreteBlock::new(move |_| pacing.frame_done()).copy();
+        let atlas = self.sprite_atlas.clone();
+        let pacing_block = ConcreteBlock::new(move |_| {
+            pacing.frame_done();
+            atlas.complete_gpu_scene_seq(seq);
+        })
+        .copy();
         command_buffer.add_completed_handler(&pacing_block);
         self.committed_at = Instant::now();
 

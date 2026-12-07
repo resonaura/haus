@@ -1,14 +1,26 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-export type HistoryPoint = { readonly at: number; readonly state: string };
+export type HistoryPoint = {
+  readonly at: number;
+  readonly state: string;
+  readonly attributes?: Readonly<Record<string, unknown>>;
+};
 
 export interface HistoryRow {
   readonly s?: unknown;
   readonly state?: unknown;
+  readonly a?: unknown;
+  readonly attributes?: unknown;
   readonly lu?: unknown;
   readonly lc?: unknown;
   readonly last_updated?: string;
   readonly last_changed?: string;
+}
+
+function asAttributes(value: unknown): Readonly<Record<string, unknown>> | undefined {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Readonly<Record<string, unknown>>)
+    : undefined;
 }
 
 export function historyPoints(
@@ -25,8 +37,12 @@ export function historyPoints(
           ? row.lc * 1000
           : Date.parse(row.last_updated || row.last_changed || '');
     const state = row.s ?? row.state;
+    const attributes = asAttributes(row.a ?? row.attributes);
     if (Number.isFinite(at) && state !== undefined && state !== null) {
-      unique.set(at, { at, state: String(state) });
+      unique.set(
+        at,
+        attributes ? { at, state: String(state), attributes } : { at, state: String(state) },
+      );
     }
   }
   const points = [...unique.values()].sort((a, b) => a.at - b.at);

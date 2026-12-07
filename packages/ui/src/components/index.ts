@@ -46,3 +46,4 @@ export * from './settings/index.js';
 export * from './storyboard/index.js';
 export * from './connections/index.js';
 export * from './notifications/index.js';
+export * from './onboarding/index.js';

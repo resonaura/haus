@@ -67,7 +67,7 @@ export function createNativeWebGL2Context(
       if (state.disposed) return;
       state.dirty = false;
       fbo.ensureSize(canvas.width || 1, canvas.height || 1);
-      const bgra = fbo.readBgraPixels(state.boundDrawFbo, state.boundReadFbo);
+      const bgra = fbo.readBgraBottomUp(state.boundDrawFbo, state.boundReadFbo);
       onPresent(fbo.width, fbo.height, bgra);
     },
     dispose() {

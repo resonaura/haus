@@ -17,8 +17,7 @@ import {
   type HausColor,
 } from '@haus/ui';
 import { buildAction, type HassEntity as Entity } from '../../../model';
-import { lightColor } from '../../../model/light-color';
-import { lightTemperature } from '../../../model/light-profile';
+import { lightColor, lightTemperature } from '@haus/core/optimistic';
 import { numeric } from './control-values';
 import { Glyph } from './ControlGlyph';
 import { ControlRange } from './ControlRange';

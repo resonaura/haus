@@ -6,6 +6,7 @@
  */
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { clearCachedServerHistory } from '@haus/core/servers';
 const hooks = vi.hoisted(() => ({ slots: [] as any[], cursor: 0, effects: [] as (() => void)[] }));
 const network = vi.hoisted(() => ({ request: vi.fn() }));
 const frames = new Map<number, FrameRequestCallback>();
@@ -62,6 +63,7 @@ const settle = async () => {
   for (let i = 0; i < 30; i++) await Promise.resolve();
 };
 beforeEach(() => {
+  clearCachedServerHistory();
   hooks.slots = [];
   hooks.effects = [];
   network.request.mockReset();

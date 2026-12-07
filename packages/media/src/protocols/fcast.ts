@@ -148,6 +148,7 @@ export class FCastReceiverServer {
     private readonly handlers: {
       readonly host?: string;
       readonly port?: number;
+      readonly outputChannels?: number;
       readonly allowHttpsPublic?: boolean;
       readonly trustPolicy?: MediaNetworkTrustPolicy;
       readonly onPlay?: (msg: FCastPlayMessage) => void;
@@ -240,6 +241,7 @@ export class FCastReceiverServer {
           this.activeDecoder = startSafeMediaUrlPlayback({
             url: msg.url,
             policy,
+            channels: this.handlers.outputChannels ?? 2,
             onPcmFrame: this.handlers.onDecodedAudioFrame,
             onError: (err) => {
               this.playbackState = 0;

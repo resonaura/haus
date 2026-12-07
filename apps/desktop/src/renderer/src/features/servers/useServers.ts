@@ -6,9 +6,14 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  readCachedServerHistory,
+  writeCachedServerHistory,
+  type ResourceSample,
+  type ServersStatus,
+} from '@haus/core/servers';
 import { serverRequest, saveThenRefresh, type ClusterStatus } from './server-api';
 import { appendSample, resourceSample, statusIsFresh } from './presentation';
-import type { ResourceSample, ServersStatus } from './types';
 import { serverErrorMessage } from './server-errors';
 import { useServerVisibility } from './useServerVisibility';
 import type { ServerSshServer } from '../../../../shared/terminal';
@@ -19,9 +24,12 @@ import {
 } from './server-connections';
 
 export function useServers(demo: boolean, enabled = true) {
+  const historyNamespace = demo ? 'demo' : 'live';
   const [status, setStatus] = useState<ServersStatus>();
   const [cluster, setCluster] = useState<ClusterStatus>();
-  const [history, setHistory] = useState<Record<string, ResourceSample[]>>({});
+  const [history, setHistory] = useState<Record<string, ResourceSample[]>>(() =>
+    readCachedServerHistory(historyNamespace),
+  );
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [receivedAt, setReceivedAt] = useState<number | null>(null);
@@ -37,6 +45,17 @@ export function useServers(demo: boolean, enabled = true) {
   const latestSshServers = useRef<ServerSshServer[]>([]);
   const latestManagedServers = useRef<ServersStatus['servers']>([]);
   const resumeClock = useRef<() => void>(() => {});
+  const prevHistoryNamespace = useRef(historyNamespace);
+  useEffect(() => {
+    if (prevHistoryNamespace.current === historyNamespace) return;
+    prevHistoryNamespace.current = historyNamespace;
+    setHistory(readCachedServerHistory(historyNamespace));
+  }, [historyNamespace]);
+  useEffect(() => {
+    if (Object.keys(history).length > 0) {
+      writeCachedServerHistory(historyNamespace, history);
+    }
+  }, [historyNamespace, history]);
   const load = useCallback(async (): Promise<ServersStatus | undefined> => {
     if (demo || !enabled) return;
     const started = generation.current;

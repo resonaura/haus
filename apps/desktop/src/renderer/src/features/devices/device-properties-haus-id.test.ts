@@ -10,7 +10,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { createDemoSnapshot, normalizeHome, resolveDeviceHausId, type Snapshot } from '../../model';
 import { buildInventory } from '../../model/inventory';
-import { RegistryController } from '../../ha/registry';
+import { RegistryController } from '@haus/ha/ui/registry';
 import { AccessoryDetails } from './AccessoryDetails';
 import { SecondaryEntity } from './SecondaryEntity';
 import { CameraDeviceSettings } from '../cameras/CameraDeviceSettings';

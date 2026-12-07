@@ -326,9 +326,22 @@ export function buildHacsServiceCall(input: {
       pause: 'media_pause',
       play_pause: 'media_play_pause',
       stop: 'media_stop',
+      play_media: 'play_media',
     };
     service = services[operation ?? ''] ?? '';
     if (!service) throw new Error('kitsune_invalid_media_operation');
+    if (service === 'play_media') {
+      const contentId = params?.media_content_id ?? value;
+      if (typeof contentId !== 'string' || !contentId.trim()) {
+        throw new Error('kitsune_invalid_media_content');
+      }
+      serviceData.media_content_id = contentId.trim();
+      serviceData.media_content_type =
+        typeof params?.media_content_type === 'string' && params.media_content_type.trim()
+          ? params.media_content_type.trim()
+          : 'music';
+      if (typeof params?.announce === 'boolean') serviceData.announce = params.announce;
+    }
   } else if (capabilityKind === 'volume') {
     const mediaOperation = operation ?? 'set';
     if (mediaOperation === 'volume_up' || mediaOperation === 'volume_down') {

@@ -23,7 +23,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { AppAction } from '@haus/apps';
-import { BrandIcon } from '../../components/brand/BrandIcon';
+import { BrandIcon } from '@haus/ui/components';
 import { humanize } from '../../ha/management';
 import { ConnectionDetailLayout } from '../connections/ConnectionDetailLayout';
 import { LiveTerminal } from '../servers/terminal/live-terminal';

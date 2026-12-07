@@ -20,7 +20,9 @@ import {
   Optional,
   Param,
   Post,
+  Query,
   Req,
+  StreamableFile,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
@@ -32,6 +34,11 @@ import {
 import type { GccPhatMeasurementResult } from '@haus/media';
 import { HUB_AUTH_SERVICE } from '../../auth/tokens.js';
 import type { HubAuthService } from '../../auth/service.js';
+import { HubConnectionSecurity } from '../../http/security.js';
+import {
+  encodePcmFloat32ToWavBuffer,
+  generateSafeRoleChimePcm,
+} from '../outputs/multi-output-router.js';
 import { renderCalibrationBrowserHtml } from './browser.js';
 import { HubCalibrationService } from './service.js';
 import type { CalibrationSessionCoordinator, VerificationArrivalSample } from './session.js';
@@ -65,6 +72,9 @@ export class MediaCalibrationPublicController {
     @Inject(HubCalibrationService)
     private readonly calibrationService?: HubCalibrationService,
     @Optional() @Inject(HUB_AUTH_SERVICE) private readonly authService?: HubAuthService,
+    @Optional()
+    @Inject(HubConnectionSecurity)
+    private readonly connectionSecurity?: HubConnectionSecurity,
   ) {}
 
   private requireCoordinator(): CalibrationSessionCoordinator {
@@ -105,6 +115,38 @@ export class MediaCalibrationPublicController {
       }
     }
     throw new UnauthorizedException({ error: 'invalid_or_expired_calibration_token' });
+  }
+
+  @Get('cert.pem')
+  @Header('Content-Type', 'application/x-pem-file')
+  @Header('Content-Disposition', 'attachment; filename="haus-hub-local.pem"')
+  @Header('Cache-Control', 'no-store')
+  downloadLocalHttpsCert(): string {
+    const info = this.connectionSecurity?.browserHttps();
+    if (!info?.certPem) {
+      throw new NotFoundException({ error: 'local_https_certificate_unavailable' });
+    }
+    return info.certPem;
+  }
+
+  @Get('test-tone.wav')
+  @Header('Content-Type', 'audio/wav')
+  @Header('Cache-Control', 'public, max-age=60')
+  serveSafeTestChimeWav(
+    @Query('role') role?: string,
+    @Query('level') level?: string,
+  ): StreamableFile {
+    const safeRole = typeof role === 'string' && /^[A-Z0-9]{1,6}$/.test(role) ? role : 'MONO';
+    const parsedLevel = Number(level);
+    const levelDbfs = Number.isFinite(parsedLevel) ? parsedLevel : -24;
+    const { pcm } = generateSafeRoleChimePcm({
+      role: safeRole,
+      levelDbfs,
+      durationMs: 420,
+      tailSilenceMs: 120,
+      channels: 2,
+    });
+    return new StreamableFile(encodePcmFloat32ToWavBuffer(pcm, 48_000, 2));
   }
 
   @Get('web/:sessionId')

@@ -6,12 +6,12 @@
  */
 
 import { expect, it } from 'vitest';
-import { createDemoSnapshot } from './demo';
-import { normalizeHome } from './normalize';
-import { buildHomeView } from './home-view';
-import { defaults } from './preferences';
+import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
+import { normalizeHome } from '@haus/ha/view/normalize';
+import { buildHomeView } from '@haus/ha/view/home-view';
+import { defaults } from '@haus/core/preferences';
 import type { HassEntity } from './types';
-import { describeAccessory } from './presentation';
+import { describeAccessory } from '@haus/ha/view/presentation';
 const entity = (entity_id: string, state: string, attributes = {}): HassEntity => ({
   entity_id,
   state,

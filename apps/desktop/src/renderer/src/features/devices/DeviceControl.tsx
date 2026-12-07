@@ -16,7 +16,7 @@ import { Glyph } from './controls/ControlGlyph';
 import { AccessoryDetails } from './AccessoryDetails';
 import { deviceControlDomains, humanize } from './controls/control-values';
 import { AccessoryIcon } from '../../components/icons/Icon';
-import { deviceSource } from '../../model/device-name';
+import { deviceSource } from '@haus/ha/view/device-name';
 import { accessoryDisplayName } from '../../model/accessory-name';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Eye, EyeOff, RefreshCw } from 'lucide-react';
@@ -36,15 +36,15 @@ import {
   TextInput,
 } from '@haus/ui';
 import { buildAction, isSegmentEntity, type HausAccessory, type Snapshot } from '../../model';
-import { projectAccessoryEntity } from '../../model/categories';
-import { lightStateDescription } from '../../model/light-profile';
+import { projectAccessoryEntity } from '@haus/ha/view/categories';
+import { lightStateDescription } from '@haus/core/optimistic';
 import {
   binaryStateDescription,
   deviceAppearance,
   deviceSurfaceVars,
 } from '../../model/device-appearance';
 import { useDelayedPending } from '../../hooks/useDelayedPending';
-import { heaterModeLabel, isKettle, kettleRefreshEntity } from '../../model/water-heater';
+import { heaterModeLabel, isKettle, kettleRefreshEntity } from '@haus/ha/view/water-heater';
 import { KettleEntityIdentity } from './KettleEntityIdentity';
 
 type Action = ReturnType<typeof buildAction>;

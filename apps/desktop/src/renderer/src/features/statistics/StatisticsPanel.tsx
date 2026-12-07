@@ -6,10 +6,9 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { Box, HausScrollArea, Heading, Pressable, Text, TextInput } from '@haus/ui';
-import { RecorderTrend } from '@haus/ui/components';
+import { Box, HaDeviceChart, HausScrollArea, Heading, Pressable, Text, TextInput } from '@haus/ui';
 import { Activity, Database, RefreshCw, Search, Waves } from 'lucide-react';
-import { titleCase } from '../../model/presentation';
+import { titleCase } from '@haus/ha/view/presentation';
 import type { HassEntity } from '../../model';
 
 type StatisticMetadata = {
@@ -358,13 +357,34 @@ export function StatisticsPanel({ mode, states }: { mode: 'demo' | 'live'; state
                 </Box>
               ) : values.length ? (
                 <>
-                  <RecorderTrend
-                    points={values.map(({ point, value }) => ({
-                      time: Number(point.start),
-                      value,
+                  <HaDeviceChart
+                    id="recorder-trend"
+                    entity={{
+                      entityId: selected.statistic_id,
+                      name: title,
+                      deviceClass:
+                        typeof selectedEntity?.attributes.device_class === 'string'
+                          ? selectedEntity.attributes.device_class
+                          : undefined,
+                      stateClass:
+                        typeof selectedEntity?.attributes.state_class === 'string'
+                          ? selectedEntity.attributes.state_class
+                          : undefined,
+                      unit: unit ?? undefined,
+                      hasMean: (selected.mean_type ?? (selected.has_mean ? 1 : 0)) !== 0,
+                      hasSum: selected.has_sum === true,
+                    }}
+                    statistics={points.map((point) => ({
+                      start: Number(point.start),
+                      mean: numericValue(point.mean),
+                      min: numericValue(point.min),
+                      max: numericValue(point.max),
+                      sum: numericValue(point.sum),
+                      state: numericValue(point.state),
                     }))}
-                    label={`${metricLabels[metric]} history chart`}
-                    compactDates={range === 'day' || range === 'week'}
+                    metric={metric}
+                    height={230}
+                    showControls
                   />
                   <Box className="recorder-range-summary">
                     <Text>

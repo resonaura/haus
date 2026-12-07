@@ -127,7 +127,28 @@ export type SemanticColorToken =
   | 'selectionHighlight'
   | 'placeholder'
   | 'separator'
-  | 'focusRing';
+  | 'focusRing'
+  | 'chart1'
+  | 'chart2'
+  | 'chart3'
+  | 'chart4'
+  | 'chart5'
+  | 'chart6'
+  | 'chart7'
+  | 'chart8'
+  | 'chartGrid'
+  | 'chartAxis'
+  | 'chartCrosshair'
+  | 'hueBlue'
+  | 'hueCyan'
+  | 'hueTeal'
+  | 'hueGreen'
+  | 'hueYellow'
+  | 'hueAmber'
+  | 'hueOrange'
+  | 'hueRed'
+  | 'hueRose'
+  | 'hueViolet';
 
 export const rgba = (r: number, g: number, b: number, a = 1): ColorValue => ({
   kind: 'rgba',

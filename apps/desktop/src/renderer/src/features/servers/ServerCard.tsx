@@ -13,8 +13,8 @@ import { ContextMenu } from '@haus/ui/web';
 import { ServerIcon } from '../../components/icons/ServerIcon';
 import type { ContextMenuItem } from '../../../../shared/native';
 import { telemetryIsFresh } from './presentation';
-import type { HomeServer } from './types';
-import type { ServerDevicePreference } from '../../model/preferences';
+import type { HomeServer } from '@haus/core/servers';
+import type { ServerDevicePreference } from '@haus/core/preferences';
 import type { ServerRoom } from './server-rooms';
 import { serverContextItems, serverContextPreference } from './server-context-menu';
 

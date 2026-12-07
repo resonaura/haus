@@ -488,7 +488,9 @@ mod svg;
 mod tests;
 
 pub(super) use encoded::decode_image_data_url;
-pub use pixels::{PixelFormat, render_image_from_encoded, render_image_from_pixels};
+pub use pixels::{
+    PixelFormat, copy_pixels_to_bgra, render_image_from_encoded, render_image_from_pixels,
+};
 use surface::{apply_img_corners, apply_pixel_aspect_ratio, img_fallback, img_loading_placeholder};
 pub use svg::SvgElement;
 mod fit;

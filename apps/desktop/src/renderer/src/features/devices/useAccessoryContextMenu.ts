@@ -11,7 +11,7 @@ import { isEntityActive } from '../../model/device-appearance';
 import type { HausAccessory } from '../../model';
 import type { ContextMenuItem } from '../../../../shared/native';
 import { message, type HausController } from '../../hooks/useHaus';
-import type { HomeView } from '../../model/home-view';
+import type { HomeView } from '@haus/ha/view/home-view';
 import type { DeviceActions } from './device-actions';
 type Props = { haus: HausController; view: HomeView; actions: DeviceActions };
 export function useAccessoryContextMenu({ haus, view, actions }: Props) {

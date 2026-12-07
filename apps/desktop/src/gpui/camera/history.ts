@@ -40,9 +40,16 @@ export function useCameraHistory(
     paged.current = false;
     paging.current = false;
     retryAfter.current = 0;
-    const reset = empty();
-    current.current = reset;
-    setData(reset);
+    if (
+      current.current.events.length > 0 ||
+      current.current.periods.length > 0 ||
+      current.current.older !== null ||
+      current.current.newer !== null
+    ) {
+      const reset = empty();
+      current.current = reset;
+      setData(reset);
+    }
     setError('');
     setAvailability(undefined);
     if (demo) {

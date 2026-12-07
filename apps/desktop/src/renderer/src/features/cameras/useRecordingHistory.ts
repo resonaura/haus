@@ -6,8 +6,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { recordingDayRange } from '../../model/recording-calendar';
-import type { CameraAvailability, CameraEvent } from '../../model/camera-history';
+import { recordingDayRange, type CameraAvailability, type CameraEvent } from '@haus/core/transport';
 import { message } from '../../hooks/useHaus';
 
 interface Availability {

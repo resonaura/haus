@@ -92,6 +92,8 @@ export interface CalibrationSessionSnapshot {
   readonly secureContextRequired: boolean;
   readonly qrReachableFromPhone?: boolean;
   readonly qrReachabilityReason?: string;
+  readonly selfSignedTls?: boolean;
+  readonly certificateDownloadUrl?: string;
   readonly errorMessage?: string;
   readonly savedProfileIds: readonly string[];
 }

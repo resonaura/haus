@@ -7,7 +7,7 @@
 
 import { expect, it, vi } from 'vitest';
 import type { HausNative } from '../../../shared/native';
-import { loadLastLightOutput } from './light-history';
+import { loadLastLightOutput } from '@haus/ha/ui/light-history';
 
 it('reads full light attributes, supports compressed history and stops querying resolved lights', async () => {
   const resolved = new Set<string>();

@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov.
 use std::sync::Arc;
-/// Byte order of a packed `setImagePixels` buffer. Alpha is straight in both.
+/// Byte order of a packed `setImagePixels` buffer. Alpha is straight in all formats.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PixelFormat {
     Rgba,
     /// GPUI's own `RenderImage` order, so the upload skips the swizzle pass.
     Bgra,
+    /// Bottom-up RGBA (OpenGL `glReadPixels` origin); flipped and swizzled in one native pass.
+    RgbaBottomUp,
+    /// Bottom-up BGRA (OpenGL `glReadPixels` origin); row-flipped directly in native Rust.
+    BgraBottomUp,
 }
 
 impl PixelFormat {
@@ -13,8 +17,10 @@ impl PixelFormat {
         match format {
             None | Some("rgba") => Ok(Self::Rgba),
             Some("bgra") => Ok(Self::Bgra),
+            Some("rgba-bottom-up") => Ok(Self::RgbaBottomUp),
+            Some("bgra-bottom-up") => Ok(Self::BgraBottomUp),
             Some(other) => Err(format!(
-                "Unknown pixel format {other:?}, expected \"rgba\" or \"bgra\""
+                "Unknown pixel format {other:?}, expected \"rgba\", \"bgra\", \"rgba-bottom-up\", or \"bgra-bottom-up\""
             )),
         }
     }
@@ -23,6 +29,76 @@ impl PixelFormat {
         match self {
             Self::Rgba => "RGBA",
             Self::Bgra => "BGRA",
+            Self::RgbaBottomUp => "RGBA (bottom-up)",
+            Self::BgraBottomUp => "BGRA (bottom-up)",
+        }
+    }
+}
+
+fn validate_pixel_len(
+    width: u32,
+    height: u32,
+    actual: usize,
+    format: PixelFormat,
+) -> std::result::Result<usize, String> {
+    let name = format.name();
+    let expected = (width as u64)
+        .checked_mul(height as u64)
+        .and_then(|pixels| pixels.checked_mul(4))
+        .and_then(|bytes| usize::try_from(bytes).ok())
+        .ok_or_else(|| format!("{name} pixel buffer {width}x{height} is too large"))?;
+    if actual != expected {
+        return Err(format!(
+            "{name} pixel buffer length {actual} does not match {width}x{height} ({expected} bytes)"
+        ));
+    }
+    Ok(expected)
+}
+
+/// Copies a borrowed JS pixel slice into a top-down BGRA `Vec<u8>` in a single pass.
+pub fn copy_pixels_to_bgra(
+    width: u32,
+    height: u32,
+    src: &[u8],
+    format: PixelFormat,
+) -> std::result::Result<Vec<u8>, String> {
+    let expected = validate_pixel_len(width, height, src.len(), format)?;
+    match format {
+        PixelFormat::Bgra => Ok(src.to_vec()),
+        PixelFormat::Rgba => {
+            let mut out = src.to_vec();
+            for pixel in out.chunks_exact_mut(4) {
+                pixel.swap(0, 2);
+            }
+            Ok(out)
+        }
+        PixelFormat::BgraBottomUp => {
+            let mut out = vec![0u8; expected];
+            let row_bytes = (width as usize) * 4;
+            let rows = height as usize;
+            for y in 0..rows {
+                let src_row = (rows - 1 - y) * row_bytes;
+                let dst_row = y * row_bytes;
+                out[dst_row..dst_row + row_bytes]
+                    .copy_from_slice(&src[src_row..src_row + row_bytes]);
+            }
+            Ok(out)
+        }
+        PixelFormat::RgbaBottomUp => {
+            let mut out = vec![0u8; expected];
+            let row_bytes = (width as usize) * 4;
+            let rows = height as usize;
+            for y in 0..rows {
+                let src_row = &src[(rows - 1 - y) * row_bytes..(rows - y) * row_bytes];
+                let dst_row = &mut out[y * row_bytes..(y + 1) * row_bytes];
+                for (dst, px) in dst_row.chunks_exact_mut(4).zip(src_row.chunks_exact(4)) {
+                    dst[0] = px[2];
+                    dst[1] = px[1];
+                    dst[2] = px[0];
+                    dst[3] = px[3];
+                }
+            }
+            Ok(out)
         }
     }
 }
@@ -34,20 +110,28 @@ pub fn render_image_from_pixels(
     format: PixelFormat,
 ) -> std::result::Result<Arc<gpui::RenderImage>, String> {
     let name = format.name();
-    let expected = (width as u64)
-        .checked_mul(height as u64)
-        .and_then(|pixels| pixels.checked_mul(4))
-        .and_then(|bytes| usize::try_from(bytes).ok())
-        .ok_or_else(|| format!("{name} pixel buffer {width}x{height} is too large"))?;
-    if bytes.len() != expected {
-        return Err(format!(
-            "{name} pixel buffer length {} does not match {width}x{height} ({expected} bytes)",
-            bytes.len()
-        ));
-    }
-    if format == PixelFormat::Rgba {
-        for pixel in bytes.chunks_exact_mut(4) {
-            pixel.swap(0, 2);
+    validate_pixel_len(width, height, bytes.len(), format)?;
+    match format {
+        PixelFormat::Bgra => {}
+        PixelFormat::Rgba => {
+            for pixel in bytes.chunks_exact_mut(4) {
+                pixel.swap(0, 2);
+            }
+        }
+        PixelFormat::BgraBottomUp | PixelFormat::RgbaBottomUp => {
+            let row_bytes = (width as usize) * 4;
+            let rows = height as usize;
+            for y in 0..(rows / 2) {
+                let top = y * row_bytes;
+                let bottom = (rows - 1 - y) * row_bytes;
+                let (head, tail) = bytes.split_at_mut(bottom);
+                head[top..top + row_bytes].swap_with_slice(&mut tail[..row_bytes]);
+            }
+            if format == PixelFormat::RgbaBottomUp {
+                for pixel in bytes.chunks_exact_mut(4) {
+                    pixel.swap(0, 2);
+                }
+            }
         }
     }
     gpui::RenderImage::from_bgra(width, height, bytes)

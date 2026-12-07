@@ -8,7 +8,7 @@
 import { VectorGraphic } from '@haus/ui';
 import { siDocker, siPm2 } from 'simple-icons';
 import { ServerIcon } from '../../components/icons/ServerIcon';
-import type { ServerHost } from './types';
+import type { ServerHost } from '@haus/core/servers';
 import type { ServiceKind } from './service-activity';
 
 export function ServiceManagerIcon({

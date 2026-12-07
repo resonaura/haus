@@ -16,6 +16,8 @@ import {
 import { ScopedLeaseManager } from '@haus/core/cluster';
 import {
   reconcileMediaInventory,
+  type CalibrationTargetSpeaker,
+  type DeviceAudioProfile,
   type EndpointCalibrationRecord,
   type ExistingHomeMediaEntity,
   type HaMediaPlayerProjectionInput,
@@ -31,7 +33,6 @@ import {
   HausIntercomCoordinator,
   type ActiveIntercomCall,
   type HubReceiverCoordinator,
-  type ReceiverCoordinatorStatus,
 } from '@haus/media';
 import { HUB_AUTH_SERVICE } from '../auth/tokens.js';
 import type { HubAuthService } from '../auth/service.js';
@@ -49,8 +50,7 @@ import { CiaoMdnsPublisher } from './mdns-publisher.js';
 import { createProductionMediaLanScanner, type HubMediaLanScanner } from './media-discovery.js';
 import {
   fenceMatchingStaleRoutes,
-  reapExpiredAndFencedRoutes,
-  reapExpiredIntercomCalls,
+  reapExpiredHubMedia,
   revokeClientAndRestoreDucking,
   type CallOwnerRecord,
 } from './media-intercom.js';
@@ -59,9 +59,16 @@ import { reconfigureLocalReceiver } from './receiver-config.js';
 import {
   buildFullMediaOverview,
   evaluateMediaGroupSync,
-  executeSafeTestTone,
   type ActiveMediaRouteRecord,
 } from './media-overview.js';
+import {
+  buildLocalHubReceiverObservations,
+  emitIsolatedCalibrationChirpToSpeaker,
+  executeRealSafeTestTone,
+  listPersistedDeviceProfiles,
+  savePersistedDeviceProfile,
+  type SafeTestToneRequestInput,
+} from './outputs/device-profiles.js';
 import { HubMediaRuntimeBridge } from './media-runtime-bridge.js';
 import {
   authorizeNearbyDestinationBounded,
@@ -198,29 +205,24 @@ export class HubMediaService implements OnModuleInit, OnModuleDestroy {
         await this.fenceAllActiveRoutes();
       },
       onPublishState: () => this.liveService?.publish('media'),
-      onReapExpired: () => {
-        this.syncHomeAndDiscoveryInventory();
-        const intercomChanged = reapExpiredIntercomCalls({
+      onReapExpired: () =>
+        reapExpiredHubMedia({
+          syncInventory: () => this.syncHomeAndDiscoveryInventory(),
           callOwners: this.callOwners,
           intercom: this.intercom,
           runtimeBridge: this.runtimeBridge,
-        });
-        void reapExpiredAndFencedRoutes({
           activeRoutes: this.activeRoutes,
           clusterBridge: this.clusterBridge,
           teardownRoute: (id) => this.teardownRouteInternal(id),
-        }).then((reaped) => {
-          if (intercomChanged || reaped > 0) this.liveService?.publish('media');
-        });
-      },
+          publishMedia: () => this.liveService?.publish('media'),
+        }),
     });
     this.localReceiver = boot.receiver;
     this.receiverOutputSink = boot.outputSink;
     this.unsubs = boot.unsubs;
     this.pttReaperTimer = boot.reaperTimer;
-    this.lanScanner = createProductionMediaLanScanner(
-      this.authService?.getIdentitySummary().hubId ?? 'hub-standalone-01',
-      (obs) => this.ingestDiscoveryObservation(obs),
+    this.lanScanner = createProductionMediaLanScanner(this.hubId, (obs) =>
+      this.ingestDiscoveryObservation(obs),
     );
   }
 
@@ -228,16 +230,14 @@ export class HubMediaService implements OnModuleInit, OnModuleDestroy {
     return this.receiverOutputSink;
   }
 
-  private get homeId(): string {
-    return this.getAuthoritativeHomeId();
+  private get hubId(): string {
+    return this.authService?.getIdentitySummary().hubId ?? 'hub-standalone-01';
   }
-  private async stopOwnedRouteIds(ids: readonly string[]): Promise<number> {
+  async fenceAllActiveRoutes(): Promise<number> {
+    const ids = [...this.activeRoutes.keys()];
     for (const id of ids) await this.teardownRouteInternal(id);
     if (ids.length > 0) this.liveService?.publish('media');
     return ids.length;
-  }
-  async fenceAllActiveRoutes(): Promise<number> {
-    return this.stopOwnedRouteIds([...this.activeRoutes.keys()]);
   }
   async fenceStaleRoutes(input: {
     readonly routeId?: string;
@@ -254,7 +254,7 @@ export class HubMediaService implements OnModuleInit, OnModuleDestroy {
   }
   syncHomeAndDiscoveryInventory(now = Date.now()): void {
     syncHubMediaSources({
-      hubId: this.authService?.getIdentitySummary().hubId ?? 'hub-standalone-01',
+      hubId: this.hubId,
       now,
       homeService: this.homeService,
       commissioning: this.commissioning,
@@ -328,10 +328,14 @@ export class HubMediaService implements OnModuleInit, OnModuleDestroy {
     );
   }
   listReconciledDevices(now = Date.now()): readonly PhysicalMediaDevice[] {
+    const homeId = this.getAuthoritativeHomeId();
     return reconcileMediaInventory({
-      homeId: this.getAuthoritativeHomeId(),
+      homeId,
       existingEntities: [...this.homeEntities.values()],
-      observations: [...this.observations.values()],
+      observations: [
+        ...buildLocalHubReceiverObservations(this.hubId, homeId, this.localReceiver?.status(), now),
+        ...this.observations.values(),
+      ],
       manualRules: this.manualRules,
       now,
     });
@@ -352,25 +356,21 @@ export class HubMediaService implements OnModuleInit, OnModuleDestroy {
       activeIntercomCalls: this.intercom.listActiveCalls(now),
     });
   }
-  async startRoute(
+  startRoute(
     input: Parameters<HubMediaRouteOperations['startRoute']>[0],
   ): Promise<ActiveMediaRouteRecord> {
     return this.routeOps.startRoute(input);
   }
-
   ingestRoutePcm(input: Parameters<HubMediaRouteOperations['ingestRoutePcm']>[0]) {
     return this.routeOps.ingestRoutePcm(input);
   }
-
-  async setRouteVolume(routeId: string, actor: MediaActorContext, volumePct: number) {
+  setRouteVolume(routeId: string, actor: MediaActorContext, volumePct: number) {
     return this.routeOps.setRouteVolume(routeId, actor, volumePct);
   }
-
-  async setRouteMute(routeId: string, actor: MediaActorContext, muted: boolean) {
+  setRouteMute(routeId: string, actor: MediaActorContext, muted: boolean) {
     return this.routeOps.setRouteMute(routeId, actor, muted);
   }
-
-  async setRouteEndpointVolume(
+  setRouteEndpointVolume(
     routeId: string,
     actor: MediaActorContext,
     deviceId: string,
@@ -378,10 +378,7 @@ export class HubMediaService implements OnModuleInit, OnModuleDestroy {
   ) {
     return this.routeOps.setRouteEndpointVolume(routeId, actor, deviceId, opts);
   }
-
-  async emergencyStopAll(
-    actor: MediaActorContext,
-  ): Promise<{ readonly stoppedRoutes: number; readonly stoppedCalls: number }> {
+  async emergencyStopAll(actor: MediaActorContext) {
     const stoppedRoutes = await this.runtimeBridge.emergencyStopOwnedRoutes({
       authoritativeHomeId: this.getAuthoritativeHomeId(),
       actor,
@@ -391,31 +388,26 @@ export class HubMediaService implements OnModuleInit, OnModuleDestroy {
     if (stoppedRoutes > 0) this.liveService?.publish('media');
     return { stoppedRoutes, stoppedCalls };
   }
-  handleControllerDisconnected(routeId: string): ActiveMediaRouteRecord | undefined {
+  handleControllerDisconnected(routeId: string) {
     return this.routeOps.handleControllerDisconnected(routeId);
   }
-
-  private async teardownRouteInternal(routeId: string): Promise<boolean> {
+  private teardownRouteInternal(routeId: string) {
     return this.routeOps.teardownRouteInternal(routeId);
   }
-
-  async stopRoute(routeId: string, actor?: MediaActorContext): Promise<boolean> {
+  stopRoute(routeId: string, actor?: MediaActorContext) {
     return this.routeOps.stopRoute(routeId, actor);
   }
-
   evaluateGroupSync(
     group: SavedMediaGroup,
     calibrations: Readonly<Record<string, EndpointCalibrationRecord>>,
   ) {
     return evaluateMediaGroupSync(group, calibrations, this.listReconciledDevices());
   }
-
-  async updateLocalReceiverConfig(
-    next: HubMediaReceiverConfig,
-    actor?: MediaActorContext,
-  ): Promise<ReceiverCoordinatorStatus | undefined> {
+  async updateLocalReceiverConfig(next: HubMediaReceiverConfig, actor?: MediaActorContext) {
     const res = await reconfigureLocalReceiver({
       receiver: this.localReceiver,
+      outputSink: this.receiverOutputSink,
+      preferencesService: this.preferencesService,
       clusterBridge: this.clusterBridge,
       homeId: this.getAuthoritativeHomeId(),
       next,
@@ -424,11 +416,41 @@ export class HubMediaService implements OnModuleInit, OnModuleDestroy {
     this.liveService?.publish('media');
     return res;
   }
-
+  getDeviceProfiles() {
+    return listPersistedDeviceProfiles(this.preferencesService);
+  }
+  async upsertDeviceProfile(profile: DeviceAudioProfile, actor: MediaActorContext) {
+    const saved = await savePersistedDeviceProfile({
+      preferencesService: this.preferencesService,
+      authoritativeHomeId: this.getAuthoritativeHomeId(),
+      actor,
+      profile,
+    });
+    this.liveService?.publish('media');
+    return saved;
+  }
+  emitCalibrationChirp(
+    target: CalibrationTargetSpeaker,
+    chirpPcm: Float32Array,
+    sampleRate: number,
+    routeId?: string,
+  ) {
+    const activeRoute = routeId ? this.activeRoutes.get(routeId) : undefined;
+    return emitIsolatedCalibrationChirpToSpeaker({
+      routeId,
+      target,
+      chirpPcm,
+      sampleRate,
+      devices: this.listReconciledDevices(),
+      activeHandle: routeId ? this.executedHandles.get(routeId) : undefined,
+      activeRouteDestinations: activeRoute?.destinationDeviceIds,
+      senderPool: this.senderPool,
+      outputSink: this.receiverOutputSink,
+    });
+  }
   startIntercom(input: Parameters<MediaIntercomOps['start']>[0]): ActiveIntercomCall {
     return this.intercomOps.start(input);
   }
-
   processIntercomPcmFrame(
     callId: string,
     micSamples: Float32Array,
@@ -436,47 +458,39 @@ export class HubMediaService implements OnModuleInit, OnModuleDestroy {
   ) {
     return this.intercomOps.processPcmFrame(callId, micSamples, speakerReference);
   }
-
   processIntercomUplinkAudio(input: Parameters<MediaIntercomOps['processUplinkAudio']>[0]) {
     return this.intercomOps.processUplinkAudio(input);
   }
-
   heartbeatIntercom(callId: string, actor: MediaActorContext, pttPressed: boolean) {
     return this.intercomOps.heartbeat(callId, actor, pttPressed);
   }
-
   setIntercomMuted(callId: string, actor: MediaActorContext, muted: boolean) {
     return this.intercomOps.setMuted(callId, actor, muted);
   }
-
   endIntercom(callId: string, actor?: MediaActorContext): boolean {
     return this.intercomOps.end(callId, actor);
   }
-
   emergencyStopIntercom(actor?: MediaActorContext): number {
     return this.intercomOps.emergencyStop(actor);
   }
-
   openExternalTalkbackSession(
     input: Parameters<HubMediaRuntimeBridge['openExternalTalkbackSession']>[0],
   ) {
     return this.runtimeBridge.openExternalTalkbackSession(input);
   }
-
-  playSafeTestTone(input: {
-    readonly actor: MediaActorContext;
-    readonly targetDeviceId: string;
-    readonly role: string;
-    readonly levelDbfs: number;
-  }) {
-    return executeSafeTestTone({
-      hubId: this.authService?.getIdentitySummary().hubId ?? 'hub-standalone-01',
+  async playSafeTestTone(input: SafeTestToneRequestInput) {
+    this.syncHomeAndDiscoveryInventory();
+    return executeRealSafeTestTone({
+      hubId: this.hubId,
       authoritativeHomeId: this.getAuthoritativeHomeId(),
       devices: this.listReconciledDevices(),
+      deviceProfiles: await this.getDeviceProfiles(),
+      senderPool: this.senderPool,
+      outputSink: this.receiverOutputSink,
+      homeService: this.homeService,
       ...input,
     });
   }
-
   resolveCameraTalkback(input: Parameters<HausIntercomCoordinator['resolveCameraTalkRoute']>[0]) {
     return this.intercom.resolveCameraTalkRoute(input);
   }

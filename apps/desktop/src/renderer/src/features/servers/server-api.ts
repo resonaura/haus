@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import type { ServersStatus } from './types';
+import type { ServersStatus } from '@haus/core/servers';
 import { serverErrorMessage } from './server-errors';
 import type { NativeProviderRequest } from '../../../../shared/providers';
 

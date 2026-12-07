@@ -21,7 +21,7 @@ import {
   resolveGpuiLocalBrandTile,
 } from './brand-service.js';
 import { getSharedGpuiCameraSnapshotWorker } from '../camera/snapshot-worker.js';
-import type { HomeAssistantConnection } from '../../main/connection.js';
+import type { HomeAssistantConnection } from '@haus/ha/native/connection';
 import { HausHelper } from '../../main/helper.js';
 import { ingestHubMediaMetersStateChanges } from '@haus/ui/components';
 import { HelperLive } from '../../main/helper-live.js';

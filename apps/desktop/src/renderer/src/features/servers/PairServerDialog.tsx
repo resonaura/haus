@@ -23,7 +23,7 @@ import { Radio, Server } from 'lucide-react';
 import { Dialog } from '@haus/ui/components';
 import { serverRequest } from './server-api';
 import { serverManagementId } from './server-connections';
-import type { HomeServer } from './types';
+import type { HomeServer } from '@haus/core/servers';
 import type { DiscoveredHausNvr } from '../../../../shared/native';
 export function PairServerDialog({
   onClose,

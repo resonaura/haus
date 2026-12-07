@@ -6,10 +6,10 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { RegistryController } from './registry';
+import { RegistryController } from '@haus/ha/ui/registry';
 import { createDemoSnapshot } from '../model';
-import { deviceArea, planDeviceMoves, removeRoom, roomNameInput } from '../model/registry';
-import { normalizeHome } from '../model/normalize';
+import { deviceArea, planDeviceMoves, removeRoom, roomNameInput } from '@haus/ha/view/registry';
+import { normalizeHome } from '@haus/ha/view/normalize';
 import { kettleIdentityFixture } from '../model/kettle.fixture';
 
 function fixture(mode: 'demo' | 'live' = 'live') {

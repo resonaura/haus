@@ -8,9 +8,9 @@
 import { useState } from 'react';
 import { Box, HausButton, Text } from '@haus/ui';
 import { Dialog } from '@haus/ui/components';
-import { deviceArea } from '../../model/registry';
+import { deviceArea } from '@haus/ha/view/registry';
 import type { Area, Snapshot } from '../../model';
-import type { RegistryController } from '../../ha/registry';
+import type { RegistryController } from '@haus/ha/ui/registry';
 export function RoomDelete({
   room,
   snapshot,

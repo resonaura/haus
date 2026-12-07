@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import type { HomeAssistantConnection } from '../../main/connection.js';
+import type { HomeAssistantConnection } from '@haus/ha/native/connection';
 import { HUB_PAIRING_REQUIRED, type HubConnection } from '../../main/hub/connection.js';
 import { HubCredentialSaveError } from '../../main/hub-session.js';
 import { normalizeServerUrl } from '../../main/validation.js';

@@ -7,7 +7,7 @@
 
 import { expect, it } from 'vitest';
 import { storageMediaLabel } from './DiskIcon';
-import type { ServerDisk } from './types';
+import type { ServerDisk } from '@haus/core/servers';
 const disk = { name: 'USB SSD Flash SD' } as ServerDisk;
 it('describes only reported media and transport and leaves ambiguous USB solid state honest', () => {
   expect(storageMediaLabel(disk)).toBeUndefined();

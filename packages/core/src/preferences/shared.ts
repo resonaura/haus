@@ -22,6 +22,7 @@ export const sharedPreferenceKeys = [
   'mediaRoutes',
   'mediaReceivers',
   'mediaCalibrations',
+  'mediaDeviceProfiles',
   'cameraTalkbackTargets',
   'iconAppearance',
   'iconVariation',
@@ -50,6 +51,7 @@ export function sharedPreferences(preferences: Preferences): Record<string, unkn
                       'mediaRoutes',
                       'mediaReceivers',
                       'mediaCalibrations',
+                      'mediaDeviceProfiles',
                       'cameraTalkbackTargets',
                     ].includes(key)
                   ? {}

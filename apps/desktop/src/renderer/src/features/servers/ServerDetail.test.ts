@@ -12,7 +12,7 @@ import { ServerDetail } from './ServerDetail';
 import { ServerBackups } from './ServerBackups';
 import { ClusterCoordinationPanel } from './cluster/ClusterCoordinationPanel';
 import type { ClusterStatus } from './server-api';
-import type { HomeServer } from './types';
+import type { HomeServer } from '@haus/core/servers';
 
 const server: HomeServer = {
   id: 'home-assistant',

@@ -7,7 +7,7 @@
 
 import type { IntegrationEntry } from '../../../ha/management';
 import type { Device, EntityRegistryEntry, HassEntity, Snapshot } from '../../../model';
-import { cameraRelationships } from '../../../model/device-relationships';
+import { cameraRelationships } from '@haus/ha/view/device-relationships';
 import {
   isCameraDpEntity,
   providerBridgeId,

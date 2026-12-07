@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react';
 import { Text } from '@haus/ui';
 import { ButtonRemoteModalPanel } from '@haus/ui/components';
 import type { HausAccessory, Snapshot } from '../../model';
-import { deviceDisplayName } from '../../model/device-name';
+import { deviceDisplayName } from '@haus/ha/view/device-name';
 
 export function ButtonController({
   accessory,

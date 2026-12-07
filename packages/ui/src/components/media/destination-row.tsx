@@ -7,6 +7,9 @@
 
 import {
   MEDIA_PROTOCOL_CAPABILITIES,
+  resolveDeviceChannelCapability,
+  type DeviceAudioProfile,
+  type DeviceChannelMode,
   type MediaDeviceCategory,
   type MediaProtocolId,
   type PhysicalMediaDevice,
@@ -40,6 +43,7 @@ export function mediaCategoryIcon(category: MediaDeviceCategory): UiIconName {
 export interface MediaDestinationRowProps {
   readonly idPrefix: string;
   readonly device: PhysicalMediaDevice;
+  readonly deviceProfile?: DeviceAudioProfile;
   readonly selected: boolean;
   readonly isNearby: boolean;
   readonly nearbyNeedsConsent: boolean;
@@ -49,12 +53,15 @@ export interface MediaDestinationRowProps {
   readonly onToggleProtocolExpand: () => void;
   readonly onVolume?: (volumePct: number) => void;
   readonly onOverrideProtocol?: (protocol: MediaProtocolId | undefined) => void;
+  readonly onSaveDeviceProfile?: (profile: DeviceAudioProfile) => void;
+  readonly onTestSound?: () => void;
   readonly onAuthorizeNearby?: () => void;
 }
 
 export function MediaDestinationRow({
   idPrefix,
   device,
+  deviceProfile,
   selected,
   isNearby,
   nearbyNeedsConsent,
@@ -64,12 +71,24 @@ export function MediaDestinationRow({
   onToggleProtocolExpand,
   onVolume,
   onOverrideProtocol,
+  onSaveDeviceProfile,
+  onTestSound,
   onAuthorizeNearby,
 }: MediaDestinationRowProps) {
   const activeProto = device.protocolOverride ?? device.preferredProtocol;
   const protoLabel = activeProto ? MEDIA_PROTOCOL_CAPABILITIES[activeProto].label : undefined;
   const multiProtocol = device.endpoints.length > 1;
+  const canConfigure =
+    Boolean(onSaveDeviceProfile) || (multiProtocol && Boolean(onOverrideProtocol));
   const toggleDisabled = !device.available && !selected;
+  const cap = resolveDeviceChannelCapability(device, deviceProfile);
+  const channelBadge =
+    cap.effectiveMode === 'mono'
+      ? 'Mono'
+      : cap.effectiveMode === 'multichannel'
+        ? `${cap.effectiveChannels} ch`
+        : 'Stereo';
+
   const handleToggle = () => {
     if (nearbyNeedsConsent && onAuthorizeNearby) onAuthorizeNearby();
     onToggle();
@@ -77,9 +96,9 @@ export function MediaDestinationRow({
 
   return (
     <Stack
-      gapPx={8}
+      gapPx={6}
       style={{
-        layout: { width: pct(100), padding: insets(10, 12) },
+        layout: { width: pct(100), padding: insets(8, 10) },
         material: new SolidMaterial(
           selected ? rgba(48, 209, 88, 0.12) : colorToken('surfaceSecondary'),
         ),
@@ -87,15 +106,15 @@ export function MediaDestinationRow({
           width: 1,
           color: selected ? rgba(48, 209, 88, 0.38) : colorToken('borderSubtle'),
         },
-        corners: corners(14),
+        corners: corners(12),
       }}
     >
-      <Row justify="between" align="center" gapPx={10} style={{ layout: { width: pct(100) } }}>
+      <Row justify="between" align="center" gapPx={8} style={{ layout: { width: pct(100) } }}>
         <Pressable
           id={`${idPrefix}-device-${device.id}`}
           role="checkbox"
           ariaChecked={selected}
-          ariaLabel={`${device.name}${device.roomName ? `, ${device.roomName}` : ''}${!device.available ? ', offline' : ''}`}
+          ariaLabel={`${device.name}${device.roomName ? `, ${device.roomName}` : ''}, ${channelBadge}${!device.available ? ', offline' : ''}`}
           disabled={toggleDisabled}
           onActivate={handleToggle}
           style={{
@@ -103,7 +122,7 @@ export function MediaDestinationRow({
               display: 'flex',
               direction: 'row',
               alignItems: 'center',
-              gap: px(10),
+              gap: px(8),
               flexGrow: 1,
               minWidth: px(0),
             },
@@ -114,8 +133,8 @@ export function MediaDestinationRow({
             style={{
               pointerEvents: 'none',
               layout: {
-                width: px(34),
-                height: px(34),
+                width: px(30),
+                height: px(30),
                 alignItems: 'center',
                 justifyContent: 'center',
                 flexShrink: 0,
@@ -126,42 +145,60 @@ export function MediaDestinationRow({
               ),
             }}
           >
-            <UiIcon name={mediaCategoryIcon(device.category)} size={16} />
+            <UiIcon name={mediaCategoryIcon(device.category)} size={14} />
           </Box>
           <Stack
-            gapPx={2}
+            gapPx={1}
             style={{
               pointerEvents: 'none',
               layout: { minWidth: px(0), flexGrow: 1, flexShrink: 1 },
             }}
           >
-            <Text size={13} weight={600}>
+            <Text size={12.5} weight={600}>
               {device.name}
             </Text>
-            <Text size={11} tone="muted">
+            <Text size={10.5} tone="muted">
               {!device.available
-                ? 'Offline'
+                ? `Offline · Selected · ${channelBadge}`
                 : isNearby
-                  ? `On this network · ${protoLabel ?? 'Direct'}`
-                  : `${device.roomName ?? 'Home'}${protoLabel ? ` · ${protoLabel}` : ''}`}
+                  ? `Nearby · ${protoLabel ?? 'Direct'} · ${channelBadge}`
+                  : `${protoLabel ?? 'Haus Audio'} · ${channelBadge}`}
             </Text>
           </Stack>
         </Pressable>
 
-        <Row align="center" gapPx={6}>
-          {multiProtocol && onOverrideProtocol && (
+        <Row align="center" gapPx={5}>
+          {device.available && device.supportsSpeaker && onTestSound && (
+            <Pressable
+              id={`${idPrefix}-test-${device.id}`}
+              ariaLabel={`Test sound on ${device.name}`}
+              onActivate={onTestSound}
+              style={{
+                layout: { padding: insets(3, 7) },
+                corners: corners(7),
+                material: new SolidMaterial(colorToken('surface')),
+                border: { width: 1, color: colorToken('borderSubtle') },
+              }}
+            >
+              <Text size={10} weight={500} tone="muted">
+                Test
+              </Text>
+            </Pressable>
+          )}
+          {canConfigure && (
             <Pressable
               id={`${idPrefix}-proto-toggle-${device.id}`}
-              ariaLabel={`Connection options for ${device.name}`}
+              ariaLabel={`Audio & connection options for ${device.name}`}
               onActivate={onToggleProtocolExpand}
               style={{
-                layout: { padding: insets(4, 7) },
-                corners: corners(8),
+                layout: { padding: insets(3, 7) },
+                corners: corners(7),
                 material: new SolidMaterial(colorToken('surface')),
+                border: { width: 1, color: colorToken('borderSubtle') },
               }}
             >
               <Text size={10} tone="muted">
-                {device.endpoints.length} paths
+                {multiProtocol ? `${channelBadge} · ${device.endpoints.length}` : channelBadge}
               </Text>
             </Pressable>
           )}
@@ -177,8 +214,8 @@ export function MediaDestinationRow({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                width: px(26),
-                height: px(26),
+                width: px(22),
+                height: px(22),
               },
               corners: corners(999, 'round'),
               material: new SolidMaterial(
@@ -193,7 +230,7 @@ export function MediaDestinationRow({
           >
             {selected && (
               <Box style={{ pointerEvents: 'none' }}>
-                <UiIcon name="check" size={14} color="#ffffff" />
+                <UiIcon name="check" size={12} color="#ffffff" />
               </Box>
             )}
           </Pressable>
@@ -210,26 +247,66 @@ export function MediaDestinationRow({
         />
       )}
 
-      {protocolExpanded && onOverrideProtocol && (
-        <Stack gapPx={4} style={{ layout: { width: pct(100), padding: insets(4, 0, 0, 0) } }}>
-          <Text size={10.5} tone="muted">
-            Protocol path (Automatic chooses lowest-latency lossless support)
-          </Text>
-          <Select
-            id={`${idPrefix}-proto-select-${device.id}`}
-            aria-label={`Protocol override for ${device.name}`}
-            value={device.protocolOverride ?? 'auto'}
-            items={[
-              { value: 'auto', label: `Automatic (${protoLabel ?? 'Best available'})` },
-              ...device.endpoints.map((ep) => ({
-                value: ep.protocol,
-                label: `${MEDIA_PROTOCOL_CAPABILITIES[ep.protocol].label}${ep.bridge ? ` via ${ep.bridge.bridgeName ?? ep.bridge.kind}` : ''}`,
-              })),
-            ]}
-            onChange={(val) =>
-              onOverrideProtocol(val === 'auto' ? undefined : (val as MediaProtocolId))
-            }
-          />
+      {protocolExpanded && (
+        <Stack gapPx={8} style={{ layout: { width: pct(100), padding: insets(4, 0, 0, 0) } }}>
+          {onSaveDeviceProfile && (
+            <Stack gapPx={4} style={{ layout: { width: pct(100) } }}>
+              <Text size={10.5} tone="muted">
+                {`Channel mode (stored on Hub) · ${cap.reason}`}
+              </Text>
+              <Select
+                id={`${idPrefix}-channel-mode-${device.id}`}
+                aria-label={`Channel mode for ${device.name}`}
+                value={deviceProfile?.channelMode ?? 'auto'}
+                items={[
+                  {
+                    value: 'auto',
+                    label: `Automatic (${cap.inferredDefaultMode === 'mono' ? 'Mono 1ch' : cap.inferredDefaultMode === 'multichannel' ? `Multichannel ${cap.inferredDefaultChannels}ch` : 'Stereo 2ch'})`,
+                  },
+                  { value: 'mono', label: 'Mono (1 ch)' },
+                  { value: 'stereo', label: 'Stereo (2 ch)' },
+                  { value: 'multichannel', label: 'Multichannel (4+ ch)' },
+                ]}
+                onChange={(mode) =>
+                  onSaveDeviceProfile({
+                    ...(deviceProfile ?? { deviceId: device.id }),
+                    deviceId: device.id,
+                    channelMode: mode as DeviceChannelMode,
+                    ...(mode === 'mono'
+                      ? { channelCount: 1 }
+                      : mode === 'stereo'
+                        ? { channelCount: 2 }
+                        : mode === 'multichannel'
+                          ? { channelCount: Math.max(4, cap.effectiveChannels) }
+                          : {}),
+                    updatedAt: Date.now(),
+                  })
+                }
+              />
+            </Stack>
+          )}
+          {multiProtocol && onOverrideProtocol && (
+            <Stack gapPx={4} style={{ layout: { width: pct(100) } }}>
+              <Text size={10.5} tone="muted">
+                Protocol path (Automatic chooses lowest-latency lossless support)
+              </Text>
+              <Select
+                id={`${idPrefix}-proto-select-${device.id}`}
+                aria-label={`Protocol override for ${device.name}`}
+                value={device.protocolOverride ?? 'auto'}
+                items={[
+                  { value: 'auto', label: `Automatic (${protoLabel ?? 'Best available'})` },
+                  ...device.endpoints.map((ep) => ({
+                    value: ep.protocol,
+                    label: `${MEDIA_PROTOCOL_CAPABILITIES[ep.protocol].label}${ep.bridge ? ` via ${ep.bridge.bridgeName ?? ep.bridge.kind}` : ''}`,
+                  })),
+                ]}
+                onChange={(val) =>
+                  onOverrideProtocol(val === 'auto' ? undefined : (val as MediaProtocolId))
+                }
+              />
+            </Stack>
+          )}
         </Stack>
       )}
     </Stack>

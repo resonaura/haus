@@ -5,20 +5,22 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import type {
-  CalibrationCaptureMode,
-  CalibrationSessionSnapshot,
-  HubMediaReceiverConfig,
-  IntercomEndpointDescriptor,
-  IntercomMode,
-  MediaProtocolId,
-  PhysicalMediaDevice,
-  PlaybackModeId,
-  SavedMediaGroup,
-  SpeakerRole,
-  UnifiedNowPlayingSession,
+import {
+  CHANNEL_LAYOUT_ROLES,
+  type CalibrationCaptureMode,
+  type CalibrationSessionSnapshot,
+  type DeviceAudioProfile,
+  type HubMediaReceiverConfig,
+  type IntercomEndpointDescriptor,
+  type IntercomMode,
+  type MediaProtocolId,
+  type PhysicalMediaDevice,
+  type PlaybackModeId,
+  type SavedMediaGroup,
+  type SpeakerRole,
+  type UnifiedNowPlayingSession,
 } from '@haus/core/media';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { colorToken, corners, insets, pct } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
 import { Row, SegmentedControl, Stack, Text } from '../../primitives/index.js';
@@ -31,7 +33,11 @@ import { MediaDestinationPicker } from './destination-picker.js';
 import { AudioGroupStudio } from './group-studio.js';
 import { IntercomWorkspacePanel, type ActiveIntercomUiSession } from './intercom-panel.js';
 import { isActiveNowPlayingState, NowPlayingSessionCard } from './now-playing.js';
-import { HubReceiverSettingsPanel } from './receiver-settings.js';
+import {
+  HubReceiverSettingsPanel,
+  type HubPhysicalAudioDeviceChoice,
+} from './receiver-settings.js';
+import { SurroundStage3d } from './stage-3d/index.js';
 import { MediaSyncStatusBar, type GroupSyncUiTelemetry } from './sync-status.js';
 
 export type MediaWorkspaceTab =
@@ -53,7 +59,9 @@ export interface UniversalMediaWorkspaceProps {
   readonly onSelectSystemAudioAsDefault?: () => void;
   readonly nowPlayingSessions: readonly UnifiedNowPlayingSession[];
   readonly devices: readonly PhysicalMediaDevice[];
+  readonly deviceProfiles?: Readonly<Record<string, DeviceAudioProfile>>;
   readonly savedGroups: readonly SavedMediaGroup[];
+  readonly physicalOutputs?: readonly HubPhysicalAudioDeviceChoice[];
   readonly selectedDeviceIds: readonly string[];
   readonly selectedGroupId?: string;
   readonly deviceVolumesPct?: Readonly<Record<string, number>>;
@@ -86,7 +94,9 @@ export interface UniversalMediaWorkspaceProps {
   readonly onSessionVolume?: (sessionId: string, volumePct: number) => void;
   readonly onSessionMute?: (sessionId: string, muted: boolean) => void;
   readonly onSaveGroup: (group: SavedMediaGroup) => void;
+  readonly onSaveDeviceProfile?: (profile: DeviceAudioProfile) => void;
   readonly onTestChannelTone?: (deviceId: string, role: SpeakerRole) => void;
+  readonly onTestPhysicalOutput?: (outputDeviceId: string, role?: SpeakerRole) => void;
   readonly onRequestMicPermission?: () => void;
   readonly onStartIntercom: (destinationIds: readonly string[], mode: IntercomMode) => void;
   readonly onEngagePushToTalk?: () => void;
@@ -137,7 +147,9 @@ export function UniversalMediaWorkspace(props: UniversalMediaWorkspaceProps) {
     onSelectSystemAudioAsDefault,
     nowPlayingSessions,
     devices,
+    deviceProfiles,
     savedGroups,
+    physicalOutputs,
     selectedDeviceIds,
     selectedGroupId,
     deviceVolumesPct,
@@ -170,7 +182,9 @@ export function UniversalMediaWorkspace(props: UniversalMediaWorkspaceProps) {
     onSessionVolume,
     onSessionMute,
     onSaveGroup,
+    onSaveDeviceProfile,
     onTestChannelTone,
+    onTestPhysicalOutput,
     onRequestMicPermission,
     onStartIntercom,
     onEngagePushToTalk,
@@ -206,6 +220,7 @@ export function UniversalMediaWorkspace(props: UniversalMediaWorkspaceProps) {
   const [panelOpacity, setPanelOpacity] = useState(1);
   const [showCalibration, setShowCalibration] = useState(false);
   const [calMode, setCalMode] = useState<CalibrationCaptureMode>('mobile-browser');
+  const [previewSelectedRole, setPreviewSelectedRole] = useState<SpeakerRole>('FL');
 
   useEffect(() => {
     if (firstTimeHausAudioPrompt) {
@@ -225,12 +240,43 @@ export function UniversalMediaWorkspace(props: UniversalMediaWorkspaceProps) {
     return () => spring.stop();
   }, [tab]);
 
-  const activeSessions = nowPlayingSessions.filter((s) => isActiveNowPlayingState(s.state));
+  const activeSessions = useMemo(
+    () => nowPlayingSessions.filter((s) => isActiveNowPlayingState(s.state)),
+    [nowPlayingSessions],
+  );
+  const speakerDevices = useMemo(() => devices.filter((d) => d.supportsSpeaker), [devices]);
+  const activeSpatialGroup = useMemo(() => {
+    const grpId = selectedGroupId ?? activeSessions.find((s) => s.groupId)?.groupId;
+    if (!grpId) return undefined;
+    const found = savedGroups.find((g) => g.id === grpId);
+    if (!found || (found.mode !== 'stereo-pair' && found.mode !== 'surround')) return undefined;
+    return found;
+  }, [activeSessions, savedGroups, selectedGroupId]);
+
+  const activeSpatialRoles = useMemo<readonly SpeakerRole[]>(() => {
+    if (!activeSpatialGroup) return [];
+    if (activeSpatialGroup.mode === 'stereo-pair') return ['FL', 'FR'];
+    return activeSpatialGroup.layout !== 'custom'
+      ? CHANNEL_LAYOUT_ROLES[activeSpatialGroup.layout]
+      : ['FL', 'FR'];
+  }, [activeSpatialGroup]);
+
+  const activeSpatialAssignments = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const m of activeSpatialGroup?.members ?? []) {
+      for (const r of m.assignedRoles ?? []) map[r] = m.physicalDeviceId;
+    }
+    return map;
+  }, [activeSpatialGroup]);
+
+  const activeSpatialRouteId = activeSessions.find(
+    (s) => s.groupId && s.groupId === activeSpatialGroup?.id,
+  )?.sessionId;
 
   return (
     <Stack
       id="universal-media-workspace"
-      gapPx={16}
+      gapPx={10}
       style={{ layout: { width: pct(100) }, opacity: panelOpacity }}
     >
       <SystemAudioBanner
@@ -253,6 +299,24 @@ export function UniversalMediaWorkspace(props: UniversalMediaWorkspaceProps) {
           items={TABS.map((t) => ({ label: t.label, value: t.id }))}
         />
       </Row>
+
+      {(tab === 'now-playing' || tab === 'destinations') && activeSpatialGroup && (
+        <SurroundStage3d
+          activeRoles={activeSpatialRoles}
+          speakerDevices={speakerDevices}
+          deviceProfiles={deviceProfiles}
+          selectedRole={
+            activeSpatialRoles.includes(previewSelectedRole)
+              ? previewSelectedRole
+              : (activeSpatialRoles[0] ?? 'FL')
+          }
+          roleAssignments={activeSpatialAssignments}
+          activeRouteId={activeSpatialRouteId}
+          heightPx={230}
+          onSelectRole={setPreviewSelectedRole}
+          {...(onTestChannelTone ? { onTestSpeaker: onTestChannelTone } : {})}
+        />
+      )}
 
       {tab === 'now-playing' && (
         <Stack gapPx={12} style={{ layout: { width: pct(100) } }}>
@@ -332,6 +396,7 @@ export function UniversalMediaWorkspace(props: UniversalMediaWorkspaceProps) {
           )}
           <MediaDestinationPicker
             devices={devices}
+            deviceProfiles={deviceProfiles}
             savedGroups={savedGroups}
             selectedDeviceIds={selectedDeviceIds}
             selectedGroupId={selectedGroupId}
@@ -351,6 +416,8 @@ export function UniversalMediaWorkspace(props: UniversalMediaWorkspaceProps) {
             onMasterMute={onMasterMute}
             onEmergencyStop={onEmergencyStop}
             onOverrideProtocol={onOverrideProtocol}
+            onSaveDeviceProfile={onSaveDeviceProfile}
+            onTestChannelTone={onTestChannelTone}
             onAuthorizeNearby={onAuthorizeNearby}
             onRestorePreviousOsOutput={onRestorePreviousOsOutput}
           />
@@ -383,7 +450,9 @@ export function UniversalMediaWorkspace(props: UniversalMediaWorkspaceProps) {
       {tab === 'groups' && (
         <AudioGroupStudio
           devices={devices}
+          deviceProfiles={deviceProfiles}
           onTestChannelTone={onTestChannelTone}
+          onSaveDeviceProfile={onSaveDeviceProfile}
           onSaveGroup={(group) => {
             onSaveGroup(group);
             setTab('destinations');
@@ -411,8 +480,10 @@ export function UniversalMediaWorkspace(props: UniversalMediaWorkspaceProps) {
         <HubReceiverSettingsPanel
           config={receiverConfig}
           rooms={rooms}
+          physicalOutputs={physicalOutputs}
           onSave={onSaveReceiverConfig}
           onRenameHub={onRenameHub}
+          onTestPhysicalOutput={onTestPhysicalOutput}
         />
       )}
     </Stack>

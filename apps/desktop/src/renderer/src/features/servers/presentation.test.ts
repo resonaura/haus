@@ -21,7 +21,7 @@ import {
   statusIsFresh,
   telemetryIsFresh,
 } from './presentation';
-import type { HomeServer, ServerDisk } from './types';
+import type { HomeServer, ServerDisk } from '@haus/core/servers';
 
 const disk = (id: string, parentId: string | null = null): ServerDisk => ({
   id,

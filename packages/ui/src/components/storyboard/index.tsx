@@ -7,6 +7,7 @@ import { HausUiThemeScope, useHausUi } from '../../primitives/context.js';
 import { Box, HausButton, Heading, Row, ScrollView, Stack, Text } from '../../primitives/index.js';
 import { UiIcon } from '../icon.js';
 import { StoryboardCardsShowcase } from './cards-showcase.js';
+import { StoryboardChartsShowcase } from './charts-showcase.js';
 import { StoryboardConsoleHero } from './console-hero.js';
 import { StoryboardControlsShowcase } from './controls-showcase.js';
 
@@ -141,6 +142,7 @@ export function HausComponentStoryboard({
           />
           <StoryboardControlsShowcase />
           <StoryboardCardsShowcase />
+          <StoryboardChartsShowcase />
         </Stack>
       </ScrollView>
     </Box>

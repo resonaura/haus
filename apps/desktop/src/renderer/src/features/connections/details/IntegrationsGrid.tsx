@@ -20,7 +20,7 @@ import {
   Text,
 } from '@haus/ui';
 import { ArrowUpCircle, ChevronRight, Plus } from 'lucide-react';
-import { BrandIcon, type BrandIconProps } from '../../../components/brand/BrandIcon';
+import { BrandIcon, type BrandIconProps } from '@haus/ui/components';
 import { type FlowProgress, type IntegrationEntry } from '../../../ha/management';
 import type { Device, Snapshot } from '../../../model';
 import type { FlowTarget } from '../IntegrationFlow';

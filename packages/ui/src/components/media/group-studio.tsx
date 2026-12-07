@@ -9,7 +9,9 @@ import { useMemo, useState } from 'react';
 import {
   CHANNEL_LAYOUT_ROLES,
   classifyGroupSyncQuality,
+  resolveDeviceChannelCapability,
   type ChannelLayoutId,
+  type DeviceAudioProfile,
   type MediaGroupMember,
   type MediaGroupMode,
   type PhysicalMediaDevice,
@@ -50,22 +52,25 @@ const SURROUND_LAYOUT_OPTIONS: ReadonlyArray<{
 
 export interface AudioGroupStudioProps {
   readonly devices: readonly PhysicalMediaDevice[];
+  readonly deviceProfiles?: Readonly<Record<string, DeviceAudioProfile>>;
   readonly initialGroup?: SavedMediaGroup;
   readonly calibratedDeviceIds?: ReadonlySet<string>;
   readonly onTestChannelTone?: (deviceId: string, role: SpeakerRole) => void;
+  readonly onSaveDeviceProfile?: (profile: DeviceAudioProfile) => void;
   readonly onSaveGroup: (group: SavedMediaGroup) => void;
   readonly onCancel?: () => void;
 }
 
 export function AudioGroupStudio({
   devices,
+  deviceProfiles,
   initialGroup,
   calibratedDeviceIds,
   onTestChannelTone,
+  onSaveDeviceProfile,
   onSaveGroup,
   onCancel,
 }: AudioGroupStudioProps) {
-  const speakerDevices = useMemo(() => devices.filter((d) => d.supportsSpeaker), [devices]);
   const [name, setName] = useState(initialGroup?.name ?? 'Living Room Cinema');
   const [mode, setMode] = useState<MediaGroupMode>(initialGroup?.mode ?? 'duplicate');
   const [layout, setLayout] = useState<Exclude<ChannelLayoutId, 'custom'>>(
@@ -87,6 +92,10 @@ export function AudioGroupStudio({
   const [duplicateIds, setDuplicateIds] = useState<string[]>(() =>
     initialGroup ? initialGroup.members.map((m) => m.physicalDeviceId) : [],
   );
+  const speakerDevices = useMemo(() => {
+    const assignedIds = new Set<string>([...duplicateIds, ...Object.values(roleAssignments)]);
+    return devices.filter((d) => d.supportsSpeaker && (d.available || assignedIds.has(d.id)));
+  }, [devices, duplicateIds, roleAssignments]);
   const [memberTrimDb, setMemberTrimDb] = useState<Record<string, number>>({});
   const [memberDelayMs, setMemberDelayMs] = useState<Record<string, number>>({});
 
@@ -211,6 +220,7 @@ export function AudioGroupStudio({
         <SurroundStageEditor
           activeRoles={activeRoles}
           speakerDevices={speakerDevices}
+          deviceProfiles={deviceProfiles}
           selectedRole={selectedRole}
           roleAssignments={roleAssignments}
           onSelectRole={setSelectedRole}
@@ -218,14 +228,22 @@ export function AudioGroupStudio({
             setRoleAssignments((prev) => ({ ...prev, [role]: devId }))
           }
           {...(onTestChannelTone ? { onTestChannelTone } : {})}
+          {...(onSaveDeviceProfile ? { onSaveDeviceProfile } : {})}
         />
       ) : (
-        <Stack gapPx={6} style={{ layout: { width: pct(100) } }}>
+        <Stack gapPx={10} style={{ layout: { width: pct(100) } }}>
           <Text size={11} weight={600} tone="muted">
             SPEAKERS IN THIS GROUP
           </Text>
           {speakerDevices.map((dev) => {
             const included = duplicateIds.includes(dev.id);
+            const cap = resolveDeviceChannelCapability(dev, deviceProfiles?.[dev.id]);
+            const modeTag =
+              cap.effectiveMode === 'mono'
+                ? 'Mono'
+                : cap.effectiveMode === 'multichannel'
+                  ? `${cap.effectiveChannels}ch`
+                  : 'Stereo';
             return (
               <Stack
                 key={dev.id}
@@ -238,18 +256,30 @@ export function AudioGroupStudio({
               >
                 <Row justify="between" align="center" style={{ layout: { width: pct(100) } }}>
                   <Text size={12.5} weight={500}>
-                    {dev.name} {dev.roomName ? `· ${dev.roomName}` : ''}
+                    {`${dev.name}${dev.roomName ? ` · ${dev.roomName}` : ''} · ${modeTag}`}
                   </Text>
-                  <HausSwitch
-                    id={`dup-member-${dev.id}`}
-                    aria-label={`Include ${dev.name}`}
-                    checked={included}
-                    onChange={(next) =>
-                      setDuplicateIds((cur) =>
-                        next ? [...new Set([...cur, dev.id])] : cur.filter((id) => id !== dev.id),
-                      )
-                    }
-                  />
+                  <Row align="center" gapPx={8}>
+                    {onTestChannelTone && (
+                      <HausButton
+                        id={`dup-test-${dev.id}`}
+                        size="sm"
+                        variant="plain"
+                        onPress={() => onTestChannelTone(dev.id, 'MONO')}
+                      >
+                        Test
+                      </HausButton>
+                    )}
+                    <HausSwitch
+                      id={`dup-member-${dev.id}`}
+                      aria-label={`Include ${dev.name}`}
+                      checked={included}
+                      onChange={(next) =>
+                        setDuplicateIds((cur) =>
+                          next ? [...new Set([...cur, dev.id])] : cur.filter((id) => id !== dev.id),
+                        )
+                      }
+                    />
+                  </Row>
                 </Row>
                 {included && mode === 'custom-matrix' && (
                   <Grid columns={2} gapPx={10}>

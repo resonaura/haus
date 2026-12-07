@@ -11,7 +11,7 @@ import {
   normalizeServiceCpuPercent,
   resolveServiceCpuBasis,
 } from '@haus/core/transport';
-import type { ServerCpuPercentBasis, ServerHost } from './types';
+import type { ServerCpuPercentBasis, ServerHost } from '@haus/core/servers';
 
 export function serviceCpuBasis(
   host: ServerHost,

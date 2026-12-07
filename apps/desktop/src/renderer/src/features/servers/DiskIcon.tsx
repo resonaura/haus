@@ -6,7 +6,7 @@
  */
 
 import { CardSim, Columns3, Database, Disc3, HardDrive, Layers, Usb } from 'lucide-react';
-import type { ServerDisk } from './types';
+import type { ServerDisk } from '@haus/core/servers';
 
 export function storageMediaLabel(disk: ServerDisk) {
   const kind = disk.mediaKind

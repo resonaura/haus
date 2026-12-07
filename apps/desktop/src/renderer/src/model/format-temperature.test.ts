@@ -6,10 +6,10 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { createDemoSnapshot } from './demo';
-import { normalizeHome } from './normalize';
-import { describeAccessory } from './presentation';
-import { formatTemperature } from './format-temperature';
+import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
+import { normalizeHome } from '@haus/ha/view/normalize';
+import { describeAccessory } from '@haus/ha/view/presentation';
+import { formatTemperature } from '@haus/ha/view/format-temperature';
 
 describe('formatTemperature', () => {
   it('removes floating point tails while keeping useful decimal precision', () => {

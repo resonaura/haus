@@ -19,6 +19,7 @@ import {
 } from '../../controls/camera/motion.js';
 import { FilmstripClock } from '../../controls/camera/clock.js';
 import { paintFilmstrip } from '../../controls/camera/paint.js';
+import { useHausDialogAnimating } from '../../primitives/dialog-motion.js';
 import { GpuiCanvas } from '../canvas/surface.js';
 import type { GpuiCanvasElement } from '../canvas/element.js';
 import { NativeFilmstripThumbnails } from './thumbnails.js';
@@ -40,8 +41,14 @@ export function GpuiCameraFilmstrip({
   );
   const latest = useRef({ props, layout });
   latest.current = { props, layout };
+  const dialogAnimating = useHausDialogAnimating();
+  const animatingRef = useRef(dialogAnimating);
+  animatingRef.current = dialogAnimating;
   const wake = useRef(() => undefined as void);
   useEffect(() => wake.current(), [layout, props.selected?.id, props.playback, props.appearance]);
+  useEffect(() => {
+    if (!dialogAnimating) wake.current();
+  }, [dialogAnimating]);
   const canvas = useRef<GpuiCanvasElement | null>(null);
   const bounds = useRef({ x: 0, width: 0 });
   const drag = useRef<{ x: number; left: number; moved: boolean } | undefined>(undefined);
@@ -75,7 +82,7 @@ export function GpuiCameraFilmstrip({
     let timer: ReturnType<typeof setTimeout> | undefined;
     let closed = false;
     const schedule = () => {
-      if (!closed && timer === undefined) timer = setTimeout(tick, 16);
+      if (!closed && !animatingRef.current && timer === undefined) timer = setTimeout(tick, 16);
     };
     const pool = new NativeFilmstripThumbnails(
       (id, signal) => latest.current.props.thumbnailSource?.(id, signal) ?? '',
@@ -86,6 +93,7 @@ export function GpuiCameraFilmstrip({
     );
     const tick = () => {
       timer = undefined;
+      if (animatingRef.current) return;
       const { props: current, layout } = latest.current;
       const now = performance.now(),
         delta = now - previous;

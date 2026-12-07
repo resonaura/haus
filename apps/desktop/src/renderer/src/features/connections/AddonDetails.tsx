@@ -18,12 +18,11 @@ import {
   Text,
   TextInput,
 } from '@haus/ui';
-import { ColoredLogViewer, OperationProgressPanel } from '@haus/ui/components';
+import { ColoredLogViewer, OperationProgressPanel, BrandIcon } from '@haus/ui/components';
 import { RefreshCw, ExternalLink } from 'lucide-react';
 import type { Snapshot } from '../../model';
 import { humanize, nativeApi, rest, supervisor, type AddonInfo } from '../../ha/management';
 import { ConnectionDetailLayout } from './ConnectionDetailLayout';
-import { BrandIcon } from '../../components/brand/BrandIcon';
 
 import { JsonField, SchemaFields } from '../../components/forms/SchemaForm';
 import { ServerMarkdown } from '../../components/ui/ServerMarkdown';

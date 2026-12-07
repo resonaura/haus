@@ -7,7 +7,7 @@
 
 import { createServer, type Server } from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
-import { authorize, InvalidSessionError, refreshAccessToken } from './auth-protocol';
+import { authorize, InvalidSessionError, refreshAccessToken } from '@haus/ha/native/auth-protocol';
 
 const servers: Server[] = [];
 afterEach(async () => {

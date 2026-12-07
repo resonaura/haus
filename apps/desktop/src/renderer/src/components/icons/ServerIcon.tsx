@@ -23,7 +23,7 @@ import {
   siRaspberrypi,
   siUbuntu,
 } from 'simple-icons';
-import { resolveServerIcon, type ServerIconSource } from '../../model/server-icon';
+import { resolveServerIcon, type ServerIconSource } from '@haus/ha/view/server-icon';
 
 const windowsPaths = Array.from(
   windowsLogo.body.matchAll(/<path\b[^>]*\bd="([^"]+)"/g),

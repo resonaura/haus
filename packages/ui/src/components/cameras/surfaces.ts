@@ -3,9 +3,10 @@
 import { corners, insets, pct, rgba } from '../../ir/geometry.js';
 import { useMemo } from 'react';
 import type { PersistentBarGlassConfig } from '../../ir/liquid-glass-shader.js';
-import { BackdropMaterial, type SurfaceMaterial } from '../../ir/materials.js';
+import { BackdropMaterial, SolidMaterial, type SurfaceMaterial } from '../../ir/materials.js';
 import type { UiStyleSpec } from '../../ir/node.js';
 import { useHausUi } from '../../primitives/context.js';
+import { useHausDialogAnimating } from '../../primitives/dialog-motion.js';
 import { createControlGlassMaterial } from '../../tokens/controls.js';
 
 export const cameraPreviewCorners = corners(26);
@@ -33,12 +34,18 @@ export const cameraPopupSurface: UiStyleSpec = {
   corners: corners(24),
 };
 
+const ANIMATING_DARK_GLASS = new SolidMaterial(rgba(24, 24, 28, 0.44));
+const ANIMATING_LIGHT_GLASS = new SolidMaterial(rgba(248, 248, 252, 0.46));
+
 /** Camera chrome samples the video once, with a single restrained theme tint. */
 export function useCameraControlGlass(override?: PersistentBarGlassConfig): SurfaceMaterial {
   const { theme, viewport, liquidGlass } = useHausUi();
+  const dialogAnimating = useHausDialogAnimating();
   const settings = override ?? liquidGlass;
-  return useMemo(
-    () => createControlGlassMaterial(theme, settings, viewport.reducedTransparency, 0.05),
-    [settings, theme, viewport.reducedTransparency],
-  );
+  return useMemo(() => {
+    if (dialogAnimating && !viewport.reducedTransparency) {
+      return theme.mode === 'light' ? ANIMATING_LIGHT_GLASS : ANIMATING_DARK_GLASS;
+    }
+    return createControlGlassMaterial(theme, settings, viewport.reducedTransparency, 0.05);
+  }, [dialogAnimating, settings, theme, viewport.reducedTransparency]);
 }

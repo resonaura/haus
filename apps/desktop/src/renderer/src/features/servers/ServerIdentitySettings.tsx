@@ -7,9 +7,9 @@
 
 import { useState } from 'react';
 import { Box, HausButton, HausForm, Heading, Select, Text, TextInput } from '@haus/ui';
-import type { HomeServer } from './types';
+import type { HomeServer } from '@haus/core/servers';
 import type { ServerDevicePreference, ServerRoom } from './server-rooms';
-import { sanitizeServerIcon } from '../../model/server-icon';
+import { sanitizeServerIcon } from '@haus/ha/view/server-icon';
 import { ServerIconPicker } from './ServerIconPicker';
 
 export function ServerIdentitySettings({

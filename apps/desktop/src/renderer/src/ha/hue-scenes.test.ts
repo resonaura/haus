@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { HausNative } from '../../../shared/native';
 import { createDemoSnapshot, normalizeHome } from '../model';
 import { sceneCard } from '@haus/ha/view/scene-presentation';
-import { hueSceneArtwork, loadHueSceneArtwork } from './hue-scenes';
+import { hueSceneArtwork, loadHueSceneArtwork } from '@haus/ha/ui/hue-scenes';
 
 function fixture() {
   const snapshot = createDemoSnapshot();

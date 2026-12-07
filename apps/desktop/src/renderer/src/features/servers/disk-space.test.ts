@@ -7,7 +7,7 @@
 
 import { expect, it } from 'vitest';
 import { diskSpace } from './disk-space';
-import type { ServerDisk } from './types';
+import type { ServerDisk } from '@haus/core/servers';
 
 const disk: ServerDisk = {
   id: 'disk',

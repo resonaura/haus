@@ -95,6 +95,14 @@ export class MediaSenderSessionPool {
     return this.sessions.size;
   }
 
+  /** True when `deviceId` already has an active pooled session owned by an active route. */
+  hasActiveSessionForDevice(deviceId: string): boolean {
+    for (const session of this.sessions.values()) {
+      if (session.deviceId === deviceId && session.owners.size > 0) return true;
+    }
+    return false;
+  }
+
   getLiveServerHost(): string {
     return this.liveServerHost;
   }

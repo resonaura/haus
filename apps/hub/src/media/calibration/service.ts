@@ -6,7 +6,7 @@
  */
 
 import { Inject, Injectable, type OnModuleDestroy, Optional } from '@nestjs/common';
-import type { ExtendedCalibrationProfile } from '@haus/core/media';
+import { sanitizeMediaCalibrations, type ExtendedCalibrationProfile } from '@haus/core/media';
 import { LIVE_SERVICE } from '../../live/tokens.js';
 import type { LiveService } from '../../live/types.js';
 import {
@@ -30,16 +30,9 @@ export class HubCalibrationService implements OnModuleDestroy {
     @Optional() @Inject(LIVE_SERVICE) private readonly liveService?: LiveService,
   ) {
     this.coordinator = new CalibrationSessionCoordinator({
-      emitCalibrationChirp: async ({ routeId, chirpPcm }) => {
-        if (!routeId || !this.mediaService) return;
-        const handle = this.mediaService.getRouteExecutionHandle(routeId);
-        if (!handle) return;
-        const stereo = new Float32Array(chirpPcm.length * 2);
-        for (let i = 0; i < chirpPcm.length; i++) {
-          stereo[i * 2] = chirpPcm[i]!;
-          stereo[i * 2 + 1] = chirpPcm[i]!;
-        }
-        await handle.feedInterleaved(stereo, 2, Date.now() * 1000).catch(() => undefined);
+      emitCalibrationChirp: async ({ routeId, target, chirpPcm, sampleRate }) => {
+        if (!this.mediaService) return;
+        await this.mediaService.emitCalibrationChirp(target, chirpPcm, sampleRate, routeId);
       },
       applyCompensation: async ({ routeId, compensationByEndpointId }) => {
         if (!routeId || !this.mediaService) return;
@@ -50,36 +43,33 @@ export class HubCalibrationService implements OnModuleDestroy {
       saveCalibrationProfile: async (profile: ExtendedCalibrationProfile) => {
         this.bluetoothService?.registerExtendedCalibrationProfile(profile);
         if (this.preferences) {
-          const snap = await this.preferences.get().catch(() => undefined);
-          const mediaPrefs =
-            (snap?.value as { media?: { calibrations?: Record<string, unknown> } } | undefined)
-              ?.media ?? {};
-          const existingCals = mediaPrefs.calibrations ?? {};
-          if (snap) {
-            await this.preferences
+          // Patch the validated top-level `mediaCalibrations` preference key with optimistic retry.
+          for (let attempt = 0; attempt < 3; attempt++) {
+            const snap = await this.preferences.get().catch(() => undefined);
+            if (!snap) break;
+            const existing = sanitizeMediaCalibrations(snap.value?.mediaCalibrations);
+            const res = await this.preferences
               .patch(snap.revision, {
-                media: {
-                  ...mediaPrefs,
-                  calibrations: {
-                    ...existingCals,
-                    [profile.id]: {
-                      id: profile.id,
-                      physicalDeviceId: profile.physicalDeviceId,
-                      endpointId: profile.endpointId,
-                      protocol: profile.protocol,
-                      executionNodeId: profile.hubId,
-                      measuredLatencyMs: profile.measuredTotalLatencyMs,
-                      manualOffsetMs: profile.manualOffsetMs,
-                      gainTrimDb: profile.roomCorrection?.gainTrimDb ?? 0,
-                      acousticDelayMs: 0,
-                      calibratedVia: 'microphone-assisted',
-                      calibratedAt: profile.calibratedAt,
-                      routeFingerprint: profile.contextKey,
-                    },
+                mediaCalibrations: {
+                  ...existing,
+                  [profile.id]: {
+                    id: profile.id,
+                    physicalDeviceId: profile.physicalDeviceId,
+                    endpointId: profile.endpointId,
+                    protocol: profile.protocol,
+                    executionNodeId: profile.hubId,
+                    measuredLatencyMs: profile.measuredTotalLatencyMs,
+                    manualOffsetMs: profile.manualOffsetMs,
+                    gainTrimDb: profile.roomCorrection?.gainTrimDb ?? 0,
+                    acousticDelayMs: 0,
+                    calibratedVia: 'microphone-assisted',
+                    calibratedAt: profile.calibratedAt,
+                    routeFingerprint: profile.contextKey,
                   },
                 },
               })
               .catch(() => undefined);
+            if (res && !res.conflict) break;
           }
         }
         this.liveService?.publish('media');

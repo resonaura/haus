@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { pendingFeedbackDelay } from '../model/pending-feedback';
+import { pendingFeedbackDelay } from '@haus/ha/view/pending-feedback';
 
 /** Keep quick commands quiet; measure from the shared command time across views. */
 export function useDelayedPending(pending: boolean, since?: number): boolean {

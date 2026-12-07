@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   MEDIA_API_PATHS,
   SAFE_DEFAULT_STARTUP_VOLUME_PCT,
+  type DeviceAudioProfile,
   type HubMediaReceiverConfig,
   type IntercomMode,
   type MediaProtocolId,
@@ -29,12 +30,16 @@ import {
 import {
   applyDeviceVolumeControl,
   buildSystemDriverWorkspaceProps,
+  dispatchSafeSpeakerTestTone,
+  dispatchStopIntercom,
   dispatchUnifiedSessionCommand,
   emitIntercomPttHeartbeat,
   executeStartHubRoute,
   formatRouteDisplayLabel,
   renameMediaHubNode,
+  requestMicrophoneAccess,
   resolveDeviceProtocolHint,
+  saveAndSyncDeviceProfile,
   saveAndSyncReceiverConfig,
 } from './route-helpers';
 import { useMediaSyncBluetoothCalibration } from './sync-hooks';
@@ -286,14 +291,28 @@ export function useUniversalMediaController(
 
   const onTestChannelTone = useCallback(
     (targetDeviceId: string, role: string) => {
-      if (!latest.current.requestHub) return;
-      void latest.current
-        .requestHub('POST', MEDIA_API_PATHS.testTone, { targetDeviceId, role, levelDbfs: -24 })
-        .catch(reportError);
+      void dispatchSafeSpeakerTestTone({
+        targetDeviceId,
+        role,
+        devices: projection.devices,
+        requestHub: latest.current.requestHub,
+        call: latest.current.call,
+        reportError,
+      });
     },
+    [projection.devices, reportError],
+  );
+  const onSaveDeviceProfile = useCallback(
+    (profile: DeviceAudioProfile) =>
+      saveAndSyncDeviceProfile({
+        profile,
+        preferences: latest.current.preferences,
+        savePreferences: latest.current.savePreferences,
+        requestHub: latest.current.requestHub,
+        reportError,
+      }),
     [reportError],
   );
-
   const onSaveReceiverConfig = useCallback(
     (config: HubMediaReceiverConfig) =>
       saveAndSyncReceiverConfig({
@@ -305,7 +324,6 @@ export function useUniversalMediaController(
       }),
     [reportError],
   );
-
   const onRenameHub = useCallback(
     (hubId: string, newName: string) =>
       renameMediaHubNode({
@@ -319,20 +337,6 @@ export function useUniversalMediaController(
       }),
     [projection.receiverConfig, reportError],
   );
-
-  const onRequestMicPermission = useCallback(() => {
-    if (!latest.current.requestMicrophonePermission) {
-      setMicPermissionGranted(false);
-      return;
-    }
-    void latest.current
-      .requestMicrophonePermission()
-      .then((granted) => setMicPermissionGranted(granted))
-      .catch((err) => {
-        setMicPermissionGranted(false);
-        reportError(err);
-      });
-  }, [reportError]);
 
   const onStartIntercom = useCallback(
     (destinationIds: readonly string[], mode: IntercomMode) => {
@@ -361,23 +365,6 @@ export function useUniversalMediaController(
       }),
     [activeIntercom, micPermissionGranted, reportError],
   );
-  const onEndIntercom = useCallback(() => {
-    const callId = activeIntercom?.callId;
-    setActiveIntercom(undefined);
-    if (callId && latest.current.requestHub) {
-      void latest.current
-        .requestHub('POST', MEDIA_API_PATHS.intercomStop(callId), {})
-        .catch(reportError);
-    }
-  }, [activeIntercom?.callId, reportError]);
-  const onEmergencyStopIntercom = useCallback(() => {
-    setActiveIntercom(undefined);
-    if (latest.current.requestHub) {
-      void latest.current
-        .requestHub('POST', MEDIA_API_PATHS.intercomEmergencyStop, {})
-        .catch(reportError);
-    }
-  }, [reportError]);
 
   useEffect(() => {
     if (!activeIntercom?.microphoneActive) return;
@@ -432,6 +419,7 @@ export function useUniversalMediaController(
     ...syncAndCal,
     nowPlayingSessions: mergedSessions,
     devices: projection.devices,
+    deviceProfiles: projection.deviceProfiles,
     savedGroups: projection.savedGroups,
     selectedDeviceIds,
     ...(selectedGroupId ? { selectedGroupId } : {}),
@@ -470,8 +458,16 @@ export function useUniversalMediaController(
     onSessionVolume: (id, vol) => dispatchSessionCommand(id, 'volume', vol),
     onSessionMute: (id, muted) => dispatchSessionCommand(id, 'mute', muted),
     onSaveGroup,
+    onSaveDeviceProfile,
     onTestChannelTone,
-    onRequestMicPermission,
+    onTestPhysicalOutput: (outputId, role = 'MONO') =>
+      onTestChannelTone(`physical:${outputId}`, role),
+    onRequestMicPermission: () =>
+      requestMicrophoneAccess({
+        requestMicrophonePermission: latest.current.requestMicrophonePermission,
+        setMicPermissionGranted,
+        reportError,
+      }),
     onStartIntercom,
     onEngagePushToTalk: () => sendPttHeartbeat(true),
     onReleasePushToTalk: () => sendPttHeartbeat(false),
@@ -479,8 +475,20 @@ export function useUniversalMediaController(
       setActiveIntercom((cur) =>
         cur ? { ...cur, muted, microphoneActive: !muted && cur.microphoneActive } : cur,
       ),
-    onEndIntercom,
-    onEmergencyStopIntercom,
+    onEndIntercom: () =>
+      dispatchStopIntercom({
+        callId: activeIntercom?.callId,
+        setActiveIntercom,
+        requestHub: latest.current.requestHub,
+        reportError,
+      }),
+    onEmergencyStopIntercom: () =>
+      dispatchStopIntercom({
+        emergency: true,
+        setActiveIntercom,
+        requestHub: latest.current.requestHub,
+        reportError,
+      }),
     onSaveReceiverConfig,
     onRenameHub,
   };

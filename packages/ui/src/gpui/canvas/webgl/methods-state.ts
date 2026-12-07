@@ -447,5 +447,13 @@ export function createStateMethods(st: WebGlInternalState) {
       gl.makeCurrent();
       gl.vertexAttrib4f(i, a[0] ?? 0, a[1] ?? 0, a[2] ?? 0, a[3] ?? 1);
     },
+    sampleCoverage: (): void => undefined,
+    isBuffer: (obj: NativeGlHandle | null): boolean => Boolean(obj && obj.id > 0),
+    isFramebuffer: (obj: NativeGlHandle | null): boolean => Boolean(obj && obj.id > 0),
+    isProgram: (obj: NativeGlHandle | null): boolean => Boolean(obj && obj.id > 0),
+    isRenderbuffer: (obj: NativeGlHandle | null): boolean => Boolean(obj && obj.id > 0),
+    isShader: (obj: NativeGlHandle | null): boolean => Boolean(obj && obj.id > 0),
+    isTexture: (obj: NativeGlHandle | null): boolean => Boolean(obj && obj.id > 0),
+    isVertexArray: (obj: NativeGlHandle | null): boolean => Boolean(obj && obj.id > 0),
   };
 }

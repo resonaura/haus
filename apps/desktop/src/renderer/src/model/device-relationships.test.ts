@@ -7,8 +7,8 @@
 
 import { describe, expect, it } from 'vitest';
 import { createDemoSnapshot, normalizeHome } from './index';
-import { buildHomeView } from './home-view';
-import { sanitizePreferences } from './preferences';
+import { buildHomeView } from '@haus/ha/view/home-view';
+import { sanitizePreferences } from '@haus/core/preferences';
 const state = (entity_id: string, name: string) => ({
   entity_id,
   state: 'off',

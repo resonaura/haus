@@ -297,6 +297,9 @@ export function renderCalibrationBrowserHtml(sessionId: string): string {
         const processingControlled = ec === false && ns === false && agc === false;
 
         audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended' && typeof audioCtx.resume === 'function') {
+          await audioCtx.resume();
+        }
         const source = audioCtx.createMediaStreamSource(mediaStream);
         let captureMechanism = 'script-processor';
         if (audioCtx.audioWorklet && typeof Blob !== 'undefined') {

@@ -6,9 +6,9 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { buildAction } from './actions';
-import { createDemoSnapshot } from './demo';
-import { EntityActionQueue, OptimisticState } from './optimistic';
+import { buildAction } from '@haus/ha/view/controls/action';
+import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
+import { EntityActionQueue, OptimisticState } from '@haus/core/optimistic';
 import type { HassEntity } from './types';
 
 function fixture() {

@@ -23,6 +23,7 @@ export { CastV2SenderClient } from './cast-sender.js';
 export interface CastDevReceiverHandlers {
   readonly friendlyName: string;
   readonly identity: OpenScreenReceiverIdentity;
+  readonly outputChannels?: number;
   readonly trustPolicy?: MediaNetworkTrustPolicy;
   readonly onLoad?: (media: { contentId: string; contentType: string; title?: string }) => void;
   readonly onDecodedAudioFrame?: (
@@ -326,6 +327,7 @@ export class CastV2DevReceiverServer {
           void this.activeDecoder?.stop().catch(() => undefined);
           const decoder = startSafeMediaUrlPlayback({
             url: contentId,
+            channels: this.handlers.outputChannels ?? 2,
             policy,
             onPcmFrame: (samples, frames, sr, ch) => {
               sendPlaying();

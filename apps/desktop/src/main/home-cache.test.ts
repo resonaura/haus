@@ -6,8 +6,9 @@
  */
 
 import { afterEach, it, expect, vi } from 'vitest';
-import { HomeCache, homeCacheScope } from './home-cache';
-import { createDemoSnapshot } from '../renderer/src/model/demo';
+import { HomeCache } from '@haus/core/hub';
+import { homeCacheScope } from '@haus/ha/native/home-cache';
+import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
 
 afterEach(() => vi.useRealTimers());
 

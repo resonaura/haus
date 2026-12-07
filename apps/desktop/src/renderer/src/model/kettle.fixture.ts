@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { createDemoSnapshot } from './demo';
+import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
 import type { Snapshot } from './types';
 
 export function kettleIdentityFixture(): Snapshot {

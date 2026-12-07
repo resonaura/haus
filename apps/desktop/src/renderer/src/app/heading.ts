@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
-import { titleCase } from '../model/presentation';
+import { titleCase } from '@haus/ha/view/presentation';
 
 /** The main heading and contextual Touch Bar share the same route label. */
 export function routeHeading(

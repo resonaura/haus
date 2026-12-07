@@ -254,6 +254,7 @@ export class DlnaMediaRendererServer {
       readonly friendlyName: string;
       readonly host?: string;
       readonly port?: number;
+      readonly outputChannels?: number;
       readonly trustPolicy?: MediaNetworkTrustPolicy;
       readonly onSetUri?: (uri: string, title?: string) => void;
       readonly onTransportChange?: (state: 'STOPPED' | 'PLAYING' | 'PAUSED_PLAYBACK') => void;
@@ -385,6 +386,7 @@ export class DlnaMediaRendererServer {
           await this.activeDecoder?.stop().catch(() => undefined);
           this.activeDecoder = startSafeMediaUrlPlayback({
             url: this.currentUri,
+            channels: this.options.outputChannels ?? 2,
             policy: this.options.trustPolicy ?? {
               allowPrivateLan: true,
               allowLoopback: true,

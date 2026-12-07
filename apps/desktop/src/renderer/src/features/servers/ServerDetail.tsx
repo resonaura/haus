@@ -16,7 +16,7 @@ import { ServerTerminal } from './ServerTerminal';
 import { LiveTerminal } from './terminal/live-terminal';
 import { ServerNvr } from './ServerNvr';
 import { telemetryIsFresh } from './presentation';
-import type { HomeServer, ResourceSample } from './types';
+import type { HomeServer, ResourceSample } from '@haus/core/servers';
 import { serverErrorMessage } from './server-errors';
 import { ServerIdentitySettings } from './ServerIdentitySettings';
 import type { ServerDevicePreference, ServerRoom } from './server-rooms';

@@ -13,7 +13,7 @@ import {
   validateRequest,
   validateManagement,
 } from './validation';
-import { matchesOAuthState } from './auth-protocol';
+import { matchesOAuthState } from '@haus/ha/native/auth-protocol';
 
 describe('Home Assistant address boundaries', () => {
   it('normalizes local discovery and manual addresses', () => {

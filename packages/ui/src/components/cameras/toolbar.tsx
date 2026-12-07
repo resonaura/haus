@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { Button, Toolbar, ToolbarGroup } from '../../primitives/index.js';
+import { Button, Toolbar, ToolbarGroup, useHausDialogClose } from '../../primitives/index.js';
 import type { ToolbarEntry, ToolbarItem } from '../../primitives/index.js';
 import type { UiIconName } from '../icons.js';
 import { CameraControlIcon } from './chrome/glyph.js';
@@ -53,6 +53,28 @@ export function CameraToolButton({
           ? 'ptz'
           : undefined;
   return region ? <CameraChromeScope name={region}>{control}</CameraChromeScope> : control;
+}
+
+/** Camera modal close button that triggers the enclosing dialog's smooth exit transition. */
+export function CameraCloseButton({
+  id,
+  className,
+  onClose,
+}: {
+  readonly id?: string;
+  readonly className?: string;
+  readonly onClose: () => void;
+}) {
+  const closeDialog = useHausDialogClose() ?? onClose;
+  return (
+    <CameraToolButton
+      id={id}
+      icon="x"
+      label="Close dialog"
+      className={className}
+      onPress={closeDialog}
+    />
+  );
 }
 
 export function CameraToolbar({

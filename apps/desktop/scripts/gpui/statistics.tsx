@@ -50,6 +50,8 @@ try {
   await app.getByTestId('statistic-range-month').click();
   await app.getByText('24 °C').waitFor({ timeoutMs: 5000 });
   assert.equal(requests.at(-1)?.period, 'day');
+  // Allow the chart's entrance & range-morph animation to settle before capturing the visual snapshot.
+  await new Promise((resolveDelay) => setTimeout(resolveDelay, 560));
   window.renderer.captureScreenshot(resolve(output));
   console.log('Native statistics loaded the selected range and rendered a trend chart.');
 } catch (error) {

@@ -9,7 +9,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Boxes, FileText, Settings2, TerminalSquare } from 'lucide-react';
 import { Box, HausButton, HausScrollArea, Heading, Pressable, px, Text } from '@haus/ui';
 import { bytes, serviceSampleIsFresh, uptime } from './presentation';
-import type { ServerHost } from './types';
+import type { ServerHost } from '@haus/core/servers';
 import { isServiceRunning, serviceActivity, type ServiceKind } from './service-activity';
 import {
   normalizeServiceCpu,

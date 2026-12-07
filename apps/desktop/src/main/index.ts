@@ -9,7 +9,7 @@ import { app, BrowserWindow, session, shell, nativeTheme, protocol } from 'elect
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { DESKTOP_TRAFFIC_LIGHT_POSITION, DESKTOP_WINDOW_BOUNDS } from '@haus/ui/tokens';
-import { HomeAssistantConnection } from './connection';
+import { HomeAssistantConnection } from '@haus/ha/native/connection';
 import { HubConnection } from './hub/connection';
 import { NativeConnection } from './hub/router';
 import { registerNativeIpc } from './ipc';

@@ -6,6 +6,7 @@ import { sanitizeAdaptiveLightingMap, sanitizeSavedLightPresets } from '@haus/co
 import {
   sanitizeCameraTalkbackTargets,
   sanitizeMediaCalibrations,
+  sanitizeMediaDeviceProfiles,
   sanitizeMediaReceivers,
   sanitizeSavedMediaGroups,
   sanitizeSavedMediaRoutes,
@@ -38,6 +39,7 @@ const ALLOWED_PREFERENCE_KEYS = new Set([
   'mediaRoutes',
   'mediaReceivers',
   'mediaCalibrations',
+  'mediaDeviceProfiles',
   'cameraTalkbackTargets',
   'lightPresets',
   'adaptiveLighting',
@@ -205,6 +207,9 @@ export class DefaultPreferencesService implements IPreferencesService, OnModuleD
           : {}),
         ...('mediaCalibrations' in patch
           ? { mediaCalibrations: sanitizeMediaCalibrations(patch.mediaCalibrations) }
+          : {}),
+        ...('mediaDeviceProfiles' in patch
+          ? { mediaDeviceProfiles: sanitizeMediaDeviceProfiles(patch.mediaDeviceProfiles) }
           : {}),
         ...('cameraTalkbackTargets' in patch
           ? { cameraTalkbackTargets: sanitizeCameraTalkbackTargets(patch.cameraTalkbackTargets) }

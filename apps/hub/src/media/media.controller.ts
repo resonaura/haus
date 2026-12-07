@@ -5,7 +5,12 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { parseIntercomPcm, type StartMediaRouteBody } from './media-http.js';
+import {
+  parseIntercomPcm,
+  parseSafeTestToneRequest,
+  type SafeTestToneBody,
+  type StartMediaRouteBody,
+} from './media-http.js';
 import {
   BadRequestException,
   Body,
@@ -439,22 +444,12 @@ export class MediaController {
   @ApiOperation({ summary: 'Play a bounded safe channel-identification tone' })
   @HttpCode(200)
   @Post('test-tone')
-  async playTestTone(
-    @Req() req: object,
-    @Body() body: { targetDeviceId?: string; role?: string; levelDbfs?: number },
-  ) {
+  async playTestTone(@Req() req: object, @Body() body: SafeTestToneBody) {
     const service = this.requireService();
     const { actor } = actorFromRequest(req, service);
-    if (!body?.targetDeviceId || !isValidMediaSafeId(body.targetDeviceId)) {
-      throw new BadRequestException({ error: 'invalid_target_device_id' });
-    }
+    const parsed = parseSafeTestToneRequest(req, body);
     try {
-      return await service.playSafeTestTone({
-        actor,
-        targetDeviceId: body.targetDeviceId,
-        role: typeof body.role === 'string' ? body.role : 'C',
-        levelDbfs: typeof body.levelDbfs === 'number' ? body.levelDbfs : -24,
-      });
+      return await service.playSafeTestTone({ actor, ...parsed });
     } catch (err: unknown) {
       mapServiceError(err);
     }

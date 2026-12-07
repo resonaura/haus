@@ -7,8 +7,8 @@
 
 import { describe, expect, it } from 'vitest';
 import { createDemoSnapshot, normalizeHome } from './index';
-import { sceneViews } from './scene-presentation';
-import { accessoryVisibilityIds, visibilityTarget } from './visibility';
+import { sceneViews } from '@haus/ha/view/scene-presentation';
+import { accessoryVisibilityIds, visibilityTarget } from '@haus/ha/view/visibility';
 
 describe('scene visibility on a shared HA device', () => {
   const snapshot = createDemoSnapshot();

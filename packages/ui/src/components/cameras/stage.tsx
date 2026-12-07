@@ -2,7 +2,15 @@
 
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { insets, pct, rgba } from '../../ir/geometry.js';
-import { Box, HausButton, HausSpinner, Stack, Text, useHausUi } from '../../primitives/index.js';
+import {
+  Box,
+  HausButton,
+  HausSpinner,
+  Stack,
+  Text,
+  useHausDialogAnimating,
+  useHausUi,
+} from '../../primitives/index.js';
 import type { UiStyleSpec } from '../../ir/node.js';
 import type { HostDataAttrs } from '../../renderers/host.js';
 import { CameraStill } from './still.js';
@@ -98,6 +106,7 @@ export function CameraMediaStage({
   readonly onPosterLoad?: () => void;
 }) {
   const { viewport } = useHausUi();
+  const dialogAnimating = useHausDialogAnimating();
   const presented = useRef(false);
   useLayoutEffect(() => {
     if (ready) presented.current = true;
@@ -118,7 +127,7 @@ export function CameraMediaStage({
         id="camera-stage-picture"
         motion={{
           initial: false,
-          animate: { blur: loading ? 12 : 0 },
+          animate: { blur: loading && !dialogAnimating ? 12 : 0 },
           durationMs: viewport.reducedMotion ? 0 : 180,
         }}
         style={{

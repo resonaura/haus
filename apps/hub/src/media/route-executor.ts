@@ -9,6 +9,7 @@ import {
   type ChannelMatrixCell,
   type ClockEstimate,
   type ClockSyncSample,
+  type DeviceAudioProfile,
   type DspNodeConfig,
   type EndpointCalibrationRecord,
   type MediaGraph,
@@ -45,6 +46,7 @@ export function startMediaRouteExecution(input: {
   readonly targets: readonly PhysicalMediaDevice[];
   readonly savedGroup?: SavedMediaGroup;
   readonly calibrations?: Readonly<Record<string, EndpointCalibrationRecord>>;
+  readonly deviceProfiles?: Readonly<Record<string, DeviceAudioProfile>>;
   readonly sinkBindings?: ReadonlyMap<string, PooledRouteSinkBinding>;
   readonly senderPool?: MediaSenderSessionPool;
   readonly nativePipeline?: NativeRouteDspPipeline;
@@ -396,6 +398,7 @@ export async function startProductionMediaRouteExecution(input: {
   readonly targets: readonly PhysicalMediaDevice[];
   readonly savedGroup?: SavedMediaGroup;
   readonly calibrations?: Readonly<Record<string, EndpointCalibrationRecord>>;
+  readonly deviceProfiles?: Readonly<Record<string, DeviceAudioProfile>>;
   readonly initialVolumePct?: number;
   readonly initialMuted?: boolean;
   readonly gainAuthority?: 'auto' | 'software-pcm';

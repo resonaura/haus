@@ -7,11 +7,11 @@
 
 import { WebStorageDemoModeStore } from '@haus/core/transport';
 import type { HausNative } from '../../../shared/native';
-import { loadHueSceneArtwork } from '../ha/hue-scenes';
-import { loadLastLightOutput } from '../ha/light-history';
+import { loadHueSceneArtwork } from '@haus/ha/ui/hue-scenes';
+import { loadLastLightOutput } from '@haus/ha/ui/light-history';
 import { getHomeTransport } from '../app/transport';
 import type { HassEntity, Snapshot } from '../model';
-import type { OptimisticState } from '../model/optimistic';
+import type { OptimisticState } from '@haus/core/optimistic';
 
 const demoModeStore = new WebStorageDemoModeStore('haus.demoMode');
 

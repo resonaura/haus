@@ -23,6 +23,7 @@ import type { HostSurfacePointerEvent } from '../renderers/host-media.js';
 import { mergeMotionLayerIntoStyle } from '../renderers/motion/imperative.js';
 import { ReactNativeRenderer } from '../renderers/react-native.js';
 import { assignRef } from '../renderers/scroll-handle.js';
+import { NativeCanvas } from './canvas/index.js';
 
 const renderer = new ReactNativeRenderer();
 const styleFor = (style: UiStyleSpec | undefined, context: RenderContext): ViewStyle => {
@@ -279,6 +280,8 @@ function NativeImperativeMotionBox({
 }
 
 export const REACT_NATIVE_CONTENT_HOST: UiContentHost = {
+  renderGlassRim: () => null,
+  renderDivider: ({ id, style }, context) => <View nativeID={id} style={styleFor(style, context)} />,
   renderBox: (boxProps, context) => {
     if (boxProps.motionLayerRef) {
       return <NativeImperativeMotionBox props={boxProps} context={context} />;
@@ -383,6 +386,9 @@ export const REACT_NATIVE_CONTENT_HOST: UiContentHost = {
     >
       {children}
     </Pressable>
+  ),
+  renderCanvas: (canvasProps, context) => (
+    <NativeCanvas props={canvasProps} style={styleFor(canvasProps.style, context)} />
   ),
   renderVector: (vectorProps) => {
     const { rawSvgMarkup, width, height, stroke, ariaHidden, ariaLabel } = vectorProps;

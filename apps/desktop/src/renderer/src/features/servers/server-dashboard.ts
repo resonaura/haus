@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import type { ServerDisk, ServerHost } from './types';
+import type { ServerDisk, ServerHost } from '@haus/core/servers';
 
 const validBytes = (value: number | null) =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0;

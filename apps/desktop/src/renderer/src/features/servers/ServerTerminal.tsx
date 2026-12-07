@@ -10,13 +10,13 @@ import { Box, Text } from '@haus/ui';
 import type { Terminal } from '@xterm/xterm';
 import type { SearchAddon } from '@xterm/addon-search';
 import type { ServerSshInput, ServerTerminalTransport } from '../../../../shared/terminal';
-import type { HomeServer } from './types';
+import type { HomeServer } from '@haus/core/servers';
 import { defaultTerminalHost, hostFromServerUrl } from './server-connections';
 import {
   TERMINAL_SEARCH_DECORATIONS,
   TerminalSearchBar,
   type TerminalSearchOptions,
-} from './terminal/search';
+} from '@haus/ui/components';
 import { SshSettingsForm } from './terminal/ssh-settings';
 import { mountXterm } from './terminal/xterm';
 import { TerminalFooter, TerminalHostKeyBanner, type HubTerminalMeta } from './terminal/chrome';

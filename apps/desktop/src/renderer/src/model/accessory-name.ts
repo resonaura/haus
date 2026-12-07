@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { deviceDisplayName } from './device-name';
+import { deviceDisplayName } from '@haus/ha/view/device-name';
 import type { HausAccessory } from './types';
 
 /** Domain names are a last resort: a router's primary entity is often a sensor. */

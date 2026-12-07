@@ -16,7 +16,7 @@ import {
 } from '@haus/ui';
 import { Glyph } from './ControlGlyph';
 import { snapTemperature, temperatureFromDialPoint } from './temperature-dial';
-import { formatTemperature } from '../../../model/format-temperature';
+import { formatTemperature } from '@haus/ha/view/format-temperature';
 
 export function TemperatureDial({
   value,

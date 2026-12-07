@@ -9,8 +9,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Box, HausButton, Heading, Text } from '@haus/ui';
 import { Check, Download, ExternalLink } from 'lucide-react';
 import type { BrandIconKind } from '../../../../shared/native';
-import { BrandIcon } from '../../components/brand/BrandIcon';
 import {
+  BrandIcon,
   FeatureLoading,
   OperationProgressPanel,
   computeInstallProgressPercent,

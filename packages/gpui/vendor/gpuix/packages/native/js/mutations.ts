@@ -124,6 +124,8 @@ export const UNIVERSAL_PROPS: ReadonlySet<string> = new Set([
   "testId",
   "highlight",
   "role",
+  "preventDefaultEvents",
+  "stopPropagationEvents",
 ])
 
 export function isUniversalProp(name: string): boolean {

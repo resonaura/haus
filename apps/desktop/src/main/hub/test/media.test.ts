@@ -135,6 +135,33 @@ it('projects media category devices to media_player and remote with TV attribute
     },
   ]);
 
+  const playMediaCmd = translateService(
+    view.bindings,
+    {
+      service: 'play_media',
+      target: { entity_id: mediaEntity?.entity_id },
+      service_data: {
+        media_content_id: 'http://192.168.1.10:4100/api/media/calibration/test-tone.wav',
+        media_content_type: 'music',
+        announce: true,
+      },
+    },
+    () => true,
+  );
+  expect(playMediaCmd).toEqual([
+    {
+      deviceId: 'homebridge:appletv:02-af-ed-7a-cf-59',
+      endpointId: 'television_0',
+      capability: 'media_playback',
+      command: 'play_media',
+      parameters: {
+        media_content_id: 'http://192.168.1.10:4100/api/media/calibration/test-tone.wav',
+        media_content_type: 'music',
+        announce: true,
+      },
+    },
+  ]);
+
   const sourceCmd = translateService(
     view.bindings,
     {

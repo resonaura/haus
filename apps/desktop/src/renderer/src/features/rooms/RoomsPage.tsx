@@ -13,9 +13,9 @@ import { RoomEditor } from './RoomEditor';
 import { RoomDelete } from './RoomDelete';
 import { RoomAddDevicesDialog } from './RoomAddDevicesDialog';
 import { mergeRoomIcons } from './room-candidates';
-import { deviceArea } from '../../model/registry';
+import { deviceArea } from '@haus/ha/view/registry';
 import type { Area, Snapshot } from '../../model';
-import type { RegistryController } from '../../ha/registry';
+import type { RegistryController } from '@haus/ha/ui/registry';
 type Props = {
   snapshot: Snapshot;
   registry: RegistryController;

@@ -10,7 +10,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { ServerDisks } from './ServerDisks';
 import { diskDisplayName } from './presentation';
-import type { ServerDisk } from './types';
+import type { ServerDisk } from '@haus/core/servers';
 
 const partition: ServerDisk = {
   id: 'efi',

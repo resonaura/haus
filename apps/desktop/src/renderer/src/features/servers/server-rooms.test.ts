@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { groupServersByRoom, namedServer } from './server-rooms';
-import type { HomeServer } from './types';
+import type { HomeServer } from '@haus/core/servers';
 
 const server: HomeServer = {
   id: 'node-a',

@@ -57,7 +57,7 @@ describe('private Haus recordings bridge', () => {
 
 import { createServer } from 'node:http';
 import { HausHelper } from './helper';
-import type { HomeAssistantConnection } from './connection';
+import type { HomeAssistantConnection } from '@haus/ha/native/connection';
 it('prefers the running Helper when a stopped rollback add-on shares its slug', async () => {
   const helper = new HausHelper({
     request: async () => ({

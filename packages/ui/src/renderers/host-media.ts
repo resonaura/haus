@@ -56,6 +56,18 @@ export interface HostSurfacePointerEvent {
   setPointerCapture(): void;
   hasPointerCapture(): boolean;
   releasePointerCapture(): void;
+  preventDefault?(): void;
+  stopPropagation?(): void;
+}
+
+export interface HostSurfaceWheelEvent {
+  readonly deltaX: number;
+  readonly deltaY: number;
+  readonly deltaMode: number;
+  readonly clientX: number;
+  readonly clientY: number;
+  preventDefault(): void;
+  stopPropagation?(): void;
 }
 
 export interface HostMediaKeyEvent {
@@ -273,7 +285,9 @@ export interface HostVideoProps {
 
 export interface HostCanvasProps {
   readonly id?: string;
+  readonly contextKind?: '2d' | 'webgl' | 'webgl2';
   readonly canvasRef?: React.Ref<unknown>;
+  readonly onCanvasReady?: (canvas: unknown | null) => void;
   readonly width?: number;
   readonly height?: number;
   readonly className?: string;
@@ -288,6 +302,16 @@ export interface HostCanvasProps {
   readonly ariaValueMax?: number;
   readonly ariaValueNow?: number;
   readonly ariaValueText?: string;
+  readonly onLayout?: (size: { readonly width: number; readonly height: number }) => void;
   readonly onClickRatio?: (ratioX: number, ratioY: number) => void;
+  readonly onPointerEnter?: () => void;
+  readonly onPointerLeave?: () => void;
+  readonly onPointerDownEvent?: (event: HostSurfacePointerEvent) => void;
+  readonly onPointerMoveEvent?: (event: HostSurfacePointerEvent) => void;
+  readonly onPointerUpEvent?: (event: HostSurfacePointerEvent) => void;
+  readonly onPointerCancel?: () => void;
+  readonly onWheelEvent?: (event: HostSurfaceWheelEvent) => void;
+  /** Synchronously prevent enclosing scroll containers from scrolling on wheel/trackpad input. */
+  readonly preventWheelScroll?: boolean;
   readonly onKeyDown?: (event: HostMediaKeyEvent) => void;
 }

@@ -341,5 +341,6 @@ export interface NativeGlContext {
     type: number,
     dest: Uint8Array,
   ): void;
+  readFramebufferBgraRaw(width: number, height: number, dest: Uint8Array): void;
   readFramebufferBgraFlipped(width: number, height: number, dest: Uint8Array): void;
 }

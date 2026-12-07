@@ -2987,7 +2987,14 @@ impl GpuixRenderer {
         let height = dimension_u32(height, "height")?;
         let format = crate::custom_elements::img::PixelFormat::parse(format.as_deref())
             .map_err(Error::from_reason)?;
-        let bytes = pixels.to_vec();
+        let bytes = crate::custom_elements::img::copy_pixels_to_bgra(
+            width,
+            height,
+            pixels.as_ref(),
+            format,
+        )
+        .map_err(Error::from_reason)?;
+        let format = crate::custom_elements::img::PixelFormat::Bgra;
         #[cfg(target_os = "macos")]
         {
             return update_window(move |view, window, cx| {
@@ -4525,6 +4532,45 @@ fn emit_highlight_events(callback: &Option<EventCallback>, events: &[(u64, usize
 thread_local! {
     /// Bumped once per GPUI key dispatch, before any key listener runs.
     static KEYSTROKE_ID: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// Bumped once per GPUI pointer / scroll-wheel dispatch in Capture phase.
+    static EVENT_DISPATCH_ID: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+fn next_event_dispatch_id() {
+    EVENT_DISPATCH_ID.with(|id| id.set(id.get() + 1));
+}
+
+fn current_event_dispatch_id() -> f64 {
+    EVENT_DISPATCH_ID.with(|id| id.get() as f64)
+}
+
+fn custom_prop_matches_event(
+    element: &crate::retained_tree::RetainedElement,
+    prop_name: &str,
+    event_type: &str,
+) -> bool {
+    match element.custom_props().get(prop_name) {
+        Some(serde_json::Value::Bool(v)) => *v,
+        Some(serde_json::Value::Array(items)) => items
+            .iter()
+            .any(|v| v.as_str() == Some(event_type) || v.as_str() == Some("*")),
+        Some(serde_json::Value::String(s)) => s == event_type || s == "*",
+        _ => false,
+    }
+}
+
+fn element_prevents_default(
+    element: &crate::retained_tree::RetainedElement,
+    event_type: &str,
+) -> bool {
+    custom_prop_matches_event(element, "preventDefaultEvents", event_type)
+}
+
+fn element_stops_propagation(
+    element: &crate::retained_tree::RetainedElement,
+    event_type: &str,
+) -> bool {
+    custom_prop_matches_event(element, "stopPropagationEvents", event_type)
 }
 
 /// Emit a key event stamped with the current dispatch's keystroke id.
@@ -7259,16 +7305,25 @@ fn click_press_frame_hooks(
 ) -> impl gpui::IntoElement {
     use gpui::{
         canvas, prelude::*, px, DispatchPhase, MouseButton, MouseDownEvent, MouseMoveEvent,
-        MouseUpEvent,
+        MouseUpEvent, ScrollWheelEvent,
     };
 
     canvas(
         |_, _, _| (),
         move |_, _, window, _| {
+            window.on_mouse_event(move |_event: &ScrollWheelEvent, phase, _window, _cx| {
+                if phase == DispatchPhase::Capture {
+                    next_event_dispatch_id();
+                }
+            });
+
             let down_state = click_press.clone();
             window.on_mouse_event(move |event: &MouseDownEvent, phase, _window, _cx| {
-                if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
-                    down_state.borrow_mut().begin_press();
+                if phase == DispatchPhase::Capture {
+                    next_event_dispatch_id();
+                    if event.button == MouseButton::Left {
+                        down_state.borrow_mut().begin_press();
+                    }
                 }
             });
 
@@ -7277,6 +7332,7 @@ fn click_press_frame_hooks(
             let move_cb = callback.clone();
             window.on_mouse_event(move |event: &MouseMoveEvent, phase, _window, _cx| {
                 if phase == DispatchPhase::Capture {
+                    next_event_dispatch_id();
                     move_state.borrow_mut().begin_move();
                     return;
                 }
@@ -7324,11 +7380,14 @@ fn click_press_frame_hooks(
             let up_tree = tree_arc.clone();
             let up_cb = callback.clone();
             window.on_mouse_event(move |event: &MouseUpEvent, phase, _window, _cx| {
-                if event.button != MouseButton::Left {
+                if phase == DispatchPhase::Capture {
+                    next_event_dispatch_id();
+                    if event.button == MouseButton::Left {
+                        up_state.borrow_mut().begin_release();
+                    }
                     return;
                 }
-                if phase == DispatchPhase::Capture {
-                    up_state.borrow_mut().begin_release();
+                if event.button != MouseButton::Left {
                     return;
                 }
                 let pending: Vec<u64> = {
@@ -7389,6 +7448,8 @@ pub(crate) fn wire_primary_click<E: gpui::StatefulInteractiveElement>(
     id: u64,
     callback: Option<EventCallback>,
     click_press: SharedClickPress,
+    prevent_default: bool,
+    stop_propagation: bool,
 ) -> E {
     let press_down = click_press.clone();
     let press_up = click_press;
@@ -7403,12 +7464,19 @@ pub(crate) fn wire_primary_click<E: gpui::StatefulInteractiveElement>(
             press_down.borrow_mut().record_press(id);
         }
     })
-    .on_mouse_up(gpui::MouseButton::Left, move |mouse_event, _window, _cx| {
+    .on_mouse_up(gpui::MouseButton::Left, move |mouse_event, window, cx| {
         if !press_up.borrow().was_pressed(id) {
             return;
         }
+        if prevent_default {
+            window.prevent_default();
+        }
+        if stop_propagation {
+            cx.stop_propagation();
+        }
         emit_event_full(&callback, id, "click", |p| {
             let (x, y) = point_to_xy(mouse_event.position);
+            p.dispatch_id = Some(current_event_dispatch_id());
             p.x = Some(x);
             p.y = Some(y);
             p.button = Some(0);
@@ -7624,19 +7692,35 @@ pub(crate) fn build_host_container(
     if element.events().contains("click") {
         let id = element.id;
         let callback = ctx.event_callback.clone();
-        el = wire_primary_click(el, id, callback, ctx.click_press.clone());
+        el = wire_primary_click(
+            el,
+            id,
+            callback,
+            ctx.click_press.clone(),
+            element_prevents_default(element, "click"),
+            element_stops_propagation(element, "click"),
+        );
         el = apply_a11y_click(el, element.events(), id, ctx.event_callback);
     }
 
     for event_type in element.events() {
         let id = element.id;
         let callback = ctx.event_callback.clone();
+        let prevent_def = element_prevents_default(element, event_type.as_str());
+        let stop_prop = element_stops_propagation(element, event_type.as_str());
         match event_type.as_str() {
             // ── Aux click (non-primary), like the DOM `auxclick` ──
             "auxClick" => {
-                el = el.on_aux_click(move |click_event, _window, _cx| {
+                el = el.on_aux_click(move |click_event, window, cx| {
+                    if prevent_def {
+                        window.prevent_default();
+                    }
+                    if stop_prop {
+                        cx.stop_propagation();
+                    }
                     emit_event_full(&callback, id, "auxClick", |p| {
                         let (x, y) = point_to_xy(click_event.position());
+                        p.dispatch_id = Some(current_event_dispatch_id());
                         p.x = Some(x);
                         p.y = Some(y);
                         p.modifiers = Some(click_event.modifiers().into());
@@ -7656,12 +7740,19 @@ pub(crate) fn build_host_container(
                 ] {
                     let callback = callback.clone();
                     let drag_press = ctx.click_press.clone();
-                    el = el.on_mouse_down(button, move |mouse_event, _window, _cx| {
+                    el = el.on_mouse_down(button, move |mouse_event, window, cx| {
+                        if prevent_def {
+                            window.prevent_default();
+                        }
+                        if stop_prop {
+                            cx.stop_propagation();
+                        }
                         if mouse_event.button == gpui::MouseButton::Left {
                             drag_press.borrow_mut().record_drag_target(id);
                         }
                         emit_event_full(&callback, id, "mouseDown", |p| {
                             let (x, y) = point_to_xy(mouse_event.position);
+                            p.dispatch_id = Some(current_event_dispatch_id());
                             p.x = Some(x);
                             p.y = Some(y);
                             p.button = Some(mouse_button_to_u32(mouse_event.button));
@@ -7681,12 +7772,19 @@ pub(crate) fn build_host_container(
                 ] {
                     let callback = callback.clone();
                     let drag_press = ctx.click_press.clone();
-                    el = el.on_mouse_up(button, move |mouse_event, _window, _cx| {
+                    el = el.on_mouse_up(button, move |mouse_event, window, cx| {
+                        if prevent_def {
+                            window.prevent_default();
+                        }
+                        if stop_prop {
+                            cx.stop_propagation();
+                        }
                         if mouse_event.button == gpui::MouseButton::Left {
                             drag_press.borrow_mut().mark_handled(id);
                         }
                         emit_event_full(&callback, id, "mouseUp", |p| {
                             let (x, y) = point_to_xy(mouse_event.position);
+                            p.dispatch_id = Some(current_event_dispatch_id());
                             p.x = Some(x);
                             p.y = Some(y);
                             p.button = Some(mouse_button_to_u32(mouse_event.button));
@@ -7700,10 +7798,17 @@ pub(crate) fn build_host_container(
             // ── Mouse move ───────────────────────────────────────
             "mouseMove" => {
                 let drag_press = ctx.click_press.clone();
-                el = el.on_mouse_move(move |mouse_event, _window, _cx| {
+                el = el.on_mouse_move(move |mouse_event, window, cx| {
+                    if prevent_def {
+                        window.prevent_default();
+                    }
+                    if stop_prop {
+                        cx.stop_propagation();
+                    }
                     drag_press.borrow_mut().mark_handled(id);
                     emit_event_full(&callback, id, "mouseMove", |p| {
                         let (x, y) = point_to_xy(mouse_event.position);
+                        p.dispatch_id = Some(current_event_dispatch_id());
                         p.x = Some(x);
                         p.y = Some(y);
                         p.modifiers = Some(mouse_event.modifiers.into());
@@ -7770,9 +7875,18 @@ pub(crate) fn build_host_container(
 
             // ── Scroll wheel ─────────────────────────────────────
             "scroll" => {
-                el = el.on_scroll_wheel(move |scroll_event, _window, _cx| {
+                el = el.on_scroll_wheel(move |scroll_event, window, cx| {
+                    // In GPUI, preventing scroll default must also stop propagation so
+                    // enclosing `overflow_y_scroll` containers do not scroll the page.
+                    if prevent_def {
+                        window.prevent_default();
+                        cx.stop_propagation();
+                    } else if stop_prop {
+                        cx.stop_propagation();
+                    }
                     emit_event_full(&callback, id, "scroll", |p| {
                         let (x, y) = point_to_xy(scroll_event.position);
+                        p.dispatch_id = Some(current_event_dispatch_id());
                         p.x = Some(x);
                         p.y = Some(y);
                         p.modifiers = Some(scroll_event.modifiers.into());
@@ -7799,7 +7913,13 @@ pub(crate) fn build_host_container(
             // Requires .focusable() (set above). Element must be focused
             // (clicked or tabbed to) for these to fire.
             "keyDown" => {
-                el = el.on_key_down(move |key_event, _window, _cx| {
+                el = el.on_key_down(move |key_event, window, cx| {
+                    if prevent_def {
+                        window.prevent_default();
+                    }
+                    if stop_prop {
+                        cx.stop_propagation();
+                    }
                     emit_key_event(
                         &callback,
                         id,
@@ -7812,7 +7932,13 @@ pub(crate) fn build_host_container(
 
             // ── Key up ───────────────────────────────────────────
             "keyUp" => {
-                el = el.on_key_up(move |key_event, _window, _cx| {
+                el = el.on_key_up(move |key_event, window, cx| {
+                    if prevent_def {
+                        window.prevent_default();
+                    }
+                    if stop_prop {
+                        cx.stop_propagation();
+                    }
                     emit_key_event(&callback, id, "keyUp", &key_event.keystroke, None);
                 });
             }
@@ -7825,6 +7951,19 @@ pub(crate) fn build_host_container(
 
             _ => {}
         }
+    }
+
+    if !element.events().contains("scroll")
+        && (element_prevents_default(element, "scroll")
+            || element_stops_propagation(element, "scroll"))
+    {
+        let prevent = element_prevents_default(element, "scroll");
+        el = el.on_scroll_wheel(move |_scroll_event, window, cx| {
+            if prevent {
+                window.prevent_default();
+            }
+            cx.stop_propagation();
+        });
     }
 
     if element.events().contains("mouseDown") && element.events().contains("mouseMove") {

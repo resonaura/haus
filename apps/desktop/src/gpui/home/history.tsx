@@ -1,9 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { useEffect, useState } from 'react';
-import { RecorderTrend, UiIcon } from '@haus/ui/components';
-import type { TrendPoint } from '@haus/ui/components';
+import { useEffect, useMemo, useState } from 'react';
+import { HaDeviceChart, formatChartNumber, type HaStatisticSample } from '@haus/ui/charts';
+import { UiIcon } from '@haus/ui/components';
 import {
+  Card,
+  Divider,
   HausButton,
   HausSegmentedControl,
   Heading,
@@ -13,7 +15,7 @@ import {
   Text,
   TextInput,
 } from '@haus/ui/primitives';
-import { colorToken, corners, insets, px, SolidMaterial } from '@haus/ui/ir';
+import { colorToken, insets, px, SolidMaterial } from '@haus/ui/ir';
 import { isRecord } from '../../main/hub/types.js';
 
 const ranges = [
@@ -23,47 +25,89 @@ const ranges = [
   { value: 'year', label: '12 months', days: 365, period: 'month' },
 ] as const;
 
+type MetricKey = 'mean' | 'min' | 'max' | 'sum' | 'state';
+
+const metricLabels: Readonly<Record<MetricKey, string>> = {
+  mean: 'Mean',
+  min: 'Min',
+  max: 'Max',
+  sum: 'Total',
+  state: 'Value',
+};
+
 interface Statistic {
-  id: string;
-  label: string;
-  unit?: string;
-  metric: 'mean' | 'sum' | 'state';
+  readonly id: string;
+  readonly label: string;
+  readonly unit?: string;
+  readonly hasMean: boolean;
+  readonly hasSum: boolean;
+  readonly defaultMetric: MetricKey;
 }
 
 export type StatisticsRequest = (message: Record<string, unknown>) => Promise<unknown>;
+
+function asFinite(value: unknown): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
 
 function statistics(payload: unknown): Statistic[] {
   if (!Array.isArray(payload)) return [];
   return payload
     .flatMap((item): Statistic[] => {
       if (!isRecord(item) || typeof item.statistic_id !== 'string') return [];
+      const hasMean =
+        item.has_mean === true || (typeof item.mean_type === 'number' && item.mean_type !== 0);
+      const hasSum = item.has_sum === true;
       return [
         {
           id: item.statistic_id,
           label: typeof item.name === 'string' && item.name ? item.name : item.statistic_id,
           unit: typeof item.unit_of_measurement === 'string' ? item.unit_of_measurement : undefined,
-          metric: item.has_mean === true ? 'mean' : item.has_sum === true ? 'sum' : 'state',
+          hasMean,
+          hasSum,
+          defaultMetric: hasMean ? 'mean' : hasSum ? 'sum' : 'state',
         },
       ];
     })
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
-function trend(payload: unknown, sensor: Statistic): TrendPoint[] {
+function parseSamples(payload: unknown, sensor: Statistic): HaStatisticSample[] {
   const rows = isRecord(payload) ? payload[sensor.id] : undefined;
   if (!Array.isArray(rows)) return [];
-  return rows.slice(-2000).flatMap((row): TrendPoint[] => {
+  return rows.slice(-2000).flatMap((row): HaStatisticSample[] => {
     if (!isRecord(row) || typeof row.start !== 'number' || !Number.isFinite(row.start)) return [];
-    const value = row[sensor.metric];
-    return typeof value === 'number' && Number.isFinite(value) ? [{ time: row.start, value }] : [];
+    const mean = asFinite(row.mean);
+    const min = asFinite(row.min);
+    const max = asFinite(row.max);
+    const sum = asFinite(row.sum);
+    const state = asFinite(row.state);
+    const change = asFinite(row.change);
+    if (
+      mean === null &&
+      min === null &&
+      max === null &&
+      sum === null &&
+      state === null &&
+      change === null
+    ) {
+      return [];
+    }
+    return [{ start: row.start, mean, min, max, sum, state, change }];
   });
 }
 
-export function Statistics({ request }: { request?: StatisticsRequest }) {
+export function Statistics({ request }: { readonly request?: StatisticsRequest }) {
   const [available, setAvailable] = useState<Statistic[]>([]);
   const [selected, setSelected] = useState<Statistic>();
-  const [points, setPoints] = useState<TrendPoint[]>([]);
+  const [samples, setSamples] = useState<HaStatisticSample[]>([]);
   const [range, setRange] = useState<(typeof ranges)[number]['value']>('week');
+  const [metric, setMetric] = useState<MetricKey>('mean');
   const [filter, setFilter] = useState('');
   const [loading, setLoading] = useState(Boolean(request));
   const [error, setError] = useState('');
@@ -95,10 +139,14 @@ export function Statistics({ request }: { request?: StatisticsRequest }) {
   }, [request, refresh]);
 
   useEffect(() => {
+    if (selected) setMetric(selected.defaultMetric);
+  }, [selected]);
+
+  useEffect(() => {
     if (!request || !selected) return;
     let active = true;
     const period = ranges.find((option) => option.value === range) ?? ranges[1];
-    setPoints([]);
+    setSamples([]);
     setLoading(true);
     setError('');
     void request({
@@ -106,10 +154,11 @@ export function Statistics({ request }: { request?: StatisticsRequest }) {
       start_time: new Date(Date.now() - period.days * 86_400_000).toISOString(),
       statistic_ids: [selected.id],
       period: period.period,
+      types: ['change', 'max', 'mean', 'min', 'state', 'sum'],
     })
       .then(
         (result) => {
-          if (active) setPoints(trend(result, selected));
+          if (active) setSamples(parseSamples(result, selected));
         },
         () => {
           if (active) setError('Could not load recorded values.');
@@ -123,7 +172,31 @@ export function Statistics({ request }: { request?: StatisticsRequest }) {
     };
   }, [request, selected, range]);
 
-  if (!request)
+  const metricOptions = useMemo(() => {
+    if (!selected) return [] as MetricKey[];
+    const opts: MetricKey[] = [];
+    if (selected.hasMean) opts.push('mean', 'min', 'max');
+    if (selected.hasSum) opts.push('sum');
+    if (samples.some((s) => s.state !== null && s.state !== undefined)) opts.push('state');
+    const availableOpts = opts.filter((key) =>
+      samples.some((s) => s[key] !== null && s[key] !== undefined),
+    );
+    return availableOpts.length > 0 ? availableOpts : [selected.defaultMetric];
+  }, [selected, samples]);
+
+  const effectiveMetric = metricOptions.includes(metric)
+    ? metric
+    : (metricOptions[0] ?? selected?.defaultMetric ?? 'mean');
+
+  const values = useMemo(
+    () =>
+      samples
+        .map((s) => s[effectiveMetric] ?? s.mean ?? s.state ?? s.sum ?? null)
+        .filter((v): v is number => v !== null && Number.isFinite(v)),
+    [samples, effectiveMetric],
+  );
+
+  if (!request) {
     return (
       <Stack gapPx={7}>
         <UiIcon name="activity" size={22} />
@@ -131,23 +204,36 @@ export function Statistics({ request }: { request?: StatisticsRequest }) {
         <Text tone="muted">Connect your Haus Hub to browse recorded sensor statistics.</Text>
       </Stack>
     );
+  }
+
   const filtered = available.filter((item) =>
     `${item.label} ${item.id}`.toLowerCase().includes(filter.trim().toLowerCase()),
   );
-  const latest = points.at(-1);
+  const latest = values.at(-1);
+  const low = values.length > 0 ? Math.min(...values) : undefined;
+  const high = values.length > 0 ? Math.max(...values) : undefined;
+  const avg = values.length > 0 ? values.reduce((sum, v) => sum + v, 0) / values.length : undefined;
 
   return (
     <Stack gapPx={15}>
-      <Row gapPx={18} wrap>
-        <Text size={12} tone="muted">{`${available.length} tracked statistics`}</Text>
-        <Text size={12} tone="muted">{`${points.length} points in this view`}</Text>
-        {latest && <Text size={12}>{`${latest.value} ${selected?.unit ?? ''}`}</Text>}
+      <Row gapPx={18} wrap align="center">
+        <Text size={12} tone="muted" style={{ typography: { tabularNums: true } }}>
+          {`${available.length} tracked statistics`}
+        </Text>
+        <Text size={12} tone="muted" style={{ typography: { tabularNums: true } }}>
+          {`${samples.length} points in this view`}
+        </Text>
+        {latest !== undefined && (
+          <Text size={12.5} weight={600} style={{ typography: { tabularNums: true } }}>
+            {`${latest}${selected?.unit ? ` ${selected.unit}` : ''}`}
+          </Text>
+        )}
       </Row>
       <Row align="start" gapPx={15} wrap>
         <ScrollView
           orientation="vertical"
           style={{
-            layout: { width: px(186), maxHeight: px(420), direction: 'column', gap: px(8) },
+            layout: { width: px(204), maxHeight: px(460), direction: 'column', gap: px(8) },
           }}
         >
           <Text size={13} weight={600}>
@@ -171,28 +257,50 @@ export function Statistics({ request }: { request?: StatisticsRequest }) {
               variant={selected?.id === item.id ? 'filled' : 'plain'}
               onPress={() => setSelected(item)}
             >
-              <Text size={12}>{item.label}</Text>
+              <Text size={12} style={{ typography: { maxLines: 1, truncate: true } }}>
+                {item.label}
+              </Text>
             </HausButton>
           ))}
         </ScrollView>
-        <Stack
-          gapPx={14}
-          style={{
-            layout: { flexGrow: 1, minWidth: px(240), padding: insets(14) },
-            corners: corners(15),
-            material: new SolidMaterial(colorToken('card')),
-          }}
+
+        <Card
+          paddingPx={18}
+          radiusPx={24}
+          style={{ layout: { flexGrow: 1, minWidth: px(280), gap: px(14) } }}
         >
-          <Heading level={2}>{selected?.label ?? 'Statistics'}</Heading>
-          <HausSegmentedControl
-            id="statistic-range"
-            aria-label="History range"
-            value={range}
-            options={ranges}
-            onChange={setRange}
-          />
+          <Row align="center" justify="between" gapPx={12} wrap>
+            <Stack gapPx={2}>
+              <Heading level={2} size={17}>
+                {selected?.label ?? 'Statistics'}
+              </Heading>
+              {selected && (
+                <Text size={11} tone="muted" mono>
+                  {selected.id}
+                </Text>
+              )}
+            </Stack>
+            <HausSegmentedControl
+              id="statistic-range"
+              aria-label="History range"
+              value={range}
+              options={ranges}
+              onChange={setRange}
+            />
+          </Row>
+
+          {metricOptions.length > 1 && (
+            <HausSegmentedControl<MetricKey>
+              id="statistic-metric"
+              aria-label="Statistic metric"
+              value={effectiveMetric}
+              options={metricOptions.map((key) => ({ value: key, label: metricLabels[key] }))}
+              onChange={setMetric}
+            />
+          )}
+
           {error ? (
-            <Row gapPx={8}>
+            <Row gapPx={8} align="center">
               <Text tone="critical" role="alert">
                 {error}
               </Text>
@@ -202,20 +310,61 @@ export function Statistics({ request }: { request?: StatisticsRequest }) {
             <Text tone="muted" role="status">
               Loading recorded values…
             </Text>
-          ) : points.length ? (
-            <RecorderTrend
-              points={points}
-              label="Recorded values"
-              compactDates={range === 'day' || range === 'week'}
-              portable
-            />
+          ) : samples.length > 0 && selected ? (
+            <>
+              <HaDeviceChart
+                id="recorder-trend"
+                entity={{
+                  entityId: selected.id,
+                  name: selected.label,
+                  unit: selected.unit,
+                  hasMean: selected.hasMean,
+                  hasSum: selected.hasSum,
+                }}
+                statistics={samples}
+                metric={effectiveMetric}
+                height={224}
+                showControls
+              />
+              {low !== undefined && avg !== undefined && high !== undefined && (
+                <>
+                  <Divider />
+                  <Row justify="between" gapPx={12} wrap>
+                    <Stack gapPx={1}>
+                      <Text size={10.5} tone="muted">
+                        Low
+                      </Text>
+                      <Text size={12.5} weight={600} style={{ typography: { tabularNums: true } }}>
+                        {formatChartNumber(low, { unit: selected.unit })}
+                      </Text>
+                    </Stack>
+                    <Stack gapPx={1}>
+                      <Text size={10.5} tone="muted">
+                        Average
+                      </Text>
+                      <Text size={12.5} weight={600} style={{ typography: { tabularNums: true } }}>
+                        {formatChartNumber(avg, { unit: selected.unit })}
+                      </Text>
+                    </Stack>
+                    <Stack gapPx={1}>
+                      <Text size={10.5} tone="muted">
+                        High
+                      </Text>
+                      <Text size={12.5} weight={600} style={{ typography: { tabularNums: true } }}>
+                        {formatChartNumber(high, { unit: selected.unit })}
+                      </Text>
+                    </Stack>
+                  </Row>
+                </>
+              )}
+            </>
           ) : (
             <Text tone="muted">No recorded values for this period.</Text>
           )}
-          <Text tone="muted" size={10}>
+          <Text tone="muted" size={10.5}>
             Recorded locally by your home
           </Text>
-        </Stack>
+        </Card>
       </Row>
     </Stack>
   );

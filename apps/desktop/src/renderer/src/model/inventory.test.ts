@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { createDemoSnapshot, normalizeHome, type HassEntity } from './index';
 import { buildInventory } from './inventory';
-import { lightColor } from './light-color';
+import { lightColor } from '@haus/core/optimistic';
 import { kettleIdentityFixture } from './kettle.fixture';
 
 const entity = (

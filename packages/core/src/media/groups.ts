@@ -6,6 +6,7 @@
  */
 
 import { MEDIA_PROTOCOL_CAPABILITIES, selectOptimalEndpointProtocol } from './capabilities.js';
+import { resolveDeviceChannelCapability, type DeviceAudioProfile } from './device-profiles.js';
 import type {
   ChannelMatrixCell,
   MediaAudioFormat,
@@ -168,6 +169,7 @@ export interface CompileGroupGraphInput {
   readonly group: SavedMediaGroup;
   readonly devicesById: ReadonlyMap<string, PhysicalMediaDevice>;
   readonly endpointCalibrationsMs?: ReadonlyMap<string, number>;
+  readonly deviceProfiles?: Readonly<Record<string, DeviceAudioProfile>>;
 }
 
 export interface CompiledGroupGraph {
@@ -243,6 +245,17 @@ export function compileGroupToMediaGraph(input: CompileGroupGraphInput): Compile
         ? 48000
         : (caps.sampleRates[0] ?? 44100);
 
+    const profile = input.deviceProfiles?.[device.id];
+    const resolvedCap = resolveDeviceChannelCapability(device, profile);
+    const protocolMaxCh = selection.endpoint.maxChannels ?? caps.maxChannels;
+    const effectiveMaxCh =
+      resolvedCap.effectiveMode === 'mono' && selection.protocol === 'physical'
+        ? 1
+        : Math.min(
+            protocolMaxCh,
+            Math.max(resolvedCap.effectiveChannels, selection.protocol === 'physical' ? 1 : 2),
+          );
+
     resolvedMembers.push({
       member,
       device,
@@ -250,7 +263,7 @@ export function compileGroupToMediaGraph(input: CompileGroupGraphInput): Compile
       endpointId: selection.endpoint.endpointId,
       execNodeId,
       baseLatencyMs: measuredLatency,
-      maxChannels: selection.endpoint.maxChannels ?? caps.maxChannels,
+      maxChannels: effectiveMaxCh,
       sampleRate: preferredRate,
     });
   }
@@ -262,12 +275,18 @@ export function compileGroupToMediaGraph(input: CompileGroupGraphInput): Compile
   const targetLatenciesMs = new Map<string, number>();
 
   for (const item of resolvedMembers) {
+    const profile = input.deviceProfiles?.[item.device.id];
+    const resolvedCap = resolveDeviceChannelCapability(item.device, profile);
     const roles: readonly SpeakerRole[] =
       input.group.mode === 'duplicate'
-        ? ['FL', 'FR']
+        ? resolvedCap.effectiveMode === 'mono'
+          ? ['MONO']
+          : ['FL', 'FR']
         : item.member.assignedRoles.length > 0
           ? item.member.assignedRoles
-          : ['FL', 'FR'];
+          : resolvedCap.effectiveMode === 'mono'
+            ? ['MONO']
+            : ['FL', 'FR'];
 
     const matrix =
       input.group.mode === 'custom-matrix' && input.group.customMatrix
@@ -323,9 +342,11 @@ export function compileGroupToMediaGraph(input: CompileGroupGraphInput): Compile
       prevNodeId = resamplerId;
     }
 
+    const profileDelay = profile?.delayOffsetMs ?? 0;
+    const profileTrim = profile?.gainTrimDb ?? 0;
     const compensationDelayMs = Math.max(
       0,
-      maxEndpointLatency - item.baseLatencyMs + item.member.delayOffsetMs,
+      maxEndpointLatency - item.baseLatencyMs + item.member.delayOffsetMs + profileDelay,
     );
     targetLatenciesMs.set(item.device.id, item.baseLatencyMs + compensationDelayMs);
 
@@ -338,7 +359,7 @@ export function compileGroupToMediaGraph(input: CompileGroupGraphInput): Compile
       executionNodeId: item.execNodeId,
       format: { ...mapperFormat, sampleRate: item.sampleRate },
       dsp: {
-        gainDb: item.member.volumeTrimDb,
+        gainDb: item.member.volumeTrimDb + profileTrim,
         balance: input.group.mode === 'duplicate' ? input.group.balance : 0,
         delayMs: compensationDelayMs,
         limiterCeilingDb: -0.5,

@@ -6,7 +6,7 @@ import { readHaSnapshot } from '@haus/ha/snapshot';
 import type { HausAction, Snapshot } from '@haus/ha/types';
 import { loadHueSceneArtwork } from '@haus/ha/ui/hue-scenes';
 import { RegistryController } from '@haus/ha/ui/registry';
-import type { HomeAssistantConnection } from '../../main/connection.js';
+import type { HomeAssistantConnection } from '@haus/ha/native/connection';
 import type { DiscoveryTask } from '../../main/discovery.js';
 import type { HubConnection } from '../../main/hub/connection.js';
 import type { NativeEvent, NativeSession } from '../../shared/native.js';

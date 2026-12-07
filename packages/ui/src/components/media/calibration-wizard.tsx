@@ -226,6 +226,12 @@ export function AcousticCalibrationWizard({
                       'Mobile browser microphone capture requires HTTPS. Use your Haus HTTPS address, the Haus Mobile App, or This Computer Mic.'}
                   </Text>
                 )}
+                {session.selfSignedTls && !session.secureContextRequired && (
+                  <Text size={11} tone="muted">
+                    Using automatic Hub local HTTPS. On your phone browser, tap Continue / Accept
+                    local certificate when prompted so microphone access is enabled.
+                  </Text>
+                )}
                 {activeUrl && onCopyUrl && (
                   <Row gapPx={8} align="center">
                     <HausButton

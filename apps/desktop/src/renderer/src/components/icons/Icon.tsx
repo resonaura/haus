@@ -41,9 +41,9 @@ import {
   Bot,
   type LucideIcon,
 } from 'lucide-react';
-import { securityIcon } from '../../model/security-icon';
-import { isScaleReading } from '../../model/device-telemetry';
-import { isKettle } from '../../model/water-heater';
+import { securityIcon } from '@haus/ha/view/device-state';
+import { isScaleReading } from '@haus/ha/view/device-telemetry';
+import { isKettle } from '@haus/ha/view/water-heater';
 import type { HausAccessory } from '../../model';
 export const categoryIcons: Record<string, LucideIcon> = {
   lights: Lightbulb,

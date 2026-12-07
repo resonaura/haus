@@ -53,6 +53,7 @@ export type {
   HostImageProps,
   HostProgressiveBlurProps,
   HostSurfacePointerEvent,
+  HostSurfaceWheelEvent,
   HostVectorCircle,
   HostVectorClipPath,
   HostVectorGradient,
@@ -488,6 +489,7 @@ export type UiContentHost = Pick<
         title: string;
         onClose: () => void;
         closing?: boolean;
+        motion?: 'default' | 'zoom';
         backdrop: UiStyleSpec;
         panel: UiStyleSpec;
         children: React.ReactNode;

@@ -8,6 +8,7 @@
 import {
   MEDIA_API_PATHS,
   SAFE_DEFAULT_STARTUP_VOLUME_PCT,
+  type DeviceAudioProfile,
   type HubMediaReceiverConfig,
   type MediaProtocolId,
   type PhysicalMediaDevice,
@@ -227,6 +228,26 @@ export function saveAndSyncReceiverConfig(input: {
   }
 }
 
+export function saveAndSyncDeviceProfile(input: {
+  readonly profile: DeviceAudioProfile;
+  readonly preferences: Pick<Preferences, 'mediaDeviceProfiles'>;
+  readonly savePreferences: (patch: Partial<Preferences>) => void;
+  readonly requestHub?: HubMediaRequester;
+  readonly reportError: (err: unknown) => void;
+}): void {
+  input.savePreferences({
+    mediaDeviceProfiles: {
+      ...input.preferences.mediaDeviceProfiles,
+      [input.profile.deviceId]: input.profile,
+    },
+  });
+  if (input.requestHub) {
+    void input
+      .requestHub('POST', MEDIA_API_PATHS.deviceProfiles, { ...input.profile })
+      .catch(input.reportError);
+  }
+}
+
 export function formatRouteDisplayLabel(
   devices: ReadonlyArray<{ readonly id: string; readonly name: string }>,
   ids: readonly string[],
@@ -318,5 +339,113 @@ export function emitIntercomPttHeartbeat(input: {
         pttPressed: input.pttPressed,
       })
       .catch(input.reportError);
+  }
+}
+
+export function requestMicrophoneAccess(input: {
+  readonly requestMicrophonePermission?: () => Promise<boolean>;
+  readonly setMicPermissionGranted: (granted: boolean) => void;
+  readonly reportError: (err: unknown) => void;
+}): void {
+  if (!input.requestMicrophonePermission) {
+    input.setMicPermissionGranted(false);
+    return;
+  }
+  void input
+    .requestMicrophonePermission()
+    .then((granted) => input.setMicPermissionGranted(granted))
+    .catch((err) => {
+      input.setMicPermissionGranted(false);
+      input.reportError(err);
+    });
+}
+
+export function dispatchStopIntercom(input: {
+  readonly callId?: string;
+  readonly emergency?: boolean;
+  readonly setActiveIntercom: (next: undefined) => void;
+  readonly requestHub?: HubMediaRequester;
+  readonly reportError: (err: unknown) => void;
+}): void {
+  input.setActiveIntercom(undefined);
+  if (!input.requestHub) return;
+  const path = input.emergency
+    ? MEDIA_API_PATHS.intercomEmergencyStop
+    : input.callId
+      ? MEDIA_API_PATHS.intercomStop(input.callId)
+      : undefined;
+  if (path) void input.requestHub('POST', path, {}).catch(input.reportError);
+}
+
+function isHaTestToneFallback(value: unknown): value is {
+  readonly deliveredVia: 'ha-media-player-fallback';
+  readonly haEntityId: string;
+  readonly chimeUrl: string;
+} {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'deliveredVia' in value &&
+    value.deliveredVia === 'ha-media-player-fallback' &&
+    'haEntityId' in value &&
+    typeof value.haEntityId === 'string' &&
+    value.haEntityId.length > 0 &&
+    'chimeUrl' in value &&
+    typeof value.chimeUrl === 'string' &&
+    value.chimeUrl.length > 0
+  );
+}
+
+/**
+ * Triggers a soft, bounded test chime on ANY speaker — even unselected or standalone.
+ * Primary path goes through Hub (`POST /api/media/test-tone`, which transiently connects
+ * and cleanly closes the speaker session). When the speaker is an HA `media_player.*`
+ * entity without a direct Hub LAN endpoint yet, falls back to `media_player.play_media`
+ * using the Hub's synthesized soft chime WAV URL.
+ */
+export async function dispatchSafeSpeakerTestTone(input: {
+  readonly targetDeviceId: string;
+  readonly role: string;
+  readonly devices: readonly PhysicalMediaDevice[];
+  readonly requestHub?: HubMediaRequester;
+  readonly call: (action: HausAction) => Promise<unknown>;
+  readonly reportError: (err: unknown) => void;
+}): Promise<void> {
+  const dev = input.devices.find((d) => d.id === input.targetDeviceId);
+  const entityId = dev?.entityIds[0];
+  const haDeviceId = dev?.haDeviceId;
+  const audioSinkSelector = dev?.endpoints.find(
+    (e) => e.protocol === 'physical',
+  )?.audioSinkSelector;
+  const resolvedTargetId =
+    !input.targetDeviceId.startsWith('physical:') &&
+    dev?.preferredProtocol === 'physical' &&
+    audioSinkSelector
+      ? `physical:${audioSinkSelector}`
+      : input.targetDeviceId;
+  if (!input.requestHub) return;
+  try {
+    const res = await input.requestHub('POST', MEDIA_API_PATHS.testTone, {
+      targetDeviceId: resolvedTargetId,
+      ...(entityId ? { entityId } : {}),
+      ...(haDeviceId ? { haDeviceId } : {}),
+      ...(audioSinkSelector ? { audioSinkSelector } : {}),
+      role: input.role,
+      levelDbfs: -24,
+    });
+    if (isHaTestToneFallback(res)) {
+      await input.call({
+        domain: 'media_player',
+        service: 'play_media',
+        target: { entity_id: res.haEntityId },
+        service_data: {
+          media_content_id: res.chimeUrl,
+          media_content_type: 'music',
+          announce: true,
+        },
+      });
+    }
+  } catch (err) {
+    input.reportError(err);
   }
 }

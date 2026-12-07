@@ -56,3 +56,25 @@ fn destroy_releases_displayed_image_to_pending_drops() {
     assert_eq!(cache.borrow().len(), 0);
     assert_eq!(cache.borrow().pending_drop_count(), 1);
 }
+
+#[test]
+fn copy_pixels_to_bgra_flips_and_swizzles_bottom_up_buffers() {
+    // 2x2 image: bottom row (y=0 in GL) is pixel A(10,20,30,255), B(40,50,60,255)
+    //            top row    (y=1 in GL) is pixel C(70,80,90,255), D(100,110,120,255)
+    let bgra_bottom_up = vec![
+        10, 20, 30, 255, 40, 50, 60, 255, 70, 80, 90, 255, 100, 110, 120, 255,
+    ];
+    let out_bgra =
+        copy_pixels_to_bgra(2, 2, &bgra_bottom_up, PixelFormat::BgraBottomUp).unwrap();
+    assert_eq!(
+        out_bgra,
+        vec![70, 80, 90, 255, 100, 110, 120, 255, 10, 20, 30, 255, 40, 50, 60, 255]
+    );
+
+    let out_rgba =
+        copy_pixels_to_bgra(2, 2, &bgra_bottom_up, PixelFormat::RgbaBottomUp).unwrap();
+    assert_eq!(
+        out_rgba,
+        vec![90, 80, 70, 255, 120, 110, 100, 255, 30, 20, 10, 255, 60, 50, 40, 255]
+    );
+}

@@ -5,7 +5,14 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import type { MediaProtocolId } from './types.js';
+import {
+  CHANNEL_LAYOUT_ROLES,
+  type ChannelLayoutId,
+  type DeviceChannelMode,
+  type MediaCodecId,
+  type MediaProtocolId,
+  type SpeakerRole,
+} from './types.js';
 
 /**
  * AirPlay receiver category exposed in `_airplay._tcp` `model` & feature flags.
@@ -68,6 +75,16 @@ export type InterruptionBehavior = 'duck' | 'pause' | 'replace' | 'mix';
 export type ReceiverAccessPolicy =
   'disabled' | 'home-members' | 'paired-devices' | 'pin-protected' | 'same-network-authenticated';
 
+export interface HubPhysicalOutputSlot {
+  readonly id: string;
+  readonly label?: string;
+  readonly enabled: boolean;
+  readonly channelMode: DeviceChannelMode;
+  readonly assignedRoles: readonly SpeakerRole[];
+  readonly delayOffsetMs: number;
+  readonly gainTrimDb: number;
+}
+
 export interface HubMediaReceiverConfig {
   readonly hubId: string;
   readonly enabled: boolean;
@@ -76,6 +93,10 @@ export interface HubMediaReceiverConfig {
   readonly hausIcon: string;
   readonly airplayCategory: AirPlayReceiverCategory;
   readonly physicalOutputDeviceId: string;
+  readonly physicalOutputs?: readonly HubPhysicalOutputSlot[];
+  readonly outputLayout?: ChannelLayoutId;
+  readonly acceptedCodecs?: readonly MediaCodecId[];
+  readonly targetGroupId?: string;
   readonly physicalInputDeviceId?: string;
   readonly defaultVolumePct: number;
   readonly maxVolumePct: number;
@@ -85,6 +106,68 @@ export interface HubMediaReceiverConfig {
   readonly intercomInterruptionBehavior: InterruptionBehavior;
   readonly duckingAttenuationDb: number;
   readonly appleHomeEnabled: boolean;
+}
+
+export const DEFAULT_HUB_RECEIVER_CODECS: readonly MediaCodecId[] = [
+  'pcm-f32le',
+  'pcm-s24le',
+  'pcm-s16le',
+  'alac',
+  'flac',
+  'opus',
+  'aac',
+  'mp3',
+  'ac3',
+  'eac3',
+];
+
+/**
+ * Resolves the effective list of enabled physical audio outputs for a Hub receiver.
+ * Preserves 100% compatibility with single-output configs (`physicalOutputDeviceId`).
+ */
+export function resolveReceiverPhysicalOutputs(
+  config: Pick<HubMediaReceiverConfig, 'physicalOutputDeviceId' | 'physicalOutputs'>,
+): readonly HubPhysicalOutputSlot[] {
+  const configured = (config.physicalOutputs ?? []).filter(
+    (slot) => slot.enabled && slot.id.trim().length > 0 && slot.id !== 'disabled',
+  );
+  if (configured.length > 0) return configured;
+  const primary = config.physicalOutputDeviceId?.trim();
+  if (!primary || primary === 'disabled') return [];
+  return [
+    {
+      id: primary,
+      enabled: true,
+      channelMode: 'auto',
+      assignedRoles: ['FL', 'FR'],
+      delayOffsetMs: 0,
+      gainTrimDb: 0,
+    },
+  ];
+}
+
+/**
+ * Resolves the target decoded channel count for a Hub receiver based on its configured
+ * surround layout and enabled physical output slots (e.g., 4 for two stereo DACs -> 4.0).
+ */
+export function resolveReceiverTargetChannels(
+  config: Pick<
+    HubMediaReceiverConfig,
+    'outputLayout' | 'physicalOutputs' | 'physicalOutputDeviceId'
+  >,
+): number {
+  if (config.outputLayout && config.outputLayout !== 'custom') {
+    return CHANNEL_LAYOUT_ROLES[config.outputLayout].length;
+  }
+  const slots = resolveReceiverPhysicalOutputs(config);
+  const distinctRoles = new Set<SpeakerRole>();
+  for (const s of slots) {
+    for (const r of s.assignedRoles) distinctRoles.add(r);
+  }
+  if (distinctRoles.size >= 4) return Math.min(8, distinctRoles.size);
+  if (slots.length >= 2) return Math.min(8, slots.length * 2);
+  if (slots.length === 1 && slots[0]?.channelMode === 'mono') return 1;
+  return 2;
 }
 
 export type IncomingSessionPriority =

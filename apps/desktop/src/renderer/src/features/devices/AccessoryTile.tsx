@@ -6,15 +6,15 @@
  */
 
 import { powerHapticAction } from '@haus/haptics';
-import { stripOutlets } from '../../model/device-relationships';
+import { stripOutlets } from '@haus/ha/view/device-relationships';
 import { type ReactNode, type Ref } from 'react';
 import { colorToken, mixColor, rgba, transparentColor } from '@haus/ui';
 import { DeviceTile, parseCssColor } from '@haus/ui/components';
 import type { HausAccessory } from '../../model';
 import { deviceAppearance, deviceSurfaceVars } from '../../model/device-appearance';
-import { deviceSource } from '../../model/device-name';
+import { deviceSource } from '@haus/ha/view/device-name';
 import { accessoryDisplayName } from '../../model/accessory-name';
-import { describeAccessory } from '../../model/presentation';
+import { describeAccessory } from '@haus/ha/view/presentation';
 import { AccessoryIcon } from '../../components/icons/Icon';
 
 export interface AccessoryTileProps {

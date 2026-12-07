@@ -6,7 +6,7 @@
  */
 
 import { expect, it, vi } from 'vitest';
-import { CameraMetadataCache } from './camera-metadata-cache';
+import { CameraMetadataCache } from '@haus/core/hub';
 it('coalesces camera metadata, expires TURN configuration and clears across home changes', async () => {
   let now = 1000;
   const cache = new CameraMetadataCache(() => now);

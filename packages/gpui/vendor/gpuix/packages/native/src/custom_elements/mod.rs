@@ -154,7 +154,14 @@ pub fn wire_standard_events<E: gpui::StatefulInteractiveElement>(
         let callback = ctx.event_callback.clone();
         match event.as_str() {
             "click" => {
-                el = crate::renderer::wire_primary_click(el, id, callback, ctx.click_press.clone());
+                el = crate::renderer::wire_primary_click(
+                    el,
+                    id,
+                    callback,
+                    ctx.click_press.clone(),
+                    false,
+                    false,
+                );
             }
             "mouseEnter" | "mouseLeave" => {
                 // gpui reports both edges through one listener, so wire it once.

@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import type { HomeServer, ResourceSample, ServerDisk } from './types';
+import type { HomeServer, ResourceSample, ServerDisk } from '@haus/core/servers';
 
 export const GIB = 1024 ** 3;
 export const STATUS_FRESH_MS = 20000;

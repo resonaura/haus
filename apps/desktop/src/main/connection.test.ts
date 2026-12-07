@@ -8,11 +8,11 @@
 import { createServer } from 'node:http';
 import { WebSocketServer } from 'ws';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { HomeAssistantConnection } from './connection';
+import { HomeAssistantConnection } from '@haus/ha/native/connection';
 import type { SecureStore } from './secure-store';
 import type { NativeEvent } from '../shared/native';
-import { homeCacheScope } from './home-cache';
-import { createDemoSnapshot } from '../renderer/src/model/demo';
+import { homeCacheScope } from '@haus/ha/native/home-cache';
+import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
 
 const cleanup: Array<() => Promise<void> | void> = [];
 afterEach(async () => {

@@ -5,9 +5,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { resolveServerIcon, serverIconOptions } from '../../model/server-icon';
+import { resolveServerIcon, serverIconOptions } from '@haus/ha/view/server-icon';
 import { namedServer, type ServerDevicePreferences, type ServerRoom } from './server-rooms';
-import type { HomeServer } from './types';
+import type { HomeServer } from '@haus/core/servers';
 
 export type ServerView = 'all' | 'home' | 'favorites' | 'hidden';
 

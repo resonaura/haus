@@ -12,7 +12,7 @@ import {
   filmstripTarget,
   filmstripIndex,
 } from '@haus/ui/controls';
-import type { CameraEvent } from './camera-history';
+import type { CameraEvent } from '@haus/core/transport';
 const event = (i: number): CameraEvent => ({
   id: String(i),
   cameraId: 'camera.test',

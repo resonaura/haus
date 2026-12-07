@@ -7,7 +7,7 @@
 
 import { Box, CheckboxInput, Pressable, Text } from '@haus/ui';
 import { AlertTriangle, MoreHorizontal, LayoutGrid } from 'lucide-react';
-import { deviceDisplayName, deviceSource } from '../../model/device-name';
+import { deviceDisplayName, deviceSource } from '@haus/ha/view/device-name';
 import { inventoryStatus, type InventoryDevice } from '../../model/inventory';
 import { categoryIcons } from '../../components/icons/Icon';
 import { HausIdCode } from '../../components/ui/haus-id';

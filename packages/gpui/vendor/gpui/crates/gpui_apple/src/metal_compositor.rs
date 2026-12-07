@@ -217,9 +217,15 @@ impl MetalCompositor {
     pub fn draw(&mut self, scene: &Scene) {
         if !self.async_enabled || self.presents_with_transaction || self.layer.is_none() {
             let seq = self.sprite_atlas.next_enqueued_scene_seq();
-            self.shared.with_renderer_sync(|renderer| {
-                renderer.draw(scene);
-            });
+            if self
+                .shared
+                .with_renderer_sync(|renderer| {
+                    renderer.draw_for_scene_seq(scene, seq);
+                })
+                .is_none()
+            {
+                self.sprite_atlas.complete_gpu_scene_seq(seq);
+            }
             self.sprite_atlas.complete_scene_seq(seq);
             return;
         }
@@ -228,7 +234,9 @@ impl MetalCompositor {
         if st.shutdown {
             let seq = self.sprite_atlas.next_enqueued_scene_seq();
             if let Some(renderer) = st.renderer.as_mut() {
-                renderer.0.draw(scene);
+                renderer.0.draw_for_scene_seq(scene, seq);
+            } else {
+                self.sprite_atlas.complete_gpu_scene_seq(seq);
             }
             drop(st);
             self.sprite_atlas.complete_scene_seq(seq);
@@ -301,7 +309,7 @@ fn run_compositor_loop(
         };
 
         objc::rc::autoreleasepool(|| {
-            renderer.0.draw(&scene.0);
+            renderer.0.draw_for_scene_seq(&scene.0, seq);
         });
         atlas.complete_scene_seq(seq);
         COMPOSITOR_SUBMITTED_FRAMES.fetch_add(1, Ordering::Relaxed);

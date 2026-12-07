@@ -9,7 +9,7 @@
 // Source: Mikeli7666/DuoBar @ 06a70af414737c0b0f6bb0985f5027e29f1377bf.
 // See THIRD_PARTY_NOTICES/DuoBar.txt.
 
-import { memo } from 'react';
+import { memo, useMemo } from 'react';
 import {
   computeDuoBarGaugeMetrics,
   computeServerDiskSpace,
@@ -20,6 +20,11 @@ import {
   type ServerDiskSpaceSegment,
   type ServerResourceSample,
 } from '@haus/core/transport';
+import {
+  LiveSparkline,
+  type ChartColorInput,
+  type ChartThresholdStop,
+} from '../../charts/index.js';
 import { colorToken, corners, insets, pct, px, rgba, transparentColor } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
 import { useHausUi } from '../../primitives/context.js';
@@ -60,99 +65,88 @@ export const DUO_USAGE_GEOMETRY = {
   inactiveOpacity: 0.3,
 } as const;
 
+const SERVER_SPARKLINE_STYLE: Readonly<
+  Record<
+    'cpu' | 'memory' | 'swap',
+    { readonly color: ChartColorInput; readonly thresholds: readonly ChartThresholdStop[] }
+  >
+> = {
+  cpu: {
+    color: 'accent',
+    thresholds: [
+      { value: 0, color: 'accent' },
+      { value: 0.82, color: 'warning' },
+      { value: 0.92, color: 'critical' },
+    ],
+  },
+  memory: {
+    color: 'accent',
+    thresholds: [
+      { value: 0, color: 'accent' },
+      { value: 0.84, color: 'warning' },
+      { value: 0.93, color: 'critical' },
+    ],
+  },
+  swap: {
+    color: 'accent',
+    thresholds: [
+      { value: 0, color: 'accent' },
+      { value: 0.8, color: 'warning' },
+      { value: 0.92, color: 'critical' },
+    ],
+  },
+};
+
 /**
- * Rolling 60-second sparkline rendered identically in DOM and GPUIX.
- * Scales slide distance and linear tween duration to the exact sample interval
- * so the curve glides continuously at `(200 / 60) px/s` without freezing between ticks.
+ * Continuous rolling server telemetry sparkline shared identically across GPUIX and Electron.
+ * Follows the active theme's `accent` token (black in light Haus, white in dark Haus, chromatic
+ * in custom themes) with native `@haus/ui` `EdgeMask` gradient fading.
  */
 export const ServerSparkline = memo(function ServerSparkline({
   history,
   field,
+  className,
 }: {
   readonly history: readonly ServerResourceSample[];
   readonly field: 'cpu' | 'memory' | 'swap';
+  readonly className?: string;
 }) {
-  const { theme } = useHausUi();
-  const lastSample = history.at(-1);
-  const prevSample = history.length >= 2 ? history[history.length - 2] : undefined;
-  const lastTime = lastSample?.time;
-  const step = 200 / 60;
-  const rawElapsed =
-    lastTime !== undefined && prevSample !== undefined ? lastTime - prevSample.time : 1000;
-  const elapsedMs = Math.min(3000, Math.max(400, rawElapsed));
-  const slideOffset = (elapsedMs / 1000) * step;
-
-  const parts: string[] = [];
-  let continuous = false;
-  let previousSampleTime: number | undefined;
-
-  for (const sample of history) {
-    if (lastTime === undefined || sample.time < lastTime - 63_000) continue;
-    const value = sample[field];
-    if (value === null) {
-      continuous = false;
-      continue;
-    }
-    if (previousSampleTime !== undefined && sample.time - previousSampleTime > 10_000) {
-      continuous = false;
-    }
-    const x = 200 + slideOffset - ((lastTime - sample.time) / 1000) * step;
-    const y = 36 - Math.min(1, Math.max(0, value)) * 31;
-    parts.push(`${continuous ? 'L' : 'M'}${x.toFixed(2)},${y.toFixed(2)}`);
-    previousSampleTime = sample.time;
-    continuous = true;
-  }
-
-  if (parts.length < 2) return null;
-  const strokeColor = resolveColorToCss(colorToken('textPrimary'), theme, false);
+  const samples = useMemo(
+    () => history.map((sample) => ({ time: sample.time, value: sample[field] })),
+    [history, field],
+  );
+  if (samples.length < 2) return null;
+  const spec = SERVER_SPARKLINE_STYLE[field];
 
   return (
     <Box
       ariaHidden
+      className={className}
       style={{
         layout: {
           position: 'absolute',
-          inset: { bottom: px(5), left: px(18), right: px(18) },
-          height: px(32),
+          inset: { bottom: px(6), left: px(16), right: px(16) },
+          height: px(36),
           overflow: 'hidden',
         },
-        opacity: 0.34,
         pointerEvents: 'none',
       }}
     >
-      <Box
-        key={lastTime}
-        motion={{
-          initial: { x: slideOffset },
-          animate: { x: 0 },
-          durationMs: elapsedMs,
-          ease: 'linear',
-        }}
-        style={{ layout: { width: pct(100), height: pct(100) }, pointerEvents: 'none' }}
-      >
-        <VectorGraphic
-          viewWidth={200}
-          viewHeight={42}
-          width="100%"
-          height={32}
-          fill="none"
-          preserveAspectRatio="none"
-          ariaHidden
-          stroke={strokeColor}
-          strokeWidth={1.6}
-          paths={[
-            {
-              d: parts.join(' '),
-              fill: 'none',
-              stroke: strokeColor,
-              strokeWidth: 1.6,
-              strokeLinecap: 'round',
-              strokeLinejoin: 'round',
-              vectorEffect: 'non-scaling-stroke',
-            },
-          ]}
-        />
-      </Box>
+      <LiveSparkline
+        id={`server-sparkline-${field}`}
+        samples={samples}
+        windowMs={60_000}
+        intervalMs={1000}
+        min={0}
+        max={1}
+        color={spec.color}
+        thresholds={spec.thresholds}
+        smoothing={0.55}
+        fillArea
+        showBeacon
+        edgeFadePx={{ left: 26 }}
+        height={36}
+      />
     </Box>
   );
 });

@@ -11,7 +11,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CameraPreviewTile, SnapshotAge, Text } from '@haus/ui';
 import { Camera as CameraIcon, VideoOff } from 'lucide-react';
 import type { HassEntity } from '../../model';
-import { deviceDisplayName } from '../../model/device-name';
+import { deviceDisplayName } from '@haus/ha/view/device-name';
 import { SmoothImage } from '@haus/ui/web';
 import { resolveDemoSceneKey } from '../../../../shared/camera-preview';
 import { sharedCameraSnapshotSync } from './snapshots/sync';

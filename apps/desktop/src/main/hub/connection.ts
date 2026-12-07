@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import type { NativeEvent, NativeSession } from '../../shared/native';
 import { DesktopHubSessionManager, type HubSessionEvent } from '../hub-session';
 import { createHubNativeSession } from './security/session';
-import type { HomeCache } from '../home-cache';
+import type { HomeCache } from '@haus/core/hub';
 import {
   SERVICES,
   mapPairingNotifications,

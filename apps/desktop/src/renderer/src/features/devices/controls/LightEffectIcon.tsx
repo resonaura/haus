@@ -37,7 +37,7 @@ import { deviceSurfaceVars } from '../../../model/device-appearance';
 import type {
   LightEffectIcon as LightEffectIconName,
   LightEffectOption,
-} from '../../../model/light-profile';
+} from '@haus/core/optimistic';
 
 /** Casts pure CSS custom properties from `deviceSurfaceVars` for React `style` props. */
 export function deviceSurfaceStyle(

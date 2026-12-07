@@ -7,7 +7,7 @@
 
 import { Box as UiBox, HausButton, Heading, Pressable, Text } from '@haus/ui';
 import { ArrowUpCircle, Box, Globe, HelpCircle, Package, Plus, RefreshCw } from 'lucide-react';
-import { BrandIcon } from '../../../components/brand/BrandIcon';
+import { BrandIcon } from '@haus/ui/components';
 import { nativeApi } from '../../../ha/management';
 import {
   formatIotClass,

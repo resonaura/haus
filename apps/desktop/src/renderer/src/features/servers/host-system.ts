@@ -10,7 +10,7 @@ import {
   formatHostMetricsScope,
   formatHostOperatingSystem,
 } from '@haus/core/transport';
-import type { ServerHost } from './types';
+import type { ServerHost } from '@haus/core/servers';
 
 export function hostOperatingSystem(host: ServerHost | null) {
   return formatHostOperatingSystem(host);

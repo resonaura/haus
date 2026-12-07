@@ -25,7 +25,7 @@ import {
   TERMINAL_SEARCH_DECORATIONS,
   TerminalSearchBar,
   type TerminalSearchOptions,
-} from './search';
+} from '@haus/ui/components';
 import { TerminalHostKeyBanner, type HubTerminalMeta } from './chrome';
 
 type Connection = 'idle' | 'connecting' | 'connected' | 'disconnected';

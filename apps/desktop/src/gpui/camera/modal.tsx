@@ -142,14 +142,7 @@ export function GpuiCameraModal({
     view === CameraViewMode.Events,
     kind,
   );
-  const {
-    events,
-    setEvents,
-    loading: eventsLoading,
-    error: eventsError,
-    setError: setEventsError,
-    availability,
-  } = history;
+  const { events, setEvents, loading: eventsLoading, error: eventsError, availability } = history;
   const [settings, setSettings] = useState<CameraDeviceConfig | undefined>(() =>
     demo ? createDemoCameraConfig(cameraId) : undefined,
   );
@@ -214,14 +207,17 @@ export function GpuiCameraModal({
   useEffect(() => {
     if (demo || !cameraApi) return;
     let active = true;
-    void cameraApi
-      .loadSettings(cameraId)
-      .then((loaded) => {
-        if (active && loaded) setSettings(loaded);
-      })
-      .catch(() => undefined);
+    const timer = setTimeout(() => {
+      void cameraApi.loadSettings(cameraId).then(
+        (loaded) => {
+          if (active && loaded) setSettings(loaded);
+        },
+        () => undefined,
+      );
+    }, 200);
     return () => {
       active = false;
+      clearTimeout(timer);
     };
   }, [demo, cameraApi, cameraId]);
 
@@ -383,51 +379,53 @@ export function GpuiCameraModal({
     />
   );
 
-  const eventsSheet = (
-    <CameraEventsSheet
-      dayLabel={dayLabel}
-      dayRange={dayRange}
-      selectedKind={kind}
-      events={portableEvents}
-      loading={eventsLoading}
-      error={eventsError}
-      unavailableMessage={unavailableMessage}
-      recordingBusy={recordBusy}
-      canRecord={Boolean(
-        !demo && cameraApi && availability?.installed && availability.state === 'started',
-      )}
-      selectedEvent={activePortableEvent}
-      onSelectKind={setKind}
-      onRecordNow={() => {
-        if (!cameraApi || recordBusy) return;
-        setRecordBusy(true);
-        setEventsError('');
-        void cameraApi
-          .startManualRecording(cameraId)
-          .then((ev) => ev && setEvents((prev) => [ev, ...prev.filter((i) => i.id !== ev.id)]))
-          .catch((err: unknown) => setEventsError(formatManualRecordingError(err)))
-          .finally(() => setRecordBusy(false));
-      }}
-      onOpenSettings={() => {
-        setPtzOpen(false);
-        setSettingsOpen(true);
-      }}
-      onSelectEvent={chooseEvent}
-    />
-  );
+  const eventsSheet =
+    view === CameraViewMode.Events ? (
+      <CameraEventsSheet
+        dayLabel={dayLabel}
+        dayRange={dayRange}
+        selectedKind={kind}
+        events={portableEvents}
+        loading={eventsLoading}
+        error={eventsError}
+        unavailableMessage={unavailableMessage}
+        recordingBusy={recordBusy}
+        canRecord={Boolean(
+          !demo && cameraApi && availability?.installed && availability.state === 'started',
+        )}
+        selectedEvent={activePortableEvent}
+        onSelectKind={setKind}
+        onRecordNow={() => {
+          if (!cameraApi || recordBusy) return;
+          setRecordBusy(true);
+          history.setError('');
+          void cameraApi
+            .startManualRecording(cameraId)
+            .then((ev) => ev && setEvents((prev) => [ev, ...prev.filter((i) => i.id !== ev.id)]))
+            .catch((err: unknown) => history.setError(formatManualRecordingError(err)))
+            .finally(() => setRecordBusy(false));
+        }}
+        onOpenSettings={() => {
+          setPtzOpen(false);
+          setSettingsOpen(true);
+        }}
+        onSelectEvent={chooseEvent}
+      />
+    ) : null;
 
-  const ptzPanel = hasPtz ? (
-    <CameraPtzPanel
-      controls={ptzAvailability}
-      disabled={disabled || Boolean(selectedRecording)}
-      onPress={(key) => {
-        const target = ptzButtons?.[key];
-        if (target && availableAction(snapshot, target.entity_id, 'press')) {
-          onControl(target.entity_id, 'press');
-        }
-      }}
-    />
-  ) : undefined;
+  const ptzPanel =
+    hasPtz && ptzOpen ? (
+      <CameraPtzPanel
+        controls={ptzAvailability}
+        disabled={disabled || Boolean(selectedRecording)}
+        onPress={(key) => {
+          const target = ptzButtons?.[key];
+          if (target && availableAction(snapshot, target.entity_id, 'press')) {
+            onControl(target.entity_id, 'press');
+          }
+        }}
+      />
+    ) : undefined;
 
   return (
     <CameraModalView
@@ -459,23 +457,25 @@ export function GpuiCameraModal({
         ) : undefined
       }
       settingsPanel={
-        <CameraSettingsTabContent
-          cameraId={cameraId}
-          title={title}
-          cameraEntity={cameraEntity}
-          cameraAccessory={cameraAccessory}
-          roomName={area?.name}
-          snapshot={snapshot}
-          preferences={preferences}
-          allAccessories={allAccessories}
-          relatedEntities={relatedEntities}
-          demo={demo}
-          settings={settings}
-          onSettingsChange={setSettings}
-          cameraApi={cameraApi}
-          onControl={onControl}
-          onPreferencesPatch={onPreferencesPatch}
-        />
+        settingsOpen ? (
+          <CameraSettingsTabContent
+            cameraId={cameraId}
+            title={title}
+            cameraEntity={cameraEntity}
+            cameraAccessory={cameraAccessory}
+            roomName={area?.name}
+            snapshot={snapshot}
+            preferences={preferences}
+            allAccessories={allAccessories}
+            relatedEntities={relatedEntities}
+            demo={demo}
+            settings={settings}
+            onSettingsChange={setSettings}
+            cameraApi={cameraApi}
+            onControl={onControl}
+            onPreferencesPatch={onPreferencesPatch}
+          />
+        ) : null
       }
       onSelectView={selectView}
       onTogglePlay={() => setPlaying((prev) => !prev)}

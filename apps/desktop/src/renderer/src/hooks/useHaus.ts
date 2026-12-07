@@ -7,23 +7,26 @@
 
 import { readPreferences, usePreferenceSync } from './usePreferenceSync';
 import { useAppearance, useDocumentAppearance } from './useAppearance';
-import { defaults, sanitizePreferences, type Preferences } from '../model/preferences';
-export type { Preferences, ManualUsage } from '../model/preferences';
+import { defaults, sanitizePreferences, type Preferences } from '@haus/core/preferences';
+export type { Preferences, ManualUsage } from '@haus/core/preferences';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { normalizeHome, type Snapshot, type HassEntity, type buildAction } from '../model';
 import type { HomeTransportRequest } from '@haus/core/transport';
 import type { NativeEvent, NativeSession } from '../../../shared/native';
 import { getHomeTransport } from '../app/transport';
-import { EntityActionQueue, OptimisticState } from '../model/optimistic';
-import { sanitizeHomeLightMemories } from '../model/light-memory';
-import { RegistryController } from '../ha/registry';
+import {
+  EntityActionQueue,
+  OptimisticState,
+  sanitizeHomeLightMemories,
+} from '@haus/core/optimistic';
+import { RegistryController } from '@haus/ha/ui/registry';
 import { cameraSettings } from '../ha/camera-settings';
 import { useAppNotifications } from './useAppNotifications';
 import { createEmptySnapshot } from '../model/empty-home';
 import { connectionView, mergeSourceHealth } from '../model/connection-view';
 import { useConnectionHealth } from './connection';
 import { executeQueuedHomeAction, shouldReloadHomeForLiveEvent } from './action-coalesce';
-import { cachedHomeSnapshot } from '../model/cached-home';
+import { cachedHomeSnapshot } from '@haus/ha/view/cached-home';
 import {
   formatHomeStartupError,
   hydrateLiveExtras,

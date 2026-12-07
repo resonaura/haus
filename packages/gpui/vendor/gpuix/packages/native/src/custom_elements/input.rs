@@ -490,6 +490,8 @@ impl CustomElement for TextEditorElement {
                 ctx.id,
                 ctx.event_callback.clone(),
                 ctx.click_press.clone(),
+                false,
+                false,
             );
         }
         if ctx.events.contains("fileDrop") {

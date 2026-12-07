@@ -7,7 +7,7 @@ import type { HausAction, Snapshot } from '@haus/ha/types';
 import type { RegistryController } from '@haus/ha/ui/registry';
 import { defaults, type Preferences } from '@haus/core/preferences';
 import type { NativeEvent, NativeSession } from '../../shared/native.js';
-import { HomeAssistantConnection } from '../../main/connection.js';
+import { HomeAssistantConnection } from '@haus/ha/native/connection';
 import { createDiscoveryTask, type DiscoveryTask } from '../../main/discovery.js';
 import { HubConnection } from '../../main/hub/connection.js';
 import { observeDesktopOperation } from '../../main/logging/logger.js';

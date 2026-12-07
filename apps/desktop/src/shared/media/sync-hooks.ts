@@ -15,6 +15,7 @@ import {
 import type {
   BluetoothAudioUiState,
   GroupSyncUiTelemetry,
+  HubPhysicalAudioDeviceChoice,
   UniversalMediaWorkspaceProps,
 } from '@haus/ui/components';
 import { encodeQrPayload } from '../qr.js';
@@ -55,6 +56,7 @@ export function useMediaSyncBluetoothCalibration(options: {
   | 'calibrationQr'
   | 'onStartCalibration'
   | 'onCancelCalibration'
+  | 'physicalOutputs'
 > {
   const reqRef = useRef(options.requestHub);
   reqRef.current = options.requestHub;
@@ -67,6 +69,9 @@ export function useMediaSyncBluetoothCalibration(options: {
   const [bluetoothScanning, setBluetoothScanning] = useState(false);
   const [calibrationSession, setCalibrationSession] = useState<
     CalibrationSessionSnapshot | undefined
+  >();
+  const [physicalOutputs, setPhysicalOutputs] = useState<
+    readonly HubPhysicalAudioDeviceChoice[] | undefined
   >();
   const desktopCalAbortRef = useRef<AbortController | null>(null);
 
@@ -118,7 +123,41 @@ export function useMediaSyncBluetoothCalibration(options: {
   }, []);
 
   useEffect(() => {
-    if (options.requestHub) refreshBluetooth();
+    if (!options.requestHub) return;
+    refreshBluetooth();
+    let cancelled = false;
+    void options
+      .requestHub('GET', MEDIA_API_PATHS.physicalOutputs)
+      .then((res) => {
+        if (cancelled || !res || typeof res !== 'object') return;
+        const raw = (res as { outputs?: unknown }).outputs;
+        if (!Array.isArray(raw)) return;
+        const choices: HubPhysicalAudioDeviceChoice[] = [];
+        for (const item of raw) {
+          if (!item || typeof item !== 'object') continue;
+          const entry = item as {
+            id?: unknown;
+            name?: unknown;
+            isDefault?: unknown;
+            kind?: unknown;
+            maxChannels?: unknown;
+          };
+          if (entry.kind === 'capture') continue;
+          if (typeof entry.id === 'string' && typeof entry.name === 'string') {
+            choices.push({
+              id: entry.id,
+              label: entry.isDefault ? `${entry.name} (Default)` : entry.name,
+              isDefault: Boolean(entry.isDefault),
+              ...(typeof entry.maxChannels === 'number' ? { maxChannels: entry.maxChannels } : {}),
+            });
+          }
+        }
+        if (choices.length > 0) setPhysicalOutputs(choices);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
   }, [options.requestHub, refreshBluetooth]);
 
   // Live poll calibration session progress so desktop stays synchronized with phone browser/app
@@ -240,6 +279,7 @@ export function useMediaSyncBluetoothCalibration(options: {
     },
     calibrationSession,
     calibrationQr,
+    ...(physicalOutputs ? { physicalOutputs } : {}),
     onStartCalibration: (mode: CalibrationCaptureMode, deviceIds?: readonly string[]) => {
       if (!reqRef.current) return;
       desktopCalAbortRef.current?.abort();

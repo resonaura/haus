@@ -5,7 +5,11 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-export { NativeCanvas2dSurface, type Canvas2dPresentCallback } from './canvas-2d.js';
+export {
+  NativeCanvas2dSurface,
+  resolveGpuiCanvasModuleUrl,
+  type Canvas2dPresentCallback,
+} from './canvas-2d.js';
 export {
   createNativeCanvas,
   GpuiCanvasElement,

@@ -10,6 +10,7 @@ export * from './destination-picker.js';
 export * from './meter-bar.js';
 export * from './now-playing.js';
 export * from './stage-visualizer.js';
+export * from './stage-3d/index.js';
 export * from './group-studio.js';
 export * from './receiver-settings.js';
 export * from './intercom-panel.js';

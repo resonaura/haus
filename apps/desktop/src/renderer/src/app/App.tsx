@@ -27,10 +27,13 @@ import { AppNotifications } from '../components/ui/AppNotifications';
 import { AccessoryGrid } from '../features/devices/AccessoryGrid';
 import { DeviceGroups } from '../features/devices/DeviceGroups';
 import { ContextMenu } from '@haus/ui/web';
-import { homeCategorySummaries } from '@haus/ha/view/categories';
+import {
+  homeCategorySummaries,
+  accessoriesForCategory,
+  categories,
+} from '@haus/ha/view/categories';
 import { useHomeView } from '../features/home/useHomeView';
-import { accessoriesForCategory, categories } from '../model/categories';
-import { roomTemperatureFor } from '../model/home-view';
+import { roomTemperatureFor } from '@haus/ha/view/home-view';
 import { HomeOverview } from '../features/home/HomeOverview';
 import { ServerCollection } from '../features/servers/ServerCollection';
 import { Sidebar } from './shell/Sidebar';
@@ -84,9 +87,9 @@ import { RoomIconPicker } from '../features/rooms/RoomIconPicker';
 import { RoomCategoryBar } from '../features/rooms/RoomCategoryBar';
 import { mergeRoomIcons } from '../features/rooms/room-candidates';
 
-import { homeControls, stableQuickControls } from '../model/home-controls';
-import type { ServerDevicePreference } from '../model/preferences';
-import type { HomeServer } from '../features/servers/types';
+import { homeControls, stableQuickControls } from '@haus/ha/view/controls/home';
+import type { ServerDevicePreference } from '@haus/core/preferences';
+import type { HomeServer } from '@haus/core/servers';
 import { serverHasNvr } from '../features/servers/server-connections';
 import { ServerIcon } from '../components/icons/ServerIcon';
 

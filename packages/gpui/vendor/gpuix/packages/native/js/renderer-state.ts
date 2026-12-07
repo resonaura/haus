@@ -3,6 +3,7 @@ import type {
   ElementIdAllocator,
   EventHandlerMap,
   HostEventHandler,
+  InteractiveEvent,
   KeyEvent,
   NativeRenderer,
   WindowEventHandler,
@@ -112,11 +113,14 @@ function allStates(): WeakMap<NativeRenderer, RendererState> {
   return states
 }
 
-function toKeyEvent(event: EventPayload, flags: KeystrokeFlags): KeyEvent {
+function toInteractiveEvent(event: EventPayload, flags: KeystrokeFlags): InteractiveEvent {
   return {
     ...event,
     get defaultPrevented() {
       return flags.prevented
+    },
+    get propagationStopped() {
+      return flags.stopped
     },
     preventDefault() {
       flags.prevented = true
@@ -126,6 +130,19 @@ function toKeyEvent(event: EventPayload, flags: KeystrokeFlags): KeyEvent {
     },
   }
 }
+
+function toKeyEvent(event: EventPayload, flags: KeystrokeFlags): KeyEvent {
+  return toInteractiveEvent(event, flags)
+}
+
+const INTERACTIVE_DISPATCH_EVENTS = new Set([
+  "scroll",
+  "click",
+  "auxClick",
+  "mouseDown",
+  "mouseUp",
+  "mouseMove",
+])
 
 function hasCommandModifier(event: KeyEvent): boolean {
   const modifiers = event.modifiers
@@ -143,6 +160,7 @@ export function createRendererState(renderer: NativeRenderer): RendererState {
   // Native emits one keystroke's events back to back, in GPUI bubble order,
   // and the window event last. So only the latest keystroke needs flags.
   let keystroke: KeystrokeFlags = { id: undefined, prevented: false, stopped: false }
+  let pointerDispatch: KeystrokeFlags = { id: undefined, prevented: false, stopped: false }
   const flagsFor = (event: EventPayload): KeystrokeFlags => {
     // A synthetic event without an id never shares flags with another event.
     if (event.keystrokeId == null) return { id: undefined, prevented: false, stopped: false }
@@ -150,6 +168,14 @@ export function createRendererState(renderer: NativeRenderer): RendererState {
       keystroke = { id: event.keystrokeId, prevented: false, stopped: false }
     }
     return keystroke
+  }
+  const dispatchFlagsFor = (event: EventPayload): KeystrokeFlags => {
+    const id = (event as EventPayload & { dispatchId?: number }).dispatchId
+    if (id == null) return { id: undefined, prevented: false, stopped: false }
+    if (pointerDispatch.id !== id) {
+      pointerDispatch = { id, prevented: false, stopped: false }
+    }
+    return pointerDispatch
   }
 
   const state: RendererState = {
@@ -230,6 +256,14 @@ export function createRendererState(renderer: NativeRenderer): RendererState {
         const keyEvent = toKeyEvent(event, flags)
         schedule(() => {
           if (!flags.stopped) handler(keyEvent)
+        })
+        return true
+      }
+      if (INTERACTIVE_DISPATCH_EVENTS.has(event.eventType)) {
+        const flags = dispatchFlagsFor(event)
+        const interactiveEvent = toInteractiveEvent(event, flags)
+        schedule(() => {
+          if (!flags.stopped) handler(interactiveEvent)
         })
         return true
       }

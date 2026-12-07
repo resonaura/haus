@@ -9,7 +9,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { ServerNvr } from './ServerNvr';
-import type { HomeServer } from './types';
+import type { HomeServer } from '@haus/core/servers';
 
 const server: HomeServer = {
   id: 'worker',

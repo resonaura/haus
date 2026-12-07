@@ -8,7 +8,7 @@
 import { useState } from 'react';
 import { Box as UiBox, HausButton, HausSpinner, Heading, SegmentedControl, Text } from '@haus/ui';
 import { ArrowLeft, ArrowUpCircle, Box, CheckCircle2, ExternalLink, RefreshCw } from 'lucide-react';
-import { BrandIcon } from '../../../components/brand/BrandIcon';
+import { BrandIcon } from '@haus/ui/components';
 import { nativeApi } from '../../../ha/management';
 import { formatCategoryBadge, type UnifiedUpdateItem, type UnifiedUpdatesResponse } from './types';
 

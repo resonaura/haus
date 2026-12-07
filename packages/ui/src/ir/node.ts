@@ -372,6 +372,8 @@ export type ThemeMode = 'light' | 'dark';
 export interface ThemePalette {
   readonly mode: ThemeMode;
   readonly colors: Readonly<Record<SemanticColorToken, ColorValue>>;
+  /** Ordered app-wide categorical visualization palette (shared across charts, telemetry, and badges). */
+  readonly chartSeries: readonly ColorValue[];
   readonly fontFamilies: {
     readonly sans: string;
     readonly mono: string;
@@ -410,6 +412,11 @@ export class UiTheme {
 
   color(token: SemanticColorToken): ColorValue {
     return this.palette.colors[token];
+  }
+
+  /** Returns the ordered categorical palette for charts, live gauges, and multi-series visuals. */
+  chartSeries(): readonly ColorValue[] {
+    return this.palette.chartSeries;
   }
 
   resolveResponsive<T>(value: T | ResponsiveValue<T>, viewport: ViewportMetrics): T {

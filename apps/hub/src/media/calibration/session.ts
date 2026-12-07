@@ -93,6 +93,8 @@ export class CalibrationSessionCoordinator {
       captureMode: input.captureMode,
       listeningPositionId: input.listeningPositionId,
       publicOrigin: input.publicOrigin,
+      selfSignedTls: input.selfSignedTls,
+      certificateDownloadUrl: input.certificateDownloadUrl,
       targets: input.targets,
       baselineMap,
       ttlMs,

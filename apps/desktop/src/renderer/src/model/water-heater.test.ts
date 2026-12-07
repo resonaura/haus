@@ -13,14 +13,14 @@ import {
   applyDemoAction,
   normalizeHome,
 } from './index';
-import { OptimisticState } from './optimistic';
+import { OptimisticState } from '@haus/core/optimistic';
 import {
   heaterModeLabel,
   isKettle,
   kettleHasActiveTarget,
   knownTemperature,
   kettleRefreshEntity,
-} from './water-heater';
+} from '@haus/ha/view/water-heater';
 import { kettleIdentityFixture } from './kettle.fixture';
 import type { HassEntity } from './types';
 

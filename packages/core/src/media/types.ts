@@ -26,8 +26,14 @@ export type MediaCodecId =
   | 'opus'
   | 'aac'
   | 'mp3'
+  | 'vorbis'
+  | 'ac3'
+  | 'eac3'
+  | 'dts'
   | 'pcmu'
   | 'pcma';
+
+export type DeviceChannelMode = 'auto' | 'mono' | 'stereo' | 'multichannel';
 
 export type SampleFormatId = 'f32le' | 's32le' | 's24le' | 's16le';
 

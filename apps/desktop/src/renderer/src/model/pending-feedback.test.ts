@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { earliestPending, pendingFeedbackDelay } from './pending-feedback';
+import { earliestPending, pendingFeedbackDelay } from '@haus/ha/view/pending-feedback';
 
 describe('quiet device confirmation feedback', () => {
   it('waits six seconds from the command, including when another view opens', () => {

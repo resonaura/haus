@@ -12,6 +12,7 @@ import type { DiscoveredCandidate, HausDevice } from '@haus/core';
 import type {
   ExistingHomeMediaEntity,
   HaMediaPlayerProjectionInput,
+  IntercomEndpointDescriptor,
   MediaDiscoveryObservation,
   MediaProtocolId,
 } from '@haus/core/media';
@@ -97,8 +98,6 @@ export function syncHubMediaSources(input: {
     }
   }
 }
-
-import type { IntercomEndpointDescriptor } from '@haus/core/media';
 
 export function buildCameraIntercomEndpoint(
   entity: ExistingHomeMediaEntity,
@@ -286,8 +285,14 @@ export function mapHomeDeviceToMediaEntity(
     typeof state.state === 'string' ? state.state : available ? 'idle' : 'unavailable';
   const roomId = device.roomId ?? device.areaId;
 
+  const epAddr = mediaEndpoint?.address;
+  const hausId =
+    epAddr && (mediaEndpoint.capabilities.length === 1 || epAddr.startsWith('media_player::'))
+      ? epAddr
+      : undefined;
   const entity: ExistingHomeMediaEntity = {
     entityId,
+    ...(hausId ? { hausId } : {}),
     deviceId: device.id,
     name: device.name,
     available,
@@ -298,22 +303,20 @@ export function mapHomeDeviceToMediaEntity(
     isCamera,
     supportsTalkback: Boolean(state.supportsTalkback),
   };
-
   if (!isMedia) return { entity };
-
-  const supportedFeatures =
-    typeof state.supported_features === 'number' ? state.supported_features : 0;
-  const haProjection: HaMediaPlayerProjectionInput = {
-    entityId,
-    physicalDeviceId: device.id,
-    deviceName: device.name,
-    ...(roomId ? { roomId } : {}),
-    state: rawState,
-    supportedFeatures,
-    attributes: state,
+  return {
+    entity,
+    haProjection: {
+      entityId,
+      physicalDeviceId: device.id,
+      deviceName: device.name,
+      ...(roomId ? { roomId } : {}),
+      state: rawState,
+      supportedFeatures:
+        typeof state.supported_features === 'number' ? state.supported_features : 0,
+      attributes: state,
+    },
   };
-
-  return { entity, haProjection };
 }
 
 export function registerMediaReceiverClusterWorkload(input: {
@@ -384,7 +387,8 @@ export async function createInitializedMediaReceiver(input: {
     ptpDaemonAvailable: false,
     onAudioFrame: (frame, reply) => outputSink.handleHausWireFrame(frame, reply),
     onAirPlayAudioFrame: (frame) => outputSink.handleAirPlayRtpFrame(frame),
-    onDecodedUrlAudioFrame: (protocol, pcm) => void outputSink.writeDecodedPcm(protocol, pcm),
+    onDecodedUrlAudioFrame: (protocol, pcm, _frames, _sr, ch) =>
+      void outputSink.writeDecodedPcm(protocol, pcm, ch ?? 2),
     onVolumeChange: (volPct) => outputSink.setVolumePct(volPct),
   });
 

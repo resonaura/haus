@@ -33,6 +33,7 @@ export class CameraChromeContrast {
   };
   private source?: symbol;
   private sampledAt = -Infinity;
+  private paused = false;
 
   readonly subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -45,6 +46,12 @@ export class CameraChromeContrast {
   }
   hasSample(): boolean {
     return this.image !== undefined;
+  }
+
+  setPaused(paused: boolean): void {
+    if (this.paused === paused) return;
+    this.paused = paused;
+    if (!paused && this.image) this.evaluate(performance.now(), true);
   }
 
   setSize(size: { width: number; height: number }): void {
@@ -126,6 +133,7 @@ export class CameraChromeContrast {
     ambient: boolean,
     now = performance.now(),
   ): void {
+    if (this.paused) return;
     const fresh = source !== this.source;
     if (!fresh && now - this.sampledAt < 250) return;
     if (
@@ -206,7 +214,7 @@ export class CameraChromeContrast {
   }
 
   private evaluate(now: number, immediate: boolean): void {
-    if (!this.image || this.size.width <= 0 || this.size.height <= 0) return;
+    if (this.paused || !this.image || this.size.width <= 0 || this.size.height <= 0) return;
     let changed = immediate;
     const luminances = new Map<CameraChromeRegion, number>();
     for (const [name, region] of this.regions) {

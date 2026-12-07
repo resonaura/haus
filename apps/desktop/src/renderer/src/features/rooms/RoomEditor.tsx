@@ -6,9 +6,9 @@
  */
 
 import { RoomNameEditor } from '@haus/ui/components';
-import { roomNameInput } from '../../model/registry';
+import { roomNameInput } from '@haus/ha/view/registry';
 import type { Area } from '../../model';
-import type { RegistryController } from '../../ha/registry';
+import type { RegistryController } from '@haus/ha/ui/registry';
 
 export function RoomEditor({
   room,

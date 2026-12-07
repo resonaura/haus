@@ -359,29 +359,12 @@
 }
 .server-sparkline {
   position: absolute;
-  bottom: 5px;
-  left: 18px;
-  width: calc(100% - 36px);
-  height: 32px;
+  bottom: 6px;
+  left: 16px;
+  width: calc(100% - 32px);
+  height: 36px;
   pointer-events: none;
-  color: var(--ink);
-  opacity: 0.33;
   overflow: hidden;
-  mask-image: linear-gradient(
-    to right,
-    transparent,
-    #000 14px,
-    #000 calc(100% - 14px),
-    transparent
-  );
-}
-.server-sparkline path {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
 }
 .server-scope-note {
   margin: -7px 2px 0;

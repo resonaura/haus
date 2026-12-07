@@ -1,10 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { KeyEvent } from '@gpuix/react';
-import { CompactDashboard, ConnectHomePanel } from '@haus/ui/components';
-import { HausButton, HausUiProvider, Row, Text } from '@haus/ui/primitives';
-import { colorToken, corners, insets, px, SolidMaterial, type UiStyleSpec } from '@haus/ui/ir';
+import { useWindowSize, type KeyEvent } from '@gpuix/react';
+import { HomeOnboardingFlow, type HomeOnboardingConnectRequest } from '@haus/ui/components';
+import { HausUiProvider, Text } from '@haus/ui/primitives';
 import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
 import type { SidebarBackdrop } from '../../platform/sidebar.js';
 import { createGpuiCameraApi } from '../camera/transport.js';
@@ -14,14 +13,6 @@ import { HomeWorkspace } from './workspace.js';
 import type { HomeSessionStatusInfo } from './settings-view.js';
 import type { GpuiHomeRuntime } from './runtime.js';
 import type { GpuiCameraStreams } from '../camera/stream.js';
-
-const fieldStyle: UiStyleSpec = {
-  layout: { minHeight: px(40), padding: insets(8, 10) },
-  corners: corners(8),
-  border: { width: 1, color: colorToken('border') },
-  material: new SolidMaterial(colorToken('surface')),
-  typography: { color: colorToken('textPrimary'), size: 14 },
-};
 
 export function LiveHome({
   runtime,
@@ -44,17 +35,19 @@ export function LiveHome({
 }) {
   const state = useSyncExternalStore(runtime.subscribe, runtime.getSnapshot);
   const { snapshot, preferences } = state;
-  const [address, setAddress] = useState('');
-  const [explicitHa, setExplicitHa] = useState(false);
+  const { width, height } = useWindowSize();
   const [demoOverride, setDemoOverride] = useState(false);
   const [managingConnection, setManagingConnection] = useState(false);
-  const code = useRef('');
-  const [codeValue, setCodeValue] = useState('');
   const dark = (preferences.theme === 'system' ? systemTheme : preferences.theme) === 'dark';
+  const showingWorkspace = Boolean(state.session && snapshot && !managingConnection);
 
   useEffect(() => {
     void runtime.start();
   }, [runtime]);
+  useEffect(() => {
+    if (!showingWorkspace) sidebar?.update(0, dark);
+  }, [dark, showingWorkspace, sidebar]);
+
   const hubCameraUrl = state.sessionKind === 'haus-hub' ? state.session?.url : undefined;
   const streaming = useMemo(
     () => (streams && hubCameraUrl && !state.offline ? { streams, hub: hubCameraUrl } : undefined),
@@ -66,34 +59,6 @@ export function LiveHome({
     [runtime, hubCameraUrl],
   );
   useEffect(() => () => cameraApi?.clear(), [cameraApi]);
-  useEffect(() => {
-    code.current = '';
-    setCodeValue('');
-  }, [state.pairingUrl]);
-  useEffect(() => {
-    if (!platform.openExternal || (state.session && !managingConnection) || state.pairingUrl) {
-      return;
-    }
-    void runtime.scan(explicitHa);
-  }, [
-    explicitHa,
-    managingConnection,
-    platform.openExternal,
-    runtime,
-    state.pairingUrl,
-    state.session,
-  ]);
-
-  const submit = (target?: string) => {
-    const rawTarget = (target ?? state.pairingUrl ?? address).trim();
-    const rawCode = code.current.trim();
-    if (state.busy || !(state.pairingUrl ? rawCode : rawTarget)) return;
-    void runtime.connect(rawTarget, state.pairingUrl ? rawCode : undefined, explicitHa).then(() => {
-      if (runtime.getSnapshot().session) setManagingConnection(false);
-    });
-    code.current = '';
-    setCodeValue('');
-  };
 
   const openExternal = platform.openExternal;
   const controlBlockedRef = useRef(false);
@@ -131,13 +96,32 @@ export function LiveHome({
   );
   const handleToggleDemo = useCallback((enabled: boolean) => setDemoOverride(enabled), []);
   const handleConnect = useCallback(() => setManagingConnection(true), []);
+  const handleCloseManage = useCallback(() => setManagingConnection(false), []);
   const handleManage = useMemo(
     () =>
       openExternal ? (url: string) => void runtime.openDeviceAddress(url, openExternal) : undefined,
     [openExternal, runtime],
   );
   const handleRefresh = useCallback(() => void runtime.reconnect(), [runtime]);
-  const handleDisconnect = useCallback(() => void runtime.disconnect(), [runtime]);
+  const handleDisconnect = useCallback(() => {
+    setManagingConnection(false);
+    void runtime.disconnect();
+  }, [runtime]);
+  const handleOnboardingScan = useCallback(
+    (explicitHa: boolean) => void runtime.scan(explicitHa),
+    [runtime],
+  );
+  const handleCancelPairing = useCallback(() => runtime.cancelPairing(), [runtime]);
+  const handleOnboardingConnect = useCallback(
+    async ({ address, code, explicitHa }: HomeOnboardingConnectRequest) => {
+      await runtime.connect(address, code, explicitHa);
+      const after = runtime.getSnapshot();
+      if (after.session && after.snapshot && !after.pairingUrl && !after.error) {
+        setManagingConnection(false);
+      }
+    },
+    [runtime],
+  );
 
   const notice = (
     <>
@@ -159,7 +143,7 @@ export function LiveHome({
     </>
   );
 
-  if (state.session && snapshot) {
+  if (showingWorkspace && state.session && snapshot) {
     const sessionMeta: HomeSessionStatusInfo = {
       hasSession: true,
       url: state.session.url,
@@ -173,48 +157,6 @@ export function LiveHome({
       ...(state.hubSecurity ?? state.session),
     };
 
-    if (managingConnection) {
-      return (
-        <HausUiProvider
-          mode={dark ? 'dark' : 'light'}
-          liquidGlass={preferences.liquidGlass}
-          reducedTransparency={reducedTransparency}
-          contentHost={GPUIX_CONTENT_HOST}
-          haptics={platform.haptics}
-        >
-          <CompactDashboard title="Manage connection">
-            {notice}
-            <ConnectHomePanel
-              servers={state.servers}
-              scanning={state.scanning}
-              pending={state.busy}
-              explicitHa={explicitHa}
-              url={address || state.session.url}
-              code={codeValue}
-              pairingUrl={state.pairingUrl}
-              error={state.error}
-              fieldStyle={fieldStyle}
-              onUrlChange={setAddress}
-              onCodeChange={(value) => {
-                code.current = value;
-                setCodeValue(value);
-              }}
-              onSubmit={(target) => submit(target)}
-              onToggleExplicitHa={(next) => {
-                setExplicitHa(next);
-                setAddress('');
-                runtime.cancelPairing();
-              }}
-              onScan={() => void runtime.scan(explicitHa)}
-              onCancelPairing={() => runtime.cancelPairing()}
-              onClose={() => setManagingConnection(false)}
-              cancelLabel="Back to home"
-            />
-          </CompactDashboard>
-        </HausUiProvider>
-      );
-    }
-
     if (demoOverride) {
       return (
         <Preview
@@ -224,11 +166,11 @@ export function LiveHome({
           systemTheme={systemTheme}
           reducedTransparency={reducedTransparency}
           sessionMeta={sessionMeta}
-          onToggleDemo={(enabled) => setDemoOverride(enabled)}
-          onConnect={() => setManagingConnection(true)}
+          onToggleDemo={handleToggleDemo}
+          onConnect={handleConnect}
           onDisconnect={() => {
             setDemoOverride(false);
-            void runtime.disconnect();
+            handleDisconnect();
           }}
         />
       );
@@ -273,69 +215,56 @@ export function LiveHome({
     );
   }
 
+  const onboardingMode = managingConnection
+    ? 'manage'
+    : state.session
+      ? 'session-status'
+      : 'connect';
+  const sessionSummary = state.session
+    ? {
+        name: state.session.name,
+        url: state.session.url,
+        kind: state.sessionKind,
+      }
+    : null;
+
   return (
     <HausUiProvider
       mode={dark ? 'dark' : 'light'}
       liquidGlass={preferences.liquidGlass}
       reducedTransparency={reducedTransparency}
+      viewportWidth={width}
+      viewportHeight={height}
       contentHost={GPUIX_CONTENT_HOST}
       haptics={platform.haptics}
     >
-      <CompactDashboard
-        title={
-          state.session?.name ?? (explicitHa ? 'Connect Home Assistant' : 'Connect to Haus Hub')
+      <HomeOnboardingFlow
+        mode={onboardingMode}
+        servers={state.servers}
+        scanning={state.scanning}
+        busy={state.busy}
+        offline={state.offline}
+        pairingUrl={state.pairingUrl}
+        error={state.error}
+        notice={
+          managingConnection && state.offline
+            ? 'Waiting for the Hub. Controls are paused.'
+            : null
         }
-      >
-        {state.session ? (
-          <>
-            {notice}
-            <Row gapPx={8}>
-              <HausButton
-                id="hub-reconnect"
-                variant="plain"
-                disabled={state.busy}
-                onPress={() => void runtime.reconnect()}
-              >
-                <Text tone="primary">Refresh</Text>
-              </HausButton>
-              <HausButton
-                id="hub-sign-out"
-                variant="plain"
-                disabled={state.busy}
-                onPress={() => void runtime.disconnect()}
-              >
-                <Text tone="primary">Sign out</Text>
-              </HausButton>
-            </Row>
-          </>
-        ) : (
-          <ConnectHomePanel
-            servers={state.servers}
-            scanning={state.scanning}
-            pending={state.busy}
-            explicitHa={explicitHa}
-            url={address}
-            code={codeValue}
-            pairingUrl={state.pairingUrl}
-            error={state.error}
-            fieldStyle={fieldStyle}
-            onUrlChange={setAddress}
-            onCodeChange={(value) => {
-              code.current = value;
-              setCodeValue(value);
-            }}
-            onSubmit={(target) => submit(target)}
-            onToggleExplicitHa={(next) => {
-              setExplicitHa(next);
-              setAddress('');
-              runtime.cancelPairing();
-            }}
-            onScan={() => void runtime.scan(explicitHa)}
-            onCancelPairing={() => runtime.cancelPairing()}
-            onClose={onExploreDemo}
-          />
-        )}
-      </CompactDashboard>
+        session={sessionSummary}
+        autoScan={Boolean(platform.openExternal)}
+        trafficLights={process.platform === 'darwin'}
+        fullscreen={platform.isFullscreen?.() ?? false}
+        onConnect={handleOnboardingConnect}
+        onScan={handleOnboardingScan}
+        onCancelPairing={handleCancelPairing}
+        onReconnect={handleRefresh}
+        onDisconnect={handleDisconnect}
+        onManageConnection={handleConnect}
+        onBack={managingConnection ? handleCloseManage : undefined}
+        backLabel={snapshot ? 'Back to home' : 'Back'}
+        onExploreDemo={onExploreDemo}
+      />
     </HausUiProvider>
   );
 }

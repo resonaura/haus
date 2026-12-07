@@ -10,6 +10,7 @@ import {
   authorizeMediaAction,
   classifyIpOrHost,
   resolveInterruptionRestoration,
+  resolveReceiverTargetChannels,
   type ActiveReceiverSessionSnapshot,
   type ArbitrationDecision,
   type HubMediaReceiverConfig,
@@ -113,6 +114,9 @@ export class HubReceiverCoordinator {
       readonly onDecodedUrlAudioFrame?: (
         protocol: 'dlna' | 'fcast' | 'cast',
         pcm: Float32Array,
+        frames?: number,
+        sampleRate?: number,
+        channels?: number,
       ) => void;
       readonly onVolumeChange?: (volumePct: number) => void;
     },
@@ -174,11 +178,15 @@ export class HubReceiverCoordinator {
       nextBindings.hausNativePort = bound.port;
     }
 
+    const targetChannels = resolveReceiverTargetChannels(this.config);
+
     if (enabled.has('fcast')) {
       this.fcastServer = new FCastReceiverServer({
         host: bindHost,
         port: 0,
-        onDecodedAudioFrame: (pcm) => this.options.onDecodedUrlAudioFrame?.('fcast', pcm),
+        outputChannels: targetChannels,
+        onDecodedAudioFrame: (pcm, frames, sr, ch) =>
+          this.options.onDecodedUrlAudioFrame?.('fcast', pcm, frames, sr, ch),
         onVolume: (vol0to1) => this.applyVolumePct(Math.round(vol0to1 * 100)),
       });
       const bound = await this.fcastServer.start();
@@ -191,7 +199,9 @@ export class HubReceiverCoordinator {
         friendlyName: this.config.friendlyName,
         host: bindHost,
         port: 0,
-        onDecodedAudioFrame: (pcm) => this.options.onDecodedUrlAudioFrame?.('dlna', pcm),
+        outputChannels: targetChannels,
+        onDecodedAudioFrame: (pcm, frames, sr, ch) =>
+          this.options.onDecodedUrlAudioFrame?.('dlna', pcm, frames, sr, ch),
         onVolumeChange: (volPct) => this.applyVolumePct(volPct),
       });
       const bound = await this.dlnaServer.start();
@@ -228,7 +238,9 @@ export class HubReceiverCoordinator {
       this.castServer = new CastV2DevReceiverServer({
         friendlyName: this.config.friendlyName,
         identity: this.castDevIdentity,
-        onDecodedAudioFrame: (pcm) => this.options.onDecodedUrlAudioFrame?.('cast', pcm),
+        outputChannels: targetChannels,
+        onDecodedAudioFrame: (pcm, frames, sr, ch) =>
+          this.options.onDecodedUrlAudioFrame?.('cast', pcm, frames, sr, ch),
         onVolume: (level) => this.applyVolumePct(Math.round(level * 100)),
       });
       const bound = await this.castServer.start(0, bindHost);
@@ -327,9 +339,13 @@ export class HubReceiverCoordinator {
   }
 
   async reconfigure(nextConfig: HubMediaReceiverConfig): Promise<ReceiverCoordinatorStatus> {
+    const channelsChanged =
+      resolveReceiverTargetChannels(this.config) !== resolveReceiverTargetChannels(nextConfig);
     const protocolsChanged =
       JSON.stringify(this.config.enabledProtocols) !==
-        JSON.stringify(nextConfig.enabledProtocols) || this.config.enabled !== nextConfig.enabled;
+        JSON.stringify(nextConfig.enabledProtocols) ||
+      this.config.enabled !== nextConfig.enabled ||
+      channelsChanged;
     const nameChanged = this.config.friendlyName !== nextConfig.friendlyName;
     this.config = nextConfig;
     if (protocolsChanged) {

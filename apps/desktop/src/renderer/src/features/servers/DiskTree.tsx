@@ -9,7 +9,7 @@ import { ChevronRight } from 'lucide-react';
 import { Box, HausScrollArea, Pressable, Text } from '@haus/ui';
 import { diskDepth, diskDisplayName, orderDisks, partitionPurpose } from './presentation';
 import { DiskIcon, storageMediaLabel } from './DiskIcon';
-import type { ServerDisk } from './types';
+import type { ServerDisk } from '@haus/core/servers';
 
 export function diskTreeSubtitle(item: ServerDisk) {
   const subtitle =

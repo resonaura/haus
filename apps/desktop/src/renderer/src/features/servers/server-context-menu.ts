@@ -6,7 +6,7 @@
  */
 
 import type { ContextMenuItem } from '../../../../shared/native';
-import type { ServerDevicePreference } from '../../model/preferences';
+import type { ServerDevicePreference } from '@haus/core/preferences';
 import type { ServerRoom } from './server-rooms';
 
 export function serverContextItems(

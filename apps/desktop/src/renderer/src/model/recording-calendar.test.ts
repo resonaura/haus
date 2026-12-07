@@ -6,7 +6,7 @@
  */
 
 import { expect, it } from 'vitest';
-import { recordingDay, recordingDayRange, recordingMonthBoundaries } from './recording-calendar';
+import { recordingDay, recordingDayRange, recordingMonthBoundaries } from '@haus/core/transport';
 it('builds local calendar boundaries without rounding across daylight-saving changes', () => {
   const previous = process.env.TZ;
   process.env.TZ = 'America/Los_Angeles';

@@ -71,6 +71,12 @@ pub struct EventPayload {
     /// Populated for: keyDown, keyUp, windowKeyDown, windowKeyUp.
     pub keystroke_id: Option<f64>,
 
+    /// Id of the GPUI pointer or scroll-wheel dispatch that produced this event.
+    /// Shared by every bubbling listener fired during one native input dispatch so
+    /// JS `stopPropagation()` / `preventDefault()` applies cleanly across ancestors.
+    /// Populated for: click, auxClick, mouseDown, mouseUp, mouseMove, scroll.
+    pub dispatch_id: Option<f64>,
+
     // ── Scroll ───────────────────────────────────────────────────────
     /// Scroll delta on the X axis (pixels or lines, see `precise`).
     /// Populated for: scroll.
@@ -160,6 +166,7 @@ impl Default for EventPayload {
             key_char: None,
             is_held: None,
             keystroke_id: None,
+            dispatch_id: None,
             delta_x: None,
             delta_y: None,
             precise: None,

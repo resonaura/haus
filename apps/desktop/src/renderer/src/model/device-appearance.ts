@@ -6,7 +6,7 @@
  */
 
 import type { HassEntity } from './types';
-import type { LightEffectOption } from './light-profile';
+import type { LightEffectOption } from '@haus/core/optimistic';
 import { resolveDeviceAppearance } from '@haus/ha/view/device-state';
 export { isEntityActive, binaryStateDescription } from '@haus/ha/view/device-state';
 

@@ -6,10 +6,10 @@
  */
 
 import { useEffect, useState } from 'react';
-import { Box, Select, Text } from '@haus/ui';
+import { Box, HA_ATTRIBUTE_HISTORY_DOMAINS, Select, Text } from '@haus/ui';
 import type { HausAccessory } from '../../model';
-import { historyPoints, numericState, type HistoryPoint } from '../../model/device-history';
-import { formatTemperature } from '../../model/format-temperature';
+import { historyPoints, numericState, type HistoryPoint } from '@haus/core/transport';
+import { formatTemperature } from '@haus/ha/view/format-temperature';
 import { DeviceHistoryChart } from './DeviceHistoryChart';
 export function DeviceHistory({ accessory, demo }: { accessory: HausAccessory; demo: boolean }) {
   const entities = [accessory.state, ...accessory.secondaryEntities].filter(
@@ -34,14 +34,16 @@ export function DeviceHistory({ accessory, demo }: { accessory: HausAccessory; d
     setLoading(true);
     const end = new Date();
     setPeriod({ from: +end - days * 86400000, to: +end });
+    const domain = id.split('.')[0] ?? 'sensor';
+    const needsAttrs = HA_ATTRIBUTE_HISTORY_DOMAINS.has(domain);
     void window.hausNative
-      .request<Record<string, Array<Record<string, any>>>>({
+      .request<Record<string, Array<Record<string, unknown>>>>({
         type: 'history/history_during_period',
         entity_ids: [id],
         start_time: new Date(+end - days * 86400000).toISOString(),
         end_time: end.toISOString(),
         minimal_response: true,
-        no_attributes: true,
+        no_attributes: !needsAttrs,
         include_start_time_state: true,
         significant_changes_only: false,
       })
@@ -119,6 +121,25 @@ export function DeviceHistory({ accessory, demo }: { accessory: HausAccessory; d
       )}
       <DeviceHistoryChart
         key={`${id}:${days}`}
+        entity={
+          selectedEntity
+            ? {
+                entityId: selectedEntity.entity_id,
+                domain: selectedEntity.entity_id.split('.')[0],
+                name: String(selectedEntity.attributes.friendly_name ?? selectedEntity.entity_id),
+                deviceClass:
+                  typeof selectedEntity.attributes.device_class === 'string'
+                    ? selectedEntity.attributes.device_class
+                    : undefined,
+                stateClass:
+                  typeof selectedEntity.attributes.state_class === 'string'
+                    ? selectedEntity.attributes.state_class
+                    : undefined,
+                unit: String(unit),
+                precision,
+              }
+            : undefined
+        }
         points={points}
         from={period.from}
         to={period.to}

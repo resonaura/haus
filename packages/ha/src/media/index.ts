@@ -9,7 +9,9 @@ import {
   projectHaMediaPlayerToNowPlaying,
   reconcileMediaInventory,
   reconcileNowPlayingSessions,
+  resolveReceiverPhysicalOutputs,
   type CameraTalkbackDestinationConfig,
+  type DeviceAudioProfile,
   type ExistingHomeMediaEntity,
   type HubMediaReceiverConfig,
   type IntercomEndpointDescriptor,
@@ -39,6 +41,7 @@ export interface UniversalMediaProjection {
   readonly devices: readonly PhysicalMediaDevice[];
   readonly nowPlayingSessions: readonly UnifiedNowPlayingSession[];
   readonly savedGroups: readonly SavedMediaGroup[];
+  readonly deviceProfiles: Readonly<Record<string, DeviceAudioProfile>>;
   readonly intercomEndpoints: readonly IntercomEndpointDescriptor[];
   readonly receiverConfig: HubMediaReceiverConfig;
   readonly deviceVolumesPct: Readonly<Record<string, number>>;
@@ -151,7 +154,7 @@ export function projectUniversalMediaFromSnapshot(
   snapshot: Pick<Snapshot, 'states' | 'areas' | 'devices' | 'entities' | 'config'>,
   preferences: Pick<
     Preferences,
-    'mediaGroups' | 'mediaReceivers' | 'cameraTalkbackTargets' | 'hiddenApp'
+    'mediaGroups' | 'mediaReceivers' | 'mediaDeviceProfiles' | 'cameraTalkbackTargets' | 'hiddenApp'
   >,
   options: ProjectUniversalMediaOptions = {},
 ): UniversalMediaProjection {
@@ -247,7 +250,7 @@ export function projectUniversalMediaFromSnapshot(
     reachable: true,
   };
 
-  const devices = reconcileMediaInventory({
+  const reconciledDevices = reconcileMediaInventory({
     homeId,
     existingEntities,
     observations: [
@@ -258,6 +261,66 @@ export function projectUniversalMediaFromSnapshot(
     ...(options.protocolOverrides ? { protocolOverrides: options.protocolOverrides } : {}),
     now,
   });
+
+  // Expose individual configured Hub physical audio outputs (e.g., multiple USB DACs) as
+  // addressable speakers when more than one output is configured or explicitly named.
+  const configuredOutputs = resolveReceiverPhysicalOutputs(receiverConfig);
+  const physicalHubDevices: PhysicalMediaDevice[] =
+    receiverConfig.physicalOutputs && configuredOutputs.length > 0
+      ? configuredOutputs.map((slot, index) => {
+          const id = `hub-output:${hubId}:${index}`;
+          const maxCh =
+            slot.channelMode === 'mono'
+              ? 1
+              : slot.channelMode === 'multichannel'
+                ? Math.max(4, slot.assignedRoles.length)
+                : Math.max(2, slot.assignedRoles.length);
+          return {
+            id,
+            homeId,
+            scope: 'home-existing',
+            name: slot.label ?? `${receiverConfig.friendlyName} · Output ${index + 1}`,
+            ...(receiverConfig.roomId
+              ? { roomId: receiverConfig.roomId, roomName: areaById.get(receiverConfig.roomId) }
+              : {}),
+            category: 'speaker',
+            manufacturer: 'Haus Hub',
+            model: `Physical Audio Output (${slot.assignedRoles.join('+')})`,
+            hubId,
+            entityIds: [],
+            preferredProtocol: 'physical',
+            endpoints: [
+              {
+                endpointId: `${id}:physical`,
+                physicalDeviceId: id,
+                protocol: 'physical',
+                displayName: slot.label ?? slot.id,
+                scope: 'home-existing',
+                addresses: ['127.0.0.1'],
+                port: 0,
+                discoveringHubIds: [hubId],
+                clientObserverIds: [],
+                networkIds: [`${homeId}:lan`],
+                reachable: true,
+                lastSeenAt: now,
+                expiresAt: now + 3_600_000,
+                maxChannels: maxCh,
+                trustClassification: 'production',
+                audioSinkSelector: slot.id,
+                metadata: { deviceSelector: slot.id },
+              },
+            ],
+            evidence: [],
+            conflicts: [],
+            available: true,
+            supportsMicrophone: false,
+            supportsSpeaker: true,
+            supportsVideo: false,
+          };
+        })
+      : [];
+
+  const devices = [...reconciledDevices, ...physicalHubDevices];
 
   const deviceVolumesPct: Record<string, number> = {};
   const deviceByEntityId = new Map<string, PhysicalMediaDevice>();
@@ -395,6 +458,7 @@ export function projectUniversalMediaFromSnapshot(
     devices,
     nowPlayingSessions,
     savedGroups,
+    deviceProfiles: preferences.mediaDeviceProfiles ?? {},
     intercomEndpoints,
     receiverConfig,
     deviceVolumesPct,

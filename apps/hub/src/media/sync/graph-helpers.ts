@@ -6,7 +6,9 @@
  */
 
 import {
+  CHANNEL_LAYOUT_ROLES,
   compileGroupToMediaGraph,
+  type DeviceAudioProfile,
   type EndpointCalibrationRecord,
   type MediaGraph,
   type MediaMeterChannelLevel,
@@ -88,6 +90,7 @@ export function buildCompiledRouteGraph(input: {
   readonly targets: readonly PhysicalMediaDevice[];
   readonly savedGroup?: SavedMediaGroup;
   readonly calibrations?: Readonly<Record<string, EndpointCalibrationRecord>>;
+  readonly deviceProfiles?: Readonly<Record<string, DeviceAudioProfile>>;
 }): MediaGraph {
   const byId = new Map(input.targets.map((t) => [t.id, t]));
   const baseGroup: SavedMediaGroup =
@@ -115,15 +118,7 @@ export function buildCompiledRouteGraph(input: {
     hubId: input.coordinatorHubId,
   });
   const sourceChannels =
-    baseGroup.layout === '7.1.4'
-      ? 12
-      : baseGroup.layout === '7.1' || baseGroup.layout === '5.1.2'
-        ? 8
-        : baseGroup.layout === '5.1'
-          ? 6
-          : baseGroup.layout === 'mono'
-            ? 1
-            : 2;
+    baseGroup.layout !== 'custom' ? CHANNEL_LAYOUT_ROLES[baseGroup.layout].length : 2;
   return compileGroupToMediaGraph({
     sessionId: input.routeId,
     sourceNodeId: `src:${input.routeId}`,
@@ -139,5 +134,6 @@ export function buildCompiledRouteGraph(input: {
     group: baseGroup,
     devicesById: byId,
     endpointCalibrationsMs,
+    deviceProfiles: input.deviceProfiles,
   }).graph;
 }

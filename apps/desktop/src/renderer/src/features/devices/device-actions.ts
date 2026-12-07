@@ -13,12 +13,12 @@ import {
   toggleAppVisibilityPatch,
   toggleHomeVisibilityPatch,
 } from '@haus/core/transport';
-import { stripMasterOutlet, stripOutlets } from '../../model/device-relationships';
+import { stripMasterOutlet, stripOutlets } from '@haus/ha/view/device-relationships';
 import { buildAction, type HausAccessory, type HassEntity } from '../../model';
-import type { HomeView } from '../../model/home-view';
+import type { HomeView } from '@haus/ha/view/home-view';
 import { message, type HausController } from '../../hooks/useHaus';
-import { scenePresentation } from '../../model/scene-presentation';
-import { lightGroupActions } from '../../model/room-devices';
+import { scenePresentation } from '@haus/ha/view/scene-presentation';
+import { lightGroupActions } from '@haus/ha/view/room-devices';
 export type SelectedLightGroup = { key: string; memberIds: string[] };
 type Props = {
   haus: HausController;

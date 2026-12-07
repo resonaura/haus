@@ -2,6 +2,7 @@
 
 import { useCallback, useLayoutEffect, useRef, type ReactElement } from 'react';
 import { useGpuix } from '@gpuix/react';
+import { useHausDialogAnimating } from '../../primitives/dialog-motion.js';
 import type { HostBoxProps } from '../../renderers/host.js';
 import { assignRef } from '../../renderers/scroll-handle.js';
 
@@ -14,7 +15,9 @@ export function GpuiMeasuredBounds({
   readonly render: (props: HostBoxProps) => ReactElement;
 }) {
   const { renderer } = useGpuix();
+  const paused = useHausDialogAnimating();
   const id = useRef<number | undefined>(undefined);
+  const previous = useRef('');
   const callback = useRef(props.onBoundsChange);
   callback.current = props.onBoundsChange;
   const ref = useCallback(
@@ -28,19 +31,19 @@ export function GpuiMeasuredBounds({
     [props.boxRef],
   );
   useLayoutEffect(() => {
-    let previous = '';
+    if (paused) return undefined;
     const measure = () => {
       const bounds =
         id.current === undefined ? undefined : renderer?.getElementBounds?.(id.current);
       if (!bounds) return;
       const key = `${bounds.x}:${bounds.y}:${bounds.width}:${bounds.height}`;
-      if (key === previous) return;
-      previous = key;
+      if (key === previous.current) return;
+      previous.current = key;
       callback.current?.(bounds);
     };
     measure();
     const timer = setInterval(measure, 125);
     return () => clearInterval(timer);
-  }, [renderer, props.onBoundsChange]);
+  }, [renderer, paused]);
   return render({ ...props, boxRef: ref, onBoundsChange: undefined });
 }

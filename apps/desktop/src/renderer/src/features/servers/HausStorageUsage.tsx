@@ -20,7 +20,7 @@ import {
   Video,
 } from 'lucide-react';
 import { bytes } from './presentation';
-import type { HausStorageUsage as Usage } from './types';
+import type { HausStorageUsage as Usage } from '@haus/core/servers';
 
 const categories = {
   originals: ['Original Recordings', Video],

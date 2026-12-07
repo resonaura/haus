@@ -7,7 +7,12 @@
 
 import { BadRequestException, ForbiddenException, HttpException, HttpStatus } from '@nestjs/common';
 import type { ClientSession } from '@haus/core/auth';
-import type { MediaActorContext } from '@haus/core/media';
+import {
+  isValidMediaSafeId,
+  type MediaActorContext,
+  type PlaybackProfileId,
+} from '@haus/core/media';
+import { resolveCalibrationOrigin } from './calibration/origin.js';
 import type { HubMediaService } from './media.service.js';
 
 function isClientSession(value: unknown): value is ClientSession {
@@ -141,7 +146,6 @@ export function parseIntercomPcm(body?: { samplesBase64?: string; referenceBase6
   return { mic, ref };
 }
 
-import type { PlaybackProfileId } from '@haus/core/media';
 export type StartMediaRouteBody = {
   sourceKind?: 'home-device' | 'client-system-audio' | 'client-media' | 'hub-input';
   sourceLabel?: string;
@@ -154,3 +158,43 @@ export type StartMediaRouteBody = {
   controllerIsRemote?: boolean;
   authLeaseTtlMs?: number;
 };
+
+export interface SafeTestToneBody {
+  targetDeviceId?: string;
+  entityId?: string;
+  haDeviceId?: string;
+  audioSinkSelector?: string;
+  role?: string;
+  levelDbfs?: number;
+}
+
+function readOptionalSafeString(value: unknown, maxLen = 200): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > maxLen || /[\r\n]/.test(trimmed)) return undefined;
+  return trimmed;
+}
+
+export function parseSafeTestToneRequest(req: object, body?: SafeTestToneBody) {
+  const id = body?.targetDeviceId;
+  if (typeof id !== 'string') {
+    throw new BadRequestException({ error: 'invalid_target_device_id' });
+  }
+  const isPhysical = id.startsWith('physical:') && id.length <= 200 && !/[\r\n]/.test(id);
+  const isHubOutput = id.startsWith('hub-output:') && id.length <= 200 && !/[\r\n]/.test(id);
+  if (!isPhysical && !isHubOutput && !isValidMediaSafeId(id)) {
+    throw new BadRequestException({ error: 'invalid_target_device_id' });
+  }
+  const resolved = resolveCalibrationOrigin(req);
+  const publicHttpOrigin = resolved.origin || undefined;
+  return {
+    targetDeviceId: id,
+    entityId: readOptionalSafeString(body?.entityId),
+    haDeviceId: readOptionalSafeString(body?.haDeviceId),
+    audioSinkSelector: readOptionalSafeString(body?.audioSinkSelector),
+    role: readOptionalSafeString(body?.role, 32) ?? 'MONO',
+    levelDbfs:
+      typeof body?.levelDbfs === 'number' && Number.isFinite(body.levelDbfs) ? body.levelDbfs : -24,
+    publicHttpOrigin,
+  };
+}

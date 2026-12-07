@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { EntityActionQueue, OptimisticState } from '../model/optimistic';
+import { EntityActionQueue, OptimisticState } from '@haus/core/optimistic';
 import { createEmptySnapshot } from '../model/empty-home';
 import {
   dispatchQueuedAction,

@@ -8,7 +8,7 @@
 import { Box, Text } from '@haus/ui';
 import { Gpu } from 'lucide-react';
 import { bytes } from './presentation';
-import type { ServerHost } from './types';
+import type { ServerHost } from '@haus/core/servers';
 
 export function ServerGraphics({ host, fresh }: { host: ServerHost | null; fresh: boolean }) {
   const gpus = host?.gpus;

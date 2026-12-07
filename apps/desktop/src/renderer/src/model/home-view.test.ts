@@ -7,8 +7,8 @@
 
 import { describe, expect, it } from 'vitest';
 import { createDemoSnapshot, normalizeHome } from './index';
-import { buildHomeView } from './home-view';
-import { sanitizePreferences, type Preferences } from './preferences';
+import { buildHomeView } from '@haus/ha/view/home-view';
+import { sanitizePreferences, type Preferences } from '@haus/core/preferences';
 import type { Snapshot } from './types';
 
 const view = (snapshot: Snapshot, patch: Partial<Preferences> = {}) =>

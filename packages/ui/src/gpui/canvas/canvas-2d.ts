@@ -9,8 +9,16 @@ import { createCanvas, type Canvas, type SKRSContext2D } from '@napi-rs/canvas';
 
 export type Canvas2dPresentCallback = (width: number, height: number, rgba: Uint8Array) => void;
 
+/** Resolves `@napi-rs/canvas` for off-thread font-catalog prewarming by desktop hosts. */
+export function resolveGpuiCanvasModuleUrl(): string | undefined {
+  try {
+    return import.meta.resolve('@napi-rs/canvas');
+  } catch {
+    return undefined;
+  }
+}
+
 const MUTATING_2D_METHODS = new Set<string | symbol>([
-  'clearRect',
   'fillRect',
   'strokeRect',
   'fill',
@@ -64,7 +72,8 @@ export class NativeCanvas2dSurface {
     if (w === this.skia.width && h === this.skia.height) return;
     this.skia = createCanvas(w, h);
     this.rawCtx = this.skia.getContext('2d');
-    this.scheduleFlush();
+    // Keep the previous GPU frame presented until the caller paints and flushes the resized surface.
+    this.dirty = false;
   }
 
   flushNow(): void {

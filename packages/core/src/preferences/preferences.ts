@@ -16,10 +16,12 @@ import { sanitizeSavedLightPresets, type SavedLightPreset } from '../optimistic/
 import {
   sanitizeCameraTalkbackTargets,
   sanitizeMediaCalibrations,
+  sanitizeMediaDeviceProfiles,
   sanitizeMediaReceivers,
   sanitizeSavedMediaGroups,
   sanitizeSavedMediaRoutes,
   type CameraTalkbackDestinationConfig,
+  type DeviceAudioProfile,
   type EndpointCalibrationRecord,
   type HubMediaReceiverConfig,
   type SavedMediaGroup,
@@ -171,6 +173,7 @@ export type Preferences = {
   mediaRoutes?: Record<string, SavedSystemAudioRoute>;
   mediaReceivers?: Record<string, HubMediaReceiverConfig>;
   mediaCalibrations?: Record<string, EndpointCalibrationRecord>;
+  mediaDeviceProfiles?: Record<string, DeviceAudioProfile>;
   cameraTalkbackTargets?: Record<string, CameraTalkbackDestinationConfig>;
   lightMemories?: HomeLightMemories;
   lightPresets?: SavedLightPreset[];
@@ -198,6 +201,7 @@ export const defaults: Preferences = {
   mediaRoutes: {},
   mediaReceivers: {},
   mediaCalibrations: {},
+  mediaDeviceProfiles: {},
   cameraTalkbackTargets: {},
   adaptiveLighting: {},
 };
@@ -314,6 +318,7 @@ export const sanitizePreferences = (value: unknown): Preferences => {
     mediaRoutes: sanitizeSavedMediaRoutes(input.mediaRoutes),
     mediaReceivers: sanitizeMediaReceivers(input.mediaReceivers),
     mediaCalibrations: sanitizeMediaCalibrations(input.mediaCalibrations),
+    mediaDeviceProfiles: sanitizeMediaDeviceProfiles(input.mediaDeviceProfiles),
     cameraTalkbackTargets: sanitizeCameraTalkbackTargets(input.cameraTalkbackTargets),
     autoGroupLights: input.autoGroupLights !== false,
     disabledLightGroups: Array.isArray(input.disabledLightGroups)

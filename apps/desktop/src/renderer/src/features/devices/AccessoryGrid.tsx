@@ -7,8 +7,8 @@
 
 import { useCallback, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import type { HausAccessory, HausRoom } from '../../model';
-import type { Preferences } from '../../model/preferences';
-import { orderRoomDevices, groupNumberedLights } from '../../model/room-devices';
+import type { Preferences } from '@haus/core/preferences';
+import { orderRoomDevices, groupNumberedLights } from '@haus/ha/view/room-devices';
 import { AccessoryTile } from './AccessoryTile';
 import { triggerHaptic } from '../../components/ui/haptics';
 import { PresenceGrid } from '@haus/ui/web';

@@ -10,7 +10,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { Box, HausButton, Pressable, px, Text } from '@haus/ui';
 import { Film } from 'lucide-react';
 import { SmoothImage } from '@haus/ui/web';
-import type { CameraEvent } from '../../model/camera-history';
+import type { CameraEvent } from '@haus/core/transport';
 export function RecordingRail({
   events,
   selectedId,

@@ -14,7 +14,7 @@ import {
   serverManagementId,
 } from './server-connections';
 import { telemetryIsFresh } from './presentation';
-import type { HomeServer } from './types';
+import type { HomeServer } from '@haus/core/servers';
 
 const id = 'ssh:98406f80-75ca-4c91-9633-23cc2f32a100';
 const profile: ServerSshServer = {

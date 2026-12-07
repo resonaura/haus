@@ -8,7 +8,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { afterEach, expect, it } from 'vitest';
 import { HausHelper } from './helper';
-import type { HomeAssistantConnection } from './connection';
+import type { HomeAssistantConnection } from '@haus/ha/native/connection';
 
 const cleanup: (() => Promise<void>)[] = [];
 afterEach(async () => {

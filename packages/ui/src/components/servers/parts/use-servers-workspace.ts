@@ -22,6 +22,11 @@ import type {
   PortableServersManagementPort,
   ServerDevicePreferenceInput,
 } from '../servers-workspace.js';
+import {
+  readCachedServerHistory,
+  writeCachedServerHistory,
+  type ServerHistoryNamespace,
+} from './history.js';
 import { appendHistoryTick, applyServerPreferences } from './server-options-dialog.js';
 
 export function useServersWorkspaceController({
@@ -37,13 +42,18 @@ export function useServersWorkspaceController({
   readonly port?: PortableServersManagementPort;
   readonly onActiveServerChange?: (selection: ActiveServerSelection | undefined) => void;
 }) {
+  const historyNamespace: ServerHistoryNamespace = demo ? 'demo' : 'live';
   const demoInitial = useMemo(() => (demo ? buildDemoServersState() : undefined), [demo]);
   const [rawServers, setRawServers] = useState<readonly ServerSummaryRecord[]>(
     () => demoInitial?.servers ?? [],
   );
   const [historyByServer, setHistoryByServer] = useState<
     Readonly<Record<string, readonly ServerResourceSample[]>>
-  >(() => demoInitial?.historyByServerId ?? {});
+  >(() => {
+    const cached = readCachedServerHistory(historyNamespace);
+    if (Object.keys(cached).length > 0) return cached;
+    return demoInitial?.historyByServerId ?? {};
+  });
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
   const [activeTab, setActiveTab] = useState<ServerDetailTabId>('overview');
   const [loading, setLoading] = useState(false);
@@ -59,6 +69,26 @@ export function useServersWorkspaceController({
 
   const rawServersRef = useRef(rawServers);
   rawServersRef.current = rawServers;
+  const prevNamespaceRef = useRef(historyNamespace);
+
+  useEffect(() => {
+    if (prevNamespaceRef.current === historyNamespace) return;
+    prevNamespaceRef.current = historyNamespace;
+    const cached = readCachedServerHistory(historyNamespace);
+    if (Object.keys(cached).length > 0) {
+      setHistoryByServer(cached);
+    } else if (demoInitial) {
+      setHistoryByServer(demoInitial.historyByServerId ?? {});
+    } else {
+      setHistoryByServer({});
+    }
+  }, [historyNamespace, demoInitial]);
+
+  useEffect(() => {
+    if (Object.keys(historyByServer).length > 0) {
+      writeCachedServerHistory(historyNamespace, historyByServer);
+    }
+  }, [historyNamespace, historyByServer]);
 
   const servers = useMemo(
     () => applyServerPreferences(rawServers, rooms, serverPreferences),
@@ -66,10 +96,21 @@ export function useServersWorkspaceController({
   );
 
   const recordSampleBatch = useCallback(
-    (items: readonly ServerSummaryRecord[], timestamp: number) => {
+    (items: readonly ServerSummaryRecord[], timestamp: number, seedOnly = false) => {
       setHistoryByServer((prev) => {
+        if (
+          seedOnly &&
+          items.every((item) => {
+            const last = prev[item.id]?.at(-1);
+            return last !== undefined && timestamp - last.time < 1_500;
+          })
+        ) {
+          return prev;
+        }
         const next: Record<string, readonly ServerResourceSample[]> = { ...prev };
         for (const item of items) {
+          const last = prev[item.id]?.at(-1);
+          if (seedOnly && last !== undefined && timestamp - last.time < 1_500) continue;
           const online = item.online === true && item.monitoringOnline !== false;
           const sample: ServerResourceSample = {
             time: timestamp,
@@ -106,7 +147,8 @@ export function useServersWorkspaceController({
         ]);
         setRawServers(loaded);
         if (loadedCluster) setCluster(loadedCluster);
-        recordSampleBatch(loaded, Date.now());
+        // Seed initial sample once per server; steady 1s sampling timer drives uniform cadence.
+        recordSampleBatch(loaded, Date.now(), true);
         setError('');
       } catch (err: unknown) {
         setError(err instanceof Error ? err.message : 'Could not load server telemetry.');
@@ -130,6 +172,7 @@ export function useServersWorkspaceController({
       tick += 1;
       const now = Date.now();
       if (demo) {
+        const nextDemoVals = new Map<string, { cpu: number; memory: number }>();
         setHistoryByServer((prev) => {
           const next: Record<string, readonly ServerResourceSample[]> = { ...prev };
           for (const item of rawServersRef.current) {
@@ -137,12 +180,18 @@ export function useServersWorkspaceController({
             const base = current.at(-1);
             const cpu = Math.max(
               0.04,
-              Math.min(0.92, (base?.cpu ?? item.cpuUsage ?? 0.2) + Math.sin(tick * 0.55) * 0.022),
+              Math.min(
+                0.92,
+                (base?.cpu ?? item.cpuUsage ?? 0.2) +
+                  Math.sin(tick * 0.42) * 0.024 +
+                  Math.cos(tick * 0.19) * 0.012,
+              ),
             );
             const memory = Math.max(
-              0.1,
-              Math.min(0.95, (base?.memory ?? 0.4) + Math.cos(tick * 0.35) * 0.006),
+              0.12,
+              Math.min(0.94, (base?.memory ?? 0.4) + Math.cos(tick * 0.27) * 0.006),
             );
+            nextDemoVals.set(item.id, { cpu, memory });
             next[item.id] = appendHistoryTick(current, {
               time: now,
               cpu,
@@ -152,9 +201,23 @@ export function useServersWorkspaceController({
           }
           return next;
         });
+        setRawServers((prev) =>
+          prev.map((item) => {
+            const updated = nextDemoVals.get(item.id);
+            if (!updated) return item;
+            return {
+              ...item,
+              cpuUsage: updated.cpu,
+              memoryUsedBytes:
+                item.memoryTotalBytes !== null
+                  ? Math.round(item.memoryTotalBytes * updated.memory)
+                  : item.memoryUsedBytes,
+            };
+          }),
+        );
         return;
       }
-      if (rawServersRef.current.length > 0) recordSampleBatch(rawServersRef.current, now);
+      if (rawServersRef.current.length > 0) recordSampleBatch(rawServersRef.current, now, false);
     }, 1000);
     return () => clearInterval(timer);
   }, [demo, recordSampleBatch]);

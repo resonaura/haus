@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { applyNotificationUpdate, homeNotifications } from './notifications';
+import { applyNotificationUpdate, homeNotifications } from '@haus/core/transport';
 import type { HassEntity } from './types';
 describe('live home notification feed', () => {
   it('reconciles full notification sets, updates and removals without duplicates', () => {

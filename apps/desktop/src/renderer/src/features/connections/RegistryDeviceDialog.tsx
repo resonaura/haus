@@ -12,7 +12,7 @@ import { Dialog } from '@haus/ui/components';
 import { HausIdProperties } from '../../components/ui/haus-id';
 import { resolveDeviceHausId, type Device, type Snapshot } from '../../model';
 import { ExportSettings } from '../devices/publication/export';
-import type { RegistryController } from '../../ha/registry';
+import type { RegistryController } from '@haus/ha/ui/registry';
 import { tuyaPendingCopy, type TuyaPendingCamera } from './flow/tuya-camera-pending';
 export function RegistryDeviceDialog({
   device,

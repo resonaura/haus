@@ -9,9 +9,9 @@ import { useMemo, useState } from 'react';
 import { Box, CheckboxInput, HausButton, Select, Text } from '@haus/ui';
 import { ArrowRight, Check, MoveRight } from 'lucide-react';
 import { Dialog } from '@haus/ui/components';
-import { deviceArea, planDeviceMoves, type DeviceMove } from '../../model/registry';
+import { deviceArea, planDeviceMoves, type DeviceMove } from '@haus/ha/view/registry';
 import type { Snapshot } from '../../model';
-import type { MoveResult, RegistryController } from '../../ha/registry';
+import type { MoveResult, RegistryController } from '@haus/ha/ui/registry';
 
 export function DeviceMoveDialog({
   ids,

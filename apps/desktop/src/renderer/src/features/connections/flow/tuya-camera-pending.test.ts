@@ -9,7 +9,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { createDemoSnapshot, normalizeHome, type Snapshot } from '../../../model';
-import { RegistryController } from '../../../ha/registry';
+import { RegistryController } from '@haus/ha/ui/registry';
 import { DeviceInventory } from '../DeviceInventory';
 import { InventoryRow } from '../InventoryRow';
 import { IntegrationAttentionList } from '../details/IntegrationAttentionList';

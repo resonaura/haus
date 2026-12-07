@@ -13,7 +13,7 @@ import {
   type IntegrationEntry,
 } from '../../../ha/management';
 import type { Device, Snapshot } from '../../../model';
-import type { RepairIssue } from '../../../model/notifications';
+import type { RepairIssue } from '@haus/core/transport';
 import { familyName, groupAddonFamilies, integrationFamily } from '../details/families';
 
 export type UpdateCategory =

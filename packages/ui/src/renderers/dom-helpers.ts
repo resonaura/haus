@@ -26,6 +26,8 @@ export interface RawPointerEventLike {
   readonly clientX: number;
   readonly clientY: number;
   readonly currentTarget: Element;
+  preventDefault?(): void;
+  stopPropagation?(): void;
 }
 
 export function wrapSurfacePointerEvent(event: RawPointerEventLike): HostSurfacePointerEvent {
@@ -61,6 +63,8 @@ export function wrapSurfacePointerEvent(event: RawPointerEventLike): HostSurface
         // Ignore when pointer capture was already released by pointerup.
       }
     },
+    preventDefault: () => event.preventDefault?.(),
+    stopPropagation: () => event.stopPropagation?.(),
   };
 }
 

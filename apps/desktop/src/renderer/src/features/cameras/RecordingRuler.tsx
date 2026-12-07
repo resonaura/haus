@@ -11,7 +11,7 @@ import {
   chronologicalRecordings,
   type CameraEvent,
   type CameraAvailability,
-} from '../../model/camera-history';
+} from '@haus/core/transport';
 export function RecordingRuler({
   events,
   offline,

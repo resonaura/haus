@@ -7,15 +7,20 @@
 
 import {
   authorizeMediaAction,
+  sanitizeMediaReceivers,
   type HubMediaReceiverConfig,
   type MediaActorContext,
 } from '@haus/core/media';
 import type { HubReceiverCoordinator, ReceiverCoordinatorStatus } from '@haus/media';
+import type { IPreferencesService } from '../preferences/preferences.controller.js';
 import type { MediaClusterBridge } from './cluster-bridge.js';
+import type { HubReceiverOutputSink } from './receiver-output.js';
 
-/** Authorizes, applies and cluster-broadcasts a local Hub receiver reconfiguration. */
+/** Authorizes, persists, applies (including multi-output sink sync), and cluster-broadcasts Hub receiver config. */
 export async function reconfigureLocalReceiver(input: {
   readonly receiver?: HubReceiverCoordinator;
+  readonly outputSink?: HubReceiverOutputSink;
+  readonly preferencesService?: IPreferencesService;
   readonly clusterBridge?: MediaClusterBridge;
   readonly homeId: string;
   readonly next: HubMediaReceiverConfig;
@@ -31,7 +36,25 @@ export async function reconfigureLocalReceiver(input: {
     });
     if (!auth.allowed) throw new Error(auth.reason ?? 'unauthorized_receiver_config');
   }
-  const res = await input.receiver?.reconfigure(input.next);
+
+  const sanitizedMap = sanitizeMediaReceivers({ [input.next.hubId]: input.next });
+  const normalized = sanitizedMap[input.next.hubId] ?? input.next;
+
+  input.outputSink?.updateConfig(normalized);
+
+  if (input.preferencesService) {
+    const snap = await input.preferencesService.get().catch(() => undefined);
+    if (snap) {
+      const existing = sanitizeMediaReceivers(snap.value?.mediaReceivers);
+      await input.preferencesService
+        .patch(snap.revision, {
+          mediaReceivers: { ...existing, [normalized.hubId]: normalized },
+        })
+        .catch(() => undefined);
+    }
+  }
+
+  const res = await input.receiver?.reconfigure(normalized);
   if (res && input.clusterBridge?.hasTrustedPeers()) {
     void input.clusterBridge.broadcastReceiverAvailability({
       hubId: res.hubId,

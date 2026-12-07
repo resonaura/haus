@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import { colorToken, corners, insets, pct } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
-import { HausButton, Row, Stack, Text } from '../../primitives/index.js';
+import { HausButton, Row, Text } from '../../primitives/index.js';
 import type { UniversalMediaWorkspaceProps } from './media-workspace.js';
 
 export function SystemAudioBanner({
@@ -42,43 +42,43 @@ export function SystemAudioBanner({
             id="system-audio-driver-banner"
             justify="between"
             align="center"
-            gapPx={12}
+            gapPx={10}
             wrap
             style={{
-              layout: { width: pct(100), padding: insets(12, 14) },
+              layout: { width: pct(100), padding: insets(7, 12) },
               material: new SolidMaterial(colorToken('surfaceSecondary')),
-              border: { width: 1, color: colorToken('border') },
-              corners: corners(16),
+              border: { width: 1, color: colorToken('borderSubtle') },
+              corners: corners(12),
             }}
           >
-            <Stack gapPx={2} style={{ layout: { flexGrow: 1, flexShrink: 1 } }}>
-              <Text size={12.5} weight={600}>
+            <Row align="center" gapPx={8} wrap style={{ layout: { flexGrow: 1, flexShrink: 1 } }}>
+              <Text size={12} weight={600}>
                 {isInstallingDriver
                   ? 'Installing Haus Audio driver…'
                   : needsDriverInstall
                     ? 'Enable Haus Audio system output'
                     : systemDriverStatus.isDefaultOutput
-                      ? 'Haus Audio is your system sound output'
-                      : 'Haus Audio is ready'}
+                      ? 'Haus Audio active'
+                      : 'Haus Audio ready'}
               </Text>
               <Text size={11} tone="muted">
                 {systemDriverStatus.lastError
-                  ? `Last error: ${systemDriverStatus.lastError}`
+                  ? `Error: ${systemDriverStatus.lastError}`
                   : isInstallingDriver
-                    ? 'Approve the macOS administrator prompt to install HausAudio.driver into Core Audio.'
+                    ? 'Approve the macOS prompt to install HausAudio.driver.'
                     : needsDriverInstall
-                      ? 'Install the Haus Audio driver to stream computer audio directly to any room.'
+                      ? 'Install the driver to route computer audio to any room.'
                       : systemDriverStatus.isDefaultOutput
-                        ? 'Pick one or more speakers below, or restore your previous system output anytime.'
-                        : 'Switch your computer output to Haus Audio to route any app to your home speakers.'}
+                        ? 'System audio is routed through Haus.'
+                        : 'Route any app audio to your home speakers.'}
               </Text>
               {systemDriverStatus.capture && (
-                <Text id="system-audio-backend" size={10} tone="muted">
-                  {`Direct driver PCM · ${systemDriverStatus.capture.sampleRate} Hz · ${systemDriverStatus.capture.channels} channels · IPC ${systemDriverStatus.capture.ipcAbiVersion ?? 'unknown'}`}
+                <Text id="system-audio-backend" size={10} tone="muted" mono>
+                  {`${systemDriverStatus.capture.sampleRate} Hz · ${systemDriverStatus.capture.channels} ch · IPC ${systemDriverStatus.capture.ipcAbiVersion ?? '?'}`}
                 </Text>
               )}
-            </Stack>
-            <Row gapPx={8} align="center">
+            </Row>
+            <Row gapPx={6} align="center">
               {needsDriverInstall && onInstallSystemDriver && (
                 <HausButton
                   id="install-haus-audio-driver"

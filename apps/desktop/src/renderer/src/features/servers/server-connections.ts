@@ -6,7 +6,7 @@
  */
 
 import type { ServerSshHubTarget, ServerSshServer } from '../../../../shared/terminal';
-import type { HomeServer } from './types';
+import type { HomeServer } from '@haus/core/servers';
 
 const LOOPBACK_HOSTS = new Set([
   'localhost',

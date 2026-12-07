@@ -12,7 +12,7 @@ import React, {
 } from "react"
 import type { ReactElement, ReactNode } from "react"
 import type { EventPayload } from "@gpuix/native"
-import type { KeyEvent, Props, PublicInstance } from "../types/host.js"
+import type { InteractiveEvent, KeyEvent, Props, PublicInstance } from "../types/host.js"
 import { useGpuix } from "../hooks/use-gpuix.js"
 import {
   FloatingLayer,
@@ -366,7 +366,7 @@ export const SelectItem = forwardRef<PublicInstance, SelectItemProps>(
       onMouseEnter?.(event)
       if (!disabled && !context.disabled) context.setActiveValue(value)
     }
-    const onItemClick = (event: EventPayload) => {
+    const onItemClick = (event: InteractiveEvent) => {
       onClick?.(event)
       if (!disabled && !context.disabled) context.selectValue(value)
     }

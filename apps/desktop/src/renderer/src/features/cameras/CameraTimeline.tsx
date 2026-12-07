@@ -11,13 +11,9 @@ import { Box, HausButton, HausScrollArea, HausSpinner, Heading, Pressable, Text 
 import { Clock3, Download, Film, Play, Pause, Settings2 } from 'lucide-react';
 import { RecordingCalendar } from './RecordingCalendar';
 import { useRecordingHistory } from './useRecordingHistory';
-import { recordingDay, recordingDayRange } from '../../model/recording-calendar';
-import { useDelayedPending } from '../../hooks/useDelayedPending';
-import { RecordingRuler } from './RecordingRuler';
-import { RecordingRail } from './RecordingRail';
-import { CameraFilmstrip, cameraGlass } from '@haus/ui/components';
-import { message } from '../../hooks/useHaus';
 import {
+  recordingDay,
+  recordingDayRange,
   activeCameraCalendarDay,
   chronologicalRecordings,
   recordingStart,
@@ -25,8 +21,13 @@ import {
   canPlayOriginalImmediately,
   resolveCalendarTimelineTarget,
   type CameraEvent,
-} from '../../model/camera-history';
-export type { CameraEvent } from '../../model/camera-history';
+} from '@haus/core/transport';
+import { useDelayedPending } from '../../hooks/useDelayedPending';
+import { RecordingRuler } from './RecordingRuler';
+import { RecordingRail } from './RecordingRail';
+import { CameraFilmstrip, cameraGlass } from '@haus/ui/components';
+import { message } from '../../hooks/useHaus';
+export type { CameraEvent } from '@haus/core/transport';
 const eventKind = (kind: string) =>
   ({
     motion: 'Motion',

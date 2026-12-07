@@ -7,8 +7,8 @@
 
 import { describe, it, expect } from 'vitest';
 import { normalizeHome, type Snapshot } from '../../model';
-import { defaults } from '../../model/preferences';
-import { buildHomeView } from '../../model/home-view';
+import { defaults } from '@haus/core/preferences';
+import { buildHomeView } from '@haus/ha/view/home-view';
 import { buildRoomDeviceCandidates, mergeRoomIcons } from './room-candidates';
 
 function sampleSnapshot(): Snapshot {

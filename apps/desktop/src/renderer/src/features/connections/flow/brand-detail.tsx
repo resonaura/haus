@@ -7,7 +7,7 @@
 
 import { Box, HausButton, Heading, Text } from '@haus/ui';
 import { ArrowLeft, Layers, Settings2 } from 'lucide-react';
-import { BrandIcon } from '../../../components/brand/BrandIcon';
+import { BrandIcon } from '@haus/ui/components';
 import { HausGoveeGroupView, type HausGoveeEngineItem } from '../../apps/haus-govee-group';
 import { formatStabilityMedal, VENDOR_GROUP_WHY_DEFAULT } from '../../apps/vendor-grouping';
 import type { IntegrationCatalogItem } from './integration-grid';

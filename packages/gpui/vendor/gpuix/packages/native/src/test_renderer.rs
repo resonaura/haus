@@ -907,7 +907,14 @@ impl TestGpuixRenderer {
         let height = crate::renderer::dimension_u32(height, "height")?;
         let format = crate::custom_elements::img::PixelFormat::parse(format.as_deref())
             .map_err(Error::from_reason)?;
-        let bytes = pixels.to_vec();
+        let bytes = crate::custom_elements::img::copy_pixels_to_bgra(
+            width,
+            height,
+            pixels.as_ref(),
+            format,
+        )
+        .map_err(Error::from_reason)?;
+        let format = crate::custom_elements::img::PixelFormat::Bgra;
         with_test_state(|cx, window, view| {
             let view = view.clone();
             cx.update_window(window, |_, window, app| {

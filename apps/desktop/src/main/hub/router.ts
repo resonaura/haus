@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
-import type { HomeAssistantConnection } from '../connection';
+import type { HomeAssistantConnection } from '@haus/ha/native/connection';
 import type { NativeSession } from '../../shared/native';
 import { normalizeServerUrl } from '../validation';
 import type { HubConnection } from './connection';

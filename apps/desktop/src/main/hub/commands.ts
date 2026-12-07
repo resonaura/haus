@@ -269,6 +269,19 @@ export function translateService(
       if (service === 'turn_on' || service === 'turn_off') {
         return { ...base, capability: 'on_off', command: service };
       }
+      if (service === 'play_media' && typeof data.media_content_id === 'string') {
+        return {
+          ...base,
+          capability: 'media_playback',
+          command: 'play_media',
+          parameters: {
+            media_content_id: data.media_content_id,
+            media_content_type:
+              typeof data.media_content_type === 'string' ? data.media_content_type : 'music',
+            ...(typeof data.announce === 'boolean' ? { announce: data.announce } : {}),
+          },
+        };
+      }
       if (['media_play', 'media_pause', 'media_play_pause', 'media_stop'].includes(service)) {
         return {
           ...base,

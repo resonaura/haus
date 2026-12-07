@@ -41,6 +41,8 @@ export interface CreateCalibrationSessionInput {
   readonly captureMode: CalibrationCaptureMode;
   readonly listeningPositionId?: string;
   readonly publicOrigin: string;
+  readonly selfSignedTls?: boolean;
+  readonly certificateDownloadUrl?: string;
   readonly targets: readonly Omit<CalibrationTargetSpeaker, 'status' | 'trialsCompleted'>[];
   readonly baselineCompensationByEndpoint?: ReadonlyMap<string, number>;
   readonly ttlMs?: number;

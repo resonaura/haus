@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { lightColor } from './light-color';
+import { lightColor } from '@haus/core/optimistic';
 import type { HassEntity } from './types';
 const color = (attributes: Record<string, unknown>) =>
   lightColor({

@@ -2,8 +2,7 @@
 
 import { forwardRef } from "react"
 import type { ReactElement, ReactNode } from "react"
-import type { EventPayload } from "@gpuix/native"
-import type { KeyEvent, Props, PublicInstance, StyleDesc } from "../types/host.js"
+import type { InteractiveEvent, KeyEvent, Props, PublicInstance, StyleDesc } from "../types/host.js"
 import { renderSlot, resolveStyle, type StateStyle } from "./floating.js"
 
 export interface ButtonState {
@@ -14,7 +13,7 @@ export interface ButtonBehavior {
   disabled?: boolean
   /** Keep a disabled button in the Tab order, for example while it saves. */
   focusableWhenDisabled?: boolean
-  onClick?: (event: EventPayload) => void
+  onClick?: (event: InteractiveEvent) => void
   onKeyDown?: (event: KeyEvent) => void
   onKeyUp?: (event: KeyEvent) => void
   tabIndex?: number
@@ -37,7 +36,7 @@ export function buttonProps({
     role: "button",
     // Unset keeps an `asChild` child's own tabIndex; renderSlot defaults to 0.
     tabIndex: disabled && !focusableWhenDisabled ? -1 : tabIndex,
-    onClick: (event: EventPayload) => {
+    onClick: (event: InteractiveEvent) => {
       if (!disabled) onClick?.(event)
     },
     onKeyDown: (event: KeyEvent) => {

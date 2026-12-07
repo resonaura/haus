@@ -11,7 +11,7 @@ import {
   departureDuration,
   reconcileDepartures,
   userClickHoldDuration,
-} from './departures';
+} from '@haus/core/optimistic';
 
 it('retains Off briefly without extending its deadline on later telemetry, then releases its row', () => {
   let entries = reconcileDepartures([], ['a', 'b'], ['a', 'b'], 0);

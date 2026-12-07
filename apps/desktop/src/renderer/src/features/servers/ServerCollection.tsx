@@ -11,7 +11,7 @@ import { Server } from 'lucide-react';
 import { useServers } from './useServers';
 import { groupServersByRoom, type ServerDevicePreferences, type ServerRoom } from './server-rooms';
 import { ServerCard } from './ServerCard';
-import type { ServerDevicePreference } from '../../model/preferences';
+import type { ServerDevicePreference } from '@haus/core/preferences';
 import { serversForView } from './server-catalog';
 
 export function ServerCollection({

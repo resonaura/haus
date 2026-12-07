@@ -3,6 +3,7 @@
 export * from './cluster-banner.js';
 export * from './cluster-modal.js';
 export * from './operation-progress.js';
+export * from './parts/history.js';
 export * from './server-card.js';
 export * from './server-console.js';
 export * from './server-detail.js';

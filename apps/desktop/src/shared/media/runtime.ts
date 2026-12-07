@@ -8,7 +8,7 @@ export interface UniversalMediaRuntime {
   readonly snapshot: Pick<Snapshot, 'states' | 'areas' | 'devices' | 'entities' | 'config'>;
   readonly preferences: Pick<
     Preferences,
-    'mediaGroups' | 'mediaReceivers' | 'cameraTalkbackTargets' | 'hiddenApp'
+    'mediaGroups' | 'mediaReceivers' | 'mediaDeviceProfiles' | 'cameraTalkbackTargets' | 'hiddenApp'
   >;
   readonly hubId?: string;
   readonly hubName?: string;

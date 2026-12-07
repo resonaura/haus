@@ -262,28 +262,30 @@ export function mapCoreInternalFormat(
 ): { readonly internalFormat: number; readonly format: number; readonly type: number } {
   let mappedInternal = internalFormat;
   let mappedFormat = format;
+  const mappedType = type === 0x8d61 ? WEBGL2_CONSTANTS.HALF_FLOAT : type;
   if (mappedFormat === WEBGL2_CONSTANTS.LUMINANCE || mappedFormat === WEBGL2_CONSTANTS.ALPHA) {
     mappedFormat = WEBGL2_CONSTANTS.RED;
   } else if (mappedFormat === WEBGL2_CONSTANTS.LUMINANCE_ALPHA) {
     mappedFormat = WEBGL2_CONSTANTS.RG;
   }
   if (mappedInternal === WEBGL2_CONSTANTS.LUMINANCE || mappedInternal === WEBGL2_CONSTANTS.ALPHA) {
-    mappedInternal = type === WEBGL2_CONSTANTS.FLOAT ? WEBGL2_CONSTANTS.R32F : WEBGL2_CONSTANTS.R8;
+    mappedInternal =
+      mappedType === WEBGL2_CONSTANTS.FLOAT ? WEBGL2_CONSTANTS.R32F : WEBGL2_CONSTANTS.R8;
   } else if (mappedInternal === WEBGL2_CONSTANTS.LUMINANCE_ALPHA) {
     mappedInternal =
-      type === WEBGL2_CONSTANTS.FLOAT ? WEBGL2_CONSTANTS.RG32F : WEBGL2_CONSTANTS.RG8;
+      mappedType === WEBGL2_CONSTANTS.FLOAT ? WEBGL2_CONSTANTS.RG32F : WEBGL2_CONSTANTS.RG8;
   } else if (mappedInternal === WEBGL2_CONSTANTS.RGBA) {
     mappedInternal =
-      type === WEBGL2_CONSTANTS.FLOAT
+      mappedType === WEBGL2_CONSTANTS.FLOAT
         ? WEBGL2_CONSTANTS.RGBA32F
-        : type === WEBGL2_CONSTANTS.HALF_FLOAT
+        : mappedType === WEBGL2_CONSTANTS.HALF_FLOAT
           ? WEBGL2_CONSTANTS.RGBA16F
           : WEBGL2_CONSTANTS.RGBA8;
   } else if (mappedInternal === WEBGL2_CONSTANTS.RGB) {
     mappedInternal =
-      type === WEBGL2_CONSTANTS.FLOAT
+      mappedType === WEBGL2_CONSTANTS.FLOAT
         ? WEBGL2_CONSTANTS.RGB32F
-        : type === WEBGL2_CONSTANTS.HALF_FLOAT
+        : mappedType === WEBGL2_CONSTANTS.HALF_FLOAT
           ? WEBGL2_CONSTANTS.RGB16F
           : WEBGL2_CONSTANTS.RGB8;
   } else if (mappedInternal === WEBGL2_CONSTANTS.RGB565) {
@@ -291,5 +293,5 @@ export function mapCoreInternalFormat(
   } else if (mappedInternal === WEBGL2_CONSTANTS.DEPTH_STENCIL) {
     mappedInternal = WEBGL2_CONSTANTS.DEPTH24_STENCIL8;
   }
-  return { internalFormat: mappedInternal, format: mappedFormat, type };
+  return { internalFormat: mappedInternal, format: mappedFormat, type: mappedType };
 }

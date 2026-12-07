@@ -11,7 +11,7 @@ import {
   resolveServerIcon,
   sanitizeServerIcon,
   serverIconOptions,
-} from './server-icon';
+} from '@haus/ha/view/server-icon';
 
 describe('server icon identity', () => {
   it('identifies Home Assistant independently of its Linux host', () => {

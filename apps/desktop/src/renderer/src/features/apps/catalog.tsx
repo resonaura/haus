@@ -16,8 +16,7 @@ import {
   TextInput,
 } from '@haus/ui';
 import { ArrowLeft, Box, FolderGit2, Layers, RefreshCw, Search } from 'lucide-react';
-import { BrandIcon } from '../../components/brand/BrandIcon';
-import { FeatureLoading, EmptyState } from '@haus/ui/components';
+import { BrandIcon, FeatureLoading, EmptyState } from '@haus/ui/components';
 import { appRequest, type InstalledApp } from './api';
 import { parseCatalog, type CatalogAppSummary } from './catalog-api';
 import { CatalogAppCard, CatalogVendorGroupCard } from './catalog-cards';

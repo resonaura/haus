@@ -6,7 +6,7 @@
  */
 
 import type { NativeEvent } from '../../../shared/native';
-import type { HomeCache } from '../../home-cache';
+import type { HomeCache } from '@haus/core/hub';
 import { SERVICES, type HubCommand } from '../commands';
 import { decodeHaSnapshot } from '@haus/ha/snapshot';
 import { buildView } from '../entities';

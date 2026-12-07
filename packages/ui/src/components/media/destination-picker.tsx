@@ -8,13 +8,16 @@
 import { useMemo, useState } from 'react';
 import {
   partitionDestinationsByScope,
+  type DeviceAudioProfile,
   type MediaProtocolId,
   type PhysicalMediaDevice,
   type SavedMediaGroup,
+  type SpeakerRole,
 } from '@haus/core/media';
 import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
 import {
+  Grid,
   HausButton,
   Pressable,
   Row,
@@ -36,6 +39,7 @@ export interface MediaDestinationPickerProps {
   readonly interruptedReason?: string;
   readonly canRestorePreviousOsOutput?: boolean;
   readonly devices: readonly PhysicalMediaDevice[];
+  readonly deviceProfiles?: Readonly<Record<string, DeviceAudioProfile>>;
   readonly savedGroups: readonly SavedMediaGroup[];
   readonly selectedDeviceIds: readonly string[];
   readonly selectedGroupId?: string;
@@ -52,6 +56,8 @@ export interface MediaDestinationPickerProps {
   readonly onMasterMute?: (muted: boolean) => void;
   readonly onEmergencyStop?: () => void;
   readonly onOverrideProtocol?: (deviceId: string, protocol: MediaProtocolId | undefined) => void;
+  readonly onSaveDeviceProfile?: (profile: DeviceAudioProfile) => void;
+  readonly onTestChannelTone?: (deviceId: string, role: SpeakerRole) => void;
   readonly onAuthorizeNearby?: (deviceId: string) => void;
   readonly onRestorePreviousOsOutput?: () => void;
   readonly onClose?: () => void;
@@ -64,6 +70,7 @@ export function MediaDestinationPicker({
   interruptedReason,
   canRestorePreviousOsOutput = false,
   devices,
+  deviceProfiles,
   savedGroups,
   selectedDeviceIds,
   selectedGroupId,
@@ -80,6 +87,8 @@ export function MediaDestinationPicker({
   onMasterMute,
   onEmergencyStop,
   onOverrideProtocol,
+  onSaveDeviceProfile,
+  onTestChannelTone,
   onAuthorizeNearby,
   onRestorePreviousOsOutput,
   onClose,
@@ -89,15 +98,21 @@ export function MediaDestinationPicker({
   const selectedSet = useMemo(() => new Set(selectedDeviceIds), [selectedDeviceIds]);
   const nearbyAuthSet = useMemo(() => new Set(authorizedNearbyIds), [authorizedNearbyIds]);
 
+  const visibleDevices = useMemo(
+    () => devices.filter((d) => d.available || selectedSet.has(d.id)),
+    [devices, selectedSet],
+  );
+  const hiddenOfflineCount = devices.length - visibleDevices.length;
+
   const filteredDevices = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return devices;
-    return devices.filter((d) =>
+    if (!q) return visibleDevices;
+    return visibleDevices.filter((d) =>
       `${d.name} ${d.roomName ?? ''} ${d.manufacturer ?? ''} ${d.model ?? ''}`
         .toLowerCase()
         .includes(q),
     );
-  }, [devices, query]);
+  }, [visibleDevices, query]);
 
   const partitioned = useMemo(
     () => partitionDestinationsByScope(filteredDevices),
@@ -129,6 +144,7 @@ export function MediaDestinationPicker({
       key={device.id}
       idPrefix={idPrefix}
       device={device}
+      deviceProfile={deviceProfiles?.[device.id]}
       selected={selectedSet.has(device.id)}
       isNearby={isNearby}
       nearbyNeedsConsent={isNearby && !nearbyAuthSet.has(device.id)}
@@ -145,28 +161,159 @@ export function MediaDestinationPicker({
               onOverrideProtocol(device.id, p),
           }
         : {})}
+      {...(onSaveDeviceProfile ? { onSaveDeviceProfile } : {})}
+      {...(onTestChannelTone ? { onTestSound: () => onTestChannelTone(device.id, 'MONO') } : {})}
       {...(onAuthorizeNearby ? { onAuthorizeNearby: () => onAuthorizeNearby(device.id) } : {})}
     />
+  );
+
+  const isCompactSheet = Boolean(onClose);
+  const gridColumns = isCompactSheet ? 1 : 2;
+  const gridMinWidth = isCompactSheet ? 0 : 280;
+
+  const listBody = (
+    <Stack gapPx={12} style={{ layout: { width: pct(100) } }}>
+      {savedGroups.length > 0 && (
+        <Stack gapPx={5} style={{ layout: { width: pct(100) } }}>
+          <Text size={10.5} weight={600} tone="muted">
+            SAVED GROUPS & SURROUND
+          </Text>
+          <Grid columns={gridColumns} minColumnWidthPx={isCompactSheet ? 0 : 240} gapPx={8}>
+            {savedGroups.map((group) => {
+              const active = selectedGroupId === group.id;
+              return (
+                <Pressable
+                  key={group.id}
+                  id={`${idPrefix}-group-${group.id}`}
+                  ariaPressed={active}
+                  onActivate={() => onSelectGroup(active ? undefined : group.id)}
+                  style={{
+                    layout: {
+                      display: 'flex',
+                      direction: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'between',
+                      width: pct(100),
+                      padding: insets(8, 10),
+                    },
+                    material: new SolidMaterial(
+                      active ? rgba(48, 209, 88, 0.14) : colorToken('surfaceSecondary'),
+                    ),
+                    border: {
+                      width: 1,
+                      color: active ? rgba(48, 209, 88, 0.4) : colorToken('borderSubtle'),
+                    },
+                    corners: corners(12),
+                  }}
+                >
+                  <Row align="center" gapPx={8} style={{ pointerEvents: 'none' }}>
+                    <UiIcon name="layers" size={15} />
+                    <Stack gapPx={1}>
+                      <Text size={12.5} weight={600}>
+                        {group.name}
+                      </Text>
+                      <Text size={10.5} tone="muted">
+                        {group.mode === 'surround'
+                          ? `${group.layout} Surround · ${group.members.length} speakers`
+                          : group.mode === 'stereo-pair'
+                            ? 'Stereo Pair'
+                            : `${group.members.length} rooms`}
+                      </Text>
+                    </Stack>
+                  </Row>
+                  {active && <UiIcon name="check-circle" size={15} />}
+                </Pressable>
+              );
+            })}
+          </Grid>
+        </Stack>
+      )}
+
+      {byRoom.map(([roomName, roomDevices]) => (
+        <Stack key={roomName} gapPx={5} style={{ layout: { width: pct(100) } }}>
+          <Text size={10.5} weight={600} tone="muted">
+            {`${roomName.toUpperCase()} (${roomDevices.length})`}
+          </Text>
+          <Grid columns={gridColumns} minColumnWidthPx={gridMinWidth} gapPx={8}>
+            {roomDevices.map((dev) => renderDeviceRow(dev, false))}
+          </Grid>
+        </Stack>
+      ))}
+
+      {partitioned.nearbyDevices.length > 0 && (
+        <Stack gapPx={5} style={{ layout: { width: pct(100) } }}>
+          <Row justify="between" align="center" style={{ layout: { width: pct(100) } }}>
+            <Text size={10.5} weight={600} tone="muted">
+              ON THIS NETWORK (NEARBY)
+            </Text>
+            <Text size={10} tone="muted">
+              Not added to your home
+            </Text>
+          </Row>
+          <Grid columns={gridColumns} minColumnWidthPx={gridMinWidth} gapPx={8}>
+            {partitioned.nearbyDevices.map((dev) => renderDeviceRow(dev, true))}
+          </Grid>
+        </Stack>
+      )}
+
+      {filteredDevices.length === 0 && (
+        <Stack
+          gapPx={3}
+          style={{
+            layout: { width: pct(100), padding: insets(16) },
+            material: new SolidMaterial(colorToken('surfaceSecondary')),
+            border: { width: 1, color: colorToken('borderSubtle') },
+            corners: corners(12),
+          }}
+        >
+          <Text size={12.5} weight={600}>
+            {query.trim()
+              ? 'No matching speakers or displays found.'
+              : hiddenOfflineCount > 0
+                ? 'No online speakers right now'
+                : 'No speakers or TVs discovered yet'}
+          </Text>
+          {hiddenOfflineCount > 0 && !query.trim() && (
+            <Text size={11} tone="muted">
+              {`${hiddenOfflineCount} offline ${hiddenOfflineCount === 1 ? 'device is' : 'devices are'} hidden until back online.`}
+            </Text>
+          )}
+        </Stack>
+      )}
+    </Stack>
   );
 
   return (
     <Stack
       id={idPrefix}
       role="region"
-      ariaLabel="Audio destinations"
-      gapPx={12}
+      ariaLabel={`${sourceLabel} destinations`}
+      gapPx={10}
       style={{ layout: { width: pct(100) } }}
     >
-      <Row justify="between" align="center" gapPx={10} style={{ layout: { width: pct(100) } }}>
-        <Stack gapPx={2}>
-          <Text size={10} weight={600} tone="muted">
-            {sourceLabel.toUpperCase()}
-          </Text>
-          <Text size={16} weight={600}>
+      <Row justify="between" align="center" gapPx={8} wrap style={{ layout: { width: pct(100) } }}>
+        <Row align="center" gapPx={8} wrap>
+          <Text size={14.5} weight={600}>
             {activeSummary}
           </Text>
-        </Stack>
-        <Row gapPx={6}>
+          <Text size={11} tone="muted">
+            {hiddenOfflineCount > 0
+              ? `${visibleDevices.length} online · ${hiddenOfflineCount} offline hidden`
+              : `${visibleDevices.length} ${visibleDevices.length === 1 ? 'device' : 'devices'}`}
+          </Text>
+        </Row>
+        <Row gapPx={6} align="center" wrap>
+          {visibleDevices.length > 4 && (
+            <TextInput
+              id={`${idPrefix}-search`}
+              inputType="search"
+              ariaLabel="Filter speakers and rooms"
+              placeholder="Filter speakers…"
+              value={query}
+              onChange={setQuery}
+              style={{ layout: { width: px(200) } }}
+            />
+          )}
           {onPlayEverywhere && partitioned.homeDevices.length > 1 && (
             <HausButton
               id={`${idPrefix}-everywhere`}
@@ -294,108 +441,18 @@ export function MediaDestinationPicker({
         </Stack>
       )}
 
-      {devices.length > 5 && (
-        <TextInput
-          id={`${idPrefix}-search`}
-          inputType="search"
-          ariaLabel="Filter speakers and rooms"
-          placeholder="Search rooms or speakers…"
-          value={query}
-          onChange={setQuery}
-        />
+      {isCompactSheet ? (
+        <ScrollView
+          id={`${idPrefix}-scroll`}
+          orientation="vertical"
+          hideScrollBar
+          style={{ layout: { maxHeight: px(380), width: pct(100), direction: 'column' } }}
+        >
+          {listBody}
+        </ScrollView>
+      ) : (
+        listBody
       )}
-
-      <ScrollView
-        id={`${idPrefix}-scroll`}
-        orientation="vertical"
-        hideScrollBar
-        style={{ layout: { maxHeight: px(380), width: pct(100), direction: 'column' } }}
-      >
-        <Stack gapPx={14} style={{ layout: { width: pct(100) } }}>
-          {savedGroups.length > 0 && (
-            <Stack gapPx={6} style={{ layout: { width: pct(100) } }}>
-              <Text size={11} weight={600} tone="muted">
-                SAVED GROUPS & SURROUND
-              </Text>
-              {savedGroups.map((group) => {
-                const active = selectedGroupId === group.id;
-                return (
-                  <Pressable
-                    key={group.id}
-                    id={`${idPrefix}-group-${group.id}`}
-                    ariaPressed={active}
-                    onActivate={() => onSelectGroup(active ? undefined : group.id)}
-                    style={{
-                      layout: {
-                        display: 'flex',
-                        direction: 'row',
-                        alignItems: 'center',
-                        justifyContent: 'between',
-                        width: pct(100),
-                        padding: insets(10, 12),
-                      },
-                      material: new SolidMaterial(
-                        active ? rgba(48, 209, 88, 0.14) : colorToken('surfaceSecondary'),
-                      ),
-                      border: {
-                        width: 1,
-                        color: active ? rgba(48, 209, 88, 0.4) : colorToken('borderSubtle'),
-                      },
-                      corners: corners(14),
-                    }}
-                  >
-                    <Row align="center" gapPx={10} style={{ pointerEvents: 'none' }}>
-                      <UiIcon name="layers" size={16} />
-                      <Stack gapPx={1}>
-                        <Text size={13} weight={600}>
-                          {group.name}
-                        </Text>
-                        <Text size={11} tone="muted">
-                          {group.mode === 'surround'
-                            ? `${group.layout} Surround · ${group.members.length} speakers`
-                            : group.mode === 'stereo-pair'
-                              ? 'Stereo Pair'
-                              : `${group.members.length} rooms`}
-                        </Text>
-                      </Stack>
-                    </Row>
-                    {active && <UiIcon name="check-circle" size={16} />}
-                  </Pressable>
-                );
-              })}
-            </Stack>
-          )}
-
-          {byRoom.map(([roomName, roomDevices]) => (
-            <Stack key={roomName} gapPx={6} style={{ layout: { width: pct(100) } }}>
-              <Text size={11} weight={600} tone="muted">
-                {roomName.toUpperCase()}
-              </Text>
-              {roomDevices.map((dev) => renderDeviceRow(dev, false))}
-            </Stack>
-          ))}
-
-          {partitioned.nearbyDevices.length > 0 && (
-            <Stack gapPx={6} style={{ layout: { width: pct(100) } }}>
-              <Row justify="between" align="center" style={{ layout: { width: pct(100) } }}>
-                <Text size={11} weight={600} tone="muted">
-                  ON THIS NETWORK (NEARBY)
-                </Text>
-                <Text size={10.5} tone="muted">
-                  Not added to your home
-                </Text>
-              </Row>
-              {partitioned.nearbyDevices.map((dev) => renderDeviceRow(dev, true))}
-            </Stack>
-          )}
-
-          {filteredDevices.length === 0 && (
-            <Text size={12} tone="muted">
-              No matching speakers or displays found.
-            </Text>
-          )}
-        </Stack>
-      </ScrollView>
 
       {onClose && (
         <Row justify="end" style={{ layout: { width: pct(100) } }}>

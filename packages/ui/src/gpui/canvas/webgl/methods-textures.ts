@@ -437,6 +437,18 @@ export function createTextureAndDrawMethods(st: WebGlInternalState) {
       gl.drawElements(mode, count, type, offset);
       st.markDirty();
     },
+    drawRangeElements: (
+      mode: number,
+      _start: number,
+      _end: number,
+      count: number,
+      type: number,
+      offset: number,
+    ): void => {
+      gl.makeCurrent();
+      gl.drawElements(mode, count, type, offset);
+      st.markDirty();
+    },
     drawArraysInstanced: (
       mode: number,
       first: number,

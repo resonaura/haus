@@ -6,13 +6,13 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { buildAction } from './actions';
+import { buildAction } from '@haus/ha/view/controls/action';
 import {
   groupNumberedLights,
   lightGroupActions,
   lightGroupDescription,
   orderRoomDevices,
-} from './room-devices';
+} from '@haus/ha/view/room-devices';
 import type { HausAccessory } from './types';
 
 function device(id: string, name: string, overrides: Partial<HausAccessory> = {}): HausAccessory {

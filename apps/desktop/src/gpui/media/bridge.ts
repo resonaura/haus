@@ -2,7 +2,7 @@
 import type { ManagementRequest } from '@haus/core/transport';
 import type { DesktopMediaManagementPort } from '../../shared/media/port.js';
 import type { HubConnection } from '../../main/hub/connection.js';
-import type { HomeAssistantConnection } from '../../main/connection.js';
+import type { HomeAssistantConnection } from '@haus/ha/native/connection';
 import { observeDesktopOperation } from '../../main/logging/logger.js';
 import { startGpuiMacosHalUplink } from './system-audio.js';
 
@@ -36,6 +36,14 @@ export function createGpuiManagementPort(options: {
         }
         return options.hubConnection.management(input) as Promise<T>;
       });
+    },
+    callService(action): Promise<unknown> {
+      if (!options.isConnected()) return Promise.reject(new Error('Connect your home first.'));
+      const msg = { type: 'call_service', ...action };
+      if (options.sessionKind() === 'home-assistant' && options.haConnection) {
+        return options.haConnection.request(msg);
+      }
+      return options.hubConnection.request(msg);
     },
   };
 }

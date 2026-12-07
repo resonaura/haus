@@ -7,7 +7,7 @@
 
 import { useState } from 'react';
 import { Box, HausModalOverlay as Modal, Text } from '@haus/ui';
-import { BrandIcon } from '../../../components/brand/BrandIcon';
+import { BrandIcon } from '@haus/ui/components';
 import { TuyaBridgeQrStep } from './TuyaBridgeQrStep';
 import { TuyaCameraFollowup } from './TuyaCameraFollowup';
 import { notifyPendingTuyaCamerasChanged, type TuyaPendingCamera } from './tuya-camera-pending';

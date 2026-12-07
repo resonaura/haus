@@ -13,4 +13,5 @@ export * from './masks.js';
 export * from './materials.js';
 export * from './motion.js';
 export * from './node.js';
+export * from './palette.js';
 export * from './theme.js';

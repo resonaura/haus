@@ -25,9 +25,11 @@ import {
   isValidMediaSafeId,
   type CalibrationCaptureMode,
   type ClockSyncSample,
+  type DeviceAudioProfile,
   type PlaybackModeId,
 } from '@haus/core/media';
 import { AuthGuard } from '../../auth/auth.guard.js';
+import { HubConnectionSecurity } from '../../http/security.js';
 import { HubBluetoothService } from '../bluetooth.service.js';
 import { actorFromMediaRequest } from '../media-http.js';
 import { HUB_MEDIA_SERVICE, HubMediaService } from '../media.service.js';
@@ -50,6 +52,9 @@ export class MediaSyncAndBluetoothController {
     @Optional()
     @Inject(HubCalibrationService)
     private readonly calibrationService?: HubCalibrationService,
+    @Optional()
+    @Inject(HubConnectionSecurity)
+    private readonly connectionSecurity?: HubConnectionSecurity,
   ) {}
 
   private assertRouteControlAuthorized(req: object, routeId: string) {
@@ -333,17 +338,63 @@ export class MediaSyncAndBluetoothController {
         baselineCompensationByEndpoint.set(ep.endpointId, ep.compensationDelayMs);
       }
     }
-    const resolvedOrigin = resolveCalibrationOrigin(req, body?.publicOrigin);
+    const browserHttps = this.connectionSecurity?.browserHttps();
+    const resolvedOrigin = resolveCalibrationOrigin(
+      req,
+      body?.publicOrigin,
+      browserHttps ? { port: browserHttps.port, selfSigned: browserHttps.selfSigned } : undefined,
+    );
 
     return this.calibrationService.coordinator.createSession({
       routeId: body?.routeId,
       captureMode: body?.captureMode ?? 'mobile-browser',
       listeningPositionId: body?.listeningPositionId,
       publicOrigin: resolvedOrigin.origin,
+      selfSignedTls: resolvedOrigin.selfSignedTls,
+      certificateDownloadUrl: resolvedOrigin.certificateDownloadUrl,
       targets,
       baselineCompensationByEndpoint,
       trialsPerSpeaker: body?.trialsPerSpeaker,
     }).snapshot;
+  }
+
+  @ApiOperation({ summary: 'List Hub-persisted mono/stereo/multichannel device audio profiles' })
+  @Get('device-profiles')
+  async listDeviceProfiles(@Req() req: object) {
+    if (!this.mediaService) throw new NotFoundException({ error: 'media_service_unavailable' });
+    actorFromMediaRequest(req, this.mediaService);
+    return { profiles: await this.mediaService.getDeviceProfiles() };
+  }
+
+  @ApiOperation({ summary: 'Persist a mono/stereo/multichannel device audio profile on the Hub' })
+  @HttpCode(200)
+  @Post('device-profiles')
+  async saveDeviceProfile(@Req() req: object, @Body() body?: Partial<DeviceAudioProfile>) {
+    if (!this.mediaService) throw new NotFoundException({ error: 'media_service_unavailable' });
+    const { actor } = actorFromMediaRequest(req, this.mediaService);
+    if (!body?.deviceId || !isValidMediaSafeId(body.deviceId)) {
+      throw new BadRequestException({ error: 'invalid_device_id' });
+    }
+    try {
+      return await this.mediaService.upsertDeviceProfile(
+        {
+          deviceId: body.deviceId,
+          channelMode: body.channelMode ?? 'auto',
+          ...(body.channelCount !== undefined ? { channelCount: body.channelCount } : {}),
+          ...(body.gainTrimDb !== undefined ? { gainTrimDb: body.gainTrimDb } : {}),
+          ...(body.delayOffsetMs !== undefined ? { delayOffsetMs: body.delayOffsetMs } : {}),
+          ...(body.physicalOutputId ? { physicalOutputId: body.physicalOutputId } : {}),
+          updatedAt: Date.now(),
+        },
+        actor,
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'device_profile_save_failed';
+      if (msg.includes('denied') || msg.includes('unauthorized')) {
+        throw new ForbiddenException({ error: msg });
+      }
+      throw new BadRequestException({ error: msg });
+    }
   }
 
   @Get('calibration/profiles')

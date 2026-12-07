@@ -202,6 +202,8 @@ export class OffscreenFramebuffer {
     this.width = w;
     this.height = h;
     this.gl.makeCurrent();
+    const prevTexture2d = this.gl.getInteger(GL.TEXTURE_BINDING_2D);
+    const prevRenderbuffer = this.gl.getInteger(GL.RENDERBUFFER_BINDING);
 
     this.resolveFbo = this.gl.genFramebuffer();
     this.resolveColorTex = this.gl.genTexture();
@@ -270,15 +272,12 @@ export class OffscreenFramebuffer {
       }
     }
 
-    this.gl.bindTexture(GL.TEXTURE_2D, 0);
-    this.gl.bindRenderbuffer(GL.RENDERBUFFER, 0);
+    this.gl.bindTexture(GL.TEXTURE_2D, prevTexture2d);
+    this.gl.bindRenderbuffer(GL.RENDERBUFFER, prevRenderbuffer);
     this.gl.bindFramebuffer(GL.FRAMEBUFFER, this.drawFramebufferId);
   }
 
-  readBgraPixels(restoreDrawFbo: number, restoreReadFbo: number): Uint8Array {
-    const byteLen = this.width * this.height * 4;
-    if (this.bgraBuffer.length !== byteLen) this.bgraBuffer = new Uint8Array(byteLen);
-    this.gl.makeCurrent();
+  private resolveMsaaIfNeeded(): void {
     if (this.msaaFbo !== 0) {
       this.gl.bindFramebuffer(GL.READ_FRAMEBUFFER, this.msaaFbo);
       this.gl.bindFramebuffer(GL.DRAW_FRAMEBUFFER, this.resolveFbo);
@@ -295,6 +294,26 @@ export class OffscreenFramebuffer {
         GL.NEAREST,
       );
     }
+  }
+
+  /** Reads bottom-up BGRA straight from GL (flipped natively in Rust without JS row copies). */
+  readBgraBottomUp(restoreDrawFbo: number, restoreReadFbo: number): Uint8Array {
+    const byteLen = this.width * this.height * 4;
+    if (this.bgraBuffer.length !== byteLen) this.bgraBuffer = new Uint8Array(byteLen);
+    this.gl.makeCurrent();
+    this.resolveMsaaIfNeeded();
+    this.gl.bindFramebuffer(GL.READ_FRAMEBUFFER, this.resolveFbo);
+    this.gl.readFramebufferBgraRaw(this.width, this.height, this.bgraBuffer);
+    this.gl.bindFramebuffer(GL.DRAW_FRAMEBUFFER, restoreDrawFbo || this.drawFramebufferId);
+    this.gl.bindFramebuffer(GL.READ_FRAMEBUFFER, restoreReadFbo || this.readFramebufferId);
+    return this.bgraBuffer;
+  }
+
+  readBgraPixels(restoreDrawFbo: number, restoreReadFbo: number): Uint8Array {
+    const byteLen = this.width * this.height * 4;
+    if (this.bgraBuffer.length !== byteLen) this.bgraBuffer = new Uint8Array(byteLen);
+    this.gl.makeCurrent();
+    this.resolveMsaaIfNeeded();
     this.gl.bindFramebuffer(GL.READ_FRAMEBUFFER, this.resolveFbo);
     this.gl.readFramebufferBgraFlipped(this.width, this.height, this.bgraBuffer);
     this.gl.bindFramebuffer(GL.DRAW_FRAMEBUFFER, restoreDrawFbo || this.drawFramebufferId);

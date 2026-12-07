@@ -8,7 +8,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { confirmStorageLimit, saveThenRefresh, serverRequest } from './server-api';
 import { serverErrorMessage } from './server-errors';
-import type { ServersStatus } from './types';
+import type { ServersStatus } from '@haus/core/servers';
 
 const snapshot = (limit: number | null): ServersStatus => ({
   sampledAt: 100000,

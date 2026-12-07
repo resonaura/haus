@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react';
 import { Box, CheckboxInput, HausButton, Heading, SegmentedControl, Select, Text } from '@haus/ui';
 import { ExternalLink, RefreshCw } from 'lucide-react';
 import { ConnectionDetailLayout } from '../connections/ConnectionDetailLayout';
-import { BrandIcon } from '../../components/brand/BrandIcon';
+import { BrandIcon } from '@haus/ui/components';
 import { ServerMarkdown } from '../../components/ui/ServerMarkdown';
 import type { Confirmation } from '../connections/ManagementFeedback';
 import type { FlowTarget } from '../connections/IntegrationFlow';

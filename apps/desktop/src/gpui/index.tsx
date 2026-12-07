@@ -1,14 +1,19 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useEffect, useState } from 'react';
-import { collectGarbageWhenIdle, render as gpuiRender, type KeyEvent } from '@gpuix/react';
+import {
+  collectGarbageWhenIdle,
+  render as gpuiRender,
+  useWindowSize,
+  type KeyEvent,
+} from '@gpuix/react';
 import { MediaRuntime } from '@haus/media/pipeline';
-import { CompactDashboard } from '@haus/ui/components';
+import { HomeOnboardingFlow } from '@haus/ui/components';
 import { TouchBarController } from '@haus/touchbar';
 import { TouchBarProvider } from '@haus/ui/primitives';
 import { openTouchBar } from '@haus/touchbar/desktop';
 import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import { HausButton, HausUiProvider, Text } from '@haus/ui/primitives';
+import { HausUiProvider } from '@haus/ui/primitives';
 import { createGpuiPlatform, type GpuiPlatform } from './platform.js';
 import { Preview } from './preview.js';
 import {
@@ -175,6 +180,7 @@ const windowPlatform: GpuiPlatform = {
 };
 
 function Desktop() {
+  const { width, height } = useWindowSize();
   const [systemTheme, setSystemTheme] = useState(() => window.getSystemTheme());
   useEffect(() => {
     const timer = setInterval(() => setSystemTheme(window.getSystemTheme()), 1000);
@@ -184,6 +190,9 @@ function Desktop() {
   const [showLive, setShowLive] = useState(resolution.showLive);
   const [error, setError] = useState(initialError);
   const [opening, setOpening] = useState(false);
+  useEffect(() => {
+    if (opening || error) window.sidebar?.update(0, systemTheme === 'dark');
+  }, [error, opening, systemTheme]);
   const connect = () => {
     if (session) {
       setShowLive(true);
@@ -219,23 +228,27 @@ function Desktop() {
       />
     );
   }
-  if (opening)
+  if (opening || error) {
     return (
-      <CompactDashboard title="Connect to Haus Hub">
-        <Text role="status">Opening the desktop session store…</Text>
-      </CompactDashboard>
+      <HausUiProvider
+        contentHost={GPUIX_CONTENT_HOST}
+        haptics={haptics}
+        mode={systemTheme}
+        reducedTransparency={reduceTransparency}
+        viewportWidth={width}
+        viewportHeight={height}
+      >
+        <HomeOnboardingFlow
+          mode={opening ? 'opening' : 'error'}
+          error={error}
+          trafficLights={process.platform === 'darwin'}
+          fullscreen={windowPlatform.isFullscreen?.() ?? false}
+          onBack={error ? () => setError(undefined) : undefined}
+          backLabel="Back to demo home"
+        />
+      </HausUiProvider>
     );
-  if (error)
-    return (
-      <CompactDashboard title="Haus">
-        <Text tone="critical" role="alert">
-          {error}
-        </Text>
-        <HausButton variant="plain" onPress={() => setError(undefined)}>
-          Back to demo home
-        </HausButton>
-      </CompactDashboard>
-    );
+  }
   return (
     <Preview
       platform={windowPlatform}

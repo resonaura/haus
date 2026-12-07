@@ -8,7 +8,7 @@
 import { Box, Text } from '@haus/ui';
 import { Cpu, MemoryStick, ArrowLeftRight, Clock3 } from 'lucide-react';
 import { bytes, percent, ratio, uptime } from './presentation';
-import type { HomeServer, ResourceSample } from './types';
+import type { HomeServer, ResourceSample } from '@haus/core/servers';
 import { hostMetricsScope } from './host-system';
 import { ResourceSparkline } from './ResourceSparkline';
 

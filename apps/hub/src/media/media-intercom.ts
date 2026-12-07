@@ -323,3 +323,28 @@ export async function revokeClientOwnedSessions(input: {
   }
   return changed;
 }
+
+export function reapExpiredHubMedia(input: {
+  readonly syncInventory: () => void;
+  readonly callOwners: Map<string, CallOwnerRecord>;
+  readonly intercom: HausIntercomCoordinator;
+  readonly runtimeBridge: HubMediaRuntimeBridge;
+  readonly activeRoutes: ReadonlyMap<string, ActiveMediaRouteRecord>;
+  readonly clusterBridge?: MediaClusterBridge;
+  readonly teardownRoute: (routeId: string) => Promise<boolean>;
+  readonly publishMedia: () => void;
+}): void {
+  input.syncInventory();
+  const intercomChanged = reapExpiredIntercomCalls({
+    callOwners: input.callOwners,
+    intercom: input.intercom,
+    runtimeBridge: input.runtimeBridge,
+  });
+  void reapExpiredAndFencedRoutes({
+    activeRoutes: input.activeRoutes,
+    clusterBridge: input.clusterBridge,
+    teardownRoute: input.teardownRoute,
+  }).then((reaped) => {
+    if (intercomChanged || reaped > 0) input.publishMedia();
+  });
+}

@@ -1,10 +1,21 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useTouchBar } from '@haus/touchbar/react';
-import { useMemo, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { insets, pct, px, rgba } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
-import { Box, HausDialog, Popover, Row, Stack, Text, useHausUi } from '../../primitives/index.js';
+import {
+  Box,
+  HausDialog,
+  Popover,
+  Row,
+  Stack,
+  Text,
+  useHausDialogAnimating,
+  useHausDialogClose,
+  useHausDialogClosing,
+  useHausUi,
+} from '../../primitives/index.js';
 import { UiIcon } from '../icon.js';
 import {
   CameraStageBackdrop,
@@ -12,38 +23,11 @@ import {
   CameraViewMode,
   CameraViewPicker,
 } from './chrome.js';
-import { CameraToolbar, CameraToolButton } from './toolbar.js';
+import { CameraCloseButton, CameraToolbar, CameraToolButton } from './toolbar.js';
 import { CameraChromeContrast } from './chrome/contrast.js';
 import { CameraChromeScope, CameraContrastContext } from './chrome/context.js';
 
-export function CameraModalView({
-  title,
-  view,
-  hasSelection,
-  calendar,
-  playing,
-  muted,
-  muteDisabled,
-  muteLabel,
-  fill,
-  hasPtz,
-  ptzOpen,
-  settingsOpen,
-  viewport,
-  overlayTimeline,
-  eventsSheet,
-  ptzPanel,
-  settingsPanel,
-  talkControl,
-  onSelectView,
-  onTogglePlay,
-  onToggleFullscreen,
-  onTogglePtz,
-  onToggleMute,
-  onToggleFill,
-  onToggleSettings,
-  onClose,
-}: {
+interface CameraModalViewProps {
   readonly title: string;
   readonly roomName?: string;
   readonly statusTag?: string;
@@ -73,11 +57,52 @@ export function CameraModalView({
   readonly onToggleSettings: () => void;
   readonly onDismissDrawers: () => void;
   readonly onClose: () => void;
+}
+
+function CameraModalSurface({
+  title,
+  view,
+  hasSelection,
+  calendar,
+  playing,
+  muted,
+  muteDisabled,
+  muteLabel,
+  fill,
+  hasPtz,
+  ptzOpen,
+  settingsOpen,
+  viewport,
+  overlayTimeline,
+  eventsSheet,
+  ptzPanel,
+  settingsPanel,
+  talkControl,
+  onSelectView,
+  onTogglePlay,
+  onToggleFullscreen,
+  onTogglePtz,
+  onToggleMute,
+  onToggleFill,
+  onToggleSettings,
+  onDismissDrawers,
+  onClose,
+  contrast,
+  reducedTransparency,
+}: CameraModalViewProps & {
+  readonly contrast: CameraChromeContrast;
+  readonly reducedTransparency: boolean;
 }) {
-  const contrast = useMemo(() => new CameraChromeContrast(), []);
-  const {
-    viewport: { reducedTransparency },
-  } = useHausUi();
+  const closeDialog = useHausDialogClose() ?? onClose;
+  const closing = useHausDialogClosing();
+  const animating = useHausDialogAnimating();
+  const dismissDrawersRef = useRef(onDismissDrawers);
+  dismissDrawersRef.current = onDismissDrawers;
+
+  useEffect(() => {
+    if (closing) dismissDrawersRef.current();
+  }, [closing]);
+
   useTouchBar(
     {
       title,
@@ -96,14 +121,25 @@ export function CameraModalView({
       else if (id === 'events') onSelectView(CameraViewMode.Events);
       else if (id === 'play') onTogglePlay?.();
       else if (id === 'settings') onToggleSettings();
-      else if (id === 'close') onClose();
+      else if (id === 'close') closeDialog();
     },
     30,
   );
-  const dialog = (
-    <HausDialog size="cover" chromeless title={title} backdrop="blur" onClose={onClose}>
+
+  const setViewportBounds = useCallback(
+    (bounds: { x: number; y: number; width: number; height: number }) =>
+      contrast.setViewport(bounds),
+    [contrast],
+  );
+
+  useEffect(() => {
+    contrast.setPaused(animating);
+  }, [contrast, animating]);
+
+  return (
+    <CameraContrastContext.Provider value={reducedTransparency ? undefined : contrast}>
       <Box
-        onBoundsChange={reducedTransparency ? undefined : (bounds) => contrast.setViewport(bounds)}
+        onBoundsChange={reducedTransparency ? undefined : setViewportBounds}
         style={{
           layout: { position: 'relative', width: pct(100), height: pct(100), overflow: 'hidden' },
           material: new SolidMaterial(rgba(8, 8, 8, 1)),
@@ -251,24 +287,37 @@ export function CameraModalView({
                 >
                   {settingsPanel}
                 </Popover>
-                <CameraToolButton
-                  id="dialog-close"
-                  icon="x"
-                  label="Close dialog"
-                  onPress={onClose}
-                />
+                <CameraCloseButton id="dialog-close" onClose={onClose} />
               </Row>
             </Row>
           </>
         </Box>
       </Box>
-    </HausDialog>
+    </CameraContrastContext.Provider>
   );
+}
+
+export function CameraModalView(props: CameraModalViewProps) {
+  const contrast = useMemo(() => new CameraChromeContrast(), []);
+  const {
+    viewport: { reducedTransparency },
+  } = useHausUi();
   return (
     <CameraSurfaceTheme>
-      <CameraContrastContext.Provider value={reducedTransparency ? undefined : contrast}>
-        {dialog}
-      </CameraContrastContext.Provider>
+      <HausDialog
+        size="cover"
+        chromeless
+        title={props.title}
+        backdrop="dim"
+        motion="zoom"
+        onClose={props.onClose}
+      >
+        <CameraModalSurface
+          {...props}
+          contrast={contrast}
+          reducedTransparency={reducedTransparency}
+        />
+      </HausDialog>
     </CameraSurfaceTheme>
   );
 }

@@ -289,8 +289,14 @@ export function DomMotionBox({
 
   React.useEffect(() => {
     if (entered) return;
-    const raf = requestAnimationFrame(() => setEntered(true));
-    return () => cancelAnimationFrame(raf);
+    let inner = 0;
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => setEntered(true));
+    });
+    return () => {
+      cancelAnimationFrame(outer);
+      if (inner) cancelAnimationFrame(inner);
+    };
   }, [entered]);
 
   const effectiveMotion: UiMotionSpec =

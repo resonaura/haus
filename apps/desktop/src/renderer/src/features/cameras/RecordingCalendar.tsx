@@ -8,8 +8,7 @@
 import { useMemo } from 'react';
 import { CameraRecordingCalendar } from '@haus/ui/components';
 import { Box } from '@haus/ui/primitives';
-import { recordingDay, recordingMonthBoundaries } from '../../model/recording-calendar';
-import type { CameraEvent } from '../../model/camera-history';
+import { recordingDay, recordingMonthBoundaries, type CameraEvent } from '@haus/core/transport';
 
 export function RecordingCalendar({
   cameraId,
