@@ -8,32 +8,21 @@ import type {
   CameraOperatingControl,
   CameraSpotlightCommand,
 } from '@haus/core/transport';
-import { parseCameraSpotlight, recordingDay, recordingMonthBoundaries } from '@haus/core/transport';
-import type { HausHelper } from '../../main/helper.js';
-import { isRecord } from '../../main/hub/types.js';
 import {
-  parseHistoryPage,
-  parseEvent,
   asStringArray,
+  parseCameraSpotlight,
+  parseEvent,
+  parseHistoryPage,
+  recordingDay,
+  recordingMonthBoundaries,
   type CameraHistoryPage,
-} from '../../shared/camera/history.js';
+} from '@haus/core/transport';
+import type { CameraEventsQuery, CameraServiceAvailability } from '@haus/ui/controls';
+import type { HausHelper } from '../../main/helper.js';
+import { isRecord } from '@haus/core/record';
 import { createCameraReconnectPort } from '../../shared/camera/reconnect.js';
 
 export type GpuiCameraViewer = Pick<HausHelper, 'request' | 'media' | 'clear'>;
-
-export interface CameraServiceAvailability {
-  readonly installed: boolean;
-  readonly state?: string;
-}
-
-export interface CameraEventsQuery {
-  readonly from?: number;
-  readonly to?: number;
-  readonly kind?: string;
-  readonly status?: string;
-  readonly cursor?: string;
-  readonly direction?: 'older' | 'newer';
-}
 
 function parseOperating(raw: unknown): CameraDeviceConfig['operating'] | undefined {
   if (!isRecord(raw)) return undefined;

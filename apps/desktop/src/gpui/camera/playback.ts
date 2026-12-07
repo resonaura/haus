@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { canPlayOriginalImmediately, recordingSeek, type CameraEvent } from '@haus/core/transport';
+import type { CameraLiveState } from '@haus/ui/components';
 import type { HostVideoEvent, HostVideoFramePlayback } from '@haus/ui/renderers';
 import type { GpuiCameraStreams } from './stream.js';
-import type { CameraLiveState } from './modal-stage.js';
 
 export function useNativeCameraPlayback(
   cameraId: string,

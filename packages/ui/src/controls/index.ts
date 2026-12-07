@@ -198,3 +198,7 @@ export interface MediaControlState {
 
 export * from './haptics.js';
 export * from './on-now.js';
+export * from './use-hub-alerts.js';
+export * from './use-commissioning.js';
+export * from './use-config-flow.js';
+export * from './use-integrations-data.js';

@@ -6,12 +6,15 @@ import { describe, expect, it } from 'vitest';
 import {
   CompactDashboard,
   ConnectHomePanel,
+  DesktopTopbar,
   HomeConnectionStatusScreen,
   HomeOnboardingFlow,
+  SidebarLayout,
   type DiscoveredHomeServer,
 } from '../../src/components/index.js';
 import { ConnectHomePanel as LegacyConnectHomePanel } from '../../src/components/connections/connect-panel.js';
 import { HausUiProvider } from '../../src/primitives/index.js';
+import { resolveWindowChromeSafeArea } from '../../src/tokens/chrome.js';
 
 const SAMPLE_SERVERS: readonly DiscoveredHomeServer[] = [
   {
@@ -34,42 +37,132 @@ const SAMPLE_SERVERS: readonly DiscoveredHomeServer[] = [
   },
 ];
 
+function countSpinners(html: string): number {
+  return (html.match(/data-haus-kind="spinner"/g) ?? []).length;
+}
+
 describe('@haus/ui onboarding and home connection flow', () => {
   it('keeps legacy ConnectHomePanel re-export identical to onboarding ConnectHomePanel', () => {
     expect(LegacyConnectHomePanel).toBe(ConnectHomePanel);
   });
 
-  it('reserves macOS traffic-light clearance in OnboardingShell and drops it in fullscreen', () => {
-    const windowedHtml = renderToStaticMarkup(
+  it('adapts window-control safe areas across macOS, YuzuOS Linux, Windows, standard Linux, fullscreen, and narrow screens', () => {
+    expect(resolveWindowChromeSafeArea({ windowControls: 'native-left' })).toMatchObject({
+      controls: 'left',
+      leftInsetPx: 108,
+      rightInsetPx: 28,
+      topBarHeightPx: 56,
+    });
+    expect(resolveWindowChromeSafeArea({ windowControls: 'traffic-left' })).toMatchObject({
+      controls: 'left',
+      leftInsetPx: 108,
+      rightInsetPx: 28,
+    });
+    expect(resolveWindowChromeSafeArea({ windowControls: 'native-right' })).toMatchObject({
+      controls: 'right',
+      leftInsetPx: 28,
+      rightInsetPx: 148,
+    });
+    expect(resolveWindowChromeSafeArea({ windowControls: 'custom-right' })).toMatchObject({
+      controls: 'right',
+      leftInsetPx: 28,
+      rightInsetPx: 148,
+    });
+    expect(resolveWindowChromeSafeArea({ windowControls: 'none' })).toMatchObject({
+      controls: 'none',
+      leftInsetPx: 28,
+      rightInsetPx: 28,
+    });
+    expect(
+      resolveWindowChromeSafeArea({ windowControls: 'native-left', fullscreen: true }),
+    ).toMatchObject({
+      controls: 'none',
+      leftInsetPx: 28,
+      rightInsetPx: 28,
+    });
+    expect(
+      resolveWindowChromeSafeArea({
+        windowControls: 'none',
+        narrow: true,
+        safeArea: { top: 12, bottom: 24 },
+      }),
+    ).toMatchObject({
+      controls: 'none',
+      leftInsetPx: 16,
+      rightInsetPx: 16,
+      topBarHeightPx: 64,
+      bottomInsetPx: 24,
+    });
+
+    const rightControlsHtml = renderToStaticMarkup(
       <HausUiProvider mode="dark">
         <HomeOnboardingFlow
           mode="connect"
           servers={SAMPLE_SERVERS}
           autoScan={false}
-          trafficLights
-          fullscreen={false}
+          windowControls="native-right"
           onExploreDemo={() => undefined}
         />
       </HausUiProvider>,
     );
-    expect(windowedHtml).toContain('id="onboarding-shell"');
-    expect(windowedHtml).toContain('id="onboarding-topbar"');
-    expect(windowedHtml).toContain('padding-left:108px');
-    expect(windowedHtml).toContain('min-height:56px');
-    expect(windowedHtml).toContain('Welcome to Haus');
-    expect(windowedHtml).toContain('Willow Home');
-    expect(windowedHtml).toContain('Mesh · 2 Hubs');
-    expect(windowedHtml).toContain('Haus Hub Mini');
-    expect(windowedHtml).toContain('Set up');
-    expect(windowedHtml).toContain('Explore demo home');
+    expect(rightControlsHtml).toContain('data-window-controls="right"');
+    expect(rightControlsHtml).toContain('padding-left:28px');
+    expect(rightControlsHtml).toContain('padding-right:148px');
 
-    const fullscreenHtml = renderToStaticMarkup(
+    const neutralLinuxHtml = renderToStaticMarkup(
       <HausUiProvider mode="dark">
-        <HomeOnboardingFlow mode="connect" servers={[]} autoScan={false} trafficLights fullscreen />
+        <HomeOnboardingFlow mode="connect" servers={[]} autoScan={false} windowControls="none" />
       </HausUiProvider>,
     );
-    expect(fullscreenHtml).not.toContain('padding-left:108px');
-    expect(fullscreenHtml).toContain('No Homes found automatically');
+    expect(neutralLinuxHtml).toContain('data-window-controls="none"');
+    expect(neutralLinuxHtml).toContain('padding-left:28px');
+    expect(neutralLinuxHtml).toContain('padding-right:28px');
+    expect(neutralLinuxHtml).not.toContain('padding-left:108px');
+  });
+
+  it('never renders duplicate spinners during local network scanning', () => {
+    const emptyScanningHtml = renderToStaticMarkup(
+      <HausUiProvider mode="dark">
+        <HomeOnboardingFlow
+          mode="connect"
+          servers={[]}
+          scanning
+          autoScan={false}
+          onScan={() => undefined}
+        />
+      </HausUiProvider>,
+    );
+    expect(countSpinners(emptyScanningHtml)).toBe(1);
+    expect(emptyScanningHtml).toContain('Scanning your local network…');
+    expect(emptyScanningHtml).not.toContain('id="hub-discover"');
+
+    const refreshWithServersHtml = renderToStaticMarkup(
+      <HausUiProvider mode="dark">
+        <HomeOnboardingFlow
+          mode="connect"
+          servers={SAMPLE_SERVERS}
+          scanning
+          autoScan={false}
+          onScan={() => undefined}
+        />
+      </HausUiProvider>,
+    );
+    expect(countSpinners(refreshWithServersHtml)).toBe(1);
+    expect(refreshWithServersHtml).toContain('REFRESHING NETWORK…');
+
+    const idleHtml = renderToStaticMarkup(
+      <HausUiProvider mode="dark">
+        <HomeOnboardingFlow
+          mode="connect"
+          servers={SAMPLE_SERVERS}
+          scanning={false}
+          autoScan={false}
+          onScan={() => undefined}
+        />
+      </HausUiProvider>,
+    );
+    expect(countSpinners(idleHtml)).toBe(0);
+    expect(idleHtml).toContain('id="hub-discover"');
   });
 
   it('renders Step 2 encrypted pairing code view with target Home context and error banner', () => {
@@ -104,7 +197,7 @@ describe('@haus/ui onboarding and home connection flow', () => {
           servers={SAMPLE_SERVERS}
           session={{ name: 'Willow Home', url: 'https://192.168.4.44:8790', kind: 'haus-hub' }}
           autoScan={false}
-          trafficLights
+          windowControls="left"
           onBack={() => undefined}
         />
       </HausUiProvider>,
@@ -113,12 +206,13 @@ describe('@haus/ui onboarding and home connection flow', () => {
     expect(html).toContain('id="onboarding-current-session"');
     expect(html).toContain('Back to home');
     expect(html).toContain('Current');
+    expect(html).toContain('padding-left:108px');
   });
 
   it('renders opening, session-status recovery, and startup error screens cleanly', () => {
     const openingHtml = renderToStaticMarkup(
       <HausUiProvider mode="dark">
-        <HomeConnectionStatusScreen kind="opening" trafficLights />
+        <HomeConnectionStatusScreen kind="opening" windowControls="left" />
       </HausUiProvider>,
     );
     expect(openingHtml).toContain('Opening your Home');
@@ -131,7 +225,7 @@ describe('@haus/ui onboarding and home connection flow', () => {
           session={{ name: 'Willow Home', url: 'https://192.168.4.44:8790', kind: 'haus-hub' }}
           offline
           error="Hub is unreachable."
-          trafficLights
+          windowControls="none"
           onReconnect={() => undefined}
           onManageConnection={() => undefined}
           onDisconnect={() => undefined}
@@ -151,7 +245,7 @@ describe('@haus/ui onboarding and home connection flow', () => {
         <HomeOnboardingFlow
           mode="error"
           error="Session store locked."
-          trafficLights
+          windowControls="right"
           onBack={() => undefined}
           backLabel="Back to demo home"
         />
@@ -161,7 +255,51 @@ describe('@haus/ui onboarding and home connection flow', () => {
     expect(errorHtml).toContain('Back to demo home');
   });
 
-  it('keeps embedded ConnectHomePanel and CompactDashboard traffic-light clearance working', () => {
+  it('adapts SidebarLayout, DesktopTopbar, CompactDashboard, and embedded ConnectHomePanel', () => {
+    const leftSidebarHtml = renderToStaticMarkup(
+      <HausUiProvider mode="dark">
+        <SidebarLayout
+          items={[{ id: 'home', label: 'Home', icon: 'house' }]}
+          selected="home"
+          onSelect={() => undefined}
+          windowControls="left"
+          animateEntrance
+        >
+          <div>Home</div>
+        </SidebarLayout>
+      </HausUiProvider>,
+    );
+    expect(leftSidebarHtml).toContain('height:45px');
+
+    const rightSidebarHtml = renderToStaticMarkup(
+      <HausUiProvider mode="dark">
+        <SidebarLayout
+          items={[{ id: 'home', label: 'Home', icon: 'house' }]}
+          selected="home"
+          onSelect={() => undefined}
+          windowControls="right"
+        >
+          <div>Home</div>
+        </SidebarLayout>
+      </HausUiProvider>,
+    );
+    expect(rightSidebarHtml).toContain('height:12px');
+    expect(rightSidebarHtml).not.toContain('height:45px');
+
+    const rightTopbarHtml = renderToStaticMarkup(
+      <HausUiProvider mode="dark">
+        <DesktopTopbar
+          homeName="Willow"
+          heading="Overview"
+          windowControls="native-right"
+          onSearch={() => undefined}
+          onNotifications={() => undefined}
+          onSettings={() => undefined}
+        />
+      </HausUiProvider>,
+    );
+    expect(rightTopbarHtml).toContain('padding-right:148px');
+
     const embeddedHtml = renderToStaticMarkup(
       <HausUiProvider mode="dark">
         <ConnectHomePanel
@@ -187,14 +325,14 @@ describe('@haus/ui onboarding and home connection flow', () => {
     expect(embeddedHtml).toContain('Connect Home Assistant');
     expect(embeddedHtml).not.toContain('Set up');
 
-    const compactHtml = renderToStaticMarkup(
+    const compactRightHtml = renderToStaticMarkup(
       <HausUiProvider mode="dark">
-        <CompactDashboard title="Diagnostics" trafficLights>
+        <CompactDashboard title="Diagnostics" windowControls="custom-right">
           <div>Body</div>
         </CompactDashboard>
       </HausUiProvider>,
     );
-    expect(compactHtml).toContain('padding-left:108px');
-    expect(compactHtml).toContain('Diagnostics');
+    expect(compactRightHtml).toContain('padding-right:148px');
+    expect(compactRightHtml).toContain('Diagnostics');
   });
 });

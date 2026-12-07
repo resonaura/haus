@@ -1,7 +1,24 @@
 import type { CameraPreviewSnapshot } from '../../shared/camera.js';
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import type { EditableKind, ManagementPort, PendingPairingRequest } from '@haus/core/transport';
+import type {
+  EditableKind,
+  ManagementPort,
+  PendingPairingRequest,
+  RpcRequest,
+} from '@haus/core/transport';
+import {
+  DeviceDetailsModal,
+  type ActiveFallbackMenu,
+  type DeviceControl,
+  type HomeDevice,
+} from '@haus/client/home';
+import {
+  ConnectedAddDeviceModal,
+  ConnectedConfigEditor,
+  ScenePreviewModal,
+  type AddDeviceRequest,
+} from '@haus/client/management';
 import type { HassEntity, Snapshot } from '@haus/ha/types';
 import type { RegistryController } from '@haus/ha/ui/registry';
 import type { Preferences } from '@haus/ha/view/preferences';
@@ -12,20 +29,12 @@ import {
   PortablePairingRequestDialog,
   SpotlightDialog,
   type SpotlightResultItem,
+  type StatisticsRequest,
 } from '@haus/ui/components';
 import { GpuiCameraModal } from '../camera/modal.js';
 import type { GpuiCameraStreams } from '../camera/stream.js';
 import type { GpuiCameraApi } from '../camera/transport.js';
-import { GpuiAddDeviceModal, type GpuiAddDeviceRequest } from '../management/add-device.js';
-import { GpuiConfigEditor } from '../management/config-editor.js';
-import type { GpuiRpcRequest } from '../management/integrations.js';
-import { GpuiScenePreviewModal } from '../management/scenes.js';
 import type { GpuiPlatform } from '../platform.js';
-import type { DeviceControl } from './cards.js';
-import { DeviceDetailsModal } from './device-modal.js';
-import type { StatisticsRequest } from './history.js';
-import type { ActiveFallbackMenu } from './menus.js';
-import type { HomeDevice } from './model.js';
 
 export interface DeviceModalOverlayProps {
   readonly device: HomeDevice;
@@ -89,10 +98,10 @@ export interface AddDeviceOverlayProps {
   readonly demo?: boolean;
   readonly sessionKind?: 'haus-hub' | 'home-assistant';
   readonly management?: ManagementPort;
-  readonly requestRpc?: GpuiRpcRequest;
+  readonly requestRpc?: RpcRequest;
   readonly openExternal?: (url: string) => Promise<void>;
   readonly onCopyText?: (text: string) => void;
-  readonly initialRequest: GpuiAddDeviceRequest;
+  readonly initialRequest: AddDeviceRequest;
   readonly onOpenApps: () => void;
   readonly onClose: () => void;
   readonly onSaved?: () => void;
@@ -142,9 +151,9 @@ export function WorkspaceOverlays({
       )}
       {deviceModal && <DeviceDetailsModal key={deviceModal.device.id} {...deviceModal} />}
       {cameraModal && <GpuiCameraModal key={cameraModal.cameraId} {...cameraModal} />}
-      {scenePreview && <GpuiScenePreviewModal {...scenePreview} />}
-      {configEditor && <GpuiConfigEditor {...configEditor} />}
-      {addDevice && <GpuiAddDeviceModal {...addDevice} />}
+      {scenePreview && <ScenePreviewModal {...scenePreview} />}
+      {configEditor && <ConnectedConfigEditor {...configEditor} />}
+      {addDevice && <ConnectedAddDeviceModal {...addDevice} />}
       {search && (
         <SpotlightDialog
           query={query}

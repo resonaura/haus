@@ -410,4 +410,46 @@ describe('@haus/ui — Universal Media, 7.1.4 Surround Stage, Receivers, Interco
     expect(html).toContain('Mute');
     expect(html).toContain('Stop Audio');
   });
+
+  it('renders AirPlay 2 on-screen 4-digit PIN entry banner and Pair with PIN recovery action', () => {
+    const html = renderToStaticMarkup(
+      <UniversalMediaWorkspace
+        initialTab="destinations"
+        nowPlayingSessions={[]}
+        devices={SAMPLE_DEVICES}
+        savedGroups={[]}
+        selectedDeviceIds={[]}
+        deviceVolumesPct={{}}
+        activeRouteMuted={false}
+        intercomEndpoints={[]}
+        interruptedReason="airplay_pairing_required:192.168.4.224:7000"
+        airplayPairing={{
+          prompt: {
+            sessionId: 'sess-1',
+            deviceId: 'dev-tv',
+            deviceName: 'Living Room Apple TV',
+            host: '192.168.4.224',
+            port: 7000,
+            stage: 'awaiting-pin',
+          },
+          onSubmitPin: () => undefined,
+          onRetry: () => undefined,
+          onCancel: () => undefined,
+          onStartFromError: () => undefined,
+        }}
+        onToggleDevice={() => undefined}
+        onSelectGroup={() => undefined}
+        onDeviceVolume={() => undefined}
+        onMasterVolume={() => undefined}
+        onMasterMute={() => undefined}
+        onEmergencyStop={() => undefined}
+        onSaveGroup={() => undefined}
+        onStartIntercom={() => undefined}
+      />,
+    );
+    expect(html).toContain('Enter AirPlay code for Living Room Apple TV');
+    expect(html).toContain('airplay-pin-input');
+    expect(html).toContain('Pair &amp; Connect');
+    expect(html).toContain('Pair with PIN');
+  });
 });

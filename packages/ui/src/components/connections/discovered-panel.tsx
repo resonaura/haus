@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { humanizeIdentifier } from '@haus/core/transport';
+import { humanizeIdentifier, isDiscoveredFlowSource } from '@haus/core/transport';
 import {
   colorToken,
   corners,
@@ -25,20 +25,7 @@ import {
 } from '../brand/index.js';
 import { DashboardGrid } from '../home.js';
 
-const DISCOVERY_SOURCES = new Set([
-  'zeroconf',
-  'ssdp',
-  'dhcp',
-  'bluetooth',
-  'usb',
-  'mqtt',
-  'homekit',
-  'matter',
-  'discovery',
-  'hassio',
-  'hardware',
-  'integration_discovery',
-]);
+export { isDiscoveredFlowSource };
 
 const DISCOVERY_SOURCE_LABELS: Readonly<Record<string, string>> = {
   zeroconf: 'mDNS / Zeroconf',
@@ -60,14 +47,6 @@ export interface PortableDiscoveredFlow {
   readonly deviceLabel: string;
   readonly source?: string;
   readonly sourceLabel?: string;
-}
-
-export function isDiscoveredFlowSource(source?: string): boolean {
-  const normalized = source?.trim().toLowerCase() ?? '';
-  if (normalized === 'reauth' || normalized === 'reconfigure' || normalized === 'user') {
-    return false;
-  }
-  return !normalized || DISCOVERY_SOURCES.has(normalized);
 }
 
 export function formatDiscoverySourceLabel(source?: string): string {

@@ -11,15 +11,10 @@ import type { Snapshot } from '@haus/ha/types';
 import type { Preferences } from '@haus/ha/view/preferences';
 import { isActiveLight } from '@haus/ha/view/room-devices';
 import { useOnNow } from '@haus/ui/controls';
-import { RoomSection, UiIcon } from '@haus/ui/components';
+import type { DeviceControl, HomeDashboard, HomeDevice } from '@haus/client/home';
+import { RoomSection, UiIcon, roomIcon, type HomeRoute } from '@haus/ui/components';
 import { Box, Stack, Text } from '@haus/ui/primitives';
-import type { DeviceControl } from '../home/cards.js';
-import type { homeDashboard, HomeDevice } from '../home/model.js';
-import { roomIcon } from '../home/navigation.js';
-import type { HomeRoute } from '../shell.js';
 import { GpuiMediaCategoryBanner } from './view.js';
-
-type HomeDashboard = ReturnType<typeof homeDashboard>;
 
 function deviceCountCaption(count: number): string {
   return `${count} ${count === 1 ? 'device' : 'devices'}`;

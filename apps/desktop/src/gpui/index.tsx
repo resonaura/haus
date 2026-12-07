@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import {
   collectGarbageWhenIdle,
   render as gpuiRender,
+  useWindowInsets,
   useWindowSize,
   type KeyEvent,
 } from '@gpuix/react';
@@ -25,11 +26,15 @@ import { openDesktopHaptics, type DesktopHaptics } from '@haus/haptics/desktop';
 import { openDesktopAppearance } from '../platform/appearance.js';
 import { probeSystemReducedTransparency } from '../platform/backdrop.js';
 import { probeInitialLinuxMaterial } from '../platform/materials.js';
-import { buildGpuiWindowOptions } from '../platform/window-controls.js';
+import {
+  buildGpuiWindowOptions,
+  resolveGpuiWindowControlsPlacement,
+} from '../platform/window-controls.js';
+import { readLinuxWindowControls } from '../main/linux-window-controls.js';
 import { GpuiHomeRuntime } from './home/runtime.js';
 import { LiveHome } from './home/view.js';
 import { CAMERA_STREAM_LIFECYCLE, GpuiCameraStreams } from './camera/stream.js';
-import { upgradeCameraStreams, type CameraStreamUpgrade } from './camera/upgrade.js';
+import { upgradeCameraStreams, type CameraStreamUpgrade } from '@haus/media/stream';
 import { GpuiWindow } from './window.js';
 import { requireGpuiBun } from './bun.js';
 import { resolveGpuiStartupOptions, resolveInitialGpuiSession } from './startup.js';
@@ -114,21 +119,32 @@ const initial = resolution.initial;
 const initialError = resolution.initialError;
 if (initialError) desktopLog.warn(initialError);
 
-const initialLinuxMaterial =
-  process.platform === 'linux' ? await probeInitialLinuxMaterial() : undefined;
-const reduceTransparency = await probeSystemReducedTransparency();
+const [initialLinuxMaterial, initialLinuxControls, reduceTransparency] = await Promise.all([
+  process.platform === 'linux' ? probeInitialLinuxMaterial() : Promise.resolve(undefined),
+  process.platform === 'linux'
+    ? readLinuxWindowControls().catch(() => ({ enabled: false }))
+    : Promise.resolve({ enabled: false }),
+  probeSystemReducedTransparency(),
+]);
+
+const initialWindowOptions = buildGpuiWindowOptions({
+  title: 'Haus',
+  focus: !background,
+  reduceTransparency,
+  linuxMaterial: initialLinuxMaterial,
+  linuxTrafficLights: initialLinuxControls.enabled,
+});
+const detectedWindowControls = resolveGpuiWindowControlsPlacement({
+  platform: process.platform,
+  titlebarTransparent: initialWindowOptions.titlebarTransparent,
+  linuxTrafficLights: initialLinuxControls.enabled,
+});
 
 const isFirstWindowMount = !globalThis.hausGpuiWindow;
-globalThis.hausGpuiWindow ??= new GpuiWindow(
-  buildGpuiWindowOptions({
-    title: 'Haus',
-    focus: !background,
-    reduceTransparency,
-    linuxMaterial: initialLinuxMaterial,
-  }),
-  undefined,
-  { initialLinuxMaterial, reduceTransparency },
-);
+globalThis.hausGpuiWindow ??= new GpuiWindow(initialWindowOptions, undefined, {
+  initialLinuxMaterial,
+  reduceTransparency,
+});
 if (isFirstWindowMount) desktopLog.info(`Ready (${process.platform})`);
 else desktopLog.info('Hot reload applied');
 const window = globalThis.hausGpuiWindow;
@@ -174,6 +190,7 @@ const { haptics, touchBar } = feedback;
 const windowPlatform: GpuiPlatform = {
   haptics,
   ...platform,
+  windowControls: detectedWindowControls,
   toggleFullscreen: () => void window.controls.perform('fullscreen'),
   isFullscreen: () => window.isFullscreen(),
   openPaths: (options) => window.openPaths(options),
@@ -181,6 +198,7 @@ const windowPlatform: GpuiPlatform = {
 
 function Desktop() {
   const { width, height } = useWindowSize();
+  const { effective: safeArea } = useWindowInsets();
   const [systemTheme, setSystemTheme] = useState(() => window.getSystemTheme());
   useEffect(() => {
     const timer = setInterval(() => setSystemTheme(window.getSystemTheme()), 1000);
@@ -190,6 +208,7 @@ function Desktop() {
   const [showLive, setShowLive] = useState(resolution.showLive);
   const [error, setError] = useState(initialError);
   const [opening, setOpening] = useState(false);
+  const [animateDemoEntrance, setAnimateDemoEntrance] = useState(false);
   useEffect(() => {
     if (opening || error) window.sidebar?.update(0, systemTheme === 'dark');
   }, [error, opening, systemTheme]);
@@ -224,7 +243,10 @@ function Desktop() {
         systemTheme={systemTheme}
         reducedTransparency={reduceTransparency}
         subscribeKeyDown={subscribeKeyDown}
-        onExploreDemo={() => setShowLive(false)}
+        onExploreDemo={() => {
+          setAnimateDemoEntrance(true);
+          setShowLive(false);
+        }}
       />
     );
   }
@@ -241,9 +263,17 @@ function Desktop() {
         <HomeOnboardingFlow
           mode={opening ? 'opening' : 'error'}
           error={error}
-          trafficLights={process.platform === 'darwin'}
+          windowControls={windowPlatform.windowControls}
           fullscreen={windowPlatform.isFullscreen?.() ?? false}
-          onBack={error ? () => setError(undefined) : undefined}
+          safeArea={safeArea}
+          onBack={
+            error
+              ? () => {
+                  setAnimateDemoEntrance(true);
+                  setError(undefined);
+                }
+              : undefined
+          }
           backLabel="Back to demo home"
         />
       </HausUiProvider>
@@ -257,6 +287,7 @@ function Desktop() {
       onConnect={connect}
       systemTheme={systemTheme}
       reducedTransparency={reduceTransparency}
+      animateEntrance={animateDemoEntrance}
     />
   );
 }

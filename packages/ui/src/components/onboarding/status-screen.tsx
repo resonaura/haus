@@ -32,8 +32,10 @@ export function HomeConnectionStatusScreen({
   error,
   title,
   subtitle,
+  windowControls,
   trafficLights = false,
   fullscreen = false,
+  safeArea,
   primaryActionLabel,
   onPrimaryAction,
   onReconnect,
@@ -61,8 +63,11 @@ export function HomeConnectionStatusScreen({
     return (
       <OnboardingShell
         maxWidthPx={440}
+        contentKey="status-opening"
+        windowControls={windowControls}
         trafficLights={trafficLights}
         fullscreen={fullscreen}
+        safeArea={safeArea}
         topTrailing={topTrailing}
       >
         <Stack align="center" gapPx={20} style={{ layout: { width: pct(100) } }}>
@@ -102,8 +107,11 @@ export function HomeConnectionStatusScreen({
     return (
       <OnboardingShell
         maxWidthPx={460}
+        contentKey="status-error"
+        windowControls={windowControls}
         trafficLights={trafficLights}
         fullscreen={fullscreen}
+        safeArea={safeArea}
         topTrailing={topTrailing}
       >
         <Stack align="center" gapPx={18} style={{ layout: { width: pct(100) } }}>
@@ -147,8 +155,11 @@ export function HomeConnectionStatusScreen({
   return (
     <OnboardingShell
       maxWidthPx={480}
+      contentKey="status-connecting"
+      windowControls={windowControls}
       trafficLights={trafficLights}
       fullscreen={fullscreen}
+      safeArea={safeArea}
       topTrailing={topTrailing}
       footerNote="Your credentials stay stored locally on this device."
     >

@@ -21,6 +21,7 @@ import { composeStyles } from '../../styles/sheet.js';
 import { ManagementStatusPill } from '../brand/glass-controls.js';
 import { UiIcon } from '../icon.js';
 import type { UiIconName } from '../icons.js';
+import { ONBOARDING_ALERT_MOTION } from './motion.js';
 import type { OnboardingSessionSummary } from './types.js';
 
 export function formatHostLabel(url: string): string {
@@ -201,6 +202,7 @@ export function OnboardingAlert({
   return (
     <Row
       role={role}
+      motion={ONBOARDING_ALERT_MOTION}
       align="start"
       gapPx={10}
       style={{

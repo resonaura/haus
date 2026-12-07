@@ -3,8 +3,8 @@
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import type { ServerKind, ServerSummaryRecord } from '@haus/core/transport';
-import type { ServersStatus } from '@haus/core/servers';
+import type { RpcRequest, ServerKind, ServerSummaryRecord } from '@haus/core/transport';
+import { normalizeHomeServer, type ServersStatus } from '@haus/core/servers';
 import {
   HausTerminalClient,
   type HausTerminalEvent,
@@ -21,8 +21,6 @@ import type {
 import { discoverServers } from '../../main/discovery.js';
 import type { HausHelper } from '../../main/helper.js';
 import { gpuiStateDirectory } from '../../platform/credentials.js';
-import type { GpuiRpcRequest } from './integrations.js';
-import { normalizeHomeServer } from './servers/normalize.js';
 
 export { normalizeHomeServer };
 
@@ -50,7 +48,7 @@ export interface GpuiTerminalPort {
 }
 
 export interface GpuiSystemPorts {
-  readonly requestRpc: GpuiRpcRequest;
+  readonly requestRpc: RpcRequest;
   readonly sessionKind: 'haus-hub' | 'home-assistant';
   readonly servers: GpuiServersPort;
   readonly terminal: GpuiTerminalPort;
@@ -316,7 +314,7 @@ export function createGpuiServersPort(getHelper: () => HausHelper | null): GpuiS
 export function createGpuiRuntimeSystem(options: {
   readonly getHubAccess: () => TerminalAccessCredentials | null;
   readonly getHelper: () => HausHelper | null;
-  readonly getRequestRpc: () => GpuiRpcRequest;
+  readonly getRequestRpc: () => RpcRequest;
   readonly getSessionKind: () => 'haus-hub' | 'home-assistant';
 }) {
   const terminal = createGpuiTerminalPort(options.getHubAccess);

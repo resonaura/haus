@@ -26,8 +26,10 @@ export function HomeOnboardingFlow({
   session = null,
   autoScan = true,
   initialExplicitHa,
+  windowControls,
   trafficLights = false,
   fullscreen = false,
+  safeArea,
   onConnect,
   onScan,
   onCancelPairing,
@@ -67,8 +69,10 @@ export function HomeOnboardingFlow({
         busy={busy}
         offline={offline}
         error={error}
+        windowControls={windowControls}
         trafficLights={trafficLights}
         fullscreen={fullscreen}
+        safeArea={safeArea}
         primaryActionLabel={backLabel}
         onPrimaryAction={onBack}
         onReconnect={onReconnect}
@@ -121,8 +125,11 @@ export function HomeOnboardingFlow({
   return (
     <OnboardingShell
       maxWidthPx={556}
+      contentKey={mode}
+      windowControls={windowControls}
       trafficLights={trafficLights}
       fullscreen={fullscreen}
+      safeArea={safeArea}
       topLeading={topLeading}
       topTrailing={topTrailing}
       footerNote={

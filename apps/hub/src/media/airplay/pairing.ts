@@ -15,10 +15,7 @@ import {
   type MediaNetworkTrustPolicy,
   type PhysicalMediaDevice,
 } from '@haus/core/media';
-import {
-  AirPlay2InteractivePairingSession,
-  type AirPlayHapPairingCredentials,
-} from '@haus/media';
+import { AirPlay2InteractivePairingSession, type AirPlayHapPairingCredentials } from '@haus/media';
 
 const MAX_ACTIVE_PAIRING_SESSIONS = 8;
 const PAIRING_SESSION_TTL_MS = 180_000;
@@ -94,7 +91,10 @@ export class HubAirPlayPairingManager {
     try {
       const raw = JSON.parse(readFileSync(this.filePath, 'utf8')) as unknown;
       if (typeof raw !== 'object' || raw === null) return;
-      const doc = raw as { byDeviceId?: Record<string, unknown>; byEndpoint?: Record<string, unknown> };
+      const doc = raw as {
+        byDeviceId?: Record<string, unknown>;
+        byEndpoint?: Record<string, unknown>;
+      };
       for (const [k, v] of Object.entries(doc.byDeviceId ?? {})) {
         if (isValidCredentialsRecord(v)) this.byDeviceId.set(k, v);
       }
@@ -141,7 +141,7 @@ export class HubAirPlayPairingManager {
 
   private async reapExpired(): Promise<void> {
     const now = Date.now();
-    for (const [id, entry] of [...this.activeSessions.entries()]) {
+    for (const [id, entry] of this.activeSessions.entries()) {
       if (entry.expiresAt <= now) {
         this.activeSessions.delete(id);
         await entry.session.cancel().catch(() => undefined);
@@ -154,7 +154,12 @@ export class HubAirPlayPairingManager {
     readonly deviceId?: string;
     readonly host?: string;
     readonly port?: number;
-  }): { readonly deviceId: string; readonly deviceName: string; readonly host: string; readonly port: number } {
+  }): {
+    readonly deviceId: string;
+    readonly deviceName: string;
+    readonly host: string;
+    readonly port: number;
+  } {
     const dev = input.deviceId
       ? input.devices.find(
           (d) =>
@@ -176,7 +181,8 @@ export class HubAirPlayPairingManager {
 
     const apEp = dev?.endpoints.find((e) => e.protocol === 'airplay2' || e.protocol === 'airplay1');
     const host = apEp?.addresses[0] ?? input.host?.trim();
-    const port = apEp?.port && apEp.port > 0 ? apEp.port : (input.port && input.port > 0 ? input.port : 7000);
+    const port =
+      apEp?.port && apEp.port > 0 ? apEp.port : input.port && input.port > 0 ? input.port : 7000;
     if (!host) throw new Error('airplay_pairing_target_not_found');
 
     return {
@@ -196,8 +202,11 @@ export class HubAirPlayPairingManager {
   }): Promise<StartedAirPlayPairingInfo> {
     await this.reapExpired();
     const epKey = this.endpointKey(input.host, input.port);
-    for (const [id, existing] of [...this.activeSessions.entries()]) {
-      if (this.endpointKey(existing.host, existing.port) === epKey || existing.deviceId === input.deviceId) {
+    for (const [id, existing] of this.activeSessions.entries()) {
+      if (
+        this.endpointKey(existing.host, existing.port) === epKey ||
+        existing.deviceId === input.deviceId
+      ) {
         this.activeSessions.delete(id);
         await existing.session.cancel().catch(() => undefined);
       }

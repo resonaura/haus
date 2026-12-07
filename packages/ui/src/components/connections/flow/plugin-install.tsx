@@ -7,24 +7,12 @@
 
 import { colorToken, corners, insets, pct, px, rgba } from '../../../ir/geometry.js';
 import { SolidMaterial } from '../../../ir/materials.js';
+import type { EcosystemPluginInstallInfo } from '@haus/core/transport';
 import { HausButton, HausSpinner, Row, Stack, Text, useHausUi } from '../../../primitives/index.js';
 import { ManagementGlassCard, ManagementStatusPill } from '../../brand/index.js';
 import { UiIcon } from '../../icon.js';
 
-export interface EcosystemPluginInstallInfo {
-  readonly appId: string;
-  readonly title: string;
-  readonly runtime: 'hacs' | 'homebridge' | 'scrypted' | 'docker';
-  readonly packageName?: string;
-  readonly version?: string;
-  readonly category?: string;
-  readonly description?: string;
-  readonly verified?: boolean;
-  readonly documentationUrl?: string;
-  readonly repositoryUrl?: string;
-  readonly hacsRepositoryId?: string;
-  readonly hacsDomain?: string;
-}
+export type { EcosystemPluginInstallInfo };
 
 const STAGE_LABELS: Readonly<Record<string, string>> = {
   validating: 'Validating manifest…',

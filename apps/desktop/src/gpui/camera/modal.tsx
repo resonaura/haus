@@ -3,7 +3,11 @@ import type { CameraPreviewSnapshot } from '../../shared/camera.js';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  CameraSourceGrace,
   activeCameraCalendarDay,
+  cameraSourceAvailable,
+  createDemoCameraConfig,
+  formatManualRecordingError,
   recordingDay,
   recordingDayRange,
   resolveCalendarTimelineTarget,
@@ -25,24 +29,18 @@ import {
   CameraViewMode,
   cameraEventItems,
   cameraRecordingClock,
+  resolveCameraViewSelection,
   useCameraAudio,
 } from '@haus/ui/components';
-import { CameraSourceGrace, cameraSourceAvailable } from '../../shared/camera/source-grace.js';
-import type { DeviceControl } from '../home/cards.js';
-import { availableAction } from '../home/model.js';
-import { CameraSettingsTabContent } from './modal-settings.js';
-import {
-  CameraModalViewport,
-  createDemoCameraConfig,
-  formatManualRecordingError,
-  resolveCameraViewSelection,
-} from './modal-stage.js';
+import { CameraSettingsTabContent, useRelatedCameraControls } from '@haus/client/camera';
+import { availableAction, type DeviceControl } from '@haus/client/home';
+import { useCameraHistory } from '@haus/ui/controls';
+import { encodeHomeKitQr } from '../../shared/qr.js';
+import { CameraModalViewport } from './modal-stage.js';
 import { demoCameraPreviewSrc } from './preview-image.js';
 import type { GpuiCameraStreams } from './stream.js';
 import type { GpuiCameraApi } from './transport.js';
 import { useNativeCameraPlayback } from './playback.js';
-import { useCameraHistory } from './history.js';
-import { useRelatedCameraControls } from './related.js';
 
 export function GpuiCameraModal({
   cameraId,
@@ -472,6 +470,7 @@ export function GpuiCameraModal({
             settings={settings}
             onSettingsChange={setSettings}
             cameraApi={cameraApi}
+            encodeQr={encodeHomeKitQr}
             onControl={onControl}
             onPreferencesPatch={onPreferencesPatch}
           />

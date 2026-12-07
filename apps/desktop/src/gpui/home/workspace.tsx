@@ -3,31 +3,39 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useWindowSize } from '@gpuix/react';
 import { mergeRoomIcons } from '@haus/core/transport';
-import { logIpcError } from '../../main/logging/logger.js';
 import { hasIrDevice, useRemoteDispatch, useRemotesPort } from '../../shared/remotes.js';
-import type { RemoteLayout } from '@haus/core/remote';
-import type { HassEntity, HausAction } from '@haus/ha/types';
+import type { HassEntity } from '@haus/ha/types';
 import type { HausScrollHandle } from '@haus/ui';
-import { recordUserDismissedLights } from '@haus/ui/controls';
-import { isStoryboardToggleShortcut, type SidebarContextualNav } from '@haus/ui/components';
+import { recordUserDismissedLights, useHubAlerts } from '@haus/ui/controls';
+import {
+  WORKSPACE_ROUTE_LABELS,
+  buildWorkspaceNavigation,
+  isStoryboardToggleShortcut,
+  type HomeRoute,
+  type SidebarContextualNav,
+} from '@haus/ui/components';
 import { homeTouchBarModel } from '@haus/touchbar';
-import { useTouchBar } from '@haus/ui/primitives';
+import { Box, HausUiProvider, Text, useTouchBar } from '@haus/ui/primitives';
 import { pct } from '@haus/ui/ir';
-import { Box, HausUiProvider, Text } from '@haus/ui/primitives';
 import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import type { GpuiAddDeviceRequest } from '../management/add-device.js';
-import type { HomeRoute } from '../shell.js';
-import { resolveModalDevice } from './cards.js';
+import {
+  buildWorkspaceSpotlightItems,
+  collectDismissedLightIds,
+  homeDashboard,
+  resolveModalDevice,
+  type ActiveFallbackMenu,
+} from '@haus/client/home';
+import type { AddDeviceRequest } from '@haus/client/management';
 import { useGpuiBrandIconPort } from './device-icon.js';
-import { useGpuiAlerts } from './hub-alerts.js';
-import { buildWorkspaceSpotlightItems, type ActiveFallbackMenu } from './menus.js';
-import { collectDismissedLightIds, homeDashboard } from './model.js';
-import { navigation, WORKSPACE_ROUTE_LABELS } from './navigation.js';
 import { WorkspaceOverlays } from './overlays.js';
 import { usePrewarmCameras } from '../camera/prewarm.js';
 import { WorkspaceShellView } from './shell-view.js';
-import { NON_DEVICE_ROUTES } from './workspace-props.js';
-import type { HomeWorkspaceProps, WorkspaceEditingConfig } from './workspace-props.js';
+import {
+  NON_DEVICE_ROUTES,
+  createWorkspaceRemotesRuntime,
+  type HomeWorkspaceProps,
+  type WorkspaceEditingConfig,
+} from './workspace-props.js';
 
 export function HomeWorkspace(props: HomeWorkspaceProps) {
   const {
@@ -54,34 +62,22 @@ export function HomeWorkspace(props: HomeWorkspaceProps) {
     () => mergeRoomIcons(snapshot.areas, preferences.roomIcons),
     [preferences.roomIcons, snapshot.areas],
   );
-  const hasRemotes = useMemo(() => hasIrDevice(snapshot), [snapshot]);
   const groups = useMemo(
-    () => navigation(home, roomIcons, hasRemotes),
-    [home, roomIcons, hasRemotes],
+    () => buildWorkspaceNavigation(home, roomIcons, hasIrDevice(snapshot)),
+    [home, roomIcons, snapshot],
   );
   const [remoteError, setRemoteError] = useState<string | null>(null);
-  const requestRpc = system?.requestRpc;
-  const remotesRuntime = {
+  const remotesRuntime = createWorkspaceRemotesRuntime({
     snapshot,
     preferences,
-    canEdit: canFavorite && Boolean(onPreferencesPatch),
+    canFavorite,
     scope: props.sessionMeta?.url,
-    call: (action: HausAction) => {
-      setRemoteError(null);
-      if (requestRpc) return requestRpc({ type: 'call_service', ...action });
-      if (demo && (action.domain === 'scene' || action.domain === 'automation')) {
-        onControl(action.target.entity_id, 'run');
-        return Promise.resolve();
-      }
-      return Promise.reject(new Error('Connect your home first.'));
-    },
-    saveRemotes: (remotes: Record<string, RemoteLayout>) => onPreferencesPatch?.({ remotes }),
-    onError: (error: unknown) => {
-      const msg = error instanceof Error ? error.message : 'Remote action failed.';
-      logIpcError('haus:request', error);
-      setRemoteError(msg);
-    },
-  };
+    demo,
+    requestRpc: system?.requestRpc,
+    onControl,
+    onPreferencesPatch,
+    setRemoteError,
+  });
   const remotesPort = useRemotesPort(remotesRuntime);
   useRemoteDispatch(remotesRuntime);
   const [route, setRouteState] = useState<HomeRoute>(() => globalThis.hausGpuiRoute ?? 'home');
@@ -93,7 +89,7 @@ export function HomeWorkspace(props: HomeWorkspaceProps) {
   const [selectedDeviceId, setSelectedDeviceId] = useState('');
   const [previewScene, setPreviewScene] = useState<HassEntity | null>(null);
   const [editingConfig, setEditingConfig] = useState<WorkspaceEditingConfig | null>(null);
-  const [addDevice, setAddDevice] = useState<GpuiAddDeviceRequest | null>(null);
+  const [addDevice, setAddDevice] = useState<AddDeviceRequest | null>(null);
   const [integrationsRefreshSignal, setIntegrationsRefreshSignal] = useState(0);
   const [fallbackMenu, setFallbackMenu] = useState<ActiveFallbackMenu | null>(null);
   const [search, setSearch] = useState(false);
@@ -105,7 +101,7 @@ export function HomeWorkspace(props: HomeWorkspaceProps) {
   const userLightOffRef = useRef<Map<string, number>>(new Map());
   const homeRef = useRef(home);
   homeRef.current = home;
-  const alerts = useGpuiAlerts({
+  const alerts = useHubAlerts({
     transport: props.alertsTransport,
     states: snapshot.states,
     demo,
@@ -238,7 +234,7 @@ export function HomeWorkspace(props: HomeWorkspaceProps) {
   );
   const closeDeviceModal = useCallback(() => setSelectedDeviceId(''), []);
   const openAddDevice = useCallback(
-    (req?: GpuiAddDeviceRequest) => setAddDevice(req ?? { mode: 'picker' }),
+    (req?: AddDeviceRequest) => setAddDevice(req ?? { mode: 'picker' }),
     [],
   );
   const closeAddDevice = useCallback(() => setAddDevice(null), []);
@@ -360,6 +356,7 @@ export function HomeWorkspace(props: HomeWorkspaceProps) {
           alertsError={alerts.error}
           integrationsRefreshSignal={integrationsRefreshSignal}
           platform={platform}
+          animateEntrance={props.animateEntrance}
           mainScrollRef={mainScrollRef}
           userLightOffRef={userLightOffRef}
           fetchCameraSnapshot={props.fetchCameraSnapshot}

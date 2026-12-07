@@ -32,7 +32,8 @@
         "@haus/ipc#build",
         "@haus/haptics#build",
         "@haus/touchbar#build",
-        "@haus/ui#build"
+        "@haus/ui#build",
+        "@haus/client#build"
       ],
       "outputs": ["out/**"],
       "env": ["CSC_IDENTITY_AUTO_DISCOVERY", "ELECTRON_EXEC_PATH"]

@@ -5,7 +5,7 @@ import {
   isLoopbackHttpUrl,
   resolveHubSecurityState,
   type HubSecuritySnapshot,
-} from '../shared/security.js';
+} from '@haus/core/hub';
 import type { HubTransportTrust } from '@haus/core/protocol';
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import type { ClientSessionCredentials, ClientSessionView } from '@haus/core/auth';

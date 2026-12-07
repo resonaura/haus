@@ -10,10 +10,7 @@ import { createSocket, type Socket as UdpSocket } from 'node:dgram';
 import { connect, type Socket as TcpSocket } from 'node:net';
 import type { MediaNetworkTrustPolicy } from '@haus/core/media';
 import { linearVolumeToRaopDb } from './airplay.js';
-import {
-  performAirPlay2HapAuth,
-  type AirPlayHapPairingCredentials,
-} from './airplay/hap-setup.js';
+import { performAirPlay2HapAuth, type AirPlayHapPairingCredentials } from './airplay/hap-setup.js';
 import { decodeBplist, encodeBplist, type BplistValue } from './bplist.js';
 import {
   AirPlay2AudioPacketizer,

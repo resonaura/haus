@@ -19,7 +19,7 @@ const enclosure = getSvgPath({
   cornerSmoothing: 0.6,
 });
 await writeFile(
-  new URL('../src/renderer/src/assets/brands/icon-mask.svg', import.meta.url),
+  new URL('icon-mask.svg', output),
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><path d="${enclosure}" fill="white"/></svg>`,
 );
 const flat = await sharp(

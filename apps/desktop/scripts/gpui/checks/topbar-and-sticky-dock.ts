@@ -8,8 +8,8 @@ import sharp from 'sharp';
 import { createTestRoot, hasNativeTestRenderer } from '@gpuix/react/testing';
 import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
 import { defaults } from '@haus/ha/view/preferences';
+import { homeDashboard } from '@haus/client/home';
 import { requireGpuiBun } from '../../../src/gpui/bun.js';
-import { homeDashboard } from '../../../src/gpui/home/model.js';
 import { HomeWorkspace } from '../../../src/gpui/home/workspace.js';
 
 requireGpuiBun();

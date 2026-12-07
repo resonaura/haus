@@ -7,12 +7,13 @@ import { join } from 'node:path';
 import { createElement, type ReactElement } from 'react';
 import type { ManagementPort, ManagementRequest } from '@haus/core/transport';
 import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
+import { ConnectedAutomationsView } from '@haus/client/management';
 import { createTestRoot, hasNativeTestRenderer, type TestRenderer } from '@gpuix/react/testing';
 import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
 import { pct } from '@haus/ui/ir';
 import { Box, HausUiProvider } from '@haus/ui/primitives';
 import { requireGpuiBun } from '../../src/gpui/bun.js';
-import { GpuiAutomationsView } from '../../src/gpui/management/automations.js';
+import { createNodeTextFilePicker } from '../../src/gpui/platform.js';
 
 requireGpuiBun();
 assert(hasNativeTestRenderer, 'GPUIX native test renderer is required for check-automations');
@@ -75,7 +76,7 @@ async function checkDemoSampleImport(): Promise<void> {
   let savedCount = 0;
 
   await withRoot(
-    createElement(GpuiAutomationsView, {
+    createElement(ConnectedAutomationsView, {
       snapshot,
       automations: [],
       demo: true,
@@ -219,7 +220,7 @@ async function checkLiveHubImportAndValidation(): Promise<void> {
   });
 
   await withRoot(
-    createElement(GpuiAutomationsView, {
+    createElement(ConnectedAutomationsView, {
       snapshot,
       automations: [],
       demo: false,
@@ -332,12 +333,12 @@ async function checkNativeFilePickerFlow(): Promise<void> {
 
     const snapshot = createDemoSnapshot();
     await withRoot(
-      createElement(GpuiAutomationsView, {
+      createElement(ConnectedAutomationsView, {
         snapshot,
         automations: [],
         demo: true,
         disabled: false,
-        openPaths: async () => [filePath],
+        pickTextFile: createNodeTextFilePicker(async () => [filePath]),
         onControl: () => undefined,
       }),
       async (renderer) => {
@@ -371,7 +372,7 @@ await checkNativeFilePickerFlow();
 {
   const snapshot = createDemoSnapshot();
   await withRoot(
-    createElement(GpuiAutomationsView, {
+    createElement(ConnectedAutomationsView, {
       snapshot,
       automations: [
         {

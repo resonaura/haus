@@ -10,8 +10,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   MEDIA_API_PATHS,
   SAFE_DEFAULT_STARTUP_VOLUME_PCT,
-  type DeviceAudioProfile,
-  type HubMediaReceiverConfig,
   type IntercomMode,
   type MediaProtocolId,
   type PhysicalMediaDevice,
@@ -29,6 +27,7 @@ import {
 } from './helpers';
 import {
   applyDeviceVolumeControl,
+  buildMediaConfigHandlers,
   buildSystemDriverWorkspaceProps,
   dispatchSafeSpeakerTestTone,
   dispatchStopIntercom,
@@ -36,12 +35,10 @@ import {
   emitIntercomPttHeartbeat,
   executeStartHubRoute,
   formatRouteDisplayLabel,
-  renameMediaHubNode,
   requestMicrophoneAccess,
   resolveDeviceProtocolHint,
-  saveAndSyncDeviceProfile,
-  saveAndSyncReceiverConfig,
 } from './route-helpers';
+import { useAirPlayPairingController } from './airplay-pairing.js';
 import { useMediaSyncBluetoothCalibration } from './sync-hooks';
 import type { UniversalMediaRuntime, UniversalMediaControllerResult } from './runtime.js';
 
@@ -93,6 +90,12 @@ export function useUniversalMediaController(
   const reportError = useCallback((err: unknown) => {
     latest.current.onError?.(err);
   }, []);
+  const clearRouteError = useCallback(() => setRouteError(undefined), []);
+  const { airplayPairing, handleRouteOrToneError } = useAirPlayPairingController({
+    devices: projection.devices,
+    requestHub: runtime.requestHub,
+    clearRouteError,
+  });
 
   const startHubRoute = useCallback(
     async (
@@ -122,12 +125,24 @@ export function useUniversalMediaController(
           },
           setRouteError,
           onActiveRouteChange: latest.current.onActiveRouteChange,
+          onAirPlayPairingRequired: (detail, sinkErrors) =>
+            handleRouteOrToneError(
+              detail,
+              deviceIds,
+              () => {
+                selectedDeviceIdsRef.current = deviceIds;
+                setSelectedDeviceIds(deviceIds);
+                setSelectedGroupId(groupId);
+                void startHubRoute(deviceIds, label, groupId, sourceKind);
+              },
+              sinkErrors,
+            ),
           reportError,
           isLatestOp: (seq) => seq === routeOpSeqRef.current,
         },
       );
     },
-    [reportError],
+    [handleRouteOrToneError, reportError],
   );
 
   const onMasterVolume = useCallback(
@@ -297,42 +312,20 @@ export function useUniversalMediaController(
         devices: projection.devices,
         requestHub: latest.current.requestHub,
         call: latest.current.call,
+        onAirPlayPairingRequired: (detail) =>
+          handleRouteOrToneError(detail, [targetDeviceId], () =>
+            onTestChannelTone(targetDeviceId, role),
+          ),
         reportError,
       });
     },
-    [projection.devices, reportError],
+    [handleRouteOrToneError, projection.devices, reportError],
   );
-  const onSaveDeviceProfile = useCallback(
-    (profile: DeviceAudioProfile) =>
-      saveAndSyncDeviceProfile({
-        profile,
-        preferences: latest.current.preferences,
-        savePreferences: latest.current.savePreferences,
-        requestHub: latest.current.requestHub,
-        reportError,
-      }),
-    [reportError],
-  );
-  const onSaveReceiverConfig = useCallback(
-    (config: HubMediaReceiverConfig) =>
-      saveAndSyncReceiverConfig({
-        config,
-        preferences: latest.current.preferences,
-        savePreferences: latest.current.savePreferences,
-        requestHub: latest.current.requestHub,
-        reportError,
-      }),
-    [reportError],
-  );
-  const onRenameHub = useCallback(
-    (hubId: string, newName: string) =>
-      renameMediaHubNode({
-        hubId,
-        newName,
+  const configHandlers = useMemo(
+    () =>
+      buildMediaConfigHandlers({
+        getRuntime: () => latest.current,
         fallbackConfig: projection.receiverConfig,
-        preferences: latest.current.preferences,
-        savePreferences: latest.current.savePreferences,
-        requestHub: latest.current.requestHub,
         reportError,
       }),
     [projection.receiverConfig, reportError],
@@ -458,7 +451,7 @@ export function useUniversalMediaController(
     onSessionVolume: (id, vol) => dispatchSessionCommand(id, 'volume', vol),
     onSessionMute: (id, muted) => dispatchSessionCommand(id, 'mute', muted),
     onSaveGroup,
-    onSaveDeviceProfile,
+    onSaveDeviceProfile: configHandlers.onSaveDeviceProfile,
     onTestChannelTone,
     onTestPhysicalOutput: (outputId, role = 'MONO') =>
       onTestChannelTone(`physical:${outputId}`, role),
@@ -489,8 +482,9 @@ export function useUniversalMediaController(
         requestHub: latest.current.requestHub,
         reportError,
       }),
-    onSaveReceiverConfig,
-    onRenameHub,
+    onSaveReceiverConfig: configHandlers.onSaveReceiverConfig,
+    onRenameHub: configHandlers.onRenameHub,
+    airplayPairing,
   };
 
   return { projection, workspaceProps };

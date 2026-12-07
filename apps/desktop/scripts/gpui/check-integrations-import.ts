@@ -5,6 +5,9 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createElement, type ReactElement } from 'react';
+import { homeDashboard } from '@haus/client/home';
+import { ConnectedIntegrationsView } from '@haus/client/management';
+import type { RpcRequest } from '@haus/core/transport';
 import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
 import { defaults } from '@haus/ha/view/preferences';
 import { createTestRoot, hasNativeTestRenderer, type TestRenderer } from '@gpuix/react/testing';
@@ -12,11 +15,7 @@ import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
 import { pct } from '@haus/ui/ir';
 import { Box, HausUiProvider } from '@haus/ui/primitives';
 import { requireGpuiBun } from '../../src/gpui/bun.js';
-import { homeDashboard } from '../../src/gpui/home/model.js';
-import {
-  GpuiIntegrationsView,
-  type GpuiRpcRequest,
-} from '../../src/gpui/management/integrations.js';
+import { createNodeTextFilePicker } from '../../src/gpui/platform.js';
 
 requireGpuiBun();
 assert(
@@ -83,7 +82,7 @@ async function checkDemoHaDataImport(): Promise<void> {
   let onSavedCount = 0;
 
   await withRoot(
-    createElement(GpuiIntegrationsView, {
+    createElement(ConnectedIntegrationsView, {
       snapshot,
       home,
       demo: true,
@@ -129,7 +128,7 @@ async function checkLiveRpcPartialFailureAndRetry(): Promise<void> {
   let failOnSecond = true;
   let onSavedCount = 0;
 
-  const requestRpc: GpuiRpcRequest = async <T>(message: Record<string, unknown>): Promise<T> => {
+  const requestRpc: RpcRequest = async <T>(message: Record<string, unknown>): Promise<T> => {
     switch (message.type) {
       case 'config_entries/get':
         return [] as T;
@@ -195,7 +194,7 @@ async function checkLiveRpcPartialFailureAndRetry(): Promise<void> {
   });
 
   await withRoot(
-    createElement(GpuiIntegrationsView, {
+    createElement(ConnectedIntegrationsView, {
       snapshot,
       home,
       demo: false,
@@ -287,11 +286,11 @@ async function checkNativeFilePickerFlow(): Promise<void> {
     const snapshot = createDemoSnapshot();
     const home = homeDashboard(snapshot, defaults);
     await withRoot(
-      createElement(GpuiIntegrationsView, {
+      createElement(ConnectedIntegrationsView, {
         snapshot,
         home,
         demo: true,
-        openPaths: async () => [filePath],
+        pickTextFile: createNodeTextFilePicker(async () => [filePath]),
       }),
       async (renderer) => {
         click(renderer, 'integrations-import-ha');

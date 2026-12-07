@@ -1,17 +1,24 @@
 import type { CameraPreviewSnapshot } from '../../shared/camera.js';
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import type { AlertsTransport, ClientVisibilityPreferences } from '@haus/core/transport';
+import type { AlertsTransport } from '@haus/core/transport';
 import {
+  decodeSharedPreferences,
   defaults,
+  mergePreferencePatch,
   PreferenceSync,
   sanitizePreferences,
   sharedPreferences,
   type Preferences,
-  type SharedDocument,
 } from '@haus/core/preferences';
 import type { CredentialStore } from '@haus/ha/native-types';
-import { readHaSnapshot } from '@haus/ha/snapshot';
+import {
+  applyHaStateChangedEvent,
+  applyHaStateDeltaToSnapshot,
+  extractHaStateChangedDelta,
+  readHaSnapshot,
+  type HaStateChangedDelta,
+} from '@haus/ha/snapshot';
 import type { Snapshot } from '@haus/ha/types';
 import type { BrandIconPort } from '@haus/ui/components';
 import { applyBrandIconDropShadow, createGpuiBrandIconPort } from '@haus/ui/gpui';
@@ -20,7 +27,7 @@ import {
   resolveGpuiLocalBrandSource,
   resolveGpuiLocalBrandTile,
 } from './brand-service.js';
-import { getSharedGpuiCameraSnapshotWorker } from '../camera/snapshot-worker.js';
+import { getSharedCameraSnapshotWorker } from '@haus/media/camera';
 import type { HomeAssistantConnection } from '@haus/ha/native/connection';
 import { HausHelper } from '../../main/helper.js';
 import { ingestHubMediaMetersStateChanges } from '@haus/ui/components';
@@ -28,11 +35,10 @@ import { HelperLive } from '../../main/helper-live.js';
 import { hubConnLog, observeDesktopOperation } from '../../main/logging/logger.js';
 import type { HubSessionManagerDependencies } from '../../main/hub-session.js';
 import type { HubConnection } from '../../main/hub/connection.js';
-import { isRecord } from '../../main/hub/types.js';
 import { createGpuiManagementPort } from '../media/bridge.js';
 export { createGpuiManagementPort } from '../media/bridge.js';
 import type { DiscoveredServer, NativeEvent, NativeSession } from '../../shared/native.js';
-import type { HubSecuritySnapshot } from '../../shared/security.js';
+import type { HubSecuritySnapshot } from '@haus/core/hub';
 
 export interface GpuiHomeState {
   readonly session: NativeSession | null;
@@ -78,23 +84,7 @@ export function hasHaCredentialStore(
   );
 }
 
-export function decodeSharedPreferences(input: unknown): SharedDocument {
-  if (
-    !isRecord(input) ||
-    typeof input.revision !== 'string' ||
-    !isRecord(input.value) ||
-    typeof input.updatedAt !== 'number' ||
-    !Number.isFinite(input.updatedAt)
-  ) {
-    throw new Error('The Hub returned invalid preferences.');
-  }
-  return {
-    revision: input.revision,
-    value: input.value,
-    updatedAt: input.updatedAt,
-    conflict: input.conflict === true,
-  };
-}
+export { decodeSharedPreferences, mergePreferencePatch as mergeGpuiPreferencePatch };
 
 export function createGpuiCameraHelper(options: {
   readonly hub: string;
@@ -131,68 +121,12 @@ export function createGpuiCameraHelper(options: {
   });
 }
 
-export interface HaStateChangedDelta {
-  readonly entityId: string;
-  readonly entity: Snapshot['states'][number] | null;
-  readonly contextId?: string;
-}
-
-export function extractHaStateChangedDelta(
-  event: Extract<NativeEvent, { type: 'ha-event' }>['event'],
-): HaStateChangedDelta | null {
-  if (event.event_type !== 'state_changed' || !isRecord(event.data)) return null;
-  const contextId =
-    isRecord(event.context) && typeof event.context.id === 'string' && event.context.id.length > 0
-      ? event.context.id
-      : undefined;
-  const next = event.data.new_state;
-  if (next === null && typeof event.data.entity_id === 'string') {
-    return { entityId: event.data.entity_id, entity: null, contextId };
-  }
-  if (
-    !isRecord(next) ||
-    typeof next.entity_id !== 'string' ||
-    typeof next.state !== 'string' ||
-    !isRecord(next.attributes)
-  ) {
-    return null;
-  }
-  const entity: Snapshot['states'][number] = {
-    entity_id: next.entity_id,
-    state: next.state,
-    attributes: { ...next.attributes },
-    last_changed: typeof next.last_changed === 'string' ? next.last_changed : '',
-    last_updated: typeof next.last_updated === 'string' ? next.last_updated : undefined,
-  };
-  return { entityId: entity.entity_id, entity, contextId };
-}
-
-export function applyHaStateDeltaToSnapshot(
-  snapshot: Snapshot,
-  delta: HaStateChangedDelta,
-): Snapshot {
-  if (delta.entity === null) {
-    return {
-      ...snapshot,
-      states: snapshot.states.filter((item) => item.entity_id !== delta.entityId),
-    };
-  }
-  const entity = delta.entity;
-  const index = snapshot.states.findIndex((item) => item.entity_id === entity.entity_id);
-  const states =
-    index >= 0
-      ? snapshot.states.map((item, i) => (i === index ? entity : item))
-      : [...snapshot.states, entity];
-  return { ...snapshot, states };
-}
-
-export function applyHaStateChangedEvent(
-  snapshot: Snapshot,
-  data: Record<string, unknown>,
-): Snapshot | null {
-  const delta = extractHaStateChangedDelta({ event_type: 'state_changed', data });
-  return delta ? applyHaStateDeltaToSnapshot(snapshot, delta) : null;
-}
+export {
+  applyHaStateChangedEvent,
+  applyHaStateDeltaToSnapshot,
+  extractHaStateChangedDelta,
+  type HaStateChangedDelta,
+};
 
 export function createGpuiPreferenceSync(options: {
   readonly getPreferences: () => Preferences;
@@ -287,7 +221,7 @@ export async function readGpuiCameraSnapshot(
       const url = hubConnection.serverUrl;
       const homeId = hubConnection.credentialScope;
       if (token && url && homeId) {
-        const workerResult = await getSharedGpuiCameraSnapshotWorker().fetchSnapshot(
+        const workerResult = await getSharedCameraSnapshotWorker().fetchSnapshot(
           url,
           token,
           homeId,
@@ -344,13 +278,6 @@ export function createGpuiAlertsTransport(options: {
     request: (message) => options.request(message),
     management: (input) => options.hubConnection.management(input),
   };
-}
-
-export function mergeGpuiPreferencePatch(
-  current: Preferences,
-  patch: Partial<Preferences> & Partial<ClientVisibilityPreferences>,
-): Preferences {
-  return sanitizePreferences({ ...current, ...patch });
 }
 
 export function createGpuiBrandIconsBridge(options: {

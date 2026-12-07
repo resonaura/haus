@@ -11,20 +11,23 @@ import type { ManagementPort } from '@haus/core/transport';
 import type { Snapshot } from '@haus/ha/types';
 import type { Preferences } from '@haus/ha/view/preferences';
 import { buildAction } from '@haus/ha/view/controls/action';
+import type { DeviceControl } from '@haus/client/home';
 import {
   NowPlayingPillBar,
   UiIcon,
   UniversalMediaWorkspace,
+  type HomeRoute,
   type MediaWorkspaceTab,
   type SystemDriverUiStatus,
 } from '@haus/ui/components';
 import { colorToken, corners, insets, pct, SolidMaterial } from '@haus/ui/ir';
 import { HausButton, Row, Stack, Text } from '@haus/ui/primitives';
 import { useUniversalMediaController } from '../../shared/media/controller.js';
-import type { DeviceControl } from '../home/cards.js';
-import type { HomeRoute } from '../shell.js';
 import { hasNativeSystemAudio } from '../../shared/media/port.js';
-import { createGpuiSystemAudioLifecycle, startGpuiSystemAudioCoordinator } from './system-audio.js';
+import {
+  createDesktopSystemAudioLifecycle,
+  startDesktopSystemAudioCoordinator,
+} from '@haus/media/system-audio';
 
 export interface GpuiMediaProps {
   readonly snapshot: Snapshot;
@@ -92,7 +95,7 @@ function useGpuiMediaBridge({
     [management],
   );
 
-  const lifecycle = useMemo(() => createGpuiSystemAudioLifecycle(), []);
+  const lifecycle = useMemo(() => createDesktopSystemAudioLifecycle(), []);
   const [driverStatus, setDriverStatus] = useState<SystemDriverUiStatus | undefined>();
   const [ownsSystemAudioPicker, setOwnsSystemAudioPicker] = useState(false);
   const [activeRouteId, setActiveRouteId] = useState<string | undefined>();
@@ -100,7 +103,7 @@ function useGpuiMediaBridge({
   useEffect(() => {
     let cancelled = false;
     let disposeCoord: (() => Promise<void>) | undefined;
-    void startGpuiSystemAudioCoordinator(lifecycle, (snap) => {
+    void startDesktopSystemAudioCoordinator(lifecycle, (snap) => {
       if (cancelled) return;
       setDriverStatus((cur) => {
         if (cur?.state === 'installing') return cur;

@@ -1,17 +1,41 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { execFile } from 'node:child_process';
+import { readFile, stat } from 'node:fs/promises';
+import { basename } from 'node:path';
 import { promisify } from 'node:util';
 import type { PathPromptOptions } from '@gpuix/react';
+import type { PickTextFileFn } from '@haus/ui/components';
 import type { HapticPort } from '@haus/ui/controls';
+import type { WindowControlsPlacement } from '@haus/ui/tokens';
 import { NativeClipboard } from '../platform/clipboard.js';
 import { NativeMenuService } from '../platform/menus.js';
 import type { ContextMenuItem } from '../shared/native.js';
 import { validateExternalUrl } from '../main/validation.js';
 
+export function createNodeTextFilePicker(
+  openPaths: NonNullable<GpuiPlatform['openPaths']>,
+): PickTextFileFn {
+  return async ({ prompt, maxBytes, maxBytesError }) => {
+    const selected = await openPaths({
+      files: true,
+      directories: false,
+      multiple: false,
+      prompt,
+    });
+    const filePath = selected?.[0];
+    if (!filePath) return null;
+    const info = await stat(filePath);
+    if (info.size > maxBytes) throw new Error(maxBytesError);
+    const text = await readFile(filePath, 'utf8');
+    return { name: basename(filePath), text, byteLength: info.size };
+  };
+}
+
 export interface GpuiPlatform {
   readonly toggleFullscreen?: () => void;
   readonly isFullscreen?: () => boolean;
+  readonly windowControls?: WindowControlsPlacement;
   readonly haptics?: HapticPort;
   readonly openExternal?: (url: string, hub: string) => Promise<void>;
   readonly openPaths?: (options?: PathPromptOptions) => Promise<readonly string[] | null>;

@@ -2,6 +2,17 @@ import type { CameraPreviewSnapshot } from '../../shared/camera.js';
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { type ReactNode, type RefObject } from 'react';
+import { type DeviceControl, type HomeDashboard, type HomeDevice } from '@haus/client/home';
+import {
+  ConnectedAutomationsView,
+  ConnectedDevicesInventoryView,
+  ConnectedHiddenView,
+  ConnectedIntegrationsView,
+  ConnectedRoomDetailView,
+  ConnectedRoomsView,
+  ConnectedScenesView,
+  type AddDeviceRequest,
+} from '@haus/client/management';
 import type { RemotesPort } from '@haus/core/remote';
 import { mergeRoomIcons, type ManagementPort } from '@haus/core/transport';
 import type { HassEntity, Snapshot } from '@haus/ha/types';
@@ -10,37 +21,30 @@ import type { Preferences } from '@haus/ha/view/preferences';
 import {
   AttentionBanner,
   AttentionFeed,
+  ConnectedAppsView,
+  ConnectedSettingsView,
   HomeSections,
   RemotesWorkspace,
   RoomSection,
+  StatisticsWorkspaceView,
   UiIcon,
+  roomIcon,
+  type HomeRoute,
+  type HomeSessionStatusInfo,
   type PortableAttentionItem,
   type PortableHomeNotice,
   type SidebarContextualNav,
+  type StatisticsRequest,
 } from '@haus/ui/components';
 import { Stack, Text } from '@haus/ui/primitives';
-import type { GpuiAddDeviceRequest } from '../management/add-device.js';
-import { GpuiAppsView } from '../management/apps.js';
-import { GpuiAutomationsView } from '../management/automations.js';
-import { GpuiDevicesInventoryView } from '../management/devices.js';
-import { GpuiHiddenView } from '../management/hidden.js';
-import { GpuiIntegrationsView } from '../management/integrations.js';
-import { GpuiRoomDetailView } from '../management/room-detail.js';
-import { GpuiRoomsView } from '../management/rooms.js';
-import { GpuiScenesView } from '../management/scenes.js';
+import desktopPackage from '../../../package.json' with { type: 'json' };
+import { encodeHomeKitQr } from '../../shared/qr.js';
 import { GpuiServersView } from '../management/servers.js';
 import type { GpuiSystemPorts } from '../management/servers-port.js';
 import { CategoryDevicesContent } from '../media/category-devices.js';
 import { GpuiUniversalMediaView } from '../media/view.js';
-import type { GpuiPlatform } from '../platform.js';
-import type { HomeRoute } from '../shell.js';
-import type { DeviceControl } from './cards.js';
-import { roomIcon } from './navigation.js';
-import { Statistics, type StatisticsRequest } from './history.js';
-import { SettingsView, type HomeSessionStatusInfo } from './settings-view.js';
-import { homeDashboard, type HomeDevice } from './model.js';
-
-type HomeDashboard = ReturnType<typeof homeDashboard>;
+import { createNodeTextFilePicker, type GpuiPlatform } from '../platform.js';
+import { LiveCameraThumbnail } from './cameras.js';
 
 export function HomeRouteContent({
   route,
@@ -120,7 +124,7 @@ export function HomeRouteContent({
   onApplySceneEntities?: (entities: Record<string, unknown>) => Promise<void>;
   onSaved?: () => void;
   integrationsRefreshSignal?: number;
-  onAddDevice?: (request?: GpuiAddDeviceRequest) => void;
+  onAddDevice?: (request?: AddDeviceRequest) => void;
   onTheme: (theme: Preferences['theme']) => void;
   onGrouping: (enabled: boolean) => void;
   onPreferencesPatch?: (patch: Partial<Preferences>) => void;
@@ -159,9 +163,10 @@ export function HomeRouteContent({
       />
     );
   }
+  const pickTextFile = openPaths ? createNodeTextFilePicker(openPaths) : undefined;
   if (room) {
     return (
-      <GpuiRoomDetailView
+      <ConnectedRoomDetailView
         key={room.id}
         roomId={room.id}
         snapshot={snapshot}
@@ -193,13 +198,13 @@ export function HomeRouteContent({
       );
     case 'scenes':
       return (
-        <GpuiScenesView
+        <ConnectedScenesView
           snapshot={snapshot}
           scenes={home.sceneGroups.flatMap((g) => g.items)}
           home={home}
           demo={demo}
           management={management}
-          openPaths={openPaths}
+          pickTextFile={pickTextFile}
           renderScenes={renderScenes}
           onApplyScene={(sceneId) => onControl(sceneId, 'run')}
           onApplySceneEntities={onApplySceneEntities}
@@ -212,7 +217,7 @@ export function HomeRouteContent({
       return renderDevices(home.favorites);
     case 'rooms':
       return (
-        <GpuiRoomsView
+        <ConnectedRoomsView
           snapshot={snapshot}
           preferences={preferences}
           columns={columns}
@@ -224,7 +229,7 @@ export function HomeRouteContent({
       );
     case 'devices':
       return (
-        <GpuiDevicesInventoryView
+        <ConnectedDevicesInventoryView
           snapshot={snapshot}
           home={home}
           registry={registry}
@@ -234,7 +239,7 @@ export function HomeRouteContent({
       );
     case 'integrations':
       return (
-        <GpuiIntegrationsView
+        <ConnectedIntegrationsView
           snapshot={snapshot}
           home={home}
           columns={columns}
@@ -243,7 +248,7 @@ export function HomeRouteContent({
           requestRpc={system?.requestRpc}
           refreshSignal={integrationsRefreshSignal}
           openExternal={openExternal}
-          openPaths={openPaths}
+          pickTextFile={pickTextFile}
           onOpenEntity={onOpenEntity}
           onAddDevice={onAddDevice}
           onSaved={onSaved}
@@ -251,8 +256,8 @@ export function HomeRouteContent({
       );
     case 'addons':
       return (
-        <GpuiAppsView
-          snapshot={snapshot}
+        <ConnectedAppsView
+          canManage={Boolean(demo || snapshot.user.is_admin)}
           columns={columns}
           demo={demo}
           sessionKind={system?.sessionKind}
@@ -279,28 +284,36 @@ export function HomeRouteContent({
       );
     case 'hidden':
       return (
-        <GpuiHiddenView
+        <ConnectedHiddenView
           snapshot={snapshot}
           preferences={preferences}
           home={home}
-          demo={demo}
-          fetchCameraSnapshot={fetchCameraSnapshot}
           renderDevices={renderDevices}
           renderScenes={renderScenes}
+          renderCameraPreview={(camera, index) => (
+            <LiveCameraThumbnail
+              cameraId={camera.id}
+              name={camera.name}
+              demo={demo}
+              demoScene={camera.demoScene}
+              index={index}
+              fetchSnapshot={fetchCameraSnapshot}
+            />
+          )}
           onOpenCamera={(id) => onOpenCamera?.(id)}
           onPreferencesPatch={onPreferencesPatch}
         />
       );
     case 'automations':
       return (
-        <GpuiAutomationsView
+        <ConnectedAutomationsView
           snapshot={snapshot}
           automations={home.automations}
           columns={columns}
           demo={demo}
           disabled={disabled}
           management={management}
-          openPaths={openPaths}
+          pickTextFile={pickTextFile}
           onControl={onControl}
           onApplySceneEntities={onApplySceneEntities}
           onSaved={onSaved}
@@ -308,18 +321,20 @@ export function HomeRouteContent({
       );
     case 'settings':
       return (
-        <SettingsView
+        <ConnectedSettingsView
           demo={Boolean(demo)}
           homeName={snapshot.config.location_name}
           versionText={
             typeof snapshot.config.version === 'string' ? snapshot.config.version : undefined
           }
+          appVersion={desktopPackage.version}
           preferences={preferences}
           disabled={disabled}
           canEditPreferences={canFavorite}
           sessionMeta={sessionMeta}
           management={management}
           sessionKind={system?.sessionKind}
+          encodeQr={encodeHomeKitQr}
           onToggleDemo={onToggleDemo}
           onConnect={onConnect}
           onDisconnect={onDisconnect}
@@ -331,7 +346,7 @@ export function HomeRouteContent({
         />
       );
     case 'statistics':
-      return <Statistics request={statistics} />;
+      return <StatisticsWorkspaceView request={statistics} />;
     case 'attention': {
       const attentionItems: readonly PortableAttentionItem[] = home.attention;
       return (

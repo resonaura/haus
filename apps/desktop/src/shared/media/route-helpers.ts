@@ -38,6 +38,10 @@ export interface RouteStartCallbacks {
   readonly clearSelection: () => void;
   readonly setRouteError: (msg: string | undefined) => void;
   readonly onActiveRouteChange?: (routeId: string | undefined) => void;
+  readonly onAirPlayPairingRequired?: (
+    detail: string,
+    sinkErrors?: Readonly<Record<string, string>>,
+  ) => boolean;
   readonly reportError: (err: unknown) => void;
   readonly isLatestOp: (opSeq: number) => boolean;
 }
@@ -108,6 +112,7 @@ export async function executeStartHubRoute(
       cb.setActiveRouteId(undefined);
       cb.setActiveRouteLabel(undefined);
       cb.onActiveRouteChange?.(undefined);
+      if (cb.onAirPlayPairingRequired?.(detail, res.sinkErrors)) return;
       cb.setRouteError(detail);
       cb.reportError(new Error(detail));
       return;
@@ -131,6 +136,7 @@ export async function executeStartHubRoute(
     cb.setActiveRouteId(undefined);
     cb.setActiveRouteLabel(undefined);
     cb.onActiveRouteChange?.(undefined);
+    if (cb.onAirPlayPairingRequired?.(msg)) return;
     cb.setRouteError(msg);
     cb.reportError(err);
   }
@@ -409,6 +415,7 @@ export async function dispatchSafeSpeakerTestTone(input: {
   readonly devices: readonly PhysicalMediaDevice[];
   readonly requestHub?: HubMediaRequester;
   readonly call: (action: HausAction) => Promise<unknown>;
+  readonly onAirPlayPairingRequired?: (detail: string) => boolean;
   readonly reportError: (err: unknown) => void;
 }): Promise<void> {
   const dev = input.devices.find((d) => d.id === input.targetDeviceId);
@@ -446,6 +453,37 @@ export async function dispatchSafeSpeakerTestTone(input: {
       });
     }
   } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (input.onAirPlayPairingRequired?.(msg)) return;
     input.reportError(err);
   }
+}
+
+export function buildMediaConfigHandlers(input: {
+  readonly getRuntime: () => {
+    readonly preferences: Pick<Preferences, 'mediaDeviceProfiles' | 'mediaReceivers'>;
+    readonly savePreferences: (patch: Partial<Preferences>) => void;
+    readonly requestHub?: HubMediaRequester;
+  };
+  readonly fallbackConfig: HubMediaReceiverConfig;
+  readonly reportError: (err: unknown) => void;
+}): {
+  readonly onSaveDeviceProfile: (profile: DeviceAudioProfile) => void;
+  readonly onSaveReceiverConfig: (config: HubMediaReceiverConfig) => void;
+  readonly onRenameHub: (hubId: string, newName: string) => void;
+} {
+  return {
+    onSaveDeviceProfile: (profile) =>
+      saveAndSyncDeviceProfile({ profile, ...input.getRuntime(), reportError: input.reportError }),
+    onSaveReceiverConfig: (config) =>
+      saveAndSyncReceiverConfig({ config, ...input.getRuntime(), reportError: input.reportError }),
+    onRenameHub: (hubId, newName) =>
+      renameMediaHubNode({
+        hubId,
+        newName,
+        fallbackConfig: input.fallbackConfig,
+        ...input.getRuntime(),
+        reportError: input.reportError,
+      }),
+  };
 }

@@ -18,6 +18,11 @@ import { Box, Pressable, Text } from '../primitives/elements.js';
 import { GlassRim } from '../primitives/glass-rim.js';
 import { ProgressiveBlur } from '../primitives/media.js';
 import { resolveColorToCss } from '../renderers/contract.js';
+import {
+  DESKTOP_WINDOW_CONTROLS_CLEARANCE,
+  resolveWindowControlsPlacement,
+  type DesktopWindowControlsMode,
+} from '../tokens/chrome.js';
 import { createPersistentBarBackdropMaterial } from '../tokens/controls.js';
 import { type HomeCategoryDockGlass } from './category/filter.js';
 import { UiIcon } from './icon.js';
@@ -62,6 +67,8 @@ export function DesktopTopbar({
   onSettings,
   inset,
   showMenu,
+  windowControls,
+  fullscreen = false,
   liquidGlass,
   underBlurHeightPx = 0,
   hideUnderBlurPass = false,
@@ -78,6 +85,8 @@ export function DesktopTopbar({
   readonly onSettings: () => void;
   readonly inset?: number;
   readonly showMenu?: boolean;
+  readonly windowControls?: DesktopWindowControlsMode;
+  readonly fullscreen?: boolean;
   readonly liquidGlass?: HomeCategoryDockGlass;
   readonly underBlurHeightPx?: number;
   readonly hideUnderBlurPass?: boolean;
@@ -85,6 +94,10 @@ export function DesktopTopbar({
   const { theme, viewport } = useHausUi();
   const compact = viewport.width <= 760;
   const padX = inset ?? (compact ? 19 : viewport.width <= 1180 ? 25 : 32);
+  const hasRightControls = resolveWindowControlsPlacement(windowControls, fullscreen) === 'right';
+  const padRight = hasRightControls
+    ? Math.max(padX, DESKTOP_WINDOW_CONTROLS_CLEARANCE.rightWidthPx)
+    : padX;
   const barHeight = compact ? 57 : 61;
   const menuVisible = Boolean(onOpenNavigation && (showMenu ?? compact));
   const mutedInk = resolveColorToCss(colorToken('textMuted'), theme, false);
@@ -101,7 +114,7 @@ export function DesktopTopbar({
           ...row,
           minHeight: px(barHeight),
           flexShrink: 0,
-          padding: { left: px(padX), right: px(padX) },
+          padding: { left: px(padX), right: px(padRight) },
           justifyContent: 'between',
           position: 'relative',
           zIndex: 20,

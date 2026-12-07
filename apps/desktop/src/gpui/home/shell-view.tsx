@@ -12,34 +12,42 @@ import {
   SCROLL_SHADOW_PRESETS,
   type HausScrollHandle,
 } from '@haus/ui';
-import { DesktopTopbar, type SidebarContextualNav } from '@haus/ui/components';
-import { insets, pct, px } from '@haus/ui/ir';
-import { Box, ProgressiveBlur, ScrollView, Stack, Text } from '@haus/ui/primitives';
-import type { GpuiAddDeviceRequest } from '../management/add-device.js';
-import type { GpuiPlatform } from '../platform.js';
-import { DesktopShell, type HomeRoute } from '../shell.js';
-import { CameraPreviews, DeviceCards, SceneCards, type DeviceControl } from './cards.js';
-import { WorkspaceCategoryRail, WorkspacePageHeader } from './header.js';
-import type { StatisticsRequest } from './history.js';
 import {
+  DeviceCards,
+  SceneCards,
+  WorkspaceCategoryRail,
+  WorkspacePageHeader,
   openCameraContextMenu,
   openDeviceContextMenu,
   openSceneContextMenu,
   type ActiveFallbackMenu,
-} from './menus.js';
-import type { HomeDevice, homeDashboard } from './model.js';
-import { navigation, settingsLink } from './navigation.js';
+  type DeviceControl,
+  type HomeDashboard,
+  type HomeDevice,
+} from '@haus/client/home';
+import type { AddDeviceRequest } from '@haus/client/management';
+import {
+  DesktopTopbar,
+  settingsLink,
+  type HomeRoute,
+  type SidebarContextualNav,
+  type SidebarGroup,
+  type StatisticsRequest,
+} from '@haus/ui/components';
+import { insets, pct, px } from '@haus/ui/ir';
+import { Box, ProgressiveBlur, ScrollView, Stack, Text } from '@haus/ui/primitives';
+import type { GpuiPlatform } from '../platform.js';
+import { DesktopShell } from '../shell.js';
+import { CameraPreviews } from './cameras.js';
 import { HomeRouteContent } from './routes.js';
 import type { HomeWorkspaceProps, WorkspaceEditingConfig } from './workspace-props.js';
-
-type HomeDashboard = ReturnType<typeof homeDashboard>;
 
 export interface WorkspaceShellViewProps {
   readonly sidebar?: HomeWorkspaceProps['sidebar'];
   readonly notice?: ReactNode;
   readonly route: HomeRoute;
   readonly dark: boolean;
-  readonly groups: ReturnType<typeof navigation>;
+  readonly groups: readonly SidebarGroup<HomeRoute>[];
   readonly activeServerSidebar?: SidebarContextualNav;
   readonly width: number;
   readonly inset: number;
@@ -67,6 +75,7 @@ export interface WorkspaceShellViewProps {
   readonly alertsError?: string;
   readonly integrationsRefreshSignal: number;
   readonly platform?: GpuiPlatform;
+  readonly animateEntrance?: boolean;
   readonly mainScrollRef: RefObject<HausScrollHandle | null>;
   readonly userLightOffRef?: RefObject<Map<string, number>>;
   readonly fetchCameraSnapshot?: (
@@ -77,7 +86,7 @@ export interface WorkspaceShellViewProps {
   readonly copyText?: (text: string) => void;
   readonly onGo: (route: HomeRoute) => void;
   readonly onToggleSearch: () => void;
-  readonly onAddDevice: (request?: GpuiAddDeviceRequest) => void;
+  readonly onAddDevice: (request?: AddDeviceRequest) => void;
   readonly onSelectDevice: (id: string) => void;
   readonly onOpenCamera: (id: string) => void;
   readonly onOpenEntity: (id: string) => void;
@@ -107,6 +116,12 @@ export interface WorkspaceShellViewProps {
  * never re-renders the background workspace tree.
  */
 export const WorkspaceShellView = memo(function WorkspaceShellView(p: WorkspaceShellViewProps) {
+  const menuPlatform = p.platform
+    ? {
+        showContextMenu: p.platform.showContextMenu,
+        preferNativeContextMenu: process.platform === 'darwin',
+      }
+    : undefined;
   const renderDevices = (devices: readonly HomeDevice[]) =>
     devices.length ? (
       <DeviceCards
@@ -132,7 +147,7 @@ export const WorkspaceShellView = memo(function WorkspaceShellView(p: WorkspaceS
             home: p.home,
             snapshot: p.snapshot,
             preferences: p.preferences,
-            platform: p.platform,
+            platform: menuPlatform,
             onFallback: p.onFallbackMenu,
             onCloseFallback: () => p.onFallbackMenu(null),
             onControl: p.onControl,
@@ -168,7 +183,7 @@ export const WorkspaceShellView = memo(function WorkspaceShellView(p: WorkspaceS
             scene,
             home: p.home,
             preferences: p.preferences,
-            platform: p.platform,
+            platform: menuPlatform,
             canEdit: Boolean(p.demo || p.snapshot.user.is_admin),
             onFallback: p.onFallbackMenu,
             onCloseFallback: () => p.onFallbackMenu(null),
@@ -214,7 +229,7 @@ export const WorkspaceShellView = memo(function WorkspaceShellView(p: WorkspaceS
             visibleCameraIds,
             home: p.home,
             preferences: p.preferences,
-            platform: p.platform,
+            platform: menuPlatform,
             onFallback: p.onFallbackMenu,
             onCloseFallback: () => p.onFallbackMenu(null),
             onOpenCamera: p.onOpenCamera,
@@ -227,6 +242,7 @@ export const WorkspaceShellView = memo(function WorkspaceShellView(p: WorkspaceS
 
   const barHeight = p.width <= 760 ? 57 : 61;
   const overlayTopbar = !p.activeServerSidebar;
+  const isFullscreen = p.platform?.isFullscreen?.() ?? false;
   const topbarNode = (
     <DesktopTopbar
       homeName={p.snapshot.config.location_name}
@@ -236,6 +252,8 @@ export const WorkspaceShellView = memo(function WorkspaceShellView(p: WorkspaceS
       hasAttention={p.home.attention.length + p.alertsNotices.length > 0}
       inset={p.inset}
       showMenu={false}
+      windowControls={p.platform?.windowControls}
+      fullscreen={isFullscreen}
       liquidGlass={sanitizeLiquidGlassSettings(p.preferences.liquidGlass)}
       underBlurHeightPx={overlayTopbar ? 22 : 0}
       hideUnderBlurPass={overlayTopbar && p.showCategoryDock}
@@ -255,7 +273,9 @@ export const WorkspaceShellView = memo(function WorkspaceShellView(p: WorkspaceS
       footer={settingsLink}
       contextual={p.activeServerSidebar}
       expandedWidth={p.width > 760 && p.width <= 1180 ? 215 : undefined}
-      fullscreen={p.platform?.isFullscreen?.() ?? false}
+      fullscreen={isFullscreen}
+      windowControls={p.platform?.windowControls}
+      animateEntrance={p.animateEntrance}
     >
       <Box
         style={{

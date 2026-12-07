@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import { useEffect, useRef } from 'react';
 import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
 import { HausButton } from '../../primitives/controls.js';
@@ -9,6 +10,12 @@ import { HausSpinner } from '../../primitives/spinner.js';
 import { ManagementStatusPill } from '../brand/glass-controls.js';
 import { UiIcon } from '../icon.js';
 import { DiscoveredHomeCard, DiscoveryEmptyCard } from './discovery.js';
+import {
+  ONBOARDING_STATIC_MOTION,
+  ONBOARDING_STEP_BACK_MOTION,
+  ONBOARDING_STEP_FORWARD_MOTION,
+  ONBOARDING_TAB_MOTION,
+} from './motion.js';
 import {
   formatHostLabel,
   OnboardingActiveSessionBanner,
@@ -42,7 +49,7 @@ function SectionDivider({ label }: { readonly label: string }) {
 /**
  * Shared Home & Hub connection workflow used across Desktop GPUIX, Electron ConnectDialog,
  * and Mobile Expo. Supports automatic local discovery, manual address entry, Home Assistant
- * explicit sign-in, and guided 2-step encrypted pairing.
+ * explicit sign-in, and guided 2-step encrypted pairing with smooth step/tab motion.
  */
 export function ConnectHomePanel({
   servers,
@@ -69,6 +76,20 @@ export function ConnectHomePanel({
   onClose,
   cancelLabel = 'Keep exploring for now',
 }: ConnectHomePanelProps) {
+  const prevPairingRef = useRef(Boolean(pairingUrl));
+  const returningFromPairing = prevPairingRef.current && !pairingUrl;
+  const activeMode: OnboardingConnectionMode = explicitHa ? 'home-assistant' : 'haus-hub';
+  const prevModeRef = useRef(activeMode);
+  const modeSwitched = prevModeRef.current !== activeMode;
+
+  useEffect(() => {
+    prevPairingRef.current = Boolean(pairingUrl);
+  }, [pairingUrl]);
+
+  useEffect(() => {
+    prevModeRef.current = activeMode;
+  }, [activeMode]);
+
   const submitDisabled = pending || (pairingUrl ? !code.trim() : !url.trim());
   const primaryHomes = explicitHa
     ? servers
@@ -80,6 +101,7 @@ export function ConnectHomePanel({
   const isCurrentServer = (serverUrl: string) =>
     Boolean(currentNormalizedUrl && serverUrl.replace(/\/+$/, '') === currentNormalizedUrl);
   const hasDiscovered = primaryHomes.length > 0 || standaloneHubs.length > 0;
+  const showHeaderSpinner = scanning && hasDiscovered;
   const matchedPairingServer = pairingUrl
     ? servers.find((server) => server.url.replace(/\/+$/, '') === pairingUrl.replace(/\/+$/, ''))
     : undefined;
@@ -90,7 +112,12 @@ export function ConnectHomePanel({
 
   if (pairingUrl) {
     return (
-      <Stack gapPx={18} style={{ layout: { width: pct(100), maxWidth: px(500) } }}>
+      <Stack
+        key="connect-step-pairing"
+        motion={ONBOARDING_STEP_FORWARD_MOTION}
+        gapPx={16}
+        style={{ layout: { width: pct(100), maxWidth: px(500) } }}
+      >
         {showHeader && (
           <OnboardingBrandHero
             icon="key-round"
@@ -174,7 +201,7 @@ export function ConnectHomePanel({
 
         {error && <OnboardingAlert tone="critical" message={error} />}
 
-        <Row gapPx={10} align="center" style={{ layout: { width: pct(100) } }}>
+        <Row gapPx={10} align="center" wrap style={{ layout: { width: pct(100) } }}>
           {onCancelPairing && (
             <HausButton
               id="hub-cancel-pairing"
@@ -186,7 +213,7 @@ export function ConnectHomePanel({
               Back
             </HausButton>
           )}
-          <Box style={{ layout: { flexGrow: 1, minWidth: px(0) } }}>
+          <Box style={{ layout: { flexGrow: 1, minWidth: px(180) } }}>
             <HausButton
               id="hub-connect"
               variant="filled"
@@ -218,10 +245,13 @@ export function ConnectHomePanel({
     );
   }
 
-  const activeMode: OnboardingConnectionMode = explicitHa ? 'home-assistant' : 'haus-hub';
-
   return (
-    <Stack gapPx={14} style={{ layout: { width: pct(100), maxWidth: px(500) } }}>
+    <Stack
+      key="connect-step-discover"
+      motion={returningFromPairing ? ONBOARDING_STEP_BACK_MOTION : ONBOARDING_STATIC_MOTION}
+      gapPx={14}
+      style={{ layout: { width: pct(100), maxWidth: px(500) } }}
+    >
       {showHeader && (
         <OnboardingBrandHero
           icon={explicitHa ? 'wifi' : 'house'}
@@ -281,145 +311,156 @@ export function ConnectHomePanel({
         </Box>
       )}
 
-      <Stack gapPx={10} style={{ layout: { width: pct(100) } }}>
-        <Row justify="between" align="center" gapPx={8} style={{ layout: { width: pct(100) } }}>
-          <Row gapPx={7} align="center">
-            {scanning ? (
-              <HausSpinner size={13} label="Scanning" />
-            ) : (
-              <UiIcon name="radio" size={13} />
-            )}
-            <Text
-              size={10.5}
-              weight={600}
-              tone="muted"
-              style={{ typography: { size: 10.5, weight: 600, letterSpacing: 0.08 } }}
-            >
-              {scanning
-                ? explicitHa
-                  ? 'LOOKING FOR HOME ASSISTANT…'
-                  : 'LOOKING FOR HOMES & HAUS HUBS…'
-                : primaryHomes.length > 0
-                  ? explicitHa
-                    ? 'FOUND ON YOUR NETWORK'
-                    : 'HOMES ON YOUR NETWORK'
-                  : standaloneHubs.length > 0
-                    ? 'NEW HUBS READY FOR SETUP'
-                    : 'LOCAL NETWORK'}
-            </Text>
-          </Row>
-          {onScan && (
-            <HausButton
-              id="hub-discover"
-              variant="plain"
-              size="sm"
-              icon={<UiIcon name="refresh-cw" size={13} />}
-              disabled={pending || scanning}
-              onPress={onScan}
-            >
-              {scanning ? 'Scanning…' : 'Rescan'}
-            </HausButton>
-          )}
-        </Row>
-
-        {!hasDiscovered ? (
-          <DiscoveryEmptyCard scanning={scanning} explicitHa={explicitHa} />
-        ) : (
-          <Stack gapPx={8} style={{ layout: { width: pct(100) } }}>
-            {primaryHomes.map((server) => (
-              <DiscoveredHomeCard
-                key={server.id || server.url}
-                server={server}
-                explicitHa={explicitHa}
-                isCurrent={isCurrentServer(server.url)}
-                disabled={pending}
-                onSelect={() => onSubmit(server.url, server)}
-              />
-            ))}
-
-            {standaloneHubs.length > 0 && (
-              <Stack
-                gapPx={8}
-                style={{
-                  layout: {
-                    width: pct(100),
-                    padding: insets(primaryHomes.length > 0 ? 6 : 0, 0, 0, 0),
-                  },
-                }}
+      <Stack
+        key={activeMode}
+        motion={modeSwitched ? ONBOARDING_TAB_MOTION : ONBOARDING_STATIC_MOTION}
+        gapPx={14}
+        style={{ layout: { width: pct(100) } }}
+      >
+        <Stack gapPx={10} style={{ layout: { width: pct(100) } }}>
+          <Row justify="between" align="center" gapPx={8} style={{ layout: { width: pct(100) } }}>
+            <Row gapPx={7} align="center">
+              {showHeaderSpinner ? (
+                <HausSpinner id="discovery-header-spinner" size={13} label="Refreshing network" />
+              ) : (
+                <UiIcon name="radio" size={13} />
+              )}
+              <Text
+                size={10.5}
+                weight={600}
+                tone="muted"
+                style={{ typography: { size: 10.5, weight: 600, letterSpacing: 0.08 } }}
               >
-                {primaryHomes.length > 0 && (
-                  <Text
-                    size={10.5}
-                    weight={600}
-                    tone="muted"
-                    style={{ typography: { size: 10.5, weight: 600, letterSpacing: 0.08 } }}
-                  >
-                    NEW HUBS READY FOR SETUP
-                  </Text>
-                )}
-                {standaloneHubs.map((server) => (
-                  <DiscoveredHomeCard
-                    key={server.id || server.url}
-                    server={server}
-                    explicitHa={explicitHa}
-                    isCurrent={isCurrentServer(server.url)}
-                    disabled={pending}
-                    onSelect={() => onSubmit(server.url, server)}
-                  />
-                ))}
-                {primaryHomes.length > 0 && (
-                  <Text
-                    size={11.5}
-                    tone="muted"
-                    style={{ typography: { size: 11.5, lineHeight: 1.45 } }}
-                  >
-                    Want to add a new Hub to your existing Home? Open your Home first, then go to
-                    Servers → Add Hub.
-                  </Text>
-                )}
-              </Stack>
+                {showHeaderSpinner
+                  ? 'REFRESHING NETWORK…'
+                  : primaryHomes.length > 0
+                    ? explicitHa
+                      ? 'FOUND ON YOUR NETWORK'
+                      : 'HOMES ON YOUR NETWORK'
+                    : standaloneHubs.length > 0
+                      ? 'NEW HUBS READY FOR SETUP'
+                      : 'LOCAL NETWORK'}
+              </Text>
+            </Row>
+            {onScan && (!scanning || hasDiscovered) && (
+              <HausButton
+                id="hub-discover"
+                variant="plain"
+                size="sm"
+                icon={scanning ? undefined : <UiIcon name="refresh-cw" size={13} />}
+                disabled={pending || scanning}
+                onPress={onScan}
+              >
+                {scanning ? 'Scanning…' : 'Rescan'}
+              </HausButton>
             )}
-          </Stack>
-        )}
-      </Stack>
+          </Row>
 
-      <SectionDivider label={hasDiscovered ? 'Or enter address manually' : 'Connect by address'} />
+          {!hasDiscovered ? (
+            <DiscoveryEmptyCard scanning={scanning} explicitHa={explicitHa} />
+          ) : (
+            <Stack gapPx={8} style={{ layout: { width: pct(100) } }}>
+              {primaryHomes.map((server, idx) => (
+                <DiscoveredHomeCard
+                  key={server.id || server.url}
+                  server={server}
+                  explicitHa={explicitHa}
+                  index={idx}
+                  isCurrent={isCurrentServer(server.url)}
+                  disabled={pending}
+                  onSelect={() => onSubmit(server.url, server)}
+                />
+              ))}
 
-      <Stack gapPx={10} style={{ layout: { width: pct(100) } }}>
-        <OnboardingField
-          id="hub-url"
-          label={explicitHa ? 'Home Assistant address' : 'Home or Hub address'}
-          icon="globe"
-          value={url}
-          placeholder={explicitHa ? 'http://homeassistant.local:8123' : 'http://192.168.4.44:8790'}
-          hint={
-            explicitHa
-              ? 'You’ll sign in securely in your browser. No API token needed.'
-              : 'Connecting to any Hub in a Home automatically links you to the full Hub network.'
-          }
-          maxLength={2048}
-          disabled={pending}
-          customStyle={fieldStyle}
-          onChange={onUrlChange}
-          onSubmit={() => {
-            if (!submitDisabled) onSubmit(url);
-          }}
+              {standaloneHubs.length > 0 && (
+                <Stack
+                  gapPx={8}
+                  style={{
+                    layout: {
+                      width: pct(100),
+                      padding: insets(primaryHomes.length > 0 ? 6 : 0, 0, 0, 0),
+                    },
+                  }}
+                >
+                  {primaryHomes.length > 0 && (
+                    <Text
+                      size={10.5}
+                      weight={600}
+                      tone="muted"
+                      style={{ typography: { size: 10.5, weight: 600, letterSpacing: 0.08 } }}
+                    >
+                      NEW HUBS READY FOR SETUP
+                    </Text>
+                  )}
+                  {standaloneHubs.map((server, idx) => (
+                    <DiscoveredHomeCard
+                      key={server.id || server.url}
+                      server={server}
+                      explicitHa={explicitHa}
+                      index={primaryHomes.length + idx}
+                      isCurrent={isCurrentServer(server.url)}
+                      disabled={pending}
+                      onSelect={() => onSubmit(server.url, server)}
+                    />
+                  ))}
+                  {primaryHomes.length > 0 && (
+                    <Text
+                      size={11.5}
+                      tone="muted"
+                      style={{ typography: { size: 11.5, lineHeight: 1.45 } }}
+                    >
+                      Want to add a new Hub to your existing Home? Open your Home first, then go to
+                      Servers → Add Hub.
+                    </Text>
+                  )}
+                </Stack>
+              )}
+            </Stack>
+          )}
+        </Stack>
+
+        <SectionDivider
+          label={hasDiscovered ? 'Or enter address manually' : 'Connect by address'}
         />
 
-        {notice && !error && <OnboardingAlert tone="warning" role="status" message={notice} />}
-        {error && <OnboardingAlert tone="critical" message={error} />}
+        <Stack gapPx={10} style={{ layout: { width: pct(100) } }}>
+          <OnboardingField
+            id="hub-url"
+            label={explicitHa ? 'Home Assistant address' : 'Home or Hub address'}
+            icon="globe"
+            value={url}
+            placeholder={
+              explicitHa ? 'http://homeassistant.local:8123' : 'http://192.168.4.44:8790'
+            }
+            hint={
+              explicitHa
+                ? 'You’ll sign in securely in your browser. No API token needed.'
+                : 'Connecting to any Hub in a Home automatically links you to the full Hub network.'
+            }
+            maxLength={2048}
+            disabled={pending}
+            customStyle={fieldStyle}
+            onChange={onUrlChange}
+            onSubmit={() => {
+              if (!submitDisabled) onSubmit(url);
+            }}
+          />
 
-        <HausButton
-          id="hub-connect"
-          variant="filled"
-          fullWidth
-          loading={pending}
-          disabled={submitDisabled}
-          onPress={() => onSubmit(url)}
-        >
-          {pending ? 'Connecting…' : explicitHa ? 'Connect Home Assistant' : 'Connect'}
-          <UiIcon name="arrow-right" size={15} />
-        </HausButton>
+          {notice && !error && <OnboardingAlert tone="warning" role="status" message={notice} />}
+          {error && <OnboardingAlert tone="critical" message={error} />}
+
+          <HausButton
+            id="hub-connect"
+            variant="filled"
+            fullWidth
+            loading={pending}
+            disabled={submitDisabled}
+            onPress={() => onSubmit(url)}
+          >
+            {pending ? 'Connecting…' : explicitHa ? 'Connect Home Assistant' : 'Connect'}
+            <UiIcon name="arrow-right" size={15} />
+          </HausButton>
+        </Stack>
       </Stack>
 
       {onClose && (

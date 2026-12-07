@@ -9,3 +9,5 @@ export * from './types.js';
 export * from './history.js';
 export * from './storage-media.js';
 export * from './recording-input.js';
+export * from './normalize.js';
+export * from './demo-pty.js';

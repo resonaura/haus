@@ -7,10 +7,11 @@ import { defaults } from '@haus/core/preferences';
 import { RegistryController } from '@haus/ha/ui/registry';
 import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
 import { applyDemoAction } from '@haus/ha/view/demo/action';
+import { updateFavorite } from '@haus/ha/view/home/actions';
+import type { HomeSessionStatusInfo } from '@haus/ui/components';
 import type { SidebarBackdrop } from '../platform/sidebar.js';
 import type { GpuiPlatform } from './platform.js';
-import { availableDeviceActions, updateFavorite } from './home/model.js';
-import type { HomeSessionStatusInfo } from './home/settings-view.js';
+import { availableDeviceActions } from '@haus/client/home';
 import { HomeWorkspace } from './home/workspace.js';
 
 export const demoLamp = 'light.corner_lamp';
@@ -25,6 +26,7 @@ export function Preview({
   sessionMeta,
   systemTheme,
   reducedTransparency,
+  animateEntrance,
 }: {
   platform: GpuiPlatform;
   sidebar?: SidebarBackdrop;
@@ -35,6 +37,7 @@ export function Preview({
   sessionMeta?: HomeSessionStatusInfo;
   systemTheme?: 'light' | 'dark';
   reducedTransparency?: boolean;
+  animateEntrance?: boolean;
 }) {
   const [snapshot, setSnapshot] = useState(createDemoSnapshot);
   const [preferences, setPreferences] = useState(defaults);
@@ -75,6 +78,7 @@ export function Preview({
       onToggleDemo={onToggleDemo}
       systemTheme={systemTheme}
       reducedTransparency={reducedTransparency}
+      animateEntrance={animateEntrance}
       onControl={(target, intent, value) => {
         const actions = availableDeviceActions(snapshot, target, intent, value);
         if (!actions.length) return;

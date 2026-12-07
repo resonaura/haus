@@ -4,7 +4,7 @@ import type { DesktopMediaManagementPort } from '../../shared/media/port.js';
 import type { HubConnection } from '../../main/hub/connection.js';
 import type { HomeAssistantConnection } from '@haus/ha/native/connection';
 import { observeDesktopOperation } from '../../main/logging/logger.js';
-import { startGpuiMacosHalUplink } from './system-audio.js';
+import { startDesktopMacosHalUplink } from '@haus/media/system-audio';
 
 export function createGpuiManagementPort(options: {
   readonly sessionKind: () => 'haus-hub' | 'home-assistant';
@@ -17,7 +17,7 @@ export function createGpuiManagementPort(options: {
       if (!options.isConnected() || options.sessionKind() !== 'haus-hub') {
         throw new Error('Connect to a Haus Hub before routing system audio.');
       }
-      return startGpuiMacosHalUplink({
+      return startDesktopMacosHalUplink({
         routeId,
         onError,
         onDiagnostics,

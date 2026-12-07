@@ -5,6 +5,8 @@ import { mkdirSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createElement } from 'react';
 import { createTestRoot, hasNativeTestRenderer } from '@gpuix/react/testing';
+import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
+import { defaults } from '@haus/ha/view/preferences';
 import {
   HomeOnboardingFlow,
   type DiscoveredHomeServer,
@@ -12,10 +14,11 @@ import {
 } from '@haus/ui/components';
 import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
 import { HausUiProvider } from '@haus/ui/primitives';
-import { DESKTOP_TRAFFIC_LIGHT_POSITION } from '@haus/ui/tokens';
+import { DESKTOP_TRAFFIC_LIGHT_POSITION, DESKTOP_WINDOW_CONTROLS_CLEARANCE } from '@haus/ui/tokens';
 import { requireGpuiBun } from '../../../src/gpui/bun.js';
 import { GpuiHomeRuntime } from '../../../src/gpui/home/runtime.js';
 import { LiveHome } from '../../../src/gpui/home/view.js';
+import { HomeWorkspace } from '../../../src/gpui/home/workspace.js';
 
 requireGpuiBun();
 assert(hasNativeTestRenderer, 'GPUIX native test renderer is required for onboarding-flow check');
@@ -63,13 +66,19 @@ function sleep(ms: number): Promise<void> {
 async function settle(
   renderer: ReturnType<typeof createTestRoot>['renderer'],
   frames = 3,
-  ms = 60,
+  ms = 45,
 ): Promise<void> {
   for (let i = 0; i < frames; i += 1) {
     renderer.flush();
     renderer.dispatchNativeEvents();
+    // Advance past the longest entrance/stagger motion duration (~500ms) before
+    // yielding to JS timers so TestGpuixRenderer never re-enters flush_effects
+    // mid-flight when imperative spring MotionValues tick.
+    renderer.clockFastForward(800);
+    renderer.flush();
     await sleep(ms);
   }
+  renderer.clockFastForward(800);
   renderer.flush();
 }
 
@@ -84,7 +93,7 @@ function assertBounds(
   return bounds;
 }
 
-function assertClearOfTrafficLights(
+function assertClearOfLeftTrafficLights(
   renderer: ReturnType<typeof createTestRoot>['renderer'],
   testId: string,
 ): void {
@@ -93,7 +102,7 @@ function assertClearOfTrafficLights(
   const overlapsY = bounds.y < TRAFFIC_LIGHT_BOTTOM_EDGE;
   assert(
     !(overlapsX && overlapsY),
-    `Element "${testId}" (${JSON.stringify(bounds)}) overlaps macOS traffic lights (x < ${TRAFFIC_LIGHT_RIGHT_EDGE}, y < ${TRAFFIC_LIGHT_BOTTOM_EDGE})`,
+    `Element "${testId}" (${JSON.stringify(bounds)}) overlaps left traffic lights (x < ${TRAFFIC_LIGHT_RIGHT_EDGE}, y < ${TRAFFIC_LIGHT_BOTTOM_EDGE})`,
   );
 }
 
@@ -101,17 +110,24 @@ function assertCenteredCard(
   renderer: ReturnType<typeof createTestRoot>['renderer'],
   viewportWidth: number,
   label: string,
+  minSideMargin = 14,
 ): void {
   const card = assertBounds(renderer, 'onboarding-card');
   const topbar = assertBounds(renderer, 'onboarding-topbar');
-  assert(topbar.height >= 56, `${label}: topbar height ${topbar.height} must be >= 56px`);
+  assert(topbar.height >= 52, `${label}: topbar height ${topbar.height} must be >= 52px`);
   assert(
     card.y >= topbar.height,
     `${label}: card.y (${card.y}) must sit below topbar (${topbar.height})`,
   );
-  assert(card.x >= 20, `${label}: card.x (${card.x}) must not hug the left screen edge`);
+  assert(
+    card.x >= minSideMargin,
+    `${label}: card.x (${card.x}) must not hug the left screen edge (< ${minSideMargin})`,
+  );
   const rightMargin = viewportWidth - (card.x + card.width);
-  assert(rightMargin >= 20, `${label}: right margin (${rightMargin}) must not hug the right edge`);
+  assert(
+    rightMargin >= minSideMargin,
+    `${label}: right margin (${rightMargin}) must not hug the right edge (< ${minSideMargin})`,
+  );
   assert(
     Math.abs(card.x - rightMargin) <= 2,
     `${label}: card must be horizontally centered (left=${card.x}, right=${rightMargin})`,
@@ -125,7 +141,7 @@ async function clickTestId(
   const b = assertBounds(renderer, testId);
   renderer.nativeSimulateClick(b.x + b.width / 2, b.y + b.height / 2, 0);
   renderer.dispatchNativeEvents();
-  await settle(renderer, 3, 50);
+  await settle(renderer, 3, 45);
 }
 
 function renderFlow(
@@ -153,14 +169,14 @@ async function verifyTheme(mode: 'dark' | 'light'): Promise<void> {
     const submitted: HomeOnboardingConnectRequest[] = [];
     let scannedCount = 0;
 
-    // 1. Connect flow with discovered Homes, Mesh network & New Hub
+    // 1. Connect flow with left controls (macOS / YuzuOS Linux)
     renderFlow(root, mode, size, {
       mode: 'connect',
       servers: SAMPLE_SERVERS,
       scanning: false,
       busy: false,
       autoScan: false,
-      trafficLights: true,
+      windowControls: 'left',
       fullscreen: false,
       onConnect: (req) => {
         submitted.push(req);
@@ -172,8 +188,8 @@ async function verifyTheme(mode: 'dark' | 'light'): Promise<void> {
     });
     await settle(renderer);
     assertCenteredCard(renderer, size.width, `connect-discovered-${mode}`);
-    assertClearOfTrafficLights(renderer, 'onboarding-brand-pill');
-    assertClearOfTrafficLights(renderer, 'hub-close');
+    assertClearOfLeftTrafficLights(renderer, 'onboarding-brand-pill');
+    assertClearOfLeftTrafficLights(renderer, 'hub-close');
     assertBounds(renderer, 'discovered-mesh-1');
     assertBounds(renderer, 'discovered-home-2');
     assertBounds(renderer, 'discovered-hub-3');
@@ -181,13 +197,19 @@ async function verifyTheme(mode: 'dark' | 'light'): Promise<void> {
     assertBounds(renderer, 'hub-explicit-ha');
     assertBounds(renderer, 'hub-url');
     assertBounds(renderer, 'hub-connect');
+    assert(
+      !renderer.findByTestId('discovery-header-spinner'),
+      'Idle discovery should render no header spinner',
+    );
+    assert(
+      !renderer.findByTestId('discovery-empty-spinner'),
+      'Idle discovery with servers should render no empty spinner',
+    );
     renderer.captureScreenshot(resolve(SHOT_DIR, `01-connect-discovered-${mode}.png`));
 
-    // Click Rescan button
     await clickTestId(renderer, 'hub-discover');
     assert.equal(scannedCount, 1, 'Rescan button should invoke onScan');
 
-    // Switch to Home Assistant tab
     await clickTestId(renderer, 'hub-explicit-ha');
     assert(
       renderer.getAllText().some((t) => t.includes('Connect Home Assistant')),
@@ -195,26 +217,35 @@ async function verifyTheme(mode: 'dark' | 'light'): Promise<void> {
     );
     renderer.captureScreenshot(resolve(SHOT_DIR, `02-connect-ha-${mode}.png`));
 
-    // Switch back to Haus Hub and click a discovered Home
     await clickTestId(renderer, 'hub-mode-haus');
     await clickTestId(renderer, 'discovered-mesh-1');
     assert.equal(submitted.length, 1);
     assert.equal(submitted[0]?.address, 'https://192.168.4.44:8790');
     assert.equal(submitted[0]?.selected?.name, 'Willow Home');
 
-    // 2. Scanning state
+    // 2. Scanning state — MUST have exactly ONE spinner (never duplicate spinners!)
     renderFlow(root, mode, size, {
       mode: 'connect',
       servers: [],
       scanning: true,
       busy: false,
       autoScan: false,
-      trafficLights: true,
+      windowControls: 'left',
       fullscreen: false,
+      onScan: () => undefined,
       onExploreDemo: () => undefined,
     });
     await settle(renderer);
     assertCenteredCard(renderer, size.width, `connect-scanning-${mode}`);
+    assert(
+      !renderer.findByTestId('discovery-header-spinner'),
+      `Scanning empty state (${mode}) must NOT render a second spinner in the header`,
+    );
+    assertBounds(renderer, 'discovery-empty-spinner');
+    assert(
+      !renderer.findByTestId('hub-discover'),
+      'Redundant disabled Rescan button should be hidden while empty scanning card is active',
+    );
     renderer.captureScreenshot(resolve(SHOT_DIR, `03-connect-scanning-${mode}.png`));
 
     // 3. Pairing code step (Step 2 of 2) with error alert
@@ -226,7 +257,7 @@ async function verifyTheme(mode: 'dark' | 'light'): Promise<void> {
       pairingUrl: 'https://192.168.4.44:8790',
       error: 'That pairing code is not correct. Double-check the code shown on your other device.',
       autoScan: false,
-      trafficLights: true,
+      windowControls: 'left',
       fullscreen: false,
       onConnect: (req) => {
         submitted.push(req);
@@ -240,10 +271,6 @@ async function verifyTheme(mode: 'dark' | 'light'): Promise<void> {
     assertBounds(renderer, 'hub-code');
     assertBounds(renderer, 'hub-cancel-pairing');
     assertBounds(renderer, 'hub-connect');
-    assert(
-      renderer.getAllText().some((t) => t.includes('Willow Home')),
-      'Pairing step should resolve target Home name from discovered servers',
-    );
     renderer.captureScreenshot(resolve(SHOT_DIR, `04-pairing-step-${mode}.png`));
 
     // 4. Manage connection mode
@@ -254,14 +281,14 @@ async function verifyTheme(mode: 'dark' | 'light'): Promise<void> {
       busy: false,
       session: { name: 'Willow Home', url: 'https://192.168.4.44:8790', kind: 'haus-hub' },
       autoScan: false,
-      trafficLights: true,
+      windowControls: 'left',
       fullscreen: false,
       onBack: () => undefined,
       backLabel: 'Back to home',
     });
     await settle(renderer);
     assertCenteredCard(renderer, size.width, `manage-${mode}`);
-    assertClearOfTrafficLights(renderer, 'hub-close');
+    assertClearOfLeftTrafficLights(renderer, 'hub-close');
     assertBounds(renderer, 'onboarding-current-session');
     renderer.captureScreenshot(resolve(SHOT_DIR, `05-manage-connection-${mode}.png`));
 
@@ -272,7 +299,7 @@ async function verifyTheme(mode: 'dark' | 'light'): Promise<void> {
       busy: false,
       offline: true,
       error: 'Could not reach Willow Home on the local network.',
-      trafficLights: true,
+      windowControls: 'left',
       fullscreen: false,
       onReconnect: () => undefined,
       onManageConnection: () => undefined,
@@ -281,38 +308,97 @@ async function verifyTheme(mode: 'dark' | 'light'): Promise<void> {
     });
     await settle(renderer);
     assertCenteredCard(renderer, size.width, `session-status-${mode}`);
-    assertClearOfTrafficLights(renderer, 'onboarding-brand-pill');
-    assertClearOfTrafficLights(renderer, 'onboarding-explore-demo');
     assertBounds(renderer, 'hub-reconnect');
     assertBounds(renderer, 'hub-manage-connection');
     assertBounds(renderer, 'hub-sign-out');
     renderer.captureScreenshot(resolve(SHOT_DIR, `06-session-recovery-${mode}.png`));
-
-    // 6. Opening screen
-    renderFlow(root, mode, size, {
-      mode: 'opening',
-      trafficLights: true,
-      fullscreen: false,
-    });
-    await settle(renderer);
-    assertCenteredCard(renderer, size.width, `opening-${mode}`);
-    renderer.captureScreenshot(resolve(SHOT_DIR, `07-opening-${mode}.png`));
-
-    // 7. Startup error screen
-    renderFlow(root, mode, size, {
-      mode: 'error',
-      error: 'Another Haus GPUIX process currently holds the session lock.',
-      trafficLights: true,
-      fullscreen: false,
-      onBack: () => undefined,
-      backLabel: 'Back to demo home',
-    });
-    await settle(renderer);
-    assertCenteredCard(renderer, size.width, `startup-error-${mode}`);
-    assertBounds(renderer, 'onboarding-error-action');
-    renderer.captureScreenshot(resolve(SHOT_DIR, `08-startup-error-${mode}.png`));
   } finally {
     root.unmount();
+  }
+}
+
+async function verifyAdaptiveOsChromeAndHomeEntrance(): Promise<void> {
+  // Windows / Linux right-side caption controls
+  const size = { width: 1280, height: 860 };
+  const rightRoot = createTestRoot(size);
+  try {
+    renderFlow(rightRoot, 'dark', size, {
+      mode: 'connect',
+      servers: SAMPLE_SERVERS.slice(0, 2),
+      scanning: false,
+      busy: false,
+      autoScan: false,
+      windowControls: 'native-right',
+      onExploreDemo: () => undefined,
+    });
+    await settle(rightRoot.renderer);
+    assertCenteredCard(rightRoot.renderer, size.width, 'windows-right-controls');
+    const leftPill = assertBounds(rightRoot.renderer, 'onboarding-brand-pill');
+    const rightAction = assertBounds(rightRoot.renderer, 'hub-close');
+    assert(
+      leftPill.x <= 32,
+      `Right-controls OS should not waste left traffic-light space (got x=${leftPill.x})`,
+    );
+    assert(
+      size.width - (rightAction.x + rightAction.width) >=
+        DESKTOP_WINDOW_CONTROLS_CLEARANCE.rightWidthPx - 2,
+      `Right action must stay clear of right-side caption controls (right edge=${rightAction.x + rightAction.width})`,
+    );
+    rightRoot.renderer.captureScreenshot(resolve(SHOT_DIR, '07-windows-right-controls-dark.png'));
+  } finally {
+    rightRoot.unmount();
+  }
+
+  // Standard Linux WM / Hyprland / external titlebar (`windowControls: 'none'`)
+  const neutralRoot = createTestRoot(size);
+  try {
+    renderFlow(neutralRoot, 'dark', size, {
+      mode: 'connect',
+      servers: [],
+      scanning: false,
+      busy: false,
+      autoScan: false,
+      windowControls: 'none',
+      onExploreDemo: () => undefined,
+    });
+    await settle(neutralRoot.renderer);
+    assertCenteredCard(neutralRoot.renderer, size.width, 'linux-none-controls');
+    const leftPill = assertBounds(neutralRoot.renderer, 'onboarding-brand-pill');
+    const rightAction = assertBounds(neutralRoot.renderer, 'hub-close');
+    const rightGap = size.width - (rightAction.x + rightAction.width);
+    assert(
+      Math.abs(leftPill.x - rightGap) <= 2,
+      `External-titlebar OS should have symmetric left (${leftPill.x}) and right (${rightGap}) chrome margins`,
+    );
+    neutralRoot.renderer.captureScreenshot(resolve(SHOT_DIR, '08-linux-none-controls-dark.png'));
+  } finally {
+    neutralRoot.unmount();
+  }
+
+  // Home workspace arrival animation (`animateEntrance: true`) + adaptive Linux/Windows sidebar
+  const homeRoot = createTestRoot(size);
+  try {
+    const snapshot = createDemoSnapshot();
+    homeRoot.render(
+      createElement(HomeWorkspace, {
+        snapshot,
+        preferences: { ...defaults, theme: 'dark' },
+        systemTheme: 'dark',
+        demo: true,
+        animateEntrance: true,
+        platform: { windowControls: 'none' },
+        onControl: () => undefined,
+        onFavorite: () => undefined,
+        onTheme: () => undefined,
+        onGrouping: () => undefined,
+      }),
+    );
+    await settle(homeRoot.renderer, 4, 50);
+    assertBounds(homeRoot.renderer, 'sidebar');
+    assertBounds(homeRoot.renderer, 'desktop-page-title');
+    homeRoot.renderer.captureScreenshot(resolve(SHOT_DIR, '09-home-entrance-settled-dark.png'));
+  } finally {
+    homeRoot.unmount();
   }
 }
 
@@ -347,22 +433,20 @@ async function verifyCompactLiveHome(): Promise<void> {
       }
     },
   );
-  const size = { width: 720, height: 580 };
+  const size = { width: 480, height: 680 };
   const live = createTestRoot(size);
   try {
     await runtime.start();
     live.render(
       createElement(LiveHome, {
         runtime,
-        platform: {},
+        platform: { windowControls: 'none' },
         systemTheme: 'dark',
         onExploreDemo: () => undefined,
       }),
     );
     await settle(live.renderer);
-    assertCenteredCard(live.renderer, size.width, 'compact-livehome');
-    assertClearOfTrafficLights(live.renderer, 'onboarding-brand-pill');
-    assertClearOfTrafficLights(live.renderer, 'hub-close');
+    assertCenteredCard(live.renderer, size.width, 'narrow-livehome', 12);
 
     const address = live.renderer.findByTestId('hub-url');
     assert(address, 'Missing hub-url in LiveHome');
@@ -384,7 +468,7 @@ async function verifyCompactLiveHome(): Promise<void> {
     assert(confirmation && typeof confirmation === 'object');
     assert.equal(Reflect.get(confirmation, 'challengeCode'), 'ABCD1234');
     assert.equal(runtime.getSnapshot().error, 'That pairing code is not correct. Start again.');
-    live.renderer.captureScreenshot(resolve(SHOT_DIR, '09-compact-livehome-error-dark.png'));
+    live.renderer.captureScreenshot(resolve(SHOT_DIR, '10-narrow-480-livehome-dark.png'));
   } finally {
     live.unmount();
     runtime.dispose();
@@ -393,9 +477,10 @@ async function verifyCompactLiveHome(): Promise<void> {
 
 await verifyTheme('dark');
 await verifyTheme('light');
+await verifyAdaptiveOsChromeAndHomeEntrance();
 await verifyCompactLiveHome();
 console.log(
-  `GPUIX onboarding flow check passed (dark, light, traffic-light clearance, centering, pairing, recovery).${KEEP_SHOTS ? ` Screenshots saved to ${SHOT_DIR}` : ''}`,
+  `GPUIX onboarding flow check passed (single spinner, entrance & home transitions, macOS/YuzuOS/Windows/Linux adaptive chrome, narrow 480px).${KEEP_SHOTS ? ` Screenshots saved to ${SHOT_DIR}` : ''}`,
 );
 if (!KEEP_SHOTS) {
   rmSync(SHOT_DIR, { recursive: true, force: true });

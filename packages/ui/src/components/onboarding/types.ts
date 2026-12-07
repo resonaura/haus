@@ -3,6 +3,7 @@
 import type { DiscoveredHomeTargetType } from '@haus/core/pairing';
 import type { ReactNode } from 'react';
 import type { UiStyleSpec } from '../../ir/node.js';
+import type { DesktopWindowControlsMode, SafeAreaInsets } from '../../tokens/chrome.js';
 
 export type OnboardingConnectionMode = 'haus-hub' | 'home-assistant';
 
@@ -54,8 +55,11 @@ export interface ConnectHomePanelProps {
 
 export interface OnboardingShellProps {
   readonly maxWidthPx?: number;
+  readonly contentKey?: string;
+  readonly windowControls?: DesktopWindowControlsMode;
   readonly trafficLights?: boolean;
   readonly fullscreen?: boolean;
+  readonly safeArea?: SafeAreaInsets;
   readonly topLeading?: ReactNode;
   readonly topTrailing?: ReactNode;
   readonly footerNote?: string;
@@ -70,8 +74,10 @@ export interface HomeConnectionStatusScreenProps {
   readonly error?: string | null;
   readonly title?: string;
   readonly subtitle?: string;
+  readonly windowControls?: DesktopWindowControlsMode;
   readonly trafficLights?: boolean;
   readonly fullscreen?: boolean;
+  readonly safeArea?: SafeAreaInsets;
   readonly primaryActionLabel?: string;
   readonly onPrimaryAction?: () => void;
   readonly onReconnect?: () => void;
@@ -100,8 +106,10 @@ export interface HomeOnboardingFlowProps {
   readonly session?: OnboardingSessionSummary | null;
   readonly autoScan?: boolean;
   readonly initialExplicitHa?: boolean;
+  readonly windowControls?: DesktopWindowControlsMode;
   readonly trafficLights?: boolean;
   readonly fullscreen?: boolean;
+  readonly safeArea?: SafeAreaInsets;
   readonly onConnect?: (request: HomeOnboardingConnectRequest) => void | Promise<void>;
   readonly onScan?: (explicitHa: boolean) => void | Promise<void>;
   readonly onCancelPairing?: () => void;

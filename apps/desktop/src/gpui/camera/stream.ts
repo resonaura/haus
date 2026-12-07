@@ -3,14 +3,16 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { decodeVideoFrames, type MediaRuntime, type VideoFrame } from '@haus/media/pipeline';
 import type { PlaybackAudioOptions } from '@haus/media/audio';
-import { openLocalHlsRelay } from '@haus/media/stream';
-import { parseCameraWarmStatus } from '@haus/core/transport';
+import {
+  openLocalHlsRelay,
+  openPrefetchedRecordingRelay,
+  streamNativeLiveTransport,
+} from '@haus/media/stream';
+import { computeReconnectDelayMs, parseCameraWarmStatus } from '@haus/core/transport';
 import { CameraWarmLease } from '@haus/ui/controls';
 import type { HausHelper } from '../../main/helper.js';
 import { desktopLog } from '../../main/logging/logger.js';
 import { nativeTalkPort } from './talk.js';
-import { openPrefetchedRecordingRelay, streamNativeLiveTransport } from './live-transport.js';
-import { computeReconnectDelayMs } from '../../shared/camera/retry.js';
 
 type Viewer = Pick<HausHelper, 'request' | 'media' | 'clear'> &
   Partial<Pick<HausHelper, 'startTalk' | 'writeTalk' | 'stopTalk'>>;

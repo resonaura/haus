@@ -89,8 +89,8 @@ function parseTvStylesFile(tsSource: string): {
 
 const ROOT = resolve(import.meta.dirname, '..');
 const HEROUI_STYLES_DIR = resolve(ROOT, 'apps/desktop/node_modules/@heroui/styles');
-const HAUS_TOKENS_SCSS = resolve(ROOT, 'apps/desktop/src/renderer/src/styles/theme/_tokens.scss');
-const HAUS_MATERIALS_SCSS = resolve(ROOT, 'apps/desktop/src/renderer/src/styles/materials.scss');
+const HAUS_TOKENS_SCSS = resolve(ROOT, 'packages/ui/src/styles/tokens.scss');
+const HAUS_MATERIALS_SCSS = resolve(ROOT, 'packages/ui/src/styles/materials.scss');
 const SHADERS_DIR = resolve(ROOT, 'packages/ui/src/shaders');
 const OUT_DIR = resolve(ROOT, 'packages/ui/src/generated');
 

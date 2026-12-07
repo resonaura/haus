@@ -125,6 +125,17 @@ export function historyChart(
   return { path, low, high, count, samples };
 }
 
+export function parseHistoryRows(value: unknown): HistoryRow[] {
+  if (!Array.isArray(value)) return [];
+  const rows: HistoryRow[] = [];
+  for (const item of value) {
+    if (item && typeof item === 'object' && !Array.isArray(item)) {
+      rows.push(item as HistoryRow);
+    }
+  }
+  return rows;
+}
+
 export function nearestHistoryPoint(points: readonly HistoryPoint[], at: number): number {
   let low = 0;
   let high = points.length;

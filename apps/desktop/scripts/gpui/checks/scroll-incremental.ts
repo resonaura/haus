@@ -13,8 +13,8 @@ import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
 import { px } from '@haus/ui/ir';
 import { Box, HausUiProvider, Image } from '@haus/ui/primitives';
 import { requireGpuiBun } from '../../../src/gpui/bun.js';
-import { GpuiCameraSnapshotWorker } from '../../../src/gpui/camera/snapshot-worker.js';
-import { homeDashboard } from '../../../src/gpui/home/model.js';
+import { homeDashboard } from '@haus/client/home';
+import { CameraSnapshotWorker } from '@haus/media/camera';
 import { HomeWorkspace } from '../../../src/gpui/home/workspace.js';
 
 requireGpuiBun();
@@ -415,7 +415,7 @@ async function checkScrollSubtreeReplayAndStickyAndWorker(): Promise<void> {
   await new Promise<void>((resolveListen) => server.listen(0, '127.0.0.1', resolveListen));
   const addr = server.address();
   assert(addr && typeof addr === 'object', 'Missing test HTTP server address');
-  const workerClient = new GpuiCameraSnapshotWorker();
+  const workerClient = new CameraSnapshotWorker();
   try {
     assert(workerClient.supported, 'Expected Bun Web Worker support');
     const snapRes = await workerClient.fetchSnapshot(

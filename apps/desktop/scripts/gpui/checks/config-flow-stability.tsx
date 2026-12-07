@@ -7,8 +7,8 @@ import type { ManagementPort } from '@haus/core/transport';
 import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
 import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
 import { HausUiProvider } from '@haus/ui/primitives';
+import { ConnectedAddDeviceModal } from '@haus/client/management';
 import { requireGpuiBun } from '../../../src/gpui/bun.js';
-import { GpuiAddDeviceModal } from '../../../src/gpui/management/add-device.js';
 
 requireGpuiBun();
 assert(hasNativeTestRenderer, 'GPUIX native test renderer is required');
@@ -56,7 +56,7 @@ async function main(): Promise<void> {
     return createElement(
       HausUiProvider,
       { mode: 'dark', contentHost: GPUIX_CONTENT_HOST },
-      createElement(GpuiAddDeviceModal, {
+      createElement(ConnectedAddDeviceModal, {
         snapshot: { ...snapshot, states: [...snapshot.states] },
         demo: false,
         sessionKind: 'haus-hub',

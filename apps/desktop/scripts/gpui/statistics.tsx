@@ -3,10 +3,13 @@
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { App, InProcessBackend, liveRendererAsTest } from '@gpuix/react/automation';
-import { CompactDashboard } from '@haus/ui/components';
+import {
+  CompactDashboard,
+  StatisticsWorkspaceView,
+  type StatisticsRequest,
+} from '@haus/ui/components';
 import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
 import { HausUiProvider } from '@haus/ui/primitives';
-import { Statistics, type StatisticsRequest } from '../../src/gpui/home/history.js';
 import { GpuiWindow } from '../../src/gpui/window.js';
 
 const output = process.argv[2];
@@ -38,7 +41,7 @@ const window = new GpuiWindow(
 window.mount(
   <HausUiProvider mode="dark" contentHost={GPUIX_CONTENT_HOST}>
     <CompactDashboard title="Statistics">
-      <Statistics request={request} />
+      <StatisticsWorkspaceView request={request} />
     </CompactDashboard>
   </HausUiProvider>,
 );

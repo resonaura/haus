@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
+export * from './airplay-pairing.js';
 export * from './destination-row.js';
 export * from './destination-picker.js';
 export * from './meter-bar.js';

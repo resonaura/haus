@@ -17,10 +17,18 @@ import { useHausUi } from '../primitives/context.js';
 import { Box, Pressable, Row, ScrollView, Stack, Text } from '../primitives/elements.js';
 import { resolveColorToCss } from '../renderers/contract.js';
 import { SCROLL_SHADOW_PRESETS } from '../renderers/scroll-shadow.js';
-import { DESKTOP_SIDEBAR_CHROME } from '../tokens/chrome.js';
+import {
+  DESKTOP_SIDEBAR_CHROME,
+  resolveWindowControlsPlacement,
+  type DesktopWindowControlsMode,
+} from '../tokens/chrome.js';
 import { SidebarNavButton } from './chrome.js';
 import { UiIcon } from './icon.js';
 import type { UiIconName } from './icons.js';
+import {
+  HOME_SIDEBAR_ENTRANCE_MOTION,
+  HOME_WORKSPACE_ENTRANCE_MOTION,
+} from './onboarding/motion.js';
 
 export interface SidebarItem<Route extends string> {
   readonly id: Route;
@@ -68,7 +76,9 @@ export function SidebarLayout<Route extends string>({
   onSelect,
   backedByWindow = false,
   fullscreen = false,
+  windowControls,
   trafficLights = true,
+  animateEntrance = false,
   children,
 }: {
   readonly items?: readonly SidebarItem<Route>[];
@@ -80,7 +90,9 @@ export function SidebarLayout<Route extends string>({
   readonly onSelect: (route: Route) => void;
   readonly backedByWindow?: boolean;
   readonly fullscreen?: boolean;
+  readonly windowControls?: DesktopWindowControlsMode;
   readonly trafficLights?: boolean;
+  readonly animateEntrance?: boolean;
   readonly children: ReactNode;
 }) {
   const { theme } = useHausUi();
@@ -111,11 +123,15 @@ export function SidebarLayout<Route extends string>({
   const activeContextual = contextual ?? lastContextual;
   const sidebarWidth = expandedWidth;
   const padX = 14;
-  const handleHeightPx = fullscreen
-    ? DESKTOP_SIDEBAR_CHROME.fullscreenHandleHeightPx
-    : DESKTOP_SIDEBAR_CHROME.handleHeightPx;
-  const scrollTopPx =
-    !fullscreen && trafficLights ? DESKTOP_SIDEBAR_CHROME.trafficLightScrollTopPx : 0;
+  const hasLeftControls =
+    resolveWindowControlsPlacement(
+      windowControls ?? (trafficLights ? 'left' : 'none'),
+      fullscreen,
+    ) === 'left';
+  const handleHeightPx = hasLeftControls
+    ? DESKTOP_SIDEBAR_CHROME.handleHeightPx
+    : DESKTOP_SIDEBAR_CHROME.fullscreenHandleHeightPx;
+  const scrollTopPx = hasLeftControls ? DESKTOP_SIDEBAR_CHROME.trafficLightScrollTopPx : 0;
 
   const paneBlurMotion: UiMotionSpec = sliding
     ? {
@@ -174,6 +190,7 @@ export function SidebarLayout<Route extends string>({
         semantic="nav"
         role="navigation"
         ariaLabel="Haus"
+        motion={animateEntrance ? HOME_SIDEBAR_ENTRANCE_MOTION : undefined}
         gapPx={0}
         style={{
           layout: {
@@ -444,6 +461,7 @@ export function SidebarLayout<Route extends string>({
       </Stack>
       <Box
         semantic="main"
+        motion={animateEntrance ? HOME_WORKSPACE_ENTRANCE_MOTION : undefined}
         style={{
           layout: { flexGrow: 1, width: px(0), minWidth: px(0) },
           material: new SolidMaterial(colorToken('canvas')),

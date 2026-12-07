@@ -1,6 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import type { HaTransport } from './ha-client.js';
 import type { Snapshot } from './types.js';
+export {
+  applyHaStateChangedEvent,
+  applyHaStateDeltaToSnapshot,
+  extractHaStateChangedDelta,
+  type HaStateChangedDelta,
+  type HaStateChangedEventInput,
+} from './snapshot-delta.js';
 type RecordValue = Record<string, unknown>;
 
 function isRecord(value: unknown): value is RecordValue {

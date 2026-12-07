@@ -7,7 +7,7 @@ import {
   type HubTransportTrust,
 } from '@haus/core/protocol';
 import { SecureHttpClient, type HttpFetch, type SecureHttpTrust } from '@haus/ipc/http';
-import { isLoopbackHttpUrl } from '../../../shared/security.js';
+import { isLoopbackHttpUrl } from '@haus/core/hub';
 
 export interface HubPairingRoute {
   readonly baseUrl: string;

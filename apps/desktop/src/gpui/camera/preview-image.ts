@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveDemoSceneKey, type DemoSceneKey } from '../../shared/camera-preview.js';
+import { resolveDemoSceneKey, type DemoSceneKey } from '@haus/core/transport';
 
 const embeddedDemoAssets: Partial<Record<DemoSceneKey, string>> = {};
 const cachedAssets = new Map<DemoSceneKey, string>();

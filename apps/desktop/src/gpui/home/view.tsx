@@ -1,16 +1,20 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { useWindowSize, type KeyEvent } from '@gpuix/react';
-import { HomeOnboardingFlow, type HomeOnboardingConnectRequest } from '@haus/ui/components';
+import { useWindowInsets, useWindowSize, type KeyEvent } from '@gpuix/react';
+import {
+  HomeOnboardingFlow,
+  type HomeOnboardingConnectRequest,
+  type HomeSessionStatusInfo,
+} from '@haus/ui/components';
 import { HausUiProvider, Text } from '@haus/ui/primitives';
 import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
 import type { SidebarBackdrop } from '../../platform/sidebar.js';
+import { resolveGpuiWindowControlsPlacement } from '../../platform/window-controls.js';
 import { createGpuiCameraApi } from '../camera/transport.js';
 import type { GpuiPlatform } from '../platform.js';
 import { Preview } from '../preview.js';
 import { HomeWorkspace } from './workspace.js';
-import type { HomeSessionStatusInfo } from './settings-view.js';
 import type { GpuiHomeRuntime } from './runtime.js';
 import type { GpuiCameraStreams } from '../camera/stream.js';
 
@@ -36,10 +40,17 @@ export function LiveHome({
   const state = useSyncExternalStore(runtime.subscribe, runtime.getSnapshot);
   const { snapshot, preferences } = state;
   const { width, height } = useWindowSize();
+  const { effective: safeArea } = useWindowInsets();
   const [demoOverride, setDemoOverride] = useState(false);
   const [managingConnection, setManagingConnection] = useState(false);
   const dark = (preferences.theme === 'system' ? systemTheme : preferences.theme) === 'dark';
   const showingWorkspace = Boolean(state.session && snapshot && !managingConnection);
+  const animateHomeEntranceRef = useRef(!showingWorkspace);
+  if (!showingWorkspace) animateHomeEntranceRef.current = true;
+  const fullscreen = platform.isFullscreen?.() ?? false;
+  const windowControls =
+    platform.windowControls ??
+    resolveGpuiWindowControlsPlacement({ platform: process.platform, fullscreen });
 
   useEffect(() => {
     void runtime.start();
@@ -165,6 +176,7 @@ export function LiveHome({
           subscribeKeyDown={subscribeKeyDown}
           systemTheme={systemTheme}
           reducedTransparency={reducedTransparency}
+          animateEntrance
           sessionMeta={sessionMeta}
           onToggleDemo={handleToggleDemo}
           onConnect={handleConnect}
@@ -193,6 +205,7 @@ export function LiveHome({
         preferences={preferences}
         systemTheme={systemTheme}
         reducedTransparency={reducedTransparency}
+        animateEntrance={animateHomeEntranceRef.current}
         sidebar={sidebar}
         streaming={streaming}
         cameraApi={cameraApi}
@@ -251,8 +264,9 @@ export function LiveHome({
         }
         session={sessionSummary}
         autoScan={Boolean(platform.openExternal)}
-        trafficLights={process.platform === 'darwin'}
-        fullscreen={platform.isFullscreen?.() ?? false}
+        windowControls={windowControls}
+        fullscreen={fullscreen}
+        safeArea={safeArea}
         onConnect={handleOnboardingConnect}
         onScan={handleOnboardingScan}
         onCancelPairing={handleCancelPairing}

@@ -6,15 +6,13 @@ import type { ManagementPort } from '@haus/core/transport';
 import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
 import { defaults } from '@haus/ha/view/preferences';
 import { createTestRoot, hasNativeTestRenderer, type TestRenderer } from '@gpuix/react/testing';
+import { homeDashboard } from '@haus/client/home';
+import { ConnectedIntegrationsView, type AddDeviceRequest } from '@haus/client/management';
+import { ConnectedHacsView, ConnectedSettingsView } from '@haus/ui/components';
 import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
 import { pct } from '@haus/ui/ir';
 import { Box, HausUiProvider } from '@haus/ui/primitives';
 import { requireGpuiBun } from '../../src/gpui/bun.js';
-import { homeDashboard } from '../../src/gpui/home/model.js';
-import { SettingsView } from '../../src/gpui/home/settings-view.js';
-import type { GpuiAddDeviceRequest } from '../../src/gpui/management/add-device.js';
-import { GpuiHacsView } from '../../src/gpui/management/hacs.js';
-import { GpuiIntegrationsView } from '../../src/gpui/management/integrations.js';
 
 requireGpuiBun();
 assert(hasNativeTestRenderer, 'GPUIX native test renderer is required for check-community');
@@ -75,10 +73,10 @@ function withRoot(
 async function checkDemoHacsCommunityFlow(): Promise<void> {
   const snapshot = createDemoSnapshot();
   const home = homeDashboard(snapshot, defaults);
-  const flowRequests: GpuiAddDeviceRequest[] = [];
+  const flowRequests: AddDeviceRequest[] = [];
 
   await withRoot(
-    createElement(GpuiIntegrationsView, {
+    createElement(ConnectedIntegrationsView, {
       snapshot,
       home,
       demo: true,
@@ -154,7 +152,7 @@ async function checkDemoHacsCommunityFlow(): Promise<void> {
 
 async function checkLiveHacsRpcContracts(): Promise<void> {
   const calls: Array<Record<string, unknown>> = [];
-  const flowRequests: GpuiAddDeviceRequest[] = [];
+  const flowRequests: AddDeviceRequest[] = [];
 
   const requestRpc = async <T = unknown>(message: Record<string, unknown>): Promise<T> => {
     calls.push(message);
@@ -199,11 +197,11 @@ async function checkLiveHacsRpcContracts(): Promise<void> {
   };
 
   await withRoot(
-    createElement(GpuiHacsView, {
+    createElement(ConnectedHacsView, {
       demo: false,
       requestRpc,
-      onAddDevice: (request) => {
-        if (request) flowRequests.push(request);
+      onOpenFlow: (target) => {
+        flowRequests.push({ mode: 'flow', target });
       },
       onBack: () => {},
     }),
@@ -239,7 +237,7 @@ async function checkLiveHacsRpcContracts(): Promise<void> {
 
 async function checkDemoAppleHomeBridgeSuggestions(): Promise<void> {
   await withRoot(
-    createElement(SettingsView, {
+    createElement(ConnectedSettingsView, {
       demo: true,
       homeName: 'Willow House',
       preferences: defaults,
@@ -279,7 +277,7 @@ async function checkLiveAppleHomeBridgeSuggestionsRetry(): Promise<void> {
   };
 
   await withRoot(
-    createElement(SettingsView, {
+    createElement(ConnectedSettingsView, {
       demo: false,
       homeName: 'Live House',
       preferences: defaults,

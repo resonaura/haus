@@ -5,11 +5,11 @@ import { createElement, type ReactElement } from 'react';
 import type { ManagementPort } from '@haus/core/transport';
 import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
 import { createTestRoot, hasNativeTestRenderer, type TestRenderer } from '@gpuix/react/testing';
+import { ConnectedAppsView } from '@haus/ui/components';
 import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
 import { pct } from '@haus/ui/ir';
 import { Box, HausUiProvider } from '@haus/ui/primitives';
 import { requireGpuiBun } from '../../src/gpui/bun.js';
-import { GpuiAppsView } from '../../src/gpui/management/apps.js';
 
 requireGpuiBun();
 assert(hasNativeTestRenderer, 'GPUIX native test renderer is required for check-apps');
@@ -79,100 +79,109 @@ function demoRepoHash(owner: string, repoName: string, branch = ''): string {
 async function checkDemoAppsLifecycle(): Promise<void> {
   const snapshot = createDemoSnapshot();
 
-  await withRoot(createElement(GpuiAppsView, { snapshot, demo: true }), async (renderer) => {
-    click(renderer, 'apps-open-repositories');
-    await flushMicrotasks(renderer);
-    assert(
-      renderer.getAllText().some((text) => text.includes('Haus Community Add-ons')),
-      'Demo custom add-on repository should render',
-    );
+  await withRoot(
+    createElement(ConnectedAppsView, {
+      canManage: Boolean(snapshot.user.is_admin),
+      demo: true,
+    }),
+    async (renderer) => {
+      click(renderer, 'apps-open-repositories');
+      await flushMicrotasks(renderer);
+      assert(
+        renderer.getAllText().some((text) => text.includes('Haus Community Add-ons')),
+        'Demo custom add-on repository should render',
+      );
 
-    setInputValue(renderer, 'app-repos-url-input', 'https://evil.example.com/addons');
-    click(renderer, 'app-repos-add');
-    await flushMicrotasks(renderer);
-    assert(
-      renderer.getAllText().some((text) => text.includes('Enter a valid GitHub repository')),
-      'Non-GitHub add-on repo URL should show validation error',
-    );
+      setInputValue(renderer, 'app-repos-url-input', 'https://evil.example.com/addons');
+      click(renderer, 'app-repos-add');
+      await flushMicrotasks(renderer);
+      assert(
+        renderer.getAllText().some((text) => text.includes('Enter a valid GitHub repository')),
+        'Non-GitHub add-on repo URL should show validation error',
+      );
 
-    const addedUrl = 'https://github.com/haus-home/custom-addons#main';
-    const addedId = demoRepoHash('haus-home', 'custom-addons', 'main');
-    setInputValue(renderer, 'app-repos-url-input', addedUrl);
-    click(renderer, 'app-repos-add');
-    await flushMicrotasks(renderer);
-    assert(
-      renderer.findByTestId(`app-repo-row-${addedId}`),
-      'Added custom add-on repository row must appear',
-    );
+      const addedUrl = 'https://github.com/haus-home/custom-addons#main';
+      const addedId = demoRepoHash('haus-home', 'custom-addons', 'main');
+      setInputValue(renderer, 'app-repos-url-input', addedUrl);
+      click(renderer, 'app-repos-add');
+      await flushMicrotasks(renderer);
+      assert(
+        renderer.findByTestId(`app-repo-row-${addedId}`),
+        'Added custom add-on repository row must appear',
+      );
 
-    click(renderer, `app-repo-remove-${addedId}`);
-    await flushMicrotasks(renderer);
-    assert(
-      !renderer.findByTestId(`app-repo-row-${addedId}`),
-      'Removed custom add-on repository row must disappear',
-    );
+      click(renderer, `app-repo-remove-${addedId}`);
+      await flushMicrotasks(renderer);
+      assert(
+        !renderer.findByTestId(`app-repo-row-${addedId}`),
+        'Removed custom add-on repository row must disappear',
+      );
 
-    click(renderer, 'app-repos-done');
-    await flushMicrotasks(renderer);
+      click(renderer, 'app-repos-done');
+      await flushMicrotasks(renderer);
 
-    click(renderer, 'app-manage-zigbee2mqtt');
-    await flushMicrotasks(renderer);
-    click(renderer, 'app-detail-tab-config');
-    await flushMicrotasks(renderer);
-    assert(
-      renderer.findByTestId('app-config-field-permit_join'),
-      'Boolean switch config field should render',
-    );
+      click(renderer, 'app-manage-zigbee2mqtt');
+      await flushMicrotasks(renderer);
+      click(renderer, 'app-detail-tab-config');
+      await flushMicrotasks(renderer);
+      assert(
+        renderer.findByTestId('app-config-field-permit_join'),
+        'Boolean switch config field should render',
+      );
 
-    click(renderer, 'app-config-field-permit_join');
-    await flushMicrotasks(renderer);
+      click(renderer, 'app-config-field-permit_join');
+      await flushMicrotasks(renderer);
 
-    click(renderer, 'app-config-mode-json');
-    await flushMicrotasks(renderer);
-    assert(
-      renderer.findByTestId('app-config-json-textarea'),
-      'JSON editor textarea should render in JSON mode',
-    );
+      click(renderer, 'app-config-mode-json');
+      await flushMicrotasks(renderer);
+      assert(
+        renderer.findByTestId('app-config-json-textarea'),
+        'JSON editor textarea should render in JSON mode',
+      );
 
-    click(renderer, 'app-config-mode-fields');
-    await flushMicrotasks(renderer);
-    click(renderer, 'app-config-save');
-    await flushMicrotasks(renderer);
-    assert(
-      renderer.getAllText().some((text) => text.includes('Configuration saved')),
-      'Saved status message should render after saving App config',
-    );
+      click(renderer, 'app-config-mode-fields');
+      await flushMicrotasks(renderer);
+      click(renderer, 'app-config-save');
+      await flushMicrotasks(renderer);
+      assert(
+        renderer.getAllText().some((text) => text.includes('Configuration saved')),
+        'Saved status message should render after saving App config',
+      );
 
-    // Re-open config via JSON tab to confirm the secret placeholder stays redacted while permit_join toggled.
-    click(renderer, 'app-config-mode-json');
-    await flushMicrotasks(renderer);
-    click(renderer, 'app-config-mode-fields');
-    await flushMicrotasks(renderer);
-    assert(
-      renderer.getAllText().some((text) => text.includes('Configured')),
-      'Configured secret indicator should remain intact after save',
-    );
+      // Re-open config via JSON tab to confirm the secret placeholder stays redacted while permit_join toggled.
+      click(renderer, 'app-config-mode-json');
+      await flushMicrotasks(renderer);
+      click(renderer, 'app-config-mode-fields');
+      await flushMicrotasks(renderer);
+      assert(
+        renderer.getAllText().some((text) => text.includes('Configured')),
+        'Configured secret indicator should remain intact after save',
+      );
 
-    click(renderer, 'app-detail-tab-logs');
-    await flushMicrotasks(renderer);
-    assert(
-      renderer.getAllText().some((text) => text.includes('Coordinator ready')),
-      'Demo logs should appear on Logs tab',
-    );
+      click(renderer, 'app-detail-tab-logs');
+      await flushMicrotasks(renderer);
+      assert(
+        renderer.getAllText().some((text) => text.includes('Coordinator ready')),
+        'Demo logs should appear on Logs tab',
+      );
 
-    click(renderer, 'app-detail-tab-overview');
-    await flushMicrotasks(renderer);
-    click(renderer, 'app-detail-remove');
-    await flushMicrotasks(renderer);
-    click(renderer, 'app-detail-remove-confirm');
-    await flushMicrotasks(renderer);
+      click(renderer, 'app-detail-tab-overview');
+      await flushMicrotasks(renderer);
+      click(renderer, 'app-detail-remove');
+      await flushMicrotasks(renderer);
+      click(renderer, 'app-detail-remove-confirm');
+      await flushMicrotasks(renderer);
 
-    assert(!renderer.findByTestId('app-detail-done'), 'App details modal must close after removal');
-    assert(
-      !renderer.findByTestId('app-card-zigbee2mqtt'),
-      'Removed demo app must disappear from installed list',
-    );
-  });
+      assert(
+        !renderer.findByTestId('app-detail-done'),
+        'App details modal must close after removal',
+      );
+      assert(
+        !renderer.findByTestId('app-card-zigbee2mqtt'),
+        'Removed demo app must disappear from installed list',
+      );
+    },
+  );
 }
 
 async function checkLiveManagementPortContracts(): Promise<void> {
@@ -308,7 +317,11 @@ async function checkLiveManagementPortContracts(): Promise<void> {
   };
 
   await withRoot(
-    createElement(GpuiAppsView, { snapshot, sessionKind: 'haus-hub', management }),
+    createElement(ConnectedAppsView, {
+      canManage: Boolean(snapshot.user.is_admin),
+      sessionKind: 'haus-hub',
+      management,
+    }),
     async (renderer) => {
       await flushMicrotasks(renderer, 6);
       assert(renderer.findByTestId('app-card-zigbee2mqtt'), 'Hub installed app must load');

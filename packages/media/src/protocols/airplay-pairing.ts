@@ -307,6 +307,7 @@ export class AirPlayHapPairVerifyClient {
   private readonly identityPubRaw: Buffer;
   private readonly ephemeralPriv: KeyObject;
   private readonly ephemeralPubRaw: Buffer;
+  private readonly persistentPairing: boolean;
   private serverEphemeralPubRaw?: Buffer;
   private sharedSecret?: Buffer;
   private verifyEncryptKey?: Buffer;
@@ -316,6 +317,7 @@ export class AirPlayHapPairVerifyClient {
     ed25519PrivateKeyPem?: string,
     private readonly expectedServerEd25519PubHex?: string,
   ) {
+    this.persistentPairing = Boolean(ed25519PrivateKeyPem && expectedServerEd25519PubHex);
     if (ed25519PrivateKeyPem) {
       this.identityPriv = createPrivateKey(ed25519PrivateKeyPem);
       this.identityPubRaw = rawEd25519PublicKey(createPublicKey(this.identityPriv));
@@ -374,7 +376,7 @@ export class AirPlayHapPairVerifyClient {
       [HAP_TLV.Identifier, clientIdBuf],
       [HAP_TLV.Signature, clientSig],
     ];
-    if (!this.expectedServerEd25519PubHex) {
+    if (!this.persistentPairing) {
       subM3Entries.push([HAP_TLV.PublicKey, this.identityPubRaw]);
     }
     const subM3 = encodeTlv8(subM3Entries);

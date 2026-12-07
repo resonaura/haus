@@ -5,25 +5,42 @@ import { colorToken, insets, pct, px } from '../ir/geometry.js';
 import { SolidMaterial } from '../ir/materials.js';
 import { Row, ScrollView, Stack, Text } from '../primitives/elements.js';
 import { SCROLL_SHADOW_PRESETS } from '../renderers/scroll-shadow.js';
-import { DESKTOP_SIDEBAR_CHROME, DESKTOP_TRAFFIC_LIGHT_POSITION } from '../tokens/chrome.js';
+import {
+  resolveWindowChromeSafeArea,
+  type DesktopWindowControlsMode,
+  type SafeAreaInsets,
+} from '../tokens/chrome.js';
 import { UiIcon } from './icon.js';
-
-const MAC_TRAFFIC_LIGHT_CLEARANCE_PX = DESKTOP_TRAFFIC_LIGHT_POSITION.x + 86;
 
 export function CompactDashboard({
   title,
   actions,
+  windowControls,
   trafficLights = false,
   fullscreen = false,
+  safeArea,
   children,
 }: {
   readonly title: string;
   readonly actions?: ReactNode;
+  readonly windowControls?: DesktopWindowControlsMode;
   readonly trafficLights?: boolean;
   readonly fullscreen?: boolean;
+  readonly safeArea?: SafeAreaInsets;
   readonly children: ReactNode;
 }) {
-  const reserveTrafficLights = trafficLights && !fullscreen;
+  const chrome = resolveWindowChromeSafeArea({
+    windowControls,
+    trafficLights,
+    fullscreen,
+    safeArea,
+  });
+  const padLeft =
+    chrome.controls === 'left' ? chrome.leftInsetPx : Math.max(22, chrome.leftInsetPx);
+  const padRight =
+    chrome.controls === 'right' ? chrome.rightInsetPx : Math.max(22, chrome.rightInsetPx);
+  const padTop = chrome.controls === 'none' ? Math.max(22, chrome.topInsetPx) : 16;
+
   return (
     <Stack
       gapPx={0}
@@ -38,13 +55,8 @@ export function CompactDashboard({
         justify="between"
         style={{
           layout: {
-            minHeight: px(reserveTrafficLights ? DESKTOP_SIDEBAR_CHROME.controlsInsetPx : 64),
-            padding: insets(
-              reserveTrafficLights ? 16 : 22,
-              22,
-              16,
-              reserveTrafficLights ? MAC_TRAFFIC_LIGHT_CLEARANCE_PX : 22,
-            ),
+            minHeight: px(chrome.controls === 'none' ? 64 : chrome.topBarHeightPx),
+            padding: insets(padTop, padRight, 16, padLeft),
           },
         }}
       >
@@ -65,7 +77,7 @@ export function CompactDashboard({
             minHeight: px(0),
             direction: 'column',
             gap: px(8),
-            padding: insets(0, 22, 22, 22),
+            padding: insets(0, 22, Math.max(22, chrome.bottomInsetPx + 16), 22),
           },
         }}
       >

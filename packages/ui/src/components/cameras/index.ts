@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 export * from './chrome.js';
+export * from './chrome/modal-state.js';
 export * from './calendar.js';
 export * from './preview-tile.js';
 export * from './toolbar.js';

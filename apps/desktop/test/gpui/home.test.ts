@@ -3,7 +3,7 @@
 import { expect, it, vi } from 'vitest';
 import type { ClientSessionCredentials } from '@haus/core/auth';
 import { GpuiHomeRuntime } from '../../src/gpui/home/runtime.js';
-import { homeDashboard } from '../../src/gpui/home/model.js';
+import { homeDashboard } from '@haus/client/home';
 import { createNestApp } from '../../../hub/src/nest.js';
 import {
   STANDALONE_HOME_SERVICE,

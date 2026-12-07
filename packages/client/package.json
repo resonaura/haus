@@ -1,0 +1,58 @@
+{
+  "name": "@haus/client",
+  "license": "GPL-3.0-or-later",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "react-native": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./home": {
+      "types": "./src/home/index.ts",
+      "react-native": "./src/home/index.ts",
+      "development": "./src/home/index.ts",
+      "default": "./dist/home/index.js"
+    },
+    "./management": {
+      "types": "./src/management/index.ts",
+      "react-native": "./src/management/index.ts",
+      "development": "./src/management/index.ts",
+      "default": "./dist/management/index.js"
+    },
+    "./camera": {
+      "types": "./src/camera/index.ts",
+      "react-native": "./src/camera/index.ts",
+      "development": "./src/camera/index.ts",
+      "default": "./dist/camera/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@haus/core": "workspace:*",
+    "@haus/ha": "workspace:*",
+    "@haus/haptics": "workspace:*",
+    "@haus/icons": "workspace:*",
+    "@haus/ui": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "react": "^19.3.1",
+    "typescript": "^7.0.2"
+  }
+}

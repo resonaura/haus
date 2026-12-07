@@ -4,8 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { DESKTOP_TRAFFIC_LIGHT_POSITION, DESKTOP_WINDOW_BOUNDS } from '@haus/ui/tokens';
 import {
   buildGpuiWindowOptions,
+  parseLinuxButtonLayoutSide,
   resolveDesktopWindowChrome,
   resolveGpuiWindowBackground,
+  resolveGpuiWindowControlsPlacement,
   WindowControlsController,
 } from './window-controls.js';
 
@@ -86,5 +88,55 @@ describe('GPUIX window controls & chrome options', () => {
       'close',
       'title:Living Room · Haus',
     ]);
+  });
+
+  it('resolves adaptive GPUI window control placement across macOS, YuzuOS Linux, other Linux DEs, Windows, and fullscreen', () => {
+    expect(parseLinuxButtonLayoutSide('close,minimize,maximize:')).toBe('left');
+    expect(parseLinuxButtonLayoutSide('close,minimize,maximize:appmenu')).toBe('left');
+    expect(parseLinuxButtonLayoutSide(':minimize,maximize,close')).toBe('right');
+    expect(parseLinuxButtonLayoutSide('appmenu:close')).toBe('right');
+    expect(parseLinuxButtonLayoutSide(':')).toBe('none');
+    expect(parseLinuxButtonLayoutSide('')).toBe('none');
+
+    expect(
+      resolveGpuiWindowControlsPlacement({ platform: 'darwin', titlebarTransparent: true }),
+    ).toBe('left');
+    expect(
+      resolveGpuiWindowControlsPlacement({
+        platform: 'darwin',
+        titlebarTransparent: true,
+        fullscreen: true,
+      }),
+    ).toBe('none');
+    expect(
+      resolveGpuiWindowControlsPlacement({ platform: 'linux', linuxTrafficLights: true }),
+    ).toBe('left');
+    expect(
+      resolveGpuiWindowControlsPlacement({
+        platform: 'linux',
+        linuxTrafficLights: false,
+        titlebarTransparent: false,
+      }),
+    ).toBe('none');
+    expect(
+      resolveGpuiWindowControlsPlacement({
+        platform: 'linux',
+        titlebarTransparent: true,
+        linuxButtonLayout: ':minimize,maximize,close',
+      }),
+    ).toBe('right');
+    expect(
+      resolveGpuiWindowControlsPlacement({
+        platform: 'linux',
+        titlebarTransparent: true,
+        linuxButtonLayout: 'close,minimize,maximize:',
+      }),
+    ).toBe('left');
+    expect(
+      resolveGpuiWindowControlsPlacement({ platform: 'win32', titlebarTransparent: true }),
+    ).toBe('right');
+    expect(
+      resolveGpuiWindowControlsPlacement({ platform: 'win32', titlebarTransparent: false }),
+    ).toBe('none');
   });
 });

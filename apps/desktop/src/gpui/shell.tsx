@@ -4,31 +4,14 @@ import { useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react';
 import {
   SidebarLayout,
   sidebarWidths,
+  type HomeRoute,
   type SidebarContextualNav,
   type SidebarGroup,
   type SidebarItem,
 } from '@haus/ui/components';
+import type { DesktopWindowControlsMode } from '@haus/ui/tokens';
 import type { SidebarBackdrop } from '../platform/sidebar.js';
 
-export type HomeRoute =
-  | 'home'
-  | 'audio'
-  | 'cameras'
-  | 'scenes'
-  | 'remotes'
-  | 'favorites'
-  | 'automations'
-  | 'rooms'
-  | 'devices'
-  | 'integrations'
-  | 'addons'
-  | 'servers'
-  | 'hidden'
-  | 'settings'
-  | 'attention'
-  | 'statistics'
-  | `room:${string}`
-  | `category:${string}`;
 const items: readonly SidebarItem<HomeRoute>[] = [
   { id: 'home', label: 'Home', icon: 'house' },
   { id: 'cameras', label: 'Cameras', icon: 'clapperboard' },
@@ -46,7 +29,9 @@ export function DesktopShell({
   contextual,
   expandedWidth = sidebarWidths.expanded,
   fullscreen = false,
+  windowControls,
   trafficLights = process.platform === 'darwin',
+  animateEntrance = false,
   children,
 }: {
   sidebar?: SidebarBackdrop;
@@ -58,7 +43,9 @@ export function DesktopShell({
   contextual?: SidebarContextualNav;
   expandedWidth?: number;
   fullscreen?: boolean;
+  windowControls?: DesktopWindowControlsMode;
   trafficLights?: boolean;
+  animateEntrance?: boolean;
   children: ReactNode;
 }) {
   const backedByWindow = useSyncExternalStore(
@@ -82,7 +69,9 @@ export function DesktopShell({
       onSelect={onSelect}
       backedByWindow={backedByWindow}
       fullscreen={fullscreen}
+      windowControls={windowControls}
       trafficLights={trafficLights}
+      animateEntrance={animateEntrance}
     >
       {children}
     </SidebarLayout>

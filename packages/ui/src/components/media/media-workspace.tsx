@@ -27,6 +27,7 @@ import { Row, SegmentedControl, Stack, Text } from '../../primitives/index.js';
 import { createSpring, prefersReducedMotion } from '../../primitives/kit/spring.js';
 import { SystemAudioBanner } from './driver-banner.js';
 import type { UiIconName } from '../icons.js';
+import { AirPlayPairingBanner, type AirPlayPairingUiControl } from './airplay-pairing.js';
 import { BluetoothAudioPanel, type BluetoothAudioUiState } from './bluetooth-panel.js';
 import { AcousticCalibrationWizard, type CalibrationQrSvgData } from './calibration-wizard.js';
 import { MediaDestinationPicker } from './destination-picker.js';
@@ -128,6 +129,7 @@ export interface UniversalMediaWorkspaceProps {
   ) => void;
   readonly onCancelCalibration?: () => void;
   readonly onCopyText?: (text: string) => void;
+  readonly airplayPairing?: AirPlayPairingUiControl;
 }
 
 const TABS: ReadonlyArray<{ id: MediaWorkspaceTab; label: string; icon: UiIconName }> = [
@@ -213,6 +215,7 @@ export function UniversalMediaWorkspace(props: UniversalMediaWorkspaceProps) {
     onStartCalibration,
     onCancelCalibration,
     onCopyText,
+    airplayPairing,
   } = props;
   const [tab, setTab] = useState<MediaWorkspaceTab>(
     firstTimeHausAudioPrompt ? 'destinations' : initialTab,
@@ -299,6 +302,8 @@ export function UniversalMediaWorkspace(props: UniversalMediaWorkspaceProps) {
           items={TABS.map((t) => ({ label: t.label, value: t.id }))}
         />
       </Row>
+
+      {airplayPairing?.prompt && <AirPlayPairingBanner control={airplayPairing} />}
 
       {(tab === 'now-playing' || tab === 'destinations') && activeSpatialGroup && (
         <SurroundStage3d
@@ -420,6 +425,7 @@ export function UniversalMediaWorkspace(props: UniversalMediaWorkspaceProps) {
             onTestChannelTone={onTestChannelTone}
             onAuthorizeNearby={onAuthorizeNearby}
             onRestorePreviousOsOutput={onRestorePreviousOsOutput}
+            onPairAirPlayFromError={airplayPairing?.onStartFromError}
           />
         </Stack>
       )}

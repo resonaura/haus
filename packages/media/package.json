@@ -25,6 +25,7 @@
     },
     "./camera": {
       "types": "./src/camera/index.ts",
+      "development": "./src/camera/index.ts",
       "default": "./dist/camera/index.js"
     },
     "./pipeline": {

@@ -10,10 +10,8 @@ import type { HausAccessory } from '@haus/ha/view/types';
 import { LightModalPanel } from '@haus/ui/components';
 import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
 import { HausUiProvider } from '@haus/ui/primitives';
+import { DeviceDetailsModal, type DeviceControl, type HomeDevice } from '@haus/client/home';
 import { requireGpuiBun } from '../../../src/gpui/bun.js';
-import { DeviceDetailsModal } from '../../../src/gpui/home/device-modal.js';
-import type { DeviceControl } from '../../../src/gpui/home/cards.js';
-import type { HomeDevice } from '../../../src/gpui/home/model.js';
 
 requireGpuiBun();
 assert(hasNativeTestRenderer, 'GPUIX native test renderer is required for light-control check');

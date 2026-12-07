@@ -15,22 +15,30 @@ import { useHausUi } from '../../primitives/context.js';
 import { Box, Row, ScrollView, Stack, Text } from '../../primitives/elements.js';
 import { GlassRim } from '../../primitives/glass-rim.js';
 import { SCROLL_SHADOW_PRESETS } from '../../renderers/scroll-shadow.js';
-import { DESKTOP_SIDEBAR_CHROME, DESKTOP_TRAFFIC_LIGHT_POSITION } from '../../tokens/chrome.js';
+import { resolveWindowChromeSafeArea } from '../../tokens/chrome.js';
 import { UiIcon } from '../icon.js';
+import {
+  ONBOARDING_CARD_MOTION,
+  ONBOARDING_CONTENT_MOTION,
+  ONBOARDING_FOOTER_MOTION,
+  ONBOARDING_GLOW_MOTION,
+  ONBOARDING_TOPBAR_MOTION,
+} from './motion.js';
 import type { OnboardingShellProps } from './types.js';
 
-/** Traffic-light clearance width on macOS: `x=22` + ~68px controls + 18px breathing gap. */
-const MAC_TRAFFIC_LIGHT_CLEARANCE_PX = DESKTOP_TRAFFIC_LIGHT_POSITION.x + 86;
-
 /**
- * Full-window onboarding & home-connection layout frame.
- * Reserves safe clearance for macOS traffic lights, centers the elevated glass stage card
- * away from all screen edges, and scrolls cleanly on compact windows without clipping.
+ * Full-window adaptive onboarding & home-connection layout frame.
+ * Adapts safe-area clearance across macOS (`left`), YuzuOS/Kiwi Linux (`left`),
+ * Windows/Linux right-caption overlays (`right`), standard external-titlebar OSes & tiling WMs
+ * (`none`), fullscreen, and narrow viewports, with smooth entrance & view transitions.
  */
 export function OnboardingShell({
   maxWidthPx = 540,
+  contentKey,
+  windowControls,
   trafficLights = false,
   fullscreen = false,
+  safeArea,
   topLeading,
   topTrailing,
   footerNote,
@@ -39,17 +47,23 @@ export function OnboardingShell({
   const { theme, viewport } = useHausUi();
   const dark = theme.mode === 'dark';
   const compact = viewport.width <= 680;
-  const reserveTrafficLights = trafficLights && !fullscreen;
-  const topBarHeightPx = reserveTrafficLights ? DESKTOP_SIDEBAR_CHROME.controlsInsetPx : 52;
-  const topBarLeftPx = reserveTrafficLights ? MAC_TRAFFIC_LIGHT_CLEARANCE_PX : compact ? 20 : 28;
-  const topBarRightPx = compact ? 20 : 28;
-  const stagePadX = compact ? 20 : 36;
-  const cardPadY = compact ? 20 : 24;
-  const cardPadX = compact ? 20 : 28;
+  const narrow = viewport.width <= 500;
+  const chrome = resolveWindowChromeSafeArea({
+    windowControls,
+    trafficLights,
+    fullscreen,
+    compact,
+    narrow,
+    safeArea,
+  });
+  const stagePadX = narrow ? 14 : compact ? 20 : 36;
+  const cardPadY = narrow ? 18 : compact ? 20 : 24;
+  const cardPadX = narrow ? 16 : compact ? 20 : 28;
 
   return (
     <Box
       id="onboarding-shell"
+      dataAttrs={{ 'data-window-controls': chrome.controls }}
       style={{
         layout: {
           position: 'relative',
@@ -65,6 +79,7 @@ export function OnboardingShell({
       {!viewport.reducedTransparency && (
         <Box
           ariaHidden
+          motion={ONBOARDING_GLOW_MOTION}
           style={{
             layout: {
               position: 'absolute',
@@ -91,15 +106,17 @@ export function OnboardingShell({
 
       <Row
         id="onboarding-topbar"
+        motion={ONBOARDING_TOPBAR_MOTION}
         align="center"
         justify="between"
-        gapPx={12}
+        gapPx={10}
+        wrap={narrow}
         style={{
           layout: {
             width: pct(100),
-            minHeight: px(topBarHeightPx),
+            minHeight: px(chrome.topBarHeightPx),
             flexShrink: 0,
-            padding: insets(reserveTrafficLights ? 10 : 8, topBarRightPx, 8, topBarLeftPx),
+            padding: insets(chrome.topInsetPx, chrome.rightInsetPx, 8, chrome.leftInsetPx),
             position: 'relative',
             zIndex: 10,
           },
@@ -164,7 +181,7 @@ export function OnboardingShell({
             layout: {
               width: pct(100),
               minHeight: pct(100),
-              padding: insets(8, stagePadX, 24, stagePadX),
+              padding: insets(8, stagePadX, Math.max(24, chrome.bottomInsetPx + 20), stagePadX),
             },
           }}
         >
@@ -173,6 +190,7 @@ export function OnboardingShell({
           <Box
             id="onboarding-card"
             semantic="section"
+            motion={ONBOARDING_CARD_MOTION}
             style={{
               layout: {
                 position: 'relative',
@@ -197,7 +215,17 @@ export function OnboardingShell({
               ],
             }}
           >
-            {children}
+            {contentKey ? (
+              <Box
+                key={contentKey}
+                motion={ONBOARDING_CONTENT_MOTION}
+                style={{ layout: { width: pct(100), display: 'flex', direction: 'column' } }}
+              >
+                {children}
+              </Box>
+            ) : (
+              children
+            )}
             {!viewport.reducedTransparency && (
               <GlassRim preset="card" radiusPx={25} opacity={dark ? 0.56 : 0.44} />
             )}
@@ -205,6 +233,7 @@ export function OnboardingShell({
 
           {footerNote && (
             <Row
+              motion={ONBOARDING_FOOTER_MOTION}
               align="center"
               justify="center"
               gapPx={6}

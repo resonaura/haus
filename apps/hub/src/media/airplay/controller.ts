@@ -58,7 +58,10 @@ export class MediaAirPlayPairingController {
     const deviceId = typeof body?.deviceId === 'string' ? body.deviceId.trim() : undefined;
     const host = typeof body?.host === 'string' ? body.host.trim() : undefined;
     const port =
-      typeof body?.port === 'number' && Number.isInteger(body.port) && body.port > 0 && body.port <= 65535
+      typeof body?.port === 'number' &&
+      Number.isInteger(body.port) &&
+      body.port > 0 &&
+      body.port <= 65535
         ? body.port
         : undefined;
     if (!deviceId && !host) {
@@ -84,10 +87,7 @@ export class MediaAirPlayPairingController {
   })
   @HttpCode(200)
   @Post('pair/confirm')
-  async confirmPairing(
-    @Req() req: object,
-    @Body() body?: { sessionId?: string; pin?: string },
-  ) {
+  async confirmPairing(@Req() req: object, @Body() body?: { sessionId?: string; pin?: string }) {
     const service = this.requireService();
     const { actor } = actorFromMediaRequest(req, service);
     const sessionId = typeof body?.sessionId === 'string' ? body.sessionId.trim() : '';

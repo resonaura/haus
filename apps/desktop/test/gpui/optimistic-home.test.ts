@@ -2,7 +2,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import type { ClientSessionCredentials } from '@haus/core/auth';
-import { homeDashboard } from '../../src/gpui/home/model.js';
+import { homeDashboard } from '@haus/client/home';
 import { GpuiHomeRuntime } from '../../src/gpui/home/runtime.js';
 
 interface DeferredCommand {

@@ -4,7 +4,9 @@ import type { CameraPreviewSnapshot } from '../../shared/camera.js';
 import type { AlertsTransport, ManagementPort } from '@haus/core/transport';
 import type { CredentialStore } from '@haus/ha/native-types';
 import type { HausAction, Snapshot } from '@haus/ha/types';
+import { OptimisticHomeBridge } from '@haus/ha/ui/optimistic-bridge';
 import type { RegistryController } from '@haus/ha/ui/registry';
+import { lightAction, updateFavorite } from '@haus/ha/view/home/actions';
 import { defaults, type Preferences } from '@haus/core/preferences';
 import type { NativeEvent, NativeSession } from '../../shared/native.js';
 import { HomeAssistantConnection } from '@haus/ha/native/connection';
@@ -13,7 +15,7 @@ import { HubConnection } from '../../main/hub/connection.js';
 import { observeDesktopOperation } from '../../main/logging/logger.js';
 import type { HubSessionManagerDependencies } from '../../main/hub-session.js';
 import { createGpuiRuntimeSystem, type GpuiSystemPorts } from '../management/servers-port.js';
-import { disposeSharedGpuiCameraSnapshotWorker } from '../camera/snapshot-worker.js';
+import { disposeSharedCameraSnapshotWorker } from '@haus/media/camera';
 import { connectHome } from './connect.js';
 import {
   createGpuiCameraHelper,
@@ -26,17 +28,10 @@ import {
   readGpuiStatistics,
   type GpuiHomeState,
 } from './ha-bridge.js';
-import {
-  availableDeviceActions,
-  lightAction,
-  updateFavorite,
-  type DeviceIntent,
-  type DeviceTarget,
-} from './model.js';
+import { availableDeviceActions, type DeviceIntent, type DeviceTarget } from '@haus/client/home';
 import {
   createGpuiRegistryController,
   dispatchGpuiDeviceActions,
-  GpuiOptimisticBridge,
   loadGpuiHomeSession,
   routeGpuiHubEvent,
   runGpuiServerScan,
@@ -48,7 +43,7 @@ const PREFERENCES_MS = 15_000;
 export class GpuiHomeRuntime {
   private readonly connection: HubConnection;
   private readonly ha?: HomeAssistantConnection;
-  private readonly optimistic: GpuiOptimisticBridge;
+  private readonly optimistic: OptimisticHomeBridge;
   private readonly listeners = new Set<() => void>();
   private readonly lifetime = new AbortController();
   private generation = 0;
@@ -86,7 +81,7 @@ export class GpuiHomeRuntime {
         redirect: 'error',
         signal: AbortSignal.any([this.lifetime.signal, init?.signal ?? AbortSignal.timeout(10000)]),
       });
-    this.optimistic = new GpuiOptimisticBridge({
+    this.optimistic = new OptimisticHomeBridge({
       send: (action) => this.requestRpc({ type: 'call_service', ...action }),
       onProjectedSnapshot: (snapshot) => this.update({ snapshot }),
       onNotice: (error) => this.update({ error }),
@@ -360,7 +355,7 @@ export class GpuiHomeRuntime {
     this.systemAccess.terminal.closeAll();
     this.connection.dispose();
     this.ha?.dispose();
-    disposeSharedGpuiCameraSnapshotWorker();
+    disposeSharedCameraSnapshotWorker();
     this.lifetime.abort();
     this.listeners.clear();
   }

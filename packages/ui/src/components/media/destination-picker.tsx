@@ -60,6 +60,7 @@ export interface MediaDestinationPickerProps {
   readonly onTestChannelTone?: (deviceId: string, role: SpeakerRole) => void;
   readonly onAuthorizeNearby?: (deviceId: string) => void;
   readonly onRestorePreviousOsOutput?: () => void;
+  readonly onPairAirPlayFromError?: () => void;
   readonly onClose?: () => void;
 }
 
@@ -91,6 +92,7 @@ export function MediaDestinationPicker({
   onTestChannelTone,
   onAuthorizeNearby,
   onRestorePreviousOsOutput,
+  onPairAirPlayFromError,
   onClose,
 }: MediaDestinationPickerProps) {
   const [query, setQuery] = useState('');
@@ -378,16 +380,28 @@ export function MediaDestinationPicker({
               {interruptedReason}
             </Text>
           </Stack>
-          {canRestorePreviousOsOutput && onRestorePreviousOsOutput && (
-            <HausButton
-              id={`${idPrefix}-restore-os`}
-              size="sm"
-              variant="plain"
-              onPress={onRestorePreviousOsOutput}
-            >
-              Restore system speaker
-            </HausButton>
-          )}
+          <Row align="center" gapPx={8}>
+            {onPairAirPlayFromError && /airplay|470|pair/i.test(interruptedReason) && (
+              <HausButton
+                id={`${idPrefix}-pair-airplay-pin`}
+                size="sm"
+                variant="filled"
+                onPress={onPairAirPlayFromError}
+              >
+                Pair with PIN
+              </HausButton>
+            )}
+            {canRestorePreviousOsOutput && onRestorePreviousOsOutput && (
+              <HausButton
+                id={`${idPrefix}-restore-os`}
+                size="sm"
+                variant="plain"
+                onPress={onRestorePreviousOsOutput}
+              >
+                Restore system speaker
+              </HausButton>
+            )}
+          </Row>
         </Row>
       )}
 

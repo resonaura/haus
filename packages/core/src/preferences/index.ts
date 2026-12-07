@@ -9,4 +9,5 @@ export * from './icon-style.js';
 export * from './preferences.js';
 export * from './merge.js';
 export * from './shared.js';
+export * from './decode.js';
 export * from './sync.js';

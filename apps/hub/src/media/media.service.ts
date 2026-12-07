@@ -154,9 +154,13 @@ export class HubMediaService implements OnModuleInit, OnModuleDestroy {
 
   constructor(
     @Optional() @Inject(HUB_AUTH_SERVICE) private readonly authService?: HubAuthService,
-    @Optional() @Inject(PREFERENCES_SERVICE) private readonly preferencesService?: IPreferencesService,
+    @Optional()
+    @Inject(PREFERENCES_SERVICE)
+    private readonly preferencesService?: IPreferencesService,
     @Optional() @Inject(LIVE_SERVICE) private readonly liveService?: LiveService,
-    @Optional() @Inject(STANDALONE_HOME_SERVICE) private readonly homeService?: StandaloneHomeService,
+    @Optional()
+    @Inject(STANDALONE_HOME_SERVICE)
+    private readonly homeService?: StandaloneHomeService,
     @Optional() @Inject(CommissioningService) private readonly commissioning?: CommissioningService,
     @Optional() @Inject(ClusterLeaseService) private readonly clusterLeases?: ClusterLeaseService,
     @Optional() @Inject(MediaClusterBridge) private readonly clusterBridge?: MediaClusterBridge,
@@ -174,15 +178,9 @@ export class HubMediaService implements OnModuleInit, OnModuleDestroy {
   registerPhysicalLoopbackSink(deviceId: string, loopbackFilePath: string): void {
     this.senderPool.registerPhysicalLoopbackSink(deviceId, loopbackFilePath);
   }
-  getActiveSenderSessionCount(): number {
-    return this.senderPool.getActiveSessionCount();
-  }
-  getRouteExecutionHandle(routeId: string): ActiveExecutedRouteHandle | undefined {
-    return this.executedHandles.get(routeId);
-  }
-  getActiveRouteRecord(routeId: string): ActiveMediaRouteRecord | undefined {
-    return this.activeRoutes.get(routeId);
-  }
+  getActiveSenderSessionCount = (): number => this.senderPool.getActiveSessionCount();
+  getRouteExecutionHandle = (routeId: string) => this.executedHandles.get(routeId);
+  getActiveRouteRecord = (routeId: string) => this.activeRoutes.get(routeId);
 
   async onModuleInit(): Promise<void> {
     const boot = await bootstrapHubMediaLifecycle({
@@ -225,9 +223,7 @@ export class HubMediaService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
-  getReceiverOutputSink(): HubReceiverOutputSink | undefined {
-    return this.receiverOutputSink;
-  }
+  getReceiverOutputSink = (): HubReceiverOutputSink | undefined => this.receiverOutputSink;
 
   private get hubId(): string {
     return this.authService?.getIdentitySummary().hubId ?? 'hub-standalone-01';

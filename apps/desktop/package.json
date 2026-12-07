@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@haus/apps": "workspace:*",
+    "@haus/client": "workspace:*",
     "@haus/core": "workspace:*",
     "@haus/gpui": "workspace:*",
     "@haus/ha": "workspace:*",

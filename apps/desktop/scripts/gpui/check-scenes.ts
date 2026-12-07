@@ -8,13 +8,14 @@ import { createElement, type ReactElement } from 'react';
 import type { ManagementPort, ManagementRequest } from '@haus/core/transport';
 import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
 import { defaults } from '@haus/core/preferences';
+import { homeDashboard } from '@haus/client/home';
+import { ConnectedScenesView } from '@haus/client/management';
 import { createTestRoot, hasNativeTestRenderer, type TestRenderer } from '@gpuix/react/testing';
 import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
 import { pct } from '@haus/ui/ir';
 import { Box, HausUiProvider, Text } from '@haus/ui/primitives';
 import { requireGpuiBun } from '../../src/gpui/bun.js';
-import { homeDashboard } from '../../src/gpui/home/model.js';
-import { GpuiScenesView } from '../../src/gpui/management/scenes.js';
+import { createNodeTextFilePicker } from '../../src/gpui/platform.js';
 
 requireGpuiBun();
 assert(hasNativeTestRenderer, 'GPUIX native test renderer is required for check-scenes');
@@ -79,7 +80,7 @@ async function checkDemoScenesSampleImport(): Promise<void> {
   let onSavedCount = 0;
 
   await withRoot(
-    createElement(GpuiScenesView, {
+    createElement(ConnectedScenesView, {
       snapshot,
       scenes,
       home,
@@ -196,7 +197,7 @@ async function checkLiveHubScenesImportAndErrors(): Promise<void> {
   });
 
   await withRoot(
-    createElement(GpuiScenesView, {
+    createElement(ConnectedScenesView, {
       snapshot,
       scenes: [],
       home,
@@ -287,12 +288,12 @@ async function checkNativeFilePickerFlow(): Promise<void> {
     const snapshot = createDemoSnapshot();
     const home = homeDashboard(snapshot, defaults);
     await withRoot(
-      createElement(GpuiScenesView, {
+      createElement(ConnectedScenesView, {
         snapshot,
         scenes: [],
         home,
         demo: true,
-        openPaths: async () => [filePath],
+        pickTextFile: createNodeTextFilePicker(async () => [filePath]),
         renderScenes: () => createElement(Text, undefined, ''),
         onApplyScene: () => undefined,
       }),
@@ -329,7 +330,7 @@ await checkNativeFilePickerFlow();
   const home = homeDashboard(snapshot, defaults);
   const scenes = home.sceneGroups.flatMap((g) => g.items);
   await withRoot(
-    createElement(GpuiScenesView, {
+    createElement(ConnectedScenesView, {
       snapshot,
       scenes,
       home,

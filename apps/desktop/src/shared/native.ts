@@ -8,7 +8,7 @@
 import type { ContextMenuItem } from '@haus/ui/web';
 import type { BrandIconHint, BrandIconKind } from '@haus/core/brands';
 import type { ConnectionSecurity } from '@haus/core/protocol';
-import type { HubSecurityMigration, HubSecurityState } from './security';
+import type { HubSecurityMigration, HubSecurityState } from '@haus/core/hub';
 import type { IconAppearance, ResolvedIconVariation } from '@haus/icons';
 
 export type { BrandIconHint, BrandIconKind, ContextMenuItem };

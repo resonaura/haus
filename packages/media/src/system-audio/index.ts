@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
+export * from './desktop-coordinator.js';
 export * from './driver-timing.js';
 export * from './host-timing.js';
 export * from './integrity.js';

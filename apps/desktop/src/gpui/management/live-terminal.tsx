@@ -8,8 +8,11 @@
 import { randomUUID } from 'node:crypto';
 import { useEffect, useRef, useState } from 'react';
 import { isReadOnlyTerminalTarget, type TerminalTarget } from '@haus/core/protocol';
+import { DemoInteractivePty, formatDemoAnsiLogs } from '@haus/core/servers';
 import type { TerminalSearchOptions } from '@haus/core/transport';
 import {
+  TerminalFooter,
+  TerminalHostKeyBanner,
   TerminalSearchBar,
   UiIcon,
   type ConsoleConnectionState,
@@ -18,9 +21,7 @@ import {
 import { GpuiXtermTerminal, type GpuiXtermHandle } from '@haus/ui/gpui';
 import { colorToken, corners, insets, pct, px, rgba, SolidMaterial } from '@haus/ui/ir';
 import { Box, HausButton, Heading, Stack, Text, useHausUi } from '@haus/ui/primitives';
-import { DemoInteractivePty, formatDemoAnsiLogs } from './demo-pty.js';
 import type { GpuiTerminalPort } from './servers-port.js';
-import { GpuiTerminalFooter, GpuiTerminalHostKeyBanner } from './terminal-chrome.js';
 
 const NON_RETRYABLE_ERROR =
   /administrator|disabled|not trusted|could not be verified|not available|integrity|invalid encrypted|handshake|not found|Start this Docker|host with journalctl|container-backed|does not include an interactive shell|distroless/i;
@@ -341,7 +342,7 @@ export function GpuiLiveTerminal({
       )}
 
       {hostKey && (
-        <GpuiTerminalHostKeyBanner
+        <TerminalHostKeyBanner
           hostKey={hostKey}
           onTrust={(fingerprint) => {
             setTrustFingerprint(fingerprint);
@@ -430,7 +431,7 @@ export function GpuiLiveTerminal({
       )}
 
       {!shellUnavailable && (
-        <GpuiTerminalFooter
+        <TerminalFooter
           state={state}
           statusLabel={statusLabel}
           geometry={geometry}

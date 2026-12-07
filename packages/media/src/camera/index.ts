@@ -5,5 +5,5 @@ export * from './activity.js';
 export * from './failure.js';
 export * from './peer.js';
 export * from './snapshot.js';
+export * from './snapshot-worker.js';
 export * from './source.js';
-export * from './snapshot.js';

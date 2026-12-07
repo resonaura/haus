@@ -17,6 +17,7 @@ import { HausSpinner } from '../../primitives/spinner.js';
 import { resolveColorToCss } from '../../renderers/contract.js';
 import { ManagementStatusPill, type ManagementPillTone } from '../brand/glass-controls.js';
 import { UiIcon } from '../icon.js';
+import { onboardingListItemMotion } from './motion.js';
 import { formatHostLabel } from './parts.js';
 import type { DiscoveredHomeServer } from './types.js';
 
@@ -69,12 +70,14 @@ function targetIcon(
 export function DiscoveredHomeCard({
   server,
   explicitHa,
+  index = 0,
   isCurrent = false,
   disabled,
   onSelect,
 }: {
   readonly server: DiscoveredHomeServer;
   readonly explicitHa: boolean;
+  readonly index?: number;
   readonly isCurrent?: boolean;
   readonly disabled: boolean;
   readonly onSelect: () => void;
@@ -91,76 +94,78 @@ export function DiscoveredHomeCard({
   const mutedCss = resolveColorToCss(colorToken('textMuted'), theme, false);
 
   return (
-    <Pressable
-      id={`discovered-${server.id}`}
-      disabled={inactive}
-      onActivate={onSelect}
-      style={{
-        layout: {
-          position: 'relative',
-          display: 'flex',
-          direction: 'row',
-          alignItems: 'center',
-          width: pct(100),
-          padding: insets(10, 14),
-          gap: px(12),
-          overflow: 'hidden',
-        },
-        material: new SolidMaterial(colorToken('surface')),
-        border: { width: 1, color: colorToken('border') },
-        corners: corners(16),
-        cursor: inactive ? 'default' : 'pointer',
-        opacity: disabled ? 0.55 : isCurrent ? 0.78 : 1,
-        transitionMs: 160,
-        states: inactive
-          ? undefined
-          : {
-              hover: {
-                material: new SolidMaterial(
-                  mixColor(colorToken('surface'), colorToken('ink'), dark ? 0.06 : 0.03),
-                ),
-              },
-              pressed: { transform: { scale: 0.99 } },
-            },
-      }}
-    >
-      <Box
+    <Box motion={onboardingListItemMotion(index)} style={{ layout: { width: pct(100) } }}>
+      <Pressable
+        id={`discovered-${server.id}`}
+        disabled={inactive}
+        onActivate={onSelect}
         style={{
           layout: {
-            width: px(38),
-            height: px(38),
+            position: 'relative',
+            display: 'flex',
+            direction: 'row',
             alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0,
+            width: pct(100),
+            padding: insets(10, 14),
+            gap: px(12),
+            overflow: 'hidden',
           },
-          material: new SolidMaterial(colorToken('surfaceSecondary')),
-          border: { width: 1, color: colorToken('borderSubtle') },
-          corners: corners(12),
+          material: new SolidMaterial(colorToken('surface')),
+          border: { width: 1, color: colorToken('border') },
+          corners: corners(16),
+          cursor: inactive ? 'default' : 'pointer',
+          opacity: disabled ? 0.55 : isCurrent ? 0.78 : 1,
+          transitionMs: 160,
+          states: inactive
+            ? undefined
+            : {
+                hover: {
+                  material: new SolidMaterial(
+                    mixColor(colorToken('surface'), colorToken('ink'), dark ? 0.06 : 0.03),
+                  ),
+                },
+                pressed: { transform: { scale: 0.99 } },
+              },
         }}
       >
-        <UiIcon name={targetIcon(server, explicitHa)} size={18} strokeWidth={1.8} />
-      </Box>
-      <Stack gapPx={3} style={{ layout: { flexGrow: 1, minWidth: px(0) } }}>
-        <Row align="center" gapPx={7} wrap>
-          <Text size={13.5} weight={600} style={{ typography: { maxLines: 1, truncate: true } }}>
-            {server.name}
+        <Box
+          style={{
+            layout: {
+              width: px(38),
+              height: px(38),
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            },
+            material: new SolidMaterial(colorToken('surfaceSecondary')),
+            border: { width: 1, color: colorToken('borderSubtle') },
+            corners: corners(12),
+          }}
+        >
+          <UiIcon name={targetIcon(server, explicitHa)} size={18} strokeWidth={1.8} />
+        </Box>
+        <Stack gapPx={3} style={{ layout: { flexGrow: 1, minWidth: px(0) } }}>
+          <Row align="center" gapPx={7} wrap>
+            <Text size={13.5} weight={600} style={{ typography: { maxLines: 1, truncate: true } }}>
+              {server.name}
+            </Text>
+            {badge && (
+              <ManagementStatusPill label={badge.label} tone={badge.tone} showDot={badge.showDot} />
+            )}
+          </Row>
+          <Text size={11.5} tone="muted" style={{ typography: { maxLines: 1, truncate: true } }}>
+            {targetSubtitle(server, explicitHa)}
           </Text>
-          {badge && (
-            <ManagementStatusPill label={badge.label} tone={badge.tone} showDot={badge.showDot} />
-          )}
+        </Stack>
+        <Row align="center" gapPx={4} style={{ layout: { flexShrink: 0 } }}>
+          <Text size={12} weight={500} tone={isCurrent ? 'muted' : 'secondary'}>
+            {actionLabel}
+          </Text>
+          <UiIcon name={isCurrent ? 'check' : 'arrow-right'} size={14} color={mutedCss} />
         </Row>
-        <Text size={11.5} tone="muted" style={{ typography: { maxLines: 1, truncate: true } }}>
-          {targetSubtitle(server, explicitHa)}
-        </Text>
-      </Stack>
-      <Row align="center" gapPx={4} style={{ layout: { flexShrink: 0 } }}>
-        <Text size={12} weight={500} tone={isCurrent ? 'muted' : 'secondary'}>
-          {actionLabel}
-        </Text>
-        <UiIcon name={isCurrent ? 'check' : 'arrow-right'} size={14} color={mutedCss} />
-      </Row>
-      {!viewport.reducedTransparency && <GlassRim preset="card" radiusPx={15} opacity={0.34} />}
-    </Pressable>
+        {!viewport.reducedTransparency && <GlassRim preset="card" radiusPx={15} opacity={0.34} />}
+      </Pressable>
+    </Box>
   );
 }
 
@@ -205,7 +210,7 @@ export function DiscoveryEmptyCard({
         }}
       >
         {scanning ? (
-          <HausSpinner size={18} label="Scanning local network" />
+          <HausSpinner id="discovery-empty-spinner" size={18} label="Scanning local network" />
         ) : (
           <UiIcon name="radar" size={17} color={mutedCss} />
         )}

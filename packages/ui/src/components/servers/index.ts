@@ -19,4 +19,5 @@ export * from './servers-overview.js';
 export * from './servers-workspace.js';
 export * from './service-console-modal.js';
 export * from './ssh-settings-form.js';
+export * from './terminal-chrome.js';
 export * from './terminal-search.js';
