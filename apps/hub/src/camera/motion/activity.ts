@@ -217,10 +217,20 @@ export class AutonomousActivity {
         await this.retire(policy);
         continue;
       }
+      const m = camera.motionDetection;
+      const knownPeople =
+        m?.mode === 'objects' && m?.recognizePeople !== false
+          ? await this.store.intelligence?.people?.workerProfiles().catch(() => [])
+          : undefined;
       plans.push({
         cameraId: camera.id,
         policyId: policy.policyId,
-        mode: camera.motionDetection?.mode,
+        mode: m?.mode,
+        ...(m?.targets?.length ? { targets: m.targets } : {}),
+        ...(m?.recognizePeople !== undefined ? { recognizePeople: m.recognizePeople } : {}),
+        ...(m?.performanceProfile ? { performanceProfile: m.performanceProfile } : {}),
+        ...(typeof m?.minConfidence === 'number' ? { minConfidence: m.minConfidence } : {}),
+        ...(knownPeople?.length ? { knownPeople } : {}),
         source: nvrCameraSource(camera, registry),
         advertiseHost: await this.sessions.advertiseHost(node),
         requireAudio: this.config.record_audio !== false,
@@ -312,9 +322,9 @@ export class AutonomousActivity {
       event.endAt - event.startAt <= 300000 &&
       Array.isArray(event.kinds) &&
       event.kinds.length > 0 &&
-      event.kinds.length <= 5 &&
+      event.kinds.length <= 8 &&
       event.kinds.every((kind) =>
-        ['motion', 'person', 'pet', 'vehicle', 'doorbell'].includes(kind),
+        ['motion', 'person', 'pet', 'vehicle', 'package', 'object', 'doorbell'].includes(kind),
       ),
     );
   }
@@ -395,7 +405,7 @@ export class AutonomousActivity {
     if (
       !Number.isSafeInteger(at) ||
       Math.abs(at - this.now()) > 30000 ||
-      !['motion', 'person', 'pet', 'vehicle', 'doorbell'].includes(kind)
+      !['motion', 'person', 'pet', 'vehicle', 'package', 'object', 'doorbell'].includes(kind)
     ) {
       return true;
     }

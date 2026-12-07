@@ -11,9 +11,10 @@ import { EVENTS_SERVICE } from './tokens.js';
 import type { EventsService } from './types.js';
 import { EventsController } from './events.controller.js';
 import { DefaultEventsService } from './events.service.js';
+import { ActivityIntelligenceController } from './intelligence/controller.js';
 
 @Module({
-  controllers: [EventsController],
+  controllers: [EventsController, ActivityIntelligenceController],
   providers: [
     {
       provide: EVENTS_SERVICE,
@@ -26,7 +27,7 @@ export class EventsModule {
   static forRoot(customService?: EventsService): DynamicModule {
     return {
       module: EventsModule,
-      controllers: [EventsController],
+      controllers: [EventsController, ActivityIntelligenceController],
       providers: [
         {
           provide: EVENTS_SERVICE,

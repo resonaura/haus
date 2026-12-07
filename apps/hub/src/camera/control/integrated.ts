@@ -7,6 +7,7 @@
 
 import { Injectable } from '@nestjs/common';
 import type { RecorderCamera, RecorderSensor } from '../../events/recorder/types.js';
+import { resolveMotionDetection } from './summary.js';
 
 export interface IntegratedCameraConfig {
   id: string;
@@ -60,8 +61,7 @@ export class IntegratedCameraSources {
     const list: RecorderCamera[] = [];
     for (const cam of this.cameras.values()) {
       const override = overrides[cam.id];
-      const rawMotion = (override?.motionDetection ?? cam.motionDetection) as
-        { enabled?: boolean; mode?: unknown; processor?: unknown } | undefined;
+      const rawMotion = override?.motionDetection ?? cam.motionDetection;
       const enabled =
         typeof override?.enabled === 'boolean' ? override.enabled : cam.enabled === true;
       const talkback =
@@ -83,15 +83,7 @@ export class IntegratedCameraSources {
         ...(cam.rtspUrl
           ? { independentSource: true, kitsuneSource: { url: cam.rtspUrl, kind: 'rtsp' } }
           : {}),
-        motionDetection: rawMotion
-          ? {
-              enabled: rawMotion.enabled === true,
-              mode: rawMotion.mode === 'motion' ? 'motion' : 'objects',
-              ...(typeof rawMotion.processor === 'string'
-                ? { processor: rawMotion.processor }
-                : {}),
-            }
-          : { enabled: false, mode: 'objects' },
+        motionDetection: resolveMotionDetection(rawMotion),
         ...(cam.motionSensors?.length ? { sensors: cam.motionSensors } : {}),
       });
     }

@@ -1,19 +1,22 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import type { ReactNode } from 'react';
 import type {
   CameraDeviceConfig,
   CameraEvent,
   CameraHistoryPage,
   CameraHomeKitStatus,
   CameraSpotlightCommand,
+  CameraTalkPort,
 } from '@haus/core/transport';
 import type { CameraReconnectPort, HomeKitBridgeQrSvg } from '@haus/ui/components';
+import type { CameraEventsQuery, CameraServiceAvailability } from '@haus/ui/controls';
 import type {
-  CameraEventsQuery,
-  CameraServiceAvailability,
-  CameraTalkPort,
-} from '@haus/ui/controls';
-import type { HostVideoFrame, HostVideoFramePlayback } from '@haus/ui/renderers';
+  HostVideoEvent,
+  HostVideoFrame,
+  HostVideoFramePlayback,
+  HostVideoProps,
+} from '@haus/ui/renderers';
 
 export type CameraPlaybackStatus = (status: 'playing' | 'reconnecting') => void;
 
@@ -60,6 +63,32 @@ export interface CameraHttpViewer {
 export type DemoCameraPreviewResolver = (demoScene: string | undefined, index?: number) => string;
 
 export type CameraQrEncoder = (payload: string | undefined) => HomeKitBridgeQrSvg | undefined;
+
+export interface CameraPlaybackSpec {
+  readonly original: boolean;
+  readonly startSeconds: number;
+  readonly seekRevision: number;
+  readonly attempt: number;
+}
+
+export interface CameraModalVideoProps {
+  readonly id: string;
+  readonly cameraId: string;
+  readonly hub: string;
+  readonly recording?: CameraEvent;
+  readonly spec: CameraPlaybackSpec;
+  readonly playing: boolean;
+  readonly muted: boolean;
+  readonly fill: boolean;
+  readonly onAudioState: HostVideoProps['onAudioState'];
+  readonly onLoadedData: () => void;
+  readonly onPlaying: () => void;
+  readonly onTimeUpdate?: (event: HostVideoEvent) => void;
+  readonly onEnded: () => void;
+  readonly onError: () => void;
+}
+
+export type CameraModalVideoRenderer = (props: CameraModalVideoProps) => ReactNode;
 
 export interface CameraClientApi {
   reconnect(cameraId: string): CameraReconnectPort;

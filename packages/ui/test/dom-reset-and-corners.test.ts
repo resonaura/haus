@@ -109,5 +109,19 @@ describe('DOM CSS reset and cross-renderer corner parity', () => {
       ctx,
     ).style;
     expect(gridCss.display).toBe('grid');
+
+    const implicitColumnCss = compileStyleToReactCss(
+      { layout: { gap: { unit: 'px', value: 11 } } },
+      ctx,
+    ).style;
+    expect(implicitColumnCss.display).toBe('flex');
+    expect(implicitColumnCss.flexDirection).toBe('column');
+
+    const inlineFlexCss = compileStyleToReactCss(
+      { layout: { display: 'inline-flex', alignItems: 'center' } },
+      ctx,
+    ).style;
+    expect(inlineFlexCss.display).toBe('inline-flex');
+    expect(inlineFlexCss.flexDirection).toBeUndefined();
   });
 });

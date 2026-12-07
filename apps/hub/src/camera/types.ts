@@ -7,6 +7,7 @@
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { CameraActivityStatus } from './control/activity.js';
+import type { MotionDetectionSettings } from './motion/settings.js';
 import type { CameraSpotlightState } from './control/spotlight.js';
 import type { RecorderCamera, RecorderSensor } from '../events/recorder/types.js';
 
@@ -24,7 +25,7 @@ export interface CameraSummary {
   available?: boolean;
   enabled?: boolean;
   aliases?: string[];
-  motionDetection?: { enabled: boolean; mode: 'objects' | 'motion'; processor?: string };
+  motionDetection?: MotionDetectionSettings;
   motionStatus?: Record<string, unknown>;
   activity?: CameraActivityStatus | Record<string, unknown>;
   homekit?: Record<string, unknown>;

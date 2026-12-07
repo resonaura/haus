@@ -12,6 +12,17 @@ export interface EventDetection {
   kind: string;
   at: number;
   sensorId?: string;
+  label?: string;
+  confidence?: number;
+  trackId?: number;
+  frameIndex?: number;
+  frameOffsetMs?: number;
+  frameSize?: [number, number];
+  box?: [number, number, number, number];
+  normalizedBox?: [number, number, number, number];
+  personId?: string;
+  personName?: string;
+  personScore?: number;
 }
 
 export interface EventRecord {
@@ -61,6 +72,7 @@ export interface RecordingEventListOptions {
   cursor?: string | null;
   limit?: number;
   kind?: string;
+  personId?: string;
   status?: string;
   direction?: 'older' | 'newer';
 }

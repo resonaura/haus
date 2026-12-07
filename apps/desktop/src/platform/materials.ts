@@ -12,8 +12,8 @@ import {
   hasKWinBlur,
   LinuxShellMaterial,
   type LinuxDesktop,
-} from '../main/linux-shell-material.js';
-import { windowsAcrylicMode } from '../main/windows-acrylic.js';
+} from './linux/shell-material.js';
+import { windowsAcrylicMode } from './windows/acrylic.js';
 import type { SidebarMaterial } from '@haus/host/types';
 
 const execFileAsync = promisify(execFile);

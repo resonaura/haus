@@ -27,7 +27,16 @@ import type { CameraActivityCapture } from './activity.js';
 
 const UUID_PATTERN = /^[a-f0-9-]{36}$/;
 const INTERRUPT_REASONS = ['storage_full', 'camera_recording_incomplete', 'node_stopped'];
-const ALLOWED_KINDS = new Set(['manual', 'motion', 'person', 'pet', 'vehicle', 'doorbell']);
+const ALLOWED_KINDS = new Set([
+  'manual',
+  'motion',
+  'person',
+  'pet',
+  'vehicle',
+  'package',
+  'object',
+  'doorbell',
+]);
 
 export type CameraRecordingMetadata = {
   id: string;

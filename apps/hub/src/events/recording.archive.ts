@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { EntityManager } from 'typeorm';
-import { boolLiteral, sqlParams } from '../storage/dialect.js';
+import { boolLiteral, sqlParams, tableExists } from '../storage/dialect.js';
 import { EventArchiveEntity, EventArchiveLocationEntity } from './recording.entities.js';
 import type { EventArchiveLocationRow, EventArchiveRow } from './recording.entities.js';
 
@@ -206,6 +206,19 @@ export class RecordingArchiveCatalog {
         return row.digest;
       });
     });
+  }
+
+  async clearWith(manager: EntityManager, id: string, variant?: string): Promise<void> {
+    const isPg = Boolean(this.operations.isPg);
+    const where = variant ? { eventId: id, variant } : { eventId: id };
+    const descriptors = await manager.delete(EventArchiveEntity, where);
+    const locations = await manager.delete(EventArchiveLocationEntity, where);
+    if ((descriptors.affected ?? 0) > 0 || (locations.affected ?? 0) > 0) {
+      await manager.query('UPDATE event_archive_state SET generation=generation+1 WHERE id=1');
+    }
+    if (await tableExists(manager, isPg, 'cluster_media')) {
+      await manager.query(sqlParams(isPg, 'DELETE FROM cluster_media WHERE event_id=?'), [id]);
+    }
   }
 
   async pruneOrphans(): Promise<void> {

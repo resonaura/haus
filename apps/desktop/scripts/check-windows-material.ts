@@ -40,7 +40,7 @@ async function run(): Promise<void> {
     // Transpile only the native bridge, keeping its dependency lookup inside this checkout.
     directory = await mkdtemp(join(process.cwd(), 'node_modules', '.haus-material-'));
     const source = await readFile(
-      new URL('../src/main/windows-acrylic.ts', import.meta.url),
+      new URL('../src/platform/windows/acrylic.ts', import.meta.url),
       'utf8',
     );
     const compiled = stripTypeScriptTypes(source, { mode: 'strip' });

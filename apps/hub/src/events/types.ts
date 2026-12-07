@@ -14,6 +14,7 @@ export interface EventsFilter {
   limit?: number;
   direction?: 'older' | 'newer';
   kind?: string;
+  personId?: string;
   status?: string;
   cursor?: string;
 }
@@ -33,6 +34,11 @@ export interface EventsService {
   list(filter: EventsFilter): Promise<unknown>;
   recordedDays(cameraId: string, boundaries: number[]): Promise<{ days: unknown[] }>;
   get(id: string): Promise<unknown>;
+  getMap?(id: string): Promise<unknown>;
+  getFrame?(
+    id: string,
+    options: { offsetMs?: number; frameIndex?: number; width?: number },
+  ): Promise<MediaResult>;
   getSource(id: string): Promise<unknown>;
   getMedia(
     id: string,

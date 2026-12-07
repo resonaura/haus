@@ -10,14 +10,19 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isVisionWorkerAvailable, VisionWorker } from './worker.js';
 import type {
   DetectionEvent,
+  DetectionKind,
   DetectionMode,
   DetectorJob,
   DetectorsCapacityPort,
   DetectorSessionRef,
   DetectorSessionsManager,
+  DetectorStartOptions,
+  KnownPersonProfile,
+  PerformanceProfile,
   VisionWorkerOptions,
   VisionWorkerPort,
 } from './types.js';
+import { DETECTION_KINDS } from './types.js';
 
 export const sendJson = (res: ServerResponse, status: number, value: unknown) =>
   res
@@ -30,7 +35,7 @@ export const sendJson = (res: ServerResponse, status: number, value: unknown) =>
 
 export async function parseBody(
   req: IncomingMessage,
-  max = 65536,
+  max = 262144,
 ): Promise<Record<string, unknown>> {
   let size = 0;
   const chunks: Buffer[] = [];
@@ -45,6 +50,56 @@ export async function parseBody(
   if (digest && createHash('sha256').update(bytes).digest('hex') !== digest)
     throw new Error('digest_mismatch');
   return JSON.parse(bytes.toString('utf8')) as Record<string, unknown>;
+}
+
+function parseDetectorStartOptions(input: Record<string, unknown>): DetectorStartOptions {
+  const options: DetectorStartOptions = {};
+  if (Array.isArray(input.targets)) {
+    const allowed = new Set<string>(DETECTION_KINDS);
+    options.targets = input.targets
+      .map((item) => (item === 'animal' ? 'pet' : String(item)))
+      .filter((item): item is DetectionKind => allowed.has(item));
+  }
+  if (typeof input.recognizePeople === 'boolean') {
+    options.recognizePeople = input.recognizePeople;
+  }
+  if (
+    input.performanceProfile === 'eco' ||
+    input.performanceProfile === 'balanced' ||
+    input.performanceProfile === 'accurate'
+  ) {
+    options.performanceProfile = input.performanceProfile as PerformanceProfile;
+  }
+  if (
+    typeof input.minConfidence === 'number' &&
+    Number.isFinite(input.minConfidence) &&
+    input.minConfidence >= 0.15 &&
+    input.minConfidence <= 0.95
+  ) {
+    options.minConfidence = input.minConfidence;
+  }
+  if (Array.isArray(input.knownPeople)) {
+    options.knownPeople = input.knownPeople
+      .slice(0, 128)
+      .flatMap((entry): KnownPersonProfile[] => {
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return [];
+        const rec = entry as Record<string, unknown>;
+        if (typeof rec.id !== 'string' || typeof rec.name !== 'string' || !Array.isArray(rec.samples))
+          return [];
+        const samples = rec.samples
+          .slice(0, 16)
+          .flatMap((sample) => {
+            if (!sample || typeof sample !== 'object' || Array.isArray(sample)) return [];
+            const srec = sample as Record<string, unknown>;
+            if (typeof srec.model !== 'string' || !Array.isArray(srec.embedding)) return [];
+            const embedding = srec.embedding.slice(0, 512).map((n) => Number(n));
+            if (embedding.some((n) => !Number.isFinite(n))) return [];
+            return [{ model: srec.model, embedding }];
+          });
+        return [{ id: rec.id, name: rec.name, samples }];
+      });
+  }
+  return options;
 }
 
 export interface DetectorsOptions {
@@ -110,7 +165,12 @@ export class Detectors {
     };
   }
 
-  start(source: string, mode: DetectionMode = 'objects', session?: DetectorSessionRef) {
+  start(
+    source: string,
+    mode: DetectionMode = 'objects',
+    session?: DetectorSessionRef,
+    options: DetectorStartOptions = {},
+  ) {
     const status = this.status();
     if (this.stopped || !status.supported || status.active >= status.max)
       throw new Error('detector_busy');
@@ -142,6 +202,15 @@ export class Detectors {
       job.worker = this.worker({
         source: url.href,
         mode,
+        ...(options.targets ? { targets: options.targets } : {}),
+        ...(options.recognizePeople !== undefined
+          ? { recognizePeople: options.recognizePeople }
+          : {}),
+        ...(options.knownPeople ? { knownPeople: options.knownPeople } : {}),
+        ...(options.performanceProfile
+          ? { performanceProfile: options.performanceProfile }
+          : {}),
+        ...(options.minConfidence !== undefined ? { minConfidence: options.minConfidence } : {}),
         onDetection: (event: DetectionEvent) => {
           if (this.jobs.get(id) !== job) return;
           job.events.push({ ...event, sequence: ++job.sequence });
@@ -153,6 +222,12 @@ export class Detectors {
       throw error;
     }
     return { id };
+  }
+
+  async updateKnownPeople(people: readonly KnownPersonProfile[]): Promise<void> {
+    await Promise.allSettled(
+      [...this.jobs.values()].map((job) => job.worker?.updateKnownPeople?.(people)),
+    );
   }
 
   async remove(id: string) {
@@ -203,6 +278,7 @@ export class Detectors {
                 owner: input.owner ? String(input.owner) : undefined,
               }
             : undefined,
+          parseDetectorStartOptions(input),
         ),
       );
       return true;
@@ -210,12 +286,12 @@ export class Detectors {
     const match = /^\/v1\/detectors\/([a-f0-9-]{36})$/.exec(path);
     if (!match) return false;
     if (req.method === 'DELETE') {
-      await this.remove(match[1]);
+      await this.remove(match[1]!);
       sendJson(res, 200, { stopped: true });
       return true;
     }
     if (req.method === 'GET') {
-      const job = this.jobs.get(match[1]);
+      const job = this.jobs.get(match[1]!);
       if (!job) {
         sendJson(res, 404, { error: 'detector_not_found' });
         return true;
@@ -229,6 +305,7 @@ export class Detectors {
         lastResultAt: job.worker?.lastResult,
         processingMs: job.worker?.processingMs,
         calibrated: job.worker?.calibrated,
+        capabilities: job.worker?.capabilities,
       });
       return true;
     }

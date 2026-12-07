@@ -7,7 +7,6 @@
 
 import type { BrandIconHint, BrandIconKind } from '@haus/core/brands';
 import {
-  getHostIconRenderService,
   renderHostLocalBrandTile,
   resolveHostLocalBrandSource,
   resolveHostLocalBrandTile,
@@ -25,8 +24,6 @@ import {
   createGpuiBrandIconPort,
   rasterizeBrandSource,
 } from '@haus/ui/gpui';
-
-export { getHostIconRenderService as getGpuiIconRenderService };
 
 export function resolveGpuiLocalBrandTile(
   kind: BrandIconKind,

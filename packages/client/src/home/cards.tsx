@@ -6,6 +6,12 @@ import type { Preferences } from '@haus/core/preferences';
 import type { HassEntity, Snapshot } from '@haus/ha/types';
 import type { RegistryController } from '@haus/ha/ui/registry';
 import { resolveDeviceAppearance } from '@haus/ha/view/device-state';
+import {
+  availableAction,
+  availableDeviceActions,
+  type DeviceControl,
+  type DeviceIntent,
+} from '@haus/ha/view/home/actions';
 import { toDeviceBrandIconInput } from '@haus/ha/view/home/device-icon';
 import type { HausAccessory } from '@haus/ha/view/types';
 import { powerHapticAction } from '@haus/haptics';
@@ -19,16 +25,7 @@ import {
 } from '@haus/ui/components';
 import { resolveAccessoryIconName } from './device-icon.js';
 import { DeviceDetailsModal } from './device-modal.js';
-import {
-  availableAction,
-  availableDeviceActions,
-  type DeviceControl,
-  type DeviceIntent,
-  type HomeDashboard,
-  type HomeDevice,
-} from './model.js';
-
-export type { DeviceControl };
+import type { HomeDashboard, HomeDevice } from './model.js';
 
 export function resolveModalDevice(
   cards: readonly HomeDevice[],

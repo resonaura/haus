@@ -26,9 +26,3 @@ export {
   type BufferSelection,
 } from './search.js';
 export { GpuiXtermTerminal, type GpuiXtermHandle, type GpuiXtermTerminalProps } from './surface.js';
-export {
-  resolvePaletteIndex,
-  resolveTerminalPalette,
-  rgbIntToCss,
-  type TerminalPalette,
-} from './theme.js';

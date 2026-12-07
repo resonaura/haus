@@ -2,7 +2,6 @@
 
 import {
   decodeSharedPreferences,
-  mergePreferencePatch,
   PreferenceSync,
   sanitizePreferences,
   sharedPreferences,
@@ -11,7 +10,6 @@ import {
 import type { AlertsTransport, CameraPreviewSnapshot } from '@haus/core/transport';
 import type { HomeAssistantConnection } from '@haus/ha/native/connection';
 import {
-  applyHaStateChangedEvent,
   applyHaStateDeltaToSnapshot,
   extractHaStateChangedDelta,
   readHaSnapshot,
@@ -25,20 +23,6 @@ import type { HubConnection } from '../hub/connection.js';
 import { hubConnLog, observeDesktopOperation } from '../logging/logger.js';
 import type { NativeEvent } from '../types.js';
 import { createHostManagementPort } from './media-bridge.js';
-import { createInitialHomeState, hasHaCredentialStore, type HostHomeState } from './state.js';
-
-export {
-  applyHaStateChangedEvent,
-  applyHaStateDeltaToSnapshot,
-  createHostManagementPort,
-  createInitialHomeState,
-  decodeSharedPreferences,
-  extractHaStateChangedDelta,
-  hasHaCredentialStore,
-  mergePreferencePatch,
-  type HaStateChangedDelta,
-  type HostHomeState,
-};
 
 export function createHostCameraHelper(options: {
   readonly hub: string;

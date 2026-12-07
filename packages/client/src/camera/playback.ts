@@ -131,6 +131,7 @@ export function useCameraPlayback(
     playing,
     setPlaying,
     seconds: position.current.id === id ? seconds : 0,
+    playbackSpec: { original, startSeconds: start, seekRevision: seek.revision, attempt },
     liveFrames,
     recordingFrames,
     seekTo,

@@ -20,6 +20,17 @@ export interface CameraActivityDetectorJob {
 export interface CameraActivityEvent {
   sequence: number;
   kind: string;
+  label?: string;
+  confidence?: number;
+  box?: [number, number, number, number];
+  normalizedBox?: [number, number, number, number];
+  trackId?: number;
+  frameIndex?: number;
+  frameWidth?: number;
+  frameHeight?: number;
+  personId?: string;
+  personName?: string;
+  personScore?: number;
   at?: number;
   requestId?: string;
   recordedEventId?: string;
@@ -30,6 +41,13 @@ export interface CameraActivityDetector {
     source: string,
     mode: 'objects' | 'motion',
     session: { id: string; owner: string },
+    options?: {
+      targets?: ContinuityPlan['targets'];
+      recognizePeople?: boolean;
+      knownPeople?: ContinuityPlan['knownPeople'];
+      performanceProfile?: ContinuityPlan['performanceProfile'];
+      minConfidence?: number;
+    },
   ) => { id: string };
   remove: (id: string) => unknown;
   jobs: Map<string, CameraActivityDetectorJob | undefined>;
@@ -41,6 +59,21 @@ export interface CameraActivityCapture {
   startAt: number;
   endAt: number;
   kinds: string[];
+  observations?: Array<{
+    kind: string;
+    label?: string;
+    confidence?: number;
+    trackId?: number;
+    frameIndex?: number;
+    frameWidth?: number;
+    frameHeight?: number;
+    box?: [number, number, number, number];
+    normalizedBox?: [number, number, number, number];
+    personId?: string;
+    personName?: string;
+    personScore?: number;
+    capturedAt: number;
+  }>;
   origin: { kind: string; policyId: string };
 }
 
@@ -119,6 +152,20 @@ export class CameraActivity extends CameraContinuity {
         mode: candidate.mode as 'objects' | 'motion',
         postRollSeconds: candidate.postRollSeconds as number,
         maxEventSeconds: candidate.maxEventSeconds as number,
+        ...(Array.isArray(candidate.targets) ? { targets: candidate.targets } : {}),
+        ...(typeof candidate.recognizePeople === 'boolean'
+          ? { recognizePeople: candidate.recognizePeople }
+          : {}),
+        ...(candidate.performanceProfile === 'eco' ||
+        candidate.performanceProfile === 'balanced' ||
+        candidate.performanceProfile === 'accurate'
+          ? { performanceProfile: candidate.performanceProfile }
+          : {}),
+        ...(typeof candidate.minConfidence === 'number' &&
+        Number.isFinite(candidate.minConfidence)
+          ? { minConfidence: candidate.minConfidence }
+          : {}),
+        ...(Array.isArray(candidate.knownPeople) ? { knownPeople: candidate.knownPeople } : {}),
       });
     }
     return plans;
@@ -218,8 +265,8 @@ export class CameraActivity extends CameraContinuity {
     const plan = this.plans.get(id);
     const job = this.jobs.get(id);
     const allowedKinds = native
-      ? ['motion', 'person', 'pet', 'vehicle', 'doorbell']
-      : ['motion', 'person', 'pet', 'vehicle'];
+      ? ['motion', 'person', 'pet', 'vehicle', 'package', 'object', 'doorbell']
+      : ['motion', 'person', 'pet', 'vehicle', 'package', 'object'];
     if (
       !plan ||
       !job ||
@@ -230,8 +277,32 @@ export class CameraActivity extends CameraContinuity {
       Math.abs(this.now() - (event.at ?? 0)) > 30000
     )
       return;
+    const obsEntry =
+      !native &&
+      (event.box || event.normalizedBox || event.frameIndex !== undefined || event.personId)
+        ? {
+            kind: event.kind,
+            label: event.label,
+            confidence: event.confidence,
+            trackId: event.trackId,
+            frameIndex: event.frameIndex,
+            frameWidth: event.frameWidth,
+            frameHeight: event.frameHeight,
+            box: event.box,
+            normalizedBox: event.normalizedBox,
+            personId: event.personId,
+            personName: event.personName,
+            personScore: event.personScore,
+            capturedAt: event.at ?? this.now(),
+          }
+        : undefined;
     if (this.now() - (job.delivered?.get(event.kind) ?? -Infinity) < 3000) {
-      if (job.capture) event.recordedEventId = job.capture.id;
+      if (job.capture) {
+        event.recordedEventId = job.capture.id;
+        if (obsEntry) {
+          job.capture.observations = [...(job.capture.observations ?? []), obsEntry].slice(-128);
+        }
+      }
       return;
     }
     job.delivered ??= new Map();
@@ -258,12 +329,16 @@ export class CameraActivity extends CameraContinuity {
           startAt: eventAt,
           endAt: eventAt + postRollSeconds * 1000,
           kinds: [eventKind],
+          ...(obsEntry ? { observations: [obsEntry] } : {}),
           origin: { kind: 'camera-activity', policyId: policy.policyId ?? '' },
         }
       : {
           ...(capture as CameraActivityCapture),
           startAt: Math.min(capture.startAt, eventAt),
           kinds: [...new Set([...capture.kinds, eventKind])],
+          ...(obsEntry
+            ? { observations: [...(capture.observations ?? []), obsEntry].slice(-128) }
+            : {}),
           endAt: Math.min(
             Math.min(capture.startAt, eventAt) + maxEventSeconds * 1000,
             Math.max(capture.endAt, eventAt + postRollSeconds * 1000),
@@ -331,7 +406,7 @@ export class CameraActivity extends CameraContinuity {
             try {
               const started = await this.startDetector(
                 session.id,
-                plan.mode ?? 'motion',
+                plan,
                 this.owner(id),
               );
               job.detectorId = started.id;
@@ -376,9 +451,22 @@ export class CameraActivity extends CameraContinuity {
 
   private startDetector(
     sessionId: string,
-    mode: 'objects' | 'motion',
+    plan: ContinuityPlan,
     ownerValue: string,
   ): Promise<{ id: string }> {
-    return Promise.resolve(this.detectors.start('', mode, { id: sessionId, owner: ownerValue }));
+    return Promise.resolve(
+      this.detectors.start(
+        '',
+        plan.mode ?? 'motion',
+        { id: sessionId, owner: ownerValue },
+        {
+          targets: plan.targets,
+          recognizePeople: plan.recognizePeople,
+          knownPeople: plan.knownPeople,
+          performanceProfile: plan.performanceProfile,
+          minConfidence: plan.minConfidence,
+        },
+      ),
+    );
   }
 }

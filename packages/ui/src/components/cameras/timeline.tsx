@@ -11,8 +11,9 @@ const EVENT_FILTERS = [
   { value: 'all', label: 'All events' },
   { value: 'motion', label: 'Motion' },
   { value: 'person', label: 'Person' },
-  { value: 'pet', label: 'Pet' },
+  { value: 'pet', label: 'Animal' },
   { value: 'vehicle', label: 'Vehicle' },
+  { value: 'package', label: 'Package' },
   { value: 'doorbell', label: 'Doorbell' },
   { value: 'manual', label: 'Manual recording' },
 ] as const;

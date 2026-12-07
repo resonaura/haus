@@ -16,6 +16,10 @@ import {
   RecordingSettingEntity,
 } from './recording.entities.js';
 import { Recording1793953000000 } from './recording.migration.js';
+import {
+  activityIntelligenceEntities,
+  ActivityIntelligence1796500000000,
+} from './intelligence/index.js';
 
 export async function openRecordingSource(database: string): Promise<DataSource> {
   const isPg = isPostgresUrl(database);
@@ -28,6 +32,7 @@ export async function openRecordingSource(database: string): Promise<DataSource>
     EventArchiveLocationEntity,
     EventArchiveStateEntity,
     RecordingMigrationEntity,
+    ...activityIntelligenceEntities,
   ];
   const options: DataSourceOptions = isPg
     ? {
@@ -39,7 +44,7 @@ export async function openRecordingSource(database: string): Promise<DataSource>
         migrationsTableName: 'haus_events_migrations',
         extra: createPostgresPoolExtra('catalog'),
         entities,
-        migrations: [Recording1793953000000],
+        migrations: [Recording1793953000000, ActivityIntelligence1796500000000],
       }
     : {
         type: 'better-sqlite3',
@@ -51,7 +56,7 @@ export async function openRecordingSource(database: string): Promise<DataSource>
         migrationsRun: false,
         migrationsTableName: 'haus_events_migrations',
         entities,
-        migrations: [Recording1793953000000],
+        migrations: [Recording1793953000000, ActivityIntelligence1796500000000],
       };
   const source = new DataSource(options);
 

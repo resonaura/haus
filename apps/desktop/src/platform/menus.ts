@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import type { ContextMenuItem } from '../shared/native.js';
+import type { ContextMenuItem } from '@haus/ui/web';
 import { appKitBridge, type Pointer } from './appkit.js';
 
 const MAX_MENU_ITEMS = 64;

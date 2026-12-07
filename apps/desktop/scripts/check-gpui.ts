@@ -8,7 +8,7 @@ import { HausUiProvider } from '@haus/ui/primitives';
 import { demoLamp, Preview } from '../src/gpui/preview.js';
 import { macPerformer } from '@haus/haptics/desktop';
 import { DEFAULT_HAPTICS } from '@haus/ui/controls';
-import type { HapticPattern } from '../src/shared/native.js';
+import type { HapticPattern } from '../src/electron/shared/native.js';
 
 assert(hasNativeTestRenderer, 'GPUIX needs a native test renderer for this check');
 if (process.platform === 'darwin') {

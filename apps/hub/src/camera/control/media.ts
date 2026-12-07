@@ -13,6 +13,7 @@ import type { NativeCameraRuntime } from './runtime.js';
 import type { SessionCamera } from '../sessions/types.js';
 import type { NvrCameraSource } from '../source-url.js';
 import type { RecorderCamera, RecorderSensor } from '../../events/recorder/types.js';
+import { resolveMotionDetection } from './summary.js';
 
 export interface CameraMediaConfig {
   id: string;
@@ -62,8 +63,6 @@ export class CameraMediaCoordinator {
   recordingCameras(cameras: Map<string, CameraMediaConfig>): RecorderCamera[] {
     const list: RecorderCamera[] = [];
     for (const cam of cameras.values()) {
-      const motion = cam.motionDetection as
-        { enabled?: boolean; mode?: unknown; processor?: unknown } | undefined;
       list.push({
         id: cam.id,
         ...(cam.name ? { name: cam.name } : {}),
@@ -77,13 +76,7 @@ export class CameraMediaCoordinator {
         ...(cam.rtspUrl && typeof cam.rtspUrl === 'string'
           ? { independentSource: true, kitsuneSource: { url: cam.rtspUrl, kind: 'rtsp' } }
           : {}),
-        motionDetection: motion
-          ? {
-              enabled: motion.enabled === true,
-              mode: motion.mode === 'motion' ? 'motion' : 'objects',
-              ...(typeof motion.processor === 'string' ? { processor: motion.processor } : {}),
-            }
-          : { enabled: false, mode: 'objects' },
+        motionDetection: resolveMotionDetection(cam.motionDetection),
         ...(cam.motionSensors?.length ? { sensors: cam.motionSensors } : {}),
       });
     }

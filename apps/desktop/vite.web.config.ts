@@ -10,7 +10,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
-  root: 'src/renderer',
+  root: 'src/electron/renderer',
   cacheDir: '../../node_modules/.vite-web',
   plugins: [react(), tailwindcss()],
   server: { port: 5173, strictPort: true },

@@ -16,9 +16,9 @@ function candidateImagePath(key: DemoSceneKey): string | undefined {
   const filename = `${key}.jpg`;
   const moduleDir = dirname(fileURLToPath(import.meta.url));
   const candidates = [
-    resolve(moduleDir, '../../renderer/public/images', filename),
-    resolve(process.cwd(), 'apps/desktop/src/renderer/public/images', filename),
-    resolve(process.cwd(), 'src/renderer/public/images', filename),
+    resolve(moduleDir, '../../electron/renderer/public/images', filename),
+    resolve(process.cwd(), 'apps/desktop/src/electron/renderer/public/images', filename),
+    resolve(process.cwd(), 'src/electron/renderer/public/images', filename),
     join(dirname(process.execPath), 'images', filename),
   ];
   return candidates.find((path) => existsSync(path));

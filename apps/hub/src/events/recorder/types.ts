@@ -6,6 +6,9 @@
  */
 
 import type { ChildProcess } from 'node:child_process';
+import type { KnownPersonProfile } from '@haus/ai';
+import type { MotionDetectionSettings } from '../../camera/motion/settings.js';
+import type { ActivityObservationInput } from '../intelligence/types.js';
 import type { EventRecord } from '../recording.types.js';
 import type { OriginalPlaybackProvenance } from './compatible.js';
 import type { PrimarySourceInput } from './recovery.js';
@@ -42,11 +45,7 @@ export interface RecorderCamera {
   independentSource?: boolean;
   kitsuneSource?: { url: string; kind?: string };
   sensors?: RecorderSensor[];
-  motionDetection?: {
-    processor?: string;
-    enabled?: boolean;
-    mode: 'objects' | 'motion';
-  };
+  motionDetection?: Partial<MotionDetectionSettings> & { mode: 'objects' | 'motion' };
   playbackSource?: OriginalPlaybackProvenance;
 }
 
@@ -128,6 +127,7 @@ export interface RecorderStore {
     endAt: number,
     sensorId?: string,
     maxEndAt?: number,
+    observation?: ActivityObservationInput,
   ): Promise<EventRecord | null>;
   extendTail(id: string, endAt: number): Promise<EventRecord | null>;
   totals(): Promise<{ bytes: number }>;
@@ -137,7 +137,19 @@ export interface RecorderStore {
     at: number,
     endAt: number,
     sensorId?: string,
+    observation?: ActivityObservationInput,
   ): Promise<EventRecord>;
+  intelligence?: {
+    recordObservations(
+      eventId: string,
+      cameraId: string,
+      mediaOriginAt: number,
+      observations: readonly ActivityObservationInput[],
+    ): Promise<void>;
+    people?: {
+      workerProfiles(): Promise<KnownPersonProfile[]>;
+    };
+  };
   get(id: string): Promise<EventRecord | null>;
   pinMedia(id: string, signal?: AbortSignal): Promise<() => void>;
   setPlayback(

@@ -5,17 +5,22 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
+import {
+  isActivityMapQueryPath,
+  isValidMotionDetectionPatch,
+  validateActivityServiceOperation,
+} from '@haus/core/hub';
 import { isRecord } from '@haus/core/record';
 import { validateServiceOperation } from './helper-service-validation.js';
 export interface HelperRequest {
-  method: 'GET' | 'POST' | 'PATCH';
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   path: string;
   data?: Record<string, unknown>;
 }
 export function validateHelperRequest(input: unknown): HelperRequest {
   if (
     !isRecord(input) ||
-    !['GET', 'POST', 'PATCH'].includes(String(input.method)) ||
+    !['GET', 'POST', 'PATCH', 'DELETE'].includes(String(input.method)) ||
     typeof input.path !== 'string' ||
     input.path.length > 2048 ||
     JSON.stringify(input).length > 65536 ||
@@ -24,7 +29,9 @@ export function validateHelperRequest(input: unknown): HelperRequest {
   )
     throw new Error('Invalid Haus service request.');
   const url = new URL(input.path, 'http://haus.invalid');
-  const service = validateServiceOperation(input.method, url.pathname, input.data);
+  const service =
+    validateServiceOperation(input.method, url.pathname, input.data) ||
+    validateActivityServiceOperation(input.method, url.pathname, input.data);
   const haIntegration = input.method === 'POST' && url.pathname === '/api/ha-integration';
   const camera = /^\/api\/cameras\/camera\.[a-z0-9_]+$/.test(url.pathname);
   const record = /^\/api\/cameras\/camera\.[a-z0-9_]+\/record$/.test(url.pathname);
@@ -59,7 +66,11 @@ export function validateHelperRequest(input: unknown): HelperRequest {
       !haIntegration)
   )
     throw new Error('This Haus service operation is unavailable.');
-  if (!['/api/events', '/api/events/calendar'].includes(url.pathname) && url.search)
+  if (
+    !['/api/events', '/api/events/calendar'].includes(url.pathname) &&
+    !isActivityMapQueryPath(url.pathname) &&
+    url.search
+  )
     throw new Error('Invalid Haus service query.');
   for (const [key, value] of url.searchParams) {
     if (
@@ -70,6 +81,7 @@ export function validateHelperRequest(input: unknown): HelperRequest {
         'cursor',
         'limit',
         'kind',
+        'person_id',
         'status',
         'direction',
         'boundaries',
@@ -78,7 +90,7 @@ export function validateHelperRequest(input: unknown): HelperRequest {
     )
       throw new Error('Invalid timeline filter.');
   }
-  if (input.method === 'GET' && input.data !== undefined)
+  if ((input.method === 'GET' || input.method === 'DELETE') && input.data !== undefined)
     throw new Error('Unexpected Haus service form.');
   if (
     !service &&
@@ -150,13 +162,7 @@ export function validateHelperRequest(input: unknown): HelperRequest {
         throw new Error('Choose a valid camera microphone source.');
     }
     if (input.data.motionDetection !== undefined) {
-      const motion = input.data.motionDetection;
-      if (
-        !isRecord(motion) ||
-        Object.keys(motion).some((key) => !['enabled', 'mode'].includes(key)) ||
-        typeof motion.enabled !== 'boolean' ||
-        !['objects', 'motion'].includes(String(motion.mode))
-      )
+      if (!isValidMotionDetectionPatch(input.data.motionDetection, { allowProcessor: true }))
         throw new Error('Invalid motion recording settings.');
     }
     if (input.data.enabled !== undefined && typeof input.data.enabled !== 'boolean')

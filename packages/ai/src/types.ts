@@ -8,16 +8,72 @@
 import type { spawn } from 'node:child_process';
 import type { MediaRuntime } from '@haus/media/pipeline';
 
-export type DetectionKind = 'person' | 'pet' | 'vehicle' | 'motion';
+export type DetectionKind = 'person' | 'pet' | 'vehicle' | 'package' | 'object' | 'motion';
 
 export type DetectionMode = 'objects' | 'motion';
 
+export type PerformanceProfile = 'eco' | 'balanced' | 'accurate';
+
+export const DETECTION_KINDS: readonly DetectionKind[] = [
+  'person',
+  'pet',
+  'vehicle',
+  'package',
+  'object',
+  'motion',
+];
+
+export const DEFAULT_OBJECT_TARGETS: readonly DetectionKind[] = [
+  'person',
+  'pet',
+  'vehicle',
+  'package',
+];
+
+export interface KnownPersonSampleInput {
+  model: string;
+  embedding: number[];
+}
+
+export interface KnownPersonProfile {
+  id: string;
+  name: string;
+  samples: KnownPersonSampleInput[];
+}
+
+export interface VisionCapabilities {
+  ortAvailable: boolean;
+  objectModelLoaded: boolean;
+  faceDetectLoaded: boolean;
+  faceRecLoaded: boolean;
+  objectBackend: string;
+  personBackend: string;
+}
+
 export interface DetectionEvent {
   kind: DetectionKind;
+  label?: string;
   confidence?: number;
   box?: [number, number, number, number];
+  normalizedBox?: [number, number, number, number];
+  trackId?: number;
+  frameIndex?: number;
+  frameWidth?: number;
+  frameHeight?: number;
+  personId?: string;
+  personName?: string;
+  personScore?: number;
+  stationaryFrames?: number;
   at?: number;
   sequence?: number;
+}
+
+export interface ExtractedEmbeddingResult {
+  model: string;
+  dimensions: number;
+  faceDetected: boolean;
+  faceBox?: [number, number, number, number];
+  embedding: number[];
 }
 
 export interface VisionWorkerPort {
@@ -26,7 +82,17 @@ export interface VisionWorkerPort {
   lastResult: number;
   calibrated: boolean;
   processingMs?: number;
+  capabilities?: VisionCapabilities;
+  updateKnownPeople?: (people: readonly KnownPersonProfile[]) => Promise<void> | void;
   stop: () => Promise<PromiseSettledResult<void>[] | void>;
+}
+
+export interface DetectorStartOptions {
+  targets?: DetectionKind[];
+  recognizePeople?: boolean;
+  knownPeople?: KnownPersonProfile[];
+  performanceProfile?: PerformanceProfile;
+  minConfidence?: number;
 }
 
 export interface DetectorJob {
@@ -76,6 +142,16 @@ export interface VisionWorkerOptions {
   binaryPath?: string;
   pythonPath?: string;
   scriptPath?: string;
+  modelPath?: string;
+  faceDetectModelPath?: string;
+  faceRecModelPath?: string;
+  ortLibPath?: string;
+  targets?: DetectionKind[];
+  recognizePeople?: boolean;
+  knownPeople?: readonly KnownPersonProfile[];
+  performanceProfile?: PerformanceProfile;
+  minConfidence?: number;
+  threads?: number;
 }
 
 export type InferenceDeviceType = 'cpu' | 'edgetpu' | 'gpu' | 'npu';

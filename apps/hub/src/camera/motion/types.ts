@@ -5,16 +5,21 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
+import type { KnownPersonProfile } from '@haus/ai';
 import type { NvrCameraRegistryLike, NvrCameraWithSources } from '../source-url.js';
 import type { AnalysisNode, AnalysisNodeHealth } from './placement.js';
-import type { MotionDetectionMode } from './settings.js';
+import type {
+  ActivityPerformanceProfile,
+  ActivityTargetKind,
+  MotionDetectionMode,
+  MotionDetectionSettings,
+} from './settings.js';
+import type { ActivityObservationInput } from '../../events/intelligence/types.js';
 
 export interface MotionCamera extends NvrCameraWithSources {
   enabled?: boolean;
   available?: boolean;
-  motionDetection?: {
-    processor?: string;
-    enabled?: boolean;
+  motionDetection?: Partial<MotionDetectionSettings> & {
     mode: MotionDetectionMode;
   };
 }
@@ -81,6 +86,7 @@ export interface ActivityEventPayload {
   startAt: number;
   endAt: number;
   kinds?: string[];
+  observations?: ActivityObservationInput[];
   origin?: {
     kind?: string;
     policyId?: string;
@@ -91,6 +97,11 @@ export interface ActivityStorePort {
   get(id: string): Promise<{ id: string; cameraId: string } | null | undefined>;
   adoptActivity?(event: ActivityEventPayload): Promise<unknown>;
   interruptActivity?(id: string, error?: unknown): Promise<unknown>;
+  intelligence?: {
+    people?: {
+      workerProfiles(): Promise<KnownPersonProfile[]>;
+    };
+  };
 }
 
 export interface ActivitySessionsRegistry extends NvrCameraRegistryLike {
@@ -111,6 +122,25 @@ export interface ActivitySessionsPort {
   release?(cameraId: string, owner: string): Promise<void>;
 }
 
+export interface MotionDetectionEvent {
+  sequence?: number;
+  kind: string;
+  label?: string;
+  confidence?: number;
+  box?: [number, number, number, number];
+  normalizedBox?: [number, number, number, number];
+  trackId?: number;
+  frameIndex?: number;
+  frameWidth?: number;
+  frameHeight?: number;
+  personId?: string;
+  personName?: string;
+  personScore?: number;
+  stationaryFrames?: number;
+  at?: number;
+  recordingManaged?: boolean;
+}
+
 export interface ObservedActivityPlan {
   cameraId: string;
   policyId: string;
@@ -121,13 +151,14 @@ export interface ObservedActivityPlan {
   lastResultAt?: number;
   calibrated?: boolean;
   generation?: string | number;
-  events?: Array<{ sequence: number; kind: string; at: number }>;
+  events?: Array<MotionDetectionEvent & { sequence: number; at: number }>;
 }
 
 export interface LocalVisionWorkerInstance {
   state?: string;
   lastResult?: number;
   calibrated?: boolean;
+  updateKnownPeople?: (people: readonly KnownPersonProfile[]) => Promise<void> | void;
   stop(): Promise<unknown> | unknown;
 }
 
@@ -136,6 +167,11 @@ export type LocalVisionWorkerConstructor = new (options: {
   mode: MotionDetectionMode;
   headers?: string;
   interval: number;
+  targets?: ActivityTargetKind[];
+  recognizePeople?: boolean;
+  knownPeople?: readonly KnownPersonProfile[];
+  performanceProfile?: ActivityPerformanceProfile;
+  minConfidence?: number;
   onDetection: (event: MotionDetectionEvent) => void;
 }) => LocalVisionWorkerInstance;
 
@@ -146,13 +182,6 @@ export interface LocalCapacityMonitor {
   memoryUsed?: number;
   memory?: number;
   stop?(): void;
-}
-
-export interface MotionDetectionEvent {
-  sequence?: number;
-  kind: string;
-  at?: number;
-  recordingManaged?: boolean;
 }
 
 export interface MotionWarmLeaseEntry {
@@ -178,6 +207,7 @@ export interface MotionJob {
   sessionId?: string;
   sessionOwner?: string;
   mode?: MotionDetectionMode;
+  configHash?: string;
   state?: string;
   sequence?: number;
   generation?: string | number;

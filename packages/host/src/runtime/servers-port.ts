@@ -23,8 +23,6 @@ import {
 import { discoverServers } from '../discovery.js';
 import type { HausHelper } from '../helper.js';
 
-export { normalizeHomeServer };
-
 export interface HostServersPort {
   loadServers(): Promise<ServerSummaryRecord[]>;
   setServerEnabled(serverId: string, enabled: boolean): Promise<void>;

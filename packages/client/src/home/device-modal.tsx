@@ -40,8 +40,9 @@ import {
   useHausUi,
   type GlassRimProps,
 } from '@haus/ui/primitives';
+import { availableAction, type DeviceControl } from '@haus/ha/view/home/actions';
 import { DeviceControls } from './controls.js';
-import { availableAction, type DeviceControl, type HomeDevice } from './model.js';
+import type { HomeDevice } from './model.js';
 
 export function DeviceDetailsModal({
   device,

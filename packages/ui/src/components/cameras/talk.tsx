@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useEffect, useRef, useState } from 'react';
-import type { CameraTalkPort, CameraTalkSession } from '../../controls/camera/talk.js';
+import type { CameraTalkPort, CameraTalkSession } from '@haus/core/transport';
 import { Box, Button, HausSpinner, Row, Text } from '../../primitives/index.js';
 import { corners, px, rgba } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';

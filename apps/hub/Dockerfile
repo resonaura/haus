@@ -148,7 +148,7 @@ RUN node dist/cli/catalog.js seed --out-dir /opt/ha-catalog-seed \
     && ln -sfn /data/ha-flow/config /config \
     && chown -R node:node /data /opt/ha-catalog-seed
 USER node
-ENV NODE_ENV=production HAUS_DATA=/data HAUS_CONTAINER=true HAUS_CATALOG_SEED_DIR=/opt/ha-catalog-seed HAUS_VISION_BIN=/usr/local/bin/haus-vision-worker HAUS_CAMERA_MEDIA_BIN=/usr/local/bin/haus-camera-media HAUS_ICON_WORKER_BIN=/usr/local/bin/haus-icon-worker HAUS_HA_PYTHON=/opt/ha-venv/bin/python HAUS_HA_REQUIREMENTS_SCRIPT=/app/deploy/requirements.py HAUS_UV_BIN=/usr/local/bin/uv UV_CACHE_DIR=/data/uv-cache
+ENV NODE_ENV=production HAUS_DATA=/data HAUS_CONTAINER=true HAUS_CATALOG_SEED_DIR=/opt/ha-catalog-seed HAUS_VISION_BIN=/usr/local/bin/haus-vision-worker HAUS_VISION_MODELS_DIR=/data/vision-models HAUS_CAMERA_MEDIA_BIN=/usr/local/bin/haus-camera-media HAUS_ICON_WORKER_BIN=/usr/local/bin/haus-icon-worker HAUS_HA_PYTHON=/opt/ha-venv/bin/python HAUS_HA_REQUIREMENTS_SCRIPT=/app/deploy/requirements.py HAUS_UV_BIN=/usr/local/bin/uv UV_CACHE_DIR=/data/uv-cache
 EXPOSE 8790 8098 8099 8555-8586/udp 8600-8631/udp
 VOLUME ["/data"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=45s CMD ["node", "dist/cli/health.js"]

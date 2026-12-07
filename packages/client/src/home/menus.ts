@@ -25,7 +25,8 @@ import {
   type PortableContextMenuItem,
   type SpotlightResultItem,
 } from '@haus/ui/components';
-import type { availableAction, DeviceIntent, HomeDashboard, HomeDevice } from './model.js';
+import type { availableAction, DeviceIntent } from '@haus/ha/view/home/actions';
+import type { HomeDashboard, HomeDevice } from './model.js';
 
 export interface NativeContextMenuOption {
   id: string;

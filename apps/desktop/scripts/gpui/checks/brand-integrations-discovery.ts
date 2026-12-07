@@ -19,7 +19,7 @@ import {
 } from '@haus/ui';
 import { createGpuiBrandIconPort, GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
 import { requireGpuiBun } from '../../../src/gpui/bun.js';
-import { getGpuiIconRenderService } from '../../../src/gpui/home/brand-service.js';
+import { getHostIconRenderService } from '@haus/host/runtime/brand-icons';
 import { HomeWorkspace } from '../../../src/gpui/home/workspace.js';
 
 requireGpuiBun();
@@ -339,7 +339,7 @@ async function main(): Promise<void> {
   await verifyWorkspaceViews('dark');
   await verifyWorkspaceViews('light');
   console.log('GPUIX brand icons, integrations, apps, and discovery check passed!');
-  await getGpuiIconRenderService().dispose();
+  await getHostIconRenderService().dispose();
   if (!KEEP_SHOTS) {
     rmSync(SHOT_DIR, { recursive: true, force: true });
   } else {

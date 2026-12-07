@@ -6,6 +6,7 @@
  */
 
 export * from './types.js';
+export * from './activity-validation.js';
 export * from './service-validation.js';
 export * from './request.js';
 export * from './client.js';

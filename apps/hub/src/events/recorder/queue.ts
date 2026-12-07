@@ -76,3 +76,31 @@ export class MediaQueue {
     this.pending = [];
   }
 }
+
+export function buildProcessingStatus(
+  encoding: MediaQueue,
+  remotePreparing: ReadonlyMap<string, number>,
+  playbackJobsSize: number,
+) {
+  const remoteAt = Math.min(...remotePreparing.values());
+  return {
+    active: encoding.active || remotePreparing.size > 0,
+    activeKind: encoding.activeWork
+      ? encoding.activeWork.priority >= 20
+        ? ('playback' as const)
+        : encoding.activeWork.priority >= 10
+          ? ('capture' as const)
+          : ('prefetch' as const)
+      : remotePreparing.size
+        ? ('nvr-playback' as const)
+        : undefined,
+    elapsedMs: encoding.activeWork
+      ? Math.max(0, Date.now() - encoding.activeWork.startedAt)
+      : remotePreparing.size
+        ? Math.max(0, Date.now() - remoteAt)
+        : 0,
+    remote: remotePreparing.size,
+    queued: encoding.pending.length,
+    preparing: playbackJobsSize,
+  };
+}

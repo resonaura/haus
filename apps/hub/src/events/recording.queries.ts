@@ -32,6 +32,7 @@ export class RecordingQueries {
     cursor,
     limit = 60,
     kind,
+    personId,
     status,
     direction = 'older',
   }: RecordingEventListOptions = {}): Promise<{
@@ -57,10 +58,16 @@ export class RecordingQueries {
       args.push(at, at, id);
     }
     if (kind) {
+      const normalizedKind = kind === 'animal' ? 'pet' : kind;
       where += this.isPg
         ? ' AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(events.kinds::jsonb) AS k(value) WHERE k.value=?)'
         : ' AND EXISTS (SELECT 1 FROM json_each(events.kinds) WHERE value=?)';
-      args.push(kind);
+      args.push(normalizedKind);
+    }
+    if (personId) {
+      where +=
+        ' AND EXISTS (SELECT 1 FROM event_activity_tracks t WHERE t.event_id=events.id AND t.person_id=?)';
+      args.push(personId);
     }
     const queryLimit = Math.min(200, Math.max(1, limit));
     args.push(queryLimit + 1);

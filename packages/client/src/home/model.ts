@@ -8,13 +8,7 @@ import { deviceDisplayName, deviceSource } from '@haus/ha/view/device-name';
 import { stripOutlets } from '@haus/ha/view/device-relationships';
 import { resolveDeviceAppearance } from '@haus/ha/view/device-state';
 import {
-  availableAction,
-  availableDeviceActions,
   buildHomeInventory,
-  lightAction,
-  lightCommand,
-  updateFavorite,
-  type DeviceControl,
   type DeviceIntent,
   type DeviceTarget,
 } from '@haus/ha/view/home/actions';
@@ -59,18 +53,6 @@ export interface HomeRoom {
 }
 
 export type HomeDashboard = ReturnType<typeof homeDashboard>;
-
-export {
-  availableAction,
-  availableDeviceActions,
-  buildHomeInventory,
-  lightAction,
-  lightCommand,
-  updateFavorite,
-  type DeviceControl,
-  type DeviceIntent,
-  type DeviceTarget,
-};
 
 function dashboardView(
   snapshot: Snapshot,

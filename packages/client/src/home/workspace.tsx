@@ -298,6 +298,7 @@ export function ClientHomeWorkspace(props: ClientHomeWorkspaceProps) {
         fetchSnapshot={props.fetchCameraSnapshot}
         demoPreviewSrc={props.demoPreviewSrc}
         encodeQr={props.encodeQr}
+        renderVideo={props.renderCameraVideo}
         onControl={onControl}
         onToggleFullscreen={platform?.toggleFullscreen}
         onPreferencesPatch={onPreferencesPatch}

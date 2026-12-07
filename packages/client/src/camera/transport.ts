@@ -3,13 +3,21 @@
 import { isRecord } from '@haus/core/record';
 import {
   asStringArray,
+  parseActivityProfile,
+  parseActivityTargets,
+  parseCameraActivityMap,
   parseCameraSpotlight,
   parseEvent,
+  parseEventActivityMap,
   parseHistoryPage,
+  parseKnownPerson,
   recordingDay,
   recordingMonthBoundaries,
+  type ActivityKnownPerson,
+  type CameraActivityMap,
   type CameraAvailability,
   type CameraDeviceConfig,
+  type CameraEventActivityMap,
   type CameraHomeKitStatus,
   type CameraOperatingControl,
 } from '@haus/core/transport';
@@ -72,6 +80,24 @@ function parseCameraConfig(raw: unknown): CameraDeviceConfig | undefined {
             ? raw.motionDetection.processor
             : undefined,
         mode: raw.motionDetection.mode === 'motion' ? ('motion' as const) : ('objects' as const),
+        targets: parseActivityTargets(raw.motionDetection.targets),
+        recognizePeople:
+          typeof raw.motionDetection.recognizePeople === 'boolean'
+            ? raw.motionDetection.recognizePeople
+            : undefined,
+        personIds: Array.isArray(raw.motionDetection.personIds)
+          ? asStringArray(raw.motionDetection.personIds)
+          : undefined,
+        recordMap:
+          typeof raw.motionDetection.recordMap === 'boolean'
+            ? raw.motionDetection.recordMap
+            : undefined,
+        performanceProfile: parseActivityProfile(raw.motionDetection.performanceProfile),
+        minConfidence:
+          typeof raw.motionDetection.minConfidence === 'number' &&
+          Number.isFinite(raw.motionDetection.minConfidence)
+            ? raw.motionDetection.minConfidence
+            : undefined,
       }
     : undefined;
   return {
@@ -252,6 +278,45 @@ export function createCameraClientApi(
       cachedViewer = undefined;
     },
   };
+}
+
+export async function fetchEventActivityMap(
+  viewer: CameraHttpViewer,
+  eventId: string,
+  signal?: AbortSignal,
+): Promise<CameraEventActivityMap | undefined> {
+  const res = await viewer.request({ method: 'GET', path: `/api/events/${eventId}/map` }, signal);
+  return parseEventActivityMap(res);
+}
+
+export async function fetchCameraActivityMap(
+  viewer: CameraHttpViewer,
+  cameraId: string,
+  query?: { readonly kind?: string; readonly personId?: string; readonly limit?: number },
+  signal?: AbortSignal,
+): Promise<CameraActivityMap | undefined> {
+  const params = new URLSearchParams();
+  if (query?.kind && query.kind !== 'all') params.set('kind', query.kind);
+  if (query?.personId) params.set('person_id', query.personId);
+  if (query?.limit !== undefined) params.set('limit', String(query.limit));
+  const suffix = params.size ? `?${params}` : '';
+  const res = await viewer.request(
+    { method: 'GET', path: `/api/cameras/${cameraId}/activity-map${suffix}` },
+    signal,
+  );
+  return parseCameraActivityMap(res);
+}
+
+export async function fetchKnownPeople(
+  viewer: CameraHttpViewer,
+  signal?: AbortSignal,
+): Promise<ActivityKnownPerson[]> {
+  const res = await viewer.request({ method: 'GET', path: '/api/activity/people' }, signal);
+  if (!isRecord(res) || !Array.isArray(res.people)) return [];
+  return res.people.flatMap((item) => {
+    const parsed = parseKnownPerson(item);
+    return parsed ? [parsed] : [];
+  });
 }
 
 export type { CameraAvailability };

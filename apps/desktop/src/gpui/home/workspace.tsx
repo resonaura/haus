@@ -7,12 +7,12 @@ import {
   ClientHomeWorkspace,
   type ClientHostBridgeContext,
   type ClientPlatformPort,
-  type DeviceControl,
 } from '@haus/client/home';
 import type { Preferences } from '@haus/core/preferences';
 import type { AlertsTransport, CameraPreviewSnapshot, ManagementPort } from '@haus/core/transport';
 import type { Snapshot } from '@haus/ha/types';
 import type { RegistryController } from '@haus/ha/ui/registry';
+import type { DeviceControl } from '@haus/ha/view/home/actions';
 import { homeTouchBarModel } from '@haus/touchbar';
 import type {
   BrandIconPort,

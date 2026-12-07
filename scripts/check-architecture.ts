@@ -27,9 +27,9 @@ for (const file of files) {
   const path = relative(root, file).replaceAll('\\', '/');
   if (/\.module\.(css|scss)$/.test(path)) errors.push(`${path}: use global SCSS, not CSS modules`);
   if (
-    path.startsWith('renderer/src/') &&
+    path.startsWith('electron/renderer/src/') &&
     path.endsWith('.css') &&
-    path !== 'renderer/src/styles/vendor.css'
+    path !== 'electron/renderer/src/styles/vendor.css'
   ) {
     errors.push(`${path}: author Haus styles in SCSS`);
   }
@@ -47,34 +47,34 @@ for (const file of files) {
       ? relative(root, resolve(dirname(file), specifier)).replaceAll('\\', '/')
       : specifier;
     if (
-      path.startsWith('renderer/') &&
-      (target.startsWith('main/') ||
-        target.startsWith('preload/') ||
+      path.startsWith('electron/renderer/') &&
+      (target.startsWith('electron/main/') ||
+        target.startsWith('electron/preload/') ||
         specifier === 'electron' ||
         specifier.startsWith('node:'))
     ) {
       errors.push(`${path}: renderer must use the native bridge instead of ${specifier}`);
     }
     if (
-      path.startsWith('renderer/src/model/') &&
+      path.startsWith('electron/renderer/src/model/') &&
       !path.endsWith('.test.ts') &&
       !specifier.startsWith('@haus/core/') &&
       !/^@haus\/ha\/(?:view\/|types$|light-(?:profile|color|memory)$|optimistic$|kettle-confirmation$)/.test(
         specifier,
       ) &&
       (!specifier.startsWith('.') ||
-        (!target.startsWith('renderer/src/model/') &&
-          !/^renderer\/src\/assets\/.*\.svg\?raw$/.test(target)))
+        (!target.startsWith('electron/renderer/src/model/') &&
+          !/^electron\/renderer\/src\/assets\/.*\.svg\?raw$/.test(target)))
     ) {
       errors.push(`${path}: pure model must not depend on ${specifier}`);
     }
     if (
-      path.startsWith('renderer/src/components/') &&
-      /^renderer\/src\/(app|features)\//.test(target)
+      path.startsWith('electron/renderer/src/components/') &&
+      /^electron\/renderer\/src\/(app|features)\//.test(target)
     ) {
       errors.push(`${path}: shared components must not import application features (${specifier})`);
     }
-    if (path.startsWith('main/') && /^renderer\/src\/(?!model\/)/.test(target)) {
+    if (path.startsWith('electron/main/') && /^electron\/renderer\/src\/(?!model\/)/.test(target)) {
       errors.push(`${path}: native code may share pure model code, not UI (${specifier})`);
     }
   }

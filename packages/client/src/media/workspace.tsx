@@ -6,7 +6,7 @@
  */
 
 import { useCallback } from 'react';
-import { toMediaManagementPath } from '@haus/core/media';
+import { hasNativeSystemAudio, toMediaManagementPath } from '@haus/core/media';
 import type { Preferences } from '@haus/core/preferences';
 import type { ManagementPort } from '@haus/core/transport';
 import type { Snapshot } from '@haus/ha/types';
@@ -22,9 +22,8 @@ import {
 } from '@haus/ui/components';
 import { SolidMaterial, colorToken, corners, insets, pct } from '@haus/ui/ir';
 import { HausButton, Row, Stack, Text } from '@haus/ui/primitives';
-import type { DeviceControl } from '../home/model.js';
+import type { DeviceControl } from '@haus/ha/view/home/actions';
 import { useUniversalMediaController } from './controller.js';
-import { hasNativeSystemAudio } from './port.js';
 
 export interface ClientSystemAudioProps {
   readonly systemDriverStatus?: SystemDriverUiStatus;

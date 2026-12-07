@@ -26,3 +26,4 @@ export { CameraRecordingSettings, CameraLightSettings } from './settings-control
 export * from './homekit.js';
 export * from './parameters.js';
 export * from './reconnect/view.js';
+export * from './activity/index.js';

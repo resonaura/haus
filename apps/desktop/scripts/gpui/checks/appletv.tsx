@@ -9,7 +9,8 @@ import type { HausAccessory } from '@haus/ha/view/types';
 import { MediaPlayerEntityFeature } from '@haus/core/device';
 import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
 import { HausUiProvider } from '@haus/ui/primitives';
-import { DeviceDetailsModal, type DeviceControl, type HomeDevice } from '@haus/client/home';
+import type { DeviceControl } from '@haus/ha/view/home/actions';
+import { DeviceDetailsModal, type HomeDevice } from '@haus/client/home';
 import { requireGpuiBun } from '../../../src/gpui/bun.js';
 
 requireGpuiBun();

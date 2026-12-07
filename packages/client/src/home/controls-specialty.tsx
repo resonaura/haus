@@ -24,6 +24,12 @@ import {
 import type { HassEntity, Snapshot } from '@haus/ha/types';
 import { presentPowerOutlets } from '@haus/ha/view/device-relationships';
 import {
+  availableAction,
+  availableDeviceActions,
+  type DeviceControl,
+  type DeviceIntent,
+} from '@haus/ha/view/home/actions';
+import {
   LightModalPanel,
   NetworkDetailsPanel,
   PowerStripPanel,
@@ -31,13 +37,7 @@ import {
   type DeviceMetricPill,
 } from '@haus/ui/components';
 import { HausSlider } from '@haus/ui/primitives';
-import {
-  availableAction,
-  availableDeviceActions,
-  type DeviceControl,
-  type DeviceIntent,
-  type HomeDevice,
-} from './model.js';
+import type { HomeDevice } from './model.js';
 
 export function collectEntityMetrics(
   primary: HassEntity,

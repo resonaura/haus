@@ -7,5 +7,6 @@
 
 export * from './types.js';
 export * from './capacity.js';
+export * from './vision-config.js';
 export * from './worker.js';
 export * from './detectors.js';

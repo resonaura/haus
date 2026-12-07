@@ -44,12 +44,9 @@ import {
   createInitialHomeState,
   hasHaCredentialStore,
   type HostHomeAppearance,
-  type HostHomeBrandIconsContext,
   type HostHomeRuntimeOptions,
   type HostHomeState,
 } from './state.js';
-
-export type { HostHomeAppearance, HostHomeBrandIconsContext, HostHomeRuntimeOptions };
 
 const PREFERENCES_MS = 15_000;
 

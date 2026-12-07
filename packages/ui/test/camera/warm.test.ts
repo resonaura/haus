@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { CameraWarmStatus } from '@haus/core/transport';
-import { CameraWarmLease, type CameraWarmPort } from '../../src/controls/camera/warm.js';
+import { CameraWarmLease, type CameraWarmPort, type CameraWarmStatus } from '@haus/core/transport';
 
 function gate<T>() {
   const handlers: { resolve?: (value: T) => void } = {};

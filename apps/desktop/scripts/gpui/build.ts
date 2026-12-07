@@ -45,7 +45,7 @@ const result = await build({
           const source = await file(path).text();
           const entries = (['entryway', 'garden', 'living-room'] as const).map((key) => {
             const encoded = readFileSync(
-              resolve(process.cwd(), 'src/renderer/public/images', `${key}.jpg`),
+              resolve(process.cwd(), 'src/electron/renderer/public/images', `${key}.jpg`),
             ).toString('base64');
             return `${JSON.stringify(key)}: ${JSON.stringify(`data:image/jpeg;base64,${encoded}`)}`;
           });

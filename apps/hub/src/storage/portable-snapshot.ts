@@ -20,6 +20,12 @@ const PRIORITY_TABLE_ORDER: readonly string[] = [
   'haus_primary_addresses',
   'haus_sessions',
   'haus_receipts',
+  'events',
+  'activity_known_people',
+  'activity_person_samples',
+  'event_activity_tracks',
+  'event_activity_observations',
+  'camera_activity_heatmap',
 ];
 
 const EXCLUDED_TABLES = new Set(['haus_platform_migrations']);

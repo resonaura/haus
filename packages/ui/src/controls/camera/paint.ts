@@ -148,6 +148,14 @@ export function paintFilmstrip<TImage>(
         context.lineTo(2, -3);
         context.lineTo(3, -1);
         context.stroke();
+      } else if (kind === 'package') {
+        context.strokeRect(-3.2, -2.6, 6.4, 5.2);
+        context.beginPath();
+        context.moveTo(-3.2, -0.6);
+        context.lineTo(3.2, -0.6);
+        context.moveTo(0, -2.6);
+        context.lineTo(0, -0.6);
+        context.stroke();
       } else {
         context.beginPath();
         context.arc(0, 0, 3, 0, Math.PI * 2);

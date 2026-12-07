@@ -1,5 +1,26 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import type {
+  ActivityPerformanceProfile,
+  ActivityTargetKind,
+  CameraEventActivitySummary,
+} from './camera/activity.js';
+
+export type {
+  ActivityCapabilities,
+  ActivityKnownPerson,
+  ActivityPerformanceProfile,
+  ActivityTargetKind,
+  CameraActivityHeatmapCell,
+  CameraActivityMap,
+  CameraEventActivityMap,
+  CameraEventActivitySummary,
+  CameraEventActivitySummaryPerson,
+  CameraEventObservation,
+  CameraEventTrack,
+  CameraEventTrackPathPoint,
+} from './camera/activity.js';
+
 export interface CameraEvent {
   readonly id: string;
   readonly cameraId: string;
@@ -24,6 +45,7 @@ export interface CameraEvent {
     audioTrimSeconds?: number;
   };
   bytes: number;
+  readonly activitySummary?: CameraEventActivitySummary;
 }
 
 export interface CameraAvailability {
@@ -69,7 +91,17 @@ export interface CameraDeviceConfig {
   enabled: boolean;
   aliases?: string[];
   talkAvailable?: boolean;
-  motionDetection?: { enabled: boolean; mode: 'objects' | 'motion'; processor?: string };
+  motionDetection?: {
+    enabled: boolean;
+    mode: 'objects' | 'motion';
+    processor?: string;
+    targets?: ActivityTargetKind[];
+    recognizePeople?: boolean;
+    personIds?: string[];
+    recordMap?: boolean;
+    performanceProfile?: ActivityPerformanceProfile;
+    minConfidence?: number;
+  };
   motionStatus?: CameraActivityStatus;
   activity?: {
     available: boolean;
@@ -205,8 +237,11 @@ export function recordingMonthBoundaries(month: string): number[] {
 const EVENT_KIND_LABELS: Readonly<Record<string, string>> = {
   motion: 'Motion',
   person: 'Person',
-  pet: 'Pet',
+  pet: 'Animal',
+  animal: 'Animal',
   vehicle: 'Vehicle',
+  package: 'Package',
+  object: 'Object',
   doorbell: 'Doorbell',
   manual: 'Manual recording',
 };

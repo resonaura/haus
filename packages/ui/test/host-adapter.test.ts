@@ -174,7 +174,7 @@ describe('@haus/ui adapter-driven TSX + pure TS style system', () => {
   it('keeps raw HTML/SVG/media JSX inside the DOM host across app and shared components', () => {
     const desktopRendererDir = resolve(
       import.meta.dirname,
-      '../../../apps/desktop/src/renderer/src',
+      '../../../apps/desktop/src/electron/renderer/src',
     );
     const collectTsx = (dir: string): string[] => {
       const result: string[] = [];
@@ -187,7 +187,7 @@ describe('@haus/ui adapter-driven TSX + pure TS style system', () => {
     };
     const tsxFiles = [
       ...collectTsx(desktopRendererDir),
-      ...collectTsx(resolve(desktopRendererDir, '../../gpui')),
+      ...collectTsx(resolve(desktopRendererDir, '../../../gpui')),
       ...collectTsx(resolve(import.meta.dirname, '../src/components')),
       ...collectTsx(resolve(import.meta.dirname, '../src/web')),
     ];

@@ -35,7 +35,8 @@ import { ConnectedRoomsView } from '../management/rooms.js';
 import { ConnectedScenesView } from '../management/scenes.js';
 import type { AddDeviceRequest } from '../management/add-device.js';
 import { CategoryDevicesContent } from '../media/category-devices.js';
-import type { DeviceControl, HomeDashboard, HomeDevice } from './model.js';
+import type { DeviceControl } from '@haus/ha/view/home/actions';
+import type { HomeDashboard, HomeDevice } from './model.js';
 
 export function HomeRouteContent({
   route,

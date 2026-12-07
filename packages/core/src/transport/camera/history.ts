@@ -2,6 +2,7 @@
 
 import { isRecord } from '../../record.js';
 import type { CameraAvailability, CameraEvent } from '../camera-history.js';
+import { parseEventActivitySummary } from './activity.js';
 
 export interface CameraHistoryPage {
   events: CameraEvent[];
@@ -50,6 +51,9 @@ export function parseEvent(raw: unknown): CameraEvent | undefined {
         }
       : undefined,
     bytes: typeof raw.bytes === 'number' ? raw.bytes : 0,
+    ...(raw.activitySummary !== undefined
+      ? { activitySummary: parseEventActivitySummary(raw.activitySummary) }
+      : {}),
   };
 }
 

@@ -8,7 +8,7 @@
 export type HubClusterRole = 'storage' | 'stream' | 'radio' | 'bridge';
 
 export interface HubServiceRequest {
-  method: 'GET' | 'POST' | 'PATCH';
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   path: string;
   data?: Record<string, unknown>;
 }

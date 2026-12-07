@@ -13,7 +13,8 @@ import {
   type PickTextFileFn,
   type SceneScopeOption,
 } from '@haus/ui/components';
-import { availableAction, type HomeDashboard } from '../home/model.js';
+import { availableAction } from '@haus/ha/view/home/actions';
+import type { HomeDashboard } from '../home/model.js';
 import { ConnectedConfigEditor } from './config-editor.js';
 import { buildSceneTargetDetails } from './editor-catalog.js';
 

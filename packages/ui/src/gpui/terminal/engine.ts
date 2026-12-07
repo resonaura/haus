@@ -28,7 +28,10 @@ import {
   type BufferSearchMatch,
   type BufferSelection,
 } from './search.js';
-import { resolveTerminalPalette, type TerminalPalette } from './theme.js';
+import {
+  resolveTerminalPalette,
+  type TerminalPalette,
+} from '../../components/servers/terminal-theme.js';
 
 export interface GpuiXtermEngineOptions {
   readonly readOnly: boolean;

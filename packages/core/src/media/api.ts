@@ -137,3 +137,7 @@ export interface HostMediaManagementPort extends ManagementPort {
   ): () => void;
   callService?(action: HostMediaServiceAction): Promise<unknown>;
 }
+
+export function hasNativeSystemAudio(port: ManagementPort): port is HostMediaManagementPort {
+  return 'startSystemAudio' in port && typeof port.startSystemAudio === 'function';
+}

@@ -77,3 +77,102 @@ export function spawnRawVideoDecoder({
     { stdio: ['ignore', 'pipe', 'pipe'] },
   );
 }
+
+export interface ExtractRawBgrFrameOptions {
+  readonly inputPath?: string;
+  readonly imageBuffer?: Buffer;
+  readonly timestampSeconds?: number;
+  readonly width?: number;
+  readonly height?: number;
+  readonly timeoutMs?: number;
+  readonly runtime?: MediaRuntimeType;
+}
+
+/** Extracts a single scaled raw BGR24 frame from a local recording or encoded image buffer. */
+export async function extractRawBgrFrame({
+  inputPath,
+  imageBuffer,
+  timestampSeconds = 0,
+  width = 320,
+  height = 180,
+  timeoutMs = 15_000,
+  runtime = defaultMediaRuntime,
+}: ExtractRawBgrFrameOptions): Promise<Buffer> {
+  if (
+    (!inputPath && !imageBuffer) ||
+    !Number.isInteger(width) ||
+    width < 16 ||
+    width > 4096 ||
+    !Number.isInteger(height) ||
+    height < 16 ||
+    height > 4096
+  ) {
+    throw new Error('invalid_media_decoder_profile');
+  }
+  const expectedBytes = width * height * 3;
+  const seekSeconds =
+    typeof timestampSeconds === 'number' && Number.isFinite(timestampSeconds) && timestampSeconds > 0
+      ? timestampSeconds
+      : 0;
+  const args = [
+    '-hide_banner',
+    '-loglevel',
+    'error',
+    '-threads',
+    '1',
+    '-filter_threads',
+    '1',
+    ...(inputPath && seekSeconds > 0 ? ['-ss', seekSeconds.toFixed(3)] : []),
+    '-i',
+    inputPath ?? 'pipe:0',
+    '-an',
+    '-frames:v',
+    '1',
+    '-vf',
+    `scale=${width}:${height}:flags=area`,
+    '-pix_fmt',
+    'bgr24',
+    '-f',
+    'rawvideo',
+    'pipe:1',
+  ];
+
+  return new Promise<Buffer>((resolve, reject) => {
+    const child = runtime.spawn('ffmpeg', args, {
+      stdio: [imageBuffer ? 'pipe' : 'ignore', 'pipe', 'pipe'],
+    });
+    const chunks: Buffer[] = [];
+    let total = 0;
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      reject(new Error('media_frame_extract_timeout'));
+    }, timeoutMs);
+    timer.unref();
+
+    child.stdout?.on('data', (chunk: Buffer) => {
+      total += chunk.length;
+      if (total <= expectedBytes + 65536) chunks.push(chunk);
+    });
+    child.on('error', (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      if (code !== 0) {
+        reject(new Error('media_frame_extract_failed'));
+        return;
+      }
+      const frame = Buffer.concat(chunks);
+      if (frame.length < expectedBytes) {
+        reject(new Error('media_frame_extract_incomplete'));
+        return;
+      }
+      resolve(frame.subarray(0, expectedBytes));
+    });
+    if (imageBuffer && child.stdin) {
+      child.stdin.on('error', () => {});
+      child.stdin.end(imageBuffer);
+    }
+  });
+}

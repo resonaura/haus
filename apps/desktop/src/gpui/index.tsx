@@ -30,7 +30,7 @@ import {
   buildGpuiWindowOptions,
   resolveGpuiWindowControlsPlacement,
 } from '../platform/window-controls.js';
-import { readLinuxWindowControls } from '../main/linux-window-controls.js';
+import { readLinuxWindowControls } from '../platform/linux/window-controls.js';
 import { GpuiHomeRuntime } from './home/runtime.js';
 import { LiveHome } from './home/view.js';
 import { CAMERA_STREAM_LIFECYCLE, HostCameraStreams } from '@haus/host/camera/streams';

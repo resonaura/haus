@@ -22,7 +22,7 @@ import {
   cameraHomeKitLabel,
   type HomeKitBridgeQrSvg,
 } from '@haus/ui/components';
-import { availableAction, type DeviceControl } from '../home/model.js';
+import { availableAction, type DeviceControl } from '@haus/ha/view/home/actions';
 
 export interface CameraSettingsApi {
   loadSettings(cameraId: string): Promise<CameraDeviceConfig | undefined>;

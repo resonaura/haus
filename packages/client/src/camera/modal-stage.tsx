@@ -15,7 +15,12 @@ import {
 import type { HostVideoEvent, HostVideoProps } from '@haus/ui/renderers';
 import { rgba } from '@haus/ui/ir';
 import { Text } from '@haus/ui/primitives';
-import type { CameraStreamingContext, DemoCameraPreviewResolver } from './ports.js';
+import type {
+  CameraModalVideoRenderer,
+  CameraPlaybackSpec,
+  CameraStreamingContext,
+  DemoCameraPreviewResolver,
+} from './ports.js';
 
 export function CameraModalViewport({
   cameraId,
@@ -32,6 +37,8 @@ export function CameraModalViewport({
   activeSnapshot,
   liveFrames,
   recordingFrames,
+  playbackSpec,
+  renderVideo,
   demoPreviewSrc = demoCameraFallbackSvgDataUri,
   onStateChange,
   onTimeUpdate,
@@ -54,6 +61,8 @@ export function CameraModalViewport({
   readonly activeSnapshot: string | null;
   readonly liveFrames: NonNullable<HostVideoProps['frameSource']>;
   readonly recordingFrames: NonNullable<HostVideoProps['frameSource']>;
+  readonly playbackSpec?: CameraPlaybackSpec;
+  readonly renderVideo?: CameraModalVideoRenderer;
   readonly demoPreviewSrc?: DemoCameraPreviewResolver;
   readonly muted: boolean;
   readonly onAudioState: HostVideoProps['onAudioState'];
@@ -116,22 +125,41 @@ export function CameraModalViewport({
         fill={fill}
         ambilight
       >
-        <CameraVideo
-          mode={recording ? 'recording' : 'live'}
-          muted={muted}
-          onAudioState={onAudioState}
-          id={recording ? `recording-${selectedRecording?.id}` : `stream-${cameraId}`}
-          frameSource={recording ? recordingFrames : liveFrames}
-          autoPlay={recording ? playing : true}
-          onTimeUpdate={recording ? onTimeUpdate : undefined}
-          fill={fill}
-          ambilight
-          style={cameraStageMediaStyle}
-          onLoadedData={() => onStateChange('playing')}
-          onPlaying={() => onStateChange('playing')}
-          onEnded={() => (recording ? onRecordingEnded() : onStateChange('stopped'))}
-          onError={() => onStateChange('stopped')}
-        />
+        {renderVideo ? (
+          renderVideo({
+            id: recording ? `recording-${selectedRecording?.id}` : `stream-${cameraId}`,
+            cameraId,
+            hub: streaming.hub,
+            recording: selectedRecording,
+            spec: playbackSpec ?? { original: false, startSeconds: 0, seekRevision: 0, attempt: 0 },
+            playing,
+            muted,
+            fill,
+            onAudioState,
+            onLoadedData: () => onStateChange('playing'),
+            onPlaying: () => onStateChange('playing'),
+            onTimeUpdate: recording ? onTimeUpdate : undefined,
+            onEnded: () => (recording ? onRecordingEnded() : onStateChange('stopped')),
+            onError: () => onStateChange('stopped'),
+          })
+        ) : (
+          <CameraVideo
+            mode={recording ? 'recording' : 'live'}
+            muted={muted}
+            onAudioState={onAudioState}
+            id={recording ? `recording-${selectedRecording?.id}` : `stream-${cameraId}`}
+            frameSource={recording ? recordingFrames : liveFrames}
+            autoPlay={recording ? playing : true}
+            onTimeUpdate={recording ? onTimeUpdate : undefined}
+            fill={fill}
+            ambilight
+            style={cameraStageMediaStyle}
+            onLoadedData={() => onStateChange('playing')}
+            onPlaying={() => onStateChange('playing')}
+            onEnded={() => (recording ? onRecordingEnded() : onStateChange('stopped'))}
+            onError={() => onStateChange('stopped')}
+          />
+        )}
       </CameraMediaStage>
     );
   }

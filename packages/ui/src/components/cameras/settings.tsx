@@ -6,7 +6,11 @@ import type {
   CameraTalkbackDestinationConfig,
   CameraTalkbackDestinationMode,
 } from '@haus/core/media';
-import type { CameraControl } from '@haus/core/transport';
+import type {
+  ActivityPerformanceProfile,
+  ActivityTargetKind,
+  CameraControl,
+} from '@haus/core/transport';
 import { CameraRelatedControls, CameraMetadata, type CameraControlAction } from './parameters.js';
 import {
   CameraRecordingSettings,
@@ -102,7 +106,13 @@ export function CameraSettingsPanel({
   activityAssistProcessor,
   activityAssistProcessors,
   activityAssistStatus,
+  activityAssistTargets,
+  activityAssistRecognizePeople,
+  activityAssistProfile,
   onChangeActivityProcessor,
+  onChangeActivityTargets,
+  onChangeActivityRecognizePeople,
+  onChangeActivityProfile,
   indicatorLight,
   nightVision,
   homekitEnabled,
@@ -151,7 +161,13 @@ export function CameraSettingsPanel({
     disabled?: boolean;
   }[];
   readonly activityAssistStatus?: string;
+  readonly activityAssistTargets?: readonly ActivityTargetKind[];
+  readonly activityAssistRecognizePeople?: boolean;
+  readonly activityAssistProfile?: ActivityPerformanceProfile;
   readonly onChangeActivityProcessor?: (processor: string) => void;
+  readonly onChangeActivityTargets?: (targets: ActivityTargetKind[]) => void;
+  readonly onChangeActivityRecognizePeople?: (enabled: boolean) => void;
+  readonly onChangeActivityProfile?: (profile: ActivityPerformanceProfile) => void;
   readonly indicatorLight?: { readonly available: boolean; readonly value: boolean };
   readonly nightVision?: { readonly available: boolean; readonly value: boolean };
   readonly homekitEnabled: boolean;
@@ -213,7 +229,13 @@ export function CameraSettingsPanel({
         activityAssistProcessor={activityAssistProcessor}
         activityAssistProcessors={activityAssistProcessors}
         activityAssistStatus={activityAssistStatus}
+        activityAssistTargets={activityAssistTargets}
+        activityAssistRecognizePeople={activityAssistRecognizePeople}
+        activityAssistProfile={activityAssistProfile}
         onChangeActivityProcessor={onChangeActivityProcessor}
+        onChangeActivityTargets={onChangeActivityTargets}
+        onChangeActivityRecognizePeople={onChangeActivityRecognizePeople}
+        onChangeActivityProfile={onChangeActivityProfile}
         pending={pending}
         onSetRecordingEnabled={onSetRecordingEnabled}
         onSetActivityAssist={onSetActivityAssist}

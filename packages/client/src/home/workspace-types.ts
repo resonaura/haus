@@ -33,13 +33,15 @@ import type { UiContentHost } from '@haus/ui/renderers';
 import type { DesktopWindowControlsMode } from '@haus/ui/tokens';
 import type {
   CameraClientApi,
+  CameraModalVideoRenderer,
   CameraStreamingContext,
   DemoCameraPreviewResolver,
 } from '../camera/ports.js';
 import type { AddDeviceRequest } from '../management/add-device.js';
 import type { ClientSystemAudioProps } from '../media/workspace.js';
 import type { ActiveFallbackMenu, ClientMenuPlatform } from './menus.js';
-import type { DeviceControl, HomeDashboard } from './model.js';
+import type { DeviceControl } from '@haus/ha/view/home/actions';
+import type { HomeDashboard } from './model.js';
 import type { SidebarBackdropPort } from './shell.js';
 
 export interface WorkspaceEditingConfig {
@@ -157,6 +159,7 @@ export interface ClientHomeWorkspaceProps {
     readonly onGo: (route: HomeRoute) => void;
     readonly onContextualSidebarChange: (nav?: SidebarContextualNav) => void;
   }) => ReactNode;
+  readonly renderCameraVideo?: CameraModalVideoRenderer;
   readonly renderCameraModal?: (ctx: {
     readonly cameraId: string;
     readonly allAccessories: HomeDashboard['allAccessories'];

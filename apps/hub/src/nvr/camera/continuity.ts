@@ -68,6 +68,15 @@ export interface ContinuityPlan {
   recordAudio: boolean;
   policyId?: string;
   mode?: 'objects' | 'motion';
+  targets?: Array<'person' | 'pet' | 'vehicle' | 'package' | 'object' | 'motion'>;
+  recognizePeople?: boolean;
+  performanceProfile?: 'eco' | 'balanced' | 'accurate';
+  minConfidence?: number;
+  knownPeople?: Array<{
+    id: string;
+    name: string;
+    samples: Array<{ model: string; embedding: number[] }>;
+  }>;
   postRollSeconds?: number;
   maxEventSeconds?: number;
 }

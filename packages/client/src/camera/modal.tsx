@@ -32,12 +32,13 @@ import {
   useCameraAudio,
 } from '@haus/ui/components';
 import { useCameraHistory } from '@haus/ui/controls';
-import { availableAction, type DeviceControl } from '../home/model.js';
+import { availableAction, type DeviceControl } from '@haus/ha/view/home/actions';
 import { CameraSettingsTabContent } from './modal-settings.js';
 import { CameraModalViewport } from './modal-stage.js';
 import { useCameraPlayback, useCameraSourceAvailability } from './playback.js';
 import type {
   CameraClientApi,
+  CameraModalVideoRenderer,
   CameraQrEncoder,
   CameraStreamingContext,
   DemoCameraPreviewResolver,
@@ -56,6 +57,7 @@ export interface ClientCameraModalProps {
   readonly fetchSnapshot?: (id: string) => Promise<CameraPreviewSnapshot | null>;
   readonly demoPreviewSrc?: DemoCameraPreviewResolver;
   readonly encodeQr?: CameraQrEncoder;
+  readonly renderVideo?: CameraModalVideoRenderer;
   readonly onControl: DeviceControl;
   readonly onPreferencesPatch?: (patch: Partial<Preferences>) => void;
   readonly onClose: () => void;
@@ -74,6 +76,7 @@ export function ClientCameraModal({
   fetchSnapshot,
   demoPreviewSrc = demoCameraFallbackSvgDataUri,
   encodeQr,
+  renderVideo,
   onControl,
   onPreferencesPatch,
   onClose,
@@ -117,6 +120,7 @@ export function ClientCameraModal({
     setPlaying,
     liveFrames,
     recordingFrames,
+    playbackSpec,
     seconds,
     seekTo,
     onTimeUpdate,
@@ -242,6 +246,8 @@ export function ClientCameraModal({
       activeSnapshot={snapshotSrc}
       liveFrames={liveFrames}
       recordingFrames={recordingFrames}
+      playbackSpec={playbackSpec}
+      renderVideo={renderVideo}
       demoPreviewSrc={demoPreviewSrc}
       onStateChange={setLiveState}
       onTimeUpdate={onTimeUpdate}

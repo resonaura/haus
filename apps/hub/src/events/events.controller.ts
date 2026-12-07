@@ -27,7 +27,7 @@ import { Readable } from 'node:stream';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { EVENTS_SERVICE } from './tokens.js';
 import type { EventsService, MediaResult } from './types.js';
-import { CalendarQueryDto, EventsQueryDto } from './events.dto.js';
+import { CalendarQueryDto, EventFrameQueryDto, EventsQueryDto } from './events.dto.js';
 
 @ApiTags('Events')
 @ApiBearerAuth('bearer')
@@ -48,6 +48,7 @@ export class EventsController {
       limit: query.limit ?? 60,
       direction: query.direction ?? 'older',
       kind: query.kind,
+      personId: query.person_id,
       status: query.status,
       cursor: query.cursor,
     });
@@ -87,6 +88,38 @@ export class EventsController {
       throw new NotFoundException({ error: 'event_not_found' });
     }
     return event;
+  }
+
+  @Get('api/events/:id/map')
+  @ApiOperation({
+    summary: 'Get spatial object map, trajectories, exact frames and bounding boxes for an event',
+  })
+  @ApiParam({ name: 'id', description: 'Event UUID' })
+  async getEventMap(@Param('id') id: string) {
+    const map = await this.eventsService.getMap?.(id);
+    if (!map) {
+      throw new NotFoundException({ error: 'event_not_found' });
+    }
+    return map;
+  }
+
+  @Get('api/events/:id/frame')
+  @ApiOperation({ summary: 'Extract an exact JPEG video frame for a recorded event detection' })
+  @ApiParam({ name: 'id', description: 'Event UUID' })
+  async getEventFrame(
+    @Param('id') id: string,
+    @Query() query: EventFrameQueryDto,
+    @Res() res: FastifyReply,
+  ) {
+    if (!this.eventsService.getFrame) {
+      throw new NotFoundException({ error: 'frame_not_found' });
+    }
+    const result = await this.eventsService.getFrame(id, {
+      offsetMs: query.offset_ms,
+      frameIndex: query.frame_index,
+      width: query.width,
+    });
+    return this.sendMediaResult(result, res);
   }
 
   @Get('api/events/:id/source')

@@ -7,12 +7,28 @@
 
 import type { ChildProcess } from 'node:child_process';
 import { constants, existsSync } from 'node:fs';
-import { access } from 'node:fs/promises';
+import { access, unlink } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import type { DetectionKind, VisionWorkerOptions, VisionWorkerPort } from './types.js';
+import type {
+  DetectionEvent,
+  DetectionKind,
+  KnownPersonProfile,
+  VisionCapabilities,
+  VisionWorkerOptions,
+  VisionWorkerPort,
+} from './types.js';
+import { DETECTION_KINDS } from './types.js';
+import {
+  buildVisionWorkerConfig,
+  parseCapabilities,
+  resolveVisionTiming,
+  updateVisionConfigFile,
+  writeInitialVisionConfigFile,
+} from './vision-config.js';
 import { defaultMediaRuntime, MediaRuntime, spawnRawVideoDecoder } from '@haus/media/pipeline';
 
 const FRAME = 320 * 180 * 3;
+const VALID_KINDS = new Set<string>(DETECTION_KINDS);
 
 export interface VisionRuntimeSupportOptions {
   binaryPath?: string;
@@ -29,6 +45,7 @@ export async function isVisionWorkerAvailable(
   } else {
     const envBin = process.env.HAUS_VISION_BIN?.trim();
     if (envBin) binaryCandidates.push(envBin);
+    binaryCandidates.push(new URL('./bin/haus-vision-worker', import.meta.url));
     binaryCandidates.push(new URL('../bin/haus-vision-worker', import.meta.url));
   }
   for (const candidate of binaryCandidates) {
@@ -43,6 +60,13 @@ export async function isVisionWorkerAvailable(
     .catch(() => false);
 }
 
+function asBox4(value: unknown): [number, number, number, number] | undefined {
+  if (!Array.isArray(value) || value.length !== 4) return undefined;
+  const nums = value.map((item) => Number(item));
+  if (nums.some((n) => !Number.isFinite(n))) return undefined;
+  return [nums[0]!, nums[1]!, nums[2]!, nums[3]!];
+}
+
 /** Drop frames while inference is busy. Never queue seconds of obsolete motion analysis. */
 export class VisionWorker implements VisionWorkerPort {
   children: ChildProcess[];
@@ -51,36 +75,53 @@ export class VisionWorker implements VisionWorkerPort {
   lastFrame: number;
   lastResult: number;
   processingMs?: number;
+  capabilities?: VisionCapabilities;
   stopped = false;
   timer?: ReturnType<typeof setInterval>;
   stopping?: Promise<PromiseSettledResult<void>[]>;
+  private configFilePath?: string;
+  private configOptions: VisionWorkerOptions;
 
-  constructor({
-    source,
-    mode = 'objects',
-    headers,
-    onDetection = () => {},
-    spawnProcess,
-    runtime = defaultMediaRuntime,
-    interval = 1500,
-    binaryPath = process.env.HAUS_VISION_BIN,
-    pythonPath = process.env.HAUS_VISION_PYTHON || '/opt/vision-env/bin/python3',
-    scriptPath,
-  }: VisionWorkerOptions) {
+  constructor(options: VisionWorkerOptions) {
+    const {
+      source,
+      mode = 'objects',
+      headers,
+      onDetection = () => {},
+      spawnProcess,
+      runtime = defaultMediaRuntime,
+      interval,
+      binaryPath = process.env.HAUS_VISION_BIN,
+      pythonPath = process.env.HAUS_VISION_PYTHON || '/opt/vision-env/bin/python3',
+      scriptPath,
+      performanceProfile = 'balanced',
+      threads,
+    } = options;
     if (!['objects', 'motion'].includes(mode)) throw new Error('invalid_detection_mode');
+    this.configOptions = options;
     this.children = [];
     this.state = 'starting';
     this.calibrated = false;
     this.lastFrame = this.lastResult = Date.now();
+
+    const timing = resolveVisionTiming(performanceProfile, interval, threads);
     const workerSpawn = spawnProcess ?? runtime.spawnProcess;
 
-    const defaultNativeBin = fileURLToPath(new URL('../bin/haus-vision-worker', import.meta.url));
+    const builtDistBin = fileURLToPath(new URL('./bin/haus-vision-worker', import.meta.url));
+    const legacyDistBin = fileURLToPath(new URL('../bin/haus-vision-worker', import.meta.url));
     const effectiveBinary =
-      binaryPath || (existsSync(defaultNativeBin) ? defaultNativeBin : undefined);
+      binaryPath ||
+      (existsSync(builtDistBin)
+        ? builtDistBin
+        : existsSync(legacyDistBin)
+          ? legacyDistBin
+          : undefined);
 
     let visionProcess: ChildProcess;
     if (effectiveBinary) {
-      visionProcess = workerSpawn(effectiveBinary, [mode], {
+      const cfgPayload = buildVisionWorkerConfig(options);
+      this.configFilePath = writeInitialVisionConfigFile(cfgPayload);
+      visionProcess = workerSpawn(effectiveBinary, [mode, '--config', this.configFilePath], {
         stdio: ['pipe', 'pipe', 'pipe'],
       });
     } else {
@@ -104,22 +145,25 @@ export class VisionWorker implements VisionWorkerPort {
       capturedAt = 0;
 
     visionProcess.stdout?.on('data', (chunk: Buffer | string) => {
-      line = (line + String(chunk)).slice(-16000);
+      line = (line + String(chunk)).slice(-65536);
       const lines = line.split('\n');
       line = lines.pop() || '';
       for (const value of lines) {
         try {
           const item = JSON.parse(value) as {
             type?: string;
+            frameIndex?: number;
+            frameWidth?: number;
+            frameHeight?: number;
             calibrated?: boolean;
             processingMs?: number;
-            detections?: Array<{
-              kind?: string;
-              confidence?: number;
-              box?: [number, number, number, number];
-            }>;
+            capabilities?: unknown;
+            detections?: Array<Record<string, unknown>>;
           };
-          if (item.type === 'ready') ready = true;
+          if (item.type === 'ready') {
+            ready = true;
+            this.capabilities = parseCapabilities(item.capabilities);
+          }
           if (item.type === 'frame') {
             busy = false;
             this.lastResult = Date.now();
@@ -127,14 +171,61 @@ export class VisionWorker implements VisionWorkerPort {
             this.calibrated = item.calibrated === true;
             this.processingMs = item.processingMs;
             if (!this.calibrated) continue;
-            for (const detection of (item.detections || []).slice(0, 3))
-              if (detection.kind && ['person', 'pet', 'vehicle', 'motion'].includes(detection.kind))
-                onDetection({
-                  kind: detection.kind as DetectionKind,
-                  confidence: detection.confidence,
-                  box: detection.box,
-                  at: capturedAt,
-                });
+            const frameIndex =
+              typeof item.frameIndex === 'number' && Number.isInteger(item.frameIndex)
+                ? item.frameIndex
+                : undefined;
+            const frameWidth =
+              typeof item.frameWidth === 'number' && Number.isInteger(item.frameWidth)
+                ? item.frameWidth
+                : 320;
+            const frameHeight =
+              typeof item.frameHeight === 'number' && Number.isInteger(item.frameHeight)
+                ? item.frameHeight
+                : 180;
+            for (const detection of (item.detections || []).slice(0, 8)) {
+              const rawKind = typeof detection.kind === 'string' ? detection.kind : '';
+              if (!VALID_KINDS.has(rawKind)) continue;
+              const event: DetectionEvent = {
+                kind: rawKind as DetectionKind,
+                ...(typeof detection.label === 'string' ? { label: detection.label } : {}),
+                ...(typeof detection.confidence === 'number' &&
+                Number.isFinite(detection.confidence)
+                  ? { confidence: detection.confidence }
+                  : {}),
+                ...(asBox4(detection.box) ? { box: asBox4(detection.box) } : {}),
+                ...(asBox4(detection.normalizedBox)
+                  ? { normalizedBox: asBox4(detection.normalizedBox) }
+                  : {}),
+                ...(typeof detection.trackId === 'number' && Number.isInteger(detection.trackId)
+                  ? { trackId: detection.trackId }
+                  : {}),
+                ...(typeof detection.frameIndex === 'number' &&
+                Number.isInteger(detection.frameIndex)
+                  ? { frameIndex: detection.frameIndex }
+                  : frameIndex !== undefined
+                    ? { frameIndex }
+                    : {}),
+                frameWidth,
+                frameHeight,
+                ...(typeof detection.personId === 'string' && detection.personId
+                  ? { personId: detection.personId }
+                  : {}),
+                ...(typeof detection.personName === 'string' && detection.personName
+                  ? { personName: detection.personName }
+                  : {}),
+                ...(typeof detection.personScore === 'number' &&
+                Number.isFinite(detection.personScore)
+                  ? { personScore: detection.personScore }
+                  : {}),
+                ...(typeof detection.stationaryFrames === 'number' &&
+                Number.isInteger(detection.stationaryFrames)
+                  ? { stationaryFrames: detection.stationaryFrames }
+                  : {}),
+                at: capturedAt,
+              };
+              onDetection(event);
+            }
           }
         } catch {
           /* An invalid diagnostic line cannot create a detection. */
@@ -152,7 +243,7 @@ export class VisionWorker implements VisionWorkerPort {
       headers,
       width: 320,
       height: 180,
-      fps: 1,
+      fps: timing.fps,
       runtime: decoderRuntime,
     });
     this.children.push(decoder);
@@ -172,7 +263,9 @@ export class VisionWorker implements VisionWorkerPort {
           if (ready && !busy && this.lastFrame >= due && !this.stopped) {
             busy = true;
             capturedAt = this.lastFrame;
-            due = this.lastFrame + Math.max(interval, (this.processingMs || 0) * 4);
+            due =
+              this.lastFrame +
+              Math.max(timing.intervalMs, (this.processingMs || 0) * timing.backpressureMultiplier);
             visionProcess.stdin?.write(pending);
             pending = Buffer.alloc(FRAME);
           }
@@ -195,6 +288,15 @@ export class VisionWorker implements VisionWorkerPort {
     this.timer.unref();
   }
 
+  async updateKnownPeople(people: readonly KnownPersonProfile[]): Promise<void> {
+    if (this.stopped || !this.configFilePath) return;
+    this.configOptions = { ...this.configOptions, knownPeople: people };
+    await updateVisionConfigFile(
+      this.configFilePath,
+      buildVisionWorkerConfig(this.configOptions),
+    ).catch(() => {});
+  }
+
   fail() {
     if (!this.stopped) {
       this.state = 'failed';
@@ -206,6 +308,8 @@ export class VisionWorker implements VisionWorkerPort {
     if (this.stopped) return this.stopping ?? Promise.allSettled([]);
     this.stopped = true;
     if (this.timer) clearInterval(this.timer);
+    const configPath = this.configFilePath;
+    this.configFilePath = undefined;
     this.stopping = Promise.allSettled(
       this.children.map(
         (child) =>
@@ -220,7 +324,9 @@ export class VisionWorker implements VisionWorkerPort {
             child.kill('SIGTERM');
           }),
       ),
-    );
+    ).finally(async () => {
+      if (configPath) await unlink(configPath).catch(() => {});
+    });
     return this.stopping;
   }
 }

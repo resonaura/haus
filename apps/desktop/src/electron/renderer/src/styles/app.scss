@@ -1,0 +1,155 @@
+/*
+ * Haus — A thoughtful home.
+ * Copyright © 2026 Andrii Vynohradov. All rights reserved.
+ * Licensed under the GNU General Public License v3.0 or later; see LICENSE.
+ * SPDX-License-Identifier: GPL-3.0-or-later.
+ */
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  color: var(--haus-text-primary, #f5f5f7);
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Segoe UI', system-ui,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  user-select: none;
+}
+
+html[data-theme='light'],
+html[data-theme='light'] body,
+html[data-theme='light'] #root {
+  color: var(--haus-text-primary, #1c1c1c);
+}
+
+[data-haus-topbar='shared'],
+#onboarding-topbar {
+  -webkit-app-region: drag;
+}
+
+[data-haus-topbar='shared'] :is(button, a, input, select, textarea, [role='button'], [tabindex]),
+#onboarding-topbar :is(button, a, input, select, textarea, [role='button'], [tabindex]) {
+  -webkit-app-region: no-drag;
+}
+
+html[data-material='none'],
+html[data-material='none'] body {
+  background: var(--haus-bg, #0e0e10);
+}
+
+html[data-material='vibrancy'],
+html[data-material='vibrancy'] body,
+html[data-material='acrylic'],
+html[data-material='acrylic'] body,
+html[data-material='blur-my-shell'],
+html[data-material='blur-my-shell'] body,
+html[data-material='kwin-blur'],
+html[data-material='kwin-blur'] body,
+html[data-material='hyprland-blur'],
+html[data-material='hyprland-blur'] body {
+  background: transparent;
+}
+
+.haus-xterm-host {
+  width: 100%;
+  height: 100%;
+  padding: 10px 12px;
+  user-select: text;
+}
+
+.haus-xterm-host .xterm {
+  width: 100%;
+  height: 100%;
+}
+
+.haus-xterm-host .xterm-viewport {
+  background-color: transparent !important;
+}
+
+.app-recovery {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 24px;
+  background: #0e0e10;
+  color: #f5f5f7;
+}
+
+.recovery-card {
+  max-width: 440px;
+  width: 100%;
+  padding: 28px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.recovery-card h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.recovery-card p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: rgba(245, 245, 247, 0.72);
+}
+
+.recovery-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.recovery-actions button,
+.recovery-copy {
+  appearance: none;
+  border-radius: 10px;
+  padding: 9px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #f5f5f7;
+  color: #111113;
+}
+
+.recovery-actions button.is-secondary,
+.recovery-copy {
+  background: rgba(255, 255, 255, 0.08);
+  color: #f5f5f7;
+}
+
+.recovery-feedback {
+  min-height: 18px;
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.recovery-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f5f5f7;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}

@@ -184,6 +184,10 @@ const PG_BIGINT_COLUMN_NAMES = new Set([
   'timestamp',
   'start_ts',
   'ts_ms',
+  'first_seen_at',
+  'last_seen_at',
+  'best_frame_at',
+  'captured_at',
 ]);
 
 /** Upgrades 64-bit timestamp/byte columns from SQLite `integer` to PostgreSQL `bigint`. */

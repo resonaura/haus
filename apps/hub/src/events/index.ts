@@ -21,3 +21,4 @@ export * from './archive/archive.js';
 export * from './archive/recovery.js';
 export * from './archive/cache.js';
 export * from './recorder/index.js';
+export * from './intelligence/index.js';

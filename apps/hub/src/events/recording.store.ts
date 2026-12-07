@@ -8,7 +8,6 @@ import {
   isPostgresSource,
   isSupportedDataSource,
   sqlParams,
-  tableExists,
 } from '../storage/dialect.js';
 import {
   getDataSourcePendingQueue,
@@ -25,8 +24,6 @@ import { toEventRecord, toRawEvent } from './recording.mapper.js';
 import { RecordingQueries } from './recording.queries.js';
 import {
   CameraAvailabilityEntity,
-  EventArchiveEntity,
-  EventArchiveLocationEntity,
   EventArchiveStateEntity,
   RecordingEventEntity,
   RecordingSettingEntity,
@@ -34,6 +31,11 @@ import {
 import type { CameraAvailabilityRow, RecordingEventRow } from './recording.entities.js';
 import { RecordingMediaManager, type MissingLocalMedia } from './recording.media.js';
 import { RecordingArchiveCatalog } from './recording.archive.js';
+import {
+  ActivityIntelligenceStore,
+  buildEventDetection,
+  type ActivityObservationInput,
+} from './intelligence/index.js';
 
 export * from './recording.types.js';
 export * from './recording.media.js';
@@ -45,6 +47,7 @@ export class RecordingStore {
   private readonly transactions?: Transactions;
   private readonly isPg: boolean;
   readonly archive: RecordingArchiveCatalog;
+  readonly intelligence: ActivityIntelligenceStore;
   private acceptingWrites = true;
   private closeTask: Promise<void> | null = null;
   private readonly overrideCache = new Map<string, Record<string, unknown>>();
@@ -64,6 +67,10 @@ export class RecordingStore {
     this.mediaManager = new RecordingMediaManager(this.media, this);
     this.archive = new RecordingArchiveCatalog({
       isPg: this.isPg,
+      read: (operation) => this.read(operation),
+      write: (operation) => this.write(operation),
+    });
+    this.intelligence = new ActivityIntelligenceStore({
       read: (operation) => this.read(operation),
       write: (operation) => this.write(operation),
     });
@@ -171,9 +178,9 @@ export class RecordingStore {
     at: number,
     endAt: number,
     sensorId?: string,
+    observation?: ActivityObservationInput,
   ): Promise<EventRecord> {
     const id = randomUUID();
-    const detections: EventDetection[] = [{ kind, at, sensorId }];
     const row: Partial<RecordingEventRow> = {
       id,
       cameraId,
@@ -181,9 +188,13 @@ export class RecordingStore {
       endAt,
       status: 'recording',
       kinds: JSON.stringify([kind]),
-      detections: JSON.stringify(detections),
+      detections: JSON.stringify([buildEventDetection(kind, at, sensorId, observation)]),
     };
-    await this.write((manager) => manager.insert(RecordingEventEntity, row));
+    await this.write(async (manager) => {
+      await manager.insert(RecordingEventEntity, row);
+      if (observation)
+        await this.intelligence.recordObservationsWith(manager, id, cameraId, at, [observation]);
+    });
     const event = await this.get(id);
     if (!event) throw Error('recording_event_missing');
     return event;
@@ -195,7 +206,13 @@ export class RecordingStore {
     startAt: number;
     endAt: number;
     kinds: string[];
+    observations?: ActivityObservationInput[];
   }): Promise<EventRecord | null> {
+    const detections = event.observations?.length
+      ? event.observations
+          .slice(0, 64)
+          .map((obs) => buildEventDetection(obs.kind, obs.capturedAt, 'haus_activity_assist', obs))
+      : [{ kind: event.kinds[0], at: event.startAt, sensorId: 'haus_activity_assist' }];
     const row: Partial<RecordingEventRow> = {
       id: event.id,
       cameraId: event.cameraId,
@@ -203,21 +220,21 @@ export class RecordingStore {
       endAt: event.endAt,
       status: 'recording',
       kinds: JSON.stringify(event.kinds),
-      detections: JSON.stringify([
-        { kind: event.kinds[0], at: event.startAt, sensorId: 'haus_activity_assist' },
-      ]),
+      detections: JSON.stringify(detections),
       localOriginal: false,
       localPlayback: false,
     };
-    await this.write((manager) =>
-      manager
-        .createQueryBuilder()
-        .insert()
-        .into(RecordingEventEntity)
-        .values(row)
-        .orIgnore()
-        .execute(),
-    );
+    await this.write(async (manager) => {
+      await manager.createQueryBuilder().insert().into(RecordingEventEntity).values(row).orIgnore().execute();
+      if (event.observations?.length)
+        await this.intelligence.recordObservationsWith(
+          manager,
+          event.id,
+          event.cameraId,
+          event.startAt,
+          event.observations,
+        );
+    });
     return this.get(event.id);
   }
 
@@ -247,25 +264,27 @@ export class RecordingStore {
     endAt: number,
     sensorId?: string,
     maxEndAt = Infinity,
+    observation?: ActivityObservationInput,
   ): Promise<EventRecord | null> {
     return this.write(async (manager) => {
       const old = await manager.findOneBy(RecordingEventEntity, { id });
       if (!old || old.status !== 'recording') return null;
       const detections = [
         ...(JSON.parse(old.detections) as EventDetection[]),
-        { kind, at, sensorId },
+        buildEventDetection(kind, at, sensorId, observation),
       ].slice(-500);
       const kinds = [...new Set([...(JSON.parse(old.kinds as string) as string[]), kind])];
-      await manager.update(
-        RecordingEventEntity,
-        { id },
-        {
-          startAt: Math.min(old.startAt, at),
-          endAt: Math.min(maxEndAt, Math.max(old.endAt, endAt)),
-          kinds: JSON.stringify(kinds),
-          detections: JSON.stringify(detections),
-        },
-      );
+      const nextStartAt = Math.min(old.startAt, at);
+      await manager.update(RecordingEventEntity, { id }, {
+        startAt: nextStartAt,
+        endAt: Math.min(maxEndAt, Math.max(old.endAt, endAt)),
+        kinds: JSON.stringify(kinds),
+        detections: JSON.stringify(detections),
+      });
+      if (observation) {
+        const origin = old.mediaStartAt ?? nextStartAt;
+        await this.intelligence.recordObservationsWith(manager, id, old.cameraId, origin, [observation]);
+      }
       const updated = await manager.findOneBy(RecordingEventEntity, { id });
       return updated ? toEventRecord(toRawEvent(updated)) : null;
     });
@@ -302,21 +321,21 @@ export class RecordingStore {
     } = {},
   ): Promise<EventRecord | null> {
     await this.write(async (manager) => {
-      await this.clearArchiveWith(manager, id);
+      await this.archive.clearWith(manager, id);
       const current = await manager.findOneBy(RecordingEventEntity, { id });
-      await manager.update(
-        RecordingEventEntity,
-        { id },
-        {
-          status,
-          duration,
-          bytes,
-          error,
-          playbackVersion,
-          mediaStartAt: mediaStartAt ?? current?.mediaStartAt ?? null,
-          localOriginal: true,
-        },
-      );
+      const resolvedMediaStart = mediaStartAt ?? current?.mediaStartAt ?? null;
+      await manager.update(RecordingEventEntity, { id }, {
+        status,
+        duration,
+        bytes,
+        error,
+        playbackVersion,
+        mediaStartAt: resolvedMediaStart,
+        localOriginal: true,
+      });
+      if (resolvedMediaStart !== null) {
+        await this.intelligence.alignEventMediaStartWith(manager, id, resolvedMediaStart);
+      }
     });
     return this.get(id);
   }
@@ -335,7 +354,7 @@ export class RecordingStore {
     diagnostics: Record<string, unknown> = {},
   ): Promise<void> {
     await this.write(async (manager) => {
-      await this.clearArchiveWith(manager, id, 'prepared');
+      await this.archive.clearWith(manager, id, 'prepared');
       await manager.query(
         sqlParams(
           this.isPg,
@@ -347,7 +366,7 @@ export class RecordingStore {
   }
 
   async clearArchive(id: string, variant?: string): Promise<void> {
-    await this.write((manager) => this.clearArchiveWith(manager, id, variant));
+    await this.write((manager) => this.archive.clearWith(manager, id, variant));
   }
 
   async archiveGeneration(): Promise<number> {
@@ -359,7 +378,9 @@ export class RecordingStore {
   }
 
   async markArchiveChanged(): Promise<void> {
-    await this.write((manager) => this.markArchiveChangedWith(manager));
+    await this.write(async (manager) => {
+      await manager.query('UPDATE event_archive_state SET generation=generation+1 WHERE id=1');
+    });
   }
 
   list(options: RecordingEventListOptions = {}): Promise<{
@@ -439,6 +460,7 @@ export class RecordingStore {
 
   async deleteEvent(id: string): Promise<void> {
     await this.write(async (manager) => {
+      await this.intelligence.deleteEventDataWith(manager, id);
       await manager.delete(RecordingEventEntity, { id });
     });
   }
@@ -458,40 +480,18 @@ export class RecordingStore {
     return this.closeTask;
   }
 
-  private async clearArchiveWith(
-    manager: EntityManager,
-    id: string,
-    variant?: string,
-  ): Promise<void> {
-    const where = variant ? { eventId: id, variant } : { eventId: id };
-    const descriptors = await manager.delete(EventArchiveEntity, where);
-    const locations = await manager.delete(EventArchiveLocationEntity, where);
-    if ((descriptors.affected ?? 0) > 0 || (locations.affected ?? 0) > 0) {
-      await this.markArchiveChangedWith(manager);
-    }
-    if (await tableExists(manager, this.isPg, 'cluster_media')) {
-      await manager.query(sqlParams(this.isPg, 'DELETE FROM cluster_media WHERE event_id=?'), [id]);
-    }
-  }
-
-  private async markArchiveChangedWith(manager: EntityManager): Promise<void> {
-    await manager.query('UPDATE event_archive_state SET generation=generation+1 WHERE id=1');
-  }
-
   private async write<T>(operation: (manager: EntityManager) => Promise<T>): Promise<T> {
     if (!this.acceptingWrites) throw Error('recording_store_closed');
     if (this.transactions) return this.transactions.run(operation);
     const isolation = this.isPg ? 'READ COMMITTED' : 'SERIALIZABLE';
-    return this.schedule(() => this.source.transaction(isolation, operation));
-  }
-
-  private schedule<T>(operation: () => Promise<T>): Promise<T> {
-    return scheduleDataSourceOperation(this.source, operation);
+    return scheduleDataSourceOperation(this.source, () =>
+      this.source.transaction(isolation, operation),
+    );
   }
 
   private read<T>(operation: (manager: EntityManager) => Promise<T>): Promise<T> {
     if (!this.acceptingWrites) return Promise.reject(Error('recording_store_closed'));
     if (this.transactions) return this.transactions.read(operation);
-    return this.schedule(() => operation(this.source.manager));
+    return scheduleDataSourceOperation(this.source, () => operation(this.source.manager));
   }
 }

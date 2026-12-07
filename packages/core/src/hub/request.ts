@@ -6,6 +6,11 @@
  */
 
 import { isRecord } from '../record.js';
+import {
+  isActivityMapQueryPath,
+  isValidMotionDetectionPatch,
+  validateActivityServiceOperation,
+} from './activity-validation.js';
 import { validateHubServiceOperation } from './service-validation.js';
 import type { HubServiceRequest } from './types.js';
 
@@ -13,7 +18,7 @@ import type { HubServiceRequest } from './types.js';
 export function validateHubServiceRequest(input: unknown): HubServiceRequest {
   if (
     !isRecord(input) ||
-    !['GET', 'POST', 'PATCH'].includes(String(input.method)) ||
+    !['GET', 'POST', 'PATCH', 'DELETE'].includes(String(input.method)) ||
     typeof input.path !== 'string' ||
     input.path.length > 2048 ||
     JSON.stringify(input).length > 65536 ||
@@ -22,7 +27,9 @@ export function validateHubServiceRequest(input: unknown): HubServiceRequest {
   )
     throw new Error('Invalid Haus service request.');
   const url = new URL(input.path, 'http://haus.invalid');
-  const service = validateHubServiceOperation(input.method, url.pathname, input.data);
+  const service =
+    validateHubServiceOperation(input.method, url.pathname, input.data) ||
+    validateActivityServiceOperation(input.method, url.pathname, input.data);
   const camera = /^\/api\/cameras\/camera\.[a-z0-9_]+$/.test(url.pathname);
   const record = /^\/api\/cameras\/camera\.[a-z0-9_]+\/record$/.test(url.pathname);
   const homekit =
@@ -55,7 +62,11 @@ export function validateHubServiceRequest(input: unknown): HubServiceRequest {
       !operating)
   )
     throw new Error('This Haus service operation is unavailable.');
-  if (!['/api/events', '/api/events/calendar'].includes(url.pathname) && url.search)
+  if (
+    !['/api/events', '/api/events/calendar'].includes(url.pathname) &&
+    !isActivityMapQueryPath(url.pathname) &&
+    url.search
+  )
     throw new Error('Invalid Haus service query.');
   for (const [key, value] of url.searchParams) {
     if (
@@ -66,6 +77,7 @@ export function validateHubServiceRequest(input: unknown): HubServiceRequest {
         'cursor',
         'limit',
         'kind',
+        'person_id',
         'status',
         'direction',
         'boundaries',
@@ -74,7 +86,7 @@ export function validateHubServiceRequest(input: unknown): HubServiceRequest {
     )
       throw new Error('Invalid timeline filter.');
   }
-  if (input.method === 'GET' && input.data !== undefined)
+  if ((input.method === 'GET' || input.method === 'DELETE') && input.data !== undefined)
     throw new Error('Unexpected Haus service form.');
   if (
     !service &&
@@ -131,16 +143,7 @@ export function validateHubServiceRequest(input: unknown): HubServiceRequest {
         throw new Error('Choose a valid camera microphone source.');
     }
     if (input.data.motionDetection !== undefined) {
-      const motion = input.data.motionDetection;
-      if (
-        !isRecord(motion) ||
-        Object.keys(motion).some((key) => !['enabled', 'mode', 'processor'].includes(key)) ||
-        typeof motion.enabled !== 'boolean' ||
-        !['objects', 'motion'].includes(String(motion.mode)) ||
-        (motion.processor !== undefined &&
-          (typeof motion.processor !== 'string' ||
-            !/^[a-zA-Z0-9_.:-]{1,128}$/.test(motion.processor)))
-      )
+      if (!isValidMotionDetectionPatch(input.data.motionDetection, { allowProcessor: true }))
         throw new Error('Invalid motion recording settings.');
     }
     if (input.data.enabled !== undefined && typeof input.data.enabled !== 'boolean')

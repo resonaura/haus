@@ -16,7 +16,7 @@ import { pathToFileURL } from 'node:url';
 import { chromium } from '@playwright/test';
 import react from '@vitejs/plugin-react';
 import { createServer, type Plugin } from 'vite';
-import { loadYuzuOSTrafficLights, type YuzuOSCapabilities } from '../src/main/yuzuos-appearance.ts';
+import { loadYuzuOSTrafficLights, type YuzuOSCapabilities } from '../src/platform/linux/yuzuos-appearance.ts';
 import type { NativeEvent, TrafficLightArtwork, WindowChrome } from '@haus/host/types';
 
 declare global {

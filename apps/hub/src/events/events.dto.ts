@@ -57,14 +57,22 @@ export class EventsQueryDto {
 
   @ApiPropertyOptional({
     description: 'Filter by classification or trigger kind',
-    enum: ['motion', 'person', 'pet', 'vehicle', 'doorbell', 'manual'],
+    enum: ['motion', 'person', 'pet', 'animal', 'vehicle', 'package', 'object', 'doorbell', 'manual'],
     example: 'motion',
   })
   @IsOptional()
-  @IsIn(['motion', 'person', 'pet', 'vehicle', 'doorbell', 'manual'], {
+  @IsIn(['motion', 'person', 'pet', 'animal', 'vehicle', 'package', 'object', 'doorbell', 'manual'], {
     message: 'invalid_kind',
   })
   kind?: string;
+
+  @ApiPropertyOptional({
+    description: 'Filter by recognized known person UUID',
+    example: '123e4567-e89b-12d3-a456-426614174000',
+  })
+  @IsOptional()
+  @Matches(/^[a-f0-9-]{36}$/, { message: 'invalid_person' })
+  person_id?: string;
 
   @ApiPropertyOptional({
     description: 'Filter by recording and preparation status',
@@ -97,4 +105,29 @@ export class CalendarQueryDto {
   @IsString({ message: 'invalid_calendar' })
   @IsNotEmpty({ message: 'invalid_calendar' })
   boundaries!: string;
+}
+
+export class EventFrameQueryDto {
+  @ApiPropertyOptional({ description: 'Timestamp offset in milliseconds from recording start' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'invalid_frame_query' })
+  @Min(0, { message: 'invalid_frame_query' })
+  @Max(600000, { message: 'invalid_frame_query' })
+  offset_ms?: number;
+
+  @ApiPropertyOptional({ description: 'Analyzed frame index recorded in event map' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'invalid_frame_query' })
+  @Min(0, { message: 'invalid_frame_query' })
+  frame_index?: number;
+
+  @ApiPropertyOptional({ description: 'Requested JPEG width in pixels (160-1280)' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'invalid_frame_query' })
+  @Min(160, { message: 'invalid_frame_query' })
+  @Max(1280, { message: 'invalid_frame_query' })
+  width?: number;
 }

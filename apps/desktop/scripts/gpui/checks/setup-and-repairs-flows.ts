@@ -8,7 +8,7 @@ import { createTestRoot, hasNativeTestRenderer } from '@gpuix/react/testing';
 import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
 import { defaults } from '@haus/ha/view/preferences';
 import { requireGpuiBun } from '../../../src/gpui/bun.js';
-import { getGpuiIconRenderService } from '../../../src/gpui/home/brand-service.js';
+import { getHostIconRenderService } from '@haus/host/runtime/brand-icons';
 import { HomeWorkspace } from '../../../src/gpui/home/workspace.js';
 
 requireGpuiBun();
@@ -265,5 +265,5 @@ try {
   if (!KEEP_SHOTS) {
     rmSync(SHOT_DIR, { recursive: true, force: true });
   }
-  await getGpuiIconRenderService().dispose();
+  await getHostIconRenderService().dispose();
 }

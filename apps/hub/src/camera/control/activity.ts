@@ -6,6 +6,7 @@
  */
 
 import { activityId as activityKey } from '@haus/media/activity';
+import type { ActivityObservationInput } from '../../events/intelligence/types.js';
 
 export { activityKey };
 
@@ -50,10 +51,20 @@ interface CameraActivityEntry {
 const nativeCameraSensor = (sensor: CameraActivitySensor): boolean =>
   sensor.source === 'device' || sensor.cameraNative === true;
 
+const SOFTWARE_ACTIVITY_KINDS = new Set([
+  'motion',
+  'person',
+  'pet',
+  'vehicle',
+  'package',
+  'object',
+]);
+
 /** One authority for recording and HA state. Raw sensors are never rewritten. */
 export class CameraActivity {
   recorder: {
     trigger(id: string, kind: string, source: string, at: number): Promise<unknown>;
+    recordObservation?(id: string, observation: ActivityObservationInput): Promise<unknown> | unknown;
   };
   motion: {
     status(id: string): { state: string; fresh?: boolean };
@@ -70,6 +81,7 @@ export class CameraActivity {
   }: {
     recorder: {
       trigger(id: string, kind: string, source: string, at: number): Promise<unknown>;
+      recordObservation?(id: string, observation: ActivityObservationInput): Promise<unknown> | unknown;
     };
     motion: {
       status(id: string): { state: string; fresh?: boolean };
@@ -141,6 +153,7 @@ export class CameraActivity {
     source: string,
     at = this.now(),
     recordingManaged = false,
+    observation?: ActivityObservationInput,
   ): void {
     const entry = this.entries.get(id);
     if (
@@ -158,6 +171,9 @@ export class CameraActivity {
     entry.delivered.set(kind, this.now());
     if (recordingManaged || this.captureNative?.(id, kind, source, at)) return;
     try {
+      if (observation) {
+        void Promise.resolve(this.recorder.recordObservation?.(id, observation)).catch(() => {});
+      }
       void this.recorder.trigger(id, kind, source, at).catch(() => {});
     } catch {
       /* State remains useful in stream-only mode. */
@@ -215,9 +231,53 @@ export class CameraActivity {
     }
   }
 
-  software(id: string, event: { kind: string; at?: number; recordingManaged?: boolean }): void {
-    if (!['motion', 'person', 'pet', 'vehicle'].includes(event.kind)) return;
-    this.accept(id, event.kind, 'haus_activity_assist', event.at, event.recordingManaged === true);
+  software(
+    id: string,
+    event: {
+      kind: string;
+      label?: string;
+      confidence?: number;
+      trackId?: number;
+      frameIndex?: number;
+      frameWidth?: number;
+      frameHeight?: number;
+      box?: [number, number, number, number];
+      normalizedBox?: [number, number, number, number];
+      personId?: string;
+      personName?: string;
+      personScore?: number;
+      at?: number;
+      recordingManaged?: boolean;
+    },
+  ): void {
+    if (!SOFTWARE_ACTIVITY_KINDS.has(event.kind)) return;
+    const at = event.at ?? this.now();
+    const observation: ActivityObservationInput | undefined =
+      event.box || event.normalizedBox || event.personId || event.frameIndex !== undefined
+        ? {
+            kind: event.kind,
+            label: event.label,
+            confidence: event.confidence,
+            trackId: event.trackId,
+            frameIndex: event.frameIndex,
+            frameWidth: event.frameWidth,
+            frameHeight: event.frameHeight,
+            box: event.box,
+            normalizedBox: event.normalizedBox,
+            personId: event.personId,
+            personName: event.personName,
+            personScore: event.personScore,
+            capturedAt: at,
+          }
+        : undefined;
+    this.accept(
+      id,
+      event.kind,
+      'haus_activity_assist',
+      event.at,
+      event.recordingManaged === true,
+      observation,
+    );
   }
 
   activeSensors(camera: { id: string }): { id: string; kind: string; active: boolean }[] {

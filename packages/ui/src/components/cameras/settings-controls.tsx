@@ -1,8 +1,30 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import type { ReactNode } from 'react';
+import type { ActivityPerformanceProfile, ActivityTargetKind } from '@haus/core/transport';
 import { corners, insets, pct, rgba } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
 import { Button, Grid, HausSwitch, Row, Select, Stack, Text } from '../../primitives/index.js';
+
+const ACTIVITY_TARGET_OPTIONS: readonly {
+  readonly value: ActivityTargetKind;
+  readonly label: string;
+}[] = [
+  { value: 'person', label: 'People' },
+  { value: 'pet', label: 'Animals' },
+  { value: 'vehicle', label: 'Vehicles' },
+  { value: 'package', label: 'Packages' },
+  { value: 'object', label: 'Other objects' },
+  { value: 'motion', label: 'Motion' },
+];
+
+const ACTIVITY_PROFILE_OPTIONS: readonly {
+  readonly value: ActivityPerformanceProfile;
+  readonly label: string;
+}[] = [
+  { value: 'eco', label: 'Eco (Raspberry Pi)' },
+  { value: 'balanced', label: 'Balanced' },
+  { value: 'accurate', label: 'Accurate' },
+];
 export const surfaceCardStyle = {
   layout: { padding: insets(14) },
   material: new SolidMaterial(rgba(255, 255, 255, 0.06)),
@@ -22,7 +44,13 @@ export function CameraRecordingSettings({
   activityAssistProcessor,
   activityAssistProcessors,
   activityAssistStatus,
+  activityAssistTargets,
+  activityAssistRecognizePeople,
+  activityAssistProfile,
   onChangeActivityProcessor,
+  onChangeActivityTargets,
+  onChangeActivityRecognizePeople,
+  onChangeActivityProfile,
   pending,
   onSetRecordingEnabled,
   onSetActivityAssist,
@@ -40,13 +68,32 @@ export function CameraRecordingSettings({
     disabled?: boolean;
   }[];
   readonly activityAssistStatus?: string;
+  readonly activityAssistTargets?: readonly ActivityTargetKind[];
+  readonly activityAssistRecognizePeople?: boolean;
+  readonly activityAssistProfile?: ActivityPerformanceProfile;
   readonly onChangeActivityProcessor?: (processor: string) => void;
+  readonly onChangeActivityTargets?: (targets: ActivityTargetKind[]) => void;
+  readonly onChangeActivityRecognizePeople?: (enabled: boolean) => void;
+  readonly onChangeActivityProfile?: (profile: ActivityPerformanceProfile) => void;
   readonly pending: boolean;
   readonly onSetRecordingEnabled: (enabled: boolean) => void;
   readonly onSetActivityAssist: (enabled: boolean, mode: 'objects' | 'motion') => void;
   readonly children?: ReactNode;
 }) {
   const controlsDisabled = pending || !settingsLoaded;
+  const activeTargets: readonly ActivityTargetKind[] =
+    activityAssistTargets && activityAssistTargets.length > 0
+      ? activityAssistTargets
+      : ['person', 'pet', 'vehicle', 'package'];
+  const toggleTarget = (kind: ActivityTargetKind) => {
+    if (!onChangeActivityTargets) return;
+    const exists = activeTargets.includes(kind);
+    if (exists && activeTargets.length <= 1) return;
+    const next = exists
+      ? activeTargets.filter((item) => item !== kind)
+      : [...activeTargets, kind];
+    onChangeActivityTargets(next);
+  };
   const choiceButton = (id: string, label: string, selected: boolean, onPress: () => void) => (
     <Button
       key={id}
@@ -108,6 +155,58 @@ export function CameraRecordingSettings({
             if (activityAssistMode !== 'motion') onSetActivityAssist(true, 'motion');
           })}
         </Grid>
+      )}
+      {activityAssistEnabled &&
+        activityAssistSupported &&
+        activityAssistMode === 'objects' &&
+        onChangeActivityTargets && (
+          <Stack gapPx={6}>
+            <Text size={11} style={mutedText}>
+              Detect categories
+            </Text>
+            <Grid columns={2} gapPx={6}>
+              {ACTIVITY_TARGET_OPTIONS.map((option) =>
+                choiceButton(
+                  `camera-activity-target-${option.value}`,
+                  option.label,
+                  activeTargets.includes(option.value),
+                  () => toggleTarget(option.value),
+                ),
+              )}
+            </Grid>
+          </Stack>
+        )}
+      {activityAssistEnabled &&
+        activityAssistSupported &&
+        activityAssistMode === 'objects' &&
+        onChangeActivityRecognizePeople && (
+          <Row justify="between" align="center" style={{ layout: { width: pct(100) } }}>
+            <Text size={12} style={inkText}>
+              Recognize known people
+            </Text>
+            <HausSwitch
+              id="camera-activity-recognize-people"
+              aria-label="Recognize known people"
+              checked={activityAssistRecognizePeople !== false}
+              disabled={controlsDisabled}
+              onChange={onChangeActivityRecognizePeople}
+            />
+          </Row>
+        )}
+      {activityAssistEnabled && activityAssistSupported && onChangeActivityProfile && (
+        <Stack gapPx={6}>
+          <Text size={11} style={mutedText}>
+            Performance profile
+          </Text>
+          <Select<ActivityPerformanceProfile>
+            id="camera-activity-profile"
+            aria-label="Activity Assist performance profile"
+            value={activityAssistProfile ?? 'balanced'}
+            items={ACTIVITY_PROFILE_OPTIONS}
+            disabled={controlsDisabled}
+            onChange={onChangeActivityProfile}
+          />
+        </Stack>
       )}
       {activityAssistSupported && onChangeActivityProcessor && activityAssistProcessors?.length && (
         <Stack gapPx={6}>

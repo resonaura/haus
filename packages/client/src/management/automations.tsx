@@ -14,7 +14,7 @@ import {
   type PickTextFileFn,
   type PortableAutomationItem,
 } from '@haus/ui/components';
-import { availableAction, type DeviceControl } from '../home/model.js';
+import { availableAction, type DeviceControl } from '@haus/ha/view/home/actions';
 import { ConnectedConfigEditor } from './config-editor.js';
 import { buildDesktopEditorCatalog, buildPortableAutomationItems } from './editor-catalog.js';
 

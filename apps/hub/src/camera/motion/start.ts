@@ -7,6 +7,7 @@
 
 import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import type { KnownPersonProfile } from '@haus/ai';
 import { nodeJson } from '@haus/servers';
 import { nvrCameraSource } from '../source-url.js';
 import type { AutonomousActivity, NodeTarget } from './activity.js';
@@ -42,6 +43,48 @@ export function motionRevision(cameras: readonly MotionCamera[]): string {
   );
 }
 
+export async function eachMotionWorker<T>(
+  items: readonly T[],
+  visit: (item: T) => Promise<void>,
+): Promise<void> {
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(8, items.length) }, async () => {
+      for (;;) {
+        const index = next++;
+        if (index >= items.length) return;
+        await visit(items[index]!);
+      }
+    }),
+  );
+}
+
+export function motionConfigHash(camera: MotionCamera): string {
+  const m = camera.motionDetection;
+  return JSON.stringify([
+    m?.mode,
+    m?.targets,
+    m?.recognizePeople,
+    m?.performanceProfile,
+    m?.minConfidence,
+  ]);
+}
+
+function workerOptionsFor(
+  camera: MotionCamera,
+  knownPeople: readonly KnownPersonProfile[] | undefined,
+): Record<string, unknown> {
+  const m = camera.motionDetection;
+  const recognize = m?.recognizePeople !== false;
+  return {
+    ...(m?.targets?.length ? { targets: m.targets } : {}),
+    ...(m?.recognizePeople !== undefined ? { recognizePeople: m.recognizePeople } : {}),
+    ...(recognize && knownPeople?.length ? { knownPeople } : {}),
+    ...(m?.performanceProfile ? { performanceProfile: m.performanceProfile } : {}),
+    ...(typeof m?.minConfidence === 'number' ? { minConfidence: m.minConfidence } : {}),
+  };
+}
+
 export interface MotionStartController {
   stopped: boolean;
   epoch: number;
@@ -61,6 +104,7 @@ export interface MotionStartController {
   cooldowns: Map<string, number>;
   now(): number;
   isCurrent?(camera: MotionCamera): boolean;
+  loadKnownPeople?(): Promise<KnownPersonProfile[]>;
   candidates(camera?: MotionCamera): AnalysisNode[];
   release(cameraId: string): Promise<void>;
   deliver(camera: MotionCamera, event: MotionDetectionEvent, expected?: MotionJob): unknown;
@@ -106,6 +150,12 @@ export async function startMotionCamera(
     }),
   ]);
   if (!currentAcquisition(controller, camera, epoch)) return;
+  const knownPeople =
+    mode === 'objects' && camera.motionDetection?.recognizePeople !== false
+      ? await controller.loadKnownPeople?.().catch(() => [])
+      : undefined;
+  const extraOpts = workerOptionsFor(camera, knownPeople);
+  const configHash = motionConfigHash(camera);
   for (const node of controller.candidates(camera).slice(0, 3)) {
     const entry = { id: camera.id, source, expires: controller.now() + 45000 };
     const lease = randomBytes(24).toString('hex');
@@ -116,7 +166,7 @@ export async function startMotionCamera(
       const url = new URL(`/cluster/source/${lease}/${resource}`, origin).href;
       const remote = (await nodeJson(node as NodeTarget, '/v1/detectors', {
         method: 'POST',
-        data: { source: url, mode },
+        data: { source: url, mode, ...extraOpts },
         timeout: 5000,
         signal: controller.abort.signal,
       })) as { id?: string };
@@ -129,6 +179,7 @@ export async function startMotionCamera(
         lease,
         entry,
         mode,
+        configHash,
         state: 'starting',
         sequence: 0,
       };
@@ -159,13 +210,14 @@ export async function startMotionCamera(
   ) {
     return;
   }
-  const job: MotionJob = { local: true, mode };
+  const job: MotionJob = { local: true, mode, configHash };
   const WorkerCtor = controller.worker;
   const worker = new WorkerCtor({
     source,
     mode,
     headers: `Authorization: Bearer ${controller.config.token ?? ''}\r\n`,
     interval: 2500,
+    ...extraOpts,
     onDetection: (event) => controller.deliver(camera, event, job),
   });
   job.worker = worker;
@@ -191,6 +243,12 @@ export async function startNvrMotionCamera(
     if (index >= 0) choices.splice(index, 1);
     choices.unshift(prior);
   }
+  const knownPeople =
+    mode === 'objects' && camera.motionDetection?.recognizePeople !== false
+      ? await controller.loadKnownPeople?.().catch(() => [])
+      : undefined;
+  const extraOpts = workerOptionsFor(camera, knownPeople);
+  const configHash = motionConfigHash(camera);
   for (const node of choices.slice(0, 3)) {
     try {
       if (
@@ -204,6 +262,7 @@ export async function startNvrMotionCamera(
           node,
           policyId: status.policyId,
           mode,
+          configHash,
           state: status.state,
           sequence: 0,
         });
@@ -216,7 +275,7 @@ export async function startNvrMotionCamera(
       const entry = await sessions.ensure(camera, owner, false, node);
       const remote = (await nodeJson(node as NodeTarget, '/v1/detectors', {
         method: 'POST',
-        data: { cameraSessionId: entry.id, owner, mode },
+        data: { cameraSessionId: entry.id, owner, mode, ...extraOpts },
         timeout: 5000,
         signal: controller.abort.signal,
       })) as { id?: string };
@@ -229,6 +288,7 @@ export async function startNvrMotionCamera(
         sessionId: entry.id,
         sessionOwner: owner,
         mode,
+        configHash,
         state: 'starting',
         sequence: 0,
       });
@@ -257,12 +317,13 @@ export async function startNvrMotionCamera(
   await controller.autonomous?.prepareLocal(camera.id);
   if (!currentAcquisition(controller, camera, epoch)) return;
   const source = nvrCameraSource(camera, sessions.registry());
-  const job: MotionJob = { local: true, mode };
+  const job: MotionJob = { local: true, mode, configHash };
   const WorkerCtor = controller.worker;
   job.worker = new WorkerCtor({
     source: source.url,
     mode,
     interval: 2500,
+    ...extraOpts,
     onDetection: (event) => controller.deliver(camera, event, job),
   });
   controller.jobs.set(camera.id, job);

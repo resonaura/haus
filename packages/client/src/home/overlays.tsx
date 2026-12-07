@@ -24,7 +24,8 @@ import { ConnectedConfigEditor } from '../management/config-editor.js';
 import { ScenePreviewModal } from '../management/scenes.js';
 import { DeviceDetailsModal } from './device-modal.js';
 import type { ActiveFallbackMenu } from './menus.js';
-import type { DeviceControl, HomeDevice } from './model.js';
+import type { DeviceControl } from '@haus/ha/view/home/actions';
+import type { HomeDevice } from './model.js';
 
 export interface DeviceModalOverlayProps {
   readonly device: HomeDevice;

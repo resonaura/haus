@@ -4,6 +4,7 @@ import type { Preferences } from '@haus/core/preferences';
 import { friendlyEntityLabel } from '@haus/core/transport';
 import type { Snapshot } from '@haus/ha/types';
 import { formatTemperature } from '@haus/ha/view/format-temperature';
+import { availableAction, type DeviceControl, type DeviceIntent } from '@haus/ha/view/home/actions';
 import { toDeviceBrandIconInput } from '@haus/ha/view/home/device-icon';
 import { heaterModeLabel, isKettle, knownTemperature } from '@haus/ha/view/water-heater';
 import {
@@ -24,12 +25,7 @@ import {
   PrinterSuppliesSection,
   collectEntityMetrics,
 } from './controls-specialty.js';
-import {
-  availableAction,
-  type DeviceControl,
-  type DeviceIntent,
-  type HomeDevice,
-} from './model.js';
+import type { HomeDevice } from './model.js';
 
 function humanizeState(raw: string): string {
   const cleaned = raw.replaceAll('_', ' ').trim();

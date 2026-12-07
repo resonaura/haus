@@ -6,6 +6,7 @@
  */
 
 import { access } from 'node:fs/promises';
+import type { KnownPersonProfile } from '@haus/ai';
 import { nodeJson, nodeRequest } from '@haus/servers';
 import { AutonomousActivity, type NodeTarget } from './activity.js';
 import {
@@ -15,8 +16,15 @@ import {
   analysisProcessors,
   type AnalysisNode,
 } from './placement.js';
-import { MAX_ASSIST_DELAY_MS, type MotionDetectionMode } from './settings.js';
-import { motionRevision, startMotionCamera, startNvrMotionCamera } from './start.js';
+import { filterAssistObservation, type MotionDetectionMode } from './settings.js';
+import {
+  eachMotionWorker,
+  motionConfigHash,
+  motionRevision,
+  startMotionCamera,
+  startNvrMotionCamera,
+} from './start.js';
+import type { ActivityObservationInput } from '../../events/intelligence/types.js';
 import type {
   ActivityStorePort,
   LocalCapacityMonitor,
@@ -29,25 +37,19 @@ import type {
   MotionWarmPort,
 } from './types.js';
 
-async function eachWorker<T>(
-  items: readonly T[],
-  visit: (item: T) => Promise<void>,
-): Promise<void> {
-  let next = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(8, items.length) }, async () => {
-      for (;;) {
-        const index = next++;
-        if (index >= items.length) return;
-        await visit(items[index]!);
-      }
-    }),
-  );
-}
-
 export interface MotionRecorderPort {
   store?: ActivityStorePort;
-  trigger?(cameraId: string, kind: string, source: string, at: number): Promise<unknown> | unknown;
+  trigger?(
+    cameraId: string,
+    kind: string,
+    source: string,
+    at: number,
+    observation?: ActivityObservationInput,
+  ): Promise<unknown> | unknown;
+  recordObservation?(
+    cameraId: string,
+    observation: ActivityObservationInput,
+  ): Promise<unknown> | unknown;
 }
 
 export interface MotionOptions {
@@ -139,6 +141,18 @@ export class Motion {
     return Boolean(this.capacity?.pressured || this.capacity?.analysisPressured);
   }
 
+  loadKnownPeople(): Promise<KnownPersonProfile[]> {
+    return this.recorder.store?.intelligence?.people?.workerProfiles() ?? Promise.resolve([]);
+  }
+
+  async refreshKnownPeople(): Promise<void> {
+    const people = await this.loadKnownPeople().catch(() => [] as KnownPersonProfile[]);
+    await Promise.allSettled(
+      [...this.jobs.values()].map((job) => job.worker?.updateKnownPeople?.(people)),
+    );
+    this.autonomous?.sent.clear();
+  }
+
   sync(cameras: MotionCamera[]): void {
     const revision = motionRevision(cameras);
     if (this.revision !== revision) this.epoch += 1;
@@ -159,6 +173,7 @@ export class Motion {
         !analysisAssignment(camera, job) ||
         !camera.motionDetection?.enabled ||
         camera.motionDetection.mode !== job.mode ||
+        (job.configHash !== undefined && motionConfigHash(camera) !== job.configHash) ||
         Boolean(job.autonomous) !== wantsAutonomous
       ) {
         void this.release(id).catch(() => {});
@@ -270,23 +285,29 @@ export class Motion {
 
   deliver(camera: MotionCamera, event: MotionDetectionEvent, expected?: MotionJob): unknown {
     // A compromised/late worker cannot backdate or flood recording triggers.
-    if (
-      !['motion', 'person', 'pet', 'vehicle'].includes(event.kind) ||
-      typeof event.at !== 'number' ||
-      !Number.isFinite(event.at) ||
-      Math.abs(this.now() - event.at) > MAX_ASSIST_DELAY_MS
-    ) {
-      return;
-    }
+    const observation = filterAssistObservation(camera.motionDetection, event, this.now());
+    if (!observation) return;
     const job = this.jobs.get(camera.id);
     if (!job || (expected && job !== expected)) return;
+    // Persist every spatial frame observation before trigger debouncing so full trajectories stay intact.
+    if (camera.motionDetection?.recordMap !== false) {
+      void Promise.resolve(this.recorder.recordObservation?.(camera.id, observation)).catch(
+        () => {},
+      );
+    }
     if (this.now() - (job.delivered?.[event.kind] ?? 0) < 3000) return;
     job.delivered ??= {};
     job.delivered[event.kind] = this.now();
     try {
       if (this.onDetection) return this.onDetection(camera.id, event);
       return Promise.resolve(
-        this.recorder.trigger?.(camera.id, event.kind, 'haus_software_motion', event.at),
+        this.recorder.trigger?.(
+          camera.id,
+          event.kind,
+          'haus_software_motion',
+          observation.capturedAt,
+          observation,
+        ),
       ).catch(() => {});
     } catch {}
   }
@@ -335,7 +356,7 @@ export class Motion {
           (camera.available ||
             (this.autonomous?.active(camera.id) && this.autonomous.enabled(camera))),
       );
-      await eachWorker([...this.jobs], async ([id, job]) => {
+      await eachMotionWorker([...this.jobs], async ([id, job]) => {
         if (this.stopped || this.jobs.get(id) !== job) return;
         const camera = enabled.find((item) => item.id === id);
         const wantsAutonomous = Boolean(
@@ -348,6 +369,7 @@ export class Motion {
           !camera ||
           !analysisAssignment(camera, job) ||
           camera.motionDetection?.mode !== job.mode ||
+          (job.configHash !== undefined && motionConfigHash(camera) !== job.configHash) ||
           Boolean(job.autonomous) !== wantsAutonomous
         ) {
           await this.release(id);

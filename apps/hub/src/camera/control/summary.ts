@@ -50,11 +50,18 @@ export function resolveMotionDetection(value: unknown): MotionDetectionSettings 
   if (value && typeof value === 'object' && !Array.isArray(value)) {
     const record = value as Record<string, unknown>;
     if (typeof record.enabled === 'boolean') {
-      return {
-        enabled: record.enabled,
-        mode: record.mode === 'motion' ? 'motion' : 'objects',
-        ...(typeof record.processor === 'string' ? { processor: record.processor } : {}),
-      };
+      try {
+        return motionSettings({
+          ...record,
+          mode: record.mode === 'motion' ? 'motion' : 'objects',
+        });
+      } catch {
+        return {
+          enabled: record.enabled,
+          mode: record.mode === 'motion' ? 'motion' : 'objects',
+          ...(typeof record.processor === 'string' ? { processor: record.processor } : {}),
+        };
+      }
     }
   }
   return { enabled: false, mode: 'objects' };

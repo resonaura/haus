@@ -10,7 +10,7 @@ import type { HapticPort } from '@haus/ui/controls';
 import type { WindowControlsPlacement } from '@haus/ui/tokens';
 import { NativeClipboard } from '../platform/clipboard.js';
 import { NativeMenuService } from '../platform/menus.js';
-import type { ContextMenuItem } from '../shared/native.js';
+import type { ContextMenuItem } from '@haus/ui/web';
 import { validateExternalUrl } from '@haus/host/validation';
 
 export function createNodeTextFilePicker(

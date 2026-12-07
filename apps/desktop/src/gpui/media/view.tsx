@@ -9,10 +9,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ConnectedMediaCategoryBanner,
   ConnectedUniversalMediaView,
-  hasNativeSystemAudio,
   type ClientMediaProps,
   type ClientSystemAudioProps,
 } from '@haus/client/media';
+import { hasNativeSystemAudio } from '@haus/core/media';
 import type { ManagementPort } from '@haus/core/transport';
 import {
   createDesktopSystemAudioLifecycle,

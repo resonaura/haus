@@ -16,6 +16,7 @@ import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import type { EventsFilter, EventsService, MediaResult } from './types.js';
 import { RecordingStore } from './recording.store.js';
+import { EventFrameExtractor } from './intelligence/index.js';
 import { PlaybackPreparation } from './playback.js';
 import { parseRange } from './range.js';
 import { Recorder } from './recorder/recorder.js';
@@ -23,6 +24,7 @@ import { Recorder } from './recorder/recorder.js';
 @Injectable()
 export class DefaultEventsService implements EventsService {
   private readonly preparation: PlaybackPreparation;
+  private readonly frameExtractor = new EventFrameExtractor();
 
   constructor(
     @Optional() private readonly store?: RecordingStore,
@@ -55,6 +57,7 @@ export class DefaultEventsService implements EventsService {
       limit: filter.limit ?? 60,
       direction: filter.direction ?? 'older',
       kind: filter.kind,
+      personId: filter.personId,
       status: filter.status,
       cursor: filter.cursor,
     });
@@ -88,7 +91,35 @@ export class DefaultEventsService implements EventsService {
 
   async get(id: string): Promise<unknown> {
     if (!this.store) return null;
-    return this.store.get(id);
+    const event = await this.store.get(id);
+    if (!event) return null;
+    const activitySummary = await this.store.intelligence.getEventSummary(id).catch(() => undefined);
+    return activitySummary?.hasMap ? { ...event, activitySummary } : event;
+  }
+
+  async getMap(id: string): Promise<unknown> {
+    if (!this.store) return null;
+    return this.store.intelligence.getEventMap(id);
+  }
+
+  async getFrame(
+    id: string,
+    options: { offsetMs?: number; frameIndex?: number; width?: number },
+  ): Promise<MediaResult> {
+    if (!this.store) {
+      return { status: 404, mime: 'text/plain', error: 'media_not_found' };
+    }
+    const extracted = await this.frameExtractor.extract(this.store, id, options);
+    if (!extracted) {
+      return { status: 404, mime: 'text/plain', error: 'frame_not_found' };
+    }
+    return {
+      status: 200,
+      mime: 'image/jpeg',
+      size: extracted.buffer.length,
+      headers: { 'X-Haus-Frame-Offset-Ms': extracted.offsetMs },
+      stream: extracted.buffer,
+    };
   }
 
   async getSource(id: string): Promise<unknown> {

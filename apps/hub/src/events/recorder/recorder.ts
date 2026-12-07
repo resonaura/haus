@@ -8,11 +8,12 @@
 import { stat } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { EventRecord } from '../recording.types.js';
+import { ActivityObservationBuffer, type ActivityObservationInput } from '../intelligence/index.js';
 import { maintainCaptureBuffers, startCaptureBuffer, terminateCaptureBuffer } from './buffer.js';
 import { probe } from './compatible.js';
 import { cleanStaleRecorderTemps, finalizeRecordedEvent } from './finalize.js';
 import { prepareEventPlaybackPinned } from './prepare.js';
-import { MediaQueue } from './queue.js';
+import { buildProcessingStatus, MediaQueue } from './queue.js';
 import { PrimarySourceRecovery } from './recovery.js';
 import { bufferDirectoryPath, readBufferSegments, type SegmentPart } from './segments.js';
 import type {
@@ -46,6 +47,7 @@ export class Recorder {
   private readonly localBuffers = new Map<string, RecorderBuffer>();
   buffers = new Map<string, RecorderBuffer>();
   readonly active = new Map<string, EventRecord>();
+  private readonly observationBuffer = new ActivityObservationBuffer();
   readonly triggers = new Map<string, Promise<void>>();
   readonly finalizing = new Set<string>();
   readonly playbackJobs = new Map<string, Promise<string>>();
@@ -201,8 +203,26 @@ export class Recorder {
     kind = 'manual',
     sensorId?: string,
     at = Date.now(),
+    observation?: ActivityObservationInput,
   ): Promise<EventRecord> {
-    return this.withCamera(cameraId, () => this.triggerEvent(cameraId, kind, sensorId, at));
+    return this.withCamera(cameraId, () =>
+      this.triggerEvent(cameraId, kind, sensorId, at, observation),
+    );
+  }
+
+  async recordObservation(cameraId: string, observation: ActivityObservationInput): Promise<void> {
+    if (this.stopped) return;
+    const current = this.active.get(cameraId);
+    if (current && current.status === 'recording') {
+      await this.store.intelligence?.recordObservations(
+        current.id,
+        cameraId,
+        current.mediaStartAt ?? current.startAt,
+        [observation],
+      );
+      return;
+    }
+    this.observationBuffer.push(cameraId, observation);
   }
 
   withCamera<T>(cameraId: string, operation: () => Promise<T>): Promise<T> {
@@ -223,6 +243,7 @@ export class Recorder {
     kind: string,
     sensorId?: string,
     at = Date.now(),
+    observation?: ActivityObservationInput,
   ): Promise<EventRecord> {
     if (this.stopped) throw Error('recorder_stopped');
     const camera = this.cameras?.find((item) => item.id === cameraId);
@@ -239,6 +260,7 @@ export class Recorder {
         Math.min(endAt, current.startAt + this.config.max_event_seconds * 1000),
         sensorId,
         Math.min(at, current.startAt) + this.config.max_event_seconds * 1000,
+        observation,
       );
       if (event) {
         this.active.set(cameraId, event);
@@ -255,7 +277,13 @@ export class Recorder {
       throw new Error('recording_storage_limit');
     }
     if (this.stopped) throw Error('recorder_stopped');
-    const event = await this.store.create(cameraId, kind, at, endAt, sensorId);
+    const event = await this.store.create(cameraId, kind, at, endAt, sensorId, observation);
+    const buffered = this.observationBuffer.drain(cameraId, at);
+    if (buffered.length) {
+      void this.store.intelligence
+        ?.recordObservations(event.id, cameraId, at, buffered)
+        .catch(() => {});
+    }
     this.active.set(cameraId, event);
     if (!this.stopped && this.useCapture) void this.capture?.record(event).catch(() => {});
     this.onChange();
@@ -374,27 +402,7 @@ export class Recorder {
   }
 
   processingStatus(): RecorderProcessingStatus {
-    const remoteAt = Math.min(...this.remotePreparing.values());
-    return {
-      active: this.encoding.active || this.remotePreparing.size > 0,
-      activeKind: this.encoding.activeWork
-        ? this.encoding.activeWork.priority >= 20
-          ? 'playback'
-          : this.encoding.activeWork.priority >= 10
-            ? 'capture'
-            : 'prefetch'
-        : this.remotePreparing.size
-          ? 'nvr-playback'
-          : undefined,
-      elapsedMs: this.encoding.activeWork
-        ? Math.max(0, Date.now() - this.encoding.activeWork.startedAt)
-        : this.remotePreparing.size
-          ? Math.max(0, Date.now() - remoteAt)
-          : 0,
-      remote: this.remotePreparing.size,
-      queued: this.encoding.pending.length,
-      preparing: this.playbackJobs.size,
-    };
+    return buildProcessingStatus(this.encoding, this.remotePreparing, this.playbackJobs.size);
   }
 
   preparePlayback(
