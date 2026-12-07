@@ -11,8 +11,8 @@ import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
 import { colorToken, pct, px, SolidMaterial } from '@haus/ui/ir';
 import { HausUiProvider, Text, VideoSurface } from '@haus/ui/primitives';
 import { useState } from 'react';
+import { ClientShell } from '@haus/client/home';
 import { GpuiCameraStreams } from '../../src/gpui/camera/stream.js';
-import { DesktopShell } from '../../src/gpui/shell.js';
 import { GpuiWindow } from '../../src/gpui/window.js';
 import { captureMovingFrames } from './capture.js';
 import { closeMacFixtureWindow } from './close.js';
@@ -47,7 +47,12 @@ const videoHeight = 360;
 function VideoFixture() {
   const [route, setRoute] = useState<HomeRoute>('home');
   return (
-    <DesktopShell route={route} onSelect={setRoute} sidebar={window.sidebar}>
+    <ClientShell
+      route={route}
+      onSelect={setRoute}
+      sidebar={window.sidebar}
+      trafficLights={process.platform === 'darwin'}
+    >
       {route === 'home' ? (
         <CompactDashboard title="Home">
           <Text tone="secondary">Select Cameras to open the fixture.</Text>
@@ -78,7 +83,7 @@ function VideoFixture() {
           />
         </CompactDashboard>
       )}
-    </DesktopShell>
+    </ClientShell>
   );
 }
 

@@ -5,22 +5,14 @@ import type { HostVideoFramePlayback } from '@haus/ui/renderers';
 import { CameraVideo, DeviceTile } from '@haus/ui/components';
 import { HausButton, Stack, Text } from '@haus/ui/primitives';
 import { colorToken, pct, px, SolidMaterial, type UiStyleSpec } from '@haus/ui/ir';
-import type { GpuiCameraStreams } from './stream.js';
+import type { CameraStreamPort } from './ports.js';
 
 const videoStyle: UiStyleSpec = {
   layout: { width: pct(100), height: px(320) },
   material: new SolidMaterial(colorToken('surface')),
 };
 
-function CameraFrame({
-  hub,
-  id,
-  streams,
-}: {
-  hub: string;
-  id: string;
-  streams: GpuiCameraStreams;
-}) {
+function CameraFrame({ hub, id, streams }: { hub: string; id: string; streams: CameraStreamPort }) {
   const [state, setState] = useState<'connecting' | 'playing' | 'reconnecting' | 'stopped'>(
     'connecting',
   );
@@ -80,7 +72,7 @@ export function CameraSection({
 }: {
   hub: string;
   cameras: readonly { id: string; name: string; available: boolean }[];
-  streams: GpuiCameraStreams;
+  streams: CameraStreamPort;
   initialCamera?: string;
 }) {
   const [selected, setSelected] = useState<string | null>(initialCamera ?? null);

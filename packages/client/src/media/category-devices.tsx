@@ -6,15 +6,11 @@
  */
 
 import { useCallback, type ReactNode, type RefObject } from 'react';
-import type { ManagementPort } from '@haus/core/transport';
-import type { Snapshot } from '@haus/ha/types';
-import type { Preferences } from '@haus/ha/view/preferences';
 import { isActiveLight } from '@haus/ha/view/room-devices';
-import { useOnNow } from '@haus/ui/controls';
-import type { DeviceControl, HomeDashboard, HomeDevice } from '@haus/client/home';
 import { RoomSection, UiIcon, roomIcon, type HomeRoute } from '@haus/ui/components';
+import { useOnNow } from '@haus/ui/controls';
 import { Box, Stack, Text } from '@haus/ui/primitives';
-import { GpuiMediaCategoryBanner } from './view.js';
+import type { HomeDashboard, HomeDevice } from '../home/model.js';
 
 function deviceCountCaption(count: number): string {
   return `${count} ${count === 1 ? 'device' : 'devices'}`;
@@ -23,26 +19,18 @@ function deviceCountCaption(count: number): string {
 export function CategoryDevicesContent({
   category,
   home,
-  snapshot,
-  preferences,
-  management,
   roomIcons,
   userLightOffRef,
+  mediaHeader,
   renderDevices,
-  onControl,
-  onPreferencesPatch,
   onGo,
 }: {
   readonly category: HomeDashboard['categories'][number];
   readonly home: HomeDashboard;
-  readonly snapshot: Snapshot;
-  readonly preferences: Preferences;
-  readonly management?: ManagementPort;
   readonly roomIcons: Readonly<Record<string, string>>;
   readonly userLightOffRef?: RefObject<Map<string, number>>;
+  readonly mediaHeader?: ReactNode;
   readonly renderDevices: (devices: readonly HomeDevice[]) => ReactNode;
-  readonly onControl: DeviceControl;
-  readonly onPreferencesPatch?: (patch: Partial<Preferences>) => void;
   readonly onGo: (route: HomeRoute) => void;
 }) {
   const onNowEnabled = category.id === 'lights';
@@ -62,18 +50,6 @@ export function CategoryDevicesContent({
   const retained = onNowEnabled ? onNow.retained : new Set<string>();
   const remaining = category.devices.filter((item) => !retained.has(item.id));
 
-  const mediaHeader =
-    category.id === 'media' ? (
-      <GpuiMediaCategoryBanner
-        snapshot={snapshot}
-        preferences={preferences}
-        management={management}
-        onControl={onControl}
-        onPreferencesPatch={onPreferencesPatch}
-        onGo={onGo}
-      />
-    ) : null;
-
   if (!category.devices.length) {
     return (
       <Stack gapPx={12}>
@@ -90,9 +66,7 @@ export function CategoryDevicesContent({
   }
   const orderedAreaIds = [
     ...home.navigationRooms.map((room) => room.id).filter((id) => byArea.has(id)),
-    ...[...byArea.keys()].filter(
-      (id) => !home.navigationRooms.some((room) => item_eq(room.id, id)),
-    ),
+    ...[...byArea.keys()].filter((id) => !home.navigationRooms.some((room) => room.id === id)),
   ];
 
   return (
@@ -139,8 +113,4 @@ export function CategoryDevicesContent({
       })}
     </Stack>
   );
-}
-
-function item_eq(a: string, b: string): boolean {
-  return a === b;
 }

@@ -6,12 +6,18 @@
  */
 
 import type { ContextMenuItem } from '@haus/ui/web';
+import type {
+  CameraDiagnostic,
+  CameraSnapshotFrame,
+  CameraWarmRequest,
+  CameraWarmStatus,
+} from '@haus/core/transport';
 import type { BrandIconHint, BrandIconKind } from '@haus/core/brands';
 import type { ConnectionSecurity } from '@haus/core/protocol';
 import type { HubSecurityMigration, HubSecurityState } from '@haus/core/hub';
 import type { IconAppearance, ResolvedIconVariation } from '@haus/icons';
 
-export type { BrandIconHint, BrandIconKind, ContextMenuItem };
+export type { BrandIconHint, BrandIconKind, CameraSnapshotFrame, ContextMenuItem };
 
 export interface BrandIconTileStyle {
   readonly appearance: IconAppearance;
@@ -144,7 +150,7 @@ export interface HausNative {
   serverTerminalAck(sessionId: string, bytes: number): void;
   serverTerminalClose(sessionId: string): Promise<void>;
   onServerTerminal(callback: (event: import('./terminal').ServerTerminalEvent) => void): () => void;
-  logCamera?(event: import('./camera-diagnostics').CameraDiagnostic): void;
+  logCamera?(event: CameraDiagnostic): void;
   logHelperDiagnostic?(event: import('@haus/core/helper-protocol').HelperDiagnostic): void;
   updateTouchBar(model: import('@haus/touchbar').TouchBarSnapshot): Promise<void>;
   onTouchBarAction(callback: (event: { id: string; revision: number }) => void): () => void;
@@ -165,9 +171,7 @@ export interface HausNative {
   stopTalk(): Promise<void>;
   saveRecording(id: string): Promise<boolean>;
   saveRecoveryKit(): Promise<boolean>;
-  cameraWarm(
-    request: import('./camera').CameraWarmRequest,
-  ): Promise<import('@haus/core/transport').CameraWarmStatus | null>;
+  cameraWarm(request: CameraWarmRequest): Promise<CameraWarmStatus | null>;
   helper<T = unknown>(request: {
     method: 'GET' | 'POST' | 'PATCH';
     path: string;
@@ -330,11 +334,4 @@ export interface TrafficLightArtwork {
       Record<'active' | 'inactive' | 'hover' | 'pressed' | 'disabled', string>
     >
   >;
-}
-
-export interface CameraSnapshotFrame {
-  image: string;
-  receivedAt: number;
-  capturedAt?: number;
-  fresh: boolean;
 }

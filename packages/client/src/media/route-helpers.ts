@@ -18,8 +18,8 @@ import {
 import type { Preferences } from '@haus/core/preferences';
 import { buildMediaSessionAction } from '@haus/ha/media';
 import type { HausAction, Snapshot } from '@haus/ha/types';
-import type { ActiveIntercomUiSession } from '@haus/ui/components';
-import { clampVolumePct, hubRouteSessionId } from './helpers';
+import type { ActiveIntercomUiSession, SystemDriverUiStatus } from '@haus/ui/components';
+import { clampVolumePct, hubRouteSessionId } from './helpers.js';
 
 export type HubMediaRequester = (
   method: 'GET' | 'POST' | 'PATCH',
@@ -264,7 +264,7 @@ export function formatRouteDisplayLabel(
 }
 
 export function buildSystemDriverWorkspaceProps(input: {
-  readonly systemDriverStatus?: import('@haus/ui/components').SystemDriverUiStatus;
+  readonly systemDriverStatus?: SystemDriverUiStatus;
   readonly firstTimeHausAudioPrompt?: boolean;
   readonly onInstallSystemDriver?: () => Promise<void>;
   readonly onSelectSystemAudioAsDefault?: () => Promise<void>;

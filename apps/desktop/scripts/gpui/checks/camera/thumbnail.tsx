@@ -10,8 +10,8 @@ import { CameraPreviewTile } from '@haus/ui/components';
 import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
 import { insets, pct, px, rgba, SolidMaterial } from '@haus/ui/ir';
 import { Box, HausUiProvider } from '@haus/ui/primitives';
+import { LiveCameraThumbnail } from '@haus/client/camera';
 import { requireGpuiBun } from '../../../../src/gpui/bun.js';
-import { LiveCameraThumbnail } from '../../../../src/gpui/home/cameras.js';
 
 requireGpuiBun();
 assert(hasNativeTestRenderer, 'GPUIX native test renderer is required for camera thumbnail check');

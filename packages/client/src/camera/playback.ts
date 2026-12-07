@@ -1,15 +1,43 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { canPlayOriginalImmediately, recordingSeek, type CameraEvent } from '@haus/core/transport';
+import {
+  CameraSourceGrace,
+  cameraSourceAvailable,
+  canPlayOriginalImmediately,
+  recordingSeek,
+  type CameraEvent,
+} from '@haus/core/transport';
 import type { CameraLiveState } from '@haus/ui/components';
 import type { HostVideoEvent, HostVideoFramePlayback } from '@haus/ui/renderers';
-import type { GpuiCameraStreams } from './stream.js';
+import type { CameraStreamingContext } from './ports.js';
 
-export function useNativeCameraPlayback(
+export function useCameraSourceAvailability(entityState: string, demo?: boolean): boolean {
+  const sourceGrace = useRef<CameraSourceGrace | null>(null);
+  if (!sourceGrace.current)
+    sourceGrace.current = new CameraSourceGrace(demo ? 'idle' : entityState);
+  const [available, setAvailable] = useState(
+    () => Boolean(demo) || cameraSourceAvailable(entityState),
+  );
+  useEffect(() => {
+    const grace = sourceGrace.current;
+    if (!grace) return;
+    const observed = grace.observe(entityState, performance.now());
+    setAvailable(Boolean(demo) || observed);
+    if (!demo && ['unknown', 'unavailable'].includes(entityState) && observed) {
+      const timer = setTimeout(() => {
+        setAvailable(grace.observe(entityState, performance.now()));
+      }, grace.remaining(performance.now()));
+      return () => clearTimeout(timer);
+    }
+  }, [demo, entityState]);
+  return available;
+}
+
+export function useCameraPlayback(
   cameraId: string,
   recording: CameraEvent | undefined,
-  streaming: { readonly hub: string; readonly streams: GpuiCameraStreams } | undefined,
+  streaming: CameraStreamingContext | undefined,
 ) {
   const [attempt, setAttempt] = useState(0);
   const [liveState, setLiveState] = useState<CameraLiveState>('connecting');
@@ -66,11 +94,11 @@ export function useNativeCameraPlayback(
   );
   const seekTo = (time: number, target = recording) => {
     if (!target) return;
-    const id = target.id;
+    const targetId = target.id;
     const next = recordingSeek(time, target.duration);
-    position.current = { id, seconds: next };
+    position.current = { id: targetId, seconds: next };
     setSeconds(next);
-    setSeek((previous) => ({ id, seconds: next, revision: previous.revision + 1 }));
+    setSeek((previous) => ({ id: targetId, seconds: next, revision: previous.revision + 1 }));
     setLiveState('connecting');
   };
   const setPlaying = (next: boolean | ((previous: boolean) => boolean)) => {

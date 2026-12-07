@@ -1,13 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import type {
-  CameraAvailability,
-  CameraDeviceConfig,
-  CameraEvent,
-  CameraHomeKitStatus,
-  CameraOperatingControl,
-  CameraSpotlightCommand,
-} from '@haus/core/transport';
+import { isRecord } from '@haus/core/record';
 import {
   asStringArray,
   parseCameraSpotlight,
@@ -15,14 +8,13 @@ import {
   parseHistoryPage,
   recordingDay,
   recordingMonthBoundaries,
-  type CameraHistoryPage,
+  type CameraAvailability,
+  type CameraDeviceConfig,
+  type CameraHomeKitStatus,
+  type CameraOperatingControl,
 } from '@haus/core/transport';
-import type { CameraEventsQuery, CameraServiceAvailability } from '@haus/ui/controls';
-import type { HausHelper } from '../../main/helper.js';
-import { isRecord } from '@haus/core/record';
-import { createCameraReconnectPort } from '../../shared/camera/reconnect.js';
-
-export type GpuiCameraViewer = Pick<HausHelper, 'request' | 'media' | 'clear'>;
+import type { CameraClientApi, CameraHttpViewer, CameraQrEncoder } from './ports.js';
+import { createCameraReconnectPort } from './reconnect.js';
 
 function parseOperating(raw: unknown): CameraDeviceConfig['operating'] | undefined {
   if (!isRecord(raw)) return undefined;
@@ -112,47 +104,12 @@ function parseCameraConfig(raw: unknown): CameraDeviceConfig | undefined {
   };
 }
 
-export interface GpuiCameraApi {
-  reconnect(cameraId: string): ReturnType<typeof createCameraReconnectPort>;
-  setSpotlight(cameraId: string, entityId: string, value: CameraSpotlightCommand): Promise<void>;
-  availability(): Promise<CameraServiceAvailability>;
-  historyPage(cameraId: string, query: CameraEventsQuery): Promise<CameraHistoryPage>;
-  listEvents(cameraId: string, query: CameraEventsQuery): Promise<CameraEvent[]>;
-  recordedDays(cameraId: string, month: string): Promise<readonly string[]>;
-  loadSettings(cameraId: string): Promise<CameraDeviceConfig | undefined>;
-  patchSettings(
-    cameraId: string,
-    patch: Partial<Pick<CameraDeviceConfig, 'enabled' | 'motionDetection'>>,
-  ): Promise<void>;
-  startManualRecording(cameraId: string): Promise<CameraEvent | undefined>;
-  prepareRecording(eventId: string): Promise<void>;
-  setOperatingControl(
-    cameraId: string,
-    control: 'indicator' | 'nightVision',
-    entityId: string,
-    value: boolean,
-  ): Promise<void>;
-  setHomeKit(
-    cameraId: string,
-    enabled: boolean,
-    processor?: string,
-  ): Promise<CameraHomeKitStatus | undefined>;
-  startHomeKitPairing(cameraId: string): Promise<{
-    readonly paired: boolean;
-    readonly code?: string;
-    readonly setupUri?: string;
-    readonly expiresAt?: number;
-  }>;
-  closeHomeKitPairing(cameraId: string): Promise<void>;
-  resetHomeKitPairing(cameraId: string): Promise<void>;
-  clear(): void;
-}
-
-export function createGpuiCameraApi(
-  createViewer: (hub: string) => GpuiCameraViewer,
+export function createCameraClientApi(
+  createViewer: (hub: string) => CameraHttpViewer,
   hub: string,
-): GpuiCameraApi {
-  let cachedViewer: GpuiCameraViewer | undefined;
+  options?: { readonly encodeQr?: CameraQrEncoder },
+): CameraClientApi {
+  let cachedViewer: CameraHttpViewer | undefined;
   const viewer = () => {
     cachedViewer ??= createViewer(hub);
     return cachedViewer;
@@ -160,7 +117,12 @@ export function createGpuiCameraApi(
 
   return {
     reconnect: (cameraId) =>
-      createCameraReconnectPort((input, signal) => viewer().request(input, signal), cameraId),
+      createCameraReconnectPort(
+        (input, signal) => viewer().request(input, signal),
+        cameraId,
+        undefined,
+        options?.encodeQr,
+      ),
     async availability() {
       const res = await viewer().request({ method: 'GET', path: '/api/availability' });
       if (!isRecord(res)) return { installed: false };

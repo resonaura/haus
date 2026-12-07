@@ -3,3 +3,4 @@
 export * from './camera/index.js';
 export * from './home/index.js';
 export * from './management/index.js';
+export * from './media/index.js';

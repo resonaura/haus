@@ -10,9 +10,9 @@ import { CompactDashboard, sidebarWidths, type HomeRoute } from '@haus/ui/compon
 import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
 import { HausUiProvider, Text } from '@haus/ui/primitives';
 import { useState } from 'react';
+import { CameraSection } from '@haus/client/camera';
+import { ClientShell } from '@haus/client/home';
 import { GpuiCameraStreams } from '../../src/gpui/camera/stream.js';
-import { CameraSection } from '../../src/gpui/camera/viewer.js';
-import { DesktopShell } from '../../src/gpui/shell.js';
 import { GpuiWindow } from '../../src/gpui/window.js';
 import { captureMovingFrames } from './capture.js';
 import { closeMacFixtureWindow } from './close.js';
@@ -40,7 +40,12 @@ const streams = new GpuiCameraStreams(new MediaRuntime(), fixture.viewer);
 function CameraFixture() {
   const [route, setRoute] = useState<HomeRoute>('home');
   return (
-    <DesktopShell route={route} onSelect={setRoute} sidebar={window.sidebar}>
+    <ClientShell
+      route={route}
+      onSelect={setRoute}
+      sidebar={window.sidebar}
+      trafficLights={process.platform === 'darwin'}
+    >
       {route === 'home' ? (
         <CompactDashboard title="Home">
           <Text tone="secondary">Select Cameras to open the fixture.</Text>
@@ -54,7 +59,7 @@ function CameraFixture() {
           />
         </CompactDashboard>
       )}
-    </DesktopShell>
+    </ClientShell>
   );
 }
 

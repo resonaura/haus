@@ -29,6 +29,12 @@
       "react-native": "./src/camera/index.ts",
       "development": "./src/camera/index.ts",
       "default": "./dist/camera/index.js"
+    },
+    "./media": {
+      "types": "./src/media/index.ts",
+      "react-native": "./src/media/index.ts",
+      "development": "./src/media/index.ts",
+      "default": "./dist/media/index.js"
     }
   },
   "scripts": {

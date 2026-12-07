@@ -1,113 +1,22 @@
-import type { CameraPreviewSnapshot } from '../../shared/camera.js';
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { memo, type ReactNode, type RefObject } from 'react';
-import type { RemotesPort } from '@haus/core/remote';
-import type { HomeNotice, ManagementPort } from '@haus/core/transport';
-import type { Area, HassEntity, Snapshot } from '@haus/ha/types';
-import { buildCameraMovePreferencePatch, type Preferences } from '@haus/core/preferences';
-import type { HausAccessory } from '@haus/ha/view/types';
-import {
-  sanitizeLiquidGlassSettings,
-  SCROLL_SHADOW_PRESETS,
-  type HausScrollHandle,
-} from '@haus/ui';
-import {
-  DeviceCards,
-  SceneCards,
-  WorkspaceCategoryRail,
-  WorkspacePageHeader,
-  openCameraContextMenu,
-  openDeviceContextMenu,
-  openSceneContextMenu,
-  type ActiveFallbackMenu,
-  type DeviceControl,
-  type HomeDashboard,
-  type HomeDevice,
-} from '@haus/client/home';
-import type { AddDeviceRequest } from '@haus/client/management';
-import {
-  DesktopTopbar,
-  settingsLink,
-  type HomeRoute,
-  type SidebarContextualNav,
-  type SidebarGroup,
-  type StatisticsRequest,
-} from '@haus/ui/components';
+import { memo } from 'react';
+import { buildCameraMovePreferencePatch } from '@haus/core/preferences';
+import type { HassEntity } from '@haus/ha/types';
+import { SCROLL_SHADOW_PRESETS, sanitizeLiquidGlassSettings } from '@haus/ui';
+import { DesktopTopbar, settingsLink } from '@haus/ui/components';
 import { insets, pct, px } from '@haus/ui/ir';
 import { Box, ProgressiveBlur, ScrollView, Stack, Text } from '@haus/ui/primitives';
-import type { GpuiPlatform } from '../platform.js';
-import { DesktopShell } from '../shell.js';
-import { CameraPreviews } from './cameras.js';
+import { CameraPreviews, LiveCameraThumbnail } from '../camera/previews.js';
+import { ConnectedServersView } from '../management/servers.js';
+import { ConnectedMediaCategoryBanner, ConnectedUniversalMediaView } from '../media/workspace.js';
+import { DeviceCards, SceneCards } from './cards.js';
+import { WorkspaceCategoryRail, WorkspacePageHeader } from './header.js';
+import { openCameraContextMenu, openDeviceContextMenu, openSceneContextMenu } from './menus.js';
+import type { HomeDashboard, HomeDevice } from './model.js';
 import { HomeRouteContent } from './routes.js';
-import type { HomeWorkspaceProps, WorkspaceEditingConfig } from './workspace-props.js';
-
-export interface WorkspaceShellViewProps {
-  readonly sidebar?: HomeWorkspaceProps['sidebar'];
-  readonly notice?: ReactNode;
-  readonly route: HomeRoute;
-  readonly dark: boolean;
-  readonly groups: readonly SidebarGroup<HomeRoute>[];
-  readonly activeServerSidebar?: SidebarContextualNav;
-  readonly width: number;
-  readonly inset: number;
-  readonly columns: number;
-  readonly home: HomeDashboard;
-  readonly allAccessories: readonly HausAccessory[];
-  readonly snapshot: Snapshot;
-  readonly preferences: Preferences;
-  readonly category?: HomeDashboard['categories'][number];
-  readonly room?: HomeDashboard['navigationRooms'][number];
-  readonly roomArea?: Area;
-  readonly heading: string;
-  readonly showCategoryDock: boolean;
-  readonly search: boolean;
-  readonly demo?: boolean;
-  readonly disabled: boolean;
-  readonly canFavorite: boolean;
-  readonly registry?: HomeWorkspaceProps['registry'];
-  readonly management?: ManagementPort;
-  readonly system?: HomeWorkspaceProps['system'];
-  readonly remotes?: RemotesPort;
-  readonly statistics?: StatisticsRequest;
-  readonly sessionMeta?: HomeWorkspaceProps['sessionMeta'];
-  readonly alertsNotices: readonly HomeNotice[];
-  readonly alertsError?: string;
-  readonly integrationsRefreshSignal: number;
-  readonly platform?: GpuiPlatform;
-  readonly animateEntrance?: boolean;
-  readonly mainScrollRef: RefObject<HausScrollHandle | null>;
-  readonly userLightOffRef?: RefObject<Map<string, number>>;
-  readonly fetchCameraSnapshot?: (
-    id: string,
-    cachedOnly?: boolean,
-  ) => Promise<CameraPreviewSnapshot | null>;
-  readonly boundOpenExternal?: (url: string) => Promise<void>;
-  readonly copyText?: (text: string) => void;
-  readonly onGo: (route: HomeRoute) => void;
-  readonly onToggleSearch: () => void;
-  readonly onAddDevice: (request?: AddDeviceRequest) => void;
-  readonly onSelectDevice: (id: string) => void;
-  readonly onOpenCamera: (id: string) => void;
-  readonly onOpenEntity: (id: string) => void;
-  readonly onPreviewScene: (scene: HassEntity) => void;
-  readonly onEditConfig: (cfg: WorkspaceEditingConfig) => void;
-  readonly onFallbackMenu: (menu: ActiveFallbackMenu | null) => void;
-  readonly onDismissNotice: (id: string) => void;
-  readonly onServerSidebarChange: (nav?: SidebarContextualNav) => void;
-  readonly onControl: DeviceControl;
-  readonly onFavorite: (id: string, favorite: boolean) => void;
-  readonly onTheme: HomeWorkspaceProps['onTheme'];
-  readonly onGrouping: HomeWorkspaceProps['onGrouping'];
-  readonly onPreferencesPatch?: HomeWorkspaceProps['onPreferencesPatch'];
-  readonly onResetLightGroups?: HomeWorkspaceProps['onResetLightGroups'];
-  readonly onToggleDemo?: HomeWorkspaceProps['onToggleDemo'];
-  readonly onConnect?: HomeWorkspaceProps['onConnect'];
-  readonly onDisconnect?: HomeWorkspaceProps['onDisconnect'];
-  readonly onManage?: HomeWorkspaceProps['onManage'];
-  readonly onApplySceneEntities?: HomeWorkspaceProps['onApplySceneEntities'];
-  readonly onRefresh?: HomeWorkspaceProps['onRefresh'];
-}
+import { ClientShell } from './shell.js';
+import type { WorkspaceShellViewProps } from './workspace-types.js';
 
 /**
  * Memoized background dashboard shell isolated from modal-only states (`query`,
@@ -119,7 +28,7 @@ export const WorkspaceShellView = memo(function WorkspaceShellView(p: WorkspaceS
   const menuPlatform = p.platform
     ? {
         showContextMenu: p.platform.showContextMenu,
-        preferNativeContextMenu: process.platform === 'darwin',
+        preferNativeContextMenu: p.platform.preferNativeContextMenu,
       }
     : undefined;
   const renderDevices = (devices: readonly HomeDevice[]) =>
@@ -208,6 +117,7 @@ export const WorkspaceShellView = memo(function WorkspaceShellView(p: WorkspaceS
         columns={p.columns}
         demo={p.demo}
         fetchSnapshot={p.fetchCameraSnapshot}
+        demoPreviewSrc={p.demoPreviewSrc}
         onOpen={p.onOpenCamera}
         onReorder={
           p.onPreferencesPatch
@@ -264,7 +174,7 @@ export const WorkspaceShellView = memo(function WorkspaceShellView(p: WorkspaceS
   );
 
   return (
-    <DesktopShell
+    <ClientShell
       sidebar={p.sidebar}
       route={p.route}
       onSelect={p.onGo}
@@ -275,6 +185,7 @@ export const WorkspaceShellView = memo(function WorkspaceShellView(p: WorkspaceS
       expandedWidth={p.width > 760 && p.width <= 1180 ? 215 : undefined}
       fullscreen={isFullscreen}
       windowControls={p.platform?.windowControls}
+      trafficLights={p.platform?.trafficLights}
       animateEntrance={p.animateEntrance}
     >
       <Box
@@ -390,13 +301,15 @@ export const WorkspaceShellView = memo(function WorkspaceShellView(p: WorkspaceS
               canFavorite={p.canFavorite}
               registry={p.registry}
               management={p.management}
-              system={p.system}
+              sessionKind={p.sessionKind}
+              requestRpc={p.requestRpc}
               remotes={p.remotes}
               statistics={p.statistics}
               sessionMeta={p.sessionMeta}
+              appVersion={p.appVersion}
+              encodeQr={p.encodeQr}
               alertsNotices={p.alertsNotices}
               alertsError={p.alertsError}
-              fetchCameraSnapshot={p.fetchCameraSnapshot}
               onDismissNotice={p.onDismissNotice}
               onOpenEntity={p.onOpenEntity}
               onOpenCamera={p.onOpenCamera}
@@ -414,12 +327,75 @@ export const WorkspaceShellView = memo(function WorkspaceShellView(p: WorkspaceS
               onConnect={p.onConnect}
               onDisconnect={p.onDisconnect}
               openExternal={p.boundOpenExternal}
-              openPaths={p.platform?.openPaths}
-              onCopyText={p.copyText}
-              onServerSidebarChange={p.onServerSidebarChange}
+              pickTextFile={p.platform?.pickTextFile}
               renderDevices={renderDevices}
               renderScenes={renderScenes}
               renderCameras={renderCameras}
+              renderHiddenCameraPreview={(camera, index) => (
+                <LiveCameraThumbnail
+                  cameraId={camera.id}
+                  name={camera.name}
+                  demo={p.demo}
+                  demoScene={camera.demoScene}
+                  index={index}
+                  fetchSnapshot={p.fetchCameraSnapshot}
+                  demoPreviewSrc={p.demoPreviewSrc}
+                />
+              )}
+              renderAudioWorkspace={() =>
+                p.renderAudioWorkspace ? (
+                  p.renderAudioWorkspace({ onGo: p.onGo, onControl: p.onControl })
+                ) : (
+                  <ConnectedUniversalMediaView
+                    snapshot={p.snapshot}
+                    preferences={p.preferences}
+                    management={p.management}
+                    encodeQr={p.encodeQr}
+                    systemAudio={p.systemAudio}
+                    onControl={p.onControl}
+                    onPreferencesPatch={p.onPreferencesPatch}
+                    onGo={p.onGo}
+                  />
+                )
+              }
+              renderMediaCategoryBanner={() =>
+                p.renderMediaCategoryBanner ? (
+                  p.renderMediaCategoryBanner({ onGo: p.onGo, onControl: p.onControl })
+                ) : (
+                  <ConnectedMediaCategoryBanner
+                    snapshot={p.snapshot}
+                    preferences={p.preferences}
+                    management={p.management}
+                    encodeQr={p.encodeQr}
+                    systemAudio={p.systemAudio}
+                    onControl={p.onControl}
+                    onPreferencesPatch={p.onPreferencesPatch}
+                    onGo={p.onGo}
+                  />
+                )
+              }
+              renderServers={() =>
+                p.renderServers ? (
+                  p.renderServers({
+                    columns: p.columns,
+                    copyText: p.copyText,
+                    onGo: p.onGo,
+                    onContextualSidebarChange: p.onServerSidebarChange,
+                  })
+                ) : (
+                  <ConnectedServersView
+                    snapshot={p.snapshot}
+                    preferences={p.preferences}
+                    columns={p.columns}
+                    demo={p.demo}
+                    serversPort={p.serversPort}
+                    onSaved={p.onRefresh}
+                    onPreferencesPatch={p.onPreferencesPatch}
+                    onGo={p.onGo}
+                    onContextualSidebarChange={p.onServerSidebarChange}
+                  />
+                )
+              }
             />
           </Stack>
         </ScrollView>
@@ -437,6 +413,6 @@ export const WorkspaceShellView = memo(function WorkspaceShellView(p: WorkspaceS
           </Box>
         )}
       </Box>
-    </DesktopShell>
+    </ClientShell>
   );
 });

@@ -5,7 +5,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { useMicrophonePermission } from './runtime.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   MEDIA_API_PATHS,
@@ -17,6 +16,7 @@ import {
 } from '@haus/core/media';
 import { projectUniversalMediaFromSnapshot } from '@haus/ha/media';
 import type { ActiveIntercomUiSession, UniversalMediaWorkspaceProps } from '@haus/ui/components';
+import { useAirPlayPairingController } from './airplay-pairing.js';
 import {
   attachPttWindowSafetyRelease,
   clampVolumePct,
@@ -24,7 +24,7 @@ import {
   invokeStartIntercomSession,
   mergeNowPlayingSessionsWithHubRoute,
   recordExpiringLocalVolume,
-} from './helpers';
+} from './helpers.js';
 import {
   applyDeviceVolumeControl,
   buildMediaConfigHandlers,
@@ -37,10 +37,13 @@ import {
   formatRouteDisplayLabel,
   requestMicrophoneAccess,
   resolveDeviceProtocolHint,
-} from './route-helpers';
-import { useAirPlayPairingController } from './airplay-pairing.js';
-import { useMediaSyncBluetoothCalibration } from './sync-hooks';
-import type { UniversalMediaRuntime, UniversalMediaControllerResult } from './runtime.js';
+} from './route-helpers.js';
+import {
+  useMicrophonePermission,
+  type UniversalMediaControllerResult,
+  type UniversalMediaRuntime,
+} from './runtime.js';
+import { useMediaSyncBluetoothCalibration } from './sync-hooks.js';
 
 export function useUniversalMediaController(
   runtime: UniversalMediaRuntime,
@@ -383,6 +386,7 @@ export function useUniversalMediaController(
   const syncAndCal = useMediaSyncBluetoothCalibration({
     activeRouteId,
     requestHub: runtime.requestHub,
+    encodeQr: runtime.encodeQr,
     onError: reportError,
   });
 
@@ -490,4 +494,4 @@ export function useUniversalMediaController(
   return { projection, workspaceProps };
 }
 
-export type { UniversalMediaRuntime, UniversalMediaControllerResult } from './runtime.js';
+export type { UniversalMediaControllerResult, UniversalMediaRuntime } from './runtime.js';

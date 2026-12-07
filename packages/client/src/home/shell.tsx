@@ -10,7 +10,13 @@ import {
   type SidebarItem,
 } from '@haus/ui/components';
 import type { DesktopWindowControlsMode } from '@haus/ui/tokens';
-import type { SidebarBackdrop } from '../platform/sidebar.js';
+
+export interface SidebarBackdropPort {
+  subscribe(listener: () => void): () => void;
+  getSnapshot(): boolean;
+  update(width: number, dark: boolean): void;
+  dispose(): void;
+}
 
 const items: readonly SidebarItem<HomeRoute>[] = [
   { id: 'home', label: 'Home', icon: 'house' },
@@ -19,7 +25,7 @@ const items: readonly SidebarItem<HomeRoute>[] = [
 const subscribeFallback = () => () => {};
 const opaque = () => false;
 
-export function DesktopShell({
+export function ClientShell({
   sidebar,
   route,
   onSelect,
@@ -30,11 +36,11 @@ export function DesktopShell({
   expandedWidth = sidebarWidths.expanded,
   fullscreen = false,
   windowControls,
-  trafficLights = process.platform === 'darwin',
+  trafficLights = false,
   animateEntrance = false,
   children,
 }: {
-  sidebar?: SidebarBackdrop;
+  sidebar?: SidebarBackdropPort;
   route: HomeRoute;
   onSelect: (route: HomeRoute) => void;
   dark?: boolean;

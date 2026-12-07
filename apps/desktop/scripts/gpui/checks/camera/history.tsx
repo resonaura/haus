@@ -6,8 +6,8 @@ import { createTestRoot } from '@gpuix/react/testing';
 import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
 import { HausUiProvider } from '@haus/ui/primitives';
 import { CameraModalView, CameraPtzPanel, CameraViewMode } from '@haus/ui/components';
+import { createCameraClientApi } from '@haus/client/camera';
 import { GpuiCameraModal } from '../../../../src/gpui/camera/modal.js';
-import { createGpuiCameraApi } from '../../../../src/gpui/camera/transport.js';
 import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
 import { defaults } from '@haus/core/preferences';
 const h = React.createElement;
@@ -76,7 +76,7 @@ const request = async (raw: unknown) => {
     };
   throw Error('unexpected request ' + input.path);
 };
-const api = createGpuiCameraApi(
+const api = createCameraClientApi(
   () => ({ request, media: async () => new Response(), clear() {} }),
   'fixture',
 );

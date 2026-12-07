@@ -1,7 +1,7 @@
-import type { CameraPreviewSnapshot } from '../../shared/camera.js';
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useEffect, useState } from 'react';
+import { demoCameraFallbackSvgDataUri, type CameraPreviewSnapshot } from '@haus/core/transport';
 import {
   CameraPreviewTile,
   cameraPreviewMediaStyle,
@@ -10,7 +10,7 @@ import {
 } from '@haus/ui/components';
 import { Box, Image } from '@haus/ui/primitives';
 import { insets, pct } from '@haus/ui/ir';
-import { demoCameraPreviewSrc } from '../camera/preview-image.js';
+import type { DemoCameraPreviewResolver } from './ports.js';
 
 export function LiveCameraThumbnail({
   cameraId,
@@ -20,6 +20,7 @@ export function LiveCameraThumbnail({
   index,
   available = true,
   fetchSnapshot,
+  demoPreviewSrc = demoCameraFallbackSvgDataUri,
   onSnapshotLoaded,
   onOfflineChange,
   onRecoveryChange,
@@ -31,6 +32,7 @@ export function LiveCameraThumbnail({
   index: number;
   available?: boolean;
   fetchSnapshot?: (id: string, cachedOnly?: boolean) => Promise<CameraPreviewSnapshot | null>;
+  demoPreviewSrc?: DemoCameraPreviewResolver;
   onSnapshotLoaded?: (timestamp: number) => void;
   onOfflineChange?: (offline: boolean) => void;
   onRecoveryChange?: (recovering: boolean) => void;
@@ -128,7 +130,7 @@ export function LiveCameraThumbnail({
     onSnapshotLoaded,
   ]);
 
-  const src = demo ? demoCameraPreviewSrc(demoScene, index) : liveSrc;
+  const src = demo ? demoPreviewSrc(demoScene, index) : liveSrc;
   if (!src && !demo && !available) return null;
 
   return (
@@ -188,11 +190,12 @@ export function LiveCameraThumbnail({
   );
 }
 
-function GpuiCameraPreviewItem({
+function CameraPreviewItem({
   camera,
   index,
   demo,
   fetchSnapshot,
+  demoPreviewSrc,
   onOpen,
   onReorder,
   onContextMenu,
@@ -211,6 +214,7 @@ function GpuiCameraPreviewItem({
     id: string,
     cachedOnly?: boolean,
   ) => Promise<CameraPreviewSnapshot | null>;
+  readonly demoPreviewSrc?: DemoCameraPreviewResolver;
   readonly onOpen: (id: string) => void;
   readonly onReorder?: (id: string, direction: -1 | 1) => void;
   readonly onContextMenu?: (id: string) => void;
@@ -257,6 +261,7 @@ function GpuiCameraPreviewItem({
             index={index}
             available={camera.available !== false}
             fetchSnapshot={fetchSnapshot}
+            demoPreviewSrc={demoPreviewSrc}
             onSnapshotLoaded={setUpdatedAt}
             onOfflineChange={setOffline}
             onRecoveryChange={setRecovering}
@@ -274,6 +279,7 @@ export function CameraPreviews({
   columns,
   demo,
   fetchSnapshot,
+  demoPreviewSrc,
   onOpen,
   onReorder,
   onContextMenu,
@@ -289,6 +295,7 @@ export function CameraPreviews({
   columns: number;
   demo?: boolean;
   fetchSnapshot?: (id: string, cachedOnly?: boolean) => Promise<CameraPreviewSnapshot | null>;
+  demoPreviewSrc?: DemoCameraPreviewResolver;
   onOpen: (id: string) => void;
   onReorder?: (id: string, direction: -1 | 1) => void;
   onContextMenu?: (id: string) => void;
@@ -296,12 +303,13 @@ export function CameraPreviews({
   return (
     <DashboardGrid columns={columns}>
       {cameras.map((camera, index) => (
-        <GpuiCameraPreviewItem
+        <CameraPreviewItem
           key={camera.id}
           camera={camera}
           index={index}
           demo={demo}
           fetchSnapshot={fetchSnapshot}
+          demoPreviewSrc={demoPreviewSrc}
           onOpen={onOpen}
           onReorder={onReorder}
           onContextMenu={onContextMenu}

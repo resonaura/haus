@@ -3,10 +3,10 @@
 import { useEffect, useMemo, useRef } from 'react';
 import type { Preferences } from '@haus/core/preferences';
 import type { RemoteLayout, RemotesPort } from '@haus/core/remote';
-import { buildRemotesPort, findIrDevices, RemoteDispatcher } from '@haus/ha/remote';
+import { RemoteDispatcher, buildRemotesPort, findIrDevices } from '@haus/ha/remote';
 import type { HausAction, Snapshot } from '@haus/ha/types';
 
-/** What a desktop client must supply; both Electron and GPUIX wire it to their own session. */
+/** What a client must supply; GPUIX, Electron, and mobile wire it to their own session. */
 export interface RemotesRuntime {
   readonly snapshot: Pick<Snapshot, 'devices' | 'entities' | 'states'>;
   readonly preferences: Pick<Preferences, 'remotes'>;

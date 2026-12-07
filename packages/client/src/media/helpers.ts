@@ -68,6 +68,12 @@ export function mergeNowPlayingSessionsWithHubRoute(input: {
   ];
 }
 
+function unrefTimer(timer: unknown): void {
+  if (typeof timer !== 'object' || timer === null || !('unref' in timer)) return;
+  const { unref } = timer;
+  if (typeof unref === 'function') unref.call(timer);
+}
+
 export function recordExpiringLocalVolume(
   setLocalVolumes: (
     updater: (
@@ -80,7 +86,7 @@ export function recordExpiringLocalVolume(
 ): void {
   const expiresAt = Date.now() + ttlMs;
   setLocalVolumes((prev) => ({ ...prev, [deviceId]: { value, expiresAt } }));
-  const t = setTimeout(() => {
+  const timer: unknown = setTimeout(() => {
     setLocalVolumes((prev) => {
       const cur = prev[deviceId];
       if (!cur || cur.expiresAt > Date.now()) return prev;
@@ -89,8 +95,7 @@ export function recordExpiringLocalVolume(
       return next;
     });
   }, ttlMs + 100);
-  if (typeof (t as { unref?: () => void }).unref === 'function')
-    (t as { unref: () => void }).unref();
+  unrefTimer(timer);
 }
 
 export function attachPttWindowSafetyRelease(release: () => void): () => void {
@@ -117,18 +122,6 @@ export function filterActiveLocalVolumes(
     }
   }
   return { ...projectionVolumes, ...activeOverrides };
-}
-
-export async function handleHubMediaManagement(
-  method: unknown,
-  path: string,
-  data: unknown,
-  api: (path: string, init?: { method?: string; body?: unknown }) => Promise<unknown>,
-): Promise<unknown> {
-  return api(`/api/${path}`, {
-    method: typeof method === 'string' ? method.toUpperCase() : 'GET',
-    ...(data !== undefined ? { body: data } : {}),
-  });
 }
 
 export async function invokeStartIntercomSession(input: {

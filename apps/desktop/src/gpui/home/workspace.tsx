@@ -1,495 +1,221 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useWindowSize } from '@gpuix/react';
-import { mergeRoomIcons } from '@haus/core/transport';
-import { hasIrDevice, useRemoteDispatch, useRemotesPort } from '../../shared/remotes.js';
-import type { HassEntity } from '@haus/ha/types';
-import type { HausScrollHandle } from '@haus/ui';
-import { recordUserDismissedLights, useHubAlerts } from '@haus/ui/controls';
+import { useCallback, useMemo, type ReactNode } from 'react';
+import { useWindowSize, type KeyEvent } from '@gpuix/react';
+import type { CameraClientApi } from '@haus/client/camera';
 import {
-  WORKSPACE_ROUTE_LABELS,
-  buildWorkspaceNavigation,
-  isStoryboardToggleShortcut,
-  type HomeRoute,
-  type SidebarContextualNav,
-} from '@haus/ui/components';
-import { homeTouchBarModel } from '@haus/touchbar';
-import { Box, HausUiProvider, Text, useTouchBar } from '@haus/ui/primitives';
-import { pct } from '@haus/ui/ir';
-import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import {
-  buildWorkspaceSpotlightItems,
-  collectDismissedLightIds,
-  homeDashboard,
-  resolveModalDevice,
-  type ActiveFallbackMenu,
+  ClientHomeWorkspace,
+  type ClientHostBridgeContext,
+  type ClientPlatformPort,
+  type DeviceControl,
 } from '@haus/client/home';
-import type { AddDeviceRequest } from '@haus/client/management';
-import { useGpuiBrandIconPort } from './device-icon.js';
-import { WorkspaceOverlays } from './overlays.js';
+import type { Preferences } from '@haus/core/preferences';
+import type { AlertsTransport, CameraPreviewSnapshot, ManagementPort } from '@haus/core/transport';
+import type { Snapshot } from '@haus/ha/types';
+import type { RegistryController } from '@haus/ha/ui/registry';
+import { homeTouchBarModel } from '@haus/touchbar';
+import type {
+  BrandIconPort,
+  HomeRoute,
+  HomeSessionStatusInfo,
+  StatisticsRequest,
+} from '@haus/ui/components';
+import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
+import { useTouchBar } from '@haus/ui/primitives';
+import desktopPackage from '../../../package.json' with { type: 'json' };
+import { logIpcError } from '../../main/logging/logger.js';
+import type { SidebarBackdrop } from '../../platform/sidebar.js';
+import { encodeHomeKitQr } from '../../shared/qr.js';
+import { demoCameraPreviewSrc } from '../camera/preview-image.js';
 import { usePrewarmCameras } from '../camera/prewarm.js';
-import { WorkspaceShellView } from './shell-view.js';
-import {
-  NON_DEVICE_ROUTES,
-  createWorkspaceRemotesRuntime,
-  type HomeWorkspaceProps,
-  type WorkspaceEditingConfig,
-} from './workspace-props.js';
+import type { GpuiCameraStreams } from '../camera/stream.js';
+import { GpuiServersView } from '../management/servers.js';
+import type { GpuiSystemPorts } from '../management/servers-port.js';
+import { GpuiMediaCategoryBanner, GpuiUniversalMediaView } from '../media/view.js';
+import { createNodeTextFilePicker, type GpuiPlatform } from '../platform.js';
+import { useGpuiBrandIconPort } from './device-icon.js';
+
+declare global {
+  var hausGpuiRoute: HomeRoute | undefined;
+}
+
+export interface HomeWorkspaceProps {
+  snapshot: Snapshot;
+  preferences: Preferences;
+  systemTheme?: 'light' | 'dark';
+  reducedTransparency?: boolean;
+  platform?: Pick<
+    GpuiPlatform,
+    | 'haptics'
+    | 'clipboard'
+    | 'showContextMenu'
+    | 'openExternal'
+    | 'openPaths'
+    | 'toggleFullscreen'
+    | 'isFullscreen'
+    | 'windowControls'
+  >;
+  animateEntrance?: boolean;
+  alertsTransport?: AlertsTransport;
+  management?: ManagementPort;
+  system?: GpuiSystemPorts;
+  brandIcons?: BrandIconPort;
+  subscribeKeyDown?: (listener: (event: KeyEvent) => void) => () => void;
+  sidebar?: SidebarBackdrop;
+  streaming?: { hub: string; streams: GpuiCameraStreams };
+  cameraApi?: CameraClientApi;
+  demo?: boolean;
+  disabled?: boolean;
+  canFavorite?: boolean;
+  registry?: Pick<
+    RegistryController,
+    'saveRoom' | 'deleteRoom' | 'moveDevices' | 'updateDevice' | 'updateEntity'
+  >;
+  statistics?: StatisticsRequest;
+  fetchCameraSnapshot?: (id: string, cachedOnly?: boolean) => Promise<CameraPreviewSnapshot | null>;
+  onApplySceneEntities?: (entities: Record<string, unknown>) => Promise<void>;
+  sessionMeta?: HomeSessionStatusInfo;
+  notice?: ReactNode;
+  onControl: DeviceControl;
+  onFavorite: (id: string, favorite: boolean) => void;
+  onTheme: (theme: Preferences['theme']) => void;
+  onGrouping: (enabled: boolean) => void;
+  onPreferencesPatch?: (patch: Partial<Preferences>) => void;
+  onResetLightGroups?: () => void;
+  onToggleDemo?: (enabled: boolean) => void;
+  onManage?: (url: string) => void;
+  onConnect?: () => void;
+  onRefresh?: () => void;
+  onDisconnect?: () => void;
+}
+
+function GpuiWorkspaceHostBridge({
+  ctx,
+  streaming,
+  demo,
+}: {
+  readonly ctx: ClientHostBridgeContext;
+  readonly streaming?: HomeWorkspaceProps['streaming'];
+  readonly demo?: boolean;
+}) {
+  usePrewarmCameras(streaming, ctx.home.allCameras, demo);
+  useTouchBar(homeTouchBarModel(ctx.heading, ctx.route), (id) => {
+    if (id === 'search') ctx.openSearch();
+    else if (id === 'home' || id === 'rooms' || id === 'scenes') ctx.go(id);
+  });
+  return null;
+}
 
 export function HomeWorkspace(props: HomeWorkspaceProps) {
-  const {
-    snapshot,
-    preferences,
-    systemTheme = 'dark',
-    reducedTransparency,
-    platform,
-    management,
-    system,
-    demo,
-    disabled = false,
-    canFavorite = false,
-    registry,
-    sessionMeta,
-    onControl,
-    onFavorite,
-    onPreferencesPatch,
-    onRefresh,
-  } = props;
-  const home = useMemo(() => homeDashboard(snapshot, preferences), [snapshot, preferences]);
-  usePrewarmCameras(props.streaming, home.allCameras, demo);
-  const roomIcons = useMemo(
-    () => mergeRoomIcons(snapshot.areas, preferences.roomIcons),
-    [preferences.roomIcons, snapshot.areas],
-  );
-  const groups = useMemo(
-    () => buildWorkspaceNavigation(home, roomIcons, hasIrDevice(snapshot)),
-    [home, roomIcons, snapshot],
-  );
-  const [remoteError, setRemoteError] = useState<string | null>(null);
-  const remotesRuntime = createWorkspaceRemotesRuntime({
-    snapshot,
-    preferences,
-    canFavorite,
-    scope: props.sessionMeta?.url,
-    demo,
-    requestRpc: system?.requestRpc,
-    onControl,
-    onPreferencesPatch,
-    setRemoteError,
-  });
-  const remotesPort = useRemotesPort(remotesRuntime);
-  useRemoteDispatch(remotesRuntime);
-  const [route, setRouteState] = useState<HomeRoute>(() => globalThis.hausGpuiRoute ?? 'home');
-  const setRoute = useCallback((next: HomeRoute) => {
-    globalThis.hausGpuiRoute = next;
-    setRouteState(next);
-  }, []);
-  const [camera, setCamera] = useState<string>();
-  const [selectedDeviceId, setSelectedDeviceId] = useState('');
-  const [previewScene, setPreviewScene] = useState<HassEntity | null>(null);
-  const [editingConfig, setEditingConfig] = useState<WorkspaceEditingConfig | null>(null);
-  const [addDevice, setAddDevice] = useState<AddDeviceRequest | null>(null);
-  const [integrationsRefreshSignal, setIntegrationsRefreshSignal] = useState(0);
-  const [fallbackMenu, setFallbackMenu] = useState<ActiveFallbackMenu | null>(null);
-  const [search, setSearch] = useState(false);
-  const [storyboardOpen, setStoryboardOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const [serverSidebar, setServerSidebar] = useState<SidebarContextualNav>();
-  const activeServerSidebar = route === 'servers' ? serverSidebar : undefined;
-  const mainScrollRef = useRef<HausScrollHandle | null>(null);
-  const userLightOffRef = useRef<Map<string, number>>(new Map());
-  const homeRef = useRef(home);
-  homeRef.current = home;
-  const alerts = useHubAlerts({
-    transport: props.alertsTransport,
-    states: snapshot.states,
-    demo,
-  });
   const { width, height } = useWindowSize();
-  const inset = width <= 760 ? 19 : width <= 1180 ? 25 : 32;
-  const columns = width <= 760 ? 2 : width <= 1180 ? 3 : 4;
-  const dark = (preferences.theme === 'system' ? systemTheme : preferences.theme) === 'dark';
-  const resolvedBrandIcons = useGpuiBrandIconPort(props.brandIcons, preferences, dark);
-  const category = route.startsWith('category:')
-    ? home.categories.find((item) => item.id === route.slice(9))
-    : undefined;
-  const room = route.startsWith('room:')
-    ? home.navigationRooms.find((item) => item.id === route.slice(5))
-    : undefined;
-  const roomArea = snapshot.areas.find((area) => area.area_id === room?.id);
-  const heading = room?.name ?? category?.name ?? WORKSPACE_ROUTE_LABELS[route] ?? 'Home';
-  const showCategoryDock =
-    (route === 'home' || Boolean(category) || route === 'servers') && !activeServerSidebar;
+  const systemTheme = props.systemTheme ?? 'dark';
+  const dark =
+    (props.preferences.theme === 'system' ? systemTheme : props.preferences.theme) === 'dark';
+  const resolvedBrandIcons = useGpuiBrandIconPort(props.brandIcons, props.preferences, dark);
 
-  const closeSearch = useCallback(() => {
-    setSearch(false);
-    setQuery('');
+  const clientPlatform = useMemo<ClientPlatformPort | undefined>(() => {
+    const isMac = process.platform === 'darwin';
+    const openPaths = props.platform?.openPaths;
+    return {
+      ...props.platform,
+      trafficLights: isMac,
+      preferNativeContextMenu: isMac,
+      pickTextFile: openPaths ? createNodeTextFilePicker(openPaths) : undefined,
+    };
+  }, [props.platform]);
+
+  const handleRouteChange = useCallback((next: HomeRoute) => {
+    globalThis.hausGpuiRoute = next;
   }, []);
-  const toggleSearch = useCallback(() => setSearch((value) => !value), []);
-  const go = useCallback(
-    (next: HomeRoute) => {
-      setCamera(undefined);
-      setSelectedDeviceId('');
-      setFallbackMenu(null);
-      closeSearch();
-      if (next !== 'servers') setServerSidebar(undefined);
-      setRoute(next);
-      mainScrollRef.current?.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-    },
-    [closeSearch, setRoute],
-  );
 
-  useEffect(() => {
-    mainScrollRef.current?.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-  }, [route, activeServerSidebar?.title, activeServerSidebar?.activeId]);
-
-  useTouchBar(homeTouchBarModel(heading, route), (id) => {
-    if (id === 'search') setSearch(true);
-    else if (id === 'home' || id === 'rooms' || id === 'scenes') go(id);
-  });
-
-  const handleWorkspaceControl = useCallback<typeof onControl>(
-    (target, intent, value) => {
-      if (routeRef.current === 'category:lights') {
-        const dismissedIds = collectDismissedLightIds(
-          homeRef.current.categories.find((item) => item.id === 'lights')?.devices,
-          target,
-          intent,
-          value,
-        );
-        if (dismissedIds.length) recordUserDismissedLights(userLightOffRef.current, dismissedIds);
-      }
-      onControl(target, intent, value);
-    },
-    [onControl],
-  );
-
-  const openCamera = useCallback(
-    (id: string) => {
-      setFallbackMenu(null);
-      closeSearch();
-      setSelectedDeviceId('');
-      setCamera(id);
-    },
-    [closeSearch],
-  );
-  const routeRef = useRef(route);
-  routeRef.current = route;
-  const openDeviceByEntity = useCallback(
-    (entityOrDeviceId: string) => {
-      const target = home.devices.find(
-        (item) =>
-          item.id === entityOrDeviceId ||
-          item.accessory.primaryEntityId === entityOrDeviceId ||
-          item.accessory.entityIds.includes(entityOrDeviceId),
-      );
-      if (!target) return;
-      setSearch(false);
-      setFallbackMenu(null);
-      if (NON_DEVICE_ROUTES.has(routeRef.current)) setRoute(`category:${target.category}`);
-      setSelectedDeviceId(target.id);
-    },
-    [home.devices, setRoute],
-  );
-
-  const handleShortcut = (
-    key: string,
-    mod: boolean,
-    shift = false,
-    alt = false,
-    preventDefault?: () => void,
-  ) => {
-    const lower = key.toLocaleLowerCase();
-    if (isStoryboardToggleShortcut({ key, metaKey: mod, shiftKey: shift, altKey: alt })) {
-      preventDefault?.();
-      setStoryboardOpen((value) => !value);
-      return;
-    }
-    if (mod && !shift && lower === 'k') return (preventDefault?.(), setSearch((value) => !value));
-    if (mod && (key === ',' || lower === 'comma')) return (preventDefault?.(), go('settings'));
-    if (lower !== 'escape') return;
-    if (storyboardOpen) setStoryboardOpen(false);
-    else if (fallbackMenu) setFallbackMenu(null);
-    else if (search) closeSearch();
-    else if (camera) setCamera(undefined);
-  };
-  useEffect(() => {
-    if (!props.subscribeKeyDown) return;
-    return props.subscribeKeyDown((event) => {
-      handleShortcut(
-        event.key ?? '',
-        Boolean(event.modifiers?.cmd || event.modifiers?.ctrl),
-        Boolean(event.modifiers?.shift),
-        Boolean(event.modifiers?.alt),
-        () => event.preventDefault(),
-      );
-    });
-  });
-
-  const allAccessories = useMemo(() => home.devices.map((item) => item.accessory), [home.devices]);
-  const activeDevice = useMemo(
-    () => resolveModalDevice(home.devices, selectedDeviceId, preferences),
-    [home.devices, selectedDeviceId, preferences],
-  );
-  const closeDeviceModal = useCallback(() => setSelectedDeviceId(''), []);
-  const openAddDevice = useCallback(
-    (req?: AddDeviceRequest) => setAddDevice(req ?? { mode: 'picker' }),
-    [],
-  );
-  const closeAddDevice = useCallback(() => setAddDevice(null), []);
-  const onRefreshRef = useRef(onRefresh);
-  onRefreshRef.current = onRefresh;
-  const onAddDeviceSaved = useCallback(() => {
-    setIntegrationsRefreshSignal((n) => n + 1);
-    onRefreshRef.current?.();
-  }, []);
-  const openAppsFromAddDevice = useCallback(() => {
-    closeAddDevice();
-    go('addons');
-  }, [closeAddDevice, go]);
-
-  const openExternal = platform?.openExternal;
-  const sessionUrl = sessionMeta?.url;
-  const boundOpenExternal = useMemo(
-    () =>
-      openExternal
-        ? (url: string) =>
-            sessionUrl
-              ? openExternal(url, sessionUrl)
-              : Promise.reject(new Error('Connect your home first.'))
-        : undefined,
-    [openExternal, sessionUrl],
-  );
-  const clipboard = platform?.clipboard;
-  const copyText = useMemo(
-    () =>
-      clipboard
-        ? (text: string) => void clipboard.writeText(text).catch(() => undefined)
-        : undefined,
-    [clipboard],
-  );
-  const dismissNoticeFn = alerts.dismissNotice;
-  const dismissNotice = useCallback((id: string) => void dismissNoticeFn(id), [dismissNoticeFn]);
-
-  const spotlightItems = useMemo(
-    () =>
-      search
-        ? buildWorkspaceSpotlightItems({
-            query,
-            home,
-            snapshot,
-            preferences,
-            onGo: go,
-            onOpenDevice: openDeviceByEntity,
-            onOpenCamera: openCamera,
-            onControl,
-          })
-        : [],
-    [search, query, home, snapshot, preferences, go, openDeviceByEntity, openCamera, onControl],
+  const renderHostBridge = useCallback(
+    (ctx: ClientHostBridgeContext) => (
+      <GpuiWorkspaceHostBridge ctx={ctx} streaming={props.streaming} demo={props.demo} />
+    ),
+    [props.demo, props.streaming],
   );
 
   return (
-    <HausUiProvider
+    <ClientHomeWorkspace
+      snapshot={props.snapshot}
+      preferences={props.preferences}
+      viewportSize={{ width, height }}
       contentHost={GPUIX_CONTENT_HOST}
-      mode={dark ? 'dark' : 'light'}
-      liquidGlass={preferences.liquidGlass}
-      reducedTransparency={reducedTransparency}
-      viewportWidth={width}
-      viewportHeight={height}
+      rendererName="GPUIX Native"
+      appVersion={desktopPackage.version}
+      initialRoute={globalThis.hausGpuiRoute ?? 'home'}
+      onRouteChange={handleRouteChange}
+      systemTheme={systemTheme}
+      reducedTransparency={props.reducedTransparency}
+      platform={clientPlatform}
+      animateEntrance={props.animateEntrance}
+      alertsTransport={props.alertsTransport}
+      management={props.management}
+      sessionKind={props.system?.sessionKind}
+      requestRpc={props.system?.requestRpc}
       brandIcons={resolvedBrandIcons}
-      haptics={props.platform?.haptics}
-    >
-      <Box
-        onKeyDown={(event) =>
-          handleShortcut(
-            event.key,
-            Boolean(event.metaKey || event.ctrlKey),
-            Boolean(event.shiftKey),
-            Boolean(event.altKey),
-            () => event.preventDefault(),
-          )
-        }
-        style={{ layout: { width: pct(100), height: pct(100) } }}
-      >
-        <WorkspaceShellView
-          sidebar={props.sidebar}
-          notice={
-            remoteError ? (
-              <>
-                {props.notice}
-                <Text tone="critical" role="alert">
-                  {remoteError}
-                </Text>
-              </>
-            ) : (
-              props.notice
-            )
-          }
-          route={route}
-          dark={dark}
-          groups={groups}
-          activeServerSidebar={activeServerSidebar}
-          width={width}
-          inset={inset}
+      subscribeKeyDown={props.subscribeKeyDown}
+      sidebar={props.sidebar}
+      streaming={props.streaming}
+      cameraApi={props.cameraApi}
+      demoPreviewSrc={demoCameraPreviewSrc}
+      encodeQr={encodeHomeKitQr}
+      demo={props.demo}
+      disabled={props.disabled}
+      canFavorite={props.canFavorite}
+      registry={props.registry}
+      statistics={props.statistics}
+      fetchCameraSnapshot={props.fetchCameraSnapshot}
+      onApplySceneEntities={props.onApplySceneEntities}
+      sessionMeta={props.sessionMeta}
+      notice={props.notice}
+      onLogError={logIpcError}
+      renderHostBridge={renderHostBridge}
+      renderAudioWorkspace={({ onGo, onControl }) => (
+        <GpuiUniversalMediaView
+          snapshot={props.snapshot}
+          preferences={props.preferences}
+          management={props.management}
+          onControl={onControl}
+          onPreferencesPatch={props.onPreferencesPatch}
+          onGo={onGo}
+        />
+      )}
+      renderMediaCategoryBanner={({ onGo, onControl }) => (
+        <GpuiMediaCategoryBanner
+          snapshot={props.snapshot}
+          preferences={props.preferences}
+          management={props.management}
+          onControl={onControl}
+          onPreferencesPatch={props.onPreferencesPatch}
+          onGo={onGo}
+        />
+      )}
+      renderServers={({ columns, copyText, onGo, onContextualSidebarChange }) => (
+        <GpuiServersView
+          snapshot={props.snapshot}
+          preferences={props.preferences}
           columns={columns}
-          home={home}
-          allAccessories={allAccessories}
-          snapshot={snapshot}
-          preferences={preferences}
-          category={category}
-          room={room}
-          roomArea={roomArea}
-          heading={heading}
-          showCategoryDock={showCategoryDock}
-          search={search}
-          demo={demo}
-          disabled={disabled}
-          canFavorite={canFavorite}
-          registry={registry}
-          management={management}
-          system={system}
-          remotes={remotesPort}
-          statistics={props.statistics}
-          sessionMeta={sessionMeta}
-          alertsNotices={alerts.notices}
-          alertsError={alerts.error}
-          integrationsRefreshSignal={integrationsRefreshSignal}
-          platform={platform}
-          animateEntrance={props.animateEntrance}
-          mainScrollRef={mainScrollRef}
-          userLightOffRef={userLightOffRef}
-          fetchCameraSnapshot={props.fetchCameraSnapshot}
-          boundOpenExternal={boundOpenExternal}
-          copyText={copyText}
-          onGo={go}
-          onToggleSearch={toggleSearch}
-          onAddDevice={openAddDevice}
-          onSelectDevice={setSelectedDeviceId}
-          onOpenCamera={openCamera}
-          onOpenEntity={openDeviceByEntity}
-          onPreviewScene={setPreviewScene}
-          onEditConfig={setEditingConfig}
-          onFallbackMenu={setFallbackMenu}
-          onDismissNotice={dismissNotice}
-          onServerSidebarChange={setServerSidebar}
-          onControl={handleWorkspaceControl}
-          onFavorite={onFavorite}
-          onTheme={props.onTheme}
-          onGrouping={props.onGrouping}
-          onPreferencesPatch={onPreferencesPatch}
-          onResetLightGroups={props.onResetLightGroups}
-          onToggleDemo={props.onToggleDemo}
-          onConnect={props.onConnect}
-          onDisconnect={props.onDisconnect}
-          onManage={props.onManage}
-          onApplySceneEntities={props.onApplySceneEntities}
-          onRefresh={onRefresh}
+          demo={props.demo}
+          system={props.system}
+          onCopyText={copyText}
+          onSaved={props.onRefresh}
+          onPreferencesPatch={props.onPreferencesPatch}
+          onGo={onGo}
+          onContextualSidebarChange={onContextualSidebarChange}
         />
-        <WorkspaceOverlays
-          search={search}
-          query={query}
-          onQueryChange={setQuery}
-          spotlightItems={spotlightItems}
-          onCloseSearch={closeSearch}
-          fallbackMenu={fallbackMenu}
-          onCloseMenu={() => setFallbackMenu(null)}
-          activePairing={alerts.activePairing}
-          platform={platform}
-          onDismissPairing={(sessionId) => void alerts.dismissPairing(sessionId)}
-          deviceModal={
-            activeDevice
-              ? {
-                  device: activeDevice,
-                  snapshot,
-                  preferences,
-                  allAccessories,
-                  demo,
-                  disabled,
-                  canFavorite,
-                  statistics: props.statistics,
-                  registry,
-                  onClose: closeDeviceModal,
-                  onSelectDevice: setSelectedDeviceId,
-                  onControl: handleWorkspaceControl,
-                  onFavorite,
-                  onPreferencesPatch,
-                  onManage: props.onManage,
-                }
-              : undefined
-          }
-          cameraModal={
-            camera
-              ? {
-                  cameraId: camera,
-                  snapshot,
-                  preferences,
-                  allAccessories: home.allAccessories,
-                  demo,
-                  disabled,
-                  streaming: props.streaming,
-                  cameraApi: props.cameraApi,
-                  fetchSnapshot: props.fetchCameraSnapshot,
-                  onControl,
-                  onToggleFullscreen: platform?.toggleFullscreen,
-                  onPreferencesPatch,
-                  onClose: () => setCamera(undefined),
-                }
-              : undefined
-          }
-          scenePreview={
-            previewScene
-              ? {
-                  scene: previewScene,
-                  snapshot,
-                  canEdit: Boolean(demo || snapshot.user.is_admin),
-                  onClose: () => setPreviewScene(null),
-                  onEdit: () => {
-                    setEditingConfig({ kind: 'scene', entity: previewScene });
-                    setPreviewScene(null);
-                  },
-                  onApply: () => {
-                    onControl(previewScene.entity_id, 'run');
-                    setPreviewScene(null);
-                  },
-                }
-              : undefined
-          }
-          configEditor={
-            editingConfig
-              ? {
-                  kind: editingConfig.kind,
-                  entity: editingConfig.entity,
-                  snapshot,
-                  demo,
-                  management,
-                  onApplySceneEntities: props.onApplySceneEntities,
-                  onClose: () => setEditingConfig(null),
-                  onSaved: () => onRefresh?.(),
-                }
-              : undefined
-          }
-          addDevice={
-            addDevice
-              ? {
-                  snapshot,
-                  demo,
-                  sessionKind: system?.sessionKind,
-                  management,
-                  requestRpc: system?.requestRpc,
-                  openExternal: boundOpenExternal,
-                  onCopyText: copyText,
-                  initialRequest: addDevice,
-                  onOpenApps: openAppsFromAddDevice,
-                  onClose: closeAddDevice,
-                  onSaved: onAddDeviceSaved,
-                }
-              : undefined
-          }
-          storyboardOpen={storyboardOpen}
-          onCloseStoryboard={() => setStoryboardOpen(false)}
-        />
-      </Box>
-    </HausUiProvider>
+      )}
+      onControl={props.onControl}
+      onFavorite={props.onFavorite}
+      onTheme={props.onTheme}
+      onGrouping={props.onGrouping}
+      onPreferencesPatch={props.onPreferencesPatch}
+      onResetLightGroups={props.onResetLightGroups}
+      onToggleDemo={props.onToggleDemo}
+      onManage={props.onManage}
+      onConnect={props.onConnect}
+      onRefresh={props.onRefresh}
+      onDisconnect={props.onDisconnect}
+    />
   );
 }

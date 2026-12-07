@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useEffect, useState } from 'react';
-import type { CameraEvent } from '@haus/core/transport';
+import { demoCameraFallbackSvgDataUri, type CameraEvent } from '@haus/core/transport';
 import {
   CameraMediaStage,
   CameraPlaybackError,
@@ -15,8 +15,7 @@ import {
 import type { HostVideoEvent, HostVideoProps } from '@haus/ui/renderers';
 import { rgba } from '@haus/ui/ir';
 import { Text } from '@haus/ui/primitives';
-import { demoCameraPreviewSrc } from './preview-image.js';
-import type { GpuiCameraStreams } from './stream.js';
+import type { CameraStreamingContext, DemoCameraPreviewResolver } from './ports.js';
 
 export function CameraModalViewport({
   cameraId,
@@ -33,6 +32,7 @@ export function CameraModalViewport({
   activeSnapshot,
   liveFrames,
   recordingFrames,
+  demoPreviewSrc = demoCameraFallbackSvgDataUri,
   onStateChange,
   onTimeUpdate,
   onRecordingEnded,
@@ -50,10 +50,11 @@ export function CameraModalViewport({
   readonly liveState: CameraLiveState;
   readonly fill: boolean;
   readonly selectedRecording?: CameraEvent;
-  readonly streaming?: { readonly hub: string; readonly streams: GpuiCameraStreams };
+  readonly streaming?: CameraStreamingContext;
   readonly activeSnapshot: string | null;
   readonly liveFrames: NonNullable<HostVideoProps['frameSource']>;
   readonly recordingFrames: NonNullable<HostVideoProps['frameSource']>;
+  readonly demoPreviewSrc?: DemoCameraPreviewResolver;
   readonly muted: boolean;
   readonly onAudioState: HostVideoProps['onAudioState'];
   readonly onStateChange: (state: CameraLiveState) => void;
@@ -136,7 +137,7 @@ export function CameraModalViewport({
   }
 
   if (demo) {
-    return <CameraStill src={demoCameraPreviewSrc(demoScene, 0)} alt={title} fill={fill} />;
+    return <CameraStill src={demoPreviewSrc(demoScene, 0)} alt={title} fill={fill} />;
   }
 
   if (!available)

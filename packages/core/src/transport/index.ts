@@ -15,6 +15,7 @@ export * from './bridges.js';
 export * from './camera-history.js';
 export * from './camera-ptz.js';
 export * from './camera/control.js';
+export * from './camera/diagnostics.js';
 export * from './camera/history.js';
 export * from './camera/modal-helpers.js';
 export * from './camera/preview.js';

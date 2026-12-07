@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import { expect, it, vi } from 'vitest';
-import { createGpuiCameraApi } from '../../../src/gpui/camera/transport.js';
+import { createCameraClientApi } from '@haus/client/camera';
 import { mergeHistory, parseHistoryPage } from '@haus/core/transport';
 
 const event = (id: string, startAt: number) => ({
@@ -21,7 +21,7 @@ it('retains older recordings, cursor directions and offline intervals through th
       segments: [{ cameraId: 'camera.outdoor', startAt: 200, endAt: 300, state: 'offline' }],
     },
   }));
-  const api = createGpuiCameraApi(() => ({ request, media: vi.fn(), clear: vi.fn() }), 'fixture');
+  const api = createCameraClientApi(() => ({ request, clear: vi.fn() }), 'fixture');
   const page = await api.historyPage('camera.outdoor', { status: 'ready' });
   const path = request.mock.calls[0]?.[0];
   expect(path).toMatchObject({ method: 'GET' });

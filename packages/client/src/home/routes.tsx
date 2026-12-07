@@ -1,23 +1,11 @@
-import type { CameraPreviewSnapshot } from '../../shared/camera.js';
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { type ReactNode, type RefObject } from 'react';
-import { type DeviceControl, type HomeDashboard, type HomeDevice } from '@haus/client/home';
-import {
-  ConnectedAutomationsView,
-  ConnectedDevicesInventoryView,
-  ConnectedHiddenView,
-  ConnectedIntegrationsView,
-  ConnectedRoomDetailView,
-  ConnectedRoomsView,
-  ConnectedScenesView,
-  type AddDeviceRequest,
-} from '@haus/client/management';
+import type { ReactNode, RefObject } from 'react';
+import type { Preferences } from '@haus/core/preferences';
 import type { RemotesPort } from '@haus/core/remote';
-import { mergeRoomIcons, type ManagementPort } from '@haus/core/transport';
+import { mergeRoomIcons, type ManagementPort, type RpcRequest } from '@haus/core/transport';
 import type { HassEntity, Snapshot } from '@haus/ha/types';
 import type { RegistryController } from '@haus/ha/ui/registry';
-import type { Preferences } from '@haus/ha/view/preferences';
 import {
   AttentionBanner,
   AttentionFeed,
@@ -29,22 +17,25 @@ import {
   StatisticsWorkspaceView,
   UiIcon,
   roomIcon,
+  type HomeKitBridgeQrSvg,
   type HomeRoute,
   type HomeSessionStatusInfo,
+  type PickTextFileFn,
   type PortableAttentionItem,
   type PortableHomeNotice,
-  type SidebarContextualNav,
   type StatisticsRequest,
 } from '@haus/ui/components';
 import { Stack, Text } from '@haus/ui/primitives';
-import desktopPackage from '../../../package.json' with { type: 'json' };
-import { encodeHomeKitQr } from '../../shared/qr.js';
-import { GpuiServersView } from '../management/servers.js';
-import type { GpuiSystemPorts } from '../management/servers-port.js';
+import { ConnectedAutomationsView } from '../management/automations.js';
+import { ConnectedDevicesInventoryView } from '../management/devices.js';
+import { ConnectedHiddenView } from '../management/hidden.js';
+import { ConnectedIntegrationsView } from '../management/integrations.js';
+import { ConnectedRoomDetailView } from '../management/room-detail.js';
+import { ConnectedRoomsView } from '../management/rooms.js';
+import { ConnectedScenesView } from '../management/scenes.js';
+import type { AddDeviceRequest } from '../management/add-device.js';
 import { CategoryDevicesContent } from '../media/category-devices.js';
-import { GpuiUniversalMediaView } from '../media/view.js';
-import { createNodeTextFilePicker, type GpuiPlatform } from '../platform.js';
-import { LiveCameraThumbnail } from './cameras.js';
+import type { DeviceControl, HomeDashboard, HomeDevice } from './model.js';
 
 export function HomeRouteContent({
   route,
@@ -60,13 +51,15 @@ export function HomeRouteContent({
   canFavorite,
   registry,
   management,
-  system,
+  sessionKind,
+  requestRpc,
   remotes,
   statistics,
   sessionMeta,
+  appVersion,
+  encodeQr,
   alertsNotices = [],
   alertsError,
-  fetchCameraSnapshot,
   onDismissNotice,
   onReviewNotice,
   onOpenEntity,
@@ -85,12 +78,14 @@ export function HomeRouteContent({
   onConnect,
   onDisconnect,
   openExternal,
-  openPaths,
-  onCopyText,
-  onServerSidebarChange,
+  pickTextFile,
   renderDevices,
   renderScenes,
   renderCameras,
+  renderHiddenCameraPreview,
+  renderAudioWorkspace,
+  renderMediaCategoryBanner,
+  renderServers,
 }: {
   route: HomeRoute;
   home: HomeDashboard;
@@ -108,13 +103,15 @@ export function HomeRouteContent({
     'saveRoom' | 'deleteRoom' | 'moveDevices' | 'updateDevice' | 'updateEntity'
   >;
   management?: ManagementPort;
-  system?: GpuiSystemPorts;
+  sessionKind?: 'haus-hub' | 'home-assistant';
+  requestRpc?: RpcRequest;
   remotes?: RemotesPort;
   statistics?: StatisticsRequest;
   sessionMeta?: HomeSessionStatusInfo;
+  appVersion?: string;
+  encodeQr?: (setupUri: string) => HomeKitBridgeQrSvg | undefined;
   alertsNotices?: readonly PortableHomeNotice[];
   alertsError?: string;
-  fetchCameraSnapshot?: (id: string, cachedOnly?: boolean) => Promise<CameraPreviewSnapshot | null>;
   onDismissNotice?: (notificationId: string) => void;
   onReviewNotice?: (notice: PortableHomeNotice) => void;
   onOpenEntity?: (entityId: string) => void;
@@ -133,16 +130,21 @@ export function HomeRouteContent({
   onConnect?: () => void;
   onDisconnect?: () => void;
   openExternal?: (url: string) => Promise<void>;
-  openPaths?: GpuiPlatform['openPaths'];
-  onCopyText?: (text: string) => void;
-  onServerSidebarChange?: (context: SidebarContextualNav | undefined) => void;
+  pickTextFile?: PickTextFileFn;
   renderDevices: (devices: readonly HomeDevice[]) => ReactNode;
   renderScenes: (
     scenes: readonly HassEntity[],
     showAccessoryCount?: boolean,
     horizontal?: boolean,
   ) => ReactNode;
-  renderCameras: (cameras: typeof home.cameras) => ReactNode;
+  renderCameras: (cameras: HomeDashboard['cameras']) => ReactNode;
+  renderHiddenCameraPreview: (
+    camera: HomeDashboard['hiddenCameras'][number],
+    index: number,
+  ) => ReactNode;
+  renderAudioWorkspace: () => ReactNode;
+  renderMediaCategoryBanner?: () => ReactNode;
+  renderServers: () => ReactNode;
 }): ReactNode {
   const roomIcons = mergeRoomIcons(snapshot.areas, preferences.roomIcons);
   if (category) {
@@ -151,19 +153,14 @@ export function HomeRouteContent({
         key={category.id}
         category={category}
         home={home}
-        snapshot={snapshot}
-        preferences={preferences}
-        management={management}
         roomIcons={roomIcons}
         userLightOffRef={userLightOffRef}
+        mediaHeader={category.id === 'media' ? renderMediaCategoryBanner?.() : null}
         renderDevices={renderDevices}
-        onControl={onControl}
-        onPreferencesPatch={onPreferencesPatch}
         onGo={onGo}
       />
     );
   }
-  const pickTextFile = openPaths ? createNodeTextFilePicker(openPaths) : undefined;
   if (room) {
     return (
       <ConnectedRoomDetailView
@@ -180,16 +177,7 @@ export function HomeRouteContent({
   }
   switch (route) {
     case 'audio':
-      return (
-        <GpuiUniversalMediaView
-          snapshot={snapshot}
-          preferences={preferences}
-          management={management}
-          onControl={onControl}
-          onPreferencesPatch={onPreferencesPatch}
-          onGo={onGo}
-        />
-      );
+      return renderAudioWorkspace();
     case 'cameras':
       return home.allCameras.length > 0 ? (
         <Stack gapPx={12}>{renderCameras(home.allCameras)}</Stack>
@@ -245,7 +233,7 @@ export function HomeRouteContent({
           columns={columns}
           demo={demo}
           management={management}
-          requestRpc={system?.requestRpc}
+          requestRpc={requestRpc}
           refreshSignal={integrationsRefreshSignal}
           openExternal={openExternal}
           pickTextFile={pickTextFile}
@@ -260,28 +248,15 @@ export function HomeRouteContent({
           canManage={Boolean(demo || snapshot.user.is_admin)}
           columns={columns}
           demo={demo}
-          sessionKind={system?.sessionKind}
+          sessionKind={sessionKind}
           management={management}
-          requestRpc={system?.requestRpc}
+          requestRpc={requestRpc}
           openExternal={openExternal}
           onSaved={onSaved}
         />
       );
     case 'servers':
-      return (
-        <GpuiServersView
-          snapshot={snapshot}
-          preferences={preferences}
-          columns={columns}
-          demo={demo}
-          system={system}
-          onCopyText={onCopyText}
-          onSaved={onSaved}
-          onPreferencesPatch={onPreferencesPatch}
-          onGo={onGo}
-          onContextualSidebarChange={onServerSidebarChange}
-        />
-      );
+      return renderServers();
     case 'hidden':
       return (
         <ConnectedHiddenView
@@ -290,16 +265,7 @@ export function HomeRouteContent({
           home={home}
           renderDevices={renderDevices}
           renderScenes={renderScenes}
-          renderCameraPreview={(camera, index) => (
-            <LiveCameraThumbnail
-              cameraId={camera.id}
-              name={camera.name}
-              demo={demo}
-              demoScene={camera.demoScene}
-              index={index}
-              fetchSnapshot={fetchCameraSnapshot}
-            />
-          )}
+          renderCameraPreview={renderHiddenCameraPreview}
           onOpenCamera={(id) => onOpenCamera?.(id)}
           onPreferencesPatch={onPreferencesPatch}
         />
@@ -327,14 +293,14 @@ export function HomeRouteContent({
           versionText={
             typeof snapshot.config.version === 'string' ? snapshot.config.version : undefined
           }
-          appVersion={desktopPackage.version}
+          appVersion={appVersion}
           preferences={preferences}
           disabled={disabled}
           canEditPreferences={canFavorite}
           sessionMeta={sessionMeta}
           management={management}
-          sessionKind={system?.sessionKind}
-          encodeQr={encodeHomeKitQr}
+          sessionKind={sessionKind}
+          encodeQr={encodeQr}
           onToggleDemo={onToggleDemo}
           onConnect={onConnect}
           onDisconnect={onDisconnect}

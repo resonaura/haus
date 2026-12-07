@@ -1,21 +1,31 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
+
 import { parseCameraReconnectInfo, type CameraReconnectRequest } from '@haus/core/transport';
 import type { CameraReconnectPort } from '@haus/ui/components';
-import { encodeQrPayload } from '../qr.js';
-import type { NativeProviderRequest } from '../providers.js';
+import type { CameraQrEncoder } from './ports.js';
 
 export type CameraReconnectTransport = (
   input: { method: 'GET' | 'POST'; path: string; data?: Record<string, unknown> },
   signal?: AbortSignal,
 ) => Promise<unknown>;
+
+export type CameraLegacyReconnectRequest =
+  | { operation: 'preview'; bridgeId: string }
+  | { operation: 'loginState'; bridgeId: string }
+  | { operation: 'loginQrStart'; bridgeId: string; region?: string }
+  | { operation: 'loginQrPoll'; bridgeId: string; token: string };
+
+export interface CameraLegacyReconnectOptions {
+  readonly bridgeId: string;
+  readonly name: string;
+  readonly request: (input: CameraLegacyReconnectRequest) => Promise<unknown>;
+}
+
 export function createCameraReconnectPort(
   request: CameraReconnectTransport,
   cameraId: string,
-  legacy?: {
-    readonly bridgeId: string;
-    readonly name: string;
-    readonly request: (input: NativeProviderRequest) => Promise<unknown>;
-  },
+  legacy?: CameraLegacyReconnectOptions,
+  encodeQr?: CameraQrEncoder,
 ): CameraReconnectPort {
   if (!/^camera\.[a-z0-9_]+$/.test(cameraId)) throw Error('invalid_camera_id');
   const path = `/api/cameras/${cameraId}/reconnect`;
@@ -86,6 +96,6 @@ export function createCameraReconnectPort(
       signal.throwIfAborted();
       return value;
     },
-    encodeQr: encodeQrPayload,
+    encodeQr: (payload) => encodeQr?.(payload),
   };
 }

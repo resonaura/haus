@@ -9,8 +9,8 @@ import sharp from 'sharp';
 import { App, InProcessBackend, liveRendererAsTest } from '@gpuix/react/automation';
 import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
 import { Box, HausUiProvider, Row, px } from '@haus/ui';
+import { LiveCameraThumbnail } from '@haus/client/camera';
 import { GpuiWindow } from '../../../../src/gpui/window.js';
-import { LiveCameraThumbnail } from '../../../../src/gpui/home/cameras.js';
 
 const root = mkdtempSync(join(tmpdir(), 'haus-preview-check-'));
 const imagePath = join(root, 'fixture.png');

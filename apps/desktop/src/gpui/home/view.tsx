@@ -9,9 +9,10 @@ import {
 } from '@haus/ui/components';
 import { HausUiProvider, Text } from '@haus/ui/primitives';
 import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
+import { createCameraClientApi } from '@haus/client/camera';
+import { encodeQrPayload } from '../../shared/qr.js';
 import type { SidebarBackdrop } from '../../platform/sidebar.js';
 import { resolveGpuiWindowControlsPlacement } from '../../platform/window-controls.js';
-import { createGpuiCameraApi } from '../camera/transport.js';
 import type { GpuiPlatform } from '../platform.js';
 import { Preview } from '../preview.js';
 import { HomeWorkspace } from './workspace.js';
@@ -66,7 +67,11 @@ export function LiveHome({
   );
   const cameraApi = useMemo(
     () =>
-      hubCameraUrl ? createGpuiCameraApi(runtime.createCameraViewer, hubCameraUrl) : undefined,
+      hubCameraUrl
+        ? createCameraClientApi(runtime.createCameraViewer, hubCameraUrl, {
+            encodeQr: encodeQrPayload,
+          })
+        : undefined,
     [runtime, hubCameraUrl],
   );
   useEffect(() => () => cameraApi?.clear(), [cameraApi]);

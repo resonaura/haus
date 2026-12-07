@@ -35,7 +35,7 @@ import { HubCommissioningClient } from './commissioning';
 import { HubHomeKitPublishing } from './homekit-publishing';
 import { HubBrandIconsClient } from './management/hub-brand-icons';
 import { handleHubHueDiagnostics } from './management/hub-hue-diagnostics';
-import { handleHubMediaManagement } from '../../shared/media/helpers';
+import { handleHubMediaManagement } from '@haus/core/media';
 import { HubAppLogStreamManager } from './management/app-logs';
 import * as transport from './transport';
 import type { HubConnectionStore } from './security/store';

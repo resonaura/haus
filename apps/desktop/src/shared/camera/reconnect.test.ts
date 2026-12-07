@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import { expect, it, vi } from 'vitest';
-import { createCameraReconnectPort } from './reconnect.js';
+import { createCameraReconnectPort } from '@haus/client/camera';
 const info = {
   cameraId: 'camera.front',
   name: 'Front',

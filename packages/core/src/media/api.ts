@@ -76,6 +76,19 @@ export function toMediaManagementPath(apiPath: string): string {
   return apiPath.startsWith('/api/') ? apiPath.slice(5) : apiPath;
 }
 
+/** Forwards a media management request to the Hub HTTP API client. */
+export async function handleHubMediaManagement(
+  method: unknown,
+  path: string,
+  data: unknown,
+  api: (path: string, init?: { method?: string; body?: unknown }) => Promise<unknown>,
+): Promise<unknown> {
+  return api(`/api/${path}`, {
+    method: typeof method === 'string' ? method.toUpperCase() : 'GET',
+    ...(data !== undefined ? { body: data } : {}),
+  });
+}
+
 export const MEDIA_SAFE_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9_.:@-]{0,160}$/;
 
 /** Native worker evidence; absent driver metadata remains unknown. Contains no PCM or credentials. */

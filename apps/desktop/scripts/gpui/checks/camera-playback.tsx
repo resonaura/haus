@@ -10,9 +10,9 @@ import { defaults } from '@haus/core/preferences';
 import { MediaRuntime, type VideoFrame } from '@haus/media/pipeline';
 import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
 import { HausUiProvider } from '@haus/ui/primitives';
+import { createCameraClientApi } from '@haus/client/camera';
 import { GpuiCameraModal } from '../../../src/gpui/camera/modal.js';
 import { GpuiCameraStreams } from '../../../src/gpui/camera/stream.js';
-import { createGpuiCameraApi } from '../../../src/gpui/camera/transport.js';
 
 const camera = 'camera.playback_fixture';
 const first = '00000000-0000-0000-0000-000000000001',
@@ -76,7 +76,7 @@ class Streams extends GpuiCameraStreams {
 const streams = new Streams(new MediaRuntime(), () => {
   throw new Error('Unexpected network playback.');
 });
-const cameraApi = createGpuiCameraApi(
+const cameraApi = createCameraClientApi(
   () => ({
     async request(request) {
       if (

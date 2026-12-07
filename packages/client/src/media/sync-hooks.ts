@@ -15,10 +15,10 @@ import {
 import type {
   BluetoothAudioUiState,
   GroupSyncUiTelemetry,
+  HomeKitBridgeQrSvg,
   HubPhysicalAudioDeviceChoice,
   UniversalMediaWorkspaceProps,
 } from '@haus/ui/components';
-import { encodeQrPayload } from '../qr.js';
 import { runDesktopMicCalibration } from './desktop-calibration.js';
 
 type HubRequester = (
@@ -35,6 +35,7 @@ type HubRequester = (
 export function useMediaSyncBluetoothCalibration(options: {
   readonly activeRouteId?: string;
   readonly requestHub?: HubRequester;
+  readonly encodeQr?: (payload: string | undefined) => HomeKitBridgeQrSvg | undefined;
   readonly onError: (err: unknown) => void;
 }): Pick<
   UniversalMediaWorkspaceProps,
@@ -82,7 +83,6 @@ export function useMediaSyncBluetoothCalibration(options: {
     };
   }, []);
 
-  // Poll live sync telemetry while an audio route is active
   useEffect(() => {
     const routeId = options.activeRouteId;
     if (!routeId || !reqRef.current) {
@@ -160,7 +160,6 @@ export function useMediaSyncBluetoothCalibration(options: {
     };
   }, [options.requestHub, refreshBluetooth]);
 
-  // Live poll calibration session progress so desktop stays synchronized with phone browser/app
   useEffect(() => {
     const sessionId = calibrationSession?.sessionId;
     if (
@@ -189,14 +188,15 @@ export function useMediaSyncBluetoothCalibration(options: {
     };
   }, [calibrationSession?.sessionId, calibrationSession?.stage]);
 
+  const encodeQr = options.encodeQr;
   const calibrationQr = useMemo(() => {
-    if (!calibrationSession) return undefined;
+    if (!calibrationSession || !encodeQr) return undefined;
     const url =
       calibrationSession.captureMode === 'mobile-app'
         ? calibrationSession.deepLinkUrl
         : calibrationSession.browserUrl;
-    return encodeQrPayload(url);
-  }, [calibrationSession]);
+    return encodeQr(url);
+  }, [calibrationSession, encodeQr]);
 
   return {
     syncTelemetry,

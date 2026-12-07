@@ -1,27 +1,15 @@
-import type { CameraPreviewSnapshot } from '../../shared/camera.js';
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import type { ReactNode } from 'react';
+import type { Preferences } from '@haus/core/preferences';
 import type {
   EditableKind,
   ManagementPort,
   PendingPairingRequest,
   RpcRequest,
 } from '@haus/core/transport';
-import {
-  DeviceDetailsModal,
-  type ActiveFallbackMenu,
-  type DeviceControl,
-  type HomeDevice,
-} from '@haus/client/home';
-import {
-  ConnectedAddDeviceModal,
-  ConnectedConfigEditor,
-  ScenePreviewModal,
-  type AddDeviceRequest,
-} from '@haus/client/management';
 import type { HassEntity, Snapshot } from '@haus/ha/types';
 import type { RegistryController } from '@haus/ha/ui/registry';
-import type { Preferences } from '@haus/ha/view/preferences';
 import type { HausAccessory } from '@haus/ha/view/types';
 import {
   ActionMenuDialog,
@@ -31,10 +19,12 @@ import {
   type SpotlightResultItem,
   type StatisticsRequest,
 } from '@haus/ui/components';
-import { GpuiCameraModal } from '../camera/modal.js';
-import type { GpuiCameraStreams } from '../camera/stream.js';
-import type { GpuiCameraApi } from '../camera/transport.js';
-import type { GpuiPlatform } from '../platform.js';
+import { ConnectedAddDeviceModal, type AddDeviceRequest } from '../management/add-device.js';
+import { ConnectedConfigEditor } from '../management/config-editor.js';
+import { ScenePreviewModal } from '../management/scenes.js';
+import { DeviceDetailsModal } from './device-modal.js';
+import type { ActiveFallbackMenu } from './menus.js';
+import type { DeviceControl, HomeDevice } from './model.js';
 
 export interface DeviceModalOverlayProps {
   readonly device: HomeDevice;
@@ -52,25 +42,6 @@ export interface DeviceModalOverlayProps {
   readonly onFavorite: (id: string, favorite: boolean) => void;
   readonly onPreferencesPatch?: (patch: Partial<Preferences>) => void;
   readonly onManage?: (url: string) => void;
-}
-
-export interface CameraModalOverlayProps {
-  readonly cameraId: string;
-  readonly snapshot: Snapshot;
-  readonly preferences: Preferences;
-  readonly allAccessories: readonly HausAccessory[];
-  readonly demo?: boolean;
-  readonly disabled: boolean;
-  readonly streaming?: { readonly hub: string; readonly streams: GpuiCameraStreams };
-  readonly cameraApi?: GpuiCameraApi;
-  readonly fetchSnapshot?: (
-    id: string,
-    cachedOnly?: boolean,
-  ) => Promise<CameraPreviewSnapshot | null>;
-  readonly onControl: DeviceControl;
-  readonly onToggleFullscreen?: () => void;
-  readonly onPreferencesPatch?: (patch: Partial<Preferences>) => void;
-  readonly onClose: () => void;
 }
 
 export interface ScenePreviewOverlayProps {
@@ -108,6 +79,7 @@ export interface AddDeviceOverlayProps {
 }
 
 export function WorkspaceOverlays({
+  rendererName = 'Haus',
   search,
   query,
   onQueryChange,
@@ -116,7 +88,7 @@ export function WorkspaceOverlays({
   fallbackMenu,
   onCloseMenu,
   activePairing,
-  platform,
+  onCopyPairingCode,
   onDismissPairing,
   deviceModal,
   cameraModal,
@@ -126,6 +98,7 @@ export function WorkspaceOverlays({
   storyboardOpen,
   onCloseStoryboard,
 }: {
+  readonly rendererName?: string;
   readonly search: boolean;
   readonly query: string;
   readonly onQueryChange: (value: string) => void;
@@ -134,10 +107,10 @@ export function WorkspaceOverlays({
   readonly fallbackMenu: ActiveFallbackMenu | null;
   readonly onCloseMenu: () => void;
   readonly activePairing: PendingPairingRequest | null;
-  readonly platform?: Pick<GpuiPlatform, 'clipboard'>;
+  readonly onCopyPairingCode?: (code: string) => Promise<boolean>;
   readonly onDismissPairing: (sessionId: string) => void;
   readonly deviceModal?: DeviceModalOverlayProps;
-  readonly cameraModal?: CameraModalOverlayProps;
+  readonly cameraModal?: ReactNode;
   readonly scenePreview?: ScenePreviewOverlayProps;
   readonly configEditor?: ConfigEditorOverlayProps;
   readonly addDevice?: AddDeviceOverlayProps;
@@ -147,10 +120,10 @@ export function WorkspaceOverlays({
   return (
     <>
       {storyboardOpen && onCloseStoryboard && (
-        <HausComponentStoryboard rendererName="GPUIX Native" onClose={onCloseStoryboard} />
+        <HausComponentStoryboard rendererName={rendererName} onClose={onCloseStoryboard} />
       )}
       {deviceModal && <DeviceDetailsModal key={deviceModal.device.id} {...deviceModal} />}
-      {cameraModal && <GpuiCameraModal key={cameraModal.cameraId} {...cameraModal} />}
+      {cameraModal}
       {scenePreview && <ScenePreviewModal {...scenePreview} />}
       {configEditor && <ConnectedConfigEditor {...configEditor} />}
       {addDevice && <ConnectedAddDeviceModal {...addDevice} />}
@@ -173,15 +146,7 @@ export function WorkspaceOverlays({
       {activePairing && (
         <PortablePairingRequestDialog
           request={activePairing}
-          onCopy={
-            platform?.clipboard
-              ? (code) =>
-                  platform.clipboard!.writeText(code).then(
-                    () => true,
-                    () => false,
-                  )
-              : undefined
-          }
+          onCopy={onCopyPairingCode}
           onDismiss={onDismissPairing}
         />
       )}

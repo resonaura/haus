@@ -19,8 +19,8 @@ import {
   applyDeviceVolumeControl,
   dispatchUnifiedSessionCommand,
   executeStartHubRoute,
-} from '../../src/shared/media/route-helpers.js';
-import { mergeNowPlayingSessionsWithHubRoute } from '../../src/shared/media/helpers.js';
+  mergeNowPlayingSessionsWithHubRoute,
+} from '@haus/client/media';
 
 const tempDirs: string[] = [];
 const cleanups: Array<() => Promise<void>> = [];
