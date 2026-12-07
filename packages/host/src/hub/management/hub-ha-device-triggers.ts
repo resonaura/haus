@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { isRecord, type CompatView } from '../types';
+import { isRecord, type CompatView } from '../types.js';
 
 function sourceDeviceMatches(device: Record<string, unknown>, sourceDeviceId: string): boolean {
   if (device.id === sourceDeviceId) return true;

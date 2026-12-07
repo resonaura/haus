@@ -6,7 +6,7 @@ import {
   parseDiscoveredHub,
   type DiscoveredHubEndpointInput,
 } from '@haus/core';
-import type { DiscoveredServer } from '../shared/native.js';
+import type { DiscoveredServer } from './types.js';
 import {
   createDiscoveryTask as createHaDiscoveryTask,
   parseDiscoveredHomeAssistant,

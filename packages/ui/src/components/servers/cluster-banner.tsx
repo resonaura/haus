@@ -1,11 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useState } from 'react';
+import type { ClusterMeshMemberItem, ClusterMeshStatusView } from '@haus/core/transport';
 import { insets, pct, px } from '../../ir/geometry.js';
 import { HausButton, Heading, Row, Select, Stack, Text } from '../../primitives/index.js';
 import { UiIcon } from '../icon.js';
 import { OperationProgressPanel } from './operation-progress.js';
 import { ServerGlassPanel } from './server-surfaces.js';
+
+export type { ClusterMeshMemberItem, ClusterMeshStatusView };
 
 export interface ClusterOperationProgressView {
   readonly title: string;
@@ -14,25 +17,6 @@ export interface ClusterOperationProgressView {
   readonly state: 'running' | 'complete' | 'failed';
   readonly logs: readonly string[];
   readonly onDismiss?: () => void;
-}
-
-export interface ClusterMeshMemberItem {
-  readonly id: string;
-  readonly name: string;
-  readonly url?: string;
-  readonly role: string;
-  readonly online: boolean;
-  readonly enabled: boolean;
-  readonly isSelf?: boolean;
-  readonly isCoordinator?: boolean;
-}
-
-export interface ClusterMeshStatusView {
-  readonly coordinatorId: string;
-  readonly role: string;
-  readonly epoch: number;
-  readonly fenced?: boolean;
-  readonly members: readonly ClusterMeshMemberItem[];
 }
 
 export function ClusterMeshBanner({

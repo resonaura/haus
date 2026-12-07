@@ -10,8 +10,8 @@ import {
 } from '@haus/media/stream';
 import { computeReconnectDelayMs, parseCameraWarmStatus } from '@haus/core/transport';
 import { CameraWarmLease } from '@haus/ui/controls';
-import type { HausHelper } from '../../main/helper.js';
-import { desktopLog } from '../../main/logging/logger.js';
+import type { HausHelper } from '@haus/host/helper';
+import { desktopLog } from '@haus/host/logging/logger';
 import { nativeTalkPort } from './talk.js';
 
 type Viewer = Pick<HausHelper, 'request' | 'media' | 'clear'> &

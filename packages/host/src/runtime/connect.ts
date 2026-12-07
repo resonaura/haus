@@ -1,25 +1,35 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { HomeAssistantConnection } from '@haus/ha/native/connection';
-import { HUB_PAIRING_REQUIRED, type HubConnection } from '../../main/hub/connection.js';
-import { HubCredentialSaveError } from '../../main/hub-session.js';
-import { normalizeServerUrl } from '../../main/validation.js';
-import type { NativeSession } from '../../shared/native.js';
-import type { GpuiHomeState } from './ha-bridge.js';
+import { HUB_PAIRING_REQUIRED, type HubConnection } from '../hub/connection.js';
+import { HubCredentialSaveError } from '../hub-session.js';
+import type { NativeSession } from '../types.js';
+import { normalizeServerUrl } from '../validation.js';
+import type { HostHomeState } from './state.js';
 
-interface ConnectionPorts {
-  state: () => GpuiHomeState;
-  update: (patch: Partial<GpuiHomeState>) => void;
+export interface HostConnectionPorts {
+  state: () => HostHomeState;
+  update: (patch: Partial<HostHomeState>) => void;
   cancelDiscovery: () => void;
   stopPreferenceSync: () => void;
-  loadHome: (session: NativeSession, kind: GpuiHomeState['sessionKind']) => Promise<void>;
+  loadHome: (session: NativeSession, kind: HostHomeState['sessionKind']) => Promise<void>;
   hub: Pick<HubConnection, 'connect' | 'disconnect'>;
   ha?: Pick<HomeAssistantConnection, 'connect' | 'disconnect'>;
+  runtimeLabel?: string;
 }
 
 export async function connectHome(
   { address, code, explicitHa }: { address: string; code?: string; explicitHa: boolean },
-  { state, update, cancelDiscovery, stopPreferenceSync, loadHome, hub, ha }: ConnectionPorts,
+  {
+    state,
+    update,
+    cancelDiscovery,
+    stopPreferenceSync,
+    loadHome,
+    hub,
+    ha,
+    runtimeLabel = 'desktop',
+  }: HostConnectionPorts,
 ): Promise<void> {
   const kind = explicitHa ? 'home-assistant' : 'haus-hub';
   const current = state();
@@ -68,8 +78,7 @@ export async function connectHome(
     if (error instanceof Error && error.message === 'hybrid_tls_group_unobservable') {
       update({
         pairingUrl: null,
-        error:
-          'This GPUI runtime cannot verify the Hub’s hybrid TLS handshake. No pairing code was sent.',
+        error: `This ${runtimeLabel} runtime cannot verify the Hub’s hybrid TLS handshake. No pairing code was sent.`,
       });
       return;
     }

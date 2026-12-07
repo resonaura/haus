@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import { expect, it } from 'vitest';
-import { buildView } from './entities';
-import { parseDevices } from './types';
+import { buildView } from '../../src/hub/entities.js';
+import { parseDevices } from '../../src/hub/types.js';
 
 it('projects MQTT enum sensors as read-only sensors with their option list', () => {
   const enumDevices = parseDevices({

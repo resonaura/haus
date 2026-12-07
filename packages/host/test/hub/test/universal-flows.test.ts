@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { describe, expect, it, vi } from 'vitest';
-import { HubCommissioningClient } from '../commissioning.js';
-import { HubIntegrationFlowManager } from '../flows.js';
-import { handleHubIntegrationRpc } from '../management/hub-requests.js';
-import { normalizeCoreStepToHaStep } from '../management/normalize.js';
-import { submitNativeFlowStep } from '../management/flow-dispatch.js';
-import { configEntryIdForDevice } from '../flow-entries.js';
+import { HubCommissioningClient } from '../../../src/hub/commissioning.js';
+import { HubIntegrationFlowManager } from '../../../src/hub/flows.js';
+import { handleHubIntegrationRpc } from '../../../src/hub/management/hub-requests.js';
+import { normalizeCoreStepToHaStep } from '../../../src/hub/management/normalize.js';
+import { submitNativeFlowStep } from '../../../src/hub/management/flow-dispatch.js';
+import { configEntryIdForDevice } from '../../../src/hub/flow-entries.js';
 
 describe('universal Hub HA commissioning flows & RPC routing', () => {
   it('recovers a completed flow after a lost acknowledgement without repeating Submit', async () => {

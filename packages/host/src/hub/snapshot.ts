@@ -1,12 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { HttpFetch } from '@haus/ipc/http';
-import type { CameraSnapshotFrame } from '../../shared/native';
-import type { DesktopHubSessionManager } from '../hub-session';
-import type { SecureStore } from '../secure-store';
+import type { CameraSnapshotFrame } from '@haus/core/transport';
+import type { DesktopHubSessionManager } from '../hub-session.js';
+import type { HostCameraSnapshotCache } from '../ports.js';
 
 const SNAPSHOT_LIMIT = 6 * 1024 * 1024;
-type SnapshotCache = Pick<SecureStore['cameraSnapshots'], 'get' | 'put'>;
 
 function isCameraId(value: unknown): value is string {
   return typeof value === 'string' && /^camera\.[a-z0-9_]+$/.test(value);
@@ -36,7 +35,7 @@ function validImage(buffer: Buffer, mime: string): boolean {
 
 interface Dependencies {
   manager: Pick<DesktopHubSessionManager, 'bearer' | 'getSession' | 'reconnect'>;
-  cache?: SnapshotCache;
+  cache?: HostCameraSnapshotCache;
   fetchFn: HttpFetch;
   ensureSession: () => Promise<unknown>;
 }

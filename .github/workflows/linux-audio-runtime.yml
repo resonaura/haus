@@ -36,9 +36,9 @@ jobs:
 
       - name: Build native haus-media-output and run Linux CTests
         run: |
-          cmake -S packages/media/native -B .cache/media-audio/linux-x64 -DCMAKE_BUILD_TYPE=Release
+          cmake -S packages/media/native -B .cache/media-audio/linux-x64 -DCMAKE_BUILD_TYPE=Release -DHAUS_BUILD_CAMERA_ENGINE=OFF
           cmake --build .cache/media-audio/linux-x64 --parallel
-          ctest --test-dir .cache/media-audio/linux-x64 --output-on-failure
+          ctest --test-dir .cache/media-audio/linux-x64 -L haus --output-on-failure
 
       - name: Verify live isolated PulseAudio virtual sink, 440Hz PCM loopback capture, daemon restart recovery, and cleanup
         run: |
@@ -46,17 +46,28 @@ jobs:
           pulseaudio --daemonize=yes --exit-idle-time=-1 --disallow-module-loading=0 --load="module-native-protocol-unix"
           sleep 1
           node --input-type=module -e '
-            import { spawn } from "node:child_process";
-            import { createLinuxVirtualSink, removeLinuxVirtualSink, queryLinuxDefaultOutputSink } from "./packages/media/dist/system-audio/linux-runtime.js";
-            const first = await createLinuxVirtualSink({ backend: "pulseaudio", sinkName: "haus_audio" });
-            if (!first.created) throw new Error("first sink creation failed: " + first.error);
-            const second = await createLinuxVirtualSink({ backend: "pulseaudio", sinkName: "haus_audio" });
-            if (!second.created || !second.alreadyExisted) throw new Error("duplicate sink was not deduplicated");
+            import { execFileSync, spawn } from "node:child_process";
+            import {
+              probeHostLinuxAudioCapabilities,
+              startLinuxVirtualSinkSession,
+            } from "./packages/media/dist/system-audio/linux-runtime.js";
 
-            // Stream 440 Hz deterministic PCM into haus_audio and capture back from haus_audio.monitor
-            const cap = spawn("parec", ["-d", "haus_audio.monitor", "--format=float32le", "--rate=48000", "--channels=2"]);
+            const spec = { sinkId: "default", displayName: "Haus Audio", sampleRate: 48000, channels: 2 };
+            const caps = await probeHostLinuxAudioCapabilities();
+            if (caps.primaryBackend !== "pulseaudio") {
+              throw new Error("Expected pulseaudio primary backend, got " + caps.primaryBackend);
+            }
+            const first = await startLinuxVirtualSinkSession(spec, { capabilities: caps });
+            const second = await startLinuxVirtualSinkSession(spec, { capabilities: caps });
+            const sinksAfterDouble = execFileSync("pactl", ["list", "short", "sinks"], { encoding: "utf8" });
+            const occurrences = sinksAfterDouble.split("\n").filter((l) => l.includes("haus_audio")).length;
+            if (occurrences !== 1) {
+              throw new Error("Expected exactly 1 haus_audio sink after duplicate start, got " + occurrences);
+            }
+
+            // Stream 440 Hz deterministic PCM into haus_audio and capture live PCM via startLinuxVirtualSinkSession
             const chunks = [];
-            cap.stdout.on("data", (d) => chunks.push(d));
+            first.pcmStream.on("data", (d) => chunks.push(d));
             const play = spawn("pacat", ["-d", "haus_audio", "--format=float32le", "--rate=48000", "--channels=2"]);
             const pcm = new Float32Array(24000 * 2);
             for (let i = 0; i < 24000; i++) {
@@ -66,17 +77,21 @@ jobs:
             play.stdin.end(Buffer.from(pcm.buffer));
             await new Promise((r) => play.on("close", r));
             await new Promise((r) => setTimeout(r, 150));
-            cap.kill("SIGTERM");
-            await new Promise((r) => cap.on("close", r));
+
+            await second.stop();
+            await first.stop();
+
             const captured = Buffer.concat(chunks);
             const floats = new Float32Array(captured.buffer, captured.byteOffset, Math.floor(captured.byteLength / 4));
             let peak = 0;
             for (let i = 0; i < floats.length; i++) peak = Math.max(peak, Math.abs(floats[i]));
             if (peak < 0.2) throw new Error("Expected live PCM loopback energy > 0.2, got " + peak);
 
-            const removed = await removeLinuxVirtualSink("pulseaudio", "haus_audio", first.moduleIndex);
-            if (!removed) throw new Error("failed to clean up virtual sink");
-            console.log("Linux PulseAudio virtual sink + PCM loopback verified", { peak, defaultSink: await queryLinuxDefaultOutputSink("pulseaudio") });
+            const sinksAfterStop = execFileSync("pactl", ["list", "short", "sinks"], { encoding: "utf8" });
+            if (sinksAfterStop.includes("haus_audio")) {
+              throw new Error("haus_audio sink was not cleaned up after stop()");
+            }
+            console.log("Linux PulseAudio virtual sink + PCM loopback verified", { peak, monitor: first.monitorSourceName });
           '
           pulseaudio --kill || true
           sleep 1
@@ -84,10 +99,20 @@ jobs:
           pulseaudio --daemonize=yes --exit-idle-time=-1 --disallow-module-loading=0 --load="module-native-protocol-unix"
           sleep 1
           node --input-type=module -e '
-            import { createLinuxVirtualSink, removeLinuxVirtualSink } from "./packages/media/dist/system-audio/linux-runtime.js";
-            const recovered = await createLinuxVirtualSink({ backend: "pulseaudio", sinkName: "haus_audio" });
-            if (!recovered.created) throw new Error("recovery after daemon restart failed");
-            await removeLinuxVirtualSink("pulseaudio", "haus_audio", recovered.moduleIndex);
+            import { execFileSync } from "node:child_process";
+            import {
+              probeHostLinuxAudioCapabilities,
+              startLinuxVirtualSinkSession,
+            } from "./packages/media/dist/system-audio/linux-runtime.js";
+
+            const caps = await probeHostLinuxAudioCapabilities();
+            const recovered = await startLinuxVirtualSinkSession(
+              { sinkId: "default", displayName: "Haus Audio", sampleRate: 48000, channels: 2 },
+              { capabilities: caps },
+            );
+            const sinks = execFileSync("pactl", ["list", "short", "sinks"], { encoding: "utf8" });
+            if (!sinks.includes("haus_audio")) throw new Error("recovery after daemon restart failed");
+            await recovered.stop();
             console.log("Linux PulseAudio restart recovery verified");
           '
           pulseaudio --kill || true

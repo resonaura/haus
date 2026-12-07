@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { Bonjour, type Service } from 'bonjour-service';
-import type { HubDevice } from './types';
+import type { HubDevice } from './types.js';
 
 export interface DiscoveredHomeKitItem {
   id: string;

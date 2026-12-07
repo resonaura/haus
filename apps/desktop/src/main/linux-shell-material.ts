@@ -11,7 +11,7 @@ import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import type { SidebarMaterial } from '../shared/native';
+import type { SidebarMaterial } from '@haus/host/types';
 import { readYuzuOSAppearance } from './yuzuos-appearance';
 
 const execFileAsync = promisify(execFile);

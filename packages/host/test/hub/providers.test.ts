@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { describe, expect, it, vi } from 'vitest';
-import { HubProviders } from './providers';
+import { HubProviders } from '../../src/hub/providers.js';
 
 describe('Hub camera provider API', () => {
   it('maps supported workflows to fixed authenticated Hub routes', async () => {

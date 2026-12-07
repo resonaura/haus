@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { translateService } from '../commands';
-import { isRecord, type CompatView } from '../types';
-import { handleHaRuleManagement } from './hub-ha-rule-management';
-import { automationToHaConfig, scriptToHaConfig, toHubTriggerList } from './hub-rule-configs';
-import { toHubCondition, toHubStep, toHubTriggers } from './hub-ha-rule-import';
-import { handleRuleRpc, searchHubRelated } from './hub-related';
-import { haMigration, ruleRecordArray, ruleStepArray } from './hub-rule-transfer';
+import { translateService } from '../commands.js';
+import { isRecord, type CompatView } from '../types.js';
+import { handleHaRuleManagement } from './hub-ha-rule-management.js';
+import { automationToHaConfig, scriptToHaConfig, toHubTriggerList } from './hub-rule-configs.js';
+import { toHubCondition, toHubStep, toHubTriggers } from './hub-ha-rule-import.js';
+import { handleRuleRpc, searchHubRelated } from './hub-related.js';
+import { haMigration, ruleRecordArray, ruleStepArray } from './hub-rule-transfer.js';
 import {
   emptyProjectedRules,
   fetchHubRuleLists,
@@ -17,7 +17,7 @@ import {
   type HubSceneMember,
   type HubSceneRecord,
   type HubScriptRecord,
-} from './hub-rules-projection';
+} from './hub-rules-projection.js';
 
 export {
   emptyProjectedRules,
@@ -28,7 +28,7 @@ export {
   type HubSceneRecord,
   type HubScriptRecord,
   type ProjectedRules,
-} from './hub-rules-projection';
+} from './hub-rules-projection.js';
 
 async function targetRuleExists(
   ctx: HubAutomationsContext,

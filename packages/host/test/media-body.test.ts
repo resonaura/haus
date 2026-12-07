@@ -7,7 +7,7 @@
 
 import { expect, it } from 'vitest';
 import { createServer } from 'node:http';
-import { resilientMediaBody } from './media-body';
+import { resilientMediaBody } from '../src/media-body.js';
 it('resumes a dropped NVR response at the next byte without repeating footage', async () => {
   const bytes = Buffer.from('a complete recording');
   const requests: string[] = [];

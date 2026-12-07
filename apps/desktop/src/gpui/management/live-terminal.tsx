@@ -21,7 +21,7 @@ import {
 import { GpuiXtermTerminal, type GpuiXtermHandle } from '@haus/ui/gpui';
 import { colorToken, corners, insets, pct, px, rgba, SolidMaterial } from '@haus/ui/ir';
 import { Box, HausButton, Heading, Stack, Text, useHausUi } from '@haus/ui/primitives';
-import type { GpuiTerminalPort } from './servers-port.js';
+import type { HostTerminalPort } from '@haus/host/runtime/servers-port';
 
 const NON_RETRYABLE_ERROR =
   /administrator|disabled|not trusted|could not be verified|not available|integrity|invalid encrypted|handshake|not found|Start this Docker|host with journalctl|container-backed|does not include an interactive shell|distroless/i;
@@ -33,7 +33,7 @@ export interface GpuiLiveTerminalProps {
   readonly target: TerminalTarget;
   readonly demo?: boolean;
   readonly demoLogs?: string;
-  readonly terminal?: GpuiTerminalPort;
+  readonly terminal?: HostTerminalPort;
   readonly heightPx?: number;
   readonly onCopyText?: (text: string) => void;
   readonly onSwitchToLogs?: () => void;

@@ -6,7 +6,7 @@
  */
 
 import { expect, it } from 'vitest';
-import { validateManagement, validateRequest } from './validation';
+import { validateManagement, validateRequest } from '../src/validation.js';
 it('permits exact community reads and explicit repository lifecycle operations', () => {
   for (const message of [
     { type: 'hacs/info' },

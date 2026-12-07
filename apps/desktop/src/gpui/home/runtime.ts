@@ -7,34 +7,37 @@ import { OptimisticHomeBridge } from '@haus/ha/ui/optimistic-bridge';
 import type { RegistryController } from '@haus/ha/ui/registry';
 import { lightAction, updateFavorite } from '@haus/ha/view/home/actions';
 import { defaults, type Preferences } from '@haus/core/preferences';
-import type { NativeEvent, NativeSession } from '../../shared/native.js';
+import type { NativeEvent, NativeSession } from '@haus/host/types';
 import { HomeAssistantConnection } from '@haus/ha/native/connection';
-import { createDiscoveryTask, type DiscoveryTask } from '../../main/discovery.js';
-import { HubConnection } from '../../main/hub/connection.js';
-import { observeDesktopOperation } from '../../main/logging/logger.js';
-import type { HubSessionManagerDependencies } from '../../main/hub-session.js';
-import { createGpuiRuntimeSystem, type GpuiSystemPorts } from '../management/servers-port.js';
+import { createDiscoveryTask, type DiscoveryTask } from '@haus/host/discovery';
+import { HubConnection } from '@haus/host/hub/connection';
+import { observeDesktopOperation } from '@haus/host/logging/logger';
+import type { HubSessionManagerDependencies } from '@haus/host/hub-session';
+import { connectHome } from '@haus/host/runtime/connect';
+import {
+  createHostRegistryController,
+  dispatchHostDeviceActions,
+  loadHostHomeSession,
+  routeHostHubEvent,
+  runHostServerScan,
+} from '@haus/host/runtime/optimistic-bridge';
+import { createHostRuntimeSystem, type HostSystemPorts } from '@haus/host/runtime/servers-port';
+import {
+  createInitialHomeState,
+  hasHaCredentialStore,
+  type HostHomeState,
+} from '@haus/host/runtime/state';
 import { disposeSharedCameraSnapshotWorker } from '@haus/media/camera';
-import { connectHome } from './connect.js';
+import { availableDeviceActions, type DeviceIntent, type DeviceTarget } from '@haus/client/home';
+import { gpuiStateDirectory } from '../../platform/credentials.js';
 import {
   createGpuiCameraHelper,
   createGpuiPreferenceSession,
   createGpuiRuntimePorts,
-  createInitialHomeState,
   handleHaRuntimeEvent,
-  hasHaCredentialStore,
   readGpuiCameraSnapshot,
   readGpuiStatistics,
-  type GpuiHomeState,
 } from './ha-bridge.js';
-import { availableDeviceActions, type DeviceIntent, type DeviceTarget } from '@haus/client/home';
-import {
-  createGpuiRegistryController,
-  dispatchGpuiDeviceActions,
-  loadGpuiHomeSession,
-  routeGpuiHubEvent,
-  runGpuiServerScan,
-} from './optimistic-bridge.js';
 
 const PREFERENCES_MS = 15_000;
 
@@ -51,13 +54,13 @@ export class GpuiHomeRuntime {
   readonly managementPort: ManagementPort;
   readonly brandIcons: ReturnType<typeof createGpuiRuntimePorts>['brandIcons'];
   private readonly brandInvalidationListeners = new Set<(revision?: string) => void>();
-  private readonly systemAccess: ReturnType<typeof createGpuiRuntimeSystem>;
+  private readonly systemAccess: ReturnType<typeof createHostRuntimeSystem>;
   private discovery?: DiscoveryTask;
   private boot?: Promise<void>;
   private preferenceSync?: ReturnType<typeof createGpuiPreferenceSession>;
   private readonly hubLive?: ReturnType<typeof createGpuiRuntimePorts>['hubLive'];
   private readonly allowSnapshotWorker: boolean;
-  private state: GpuiHomeState = createInitialHomeState();
+  private state: HostHomeState = createInitialHomeState();
 
   constructor(
     store: HubSessionManagerDependencies['store'] & Partial<CredentialStore>,
@@ -94,14 +97,15 @@ export class GpuiHomeRuntime {
         (url) => openExternal(url, url),
       );
     }
-    this.registry = createGpuiRegistryController({
+    this.registry = createHostRegistryController({
       optimistic: this.optimistic,
       getGeneration: () => this.generation,
       isConnected: () => !this.state.offline && !this.state.busy && this.activeConnected,
       commitSnapshot: (snapshot) => this.commitServerSnapshot(snapshot),
       request: this.requestRpc,
     });
-    this.systemAccess = createGpuiRuntimeSystem({
+    this.systemAccess = createHostRuntimeSystem({
+      stateDirectory: gpuiStateDirectory(),
       getHubAccess: () =>
         this.state.sessionKind === 'haus-hub' ? this.connection.getTerminalAccess() : null,
       getHelper: () => {
@@ -161,7 +165,7 @@ export class GpuiHomeRuntime {
           cachedOnly || this.state.offline,
         )
       : Promise.resolve(null);
-  get systemPorts(): GpuiSystemPorts {
+  get systemPorts(): HostSystemPorts {
     return this.systemAccess.snapshotPorts();
   }
   applySceneEntities = (entities: Record<string, unknown>): Promise<void> =>
@@ -206,7 +210,7 @@ export class GpuiHomeRuntime {
     const task = this.discover({ explicitHa });
     this.discovery?.cancel();
     this.discovery = task;
-    return runGpuiServerScan({
+    return runHostServerScan({
       task,
       isCurrent: () => this.discovery === task,
       clearTask: () => (this.discovery = undefined),
@@ -228,6 +232,7 @@ export class GpuiHomeRuntime {
             loadHome: (session, kind) => this.loadHome(session, kind),
             hub: this.connection,
             ha: this.ha,
+            runtimeLabel: 'GPUI',
           },
         ),
     );
@@ -296,7 +301,7 @@ export class GpuiHomeRuntime {
   }
 
   private dispatchActions(actions: readonly HausAction[], failure: string): Promise<void> {
-    return dispatchGpuiDeviceActions({
+    return dispatchHostDeviceActions({
       actions,
       failure,
       state: this.getSnapshot,
@@ -374,7 +379,7 @@ export class GpuiHomeRuntime {
   }
 
   private loadHome(session: NativeSession, kind: 'haus-hub' | 'home-assistant'): Promise<void> {
-    return loadGpuiHomeSession({
+    return loadHostHomeSession({
       session,
       kind,
       ha: this.ha,
@@ -393,7 +398,7 @@ export class GpuiHomeRuntime {
   }
 
   private onHubEvent(event: NativeEvent): void {
-    routeGpuiHubEvent({
+    routeHostHubEvent({
       event,
       active: Boolean(this.state.session && this.state.sessionKind === 'haus-hub'),
       optimistic: this.optimistic,
@@ -430,7 +435,7 @@ export class GpuiHomeRuntime {
     if (!this.preferenceSync) void this.startPreferenceSync().sync();
   };
 
-  private commitServerSnapshot = (snapshot: Snapshot, extra?: Partial<GpuiHomeState>): void => {
+  private commitServerSnapshot = (snapshot: Snapshot, extra?: Partial<HostHomeState>): void => {
     const projected = this.optimistic.commitSnapshot(snapshot);
     const prefs = this.optimistic.mergeLightMemoryPreferences(
       this.state.session?.url,
@@ -477,7 +482,7 @@ export class GpuiHomeRuntime {
     }
   }
 
-  private update = (patch: Partial<GpuiHomeState>): void => {
+  private update = (patch: Partial<HostHomeState>): void => {
     if ('session' in patch && patch.session?.url !== this.state.session?.url) {
       this.generation++;
       this.optimistic.reset(patch.session === null);

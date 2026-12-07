@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { isRecord } from '../types';
-import type { HubAutomationsContext } from './hub-rules-projection';
+import { isRecord } from '../types.js';
+import type { HubAutomationsContext } from './hub-rules-projection.js';
 
 type RuleManagementInput = { method?: unknown; path?: unknown; data?: unknown };
 type RuleManagementResult = { handled: true; result: unknown } | { handled: false };

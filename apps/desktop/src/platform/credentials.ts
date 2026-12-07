@@ -7,7 +7,7 @@ import { validateSessionCredentials } from '@haus/core/auth';
 import { normalizeServerUrl } from '@haus/core/hub';
 import { isRecord } from '@haus/core/record';
 import type { CachedCameraSnapshot, CredentialStore, StoredSession } from '@haus/ha/native-types';
-import type { HubSessionManagerDependencies } from '../main/hub-session.js';
+import type { HubSessionManagerDependencies } from '@haus/host/hub-session';
 import { acquireHubSessionOwner } from './owner.js';
 
 const KEYRING_SERVICE = 'Haus GPUIX';

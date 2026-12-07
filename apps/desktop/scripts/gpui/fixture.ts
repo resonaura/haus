@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
-import { HausHelper } from '../../src/main/helper.js';
+import { HausHelper } from '@haus/host/helper';
 import { desktopVideoStream } from '../../../../packages/media/test/support/desktop.js';
 import { pipeline } from 'node:stream/promises';
 

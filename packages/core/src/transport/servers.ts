@@ -348,3 +348,48 @@ export function computeStorageQuotaRangeGib(server: ServerSummaryRecord): number
   const current = server.nvr?.limitBytes ?? 0;
   return Math.max(1, Math.ceil((available + used) / SERVER_GIB), Math.ceil(current / SERVER_GIB));
 }
+
+export interface ClusterMeshMemberItem {
+  readonly id: string;
+  readonly name: string;
+  readonly url?: string;
+  readonly role: string;
+  readonly online: boolean;
+  readonly enabled: boolean;
+  readonly isSelf?: boolean;
+  readonly isCoordinator?: boolean;
+}
+
+export interface ClusterMeshStatusView {
+  readonly coordinatorId: string;
+  readonly role: string;
+  readonly epoch: number;
+  readonly fenced?: boolean;
+  readonly members: readonly ClusterMeshMemberItem[];
+}
+
+export interface DiscoveredClusterHubCandidate {
+  readonly id: string;
+  readonly name: string;
+  readonly url: string;
+  readonly hubId?: string;
+  readonly homeId?: string;
+  readonly onboarded?: boolean;
+}
+
+export interface AddClusterHubSubmitInput {
+  readonly targetUrl: string;
+  readonly name?: string;
+  readonly roles: readonly string[];
+  readonly pairingCode?: string;
+  readonly challengeSessionId?: string;
+}
+
+export type AddClusterHubSubmitResult =
+  | { readonly status: 'joined'; readonly hubName?: string; readonly logs?: readonly string[] }
+  | {
+      readonly status: 'pairing_code_required';
+      readonly challengeSessionId: string;
+      readonly targetName?: string;
+      readonly logs?: readonly string[];
+    };

@@ -12,7 +12,7 @@ import {
   validatePreferences,
   validateRequest,
   validateManagement,
-} from './validation';
+} from '../src/validation.js';
 import { matchesOAuthState } from '@haus/ha/native/auth-protocol';
 
 describe('Home Assistant address boundaries', () => {

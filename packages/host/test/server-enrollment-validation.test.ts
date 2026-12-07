@@ -6,7 +6,10 @@
  */
 
 import { expect, it } from 'vitest';
-import { validateHubServiceOperation, validateServiceOperation } from './helper-service-validation';
+import {
+  validateHubServiceOperation,
+  validateServiceOperation,
+} from '../src/helper-service-validation.js';
 
 const path = '/api/cluster/nodes/98406f80-75ca-4c91-9633-23cc2f32a200';
 const sshServerId = 'ssh:98406f80-75ca-4c91-9633-23cc2f32a100';

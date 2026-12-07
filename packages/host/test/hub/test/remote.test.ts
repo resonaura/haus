@@ -3,9 +3,9 @@
 import { describe, expect, it } from 'vitest';
 import { findIrDevices, irTransmitAction, readIrReception } from '@haus/ha/remote';
 import { readHaSnapshot } from '@haus/ha/snapshot';
-import { translateService } from '../commands';
-import { buildView } from '../entities';
-import { parseDevices, parseStates } from '../types';
+import { translateService } from '../../../src/hub/commands.js';
+import { buildView } from '../../../src/hub/entities.js';
+import { parseDevices, parseStates } from '../../../src/hub/types.js';
 
 describe('Hub projected foxyir IR devices', () => {
   const devices = parseDevices({

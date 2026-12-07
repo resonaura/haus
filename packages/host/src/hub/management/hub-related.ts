@@ -5,9 +5,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { isRecord, type CompatView } from '../types';
-import { automationToHaConfig, scriptToHaConfig } from './hub-rule-configs';
-import type { HubAutomationsContext, ProjectedRules } from './hub-rules-projection';
+import { isRecord, type CompatView } from '../types.js';
+import { automationToHaConfig, scriptToHaConfig } from './hub-rule-configs.js';
+import type { HubAutomationsContext, ProjectedRules } from './hub-rules-projection.js';
 
 const MAX_WALK_DEPTH = 24;
 

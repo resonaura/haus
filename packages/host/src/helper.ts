@@ -6,11 +6,17 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { fetchMedia } from './media-fetch';
+import { fetchMedia } from './media-fetch.js';
 import { cameraLiveMedia } from './camera/live.js';
-import { resilientMediaBody } from './media-body';
-import { CameraTalkUpload } from './camera/talk';
-import { recordingPreparation } from './recording-preparation';
+import { resilientMediaBody } from './media-body.js';
+import { CameraTalkUpload } from './camera/talk.js';
+import { RecordingPreparer } from './helper-recordings.js';
+import {
+  helperRequestBody,
+  helperRequestTimeout,
+  isPreparationPath,
+  probePreviewPreheat,
+} from './helper-request.js';
 import {
   HelperOperationError,
   parseHelperJson,
@@ -18,24 +24,21 @@ import {
   releaseSurfaceLeases,
   validateDesktopHelperRequest,
   requiresHelperAdministrator,
-} from './helper-service-validation';
-import type { HelperConnectionPort } from './hub/router';
-import { isRecord } from './validation';
-import { HelperLive } from './helper-live';
-import type { NativeEvent } from '../shared/native';
-import type { SecureStore } from './secure-store';
-import { CameraAccessClient } from './camera-access-client';
+} from './helper-service-validation.js';
+import type { HelperConnectionPort } from './hub/router.js';
+import { isRecord } from './validation.js';
+import { HelperLive } from './helper-live.js';
+import type { NativeEvent } from './types.js';
+import type { HostCameraAccessStore } from './ports.js';
+import { CameraAccessClient } from './camera-access-client.js';
 export {
   validateDesktopHelperRequest,
   validateHelperRequest,
   validateHubServiceRequest,
   type HelperRequest,
-} from './helper-service-validation';
+} from './helper-service-validation.js';
 type HelperSurface = { url: string; cookie?: string; token?: string; expiresAt: number };
-type RecordingPreparationResult = { supported: true; event: unknown } | { supported: false };
 export class HausHelper {
-  private preparedRecordings = new Map<string, Promise<RecordingPreparationResult>>();
-  private repairingRecordings = new Map<string, Promise<RecordingPreparationResult>>();
   private mediaSources = new Map<string, { url: string; expiresAt: number }>();
   private mediaSourceSupported = true;
   private epoch = 0;
@@ -47,6 +50,15 @@ export class HausHelper {
     { camera: string; viewerId: string; expiresAt: number }
   >();
   private connectionAbort = new AbortController();
+  private readonly recordings = new RecordingPreparer({
+    epoch: () => this.epoch,
+    signal: () => this.connectionAbort.signal,
+    fetch: (path, init, timeout) => this.fetch(path, init, timeout),
+    forgetSource: (id) => void this.mediaSources.delete(id),
+    markSourceUnsupported: () => {
+      this.mediaSourceSupported = false;
+    },
+  });
   private readonly talk = new CameraTalkUpload((path, init, timeout) =>
     this.fetch(path, init, timeout),
   );
@@ -71,7 +83,7 @@ export class HausHelper {
   constructor(
     private connection: HelperConnectionPort,
     emit?: (event: NativeEvent) => void,
-    store?: SecureStore,
+    store?: HostCameraAccessStore,
   ) {
     if (emit)
       this.live = new HelperLive(
@@ -200,17 +212,7 @@ export class HausHelper {
       if (!this.previewSupport || this.previewSupport.expiresAt < Date.now()) {
         this.previewSupport = {
           expiresAt: Date.now() + 60000,
-          ready: this.fetch('/api/status')
-            .then(async (response) => {
-              const status = await response.json();
-              return (
-                response.ok &&
-                isRecord(status) &&
-                isRecord(status.features) &&
-                status.features.previewPreheat === true
-              );
-            })
-            .catch(() => false),
+          ready: probePreviewPreheat(() => this.fetch('/api/status')),
         };
       }
       if (!(await this.previewSupport.ready)) return { warm: false, reason: 'update_helper' };
@@ -230,48 +232,29 @@ export class HausHelper {
       });
     }
 
-    const preparation = /^\/api\/events\/[a-f0-9-]{36}\/(prepare|prepare-next|repair)$/.test(
-      request.path,
-    );
-    const perform = () =>
-      this.fetch(
+    const preparation = isPreparationPath(request.path);
+    const perform = () => {
+      const body = helperRequestBody(request, this.warmOwner);
+      return this.fetch(
         request.path,
         {
           method: request.method,
           signal,
           ...(preparation ? { headers: { 'X-Haus-Async-Prepare': '1' } } : {}),
-          ...(request.data
-            ? {
-                body: JSON.stringify(
-                  request.path.endsWith('/warm')
-                    ? {
-                        ...request.data,
-                        owner: this.warmOwner + (request.data.preview === true ? '-preview' : ''),
-                      }
-                    : /\/viewer(?:\/close)?$/.test(request.path)
-                      ? { ...request.data, owner: this.warmOwner }
-                      : request.data,
-                ),
-              }
-            : {}),
+          ...(body !== undefined ? { body } : {}),
         },
-        preparation
-          ? 30000
-          : request.path.endsWith('/viewer')
-            ? 25000
-            : request.path.endsWith('/viewer/close')
-              ? 8000
-              : 120000,
+        helperRequestTimeout(request.path, preparation),
       );
+    };
     const repairMatch = /^\/api\/events\/([a-f0-9-]{36})\/repair$/.exec(request.path);
     if (repairMatch) {
-      const result = await this.repairRecording(repairMatch[1], perform);
+      const result = await this.recordings.repair(repairMatch[1], perform);
       if (epoch !== this.epoch) throw new Error('The connected home changed.');
       return result.supported ? result.event : null;
     }
     const prepareMatch = /^\/api\/events\/([a-f0-9-]{36})\/prepare$/.exec(request.path);
     if (prepareMatch) {
-      const result = await this.prepareRecording(prepareMatch[1], perform);
+      const result = await this.recordings.prepare(prepareMatch[1], perform);
       if (epoch !== this.epoch) throw new Error('The connected home changed.');
       if (!result.supported) throw new Error('Update Haus Hub to prepare camera recordings.');
       return result.event;
@@ -305,62 +288,6 @@ export class HausHelper {
       );
     return result;
   }
-  private repairRecording(id: string, request: () => Promise<Response>) {
-    const known = this.repairingRecordings.get(id);
-    if (known) return known;
-    this.preparedRecordings.delete(id);
-    this.mediaSources.delete(id);
-    const task = this.prepareRecording(id, request);
-    this.repairingRecordings.set(id, task);
-    void task
-      .finally(() => {
-        if (this.repairingRecordings.get(id) === task) this.repairingRecordings.delete(id);
-      })
-      .catch(() => {});
-    return task;
-  }
-  private prepareRecording(id: string, request?: () => Promise<Response>) {
-    const repairing = this.repairingRecordings.get(id);
-    if (repairing) return repairing;
-    const known = this.preparedRecordings.get(id);
-    if (known) return known;
-    const epoch = this.epoch;
-    const task = (async () => {
-      const response = await recordingPreparation(
-        request ??
-          (() =>
-            this.fetch(
-              `/api/events/${id}/prepare`,
-              { headers: { 'X-Haus-Async-Prepare': '1' } },
-              30000,
-            )),
-        this.connectionAbort.signal,
-      );
-      if (epoch !== this.epoch) throw new Error('The connected home changed.');
-      if (response.status === 404) {
-        this.mediaSourceSupported = false;
-        await response.body?.cancel();
-        return { supported: false } as const;
-      }
-      if (!response.ok)
-        throw new Error('This recording is still being prepared. Try again shortly.');
-      const event = await parseHelperJson(
-        response,
-        () => 'The recording service returned an unexpected response.',
-      );
-      if (epoch !== this.epoch) throw new Error('The connected home changed.');
-      // Grants obtained before preparation may still point at the legacy source.
-      this.mediaSources.delete(id);
-      return { supported: true, event } as const;
-    })().catch((reason) => {
-      if (this.preparedRecordings.get(id) === task) this.preparedRecordings.delete(id);
-      throw reason;
-    });
-    if (this.preparedRecordings.size >= 24)
-      this.preparedRecordings.delete(this.preparedRecordings.keys().next().value!);
-    this.preparedRecordings.set(id, task);
-    return task;
-  }
   async media(input: string, range: string | null, signal?: AbortSignal) {
     const epoch = this.epoch;
     const connectionSignal = this.connectionAbort.signal;
@@ -380,7 +307,7 @@ export class HausHelper {
     let response: Response | undefined;
     const sourceKey = url.pathname.split('/')[1];
     if (url.pathname.endsWith('/video') && !original) {
-      const preparation = await this.prepareRecording(sourceKey);
+      const preparation = await this.recordings.prepare(sourceKey);
       if (!preparation.supported) this.mediaSourceSupported = false;
       if (signal?.aborted) throw new DOMException('Recording request cancelled.', 'AbortError');
     }
@@ -560,8 +487,7 @@ export class HausHelper {
     this.connectionAbort.abort();
     this.connectionAbort = new AbortController();
     this.mediaSources.clear();
-    this.preparedRecordings.clear();
-    this.repairingRecordings.clear();
+    this.recordings.clear();
     this.mediaSourceSupported = true;
     this.stopTalk();
     this.surface = undefined;

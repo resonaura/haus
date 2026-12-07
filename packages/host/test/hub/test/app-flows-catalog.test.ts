@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import { describe, expect, it, vi } from 'vitest';
 import { AppCatalog } from '@haus/apps';
-import { isAppConfigEntryId, isAppFlowDomain } from '../app-flows.js';
-import { HubApps } from '../apps.js';
-import { HubIntegrationFlowManager } from '../flows.js';
+import { isAppConfigEntryId, isAppFlowDomain } from '../../../src/hub/app-flows.js';
+import { HubApps } from '../../../src/hub/apps.js';
+import { HubIntegrationFlowManager } from '../../../src/hub/flows.js';
 
 describe('Hub catalog App config entries & lifecycle flows', () => {
   it('recognizes all catalog app-only domains and installed app: entry ids', async () => {

@@ -3,8 +3,8 @@
 import type { HttpFetch } from '@haus/ipc/http';
 import { createHash } from 'node:crypto';
 import { HomeCache } from '@haus/core/hub';
-import type { DesktopHubSessionManager } from '../hub-session';
-import { isRecord } from './types';
+import type { DesktopHubSessionManager } from '../hub-session.js';
+import { isRecord } from './types.js';
 
 /** Builds a Hub-scoped persistent home snapshot cache bound to the active credential scope. */
 export function createHubHomeCache(

@@ -14,7 +14,7 @@ import {
   type LinuxDesktop,
 } from '../main/linux-shell-material.js';
 import { windowsAcrylicMode } from '../main/windows-acrylic.js';
-import type { SidebarMaterial } from '../shared/native.js';
+import type { SidebarMaterial } from '@haus/host/types';
 
 const execFileAsync = promisify(execFile);
 

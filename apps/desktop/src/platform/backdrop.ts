@@ -2,8 +2,8 @@
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { sidebarLog } from '../main/logging/logger.js';
-import type { SidebarMaterial } from '../shared/native.js';
+import { sidebarLog } from '@haus/host/logging/logger';
+import type { SidebarMaterial } from '@haus/host/types';
 import {
   applyNativeWindowsMaterial,
   createLinuxMaterialController,

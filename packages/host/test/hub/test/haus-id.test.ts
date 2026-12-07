@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { describe, expect, it } from 'vitest';
-import { parseDevices } from '../types.js';
-import { buildView } from '../entities.js';
+import { parseDevices } from '../../../src/hub/types.js';
+import { buildView } from '../../../src/hub/entities.js';
 import { normalizeHome } from '@haus/ha/view/normalize';
 import type { Snapshot } from '@haus/ha/types';
 

@@ -241,7 +241,11 @@ export function CameraOverlayTimeline({
           </Stack>
         )}
 
-        <Button onPress={onBackToLive} variant={!hasSelection ? 'filled' : 'glass'}>
+        <Button
+          id="camera-back-live"
+          onPress={onBackToLive}
+          variant={!hasSelection ? 'filled' : 'glass'}
+        >
           Live
         </Button>
       </Row>

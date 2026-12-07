@@ -15,7 +15,7 @@ import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
 import { pct } from '@haus/ui/ir';
 import { Box, HausUiProvider } from '@haus/ui/primitives';
 import { requireGpuiBun } from '../../src/gpui/bun.js';
-import type { GpuiSystemPorts } from '../../src/gpui/management/servers-port.js';
+import type { HostSystemPorts } from '@haus/host/runtime/servers-port';
 import { GpuiServersView } from '../../src/gpui/management/servers.js';
 
 requireGpuiBun();
@@ -179,7 +179,7 @@ async function checkLiveServiceConsoleContracts(): Promise<void> {
   const listeners = new Set<(event: HausTerminalEvent) => void>();
   const encoder = new TextEncoder();
 
-  const system: GpuiSystemPorts = {
+  const system: HostSystemPorts = {
     sessionKind: 'haus-hub',
     requestRpc: async <T>() => ({}) as T,
     servers: {

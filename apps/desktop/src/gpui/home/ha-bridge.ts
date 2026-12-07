@@ -3,14 +3,17 @@
 import type { AlertsTransport, CameraPreviewSnapshot } from '@haus/core/transport';
 import {
   decodeSharedPreferences,
-  defaults,
   mergePreferencePatch,
   PreferenceSync,
   sanitizePreferences,
   sharedPreferences,
   type Preferences,
 } from '@haus/core/preferences';
-import type { CredentialStore } from '@haus/ha/native-types';
+import {
+  createInitialHomeState,
+  hasHaCredentialStore,
+  type HostHomeState as GpuiHomeState,
+} from '@haus/host/runtime/state';
 import {
   applyHaStateChangedEvent,
   applyHaStateDeltaToSnapshot,
@@ -28,60 +31,16 @@ import {
 } from './brand-service.js';
 import { getSharedCameraSnapshotWorker } from '@haus/media/camera';
 import type { HomeAssistantConnection } from '@haus/ha/native/connection';
-import { HausHelper } from '../../main/helper.js';
+import { HausHelper } from '@haus/host/helper';
 import { ingestHubMediaMetersStateChanges } from '@haus/ui/components';
-import { HelperLive } from '../../main/helper-live.js';
-import { hubConnLog, observeDesktopOperation } from '../../main/logging/logger.js';
-import type { HubSessionManagerDependencies } from '../../main/hub-session.js';
-import type { HubConnection } from '../../main/hub/connection.js';
+import { HelperLive } from '@haus/host/helper-live';
+import { hubConnLog, observeDesktopOperation } from '@haus/host/logging/logger';
+import type { HubConnection } from '@haus/host/hub/connection';
 import { createGpuiManagementPort } from '../media/bridge.js';
 export { createGpuiManagementPort } from '../media/bridge.js';
-import type { DiscoveredServer, NativeEvent, NativeSession } from '../../shared/native.js';
-import type { HubSecuritySnapshot } from '@haus/core/hub';
+import type { NativeEvent } from '@haus/host/types';
 
-export interface GpuiHomeState {
-  readonly session: NativeSession | null;
-  readonly sessionKind: 'haus-hub' | 'home-assistant';
-  readonly snapshot: Snapshot | null;
-  readonly preferences: Preferences;
-  readonly preferenceStatus: 'syncing' | 'synced' | 'offline';
-  readonly servers: readonly DiscoveredServer[];
-  readonly scanning: boolean;
-  readonly busy: boolean;
-  readonly offline: boolean;
-  readonly pairingUrl: string | null;
-  readonly error: string | null;
-  readonly hubSecurity?: HubSecuritySnapshot;
-}
-
-export function createInitialHomeState(defaultTheme?: Preferences['theme']): GpuiHomeState {
-  return {
-    session: null,
-    sessionKind: 'haus-hub',
-    snapshot: null,
-    preferences: defaultTheme ? { ...defaults, theme: defaultTheme } : defaults,
-    preferenceStatus: 'offline',
-    servers: [],
-    scanning: false,
-    busy: false,
-    offline: false,
-    pairingUrl: null,
-    error: null,
-  };
-}
-
-export function hasHaCredentialStore(
-  store: HubSessionManagerDependencies['store'] & Partial<CredentialStore>,
-): store is HubSessionManagerDependencies['store'] & CredentialStore {
-  return (
-    typeof store.loadSession === 'function' &&
-    typeof store.saveSession === 'function' &&
-    typeof store.clearSession === 'function' &&
-    typeof store.loadHomeCache === 'function' &&
-    typeof store.saveHomeCache === 'function' &&
-    Boolean(store.cameraSnapshots)
-  );
-}
+export { createInitialHomeState, hasHaCredentialStore, type GpuiHomeState };
 
 export { decodeSharedPreferences, mergePreferencePatch as mergeGpuiPreferencePatch };
 

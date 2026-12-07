@@ -12,7 +12,7 @@ import {
   type BrandIconHint,
 } from '@haus/core/brands';
 import { isIconAppearance, resolveIconTintColor } from '@haus/icons';
-import type { BrandIconTileResult, BrandIconTileStyle, NativeEvent } from '../../../shared/native';
+import type { BrandIconTileResult, BrandIconTileStyle, NativeEvent } from '../../types.js';
 
 export type { BrandIconHint };
 

@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { describe, expect, it } from 'vitest';
-import { buildView } from '../entities';
-import { parseDevices, parseStates } from '../types';
+import { buildView } from '../../../src/hub/entities.js';
+import { parseDevices, parseStates } from '../../../src/hub/types.js';
 
 describe('Hub projected color_hsv lights', () => {
   it('projects supported_color_modes and hs_color for color_hsv lights alongside color_temp', () => {

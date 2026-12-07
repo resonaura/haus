@@ -1,6 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useState } from 'react';
+import type {
+  AddClusterHubSubmitInput,
+  AddClusterHubSubmitResult,
+  DiscoveredClusterHubCandidate,
+} from '@haus/core/transport';
 import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
 import type { UiStyleSpec } from '../../ir/node.js';
@@ -19,31 +24,7 @@ import { ConnectionField } from '../field.js';
 import { UiIcon } from '../icon.js';
 import { OperationProgressPanel } from './operation-progress.js';
 
-export interface DiscoveredClusterHubCandidate {
-  readonly id: string;
-  readonly name: string;
-  readonly url: string;
-  readonly hubId?: string;
-  readonly homeId?: string;
-  readonly onboarded?: boolean;
-}
-
-export interface AddClusterHubSubmitInput {
-  readonly targetUrl: string;
-  readonly name?: string;
-  readonly roles: readonly string[];
-  readonly pairingCode?: string;
-  readonly challengeSessionId?: string;
-}
-
-export type AddClusterHubSubmitResult =
-  | { readonly status: 'joined'; readonly hubName?: string; readonly logs?: readonly string[] }
-  | {
-      readonly status: 'pairing_code_required';
-      readonly challengeSessionId: string;
-      readonly targetName?: string;
-      readonly logs?: readonly string[];
-    };
+export type { AddClusterHubSubmitInput, AddClusterHubSubmitResult, DiscoveredClusterHubCandidate };
 
 const candidateStyle: UiStyleSpec = {
   layout: {

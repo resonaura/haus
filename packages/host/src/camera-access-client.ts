@@ -8,8 +8,8 @@
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
-import type { SecureStore } from './secure-store';
-import { isRecord } from './validation';
+import type { HostCameraAccessStore } from './ports.js';
+import { isRecord } from './validation.js';
 
 interface Route {
   nodeId: string;
@@ -107,7 +107,7 @@ export class CameraAccessClient {
   private polling = false;
   constructor(
     private scope: () => string | undefined,
-    private store: Pick<SecureStore, 'loadCameraAccess' | 'saveCameraAccess'>,
+    private store: HostCameraAccessStore,
     private issue: (camera: string, clientId: string) => Promise<unknown>,
     private helperOnline: () => boolean = () => true,
     private observe: (

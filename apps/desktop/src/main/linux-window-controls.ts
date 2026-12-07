@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { detectLinuxDesktop } from './linux-shell-material';
 import { readYuzuOSAppearance } from './yuzuos-appearance';
-import type { TrafficLightArtwork } from '../shared/native';
+import type { TrafficLightArtwork } from '@haus/host/types';
 const run = promisify(execFile);
 export const KIWI_UUID = 'kiwi@kemma';
 export const YUZUOS_UUID = 'yuzuos@resonaura.local';

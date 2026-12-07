@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import { expect, it } from 'vitest';
-import { parseDevices } from '../types.js';
-import { buildView } from '../entities.js';
-import { translateService } from '../commands.js';
-import { shouldRefreshAfterCommands } from '../management/hub-live-state.js';
+import { parseDevices } from '../../../src/hub/types.js';
+import { buildView } from '../../../src/hub/entities.js';
+import { translateService } from '../../../src/hub/commands.js';
+import { shouldRefreshAfterCommands } from '../../../src/hub/management/hub-live-state.js';
 
 it('uses the explicit archive camera identity and each endpoint availability', () => {
   const devices = parseDevices({

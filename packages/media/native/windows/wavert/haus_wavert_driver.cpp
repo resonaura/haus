@@ -6,12 +6,12 @@
  * Compiled with Microsoft WDK (`HAUS_WDK_BUILD`) for EV/WHQL signing (Secure Boot preserved).
  */
 #include "haus_wavert.hpp"
-#include <algorithm>
-#include <cstring>
+#include <stddef.h>
 
 #ifdef HAUS_WDK_BUILD
 #include <ntddk.h>
 #include <portcls.h>
+#include <stdunk.h>
 #include <ks.h>
 #include <ksmedia.h>
 
@@ -19,11 +19,33 @@ namespace {
 
 constexpr ULONG kHausPoolTag = 'SUAH';
 
+template <typename T>
+constexpr T km_min(T a, T b) noexcept { return a < b ? a : b; }
+
+template <typename T>
+constexpr T km_max(T a, T b) noexcept { return a > b ? a : b; }
+
+inline NTSTATUS assign_qi(PVOID ptr, PVOID* out) noexcept {
+    *out = ptr;
+    PUNKNOWN(ptr)->AddRef();
+    return STATUS_SUCCESS;
+}
+
 class CHausWaveRtStream final : public IMiniportWaveRTStreamNotification, public CUnknown {
   public:
     DECLARE_STD_UNKNOWN();
 
     explicit CHausWaveRtStream(PUNKNOWN outer) : CUnknown(outer) {}
+
+    STDMETHODIMP NonDelegatingQueryInterface(REFIID iid, PVOID* out) override {
+        if (!out) return STATUS_INVALID_PARAMETER;
+        if (IsEqualGUIDAligned(iid, IID_IUnknown)) return assign_qi(PUNKNOWN(this), out);
+        if (IsEqualGUIDAligned(iid, IID_IMiniportWaveRTStream)) return assign_qi(PMINIPORTWAVERTSTREAM(this), out);
+        if (IsEqualGUIDAligned(iid, IID_IMiniportWaveRTStreamNotification))
+            return assign_qi(PMINIPORTWAVERTSTREAMNOTIFICATION(this), out);
+        *out = nullptr;
+        return STATUS_INVALID_PARAMETER;
+    }
 
     ~CHausWaveRtStream() override {
         if (section_view_) {
@@ -37,7 +59,7 @@ class CHausWaveRtStream final : public IMiniportWaveRTStreamNotification, public
     }
 
     NTSTATUS Init(ULONG channels, ULONG sample_rate, ULONG bits_per_sample) {
-        channels_ = std::min<ULONG>(channels, haus::win::wavert::kMaxSupportedChannels);
+        channels_ = km_min<ULONG>(channels, haus::win::wavert::kMaxSupportedChannels);
         sample_rate_ = sample_rate;
         bits_per_sample_ = bits_per_sample;
         KeQueryPerformanceCounter(&qpc_freq_);
@@ -65,8 +87,11 @@ class CHausWaveRtStream final : public IMiniportWaveRTStreamNotification, public
         MEMORY_CACHING_TYPE* out_cache_type
     ) override {
         if (!out_mdl || !out_size || !out_offset || !out_cache_type) return STATUS_INVALID_PARAMETER;
-        const ULONG size = std::max<ULONG>(requested_bytes, PAGE_SIZE * 4);
-        PHYSICAL_ADDRESS low{0}, high{static_cast<LONGLONG>(-1)}, skip{0};
+        const ULONG size = km_max<ULONG>(requested_bytes, PAGE_SIZE * 4);
+        PHYSICAL_ADDRESS low{};
+        PHYSICAL_ADDRESS high{};
+        high.QuadPart = -1;
+        PHYSICAL_ADDRESS skip{};
         PMDL mdl = MmAllocatePagesForMdlEx(low, high, skip, size, MmCached, MM_ALLOCATE_FULLY_REQUIRED);
         if (!mdl) return STATUS_INSUFFICIENT_RESOURCES;
         *out_mdl = mdl;
@@ -74,7 +99,7 @@ class CHausWaveRtStream final : public IMiniportWaveRTStreamNotification, public
         *out_offset = 0;
         *out_cache_type = MmCached;
         ring_bytes_ = size;
-        notify_count_ = std::max<ULONG>(1, notification_count);
+        notify_count_ = km_max<ULONG>(1, notification_count);
         return STATUS_SUCCESS;
     }
 
@@ -184,9 +209,9 @@ static KSDATARANGE_AUDIO kHausWavePinRanges[] = {
             0,
             0,
             0,
-            STATICGUIDOF(KSDATAFORMAT_TYPE_AUDIO),
-            STATICGUIDOF(KSDATAFORMAT_SUBTYPE_IEEE_FLOAT),
-            STATICGUIDOF(KSDATAFORMAT_SPECIFIER_WAVEFORMATEX),
+            { STATICGUIDOF(KSDATAFORMAT_TYPE_AUDIO) },
+            { STATICGUIDOF(KSDATAFORMAT_SUBTYPE_IEEE_FLOAT) },
+            { STATICGUIDOF(KSDATAFORMAT_SPECIFIER_WAVEFORMATEX) },
         },
         haus::win::wavert::kMaxSupportedChannels,
         32,
@@ -200,9 +225,9 @@ static KSDATARANGE_AUDIO kHausWavePinRanges[] = {
             0,
             0,
             0,
-            STATICGUIDOF(KSDATAFORMAT_TYPE_AUDIO),
-            STATICGUIDOF(KSDATAFORMAT_SUBTYPE_PCM),
-            STATICGUIDOF(KSDATAFORMAT_SPECIFIER_WAVEFORMATEX),
+            { STATICGUIDOF(KSDATAFORMAT_TYPE_AUDIO) },
+            { STATICGUIDOF(KSDATAFORMAT_SUBTYPE_PCM) },
+            { STATICGUIDOF(KSDATAFORMAT_SPECIFIER_WAVEFORMATEX) },
         },
         haus::win::wavert::kMaxSupportedChannels,
         16,
@@ -256,6 +281,15 @@ class CHausMiniportWaveRT final : public IMiniportWaveRT, public CUnknown {
   public:
     DECLARE_STD_UNKNOWN();
     explicit CHausMiniportWaveRT(PUNKNOWN outer) : CUnknown(outer) {}
+
+    STDMETHODIMP NonDelegatingQueryInterface(REFIID iid, PVOID* out) override {
+        if (!out) return STATUS_INVALID_PARAMETER;
+        if (IsEqualGUIDAligned(iid, IID_IUnknown)) return assign_qi(PUNKNOWN(this), out);
+        if (IsEqualGUIDAligned(iid, IID_IMiniport)) return assign_qi(PMINIPORT(this), out);
+        if (IsEqualGUIDAligned(iid, IID_IMiniportWaveRT)) return assign_qi(PMINIPORTWAVERT(this), out);
+        *out = nullptr;
+        return STATUS_INVALID_PARAMETER;
+    }
 
     STDMETHODIMP_(NTSTATUS) Init(PUNKNOWN, PRESOURCELIST, PPORTWAVERT port) override {
         port_ = port;
@@ -346,6 +380,15 @@ class CHausMiniportTopology final : public IMiniportTopology, public CUnknown {
     DECLARE_STD_UNKNOWN();
     explicit CHausMiniportTopology(PUNKNOWN outer) : CUnknown(outer) {}
 
+    STDMETHODIMP NonDelegatingQueryInterface(REFIID iid, PVOID* out) override {
+        if (!out) return STATUS_INVALID_PARAMETER;
+        if (IsEqualGUIDAligned(iid, IID_IUnknown)) return assign_qi(PUNKNOWN(this), out);
+        if (IsEqualGUIDAligned(iid, IID_IMiniport)) return assign_qi(PMINIPORT(this), out);
+        if (IsEqualGUIDAligned(iid, IID_IMiniportTopology)) return assign_qi(PMINIPORTTOPOLOGY(this), out);
+        *out = nullptr;
+        return STATUS_INVALID_PARAMETER;
+    }
+
     STDMETHODIMP_(NTSTATUS) Init(PUNKNOWN, PRESOURCELIST, PPORTTOPOLOGY) override {
         return STATUS_SUCCESS;
     }
@@ -405,6 +448,7 @@ NTSTATUS AddDevice(PDRIVER_OBJECT drv_obj, PDEVICE_OBJECT pdo) {
 
 } // namespace
 
+extern "C" DRIVER_INITIALIZE DriverEntry;
 extern "C" NTSTATUS DriverEntry(PDRIVER_OBJECT drv_obj, PUNICODE_STRING reg_path) {
     return PcInitializeAdapterDriver(drv_obj, reg_path, AddDevice);
 }
@@ -430,7 +474,10 @@ size_t pack_wavert_notification_header(
         frame_count,
         qpc_100ns,
     };
-    std::memcpy(dst, &hdr, sizeof(hdr));
+    const auto* src = reinterpret_cast<const uint8_t*>(&hdr);
+    for (size_t i = 0; i < sizeof(hdr); ++i) {
+        dst[i] = src[i];
+    }
     return sizeof(hdr);
 }
 

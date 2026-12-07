@@ -4,8 +4,8 @@ import { ConnectedServersView } from '@haus/client/management';
 import type { Preferences } from '@haus/core/preferences';
 import type { Snapshot } from '@haus/ha/types';
 import type { HomeRoute, SidebarContextualNav } from '@haus/ui/components';
+import type { HostSystemPorts } from '@haus/host/runtime/servers-port';
 import { GpuiLiveTerminal } from './live-terminal.js';
-import type { GpuiSystemPorts } from './servers-port.js';
 import { GpuiServiceConsoleModal } from './service-console.js';
 
 export function GpuiServersView({
@@ -24,7 +24,7 @@ export function GpuiServersView({
   readonly preferences?: Preferences;
   readonly columns?: number;
   readonly demo?: boolean;
-  readonly system?: GpuiSystemPorts;
+  readonly system?: HostSystemPorts;
   readonly onCopyText?: (text: string) => void;
   readonly onSaved?: () => void;
   readonly onPreferencesPatch?: (patch: Partial<Preferences>) => void;

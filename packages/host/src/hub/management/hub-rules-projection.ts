@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { slug } from '../entities';
-import { isRecord, type CompatEntity, type CompatView, type EntityBinding } from '../types';
+import { slug } from '../entities.js';
+import { isRecord, type CompatEntity, type CompatView, type EntityBinding } from '../types.js';
 
 export interface HubSceneMember {
   endpointId: string;

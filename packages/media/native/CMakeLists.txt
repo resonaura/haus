@@ -10,7 +10,11 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 include(CTest)
-option(HAUS_BUILD_CAMERA_ENGINE "Build camera engine with pinned WebRTC/vendor dependencies" ON)
+if(WIN32)
+  option(HAUS_BUILD_CAMERA_ENGINE "Build camera engine with pinned WebRTC/vendor dependencies" OFF)
+else()
+  option(HAUS_BUILD_CAMERA_ENGINE "Build camera engine with pinned WebRTC/vendor dependencies" ON)
+endif()
 
 include(FetchContent)
 FetchContent_Declare(miniaudio
@@ -139,7 +143,11 @@ FetchContent_Declare(
   GIT_TAG v0.22.3
   GIT_SHALLOW TRUE
 )
+set(_haus_saved_build_testing "${BUILD_TESTING}")
+set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
+set(TEST_APPS OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(glaze LibDataChannel)
+set(BUILD_TESTING "${_haus_saved_build_testing}" CACHE BOOL "" FORCE)
 
 set(KITSUNE_NATIVE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../kitsune/src/vendors/native/tuya/cpp" CACHE PATH "Kitsune native vendor adapters")
 

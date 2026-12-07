@@ -13,7 +13,7 @@ import {
   resolveHubBrandIcon,
   resolveHubBrandIconTile,
   sanitizeBrandIconHint,
-} from '../management/hub-brand-icons';
+} from '../../../src/hub/management/hub-brand-icons.js';
 
 const SAMPLE_PNG_DATA_URI =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2eoAAAAASUVORK5CYII=';

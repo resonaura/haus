@@ -26,6 +26,7 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
       - name: Install dependencies and prebuild Android native project
         run: |
           pnpm install --frozen-lockfile
@@ -43,9 +44,17 @@ jobs:
           if-no-files-found: warn
 
   ios-native-compile:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
+      - name: Select latest Xcode toolchain (Swift 6.2+)
+        run: |
+          LATEST_XCODE="$(ls -d /Applications/Xcode_26*.app /Applications/Xcode.app 2>/dev/null | sort -V | tail -n 1)"
+          if [ -n "$LATEST_XCODE" ]; then
+            sudo xcode-select -s "$LATEST_XCODE"
+          fi
+          xcodebuild -version
+          swift --version
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -60,4 +69,4 @@ jobs:
           pod spec lint --quick --allow-warnings apps/mobile/modules/haus-audio/ios/HausAudio.podspec || true
           swiftc -parse apps/mobile/modules/haus-audio/ios/HausBroadcastSampleHandler.swift
           swiftc -parse apps/mobile/modules/haus-audio/ios/HausAudioModule.swift apps/mobile/modules/haus-audio/ios/HausAudioCalibrationRecorder.swift
-          xcodebuild -workspace apps/mobile/ios/Haus.xcworkspace -scheme Haus -sdk iphonesimulator -configuration Debug CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -workspace apps/mobile/ios/Haus.xcworkspace -scheme Haus -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO build

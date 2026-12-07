@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { HubConnection } from '../connection';
-import { projectHubRules } from './hub-rules-projection';
+import { HubConnection } from '../../../src/hub/connection.js';
+import { projectHubRules } from '../../../src/hub/management/hub-rules-projection.js';
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {

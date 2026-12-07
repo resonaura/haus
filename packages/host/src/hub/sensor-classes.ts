@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import { standardCharacteristicLabel } from '@haus/core/device';
-import type { HubCapability, HubDevice, HubEndpoint } from './types';
+import type { HubCapability, HubDevice, HubEndpoint } from './types.js';
 
 export const SENSOR_CLASSES: Record<string, string> = {
   leak: 'moisture',

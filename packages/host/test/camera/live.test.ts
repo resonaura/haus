@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { expect, it, vi } from 'vitest';
-import { cameraLiveMedia } from './live.js';
+import { cameraLiveMedia } from '../../src/camera/live.js';
 
 it('keeps the owner inside native transport and uses a header deadline for continuous media', async () => {
   const read = vi.fn(

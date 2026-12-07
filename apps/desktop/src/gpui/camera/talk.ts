@@ -3,7 +3,7 @@
 import { captureMicrophone } from '@haus/media/audio';
 import type { MediaRuntime } from '@haus/media/pipeline';
 import type { CameraTalkPort } from '@haus/ui/controls';
-import type { HausHelper } from '../../main/helper.js';
+import type { HausHelper } from '@haus/host/helper';
 
 type TalkViewer = Pick<HausHelper, 'clear'> &
   Partial<Pick<HausHelper, 'startTalk' | 'writeTalk' | 'stopTalk'>>;

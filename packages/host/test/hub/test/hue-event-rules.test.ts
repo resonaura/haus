@@ -1,8 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { describe, expect, it } from 'vitest';
-import { automationToHaConfig, toHubTriggerList } from '../management/hub-rule-configs.js';
-import type { CompatView } from '../types.js';
+import {
+  automationToHaConfig,
+  toHubTriggerList,
+} from '../../../src/hub/management/hub-rule-configs.js';
+import type { CompatView } from '../../../src/hub/types.js';
 
 function createSwitchCompatView(): CompatView {
   const bindings = new Map([

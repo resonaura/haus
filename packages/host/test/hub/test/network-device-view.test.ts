@@ -9,9 +9,9 @@ import { describe, expect, it } from 'vitest';
 import { normalizeHome } from '@haus/ha/view/normalize';
 import { describeAccessory } from '@haus/ha/view/presentation';
 import type { Snapshot } from '@haus/ha/view/types';
-import { buildView } from '../entities';
-import { buildHubManifests } from '../flow-entries';
-import { parseDevices } from '../types';
+import { buildView } from '../../../src/hub/entities.js';
+import { buildHubManifests } from '../../../src/hub/flow-entries.js';
+import { parseDevices } from '../../../src/hub/types.js';
 
 describe('Generic network device desktop projection', () => {
   it('exposes generic_network in built-in Hub integration manifests', () => {

@@ -2,9 +2,9 @@
 
 import { describe, expect, it } from 'vitest';
 import { IntegrationFlowEngine, type DiscoveredCandidate } from '@haus/core';
-import { validateRequest } from '../../validation.js';
-import { HubIntegrationFlowManager } from '../flows.js';
-import { normalizeCoreStepToHaStep } from '../management/normalize.js';
+import { validateRequest } from '../../../src/validation.js';
+import { HubIntegrationFlowManager } from '../../../src/hub/flows.js';
+import { normalizeCoreStepToHaStep } from '../../../src/hub/management/normalize.js';
 
 describe('Hub desktop auto-discovery dispatch, dedup, scan, and ignore', () => {
   it('starts real integration flows with candidateId, deduplicates HomeKit vs Hue, ignores, and scans', async () => {

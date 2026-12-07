@@ -8,11 +8,11 @@
 import type { HttpFetch } from '@haus/ipc/http';
 import { describe, expect, it, vi } from 'vitest';
 import { AppCatalog } from '@haus/apps';
-import { validateRequest } from '../../validation';
-import { HubApps } from '../apps';
-import { startAppConfigFlow } from '../app-flows';
-import { HubAppLogStreamManager } from '../management/app-logs';
-import type { NativeEvent } from '../../../shared/native';
+import { validateRequest } from '../../../src/validation.js';
+import { HubApps } from '../../../src/hub/apps.js';
+import { startAppConfigFlow } from '../../../src/hub/app-flows.js';
+import { HubAppLogStreamManager } from '../../../src/hub/management/app-logs.js';
+import type { NativeEvent } from '../../../src/types.js';
 
 describe('Desktop Hub App native config transport and real-time log stream', () => {
   it('routes info, logs with tail, and replace-mode configure through HubApps', async () => {

@@ -6,16 +6,20 @@
  * Uses only msvcrt, ws2_32, winmm, shell32, user32 (zero Chromium/Node/WinRT runtime dependencies).
  */
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
+#ifndef _WINSOCK_DEPRECATED_NO_WARNINGS
+#define _WINSOCK_DEPRECATED_NO_WARNINGS
+#endif
+#include <winsock2.h>
 #include <windows.h>
 #include <mmsystem.h>
 #include <shellapi.h>
-#include <winsock2.h>
 #pragma comment(lib, "ws2_32.lib")
 #pragma comment(lib, "winmm.lib")
 #pragma comment(lib, "shell32.lib")
@@ -165,4 +169,56 @@ inline int run_winmm_stream_loop(const XpBridgeConfig& cfg, XpTrayState& state) 
 }
 
 } // namespace haus_xp
+
+namespace {
+haus_xp::XpTrayState* g_active_state = nullptr;
+
+BOOL WINAPI handle_console_ctrl(DWORD) {
+    if (g_active_state) {
+        ::InterlockedExchange(&g_active_state->running, 0);
+    }
+    return TRUE;
+}
+} // namespace
+
+int main(int argc, char** argv) {
+    haus_xp::XpBridgeConfig cfg{};
+    ::strncpy_s(cfg.hub_ipv4, sizeof(cfg.hub_ipv4), "127.0.0.1", _TRUNCATE);
+    cfg.hub_port = 45821;
+    cfg.sample_rate = 48000;
+    cfg.channels = 2;
+
+    for (int i = 1; i + 1 < argc; i += 2) {
+        if (::strcmp(argv[i], "--host") == 0) {
+            ::strncpy_s(cfg.hub_ipv4, sizeof(cfg.hub_ipv4), argv[i + 1], _TRUNCATE);
+        } else if (::strcmp(argv[i], "--port") == 0) {
+            const int port = ::atoi(argv[i + 1]);
+            if (port > 0 && port <= 65535) cfg.hub_port = static_cast<uint16_t>(port);
+        } else if (::strcmp(argv[i], "--rate") == 0) {
+            const int rate = ::atoi(argv[i + 1]);
+            if (rate >= 8000 && rate <= 192000) cfg.sample_rate = static_cast<uint32_t>(rate);
+        } else if (::strcmp(argv[i], "--channels") == 0) {
+            const int ch = ::atoi(argv[i + 1]);
+            if (ch >= 1 && ch <= 8) cfg.channels = static_cast<uint16_t>(ch);
+        }
+    }
+
+    haus_xp::XpTrayState state{};
+    g_active_state = &state;
+    ::SetConsoleCtrlHandler(handle_console_ctrl, TRUE);
+
+    state.hub_sock = haus_xp::connect_hub(cfg);
+    if (state.hub_sock == INVALID_SOCKET) {
+        g_active_state = nullptr;
+        ::WSACleanup();
+        return 2;
+    }
+
+    const int rc = haus_xp::run_winmm_stream_loop(cfg, state);
+    ::closesocket(state.hub_sock);
+    state.hub_sock = INVALID_SOCKET;
+    ::WSACleanup();
+    g_active_state = nullptr;
+    return rc;
+}
 #endif

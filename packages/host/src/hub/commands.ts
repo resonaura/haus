@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
-import type { EntityBinding } from './types';
+import type { EntityBinding } from './types.js';
 
 export interface HubCommand {
   deviceId: string;

@@ -1,16 +1,16 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
-import { mediaPlayerState, mergeMediaCapabilities, remoteState } from './media';
+import { mediaPlayerState, mergeMediaCapabilities, remoteState } from './media.js';
 import {
   attachNetworkExtraAttributes,
   imageStateFor,
   lightStateFor,
   updateStateFor,
   weatherStateFor,
-} from './entities/extras';
-import { buildHaDeviceRecord } from './flow-entries';
-import { configEntryIdForDevice } from './flows';
-import { domainFor } from './management/entity-domain';
-import { buildCompatAreas } from './management/hub-registry';
+} from './entities/extras.js';
+import { buildHaDeviceRecord } from './flow-entries.js';
+import { configEntryIdForDevice } from './flows.js';
+import { domainFor } from './management/entity-domain.js';
+import { buildCompatAreas } from './management/hub-registry.js';
 import { privateMediaState, redactAttributes } from './redact.js';
 import {
   NUMERIC_SENSOR_CLASSES,
@@ -19,7 +19,7 @@ import {
   inferredDeviceClass,
   resolveLightEffectList,
   truthy,
-} from './sensor-classes';
+} from './sensor-classes.js';
 import type {
   CompatEntity,
   CompatView,
@@ -27,7 +27,7 @@ import type {
   EntityBinding,
   HubCapability,
   HubDevice,
-} from './types';
+} from './types.js';
 
 export { domainFor, slug };
 

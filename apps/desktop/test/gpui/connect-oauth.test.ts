@@ -6,7 +6,7 @@ import { WebSocketServer } from 'ws';
 import type { ClientSessionCredentials } from '@haus/core/auth';
 import type { CachedCameraSnapshot, CredentialStore, StoredSession } from '@haus/ha/native-types';
 import { GpuiHomeRuntime } from '../../src/gpui/home/runtime.js';
-import type { HubSessionManagerDependencies } from '../../src/main/hub-session.js';
+import type { HubSessionManagerDependencies } from '@haus/host/hub-session';
 
 function createMemoryCombinedStore(): HubSessionManagerDependencies['store'] & CredentialStore {
   let hubSession: ClientSessionCredentials | null = null;

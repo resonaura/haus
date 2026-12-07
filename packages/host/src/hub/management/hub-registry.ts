@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import type { CompatView, HubDevice, HubRoom } from '../types';
-import { isRecord } from '../types';
+import type { CompatView, HubDevice, HubRoom } from '../types.js';
+import { isRecord } from '../types.js';
 import {
   listHubStatisticIds,
   queryHubHistoryDuringPeriod,
   queryHubStatisticsDuringPeriod,
-} from './hub-stats';
+} from './hub-stats.js';
 
 export interface HubRegistryContext {
   readonly api: (

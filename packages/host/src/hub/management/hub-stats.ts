@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { stateFor } from '../entities';
-import { isRecord, type CompatView, type EntityBinding, type HubDevice } from '../types';
+import { stateFor } from '../entities.js';
+import { isRecord, type CompatView, type EntityBinding, type HubDevice } from '../types.js';
 
 export interface HubStatsContext {
   readonly api: (

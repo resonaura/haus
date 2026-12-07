@@ -7,9 +7,12 @@
 
 import type { HttpFetch } from '@haus/ipc/http';
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { buildCompatAreas, handleHubRegistryCommand } from './hub-registry';
-import { HubConnection } from '../connection';
-import type { CompatView, HubDevice, HubRoom } from '../types';
+import {
+  buildCompatAreas,
+  handleHubRegistryCommand,
+} from '../../../src/hub/management/hub-registry.js';
+import { HubConnection } from '../../../src/hub/connection.js';
+import type { CompatView, HubDevice, HubRoom } from '../../../src/hub/types.js';
 
 function makeDevice(overrides: Partial<HubDevice> = {}): HubDevice {
   return {

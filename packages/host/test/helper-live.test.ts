@@ -9,8 +9,8 @@ import { it, expect } from 'vitest';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { WebSocketServer } from 'ws';
-import { HelperLive } from './helper-live';
-import type { NativeEvent } from '../shared/native';
+import { HelperLive } from '../src/helper-live.js';
+import type { NativeEvent } from '../src/types.js';
 
 it('keeps scoped invalidations independent of HA and never exposes ingress credentials or late home events', async () => {
   const server = createServer(),

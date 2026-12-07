@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import { expect, it } from 'vitest';
-import { buildView } from '../entities.js';
-import { parseDevices, parseStates } from '../types.js';
+import { buildView } from '../../../src/hub/entities.js';
+import { parseDevices, parseStates } from '../../../src/hub/types.js';
 
 it('projects the registered camera spotlight with an explicit role and device-relative name', () => {
   const devices = parseDevices({

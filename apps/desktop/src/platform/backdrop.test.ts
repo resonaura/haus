@@ -10,7 +10,7 @@ import {
   type WindowsDwmKoffi,
   type WindowsDwmNativeArg,
 } from './backdrop.js';
-import type { SidebarMaterial } from '../shared/native.js';
+import type { SidebarMaterial } from '@haus/host/types';
 
 describe('probeSystemReducedTransparency', () => {
   it('honors HAUS_REDUCE_TRANSPARENCY env override and probes OS preferences safely', async () => {

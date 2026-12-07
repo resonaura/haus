@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { describe, expect, it, vi } from 'vitest';
-import { handleHubRegistryRpc } from './hub-registry';
-import type { CompatView, HubDevice } from '../types';
+import { handleHubRegistryRpc } from '../../../src/hub/management/hub-registry.js';
+import type { CompatView, HubDevice } from '../../../src/hub/types.js';
 
 function makeDevice(): HubDevice {
   return {

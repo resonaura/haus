@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import type { ManagementRequest } from '@haus/core/transport';
 import type { DesktopMediaManagementPort } from '@haus/client/media';
-import type { HubConnection } from '../../main/hub/connection.js';
+import type { HubConnection } from '@haus/host/hub/connection';
 import type { HomeAssistantConnection } from '@haus/ha/native/connection';
-import { observeDesktopOperation } from '../../main/logging/logger.js';
+import { observeDesktopOperation } from '@haus/host/logging/logger';
 import { startDesktopMacosHalUplink } from '@haus/media/system-audio';
 
 export function createGpuiManagementPort(options: {

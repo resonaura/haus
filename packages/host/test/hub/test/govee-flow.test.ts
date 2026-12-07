@@ -2,9 +2,9 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { AppCatalog } from '@haus/apps';
-import { HubApps } from '../apps.js';
-import { appIntegrationTranslations } from '../app-flows.js';
-import { HubIntegrationFlowManager, buildHubConfigEntries } from '../flows.js';
+import { HubApps } from '../../../src/hub/apps.js';
+import { appIntegrationTranslations } from '../../../src/hub/app-flows.js';
+import { HubIntegrationFlowManager, buildHubConfigEntries } from '../../../src/hub/flows.js';
 
 describe('Desktop Hub Govee App & Integration Flows', () => {
   it('installs, reconfigures, reloads, and removes govee via integration flows', async () => {

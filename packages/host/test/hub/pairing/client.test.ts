@@ -2,7 +2,7 @@
 import { expect, it, vi } from 'vitest';
 import type { HttpFetch } from '@haus/ipc/http';
 import type { HubTransportTrust } from '@haus/core/protocol';
-import { HubPairingClient } from './client';
+import { HubPairingClient } from '../../../src/hub/pairing/client.js';
 
 it('keeps every fresh pairing request on the verified HTTPS route', async () => {
   const requestUrl = 'http://192.168.1.20:8790';

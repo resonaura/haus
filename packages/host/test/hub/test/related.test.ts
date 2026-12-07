@@ -6,8 +6,8 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { projectHubRules } from '../management/hub-rules-projection';
-import { searchHubRelated } from '../management/hub-related';
+import { projectHubRules } from '../../../src/hub/management/hub-rules-projection.js';
+import { searchHubRelated } from '../../../src/hub/management/hub-related.js';
 
 describe('searchHubRelated', () => {
   it('isolates sibling button entities while matching colon-delimited Hub device IDs', () => {

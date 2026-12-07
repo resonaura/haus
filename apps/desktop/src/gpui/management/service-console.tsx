@@ -6,8 +6,8 @@ import {
   type ActiveServiceConsole,
 } from '@haus/core/transport';
 import { ServiceConsoleModal } from '@haus/ui/components';
+import type { HostTerminalPort } from '@haus/host/runtime/servers-port';
 import { GpuiLiveTerminal } from './live-terminal.js';
-import type { GpuiTerminalPort } from './servers-port.js';
 
 export function GpuiServiceConsoleModal({
   serverId,
@@ -23,7 +23,7 @@ export function GpuiServiceConsoleModal({
   readonly serverName: string;
   readonly consoleState: ActiveServiceConsole;
   readonly demo?: boolean;
-  readonly terminal?: GpuiTerminalPort;
+  readonly terminal?: HostTerminalPort;
   readonly onCopyText?: (text: string) => void;
   readonly onChangeMode: (next: ActiveServiceConsole) => void;
   readonly onClose: () => void;

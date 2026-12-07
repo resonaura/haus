@@ -38,7 +38,7 @@ import { upgradeCameraStreams, type CameraStreamUpgrade } from '@haus/media/stre
 import { GpuiWindow } from './window.js';
 import { requireGpuiBun } from './bun.js';
 import { resolveGpuiStartupOptions, resolveInitialGpuiSession } from './startup.js';
-import { desktopLog } from '../main/logging/logger.js';
+import { desktopLog } from '@haus/host/logging/logger';
 
 interface GpuiSession {
   runtime: GpuiHomeRuntime;

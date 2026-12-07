@@ -58,6 +58,9 @@ importers:
       '@haus/haptics':
         specifier: workspace:*
         version: link:../../packages/haptics
+      '@haus/host':
+        specifier: workspace:*
+        version: link:../../packages/host
       '@haus/icons':
         specifier: workspace:*
         version: link:../../packages/icons
@@ -318,6 +321,9 @@ importers:
         specifier: 8.22.0
         version: 8.22.0
     devDependencies:
+      '@haus/host':
+        specifier: workspace:*
+        version: link:../../packages/host
       '@nestjs/cli':
         specifier: ^12.0.11
         version: 12.0.11(@swc/cli@0.8.2(@swc/core@1.16.21(@swc/helpers@0.5.23))(chokidar@5.0.0)(supports-color@8.1.1))(@swc/core@1.16.21(@swc/helpers@0.5.23))(@types/node@26.6.5)(prettier@3.9.10)
@@ -683,6 +689,43 @@ importers:
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
+
+  packages/host:
+    dependencies:
+      '@haus/core':
+        specifier: workspace:*
+        version: link:../core
+      '@haus/ha':
+        specifier: workspace:*
+        version: link:../ha
+      '@haus/icons':
+        specifier: workspace:*
+        version: link:../icons
+      '@haus/ipc':
+        specifier: workspace:*
+        version: link:../ipc
+      bonjour-service:
+        specifier: ^1.4.4
+        version: 1.4.4
+      ws:
+        specifier: ^8.22.0
+        version: 8.22.0
+    devDependencies:
+      '@haus/apps':
+        specifier: workspace:*
+        version: link:../apps
+      '@types/node':
+        specifier: ^26.6.5
+        version: 26.6.5
+      '@types/ws':
+        specifier: ^8.18.2
+        version: 8.18.2
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.0.5
+        version: 5.0.5(@types/node@26.6.5)(vite@8.3.4(@types/node@26.6.5)(jiti@2.7.0)(sass-embedded@1.105.2)(sass@1.105.2)(terser@5.51.2))
 
   packages/icons:
     devDependencies:

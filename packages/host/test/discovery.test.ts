@@ -7,7 +7,7 @@ import {
   parseDiscoveredHausHub,
   parseDiscoveredHomeAssistant,
   type DiscoveryService,
-} from './discovery.js';
+} from '../src/discovery.js';
 
 afterEach(() => vi.useRealTimers());
 

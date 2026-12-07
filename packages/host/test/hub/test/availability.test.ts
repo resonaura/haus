@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import { describe, expect, it, vi } from 'vitest';
-import { HausHelper } from '../../helper';
+import { HausHelper } from '../../../src/helper.js';
 
 type HelperConnection = ConstructorParameters<typeof HausHelper>[0];
 

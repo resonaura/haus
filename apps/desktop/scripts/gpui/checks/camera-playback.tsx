@@ -55,6 +55,9 @@ async function* frames(signal: AbortSignal, start = 0, end = Infinity): AsyncGen
   }
 }
 class Streams extends GpuiCameraStreams {
+  override hold() {
+    return () => {};
+  }
   override async *open(_hub: string, _id: string, signal: AbortSignal) {
     await delay(400, undefined, { signal });
     yield* frames(signal);

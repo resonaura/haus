@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { isMediaCapability } from '../media';
-import { NUMERIC_SENSOR_CLASSES, SENSOR_CLASSES } from '../sensor-classes';
-import type { HubCapability, HubDevice, HubEndpoint } from '../types';
+import { isMediaCapability } from '../media.js';
+import { NUMERIC_SENSOR_CLASSES, SENSOR_CLASSES } from '../sensor-classes.js';
+import type { HubCapability, HubDevice, HubEndpoint } from '../types.js';
 
 /** Which HA-style domain the legacy renderer should use for a Hub capability. */
 export function domainFor(device: HubDevice, endpoint: HubEndpoint, cap: HubCapability): string {

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import { expect, it, vi } from 'vitest';
-import { HubHomeKitPublishing } from './homekit-publishing';
+import { HubHomeKitPublishing } from '../../src/hub/homekit-publishing.js';
 
 it('routes valid HomeKit publication requests and rejects traversal or unsupported operations', async () => {
   const api = vi.fn(async () => ({ status: 'ok' }));

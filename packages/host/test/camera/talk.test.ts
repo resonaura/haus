@@ -6,7 +6,7 @@
  */
 
 import { expect, it } from 'vitest';
-import { CameraTalkUpload } from './talk';
+import { CameraTalkUpload } from '../../src/camera/talk.js';
 
 function fixture() {
   let body: ReadableStream<Uint8Array> | undefined;

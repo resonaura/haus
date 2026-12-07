@@ -3,8 +3,8 @@ import { expect, it, vi } from 'vitest';
 import type { ClientSessionCredentials } from '@haus/core/auth';
 import type { PairingGrant } from '@haus/core/pairing';
 import type { HttpFetch } from '@haus/ipc/http';
-import { DesktopHubSessionManager } from '../../hub-session.js';
-import { HubSessionChannel } from './channel.js';
+import { DesktopHubSessionManager } from '../../../src/hub-session.js';
+import { HubSessionChannel } from '../../../src/hub/security/channel.js';
 
 it('pairs over the verified origin and persists only locally verified transport trust', async () => {
   const secureUrl = 'https://192.168.5.117:9443';

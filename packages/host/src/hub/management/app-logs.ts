@@ -7,7 +7,7 @@
 
 import type { HttpFetch } from '@haus/ipc/http';
 import { randomUUID } from 'node:crypto';
-import type { NativeEvent } from '../../../shared/native';
+import type { NativeEvent } from '../../types.js';
 
 export interface AppLogStreamBearer {
   readonly url: string;

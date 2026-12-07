@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { sidebarLog } from '../main/logging/logger.js';
-import type { SidebarMaterial } from '../shared/native.js';
+import { sidebarLog } from '@haus/host/logging/logger';
+import type { SidebarMaterial } from '@haus/host/types';
 import { findAppKitWindow, type appKitBridge, type Pointer } from './appkit.js';
 
 export interface SidebarBackdrop {

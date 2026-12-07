@@ -1,20 +1,20 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import type { HttpFetch } from '@haus/ipc/http';
 import { randomUUID } from 'node:crypto';
-import type { NativeEvent, NativeSession } from '../../shared/native';
-import { DesktopHubSessionManager, type HubSessionEvent } from '../hub-session';
-import { createHubNativeSession } from './security/session';
+import type { NativeEvent, NativeSession } from '../types.js';
+import { DesktopHubSessionManager, type HubSessionEvent } from '../hub-session.js';
+import { createHubNativeSession } from './security/session.js';
 import type { HomeCache } from '@haus/core/hub';
 import {
   SERVICES,
   mapPairingNotifications,
   pairingDismissSessionId,
   translateService,
-} from './commands';
-import { HubIntegrationFlowManager } from './flows';
-import { handleHubIntegrationRpc, handleHubMqttExports } from './management/hub-requests';
-import { handleHubRegistryRpc } from './management/hub-registry';
-import { HubRulesBridge } from './management/hub-automations';
+} from './commands.js';
+import { HubIntegrationFlowManager } from './flows.js';
+import { handleHubIntegrationRpc, handleHubMqttExports } from './management/hub-requests.js';
+import { handleHubRegistryRpc } from './management/hub-registry.js';
+import { HubRulesBridge } from './management/hub-automations.js';
 import {
   applyHubRefreshPayloads,
   applyHubStateDelta,
@@ -25,21 +25,21 @@ import {
   dispatchHubCommandsParallel,
   shouldRefreshAfterCommands,
   type HubRefreshSnapshotState,
-} from './management/hub-live-state';
-import { isRecord } from './types';
-import { HubPairingClient } from './pairing/client';
-import { HubSnapshot } from './snapshot';
-import { HubProviders } from './providers';
-import { HubApps } from './apps';
-import { HubCommissioningClient } from './commissioning';
-import { HubHomeKitPublishing } from './homekit-publishing';
-import { HubBrandIconsClient } from './management/hub-brand-icons';
-import { handleHubHueDiagnostics } from './management/hub-hue-diagnostics';
+} from './management/hub-live-state.js';
+import { isRecord } from './types.js';
+import { HubPairingClient } from './pairing/client.js';
+import { HubSnapshot } from './snapshot.js';
+import { HubProviders } from './providers.js';
+import { HubApps } from './apps.js';
+import { HubCommissioningClient } from './commissioning.js';
+import { HubHomeKitPublishing } from './homekit-publishing.js';
+import { HubBrandIconsClient } from './management/hub-brand-icons.js';
+import { handleHubHueDiagnostics } from './management/hub-hue-diagnostics.js';
 import { handleHubMediaManagement } from '@haus/core/media';
-import { HubAppLogStreamManager } from './management/app-logs';
-import * as transport from './transport';
-import type { HubConnectionStore } from './security/store';
-import { hubConnLog } from '../logging/logger';
+import { HubAppLogStreamManager } from './management/app-logs.js';
+import * as transport from './transport.js';
+import type { HubConnectionStore } from './security/store.js';
+import { hubConnLog } from '../logging/logger.js';
 
 const STATES_MS = 2000;
 const DEVICES_MS = 30000;
@@ -495,4 +495,4 @@ export class HubConnection {
   }
 }
 
-export { HUB_PAIRING_REQUIRED } from './pairing/client';
+export { HUB_PAIRING_REQUIRED } from './pairing/client.js';

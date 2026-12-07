@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { recordingPreparation } from './recording-preparation';
+import { recordingPreparation } from '../src/recording-preparation.js';
 
 describe('recording preparation polling', () => {
   it('waits through pending replies before allowing a media source to be used', async () => {

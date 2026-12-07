@@ -2,18 +2,21 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { IntegrationFlowEngine } from '@haus/core';
-import { buildView } from '../entities.js';
+import { buildView } from '../../../src/hub/entities.js';
 import {
   buildHubConfigEntries,
   buildHubManifests,
   configEntryIdForDevice,
-} from '../flow-entries.js';
-import { HubIntegrationFlowManager } from '../flows.js';
-import { fetchHubManifests } from '../management/flow-dispatch.js';
-import { handleHubIntegrationRpc } from '../management/hub-requests.js';
-import { hubFlowTranslations, normalizeCoreStepToHaStep } from '../management/normalize.js';
+} from '../../../src/hub/flow-entries.js';
+import { HubIntegrationFlowManager } from '../../../src/hub/flows.js';
+import { fetchHubManifests } from '../../../src/hub/management/flow-dispatch.js';
+import { handleHubIntegrationRpc } from '../../../src/hub/management/hub-requests.js';
+import {
+  hubFlowTranslations,
+  normalizeCoreStepToHaStep,
+} from '../../../src/hub/management/normalize.js';
 import { computeHaIntegrationMetadata, computeHaUpdates } from '@haus/ha/native/updates';
-import type { HubDevice } from '../types.js';
+import type { HubDevice } from '../../../src/hub/types.js';
 
 describe('Hub flow normalization and HA parity', () => {
   it('translates multi-step Core xiaomi_miot and tuya flows cleanly to HA snake_case', async () => {

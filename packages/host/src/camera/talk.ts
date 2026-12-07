@@ -6,7 +6,7 @@
  */
 
 import { PassThrough } from 'node:stream';
-import { uploadMediaBody } from '../media-body';
+import { uploadMediaBody } from '../media-body.js';
 
 type Request = (path: string, init: RequestInit, timeout: number) => Promise<Response>;
 type Session = { body: PassThrough; abort: AbortController; timer: ReturnType<typeof setTimeout> };

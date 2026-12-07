@@ -8,9 +8,10 @@
 #include <stdint.h>
 #include <string.h>
 
-#ifdef HAUS_WDK_WAVECYCLIC_BUILD
+#if defined(HAUS_WDK_WAVECYCLIC_BUILD) || defined(HAUS_WDK_BUILD)
 #include <ntddk.h>
 #include <portcls.h>
+#include <stdunk.h>
 #include <ks.h>
 #include <ksmedia.h>
 
@@ -32,6 +33,20 @@ class CHausWaveCyclicStream final : public IMiniportWaveCyclicStream, public CUn
   public:
     DECLARE_STD_UNKNOWN();
     CHausWaveCyclicStream(PUNKNOWN outer, BOOLEAN capture) : CUnknown(outer), capture_(capture) {}
+
+    STDMETHODIMP NonDelegatingQueryInterface(REFIID iid, PVOID* out) override {
+        if (!out) return STATUS_INVALID_PARAMETER;
+        if (IsEqualGUIDAligned(iid, IID_IUnknown)) {
+            *out = PVOID(PUNKNOWN(this));
+        } else if (IsEqualGUIDAligned(iid, IID_IMiniportWaveCyclicStream)) {
+            *out = PVOID(PMINIPORTWAVECYCLICSTREAM(this));
+        } else {
+            *out = nullptr;
+            return STATUS_INVALID_PARAMETER;
+        }
+        PUNKNOWN(*out)->AddRef();
+        return STATUS_SUCCESS;
+    }
 
     STDMETHODIMP_(NTSTATUS) SetFormat(PKSDATAFORMAT format) override {
         if (!format || format->FormatSize < sizeof(KSDATAFORMAT_WAVEFORMATEX)) {
@@ -110,6 +125,22 @@ class CHausMiniportWaveCyclic final : public IMiniportWaveCyclic, public CUnknow
     DECLARE_STD_UNKNOWN();
     explicit CHausMiniportWaveCyclic(PUNKNOWN outer) : CUnknown(outer) {}
 
+    STDMETHODIMP NonDelegatingQueryInterface(REFIID iid, PVOID* out) override {
+        if (!out) return STATUS_INVALID_PARAMETER;
+        if (IsEqualGUIDAligned(iid, IID_IUnknown)) {
+            *out = PVOID(PUNKNOWN(this));
+        } else if (IsEqualGUIDAligned(iid, IID_IMiniport)) {
+            *out = PVOID(PMINIPORT(this));
+        } else if (IsEqualGUIDAligned(iid, IID_IMiniportWaveCyclic)) {
+            *out = PVOID(PMINIPORTWAVECYCLIC(this));
+        } else {
+            *out = nullptr;
+            return STATUS_INVALID_PARAMETER;
+        }
+        PUNKNOWN(*out)->AddRef();
+        return STATUS_SUCCESS;
+    }
+
     STDMETHODIMP_(NTSTATUS) Init(PUNKNOWN, PRESOURCELIST, PPORTWAVECYCLIC) override {
         KeInitializeSpinLock(&g_xp_loopback.lock);
         return STATUS_SUCCESS;
@@ -175,6 +206,7 @@ NTSTATUS AddXpDevice(PDRIVER_OBJECT drv_obj, PDEVICE_OBJECT pdo) {
 
 } // namespace
 
+extern "C" DRIVER_INITIALIZE DriverEntry;
 extern "C" NTSTATUS DriverEntry(PDRIVER_OBJECT drv_obj, PUNICODE_STRING reg_path) {
     return PcInitializeAdapterDriver(drv_obj, reg_path, AddXpDevice);
 }

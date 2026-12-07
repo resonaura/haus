@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { isRecord, type CompatView } from '../types';
-import { toHubDeviceTriggers } from './hub-ha-device-triggers';
+import { isRecord, type CompatView } from '../types.js';
+import { toHubDeviceTriggers } from './hub-ha-device-triggers.js';
 import {
   buildEndpointEntityMap,
   type HubAutomationRecord,
   type HubScriptRecord,
-} from './hub-rules-projection';
+} from './hub-rules-projection.js';
 
 function stringList(value: unknown): string[] {
   if (typeof value === 'string' && value.trim()) return [value.trim()];

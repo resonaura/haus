@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
-import { colorOf, resolveLightEffectList, truthy } from '../sensor-classes';
-import type { HubCapability, HubDevice } from '../types';
+import { colorOf, resolveLightEffectList, truthy } from '../sensor-classes.js';
+import type { HubCapability, HubDevice } from '../types.js';
 
 /** Translates a Hub `update.*` endpoint snapshot into full official HA UpdateEntity attributes. */
 export function updateStateFor(

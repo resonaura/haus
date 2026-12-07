@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import { describe, expect, it, vi } from 'vitest';
-import { DesktopHubSessionManager, type HubSessionEvent } from './hub-session';
+import { DesktopHubSessionManager, type HubSessionEvent } from '../src/hub-session.js';
 import type { ClientSessionCredentials } from '@haus/core/auth';
 import type { PairingGrant } from '@haus/core/pairing';
 import type { HttpFetch } from '@haus/ipc/http';
-import { HubSessionChannel } from './hub/security/channel';
+import { HubSessionChannel } from '../src/hub/security/channel.js';
 
 describe('DesktopHubSessionManager', () => {
   const hubUrl = 'http://127.0.0.1:8443';

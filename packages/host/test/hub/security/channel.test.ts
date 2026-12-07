@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest';
 import type { HttpFetch } from '@haus/ipc/http';
 import { HYBRID_TLS_GROUP, type ConnectionSecurity } from '@haus/core/protocol';
 import type { SecureHttpTrust } from '@haus/ipc/http';
-import { HubSessionChannel } from './channel';
+import { HubSessionChannel } from '../../../src/hub/security/channel.js';
 
 it('allows only unauthenticated identity hints over remote HTTP', async () => {
   const fallback: HttpFetch = vi.fn(async () => new Response('{}', { status: 200 }));

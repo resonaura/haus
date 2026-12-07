@@ -9,10 +9,10 @@ import { describe, expect, it } from 'vitest';
 import { cachedHomeSnapshot } from '@haus/ha/view/cached-home';
 import { normalizeHome } from '@haus/ha/view/normalize';
 import type { Snapshot } from '@haus/ha/view/types';
-import { buildView } from '../entities';
-import { parseDevices, type CompatView } from '../types';
-import { CoalescedHubRefresh } from '../management/hub-live-state';
-import { handleHubRegistryRpc } from '../management/hub-registry';
+import { buildView } from '../../../src/hub/entities.js';
+import { parseDevices, type CompatView } from '../../../src/hub/types.js';
+import { CoalescedHubRefresh } from '../../../src/hub/management/hub-live-state.js';
+import { handleHubRegistryRpc } from '../../../src/hub/management/hub-registry.js';
 
 describe('Hub startup atomicity, multi-light projection, and offline Tuya camera retention', () => {
   it('coalesces concurrent registry queries behind initial refresh so devices/entities are never empty on startup', async () => {

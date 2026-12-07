@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only. Copyright © 2026 Andrii Vynohradov. */
 import { MediaPlayerEntityFeature } from '@haus/core/device';
-import type { HubCapability, HubDevice, HubEndpoint } from './types';
-import { truthy } from './sensor-classes';
+import type { HubCapability, HubDevice, HubEndpoint } from './types.js';
+import { truthy } from './sensor-classes.js';
 import { privateMediaState } from './redact.js';
 
 const mediaCapabilityIds = new Set([

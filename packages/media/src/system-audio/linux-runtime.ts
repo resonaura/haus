@@ -122,6 +122,7 @@ export async function startLinuxVirtualSinkSession(
   }
 
   const sinkPlan = buildLinuxVirtualSinkCommand(caps.primaryBackend, spec);
+  const sinkNodeName = sinkPlan.monitorSourceName.replace(/\.monitor$/, '');
   let loadedModuleId: string | undefined;
   let pipewireNodeId: string | undefined;
 
@@ -132,13 +133,15 @@ export async function startLinuxVirtualSinkSession(
       stdout: '',
       stderr: '',
     }));
-    sinkAlreadyRegistered = existingNodes.stdout.includes(spec.sinkId);
+    sinkAlreadyRegistered =
+      existingNodes.stdout.includes(sinkNodeName) || existingNodes.stdout.includes(spec.sinkId);
   } else if (caps.primaryBackend === 'pulseaudio') {
     const existingSinks = await runExec('pactl', ['list', 'short', 'sinks']).catch(() => ({
       stdout: '',
       stderr: '',
     }));
-    sinkAlreadyRegistered = existingSinks.stdout.includes(spec.sinkId);
+    sinkAlreadyRegistered =
+      existingSinks.stdout.includes(sinkNodeName) || existingSinks.stdout.includes(spec.sinkId);
   }
 
   if (!sinkAlreadyRegistered && sinkPlan.command && sinkPlan.args) {

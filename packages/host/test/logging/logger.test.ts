@@ -7,8 +7,12 @@
 
 import { describe, expect, it } from 'vitest';
 import { createHausLogger } from '@haus/core';
-import { isIpcErrorEnvelope, packIpcError, unpackIpcResult } from '../../shared/ipc-envelope';
-import { classifyIpcError, logIpcError, observeDesktopOperation } from './logger';
+import { isIpcErrorEnvelope, packIpcError, unpackIpcResult } from '../../src/ipc-envelope.js';
+import {
+  classifyIpcError,
+  logIpcError,
+  observeDesktopOperation,
+} from '../../src/logging/logger.js';
 
 describe('Desktop IPC error envelope and unified logger', () => {
   it('round-trips Error message, name, and custom code through the IPC envelope', () => {

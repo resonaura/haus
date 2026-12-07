@@ -6,7 +6,7 @@ import {
   DESKTOP_WINDOW_BOUNDS,
   type WindowControlsPlacement,
 } from '@haus/ui/tokens';
-import type { SidebarMaterial, WindowChrome } from '../shared/native.js';
+import type { SidebarMaterial, WindowChrome } from '@haus/host/types';
 
 export type WindowControlAction = 'close' | 'minimize' | 'maximize' | 'fullscreen' | 'activate';
 

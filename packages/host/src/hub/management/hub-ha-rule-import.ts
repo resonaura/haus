@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { translateService } from '../commands';
-import { isRecord, type CompatView } from '../types';
-import { toHubDeviceTriggers } from './hub-ha-device-triggers';
-import { combineSteps, sceneSlug } from './hub-rule-transfer';
-import type { HubAutomationsContext } from './hub-rules-projection';
+import { translateService } from '../commands.js';
+import { isRecord, type CompatView } from '../types.js';
+import { toHubDeviceTriggers } from './hub-ha-device-triggers.js';
+import { combineSteps, sceneSlug } from './hub-rule-transfer.js';
+import type { HubAutomationsContext } from './hub-rules-projection.js';
 
 function asRecordArray(value: unknown): Record<string, unknown>[] {
   if (Array.isArray(value)) return value.filter(isRecord);

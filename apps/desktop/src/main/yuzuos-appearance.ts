@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
-import type { TrafficLightArtwork } from '../shared/native';
+import type { TrafficLightArtwork } from '@haus/host/types';
 
 const run = promisify(execFile);
 const UUID = 'yuzuos@resonaura.local';

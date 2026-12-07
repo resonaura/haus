@@ -4,9 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { stripMasterOutlet, stripOutlets } from '@haus/ha/view/device-relationships';
 import { normalizeHome } from '@haus/ha/view/normalize';
 import type { Snapshot } from '@haus/ha/view/types';
-import { buildView } from '../entities';
-import { toHubDeviceTriggers } from '../management/hub-ha-device-triggers';
-import { parseDevices, parseStates } from '../types';
+import { buildView } from '../../../src/hub/entities.js';
+import { toHubDeviceTriggers } from '../../../src/hub/management/hub-ha-device-triggers.js';
+import { parseDevices, parseStates } from '../../../src/hub/types.js';
 
 function toSnapshot(view: ReturnType<typeof buildView>): Snapshot {
   return {

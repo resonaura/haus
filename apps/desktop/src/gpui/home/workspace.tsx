@@ -23,14 +23,14 @@ import type {
 import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
 import { useTouchBar } from '@haus/ui/primitives';
 import desktopPackage from '../../../package.json' with { type: 'json' };
-import { logIpcError } from '../../main/logging/logger.js';
+import { logIpcError } from '@haus/host/logging/logger';
 import type { SidebarBackdrop } from '../../platform/sidebar.js';
 import { encodeHomeKitQr } from '../../shared/qr.js';
 import { demoCameraPreviewSrc } from '../camera/preview-image.js';
 import { usePrewarmCameras } from '../camera/prewarm.js';
 import type { GpuiCameraStreams } from '../camera/stream.js';
+import type { HostSystemPorts } from '@haus/host/runtime/servers-port';
 import { GpuiServersView } from '../management/servers.js';
-import type { GpuiSystemPorts } from '../management/servers-port.js';
 import { GpuiMediaCategoryBanner, GpuiUniversalMediaView } from '../media/view.js';
 import { createNodeTextFilePicker, type GpuiPlatform } from '../platform.js';
 import { useGpuiBrandIconPort } from './device-icon.js';
@@ -58,7 +58,7 @@ export interface HomeWorkspaceProps {
   animateEntrance?: boolean;
   alertsTransport?: AlertsTransport;
   management?: ManagementPort;
-  system?: GpuiSystemPorts;
+  system?: HostSystemPorts;
   brandIcons?: BrandIconPort;
   subscribeKeyDown?: (listener: (event: KeyEvent) => void) => () => void;
   sidebar?: SidebarBackdrop;

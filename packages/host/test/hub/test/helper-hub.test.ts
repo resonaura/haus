@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { describe, expect, it, vi } from 'vitest';
-import { HausHelper } from '../../helper.js';
-import { NativeConnection, type NativeConnectionPort } from '../router.js';
-import type { HubConnection } from '../connection.js';
+import { HausHelper } from '../../../src/helper.js';
+import { NativeConnection, type NativeConnectionPort } from '../../../src/hub/router.js';
+import type { HubConnection } from '../../../src/hub/connection.js';
 import type { HomeAssistantConnection } from '@haus/ha/native/connection';
 
 describe('HausHelper and Hub integration', () => {

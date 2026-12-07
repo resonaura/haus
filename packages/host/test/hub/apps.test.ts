@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import { expect, it, vi } from 'vitest';
-import { HubApps } from './apps';
+import { HubApps } from '../../src/hub/apps.js';
 
 it('restricts renderer App access to supported operations on enrolled Apps', async () => {
   const api = vi.fn(async () => ({ status: 'ok' }));

@@ -20,8 +20,8 @@ import {
 import { installMacQuit } from '../platform/quit.js';
 import { AppKitSidebar, type SidebarBackdrop } from '../platform/sidebar.js';
 import { WindowControlsController } from '../platform/window-controls.js';
-import type { SidebarMaterial } from '../shared/native.js';
-import { desktopLog } from '../main/logging/logger.js';
+import type { SidebarMaterial } from '@haus/host/types';
+import { desktopLog } from '@haus/host/logging/logger';
 import { requireGpuiBun } from './bun.js';
 
 export class GpuiWindow {

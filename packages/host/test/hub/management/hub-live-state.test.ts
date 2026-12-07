@@ -8,9 +8,9 @@
 import type { HttpFetch } from '@haus/ipc/http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ClientSessionCredentials } from '@haus/core/auth';
-import type { NativeEvent } from '../../../shared/native';
-import { HubConnection } from '../connection';
-import { CoalescedHubRefresh } from './hub-live-state';
+import type { NativeEvent } from '../../../src/types.js';
+import { HubConnection } from '../../../src/hub/connection.js';
+import { CoalescedHubRefresh } from '../../../src/hub/management/hub-live-state.js';
 
 const hubUrl = 'http://127.0.0.1:8090';
 const credentials: ClientSessionCredentials = {

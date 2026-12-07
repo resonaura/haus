@@ -11,7 +11,7 @@ import type { WindowControlsPlacement } from '@haus/ui/tokens';
 import { NativeClipboard } from '../platform/clipboard.js';
 import { NativeMenuService } from '../platform/menus.js';
 import type { ContextMenuItem } from '../shared/native.js';
-import { validateExternalUrl } from '../main/validation.js';
+import { validateExternalUrl } from '@haus/host/validation';
 
 export function createNodeTextFilePicker(
   openPaths: NonNullable<GpuiPlatform['openPaths']>,

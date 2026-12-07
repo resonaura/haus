@@ -7,7 +7,7 @@
 
 import WebSocket from 'ws';
 import { parseHelperLiveMessage } from '@haus/core/helper-protocol';
-import type { NativeEvent } from '../shared/native';
+import type { NativeEvent } from './types.js';
 
 type Surface = { url: string; cookie?: string; token?: string };
 /** The credentials stay in main; renderer receives scoped invalidations only. */

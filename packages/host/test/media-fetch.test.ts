@@ -7,7 +7,7 @@
 
 import { expect, it } from 'vitest';
 import { createServer } from 'node:http';
-import { fetchMedia } from './media-fetch';
+import { fetchMedia } from '../src/media-fetch.js';
 it('times out stalled NVR headers while allowing an advancing body to outlive that deadline', async () => {
   const server = createServer((request, response) => {
     if (request.url === '/stall') return;

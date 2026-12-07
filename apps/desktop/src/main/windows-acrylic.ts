@@ -7,7 +7,7 @@
 
 import { createRequire } from 'node:module';
 import type { BrowserWindow } from 'electron';
-import { sidebarLog } from './logging/logger';
+import { sidebarLog } from '@haus/host/logging/logger';
 
 type Koffi = typeof import('koffi');
 type AcrylicCall = (handle: Buffer, state: 0 | 3 | 4, tint: number) => boolean;

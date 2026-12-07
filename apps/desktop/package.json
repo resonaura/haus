@@ -19,6 +19,7 @@
     "@haus/gpui": "workspace:*",
     "@haus/ha": "workspace:*",
     "@haus/haptics": "workspace:*",
+    "@haus/host": "workspace:*",
     "@haus/icons": "workspace:*",
     "@haus/ipc": "workspace:*",
     "@haus/kitsune": "workspace:*",

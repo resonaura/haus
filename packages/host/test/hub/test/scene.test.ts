@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import { describe, expect, it } from 'vitest';
-import { translateService } from '../commands';
-import { buildView } from '../entities';
-import { parseDevices, parseStates } from '../types';
+import { translateService } from '../../../src/hub/commands.js';
+import { buildView } from '../../../src/hub/entities.js';
+import { parseDevices, parseStates } from '../../../src/hub/types.js';
 
 describe('Desktop Hue Scenes & Light Effects (P18.6.2.5)', () => {
   const devices = parseDevices({

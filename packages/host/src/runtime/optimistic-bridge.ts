@@ -1,19 +1,19 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import type { HubSecuritySnapshot } from '@haus/core/hub';
 import type { Preferences } from '@haus/core/preferences';
+import type { HomeAssistantConnection } from '@haus/ha/native/connection';
 import { extractHaStateChangedDelta, readHaSnapshot } from '@haus/ha/snapshot';
 import type { HausAction, Snapshot } from '@haus/ha/types';
 import { loadHueSceneArtwork } from '@haus/ha/ui/hue-scenes';
 import type { OptimisticHomeBridge } from '@haus/ha/ui/optimistic-bridge';
 import { RegistryController } from '@haus/ha/ui/registry';
-import type { HomeAssistantConnection } from '@haus/ha/native/connection';
-import type { DiscoveryTask } from '../../main/discovery.js';
-import type { HubConnection } from '../../main/hub/connection.js';
-import type { NativeEvent, NativeSession } from '../../shared/native.js';
-import type { HubSecuritySnapshot } from '@haus/core/hub';
-import type { GpuiHomeState } from './ha-bridge.js';
+import type { DiscoveryTask } from '../discovery.js';
+import type { HubConnection } from '../hub/connection.js';
+import type { NativeEvent, NativeSession } from '../types.js';
+import type { HostHomeState } from './state.js';
 
-export function routeGpuiHubEvent(params: {
+export function routeHostHubEvent(params: {
   readonly event: NativeEvent;
   readonly active: boolean;
   readonly optimistic: OptimisticHomeBridge;
@@ -56,13 +56,13 @@ export function routeGpuiHubEvent(params: {
   }
 }
 
-async function hydrateGpuiSceneExtras(params: {
+async function hydrateHostSceneExtras(params: {
   readonly snapshot: Snapshot;
   readonly kind: 'haus-hub' | 'home-assistant';
   readonly ha?: HomeAssistantConnection;
   readonly hub: HubConnection;
   readonly optimistic: OptimisticHomeBridge;
-  readonly update: (patch: Partial<GpuiHomeState>) => void;
+  readonly update: (patch: Partial<HostHomeState>) => void;
 }): Promise<void> {
   const api =
     params.kind === 'home-assistant' && params.ha
@@ -123,7 +123,7 @@ async function hydrateGpuiSceneExtras(params: {
   }
 }
 
-export async function loadGpuiHomeSession(params: {
+export async function loadHostHomeSession(params: {
   readonly session: NativeSession;
   readonly kind: 'haus-hub' | 'home-assistant';
   readonly ha?: HomeAssistantConnection;
@@ -131,8 +131,8 @@ export async function loadGpuiHomeSession(params: {
   readonly optimistic: OptimisticHomeBridge;
   readonly getPreferences: () => Preferences;
   readonly syncPreferences: () => Promise<void>;
-  readonly commitSnapshot: (snapshot: Snapshot, extra?: Partial<GpuiHomeState>) => void;
-  readonly update: (patch: Partial<GpuiHomeState>) => void;
+  readonly commitSnapshot: (snapshot: Snapshot, extra?: Partial<HostHomeState>) => void;
+  readonly update: (patch: Partial<HostHomeState>) => void;
   readonly markOffline: (error?: string) => void;
 }): Promise<void> {
   const connected =
@@ -147,14 +147,14 @@ export async function loadGpuiHomeSession(params: {
         offline: false,
         preferenceStatus: 'synced',
       });
-      void hydrateGpuiSceneExtras({ ...params, snapshot: loaded });
+      void hydrateHostSceneExtras({ ...params, snapshot: loaded });
       return;
     }
     await Promise.all([params.syncPreferences(), params.hub.refresh(true)]);
     const home = params.hub.currentHome() ?? null;
     if (home) {
       params.commitSnapshot(home, { offline: false });
-      void hydrateGpuiSceneExtras({ ...params, snapshot: home });
+      void hydrateHostSceneExtras({ ...params, snapshot: home });
     } else {
       params.update({ snapshot: null, offline: false });
     }
@@ -163,11 +163,11 @@ export async function loadGpuiHomeSession(params: {
   }
 }
 
-export async function runGpuiServerScan(params: {
+export async function runHostServerScan(params: {
   readonly task: DiscoveryTask;
   readonly isCurrent: () => boolean;
   readonly clearTask: () => void;
-  readonly update: (patch: Partial<GpuiHomeState>) => void;
+  readonly update: (patch: Partial<HostHomeState>) => void;
 }): Promise<void> {
   params.update({ scanning: true, servers: [] });
   try {
@@ -183,7 +183,7 @@ export async function runGpuiServerScan(params: {
   }
 }
 
-export function createGpuiRegistryController(options: {
+export function createHostRegistryController(options: {
   readonly optimistic: OptimisticHomeBridge;
   readonly getGeneration: () => number;
   readonly isConnected: () => boolean;
@@ -209,10 +209,10 @@ export function createGpuiRegistryController(options: {
   });
 }
 
-export async function dispatchGpuiDeviceActions(params: {
+export async function dispatchHostDeviceActions(params: {
   readonly actions: readonly HausAction[];
   readonly failure: string;
-  readonly state: () => GpuiHomeState;
+  readonly state: () => HostHomeState;
   readonly isConnected: () => boolean;
   readonly getGeneration: () => number;
   readonly optimistic: OptimisticHomeBridge;
@@ -220,7 +220,7 @@ export async function dispatchGpuiDeviceActions(params: {
   readonly hub: HubConnection;
   readonly commitServerSnapshot: (snapshot: Snapshot) => void;
   readonly publishHome: () => void;
-  readonly update: (patch: Partial<GpuiHomeState>) => void;
+  readonly update: (patch: Partial<HostHomeState>) => void;
 }): Promise<void> {
   const current = params.state();
   if (

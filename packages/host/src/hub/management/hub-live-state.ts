@@ -5,11 +5,11 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import type { NativeEvent } from '../../../shared/native';
+import type { NativeEvent } from '../../types.js';
 import type { HomeCache } from '@haus/core/hub';
-import { SERVICES, type HubCommand } from '../commands';
+import { SERVICES, type HubCommand } from '../commands.js';
 import { decodeHaSnapshot } from '@haus/ha/snapshot';
-import { buildView } from '../entities';
+import { buildView } from '../entities.js';
 import {
   isRecord,
   parseDevices,
@@ -18,9 +18,9 @@ import {
   type CompatView,
   type HubDevice,
   type HubRoom,
-} from '../types';
-import type { HubRulesBridge } from './hub-automations';
-import { diffCompatStates } from './hub-registry';
+} from '../types.js';
+import type { HubRulesBridge } from './hub-automations.js';
+import { diffCompatStates } from './hub-registry.js';
 
 export interface HubStateDeltaInput {
   readonly devices: readonly HubDevice[];

@@ -10,7 +10,7 @@ import { safeStorage } from 'electron';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { isRecord, normalizeServerUrl, validatePreferences } from './validation';
+import { isRecord, normalizeServerUrl, validatePreferences } from '@haus/host/validation';
 import { validateSessionCredentials, type ClientSessionCredentials } from '@haus/core/auth';
 
 export interface StoredSession {

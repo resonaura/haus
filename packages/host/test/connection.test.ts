@@ -9,11 +9,12 @@ import { createServer } from 'node:http';
 import { WebSocketServer } from 'ws';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HomeAssistantConnection } from '@haus/ha/native/connection';
-import type { SecureStore } from './secure-store';
-import type { NativeEvent } from '../shared/native';
+import type { CredentialStore } from '@haus/ha/native-types';
+import type { NativeEvent } from '../src/types.js';
 import { homeCacheScope } from '@haus/ha/native/home-cache';
 import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
 
+type TestStore = CredentialStore;
 const cleanup: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
   for (const close of cleanup.splice(0).reverse()) await close();
@@ -35,7 +36,7 @@ describe('main-process Home Assistant transport', () => {
         capturedAt: Date.now(),
         snapshot,
       }),
-    } as unknown as SecureStore;
+    } as unknown as TestStore;
     const connection = new HomeAssistantConnection(
       store,
       () => {},
@@ -54,7 +55,7 @@ describe('main-process Home Assistant transport', () => {
       releaseStartup = resolve;
     });
     const loadSession = vi.fn(async () => null);
-    const store = { loadSession } as unknown as SecureStore;
+    const store = { loadSession } as unknown as TestStore;
     const connection = new HomeAssistantConnection(
       store,
       () => {},
@@ -119,7 +120,7 @@ describe('main-process Home Assistant transport', () => {
         clientId: 'http://127.0.0.1/',
         refreshToken: 'private-refresh',
       }),
-    } as unknown as SecureStore;
+    } as unknown as TestStore;
     const connection = new HomeAssistantConnection(
       store,
       () => {},
@@ -224,7 +225,7 @@ describe('main-process Home Assistant transport', () => {
         clientId: 'http://127.0.0.1:43210/',
       })),
       clearSession: vi.fn(async () => undefined),
-    } as unknown as SecureStore;
+    } as unknown as TestStore;
     const events: NativeEvent[] = [];
     const connection = new HomeAssistantConnection(
       store,
@@ -293,7 +294,7 @@ it('dates the badge from receipt while retaining source freshness through stale 
           cached = value;
         },
       },
-    } as unknown as SecureStore,
+    } as unknown as TestStore,
     () => {},
     async () => {},
   );
@@ -370,7 +371,7 @@ it('shares concurrent camera snapshots and caches them without returning credent
         clientId: 'http://localhost/',
       }),
       cameraSnapshots: { put },
-    } as unknown as SecureStore,
+    } as unknown as TestStore,
     () => {},
     async () => {},
   );

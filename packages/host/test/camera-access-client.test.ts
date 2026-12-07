@@ -8,7 +8,7 @@
 import { it, expect } from 'vitest';
 import { createServer } from 'node:http';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
-import { CameraAccessClient } from './camera-access-client';
+import { CameraAccessClient } from '../src/camera-access-client.js';
 
 it('uses an already ready replacement before a pinned node that is still warming, preserving the pin when both are ready', async () => {
   const expiresAt = Date.now() + 3600000;

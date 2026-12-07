@@ -1,10 +1,18 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { randomUUID } from 'node:crypto';
-import type { RpcRequest, ServerKind, ServerSummaryRecord } from '@haus/core/transport';
 import { normalizeHomeServer, type ServersStatus } from '@haus/core/servers';
+import type {
+  AddClusterHubSubmitInput,
+  AddClusterHubSubmitResult,
+  ClusterMeshStatusView,
+  DiscoveredClusterHubCandidate,
+  RpcRequest,
+  ServerKind,
+  ServerSummaryRecord,
+} from '@haus/core/transport';
 import {
   HausTerminalClient,
   type HausTerminalEvent,
@@ -12,19 +20,12 @@ import {
   type TerminalAccessCredentials,
   type TerminalKeyStorePort,
 } from '@haus/ipc/client';
-import type {
-  AddClusterHubSubmitInput,
-  AddClusterHubSubmitResult,
-  ClusterMeshStatusView,
-  DiscoveredClusterHubCandidate,
-} from '@haus/ui/components';
-import { discoverServers } from '../../main/discovery.js';
-import type { HausHelper } from '../../main/helper.js';
-import { gpuiStateDirectory } from '../../platform/credentials.js';
+import { discoverServers } from '../discovery.js';
+import type { HausHelper } from '../helper.js';
 
 export { normalizeHomeServer };
 
-export interface GpuiServersPort {
+export interface HostServersPort {
   loadServers(): Promise<ServerSummaryRecord[]>;
   setServerEnabled(serverId: string, enabled: boolean): Promise<void>;
   setStorageLimit?(serverId: string, local: boolean, limitBytes: number | null): Promise<void>;
@@ -37,7 +38,7 @@ export interface GpuiServersPort {
   enrollHub?(input: AddClusterHubSubmitInput): Promise<AddClusterHubSubmitResult>;
 }
 
-export interface GpuiTerminalPort {
+export interface HostTerminalPort {
   open(request: HausTerminalOpenRequest): Promise<void>;
   write(sessionId: string, data: string): Promise<void>;
   resize(sessionId: string, cols: number, rows: number): void;
@@ -47,18 +48,18 @@ export interface GpuiTerminalPort {
   closeAll(): void;
 }
 
-export interface GpuiSystemPorts {
+export interface HostSystemPorts {
   readonly requestRpc: RpcRequest;
   readonly sessionKind: 'haus-hub' | 'home-assistant';
-  readonly servers: GpuiServersPort;
-  readonly terminal: GpuiTerminalPort;
+  readonly servers: HostServersPort;
+  readonly terminal: HostTerminalPort;
 }
 
 const KEY_FILE = 'server-hub-keys.json';
 const HEX_64 = /^[a-f0-9]{64}$/;
 
 /** Persists pinned Ed25519 Hub identity fingerprints in user-only application state without Electron. */
-export class GpuiTerminalKeyStore implements TerminalKeyStorePort {
+export class HostTerminalKeyStore implements TerminalKeyStorePort {
   private pendingWrite: Promise<void> = Promise.resolve();
 
   constructor(private readonly directory: string) {}
@@ -110,14 +111,14 @@ export class GpuiTerminalKeyStore implements TerminalKeyStorePort {
   }
 }
 
-export function createGpuiTerminalPort(
+export function createHostTerminalPort(
   getHubAccess: () => TerminalAccessCredentials | null,
-  stateDirectory: string = gpuiStateDirectory(),
-): GpuiTerminalPort {
+  stateDirectory: string,
+): HostTerminalPort {
   const listeners = new Set<(event: HausTerminalEvent) => void>();
   const client = new HausTerminalClient(
     getHubAccess,
-    new GpuiTerminalKeyStore(stateDirectory),
+    new HostTerminalKeyStore(stateDirectory),
     (event) => {
       for (const listener of listeners) listener(event);
     },
@@ -136,7 +137,7 @@ export function createGpuiTerminalPort(
   };
 }
 
-export function createGpuiServersPort(getHelper: () => HausHelper | null): GpuiServersPort {
+export function createHostServersPort(getHelper: () => HausHelper | null): HostServersPort {
   return {
     async loadServers(): Promise<ServerSummaryRecord[]> {
       const helper = getHelper();
@@ -251,7 +252,7 @@ export function createGpuiServersPort(getHelper: () => HausHelper | null): GpuiS
           .request({
             method: 'POST',
             path: `/api/cluster/transfer/${init.transferId}/rollback`,
-            data: { reason: err instanceof Error ? err.message : 'gpui_transfer_aborted' },
+            data: { reason: err instanceof Error ? err.message : 'host_transfer_aborted' },
           })
           .catch(() => undefined);
         throw err;
@@ -311,21 +312,22 @@ export function createGpuiServersPort(getHelper: () => HausHelper | null): GpuiS
   };
 }
 
-export function createGpuiRuntimeSystem(options: {
+export function createHostRuntimeSystem(options: {
+  readonly stateDirectory: string;
   readonly getHubAccess: () => TerminalAccessCredentials | null;
   readonly getHelper: () => HausHelper | null;
   readonly getRequestRpc: () => RpcRequest;
   readonly getSessionKind: () => 'haus-hub' | 'home-assistant';
 }) {
-  const terminal = createGpuiTerminalPort(options.getHubAccess);
-  const hubServers = createGpuiServersPort(options.getHelper);
-  const haVideoServers: GpuiServersPort = {
+  const terminal = createHostTerminalPort(options.getHubAccess, options.stateDirectory);
+  const hubServers = createHostServersPort(options.getHelper);
+  const haVideoServers: HostServersPort = {
     loadServers: hubServers.loadServers,
     setServerEnabled: hubServers.setServerEnabled,
     setStorageLimit: hubServers.setStorageLimit,
     removeServer: hubServers.removeServer,
   };
-  const ports: GpuiSystemPorts = {
+  const ports: HostSystemPorts = {
     requestRpc: <T = unknown>(message: Record<string, unknown>) =>
       options.getRequestRpc()<T>(message),
     get sessionKind() {
@@ -338,7 +340,7 @@ export function createGpuiRuntimeSystem(options: {
   };
   return {
     terminal,
-    snapshotPorts(): GpuiSystemPorts {
+    snapshotPorts(): HostSystemPorts {
       return ports;
     },
   };

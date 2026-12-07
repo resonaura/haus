@@ -3,9 +3,9 @@
 import type { HttpFetch } from '@haus/ipc/http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ClientSessionCredentials } from '@haus/core/auth';
-import { HubConnection } from './connection';
-import { DesktopHubSessionManager } from '../hub-session';
-import { requestHubApi } from './transport';
+import { HubConnection } from '../../src/hub/connection.js';
+import { DesktopHubSessionManager } from '../../src/hub-session.js';
+import { requestHubApi } from '../../src/hub/transport.js';
 
 const hubUrl = 'http://127.0.0.1:8090';
 const cameraId = 'camera.porch';
