@@ -12,5 +12,6 @@ export * from './bplist.js';
 export * from './hap-srp.js';
 export * from './airplay.js';
 export * from './airplay-ap2.js';
+export * from './airplay/hap-setup.js';
 export * from './cast.js';
 export * from './receiver-coordinator.js';

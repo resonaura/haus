@@ -15,6 +15,7 @@ import type {
 import {
   CastV2SenderClient,
   DlnaControllerClient,
+  type AirPlayHapPairingCredentials,
   type DlnaLiveStreamServer,
   FCastOpcode,
   FCastSenderClient,
@@ -66,6 +67,11 @@ export async function openPooledProtocolSession(input: {
     { readonly sessionId: string; readonly sharedSecret: string }
   >;
   readonly loopbackSinks: ReadonlyMap<string, string>;
+  readonly getAirPlayPairing?: (
+    deviceId: string,
+    host: string,
+    port: number,
+  ) => AirPlayHapPairingCredentials | undefined;
   readonly softwareVolumeUpstream?: boolean;
   readonly ensureLiveStreamServer: (
     targetHost: string,
@@ -177,6 +183,7 @@ export async function openPooledProtocolSession(input: {
       sampleRate: input.sampleRate,
       trustPolicy: input.trustPolicy,
       isLoopback,
+      pairingCredentials: input.getAirPlayPairing?.(input.device.id, input.host, input.port),
     });
 
     let airplayReported = false;

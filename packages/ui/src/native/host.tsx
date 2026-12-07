@@ -281,7 +281,9 @@ function NativeImperativeMotionBox({
 
 export const REACT_NATIVE_CONTENT_HOST: UiContentHost = {
   renderGlassRim: () => null,
-  renderDivider: ({ id, style }, context) => <View nativeID={id} style={styleFor(style, context)} />,
+  renderDivider: ({ id, style }, context) => (
+    <View nativeID={id} style={styleFor(style, context)} />
+  ),
   renderBox: (boxProps, context) => {
     if (boxProps.motionLayerRef) {
       return <NativeImperativeMotionBox props={boxProps} context={context} />;

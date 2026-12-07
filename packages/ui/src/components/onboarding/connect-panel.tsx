@@ -76,12 +76,17 @@ export function ConnectHomePanel({
   const standaloneHubs = explicitHa
     ? []
     : servers.filter((server) => server.targetType === 'standalone-hub');
+  const currentNormalizedUrl = currentSession?.url.replace(/\/+$/, '');
+  const isCurrentServer = (serverUrl: string) =>
+    Boolean(currentNormalizedUrl && serverUrl.replace(/\/+$/, '') === currentNormalizedUrl);
   const hasDiscovered = primaryHomes.length > 0 || standaloneHubs.length > 0;
   const matchedPairingServer = pairingUrl
     ? servers.find((server) => server.url.replace(/\/+$/, '') === pairingUrl.replace(/\/+$/, ''))
     : undefined;
   const resolvedPairingName =
-    pairingTargetName ?? matchedPairingServer?.name ?? (pairingUrl ? formatHostLabel(pairingUrl) : '');
+    pairingTargetName ??
+    matchedPairingServer?.name ??
+    (pairingUrl ? formatHostLabel(pairingUrl) : '');
 
   if (pairingUrl) {
     return (
@@ -91,8 +96,7 @@ export function ConnectHomePanel({
             icon="key-round"
             title={title ?? 'Confirm pairing code'}
             subtitle={
-              subtitle ??
-              'Verify this device with the one-time code shown on your connected Home.'
+              subtitle ?? 'Verify this device with the one-time code shown on your connected Home.'
             }
             step={{ current: 2, total: 2, label: 'Device verification' }}
           />
@@ -217,7 +221,7 @@ export function ConnectHomePanel({
   const activeMode: OnboardingConnectionMode = explicitHa ? 'home-assistant' : 'haus-hub';
 
   return (
-    <Stack gapPx={18} style={{ layout: { width: pct(100), maxWidth: px(500) } }}>
+    <Stack gapPx={14} style={{ layout: { width: pct(100), maxWidth: px(500) } }}>
       {showHeader && (
         <OnboardingBrandHero
           icon={explicitHa ? 'wifi' : 'house'}
@@ -319,12 +323,7 @@ export function ConnectHomePanel({
         </Row>
 
         {!hasDiscovered ? (
-          <DiscoveryEmptyCard
-            scanning={scanning}
-            explicitHa={explicitHa}
-            pending={pending}
-            onScan={onScan}
-          />
+          <DiscoveryEmptyCard scanning={scanning} explicitHa={explicitHa} />
         ) : (
           <Stack gapPx={8} style={{ layout: { width: pct(100) } }}>
             {primaryHomes.map((server) => (
@@ -332,6 +331,7 @@ export function ConnectHomePanel({
                 key={server.id || server.url}
                 server={server}
                 explicitHa={explicitHa}
+                isCurrent={isCurrentServer(server.url)}
                 disabled={pending}
                 onSelect={() => onSubmit(server.url, server)}
               />
@@ -362,6 +362,7 @@ export function ConnectHomePanel({
                     key={server.id || server.url}
                     server={server}
                     explicitHa={explicitHa}
+                    isCurrent={isCurrentServer(server.url)}
                     disabled={pending}
                     onSelect={() => onSubmit(server.url, server)}
                   />
@@ -384,15 +385,13 @@ export function ConnectHomePanel({
 
       <SectionDivider label={hasDiscovered ? 'Or enter address manually' : 'Connect by address'} />
 
-      <Stack gapPx={12} style={{ layout: { width: pct(100) } }}>
+      <Stack gapPx={10} style={{ layout: { width: pct(100) } }}>
         <OnboardingField
           id="hub-url"
           label={explicitHa ? 'Home Assistant address' : 'Home or Hub address'}
           icon="globe"
           value={url}
-          placeholder={
-            explicitHa ? 'http://homeassistant.local:8123' : 'http://192.168.4.44:8790'
-          }
+          placeholder={explicitHa ? 'http://homeassistant.local:8123' : 'http://192.168.4.44:8790'}
           hint={
             explicitHa
               ? 'You’ll sign in securely in your browser. No API token needed.'
@@ -418,11 +417,7 @@ export function ConnectHomePanel({
           disabled={submitDisabled}
           onPress={() => onSubmit(url)}
         >
-          {pending
-            ? 'Connecting…'
-            : explicitHa
-              ? 'Connect Home Assistant'
-              : 'Connect'}
+          {pending ? 'Connecting…' : explicitHa ? 'Connect Home Assistant' : 'Connect'}
           <UiIcon name="arrow-right" size={15} />
         </HausButton>
       </Stack>

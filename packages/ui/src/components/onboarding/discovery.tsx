@@ -11,7 +11,6 @@ import {
 } from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
 import { useHausUi } from '../../primitives/context.js';
-import { HausButton } from '../../primitives/controls.js';
 import { Box, Pressable, Row, Stack, Text } from '../../primitives/elements.js';
 import { GlassRim } from '../../primitives/glass-rim.js';
 import { HausSpinner } from '../../primitives/spinner.js';
@@ -24,7 +23,11 @@ import type { DiscoveredHomeServer } from './types.js';
 function targetBadge(
   server: DiscoveredHomeServer,
   explicitHa: boolean,
-): { readonly label: string; readonly tone: ManagementPillTone; readonly showDot?: boolean } | null {
+): {
+  readonly label: string;
+  readonly tone: ManagementPillTone;
+  readonly showDot?: boolean;
+} | null {
   if (explicitHa || server.targetType === 'home-assistant') {
     return { label: 'Home Assistant', tone: 'neutral' };
   }
@@ -66,24 +69,31 @@ function targetIcon(
 export function DiscoveredHomeCard({
   server,
   explicitHa,
+  isCurrent = false,
   disabled,
   onSelect,
 }: {
   readonly server: DiscoveredHomeServer;
   readonly explicitHa: boolean;
+  readonly isCurrent?: boolean;
   readonly disabled: boolean;
   readonly onSelect: () => void;
 }) {
   const { theme, viewport } = useHausUi();
   const dark = theme.mode === 'dark';
   const badge = targetBadge(server, explicitHa);
-  const actionLabel = server.targetType === 'standalone-hub' ? 'Set up' : 'Connect';
+  const actionLabel = isCurrent
+    ? 'Current'
+    : !explicitHa && server.targetType === 'standalone-hub'
+      ? 'Set up'
+      : 'Connect';
+  const inactive = disabled || isCurrent;
   const mutedCss = resolveColorToCss(colorToken('textMuted'), theme, false);
 
   return (
     <Pressable
       id={`discovered-${server.id}`}
-      disabled={disabled}
+      disabled={inactive}
       onActivate={onSelect}
       style={{
         layout: {
@@ -92,17 +102,17 @@ export function DiscoveredHomeCard({
           direction: 'row',
           alignItems: 'center',
           width: pct(100),
-          padding: insets(12, 14),
+          padding: insets(10, 14),
           gap: px(12),
           overflow: 'hidden',
         },
         material: new SolidMaterial(colorToken('surface')),
         border: { width: 1, color: colorToken('border') },
         corners: corners(16),
-        cursor: disabled ? 'default' : 'pointer',
-        opacity: disabled ? 0.55 : 1,
+        cursor: inactive ? 'default' : 'pointer',
+        opacity: disabled ? 0.55 : isCurrent ? 0.78 : 1,
         transitionMs: 160,
-        states: disabled
+        states: inactive
           ? undefined
           : {
               hover: {
@@ -144,10 +154,10 @@ export function DiscoveredHomeCard({
         </Text>
       </Stack>
       <Row align="center" gapPx={4} style={{ layout: { flexShrink: 0 } }}>
-        <Text size={12} weight={500} tone="secondary">
+        <Text size={12} weight={500} tone={isCurrent ? 'muted' : 'secondary'}>
           {actionLabel}
         </Text>
-        <UiIcon name="arrow-right" size={14} color={mutedCss} />
+        <UiIcon name={isCurrent ? 'check' : 'arrow-right'} size={14} color={mutedCss} />
       </Row>
       {!viewport.reducedTransparency && <GlassRim preset="card" radiusPx={15} opacity={0.34} />}
     </Pressable>
@@ -157,13 +167,9 @@ export function DiscoveredHomeCard({
 export function DiscoveryEmptyCard({
   scanning,
   explicitHa,
-  pending,
-  onScan,
 }: {
   readonly scanning: boolean;
   readonly explicitHa: boolean;
-  readonly pending: boolean;
-  readonly onScan?: () => void;
 }) {
   const { theme } = useHausUi();
   const dark = theme.mode === 'dark';
@@ -220,11 +226,6 @@ export function DiscoveryEmptyCard({
             : 'Check that your server is powered on, or enter its address below.'}
         </Text>
       </Stack>
-      {!scanning && onScan && (
-        <HausButton variant="plain" size="sm" disabled={pending} onPress={onScan}>
-          Scan again
-        </HausButton>
-      )}
     </Row>
   );
 }

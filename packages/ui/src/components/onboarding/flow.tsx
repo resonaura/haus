@@ -42,7 +42,7 @@ export function HomeOnboardingFlow({
   const defaultExplicitHa =
     initialExplicitHa ?? Boolean(mode === 'manage' && session?.kind === 'home-assistant');
   const [explicitHa, setExplicitHa] = useState(defaultExplicitHa);
-  const [address, setAddress] = useState(() => (mode === 'manage' ? (session?.url ?? '') : ''));
+  const [address, setAddress] = useState('');
   const codeRef = useRef('');
   const [codeValue, setCodeValue] = useState('');
   const [selectedTarget, setSelectedTarget] = useState<DiscoveredHomeServer | null>(null);
@@ -81,10 +81,9 @@ export function HomeOnboardingFlow({
   }
 
   const isManage = mode === 'manage';
-  const effectiveUrl = address || (isManage && !explicitHa ? (session?.url ?? '') : '');
 
   const submit = (target?: string, selected?: DiscoveredHomeServer) => {
-    const rawTarget = (target ?? pairingUrl ?? effectiveUrl).trim();
+    const rawTarget = (target ?? pairingUrl ?? address).trim();
     const rawCode = codeRef.current.trim();
     if (busy || !(pairingUrl ? rawCode : rawTarget)) return;
     if (selected) setSelectedTarget(selected);
@@ -114,13 +113,7 @@ export function HomeOnboardingFlow({
 
   const topTrailing =
     !isManage && onExploreDemo ? (
-      <HausButton
-        id="hub-close"
-        variant="plain"
-        size="sm"
-        disabled={busy}
-        onPress={onExploreDemo}
-      >
+      <HausButton id="hub-close" variant="plain" size="sm" disabled={busy} onPress={onExploreDemo}>
         {exploreDemoLabel}
       </HausButton>
     ) : undefined;

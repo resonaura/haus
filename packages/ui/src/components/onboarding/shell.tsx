@@ -44,8 +44,8 @@ export function OnboardingShell({
   const topBarLeftPx = reserveTrafficLights ? MAC_TRAFFIC_LIGHT_CLEARANCE_PX : compact ? 20 : 28;
   const topBarRightPx = compact ? 20 : 28;
   const stagePadX = compact ? 20 : 36;
-  const cardPadY = compact ? 22 : 28;
-  const cardPadX = compact ? 20 : 30;
+  const cardPadY = compact ? 20 : 24;
+  const cardPadX = compact ? 20 : 28;
 
   return (
     <Box
@@ -99,12 +99,7 @@ export function OnboardingShell({
             width: pct(100),
             minHeight: px(topBarHeightPx),
             flexShrink: 0,
-            padding: insets(
-              reserveTrafficLights ? 10 : 8,
-              topBarRightPx,
-              8,
-              topBarLeftPx,
-            ),
+            padding: insets(reserveTrafficLights ? 10 : 8, topBarRightPx, 8, topBarLeftPx),
             position: 'relative',
             zIndex: 10,
           },

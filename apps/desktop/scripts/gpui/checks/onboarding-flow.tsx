@@ -18,10 +18,7 @@ import { GpuiHomeRuntime } from '../../../src/gpui/home/runtime.js';
 import { LiveHome } from '../../../src/gpui/home/view.js';
 
 requireGpuiBun();
-assert(
-  hasNativeTestRenderer,
-  'GPUIX native test renderer is required for onboarding-flow check',
-);
+assert(hasNativeTestRenderer, 'GPUIX native test renderer is required for onboarding-flow check');
 
 const KEEP_SHOTS = process.env.HAUS_KEEP_SHOTS === '1';
 const SHOT_DIR = resolve('/tmp/haus-onboarding-check');
@@ -69,9 +66,11 @@ async function settle(
   ms = 60,
 ): Promise<void> {
   for (let i = 0; i < frames; i += 1) {
-    await sleep(ms);
     renderer.flush();
+    renderer.dispatchNativeEvents();
+    await sleep(ms);
   }
+  renderer.flush();
 }
 
 function assertBounds(
@@ -106,7 +105,10 @@ function assertCenteredCard(
   const card = assertBounds(renderer, 'onboarding-card');
   const topbar = assertBounds(renderer, 'onboarding-topbar');
   assert(topbar.height >= 56, `${label}: topbar height ${topbar.height} must be >= 56px`);
-  assert(card.y >= topbar.height, `${label}: card.y (${card.y}) must sit below topbar (${topbar.height})`);
+  assert(
+    card.y >= topbar.height,
+    `${label}: card.y (${card.y}) must sit below topbar (${topbar.height})`,
+  );
   assert(card.x >= 20, `${label}: card.x (${card.x}) must not hug the left screen edge`);
   const rightMargin = viewportWidth - (card.x + card.width);
   assert(rightMargin >= 20, `${label}: right margin (${rightMargin}) must not hug the right edge`);

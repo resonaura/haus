@@ -133,6 +133,7 @@ function deriveHapKey(sharedSecret: Buffer, salt: string, info: string): Buffer 
 
 export interface AirPlayVerifiedSessionKeys {
   readonly peerId: string;
+  readonly sharedSecret?: Buffer;
   readonly controlWriteKey: Buffer;
   readonly controlReadKey: Buffer;
   readonly audioSessionKey: Buffer;
@@ -369,11 +370,14 @@ export class AirPlayHapPairVerifyClient {
     const clientIdBuf = Buffer.from(this.clientId, 'utf8');
     const clientMat = Buffer.concat([this.ephemeralPubRaw, clientIdBuf, serverPub]);
     const clientSig = sign(null, clientMat, this.identityPriv);
-    const subM3 = encodeTlv8([
+    const subM3Entries: Array<readonly [number, Uint8Array]> = [
       [HAP_TLV.Identifier, clientIdBuf],
       [HAP_TLV.Signature, clientSig],
-      [HAP_TLV.PublicKey, this.identityPubRaw],
-    ]);
+    ];
+    if (!this.expectedServerEd25519PubHex) {
+      subM3Entries.push([HAP_TLV.PublicKey, this.identityPubRaw]);
+    }
+    const subM3 = encodeTlv8(subM3Entries);
     const encM3 = chachaSeal(this.verifyEncryptKey, hapNonce('PV-Msg03'), subM3);
     return {
       serverId: serverIdBuf.toString('utf8'),
@@ -392,6 +396,7 @@ export class AirPlayHapPairVerifyClient {
     if (!this.sharedSecret) throw new Error('airplay_pair_verify_not_initialized');
     return {
       peerId: serverId,
+      sharedSecret: this.sharedSecret,
       controlWriteKey: deriveHapKey(
         this.sharedSecret,
         'Control-Salt',

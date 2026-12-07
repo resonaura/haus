@@ -12,7 +12,12 @@ import type {
   MediaRouteExecutionStatus,
   PhysicalMediaDevice,
 } from '@haus/core/media';
-import { defaultMediaRuntime, DlnaLiveStreamServer, type MediaRuntime } from '@haus/media';
+import {
+  defaultMediaRuntime,
+  DlnaLiveStreamServer,
+  type AirPlayHapPairingCredentials,
+  type MediaRuntime,
+} from '@haus/media';
 import { resolveLanAdvertiseHost } from './media-discovery.js';
 import { openPooledProtocolSession, type InternalPooledSession } from './sender-adapters.js';
 import type { SinkTimingFeedbackListener } from './sync/feedback.js';
@@ -72,6 +77,11 @@ export class MediaSenderSessionPool {
       readonly defaultSharedSecret: string;
       readonly trustPolicy?: MediaNetworkTrustPolicy;
       readonly runtime?: MediaRuntime;
+      readonly getAirPlayPairing?: (
+        deviceId: string,
+        host: string,
+        port: number,
+      ) => AirPlayHapPairingCredentials | undefined;
     },
   ) {
     this.trustPolicy = options.trustPolicy ?? {
@@ -171,6 +181,7 @@ export class MediaSenderSessionPool {
         defaultSharedSecret: this.options.defaultSharedSecret,
         peerSecrets: this.peerSecrets,
         loopbackSinks: this.loopbackSinks,
+        getAirPlayPairing: this.options.getAirPlayPairing,
         softwareVolumeUpstream: input.softwareVolumeUpstream,
         ensureLiveStreamServer: (h, sr, ch) => this.ensureLiveStreamServer(h, sr, ch),
         onEmit: (s) => input.onStateChange?.(this.snapshot(s)),

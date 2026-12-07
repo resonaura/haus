@@ -349,6 +349,9 @@ export function validateHubServiceOperation(method: unknown, path: string, data:
       ) ||
       path === '/api/media/intercom/emergency-stop' ||
       path === '/api/media/test-tone' ||
+      path === '/api/media/airplay/pair/start' ||
+      path === '/api/media/airplay/pair/confirm' ||
+      path === '/api/media/airplay/pair/cancel' ||
       path === '/api/media/nearby/authorize' ||
       path === '/api/media/identity-rules'
     ) {

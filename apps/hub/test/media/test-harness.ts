@@ -23,6 +23,7 @@ import { MediaCalibrationPublicController } from '../../src/media/calibration/pu
 import { HubCalibrationService } from '../../src/media/calibration/service.js';
 import { MediaSyncAndBluetoothController } from '../../src/media/calibration/sync-bt.controller.js';
 import { MediaController } from '../../src/media/media.controller.js';
+import { MediaAirPlayPairingController } from '../../src/media/airplay/controller.js';
 import { HUB_MEDIA_SERVICE, HubMediaService } from '../../src/media/media.service.js';
 import { NativeUplinkController } from '../../src/media/uplink/controller.js';
 import { NativeUplinkService } from '../../src/media/uplink/service.js';
@@ -265,6 +266,7 @@ export async function createMediaHttpHarness(options?: {
   const mod = await Test.createTestingModule({
     controllers: [
       MediaController,
+      MediaAirPlayPairingController,
       MediaSyncAndBluetoothController,
       MediaCalibrationPublicController,
     ],

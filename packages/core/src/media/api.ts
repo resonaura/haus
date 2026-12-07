@@ -64,6 +64,9 @@ export const MEDIA_API_PATHS = {
   intercomRest: (callId: string) => `/api/media/intercom/calls/${encodeURIComponent(callId)}`,
   intercomEmergencyStop: '/api/media/intercom/emergency-stop',
   testTone: '/api/media/test-tone',
+  airplayPairStart: '/api/media/airplay/pair/start',
+  airplayPairConfirm: '/api/media/airplay/pair/confirm',
+  airplayPairCancel: '/api/media/airplay/pair/cancel',
   nearbyAuthorize: '/api/media/nearby/authorize',
   identityRules: '/api/media/identity-rules',
 } as const;

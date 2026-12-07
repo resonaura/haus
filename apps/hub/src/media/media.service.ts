@@ -46,6 +46,7 @@ import {
   type IPreferencesService,
 } from '../preferences/preferences.controller.js';
 import { MediaClusterBridge } from './cluster-bridge.js';
+import { HubAirPlayPairingManager } from './airplay/pairing.js';
 import { CiaoMdnsPublisher } from './mdns-publisher.js';
 import { createProductionMediaLanScanner, type HubMediaLanScanner } from './media-discovery.js';
 import {
@@ -108,8 +109,10 @@ export class HubMediaService implements OnModuleInit, OnModuleDestroy {
   private readonly intercom = new HausIntercomCoordinator();
   private readonly sharedSecret = generateEphemeralMediaSecret();
   private readonly mdnsPublisher = new CiaoMdnsPublisher();
+  readonly airplayPairing = new HubAirPlayPairingManager();
   private readonly senderPool = new MediaSenderSessionPool({
     defaultSharedSecret: this.sharedSecret,
+    getAirPlayPairing: (id, h, p) => this.airplayPairing.findCredentials(id, h, p),
   });
   private readonly runtimeBridge = new HubMediaRuntimeBridge({
     senderPool: this.senderPool,
@@ -151,13 +154,9 @@ export class HubMediaService implements OnModuleInit, OnModuleDestroy {
 
   constructor(
     @Optional() @Inject(HUB_AUTH_SERVICE) private readonly authService?: HubAuthService,
-    @Optional()
-    @Inject(PREFERENCES_SERVICE)
-    private readonly preferencesService?: IPreferencesService,
+    @Optional() @Inject(PREFERENCES_SERVICE) private readonly preferencesService?: IPreferencesService,
     @Optional() @Inject(LIVE_SERVICE) private readonly liveService?: LiveService,
-    @Optional()
-    @Inject(STANDALONE_HOME_SERVICE)
-    private readonly homeService?: StandaloneHomeService,
+    @Optional() @Inject(STANDALONE_HOME_SERVICE) private readonly homeService?: StandaloneHomeService,
     @Optional() @Inject(CommissioningService) private readonly commissioning?: CommissioningService,
     @Optional() @Inject(ClusterLeaseService) private readonly clusterLeases?: ClusterLeaseService,
     @Optional() @Inject(MediaClusterBridge) private readonly clusterBridge?: MediaClusterBridge,
@@ -239,11 +238,12 @@ export class HubMediaService implements OnModuleInit, OnModuleDestroy {
     if (ids.length > 0) this.liveService?.publish('media');
     return ids.length;
   }
-  async fenceStaleRoutes(input: {
-    readonly routeId?: string;
-    readonly destinationDeviceIds?: readonly string[];
-    readonly minGeneration: number;
-  }): Promise<number> {
+  async fenceStaleRoutes(
+    input: Pick<
+      Parameters<typeof fenceMatchingStaleRoutes>[0],
+      'routeId' | 'destinationDeviceIds' | 'minGeneration'
+    >,
+  ): Promise<number> {
     const count = await fenceMatchingStaleRoutes({
       activeRoutes: this.activeRoutes,
       teardownRoute: (id) => this.teardownRouteInternal(id),
@@ -272,6 +272,7 @@ export class HubMediaService implements OnModuleInit, OnModuleDestroy {
     this.executedHandles.clear();
     await this.runtimeBridge.destroy();
     await this.senderPool.destroy();
+    await this.airplayPairing.destroy();
     await this.receiverOutputSink?.close();
     await this.localReceiver?.stop();
     await this.lanScanner?.stop();

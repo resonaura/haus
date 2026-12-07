@@ -11,6 +11,7 @@ import { CommissioningModule } from '../commissioning/commissioning.module.js';
 import { HomeModule } from '../home/home.module.js';
 import { LiveModule } from '../live/live.module.js';
 import { PreferencesModule } from '../preferences/preferences.module.js';
+import { MediaAirPlayPairingController } from './airplay/controller.js';
 import { HubBluetoothService } from './bluetooth.service.js';
 import { MediaCalibrationPublicController } from './calibration/public.controller.js';
 import { HubCalibrationService } from './calibration/service.js';
@@ -28,6 +29,7 @@ import { NativeUplinkService } from './uplink/service.js';
   controllers: [
     NativeUplinkController,
     MediaController,
+    MediaAirPlayPairingController,
     MediaPeerController,
     MediaSyncAndBluetoothController,
     MediaCalibrationPublicController,

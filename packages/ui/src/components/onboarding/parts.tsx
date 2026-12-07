@@ -268,12 +268,7 @@ export function OnboardingActiveSessionBanner({
           <Text size={12.5} weight={600} style={{ typography: { maxLines: 1, truncate: true } }}>
             {session.name ?? 'Connected Home'}
           </Text>
-          <Text
-            size={11}
-            tone="muted"
-            mono
-            style={{ typography: { maxLines: 1, truncate: true } }}
-          >
+          <Text size={11} tone="muted" mono style={{ typography: { maxLines: 1, truncate: true } }}>
             {formatHostLabel(session.url)}
           </Text>
         </Stack>

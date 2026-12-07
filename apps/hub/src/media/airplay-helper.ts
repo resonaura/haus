@@ -6,7 +6,11 @@
  */
 
 import type { MediaNetworkTrustPolicy, MediaProtocolId } from '@haus/core/media';
-import { AirPlay2HapSenderClient, AirPlayRtspSenderClient } from '@haus/media';
+import {
+  AirPlay2HapSenderClient,
+  AirPlayRtspSenderClient,
+  type AirPlayHapPairingCredentials,
+} from '@haus/media';
 
 export interface AirPlayClientAdapter {
   sendAudioFrame(samples: Float32Array): void;
@@ -23,6 +27,7 @@ export async function openAirPlayClientWithFallback(input: {
   readonly sampleRate: number;
   readonly trustPolicy: MediaNetworkTrustPolicy;
   readonly isLoopback: boolean;
+  readonly pairingCredentials?: AirPlayHapPairingCredentials;
 }): Promise<AirPlayClientAdapter> {
   const connectHapAp2 = async (targetPort = input.port) => {
     const ap2 = new AirPlay2HapSenderClient(
@@ -30,6 +35,7 @@ export async function openAirPlayClientWithFallback(input: {
       targetPort,
       input.sampleRate,
       input.trustPolicy,
+      input.pairingCredentials,
     );
     try {
       await ap2.connectAndStartRecord();
@@ -54,12 +60,22 @@ export async function openAirPlayClientWithFallback(input: {
   const formatRejection = (err: unknown): Error => {
     const msg = err instanceof Error ? err.message : String(err);
     if (
-      msg.includes('rejected_403') ||
+      msg.includes('airplay_pairing_required') ||
+      msg.includes('pair_m2_http_470') ||
       msg.includes('pair_m2_http_403') ||
-      msg.includes('pair_m')
+      msg.includes('pair_m4_http_470') ||
+      msg.includes('verify_m2_http_470') ||
+      msg.includes('verify_m4_http_470') ||
+      msg.includes('rejected_470') ||
+      msg.includes('rejected_403')
     ) {
       return new Error(
-        `airplay_setup_rejected_403:${input.host}:${input.port}: AirPlay speaker rejected unauthenticated setup — verify Apple Home "Allow Speaker & TV Access: Anyone on the Same Network" or HomeKit pairing (${msg})`,
+        `airplay_pairing_required:${input.host}:${input.port}: Apple TV or AirPlay speaker requires on-screen PIN pairing (${msg})`,
+      );
+    }
+    if (msg.includes('pair_m')) {
+      return new Error(
+        `airplay_setup_rejected_403:${input.host}:${input.port}: AirPlay speaker rejected unauthenticated setup (${msg})`,
       );
     }
     return err instanceof Error ? err : new Error(msg);

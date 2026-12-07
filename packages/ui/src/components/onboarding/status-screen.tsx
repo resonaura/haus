@@ -1,6 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { colorToken, corners, insets, mixColor, pct, px, transparentColor } from '../../ir/geometry.js';
+import {
+  colorToken,
+  corners,
+  insets,
+  mixColor,
+  pct,
+  px,
+  transparentColor,
+} from '../../ir/geometry.js';
 import { SolidMaterial } from '../../ir/materials.js';
 import { useHausUi } from '../../primitives/context.js';
 import { HausButton } from '../../primitives/controls.js';

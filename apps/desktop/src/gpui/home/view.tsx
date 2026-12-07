@@ -247,9 +247,7 @@ export function LiveHome({
         pairingUrl={state.pairingUrl}
         error={state.error}
         notice={
-          managingConnection && state.offline
-            ? 'Waiting for the Hub. Controls are paused.'
-            : null
+          managingConnection && state.offline ? 'Waiting for the Hub. Controls are paused.' : null
         }
         session={sessionSummary}
         autoScan={Boolean(platform.openExternal)}

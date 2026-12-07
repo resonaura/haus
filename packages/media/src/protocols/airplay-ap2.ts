@@ -10,20 +10,20 @@ import { createSocket, type Socket as UdpSocket } from 'node:dgram';
 import { connect, type Socket as TcpSocket } from 'node:net';
 import type { MediaNetworkTrustPolicy } from '@haus/core/media';
 import { linearVolumeToRaopDb } from './airplay.js';
-import { decodeTlv8, encodeTlv8, HAP_TLV } from './airplay-pairing.js';
+import {
+  performAirPlay2HapAuth,
+  type AirPlayHapPairingCredentials,
+} from './airplay/hap-setup.js';
 import { decodeBplist, encodeBplist, type BplistValue } from './bplist.js';
 import {
   AirPlay2AudioPacketizer,
   AP2_FRAMES_PER_PACKET,
   AP2_TARGET_SAMPLE_RATE,
-  computeHapSrpClientStep,
   deriveHapSessionKey,
   HapChaChaSession,
 } from './hap-srp.js';
 import { assertSafeMediaHostPort, resolveAndValidateMediaHost } from './network-guard.js';
 
-const HAP_TRANSIENT_FLAG = 0x10;
-const HAP_TRANSIENT_PIN = '3939';
 const BPLIST_MIME = 'application/x-apple-binary-plist';
 
 interface RtspResponse {
@@ -70,6 +70,7 @@ export class AirPlay2HapSenderClient {
       allowPrivateLan: true,
       allowLoopback: true,
     },
+    private readonly pairingCredentials?: AirPlayHapPairingCredentials,
   ) {
     assertSafeMediaHostPort(host, port, trustPolicy, 'tcp:');
     this.packetizer = new AirPlay2AudioPacketizer(inputSampleRate, this.sessionId);
@@ -152,7 +153,8 @@ export class AirPlay2HapSenderClient {
           : {
               'User-Agent': 'AirPlay/320.20',
               Connection: 'keep-alive',
-              'X-Apple-HKP': '4',
+              'X-Apple-HKP': this.pairingCredentials ? '3' : '4',
+              'X-Apple-Client-Name': 'Haus',
             }),
         ...(body.byteLength > 0 ? { 'Content-Length': String(body.byteLength) } : {}),
         ...extraHeaders,
@@ -198,68 +200,15 @@ export class AirPlay2HapSenderClient {
     return next;
   }
 
-  private async performHapTransientPairing(): Promise<Buffer> {
-    await this.sendRequest(
-      'POST',
-      '/pair-pin-start',
-      { 'Content-Type': 'application/octet-stream' },
-      Buffer.alloc(0),
-      'HTTP/1.1',
-    ).catch(() => undefined);
-
-    const m1 = encodeTlv8([
-      [HAP_TLV.Method, Buffer.from([0x00])],
-      [HAP_TLV.State, Buffer.from([0x01])],
-      [HAP_TLV.Flags, Buffer.from([HAP_TRANSIENT_FLAG])],
-    ]);
-    const m2Resp = await this.sendRequest(
-      'POST',
-      '/pair-setup',
-      { 'Content-Type': 'application/octet-stream' },
-      m1,
-      'HTTP/1.1',
-    );
-    if (m2Resp.status !== 200) throw new Error(`airplay2_pair_m2_http_${m2Resp.status}`);
-    const m2 = decodeTlv8(m2Resp.bodyBytes);
-    if (m2.get(HAP_TLV.Error)) throw new Error(`airplay2_pair_m2_err_${m2.get(HAP_TLV.Error)![0]}`);
-    const salt = m2.get(HAP_TLV.Salt);
-    const serverPub = m2.get(HAP_TLV.PublicKey);
-    if (!salt || !serverPub) throw new Error('airplay2_pair_m2_missing_fields');
-
-    const srp = computeHapSrpClientStep({
-      username: 'Pair-Setup',
-      password: HAP_TRANSIENT_PIN,
-      salt,
-      serverPublicKey: serverPub,
+  private async performHapAuth(): Promise<Buffer> {
+    const { sharedSecret, controlCrypto } = await performAirPlay2HapAuth({
+      host: this.host,
+      port: this.port,
+      pairingCredentials: this.pairingCredentials,
+      postHttp: (uri, headers, body) => this.sendRequest('POST', uri, headers, body, 'HTTP/1.1'),
     });
-    const m3 = encodeTlv8([
-      [HAP_TLV.State, Buffer.from([0x03])],
-      [HAP_TLV.PublicKey, srp.clientPublicKey],
-      [HAP_TLV.Proof, srp.clientProof],
-    ]);
-    const m4Resp = await this.sendRequest(
-      'POST',
-      '/pair-setup',
-      { 'Content-Type': 'application/octet-stream' },
-      m3,
-      'HTTP/1.1',
-    );
-    if (m4Resp.status !== 200) throw new Error(`airplay2_pair_m4_http_${m4Resp.status}`);
-    const m4 = decodeTlv8(m4Resp.bodyBytes);
-    if (m4.get(HAP_TLV.Error)) throw new Error(`airplay2_pair_m4_err_${m4.get(HAP_TLV.Error)![0]}`);
-
-    const outKey = deriveHapSessionKey(
-      srp.sessionKey,
-      'Control-Salt',
-      'Control-Write-Encryption-Key',
-    );
-    const inKey = deriveHapSessionKey(
-      srp.sessionKey,
-      'Control-Salt',
-      'Control-Read-Encryption-Key',
-    );
-    this.hapControl = new HapChaChaSession(outKey, inKey);
-    return srp.sessionKey;
+    this.hapControl = controlCrypto;
+    return sharedSecret;
   }
 
   private async openEventChannel(eventPort: number, sharedSecret: Buffer): Promise<void> {
@@ -328,7 +277,7 @@ export class AirPlay2HapSenderClient {
       timingUdp.send(reply, rinfo.port, rinfo.address);
     });
 
-    const sharedSecret = await this.performHapTransientPairing();
+    const sharedSecret = await this.performHapAuth();
     const localTimingPort = timingUdp.address().port;
     const localControlPort = controlUdp.address().port;
 
