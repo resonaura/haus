@@ -23,13 +23,13 @@ import type {
 import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
 import { useTouchBar } from '@haus/ui/primitives';
 import desktopPackage from '../../../package.json' with { type: 'json' };
+import { encodeHomeKitQr } from '@haus/client/qr';
+import type { HostCameraStreams } from '@haus/host/camera/streams';
 import { logIpcError } from '@haus/host/logging/logger';
+import type { HostSystemPorts } from '@haus/host/runtime/servers-port';
 import type { SidebarBackdrop } from '../../platform/sidebar.js';
-import { encodeHomeKitQr } from '../../shared/qr.js';
 import { demoCameraPreviewSrc } from '../camera/preview-image.js';
 import { usePrewarmCameras } from '../camera/prewarm.js';
-import type { GpuiCameraStreams } from '../camera/stream.js';
-import type { HostSystemPorts } from '@haus/host/runtime/servers-port';
 import { GpuiServersView } from '../management/servers.js';
 import { GpuiMediaCategoryBanner, GpuiUniversalMediaView } from '../media/view.js';
 import { createNodeTextFilePicker, type GpuiPlatform } from '../platform.js';
@@ -62,7 +62,7 @@ export interface HomeWorkspaceProps {
   brandIcons?: BrandIconPort;
   subscribeKeyDown?: (listener: (event: KeyEvent) => void) => () => void;
   sidebar?: SidebarBackdrop;
-  streaming?: { hub: string; streams: GpuiCameraStreams };
+  streaming?: { hub: string; streams: HostCameraStreams };
   cameraApi?: CameraClientApi;
   demo?: boolean;
   disabled?: boolean;

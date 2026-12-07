@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import type { CameraTalkPort } from '@haus/core/transport';
 import { captureMicrophone } from '@haus/media/audio';
 import type { MediaRuntime } from '@haus/media/pipeline';
-import type { CameraTalkPort } from '@haus/ui/controls';
-import type { HausHelper } from '@haus/host/helper';
+import type { HausHelper } from '../helper.js';
 
 type TalkViewer = Pick<HausHelper, 'clear'> &
   Partial<Pick<HausHelper, 'startTalk' | 'writeTalk' | 'stopTalk'>>;

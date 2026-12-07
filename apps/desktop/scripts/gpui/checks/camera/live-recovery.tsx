@@ -10,14 +10,14 @@ import { MediaRuntime, type VideoFrame } from '@haus/media/pipeline';
 import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
 import { HausUiProvider } from '@haus/ui/primitives';
 import { GpuiCameraModal } from '../../../../src/gpui/camera/modal.js';
-import { GpuiCameraStreams } from '../../../../src/gpui/camera/stream.js';
+import { HostCameraStreams } from '@haus/host/camera/streams';
 
 const camera = 'camera.live_recovery_fixture';
 let opens = 0;
 let presented = 0;
 let emitStatus: ((state: 'playing' | 'reconnecting') => void) | undefined;
 
-class RecoveryStreams extends GpuiCameraStreams {
+class RecoveryStreams extends HostCameraStreams {
   override async *open(
     _hub: string,
     _id: string,

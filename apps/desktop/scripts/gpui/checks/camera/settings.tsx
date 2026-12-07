@@ -11,7 +11,7 @@ import { HausUiProvider, Stack } from '@haus/ui/primitives';
 import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
 import { px } from '@haus/ui/ir';
 import { GpuiWindow } from '../../../../src/gpui/window.js';
-import { encodeHomeKitQr } from '../../../../src/shared/qr.js';
+import { encodeHomeKitQr } from '@haus/client/qr';
 
 const output = process.argv[2] ?? '/tmp/haus-camera-settings-p37';
 await mkdir(output, { recursive: true });

@@ -5,6 +5,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
+import type { ManagementPort } from '../transport/config-editor.js';
+
 export const MEDIA_API_PATHS = {
   overview: '/api/media/overview',
   physicalOutputs: '/api/media/physical-outputs',
@@ -117,4 +119,21 @@ export interface NativeDriverPcmDiagnostics {
 
 export function isValidMediaSafeId(value: unknown): value is string {
   return typeof value === 'string' && MEDIA_SAFE_ID_RE.test(value);
+}
+
+export interface HostMediaServiceAction {
+  readonly domain: string;
+  readonly service: string;
+  readonly target?: Readonly<Record<string, unknown>>;
+  readonly service_data?: Readonly<Record<string, unknown>>;
+}
+
+/** Host media management port adding native system-audio capture and optional service calls. */
+export interface HostMediaManagementPort extends ManagementPort {
+  startSystemAudio(
+    routeId: string,
+    onError: (error: unknown) => void,
+    onDiagnostics?: (diagnostics: NativeDriverPcmDiagnostics) => void,
+  ): () => void;
+  callService?(action: HostMediaServiceAction): Promise<unknown>;
 }

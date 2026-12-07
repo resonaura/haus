@@ -30,19 +30,23 @@ export type HapticPattern = 'generic' | 'alignment' | 'levelChange';
 
 export interface HausNative {
   getCachedHome<T = unknown>(): Promise<{ capturedAt: number; snapshot: T } | null>;
-  serverSshProfile(serverId: string): Promise<import('./terminal').ServerSshProfile | null>;
-  serverSshServers(): Promise<import('./terminal').ServerSshServer[]>;
+  serverSshProfile(
+    serverId: string,
+  ): Promise<import('@haus/core/transport').ServerSshProfile | null>;
+  serverSshServers(): Promise<import('@haus/core/transport').ServerSshServer[]>;
   serverSshReconcile?(
-    hubs: import('./terminal').ServerSshHubTarget[],
-  ): Promise<import('./terminal').ServerSshServer[]>;
+    hubs: import('@haus/core/transport').ServerSshHubTarget[],
+  ): Promise<import('@haus/core/transport').ServerSshServer[]>;
   serverSshRemove(serverId: string): Promise<void>;
-  serverTerminalOpen(request: import('./terminal').ServerTerminalOpen): Promise<void>;
+  serverTerminalOpen(request: import('@haus/core/transport').ServerTerminalOpen): Promise<void>;
   serverTerminalWrite(sessionId: string, data: string): Promise<void>;
   serverTerminalInput?(sessionId: string, data: string): void;
   serverTerminalResize(sessionId: string, cols: number, rows: number): Promise<void>;
   serverTerminalAck(sessionId: string, bytes: number): void;
   serverTerminalClose(sessionId: string): Promise<void>;
-  onServerTerminal(callback: (event: import('./terminal').ServerTerminalEvent) => void): () => void;
+  onServerTerminal(
+    callback: (event: import('@haus/core/transport').ServerTerminalEvent) => void,
+  ): () => void;
   logCamera?(event: CameraDiagnostic): void;
   logHelperDiagnostic?(event: import('@haus/core/helper-protocol').HelperDiagnostic): void;
   updateTouchBar(model: import('@haus/touchbar').TouchBarSnapshot): Promise<void>;

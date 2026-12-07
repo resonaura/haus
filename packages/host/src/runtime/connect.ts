@@ -104,3 +104,23 @@ export async function connectHome(
     throw error;
   }
 }
+
+export async function reconnectHome(ports: {
+  readonly state: () => HostHomeState;
+  readonly hub: Pick<HubConnection, 'connected' | 'reconnect'>;
+  readonly ha?: Pick<HomeAssistantConnection, 'connected' | 'getSession'>;
+  readonly loadHome: (session: NativeSession, kind: HostHomeState['sessionKind']) => Promise<void>;
+  readonly clearSession: () => void;
+}): Promise<void> {
+  const { session, sessionKind } = ports.state();
+  if (!session) return;
+  if (sessionKind === 'home-assistant' && ports.ha) {
+    const haSession = await ports.ha.getSession();
+    if (haSession && ports.ha.connected) await ports.loadHome(haSession, 'home-assistant');
+    else if (!haSession) ports.clearSession();
+    return;
+  }
+  const next = ports.hub.connected ? session : await ports.hub.reconnect();
+  if (next && ports.hub.connected) await ports.loadHome(next, 'haus-hub');
+  else if (!next) ports.clearSession();
+}

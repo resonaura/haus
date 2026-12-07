@@ -2,8 +2,8 @@
 
 import { expect, it, vi } from 'vitest';
 import { MediaRuntime } from '@haus/media/pipeline';
-import { nativeTalkPort } from '../../../src/gpui/camera/talk.js';
-import { GpuiCameraStreams } from '../../../src/gpui/camera/stream.js';
+import { HostCameraStreams } from '@haus/host/camera/streams';
+import { nativeTalkPort } from '@haus/host/camera/talk-port';
 
 const capture = vi.hoisted(() => vi.fn());
 vi.mock('@haus/media/audio', () => ({ captureMicrophone: capture }));
@@ -86,7 +86,7 @@ it.skipIf(!['darwin', 'linux'].includes(process.platform))(
   async () => {
     const { viewer, finish } = fixture();
     finish();
-    const streams = new GpuiCameraStreams(new MediaRuntime(), () => ({
+    const streams = new HostCameraStreams(new MediaRuntime(), () => ({
       ...viewer,
       async request() {
         throw new Error('Unexpected fixture request.');

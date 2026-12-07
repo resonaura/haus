@@ -18,8 +18,8 @@ import {
   createDesktopSystemAudioLifecycle,
   startDesktopSystemAudioCoordinator,
 } from '@haus/media/system-audio';
+import { encodeQrPayload } from '@haus/client/qr';
 import type { SystemDriverUiStatus } from '@haus/ui/components';
-import { encodeQrPayload } from '../../shared/qr.js';
 
 export type GpuiMediaProps = Omit<ClientMediaProps, 'encodeQr' | 'systemAudio'>;
 

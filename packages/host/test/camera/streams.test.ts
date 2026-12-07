@@ -2,8 +2,8 @@
 
 import { MediaRuntime } from '@haus/media/pipeline';
 import { expect, it, vi } from 'vitest';
-import { GpuiCameraStreams } from './stream.js';
-import { gate, OneFrameMedia, fixture, id, hub } from './test/stream.js';
+import { HostCameraStreams } from '../../src/camera/streams.js';
+import { gate, OneFrameMedia, fixture, id, hub } from './stream-fixture.js';
 
 vi.mock('node:timers/promises', async (importOriginal) => ({
   ...(await importOriginal<typeof import('node:timers/promises')>()),
@@ -21,7 +21,7 @@ it('shares a bounded authenticated thumbnail cache across poster/strip readers a
   );
   const clear = vi.fn(),
     create = vi.fn(() => ({ request: async () => ({}), media, clear }));
-  const streams = new GpuiCameraStreams(new MediaRuntime(), create);
+  const streams = new HostCameraStreams(new MediaRuntime(), create);
   const signal = new AbortController().signal;
   const event = (index: number) => `00000000-0000-0000-0000-${String(index).padStart(12, '0')}`;
   const images = await Promise.all([
@@ -99,7 +99,7 @@ it.each(['hls', 'mpegts'] as const)(
     }));
     const clear = vi.fn();
     const spawn = vi.spyOn(OneFrameMedia.prototype, 'spawn');
-    const streams = new GpuiCameraStreams(
+    const streams = new HostCameraStreams(
       new OneFrameMedia(),
       () => ({ request, media, clear }),
       undefined,
@@ -313,7 +313,7 @@ it('validates recording UUIDs, reuses a warm hub viewer across scrubs, and clear
   }));
   const spawn = vi.spyOn(OneFrameMedia.prototype, 'spawn');
   const runtime = new OneFrameMedia();
-  const streams = new GpuiCameraStreams(runtime, createViewer);
+  const streams = new HostCameraStreams(runtime, createViewer);
 
   const bad = streams.openRecording(hub, 'not-a-uuid', new AbortController().signal);
   await expect(bad.next()).rejects.toThrow('Invalid recording.');
@@ -325,7 +325,7 @@ it('validates recording UUIDs, reuses a warm hub viewer across scrubs, and clear
     startSeconds: 4.5,
     onStatus: status,
   });
-  let scrubbed: ReturnType<GpuiCameraStreams['openRecording']> | undefined;
+  let scrubbed: ReturnType<HostCameraStreams['openRecording']> | undefined;
   try {
     expect((await frames.next()).done).toBe(false);
     expect(status).toHaveBeenCalledWith('playing');
@@ -364,7 +364,7 @@ it('falls back to HLS after consecutive continuous transport failures without fr
     nativeStreamPath: `/api/cameras/${id}/live.ts`,
   }));
   const spawn = vi.spyOn(OneFrameMedia.prototype, 'spawn');
-  const streams = new GpuiCameraStreams(
+  const streams = new HostCameraStreams(
     new OneFrameMedia(),
     () => ({
       request,
@@ -425,11 +425,11 @@ it('remembers mid-view native failures across tab return and retries native afte
   const create = vi.fn(() => ({ request, media, clear: vi.fn() }));
   const spawn = vi.spyOn(OneFrameMedia.prototype, 'spawn');
   const clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
-  const streams = new GpuiCameraStreams(new OneFrameMedia(), create, undefined, 'mpegts');
+  const streams = new HostCameraStreams(new OneFrameMedia(), create, undefined, 'mpegts');
   const controller = new AbortController();
   const release = streams.hold(hub, id, controller.signal);
   const frames = streams.open(hub, id, controller.signal);
-  let reopened: ReturnType<GpuiCameraStreams['open']> | undefined;
+  let reopened: ReturnType<HostCameraStreams['open']> | undefined;
   try {
     for (let attempt = 0; attempt < 3; attempt++) expect((await frames.next()).done).toBe(false);
     expect(spawn.mock.calls[2]?.[1]).toContain('-live_start_index');
@@ -475,7 +475,7 @@ it('overlaps live.ts HTTP roundtrip with local FFmpeg startup', async () => {
     responseGate.resolve();
     return baseSpawn.apply(this, args);
   });
-  const streams = new GpuiCameraStreams(
+  const streams = new HostCameraStreams(
     new OneFrameMedia(),
     () => ({ request, media, clear: vi.fn() }),
     undefined,

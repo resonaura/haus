@@ -33,7 +33,7 @@ import {
 import { readLinuxWindowControls } from '../main/linux-window-controls.js';
 import { GpuiHomeRuntime } from './home/runtime.js';
 import { LiveHome } from './home/view.js';
-import { CAMERA_STREAM_LIFECYCLE, GpuiCameraStreams } from './camera/stream.js';
+import { CAMERA_STREAM_LIFECYCLE, HostCameraStreams } from '@haus/host/camera/streams';
 import { upgradeCameraStreams, type CameraStreamUpgrade } from '@haus/media/stream';
 import { GpuiWindow } from './window.js';
 import { requireGpuiBun } from './bun.js';
@@ -42,7 +42,7 @@ import { desktopLog } from '@haus/host/logging/logger';
 
 interface GpuiSession {
   runtime: GpuiHomeRuntime;
-  streams: GpuiCameraStreams;
+  streams: HostCameraStreams;
   store: GpuiCredentialStore;
 }
 
@@ -56,7 +56,7 @@ declare global {
   var hausGpuiFeedback: Promise<GpuiFeedback> | undefined;
   var hausGpuiPlatform: Promise<GpuiPlatform> | undefined;
   var hausGpuiSession: Promise<GpuiSession> | undefined;
-  var hausGpuiStreamUpgrade: CameraStreamUpgrade<GpuiCameraStreams> | undefined;
+  var hausGpuiStreamUpgrade: CameraStreamUpgrade<HostCameraStreams> | undefined;
   var hausGpuiWindow: GpuiWindow | undefined;
   var hausGpuiStopIdleGc: (() => void) | undefined;
 }
@@ -88,7 +88,7 @@ function openSession() {
       });
       return {
         runtime,
-        streams: new GpuiCameraStreams(new MediaRuntime(), runtime.createCameraViewer),
+        streams: new HostCameraStreams(new MediaRuntime(), runtime.createCameraViewer),
         store,
       };
     })
@@ -100,7 +100,7 @@ function openSession() {
     session.streams = await upgradeCameraStreams(
       session.streams,
       CAMERA_STREAM_LIFECYCLE,
-      () => new GpuiCameraStreams(new MediaRuntime(), session.runtime.createCameraViewer),
+      () => new HostCameraStreams(new MediaRuntime(), session.runtime.createCameraViewer),
       (globalThis.hausGpuiStreamUpgrade ??= {}),
     );
     return session;

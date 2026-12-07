@@ -35,6 +35,12 @@
       "react-native": "./src/media/index.ts",
       "development": "./src/media/index.ts",
       "default": "./dist/media/index.js"
+    },
+    "./qr": {
+      "types": "./src/qr.ts",
+      "react-native": "./src/qr.ts",
+      "development": "./src/qr.ts",
+      "default": "./dist/qr.js"
     }
   },
   "scripts": {
@@ -46,7 +52,8 @@
     "@haus/ha": "workspace:*",
     "@haus/haptics": "workspace:*",
     "@haus/icons": "workspace:*",
-    "@haus/ui": "workspace:*"
+    "@haus/ui": "workspace:*",
+    "qrcode": "^1.5.4"
   },
   "peerDependencies": {
     "react": "^19.0.0"
@@ -57,6 +64,7 @@
     }
   },
   "devDependencies": {
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.0",
     "react": "^19.3.1",
     "typescript": "^7.0.2"

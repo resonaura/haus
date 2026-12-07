@@ -23,6 +23,8 @@ export * from './camera/reconnect.js';
 export * from './camera/retry.js';
 export * from './camera/source-grace.js';
 export * from './camera/spotlight.js';
+export * from './camera/talk.js';
+export * from './camera/warm-lease.js';
 export * from './camera/warm.js';
 export * from './config-editor.js';
 export * from './context-menu.js';

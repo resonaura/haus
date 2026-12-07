@@ -1,6 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import type { AlertsTransport, CameraPreviewSnapshot } from '@haus/core/transport';
 import {
   decodeSharedPreferences,
   mergePreferencePatch,
@@ -9,11 +8,8 @@ import {
   sharedPreferences,
   type Preferences,
 } from '@haus/core/preferences';
-import {
-  createInitialHomeState,
-  hasHaCredentialStore,
-  type HostHomeState as GpuiHomeState,
-} from '@haus/host/runtime/state';
+import type { AlertsTransport, CameraPreviewSnapshot } from '@haus/core/transport';
+import type { HomeAssistantConnection } from '@haus/ha/native/connection';
 import {
   applyHaStateChangedEvent,
   applyHaStateDeltaToSnapshot,
@@ -22,29 +18,29 @@ import {
   type HaStateChangedDelta,
 } from '@haus/ha/snapshot';
 import type { Snapshot } from '@haus/ha/types';
-import type { BrandIconPort } from '@haus/ui/components';
-import { applyBrandIconDropShadow, createGpuiBrandIconPort } from '@haus/ui/gpui';
-import {
-  renderGpuiLocalBrandTile,
-  resolveGpuiLocalBrandSource,
-  resolveGpuiLocalBrandTile,
-} from './brand-service.js';
 import { getSharedCameraSnapshotWorker } from '@haus/media/camera';
-import type { HomeAssistantConnection } from '@haus/ha/native/connection';
-import { HausHelper } from '@haus/host/helper';
-import { ingestHubMediaMetersStateChanges } from '@haus/ui/components';
-import { HelperLive } from '@haus/host/helper-live';
-import { hubConnLog, observeDesktopOperation } from '@haus/host/logging/logger';
-import type { HubConnection } from '@haus/host/hub/connection';
-import { createGpuiManagementPort } from '../media/bridge.js';
-export { createGpuiManagementPort } from '../media/bridge.js';
-import type { NativeEvent } from '@haus/host/types';
+import { HelperLive } from '../helper-live.js';
+import { HausHelper } from '../helper.js';
+import type { HubConnection } from '../hub/connection.js';
+import { hubConnLog, observeDesktopOperation } from '../logging/logger.js';
+import type { NativeEvent } from '../types.js';
+import { createHostManagementPort } from './media-bridge.js';
+import { createInitialHomeState, hasHaCredentialStore, type HostHomeState } from './state.js';
 
-export { createInitialHomeState, hasHaCredentialStore, type GpuiHomeState };
+export {
+  applyHaStateChangedEvent,
+  applyHaStateDeltaToSnapshot,
+  createHostManagementPort,
+  createInitialHomeState,
+  decodeSharedPreferences,
+  extractHaStateChangedDelta,
+  hasHaCredentialStore,
+  mergePreferencePatch,
+  type HaStateChangedDelta,
+  type HostHomeState,
+};
 
-export { decodeSharedPreferences, mergePreferencePatch as mergeGpuiPreferencePatch };
-
-export function createGpuiCameraHelper(options: {
+export function createHostCameraHelper(options: {
   readonly hub: string;
   readonly sessionKind: () => 'haus-hub' | 'home-assistant';
   readonly isConnected: () => boolean;
@@ -79,14 +75,7 @@ export function createGpuiCameraHelper(options: {
   });
 }
 
-export {
-  applyHaStateChangedEvent,
-  applyHaStateDeltaToSnapshot,
-  extractHaStateChangedDelta,
-  type HaStateChangedDelta,
-};
-
-export function createGpuiPreferenceSync(options: {
+export function createHostPreferenceSync(options: {
   readonly getPreferences: () => Preferences;
   readonly applyPreferences: (next: Preferences) => void;
   readonly connection: HubConnection;
@@ -104,7 +93,7 @@ export function createGpuiPreferenceSync(options: {
   });
 }
 
-export function startGpuiPreferencePoll(
+export function startHostPreferencePoll(
   sync: PreferenceSync,
   isConnected: () => boolean,
   intervalMs: number,
@@ -116,11 +105,11 @@ export function startGpuiPreferencePoll(
   return timer;
 }
 
-export function createGpuiPreferenceSession(
-  options: Parameters<typeof createGpuiPreferenceSync>[0] & { readonly intervalMs: number },
+export function createHostPreferenceSession(
+  options: Parameters<typeof createHostPreferenceSync>[0] & { readonly intervalMs: number },
 ): { sync(): Promise<void>; stop(): void } {
-  const sync = createGpuiPreferenceSync(options);
-  const timer = startGpuiPreferencePoll(
+  const sync = createHostPreferenceSync(options);
+  const timer = startHostPreferencePoll(
     sync,
     () => options.connection.connected,
     options.intervalMs,
@@ -158,7 +147,7 @@ export function handleHaRuntimeEvent(
   }
 }
 
-export async function readGpuiCameraSnapshot(
+export async function readHostCameraSnapshot(
   sessionKind: 'haus-hub' | 'home-assistant',
   hubConnection: HubConnection,
   haConnection: HomeAssistantConnection | undefined,
@@ -199,7 +188,7 @@ export async function readGpuiCameraSnapshot(
   });
 }
 
-export function readGpuiStatistics(
+export function readHostStatistics(
   connected: boolean,
   message: Record<string, unknown>,
   request: <T = unknown>(msg: Record<string, unknown>) => Promise<T>,
@@ -217,7 +206,7 @@ export function readGpuiStatistics(
   return request(message);
 }
 
-export function createGpuiAlertsTransport(options: {
+export function createHostAlertsTransport(options: {
   readonly sessionKind: () => 'haus-hub' | 'home-assistant';
   readonly isConnected: () => boolean;
   readonly request: <T = unknown>(message: Record<string, unknown>) => Promise<T>;
@@ -238,76 +227,14 @@ export function createGpuiAlertsTransport(options: {
   };
 }
 
-export function createGpuiBrandIconsBridge(options: {
-  readonly sessionKind: () => 'haus-hub' | 'home-assistant';
-  readonly isConnected: () => boolean;
-  readonly hubConnection: HubConnection;
-  readonly haConnection?: HomeAssistantConnection;
-  readonly subscribeInvalidation: (listener: (revision?: string) => void) => () => void;
-}): BrandIconPort {
-  return createGpuiBrandIconPort({
-    resolveTile: async (kind, id, style, hint) => {
-      if (options.isConnected()) {
-        if (options.sessionKind() === 'haus-hub') {
-          const hubTile = await options.hubConnection.brandIconTile(kind, id, style, hint);
-          if (hubTile?.rendered && hubTile.dataUri) return hubTile;
-          if (hubTile?.dataUri) {
-            const localTile = await resolveGpuiLocalBrandTile(kind, id, style, hint, async () => ({
-              dataUri: hubTile.dataUri ?? null,
-              isFallback: Boolean(hubTile.dataUri?.startsWith('data:image/svg+xml;')),
-            }));
-            return localTile
-              ? {
-                  dataUri: localTile.dataUri,
-                  rendered: localTile.rendered,
-                  layout: localTile.layout,
-                  ...(hubTile.revision ? { revision: hubTile.revision } : {}),
-                }
-              : null;
-          }
-          // Hub did not return a tile; avoid emitting local cache revision as a Hub revision.
-          const fallbackTile = await resolveGpuiLocalBrandTile(kind, id, style, hint);
-          return fallbackTile
-            ? {
-                dataUri: fallbackTile.dataUri,
-                rendered: fallbackTile.rendered,
-                layout: fallbackTile.layout,
-              }
-            : null;
-        } else if (options.haConnection) {
-          const haConn = options.haConnection;
-          return resolveGpuiLocalBrandTile(kind, id, style, hint, async () => {
-            const raw = await haConn.brandIcon(kind, id, false, hint);
-            return {
-              dataUri: raw,
-              isFallback: Boolean(raw?.startsWith('data:image/svg+xml;')),
-            };
-          });
-        }
-      }
-      return resolveGpuiLocalBrandTile(kind, id, style, hint);
-    },
-    resolveSource: async (kind, id, dark, hint) => {
-      if (options.isConnected()) {
-        const remote =
-          options.sessionKind() === 'home-assistant' && options.haConnection
-            ? await options.haConnection.brandIcon(kind, id, dark, hint)
-            : await options.hubConnection.brandIcon(kind, id, dark, hint);
-        if (remote) return remote;
-      }
-      return resolveGpuiLocalBrandSource(kind, id, dark, hint);
-    },
-    renderLocalTile: renderGpuiLocalBrandTile,
-    applyTileShadow: applyBrandIconDropShadow,
-    subscribeInvalidation: options.subscribeInvalidation,
-  });
-}
-
-export function createGpuiHubLiveClient(options: {
+export function createHostHubLiveClient(options: {
   readonly enabled: boolean;
   readonly isHubSession: () => boolean;
   readonly hubConnection: HubConnection;
   readonly syncPreferences: () => void;
+  readonly onMediaMeters?: (
+    stateChanges: Readonly<Record<string, Record<string, unknown>>> | undefined,
+  ) => void;
 }): HelperLive | undefined {
   if (!options.enabled) return undefined;
   return new HelperLive(
@@ -322,7 +249,7 @@ export function createGpuiHubLiveClient(options: {
       if (event.type !== 'helper-live' || !event.online) return;
       if (!options.isHubSession() || !options.hubConnection.connected) return;
       if (event.topic === 'media-meters') {
-        ingestHubMediaMetersStateChanges(event.stateChanges);
+        options.onMediaMeters?.(event.stateChanges);
         return;
       }
       if (event.topic === 'devices' && event.stateChanges && !event.registryChanged) {
@@ -343,28 +270,27 @@ export function createGpuiHubLiveClient(options: {
   );
 }
 
-export function createGpuiRuntimePorts(options: {
+export function createHostRuntimePorts(options: {
   readonly sessionKind: () => 'haus-hub' | 'home-assistant';
   readonly isConnected: () => boolean;
   readonly request: <T = unknown>(message: Record<string, unknown>) => Promise<T>;
   readonly hubConnection: HubConnection;
   readonly haConnection?: HomeAssistantConnection;
-  readonly subscribeBrandInvalidation: (listener: (revision?: string) => void) => () => void;
   readonly liveEnabled: boolean;
   readonly syncPreferences: () => void;
+  readonly onMediaMeters?: (
+    stateChanges: Readonly<Record<string, Record<string, unknown>>> | undefined,
+  ) => void;
 }) {
   return {
-    alertsTransport: createGpuiAlertsTransport(options),
-    managementPort: createGpuiManagementPort(options),
-    brandIcons: createGpuiBrandIconsBridge({
-      ...options,
-      subscribeInvalidation: options.subscribeBrandInvalidation,
-    }),
-    hubLive: createGpuiHubLiveClient({
+    alertsTransport: createHostAlertsTransport(options),
+    managementPort: createHostManagementPort(options),
+    hubLive: createHostHubLiveClient({
       enabled: options.liveEnabled,
       isHubSession: () => options.sessionKind() === 'haus-hub',
       hubConnection: options.hubConnection,
       syncPreferences: options.syncPreferences,
+      onMediaMeters: options.onMediaMeters,
     }),
   };
 }

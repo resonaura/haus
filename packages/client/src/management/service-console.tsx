@@ -1,15 +1,16 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import type { ReactNode } from 'react';
 import {
   buildDemoServiceConsoleOutput,
   switchServiceConsoleMode,
   type ActiveServiceConsole,
+  type ClientTerminalPort,
 } from '@haus/core/transport';
 import { ServiceConsoleModal } from '@haus/ui/components';
-import type { HostTerminalPort } from '@haus/host/runtime/servers-port';
-import { GpuiLiveTerminal } from './live-terminal.js';
+import { ClientLiveTerminal, type ClientTerminalSurfaceProps } from './live-terminal.js';
 
-export function GpuiServiceConsoleModal({
+export function ClientServiceConsoleModal({
   serverId,
   serverName,
   consoleState,
@@ -18,21 +19,23 @@ export function GpuiServiceConsoleModal({
   onCopyText,
   onChangeMode,
   onClose,
+  renderSurface,
 }: {
   readonly serverId: string;
   readonly serverName: string;
   readonly consoleState: ActiveServiceConsole;
   readonly demo?: boolean;
-  readonly terminal?: HostTerminalPort;
+  readonly terminal?: ClientTerminalPort;
   readonly onCopyText?: (text: string) => void;
   readonly onChangeMode: (next: ActiveServiceConsole) => void;
   readonly onClose: () => void;
+  readonly renderSurface: (props: ClientTerminalSurfaceProps) => ReactNode;
 }) {
   const readOnly = consoleState.target.kind !== 'docker-exec';
 
   return (
     <ServiceConsoleModal consoleState={consoleState} onChangeMode={onChangeMode} onClose={onClose}>
-      <GpuiLiveTerminal
+      <ClientLiveTerminal
         serverId={serverId}
         serverName={serverName}
         target={consoleState.target}
@@ -46,6 +49,7 @@ export function GpuiServiceConsoleModal({
             ? () => onChangeMode(switchServiceConsoleMode(consoleState, 'logs'))
             : undefined
         }
+        renderSurface={renderSurface}
       />
     </ServiceConsoleModal>
   );

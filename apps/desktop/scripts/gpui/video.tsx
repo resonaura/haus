@@ -12,7 +12,7 @@ import { colorToken, pct, px, SolidMaterial } from '@haus/ui/ir';
 import { HausUiProvider, Text, VideoSurface } from '@haus/ui/primitives';
 import { useState } from 'react';
 import { ClientShell } from '@haus/client/home';
-import { GpuiCameraStreams } from '../../src/gpui/camera/stream.js';
+import { HostCameraStreams } from '@haus/host/camera/streams';
 import { GpuiWindow } from '../../src/gpui/window.js';
 import { captureMovingFrames } from './capture.js';
 import { closeMacFixtureWindow } from './close.js';
@@ -37,7 +37,7 @@ const window = new GpuiWindow(
   },
   closed.resolve,
 );
-const streams = new GpuiCameraStreams(new MediaRuntime(), fixture.viewer);
+const streams = new HostCameraStreams(new MediaRuntime(), fixture.viewer);
 const firstFrame = Promise.withResolvers<void>();
 const recoveredFrame = Promise.withResolvers<void>();
 const statuses: string[] = [];

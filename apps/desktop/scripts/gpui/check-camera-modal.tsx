@@ -16,7 +16,7 @@ import { HausUiProvider } from '@haus/ui/primitives';
 import { useEffect, useState } from 'react';
 import sharp from 'sharp';
 import { GpuiCameraModal } from '../../src/gpui/camera/modal.js';
-import { GpuiCameraStreams } from '../../src/gpui/camera/stream.js';
+import { HostCameraStreams } from '@haus/host/camera/streams';
 import { GpuiWindow } from '../../src/gpui/window.js';
 import { camera, openCameraFixture } from './fixture.js';
 
@@ -36,8 +36,8 @@ let presentedFrames = 0;
 let decodedSize: readonly number[] = [];
 const frameTimes: number[] = [];
 const uploadTimes: number[] = [];
-class MeasuredStreams extends GpuiCameraStreams {
-  override async *open(...args: Parameters<GpuiCameraStreams['open']>) {
+class MeasuredStreams extends HostCameraStreams {
+  override async *open(...args: Parameters<HostCameraStreams['open']>) {
     for await (const frame of super.open(...args)) {
       decodedSize = [frame.width, frame.height];
       const offeredAt = performance.now();

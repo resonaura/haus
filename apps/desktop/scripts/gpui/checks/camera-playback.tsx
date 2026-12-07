@@ -12,7 +12,7 @@ import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
 import { HausUiProvider } from '@haus/ui/primitives';
 import { createCameraClientApi } from '@haus/client/camera';
 import { GpuiCameraModal } from '../../../src/gpui/camera/modal.js';
-import { GpuiCameraStreams } from '../../../src/gpui/camera/stream.js';
+import { HostCameraStreams } from '@haus/host/camera/streams';
 
 const camera = 'camera.playback_fixture';
 const first = '00000000-0000-0000-0000-000000000001',
@@ -54,7 +54,7 @@ async function* frames(signal: AbortSignal, start = 0, end = Infinity): AsyncGen
     active--;
   }
 }
-class Streams extends GpuiCameraStreams {
+class Streams extends HostCameraStreams {
   override hold() {
     return () => {};
   }

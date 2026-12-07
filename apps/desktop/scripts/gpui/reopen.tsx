@@ -12,7 +12,7 @@ import { HausUiProvider, Text } from '@haus/ui/primitives';
 import { useState } from 'react';
 import { CameraSection } from '@haus/client/camera';
 import { ClientShell } from '@haus/client/home';
-import { GpuiCameraStreams } from '../../src/gpui/camera/stream.js';
+import { HostCameraStreams } from '@haus/host/camera/streams';
 import { GpuiWindow } from '../../src/gpui/window.js';
 import { captureMovingFrames } from './capture.js';
 import { closeMacFixtureWindow } from './close.js';
@@ -35,7 +35,7 @@ const window = new GpuiWindow(
   },
   closed.resolve,
 );
-const streams = new GpuiCameraStreams(new MediaRuntime(), fixture.viewer);
+const streams = new HostCameraStreams(new MediaRuntime(), fixture.viewer);
 
 function CameraFixture() {
   const [route, setRoute] = useState<HomeRoute>('home');

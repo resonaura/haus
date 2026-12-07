@@ -3,10 +3,9 @@
 import { ConnectedServersView } from '@haus/client/management';
 import type { Preferences } from '@haus/core/preferences';
 import type { Snapshot } from '@haus/ha/types';
-import type { HomeRoute, SidebarContextualNav } from '@haus/ui/components';
 import type { HostSystemPorts } from '@haus/host/runtime/servers-port';
-import { GpuiLiveTerminal } from './live-terminal.js';
-import { GpuiServiceConsoleModal } from './service-console.js';
+import type { HomeRoute, SidebarContextualNav } from '@haus/ui/components';
+import { GpuiXtermTerminal } from '@haus/ui/gpui';
 
 export function GpuiServersView({
   snapshot,
@@ -38,41 +37,25 @@ export function GpuiServersView({
       columns={columns}
       demo={demo}
       serversPort={system?.servers}
+      terminal={system?.terminal}
+      onCopyText={onCopyText}
       onSaved={onSaved}
       onPreferencesPatch={onPreferencesPatch}
       onGo={onGo}
       onContextualSidebarChange={onContextualSidebarChange}
-      renderLogs={(server, demoLogs) => (
-        <GpuiLiveTerminal
-          serverId={server.managedId ?? server.id}
-          serverName={server.name}
-          target={{ kind: 'hub-logs' }}
-          demo={demo}
-          demoLogs={demoLogs}
-          terminal={system?.terminal}
-          onCopyText={onCopyText}
-        />
-      )}
-      renderTerminal={(server) => (
-        <GpuiLiveTerminal
-          serverId={server.managedId ?? server.id}
-          serverName={server.name}
-          target={{ kind: 'shell' }}
-          demo={demo}
-          terminal={system?.terminal}
-          onCopyText={onCopyText}
-        />
-      )}
-      renderServiceConsole={({ serverId, serverName, consoleState, onChangeMode, onClose }) => (
-        <GpuiServiceConsoleModal
-          serverId={serverId}
-          serverName={serverName}
-          consoleState={consoleState}
-          demo={demo}
-          terminal={system?.terminal}
-          onCopyText={onCopyText}
-          onChangeMode={onChangeMode}
-          onClose={onClose}
+      renderTerminalSurface={(surface) => (
+        <GpuiXtermTerminal
+          key={surface.surfaceKey}
+          id={surface.id}
+          terminalRef={surface.terminalRef}
+          readOnly={surface.readOnly}
+          convertEol={surface.convertEol}
+          autoFocus={surface.autoFocus}
+          onData={surface.onData}
+          onResize={surface.onResize}
+          onOpenSearch={surface.onOpenSearch}
+          onCopyText={surface.onCopyText}
+          style={{ height: surface.heightPx, borderRadius: 13 }}
         />
       )}
     />

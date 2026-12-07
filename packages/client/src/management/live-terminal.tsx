@@ -5,11 +5,10 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { randomUUID } from 'node:crypto';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { isReadOnlyTerminalTarget, type TerminalTarget } from '@haus/core/protocol';
 import { DemoInteractivePty, formatDemoAnsiLogs } from '@haus/core/servers';
-import type { TerminalSearchOptions } from '@haus/core/transport';
+import type { ClientTerminalPort, TerminalSearchOptions } from '@haus/core/transport';
 import {
   TerminalFooter,
   TerminalHostKeyBanner,
@@ -18,32 +17,67 @@ import {
   type ConsoleConnectionState,
   type PendingHostKeyPrompt,
 } from '@haus/ui/components';
-import { GpuiXtermTerminal, type GpuiXtermHandle } from '@haus/ui/gpui';
 import { colorToken, corners, insets, pct, px, rgba, SolidMaterial } from '@haus/ui/ir';
 import { Box, HausButton, Heading, Stack, Text, useHausUi } from '@haus/ui/primitives';
-import type { HostTerminalPort } from '@haus/host/runtime/servers-port';
 
 const NON_RETRYABLE_ERROR =
   /administrator|disabled|not trusted|could not be verified|not available|integrity|invalid encrypted|handshake|not found|Start this Docker|host with journalctl|container-backed|does not include an interactive shell|distroless/i;
 const SHELL_UNAVAILABLE_RE = /does not include an interactive shell|distroless/i;
 
-export interface GpuiLiveTerminalProps {
+export interface ClientTerminalHandle {
+  write(data: string | Uint8Array, onWritten?: () => void): void;
+  writeln(text: string): void;
+  clear(): void;
+  reset(): void;
+  getGeometry(): { readonly cols: number; readonly rows: number };
+  getSelection(): string;
+  getPlainText(): string;
+  search(
+    query: string,
+    options: TerminalSearchOptions,
+  ): { readonly resultIndex: number; readonly resultCount: number; readonly error?: string };
+  findNext(): { readonly resultIndex: number; readonly resultCount: number };
+  findPrevious(): { readonly resultIndex: number; readonly resultCount: number };
+  clearSearch(): void;
+}
+
+export interface ClientTerminalSurfaceProps {
+  readonly surfaceKey: string;
+  readonly id: string;
+  readonly terminalRef: RefObject<ClientTerminalHandle | null>;
+  readonly readOnly: boolean;
+  readonly convertEol: boolean;
+  readonly autoFocus: boolean;
+  readonly heightPx: number;
+  readonly onData: (data: string) => void;
+  readonly onResize: (geometry: { readonly cols: number; readonly rows: number }) => void;
+  readonly onOpenSearch: () => void;
+  readonly onCopyText?: (text: string) => void;
+}
+
+export interface ClientLiveTerminalProps {
   readonly serverId: string;
   readonly serverName: string;
   readonly target: TerminalTarget;
   readonly demo?: boolean;
   readonly demoLogs?: string;
-  readonly terminal?: HostTerminalPort;
+  readonly terminal?: ClientTerminalPort;
   readonly heightPx?: number;
   readonly onCopyText?: (text: string) => void;
   readonly onSwitchToLogs?: () => void;
+  readonly renderSurface: (props: ClientTerminalSurfaceProps) => ReactNode;
+}
+
+function createTerminalSessionId(): string {
+  if (typeof globalThis.crypto?.randomUUID === 'function') return globalThis.crypto.randomUUID();
+  return `term-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 /**
- * Native GPUIX ANSI-color xterm.js terminal and live-log viewer matching Electron's `LiveTerminal`
- * 1:1 — backed by `@xterm/headless` + Retina Skia `<GpuiCanvas />` and Haus Direct Binary E2EE IPC.
+ * Shared ANSI terminal and live-log controller supporting demo PTY, reconnect backoff,
+ * host-key trust pinning, output pause buffering, and search across any terminal surface.
  */
-export function GpuiLiveTerminal({
+export function ClientLiveTerminal({
   serverId,
   serverName,
   target,
@@ -53,7 +87,8 @@ export function GpuiLiveTerminal({
   heightPx = 460,
   onCopyText,
   onSwitchToLogs,
-}: GpuiLiveTerminalProps) {
+  renderSurface,
+}: ClientLiveTerminalProps) {
   const { theme } = useHausUi();
   const readOnly = isReadOnlyTerminalTarget(target);
   const targetKey = JSON.stringify(target);
@@ -85,7 +120,7 @@ export function GpuiLiveTerminal({
     readonly error?: string;
   }>({ resultIndex: -1, resultCount: 0 });
 
-  const xtermRef = useRef<GpuiXtermHandle | null>(null);
+  const xtermRef = useRef<ClientTerminalHandle | null>(null);
   const demoPtyRef = useRef<DemoInteractivePty | null>(null);
   const sessionIdRef = useRef<string | undefined>(undefined);
   const stateRef = useRef(state);
@@ -94,7 +129,9 @@ export function GpuiLiveTerminal({
   pausedRef.current = paused;
   const geometryRef = useRef(geometry);
   geometryRef.current = geometry;
-  const pendingOutputRef = useRef<Array<{ readonly data: Uint8Array; readonly bytes: number }>>([]);
+  const pendingOutputRef = useRef<
+    Array<{ readonly data: string | Uint8Array; readonly bytes: number }>
+  >([]);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const reconnectAttemptsRef = useRef(0);
   const exitedRef = useRef(false);
@@ -159,7 +196,7 @@ export function GpuiLiveTerminal({
       return;
     }
 
-    const sessionId = randomUUID();
+    const sessionId = createTerminalSessionId();
     sessionIdRef.current = sessionId;
     setState('connecting');
 
@@ -414,19 +451,19 @@ export function GpuiLiveTerminal({
             corners: corners(14),
           }}
         >
-          <GpuiXtermTerminal
-            key={`${serverId}:${targetKey}`}
-            id="server-terminal-xterm"
-            terminalRef={xtermRef}
-            readOnly={readOnly}
-            convertEol={readOnly}
-            autoFocus={!readOnly}
-            onData={handleTerminalData}
-            onResize={handleResize}
-            onOpenSearch={() => setSearchOpen(true)}
-            onCopyText={onCopyText}
-            style={{ height: heightPx, borderRadius: 13 }}
-          />
+          {renderSurface({
+            surfaceKey: `${serverId}:${targetKey}`,
+            id: 'server-terminal-xterm',
+            terminalRef: xtermRef,
+            readOnly,
+            convertEol: readOnly,
+            autoFocus: !readOnly,
+            heightPx,
+            onData: handleTerminalData,
+            onResize: handleResize,
+            onOpenSearch: () => setSearchOpen(true),
+            onCopyText,
+          })}
         </Box>
       )}
 

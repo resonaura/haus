@@ -7,7 +7,7 @@ import {
 } from '@haus/ui/components';
 import { Box } from '@haus/ui/primitives';
 import { pct, rgba, SolidMaterial } from '@haus/ui/ir';
-import { encodeQrPayload } from '../../src/shared/qr.js';
+import { encodeQrPayload } from '@haus/client/qr';
 
 export const reconnectFixture = {
   calls: [] as CameraReconnectRequest[],

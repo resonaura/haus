@@ -2,8 +2,8 @@
 import { expect, it, vi } from 'vitest';
 import { captureMicrophone } from '@haus/media/audio';
 import { MediaRuntime } from '@haus/media/pipeline';
-import { nativeTalkPort } from '../talk.js';
-import { gate } from './stream.js';
+import { nativeTalkPort } from '../../src/camera/talk-port.js';
+import { gate } from './stream-fixture.js';
 
 vi.mock('@haus/media/audio', () => ({ captureMicrophone: vi.fn() }));
 

@@ -18,7 +18,7 @@ import type { HostVideoFramePlayback } from '@haus/ui/renderers';
 import { HausButton, HausUiProvider, Row, Stack } from '@haus/ui/primitives';
 import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
 import { pct, px } from '@haus/ui/ir';
-import { GpuiCameraStreams } from '../../../../src/gpui/camera/stream.js';
+import { HostCameraStreams } from '@haus/host/camera/streams';
 import { GpuiWindow } from '../../../../src/gpui/window.js';
 import { camera, openCameraFixture } from '../../fixture.js';
 
@@ -47,7 +47,7 @@ let active = 0,
   frames = 0,
   failure = false;
 const measured = new MeasuredMediaRuntime();
-const streams = new GpuiCameraStreams(measured, fixture.viewer, async (runtime, signal, mode) => {
+const streams = new HostCameraStreams(measured, fixture.viewer, async (runtime, signal, mode) => {
   const index = players.length;
   const player = await openAudioOutput(runtime, signal, {
     ...mode,

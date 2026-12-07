@@ -7,6 +7,7 @@ import {
   mergeRoomIcons,
   resolveServerConnectionState,
   type ActiveServiceConsole,
+  type ClientTerminalPort,
   type ServerIdentityPatch,
   type ServerRoomOption,
   type ServerSummaryRecord,
@@ -19,6 +20,8 @@ import {
   type PortableServersManagementPort,
   type SidebarContextualNav,
 } from '@haus/ui/components';
+import { ClientLiveTerminal, type ClientTerminalSurfaceProps } from './live-terminal.js';
+import { ClientServiceConsoleModal } from './service-console.js';
 
 export interface ActiveServerServiceConsole {
   readonly serverId: string;
@@ -32,6 +35,9 @@ export function ConnectedServersView({
   columns = 3,
   demo,
   serversPort,
+  terminal,
+  onCopyText,
+  renderTerminalSurface,
   renderLogs,
   renderTerminal,
   renderServiceConsole,
@@ -45,6 +51,9 @@ export function ConnectedServersView({
   readonly columns?: number;
   readonly demo?: boolean;
   readonly serversPort?: PortableServersManagementPort;
+  readonly terminal?: ClientTerminalPort;
+  readonly onCopyText?: (text: string) => void;
+  readonly renderTerminalSurface?: (props: ClientTerminalSurfaceProps) => ReactNode;
   readonly renderLogs?: (server: ServerSummaryRecord, demoLogs?: string) => ReactNode;
   readonly renderTerminal?: (server: ServerSummaryRecord) => ReactNode;
   readonly renderServiceConsole?: (props: {
@@ -59,6 +68,68 @@ export function ConnectedServersView({
   readonly onGo?: (route: HomeRoute) => void;
   readonly onContextualSidebarChange?: (context: SidebarContextualNav | undefined) => void;
 }) {
+  const resolvedRenderLogs =
+    renderLogs ??
+    (renderTerminalSurface
+      ? (server: ServerSummaryRecord, demoLogs?: string) => (
+          <ClientLiveTerminal
+            serverId={server.managedId ?? server.id}
+            serverName={server.name}
+            target={{ kind: 'hub-logs' }}
+            demo={demo}
+            demoLogs={demoLogs}
+            terminal={terminal}
+            onCopyText={onCopyText}
+            renderSurface={renderTerminalSurface}
+          />
+        )
+      : undefined);
+
+  const resolvedRenderTerminal =
+    renderTerminal ??
+    (renderTerminalSurface
+      ? (server: ServerSummaryRecord) => (
+          <ClientLiveTerminal
+            serverId={server.managedId ?? server.id}
+            serverName={server.name}
+            target={{ kind: 'shell' }}
+            demo={demo}
+            terminal={terminal}
+            onCopyText={onCopyText}
+            renderSurface={renderTerminalSurface}
+          />
+        )
+      : undefined);
+
+  const resolvedRenderServiceConsole =
+    renderServiceConsole ??
+    (renderTerminalSurface
+      ? ({
+          serverId,
+          serverName,
+          consoleState,
+          onChangeMode,
+          onClose,
+        }: {
+          readonly serverId: string;
+          readonly serverName: string;
+          readonly consoleState: ActiveServiceConsole;
+          readonly onChangeMode: (nextState: ActiveServiceConsole) => void;
+          readonly onClose: () => void;
+        }) => (
+          <ClientServiceConsoleModal
+            serverId={serverId}
+            serverName={serverName}
+            consoleState={consoleState}
+            demo={demo}
+            terminal={terminal}
+            onCopyText={onCopyText}
+            onChangeMode={onChangeMode}
+            onClose={onClose}
+            renderSurface={renderTerminalSurface}
+          />
+        )
+      : undefined);
   const [activeConsole, setActiveConsole] = useState<ActiveServerServiceConsole>();
 
   const rooms = useMemo<readonly ServerRoomOption[]>(
@@ -110,7 +181,7 @@ export function ConnectedServersView({
         onOpenRoom={onGo ? (roomId) => onGo(`room:${roomId}`) : undefined}
         onSaved={onSaved}
         onInspectService={
-          renderServiceConsole
+          resolvedRenderServiceConsole
             ? (server: ServerSummaryRecord, service, mode) => {
                 const targetId = server.managedId ?? server.id;
                 setActiveConsole({
@@ -124,8 +195,8 @@ export function ConnectedServersView({
               }
             : undefined
         }
-        renderLogs={renderLogs}
-        renderTerminal={renderTerminal}
+        renderLogs={resolvedRenderLogs}
+        renderTerminal={resolvedRenderTerminal}
         onActiveServerChange={(selection) => {
           if (!onContextualSidebarChange) return;
           if (!selection) {
@@ -149,7 +220,7 @@ export function ConnectedServersView({
         }}
       />
       {activeConsole &&
-        renderServiceConsole?.({
+        resolvedRenderServiceConsole?.({
           serverId: activeConsole.serverId,
           serverName: activeConsole.serverName,
           consoleState: activeConsole.state,

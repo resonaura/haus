@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import { expect, it, vi } from 'vitest';
-import { fixture, hub, id, OneFrameMedia } from './stream.js';
+import { fixture, hub, id, OneFrameMedia } from './stream-fixture.js';
 
 it('keeps one permitted server lease across recordings without keeping a decoder alive', async () => {
   const { streams, requests, createViewer } = fixture(true, undefined, false, true);

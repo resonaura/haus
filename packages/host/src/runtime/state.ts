@@ -3,9 +3,30 @@
 import type { HubSecuritySnapshot } from '@haus/core/hub';
 import { defaults, type Preferences } from '@haus/core/preferences';
 import type { CredentialStore } from '@haus/ha/native-types';
+import type { HomeAssistantConnection } from '@haus/ha/native/connection';
 import type { Snapshot } from '@haus/ha/types';
+import type { HttpFetch } from '@haus/ipc/http';
 import type { HubSessionManagerDependencies } from '../hub-session.js';
+import type { HubConnection } from '../hub/connection.js';
 import type { DiscoveredServer, NativeSession } from '../types.js';
+
+export interface HostHomeBrandIconsContext {
+  readonly sessionKind: () => 'haus-hub' | 'home-assistant';
+  readonly isConnected: () => boolean;
+  readonly hubConnection: HubConnection;
+  readonly haConnection?: HomeAssistantConnection;
+  readonly subscribeInvalidation: (listener: (revision?: string) => void) => () => void;
+}
+
+export interface HostHomeRuntimeOptions<TBrandIcons = undefined> {
+  readonly stateDirectory: string;
+  readonly runtimeLabel?: string;
+  readonly openBrowser?: (url: string, hub: string) => Promise<void>;
+  readonly onMediaMeters?: (
+    stateChanges: Readonly<Record<string, Record<string, unknown>>> | undefined,
+  ) => void;
+  readonly createBrandIcons?: (context: HostHomeBrandIconsContext) => TBrandIcons;
+}
 
 export interface HostHomeState {
   readonly session: NativeSession | null;
@@ -20,6 +41,24 @@ export interface HostHomeState {
   readonly pairingUrl: string | null;
   readonly error: string | null;
   readonly hubSecurity?: HubSecuritySnapshot;
+}
+
+export interface HostHomeAppearance {
+  readonly theme: Preferences['theme'];
+  save(theme: Preferences['theme']): Promise<void>;
+}
+
+export function createHostScopedFetch(
+  fetchFn: HttpFetch | undefined,
+  lifetime: AbortSignal,
+): HttpFetch {
+  const resolvedFetch: HttpFetch = fetchFn ?? globalThis.fetch.bind(globalThis);
+  return (input, init) =>
+    resolvedFetch(input, {
+      ...init,
+      redirect: 'error',
+      signal: AbortSignal.any([lifetime, init?.signal ?? AbortSignal.timeout(10000)]),
+    });
 }
 
 export function createInitialHomeState(defaultTheme?: Preferences['theme']): HostHomeState {

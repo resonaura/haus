@@ -1,18 +1,21 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { setTimeout as delay } from 'node:timers/promises';
-import { decodeVideoFrames, type MediaRuntime, type VideoFrame } from '@haus/media/pipeline';
+import {
+  CameraWarmLease,
+  computeReconnectDelayMs,
+  parseCameraWarmStatus,
+} from '@haus/core/transport';
 import type { PlaybackAudioOptions } from '@haus/media/audio';
+import { decodeVideoFrames, type MediaRuntime, type VideoFrame } from '@haus/media/pipeline';
 import {
   openLocalHlsRelay,
   openPrefetchedRecordingRelay,
   streamNativeLiveTransport,
 } from '@haus/media/stream';
-import { computeReconnectDelayMs, parseCameraWarmStatus } from '@haus/core/transport';
-import { CameraWarmLease } from '@haus/ui/controls';
-import type { HausHelper } from '@haus/host/helper';
-import { desktopLog } from '@haus/host/logging/logger';
-import { nativeTalkPort } from './talk.js';
+import type { HausHelper } from '../helper.js';
+import { desktopLog } from '../logging/logger.js';
+import { nativeTalkPort } from './talk-port.js';
 
 type Viewer = Pick<HausHelper, 'request' | 'media' | 'clear'> &
   Partial<Pick<HausHelper, 'startTalk' | 'writeTalk' | 'stopTalk'>>;
@@ -54,7 +57,7 @@ async function waitForPlayback(finished: Promise<void>, signal: AbortSignal): Pr
   });
 }
 
-export class GpuiCameraStreams {
+export class HostCameraStreams {
   readonly lifecycleVersion: number = CAMERA_STREAM_LIFECYCLE;
   get stopping(): boolean {
     return this.shutdown.signal.aborted;
@@ -415,7 +418,7 @@ export class GpuiCameraStreams {
             camera.nativeRetryAt = performance.now() + NATIVE_RETRY_MS;
           const detail = error instanceof Error ? error.message : 'Camera stream interrupted.';
           desktopLog.warnThrottled(
-            `gpui-stream:${camera.id}`,
+            `host-stream:${camera.id}`,
             `Camera stream recovering (${camera.id}): ${detail}`,
             15_000,
           );

@@ -1,17 +1,18 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
-import type { ManagementRequest } from '@haus/core/transport';
-import type { DesktopMediaManagementPort } from '@haus/client/media';
-import type { HubConnection } from '@haus/host/hub/connection';
-import type { HomeAssistantConnection } from '@haus/ha/native/connection';
-import { observeDesktopOperation } from '@haus/host/logging/logger';
-import { startDesktopMacosHalUplink } from '@haus/media/system-audio';
 
-export function createGpuiManagementPort(options: {
+import type { HostMediaManagementPort } from '@haus/core/media';
+import type { ManagementRequest } from '@haus/core/transport';
+import type { HomeAssistantConnection } from '@haus/ha/native/connection';
+import { startDesktopMacosHalUplink } from '@haus/media/system-audio';
+import type { HubConnection } from '../hub/connection.js';
+import { observeDesktopOperation } from '../logging/logger.js';
+
+export function createHostManagementPort(options: {
   readonly sessionKind: () => 'haus-hub' | 'home-assistant';
   readonly isConnected: () => boolean;
   readonly hubConnection: HubConnection;
   readonly haConnection?: HomeAssistantConnection;
-}): DesktopMediaManagementPort {
+}): HostMediaManagementPort {
   return {
     startSystemAudio(routeId, onError, onDiagnostics) {
       if (!options.isConnected() || options.sessionKind() !== 'haus-hub') {

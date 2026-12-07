@@ -12,7 +12,7 @@ import {
 import { applyBrandIconDropShadow, GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
 import { HausUiProvider } from '@haus/ui/primitives';
 import { requireGpuiBun } from '../../../src/gpui/bun.js';
-import { createGpuiBrandIconsBridge } from '../../../src/gpui/home/ha-bridge.js';
+import { createGpuiBrandIconsBridge } from '../../../src/gpui/home/brand-service.js';
 
 requireGpuiBun();
 assert(hasNativeTestRenderer, 'GPUIX native test renderer is required');

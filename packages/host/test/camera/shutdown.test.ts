@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import { expect, it, vi } from 'vitest';
-import { GpuiCameraStreams } from '../stream.js';
-import { fixture, gate, hub, id, OneFrameMedia } from './stream.js';
+import { HostCameraStreams } from '../../src/camera/streams.js';
+import { fixture, gate, hub, id, OneFrameMedia } from './stream-fixture.js';
 
 it('resolves a transient release failure with the same owner before reporting shutdown success', async () => {
   let releases = 0;
@@ -94,7 +94,7 @@ it('closes a recording suspended after a frame before its consumer asks for anot
   const clear = vi.fn();
   const runtime = new OneFrameMedia();
   const spawn = vi.spyOn(runtime, 'spawn');
-  const streams = new GpuiCameraStreams(runtime, () => ({
+  const streams = new HostCameraStreams(runtime, () => ({
     request: async () => ({}),
     media: async () => new Response(null, { status: 404 }),
     clear,
@@ -114,7 +114,7 @@ it('closes a recording suspended after a frame before its consumer asks for anot
 });
 
 it('does not report a later shutdown as successful after an unconfirmed recording cleanup', async () => {
-  const streams = new GpuiCameraStreams(new OneFrameMedia(), () => ({
+  const streams = new HostCameraStreams(new OneFrameMedia(), () => ({
     request: async () => ({}),
     media: async () => new Response(null, { status: 404 }),
     clear: () => {

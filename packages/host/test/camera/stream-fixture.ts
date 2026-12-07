@@ -3,7 +3,7 @@ import { ChildProcess } from 'node:child_process';
 import { PassThrough } from 'node:stream';
 import { MediaRuntime } from '@haus/media/pipeline';
 import { expect, vi } from 'vitest';
-import { GpuiCameraStreams } from '../stream.js';
+import { HostCameraStreams } from '../../src/camera/streams.js';
 export const id = 'camera.fixture';
 export const hub = 'http://hub.test';
 export function gate() {
@@ -81,7 +81,7 @@ export function fixture(
   return {
     requests,
     createViewer,
-    streams: new GpuiCameraStreams(
+    streams: new HostCameraStreams(
       new OneFrameMedia(),
       createViewer,
       undefined,

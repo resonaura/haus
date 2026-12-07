@@ -161,3 +161,91 @@ export interface ServerSshProfileInput {
   readonly password?: string;
   readonly rememberPassword?: boolean;
 }
+
+export interface ServerSshProfile {
+  serverId: string;
+  host: string;
+  port: number;
+  username: string;
+  environment: 'native' | 'wsl';
+  auth: 'password' | 'agent';
+  hasPassword: boolean;
+}
+
+export interface ServerSshServer extends ServerSshProfile {
+  online: boolean | null;
+}
+
+export interface ServerSshHubTarget {
+  id: string;
+  host?: string;
+  hostname?: string;
+  local?: boolean;
+}
+
+export interface ServerSshInput extends Omit<ServerSshProfile, 'hasPassword'> {
+  password?: string;
+  rememberPassword?: boolean;
+}
+
+export type ServerTerminalTransport = 'hub' | 'ssh';
+
+export type ServerTerminalEvent =
+  | { sessionId: string; type: 'data'; data: string | Uint8Array; bytes: number }
+  | {
+      sessionId: string;
+      type: 'status';
+      state: 'connecting' | 'connected' | 'disconnected';
+      message?: string;
+      transport?: ServerTerminalTransport;
+      scope?: 'container' | 'host';
+      hostname?: string;
+      shell?: string;
+      relayed?: boolean;
+      readOnly?: boolean;
+    }
+  | { sessionId: string; type: 'host-key'; fingerprint: string; changed: boolean }
+  | { sessionId: string; type: 'exit'; code: number | null };
+
+export interface ServerSshTerminalOpen {
+  mode?: 'ssh';
+  sessionId: string;
+  profile: ServerSshInput;
+  cols: number;
+  rows: number;
+  trustFingerprint?: string;
+}
+
+export interface ServerHubTerminalOpen {
+  mode: 'hub';
+  sessionId: string;
+  serverId: string;
+  target?: TerminalTarget;
+  cols: number;
+  rows: number;
+  trustFingerprint?: string;
+}
+
+export type ServerTerminalOpen = ServerSshTerminalOpen | ServerHubTerminalOpen;
+
+export interface ClientTerminalOpenRequest {
+  readonly sessionId: string;
+  readonly serverId: string;
+  readonly target?: TerminalTarget;
+  readonly cols: number;
+  readonly rows: number;
+  readonly trustFingerprint?: string;
+}
+
+export type ClientTerminalEvent = ServerTerminalEvent;
+
+/** Platform-neutral bidirectional terminal/log transport consumed by client terminal UIs. */
+export interface ClientTerminalPort {
+  open(request: ClientTerminalOpenRequest): Promise<void>;
+  write(sessionId: string, data: string): Promise<void>;
+  resize(sessionId: string, cols: number, rows: number): void;
+  close(sessionId: string): void;
+  ack(sessionId: string, bytes: number): void;
+  subscribe(listener: (event: ClientTerminalEvent) => void): () => void;
+  closeAll?(): void;
+}

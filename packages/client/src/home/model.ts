@@ -1,18 +1,22 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { Preferences } from '@haus/core/preferences';
-import type { HassEntity, HausAction, Snapshot } from '@haus/ha/types';
+import type { HassEntity, Snapshot } from '@haus/ha/types';
 import { accessoriesForCategory, homeCategorySummaries } from '@haus/ha/view/categories';
-import { buildAction } from '@haus/ha/view/controls/action';
 import { homeControls } from '@haus/ha/view/controls/home';
 import { deviceDisplayName, deviceSource } from '@haus/ha/view/device-name';
 import { stripOutlets } from '@haus/ha/view/device-relationships';
 import { resolveDeviceAppearance } from '@haus/ha/view/device-state';
 import {
+  availableAction,
+  availableDeviceActions,
   buildHomeInventory,
   lightAction,
   lightCommand,
   updateFavorite,
+  type DeviceControl,
+  type DeviceIntent,
+  type DeviceTarget,
 } from '@haus/ha/view/home/actions';
 import { toDeviceBrandIconInput } from '@haus/ha/view/home/device-icon';
 import { buildHomeView, roomTemperatureFor } from '@haus/ha/view/home-view';
@@ -56,7 +60,17 @@ export interface HomeRoom {
 
 export type HomeDashboard = ReturnType<typeof homeDashboard>;
 
-export { buildHomeInventory, lightAction, lightCommand, updateFavorite };
+export {
+  availableAction,
+  availableDeviceActions,
+  buildHomeInventory,
+  lightAction,
+  lightCommand,
+  updateFavorite,
+  type DeviceControl,
+  type DeviceIntent,
+  type DeviceTarget,
+};
 
 function dashboardView(
   snapshot: Snapshot,
@@ -218,66 +232,6 @@ export function homeDashboard(snapshot: Snapshot, preferences: Preferences) {
   };
 }
 
-export type DeviceIntent =
-  | 'toggle'
-  | 'press'
-  | 'run'
-  | 'brightness'
-  | 'color'
-  | 'temperature'
-  | 'effect'
-  | 'hvac-mode'
-  | 'climate-temperature'
-  | 'water-temperature'
-  | 'heater-mode'
-  | 'play-pause'
-  | 'volume'
-  | 'media-mute'
-  | 'media-source'
-  | 'remote-command'
-  | 'media-next'
-  | 'media-previous'
-  | 'media-stop'
-  | 'media-seek'
-  | 'media-join'
-  | 'media-unjoin'
-  | 'media-announce'
-  | 'sound-mode'
-  | 'open'
-  | 'close'
-  | 'stop'
-  | 'lock'
-  | 'unlock'
-  | 'select'
-  | 'percentage'
-  | 'value'
-  | 'position'
-  | 'update-install'
-  | 'update-skip';
-
-export type DeviceTarget = string | readonly string[];
-
-export type DeviceControl = (target: DeviceTarget, intent: DeviceIntent, value?: unknown) => void;
-
-export function availableDeviceActions(
-  snapshot: Snapshot,
-  target: DeviceTarget,
-  intent: DeviceIntent,
-  value?: unknown,
-) {
-  const ids = typeof target === 'string' ? [target] : [...new Set(target)];
-  const actions = ids.flatMap((id) => {
-    const action = availableAction(snapshot, id, intent, value);
-    return action ? [action] : [];
-  });
-  if (typeof target === 'string' || intent !== 'toggle') return actions;
-
-  const service = actions.some((action) => action.service === 'turn_off') ? 'turn_off' : 'turn_on';
-  return actions.flatMap((action) =>
-    Object.hasOwn(snapshot.services[action.domain] ?? {}, service) ? [{ ...action, service }] : [],
-  );
-}
-
 export function collectDismissedLightIds(
   devices: readonly HomeDevice[] | undefined,
   target: DeviceTarget,
@@ -295,38 +249,4 @@ export function collectDismissedLightIds(
           item.accessory.entityIds.some((entityId) => targets.includes(entityId))),
     )
     .map((item) => item.id);
-}
-
-export function availableAction(
-  snapshot: Snapshot,
-  id: string,
-  intent: DeviceIntent,
-  value?: unknown,
-): HausAction | undefined {
-  const entity = snapshot.states.find((candidate) => candidate.entity_id === id);
-  if (!entity) return undefined;
-  try {
-    if (intent === 'remote-command') {
-      if (['unavailable', 'unknown'].includes(entity.state)) return undefined;
-      if (!Object.hasOwn(snapshot.services.remote ?? {}, 'send_command')) return undefined;
-      return {
-        domain: 'remote',
-        service: 'send_command',
-        target: { entity_id: id },
-        service_data: { command: String(value ?? ''), delay_secs: 0 },
-      };
-    }
-    if (intent === 'media-next' || intent === 'media-previous') {
-      const service = intent === 'media-next' ? 'media_next_track' : 'media_previous_track';
-      if (['unavailable', 'unknown'].includes(entity.state)) return undefined;
-      if (!Object.hasOwn(snapshot.services.media_player ?? {}, service)) return undefined;
-      return { domain: 'media_player', service, target: { entity_id: id } };
-    }
-    const action = buildAction(entity, intent, value);
-    return Object.hasOwn(snapshot.services[action.domain] ?? {}, action.service)
-      ? action
-      : undefined;
-  } catch {
-    return undefined;
-  }
 }

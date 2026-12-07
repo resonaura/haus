@@ -26,6 +26,7 @@ export interface CameraRecordingPlaybackOptions {
 
 export interface CameraStreamPort {
   hold(hub: string, id: string, signal: AbortSignal): () => void;
+  prewarm?(hub: string, id: string, signal: AbortSignal): () => void;
   open(
     hub: string,
     id: string,
