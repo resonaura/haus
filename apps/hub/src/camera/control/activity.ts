@@ -64,7 +64,10 @@ const SOFTWARE_ACTIVITY_KINDS = new Set([
 export class CameraActivity {
   recorder: {
     trigger(id: string, kind: string, source: string, at: number): Promise<unknown>;
-    recordObservation?(id: string, observation: ActivityObservationInput): Promise<unknown> | unknown;
+    recordObservation?(
+      id: string,
+      observation: ActivityObservationInput,
+    ): Promise<unknown> | unknown;
   };
   motion: {
     status(id: string): { state: string; fresh?: boolean };
@@ -81,7 +84,10 @@ export class CameraActivity {
   }: {
     recorder: {
       trigger(id: string, kind: string, source: string, at: number): Promise<unknown>;
-      recordObservation?(id: string, observation: ActivityObservationInput): Promise<unknown> | unknown;
+      recordObservation?(
+        id: string,
+        observation: ActivityObservationInput,
+      ): Promise<unknown> | unknown;
     };
     motion: {
       status(id: string): { state: string; fresh?: boolean };

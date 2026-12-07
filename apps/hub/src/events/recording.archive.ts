@@ -2,7 +2,11 @@
 
 import type { EntityManager } from 'typeorm';
 import { boolLiteral, sqlParams, tableExists } from '../storage/dialect.js';
-import { EventArchiveEntity, EventArchiveLocationEntity } from './recording.entities.js';
+import {
+  EventArchiveEntity,
+  EventArchiveLocationEntity,
+  EventArchiveStateEntity,
+} from './recording.entities.js';
 import type { EventArchiveLocationRow, EventArchiveRow } from './recording.entities.js';
 
 export interface ArchiveCandidate {
@@ -219,6 +223,20 @@ export class RecordingArchiveCatalog {
     if (await tableExists(manager, isPg, 'cluster_media')) {
       await manager.query(sqlParams(isPg, 'DELETE FROM cluster_media WHERE event_id=?'), [id]);
     }
+  }
+
+  async generation(): Promise<number> {
+    return this.operations.read(async (manager) => {
+      const row = await manager.findOneBy(EventArchiveStateEntity, { id: 1 });
+      if (!row) throw Error('recording_archive_state_missing');
+      return row.generation;
+    });
+  }
+
+  async markChanged(): Promise<void> {
+    await this.operations.write(async (manager) => {
+      await manager.query('UPDATE event_archive_state SET generation=generation+1 WHERE id=1');
+    });
   }
 
   async pruneOrphans(): Promise<void> {

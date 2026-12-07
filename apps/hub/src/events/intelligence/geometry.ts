@@ -174,7 +174,9 @@ export function serializeTrackPath(points: readonly ActivityTrackPathPoint[]): s
             idx % Math.ceil(points.length / (MAX_TRACK_PATH_POINTS - 2)) === 0,
         );
   return JSON.stringify(
-    bounded.slice(0, MAX_TRACK_PATH_POINTS).map((p) => [round4(p.x), round4(p.y), p.offsetMs, p.frameIndex]),
+    bounded
+      .slice(0, MAX_TRACK_PATH_POINTS)
+      .map((p) => [round4(p.x), round4(p.y), p.offsetMs, p.frameIndex]),
   );
 }
 
@@ -232,12 +234,7 @@ export function mapObservationRow(row: EventActivityObservationRow): EventActivi
     ...(row.personScore !== null ? { personScore: Number(row.personScore) } : {}),
     frameSize: [Number(row.frameWidth), Number(row.frameHeight)],
     box: [Number(row.boxX1), Number(row.boxY1), Number(row.boxX2), Number(row.boxY2)],
-    pixelBox: [
-      Number(row.pixelX1),
-      Number(row.pixelY1),
-      Number(row.pixelX2),
-      Number(row.pixelY2),
-    ],
+    pixelBox: [Number(row.pixelX1), Number(row.pixelY1), Number(row.pixelX2), Number(row.pixelY2)],
     cell: [Number(row.cellX), Number(row.cellY)],
   };
 }

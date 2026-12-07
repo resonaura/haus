@@ -93,7 +93,9 @@ export class DefaultEventsService implements EventsService {
     if (!this.store) return null;
     const event = await this.store.get(id);
     if (!event) return null;
-    const activitySummary = await this.store.intelligence.getEventSummary(id).catch(() => undefined);
+    const activitySummary = await this.store.intelligence
+      .getEventSummary(id)
+      .catch(() => undefined);
     return activitySummary?.hasMap ? { ...event, activitySummary } : event;
   }
 

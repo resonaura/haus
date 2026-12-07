@@ -111,7 +111,9 @@ export async function extractRawBgrFrame({
   }
   const expectedBytes = width * height * 3;
   const seekSeconds =
-    typeof timestampSeconds === 'number' && Number.isFinite(timestampSeconds) && timestampSeconds > 0
+    typeof timestampSeconds === 'number' &&
+    Number.isFinite(timestampSeconds) &&
+    timestampSeconds > 0
       ? timestampSeconds
       : 0;
   const args = [

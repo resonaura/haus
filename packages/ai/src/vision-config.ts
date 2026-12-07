@@ -77,12 +77,14 @@ export function resolveVisionBinary(binaryPath?: string): string | undefined {
   return undefined;
 }
 
-export function resolveModelAssetPaths(options: {
-  modelPath?: string;
-  faceDetectModelPath?: string;
-  faceRecModelPath?: string;
-  ortLibPath?: string;
-} = {}): {
+export function resolveModelAssetPaths(
+  options: {
+    modelPath?: string;
+    faceDetectModelPath?: string;
+    faceRecModelPath?: string;
+    ortLibPath?: string;
+  } = {},
+): {
   objectModelPath?: string;
   faceDetectModelPath?: string;
   faceRecModelPath?: string;
@@ -312,13 +314,15 @@ export async function extractPersonEmbedding(options: {
 }
 
 /** Probes the local native vision worker's ONNX & model capabilities without starting a stream. */
-export async function probeVisionCapabilities(options: {
-  binaryPath?: string;
-  modelPath?: string;
-  faceDetectModelPath?: string;
-  faceRecModelPath?: string;
-  ortLibPath?: string;
-} = {}): Promise<VisionCapabilities> {
+export async function probeVisionCapabilities(
+  options: {
+    binaryPath?: string;
+    modelPath?: string;
+    faceDetectModelPath?: string;
+    faceRecModelPath?: string;
+    ortLibPath?: string;
+  } = {},
+): Promise<VisionCapabilities> {
   const binary = resolveVisionBinary(options.binaryPath);
   const assets = resolveModelAssetPaths(options);
   if (!binary) {

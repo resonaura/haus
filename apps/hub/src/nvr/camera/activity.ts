@@ -161,8 +161,7 @@ export class CameraActivity extends CameraContinuity {
         candidate.performanceProfile === 'accurate'
           ? { performanceProfile: candidate.performanceProfile }
           : {}),
-        ...(typeof candidate.minConfidence === 'number' &&
-        Number.isFinite(candidate.minConfidence)
+        ...(typeof candidate.minConfidence === 'number' && Number.isFinite(candidate.minConfidence)
           ? { minConfidence: candidate.minConfidence }
           : {}),
         ...(Array.isArray(candidate.knownPeople) ? { knownPeople: candidate.knownPeople } : {}),
@@ -404,11 +403,7 @@ export class CameraActivity extends CameraContinuity {
             : undefined;
           if (!detector && (job.inferenceAfter ?? 0) <= now) {
             try {
-              const started = await this.startDetector(
-                session.id,
-                plan,
-                this.owner(id),
-              );
+              const started = await this.startDetector(session.id, plan, this.owner(id));
               job.detectorId = started.id;
               job.sequence = 0;
               detector = this.detectors.jobs.get(started.id);

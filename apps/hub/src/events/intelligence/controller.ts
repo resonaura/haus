@@ -33,7 +33,15 @@ import { extractEmbeddingFromEvent, extractEmbeddingFromImageBase64 } from './en
 
 const UUID_RE = /^[a-f0-9-]{36}$/;
 const CAMERA_RE = /^camera\.[a-z0-9_]+$/;
-const ALLOWED_MAP_KINDS = new Set(['motion', 'person', 'pet', 'animal', 'vehicle', 'package', 'object']);
+const ALLOWED_MAP_KINDS = new Set([
+  'motion',
+  'person',
+  'pet',
+  'animal',
+  'vehicle',
+  'package',
+  'object',
+]);
 
 @ApiTags('Activity Intelligence')
 @ApiBearerAuth('bearer')
@@ -53,7 +61,9 @@ export class ActivityIntelligenceController {
   }
 
   @Get('api/cameras/:id/activity-map')
-  @ApiOperation({ summary: 'Get persisted spatial occupancy heatmap and object tracks for a camera' })
+  @ApiOperation({
+    summary: 'Get persisted spatial occupancy heatmap and object tracks for a camera',
+  })
   @ApiParam({ name: 'id', description: 'Camera entity ID', example: 'camera.porch' })
   async cameraActivityMap(
     @Param('id') cameraId: string,
@@ -171,7 +181,8 @@ export class ActivityIntelligenceController {
   @Post('api/activity/people/:id/samples')
   @HttpCode(201)
   @ApiOperation({
-    summary: 'Enroll a person sample from a recorded event frame, uploaded photo, or direct embedding',
+    summary:
+      'Enroll a person sample from a recorded event frame, uploaded photo, or direct embedding',
   })
   async addPersonSample(@Param('id') id: string, @Body() body: Record<string, unknown>) {
     if (!UUID_RE.test(id)) throw new BadRequestException({ error: 'invalid_person' });
@@ -230,7 +241,12 @@ export class ActivityIntelligenceController {
       });
 
       if (body?.tagTrack !== false && sourceEventId && taggedTrackIndex !== undefined) {
-        await store.intelligence.tagTrackPerson(sourceEventId, taggedTrackIndex, person.id, person.name);
+        await store.intelligence.tagTrackPerson(
+          sourceEventId,
+          taggedTrackIndex,
+          person.id,
+          person.name,
+        );
       }
       await this.motion?.refreshKnownPeople().catch(() => {});
       this.live?.publish('cameras');
@@ -253,7 +269,8 @@ export class ActivityIntelligenceController {
   }
 
   private requireStore(): RecordingStore {
-    if (!this.store) throw new ServiceUnavailableException({ error: 'recording_store_unavailable' });
+    if (!this.store)
+      throw new ServiceUnavailableException({ error: 'recording_store_unavailable' });
     return this.store;
   }
 

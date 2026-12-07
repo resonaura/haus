@@ -57,13 +57,26 @@ export class EventsQueryDto {
 
   @ApiPropertyOptional({
     description: 'Filter by classification or trigger kind',
-    enum: ['motion', 'person', 'pet', 'animal', 'vehicle', 'package', 'object', 'doorbell', 'manual'],
+    enum: [
+      'motion',
+      'person',
+      'pet',
+      'animal',
+      'vehicle',
+      'package',
+      'object',
+      'doorbell',
+      'manual',
+    ],
     example: 'motion',
   })
   @IsOptional()
-  @IsIn(['motion', 'person', 'pet', 'animal', 'vehicle', 'package', 'object', 'doorbell', 'manual'], {
-    message: 'invalid_kind',
-  })
+  @IsIn(
+    ['motion', 'person', 'pet', 'animal', 'vehicle', 'package', 'object', 'doorbell', 'manual'],
+    {
+      message: 'invalid_kind',
+    },
+  )
   kind?: string;
 
   @ApiPropertyOptional({

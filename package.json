@@ -11,9 +11,10 @@
     "node": ">=24.11.0"
   },
   "scripts": {
-    "dev": "pnpm --filter @haus/desktop dev",
+    "dev": "pnpm --filter @haus/desktop dev:gpui",
     "dev:web": "pnpm build:desktop-deps && pnpm --filter @haus/desktop dev:web",
     "dev:gpui": "pnpm --filter @haus/desktop dev:gpui",
+    "dev:electron": "pnpm --filter @haus/desktop dev:electron",
     "mobile": "pnpm --filter @haus/mobile start",
     "mobile:ios": "pnpm --filter @haus/mobile ios",
     "mobile:android": "pnpm --filter @haus/mobile android",

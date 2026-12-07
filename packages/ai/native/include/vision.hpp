@@ -82,14 +82,14 @@ struct EngineCapabilities {
 };
 
 struct Detection {
-  std::string kind;
-  std::string label;
+  std::string kind{};
+  std::string label{};
   float confidence = 1.0f;
   Rect box{};
   int track_id = 0;
   uint64_t frame_index = 0;
-  std::string person_id;
-  std::string person_name;
+  std::string person_id{};
+  std::string person_name{};
   float person_score = 0.0f;
   int stationary_frames = 0;
 };

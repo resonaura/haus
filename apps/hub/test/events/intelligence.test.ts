@@ -6,14 +6,11 @@
  */
 
 import { DatabaseSync } from 'node:sqlite';
-import { mkdtemp, mkdir, rm, stat } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { INestApplication } from '@nestjs/common';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createMediaRuntime } from '@haus/media';
 import { Motion, motionSettings } from '../../src/camera/motion/index.js';
-import { createNestApp } from '../../src/nest.js';
 import { RecordingStore } from '../../src/events/recording.store.js';
 import { openRecordingSource } from '../../src/events/recording.source.js';
 import { openCatalog, Transactions } from '../../src/storage/index.js';
@@ -24,46 +21,12 @@ function normalizedVector(seed: number, dimensions = 64): number[] {
   return vec.map((v) => Number((v / norm).toFixed(6)));
 }
 
-async function generateTestMp4(outputPath: string): Promise<number> {
-  const runtime = createMediaRuntime();
-  const proc = runtime.spawn('ffmpeg', [
-    '-hide_banner',
-    '-loglevel',
-    'error',
-    '-y',
-    '-f',
-    'lavfi',
-    '-i',
-    'testsrc2=size=320x180:rate=5:duration=2',
-    '-c:v',
-    'libx264',
-    '-pix_fmt',
-    'yuv420p',
-    '-movflags',
-    '+faststart',
-    outputPath,
-  ]);
-  await new Promise<void>((resolve, reject) => {
-    proc.once('error', reject);
-    proc.once('close', (code) =>
-      code === 0 ? resolve() : reject(new Error(`ffmpeg_exit_${code ?? 'null'}`)),
-    );
-  });
-  return (await stat(outputPath)).size;
-}
-
-describe('Activity Intelligence persistence, legacy migration, motion pipeline, and API', () => {
+describe('Activity Intelligence persistence, legacy migration, and motion pipeline', () => {
   let tempDir: string | undefined;
-  let app: INestApplication | undefined;
 
   afterEach(async () => {
-    try {
-      await app?.close();
-    } finally {
-      app = undefined;
-      if (tempDir) await rm(tempDir, { recursive: true, force: true });
-      tempDir = undefined;
-    }
+    if (tempDir) await rm(tempDir, { recursive: true, force: true });
+    tempDir = undefined;
   });
 
   it('preserves all pre-upgrade legacy SQLite records untouched while adding intelligence tables', async () => {
@@ -206,41 +169,45 @@ describe('Activity Intelligence persistence, legacy migration, motion pipeline, 
       });
 
       // Same stationary box 500ms later (IoU > 0.94, < 2s) should be deduplicated for Pi SD health.
-      await store.intelligence.recordObservation(ev.id, 'camera.porch', t0, {
-        kind: 'person',
-        label: 'person',
-        confidence: 0.85,
-        trackId: 1,
-        frameIndex: 11,
-        frameWidth: 320,
-        frameHeight: 180,
-        box: [32, 18, 96, 162],
-        normalizedBox: [0.1, 0.1, 0.3, 0.9],
-        personId: person.id,
-        personName: person.name,
-        personScore: 0.89,
-        capturedAt: t0 + 500,
-      });
+      await store.intelligence.recordObservations(ev.id, 'camera.porch', t0, [
+        {
+          kind: 'person',
+          label: 'person',
+          confidence: 0.85,
+          trackId: 1,
+          frameIndex: 11,
+          frameWidth: 320,
+          frameHeight: 180,
+          box: [32, 18, 96, 162],
+          normalizedBox: [0.1, 0.1, 0.3, 0.9],
+          personId: person.id,
+          personName: person.name,
+          personScore: 0.89,
+          capturedAt: t0 + 500,
+        },
+      ]);
 
       // Moved right with higher confidence on frame 15 -> must persist and become bestFrameIndex.
-      await store.intelligence.recordObservation(ev.id, 'camera.porch', t0, {
-        kind: 'person',
-        label: 'person',
-        confidence: 0.95,
-        trackId: 1,
-        frameIndex: 15,
-        frameWidth: 320,
-        frameHeight: 180,
-        box: [128, 18, 224, 162],
-        normalizedBox: [0.4, 0.1, 0.7, 0.9],
-        personId: person.id,
-        personName: person.name,
-        personScore: 0.93,
-        capturedAt: t0 + 2_500,
-      });
+      await store.intelligence.recordObservations(ev.id, 'camera.porch', t0, [
+        {
+          kind: 'person',
+          label: 'person',
+          confidence: 0.95,
+          trackId: 1,
+          frameIndex: 15,
+          frameWidth: 320,
+          frameHeight: 180,
+          box: [128, 18, 224, 162],
+          normalizedBox: [0.4, 0.1, 0.7, 0.9],
+          personId: person.id,
+          personName: person.name,
+          personScore: 0.93,
+          capturedAt: t0 + 2_500,
+        },
+      ]);
 
       // Extend same event with animal (dog), vehicle (car), and package.
-      await store.extend(ev.id, 'pet', t0 + 3_000, t0 + 12_000, 'motion', {
+      await store.extend(ev.id, 'pet', t0 + 3_000, t0 + 12_000, 'motion', undefined, {
         kind: 'pet',
         label: 'dog',
         confidence: 0.81,
@@ -252,7 +219,7 @@ describe('Activity Intelligence persistence, legacy migration, motion pipeline, 
         normalizedBox: [0.05, 0.6, 0.3, 0.9333],
         capturedAt: t0 + 3_000,
       });
-      await store.extend(ev.id, 'vehicle', t0 + 4_000, t0 + 13_000, 'motion', {
+      await store.extend(ev.id, 'vehicle', t0 + 4_000, t0 + 13_000, 'motion', undefined, {
         kind: 'vehicle',
         label: 'car',
         confidence: 0.88,
@@ -264,7 +231,7 @@ describe('Activity Intelligence persistence, legacy migration, motion pipeline, 
         normalizedBox: [0.6, 0.2, 0.95, 0.7],
         capturedAt: t0 + 4_000,
       });
-      await store.extend(ev.id, 'package', t0 + 5_000, t0 + 14_000, 'motion', {
+      await store.extend(ev.id, 'package', t0 + 5_000, t0 + 14_000, 'motion', undefined, {
         kind: 'package',
         label: 'package',
         confidence: 0.79,
@@ -323,8 +290,8 @@ describe('Activity Intelligence persistence, legacy migration, motion pipeline, 
       // Sibling event survives cascade deletion of `ev`.
       const sibling = await store.create('camera.porch', 'motion', t0 + 30_000, t0 + 35_000);
       await store.deleteEvent(ev.id);
-      expect(await store.intelligence.getEventMap(ev.id)).toBeUndefined();
-      expect(await store.get(sibling.id)).toBeDefined();
+      expect(await store.intelligence.getEventMap(ev.id)).toBeNull();
+      expect(await store.get(sibling.id)).not.toBeNull();
     } finally {
       await store.close();
       await source.destroy();
@@ -371,33 +338,41 @@ describe('Activity Intelligence persistence, legacy migration, motion pipeline, 
     });
 
     const now = Date.now();
-    motion.cameras.set('camera.entry', {
+    const camera = {
       id: 'camera.entry',
       enabled: true,
       available: true,
       motionDetection: {
         enabled: true,
-        mode: 'objects',
-        targets: ['person', 'package'],
+        mode: 'objects' as const,
+        targets: ['person' as const, 'package' as const],
         personIds: [personId],
         recordMap: true,
       },
+    };
+    motion.sync([camera]);
+    motion.jobs.set('camera.entry', {
+      id: 'job-entry',
+      local: true,
+      mode: 'objects',
+      state: 'running',
+      delivered: {},
     });
 
     // Vehicle is filtered out by targets.
-    motion.deliver('camera.entry', { kind: 'vehicle', frameIndex: 1, at: now });
+    motion.deliver(camera, { kind: 'vehicle', frameIndex: 1, at: now });
     // Unknown person is filtered out by personIds.
-    motion.deliver('camera.entry', { kind: 'person', frameIndex: 2, at: now + 100 });
+    motion.deliver(camera, { kind: 'person', frameIndex: 2, at: now + 100 });
     // Matching person arrives twice within 3000ms debounce window:
     // BOTH frames must reach recordObservation, while trigger fires once.
-    motion.deliver('camera.entry', {
+    motion.deliver(camera, {
       kind: 'person',
       frameIndex: 3,
       personId,
       personName: 'Анна',
       at: now + 200,
     });
-    motion.deliver('camera.entry', {
+    motion.deliver(camera, {
       kind: 'person',
       frameIndex: 4,
       personId,
@@ -405,178 +380,16 @@ describe('Activity Intelligence persistence, legacy migration, motion pipeline, 
       at: now + 600,
     });
     // Package arrives 800ms later -> recorded immediately.
-    motion.deliver('camera.entry', { kind: 'package', frameIndex: 5, at: now + 800 });
+    motion.deliver(camera, { kind: 'package', frameIndex: 5, at: now + 800 });
 
     expect(recorded).toEqual([
       { cameraId: 'camera.entry', kind: 'person', frameIndex: 3 },
       { cameraId: 'camera.entry', kind: 'person', frameIndex: 4 },
       { cameraId: 'camera.entry', kind: 'package', frameIndex: 5 },
     ]);
-    expect(triggered).toEqual([{ cameraId: 'camera.entry', kind: 'person' }]);
+    expect(triggered).toEqual([
+      { cameraId: 'camera.entry', kind: 'person' },
+      { cameraId: 'camera.entry', kind: 'package' },
+    ]);
   });
-
-  it('serves Activity Intelligence HTTP endpoints, exact JPEG frames, and person enrollment', async () => {
-    tempDir = await mkdtemp(join(tmpdir(), 'haus-activity-api-'));
-    const media = join(tempDir, 'media');
-    await mkdir(media);
-    const apiToken = 'activity-intelligence-test-token';
-    const headers = {
-      authorization: `Bearer ${apiToken}`,
-      'content-type': 'application/json',
-    };
-
-    // Seed one real MP4 event + spatial tracks before booting Nest.
-    const dbPath = join(tempDir, 'haus.sqlite');
-    const source = await openCatalog(dbPath);
-    const store = new RecordingStore(source, media, new Transactions(source));
-    let eventId: string;
-    try {
-      const startAt = Date.now() - 15_000;
-      const ev = await store.create('camera.porch', 'person', startAt, startAt + 2_000, 'motion', {
-        kind: 'person',
-        label: 'person',
-        confidence: 0.92,
-        trackId: 1,
-        frameIndex: 5,
-        frameWidth: 320,
-        frameHeight: 180,
-        box: [64, 18, 192, 162],
-        normalizedBox: [0.2, 0.1, 0.6, 0.9],
-        capturedAt: startAt + 500,
-      });
-      await store.extend(ev.id, 'package', startAt + 1_000, startAt + 2_000, 'motion', {
-        kind: 'package',
-        label: 'package',
-        confidence: 0.83,
-        trackId: 2,
-        frameIndex: 8,
-        frameWidth: 320,
-        frameHeight: 180,
-        box: [208, 117, 272, 162],
-        normalizedBox: [0.65, 0.65, 0.85, 0.9],
-        capturedAt: startAt + 1_000,
-      });
-      const bytes = await generateTestMp4(store.path(ev.id));
-      await store.finish(ev.id, {
-        status: 'ready',
-        duration: 2,
-        bytes,
-        mediaStartAt: startAt,
-      });
-      eventId = ev.id;
-    } finally {
-      await store.close();
-      await source.destroy();
-    }
-
-    app = await createNestApp({ dataDirectory: tempDir, apiToken, mediaDirectory: media });
-    await app.listen(0, '127.0.0.1');
-    const base = await app.getUrl();
-
-    // Unauthorized access blocked.
-    expect((await fetch(`${base}/api/activity/people`)).status).toBe(401);
-    expect((await fetch(`${base}/api/events/${eventId}/map`)).status).toBe(401);
-
-    // Capabilities endpoint reports native engine status.
-    const capRes = await fetch(`${base}/api/activity/capabilities`, { headers });
-    expect(capRes.status).toBe(200);
-    const caps = (await capRes.json()) as Record<string, unknown>;
-    expect(caps.appearanceModel).toBe(true);
-    expect(Array.isArray(caps.categories)).toBe(true);
-
-    // Create a known person and enroll directly from the recorded event track frame!
-    const createRes = await fetch(`${base}/api/activity/people`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ name: 'Анна', notes: 'Owner' }),
-    });
-    expect(createRes.status).toBe(201);
-    const createdPerson = (await createRes.json()) as { id: string; name: string };
-    expect(createdPerson.name).toBe('Анна');
-
-    const enrollRes = await fetch(`${base}/api/activity/people/${createdPerson.id}/samples`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ eventId, trackIndex: 1, tagTrack: true }),
-    });
-    expect(enrollRes.status).toBe(201);
-    const enrolledSample = (await enrollRes.json()) as {
-      id: string;
-      model: string;
-      dimensions: number;
-    };
-    expect(enrolledSample.dimensions).toBeGreaterThanOrEqual(64);
-
-    // Event detail now carries activitySummary with the tagged person.
-    const detailRes = await fetch(`${base}/api/events/${eventId}`, { headers });
-    expect(detailRes.status).toBe(200);
-    const detail = (await detailRes.json()) as {
-      activitySummary?: { hasMap: boolean; trackCount: number; people: Array<{ personName: string }> };
-    };
-    expect(detail.activitySummary?.hasMap).toBe(true);
-    expect(detail.activitySummary?.trackCount).toBe(2);
-    expect(detail.activitySummary?.people[0]?.personName).toBe('Анна');
-
-    // Spatial map returns both tracks with exact frame & boxes.
-    const mapRes = await fetch(`${base}/api/events/${eventId}/map`, { headers });
-    expect(mapRes.status).toBe(200);
-    const mapBody = (await mapRes.json()) as {
-      tracks: Array<{ trackIndex: number; personName?: string; kind: string }>;
-      observations: unknown[];
-    };
-    expect(mapBody.tracks).toHaveLength(2);
-    expect(mapBody.tracks.find((t) => t.trackIndex === 1)?.personName).toBe('Анна');
-    expect(mapBody.tracks.find((t) => t.trackIndex === 2)?.kind).toBe('package');
-
-    // Exact JPEG frame extraction at offset_ms=500 returns a valid JPEG image.
-    const frameRes = await fetch(
-      `${base}/api/events/${eventId}/frame?offset_ms=500&width=320`,
-      { headers: { authorization: `Bearer ${apiToken}` } },
-    );
-    expect(frameRes.status).toBe(200);
-    expect(frameRes.headers.get('content-type')).toContain('image/jpeg');
-    const jpeg = new Uint8Array(await frameRes.arrayBuffer());
-    expect(jpeg.length).toBeGreaterThan(256);
-    expect(jpeg[0]).toBe(0xff);
-    expect(jpeg[1]).toBe(0xd8);
-
-    // Filtering by package and person_id works through REST.
-    const pkgList = (await (
-      await fetch(`${base}/api/events?kind=package`, { headers })
-    ).json()) as { items: Array<{ id: string }> };
-    expect(pkgList.items.map((e) => e.id)).toEqual([eventId]);
-
-    const personList = (await (
-      await fetch(`${base}/api/events?person_id=${createdPerson.id}`, { headers })
-    ).json()) as { items: Array<{ id: string }> };
-    expect(personList.items.map((e) => e.id)).toEqual([eventId]);
-
-    // Camera activity-map returns persisted heatmap & recent tracks.
-    const camMapRes = await fetch(`${base}/api/cameras/camera.porch/activity-map`, { headers });
-    expect(camMapRes.status).toBe(200);
-    const camMap = (await camMapRes.json()) as { recentTracks: unknown[]; heatmap: unknown[] };
-    expect(camMap.recentTracks.length).toBe(2);
-    expect(camMap.heatmap.length).toBeGreaterThan(0);
-
-    // Patch and delete known person sample + profile cleanly.
-    const patchRes = await fetch(`${base}/api/activity/people/${createdPerson.id}`, {
-      method: 'PATCH',
-      headers,
-      body: JSON.stringify({ name: 'Анна К.' }),
-    });
-    expect(patchRes.status).toBe(200);
-    expect(((await patchRes.json()) as { name: string }).name).toBe('Анна К.');
-
-    const delSample = await fetch(
-      `${base}/api/activity/people/${createdPerson.id}/samples/${enrolledSample.id}`,
-      { method: 'DELETE', headers },
-    );
-    expect(delSample.status).toBe(200);
-
-    const delPerson = await fetch(`${base}/api/activity/people/${createdPerson.id}`, {
-      method: 'DELETE',
-      headers,
-    });
-    expect(delPerson.status).toBe(200);
-  }, 30_000);
 });

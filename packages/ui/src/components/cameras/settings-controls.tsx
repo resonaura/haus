@@ -89,9 +89,7 @@ export function CameraRecordingSettings({
     if (!onChangeActivityTargets) return;
     const exists = activeTargets.includes(kind);
     if (exists && activeTargets.length <= 1) return;
-    const next = exists
-      ? activeTargets.filter((item) => item !== kind)
-      : [...activeTargets, kind];
+    const next = exists ? activeTargets.filter((item) => item !== kind) : [...activeTargets, kind];
     onChangeActivityTargets(next);
   };
   const choiceButton = (id: string, label: string, selected: boolean, onPress: () => void) => (

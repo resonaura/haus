@@ -33,6 +33,12 @@ namespace {
 
 #if defined(HAUS_ORT_RUNTIME_ENABLED)
 
+inline bool ort_ok(const OrtApi* api, OrtStatus* status) {
+  if (status == nullptr) return true;
+  api->ReleaseStatus(status);
+  return false;
+}
+
 // Bilinear resize BGR24 region -> NCHW float buffer.
 void preprocess_bgr_crop_nchw(
   const uint8_t* bgr,
@@ -139,32 +145,24 @@ struct OrtVisionEngine::Impl {
   bool load_session(const std::string& path, int threads, SessionBundle& out) {
     if (path.empty() || !std::filesystem::is_regular_file(path)) return false;
     OrtSessionOptions* opts = nullptr;
-    if (auto* st = api->CreateSessionOptions(&opts); st != nullptr) {
-      api->ReleaseStatus(st);
-      return false;
-    }
+    if (!ort_ok(api, api->CreateSessionOptions(&opts))) return false;
     (void)api->SetIntraOpNumThreads(opts, std::clamp(threads, 1, 2));
     (void)api->SetInterOpNumThreads(opts, 1);
     (void)api->SetSessionGraphOptimizationLevel(opts, ORT_ENABLE_ALL);
 
     OrtSession* session = nullptr;
-    OrtStatus* status = api->CreateSession(env, path.c_str(), opts, &session);
+    const bool created = ort_ok(api, api->CreateSession(env, path.c_str(), opts, &session));
     api->ReleaseSessionOptions(opts);
-    if (status != nullptr || session == nullptr) {
-      if (status != nullptr) api->ReleaseStatus(status);
-      return false;
-    }
+    if (!created || session == nullptr) return false;
 
     OrtAllocator* allocator = nullptr;
-    if (auto* st = api->GetAllocatorWithDefaultOptions(&allocator); st != nullptr) {
-      api->ReleaseStatus(st);
+    if (!ort_ok(api, api->GetAllocatorWithDefaultOptions(&allocator))) {
       api->ReleaseSession(session);
       return false;
     }
 
     char* in_name = nullptr;
-    if (auto* st = api->SessionGetInputName(session, 0, allocator, &in_name); st != nullptr) {
-      api->ReleaseStatus(st);
+    if (!ort_ok(api, api->SessionGetInputName(session, 0, allocator, &in_name))) {
       api->ReleaseSession(session);
       return false;
     }
@@ -172,31 +170,22 @@ struct OrtVisionEngine::Impl {
     (void)api->AllocatorFree(allocator, in_name);
 
     OrtTypeInfo* in_type = nullptr;
-    if (auto* st = api->SessionGetInputTypeInfo(session, 0, &in_type); st == nullptr && in_type != nullptr) {
+    if (ort_ok(api, api->SessionGetInputTypeInfo(session, 0, &in_type)) && in_type != nullptr) {
       const OrtTensorTypeAndShapeInfo* tensor_info = nullptr;
-      if (auto* st2 = api->CastTypeInfoToTensorInfo(in_type, &tensor_info); st2 == nullptr && tensor_info != nullptr) {
-        size_t dims_count = 0;
-        if (auto* st3 = api->GetDimensionsCount(tensor_info, &dims_count); st3 == nullptr && dims_count == 4) {
-          std::array<int64_t, 4> dims{};
-          if (auto* st4 = api->GetDimensions(tensor_info, dims.data(), 4); st4 == nullptr) {
-            if (dims[2] >= 64 && dims[2] <= 1280) out.input_size = static_cast<int>(dims[2]);
-          } else {
-            api->ReleaseStatus(st4);
-          }
-        } else if (st3 != nullptr) {
-          api->ReleaseStatus(st3);
-        }
-      } else if (st2 != nullptr) {
-        api->ReleaseStatus(st2);
+      size_t dims_count = 0;
+      std::array<int64_t, 4> dims{};
+      if (ort_ok(api, api->CastTypeInfoToTensorInfo(in_type, &tensor_info)) &&
+          tensor_info != nullptr &&
+          ort_ok(api, api->GetDimensionsCount(tensor_info, &dims_count)) && dims_count == 4 &&
+          ort_ok(api, api->GetDimensions(tensor_info, dims.data(), 4)) &&
+          dims[2] >= 64 && dims[2] <= 1280) {
+        out.input_size = static_cast<int>(dims[2]);
       }
       api->ReleaseTypeInfo(in_type);
-    } else if (st != nullptr) {
-      api->ReleaseStatus(st);
     }
 
     size_t out_count = 0;
-    if (auto* st = api->SessionGetOutputCount(session, &out_count); st != nullptr || out_count == 0) {
-      if (st != nullptr) api->ReleaseStatus(st);
+    if (!ort_ok(api, api->SessionGetOutputCount(session, &out_count)) || out_count == 0) {
       api->ReleaseSession(session);
       return false;
     }
@@ -204,8 +193,7 @@ struct OrtVisionEngine::Impl {
     out.output_names.clear();
     for (size_t i = 0; i < out_count; ++i) {
       char* name = nullptr;
-      if (auto* st = api->SessionGetOutputName(session, i, allocator, &name); st != nullptr) {
-        api->ReleaseStatus(st);
+      if (!ort_ok(api, api->SessionGetOutputName(session, i, allocator, &name))) {
         api->ReleaseSession(session);
         return false;
       }
@@ -268,13 +256,8 @@ void OrtVisionEngine::initialize(const VisionConfig& config) {
     return;
   }
 
-  if (auto* st = impl_->api->CreateEnv(ORT_LOGGING_LEVEL_ERROR, "haus-vision", &impl_->env); st != nullptr) {
-    impl_->api->ReleaseStatus(st);
-    impl_->release_all();
-    return;
-  }
-  if (auto* st = impl_->api->CreateCpuMemoryInfo(OrtArenaAllocator, OrtMemTypeDefault, &impl_->mem_info); st != nullptr) {
-    impl_->api->ReleaseStatus(st);
+  if (!ort_ok(impl_->api, impl_->api->CreateEnv(ORT_LOGGING_LEVEL_ERROR, "haus-vision", &impl_->env)) ||
+      !ort_ok(impl_->api, impl_->api->CreateCpuMemoryInfo(OrtArenaAllocator, OrtMemTypeDefault, &impl_->mem_info))) {
     impl_->release_all();
     return;
   }
@@ -325,79 +308,46 @@ std::vector<Detection> OrtVisionEngine::detect_objects(const uint8_t* bgr_data, 
 
   const std::array<int64_t, 4> shape = {1, 3, sz, sz};
   OrtValue* input_tensor = nullptr;
-  if (auto* st = impl_->api->CreateTensorWithDataAsOrtValue(
-        impl_->mem_info,
-        impl_->input_buf.data(),
-        impl_->input_buf.size() * sizeof(float),
-        shape.data(),
-        shape.size(),
-        ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT,
-        &input_tensor);
-      st != nullptr) {
-    impl_->api->ReleaseStatus(st);
+  if (!ort_ok(impl_->api, impl_->api->CreateTensorWithDataAsOrtValue(
+        impl_->mem_info, impl_->input_buf.data(), impl_->input_buf.size() * sizeof(float),
+        shape.data(), shape.size(), ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &input_tensor))) {
     return {};
   }
 
   const char* in_names[] = {bundle.input_name.c_str()};
   std::vector<OrtValue*> outputs(bundle.output_cstrs.size(), nullptr);
-  OrtStatus* run_st = impl_->api->Run(
-    bundle.session,
-    nullptr,
-    in_names,
-    &input_tensor,
-    1,
-    bundle.output_cstrs.data(),
-    bundle.output_cstrs.size(),
-    outputs.data()
-  );
+  const bool ran = ort_ok(impl_->api, impl_->api->Run(
+    bundle.session, nullptr, in_names, &input_tensor, 1,
+    bundle.output_cstrs.data(), bundle.output_cstrs.size(), outputs.data()));
   impl_->api->ReleaseValue(input_tensor);
 
   std::vector<Detection> detections;
-  if (run_st != nullptr) {
-    impl_->api->ReleaseStatus(run_st);
-  } else if (bundle.is_nanodet && outputs.size() == 8) {
+  if (ran && bundle.is_nanodet && outputs.size() == 8) {
     std::vector<const float*> cls_ptrs(4, nullptr);
     std::vector<const float*> reg_ptrs(4, nullptr);
     for (size_t i = 0; i < 4; ++i) {
       float* cp = nullptr;
       float* rp = nullptr;
-      if (auto* s1 = impl_->api->GetTensorMutableData(outputs[i * 2], reinterpret_cast<void**>(&cp)); s1 == nullptr) {
-        cls_ptrs[i] = cp;
-      } else {
-        impl_->api->ReleaseStatus(s1);
-      }
-      if (auto* s2 = impl_->api->GetTensorMutableData(outputs[i * 2 + 1], reinterpret_cast<void**>(&rp)); s2 == nullptr) {
-        reg_ptrs[i] = rp;
-      } else {
-        impl_->api->ReleaseStatus(s2);
-      }
+      if (ort_ok(impl_->api, impl_->api->GetTensorMutableData(outputs[i * 2], reinterpret_cast<void**>(&cp)))) cls_ptrs[i] = cp;
+      if (ort_ok(impl_->api, impl_->api->GetTensorMutableData(outputs[i * 2 + 1], reinterpret_cast<void**>(&rp)))) reg_ptrs[i] = rp;
     }
     detections = decode_nanodet_outputs(cls_ptrs, reg_ptrs, 80, sz, config);
-  } else if (!outputs.empty() && outputs[0] != nullptr) {
+  } else if (ran && !outputs.empty() && outputs[0] != nullptr) {
     OrtTensorTypeAndShapeInfo* info = nullptr;
-    if (auto* s1 = impl_->api->GetTensorTypeAndShape(outputs[0], &info); s1 == nullptr && info != nullptr) {
+    if (ort_ok(impl_->api, impl_->api->GetTensorTypeAndShape(outputs[0], &info)) && info != nullptr) {
       size_t ndims = 0;
-      if (auto* s2 = impl_->api->GetDimensionsCount(info, &ndims); s2 == nullptr && ndims == 3) {
-        std::array<int64_t, 3> odims{};
-        if (auto* s3 = impl_->api->GetDimensions(info, odims.data(), 3); s3 == nullptr) {
-          float* ptr = nullptr;
-          if (auto* s4 = impl_->api->GetTensorMutableData(outputs[0], reinterpret_cast<void**>(&ptr)); s4 == nullptr && ptr != nullptr) {
-            const bool channels_first = odims[1] < odims[2];
-            const int channels = static_cast<int>(channels_first ? odims[1] : odims[2]);
-            const int anchors = static_cast<int>(channels_first ? odims[2] : odims[1]);
-            detections = decode_yolo_output(ptr, channels, anchors, channels_first, sz, config);
-          } else if (s4 != nullptr) {
-            impl_->api->ReleaseStatus(s4);
-          }
-        } else {
-          impl_->api->ReleaseStatus(s3);
-        }
-      } else if (s2 != nullptr) {
-        impl_->api->ReleaseStatus(s2);
+      std::array<int64_t, 3> odims{};
+      float* ptr = nullptr;
+      if (ort_ok(impl_->api, impl_->api->GetDimensionsCount(info, &ndims)) && ndims == 3 &&
+          ort_ok(impl_->api, impl_->api->GetDimensions(info, odims.data(), 3)) &&
+          ort_ok(impl_->api, impl_->api->GetTensorMutableData(outputs[0], reinterpret_cast<void**>(&ptr))) &&
+          ptr != nullptr) {
+        const bool channels_first = odims[1] < odims[2];
+        const int channels = static_cast<int>(channels_first ? odims[1] : odims[2]);
+        const int anchors = static_cast<int>(channels_first ? odims[2] : odims[1]);
+        detections = decode_yolo_output(ptr, channels, anchors, channels_first, sz, config);
       }
       impl_->api->ReleaseTensorTypeAndShapeInfo(info);
-    } else if (s1 != nullptr) {
-      impl_->api->ReleaseStatus(s1);
     }
   }
 
@@ -445,50 +395,33 @@ bool OrtVisionEngine::extract_face_embedding(
 
   const std::array<int64_t, 4> shape = {1, 3, face_sz, face_sz};
   OrtValue* input_tensor = nullptr;
-  if (auto* st = impl_->api->CreateTensorWithDataAsOrtValue(
-        impl_->mem_info,
-        impl_->face_buf.data(),
-        impl_->face_buf.size() * sizeof(float),
-        shape.data(),
-        shape.size(),
-        ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT,
-        &input_tensor);
-      st != nullptr) {
-    impl_->api->ReleaseStatus(st);
+  if (!ort_ok(impl_->api, impl_->api->CreateTensorWithDataAsOrtValue(
+        impl_->mem_info, impl_->face_buf.data(), impl_->face_buf.size() * sizeof(float),
+        shape.data(), shape.size(), ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &input_tensor))) {
     return false;
   }
 
   const char* in_names[] = {impl_->face_rec.input_name.c_str()};
   OrtValue* output_tensor = nullptr;
-  OrtStatus* run_st = impl_->api->Run(
-    impl_->face_rec.session,
-    nullptr,
-    in_names,
-    &input_tensor,
-    1,
-    impl_->face_rec.output_cstrs.data(),
-    1,
-    &output_tensor
-  );
+  const bool ran = ort_ok(impl_->api, impl_->api->Run(
+    impl_->face_rec.session, nullptr, in_names, &input_tensor, 1,
+    impl_->face_rec.output_cstrs.data(), 1, &output_tensor));
   impl_->api->ReleaseValue(input_tensor);
-  if (run_st != nullptr || output_tensor == nullptr) {
-    if (run_st != nullptr) impl_->api->ReleaseStatus(run_st);
+  if (!ran || output_tensor == nullptr) {
     if (output_tensor != nullptr) impl_->api->ReleaseValue(output_tensor);
     return false;
   }
 
   float* ptr = nullptr;
   bool ok = false;
-  if (auto* st = impl_->api->GetTensorMutableData(output_tensor, reinterpret_cast<void**>(&ptr));
-      st == nullptr && ptr != nullptr) {
+  if (ort_ok(impl_->api, impl_->api->GetTensorMutableData(output_tensor, reinterpret_cast<void**>(&ptr))) &&
+      ptr != nullptr) {
     out.model = "sface-v1";
     out.embedding.assign(ptr, ptr + SFACE_DIM);
     l2_normalize(out.embedding);
     out.face_detected = true;
     out.face_box = head_box;
     ok = true;
-  } else if (st != nullptr) {
-    impl_->api->ReleaseStatus(st);
   }
   impl_->api->ReleaseValue(output_tensor);
   return ok;

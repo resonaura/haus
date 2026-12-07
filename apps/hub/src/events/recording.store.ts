@@ -24,7 +24,6 @@ import { toEventRecord, toRawEvent } from './recording.mapper.js';
 import { RecordingQueries } from './recording.queries.js';
 import {
   CameraAvailabilityEntity,
-  EventArchiveStateEntity,
   RecordingEventEntity,
   RecordingSettingEntity,
 } from './recording.entities.js';
@@ -74,17 +73,6 @@ export class RecordingStore {
       read: (operation) => this.read(operation),
       write: (operation) => this.write(operation),
     });
-  }
-
-  isMediaPinned(id: string): boolean {
-    return this.mediaManager.isMediaPinned(id);
-  }
-  isMediaEvicting(id: string): boolean {
-    return this.mediaManager.isMediaEvicting(id);
-  }
-
-  overridesSnapshot(): Record<string, Record<string, unknown>> {
-    return Object.fromEntries(this.overrideCache.entries());
   }
 
   overrides(): Promise<Record<string, unknown>> {
@@ -225,7 +213,13 @@ export class RecordingStore {
       localPlayback: false,
     };
     await this.write(async (manager) => {
-      await manager.createQueryBuilder().insert().into(RecordingEventEntity).values(row).orIgnore().execute();
+      await manager
+        .createQueryBuilder()
+        .insert()
+        .into(RecordingEventEntity)
+        .values(row)
+        .orIgnore()
+        .execute();
       if (event.observations?.length)
         await this.intelligence.recordObservationsWith(
           manager,
@@ -275,15 +269,22 @@ export class RecordingStore {
       ].slice(-500);
       const kinds = [...new Set([...(JSON.parse(old.kinds as string) as string[]), kind])];
       const nextStartAt = Math.min(old.startAt, at);
-      await manager.update(RecordingEventEntity, { id }, {
-        startAt: nextStartAt,
-        endAt: Math.min(maxEndAt, Math.max(old.endAt, endAt)),
-        kinds: JSON.stringify(kinds),
-        detections: JSON.stringify(detections),
-      });
+      const boundedEnd = typeof maxEndAt === 'number' ? maxEndAt : Infinity;
+      await manager.update(
+        RecordingEventEntity,
+        { id },
+        {
+          startAt: nextStartAt,
+          endAt: Math.min(boundedEnd, Math.max(old.endAt, endAt)),
+          kinds: JSON.stringify(kinds),
+          detections: JSON.stringify(detections),
+        },
+      );
       if (observation) {
         const origin = old.mediaStartAt ?? nextStartAt;
-        await this.intelligence.recordObservationsWith(manager, id, old.cameraId, origin, [observation]);
+        await this.intelligence.recordObservationsWith(manager, id, old.cameraId, origin, [
+          observation,
+        ]);
       }
       const updated = await manager.findOneBy(RecordingEventEntity, { id });
       return updated ? toEventRecord(toRawEvent(updated)) : null;
@@ -324,15 +325,19 @@ export class RecordingStore {
       await this.archive.clearWith(manager, id);
       const current = await manager.findOneBy(RecordingEventEntity, { id });
       const resolvedMediaStart = mediaStartAt ?? current?.mediaStartAt ?? null;
-      await manager.update(RecordingEventEntity, { id }, {
-        status,
-        duration,
-        bytes,
-        error,
-        playbackVersion,
-        mediaStartAt: resolvedMediaStart,
-        localOriginal: true,
-      });
+      await manager.update(
+        RecordingEventEntity,
+        { id },
+        {
+          status,
+          duration,
+          bytes,
+          error,
+          playbackVersion,
+          mediaStartAt: resolvedMediaStart,
+          localOriginal: true,
+        },
+      );
       if (resolvedMediaStart !== null) {
         await this.intelligence.alignEventMediaStartWith(manager, id, resolvedMediaStart);
       }
@@ -369,42 +374,55 @@ export class RecordingStore {
     await this.write((manager) => this.archive.clearWith(manager, id, variant));
   }
 
-  async archiveGeneration(): Promise<number> {
-    return this.read(async (manager) => {
-      const row = await manager.findOneBy(EventArchiveStateEntity, { id: 1 });
-      if (!row) throw Error('recording_archive_state_missing');
-      return row.generation;
-    });
+  archiveGeneration(): Promise<number> {
+    return this.archive.generation();
   }
 
-  async markArchiveChanged(): Promise<void> {
-    await this.write(async (manager) => {
-      await manager.query('UPDATE event_archive_state SET generation=generation+1 WHERE id=1');
-    });
+  markArchiveChanged(): Promise<void> {
+    return this.archive.markChanged();
   }
 
-  list(options: RecordingEventListOptions = {}): Promise<{
-    events: EventRecord[];
-    newestCursor: string | null;
-    nextCursor: string | null;
-  }> {
+  isMediaPinned(id: string): boolean {
+    return this.mediaManager.isMediaPinned(id);
+  }
+  isMediaEvicting(id: string): boolean {
+    return this.mediaManager.isMediaEvicting(id);
+  }
+  overridesSnapshot(): Record<string, Record<string, unknown>> {
+    return Object.fromEntries(this.overrideCache.entries());
+  }
+  list(options: RecordingEventListOptions = {}) {
     return this.read(() => this.queries.list(options));
   }
-
   recordedDays(options: { cameraId: string; boundaries: number[] }): Promise<number[]> {
     return this.read(() => this.queries.recordedDays(options));
   }
-
   recording(): Promise<EventRecord[]> {
     return this.read(() => this.queries.recording());
   }
-
   totals() {
     return this.read(() => this.queries.totals());
   }
-
   path(id: string, extension = 'mp4'): string {
     return this.mediaManager.path(id, extension);
+  }
+  pinMedia(id: string, signal?: AbortSignal): Promise<() => void> {
+    return this.mediaManager.pinMedia(id, signal);
+  }
+  evictMedia(id: string): (() => void) | null {
+    return this.mediaManager.evictMedia(id);
+  }
+  reconcileLocalMedia(probe?: (path: string) => Promise<unknown>): Promise<void> {
+    return this.mediaManager.reconcileLocalMedia(probe);
+  }
+  prune(options: { retention_days: number; max_storage_gb?: number }, now = Date.now()) {
+    return this.mediaManager.prune(options, now);
+  }
+  listLocalMedia(cursor: string, limit: number) {
+    return this.read(() => this.queries.listLocalMedia(cursor, limit));
+  }
+  listPrunableEvents() {
+    return this.read(() => this.queries.listPrunableEvents());
   }
 
   setLocal(id: string, variant: 'original' | 'prepared', present: boolean): Promise<void> {
@@ -414,29 +432,6 @@ export class RecordingStore {
     return this.write(async (manager) => {
       await manager.update(RecordingEventEntity, { id }, { [property]: present });
     });
-  }
-
-  pinMedia(id: string, signal?: AbortSignal): Promise<() => void> {
-    return this.mediaManager.pinMedia(id, signal);
-  }
-
-  evictMedia(id: string): (() => void) | null {
-    return this.mediaManager.evictMedia(id);
-  }
-
-  reconcileLocalMedia(probe?: (path: string) => Promise<unknown>): Promise<void> {
-    return this.mediaManager.reconcileLocalMedia(probe);
-  }
-
-  prune(
-    options: { retention_days: number; max_storage_gb?: number },
-    now = Date.now(),
-  ): Promise<number> {
-    return this.mediaManager.prune(options, now);
-  }
-
-  listLocalMedia(cursor: string, limit: number) {
-    return this.read(() => this.queries.listLocalMedia(cursor, limit));
   }
 
   setLocalMedia(items: readonly MissingLocalMedia[]): Promise<void> {
@@ -452,10 +447,6 @@ export class RecordingStore {
     await this.write(async (manager) => {
       await manager.delete(CameraAvailabilityEntity, { endAt: LessThan(cutoff) });
     });
-  }
-
-  listPrunableEvents() {
-    return this.read(() => this.queries.listPrunableEvents());
   }
 
   async deleteEvent(id: string): Promise<void> {

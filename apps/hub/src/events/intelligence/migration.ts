@@ -7,7 +7,13 @@
 
 import { Table, TableIndex } from 'typeorm';
 import type { MigrationInterface, QueryRunner } from 'typeorm';
-import { boolCol, boolDefault, floatCol, int64Col, isPostgresSource } from '../../storage/dialect.js';
+import {
+  boolCol,
+  boolDefault,
+  floatCol,
+  int64Col,
+  isPostgresSource,
+} from '../../storage/dialect.js';
 
 /**
  * Purely additive migration for Activity Assist spatial maps, frame-accurate bounding-box

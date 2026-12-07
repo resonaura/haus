@@ -121,13 +121,12 @@ export interface ActivityKnownPerson {
 }
 
 export interface ActivityCapabilities {
-  readonly engine: string;
-  readonly onnxRuntime: boolean;
-  readonly objectModel: boolean;
-  readonly faceModel: boolean;
-  readonly appearanceModel: boolean;
-  readonly categories: string[];
-  readonly modelsDir?: string;
+  readonly ortAvailable: boolean;
+  readonly objectModelLoaded: boolean;
+  readonly faceDetectLoaded: boolean;
+  readonly faceRecLoaded: boolean;
+  readonly objectBackend: string;
+  readonly personBackend: string;
 }
 
 const VALID_TARGETS = new Set<string>(['person', 'pet', 'vehicle', 'package', 'object', 'motion']);
@@ -138,7 +137,9 @@ export function parseActivityTargets(raw: unknown): ActivityTargetKind[] | undef
     ...new Set(
       raw
         .map((item) => (item === 'animal' ? 'pet' : item))
-        .filter((item): item is ActivityTargetKind => typeof item === 'string' && VALID_TARGETS.has(item)),
+        .filter(
+          (item): item is ActivityTargetKind => typeof item === 'string' && VALID_TARGETS.has(item),
+        ),
     ),
   ];
   return targets.length ? targets : undefined;

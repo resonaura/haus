@@ -77,9 +77,10 @@
     "vitest": "^5.0.5"
   },
   "scripts": {
-    "dev": "node scripts/dev.ts",
+    "dev": "bun --conditions=development scripts/gpui/dev.ts",
     "dev:web": "vite --config vite.web.config.ts --host 127.0.0.1",
     "dev:gpui": "bun --conditions=development scripts/gpui/dev.ts",
+    "dev:electron": "node scripts/dev.ts",
     "build:gpui": "tsc -p scripts/gpui && bun scripts/gpui/build.ts",
     "check:gpui": "bun --conditions=development scripts/check-gpui.ts && bun --conditions=development scripts/check-pairing.ts && bun --conditions=development scripts/gpui/checks/native-leaves.tsx",
     "check:gpui:packed": "bun --conditions=development scripts/gpui/packed.ts",

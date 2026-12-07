@@ -113,9 +113,7 @@ export class ActivityPeopleCatalog {
     });
   }
 
-  get(
-    id: string,
-  ): Promise<(KnownPersonRecord & { samples: KnownPersonSampleRecord[] }) | null> {
+  get(id: string): Promise<(KnownPersonRecord & { samples: KnownPersonSampleRecord[] }) | null> {
     return this.ops.read(async (manager) => {
       const row = await manager.findOneBy(ActivityKnownPersonEntity, { id });
       if (!row) return null;
@@ -254,7 +252,11 @@ export class ActivityPeopleCatalog {
         personId,
       });
       if ((deleted.affected ?? 0) > 0) {
-        await manager.update(ActivityKnownPersonEntity, { id: personId }, { updatedAt: Date.now() });
+        await manager.update(
+          ActivityKnownPersonEntity,
+          { id: personId },
+          { updatedAt: Date.now() },
+        );
         return true;
       }
       return false;

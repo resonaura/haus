@@ -6,6 +6,7 @@
  */
 
 #include "vision.hpp"
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>

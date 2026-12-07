@@ -12,8 +12,7 @@ const EVENT_MAP_PATH = /^\/api\/events\/[a-f0-9-]{36}\/map$/;
 const CAMERA_ACTIVITY_MAP_PATH = /^\/api\/cameras\/camera\.[a-z0-9_]+\/activity-map$/;
 const PERSON_PATH = /^\/api\/activity\/people\/[a-f0-9-]{36}$/;
 const PERSON_SAMPLES_PATH = /^\/api\/activity\/people\/[a-f0-9-]{36}\/samples$/;
-const PERSON_SAMPLE_ITEM_PATH =
-  /^\/api\/activity\/people\/[a-f0-9-]{36}\/samples\/[a-f0-9-]{36}$/;
+const PERSON_SAMPLE_ITEM_PATH = /^\/api\/activity\/people\/[a-f0-9-]{36}\/samples\/[a-f0-9-]{36}$/;
 
 const ALLOWED_TARGETS = new Set([
   'person',

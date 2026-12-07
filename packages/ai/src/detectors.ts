@@ -79,25 +79,21 @@ function parseDetectorStartOptions(input: Record<string, unknown>): DetectorStar
     options.minConfidence = input.minConfidence;
   }
   if (Array.isArray(input.knownPeople)) {
-    options.knownPeople = input.knownPeople
-      .slice(0, 128)
-      .flatMap((entry): KnownPersonProfile[] => {
-        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return [];
-        const rec = entry as Record<string, unknown>;
-        if (typeof rec.id !== 'string' || typeof rec.name !== 'string' || !Array.isArray(rec.samples))
-          return [];
-        const samples = rec.samples
-          .slice(0, 16)
-          .flatMap((sample) => {
-            if (!sample || typeof sample !== 'object' || Array.isArray(sample)) return [];
-            const srec = sample as Record<string, unknown>;
-            if (typeof srec.model !== 'string' || !Array.isArray(srec.embedding)) return [];
-            const embedding = srec.embedding.slice(0, 512).map((n) => Number(n));
-            if (embedding.some((n) => !Number.isFinite(n))) return [];
-            return [{ model: srec.model, embedding }];
-          });
-        return [{ id: rec.id, name: rec.name, samples }];
+    options.knownPeople = input.knownPeople.slice(0, 128).flatMap((entry): KnownPersonProfile[] => {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return [];
+      const rec = entry as Record<string, unknown>;
+      if (typeof rec.id !== 'string' || typeof rec.name !== 'string' || !Array.isArray(rec.samples))
+        return [];
+      const samples = rec.samples.slice(0, 16).flatMap((sample) => {
+        if (!sample || typeof sample !== 'object' || Array.isArray(sample)) return [];
+        const srec = sample as Record<string, unknown>;
+        if (typeof srec.model !== 'string' || !Array.isArray(srec.embedding)) return [];
+        const embedding = srec.embedding.slice(0, 512).map((n) => Number(n));
+        if (embedding.some((n) => !Number.isFinite(n))) return [];
+        return [{ model: srec.model, embedding }];
       });
+      return [{ id: rec.id, name: rec.name, samples }];
+    });
   }
   return options;
 }
@@ -207,9 +203,7 @@ export class Detectors {
           ? { recognizePeople: options.recognizePeople }
           : {}),
         ...(options.knownPeople ? { knownPeople: options.knownPeople } : {}),
-        ...(options.performanceProfile
-          ? { performanceProfile: options.performanceProfile }
-          : {}),
+        ...(options.performanceProfile ? { performanceProfile: options.performanceProfile } : {}),
         ...(options.minConfidence !== undefined ? { minConfidence: options.minConfidence } : {}),
         onDetection: (event: DetectionEvent) => {
           if (this.jobs.get(id) !== job) return;
