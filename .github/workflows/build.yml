@@ -33,7 +33,13 @@ jobs:
           enable-cache: true
       - run: pnpm install --frozen-lockfile
       - name: Install Python HA runtime dependencies
-        run: uv sync --frozen
+        run: |
+          uv sync --frozen
+          constraints="$(.venv/bin/python -c 'import pathlib, homeassistant; print(pathlib.Path(homeassistant.__file__).with_name("package_constraints.txt"))')"
+          .venv/bin/python apps/hub/deploy/requirements.py \
+            bluetooth bluetooth_adapters homekit_controller local_calendar mqtt ssdp tuya usb xiaomi_ble zeroconf \
+            > /tmp/ha-flow-requirements.txt
+          uv pip install --python .venv/bin/python -c "$constraints" -r /tmp/ha-flow-requirements.txt
       - name: Install native build and media fixture tools
         run: |
           sudo apt-get update

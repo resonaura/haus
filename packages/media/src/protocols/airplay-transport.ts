@@ -284,8 +284,18 @@ export class AirPlayRtspSenderClient {
   }): Promise<{ readonly serverAudioPort: number; readonly encrypted: boolean }> {
     await resolveAndValidateMediaHost(this.host, this.port, this.trustPolicy, 'tcp:');
     this.tcp = await new Promise((resolve, reject) => {
-      const s = connect({ host: this.host, port: this.port }, () => resolve(s));
-      s.once('error', reject);
+      const s = connect({ host: this.host, port: this.port }, () => {
+        clearTimeout(timer);
+        resolve(s);
+      });
+      const timer = setTimeout(() => {
+        s.destroy(new Error(`airplay_tcp_connect_timeout:${this.host}:${this.port}`));
+      }, 3_000);
+      timer.unref?.();
+      s.once('error', (err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
     });
     const udp = createSocket('udp4');
     await new Promise<void>((resolve, reject) => {

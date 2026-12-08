@@ -73,13 +73,21 @@ export class AirPlay2HapSenderClient {
     this.packetizer = new AirPlay2AudioPacketizer(inputSampleRate, this.sessionId);
   }
 
-  private async openTcp(port: number): Promise<TcpSocket> {
+  private async openTcp(port: number, connectTimeoutMs = 3_000): Promise<TcpSocket> {
     return new Promise((resolve, reject) => {
       const sock = connect({ host: this.host, port }, () => {
+        clearTimeout(timer);
         sock.setNoDelay(true);
         resolve(sock);
       });
-      sock.once('error', reject);
+      const timer = setTimeout(() => {
+        sock.destroy(new Error(`airplay2_tcp_connect_timeout:${this.host}:${port}`));
+      }, connectTimeoutMs);
+      timer.unref?.();
+      sock.once('error', (err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
     });
   }
 

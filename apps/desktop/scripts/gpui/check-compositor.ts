@@ -148,7 +148,10 @@ async function checkLiquidGlassOpticalRefractionOnMetal(): Promise<void> {
       Math.round(panel.width * 0.75),
       Math.round(panel.height * 0.5),
     );
-    const topRimPixel = samplePixel(panel, Math.round(panel.width * 0.5), 1);
+    // Sample at ~0.65-0.75pt inside the top border (y=0 on 1x VM displays, y=1 on 2x Retina)
+    // so the 1pt analytical specular rim band is measured accurately at every display scale.
+    const topRimY = Math.min(panel.height - 1, Math.floor(0.75 * panel.scale));
+    const topRimPixel = samplePixel(panel, Math.round(panel.width * 0.5), topRimY);
     const centerPixel = samplePixel(
       panel,
       Math.round(panel.width * 0.5),
