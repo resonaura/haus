@@ -89,7 +89,14 @@ jobs:
           node-version: '24'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm desktop:build
+      - if: matrix.platform != 'win'
+        run: pnpm desktop:build
+      - if: matrix.platform == 'win'
+        shell: bash
+        run: |
+          pnpm exec turbo run build --filter="@haus/desktop^..." --filter="!@gpuix/native" --filter="!@haus/icons"
+          pnpm --filter @haus/icons exec tsc -p tsconfig.build.json
+          pnpm --filter @haus/desktop build
       - if: matrix.platform == 'win'
         name: Check native HWND and legacy acrylic bridge
         timeout-minutes: 2

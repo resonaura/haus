@@ -2938,7 +2938,7 @@ impl GpuixRenderer {
                 spec_json,
                 response,
             })?;
-            return recv_ui_response(receiver, "animate_motion_value").map_err(Error::from_reason);
+            return recv_ui_response(receiver, "animate_motion_value")?.map_err(Error::from_reason);
         }
 
         #[cfg(not(any(
@@ -2977,7 +2977,7 @@ impl GpuixRenderer {
                 config_json,
                 response,
             })?;
-            return recv_ui_response(receiver, "configure_motion_value")
+            return recv_ui_response(receiver, "configure_motion_value")?
                 .map_err(Error::from_reason);
         }
 

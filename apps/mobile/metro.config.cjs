@@ -12,7 +12,7 @@ const { resolve, sep } = require('node:path');
 const config = getDefaultConfig(__dirname);
 const typescriptSources = [
   resolve(__dirname, 'src'),
-  ...['core', 'ha', 'state', 'ui', 'haptics', 'touchbar'].map((name) =>
+  ...['core', 'ha', 'state', 'ui', 'icons', 'haptics', 'touchbar'].map((name) =>
     resolve(__dirname, '../../packages', name, 'src'),
   ),
 ].map((directory) => directory.concat(sep));
