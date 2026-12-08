@@ -32,20 +32,20 @@ jobs:
         with:
           enable-cache: true
       - run: pnpm install --frozen-lockfile
-      - name: Install Python HA runtime dependencies
-        run: |
-          uv sync --frozen
-          constraints="$(.venv/bin/python -c 'import pathlib, homeassistant; print(pathlib.Path(homeassistant.__file__).with_name("package_constraints.txt"))')"
-          .venv/bin/python apps/hub/deploy/requirements.py \
-            bluetooth bluetooth_adapters homekit_controller local_calendar mqtt ssdp tuya usb xiaomi_ble zeroconf \
-            > /tmp/ha-flow-requirements.txt
-          uv pip install --python .venv/bin/python -c "$constraints" -r /tmp/ha-flow-requirements.txt
       - name: Install native build and media fixture tools
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             ffmpeg cmake g++ clang pkg-config libxkbcommon-dev libxkbcommon-x11-dev \
             libwayland-dev libxcb1-dev libasound2-dev libfontconfig1-dev libssl-dev libvulkan-dev
+      - name: Install Python HA runtime dependencies
+        run: |
+          uv sync --frozen
+          constraints="$(.venv/bin/python -c 'import pathlib, homeassistant; print(pathlib.Path(homeassistant.__file__).with_name("package_constraints.txt"))')"
+          .venv/bin/python apps/hub/deploy/requirements.py \
+            bluetooth bluetooth_adapters dhcp homekit_controller local_calendar mqtt ssdp tuya usb xiaomi_ble zeroconf \
+            > /tmp/ha-flow-requirements.txt
+          uv pip install --python .venv/bin/python -c "$constraints" -r /tmp/ha-flow-requirements.txt
       - name: Build native C++ audio runtime for Linux tests
         run: |
           cmake -S packages/media/native -B .cache/media-audio/linux-x64 -DCMAKE_BUILD_TYPE=Release -DHAUS_BUILD_CAMERA_ENGINE=OFF
