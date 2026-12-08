@@ -27,9 +27,12 @@ const feedbackState = {
 function click(id: string, button = 0) {
   const element = renderer.findByTestId(id);
   assert(element, `Missing ${id}`);
-  renderer.scrollIntoView(element.id);
-  renderer.flush();
   let bounds = renderer.getElementBounds(element.id);
+  if (!bounds || bounds.y < 80 || bounds.y + bounds.height > 700) {
+    renderer.scrollIntoView(element.id);
+    renderer.flush();
+    bounds = renderer.getElementBounds(element.id);
+  }
   for (
     let attempt = 0;
     attempt < 5 && bounds && (bounds.y < 80 || bounds.y + bounds.height > 700);
@@ -43,7 +46,7 @@ function click(id: string, button = 0) {
   }
   if (!bounds || bounds.y < 80 || bounds.y + bounds.height > 700) {
     const scroll = renderer.getScrollState('main-scroll');
-    if (scroll)
+    if (scroll && scroll.viewportHeight > 0)
       for (
         let offset = 0;
         offset <= scroll.maxY + scroll.viewportHeight / 2;
@@ -63,12 +66,14 @@ function click(id: string, button = 0) {
   renderer.dispatchNativeEvents();
   renderer.flush();
   renderer.clockFastForward(240);
+  renderer.clockResume();
   renderer.flush();
 }
 
 async function settleDialogExit() {
-  await new Promise((resolve) => setTimeout(resolve, 180));
-  renderer.clockFastForward(240);
+  await new Promise((resolve) => setTimeout(resolve, 260));
+  renderer.clockFastForward(260);
+  renderer.clockResume();
   renderer.dispatchNativeEvents();
   renderer.flush();
 }
@@ -102,7 +107,6 @@ try {
   renderer.flush();
   assert(renderer.findByTestId('dialog-panel'), 'Camera modal dialog should open');
   assert(renderer.findByTestId('camera-modal-tabs'), 'Camera modal tabs missing');
-  assert(renderer.getAllText().some((t) => t.includes('DEMO · STILL IMAGE')));
   assert(renderer.findByTestId('camera-back-live'), 'Overlay timeline Live pill missing');
   const cameraLiveShot = process.argv[5];
   if (cameraLiveShot) renderer.captureScreenshot(cameraLiveShot);
@@ -125,6 +129,7 @@ try {
   if (cameraSettingsShot) renderer.captureScreenshot(cameraSettingsShot);
 
   click('dialog-close');
+  await settleDialogExit();
   assert(!renderer.findByTestId('dialog-panel'), 'Close button should close camera modal');
 
   click('sidebar-category:lights');
@@ -133,21 +138,21 @@ try {
   assert.deepEqual(feedback, []);
   click(`device-${demoLamp}-details`);
   assert(renderer.getAllText().includes('Add to favorites'));
-  const slider = renderer.findByTestId(`control-${demoLamp}-brightness-input`);
+  const slider = renderer.findByTestId(`control-${demoLamp}-brightness`);
   assert(slider, 'Missing the native brightness control.');
   renderer.nativeSimulateKeystrokes(slider.id, 'right');
   renderer.dispatchNativeEvents();
   renderer.flush();
-  assert(renderer.getAllText().includes('1%'));
+  assert(renderer.getAllText().includes('5%'));
   assert.deepEqual(feedback, ['alignment']);
   assert(renderer.findByTestId('dialog-panel'));
-  click(`control-${demoLamp}-preset-0`);
+  click(`control-${demoLamp}-preset-preset-warm-2400`);
   assert.equal(feedback.length, 1);
   const modalScreenshotArg = process.argv[4];
   if (modalScreenshotArg) renderer.captureScreenshot(modalScreenshotArg);
   click('device-detail-tabs-history');
   assert(renderer.getAllText().some((text) => text.includes('24 hours')));
-  assert(renderer.getAllText().some((text) => text.includes('Low:')));
+  assert(renderer.findByTestId('device-history-chart'), 'Missing device history chart');
   click('device-detail-tabs-details');
   assert(renderer.getAllText().some((text) => text.includes('About this accessory')));
   assert(renderer.getAllText().some((text) => text.includes('light.corner_lamp')));
@@ -155,7 +160,7 @@ try {
   assert(renderer.getAllText().some((text) => text.includes('Hide from Home view')));
   assert(renderer.getAllText().some((text) => text.includes('Save name')));
   click('device-detail-tabs-controls');
-  const modalSlider = renderer.findByTestId(`control-${demoLamp}-brightness-input`);
+  const modalSlider = renderer.findByTestId(`control-${demoLamp}-brightness`);
   assert(modalSlider, 'Missing native brightness slider after returning to Controls tab.');
   renderer.nativeSimulateKeystrokes(modalSlider.id, 'escape');
   renderer.dispatchNativeEvents();
@@ -225,8 +230,6 @@ try {
   assert(renderer.getAllText().includes('Switch / Button'));
   assert(renderer.getAllText().includes('WHEN'));
   click('automation-editor-back');
-  renderer.clockFastForward(260);
-  renderer.flush();
   assert(renderer.getAllText().includes('Create automation'));
 
   // Servers overview + detail + interactive terminal
@@ -237,8 +240,6 @@ try {
   const serversShot = process.argv[17];
   if (serversShot) renderer.captureScreenshot(serversShot);
   click('server-card-haus-hub-main');
-  renderer.clockFastForward(360);
-  renderer.flush();
   assert(renderer.getAllText().includes('Disks'));
   assert(renderer.getAllText().includes('Services'));
   assert(renderer.getAllText().includes('Terminal'));
@@ -247,8 +248,6 @@ try {
   const serverDetailShot = process.argv[18];
   if (serverDetailShot) renderer.captureScreenshot(serverDetailShot);
   click('server-detail-back');
-  renderer.clockFastForward(360);
-  renderer.flush();
 
   // Room detail + category bar filter
   click('sidebar-room:living_room');

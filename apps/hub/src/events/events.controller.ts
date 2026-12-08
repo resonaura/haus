@@ -330,7 +330,7 @@ export class EventsController {
       res.header('Content-Length', result.size);
     }
 
-    res.raw.socket?.setNoDelay(true);
+    res.raw.socket?.setNoDelay?.(true);
     res.code(result.status);
 
     if (Buffer.isBuffer(result.stream)) {

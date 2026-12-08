@@ -44,21 +44,28 @@ try {
   live.renderer.flush();
   const address = live.renderer.findByTestId('hub-url');
   assert(address, 'Missing the GPUIX connection input');
-  live.renderer.nativeSimulateKeystrokes(address.id, 'h');
+  live.renderer.nativeSimulateKeystrokes(address.id, '1 2 7 . 0 . 0 . 1');
   live.renderer.dispatchNativeEvents();
   live.renderer.nativeSimulateKeystrokes(address.id, 'enter');
   live.renderer.dispatchNativeEvents();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  live.renderer.flush();
+  for (let i = 0; i < 20 && !live.renderer.findByTestId('hub-code'); i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    live.renderer.dispatchNativeEvents();
+    live.renderer.flush();
+  }
   const code = live.renderer.findByTestId('hub-code');
   assert(code, 'Missing the GPUIX pairing code input');
   live.renderer.nativeSimulateKeystrokes(code.id, '1 2 3 4 enter');
   live.renderer.dispatchNativeEvents();
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  for (let i = 0; i < 20 && (!confirmation || runtime.getSnapshot().error === null); i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    live.renderer.dispatchNativeEvents();
+    live.renderer.flush();
+  }
   assert.deepEqual(requests, [
-    'http://h/api/auth/identity',
-    'http://h/api/auth/challenge',
-    'http://h/api/auth/confirm',
+    'http://127.0.0.1/api/auth/identity',
+    'http://127.0.0.1/api/auth/challenge',
+    'http://127.0.0.1/api/auth/confirm',
   ]);
   assert(confirmation && typeof confirmation === 'object');
   assert.equal(Reflect.get(confirmation, 'challengeCode'), '1234');

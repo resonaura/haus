@@ -216,6 +216,11 @@ export class HubMediaService implements OnModuleInit, OnModuleDestroy {
     });
     this.localReceiver = boot.receiver;
     this.receiverOutputSink = boot.outputSink;
+    this.senderPool.registerPeerTransportSecret(
+      `discovered:haus-native:haus-hub:${this.hubId}`,
+      `hub-rx:${this.hubId}`,
+      this.sharedSecret,
+    );
     this.unsubs = boot.unsubs;
     this.pttReaperTimer = boot.reaperTimer;
     this.lanScanner = createProductionMediaLanScanner(this.hubId, (obs) =>
@@ -330,8 +335,8 @@ export class HubMediaService implements OnModuleInit, OnModuleDestroy {
       homeId,
       existingEntities: [...this.homeEntities.values()],
       observations: [
-        ...buildLocalHubReceiverObservations(this.hubId, homeId, this.localReceiver?.status(), now),
         ...this.observations.values(),
+        ...buildLocalHubReceiverObservations(this.hubId, homeId, this.localReceiver?.status(), now),
       ],
       manualRules: this.manualRules,
       now,

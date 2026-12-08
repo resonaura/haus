@@ -40,7 +40,7 @@ jobs:
             wdk_arch: arm64
             cl_arch: _ARM64_
             entry_sym: DriverEntry
-            inf_os: 10_ARM64
+            inf_os: 10_VB_ARM64,10_CO_ARM64,10_NI_ARM64,10_GE_ARM64
 
     steps:
       - uses: actions/checkout@v7.0.1

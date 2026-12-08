@@ -61,7 +61,7 @@ export function VerticalBrightnessControl({
   readonly onToggle?: () => void;
   readonly onCommitBrightness?: (pctValue: number) => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme, haptics } = useHausUi();
   const dark = theme.mode === 'dark';
   const [draftPct, setDraftPct] = useState<number>();
   const [editing, setEditing] = useState(false);
@@ -112,8 +112,10 @@ export function VerticalBrightnessControl({
 
   const commitBrightnessValue = (next: number) => {
     const clamped = clampBrightnessPct(next);
+    const changed = clamped !== brightnessPct;
     setDraftPct(undefined);
     if (canDim && onCommitBrightness) {
+      if (!disabled && changed) haptics?.perform('detent');
       onCommitBrightness(clamped);
     }
   };
@@ -135,13 +137,16 @@ export function VerticalBrightnessControl({
   const handleSliderKeyDown = (event: HostKeyEvent) => {
     if (disabled || !canDim) return;
     const step = event.shiftKey ? 10 : 5;
+    const key = event.key.toLowerCase();
     let next: number | undefined;
-    if (event.key === 'ArrowUp' || event.key === 'ArrowRight') next = shownPct + step;
-    else if (event.key === 'ArrowDown' || event.key === 'ArrowLeft') next = shownPct - step;
-    else if (event.key === 'PageUp') next = shownPct + 10;
-    else if (event.key === 'PageDown') next = shownPct - 10;
-    else if (event.key === 'Home') next = 0;
-    else if (event.key === 'End') next = 100;
+    if (key === 'arrowup' || key === 'up' || key === 'arrowright' || key === 'right')
+      next = shownPct + step;
+    else if (key === 'arrowdown' || key === 'down' || key === 'arrowleft' || key === 'left')
+      next = shownPct - step;
+    else if (key === 'pageup') next = shownPct + 10;
+    else if (key === 'pagedown') next = shownPct - 10;
+    else if (key === 'home') next = 0;
+    else if (key === 'end') next = 100;
     if (next === undefined) return;
     event.preventDefault();
     commitBrightnessValue(next);

@@ -481,12 +481,11 @@ export class DefaultCameraService implements CameraService {
     const cam = this.cameras.get(resolvedId);
     if (cam) cam.homekit = { ...cam.homekit, enabled: valid.enabled, processor: valid.processor };
     if (this.store) await this.store.patchCamera(resolvedId, { homekit: valid });
-    else {
+    else
       this.memoryOverrides.set(resolvedId, {
         ...this.memoryOverrides.get(resolvedId),
         homekit: valid,
       });
-    }
     this.backups?.markChanged();
     if (this.homekit) {
       await this.homekit.tick();

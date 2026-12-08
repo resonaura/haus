@@ -45,7 +45,7 @@ function makeEntry(overrides: Partial<Entry> = {}): Entry {
     recordingActive: true,
     configuration: {
       prebufferLength: 4000,
-      eventTriggerOptions: 1,
+      eventTriggerTypes: [Hap.EventTriggerOption.MOTION],
       mediaContainerConfiguration: { type: 0, fragmentLength: 4000 },
       videoCodec: {
         type: 0,

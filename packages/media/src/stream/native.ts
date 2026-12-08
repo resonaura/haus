@@ -417,7 +417,6 @@ export class NativeCameraMedia {
   closeViewer(viewerId: string, owner?: string): void {
     this.viewerManager.closeViewer(viewerId, owner);
   }
-
   startHomeKit(options: NativeHomeKitStreamOptions): Promise<boolean> {
     return startNativeHomeKitStream(this, options);
   }
@@ -427,20 +426,17 @@ export class NativeCameraMedia {
   openTransportStream(id: string, signal: AbortSignal): Promise<Readable | undefined> {
     return openNativeTransportStream(this, id, signal);
   }
-
   async trackTermination(child: ChildProcess): Promise<void> {
     const task = terminateChildProcess(child).finally(() => this.terminating.delete(task));
     this.terminating.add(task);
     return task;
   }
-
   private startWatchdog(): void {
     this.stopWatchdog();
     const timer = setInterval(() => this.checkProducers(), 5000);
     timer.unref?.();
     this.watchdogTimer = timer;
   }
-
   private stopWatchdog(): void {
     clearInterval(this.watchdogTimer);
     this.watchdogTimer = undefined;

@@ -47,7 +47,7 @@ describe('captureRtspFrame', () => {
     const runtime = scriptRuntime(
       `if (!process.argv.includes('nobuffer')) process.exit(2); process.stdout.write(Buffer.from('${hex}', 'hex'), () => process.exit(69));`,
     );
-    const buf = await captureRtspFrame(runtime, 'rtsp://127.0.0.1:554/ch1');
+    const buf = await captureRtspFrame(runtime, 'rtsp://192.0.2.10:554/ch1');
     expect(buf.equals(VALID_JPEG)).toBe(true);
   });
 

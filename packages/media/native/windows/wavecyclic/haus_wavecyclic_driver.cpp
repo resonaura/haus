@@ -208,7 +208,7 @@ NTSTATUS AddXpDevice(PDRIVER_OBJECT drv_obj, PDEVICE_OBJECT pdo) {
 } // namespace
 
 extern "C" DRIVER_INITIALIZE DriverEntry;
-extern "C" NTSTATUS NTAPI DriverEntry(PDRIVER_OBJECT drv_obj, PUNICODE_STRING reg_path) {
+extern "C" NTSTATUS DriverEntry(PDRIVER_OBJECT drv_obj, PUNICODE_STRING reg_path) {
     return PcInitializeAdapterDriver(drv_obj, reg_path, AddXpDevice);
 }
 #endif
