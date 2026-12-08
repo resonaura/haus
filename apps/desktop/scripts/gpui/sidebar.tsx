@@ -42,7 +42,24 @@ assert.equal(bridge.readFlag(appKitWindow, 'titlebarAppearsTransparent'), true);
     origin: koffi.struct({ x: 'double', y: 'double' }),
     size: koffi.struct({ width: 'double', height: 'double' }),
   });
-  const sendRect = objc.func('objc_msgSend', rectStruct, ['void *', 'void *']);
+  // NSRect (32 bytes) uses objc_msgSend_stret on Intel macOS and objc_msgSend on Apple Silicon.
+  const sendRectRaw =
+    process.arch === 'x64'
+      ? objc.func('objc_msgSend_stret', 'void', [
+          koffi.out(koffi.pointer(rectStruct)),
+          'void *',
+          'void *',
+        ])
+      : objc.func('objc_msgSend', rectStruct, ['void *', 'void *']);
+  const sendRect = (
+    target: unknown,
+    selector: unknown,
+  ): { origin: { x: number; y: number }; size: { width: number; height: number } } => {
+    if (process.arch !== 'x64') return sendRectRaw(target, selector);
+    const out = {};
+    sendRectRaw(out, target, selector);
+    return out as { origin: { x: number; y: number }; size: { width: number; height: number } };
+  };
   const sendButton = objc.func('objc_msgSend', 'void *', ['void *', 'void *', 'uint64']);
   const sendUlong = objc.func('objc_msgSend', 'uint64', ['void *', 'void *']);
 

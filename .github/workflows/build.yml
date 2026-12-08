@@ -114,7 +114,13 @@ jobs:
         with:
           node-version: '24'
           cache: pnpm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
       - run: pnpm install --frozen-lockfile
+      - if: matrix.platform == 'linux'
+        name: Install Linux build and packaging tools
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends cmake g++ libasound2-dev libarchive-tools rpm zstd
       - if: matrix.platform != 'win'
         run: pnpm desktop:build
       - if: matrix.platform == 'win'
@@ -127,8 +133,6 @@ jobs:
         name: Check native HWND and legacy acrylic bridge
         timeout-minutes: 2
         run: pnpm --filter @haus/desktop check:windows-material
-      - if: matrix.platform == 'linux'
-        run: sudo apt-get update && sudo apt-get install --yes libarchive-tools rpm zstd
       - run: pnpm --filter @haus/desktop package:release --${{ matrix.platform }} --${{ matrix.arch }} --publish never
       - uses: actions/upload-artifact@v7.0.2
         with:
