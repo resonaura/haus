@@ -26,6 +26,17 @@
       ],
       "outputs": ["dist/**"]
     },
+    "@haus/web#build": {
+      "dependsOn": [
+        "@haus/core#build",
+        "@haus/ha#build",
+        "@haus/icons#build",
+        "@haus/ui#build",
+        "@haus/client#build",
+        "@haus/host#build"
+      ],
+      "outputs": ["dist/**"]
+    },
     "@haus/desktop#build": {
       "dependsOn": [
         "@haus/core#build",

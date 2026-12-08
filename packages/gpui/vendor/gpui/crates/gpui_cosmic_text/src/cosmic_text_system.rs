@@ -114,6 +114,30 @@ impl CosmicTextSystem {
             system_font_fallback: system_font_fallback.to_string(),
         }))
     }
+
+    /// Initializes `CosmicTextSystem` without calling `fontdb::Database::load_system_fonts()`
+    /// (which imports Vista+ `SHGetKnownFolderPath` on Windows). Instead loads explicit
+    /// bundled font directories and `%WINDIR%\Fonts` via NT 4.0/XP-safe `GetWindowsDirectoryW`.
+    pub fn new_legacy_windows(options: &crate::LegacyFontOptions) -> Self {
+        let db = crate::legacy_fonts::build_legacy_font_db(options);
+        let font_system = FontSystem::new_with_locale_and_db(options.locale.clone(), db);
+
+        Self(RwLock::new(CosmicTextSystemState {
+            font_system,
+            scratch: ShapeBuffer::default(),
+            swash_scale_context: ScaleContext::new(),
+            pending_glyph_images: HashMap::default(),
+            loaded_fonts: Vec::new(),
+            font_ids_by_family_cache: HashMap::default(),
+            system_font_fallback: options.system_font_fallback.clone(),
+        }))
+    }
+
+    /// Loads all font files from a directory into the active `fontdb` database.
+    pub fn load_font_dir(&self, dir: &std::path::Path) {
+        let mut state = self.0.write();
+        crate::legacy_fonts::load_dir_if_exists(state.font_system.db_mut(), dir);
+    }
 }
 
 impl PlatformTextSystem for CosmicTextSystem {
@@ -1033,8 +1057,16 @@ fn face_info_into_properties(
 }
 
 fn check_is_known_emoji_font(postscript_name: &str) -> bool {
-    // TODO: Include other common emoji fonts
-    postscript_name == "NotoColorEmoji"
+    matches!(
+        postscript_name,
+        "NotoColorEmoji"
+            | "Twemoji"
+            | "TwemojiMozilla"
+            | "TwemojiCOLR"
+            | "SegoeUIEmoji"
+            | "AppleColorEmoji"
+    ) || postscript_name.contains("ColorEmoji")
+        || postscript_name.contains("Twemoji")
 }
 
 #[cfg(test)]

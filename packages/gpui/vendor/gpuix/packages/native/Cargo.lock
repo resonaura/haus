@@ -2383,6 +2383,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "gpui_cosmic_text"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "collections",
+ "cosmic-text",
+ "gpui",
+ "itertools 0.14.0",
+ "log",
+ "parking_lot",
+ "profiling",
+ "smallvec",
+ "swash",
+ "unicode-bidi",
+ "unicode-segmentation",
+ "windows 0.61.3",
+ "zed-font-kit",
+]
+
+[[package]]
 name = "gpui_linux"
 version = "0.1.0"
 dependencies = [
@@ -2492,6 +2512,7 @@ dependencies = [
  "gpui_macos",
  "gpui_web",
  "gpui_windows",
+ "gpui_windows_legacy",
 ]
 
 [[package]]
@@ -2563,9 +2584,9 @@ dependencies = [
  "anyhow",
  "bytemuck",
  "collections",
- "cosmic-text",
  "etagere",
  "gpui",
+ "gpui_cosmic_text",
  "gpui_util",
  "itertools 0.14.0",
  "log",
@@ -2573,13 +2594,9 @@ dependencies = [
  "profiling",
  "raw-window-handle",
  "smallvec",
- "swash",
- "unicode-bidi",
- "unicode-segmentation",
  "web-sys",
  "web-time",
  "wgpu",
- "zed-font-kit",
 ]
 
 [[package]]
@@ -2607,6 +2624,30 @@ dependencies = [
  "windows-core 0.61.2",
  "windows-numerics 0.2.0",
  "windows-registry 0.5.3",
+]
+
+[[package]]
+name = "gpui_windows_legacy"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "collections",
+ "etagere",
+ "futures",
+ "gpui",
+ "gpui_cosmic_text",
+ "gpui_util",
+ "image",
+ "itertools 0.14.0",
+ "log",
+ "parking_lot",
+ "raw-window-handle",
+ "rayon",
+ "scheduler",
+ "smallvec",
+ "uuid",
+ "windows 0.61.3",
+ "windows-core 0.61.2",
 ]
 
 [[package]]
@@ -2876,6 +2917,7 @@ version = "0.1.0"
 dependencies = [
  "rustls",
  "rustls-platform-verifier",
+ "webpki-root-certs 1.0.9",
 ]
 
 [[package]]

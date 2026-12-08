@@ -25,6 +25,28 @@ for (const rel of input.paths) {
 process.stdout.write(JSON.stringify(out));
 `;
 
+export const LIST_DIR_FILES_SCRIPT = `
+const fs = require('node:fs');
+const path = require('node:path');
+const input = JSON.parse(fs.readFileSync(0, 'utf8'));
+const out = [];
+function walk(absDir, relPrefix) {
+  if (!fs.existsSync(absDir)) return;
+  for (const entry of fs.readdirSync(absDir, { withFileTypes: true })) {
+    const abs = path.join(absDir, entry.name);
+    const rel = relPrefix + '/' + entry.name;
+    if (entry.isDirectory()) walk(abs, rel);
+    else if (entry.isFile()) out.push(rel);
+  }
+}
+for (const dir of input.dirs || []) {
+  const clean = String(dir).replace(/^\\/+|\\/+$/g, '');
+  if (!clean || clean.includes('..')) continue;
+  walk(path.join(input.appDir, clean), clean);
+}
+process.stdout.write(JSON.stringify(out));
+`;
+
 export const BACKUP_STAGE_SCRIPT = `
 const fs = require('node:fs');
 const path = require('node:path');
@@ -45,7 +67,21 @@ for (const rel of input.paths) {
     addedFiles.push(rel);
   }
 }
-process.stdout.write(JSON.stringify({ existingFiles, addedFiles }));
+const existingAbsFiles = [];
+const addedAbsFiles = [];
+for (const abs of input.absPaths || []) {
+  const clean = String(abs);
+  if (!clean.startsWith('/') || clean.includes('..')) continue;
+  if (fs.existsSync(clean)) {
+    const dst = path.join(tmpDir, '__abs', clean.slice(1));
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    fs.copyFileSync(clean, dst);
+    existingAbsFiles.push(clean);
+  } else {
+    addedAbsFiles.push(clean);
+  }
+}
+process.stdout.write(JSON.stringify({ existingFiles, addedFiles, existingAbsFiles, addedAbsFiles }));
 `;
 
 export const APPLY_AND_VERIFY_SCRIPT = `
@@ -72,8 +108,22 @@ for (const item of manifest.files) {
   if (actual !== item.sha256) {
     throw new Error('sha256_mismatch:' + item.relPath);
   }
-  if (item.relPath.endsWith('.js') || item.relPath.endsWith('.mjs')) jsFiles.push(dst);
+  if (
+    !item.relPath.startsWith('dist/public/') &&
+    (item.relPath.endsWith('.js') || item.relPath.endsWith('.mjs'))
+  ) {
+    jsFiles.push(dst);
+  }
   if (item.relPath.endsWith('.py')) pyFiles.push(dst);
+}
+
+for (const rel of cfg.removePaths || []) {
+  const clean = String(rel).replace(/^\\/+/, '');
+  if (!clean || clean.includes('..') || !clean.startsWith('dist/public/')) continue;
+  const dst = path.join(cfg.appDir, clean);
+  if (fs.existsSync(dst)) {
+    fs.rmSync(dst, { force: true });
+  }
 }
 
 for (const dir of touchedDirs) {
@@ -156,6 +206,21 @@ for (const rel of cfg.existingFiles) {
 }
 for (const rel of cfg.addedFiles) {
   fs.rmSync(path.join(cfg.appDir, rel), { force: true });
+}
+for (const abs of cfg.existingAbsFiles || []) {
+  if (!String(abs).startsWith('/') || String(abs).includes('..')) continue;
+  const src = path.join(cfg.restoreDir, '__abs', abs.slice(1));
+  if (fs.existsSync(src)) {
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    const tmp = abs + '.haus-tmp';
+    fs.copyFileSync(src, tmp);
+    if (abs.startsWith('/usr/local/bin/')) fs.chmodSync(tmp, 0o755);
+    fs.renameSync(tmp, abs);
+  }
+}
+for (const abs of cfg.addedAbsFiles || []) {
+  if (!String(abs).startsWith('/') || String(abs).includes('..')) continue;
+  fs.rmSync(abs, { force: true });
 }
 fs.rmSync(cfg.restoreDir, { recursive: true, force: true });
 `;

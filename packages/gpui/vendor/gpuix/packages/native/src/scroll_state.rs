@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
-#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+#[cfg(feature = "napi-binding")]
 use napi_derive::napi;
 
 use crate::scroll_shadow::ScrollEdgeOpacities;
@@ -9,14 +9,20 @@ use crate::style::ScrollBindDesc;
 
 #[derive(Debug, Clone, Default)]
 #[cfg_attr(
-    all(target_arch = "wasm32", target_os = "unknown"),
+    any(
+        feature = "embedded-host",
+        all(target_arch = "wasm32", target_os = "unknown")
+    ),
     derive(serde::Serialize)
 )]
 #[cfg_attr(
-    all(target_arch = "wasm32", target_os = "unknown"),
+    any(
+        feature = "embedded-host",
+        all(target_arch = "wasm32", target_os = "unknown")
+    ),
     serde(rename_all = "camelCase")
 )]
-#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), napi(object))]
+#[cfg_attr(feature = "napi-binding", napi(object))]
 pub struct NativeScrollState {
     /// Current horizontal offset (0 at left edge, negative when scrolled right).
     pub offset_x: f64,

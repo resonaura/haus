@@ -19,7 +19,9 @@ import type { Transactions } from '../storage/transactions.js';
 import { AuthController } from './auth.controller.js';
 import { AuthGuard } from './auth.guard.js';
 import { HubAuthService, type HubAuthConfig } from './service.js';
-import { HUB_AUTH_SERVICE } from './tokens.js';
+import { HUB_AUTH_SERVICE, HUB_WEB_DATA_DIR } from './tokens.js';
+import { WebAuthController } from './web-auth.controller.js';
+import { HubWebSessionService } from './web-session.js';
 import { HubConnectionSecurity } from '../http/security.js';
 
 function readSecretFile(filePath: string | undefined): string | undefined {
@@ -76,7 +78,7 @@ function isHubAuthService(
 
 @Global()
 @Module({
-  controllers: [AuthController],
+  controllers: [AuthController, WebAuthController],
   providers: [
     {
       provide: HUB_AUTH_SERVICE,
@@ -84,10 +86,15 @@ function isHubAuthService(
         createDefaultAuthService(undefined, transactions),
       inject: [{ token: CATALOG_TRANSACTIONS, optional: true }],
     },
+    {
+      provide: HUB_WEB_DATA_DIR,
+      useFactory: () => process.env.HAUS_DATA_DIR ?? process.env.HAUS_DATA,
+    },
     HubConnectionSecurity,
+    HubWebSessionService,
     AuthGuard,
   ],
-  exports: [HUB_AUTH_SERVICE, AuthGuard, HubConnectionSecurity],
+  exports: [HUB_AUTH_SERVICE, AuthGuard, HubConnectionSecurity, HubWebSessionService],
 })
 export class AuthModule implements OnModuleInit {
   constructor(
@@ -109,28 +116,37 @@ export class AuthModule implements OnModuleInit {
     }
   }
 
-  static forRoot(serviceOrConfig?: HubAuthService | HubAuthConfig): DynamicModule {
+  static forRoot(
+    serviceOrConfig?: HubAuthService | HubAuthConfig,
+    options?: { readonly dataDirectory?: string },
+  ): DynamicModule {
+    const dataDirProvider = {
+      provide: HUB_WEB_DATA_DIR,
+      useValue: options?.dataDirectory ?? process.env.HAUS_DATA_DIR ?? process.env.HAUS_DATA,
+    };
     if (isHubAuthService(serviceOrConfig)) {
       return {
         global: true,
         module: AuthModule,
-        controllers: [AuthController],
+        controllers: [AuthController, WebAuthController],
         providers: [
           {
             provide: HUB_AUTH_SERVICE,
             useValue: serviceOrConfig,
           },
+          dataDirProvider,
           HubConnectionSecurity,
+          HubWebSessionService,
           AuthGuard,
         ],
-        exports: [HUB_AUTH_SERVICE, AuthGuard, HubConnectionSecurity],
+        exports: [HUB_AUTH_SERVICE, AuthGuard, HubConnectionSecurity, HubWebSessionService],
       };
     }
 
     return {
       global: true,
       module: AuthModule,
-      controllers: [AuthController],
+      controllers: [AuthController, WebAuthController],
       providers: [
         {
           provide: HUB_AUTH_SERVICE,
@@ -138,10 +154,12 @@ export class AuthModule implements OnModuleInit {
             createDefaultAuthService(serviceOrConfig, transactions),
           inject: [{ token: CATALOG_TRANSACTIONS, optional: true }],
         },
+        dataDirProvider,
         HubConnectionSecurity,
+        HubWebSessionService,
         AuthGuard,
       ],
-      exports: [HUB_AUTH_SERVICE, AuthGuard, HubConnectionSecurity],
+      exports: [HUB_AUTH_SERVICE, AuthGuard, HubConnectionSecurity, HubWebSessionService],
     };
   }
 }

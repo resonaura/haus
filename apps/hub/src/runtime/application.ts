@@ -18,6 +18,7 @@ import { createHubLogger } from './logger.js';
 import { assessWslEnvironment } from './wsl.js';
 import { openHybridHubListener } from '../http/secure.js';
 import { openLocalBrowserHttpsListener } from '../http/local-tls.js';
+import { openHubWebListeners } from '../http/web-listener.js';
 import { HubConnectionSecurity } from '../http/security.js';
 
 const wslLog = createHubLogger('Hub');
@@ -141,6 +142,16 @@ export function createHubService(options: HubServiceOptions = {}): Service {
         }
       } catch {
         options.diagnostic?.('hub_local_https_unavailable');
+      }
+      try {
+        const webListeners = await openHubWebListeners(server, {
+          address: config.address,
+          httpPort: address.port,
+          env: config.env,
+        });
+        if (webListeners) resources.defer(() => webListeners.close());
+      } catch {
+        options.diagnostic?.('hub_web_listener_unavailable');
       }
       try {
         const advertise =

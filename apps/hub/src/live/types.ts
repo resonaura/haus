@@ -24,6 +24,11 @@ export interface LiveState {
   registryChanged?: boolean;
 }
 
+export interface LiveClientMeta {
+  readonly sessionId?: string;
+  readonly clientId?: string;
+}
+
 export interface LiveService {
   publish(topic: string, options?: LivePublishOptions): void;
   getState(topic?: string, options?: LivePublishOptions): LiveState;
@@ -31,7 +36,9 @@ export interface LiveService {
   setRevision(revision: string): void;
   setSourcesProvider(provider: () => unknown[]): void;
   authorize(header: string | undefined): boolean;
-  addClient(socket: WebSocket): void;
+  resolveSession?(header: string | undefined): LiveClientMeta | undefined;
+  addClient(socket: WebSocket, meta?: LiveClientMeta): void;
   removeClient(socket: WebSocket): void;
+  disconnectSession?(clientId: string, sessionId?: string): void;
   getClientCount(): number;
 }

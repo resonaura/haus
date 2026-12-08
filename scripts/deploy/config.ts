@@ -9,6 +9,14 @@ import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { extname, join, posix, resolve } from 'node:path';
 
+export type NativeBinaryName = 'haus-camera-media' | 'haus-vision-worker' | 'haus-icon-worker';
+
+export const VALID_NATIVE_BINARIES = new Set<NativeBinaryName>([
+  'haus-camera-media',
+  'haus-vision-worker',
+  'haus-icon-worker',
+]);
+
 export interface DeployMapping {
   readonly localDir: string;
   readonly containerDir: string;
@@ -24,6 +32,8 @@ export interface DeployTargetConfig {
   readonly container: string;
   readonly containerAppDir: string;
   readonly healthUrl: string;
+  readonly webHealthUrl?: string;
+  readonly webPort80?: boolean;
   readonly healthTimeoutSec: number;
   readonly backupDir: string;
   readonly keepBackups: number;
@@ -31,6 +41,8 @@ export interface DeployTargetConfig {
   readonly syncMode: 'changed-only' | 'all';
   readonly include?: readonly string[];
   readonly preservePaths: readonly string[];
+  readonly nativeBinaries: readonly NativeBinaryName[];
+  readonly ortVersion?: string;
   readonly patchNestBodyParser?: boolean;
 }
 
@@ -52,8 +64,11 @@ export interface DeployCliOptions {
   readonly configPath: string;
   readonly targetNames: readonly string[];
   readonly pathFilters: readonly string[];
+  readonly nativeFilters: readonly NativeBinaryName[];
   readonly dryRun: boolean;
   readonly skipBuild: boolean;
+  readonly skipNative: boolean;
+  readonly rebuildNative: boolean;
   readonly rollback: boolean;
   readonly backupId?: string;
   readonly status: boolean;
@@ -63,7 +78,28 @@ export interface DeployCliOptions {
 const SAFE_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
 const SAFE_SSH_RE = /^[a-zA-Z0-9._@-]+$/;
 const SAFE_CHOWN_RE = /^[a-zA-Z0-9_.-]+:[a-zA-Z0-9_.-]+$/;
-const ALLOWED_EXTENSIONS = new Set(['.js', '.mjs', '.cjs', '.json', '.py', '.sql']);
+const SAFE_VERSION_RE = /^[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.]+)?$/;
+const ALLOWED_EXTENSIONS = new Set([
+  '.js',
+  '.mjs',
+  '.cjs',
+  '.json',
+  '.py',
+  '.sql',
+  '.sh',
+  '.gz',
+  '.html',
+  '.css',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.webp',
+  '.svg',
+  '.ico',
+  '.woff',
+  '.woff2',
+  '.webmanifest',
+]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -164,6 +200,20 @@ export function parseDeployConfig(raw: unknown): DeployConfig {
       throw new Error(`healthUrl must use http or https in ${ctx}`);
     }
 
+    let webHealthUrl: string | undefined;
+    if (item.webHealthUrl !== undefined) {
+      webHealthUrl = requireString(item, 'webHealthUrl', ctx);
+      let parsedWebUrl: URL;
+      try {
+        parsedWebUrl = new URL(webHealthUrl);
+      } catch {
+        throw new Error(`Invalid webHealthUrl "${webHealthUrl}" in ${ctx}`);
+      }
+      if (parsedWebUrl.protocol !== 'http:' && parsedWebUrl.protocol !== 'https:') {
+        throw new Error(`webHealthUrl must use http or https in ${ctx}`);
+      }
+    }
+
     const healthTimeoutSec = Number(item.healthTimeoutSec ?? 90);
     if (!Number.isFinite(healthTimeoutSec) || healthTimeoutSec < 5 || healthTimeoutSec > 600) {
       throw new Error(`healthTimeoutSec must be between 5 and 600 in ${ctx}`);
@@ -197,6 +247,20 @@ export function parseDeployConfig(raw: unknown): DeployConfig {
     const preservePaths = parseStringArray(item.preservePaths, 'preservePaths', ctx).map(
       normalizeRelPath,
     );
+    const nativeBinariesRaw = parseStringArray(item.nativeBinaries, 'nativeBinaries', ctx);
+    const nativeBinaries: NativeBinaryName[] = nativeBinariesRaw.map((bin) => {
+      if (!VALID_NATIVE_BINARIES.has(bin as NativeBinaryName)) {
+        throw new Error(`Invalid native binary "${bin}" in ${ctx}`);
+      }
+      return bin as NativeBinaryName;
+    });
+    const ortVersion =
+      typeof item.ortVersion === 'string' && item.ortVersion.trim()
+        ? item.ortVersion.trim()
+        : undefined;
+    if (ortVersion && !SAFE_VERSION_RE.test(ortVersion)) {
+      throw new Error(`Invalid ortVersion "${ortVersion}" in ${ctx}`);
+    }
 
     return {
       name,
@@ -208,6 +272,8 @@ export function parseDeployConfig(raw: unknown): DeployConfig {
       container,
       containerAppDir: containerAppDir.replace(/\/+$/, ''),
       healthUrl,
+      ...(webHealthUrl ? { webHealthUrl } : {}),
+      ...(item.webPort80 === true ? { webPort80: true } : {}),
       healthTimeoutSec,
       backupDir: backupDir.replace(/\/+$/, ''),
       keepBackups,
@@ -215,6 +281,8 @@ export function parseDeployConfig(raw: unknown): DeployConfig {
       syncMode: syncModeRaw,
       include,
       preservePaths,
+      nativeBinaries,
+      ...(ortVersion ? { ortVersion } : {}),
       patchNestBodyParser: Boolean(item.patchNestBodyParser),
     };
   });
@@ -310,8 +378,11 @@ export function parseCliArgs(argv: readonly string[]): DeployCliOptions {
   let configPath = '.local/deploy-hubs.json';
   const targetNames: string[] = [];
   const pathFilters: string[] = [];
+  const nativeFilters: NativeBinaryName[] = [];
   let dryRun = false;
   let skipBuild = false;
+  let skipNative = false;
+  let rebuildNative = false;
   let rollback = false;
   let backupId: string | undefined;
   let status = false;
@@ -323,6 +394,8 @@ export function parseCliArgs(argv: readonly string[]): DeployCliOptions {
     if (arg === '--help' || arg === '-h') help = true;
     else if (arg === '--dry-run') dryRun = true;
     else if (arg === '--skip-build') skipBuild = true;
+    else if (arg === '--skip-native') skipNative = true;
+    else if (arg === '--rebuild-native') rebuildNative = true;
     else if (arg === '--status') status = true;
     else if (arg === '--rollback') {
       rollback = true;
@@ -343,6 +416,14 @@ export function parseCliArgs(argv: readonly string[]): DeployCliOptions {
     } else if (arg === '--paths' && argv[i + 1]) {
       pathFilters.push(...(argv[i + 1] as string).split(',').filter(Boolean));
       i += 1;
+    } else if (arg === '--native' && argv[i + 1]) {
+      for (const name of (argv[i + 1] as string).split(',').filter(Boolean)) {
+        if (!VALID_NATIVE_BINARIES.has(name as NativeBinaryName)) {
+          throw new Error(`Unknown native binary "${name}"`);
+        }
+        nativeFilters.push(name as NativeBinaryName);
+      }
+      i += 1;
     } else {
       throw new Error(`Unknown CLI argument: ${arg}`);
     }
@@ -352,8 +433,11 @@ export function parseCliArgs(argv: readonly string[]): DeployCliOptions {
     configPath,
     targetNames,
     pathFilters,
+    nativeFilters,
     dryRun,
     skipBuild,
+    skipNative,
+    rebuildNative,
     rollback,
     backupId,
     status,

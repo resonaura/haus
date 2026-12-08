@@ -60,12 +60,34 @@ pub fn current_platform(headless: bool) -> Rc<dyn Platform> {
         Rc::new(gpui_macos::MacPlatform::new(headless))
     }
 
-    #[cfg(target_os = "windows")]
+    #[cfg(all(target_os = "windows", feature = "windows-legacy"))]
+    {
+        Rc::new(
+            gpui_windows_legacy::LegacyWindowsPlatform::new(headless)
+                .expect("failed to initialize legacy Windows platform"),
+        )
+    }
+
+    #[cfg(all(
+        target_os = "windows",
+        feature = "windows-modern",
+        not(feature = "windows-legacy")
+    ))]
     {
         Rc::new(
             gpui_windows::WindowsPlatform::new(headless)
                 .expect("failed to initialize Windows platform"),
         )
+    }
+
+    #[cfg(all(
+        target_os = "windows",
+        not(any(feature = "windows-modern", feature = "windows-legacy"))
+    ))]
+    {
+        compile_error!(
+            "Enable either the `windows-modern` or `windows-legacy` feature on `gpui_platform`."
+        );
     }
 
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]

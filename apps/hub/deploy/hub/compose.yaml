@@ -17,10 +17,12 @@ services:
       - "${HAUS_DOCKER_SOCKET_GID:?Set HAUS_DOCKER_SOCKET_GID to the Docker socket group ID}"
     ports:
       - '${PORT:-8790}:${PORT:-8790}'
+      - '${HAUS_WEB_PORT:-4287}:4287'
       - '${HAUS_MQTT_PORT:-1883}:1883'
       - '51828:51828'
     environment:
       PORT: ${PORT:-8790}
+      HAUS_WEB_PORT: ${HAUS_WEB_PORT:-4287}
       HAUS_BIND_ADDRESS: ${HAUS_BIND_ADDRESS:-0.0.0.0}
       HAUS_DATA_DIR: /data
       HAUS_HUB_NAME: ${HAUS_HUB_NAME:-Haus Hub}

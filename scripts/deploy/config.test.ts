@@ -17,6 +17,7 @@ import {
   parseDeployConfig,
   shouldPreservePath,
 } from './config.ts';
+import { computeNativeSourceHash, NATIVE_BINARY_SPECS } from './native.ts';
 import { buildSshArgs, shellQuote } from './remote.ts';
 
 const tempDirs: string[] = [];
@@ -48,6 +49,14 @@ describe('deploy-hubs config & manifest safety', () => {
     assert.ok(config.targets[0]?.preservePaths.includes('dist/auth/'));
     assert.ok(config.targets[0]?.preservePaths.includes('dist/nest.js'));
     assert.equal(config.targets[0]?.patchNestBodyParser, true);
+    assert.equal(config.targets[0]?.webHealthUrl, 'http://127.0.0.1:4287/');
+    assert.equal(config.targets[1]?.webHealthUrl, 'http://127.0.0.1:4287/');
+    assert.equal(config.targets[0]?.webPort80, true);
+    assert.deepEqual(config.targets[0]?.nativeBinaries, [
+      'haus-camera-media',
+      'haus-vision-worker',
+      'haus-icon-worker',
+    ]);
   });
 
   it('rejects unsafe container names, path traversal, invalid healthUrl, and duplicate targets', () => {
@@ -85,6 +94,18 @@ describe('deploy-hubs config & manifest safety', () => {
       /http or https/,
     );
     assert.throws(
+      () => parseDeployConfig(wrap([{ ...baseTarget, webHealthUrl: 'file:///etc/passwd' }])),
+      /webHealthUrl must use http or https/,
+    );
+    assert.throws(
+      () => parseDeployConfig(wrap([{ ...baseTarget, nativeBinaries: ['not-a-worker'] }])),
+      /Invalid native binary/,
+    );
+    assert.throws(
+      () => parseDeployConfig(wrap([{ ...baseTarget, ortVersion: '1.32.0;rm -rf /' }])),
+      /Invalid ortVersion/,
+    );
+    assert.throws(
       () => parseDeployConfig(wrap([{ ...baseTarget, preservePaths: ['../secret'] }])),
       /Invalid relative deploy path/,
     );
@@ -107,10 +128,14 @@ describe('deploy-hubs config & manifest safety', () => {
     const root = await mkdtemp(join(tmpdir(), 'haus-deploy-test-'));
     tempDirs.push(root);
     await mkdir(join(root, 'hub/dist/home'), { recursive: true });
+    await mkdir(join(root, 'hub/dist/public/assets'), { recursive: true });
     await mkdir(join(root, 'hub/dist/auth'), { recursive: true });
     await mkdir(join(root, 'kitsune/dist/ha-flow'), { recursive: true });
 
     await writeFile(join(root, 'hub/dist/home/scene-dispatch.js'), 'export const ok = 1;\n');
+    await writeFile(join(root, 'hub/dist/public/index.html'), '<!doctype html><html></html>\n');
+    await writeFile(join(root, 'hub/dist/public/assets/app.css'), 'body{}\n');
+    await writeFile(join(root, 'hub/dist/public/haus.png'), 'png-bytes');
     await writeFile(join(root, 'hub/dist/home/scene-dispatch.d.ts'), 'export const ok: number;\n');
     await writeFile(join(root, 'hub/dist/home/scene-dispatch.js.map'), '{}');
     await writeFile(join(root, 'hub/dist/home/._scene-dispatch.js'), 'mac-junk');
@@ -133,8 +158,9 @@ describe('deploy-hubs config & manifest safety', () => {
           container: 'haus-hub',
           containerAppDir: '/app',
           healthUrl: 'http://127.0.0.1:8790/health',
+          webHealthUrl: 'http://127.0.0.1:4287/',
           backupDir: '/home/user/backups',
-          include: ['dist/home/', 'node_modules/@haus/kitsune/dist/ha-flow/'],
+          include: ['dist/home/', 'dist/public/', 'node_modules/@haus/kitsune/dist/ha-flow/'],
           preservePaths: ['dist/auth/'],
         },
       ],
@@ -146,7 +172,13 @@ describe('deploy-hubs config & manifest safety', () => {
     const files = await collectDeployFiles(root, config.mappings, target);
     assert.deepEqual(
       files.map((f) => f.relPath),
-      ['dist/home/scene-dispatch.js', 'node_modules/@haus/kitsune/dist/ha-flow/entities.py'],
+      [
+        'dist/home/scene-dispatch.js',
+        'dist/public/assets/app.css',
+        'dist/public/haus.png',
+        'dist/public/index.html',
+        'node_modules/@haus/kitsune/dist/ha-flow/entities.py',
+      ],
     );
     assert.match(files[0]?.sha256 ?? '', /^[0-9a-f]{64}$/);
 
@@ -172,14 +204,26 @@ describe('deploy-hubs config & manifest safety', () => {
         configPath: '.local/deploy-hubs.json',
         targetNames: ['miku', 'pi'],
         pathFilters: ['dist/home/'],
+        nativeFilters: [],
         dryRun: true,
         skipBuild: true,
+        skipNative: false,
+        rebuildNative: false,
         rollback: false,
         backupId: undefined,
         status: false,
         help: false,
       },
     );
+
+    const nativeCli = parseCliArgs([
+      '--native',
+      'haus-vision-worker,haus-icon-worker',
+      '--rebuild-native',
+    ]);
+    assert.deepEqual(nativeCli.nativeFilters, ['haus-vision-worker', 'haus-icon-worker']);
+    assert.equal(nativeCli.rebuildNative, true);
+    assert.throws(() => parseCliArgs(['--native', 'invalid-bin']), /Unknown native binary/);
 
     const rb = parseCliArgs(['--rollback', 'pi', '--backup', '20261120-010000']);
     assert.equal(rb.rollback, true);
@@ -188,5 +232,27 @@ describe('deploy-hubs config & manifest safety', () => {
 
     assert.throws(() => parseCliArgs(['--unknown-flag']), /Unknown CLI argument/);
     assert.equal(shellQuote("a'b;rm -rf /"), "'a'\\''b;rm -rf /'");
+  });
+
+  it('computes deterministic native C++ source hashes while ignoring obj/ and build/', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'haus-native-hash-'));
+    tempDirs.push(root);
+    await mkdir(join(root, 'packages/icons/native/src'), { recursive: true });
+    await mkdir(join(root, 'packages/icons/native/obj'), { recursive: true });
+    await writeFile(
+      join(root, 'packages/icons/native/CMakeLists.txt'),
+      'cmake_minimum_required(VERSION 3.16)\n',
+    );
+    await writeFile(join(root, 'packages/icons/native/src/main.cpp'), 'int main() { return 0; }\n');
+    await writeFile(join(root, 'packages/icons/native/obj/main.o'), 'ignored-obj-1');
+
+    const h1 = await computeNativeSourceHash(root, NATIVE_BINARY_SPECS['haus-icon-worker']);
+    await writeFile(join(root, 'packages/icons/native/obj/main.o'), 'ignored-obj-2');
+    const h2 = await computeNativeSourceHash(root, NATIVE_BINARY_SPECS['haus-icon-worker']);
+    assert.equal(h1, h2);
+
+    await writeFile(join(root, 'packages/icons/native/src/main.cpp'), 'int main() { return 1; }\n');
+    const h3 = await computeNativeSourceHash(root, NATIVE_BINARY_SPECS['haus-icon-worker']);
+    assert.notEqual(h1, h3);
   });
 });

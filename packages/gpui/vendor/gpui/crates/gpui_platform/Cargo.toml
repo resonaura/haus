@@ -12,13 +12,15 @@ workspace = true
 path = "src/gpui_platform.rs"
 
 [features]
-default = []
+default = ["windows-modern"]
 font-kit = ["gpui_macos/font-kit"]
-test-support = ["gpui/test-support", "gpui_macos/test-support", "gpui_windows/test-support"]
-screen-capture = ["gpui/screen-capture", "gpui_macos/screen-capture", "gpui_windows/screen-capture", "gpui_linux/screen-capture"]
+test-support = ["gpui/test-support", "gpui_macos/test-support", "gpui_windows?/test-support"]
+screen-capture = ["gpui/screen-capture", "gpui_macos/screen-capture", "gpui_windows?/screen-capture", "gpui_linux/screen-capture"]
 runtime_shaders = ["gpui_macos/runtime_shaders"]
 wayland = ["gpui_linux/wayland"]
 x11 = ["gpui_linux/x11"]
+windows-modern = ["dep:gpui_windows", "gpui/windows-manifest"]
+windows-legacy = ["dep:gpui_windows_legacy"]
 
 [dependencies]
 gpui.workspace = true
@@ -27,8 +29,8 @@ gpui.workspace = true
 gpui_macos.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
-gpui_windows.workspace = true
-gpui = { workspace = true, features = ["windows-manifest"] }
+gpui_windows = { workspace = true, optional = true }
+gpui_windows_legacy = { workspace = true, optional = true }
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
 gpui_linux.workspace = true

@@ -145,18 +145,18 @@ std::vector<Detection> decode_nanodet_outputs(
   const VisionConfig& config
 ) {
   std::vector<Detection> candidates;
+  const size_t n_levels = cls_ptrs.size();
+  if ((n_levels != 3 && n_levels != 4) || reg_ptrs.size() != n_levels || input_size <= 0) {
+    return candidates;
+  }
   constexpr std::array<int, 4> strides = {8, 16, 32, 64};
   constexpr int reg_max = 7;
   constexpr int bins = reg_max + 1;
 
-  if (cls_ptrs.size() != strides.size() || reg_ptrs.size() != strides.size() || input_size <= 0) {
-    return candidates;
-  }
-
   const float scale_x = static_cast<float>(WIDTH) / static_cast<float>(input_size);
   const float scale_y = static_cast<float>(HEIGHT) / static_cast<float>(input_size);
 
-  for (size_t lvl = 0; lvl < strides.size(); ++lvl) {
+  for (size_t lvl = 0; lvl < n_levels; ++lvl) {
     const float* cls = cls_ptrs[lvl];
     const float* reg = reg_ptrs[lvl];
     if (cls == nullptr || reg == nullptr) continue;
@@ -232,6 +232,169 @@ void l2_normalize(std::vector<float>& vec) noexcept {
   if (norm > 1e-6f) {
     const float inv = 1.0f / norm;
     for (float& v : vec) v *= inv;
+  }
+}
+
+std::vector<FaceDetection> decode_yunet_outputs(
+  const std::array<const float*, 3>& cls_ptrs,
+  const std::array<const float*, 3>& obj_ptrs,
+  const std::array<const float*, 3>& bbox_ptrs,
+  const std::array<const float*, 3>& kps_ptrs,
+  int input_size,
+  float score_threshold,
+  int crop_x,
+  int crop_y,
+  float inv_scale
+) {
+  std::vector<FaceDetection> faces;
+  if (input_size <= 0 || inv_scale <= 0.0f) return faces;
+  constexpr std::array<int, 3> strides = {8, 16, 32};
+
+  for (size_t lvl = 0; lvl < strides.size(); ++lvl) {
+    const float* cls = cls_ptrs[lvl];
+    const float* obj = obj_ptrs[lvl];
+    const float* bbox = bbox_ptrs[lvl];
+    const float* kps = kps_ptrs[lvl];
+    if (cls == nullptr || obj == nullptr || bbox == nullptr || kps == nullptr) continue;
+
+    const int stride = strides[lvl];
+    const int grid = input_size / stride;
+    for (int r = 0; r < grid; ++r) {
+      for (int c = 0; c < grid; ++c) {
+        const size_t idx = static_cast<size_t>(r * grid + c);
+        const float cs = std::clamp(cls[idx], 0.0f, 1.0f);
+        const float os = std::clamp(obj[idx], 0.0f, 1.0f);
+        const float score = std::sqrt(cs * os);
+        if (score < score_threshold) continue;
+
+        const float cx = (static_cast<float>(c) + bbox[idx * 4 + 0]) * static_cast<float>(stride);
+        const float cy = (static_cast<float>(r) + bbox[idx * 4 + 1]) * static_cast<float>(stride);
+        const float bw = std::exp(std::clamp(bbox[idx * 4 + 2], -8.0f, 8.0f)) * static_cast<float>(stride);
+        const float bh = std::exp(std::clamp(bbox[idx * 4 + 3], -8.0f, 8.0f)) * static_cast<float>(stride);
+
+        FaceDetection det{};
+        det.score = score;
+        det.box = {
+          .x1 = crop_x + static_cast<int>(std::lround((cx - bw * 0.5f) * inv_scale)),
+          .y1 = crop_y + static_cast<int>(std::lround((cy - bh * 0.5f) * inv_scale)),
+          .x2 = crop_x + static_cast<int>(std::lround((cx + bw * 0.5f) * inv_scale)),
+          .y2 = crop_y + static_cast<int>(std::lround((cy + bh * 0.5f) * inv_scale)),
+        };
+        if (det.box.width() < 6 || det.box.height() < 6) continue;
+        for (int n = 0; n < 5; ++n) {
+          const float lx = (kps[idx * 10 + static_cast<size_t>(2 * n)] + static_cast<float>(c)) * static_cast<float>(stride);
+          const float ly = (kps[idx * 10 + static_cast<size_t>(2 * n + 1)] + static_cast<float>(r)) * static_cast<float>(stride);
+          det.kps[2 * n] = static_cast<float>(crop_x) + lx * inv_scale;
+          det.kps[2 * n + 1] = static_cast<float>(crop_y) + ly * inv_scale;
+        }
+        faces.push_back(det);
+      }
+    }
+  }
+
+  std::sort(faces.begin(), faces.end(), [](const FaceDetection& a, const FaceDetection& b) {
+    return a.score > b.score;
+  });
+  std::vector<FaceDetection> kept;
+  for (const auto& f : faces) {
+    bool overlap = false;
+    for (const auto& k : kept) {
+      if (compute_overlap(k.box, f.box) > 0.35f) {
+        overlap = true;
+        break;
+      }
+    }
+    if (!overlap) kept.push_back(f);
+    if (kept.size() >= 8) break;
+  }
+  return kept;
+}
+
+void warp_aligned_face_nchw(
+  const uint8_t* bgr_data,
+  int width,
+  int height,
+  const FaceDetection& face,
+  std::vector<float>& out
+) {
+  constexpr int dst_sz = 112;
+  out.resize(static_cast<size_t>(3 * dst_sz * dst_sz));
+  if (bgr_data == nullptr || width <= 0 || height <= 0) return;
+
+  // Standard OpenCV SFace 112x112 target landmarks (right eye, left eye, nose, right/left mouth).
+  constexpr float dst[5][2] = {
+    {38.2946f, 51.6963f},
+    {73.5318f, 51.5014f},
+    {56.0252f, 71.7366f},
+    {41.5493f, 92.3655f},
+    {70.7299f, 92.2041f},
+  };
+  constexpr float dst_mx = 56.02616f;
+  constexpr float dst_my = 71.90078f;
+
+  float src_mx = 0.0f;
+  float src_my = 0.0f;
+  for (int i = 0; i < 5; ++i) {
+    src_mx += face.kps[2 * i];
+    src_my += face.kps[2 * i + 1];
+  }
+  src_mx *= 0.2f;
+  src_my *= 0.2f;
+
+  float denom = 0.0f;
+  float num_a = 0.0f;
+  float num_b = 0.0f;
+  for (int i = 0; i < 5; ++i) {
+    const float sx = face.kps[2 * i] - src_mx;
+    const float sy = face.kps[2 * i + 1] - src_my;
+    const float dx = dst[i][0] - dst_mx;
+    const float dy = dst[i][1] - dst_my;
+    denom += sx * sx + sy * sy;
+    num_a += sx * dx + sy * dy;
+    num_b += sx * dy - sy * dx;
+  }
+  if (denom < 1e-4f) return;
+
+  const float a = num_a / denom;
+  const float b = num_b / denom;
+  const float s2 = a * a + b * b;
+  if (s2 < 1e-6f) return;
+  const float tx = dst_mx - (a * src_mx - b * src_my);
+  const float ty = dst_my - (b * src_mx + a * src_my);
+  const float inv_s2 = 1.0f / s2;
+
+  constexpr size_t plane = static_cast<size_t>(dst_sz * dst_sz);
+  for (int y = 0; y < dst_sz; ++y) {
+    for (int x = 0; x < dst_sz; ++x) {
+      const float ux = static_cast<float>(x) - tx;
+      const float uy = static_cast<float>(y) - ty;
+      const float sx = (a * ux + b * uy) * inv_s2;
+      const float sy = (-b * ux + a * uy) * inv_s2;
+      const size_t dst_idx = static_cast<size_t>(y * dst_sz + x);
+      if (sx < 0.0f || sy < 0.0f || sx > static_cast<float>(width - 1) || sy > static_cast<float>(height - 1)) {
+        out[dst_idx] = 0.0f;
+        out[plane + dst_idx] = 0.0f;
+        out[2 * plane + dst_idx] = 0.0f;
+        continue;
+      }
+      const int x0 = std::clamp(static_cast<int>(std::floor(sx)), 0, width - 1);
+      const int y0 = std::clamp(static_cast<int>(std::floor(sy)), 0, height - 1);
+      const int x1 = std::min(width - 1, x0 + 1);
+      const int y1 = std::min(height - 1, y0 + 1);
+      const float fx = sx - static_cast<float>(x0);
+      const float fy = sy - static_cast<float>(y0);
+      const int i00 = (y0 * width + x0) * 3;
+      const int i01 = (y0 * width + x1) * 3;
+      const int i10 = (y1 * width + x0) * 3;
+      const int i11 = (y1 * width + x1) * 3;
+      // SFace expects RGB channel order (`swapRB = true` in OpenCV blobFromImage).
+      for (int c = 0; c < 3; ++c) {
+        const int sc = 2 - c;
+        const float top = static_cast<float>(bgr_data[i00 + sc]) * (1.0f - fx) + static_cast<float>(bgr_data[i01 + sc]) * fx;
+        const float bot = static_cast<float>(bgr_data[i10 + sc]) * (1.0f - fx) + static_cast<float>(bgr_data[i11 + sc]) * fx;
+        out[static_cast<size_t>(c) * plane + dst_idx] = top * (1.0f - fy) + bot * fy;
+      }
+    }
   }
 }
 

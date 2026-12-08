@@ -9,6 +9,9 @@ license = "Apache-2.0"
 workspace = true
 
 [features]
+default = ["platform-verifier"]
+platform-verifier = ["dep:rustls-platform-verifier"]
+tls-webpki-roots = ["dep:webpki-root-certs"]
 test-support = []
 
 [lib]
@@ -17,4 +20,5 @@ doctest = true
 
 [dependencies]
 rustls.workspace = true
-rustls-platform-verifier.workspace = true
+rustls-platform-verifier = { workspace = true, optional = true }
+webpki-root-certs = { workspace = true, optional = true }

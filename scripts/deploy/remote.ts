@@ -14,6 +14,7 @@ import {
   APPLY_AND_VERIFY_SCRIPT,
   BACKUP_STAGE_SCRIPT,
   CHECKSUM_SCAN_SCRIPT,
+  LIST_DIR_FILES_SCRIPT,
   PATCH_NEST_BODY_PARSER_SCRIPT,
   RESTORE_BACKUP_SCRIPT,
 } from './container-scripts.ts';
@@ -32,6 +33,8 @@ export interface BackupManifest {
   readonly createdAt: string;
   readonly existingFiles: readonly string[];
   readonly addedFiles: readonly string[];
+  readonly existingAbsFiles?: readonly string[];
+  readonly addedAbsFiles?: readonly string[];
   readonly deployedChecksums: Readonly<Record<string, string>>;
 }
 
@@ -41,6 +44,7 @@ export interface TargetStatusReport {
   readonly running: boolean;
   readonly restartCount: number;
   readonly healthOk: boolean;
+  readonly webOk?: boolean;
   readonly healthDetail: string;
   readonly latestBackup: string | null;
 }
@@ -135,14 +139,27 @@ export function readRemoteChecksums(
   return JSON.parse(stdout) as Record<string, string | null>;
 }
 
+export function listRemoteDirFiles(target: DeployTargetConfig, dirs: readonly string[]): string[] {
+  if (dirs.length === 0) return [];
+  const stdout = requireSsh(
+    target,
+    dockerNodeCmd(target, LIST_DIR_FILES_SCRIPT),
+    'remote dir scan',
+    JSON.stringify({ appDir: target.containerAppDir, dirs }),
+  );
+  return JSON.parse(stdout) as string[];
+}
+
 export function createRemoteBackup(
   target: DeployTargetConfig,
   backupId: string,
   files: readonly ResolvedFileEntry[],
   gitSha: string,
+  removePaths: readonly string[] = [],
+  absPaths: readonly string[] = [],
 ): BackupManifest {
   const remoteBackupDir = `${target.backupDir}/deploy-${backupId}-${target.name}`;
-  const relPaths = files.map((f) => f.relPath);
+  const relPaths = [...new Set([...files.map((f) => f.relPath), ...removePaths])];
   if (target.patchNestBodyParser && !relPaths.includes('dist/nest.js')) {
     relPaths.push('dist/nest.js');
   }
@@ -151,11 +168,18 @@ export function createRemoteBackup(
     target,
     dockerNodeCmd(target, BACKUP_STAGE_SCRIPT),
     'backup staging',
-    JSON.stringify({ appDir: target.containerAppDir, backupId, paths: relPaths }),
+    JSON.stringify({ appDir: target.containerAppDir, backupId, paths: relPaths, absPaths }),
   );
-  const { existingFiles, addedFiles } = JSON.parse(scanJson) as {
+  const {
+    existingFiles,
+    addedFiles,
+    existingAbsFiles = [],
+    addedAbsFiles = [],
+  } = JSON.parse(scanJson) as {
     existingFiles: string[];
     addedFiles: string[];
+    existingAbsFiles?: string[];
+    addedAbsFiles?: string[];
   };
 
   const manifest: BackupManifest = {
@@ -165,6 +189,8 @@ export function createRemoteBackup(
     createdAt: new Date().toISOString(),
     existingFiles,
     addedFiles,
+    ...(existingAbsFiles.length > 0 ? { existingAbsFiles } : {}),
+    ...(addedAbsFiles.length > 0 ? { addedAbsFiles } : {}),
     deployedChecksums: Object.fromEntries(files.map((f) => [f.relPath, f.sha256])),
   };
 
@@ -191,8 +217,9 @@ export async function transferAndVerifyFiles(
   files: readonly ResolvedFileEntry[],
   backupId: string,
   pythonBin: string | null,
+  removePaths: readonly string[] = [],
 ): Promise<void> {
-  if (files.length === 0) return;
+  if (files.length === 0 && removePaths.length === 0) return;
 
   const localStage = await mkdtemp(join(tmpdir(), `haus-deploy-${target.name}-`));
   try {
@@ -232,11 +259,29 @@ export async function transferAndVerifyFiles(
         appDir: target.containerAppDir,
         chown: target.chown ?? null,
         pythonBin,
+        removePaths,
       }),
     );
   } finally {
     await rm(localStage, { recursive: true, force: true });
   }
+}
+
+export function ensureWebPort80Forwarder(target: DeployTargetConfig, image: string): boolean {
+  if (!target.webPort80) return false;
+  const check = runSsh(
+    target,
+    `docker inspect --format '{{.State.Running}}|{{.HostConfig.Memory}}|{{if .Config.Healthcheck}}{{index .Config.Healthcheck.Test 0}}{{end}}' haus-web-port80 2>/dev/null || echo false`,
+  );
+  if (check.stdout.trim() === 'true|67108864|NONE') return false;
+  const script =
+    "import net from 'node:net'; const s = net.createServer((c) => { c.setNoDelay(true); const u = net.connect({ host: '127.0.0.1', port: 4287 }); u.setNoDelay(true); c.pipe(u); u.pipe(c); const end = () => { c.destroy(); u.destroy(); }; c.on('error', end); u.on('error', end); c.on('close', () => u.destroy()); u.on('close', () => c.destroy()); }); s.listen(80, '0.0.0.0', () => console.log('haus-web-port80 listening on 0.0.0.0:80 -> 127.0.0.1:4287')); process.on('SIGTERM', () => s.close(() => process.exit(0))); process.on('SIGINT', () => s.close(() => process.exit(0)));";
+  requireSsh(
+    target,
+    `docker rm -f haus-web-port80 >/dev/null 2>&1 || true; docker run -d --name haus-web-port80 --restart unless-stopped --network host --read-only --no-healthcheck --cap-drop=ALL --cap-add=NET_BIND_SERVICE --security-opt no-new-privileges:true --memory=64m --pids-limit=32 --user 0:0 --entrypoint node ${shellQuote(image)} --input-type=module -e ${shellQuote(script)}`,
+    'ensure haus-web-port80 forwarder',
+  );
+  return true;
 }
 
 export function patchRemoteNestBodyParser(target: DeployTargetConfig): boolean {
@@ -280,6 +325,15 @@ export function restartAndVerifyHealth(
         );
       }
       if (running === 'true' && bodyLine.includes('"ok"')) {
+        if (target.webHealthUrl) {
+          const webCheck = runSsh(
+            target,
+            `curl -fsS --max-time 4 -H 'Accept: text/html' ${shellQuote(target.webHealthUrl)} 2>/dev/null || true`,
+          );
+          if (!/<!doctype html>/i.test(webCheck.stdout)) {
+            continue;
+          }
+        }
         const fatalCheck = runSsh(
           target,
           `docker logs --since ${shellQuote(startedAtIso)} ${shellQuote(target.container)} 2>&1 | grep -E "SyntaxError:|ERR_MODULE_NOT_FOUND|Cannot find module" | head -n 5 || true`,
@@ -330,15 +384,22 @@ export function rollbackRemoteTarget(target: DeployTargetConfig, backupId?: stri
     ].join(' && ');
     requireSsh(target, extractCmd, 'rollback archive extract');
 
+    const needsRoot = Boolean(
+      target.chown ||
+      (manifest.existingAbsFiles && manifest.existingAbsFiles.length > 0) ||
+      (manifest.addedAbsFiles && manifest.addedAbsFiles.length > 0),
+    );
     requireSsh(
       target,
-      dockerNodeCmd(target, RESTORE_BACKUP_SCRIPT, Boolean(target.chown)),
+      dockerNodeCmd(target, RESTORE_BACKUP_SCRIPT, needsRoot),
       'rollback file restore',
       JSON.stringify({
         restoreDir,
         appDir: target.containerAppDir,
         existingFiles: manifest.existingFiles,
         addedFiles: manifest.addedFiles,
+        existingAbsFiles: manifest.existingAbsFiles ?? [],
+        addedAbsFiles: manifest.addedAbsFiles ?? [],
         chown: target.chown ?? null,
       }),
     );
@@ -367,7 +428,10 @@ export function inspectTargetStatus(target: DeployTargetConfig): TargetStatusRep
     `state=$(docker inspect --format '{{.State.Running}}|{{.RestartCount}}|{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' ${shellQuote(target.container)} 2>/dev/null || echo 'false|0|none')`,
     `body=$(curl -fsS --max-time 8 --retry 1 --retry-delay 1 ${shellQuote(target.healthUrl)} 2>/dev/null || echo 'UNREACHABLE')`,
     `latest=$(readlink ${shellQuote(`${target.backupDir}/latest-${target.name}`)} 2>/dev/null || echo 'NONE')`,
-    `printf '%s\\n%s\\n%s\\n' "$state" "$body" "$latest"`,
+    target.webHealthUrl
+      ? `web=$(curl -fsS --max-time 5 -H 'Accept: text/html' ${shellQuote(target.webHealthUrl)} 2>/dev/null | grep -qi '<!doctype html>' && echo OK || echo FAIL)`
+      : `web=SKIP`,
+    `printf '%s\\n%s\\n%s\\n%s\\n' "$state" "$body" "$latest" "$web"`,
   ].join('; ');
   const res = runSsh(target, cmd);
   if (res.status !== 0) {
@@ -377,11 +441,12 @@ export function inspectTargetStatus(target: DeployTargetConfig): TargetStatusRep
       running: false,
       restartCount: 0,
       healthOk: false,
+      ...(target.webHealthUrl ? { webOk: false } : {}),
       healthDetail: `ssh_error: ${(res.stderr || res.stdout).trim()}`,
       latestBackup: null,
     };
   }
-  const [stateLine = '', bodyLine = '', latestLine = ''] = res.stdout.split('\n');
+  const [stateLine = '', bodyLine = '', latestLine = '', webLine = 'SKIP'] = res.stdout.split('\n');
   const [running, countStr, dockerHealth = 'none'] = stateLine.split('|');
   const healthOk = bodyLine.includes('"ok"');
   return {
@@ -390,6 +455,7 @@ export function inspectTargetStatus(target: DeployTargetConfig): TargetStatusRep
     running: running === 'true',
     restartCount: Number.parseInt(countStr ?? '0', 10) || 0,
     healthOk,
+    ...(target.webHealthUrl ? { webOk: webLine.trim() === 'OK' } : {}),
     healthDetail: `docker=${dockerHealth} ${bodyLine.trim()}`,
     latestBackup:
       latestLine && latestLine !== 'NONE' ? (latestLine.split('/').pop() ?? null) : null,

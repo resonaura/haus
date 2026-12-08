@@ -108,6 +108,12 @@ struct ExtractedEmbedding {
   Rect face_box{};
 };
 
+struct FaceDetection {
+  Rect box{};
+  float score = 0.0f;
+  float kps[10]{};
+};
+
 [[nodiscard]] float compute_overlap(const Rect& a, const Rect& b) noexcept;
 [[nodiscard]] NormalizedRect normalize_rect(const Rect& box, int width = WIDTH, int height = HEIGHT) noexcept;
 [[nodiscard]] Rect clamp_rect(const Rect& box, int width = WIDTH, int height = HEIGHT) noexcept;
@@ -155,6 +161,24 @@ struct ClassMapping {
   int num_classes,
   int input_size,
   const VisionConfig& config
+);
+[[nodiscard]] std::vector<FaceDetection> decode_yunet_outputs(
+  const std::array<const float*, 3>& cls_ptrs,
+  const std::array<const float*, 3>& obj_ptrs,
+  const std::array<const float*, 3>& bbox_ptrs,
+  const std::array<const float*, 3>& kps_ptrs,
+  int input_size,
+  float score_threshold,
+  int crop_x,
+  int crop_y,
+  float inv_scale
+);
+void warp_aligned_face_nchw(
+  const uint8_t* bgr_data,
+  int width,
+  int height,
+  const FaceDetection& face,
+  std::vector<float>& out
 );
 void l2_normalize(std::vector<float>& vec) noexcept;
 

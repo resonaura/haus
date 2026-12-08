@@ -8,6 +8,7 @@
     "check-scroll.ts",
     "dev.ts",
     "../dev/*.ts",
+    "legacy/*.ts",
     "packed.ts",
     "reopen.tsx",
     "sidebar.tsx",

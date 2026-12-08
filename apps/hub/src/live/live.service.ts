@@ -11,7 +11,7 @@ import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { WebSocket } from 'ws';
 import { HubAuthService } from '../auth/service.js';
 import { HUB_AUTH_SERVICE } from '../auth/tokens.js';
-import type { LivePublishOptions, LiveService, LiveState } from './types.js';
+import type { LiveClientMeta, LivePublishOptions, LiveService, LiveState } from './types.js';
 
 const MAX_LIVE_FRAME_BYTES = 48 * 1024;
 const MAX_LIVE_ENDPOINTS_PER_FRAME = 64;
@@ -51,6 +51,8 @@ function redactStateChanges(
 
 interface WebSocketWithAlive extends WebSocket {
   isAlive?: boolean;
+  sessionId?: string;
+  clientId?: string;
 }
 
 export interface HubLiveOptions {
@@ -79,6 +81,9 @@ export class HubLiveService implements LiveService, OnModuleDestroy {
     this.authValidator = (header: string | undefined) => this.validateBearerHeader(header);
     this.authService?.onPendingPairingChange?.(() => {
       this.publish('pairing');
+    });
+    this.authService?.onClientRevoked?.((clientId, sessionId) => {
+      this.disconnectSession(clientId, sessionId);
     });
 
     this.heartbeatTimer = setInterval(() => {
@@ -210,8 +215,20 @@ export class HubLiveService implements LiveService, OnModuleDestroy {
     return this.authValidator(header);
   }
 
-  addClient(socket: WebSocketWithAlive): void {
+  resolveSession(header: string | undefined): LiveClientMeta | undefined {
+    if (!header || !header.startsWith('Bearer ')) return undefined;
+    const token = header.slice(7).trim();
+    if (!token || !this.authService || typeof this.authService.verifyToken !== 'function') {
+      return undefined;
+    }
+    const session = this.authService.verifyToken(token);
+    return session ? { sessionId: session.sessionId, clientId: session.clientId } : undefined;
+  }
+
+  addClient(socket: WebSocketWithAlive, meta?: LiveClientMeta): void {
     socket.isAlive = true;
+    socket.sessionId = meta?.sessionId;
+    socket.clientId = meta?.clientId;
     socket.on('pong', () => {
       socket.isAlive = true;
     });
@@ -223,6 +240,35 @@ export class HubLiveService implements LiveService, OnModuleDestroy {
 
   removeClient(socket: WebSocketWithAlive): void {
     this.clients.delete(socket);
+  }
+
+  disconnectSession(clientId: string, sessionId?: string): void {
+    for (const socket of this.clients) {
+      const matchesSession = Boolean(sessionId && socket.sessionId === sessionId);
+      const matchesClient = Boolean(clientId && socket.clientId === clientId);
+      if (!matchesSession && !matchesClient) continue;
+      this.clients.delete(socket);
+      try {
+        socket.close(4001, 'Session revoked');
+      } catch {
+        try {
+          socket.terminate();
+        } catch {
+          // Ignore terminate errors on already-closed sockets
+        }
+        continue;
+      }
+      const forceClose = setTimeout(() => {
+        if (socket.readyState !== WebSocket.CLOSED) {
+          try {
+            socket.terminate();
+          } catch {
+            // Ignore terminate errors on already-closed sockets
+          }
+        }
+      }, 250);
+      forceClose.unref();
+    }
   }
 
   getClientCount(): number {

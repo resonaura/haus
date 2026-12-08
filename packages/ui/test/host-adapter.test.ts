@@ -188,6 +188,7 @@ describe('@haus/ui adapter-driven TSX + pure TS style system', () => {
     const tsxFiles = [
       ...collectTsx(desktopRendererDir),
       ...collectTsx(resolve(desktopRendererDir, '../../../gpui')),
+      ...collectTsx(resolve(import.meta.dirname, '../../../apps/web/src')),
       ...collectTsx(resolve(import.meta.dirname, '../src/components')),
       ...collectTsx(resolve(import.meta.dirname, '../src/web')),
     ];

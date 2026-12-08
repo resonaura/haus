@@ -31,7 +31,7 @@ impl ReqwestClient {
     /// [`ReqwestClient::proxy_user_agent_and_read_timeout`]); `None` leaves
     /// reads without a timeout.
     fn builder(read_timeout: Option<Duration>) -> reqwest::ClientBuilder {
-        let builder = reqwest::Client::builder()
+        let mut builder = reqwest::Client::builder()
             .use_rustls_tls()
             .connect_timeout(Duration::from_secs(10))
             // Detect and drop connections that have silently gone bad on a
@@ -39,10 +39,29 @@ impl ReqwestClient {
             // stale reused HTTP/2 connection is a common source of
             // `BadRecordMac` TLS errors against long-lived endpoints.
             .tcp_keepalive(Duration::from_secs(30))
-            .pool_idle_timeout(Duration::from_secs(30))
-            .http2_keep_alive_interval(Duration::from_secs(15))
-            .http2_keep_alive_timeout(Duration::from_secs(10))
-            .http2_keep_alive_while_idle(true);
+            .pool_idle_timeout(Duration::from_secs(30));
+
+        #[cfg(feature = "http2")]
+        {
+            builder = builder
+                .http2_keep_alive_interval(Duration::from_secs(15))
+                .http2_keep_alive_timeout(Duration::from_secs(10))
+                .http2_keep_alive_while_idle(true);
+        }
+
+        #[cfg(feature = "legacy-windows")]
+        {
+            // Avoid probing Windows system registry proxy settings via
+            // `windows-registry` (`RegGetValueW`) unless an explicit proxy URL
+            // is configured by the caller.
+            builder = builder.no_proxy();
+        }
+
+        #[cfg(all(not(target_family = "wasm"), feature = "tls-webpki-roots"))]
+        {
+            builder = builder.use_preconfigured_tls(http_client_tls::tls_config());
+        }
+
         match read_timeout {
             Some(read_timeout) => builder.read_timeout(read_timeout),
             None => builder,

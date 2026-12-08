@@ -76,9 +76,12 @@ export class AppModule {
       module: AppModule,
       imports: [
         HealthModule.forRoot(haAppliance ? 'ha-appliance' : 'standalone'),
-        options?.apiToken || options?.hubId
-          ? AuthModule.forRoot({ apiToken: options.apiToken, hubId: options.hubId })
-          : AuthModule,
+        AuthModule.forRoot(
+          options?.apiToken || options?.hubId
+            ? { apiToken: options.apiToken, hubId: options.hubId }
+            : undefined,
+          { dataDirectory },
+        ),
         ...(haAppliance ? [HaCamerasModule.forRoot()] : []),
         ProvidersModule.forRoot(),
         StorageModule.forRoot({

@@ -17,6 +17,7 @@ import {
 import type { FastifyRequest } from 'fastify';
 import { HubAuthService } from './service.js';
 import { HUB_AUTH_SERVICE } from './tokens.js';
+import { HubWebSessionService } from './web-session.js';
 
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -24,30 +25,41 @@ export class AuthGuard implements CanActivate {
     @Optional()
     @Inject(HUB_AUTH_SERVICE)
     private readonly authService?: HubAuthService,
+    @Optional()
+    private readonly webSessions?: HubWebSessionService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<FastifyRequest>();
     const authHeader = request.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      throw new HttpException({ error: 'authentication_required' }, HttpStatus.UNAUTHORIZED);
-    }
-    const token = authHeader.slice(7).trim();
-    if (!token) {
-      throw new HttpException({ error: 'authentication_required' }, HttpStatus.UNAUTHORIZED);
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      const token = authHeader.slice(7).trim();
+      if (!token) {
+        throw new HttpException({ error: 'authentication_required' }, HttpStatus.UNAUTHORIZED);
+      }
+
+      if (!this.authService) {
+        throw new HttpException({ error: 'auth_service_unavailable' }, HttpStatus.UNAUTHORIZED);
+      }
+
+      const session = await this.authService.authenticate(token);
+      if (!session) {
+        throw new HttpException({ error: 'invalid_credentials' }, HttpStatus.UNAUTHORIZED);
+      }
+      (request as FastifyRequest & { user: unknown; session?: unknown }).user = session;
+      (request as FastifyRequest & { user: unknown; session?: unknown }).session = session;
+      return true;
     }
 
-    if (!this.authService) {
-      throw new HttpException({ error: 'auth_service_unavailable' }, HttpStatus.UNAUTHORIZED);
+    if (!authHeader && this.webSessions) {
+      const session = this.webSessions.authenticateHttpRequest(request);
+      if (session) {
+        (request as FastifyRequest & { user: unknown; session?: unknown }).user = session;
+        (request as FastifyRequest & { user: unknown; session?: unknown }).session = session;
+        return true;
+      }
     }
 
-    const session = await this.authService.authenticate(token);
-    if (!session) {
-      throw new HttpException({ error: 'invalid_credentials' }, HttpStatus.UNAUTHORIZED);
-    }
-    (request as FastifyRequest & { user: unknown; session?: unknown }).user = session;
-    (request as FastifyRequest & { user: unknown; session?: unknown }).session = session;
-
-    return true;
+    throw new HttpException({ error: 'authentication_required' }, HttpStatus.UNAUTHORIZED);
   }
 }

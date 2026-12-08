@@ -9,6 +9,12 @@ license = "Apache-2.0"
 workspace = true
 
 [features]
+default = ["platform-verifier", "rustls-tls-native-roots", "http2"]
+platform-verifier = ["http_client_tls/platform-verifier"]
+rustls-tls-native-roots = ["reqwest/rustls-tls-native-roots"]
+http2 = ["reqwest/http2"]
+tls-webpki-roots = ["http_client_tls/tls-webpki-roots"]
+legacy-windows = ["tls-webpki-roots"]
 test-support = []
 
 [lib]
@@ -27,4 +33,4 @@ reqwest.workspace = true
 gpui_util.workspace = true
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
-http_client_tls.workspace = true
+http_client_tls = { workspace = true, default-features = false }

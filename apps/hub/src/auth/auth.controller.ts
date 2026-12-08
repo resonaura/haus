@@ -11,14 +11,18 @@ import {
   Get,
   Body,
   Headers,
+  Req,
   HttpException,
   HttpStatus,
   Inject,
   Optional,
 } from '@nestjs/common';
+import type { FastifyRequest } from 'fastify';
+import type { ClientSession } from '@haus/core/auth';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { HubAuthService } from './service.js';
 import { HUB_AUTH_SERVICE } from './tokens.js';
+import { HubWebSessionService } from './web-session.js';
 import { HubConnectionSecurity } from '../http/security.js';
 import {
   ChallengeRequestDto,
@@ -43,7 +47,21 @@ export class AuthController {
     @Inject(HUB_AUTH_SERVICE)
     private readonly authService?: HubAuthService,
     @Optional() private readonly connectionSecurity?: HubConnectionSecurity,
+    @Optional() private readonly webSessions?: HubWebSessionService,
   ) {}
+
+  private async resolveCaller(
+    req?: FastifyRequest,
+    authHeader?: string,
+  ): Promise<ClientSession | undefined> {
+    const service = this.requireService();
+    const token = extractBearer(authHeader);
+    if (token) return (await service.authenticate(token)) ?? undefined;
+    if (!authHeader && req && this.webSessions) {
+      return this.webSessions.authenticateHttpRequest(req) ?? undefined;
+    }
+    return undefined;
+  }
 
   private requireService(): HubAuthService {
     if (!this.authService) {
@@ -69,10 +87,10 @@ export class AuthController {
   async challenge(
     @Body() body: ChallengeRequestDto,
     @Headers('authorization') authHeader?: string,
+    @Req() req?: FastifyRequest,
   ) {
     const service = this.requireService();
-    const token = extractBearer(authHeader);
-    const caller = token ? await service.authenticate(token) : undefined;
+    const caller = await this.resolveCaller(req, authHeader);
     try {
       return service.openChallenge(
         { challengeCode: body?.challengeCode, ttlMs: body?.ttlMs },
@@ -203,15 +221,20 @@ export class AuthController {
   @ApiResponse({ status: 200, description: 'Session details' })
   @ApiResponse({ status: 401, description: 'Authentication required' })
   @Get('session')
-  async session(@Headers('authorization') authHeader?: string) {
-    const token = extractBearer(authHeader);
-    if (!token) {
-      throw new HttpException({ error: 'authentication_required' }, HttpStatus.UNAUTHORIZED);
-    }
+  async session(@Headers('authorization') authHeader?: string, @Req() req?: FastifyRequest) {
     const service = this.requireService();
-    const session = await service.authenticate(token);
+    const token = extractBearer(authHeader);
+    let session: ClientSession | undefined;
+    if (token) {
+      session = await service.authenticate(token);
+      if (!session) {
+        throw new HttpException({ error: 'invalid_credentials' }, HttpStatus.UNAUTHORIZED);
+      }
+    } else if (!authHeader && req && this.webSessions) {
+      session = this.webSessions.authenticateHttpRequest(req) ?? undefined;
+    }
     if (!session) {
-      throw new HttpException({ error: 'invalid_credentials' }, HttpStatus.UNAUTHORIZED);
+      throw new HttpException({ error: 'authentication_required' }, HttpStatus.UNAUTHORIZED);
     }
     const view = await service.getSession(session.sessionId);
     const cluster = service.getAuthenticatedClusterInfo();
@@ -222,13 +245,15 @@ export class AuthController {
   @ApiBearerAuth('bearer')
   @ApiResponse({ status: 200, description: 'List of pending pairing requests' })
   @Get('pairing-requests')
-  async pairingRequests(@Headers('authorization') authHeader?: string) {
-    const token = extractBearer(authHeader);
-    if (!token) {
+  async pairingRequests(
+    @Headers('authorization') authHeader?: string,
+    @Req() req?: FastifyRequest,
+  ) {
+    const service = this.requireService();
+    const session = await this.resolveCaller(req, authHeader);
+    if (!session && !authHeader) {
       throw new HttpException({ error: 'authentication_required' }, HttpStatus.UNAUTHORIZED);
     }
-    const service = this.requireService();
-    const session = await service.authenticate(token);
     if (!session || session.clientRole !== 'admin') {
       throw new HttpException({ error: 'admin_required' }, HttpStatus.FORBIDDEN);
     }
@@ -242,13 +267,13 @@ export class AuthController {
   async dismissPairingRequest(
     @Body() body: { sessionId?: string },
     @Headers('authorization') authHeader?: string,
+    @Req() req?: FastifyRequest,
   ) {
-    const token = extractBearer(authHeader);
-    if (!token) {
+    const service = this.requireService();
+    const session = await this.resolveCaller(req, authHeader);
+    if (!session && !authHeader) {
       throw new HttpException({ error: 'authentication_required' }, HttpStatus.UNAUTHORIZED);
     }
-    const service = this.requireService();
-    const session = await service.authenticate(token);
     if (!session || session.clientRole !== 'admin') {
       throw new HttpException({ error: 'admin_required' }, HttpStatus.FORBIDDEN);
     }

@@ -5,20 +5,26 @@
 /// event types. Fields are optional — each event type populates only the
 /// fields it needs. This avoids N different napi structs while keeping the
 /// FFI surface small.
-#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+#[cfg(feature = "napi-binding")]
 use napi_derive::napi;
 
 /// Event payload sent back to JS when a user interacts with an element.
 #[derive(Debug, Clone)]
 #[cfg_attr(
-    all(target_arch = "wasm32", target_os = "unknown"),
+    any(
+        feature = "embedded-host",
+        all(target_arch = "wasm32", target_os = "unknown")
+    ),
     derive(serde::Serialize)
 )]
 #[cfg_attr(
-    all(target_arch = "wasm32", target_os = "unknown"),
+    any(
+        feature = "embedded-host",
+        all(target_arch = "wasm32", target_os = "unknown")
+    ),
     serde(rename_all = "camelCase")
 )]
-#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), napi(object))]
+#[cfg_attr(feature = "napi-binding", napi(object))]
 pub struct EventPayload {
     /// Numeric element ID (matches the ID assigned in JS via createElement).
     pub element_id: f64,
@@ -192,10 +198,13 @@ impl Default for EventPayload {
 
 #[derive(Debug, Clone)]
 #[cfg_attr(
-    all(target_arch = "wasm32", target_os = "unknown"),
+    any(
+        feature = "embedded-host",
+        all(target_arch = "wasm32", target_os = "unknown")
+    ),
     derive(serde::Serialize)
 )]
-#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), napi(object))]
+#[cfg_attr(feature = "napi-binding", napi(object))]
 pub struct EventModifiers {
     pub shift: bool,
     pub ctrl: bool,
@@ -221,14 +230,20 @@ impl Default for EventModifiers {
 /// way to assert either is a screenshot.
 #[derive(Debug, Clone)]
 #[cfg_attr(
-    all(target_arch = "wasm32", target_os = "unknown"),
+    any(
+        feature = "embedded-host",
+        all(target_arch = "wasm32", target_os = "unknown")
+    ),
     derive(serde::Serialize)
 )]
 #[cfg_attr(
-    all(target_arch = "wasm32", target_os = "unknown"),
+    any(
+        feature = "embedded-host",
+        all(target_arch = "wasm32", target_os = "unknown")
+    ),
     serde(rename_all = "camelCase")
 )]
-#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), napi(object))]
+#[cfg_attr(feature = "napi-binding", napi(object))]
 pub struct HighlightMatch {
     /// Numeric id of the element that painted the run.
     pub element_id: f64,
@@ -245,10 +260,13 @@ pub struct HighlightMatch {
 
 #[derive(Debug, Clone)]
 #[cfg_attr(
-    all(target_arch = "wasm32", target_os = "unknown"),
+    any(
+        feature = "embedded-host",
+        all(target_arch = "wasm32", target_os = "unknown")
+    ),
     derive(serde::Serialize)
 )]
-#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), napi(object))]
+#[cfg_attr(feature = "napi-binding", napi(object))]
 pub struct HighlightRect {
     pub x: f64,
     pub y: f64,

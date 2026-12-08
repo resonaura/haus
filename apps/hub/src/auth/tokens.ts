@@ -6,3 +6,4 @@
  */
 
 export const HUB_AUTH_SERVICE = 'HUB_AUTH_SERVICE';
+export const HUB_WEB_DATA_DIR = 'HUB_WEB_DATA_DIR';

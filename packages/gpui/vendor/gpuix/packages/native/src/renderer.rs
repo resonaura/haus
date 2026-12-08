@@ -13,22 +13,31 @@
 use futures::channel::oneshot;
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "freebsd"))]
 use futures::{channel::mpsc, StreamExt as _};
+#[cfg(any(feature = "napi-binding", all(target_arch = "wasm32", target_os = "unknown")))]
 use gpui::AppContext as _;
-#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+#[cfg(feature = "napi-binding")]
 use napi::bindgen_prelude::*;
-#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+#[cfg(feature = "napi-binding")]
 use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
-#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+#[cfg(feature = "napi-binding")]
 use napi::JsDeferred;
-#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+#[cfg(feature = "napi-binding")]
 use napi_derive::napi;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
-#[cfg(any(target_os = "windows", target_os = "linux", target_os = "freebsd"))]
+#[cfg(all(
+    feature = "napi-binding",
+    any(target_os = "windows", target_os = "linux", target_os = "freebsd")
+))]
 use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "freebsd"))]
-use std::sync::mpsc::{sync_channel, RecvTimeoutError, SyncSender};
+use std::sync::mpsc::{RecvTimeoutError, SyncSender};
+#[cfg(all(
+    feature = "napi-binding",
+    any(target_os = "windows", target_os = "linux", target_os = "freebsd")
+))]
+use std::sync::mpsc::sync_channel;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
@@ -93,7 +102,7 @@ pub type EventCallback = Arc<dyn Fn(EventPayload) + Send + Sync>;
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 pub type EventCallback = Rc<dyn Fn(EventPayload)>;
 
-fn raw_dimension_u32(value: f64, label: &str) -> std::result::Result<u32, String> {
+pub(crate) fn raw_dimension_u32(value: f64, label: &str) -> std::result::Result<u32, String> {
     if !value.is_finite() || value <= 0.0 || value.fract() != 0.0 || value > u32::MAX as f64 {
         return Err(format!(
             "Image {label} must be a positive integer, got {value}"
@@ -102,19 +111,19 @@ fn raw_dimension_u32(value: f64, label: &str) -> std::result::Result<u32, String
     Ok(value as u32)
 }
 
-#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+#[cfg(feature = "napi-binding")]
 pub(crate) fn dimension_u32(value: f64, label: &str) -> Result<u32> {
     raw_dimension_u32(value, label).map_err(Error::from_reason)
 }
 
-fn raw_element_id(id: f64) -> std::result::Result<u64, String> {
+pub(crate) fn raw_element_id(id: f64) -> std::result::Result<u64, String> {
     if !id.is_finite() || id < 0.0 || id.fract() != 0.0 || id > 9_007_199_254_740_991.0 {
         return Err(format!("Invalid element id: {id}"));
     }
     Ok(id as u64)
 }
 
-#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+#[cfg(feature = "napi-binding")]
 pub(crate) fn to_element_id(id: f64) -> Result<u64> {
     raw_element_id(id).map_err(Error::from_reason)
 }
@@ -123,28 +132,28 @@ pub(crate) fn to_element_id(id: f64) -> Result<u64> {
 /// needs no AppKit, but it uses the same embedded shape: `tick()` pumps it and
 /// the wake hook tells JS when to tick.
 #[cfg(target_os = "macos")]
-enum EmbeddedPlatform {
+pub(crate) enum EmbeddedPlatform {
     Mac(Rc<gpui_macos::MacPlatform>),
     Terminal(Rc<gpui_terminal::TerminalPlatform>),
 }
 
 #[cfg(target_os = "macos")]
 impl EmbeddedPlatform {
-    fn platform(&self) -> Rc<dyn gpui::Platform> {
+    pub(crate) fn platform(&self) -> Rc<dyn gpui::Platform> {
         match self {
             Self::Mac(platform) => platform.clone(),
             Self::Terminal(platform) => platform.clone(),
         }
     }
 
-    fn pump_events(&self) -> bool {
+    pub(crate) fn pump_events(&self) -> bool {
         match self {
             Self::Mac(platform) => platform.pump_events(),
             Self::Terminal(platform) => platform.pump_events(),
         }
     }
 
-    fn set_wake_hook(&self, hook: Option<Arc<dyn Fn() + Send + Sync>>) {
+    pub(crate) fn set_wake_hook(&self, hook: Option<Arc<dyn Fn() + Send + Sync>>) {
         match self {
             Self::Mac(_) => gpui_macos::set_frame_wake_hook(hook),
             Self::Terminal(platform) => platform.set_wake_hook(hook),
@@ -159,7 +168,7 @@ impl EmbeddedPlatform {
     target_os = "linux",
     target_os = "freebsd"
 ))]
-fn terminal_requested(options: &WindowOptions) -> bool {
+pub(crate) fn terminal_requested(options: &WindowOptions) -> bool {
     options
         .terminal
         .unwrap_or_else(|| std::env::var("GPUIX_TERMINAL").is_ok_and(|value| value == "1"))
@@ -167,11 +176,11 @@ fn terminal_requested(options: &WindowOptions) -> bool {
 
 thread_local! {
     #[cfg(target_os = "macos")]
-    static EMBEDDED_PLATFORM: RefCell<Option<EmbeddedPlatform>> = const { RefCell::new(None) };
+    pub(crate) static EMBEDDED_PLATFORM: RefCell<Option<EmbeddedPlatform>> = const { RefCell::new(None) };
     #[cfg(target_os = "macos")]
-    static GPUI_APP: RefCell<Option<gpui::ApplicationHandle>> = const { RefCell::new(None) };
+    pub(crate) static GPUI_APP: RefCell<Option<gpui::ApplicationHandle>> = const { RefCell::new(None) };
     #[cfg(target_os = "macos")]
-    static GPUI_WINDOW: RefCell<Option<gpui::WindowHandle<GpuixView>>> = const { RefCell::new(None) };
+    pub(crate) static GPUI_WINDOW: RefCell<Option<gpui::WindowHandle<GpuixView>>> = const { RefCell::new(None) };
     #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
     static WEB_APP: RefCell<Option<gpui::ApplicationHandle>> = const { RefCell::new(None) };
     #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
@@ -195,8 +204,8 @@ thread_local! {
     /// NOTE: This is a singleton — if multiple renderers/windows coexist,
     /// the last one to render wins. Acceptable for now (single-window only).
     /// TODO: Scope by renderer/window ID when multi-window support is added.
-    static SCROLL_HANDLES: RefCell<HashMap<u64, gpui::ScrollHandle>> = RefCell::new(HashMap::new());
-    static VIRTUAL_LIST_STATES: RefCell<HashMap<u64, gpui::ListState>> = RefCell::new(HashMap::new());
+    pub(crate) static SCROLL_HANDLES: RefCell<HashMap<u64, gpui::ScrollHandle>> = RefCell::new(HashMap::new());
+    pub(crate) static VIRTUAL_LIST_STATES: RefCell<HashMap<u64, gpui::ListState>> = RefCell::new(HashMap::new());
     /// Virtual-list scrolls queued for the next `GpuixView::render`, applied
     /// AFTER `VirtualListEntry::sync` splices that frame's child changes.
     ///
@@ -256,7 +265,7 @@ pub(crate) fn queue_virtual_list_scroll(id: u64, index: usize, offset_in_item: f
     });
 }
 
-fn parse_debug_frame_overlay_mode_str(
+pub(crate) fn parse_debug_frame_overlay_mode_str(
     mode: &str,
 ) -> std::result::Result<gpui::DebugFrameOverlayMode, String> {
     match mode {
@@ -292,7 +301,7 @@ mod selection_scroll_tests {
     }
 }
 
-#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+#[cfg(feature = "napi-binding")]
 pub(crate) fn parse_debug_frame_overlay_mode(mode: &str) -> Result<gpui::DebugFrameOverlayMode> {
     parse_debug_frame_overlay_mode_str(mode).map_err(Error::from_reason)
 }
@@ -305,7 +314,7 @@ pub(crate) fn debug_frame_overlay_mode_name(mode: gpui::DebugFrameOverlayMode) -
     }
 }
 
-#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+#[cfg(any(feature = "napi-binding", feature = "embedded-host"))]
 pub(crate) fn debug_frame_overlay_stats_js(
     stats: gpui::DebugFrameOverlayStats,
 ) -> DebugFrameOverlayStats {
@@ -322,8 +331,8 @@ pub(crate) fn debug_frame_overlay_stats_js(
 /// Draw one frame now and present it, so paint-recorded state (bounds, the
 /// published frame) is current when this returns. The platform frame loop
 /// would draw it a tick later; a forced read cannot wait for that.
-#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
-fn render_window_now<C: gpui::AppContext>(
+#[cfg(any(feature = "napi-binding", feature = "embedded-host"))]
+pub(crate) fn render_window_now<C: gpui::AppContext>(
     window: gpui::AnyWindowHandle,
     cx: &mut C,
 ) -> anyhow::Result<()> {
@@ -335,69 +344,99 @@ fn render_window_now<C: gpui::AppContext>(
 }
 
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "freebsd"))]
-fn recv_ui_response<T>(receiver: std::sync::mpsc::Receiver<T>, operation: &str) -> Result<T> {
+pub(crate) fn recv_ui_response_raw<T>(
+    receiver: std::sync::mpsc::Receiver<T>,
+    operation: &str,
+) -> std::result::Result<T, String> {
     match receiver.recv_timeout(Duration::from_secs(2)) {
         Ok(response) => Ok(response),
-        Err(RecvTimeoutError::Timeout) => Err(Error::from_reason(format!(
+        Err(RecvTimeoutError::Timeout) => Err(format!(
             "Timed out after 2 seconds waiting for {operation}"
-        ))),
-        Err(RecvTimeoutError::Disconnected) => Err(Error::from_reason(format!(
+        )),
+        Err(RecvTimeoutError::Disconnected) => Err(format!(
             "The GPUI UI thread stopped during {operation}"
-        ))),
+        )),
     }
 }
 
+#[cfg(all(
+    feature = "napi-binding",
+    any(target_os = "windows", target_os = "linux", target_os = "freebsd")
+))]
+fn recv_ui_response<T>(receiver: std::sync::mpsc::Receiver<T>, operation: &str) -> Result<T> {
+    recv_ui_response_raw(receiver, operation).map_err(Error::from_reason)
+}
+
 #[cfg(target_os = "macos")]
-fn with_app<R>(update: impl FnOnce(&mut gpui::App) -> R) -> Result<R> {
+pub(crate) fn with_app_raw<R>(update: impl FnOnce(&mut gpui::App) -> R) -> std::result::Result<R, String> {
     GPUI_APP.with(|app| {
         let app = app.borrow();
         let app = app
             .as_ref()
-            .ok_or_else(|| Error::from_reason("GPUI application is not initialized"))?;
+            .ok_or_else(|| "GPUI application is not initialized".to_string())?;
         Ok(app.update(update))
     })
 }
 
-#[cfg(target_os = "macos")]
-fn update_window<R>(
-    update: impl FnOnce(&mut GpuixView, &mut gpui::Window, &mut gpui::Context<GpuixView>) -> R,
-) -> Result<R> {
-    let window = GPUI_WINDOW
-        .with(|window| *window.borrow())
-        .ok_or_else(|| Error::from_reason("GPUI window is not initialized"))?;
-
-    with_app(|cx| {
-        window
-            .update(cx, update)
-            .map_err(|error| Error::from_reason(error.to_string()))
-    })?
+#[cfg(all(feature = "napi-binding", target_os = "macos"))]
+fn with_app<R>(update: impl FnOnce(&mut gpui::App) -> R) -> Result<R> {
+    with_app_raw(update).map_err(Error::from_reason)
 }
 
 #[cfg(target_os = "macos")]
-// Input handlers can update GpuixView, so dispatch without leasing the root view.
-fn update_window_without_view<R>(
-    update: impl FnOnce(&mut gpui::Window, &mut gpui::App) -> R,
-) -> Result<R> {
+pub(crate) fn update_window_raw<R>(
+    update: impl FnOnce(&mut GpuixView, &mut gpui::Window, &mut gpui::Context<GpuixView>) -> R,
+) -> std::result::Result<R, String> {
     let window = GPUI_WINDOW
         .with(|window| *window.borrow())
-        .ok_or_else(|| Error::from_reason("GPUI window is not initialized"))?;
+        .ok_or_else(|| "GPUI window is not initialized".to_string())?;
+
+    with_app_raw(|cx| {
+        window
+            .update(cx, update)
+            .map_err(|error| error.to_string())
+    })?
+}
+
+#[cfg(all(feature = "napi-binding", target_os = "macos"))]
+fn update_window<R>(
+    update: impl FnOnce(&mut GpuixView, &mut gpui::Window, &mut gpui::Context<GpuixView>) -> R,
+) -> Result<R> {
+    update_window_raw(update).map_err(Error::from_reason)
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn update_window_without_view_raw<R>(
+    update: impl FnOnce(&mut gpui::Window, &mut gpui::App) -> R,
+) -> std::result::Result<R, String> {
+    let window = GPUI_WINDOW
+        .with(|window| *window.borrow())
+        .ok_or_else(|| "GPUI window is not initialized".to_string())?;
 
     GPUI_APP.with(|app| {
         let app = app.borrow();
         let app = app
             .as_ref()
-            .ok_or_else(|| Error::from_reason("GPUI application is not initialized"))?;
+            .ok_or_else(|| "GPUI application is not initialized".to_string())?;
         app.update(|cx| {
             gpui::AnyWindowHandle::from(window)
                 .update(cx, move |_view, window, cx| update(window, cx))
-                .map_err(|error| Error::from_reason(error.to_string()))
+                .map_err(|error| error.to_string())
         })
     })
 }
 
+#[cfg(all(feature = "napi-binding", target_os = "macos"))]
+// Input handlers can update GpuixView, so dispatch without leasing the root view.
+fn update_window_without_view<R>(
+    update: impl FnOnce(&mut gpui::Window, &mut gpui::App) -> R,
+) -> Result<R> {
+    update_window_without_view_raw(update).map_err(Error::from_reason)
+}
+
 #[cfg(target_os = "macos")]
-fn invalidate_window() -> Result<()> {
-    update_window(|_view, window, cx| {
+pub(crate) fn invalidate_window_raw() -> std::result::Result<(), String> {
+    update_window_raw(|_view, window, cx| {
         cx.notify();
         if window.drawn_frames() == 0 {
             window.refresh();
@@ -405,8 +444,13 @@ fn invalidate_window() -> Result<()> {
     })
 }
 
+#[cfg(all(feature = "napi-binding", target_os = "macos"))]
+fn invalidate_window() -> Result<()> {
+    invalidate_window_raw().map_err(Error::from_reason)
+}
+
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "freebsd"))]
-enum MouseInput {
+pub(crate) enum MouseInput {
     Click {
         x: f64,
         y: f64,
@@ -442,14 +486,14 @@ enum MouseInput {
 }
 
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "freebsd"))]
-enum KeyInput {
+pub(crate) enum KeyInput {
     Keystrokes(String),
     Down { keystroke: String, is_held: bool },
     Up(String),
 }
 
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "freebsd"))]
-enum ClockControl {
+pub(crate) enum ClockControl {
     Pause,
     Set(f64),
     FastForward(f64),
@@ -457,7 +501,7 @@ enum ClockControl {
 }
 
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "freebsd"))]
-enum UiCommand {
+pub(crate) enum UiCommand {
     Invalidate,
     ActivateWindow,
     MinimizeWindow,
@@ -467,7 +511,7 @@ enum UiCommand {
     UpdateApp(Box<dyn FnOnce(&mut gpui::App) + Send>),
     PromptForPaths {
         options: gpui::PathPromptOptions,
-        deferred: PathPromptDeferred,
+        callback: PathPromptCallback,
     },
     SetDebugFrameOverlay(gpui::DebugFrameOverlayMode),
     CycleDebugFrameOverlay {
@@ -613,7 +657,7 @@ fn refresh_ui_window(
 }
 
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "freebsd"))]
-async fn run_ui_commands(
+pub(crate) async fn run_ui_commands(
     mut commands: mpsc::UnboundedReceiver<UiCommand>,
     window: gpui::WindowHandle<GpuixView>,
     cx: &mut gpui::AsyncApp,
@@ -641,10 +685,10 @@ async fn run_ui_commands(
                 cx.update(update);
                 anyhow::Ok(())
             }
-            UiCommand::PromptForPaths { options, deferred } => {
+            UiCommand::PromptForPaths { options, callback } => {
                 let background_executor = cx.background_executor().clone();
                 let receiver = cx.update(|cx| cx.prompt_for_paths(options));
-                settle_path_prompt(background_executor, receiver, deferred);
+                settle_path_prompt_callback(background_executor, receiver, callback);
                 Ok(())
             }
             UiCommand::SetDebugFrameOverlay(mode) => {
@@ -1097,7 +1141,7 @@ async fn run_ui_commands(
 }
 
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "freebsd"))]
-fn panic_message(payload: Box<dyn std::any::Any + Send>) -> String {
+pub(crate) fn panic_message(payload: Box<dyn std::any::Any + Send>) -> String {
     payload
         .downcast_ref::<&str>()
         .map(|message| (*message).to_string())
@@ -1107,19 +1151,20 @@ fn panic_message(payload: Box<dyn std::any::Any + Send>) -> String {
 
 /// Set by `GpuixRenderer::init` when the window is the terminal. Process-wide:
 /// a terminal is one surface, so at most one renderer can own it.
-static TERMINAL_MODE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub(crate) static TERMINAL_MODE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 /// True when the app renders inside a terminal instead of a native window.
 /// There is no titlebar then, so apps should not reserve traffic-light space.
 /// False until `init()` ran, so read it while rendering, not at module scope.
-#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+#[cfg(feature = "napi-binding")]
 #[napi]
 pub fn is_terminal() -> bool {
     TERMINAL_MODE.load(std::sync::atomic::Ordering::Acquire)
 }
 
 /// The main GPUI renderer exposed to Node.js.
-#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+#[cfg(feature = "napi-binding")]
 #[napi]
 pub struct GpuixRenderer {
     event_callback: Mutex<Option<Arc<ThreadsafeFunction<EventPayload>>>>,
@@ -1142,7 +1187,7 @@ pub struct GpuixRenderer {
     ui_running: Arc<AtomicBool>,
 }
 
-#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+#[cfg(feature = "napi-binding")]
 #[napi]
 impl GpuixRenderer {
     fn event_callback_for_view(&self) -> Option<EventCallback> {
@@ -1245,11 +1290,15 @@ impl GpuixRenderer {
                 deferred.reject(Error::from_reason("GPUI application is not initialized"));
                 return;
             };
+            let callback: PathPromptCallback = Box::new(move |result| match result {
+                Ok(paths) => deferred.resolve(Box::new(move |_env| Ok(paths))),
+                Err(error) => deferred.reject(Error::from_reason(error)),
+            });
             if let Err(error) =
-                sender.unbounded_send(UiCommand::PromptForPaths { options, deferred })
+                sender.unbounded_send(UiCommand::PromptForPaths { options, callback })
             {
-                if let UiCommand::PromptForPaths { deferred, .. } = error.into_inner() {
-                    deferred.reject(Error::from_reason("The GPUI UI thread is not running"));
+                if let UiCommand::PromptForPaths { callback, .. } = error.into_inner() {
+                    callback(Err("The GPUI UI thread is not running".to_string()));
                 }
             }
             return;
@@ -1539,7 +1588,7 @@ impl GpuixRenderer {
     // A napi .node is loaded by node.exe/bun.exe, so that manifest never applies.
     // Call on gpuix-ui only, before WindowsPlatform::new. Never on the Node thread:
     // the V2 fallback is SetThreadDpiAwarenessContext, which would change bun itself.
-    #[cfg(target_os = "windows")]
+    #[cfg(all(target_os = "windows", feature = "windows-modern"))]
     fn enable_per_monitor_dpi() {
         use windows::Win32::UI::HiDpi::{
             AreDpiAwarenessContextsEqual, GetThreadDpiAwarenessContext,
@@ -1599,7 +1648,7 @@ impl GpuixRenderer {
         std::thread::Builder::new()
             .name("gpuix-ui".to_string())
             .spawn(move || {
-                #[cfg(target_os = "windows")]
+                #[cfg(all(target_os = "windows", feature = "windows-modern"))]
                 Self::enable_per_monitor_dpi();
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
@@ -3562,7 +3611,7 @@ impl GpuixRenderer {
     }
 }
 
-fn collect_text(id: u64, tree: &RetainedTree, texts: &mut Vec<String>) {
+pub(crate) fn collect_text(id: u64, tree: &RetainedTree, texts: &mut Vec<String>) {
     if let Some(element) = tree.elements.get(&id) {
         if let Some(ref content) = element.content {
             texts.push(content.clone());
@@ -4276,7 +4325,7 @@ impl WebGpuixRenderer {
     }
 }
 
-#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+#[cfg(feature = "napi-binding")]
 impl Drop for GpuixRenderer {
     fn drop(&mut self) {
         #[cfg(target_os = "macos")]
@@ -9453,21 +9502,26 @@ pub fn apply_batch_to_tree(tree: &mut RetainedTree, bytes: &[u8]) -> BatchResult
 
 // ── Types ────────────────────────────────────────────────────────────
 
-#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
-type PathPromptReceiver = oneshot::Receiver<anyhow::Result<Option<Vec<std::path::PathBuf>>>>;
+#[cfg(any(feature = "napi-binding", feature = "embedded-host"))]
+pub(crate) type PathPromptReceiver =
+    oneshot::Receiver<anyhow::Result<Option<Vec<std::path::PathBuf>>>>;
 
-#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+#[cfg(any(feature = "napi-binding", feature = "embedded-host"))]
+pub(crate) type PathPromptCallback =
+    Box<dyn FnOnce(std::result::Result<Option<Vec<String>>, String>) + Send>;
+
+#[cfg(feature = "napi-binding")]
 type PathPromptResolver = Box<dyn FnOnce(Env) -> Result<Option<Vec<String>>> + Send>;
 
-#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+#[cfg(feature = "napi-binding")]
 type PathPromptDeferred = JsDeferred<Option<Vec<String>>, PathPromptResolver>;
 
-#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
-fn path_prompt_result(
+#[cfg(any(feature = "napi-binding", feature = "embedded-host"))]
+pub(crate) fn path_prompt_result_raw(
     result: anyhow::Result<Option<Vec<std::path::PathBuf>>>,
-) -> Result<Option<Vec<String>>> {
+) -> std::result::Result<Option<Vec<String>>, String> {
     result
-        .map_err(|error| Error::from_reason(error.to_string()))?
+        .map_err(|error| error.to_string())?
         .filter(|paths| !paths.is_empty())
         .map(|paths| {
             paths
@@ -9475,35 +9529,57 @@ fn path_prompt_result(
                 .map(|path| {
                     path.into_os_string()
                         .into_string()
-                        .map_err(|_| Error::from_reason("The selected path is not valid Unicode"))
+                        .map_err(|_| "The selected path is not valid Unicode".to_string())
                 })
                 .collect()
         })
         .transpose()
 }
 
-#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
-fn settle_path_prompt(
+#[cfg(feature = "napi-binding")]
+fn path_prompt_result(
+    result: anyhow::Result<Option<Vec<std::path::PathBuf>>>,
+) -> Result<Option<Vec<String>>> {
+    path_prompt_result_raw(result).map_err(Error::from_reason)
+}
+
+#[cfg(any(feature = "napi-binding", feature = "embedded-host"))]
+pub(crate) fn settle_path_prompt_callback(
     executor: gpui::BackgroundExecutor,
     receiver: PathPromptReceiver,
-    deferred: PathPromptDeferred,
+    callback: PathPromptCallback,
 ) {
     executor
         .spawn(async move {
             let result = receiver
                 .await
-                .map_err(|_| Error::from_reason("The path prompt closed without a result"))
-                .and_then(path_prompt_result);
-            match result {
-                Ok(paths) => deferred.resolve(Box::new(move |_env| Ok(paths))),
-                Err(error) => deferred.reject(error),
-            }
+                .map_err(|_| "The path prompt closed without a result".to_string())
+                .and_then(path_prompt_result_raw);
+            callback(result);
         })
         .detach();
 }
 
+#[cfg(feature = "napi-binding")]
+fn settle_path_prompt(
+    executor: gpui::BackgroundExecutor,
+    receiver: PathPromptReceiver,
+    deferred: PathPromptDeferred,
+) {
+    settle_path_prompt_callback(
+        executor,
+        receiver,
+        Box::new(move |result| match result {
+            Ok(paths) => deferred.resolve(Box::new(move |_env| Ok(paths))),
+            Err(error) => deferred.reject(Error::from_reason(error)),
+        }),
+    );
+}
+
 #[derive(Debug, Clone, Default)]
-#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), napi(object))]
+#[cfg_attr(feature = "napi-binding", napi(object))]
+#[cfg_attr(feature = "embedded-host", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "embedded-host", serde(rename_all = "camelCase"))]
 pub struct PathPromptOptions {
     /// Select files. Defaults to true unless `directories` is true.
     pub files: Option<bool>,
@@ -9516,20 +9592,20 @@ pub struct PathPromptOptions {
 }
 
 impl PathPromptOptions {
-    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
-    pub(crate) fn to_gpui(options: Option<Self>) -> Result<gpui::PathPromptOptions> {
+    #[cfg(any(feature = "napi-binding", feature = "embedded-host"))]
+    pub(crate) fn to_gpui_raw(
+        options: Option<Self>,
+    ) -> std::result::Result<gpui::PathPromptOptions, String> {
         let options = options.unwrap_or_default();
         let directories = options.directories.unwrap_or(false);
         let files = options.files.unwrap_or(!directories);
         if !files && !directories {
-            return Err(Error::from_reason(
-                "promptForPaths requires files or directories",
-            ));
+            return Err("promptForPaths requires files or directories".to_string());
         }
         if files && directories && !cfg!(target_os = "macos") {
-            return Err(Error::from_reason(
-                "Selecting files and directories together is only supported on macOS",
-            ));
+            return Err(
+                "Selecting files and directories together is only supported on macOS".to_string(),
+            );
         }
         Ok(gpui::PathPromptOptions {
             files,
@@ -9538,14 +9614,19 @@ impl PathPromptOptions {
             prompt: options.prompt.map(Into::into),
         })
     }
+
+    #[cfg(feature = "napi-binding")]
+    pub(crate) fn to_gpui(options: Option<Self>) -> Result<gpui::PathPromptOptions> {
+        Self::to_gpui_raw(options).map_err(Error::from_reason)
+    }
 }
 
-#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+#[cfg(feature = "napi-binding")]
 pub struct PromptForPathsTask {
     receiver: Option<Result<PathPromptReceiver>>,
 }
 
-#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+#[cfg(feature = "napi-binding")]
 impl PromptForPathsTask {
     pub(crate) fn new(receiver: Result<PathPromptReceiver>) -> Self {
         Self {
@@ -9554,7 +9635,7 @@ impl PromptForPathsTask {
     }
 }
 
-#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+#[cfg(feature = "napi-binding")]
 #[napi]
 impl Task for PromptForPathsTask {
     type Output = Option<Vec<String>>;
@@ -9576,14 +9657,18 @@ impl Task for PromptForPathsTask {
 }
 
 #[derive(Debug, Clone)]
-#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), napi(object))]
+#[cfg_attr(feature = "napi-binding", napi(object))]
+#[cfg_attr(feature = "embedded-host", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "embedded-host", serde(rename_all = "camelCase"))]
 pub struct WindowSize {
     pub width: f64,
     pub height: f64,
 }
 
 #[derive(Debug, Clone, Default)]
-#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), napi(object))]
+#[cfg_attr(feature = "napi-binding", napi(object))]
+#[cfg_attr(feature = "embedded-host", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "embedded-host", serde(rename_all = "camelCase"))]
 pub struct EdgeInsets {
     pub top: f64,
     pub right: f64,
@@ -9592,7 +9677,9 @@ pub struct EdgeInsets {
 }
 
 #[derive(Debug, Clone, Default)]
-#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), napi(object))]
+#[cfg_attr(feature = "napi-binding", napi(object))]
+#[cfg_attr(feature = "embedded-host", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "embedded-host", serde(rename_all = "camelCase"))]
 pub struct WindowInsets {
     pub safe_area: EdgeInsets,
     pub ime: EdgeInsets,
@@ -9600,7 +9687,7 @@ pub struct WindowInsets {
 }
 
 impl WindowInsets {
-    fn from_gpui(insets: gpui::WindowInsets) -> Self {
+    pub(crate) fn from_gpui(insets: gpui::WindowInsets) -> Self {
         let effective = insets.effective();
         Self {
             safe_area: EdgeInsets::from_gpui(insets.safe_area),
@@ -9659,7 +9746,9 @@ fn window_insets_js(
 
 /// Last painted box for a host element.
 #[derive(Debug, Clone)]
-#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), napi(object))]
+#[cfg_attr(feature = "napi-binding", napi(object))]
+#[cfg_attr(feature = "embedded-host", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "embedded-host", serde(rename_all = "camelCase"))]
 pub struct ElementBounds {
     pub x: f64,
     pub y: f64,
@@ -9699,9 +9788,11 @@ fn element_bounds_js(
 }
 
 /// Recorded draw times from the debug frame overlay.
-#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+#[cfg(any(feature = "napi-binding", feature = "embedded-host"))]
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi-binding", napi(object))]
+#[cfg_attr(feature = "embedded-host", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "embedded-host", serde(rename_all = "camelCase"))]
 pub struct DebugFrameOverlayStats {
     pub current_ms: Option<f64>,
     pub p90_ms: Option<f64>,
@@ -9718,7 +9809,9 @@ pub struct DebugFrameOverlayStats {
 /// `width` / `height` then only constrain the axis the surface is not
 /// stretched along by its `anchor`.
 #[derive(Debug, Clone, Default)]
-#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), napi(object))]
+#[cfg_attr(feature = "napi-binding", napi(object))]
+#[cfg_attr(feature = "embedded-host", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "embedded-host", serde(rename_all = "camelCase"))]
 pub struct LayerShellOptions {
     /// Compositor surface namespace, used for window rules. Cannot be changed
     /// after the surface is created. Defaults to the empty string.
@@ -9746,7 +9839,9 @@ pub struct LayerShellOptions {
 }
 
 #[derive(Debug, Clone)]
-#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), napi(object))]
+#[cfg_attr(feature = "napi-binding", napi(object))]
+#[cfg_attr(feature = "embedded-host", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "embedded-host", serde(rename_all = "camelCase"))]
 pub struct WindowOptions {
     pub title: Option<String>,
     /// The name used inside the macOS "Hide" and "Quit" menu items. Defaults to
@@ -9872,7 +9967,7 @@ fn to_layer_shell_options(options: &LayerShellOptions) -> gpui::layer_shell::Lay
     }
 }
 
-fn to_gpui_window_options(
+pub(crate) fn to_gpui_window_options(
     options: &WindowOptions,
     bounds: gpui::Bounds<gpui::Pixels>,
 ) -> gpui::WindowOptions {

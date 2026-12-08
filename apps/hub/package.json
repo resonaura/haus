@@ -9,7 +9,8 @@
     "node": ">=24.11.0"
   },
   "scripts": {
-    "build": "swc src -d dist --strip-leading-paths && tsc -p tsconfig.build.json --emitDeclarationOnly",
+    "build": "swc src -d dist --strip-leading-paths && tsc -p tsconfig.build.json --emitDeclarationOnly && pnpm sync:web",
+    "sync:web": "node -e \"import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs'; if (existsSync('../web/dist/index.html')) { rmSync('dist/public', { recursive: true, force: true }); mkdirSync('dist/public', { recursive: true }); cpSync('../web/dist', 'dist/public', { recursive: true }); }\"",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "start": "node dist/main.js",
     "test": "vitest run",

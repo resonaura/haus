@@ -35,6 +35,8 @@ unicode-properties = { version = "0.1.4", default-features = false, features = [
 web-time = "1"
 # Checks fonts handed to `registerFont`; GPUI's text system aborts on malformed ones.
 ttf-parser = { version = "0.25", default-features = false, features = ["std"] }
+napi = { version = "3.12.7", features = ["napi8", "serde-json"], optional = true }
+napi-derive = { version = "3.6.8", optional = true }
 
 # Syntect compiles a grammar's TextMate regexes lazily, on the FIRST highlight
 # of that language, on the frame thread, inside a paint. fancy-regex takes
@@ -45,15 +47,15 @@ ttf-parser = { version = "0.25", default-features = false, features = ["std"] }
 # again. Syntect also rejects both engines at once, so the two sections below
 # must stay exactly complementary.
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
-syntect = { version = "5.3", default-features = false, features = ["regex-onig"] }
-two-face = { version = "0.5.2", default-features = false, features = ["syntect-onig"] }
+syntect = { version = "5.3", default-features = false }
+two-face = { version = "0.5.2", default-features = false }
 gpui = { path = "../../../gpui/crates/gpui", default-features = false, features = ["font-kit", "profiler", "wayland", "x11"] }
 gpui_platform = { path = "../../../gpui/crates/gpui_platform", default-features = false, features = ["font-kit", "wayland", "x11"] }
 # Same client GPUI's image examples and Zed use. `img(SharedUri)` fetches
 # through `App::http_client`; without this, GPUI's NullHttpClient fails every URL.
 # The updater uses this too. Do not add crates.io `reqwest`: that is a second
 # HTTP+TLS stack next to Zed's `zed-reqwest` fork.
-reqwest_client = { path = "../../../gpui/crates/reqwest_client" }
+reqwest_client = { path = "../../../gpui/crates/reqwest_client", default-features = false }
 http_client = { path = "../../../gpui/crates/http_client" }
 semver = "1"
 minisign-verify = "0.2"
@@ -61,10 +63,6 @@ tempfile = "3"
 percent-encoding = "2"
 time = { version = "0.3", features = ["parsing", "formatting"] }
 url = { version = "2", features = ["serde"] }
-
-[target.'cfg(not(all(target_arch = "wasm32", target_os = "unknown")))'.dependencies]
-napi = { version = "3.12.7", features = ["napi8", "serde-json"] }
-napi-derive = "3.6.8"
 
 # The slow half of the engine split above. fancy-regex is pure Rust, so it is
 # the only Syntect engine that builds here, and the browser still pays ~133ms on
@@ -101,7 +99,14 @@ windows = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_HiDpi"] 
 [features]
 # test-support is default so published binaries include TestGpuixRenderer,
 # letting users write GPU-backed tests for their apps.
-default = ["test-support"]
+default = ["napi-binding", "windows-modern", "syntect-onig", "default-net", "test-support"]
+napi-binding = ["dep:napi", "dep:napi-derive"]
+embedded-host = ["syntect-fancy", "reqwest_client/http2", "reqwest_client/tls-webpki-roots"]
+windows-modern = ["gpui_platform/windows-modern"]
+windows-legacy = ["gpui_platform/windows-legacy", "reqwest_client/http2", "reqwest_client/legacy-windows"]
+syntect-onig = ["syntect/regex-onig", "two-face/syntect-onig"]
+syntect-fancy = ["syntect/regex-fancy", "two-face/syntect-fancy"]
+default-net = ["reqwest_client/platform-verifier", "reqwest_client/rustls-tls-native-roots", "reqwest_client/http2"]
 test-support = ["gpui/test-support", "gpui_platform/test-support", "gpui_macos/test-support", "gpui_macos/font-kit"]
 
 [build-dependencies]

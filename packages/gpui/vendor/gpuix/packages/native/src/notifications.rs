@@ -4,10 +4,13 @@
 //! the napi payloads and builds the GPUI value. Posting when delivery is
 //! unavailable is a no-op upstream, so nothing here invents an error.
 
+#[cfg(feature = "napi-binding")]
 use napi_derive::napi;
 
 /// One button offered on a notification.
-#[napi(object)]
+#[cfg_attr(feature = "napi-binding", napi(object))]
+#[cfg_attr(feature = "embedded-host", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "embedded-host", serde(rename_all = "camelCase"))]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NotificationAction {
     /// Identifies the action in `NotificationResponse.actionId`.
@@ -17,7 +20,9 @@ pub struct NotificationAction {
 }
 
 /// A notification to post.
-#[napi(object)]
+#[cfg_attr(feature = "napi-binding", napi(object))]
+#[cfg_attr(feature = "embedded-host", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "embedded-host", serde(rename_all = "camelCase"))]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NotificationOptions {
     /// Stable identity: posting the same tag replaces the earlier one where
@@ -32,7 +37,9 @@ pub struct NotificationOptions {
 }
 
 /// What the reader activated: the notification and the action, if any.
-#[napi(object)]
+#[cfg_attr(feature = "napi-binding", napi(object))]
+#[cfg_attr(feature = "embedded-host", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "embedded-host", serde(rename_all = "camelCase"))]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NotificationResponse {
     pub tag: String,

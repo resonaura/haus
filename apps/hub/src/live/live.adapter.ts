@@ -5,10 +5,21 @@ import { Server as HttpServer } from 'node:http';
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer } from 'ws';
+import type { ClientSession } from '@haus/core/auth';
+import { WEB_LIVE_SUBPROTOCOL } from '../auth/web-cookie.js';
+import type { HubWebSessionService } from '../auth/web-session.js';
 import type { LiveService } from './types.js';
 
 export type UpgradeHandler = (req: IncomingMessage, socket: Duplex, head: Buffer) => boolean;
 type UpgradeListener = (req: IncomingMessage, socket: Duplex, head: Buffer) => void;
+
+const authorizedWebLiveSessions = new WeakMap<IncomingMessage, ClientSession>();
+
+export function takeAuthorizedWebLiveSession(req: IncomingMessage): ClientSession | undefined {
+  const session = authorizedWebLiveSessions.get(req);
+  if (session) authorizedWebLiveSessions.delete(req);
+  return session;
+}
 
 /** Validate the pinned platform-ws adapter's private cache shape before using it. */
 function registry(adapter: object) {
@@ -38,6 +49,7 @@ export class HausWsAdapter extends WsAdapter {
     app: INestApplicationContext,
     private readonly liveService?: LiveService,
     private readonly additionalUpgrade?: UpgradeHandler,
+    private readonly webSessions?: HubWebSessionService,
   ) {
     super(app);
   }
@@ -58,11 +70,22 @@ export class HausWsAdapter extends WsAdapter {
         const pathname = new URL(req.url ?? '/', 'ws://' + (req.headers.host ?? '127.0.0.1'))
           .pathname;
         if (pathname === '/api/live') {
-          if (
+          const capacityFull = Boolean(this.liveService && this.liveService.getClientCount() >= 32);
+          if (req.headers.origin !== undefined) {
+            const webSession = capacityFull
+              ? null
+              : (this.webSessions?.consumeLiveUpgrade(req) ?? null);
+            if (!webSession) {
+              socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
+              return;
+            }
+            // Strip single-use ticket from echoed protocol header; echo only the fixed protocol name.
+            req.headers['sec-websocket-protocol'] = WEB_LIVE_SUBPROTOCOL;
+            authorizedWebLiveSessions.set(req, webSession);
+          } else if (
+            capacityFull ||
             req.headers['x-haus-client'] !== '1' ||
-            (this.liveService &&
-              (!this.liveService.authorize(req.headers.authorization) ||
-                this.liveService.getClientCount() >= 32))
+            (this.liveService && !this.liveService.authorize(req.headers.authorization))
           ) {
             socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
             return;

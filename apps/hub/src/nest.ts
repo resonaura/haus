@@ -19,6 +19,8 @@ import type { INestApplication } from '@nestjs/common';
 import { AppModule } from './app.module.js';
 import { registerOpenApiDocument } from './docs/docs.controller.js';
 import { configureHubFastifyParsers, createHubFastifyAdapter } from './http/fastify.js';
+import { registerHubWebHost } from './http/web-host.js';
+import { HubWebSessionService } from './auth/web-session.js';
 import { HausWsAdapter } from './live/live.adapter.js';
 import { LIVE_SERVICE } from './live/tokens.js';
 import type { LiveService } from './live/types.js';
@@ -41,6 +43,7 @@ export interface NestAppOptions {
   appliance?: string;
   apiToken?: string;
   hubId?: string;
+  webDirectory?: string;
 }
 
 export async function createNestApp(options: NestAppOptions = {}): Promise<INestApplication> {
@@ -146,18 +149,25 @@ export async function createNestApp(options: NestAppOptions = {}): Promise<INest
     }
 
     configureHubFastifyParsers(app);
+    registerHubWebHost(fastify, { webDirectory: options.webDirectory });
 
     const liveService = app.get<LiveService>(LIVE_SERVICE, { strict: false });
+    const webSessions = app.get<HubWebSessionService>(HubWebSessionService, { strict: false });
     const terminalService = app.get<HubTerminalService>(HubTerminalService, { strict: false });
     const nativeUplinks = app.get<NativeUplinkService>(NativeUplinkService, { strict: false });
     app.useWebSocketAdapter(
-      new HausWsAdapter(app, liveService, (req, socket, head) => {
-        if (terminalService?.handleUpgrade(req, socket, head)) return true;
-        if (nativeUplinks?.handleUpgrade(req, socket, head)) return true;
-        if (!nvrTransport || req.url !== '/v1/rtsp-peer') return false;
-        nvrTransport.upgrade(req, socket, head);
-        return true;
-      }),
+      new HausWsAdapter(
+        app,
+        liveService,
+        (req, socket, head) => {
+          if (terminalService?.handleUpgrade(req, socket, head)) return true;
+          if (nativeUplinks?.handleUpgrade(req, socket, head)) return true;
+          if (!nvrTransport || req.url !== '/v1/rtsp-peer') return false;
+          nvrTransport.upgrade(req, socket, head);
+          return true;
+        },
+        webSessions,
+      ),
     );
 
     app.useGlobalPipes(

@@ -90,16 +90,20 @@ export function resolveModelAssetPaths(
   faceRecModelPath?: string;
   ortLibPath?: string;
 } {
-  const modelsDir =
-    process.env.HAUS_VISION_MODELS_DIR?.trim() ||
-    fileURLToPath(new URL('../vision', import.meta.url));
+  const envDir = process.env.HAUS_VISION_MODELS_DIR?.trim();
+  const pkgVisionDir = fileURLToPath(new URL('../vision', import.meta.url));
+  const candidateDirs = [envDir, pkgVisionDir, '/data/vision-models'].filter((dir): dir is string =>
+    Boolean(dir),
+  );
 
   const pickFile = (explicit?: string, envKey?: string, filename?: string): string | undefined => {
     const direct = explicit?.trim() || (envKey ? process.env[envKey]?.trim() : undefined);
     if (direct && existsSync(direct)) return direct;
     if (filename) {
-      const candidate = join(modelsDir, filename);
-      if (existsSync(candidate)) return candidate;
+      for (const dir of candidateDirs) {
+        const candidate = join(dir, filename);
+        if (existsSync(candidate)) return candidate;
+      }
     }
     return undefined;
   };

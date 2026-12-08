@@ -22,25 +22,28 @@ jobs:
         include:
           - arch: x64
             vs_arch: x64
+            vs_dev_arch: amd64
             wdk_arch: x64
             cl_arch: _AMD64_
             entry_sym: DriverEntry
             inf_os: 10_X64
           - arch: x86
             vs_arch: Win32
+            vs_dev_arch: x86
             wdk_arch: x86
             cl_arch: _X86_
             entry_sym: DriverEntry@8
             inf_os: 10_X86
           - arch: arm64
             vs_arch: ARM64
+            vs_dev_arch: arm64
             wdk_arch: arm64
             cl_arch: _ARM64_
             entry_sym: DriverEntry
             inf_os: 10_ARM64
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
 
       - name: Configure and build haus-media-output native audio runtime
         shell: pwsh
@@ -54,7 +57,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path "build-win-${{ matrix.arch }}" | Out-Null
-          & "${env:ProgramFiles}\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\Launch-VsDevShell.ps1" -Arch ${{ matrix.arch }}
+          & "${env:ProgramFiles}\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\Launch-VsDevShell.ps1" -Arch ${{ matrix.vs_dev_arch }} -HostArch amd64 -SkipAutomaticLocation
           cl /nologo /O2 /W4 /D_WIN32_WINNT=0x0501 `
             packages/media/native/windows/wavecyclic/haus_xp_helper.cpp `
             /Fe:build-win-${{ matrix.arch }}/haus-audio-xp-helper.exe `
@@ -64,23 +67,33 @@ jobs:
         shell: pwsh
         run: |
           $wdkRoot = "${env:ProgramFiles(x86)}\Windows Kits\10"
-          $wdkInc = Get-ChildItem "$wdkRoot\Include\*\km" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
-          if (-not $wdkInc) {
-            choco install windowsdriverkit11 -y --no-progress
+          $matched = Get-ChildItem "$wdkRoot\Lib\*\km\${{ matrix.wdk_arch }}" -ErrorAction SilentlyContinue |
+            Where-Object { Test-Path "$wdkRoot\Include\$($_.Parent.Parent.Name)\km\ntddk.h" } |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1
+          if (-not $matched) {
+            if ("${{ matrix.wdk_arch }}" -eq "x86") {
+              choco install windowsdriverkit10 --version=10.0.19041.685 -y --no-progress
+            } else {
+              choco install windowsdriverkit11 -y --no-progress
+            }
           }
 
       - name: Build WaveRT and WaveCyclic kernel drivers (.sys/.inf/.cat)
         shell: pwsh
         run: |
           $wdkRoot = "${env:ProgramFiles(x86)}\Windows Kits\10"
-          $wdkInc = Get-ChildItem "$wdkRoot\Include\*\km" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
-          $wdkLib = Get-ChildItem "$wdkRoot\Lib\*\km\${{ matrix.wdk_arch }}" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+          $wdkLib = Get-ChildItem "$wdkRoot\Lib\*\km\${{ matrix.wdk_arch }}" -ErrorAction SilentlyContinue |
+            Where-Object { Test-Path "$wdkRoot\Include\$($_.Parent.Parent.Name)\km\ntddk.h" } |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1
+          $wdkInc = if ($wdkLib) { Get-Item "$wdkRoot\Include\$($wdkLib.Parent.Parent.Name)\km" -ErrorAction SilentlyContinue } else { $null }
           if (-not $wdkInc -or -not $wdkLib) {
             Write-Error "WDK kernel headers/libs unavailable after installation."
             exit 1
           }
           New-Item -ItemType Directory -Force -Path "dist-win-${{ matrix.arch }}" | Out-Null
-          & "${env:ProgramFiles}\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\Launch-VsDevShell.ps1" -Arch ${{ matrix.arch }}
+          & "${env:ProgramFiles}\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\Launch-VsDevShell.ps1" -Arch ${{ matrix.vs_dev_arch }} -HostArch amd64 -SkipAutomaticLocation
           $kmLibs = @(
             "$($wdkLib.FullName)\portcls.lib",
             "$($wdkLib.FullName)\stdunk.lib",
@@ -119,7 +132,7 @@ jobs:
           }
 
       - name: Upload built Windows audio artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: haus-windows-audio-${{ matrix.arch }}
           path: |

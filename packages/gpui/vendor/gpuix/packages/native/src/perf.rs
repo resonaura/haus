@@ -1,6 +1,6 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
-#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+#[cfg(feature = "napi-binding")]
 use napi_derive::napi;
 
 static APPLY_BATCH_COUNT: AtomicU64 = AtomicU64::new(0);
@@ -12,22 +12,25 @@ static LAST_REPLAYED_ELEMENTS: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Clone, Default)]
 #[cfg_attr(
-    all(target_arch = "wasm32", target_os = "unknown"),
+    any(
+        feature = "embedded-host",
+        all(target_arch = "wasm32", target_os = "unknown")
+    ),
     derive(serde::Serialize)
 )]
 #[cfg_attr(
-    all(target_arch = "wasm32", target_os = "unknown"),
+    any(
+        feature = "embedded-host",
+        all(target_arch = "wasm32", target_os = "unknown")
+    ),
     serde(rename_all = "camelCase")
 )]
-#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), napi(object))]
+#[cfg_attr(feature = "napi-binding", napi(object))]
 pub struct PerfMetrics {
     pub request_layout_ms: f64,
     pub prepaint_ms: f64,
     pub paint_ms: f64,
-    #[cfg_attr(
-        not(all(target_arch = "wasm32", target_os = "unknown")),
-        napi(js_name = "a11yMs")
-    )]
+    #[cfg_attr(feature = "napi-binding", napi(js_name = "a11yMs"))]
     pub a11y_ms: f64,
     pub scene_finish_ms: f64,
     pub present_ms: f64,

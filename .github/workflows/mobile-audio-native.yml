@@ -15,10 +15,12 @@ on:
 jobs:
   android-native-compile:
     runs-on: ubuntu-24.04
+    env:
+      GRADLE_USER_HOME: ${{ runner.temp }}/gradle-home
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
       - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7.1.0
         with:
           node-version: '24'
           cache: 'pnpm'
@@ -27,15 +29,17 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: true
       - name: Install dependencies and prebuild Android native project
         run: |
           pnpm install --frozen-lockfile
           CI=1 pnpm --filter @haus/mobile exec expo prebuild --platform android --clean
       - name: Compile haus-audio Kotlin AAR and Android debug APK
         working-directory: apps/mobile/android
-        run: ./gradlew :haus-audio:compileDebugKotlin :haus-audio:bundleDebugAar assembleDebug --no-daemon
+        run: ./gradlew :haus-audio:compileDebugKotlin :haus-audio:bundleDebugAar assembleDebug --no-daemon --refresh-dependencies
       - name: Upload Android native audio AAR and APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: haus-mobile-android-audio
           path: |
@@ -46,7 +50,7 @@ jobs:
   ios-native-compile:
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
       - name: Select latest Xcode toolchain (Swift 6.2+)
         run: |
           LATEST_XCODE="$(ls -d /Applications/Xcode_26*.app /Applications/Xcode.app 2>/dev/null | sort -V | tail -n 1)"
@@ -56,7 +60,7 @@ jobs:
           xcodebuild -version
           swift --version
       - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7.1.0
         with:
           node-version: '24'
           cache: 'pnpm'

@@ -79,8 +79,15 @@ for (const entry of readdirSync('/prod/hub/node_modules/.pnpm')) { \
     && node --input-type=module -e "import { openCatalog, openVault } from '/prod/hub/dist/storage/index.js'; const source = await openCatalog(':memory:'); const vault = await openVault(':memory:'); await vault.destroy(); await source.destroy();"
 
 FROM node:24-bookworm-slim AS camera-media-builder
-RUN apt-get update && apt-get install -y --no-install-recommends build-essential cmake git ca-certificates libssl-dev pkg-config \
+ARG TARGETARCH
+ARG ORT_VERSION=1.32.0
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential cmake git ca-certificates curl libssl-dev pkg-config \
     && rm -rf /var/lib/apt/lists/*
+RUN ORT_ARCH="$(case "${TARGETARCH:-amd64}" in arm64|aarch64) echo linux-aarch64 ;; *) echo linux-x64 ;; esac)" \
+    && curl -fsSL "https://github.com/microsoft/onnxruntime/releases/download/v${ORT_VERSION}/onnxruntime-${ORT_ARCH}-${ORT_VERSION}.tgz" -o /tmp/ort.tgz \
+    && mkdir -p /opt/onnxruntime \
+    && tar -xzf /tmp/ort.tgz -C /opt/onnxruntime --strip-components=1 \
+    && rm -f /tmp/ort.tgz
 WORKDIR /src
 COPY packages/media/native ./native
 COPY packages/kitsune/src/vendors/native/tuya/cpp ./packages/kitsune/src/vendors/native/tuya/cpp
@@ -89,7 +96,7 @@ COPY packages/icons/native ./packages/icons/native
 RUN cmake -S native -B build -DCMAKE_BUILD_TYPE=Release -DOPENSSL_ROOT_DIR=/usr -DKITSUNE_NATIVE_DIR=/src/packages/kitsune/src/vendors/native/tuya/cpp \
     && cmake --build build --parallel 2 \
     && ctest --test-dir build -L haus --output-on-failure
-RUN cmake -S packages/ai/native -B build-vision -DCMAKE_BUILD_TYPE=Release \
+RUN HAUS_ORT_DIR=/opt/onnxruntime cmake -S packages/ai/native -B build-vision -DCMAKE_BUILD_TYPE=Release \
     && cmake --build build-vision --target haus-vision-worker haus-vision-test --parallel 2 \
     && ./build-vision/haus-vision-test
 RUN cmake -S packages/icons/native -B build-icons -DCMAKE_BUILD_TYPE=Release \
@@ -127,6 +134,44 @@ RUN --mount=type=cache,id=uv-cache,target=/root/.cache/uv \
     && /opt/ha-venv/bin/python -c 'import homeassistant.components.esphome.config_flow' \
     && chmod -R a+rX /opt/ha-python /opt/ha-venv
 
+FROM node:24-bookworm-slim AS web-builder
+RUN npm install --global pnpm@11.22.0 --ignore-scripts --no-audit --no-fund \
+    && pnpm config set store-dir /pnpm-store --location=global \
+    && pnpm config set package-import-method copy --location=global
+WORKDIR /workspace
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY packages/core/package.json ./packages/core/
+COPY packages/ha/package.json ./packages/ha/
+COPY packages/icons/package.json ./packages/icons/
+COPY packages/ipc/package.json ./packages/ipc/
+COPY packages/media/package.json ./packages/media/
+COPY packages/haptics/package.json ./packages/haptics/
+COPY packages/touchbar/package.json ./packages/touchbar/
+COPY packages/gpui/package.json ./packages/gpui/
+COPY packages/gpui/vendor/gpuix/packages/native/package.json ./packages/gpui/vendor/gpuix/packages/native/
+COPY packages/gpui/vendor/gpuix/packages/react/package.json ./packages/gpui/vendor/gpuix/packages/react/
+COPY packages/ui/package.json ./packages/ui/
+COPY packages/client/package.json ./packages/client/
+COPY packages/host/package.json ./packages/host/
+COPY apps/web/package.json ./apps/web/
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm-store \
+    --mount=type=cache,id=pnpm-cache,target=/root/.cache/pnpm \
+    pnpm install --frozen-lockfile --ignore-scripts --filter @haus/web...
+COPY packages/core ./packages/core
+COPY packages/ha ./packages/ha
+COPY packages/icons ./packages/icons
+COPY packages/ipc ./packages/ipc
+COPY packages/media ./packages/media
+COPY packages/haptics ./packages/haptics
+COPY packages/touchbar ./packages/touchbar
+COPY packages/gpui ./packages/gpui
+COPY packages/ui ./packages/ui
+COPY packages/client ./packages/client
+COPY packages/host ./packages/host
+COPY apps/web ./apps/web
+RUN pnpm --filter @gpuix/native build:js \
+    && pnpm -r --filter @haus/web... --filter '!@gpuix/native' build
+
 FROM node:24-bookworm-slim AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg ca-certificates tini python3 libusb-1.0-0 libudev1 libturbojpeg0 \
@@ -139,17 +184,19 @@ COPY --chown=node:node LICENSE /usr/share/licenses/haus/LICENSE
 COPY --chown=node:node THIRD_PARTY_NOTICES /usr/share/licenses/haus/THIRD_PARTY_NOTICES
 COPY --chown=node:node apps/hub/deploy/requirements.py /app/deploy/requirements.py
 COPY --from=media-verification --chown=node:node /prod/hub ./
+COPY --from=web-builder --chown=node:node /workspace/apps/web/dist ./dist/public
+COPY --from=camera-media-builder /opt/onnxruntime/lib/libonnxruntime* /usr/local/lib/
 COPY --from=camera-media-builder /src/build/haus-camera-media /usr/local/bin/haus-camera-media
 COPY --from=camera-media-builder /src/build-vision/haus-vision-worker /usr/local/bin/haus-vision-worker
 COPY --from=camera-media-builder /src/build-icons/haus-icon-worker /usr/local/bin/haus-icon-worker
-RUN chmod 755 /usr/local/bin/haus-camera-media /usr/local/bin/haus-vision-worker /usr/local/bin/haus-icon-worker /usr/local/bin/uv
+RUN ldconfig && chmod 755 /usr/local/bin/haus-camera-media /usr/local/bin/haus-vision-worker /usr/local/bin/haus-icon-worker /usr/local/bin/uv
 RUN node dist/cli/catalog.js seed --out-dir /opt/ha-catalog-seed \
     && mkdir -p /data \
     && ln -sfn /data/ha-flow/config /config \
     && chown -R node:node /data /opt/ha-catalog-seed
 USER node
 ENV NODE_ENV=production HAUS_DATA=/data HAUS_CONTAINER=true HAUS_CATALOG_SEED_DIR=/opt/ha-catalog-seed HAUS_VISION_BIN=/usr/local/bin/haus-vision-worker HAUS_VISION_MODELS_DIR=/data/vision-models HAUS_CAMERA_MEDIA_BIN=/usr/local/bin/haus-camera-media HAUS_ICON_WORKER_BIN=/usr/local/bin/haus-icon-worker HAUS_HA_PYTHON=/opt/ha-venv/bin/python HAUS_HA_REQUIREMENTS_SCRIPT=/app/deploy/requirements.py HAUS_UV_BIN=/usr/local/bin/uv UV_CACHE_DIR=/data/uv-cache
-EXPOSE 8790 8098 8099 8555-8586/udp 8600-8631/udp
+EXPOSE 4287 8790 8098 8099 8555-8586/udp 8600-8631/udp
 VOLUME ["/data"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=45s CMD ["node", "dist/cli/health.js"]
 ENTRYPOINT ["/usr/bin/tini", "--"]

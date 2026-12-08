@@ -1,14 +1,14 @@
 #![deny(clippy::all)]
 
 #[cfg(all(
-    not(all(target_arch = "wasm32", target_os = "unknown")),
+    feature = "napi-binding",
     not(all(
         feature = "test-support",
         any(target_os = "macos", target_os = "windows")
     ))
 ))]
 use napi::bindgen_prelude::*;
-#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+#[cfg(feature = "napi-binding")]
 use napi_derive::napi;
 
 mod accessibility;
@@ -22,30 +22,33 @@ mod compositor;
 mod custom_elements;
 mod diff;
 mod element_tree;
+#[cfg(feature = "embedded-host")]
+pub mod embedded;
 mod markdown;
 mod motion;
 mod motion_values;
-// napi payloads for GpuixRenderer::notify; the browser build has no napi.
-#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
-mod notifications;
-mod perf;
+// Payloads for GpuixRenderer::notify; the browser build has no desktop notifications.
+#[cfg(any(feature = "napi-binding", feature = "embedded-host"))]
+pub mod notifications;
+pub mod perf;
 mod renderer;
 // The data model is public so `examples/bench_serde.rs` measures the real
 // types instead of a copy that silently drifts from them.
 pub mod retained_tree;
 mod scroll_shadow;
-mod scroll_state;
+pub mod scroll_state;
 mod sticky;
 pub mod style;
 mod syntax;
 mod text;
 mod theme;
 mod viewport;
-// Desktop only. HTTP goes through reqwest_client, not crates.io reqwest.
-#[cfg(not(target_family = "wasm"))]
+// Desktop N-API only. HTTP goes through reqwest_client, not crates.io reqwest.
+#[cfg(all(not(target_family = "wasm"), feature = "napi-binding"))]
 mod updater;
 
 #[cfg(all(
+    feature = "napi-binding",
     feature = "test-support",
     any(target_os = "macos", target_os = "windows")
 ))]
@@ -57,18 +60,27 @@ pub use custom_elements::{
     RegisterCustomElementError,
 };
 pub use element_tree::*;
+#[cfg(feature = "embedded-host")]
+pub use embedded::*;
 /// The GPUI this renderer is built on. Custom elements must use this copy:
 /// a second GPUI in the same addon can't draw into GPUIX's window.
 pub use gpui;
+#[cfg(any(feature = "napi-binding", feature = "embedded-host"))]
+pub use notifications::{NotificationAction, NotificationOptions, NotificationResponse};
+pub use perf::PerfMetrics;
 pub use renderer::*;
+pub use scroll_state::NativeScrollState;
 pub use style::*;
 
-#[cfg(any(
-    test,
-    not(all(
-        feature = "test-support",
-        any(target_os = "macos", target_os = "windows")
-    ))
+#[cfg(all(
+    feature = "napi-binding",
+    any(
+        test,
+        not(all(
+            feature = "test-support",
+            any(target_os = "macos", target_os = "windows")
+        ))
+    )
 ))]
 const TEST_GPUIX_RENDERER_UNAVAILABLE: &str = concat!(
     "TestGpuixRenderer is macOS and Windows only. ",
@@ -77,7 +89,7 @@ const TEST_GPUIX_RENDERER_UNAVAILABLE: &str = concat!(
 );
 
 /// True only when this binary compiled the real GPU test renderer.
-#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+#[cfg(feature = "napi-binding")]
 #[napi]
 pub fn has_test_gpuix_renderer() -> bool {
     cfg!(all(
@@ -87,7 +99,7 @@ pub fn has_test_gpuix_renderer() -> bool {
 }
 
 #[cfg(all(
-    not(all(target_arch = "wasm32", target_os = "unknown")),
+    feature = "napi-binding",
     not(all(
         feature = "test-support",
         any(target_os = "macos", target_os = "windows")
@@ -97,7 +109,7 @@ pub fn has_test_gpuix_renderer() -> bool {
 pub struct TestGpuixRenderer;
 
 #[cfg(all(
-    not(all(target_arch = "wasm32", target_os = "unknown")),
+    feature = "napi-binding",
     not(all(
         feature = "test-support",
         any(target_os = "macos", target_os = "windows")
@@ -111,7 +123,7 @@ impl TestGpuixRenderer {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "napi-binding"))]
 mod tests {
     use super::*;
 
@@ -124,7 +136,6 @@ mod tests {
         assert!(TEST_GPUIX_RENDERER_UNAVAILABLE.contains("GpuixRenderer still works on Linux"));
     }
 
-    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     #[test]
     fn has_test_gpuix_renderer_matches_real_impl() {
         assert_eq!(
@@ -136,13 +147,10 @@ mod tests {
         );
     }
 
-    #[cfg(all(
-        not(all(target_arch = "wasm32", target_os = "unknown")),
-        not(all(
-            feature = "test-support",
-            any(target_os = "macos", target_os = "windows")
-        ))
-    ))]
+    #[cfg(not(all(
+        feature = "test-support",
+        any(target_os = "macos", target_os = "windows")
+    )))]
     #[test]
     fn stub_constructor_explains_why() {
         match TestGpuixRenderer::new(None, None) {

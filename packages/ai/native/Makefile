@@ -5,6 +5,9 @@
 
 CXX ?= clang++
 CXXFLAGS ?= -std=c++23 -O3 -Wall -Wextra -Wpedantic -Iinclude
+ifdef HAUS_ORT_DIR
+CXXFLAGS += -I$(HAUS_ORT_DIR)/include -DHAUS_HAS_ONNXRUNTIME=1
+endif
 UNAME_S := $(shell uname -s)
 ifeq ($(UNAME_S),Linux)
 LDFLAGS += -ldl

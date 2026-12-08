@@ -350,15 +350,15 @@ export class HubAuthService {
 
   async pair(
     grant: PairingGrant,
+    options?: { ttlMs?: number },
   ): Promise<{ session: ClientSessionView; credentials: ClientSessionCredentials }> {
     validatePairingGrant(grant, {
       expectedHubId: this.hubId,
       expectedHomeId: this.homeId,
       now: this.now(),
     });
-
     const { session, credentials } = issueSessionFromGrant(grant, this.hubUrl, {
-      ttlMs: this.config.sessionTtlMs,
+      ttlMs: options?.ttlMs ?? this.config.sessionTtlMs,
       now: this.now(),
       tokenGenerator: this.tokenGen,
     });
@@ -381,39 +381,28 @@ export class HubAuthService {
 
   async resume(sessionId: string, token: string): Promise<SessionResumeResult> {
     const session = this.sessions.get(sessionId);
-    if (!session) {
-      return { status: 'reauth-required', error: 'invalid_session' };
-    }
-
+    if (!session) return { status: 'reauth-required', error: 'invalid_session' };
     const check = verifySessionToken(session, hashSessionSecret(token), this.now());
-    if (check === 'revoked') {
-      return { status: 'revoked', error: 'session_revoked' };
-    }
-    if (check === 'expired') {
-      return { status: 'expired', error: 'session_expired' };
-    }
-    if (check === 'invalid_token') {
+    if (check === 'revoked') return { status: 'revoked', error: 'session_revoked' };
+    if (check === 'expired') return { status: 'expired', error: 'session_expired' };
+    if (check === 'invalid_token')
       return { status: 'reauth-required', error: 'invalid_credentials' };
-    }
-
-    return {
-      status: 'active',
-      session: toSessionView(session, this.now()),
-    };
+    return { status: 'active', session: toSessionView(session, this.now()) };
   }
 
-  async refresh(sessionId: string, refreshToken: string): Promise<SessionRefreshResult> {
+  async refresh(
+    sessionId: string,
+    refreshToken: string,
+    options?: { ttlMs?: number },
+  ): Promise<SessionRefreshResult> {
     const session = this.sessions.get(sessionId);
-    if (!session) {
-      return { status: 'reauth-required', error: 'invalid_session' };
-    }
-
+    if (!session) return { status: 'reauth-required', error: 'invalid_session' };
     try {
       const { session: updated, credentials } = refreshClientSession(
         session,
         hashSessionSecret(refreshToken),
         {
-          ttlMs: this.config.sessionTtlMs,
+          ttlMs: options?.ttlMs ?? this.config.sessionTtlMs,
           now: this.now(),
           tokenGenerator: this.tokenGen,
         },

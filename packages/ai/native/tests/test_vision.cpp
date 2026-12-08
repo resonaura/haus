@@ -194,6 +194,45 @@ void test_coco_mapping_and_yolo_nanodet_decoding() {
   assert(nd.size() == 1);
   assert(nd[0].kind == "vehicle");
   assert(nd[0].label == "car");
+
+  // Also test 3-stride NanoDet-2022nov format (6 outputs on strides {8,16,32}) + YuNet decoding + face align.
+  std::vector<float> nd3_cls0(64 * 80, 0.0f), nd3_reg0(64 * 32, 0.0f);
+  std::vector<float> nd3_cls1(16 * 80, 0.0f), nd3_reg1(16 * 32, 0.0f);
+  std::vector<float> nd3_cls2(4 * 80, 0.0f), nd3_reg2(4 * 32, 0.0f);
+  nd3_cls1[5 * 80 + 0] = 0.90f; // person at stride 16
+  for (int side = 0; side < 4; ++side) nd3_reg1[5 * 32 + side * 8 + 2] = 6.0f;
+  const auto nd3 = decode_nanodet_outputs(
+    {nd3_cls0.data(), nd3_cls1.data(), nd3_cls2.data()},
+    {nd3_reg0.data(), nd3_reg1.data(), nd3_reg2.data()},
+    80,
+    64,
+    cfg
+  );
+  assert(nd3.size() == 1 && nd3[0].kind == "person");
+
+  // Synthetic YuNet 64x64 test (grids {8,4,2}).
+  std::vector<float> y_cls0(64, 0.0f), y_obj0(64, 0.0f), y_box0(64 * 4, 0.0f), y_kps0(64 * 10, 0.0f);
+  std::vector<float> y_cls1(16, 0.0f), y_obj1(16, 0.0f), y_box1(16 * 4, 0.0f), y_kps1(16 * 10, 0.0f);
+  std::vector<float> y_cls2(4, 0.0f), y_obj2(4, 0.0f), y_box2(4 * 4, 0.0f), y_kps2(4 * 10, 0.0f);
+  y_cls1[5] = 0.95f;
+  y_obj1[5] = 0.92f;
+  y_box1[5 * 4 + 2] = 0.5f;
+  y_box1[5 * 4 + 3] = 0.6f;
+  const auto faces = decode_yunet_outputs(
+    {y_cls0.data(), y_cls1.data(), y_cls2.data()},
+    {y_obj0.data(), y_obj1.data(), y_obj2.data()},
+    {y_box0.data(), y_box1.data(), y_box2.data()},
+    {y_kps0.data(), y_kps1.data(), y_kps2.data()},
+    64, 0.5f, 10, 20, 1.0f
+  );
+  assert(faces.size() == 1);
+  assert(faces[0].box.width() > 10 && faces[0].box.height() > 10);
+
+  std::vector<float> aligned;
+  std::vector<uint8_t> face_img(WIDTH * HEIGHT * 3, 120);
+  warp_aligned_face_nchw(face_img.data(), WIDTH, HEIGHT, faces[0], aligned);
+  assert(aligned.size() == 3 * 112 * 112);
+
   std::cout << "PASS: test_coco_mapping_and_yolo_nanodet_decoding\n";
 }
 
