@@ -249,9 +249,12 @@ impl LegacyDispatcher {
     pub fn shutdown(&self) {
         self.worker_pool.close();
         self.timer_wheel.close();
+        let current = thread::current().id();
         let handles = std::mem::take(&mut *self.threads.lock());
         for handle in handles {
-            let _ = handle.join();
+            if handle.thread().id() != current {
+                let _ = handle.join();
+            }
         }
     }
 }

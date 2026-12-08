@@ -10,6 +10,7 @@
 
 #if defined(HAUS_WDK_WAVECYCLIC_BUILD) || defined(HAUS_WDK_BUILD)
 #include <ntddk.h>
+#include <initguid.h>
 #include <portcls.h>
 #include <stdunk.h>
 #include <ks.h>
@@ -207,7 +208,7 @@ NTSTATUS AddXpDevice(PDRIVER_OBJECT drv_obj, PDEVICE_OBJECT pdo) {
 } // namespace
 
 extern "C" DRIVER_INITIALIZE DriverEntry;
-extern "C" NTSTATUS DriverEntry(PDRIVER_OBJECT drv_obj, PUNICODE_STRING reg_path) {
+extern "C" NTSTATUS NTAPI DriverEntry(PDRIVER_OBJECT drv_obj, PUNICODE_STRING reg_path) {
     return PcInitializeAdapterDriver(drv_obj, reg_path, AddXpDevice);
 }
 #endif

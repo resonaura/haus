@@ -145,6 +145,15 @@ jobs:
               Add-Content -Path $env:GITHUB_ENV -Value "$($_.Name)=$($_.Value)"
             }
           }
+          if (-not (Get-Command nasm -ErrorAction SilentlyContinue)) {
+            $nasmDir = "${env:ProgramFiles}\NASM"
+            if (-not (Test-Path "$nasmDir\nasm.exe")) {
+              choco install nasm -y --no-progress
+            }
+            if (Test-Path "$nasmDir\nasm.exe") {
+              Add-Content -Path $env:GITHUB_PATH -Value $nasmDir
+            }
+          }
           if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
             $nsisDir = "${env:ProgramFiles(x86)}\NSIS"
             if (Test-Path "$nsisDir\makensis.exe") {
