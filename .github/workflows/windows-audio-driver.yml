@@ -102,7 +102,7 @@ jobs:
             "$($wdkLib.FullName)\hal.lib",
             "$($wdkLib.FullName)\libcntpr.lib"
           )
-          cl /nologo /kernel /GS- /Zl /Zc:sizedDealloc- /O2 /W4 `
+          cl /nologo /std:c++17 /kernel /GS- /Zl /Zc:sizedDealloc- /O2 /W4 `
             /D_KERNEL_MODE /D${{ matrix.cl_arch }} /D_WIN32_WINNT=0x0A00 /DNTDDI_VERSION=0x0A000000 /DHAUS_WDK_BUILD `
             /I "$($wdkInc.FullName)" /I "$($wdkInc.FullName)\crt" /I "$($wdkInc.Parent.FullName)\shared" `
             /I "packages/media/native/windows/wavert" `
@@ -114,7 +114,7 @@ jobs:
             @kmLibs
           Copy-Item packages/media/native/windows/wavert/HausAudioWaveRT.inf dist-win-${{ matrix.arch }}/
           if ("${{ matrix.arch }}" -ne "arm64") {
-            cl /nologo /kernel /GS- /Zl /Zc:sizedDealloc- /O2 /W4 `
+            cl /nologo /std:c++17 /kernel /GS- /Zl /Zc:sizedDealloc- /O2 /W4 `
               /D_KERNEL_MODE /D${{ matrix.cl_arch }} /D_WIN32_WINNT=0x0A00 /DNTDDI_VERSION=0x0A000000 /DHAUS_WDK_WAVECYCLIC_BUILD `
               /I "$($wdkInc.FullName)" /I "$($wdkInc.FullName)\crt" /I "$($wdkInc.Parent.FullName)\shared" `
               /I "packages/media/native/windows/wavecyclic" `

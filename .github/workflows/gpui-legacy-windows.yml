@@ -64,8 +64,11 @@ jobs:
             pkg-config cmake clang libclang-dev libxkbcommon-dev libxkbcommon-x11-dev \
             libwayland-dev libxcb1-dev libasound2-dev libfontconfig1-dev libssl-dev
       - run: pnpm install --frozen-lockfile
-      - name: Build legacy JS bundle
-        run: pnpm --filter @haus/desktop build:gpui:xp
+      - name: Build workspace JS dependencies and legacy bundle
+        run: |
+          pnpm exec turbo run build --filter='@haus/desktop^...' --filter='!@gpuix/native' --filter='!@haus/icons'
+          pnpm --filter @haus/icons exec tsc -p tsconfig.build.json
+          pnpm --filter @haus/desktop build:gpui:xp
       - name: Install Rust toolchain
         run: |
           rust_channel="$(node -e "console.log(JSON.parse(require('fs').readFileSync('packages/gpui/manifest.json','utf8')).rustToolchain)")"
@@ -101,8 +104,11 @@ jobs:
         with:
           bun-version: '1.4.5'
       - run: pnpm install --frozen-lockfile
-      - name: Build legacy JS bundle
-        run: pnpm --filter @haus/desktop build:gpui:xp
+      - name: Build workspace JS dependencies and legacy bundle
+        run: |
+          pnpm exec turbo run build --filter='@haus/desktop^...' --filter='!@gpuix/native' --filter='!@haus/icons'
+          pnpm --filter @haus/icons exec tsc -p tsconfig.build.json
+          pnpm --filter @haus/desktop build:gpui:xp
       - name: Install Rust toolchain and llvm-tools
         shell: pwsh
         run: |

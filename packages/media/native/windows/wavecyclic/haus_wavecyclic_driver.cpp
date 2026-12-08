@@ -34,20 +34,6 @@ class CHausWaveCyclicStream final : public IMiniportWaveCyclicStream, public CUn
     DECLARE_STD_UNKNOWN();
     CHausWaveCyclicStream(PUNKNOWN outer, BOOLEAN capture) : CUnknown(outer), capture_(capture) {}
 
-    STDMETHODIMP NonDelegatingQueryInterface(REFIID iid, PVOID* out) override {
-        if (!out) return STATUS_INVALID_PARAMETER;
-        if (IsEqualGUIDAligned(iid, IID_IUnknown)) {
-            *out = PVOID(PUNKNOWN(this));
-        } else if (IsEqualGUIDAligned(iid, IID_IMiniportWaveCyclicStream)) {
-            *out = PVOID(PMINIPORTWAVECYCLICSTREAM(this));
-        } else {
-            *out = nullptr;
-            return STATUS_INVALID_PARAMETER;
-        }
-        PUNKNOWN(*out)->AddRef();
-        return STATUS_SUCCESS;
-    }
-
     STDMETHODIMP_(NTSTATUS) SetFormat(PKSDATAFORMAT format) override {
         if (!format || format->FormatSize < sizeof(KSDATAFORMAT_WAVEFORMATEX)) {
             return STATUS_INVALID_PARAMETER;
@@ -120,26 +106,24 @@ class CHausWaveCyclicStream final : public IMiniportWaveCyclicStream, public CUn
     KSSTATE state_{KSSTATE_STOP};
 };
 
+STDMETHODIMP CHausWaveCyclicStream::NonDelegatingQueryInterface(REFIID iid, PVOID* out) {
+    if (!out) return STATUS_INVALID_PARAMETER;
+    if (IsEqualGUIDAligned(iid, IID_IUnknown)) {
+        *out = PVOID(PUNKNOWN(this));
+    } else if (IsEqualGUIDAligned(iid, IID_IMiniportWaveCyclicStream)) {
+        *out = PVOID(PMINIPORTWAVECYCLICSTREAM(this));
+    } else {
+        *out = nullptr;
+        return STATUS_INVALID_PARAMETER;
+    }
+    PUNKNOWN(*out)->AddRef();
+    return STATUS_SUCCESS;
+}
+
 class CHausMiniportWaveCyclic final : public IMiniportWaveCyclic, public CUnknown {
   public:
     DECLARE_STD_UNKNOWN();
     explicit CHausMiniportWaveCyclic(PUNKNOWN outer) : CUnknown(outer) {}
-
-    STDMETHODIMP NonDelegatingQueryInterface(REFIID iid, PVOID* out) override {
-        if (!out) return STATUS_INVALID_PARAMETER;
-        if (IsEqualGUIDAligned(iid, IID_IUnknown)) {
-            *out = PVOID(PUNKNOWN(this));
-        } else if (IsEqualGUIDAligned(iid, IID_IMiniport)) {
-            *out = PVOID(PMINIPORT(this));
-        } else if (IsEqualGUIDAligned(iid, IID_IMiniportWaveCyclic)) {
-            *out = PVOID(PMINIPORTWAVECYCLIC(this));
-        } else {
-            *out = nullptr;
-            return STATUS_INVALID_PARAMETER;
-        }
-        PUNKNOWN(*out)->AddRef();
-        return STATUS_SUCCESS;
-    }
 
     STDMETHODIMP_(NTSTATUS) Init(PUNKNOWN, PRESOURCELIST, PPORTWAVECYCLIC) override {
         KeInitializeSpinLock(&g_xp_loopback.lock);
@@ -182,6 +166,22 @@ class CHausMiniportWaveCyclic final : public IMiniportWaveCyclic, public CUnknow
         return STATUS_SUCCESS;
     }
 };
+
+STDMETHODIMP CHausMiniportWaveCyclic::NonDelegatingQueryInterface(REFIID iid, PVOID* out) {
+    if (!out) return STATUS_INVALID_PARAMETER;
+    if (IsEqualGUIDAligned(iid, IID_IUnknown)) {
+        *out = PVOID(PUNKNOWN(this));
+    } else if (IsEqualGUIDAligned(iid, IID_IMiniport)) {
+        *out = PVOID(PMINIPORT(this));
+    } else if (IsEqualGUIDAligned(iid, IID_IMiniportWaveCyclic)) {
+        *out = PVOID(PMINIPORTWAVECYCLIC(this));
+    } else {
+        *out = nullptr;
+        return STATUS_INVALID_PARAMETER;
+    }
+    PUNKNOWN(*out)->AddRef();
+    return STATUS_SUCCESS;
+}
 
 NTSTATUS StartXpDevice(PDEVICE_OBJECT dev_obj, PIRP irp, PRESOURCELIST res_list) {
     PPORT wave_port = nullptr;

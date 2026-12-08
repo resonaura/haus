@@ -37,16 +37,6 @@ class CHausWaveRtStream final : public IMiniportWaveRTStreamNotification, public
 
     explicit CHausWaveRtStream(PUNKNOWN outer) : CUnknown(outer) {}
 
-    STDMETHODIMP NonDelegatingQueryInterface(REFIID iid, PVOID* out) override {
-        if (!out) return STATUS_INVALID_PARAMETER;
-        if (IsEqualGUIDAligned(iid, IID_IUnknown)) return assign_qi(PUNKNOWN(this), out);
-        if (IsEqualGUIDAligned(iid, IID_IMiniportWaveRTStream)) return assign_qi(PMINIPORTWAVERTSTREAM(this), out);
-        if (IsEqualGUIDAligned(iid, IID_IMiniportWaveRTStreamNotification))
-            return assign_qi(PMINIPORTWAVERTSTREAMNOTIFICATION(this), out);
-        *out = nullptr;
-        return STATUS_INVALID_PARAMETER;
-    }
-
     ~CHausWaveRtStream() override {
         if (section_view_) {
             ZwUnmapViewOfSection(ZwCurrentProcess(), section_view_);
@@ -202,6 +192,16 @@ class CHausWaveRtStream final : public IMiniportWaveRTStreamNotification, public
     PVOID section_view_{nullptr};
 };
 
+STDMETHODIMP CHausWaveRtStream::NonDelegatingQueryInterface(REFIID iid, PVOID* out) {
+    if (!out) return STATUS_INVALID_PARAMETER;
+    if (IsEqualGUIDAligned(iid, IID_IUnknown)) return assign_qi(PUNKNOWN(this), out);
+    if (IsEqualGUIDAligned(iid, IID_IMiniportWaveRTStream)) return assign_qi(PMINIPORTWAVERTSTREAM(this), out);
+    if (IsEqualGUIDAligned(iid, IID_IMiniportWaveRTStreamNotification))
+        return assign_qi(PMINIPORTWAVERTSTREAMNOTIFICATION(this), out);
+    *out = nullptr;
+    return STATUS_INVALID_PARAMETER;
+}
+
 static KSDATARANGE_AUDIO kHausWavePinRanges[] = {
     {
         {
@@ -282,15 +282,6 @@ class CHausMiniportWaveRT final : public IMiniportWaveRT, public CUnknown {
     DECLARE_STD_UNKNOWN();
     explicit CHausMiniportWaveRT(PUNKNOWN outer) : CUnknown(outer) {}
 
-    STDMETHODIMP NonDelegatingQueryInterface(REFIID iid, PVOID* out) override {
-        if (!out) return STATUS_INVALID_PARAMETER;
-        if (IsEqualGUIDAligned(iid, IID_IUnknown)) return assign_qi(PUNKNOWN(this), out);
-        if (IsEqualGUIDAligned(iid, IID_IMiniport)) return assign_qi(PMINIPORT(this), out);
-        if (IsEqualGUIDAligned(iid, IID_IMiniportWaveRT)) return assign_qi(PMINIPORTWAVERT(this), out);
-        *out = nullptr;
-        return STATUS_INVALID_PARAMETER;
-    }
-
     STDMETHODIMP_(NTSTATUS) Init(PUNKNOWN, PRESOURCELIST, PPORTWAVERT port) override {
         port_ = port;
         return STATUS_SUCCESS;
@@ -344,6 +335,15 @@ class CHausMiniportWaveRT final : public IMiniportWaveRT, public CUnknown {
     PPORTWAVERT port_{nullptr};
 };
 
+STDMETHODIMP CHausMiniportWaveRT::NonDelegatingQueryInterface(REFIID iid, PVOID* out) {
+    if (!out) return STATUS_INVALID_PARAMETER;
+    if (IsEqualGUIDAligned(iid, IID_IUnknown)) return assign_qi(PUNKNOWN(this), out);
+    if (IsEqualGUIDAligned(iid, IID_IMiniport)) return assign_qi(PMINIPORT(this), out);
+    if (IsEqualGUIDAligned(iid, IID_IMiniportWaveRT)) return assign_qi(PMINIPORTWAVERT(this), out);
+    *out = nullptr;
+    return STATUS_INVALID_PARAMETER;
+}
+
 static PCPIN_DESCRIPTOR kHausTopologyPins[] = {
     {
         0, 0, 0, nullptr,
@@ -380,15 +380,6 @@ class CHausMiniportTopology final : public IMiniportTopology, public CUnknown {
     DECLARE_STD_UNKNOWN();
     explicit CHausMiniportTopology(PUNKNOWN outer) : CUnknown(outer) {}
 
-    STDMETHODIMP NonDelegatingQueryInterface(REFIID iid, PVOID* out) override {
-        if (!out) return STATUS_INVALID_PARAMETER;
-        if (IsEqualGUIDAligned(iid, IID_IUnknown)) return assign_qi(PUNKNOWN(this), out);
-        if (IsEqualGUIDAligned(iid, IID_IMiniport)) return assign_qi(PMINIPORT(this), out);
-        if (IsEqualGUIDAligned(iid, IID_IMiniportTopology)) return assign_qi(PMINIPORTTOPOLOGY(this), out);
-        *out = nullptr;
-        return STATUS_INVALID_PARAMETER;
-    }
-
     STDMETHODIMP_(NTSTATUS) Init(PUNKNOWN, PRESOURCELIST, PPORTTOPOLOGY) override {
         return STATUS_SUCCESS;
     }
@@ -405,6 +396,15 @@ class CHausMiniportTopology final : public IMiniportTopology, public CUnknown {
         return STATUS_NOT_IMPLEMENTED;
     }
 };
+
+STDMETHODIMP CHausMiniportTopology::NonDelegatingQueryInterface(REFIID iid, PVOID* out) {
+    if (!out) return STATUS_INVALID_PARAMETER;
+    if (IsEqualGUIDAligned(iid, IID_IUnknown)) return assign_qi(PUNKNOWN(this), out);
+    if (IsEqualGUIDAligned(iid, IID_IMiniport)) return assign_qi(PMINIPORT(this), out);
+    if (IsEqualGUIDAligned(iid, IID_IMiniportTopology)) return assign_qi(PMINIPORTTOPOLOGY(this), out);
+    *out = nullptr;
+    return STATUS_INVALID_PARAMETER;
+}
 
 NTSTATUS StartDevice(PDEVICE_OBJECT dev_obj, PIRP irp, PRESOURCELIST res_list) {
     PPORT wave_port = nullptr;

@@ -15,8 +15,6 @@ on:
 jobs:
   android-native-compile:
     runs-on: ubuntu-24.04
-    env:
-      GRADLE_USER_HOME: ${{ runner.temp }}/gradle-home
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: pnpm/action-setup@v4
@@ -29,6 +27,8 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
+        env:
+          GRADLE_USER_HOME: ${{ runner.temp }}/gradle-home
         with:
           cache-disabled: true
       - name: Install dependencies and prebuild Android native project
@@ -37,6 +37,8 @@ jobs:
           CI=1 pnpm --filter @haus/mobile exec expo prebuild --platform android --clean
       - name: Compile haus-audio Kotlin AAR and Android debug APK
         working-directory: apps/mobile/android
+        env:
+          GRADLE_USER_HOME: ${{ runner.temp }}/gradle-home
         run: ./gradlew :haus-audio:compileDebugKotlin :haus-audio:bundleDebugAar assembleDebug --no-daemon --refresh-dependencies
       - name: Upload Android native audio AAR and APK
         uses: actions/upload-artifact@v7.0.2
