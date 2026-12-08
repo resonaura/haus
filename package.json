@@ -27,7 +27,7 @@
     "lint": "oxlint --deny-warnings",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "pnpm --filter @haus/ai build && pnpm build:adapters && pnpm --filter @haus/kitsune build && pnpm --filter @haus/hub build && vitest run",
+    "test": "pnpm build:services && vitest run",
     "test:py": "uv run pytest",
     "lint:py": "uv run ruff check custom_components/ packages/kitsune/src/hacs/ tests/ha/",
     "format:py": "uv run ruff format custom_components/ packages/kitsune/src/hacs/ tests/ha/",
