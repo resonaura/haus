@@ -25,6 +25,7 @@ jobs:
             vs_dev_arch: amd64
             wdk_arch: x64
             cl_arch: _AMD64_
+            cl_stdcall: /nologo
             entry_sym: DriverEntry
             inf_os: 10_X64
           - arch: x86
@@ -32,6 +33,7 @@ jobs:
             vs_dev_arch: x86
             wdk_arch: x86
             cl_arch: _X86_
+            cl_stdcall: /Gz
             entry_sym: DriverEntry@8
             inf_os: 10_X86
           - arch: arm64
@@ -39,6 +41,7 @@ jobs:
             vs_dev_arch: arm64
             wdk_arch: arm64
             cl_arch: _ARM64_
+            cl_stdcall: /nologo
             entry_sym: DriverEntry
             inf_os: 10_VB_ARM64,10_CO_ARM64,10_NI_ARM64,10_GE_ARM64
 
@@ -93,7 +96,6 @@ jobs:
             exit 1
           }
           New-Item -ItemType Directory -Force -Path "dist-win-${{ matrix.arch }}" | Out-Null
-          $stdcallArgs = if ("${{ matrix.arch }}" -eq "x86") { @("/Gz") } else { @() }
           & "${env:ProgramFiles}\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\Launch-VsDevShell.ps1" -Arch ${{ matrix.vs_dev_arch }} -HostArch amd64 -SkipAutomaticLocation
           $kmLibs = @(
             "$($wdkLib.FullName)\portcls.lib",
@@ -103,7 +105,7 @@ jobs:
             "$($wdkLib.FullName)\hal.lib",
             "$($wdkLib.FullName)\libcntpr.lib"
           )
-          cl /nologo /std:c++17 @stdcallArgs /kernel /GS- /Zl /Zc:sizedDealloc- /O2 /W4 `
+          cl /nologo ${{ matrix.cl_stdcall }} /std:c++17 /kernel /GS- /Zl /Zc:sizedDealloc- /O2 /W4 `
             /D_KERNEL_MODE /D${{ matrix.cl_arch }} /D_WIN32_WINNT=0x0A00 /DNTDDI_VERSION=0x0A000000 /DHAUS_WDK_BUILD `
             /I "$($wdkInc.FullName)" /I "$($wdkInc.FullName)\crt" /I "$($wdkInc.Parent.FullName)\shared" `
             /I "packages/media/native/windows/wavert" `
@@ -115,7 +117,7 @@ jobs:
             @kmLibs
           Copy-Item packages/media/native/windows/wavert/HausAudioWaveRT.inf dist-win-${{ matrix.arch }}/
           if ("${{ matrix.arch }}" -ne "arm64") {
-            cl /nologo /std:c++17 @stdcallArgs /kernel /GS- /Zl /Zc:sizedDealloc- /O2 /W4 `
+            cl /nologo ${{ matrix.cl_stdcall }} /std:c++17 /kernel /GS- /Zl /Zc:sizedDealloc- /O2 /W4 `
               /D_KERNEL_MODE /D${{ matrix.cl_arch }} /D_WIN32_WINNT=0x0A00 /DNTDDI_VERSION=0x0A000000 /DHAUS_WDK_WAVECYCLIC_BUILD `
               /I "$($wdkInc.FullName)" /I "$($wdkInc.FullName)\crt" /I "$($wdkInc.Parent.FullName)\shared" `
               /I "packages/media/native/windows/wavecyclic" `

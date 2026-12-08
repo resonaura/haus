@@ -89,7 +89,7 @@ jobs:
           node-version: '24'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm build
+      - run: pnpm desktop:build
       - if: matrix.platform == 'win'
         name: Check native HWND and legacy acrylic bridge
         timeout-minutes: 2
@@ -147,7 +147,7 @@ jobs:
           bun-version: '1.4.5'
       - run: pnpm install --frozen-lockfile
       - name: Build GPUIX workspace dependencies
-        run: pnpm exec turbo run build --filter='@haus/desktop^...'
+        run: pnpm build:desktop-deps
       - if: matrix.platform == 'linux'
         name: Install Linux GPUI system libraries
         run: |
