@@ -258,14 +258,15 @@ async function checkDemoAppleHomeBridgeSuggestions(): Promise<void> {
 }
 
 async function checkLiveAppleHomeBridgeSuggestionsRetry(): Promise<void> {
-  let attempt = 0;
+  let failLoad = true;
   const managementCalls: Array<{ method: string; path: string }> = [];
   const management: ManagementPort = {
     async management<T = unknown>(input: { method: 'GET' | 'POST' | 'DELETE'; path: string }) {
       managementCalls.push({ method: input.method, path: input.path });
-      attempt += 1;
-      if (attempt === 1) throw new Error('hub_offline');
+      if (failLoad) throw new Error('hub_offline');
       return {
+        bridges: [],
+        eligibleDevices: [],
         suggestions: [
           {
             name: 'Studio Bridge',
@@ -295,14 +296,19 @@ async function checkLiveAppleHomeBridgeSuggestionsRetry(): Promise<void> {
     }),
     async (renderer) => {
       await flushMicrotasks(renderer, 6);
-      assert(renderer.getAllText().includes('Couldn’t load bridge suggestions.'));
+      assert(renderer.getAllText().includes('Couldn’t load Apple Home bridges.'));
+      failLoad = false;
       click(renderer, 'apple-home-bridges-retry');
       await flushMicrotasks(renderer, 6);
       assert(renderer.getAllText().includes('Studio Bridge · 1 accessories'));
       click(renderer, 'apple-home-bridge-0');
       assert(renderer.getAllText().includes('Desk Lamp'));
-      assert.equal(managementCalls.length, 2);
-      assert.deepEqual(managementCalls[0], { method: 'GET', path: 'homekit/bridge/suggestions' });
+      assert(
+        managementCalls.filter((c) => c.method === 'GET' && c.path === 'homekit/bridges').length ===
+          2,
+        'Initial failed load and retry must each request GET homekit/bridges',
+      );
+      assert.deepEqual(managementCalls[0], { method: 'GET', path: 'homekit/bridges' });
     },
   );
 }

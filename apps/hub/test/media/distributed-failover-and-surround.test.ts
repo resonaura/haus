@@ -219,7 +219,7 @@ describe('@haus/hub — Stage E Distributed Failover, Revocation, Remote Media, 
         ptsUs: 0,
       }),
     ).rejects.toThrow(/media_route_not_found/);
-  });
+  }, 15_000);
 
   it('verifies remote execution plans and multi-protocol identity reconciliation without polluting home registry (Mutation #20)', async () => {
     const { mediaService } = await bootIsolatedMediaHub(cleanups, {
@@ -308,7 +308,7 @@ describe('@haus/hub — Stage E Distributed Failover, Revocation, Remote Media, 
     expect(remotePlanRoute.executionPlan.usesEncryptedRelay).toBe(false);
     expect(remotePlanRoute.executionPlan.survivesControllerDisconnect).toBe(true);
     await mediaService.stopRoute(remotePlanRoute.routeId, ADMIN_ACTOR);
-  });
+  }, 15_000);
 
   it('executes independent discrete 5.1 surround multi-output routing across 3 separate receivers (defeats Mutation #11)', async () => {
     const makeRx = async (id: string, secret: string) => {

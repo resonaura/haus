@@ -81,12 +81,30 @@ function ensureTaggedImage(imageRef: string, version: string): string {
   return tail.includes(':') ? imageRef : `${imageRef}:${version}`;
 }
 
-function matchesTrustedRepository(baselineImage: string, candidateImage: string): boolean {
+function normalizeBaselineRepoForArch(repository: string, targetArch: string): string {
+  const hostArchToken = resolveImageArchTemplate('{arch}', process.arch);
+  const targetArchToken = resolveImageArchTemplate('{arch}', targetArch);
+  if (hostArchToken === targetArchToken) return repository;
+  if (repository.endsWith(`/${hostArchToken}`)) {
+    return `${repository.slice(0, -hostArchToken.length)}${targetArchToken}`;
+  }
+  if (repository.endsWith(`-${hostArchToken}`)) {
+    return `${repository.slice(0, -hostArchToken.length)}${targetArchToken}`;
+  }
+  return repository;
+}
+
+function matchesTrustedRepository(
+  baselineImage: string,
+  candidateImage: string,
+  targetArch: string,
+): boolean {
   const baseParsed = parseOciImageReference(baselineImage);
   const candParsed = parseOciImageReference(candidateImage);
   if (!baseParsed || !candParsed) return false;
   return (
-    baseParsed.registry === candParsed.registry && baseParsed.repository === candParsed.repository
+    baseParsed.registry === candParsed.registry &&
+    normalizeBaselineRepoForArch(baseParsed.repository, targetArch) === candParsed.repository
   );
 }
 
@@ -130,7 +148,7 @@ export async function syncUpstreamAddonCatalogVersion(
     : baselineImage.replace(/:[^/:]+$/, '');
   const resolvedImage = ensureTaggedImage(rawCandidate, parsed.version);
 
-  if (!matchesTrustedRepository(baselineImage, resolvedImage)) {
+  if (!matchesTrustedRepository(baselineImage, resolvedImage, arch)) {
     return undefined;
   }
 

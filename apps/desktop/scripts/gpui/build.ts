@@ -26,7 +26,7 @@ if (native.__napiBindingTarget !== 'native') {
 const output = `out/gpui/haus-preview${process.platform === 'win32' ? '.exe' : ''}`;
 await stageAudioOutput(resolve('out/gpui'));
 const result = await build({
-  entrypoints: ['src/gpui/index.tsx'],
+  entrypoints: ['src/gpui/boot.tsx'],
   conditions: ['development'],
   define: { 'process.env.NODE_ENV': '"production"' },
   compile: { outfile: output },

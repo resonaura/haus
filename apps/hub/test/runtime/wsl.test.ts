@@ -190,6 +190,8 @@ describe('WSL2 runtime discovery & LAN relay integration', () => {
       kernelRelease: '5.15.167.4-microsoft-standard-WSL2',
       hasWslInterop: true,
       hasDockerEnv: false,
+      routeTableContent: 'Iface\tDestination\tGateway\neth0\t00000000\t010018AC\n',
+      wslConfigContent: '',
       interfaces: { eth0: [ipv4('172.24.8.15')] },
     });
     const adv = await startHubMdnsAdvertisement({

@@ -220,7 +220,7 @@ describe('DockerSocket Transport & Security Invariants', () => {
   });
 
   it('strictly enforces the operation allowlist before dispatching requests', async () => {
-    const socket = new DockerSocket('/var/run/docker.sock');
+    const socket = new DockerSocket(socketPath);
 
     // Forbidden GET operations
     await expect(socket.request('GET', '/containers/json')).rejects.toThrow(

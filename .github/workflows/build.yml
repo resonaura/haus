@@ -25,14 +25,34 @@ jobs:
         with:
           node-version: '24'
           cache: pnpm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
       - run: pnpm install --frozen-lockfile
-      - name: Install missing media fixture tools
+      - name: Install Python HA runtime dependencies
+        run: uv sync --frozen
+      - name: Install native build and media fixture tools
         run: |
-          if ! command -v ffmpeg >/dev/null; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends ffmpeg
-          fi
-      - run: pnpm check
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ffmpeg cmake g++ clang pkg-config libxkbcommon-dev libxkbcommon-x11-dev \
+            libwayland-dev libxcb1-dev libasound2-dev libfontconfig1-dev libssl-dev libvulkan-dev
+      - name: Build native C++ audio runtime for Linux tests
+        run: |
+          cmake -S packages/media/native -B .cache/media-audio/linux-x64 -DCMAKE_BUILD_TYPE=Release -DHAUS_BUILD_CAMERA_ENGINE=OFF
+          cmake --build .cache/media-audio/linux-x64 --parallel
+      - name: Build vendored GPUI/GPUIX native addon
+        run: |
+          rust_channel="$(node -e "console.log(JSON.parse(require('fs').readFileSync('packages/gpui/manifest.json','utf8')).rustToolchain)")"
+          rustup toolchain install "$rust_channel" --profile minimal --target x86_64-unknown-linux-gnu
+          pnpm --filter @gpuix/native build:js
+          pnpm --filter @gpuix/react build
+          pnpm --filter @haus/gpui fork:build
+      - name: Run workspace checks with virtual environment
+        run: PATH="$GITHUB_WORKSPACE/.venv/bin:$PATH" pnpm check
   mobile:
     name: mobile JS (${{ matrix.platform }})
     runs-on: ubuntu-24.04

@@ -15,6 +15,14 @@ requireGpuiBun();
 const [input, screenshot] = process.argv.slice(2);
 assert(input, 'Supply a compiled Haus GPUIX executable and optionally a screenshot path.');
 
+async function waitUntil(check: () => Promise<boolean>, message: string, timeoutMs = 5000) {
+  const deadline = Date.now() + timeoutMs;
+  while (!(await check())) {
+    assert(Date.now() < deadline, message);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+}
+
 const directory = await mkdtemp(join(tmpdir(), 'haus-gpui-packed-'));
 const binary = join(directory, process.platform === 'win32' ? 'Haus.exe' : 'Haus');
 const env: NodeJS.ProcessEnv = {
@@ -48,16 +56,17 @@ try {
       const output = resolve(screenshot);
       await app.screenshot({ path: output });
       assert((await stat(output)).size > 0, 'The standalone window did not produce a screenshot.');
-      checking = 'the camera preview tile';
+      checking = 'the camera preview tile (open)';
       await app.getByTestId('preview-camera.front_door').click();
       const picker = app.getByTestId('camera-modal-tabs');
       const camera = app.getByTestId('dialog-panel');
-      await camera.getByText('Front door').waitFor({ timeoutMs: 5000 });
+      checking = 'the camera modal tabs';
+      await picker.waitFor({ timeoutMs: 5000 });
+      await camera.getByTestId('camera-back-live').waitFor({ timeoutMs: 5000 });
+      checking = 'the camera events tab';
       await picker.getByTestId('camera-view-events').click();
       await camera.getByText('Choose a recorded moment').waitFor({ timeoutMs: 5000 });
-      await picker.getByTestId('camera-view-live').click();
-      await camera.getByText('DEMO · STILL IMAGE').waitFor({ timeoutMs: 5000 });
-      checking = 'the shared camera calendar and toolbar';
+      checking = 'the shared camera calendar';
       const calendarToggle = camera.getByTestId('camera-calendar-toggle');
       const todayLabel = (await calendarToggle.textContent()).trim();
       await camera.getByTestId('camera-day-prev').click();
@@ -87,11 +96,23 @@ try {
       const { bounds } = await app.call('getBounds', { elementId: dates[0].id });
       assert(bounds && bounds.width > 0 && bounds.height > 0, 'The day cell is not visible.');
       await app.mouse.click({ x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 });
-      assert.equal(await camera.getByTestId('camera-calendar-popover').count(), 0);
-      assert.equal(
-        (await calendarToggle.textContent()).trim(),
-        expectedDay.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }),
+      const expectedDateLabel = expectedDay.toLocaleDateString([], {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      });
+      await waitUntil(
+        async () => (await calendarToggle.textContent()).includes(expectedDateLabel),
+        `Calendar label did not update to ${expectedDateLabel}.`,
       );
+      await waitUntil(
+        async () => (await camera.getByTestId('camera-calendar-popover').count()) === 0,
+        'The calendar popover remained open.',
+        2000,
+      );
+      checking = 'the camera live tab';
+      await picker.getByTestId('camera-view-live').click();
+      await camera.getByTestId('camera-back-live').waitFor({ timeoutMs: 5000 });
       checking = 'the camera toolbar';
       for (const id of ['camera-fill-toggle', 'camera-mute-toggle', 'camera-fullscreen-toggle']) {
         const bounds = await camera.getByTestId(id).bounds();
@@ -104,6 +125,11 @@ try {
       await camera.getByText('Viewing & recording').waitFor({ timeoutMs: 5000 });
       await camera.getByTestId('camera-settings-toggle').click();
       await app.getByTestId('dialog-close').click();
+      await waitUntil(
+        async () => (await app.getByTestId('dialog-panel').count()) === 0,
+        'The camera dialog remained open after clicking close.',
+        2000,
+      );
       await app.getByText('Welcome home.').waitFor({ timeoutMs: 5000 });
       checking = 'the Home scene';
       const away = app.getByTestId('scene-scene.away');
