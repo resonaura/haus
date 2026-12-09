@@ -453,6 +453,10 @@ fn main() {
             println!("cargo:rustc-link-arg={}", win2k_thunks_imp_obj.display());
             println!("cargo:rustc-link-arg={}", win2k_crt_obj.display());
             println!("cargo:rustc-link-arg={}", win2k_crt_fp_obj.display());
+            // Allow our first-in-order pure-IA32 CRT overrides to shadow companion members
+            // pulled from newer Windows SDK libucrt.lib (e.g. 10.0.26100.0); verify-pe-xp
+            // still disassembles the final binary to prove zero SSE/SSE2 instructions.
+            println!("cargo:rustc-link-arg=/FORCE:MULTIPLE");
         }
         println!("cargo:rustc-link-arg={}", thunk_obj.display());
         println!("cargo:rustc-link-arg=/SUBSYSTEM:{subsys_kind},{subsys_ver}");

@@ -170,7 +170,8 @@ COPY packages/client ./packages/client
 COPY packages/host ./packages/host
 COPY apps/web ./apps/web
 RUN pnpm --filter @gpuix/native build:js \
-    && pnpm -r --filter @haus/web... --filter '!@gpuix/native' build
+    && pnpm --filter @haus/icons exec tsc -p tsconfig.build.json \
+    && pnpm -r --filter @haus/web... --filter '!@gpuix/native' --filter '!@haus/icons' build
 
 FROM node:26-bookworm-slim AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends \

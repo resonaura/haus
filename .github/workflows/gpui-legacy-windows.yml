@@ -153,9 +153,9 @@ jobs:
           & "${env:ProgramFiles}\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\Launch-VsDevShell.ps1" -Arch ${{ matrix.vs_dev_arch }} -HostArch amd64 -SkipAutomaticLocation
           Get-ChildItem env: | ForEach-Object {
             if ($_.Name -ieq 'PATH') {
-              ($_.Value -split ';') | Where-Object { $_ -and -not $beforePaths.Contains($_) } | ForEach-Object {
-                Add-Content -Path $env:GITHUB_PATH -Value $_
-              }
+              $newPaths = @($_.Value -split ';' | Where-Object { $_ -and -not $beforePaths.Contains($_) })
+              [array]::Reverse($newPaths)
+              $newPaths | ForEach-Object { Add-Content -Path $env:GITHUB_PATH -Value $_ }
             } elseif (-not $before.ContainsKey($_.Name) -or $before[$_.Name] -ne $_.Value) {
               Add-Content -Path $env:GITHUB_ENV -Value "$($_.Name)=$($_.Value)"
             }
@@ -265,9 +265,9 @@ jobs:
           & "${env:ProgramFiles}\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\Launch-VsDevShell.ps1" -Arch x86 -HostArch amd64 -SkipAutomaticLocation
           Get-ChildItem env: | ForEach-Object {
             if ($_.Name -ieq 'PATH') {
-              ($_.Value -split ';') | Where-Object { $_ -and -not $beforePaths.Contains($_) } | ForEach-Object {
-                Add-Content -Path $env:GITHUB_PATH -Value $_
-              }
+              $newPaths = @($_.Value -split ';' | Where-Object { $_ -and -not $beforePaths.Contains($_) })
+              [array]::Reverse($newPaths)
+              $newPaths | ForEach-Object { Add-Content -Path $env:GITHUB_PATH -Value $_ }
             } elseif (-not $before.ContainsKey($_.Name) -or $before[$_.Name] -ne $_.Value) {
               Add-Content -Path $env:GITHUB_ENV -Value "$($_.Name)=$($_.Value)"
             }
@@ -347,9 +347,9 @@ jobs:
           & "${env:ProgramFiles}\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\Launch-VsDevShell.ps1" -Arch x86 -HostArch amd64 -SkipAutomaticLocation
           Get-ChildItem env: | ForEach-Object {
             if ($_.Name -ieq 'PATH') {
-              ($_.Value -split ';') | Where-Object { $_ -and -not $beforePaths.Contains($_) } | ForEach-Object {
-                Add-Content -Path $env:GITHUB_PATH -Value $_
-              }
+              $newPaths = @($_.Value -split ';' | Where-Object { $_ -and -not $beforePaths.Contains($_) })
+              [array]::Reverse($newPaths)
+              $newPaths | ForEach-Object { Add-Content -Path $env:GITHUB_PATH -Value $_ }
             } elseif (-not $before.ContainsKey($_.Name) -or $before[$_.Name] -ne $_.Value) {
               Add-Content -Path $env:GITHUB_ENV -Value "$($_.Name)=$($_.Value)"
             }
