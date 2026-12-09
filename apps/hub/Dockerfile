@@ -28,6 +28,7 @@ COPY packages/mqtt/package.json ./packages/mqtt/
 COPY packages/matter/package.json ./packages/matter/
 COPY packages/zigbee/package.json ./packages/zigbee/
 COPY packages/thread/package.json ./packages/thread/
+COPY packages/host/package.json ./packages/host/
 COPY apps/hub/package.json ./apps/hub/
 # Populate /prod/hub third-party node_modules and native bindings in the manifest layer so code edits skip pnpm deploy.
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm-store \
@@ -53,6 +54,7 @@ COPY packages/mqtt ./packages/mqtt
 COPY packages/matter ./packages/matter
 COPY packages/zigbee ./packages/zigbee
 COPY packages/thread ./packages/thread
+COPY packages/host ./packages/host
 COPY apps/hub/tsconfig*.json apps/hub/.swcrc ./apps/hub/
 COPY apps/hub/src ./apps/hub/src
 COPY apps/hub/web ./apps/hub/web
@@ -141,7 +143,12 @@ RUN npm install --global pnpm@11.22.0 --ignore-scripts --no-audit --no-fund \
 WORKDIR /workspace
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/core/package.json ./packages/core/
+COPY packages/state/package.json ./packages/state/
 COPY packages/ha/package.json ./packages/ha/
+COPY packages/apps/package.json ./packages/apps/
+COPY packages/bridge/package.json ./packages/bridge/
+COPY packages/kitsune/package.json ./packages/kitsune/
+COPY packages/servers/package.json ./packages/servers/
 COPY packages/icons/package.json ./packages/icons/
 COPY packages/ipc/package.json ./packages/ipc/
 COPY packages/media/package.json ./packages/media/
@@ -158,7 +165,12 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm-store \
     --mount=type=cache,id=pnpm-cache,target=/root/.cache/pnpm \
     pnpm install --frozen-lockfile --ignore-scripts --filter @haus/web...
 COPY packages/core ./packages/core
+COPY packages/state ./packages/state
 COPY packages/ha ./packages/ha
+COPY packages/apps ./packages/apps
+COPY packages/bridge ./packages/bridge
+COPY packages/kitsune ./packages/kitsune
+COPY packages/servers ./packages/servers
 COPY packages/icons ./packages/icons
 COPY packages/ipc ./packages/ipc
 COPY packages/media ./packages/media
