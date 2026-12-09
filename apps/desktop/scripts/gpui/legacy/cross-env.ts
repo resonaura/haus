@@ -197,6 +197,34 @@ export function resolveRustToolchainEnv(repoRoot: string): {
   return { envPath, realCargo, realRustc, rustSysroot: probe.stdout.trim() };
 }
 
+export function resolveRustcWrapper(
+  repoRoot: string,
+  scriptDir: string,
+  realRustc: string,
+  envPath: string,
+): string {
+  if (process.platform !== 'win32') {
+    return resolve(scriptDir, 'win2k-rustc.mjs');
+  }
+  const src = resolve(scriptDir, 'win2k-rustc-wrapper.rs');
+  const outExe = resolve(repoRoot, '.cache/win2k-rustc-wrapper.exe');
+  const stamp = resolve(repoRoot, '.cache/win2k-rustc-wrapper.stamp');
+  const srcText = readFileSync(src, 'utf8');
+  if (!existsSync(outExe) || !existsSync(stamp) || readFileSync(stamp, 'utf8') !== srcText) {
+    mkdirSync(dirname(outExe), { recursive: true });
+    const res = spawnSync(realRustc, ['-O', src, '-o', outExe], {
+      cwd: repoRoot,
+      stdio: 'inherit',
+      env: { ...process.env, PATH: envPath },
+    });
+    if (res.status !== 0 || !existsSync(outExe)) {
+      throw new Error(`Failed to compile Windows rustc wrapper ${src} (exit ${res.status}).`);
+    }
+    writeFileSync(stamp, srcText, 'utf8');
+  }
+  return outExe;
+}
+
 export function configureXwinClangEnv(
   cargoEnv: NodeJS.ProcessEnv,
   repoRoot: string,

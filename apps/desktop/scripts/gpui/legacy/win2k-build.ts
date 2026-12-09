@@ -16,6 +16,7 @@ import {
   configureWindowsHostLlvmEnv,
   configureXwinClangEnv,
   patchStdDetectCheckFor,
+  resolveRustcWrapper,
   resolveRustToolchainEnv,
   stagePatchedSysroot,
 } from './cross-env.js';
@@ -54,10 +55,7 @@ function main(): void {
     },
   ]);
 
-  const rustcWrapper =
-    process.platform === 'win32'
-      ? resolve(scriptDir, 'win2k-rustc.cmd')
-      : resolve(scriptDir, 'win2k-rustc.mjs');
+  const rustcWrapper = resolveRustcWrapper(repoRoot, scriptDir, realRustc, envPath);
 
   const baseRustflags = '-C target-feature=+crt-static -C relocation-model=static';
   const cargoEnv: NodeJS.ProcessEnv = {
@@ -66,6 +64,7 @@ function main(): void {
     RUSTC_BOOTSTRAP: '1',
     RUSTC: rustcWrapper,
     HAUS_REAL_RUSTC: realRustc,
+    HAUS_WIN2K_RUSTC_MJS: resolve(scriptDir, 'win2k-rustc.mjs'),
     HAUS_LEGACY_SYSROOT: win2kSysroot,
     HAUS_WIN2K_SYSROOT: win2kSysroot,
     AWS_LC_SYS_NO_ASM: '1',

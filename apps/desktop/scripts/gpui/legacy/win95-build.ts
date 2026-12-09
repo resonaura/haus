@@ -21,6 +21,7 @@ import {
   configureWindowsHostLlvmEnv,
   configureXwinClangEnv,
   patchStdDetectCheckFor,
+  resolveRustcWrapper,
   resolveRustToolchainEnv,
   stagePatchedSysroot,
 } from './cross-env.js';
@@ -226,13 +227,11 @@ function main(): void {
         },
       ],
     );
-    const rustcWrapper =
-      process.platform === 'win32'
-        ? resolve(scriptDir, 'win2k-rustc.cmd')
-        : resolve(scriptDir, 'win2k-rustc.mjs');
+    const rustcWrapper = resolveRustcWrapper(repoRoot, scriptDir, realRustc, envPath);
     cargoEnv.RUSTC_BOOTSTRAP = '1';
     cargoEnv.RUSTC = rustcWrapper;
     cargoEnv.HAUS_REAL_RUSTC = realRustc;
+    cargoEnv.HAUS_WIN2K_RUSTC_MJS = resolve(scriptDir, 'win2k-rustc.mjs');
     cargoEnv.HAUS_LEGACY_SYSROOT = win95Sysroot;
     cargoEnv.HAUS_WIN95_SYSROOT = win95Sysroot;
   } else {
