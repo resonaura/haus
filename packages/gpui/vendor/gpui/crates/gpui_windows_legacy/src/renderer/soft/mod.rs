@@ -8,12 +8,14 @@
 pub mod atlas;
 pub(crate) mod blur;
 pub(crate) mod color;
+pub(crate) mod digest;
 pub(crate) mod flush;
 #[cfg(target_os = "windows")]
 pub mod gdi;
 pub(crate) mod layers;
 pub mod pal8;
 pub(crate) mod primitives;
+pub(crate) mod sdf;
 pub(crate) mod shaders;
 pub(crate) mod sprites;
 
@@ -29,6 +31,7 @@ use crate::renderer::shaders::{
 
 use self::atlas::SoftwareAtlas;
 use self::blur::{SoftBackdropCache, rasterize_backdrop};
+use self::digest::{SceneSignature, compute_scene_signature};
 use self::flush::{SceneSlices, clear_buffer, flush_pending, resolve_backdrop};
 use self::layers::{LayerPool, composite_layer};
 use self::shaders::rasterize_shader_quad;
@@ -47,6 +50,7 @@ pub struct SoftwareRenderer {
     backdrop_cache: SoftBackdropCache,
     layer_pool: LayerPool,
     frame_seq: u64,
+    last_frame_sig: Option<SceneSignature>,
 }
 
 impl SoftwareRenderer {
@@ -60,11 +64,15 @@ impl SoftwareRenderer {
             backdrop_cache: SoftBackdropCache::new(),
             layer_pool: LayerPool::new(),
             frame_seq: 0,
+            last_frame_sig: None,
         }
     }
 
     pub fn set_clear_color_bgra(&mut self, bgra: [u8; 4]) {
-        self.clear_bgra = bgra;
+        if self.clear_bgra != bgra {
+            self.clear_bgra = bgra;
+            self.last_frame_sig = None;
+        }
     }
 
     pub fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {
@@ -91,6 +99,7 @@ impl SoftwareRenderer {
         }
         self.width = w;
         self.height = h;
+        self.last_frame_sig = None;
         self.framebuffer.resize((w as usize) * (h as usize) * 4, 0);
         clear_buffer(&mut self.framebuffer, self.clear_bgra);
         self.backdrop_cache.sync_frame_size((w, h));
@@ -117,6 +126,29 @@ impl SoftwareRenderer {
         out
     }
 
+    /// Rasterizes `scene` only if its content or atlas state changed since the last frame.
+    /// Returns `true` if the framebuffer was updated, `false` if the previous frame is exact.
+    pub fn draw_scene_if_changed(&mut self, scene: &Scene) -> bool {
+        if self.width == 0 || self.height == 0 {
+            return false;
+        }
+        let atlas_epoch = self.atlas.reset_epoch();
+        let atlas_mut_gen = self.atlas.read().mutation_generation();
+        let sig = compute_scene_signature(
+            scene,
+            (self.width, self.height),
+            self.clear_bgra,
+            atlas_epoch,
+            atlas_mut_gen,
+        );
+        if sig.is_some() && sig == self.last_frame_sig {
+            return false;
+        }
+        self.draw_scene(scene);
+        self.last_frame_sig = sig;
+        true
+    }
+
     /// Rasterizes every primitive batch, `LayerEffect`, `Backdrop`, and custom shader in `scene`.
     pub fn draw_scene(&mut self, scene: &Scene) {
         if self.width == 0 || self.height == 0 {
@@ -125,6 +157,15 @@ impl SoftwareRenderer {
         self.frame_seq = self.frame_seq.wrapping_add(1);
         let frame_size = (self.width, self.height);
         self.backdrop_cache.sync_frame_size(frame_size);
+        let atlas_epoch_sig = self.atlas.reset_epoch();
+        let atlas_mut_sig = self.atlas.read().mutation_generation();
+        self.last_frame_sig = compute_scene_signature(
+            scene,
+            frame_size,
+            self.clear_bgra,
+            atlas_epoch_sig,
+            atlas_mut_sig,
+        );
 
         let clear = self.clear_bgra;
         let clear_alpha_bits = (clear[3] as f32 / 255.0).to_bits();

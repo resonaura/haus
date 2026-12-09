@@ -258,11 +258,18 @@ impl LegacyJsHost {
     /// microtasks, due timers, and optional GC. Returns `Ok(Some(wait_ms))`
     /// while the app should keep running, or `Ok(None)` when it should exit.
     pub fn step(&self) -> Result<Option<u64>> {
+        self.step_with_pending(None)
+    }
+
+    fn step_with_pending(&self, first_event: Option<HostEvent>) -> Result<Option<u64>> {
         if self.diagnostics.lock().unwrap().exit_code.is_some() {
             return Ok(None);
         }
 
         let mut incoming = Vec::new();
+        if let Some(ev) = first_event {
+            incoming.push(ev);
+        }
         while let Ok(ev) = self.events_rx.try_recv() {
             incoming.push(ev);
         }
@@ -347,14 +354,25 @@ impl LegacyJsHost {
         if next_wait == -2 && !self.rt.is_job_pending() && !has_net {
             return Ok(None);
         }
-        Ok(Some(next_wait.clamp(0, 16) as u64))
+        let sleep_ms = if next_wait < 0 { 50 } else { next_wait.clamp(0, 50) as u64 };
+        Ok(Some(sleep_ms))
     }
 
     /// Runs the event loop until `process.exit()` is invoked or no active timers remain.
+    /// Blocks on `events_rx.recv_timeout` while idle so UI events wake in 0 ms without
+    /// busy-polling on single-core Windows 95 / QEMU TCG guests.
     pub fn run_until_exit(&self) -> Result<i32> {
-        while let Some(wait_ms) = self.step()? {
+        let mut buffered: Option<HostEvent> = None;
+        while let Some(wait_ms) = self.step_with_pending(buffered.take())? {
             if wait_ms > 0 {
-                std::thread::sleep(Duration::from_millis(wait_ms.min(8)));
+                let cap = if self.net_active_refs.load(Ordering::Acquire) > 0 {
+                    wait_ms.min(16)
+                } else {
+                    wait_ms.min(50)
+                };
+                if let Ok(ev) = self.events_rx.recv_timeout(Duration::from_millis(cap)) {
+                    buffered = Some(ev);
+                }
             }
         }
         Ok(self.diagnostics.lock().unwrap().exit_code.unwrap_or(0))

@@ -206,6 +206,10 @@ impl GdiPresenter {
         }
     }
 
+    pub fn has_frame(&self) -> bool {
+        self.has_frame
+    }
+
     /// Uploads a BGRA8 framebuffer and blits it onto the target HWND (or supplied paint HDC).
     pub fn present(&mut self, bgra: &[u8], width: u32, height: u32, target_hdc: Option<HDC>) {
         if !self.ensure_surface(width, height) {
@@ -345,13 +349,16 @@ impl SoftGdiRenderer {
     }
 
     pub fn draw_and_present(&mut self, scene: &gpui::Scene, target_hdc: Option<HDC>) {
-        self.software.draw_scene(scene);
-        self.presenter.present(
-            self.software.framebuffer_bgra(),
-            self.software.width(),
-            self.software.height(),
-            target_hdc,
-        );
+        if self.software.draw_scene_if_changed(scene) || !self.presenter.has_frame() {
+            self.presenter.present(
+                self.software.framebuffer_bgra(),
+                self.software.width(),
+                self.software.height(),
+                target_hdc,
+            );
+        } else if target_hdc.is_some() {
+            self.presenter.present_cached(target_hdc);
+        }
     }
 
     pub fn present_cached(&mut self, target_hdc: Option<HDC>) {

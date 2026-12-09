@@ -439,6 +439,14 @@ pub fn register_gpuix_bridge<'js>(
     )?;
     let st = state.clone();
     obj.set(
+        "tick",
+        Function::new(ctx.clone(), move |id: u32| -> JsResult<bool> {
+            let r = st.lock().unwrap().get(id).map_err(|e| js_err("tick", e))?;
+            r.tick().map_err(|e| js_err("tick", e))
+        })?,
+    )?;
+    let st = state.clone();
+    obj.set(
         "call",
         Function::new(ctx.clone(), move |id: u32, method: String, args_json: String| -> JsResult<String> {
             invoke_json(&st, id, &method, &args_json)

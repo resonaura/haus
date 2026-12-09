@@ -17,8 +17,9 @@ use rayon::prelude::*;
 
 use crate::renderer::shaders::BackdropCacheKey;
 
-use super::color::blend_bgra_over;
-use super::primitives::{ClipRect, rounded_rect_sdf};
+use super::color::{blend_bgra_over, blend_bgra_u8, div255_round, u8_from_norm};
+use super::primitives::ClipRect;
+use super::sdf::{QuadCornerShapes, rounded_rect_interior_span, rounded_rect_sdf_prepared};
 
 const MAX_CACHE_ENTRIES: usize = 32;
 const MAX_CACHE_BYTES: usize = 32 * 1024 * 1024;
@@ -53,15 +54,26 @@ impl BlurredBackdrop {
 
         let x0 = (fx.floor() as i32).clamp(0, max_x);
         let y0 = (fy.floor() as i32).clamp(0, max_y);
-        let x1 = (x0 + 1).min(max_x);
-        let y1 = (y0 + 1).min(max_y);
         let tx = (fx - x0 as f32).clamp(0.0, 1.0);
         let ty = (fy - y0 as f32).clamp(0.0, 1.0);
-
         let w = self.width as usize;
+        let inv255 = 1.0 / 255.0;
+
+        // Fast 1-tap direct fetch when pixel-aligned (unrefracted Backdrop/LiquidGlass interior).
+        if tx <= 1e-4 && ty <= 1e-4 {
+            let i = ((y0 as usize) * w + (x0 as usize)) * 4;
+            return [
+                self.pixels[i + 2] as f32 * inv255,
+                self.pixels[i + 1] as f32 * inv255,
+                self.pixels[i] as f32 * inv255,
+                self.pixels[i + 3] as f32 * inv255,
+            ];
+        }
+
+        let x1 = (x0 + 1).min(max_x);
+        let y1 = (y0 + 1).min(max_y);
         let fetch = |x: i32, y: i32| -> [f32; 4] {
             let i = ((y as usize) * w + (x as usize)) * 4;
-            let inv255 = 1.0 / 255.0;
             [
                 self.pixels[i + 2] as f32 * inv255, // R
                 self.pixels[i + 1] as f32 * inv255, // G
@@ -305,7 +317,7 @@ pub(crate) fn blur_bgra_in_place(buf: &mut [u8], w: usize, h: usize, sigma: f32)
 fn box_blur_horizontal(src: &[u8], dst: &mut [u8], w: usize, h: usize, radius: usize) {
     let _ = h;
     let win = (radius * 2 + 1) as u32;
-    let half = win / 2;
+    let inv_win = (((1u64 << 20) + (win as u64 / 2)) / win as u64) as u32;
     let stride = w * 4;
     let max_x = w - 1;
 
@@ -324,7 +336,7 @@ fn box_blur_horizontal(src: &[u8], dst: &mut [u8], w: usize, h: usize, radius: u
         for x in 0..w {
             let di = x * 4;
             for c in 0..4 {
-                dst_row[di + c] = ((acc[c] + half) / win) as u8;
+                dst_row[di + c] = (((acc[c] as u64 * inv_win as u64 + (1 << 19)) >> 20).min(255)) as u8;
             }
             let add_x = (x + radius + 1).min(max_x) * 4;
             let sub_x = x.saturating_sub(radius) * 4;
@@ -348,7 +360,7 @@ fn box_blur_horizontal(src: &[u8], dst: &mut [u8], w: usize, h: usize, radius: u
 
 fn box_blur_vertical(src: &[u8], dst: &mut [u8], w: usize, h: usize, radius: usize) {
     let win = (radius * 2 + 1) as u32;
-    let half = win / 2;
+    let inv_win = (((1u64 << 20) + (win as u64 / 2)) / win as u64) as u32;
     let stride = w * 4;
     let max_y = h - 1;
     let mut acc = vec![0u32; stride];
@@ -366,7 +378,7 @@ fn box_blur_vertical(src: &[u8], dst: &mut [u8], w: usize, h: usize, radius: usi
     for y in 0..h {
         let dst_row = &mut dst[y * stride..(y + 1) * stride];
         for x in 0..stride {
-            dst_row[x] = ((acc[x] + half) / win) as u8;
+            dst_row[x] = (((acc[x] as u64 * inv_win as u64 + (1 << 19)) >> 20).min(255)) as u8;
         }
         let add_row = (y + radius + 1).min(max_y) * stride;
         let sub_row = y.saturating_sub(radius) * stride;
@@ -400,8 +412,11 @@ pub(crate) fn rasterize_backdrop(
     let cy = backdrop.bounds.origin.y.0 + backdrop.bounds.size.height.0 * 0.5;
     let hw = backdrop.bounds.size.width.0 * 0.5;
     let hh = backdrop.bounds.size.height.0 * 0.5;
+    let shapes = QuadCornerShapes::new(backdrop.corner_radii, backdrop.corner_smoothing, hw, hh);
     let stride = (fb_w as usize) * 4;
     let opacity = backdrop.opacity.clamp(0.0, 1.0);
+    let op_u8 = u8_from_norm(opacity);
+    let direct_1x = captured.scale_div == 1 && captured.width > 0 && captured.height > 0;
 
     let y0 = clip.y0 as usize;
     let y1 = clip.y1 as usize;
@@ -410,23 +425,51 @@ pub(crate) fn rasterize_backdrop(
     let render_row = |(rel_y, row): (usize, &mut [u8])| {
         let y = (y0 + rel_y) as i32;
         let py = y as f32 + 0.5;
+        let (in_x0, in_x1) = rounded_rect_interior_span(
+            py,
+            cx,
+            cy,
+            hw,
+            hh,
+            shapes.max_extent,
+            0.501,
+            clip.x0,
+            clip.x1,
+        );
+        let cy_idx = (y - captured.origin_y).clamp(0, captured.height as i32 - 1) as usize;
+        let cap_row_off = cy_idx * (captured.width as usize) * 4;
+
         for x in clip.x0..clip.x1 {
             let px = x as f32 + 0.5;
-            let dist = rounded_rect_sdf(
-                px - cx,
-                py - cy,
-                hw,
-                hh,
-                backdrop.corner_radii,
-                backdrop.corner_smoothing,
-            );
-            let cov = (0.5 - dist).clamp(0.0, 1.0);
+            let cov = if x >= in_x0 && x < in_x1 {
+                1.0
+            } else {
+                let dist = rounded_rect_sdf_prepared(px - cx, py - cy, hw, hh, &shapes);
+                (0.5 - dist).clamp(0.0, 1.0)
+            };
             if cov <= 0.001 {
                 continue;
             }
-            let sample = captured.sample_screen_rgba(px, py);
             let dst = &mut row[(x as usize) * 4..(x as usize) * 4 + 4];
-            blend_bgra_over(dst, sample[0], sample[1], sample[2], opacity * cov);
+            if direct_1x {
+                let cx_idx = (x - captured.origin_x).clamp(0, captured.width as i32 - 1) as usize;
+                let si = cap_row_off + cx_idx * 4;
+                let a = if cov >= 0.999 {
+                    op_u8
+                } else {
+                    div255_round(op_u8 as u32 * u8_from_norm(cov) as u32)
+                };
+                blend_bgra_u8(
+                    dst,
+                    captured.pixels[si + 2],
+                    captured.pixels[si + 1],
+                    captured.pixels[si],
+                    a,
+                );
+            } else {
+                let sample = captured.sample_screen_rgba(px, py);
+                blend_bgra_over(dst, sample[0], sample[1], sample[2], opacity * cov);
+            }
         }
     };
 

@@ -49,10 +49,13 @@
     }
     init(options) { callJson(this._id, 'init', options ?? null); }
     applyBatch(json) { return gp.applyBatch(this._id, String(json)); }
-    tick() { return Boolean(callJson(this._id, 'tick')); }
+    tick() { return Boolean(gp.tick(this._id)); }
     isInitialized() { return Boolean(callJson(this._id, 'isInitialized')); }
     requiresTick() { return Boolean(callJson(this._id, 'requiresTick')); }
-    setFrameWakeCallback() { return false; }
+    // On legacy Windows the GPUI UI thread owns its Win32 message loop; reporting
+    // frameWake=true drops startFrameLoop polling from 125Hz (8ms) to 10Hz (100ms),
+    // freeing emulated single-core CPU cycles for rendering.
+    setFrameWakeCallback() { return true; }
     getWindowSize(forceRender) { return callJson(this._id, 'getWindowSize', forceRender ?? null); }
     isWindowActive() { return Boolean(callJson(this._id, 'isWindowActive')); }
     isWindowFullscreen() { return Boolean(callJson(this._id, 'isWindowFullscreen')); }

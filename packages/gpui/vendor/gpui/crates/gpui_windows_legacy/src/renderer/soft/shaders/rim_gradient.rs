@@ -14,8 +14,8 @@ use crate::renderer::shaders::GlassRimMotion;
 use crate::renderer::soft::color::{oklab_to_srgb, srgb_to_oklab};
 
 use super::{
-    apply_saturation, dither_rgb, dot3, fract, haus_glass_rim, haus_glass_rim_composite,
-    haus_glass_shape, mix, mix3, smoothstep,
+    apply_saturation, dither_rgb, fract, haus_glass_rim, haus_glass_rim_composite,
+    haus_glass_shape, hypot2, mix, mix3, smoothstep,
 };
 
 /// Precomputed per-quad constants for `haus.gradient.v1` eliminating per-pixel
@@ -103,7 +103,7 @@ pub(super) fn shade_gradient(
     let t = if mode < 0.5 {
         (((uv_x - 0.5) * prep.dx + (uv_y - 0.5) * prep.dy) * prep.inv_denom + 0.5).clamp(0.0, 1.0)
     } else if mode < 1.5 {
-        ((uv_x - cx) / rx).hypot((uv_y - cy) / ry).clamp(0.0, 1.0)
+        hypot2((uv_x - cx) / rx, (uv_y - cy) / ry).clamp(0.0, 1.0)
     } else {
         let angle = (uv_x - cx).atan2(-(uv_y - cy)) - angle_rad;
         fract(angle / std::f32::consts::TAU)
@@ -140,6 +140,150 @@ pub(super) fn shade_gradient(
     [rgb[0], rgb[1], rgb[2], color[3].clamp(0.0, 1.0) * aa_mask]
 }
 
+/// Precomputed per-quad constants for `haus.glass-rim.v1` eliminating per-pixel
+/// `sin`/`cos` calls in `linear_pos` and `adjust_color` plus redundant stop mixes.
+#[derive(Clone, Copy)]
+pub(super) struct GlassRimPrep {
+    radius: f32,
+    is_dark: f32,
+    strength: f32,
+    opacity: f32,
+    ref_plate: f32,
+    inv_headroom: f32,
+    dark_edge_scale: f32,
+    mode: i32,
+    is_panel: bool,
+    circular: bool,
+    continuous: bool,
+    lin_dx: f32,
+    lin_dy: f32,
+    lin_inv_denom: f32,
+    hue_sin: f32,
+    hue_cos: f32,
+    has_hue: bool,
+    has_sat: bool,
+    motion: GlassRimMotion,
+    s0: [f32; 3],
+    s1: [f32; 3],
+    s2: [f32; 3],
+    r0: [f32; 3],
+    r1: [f32; 3],
+    c1_rad: [f32; 3],
+    c2_rad: [f32; 3],
+    c3_rad: [f32; 3],
+}
+
+impl GlassRimPrep {
+    pub(super) fn new(quad: &ShaderQuad, motion: GlassRimMotion) -> Self {
+        let is_dark = quad.params[1].clamp(0.0, 1.0);
+        let strength = quad.params[2];
+        let ref_plate = quad.params[4];
+        let mode = quad.params[5].round() as i32;
+        let is_panel = quad.params[7].round() as i32 == 1;
+        let angle_deg: f32 = if mode == 1 {
+            if is_panel { 165.0 } else { 155.0 }
+        } else if is_panel {
+            160.0
+        } else {
+            145.0
+        };
+        let rad = angle_deg.to_radians();
+        let lin_dx = rad.sin();
+        let lin_dy = -rad.cos();
+        let lin_inv_denom = 1.0 / (lin_dx.abs() + lin_dy.abs()).max(1e-4);
+
+        let has_hue = motion.hue_deg.abs() > 1e-4;
+        let (hue_sin, hue_cos) = if has_hue {
+            motion.hue_deg.to_radians().sin_cos()
+        } else {
+            (0.0, 1.0)
+        };
+
+        let c1 = [quad.colors[0][0], quad.colors[0][1], quad.colors[0][2]];
+        let c2 = [quad.colors[1][0], quad.colors[1][1], quad.colors[1][2]];
+        let c3 = [quad.colors[2][0], quad.colors[2][1], quad.colors[2][2]];
+        let (s0, s1, s2) = if mode == 1 {
+            (
+                mix3(c1, [1.0; 3], if is_panel { 0.38 } else { 0.34 }),
+                mix3(c1, [1.0; 3], if is_panel { 0.64 } else { 0.60 }),
+                mix3(c1, [1.0; 3], if is_panel { 0.48 } else { 0.44 }),
+            )
+        } else {
+            (
+                mix3(c1, [1.0; 3], if is_panel { 0.34 } else { 0.30 }),
+                mix3(c2, [1.0; 3], if is_panel { 0.44 } else { 0.38 }),
+                mix3(c3, [1.0; 3], if is_panel { 0.36 } else { 0.32 }),
+            )
+        };
+        Self {
+            radius: quad.params[0],
+            is_dark,
+            strength,
+            opacity: quad.params[3],
+            ref_plate,
+            inv_headroom: 1.0 / (1.0 - ref_plate).max(0.08),
+            dark_edge_scale: mix(0.095, 0.08, is_dark) * strength,
+            mode,
+            is_panel,
+            circular: quad.params[8] > 0.5,
+            continuous: quad.params[10] > 0.5,
+            lin_dx,
+            lin_dy,
+            lin_inv_denom,
+            hue_sin,
+            hue_cos,
+            has_hue,
+            has_sat: (motion.sat - 1.0).abs() > 1e-4,
+            motion,
+            s0,
+            s1,
+            s2,
+            r0: mix3(c1, [1.0; 3], if is_panel { 0.28 } else { 0.24 }),
+            r1: mix3(c1, [1.0; 3], if is_panel { 0.56 } else { 0.48 }),
+            c1_rad: mix3(c1, [1.0; 3], if is_panel { 0.22 } else { 0.18 }),
+            c2_rad: mix3(c2, [1.0; 3], if is_panel { 0.26 } else { 0.24 }),
+            c3_rad: mix3(c3, [1.0; 3], if is_panel { 0.28 } else { 0.22 }),
+        }
+    }
+
+    #[inline(always)]
+    fn linear_pos(&self, uv_x: f32, uv_y: f32) -> f32 {
+        (((uv_x - 0.5) * self.lin_dx + (uv_y - 0.5) * self.lin_dy) * self.lin_inv_denom + 0.5)
+            .clamp(0.0, 1.0)
+    }
+
+    #[inline]
+    fn adjust_color(&self, col: [f32; 3]) -> [f32; 3] {
+        let mut out = if self.has_hue {
+            let s = self.hue_sin;
+            let c = self.hue_cos;
+            const K: f32 = 0.577350269;
+            let k_dot = (col[0] + col[1] + col[2]) * K;
+            let cross = [
+                K * (col[2] - col[1]),
+                K * (col[0] - col[2]),
+                K * (col[1] - col[0]),
+            ];
+            let one_minus_c = 1.0 - c;
+            [
+                (col[0] * c + cross[0] * s + K * k_dot * one_minus_c).clamp(0.0, 1.0),
+                (col[1] * c + cross[1] * s + K * k_dot * one_minus_c).clamp(0.0, 1.0),
+                (col[2] * c + cross[2] * s + K * k_dot * one_minus_c).clamp(0.0, 1.0),
+            ]
+        } else {
+            col
+        };
+        if self.has_sat {
+            out = apply_saturation(out, self.motion.sat);
+        }
+        [
+            (out[0] * self.motion.bright).clamp(0.0, 1.0),
+            (out[1] * self.motion.bright).clamp(0.0, 1.0),
+            (out[2] * self.motion.bright).clamp(0.0, 1.0),
+        ]
+    }
+}
+
 #[inline]
 fn rim_round_rect_normal(px: f32, py: f32, hw: f32, hh: f32, radii: [f32; 4]) -> [f32; 2] {
     let rad = if px < 0.0 {
@@ -153,7 +297,7 @@ fn rim_round_rect_normal(px: f32, py: f32, hw: f32, hh: f32, radii: [f32; 4]) ->
     let cy = py.abs() - hh + rad;
     let nrx = cx.max(0.0);
     let nry = cy.max(0.0);
-    let nlen = nrx.hypot(nry);
+    let nlen = hypot2(nrx, nry);
     let (dx, dy) = if nlen > 0.0 {
         let inv = 1.0 / nlen.max(0.0001);
         (nrx * inv, nry * inv)
@@ -169,56 +313,16 @@ fn rim_round_rect_normal(px: f32, py: f32, hw: f32, hh: f32, radii: [f32; 4]) ->
 }
 
 #[inline]
-fn linear_pos(uv_x: f32, uv_y: f32, angle_deg: f32) -> f32 {
-    let rad = angle_deg.to_radians();
-    let dx = rad.sin();
-    let dy = -rad.cos();
-    let denom = (dx.abs() + dy.abs()).max(1e-4);
-    (((uv_x - 0.5) * dx + (uv_y - 0.5) * dy) / denom + 0.5).clamp(0.0, 1.0)
-}
-
-#[inline]
 fn radial_t(uv_x: f32, uv_y: f32, cx: f32, cy: f32, stop_frac: f32) -> f32 {
     let sf = stop_frac.max(0.05);
     let far_x = cx.max(1.0 - cx) * sf;
     let far_y = cy.max(1.0 - cy) * sf;
-    ((uv_x - cx) / far_x).hypot((uv_y - cy) / far_y).clamp(0.0, 1.0)
-}
-
-#[inline]
-fn adjust_color(col: [f32; 3], motion: GlassRimMotion) -> [f32; 3] {
-    let mut out = if motion.hue_deg.abs() > 1e-4 {
-        let a = motion.hue_deg.to_radians();
-        let (s, c) = a.sin_cos();
-        const K: f32 = 0.577350269;
-        let k_dot = (col[0] + col[1] + col[2]) * K;
-        let cross = [
-            K * (col[2] - col[1]),
-            K * (col[0] - col[2]),
-            K * (col[1] - col[0]),
-        ];
-        [
-            (col[0] * c + cross[0] * s + K * k_dot * (1.0 - c)).clamp(0.0, 1.0),
-            (col[1] * c + cross[1] * s + K * k_dot * (1.0 - c)).clamp(0.0, 1.0),
-            (col[2] * c + cross[2] * s + K * k_dot * (1.0 - c)).clamp(0.0, 1.0),
-        ]
-    } else {
-        col
-    };
-    if (motion.sat - 1.0).abs() > 1e-4 {
-        out = apply_saturation(out, motion.sat);
-    }
-    [
-        (out[0] * motion.bright).clamp(0.0, 1.0),
-        (out[1] * motion.bright).clamp(0.0, 1.0),
-        (out[2] * motion.bright).clamp(0.0, 1.0),
-    ]
+    hypot2((uv_x - cx) / far_x, (uv_y - cy) / far_y).clamp(0.0, 1.0)
 }
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn shade_glass_rim(
-    quad: &ShaderQuad,
-    motion: GlassRimMotion,
+    prep: &GlassRimPrep,
     uv_x: f32,
     uv_y: f32,
     frag_x: f32,
@@ -236,27 +340,18 @@ pub(super) fn shade_glass_rim(
     let px = (uv_x - 0.5) * sz_x;
     let py = (uv_y - 0.5) * sz_y;
 
-    let radius = quad.params[0];
-    let is_dark = quad.params[1].clamp(0.0, 1.0);
-    let strength = quad.params[2];
-    let opacity = quad.params[3];
-    let ref_plate = quad.params[4];
-    let mode = quad.params[5].round() as i32;
-    let variant = quad.params[7].round() as i32;
-    let circular = quad.params[8] > 0.5;
-    let continuous = quad.params[10] > 0.5;
-
-    let (sdf, n_edge) = if circular {
-        let rad = radius.abs().min(hw.min(hh)).max(0.001);
-        let lp = px.hypot(py);
+    let (sdf, n_edge) = if prep.circular {
+        let rad = prep.radius.abs().min(hw.min(hh)).max(0.001);
+        let lp = hypot2(px, py);
         let n = if lp > 1e-4 {
-            [px / lp, py / lp]
+            let inv = 1.0 / lp;
+            [px * inv, py * inv]
         } else {
             [0.0, 1.0]
         };
         (lp - rad, n)
-    } else if continuous {
-        let s = haus_glass_shape(px, py, hw, hh, radius);
+    } else if prep.continuous {
+        let s = haus_glass_shape(px, py, hw, hh, prep.radius);
         (s[0], [s[1], s[2]])
     } else {
         (logical_dist, rim_round_rect_normal(px, py, hw, hh, logical_radii))
@@ -271,19 +366,17 @@ pub(super) fn shade_glass_rim(
 
     let rim = haus_glass_rim(dist_in.max(0.0), n_edge[1], aa);
     let light_a = if rim > 0.0 {
-        let comp = haus_glass_rim_composite([ref_plate; 3], rim, is_dark);
-        let lum = (comp[0] + comp[1] + comp[2]) / 3.0;
-        let inv_headroom = 1.0 / (1.0 - ref_plate).max(0.08);
-        ((lum - ref_plate).max(0.0) * inv_headroom * strength).clamp(0.0, 1.0)
+        let comp = haus_glass_rim_composite([prep.ref_plate; 3], rim, prep.is_dark);
+        let lum = (comp[0] + comp[1] + comp[2]) * (1.0 / 3.0);
+        ((lum - prep.ref_plate).max(0.0) * prep.inv_headroom * prep.strength).clamp(0.0, 1.0)
     } else {
         0.0
     };
 
     let dark_a = if (0.0..=1.1).contains(&dist_in) && n_edge[0].abs() > 0.78 {
-        (1.0 - dist_in / 1.1).clamp(0.0, 1.0)
-            * ((n_edge[0].abs() - 0.78) / 0.22)
-            * mix(0.095, 0.08, is_dark)
-            * strength
+        (1.0 - dist_in * (1.0 / 1.1)).clamp(0.0, 1.0)
+            * ((n_edge[0].abs() - 0.78) * (1.0 / 0.22))
+            * prep.dark_edge_scale
     } else {
         0.0
     };
@@ -296,46 +389,34 @@ pub(super) fn shade_glass_rim(
     let neutral = (light_a / mask_a).clamp(0.0, 1.0);
     let mut rgb = [neutral; 3];
     let mut fx_op = 1.0f32;
-    let is_panel = variant == 1;
+    let is_panel = prep.is_panel;
 
-    if mode == 1 {
-        let c = [quad.colors[0][0], quad.colors[0][1], quad.colors[0][2]];
-        let lt = linear_pos(uv_x, uv_y, if is_panel { 165.0 } else { 155.0 });
-        let s0 = mix3(c, [1.0; 3], if is_panel { 0.38 } else { 0.34 });
-        let s1 = mix3(c, [1.0; 3], if is_panel { 0.64 } else { 0.60 });
-        let s2 = mix3(c, [1.0; 3], if is_panel { 0.48 } else { 0.44 });
+    if prep.mode == 1 {
+        let lt = prep.linear_pos(uv_x, uv_y);
         let lin = if lt <= 0.52 {
-            mix3(s0, s1, (lt / 0.52).clamp(0.0, 1.0))
+            mix3(prep.s0, prep.s1, (lt * (1.0 / 0.52)).clamp(0.0, 1.0))
         } else {
-            mix3(s1, s2, ((lt - 0.52) / 0.48).clamp(0.0, 1.0))
+            mix3(prep.s1, prep.s2, ((lt - 0.52) * (1.0 / 0.48)).clamp(0.0, 1.0))
         };
         let (rcx, rcy) = if is_panel { (0.50, 0.00) } else { (0.12, 0.10) };
         let rt = radial_t(uv_x, uv_y, rcx, rcy, 0.78);
-        let r0 = mix3(c, [1.0; 3], if is_panel { 0.28 } else { 0.24 });
-        let r1 = mix3(c, [1.0; 3], if is_panel { 0.56 } else { 0.48 });
         let rad_col = if rt <= 0.59 {
-            mix3(r0, r1, (rt / 0.59).clamp(0.0, 1.0))
+            mix3(prep.r0, prep.r1, (rt * (1.0 / 0.59)).clamp(0.0, 1.0))
         } else {
-            r1
+            prep.r1
         };
         let rad_a = if rt <= 0.59 {
             1.0
         } else {
-            (1.0 - (rt - 0.59) / 0.41).clamp(0.0, 1.0)
+            (1.0 - (rt - 0.59) * (1.0 / 0.41)).clamp(0.0, 1.0)
         };
         rgb = mix3(lin, rad_col, rad_a);
-    } else if mode == 2 {
-        let c1 = [quad.colors[0][0], quad.colors[0][1], quad.colors[0][2]];
-        let c2 = [quad.colors[1][0], quad.colors[1][1], quad.colors[1][2]];
-        let c3 = [quad.colors[2][0], quad.colors[2][1], quad.colors[2][2]];
-        let lt = linear_pos(uv_x, uv_y, if is_panel { 160.0 } else { 145.0 });
-        let l1 = mix3(c1, [1.0; 3], if is_panel { 0.34 } else { 0.30 });
-        let l2 = mix3(c2, [1.0; 3], if is_panel { 0.44 } else { 0.38 });
-        let l3 = mix3(c3, [1.0; 3], if is_panel { 0.36 } else { 0.32 });
+    } else if prep.mode == 2 {
+        let lt = prep.linear_pos(uv_x, uv_y);
         let mut col = if lt <= 0.5 {
-            mix3(l1, l2, lt * 2.0)
+            mix3(prep.s0, prep.s1, lt * 2.0)
         } else {
-            mix3(l2, l3, (lt - 0.5) * 2.0)
+            mix3(prep.s1, prep.s2, (lt - 0.5) * 2.0)
         };
         let d3 = radial_t(
             uv_x,
@@ -344,7 +425,7 @@ pub(super) fn shade_glass_rim(
             if is_panel { 0.96 } else { 0.94 },
             0.66,
         );
-        col = mix3(col, mix3(c3, [1.0; 3], if is_panel { 0.28 } else { 0.22 }), 1.0 - d3);
+        col = mix3(col, prep.c3_rad, 1.0 - d3);
         let d2 = radial_t(
             uv_x,
             uv_y,
@@ -352,7 +433,7 @@ pub(super) fn shade_glass_rim(
             if is_panel { 0.14 } else { 0.24 },
             if is_panel { 0.60 } else { 0.62 },
         );
-        col = mix3(col, mix3(c2, [1.0; 3], if is_panel { 0.26 } else { 0.24 }), 1.0 - d2);
+        col = mix3(col, prep.c2_rad, 1.0 - d2);
         let d1 = radial_t(
             uv_x,
             uv_y,
@@ -360,17 +441,16 @@ pub(super) fn shade_glass_rim(
             if is_panel { 0.06 } else { 0.12 },
             if is_panel { 0.58 } else { 0.60 },
         );
-        rgb = mix3(col, mix3(c1, [1.0; 3], if is_panel { 0.22 } else { 0.18 }), 1.0 - d1);
-        fx_op = motion.fx_op;
-        rgb = adjust_color(rgb, motion);
+        rgb = mix3(col, prep.c1_rad, 1.0 - d1);
+        fx_op = prep.motion.fx_op;
+        rgb = prep.adjust_color(rgb);
     }
 
-    if mode > 0 && is_dark > 0.5 {
+    if prep.mode > 0 && prep.is_dark > 0.5 {
         rgb = mix3(rgb, [1.0; 3], light_a * 0.14);
     }
     let rgb = dither_rgb(rgb, frag_x, frag_y);
-    let final_a = (mask_a * opacity * fx_op * aa_mask).clamp(0.0, 1.0);
-    let _ = dot3; // silence unused if lint checks
+    let final_a = (mask_a * prep.opacity * fx_op * aa_mask).clamp(0.0, 1.0);
     [rgb[0], rgb[1], rgb[2], final_a]
 }
 

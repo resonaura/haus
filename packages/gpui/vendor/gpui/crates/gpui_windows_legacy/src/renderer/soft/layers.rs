@@ -13,8 +13,8 @@ use gpui::{Bounds, LayerEffect, ScaledPixels};
 use rayon::prelude::*;
 
 use super::blur::blur_bgra_in_place;
-use super::color::u8_from_norm;
-use super::primitives::rounded_rect_sdf;
+use super::color::{div255_round, u8_from_norm};
+use super::sdf::{QuadCornerShapes, rounded_rect_interior_span, rounded_rect_sdf_prepared};
 
 /// Reusable pool of full-frame transparent BGRA8 buffers for nested `LayerEffect`s.
 pub(crate) struct LayerPool {
@@ -156,6 +156,7 @@ pub(crate) fn composite_layer(
     let cb_hw = cb_w * 0.5;
     let cb_hh = cb_h * 0.5;
     let clips_corners = filter.clips_corners();
+    let clip_shapes = QuadCornerShapes::new(filter.clip_radii, filter.clip_smoothing, cb_hw, cb_hh);
     let fades = filter.fades();
 
     let stride = (fb_w as usize) * 4;
@@ -165,8 +166,25 @@ pub(crate) fn composite_layer(
     let composite_row = |(rel_y, dst_row): (usize, &mut [u8])| {
         let y = y0 + rel_y as i32;
         let py = y as f32 + 0.5;
+        let (in_x0, in_x1) = if clips_corners && !transforms {
+            rounded_rect_interior_span(
+                py,
+                cb_cx,
+                cb_cy,
+                cb_hw,
+                cb_hh,
+                clip_shapes.max_extent,
+                0.501,
+                x0,
+                x1,
+            )
+        } else {
+            (x1, x1)
+        };
+        let src_row_off = (y as usize) * stride;
         for x in x0..x1 {
-            if !transforms && src_ref[(y as usize) * stride + (x as usize) * 4 + 3] == 0 {
+            let di = (x as usize) * 4;
+            if !transforms && src_ref[src_row_off + di + 3] == 0 {
                 continue;
             }
             let px = x as f32 + 0.5;
@@ -182,15 +200,8 @@ pub(crate) fn composite_layer(
             };
 
             let mut mask = 1.0f32;
-            if clips_corners {
-                let d = rounded_rect_sdf(
-                    sx - cb_cx,
-                    sy - cb_cy,
-                    cb_hw,
-                    cb_hh,
-                    filter.clip_radii,
-                    filter.clip_smoothing,
-                );
+            if clips_corners && (transforms || x < in_x0 || x >= in_x1) {
+                let d = rounded_rect_sdf_prepared(sx - cb_cx, sy - cb_cy, cb_hw, cb_hh, &clip_shapes);
                 mask *= (0.5 - d).clamp(0.0, 1.0);
                 if mask <= 0.001 {
                     continue;
@@ -214,24 +225,37 @@ pub(crate) fn composite_layer(
                 }
             }
 
-            let sample = if transforms {
-                sample_layer_bilinear(src_ref, w, h, sx, sy)
-            } else {
-                let si = (y as usize) * stride + (x as usize) * 4;
-                let inv255 = 1.0 / 255.0;
-                [
-                    src_ref[si + 2] as f32 * inv255,
-                    src_ref[si + 1] as f32 * inv255,
-                    src_ref[si] as f32 * inv255,
-                    src_ref[si + 3] as f32 * inv255,
-                ]
-            };
+            // Pure-integer fast path for untransformed layers (clip + fade + premultiplied over).
+            if !transforms {
+                let si = src_row_off + di;
+                let m = if mask >= 0.999 { 255u32 } else { u8_from_norm(mask) as u32 };
+                if m == 0 {
+                    continue;
+                }
+                let sa = if m == 255 {
+                    src_ref[si + 3] as u32
+                } else {
+                    div255_round(src_ref[si + 3] as u32 * m) as u32
+                };
+                if sa == 0 {
+                    continue;
+                }
+                let inv = 255 - sa;
+                let sb = if m == 255 { src_ref[si] as u32 } else { div255_round(src_ref[si] as u32 * m) as u32 };
+                let sg = if m == 255 { src_ref[si + 1] as u32 } else { div255_round(src_ref[si + 1] as u32 * m) as u32 };
+                let sr = if m == 255 { src_ref[si + 2] as u32 } else { div255_round(src_ref[si + 2] as u32 * m) as u32 };
+                dst_row[di] = (sb + div255_round(dst_row[di] as u32 * inv) as u32).min(255) as u8;
+                dst_row[di + 1] = (sg + div255_round(dst_row[di + 1] as u32 * inv) as u32).min(255) as u8;
+                dst_row[di + 2] = (sr + div255_round(dst_row[di + 2] as u32 * inv) as u32).min(255) as u8;
+                dst_row[di + 3] = (sa + div255_round(dst_row[di + 3] as u32 * inv) as u32).min(255) as u8;
+                continue;
+            }
 
+            let sample = sample_layer_bilinear(src_ref, w, h, sx, sy);
             let alpha = (sample[3] * mask).clamp(0.0, 1.0);
             if alpha <= 0.001 {
                 continue;
             }
-            let di = (x as usize) * 4;
             let inv = 1.0 - alpha;
             let inv255 = 1.0 / 255.0;
             let db = dst_row[di] as f32 * inv255;

@@ -106,12 +106,24 @@ pub const fn dib8_stride(width: u32) -> usize {
     ((width as usize) + 3) & !3
 }
 
-/// Quantizes a single RGB channel `[0..255]` with signed Bayer offset into `[0..5]`.
+const fn build_quant5_lut() -> [u8; 256] {
+    let mut lut = [0u8; 256];
+    let mut i = 0usize;
+    while i < 256 {
+        lut[i] = ((i * 5 + 127) / 255) as u8;
+        i += 1;
+    }
+    lut
+}
+
+static QUANT5_LUT: [u8; 256] = build_quant5_lut();
+
+/// Quantizes a single RGB channel `[0..255]` with signed Bayer offset into `[0..5]`
+/// via a 256-byte L1-resident LUT (zero hardware `idiv` per pixel on i586).
 #[inline(always)]
 fn quantize_cube_channel(channel: u8, dither: i32) -> u8 {
-    let adjusted = (channel as i32 + dither).clamp(0, 255);
-    // Nearest of 6 levels (0, 51, 102, 153, 204, 255): `(v * 5 + 127) / 255`.
-    ((adjusted * 5 + 127) / 255) as u8
+    let adjusted = (channel as i32 + dither).clamp(0, 255) as usize;
+    QUANT5_LUT[adjusted]
 }
 
 /// Converts a 32-bit top-down BGRA8 framebuffer (`width * height * 4` bytes) into an 8-bit

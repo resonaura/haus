@@ -68,19 +68,27 @@ impl<'a> SceneSlices<'a> {
     }
 }
 
+pub(super) fn fill_bgra_words(buf: &mut [u8], bgra: [u8; 4]) {
+    let word = u32::from_ne_bytes(bgra);
+    // SAFETY: `buf` is BGRA8 (length multiple of 4); `align_to_mut` safely handles any alignment.
+    let (prefix, middle, suffix) = unsafe { buf.align_to_mut::<u32>() };
+    if prefix.is_empty() && suffix.is_empty() {
+        middle.fill(word);
+    } else {
+        for px in buf.chunks_exact_mut(4) {
+            px.copy_from_slice(&bgra);
+        }
+    }
+}
+
 pub(super) fn clear_buffer(buf: &mut [u8], clear: [u8; 4]) {
     #[cfg(not(feature = "target-win95"))]
     if use_parallel_tiles() && buf.len() >= 128 * 1024 {
-        buf.par_chunks_mut(64 * 1024).for_each(|chunk| {
-            for px in chunk.chunks_exact_mut(4) {
-                px.copy_from_slice(&clear);
-            }
-        });
+        buf.par_chunks_mut(64 * 1024)
+            .for_each(|chunk| fill_bgra_words(chunk, clear));
         return;
     }
-    for px in buf.chunks_exact_mut(4) {
-        px.copy_from_slice(&clear);
-    }
+    fill_bgra_words(buf, clear);
 }
 
 #[allow(clippy::too_many_arguments)]

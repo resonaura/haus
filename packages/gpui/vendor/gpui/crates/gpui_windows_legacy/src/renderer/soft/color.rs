@@ -5,6 +5,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
+use std::sync::OnceLock;
+
 use gpui::{Background, ColorSpace, Hsla, LinearColorStop, Rgba};
 
 /// Exact `#[repr(C)]` mirror of `gpui::Background` (`crates/gpui/src/color.rs`).
@@ -49,14 +51,38 @@ fn srgb_to_linear(c: f32) -> f32 {
     }
 }
 
+fn linear_to_srgb_lut() -> &'static [f32; 1025] {
+    static LUT: OnceLock<[f32; 1025]> = OnceLock::new();
+    LUT.get_or_init(|| {
+        let mut table = [0.0f32; 1025];
+        for (i, slot) in table.iter_mut().enumerate() {
+            let c = i as f32 / 1024.0;
+            *slot = if c <= 0.0031308 {
+                12.92 * c
+            } else {
+                1.055 * c.powf(1.0 / 2.4) - 0.055
+            };
+        }
+        table
+    })
+}
+
+/// Fast LUT-backed linear-to-sRGB transfer (max error < 1e-4, exact to 8-bit sRGB;
+/// eliminates per-pixel `powf(1.0 / 2.4)` on x87/i586 Oklab gradients).
 #[inline]
 fn linear_to_srgb(c: f32) -> f32 {
-    let c = c.clamp(0.0, 1.0);
     if c <= 0.0031308 {
-        12.92 * c
-    } else {
-        1.055 * c.powf(1.0 / 2.4) - 0.055
+        return if c <= 0.0 { 0.0 } else { 12.92 * c };
     }
+    if c >= 1.0 {
+        return 1.0;
+    }
+    let lut = linear_to_srgb_lut();
+    let scaled = c * 1024.0;
+    let idx = scaled as usize;
+    let frac = scaled - idx as f32;
+    let lo = lut[idx];
+    lo + (lut[idx + 1] - lo) * frac
 }
 
 #[inline]
@@ -310,57 +336,86 @@ pub(crate) fn u8_from_norm(v: f32) -> u8 {
     (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8
 }
 
+/// Exact division-free `(x + 127) / 255` for all `x` in `0..=65025`.
+#[inline(always)]
+pub(crate) fn div255_round(x: u32) -> u8 {
+    let t = x + 128;
+    ((t + (t >> 8)) >> 8) as u8
+}
+
+/// Pure-integer Porter-Duff straight-alpha source over BGRA8 destination pixel.
+/// Zero `f32` ops, zero `fldcw` x87 stalls on i586, exact to ±0 across all 8-bit inputs.
+#[inline(always)]
+pub(crate) fn blend_bgra_u8(dst: &mut [u8], sr: u8, sg: u8, sb: u8, sa: u8) {
+    if sa == 0 {
+        return;
+    }
+    if sa == 255 {
+        dst[0] = sb;
+        dst[1] = sg;
+        dst[2] = sr;
+        dst[3] = 255;
+        return;
+    }
+    let a = sa as u32;
+    let inv = 255 - a;
+    dst[0] = div255_round(sb as u32 * a + dst[0] as u32 * inv);
+    dst[1] = div255_round(sg as u32 * a + dst[1] as u32 * inv);
+    dst[2] = div255_round(sr as u32 * a + dst[2] as u32 * inv);
+    dst[3] = div255_round(a * 255 + dst[3] as u32 * inv);
+}
+
 /// Porter-Duff straight-alpha source over BGRA8 destination pixel.
 #[inline]
 pub(crate) fn blend_bgra_over(dst: &mut [u8], src_r: f32, src_g: f32, src_b: f32, alpha: f32) {
     if alpha <= 0.001 {
         return;
     }
-    if alpha >= 0.999 {
-        dst[0] = u8_from_norm(src_b);
-        dst[1] = u8_from_norm(src_g);
-        dst[2] = u8_from_norm(src_r);
-        dst[3] = 255;
+    let sa = u8_from_norm(alpha);
+    if sa == 0 {
         return;
     }
-    let inv = 1.0 - alpha;
-    let db = dst[0] as f32 * (1.0 / 255.0);
-    let dg = dst[1] as f32 * (1.0 / 255.0);
-    let dr = dst[2] as f32 * (1.0 / 255.0);
-    let da = dst[3] as f32 * (1.0 / 255.0);
-
-    let out_a = alpha + da * inv;
-    dst[0] = u8_from_norm(src_b * alpha + db * inv);
-    dst[1] = u8_from_norm(src_g * alpha + dg * inv);
-    dst[2] = u8_from_norm(src_r * alpha + dr * inv);
-    dst[3] = u8_from_norm(out_a);
+    blend_bgra_u8(
+        dst,
+        u8_from_norm(src_r),
+        u8_from_norm(src_g),
+        u8_from_norm(src_b),
+        sa,
+    );
 }
 
-/// Per-channel RGB LCD subpixel blend over BGRA8 destination pixel.
-#[inline]
-pub(crate) fn blend_subpixel_bgra(
+/// Pure-integer per-channel RGB LCD subpixel blend over BGRA8 destination pixel.
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn blend_subpixel_u8(
     dst: &mut [u8],
-    src_r: f32,
-    src_g: f32,
-    src_b: f32,
-    src_a: f32,
-    mask_b: f32,
-    mask_g: f32,
-    mask_r: f32,
+    sr: u8,
+    sg: u8,
+    sb: u8,
+    sa: u8,
+    mb: u8,
+    mg: u8,
+    mr: u8,
 ) {
-    let ab = (mask_b * src_a).clamp(0.0, 1.0);
-    let ag = (mask_g * src_a).clamp(0.0, 1.0);
-    let ar = (mask_r * src_a).clamp(0.0, 1.0);
-    if ab <= 0.001 && ag <= 0.001 && ar <= 0.001 {
+    if (mb | mg | mr) == 0 || sa == 0 {
         return;
     }
-    let db = dst[0] as f32 * (1.0 / 255.0);
-    let dg = dst[1] as f32 * (1.0 / 255.0);
-    let dr = dst[2] as f32 * (1.0 / 255.0);
-    dst[0] = u8_from_norm(src_b * ab + db * (1.0 - ab));
-    dst[1] = u8_from_norm(src_g * ag + dg * (1.0 - ag));
-    dst[2] = u8_from_norm(src_r * ar + dr * (1.0 - ar));
+    let (ab, ag, ar) = if sa == 255 {
+        (mb as u32, mg as u32, mr as u32)
+    } else {
+        let a = sa as u32;
+        (
+            div255_round(mb as u32 * a) as u32,
+            div255_round(mg as u32 * a) as u32,
+            div255_round(mr as u32 * a) as u32,
+        )
+    };
+    if (ab | ag | ar) == 0 {
+        return;
+    }
+    dst[0] = div255_round(sb as u32 * ab + dst[0] as u32 * (255 - ab));
+    dst[1] = div255_round(sg as u32 * ag + dst[1] as u32 * (255 - ag));
+    dst[2] = div255_round(sr as u32 * ar + dst[2] as u32 * (255 - ar));
     let max_a = ab.max(ag).max(ar);
-    let da = dst[3] as f32 * (1.0 / 255.0);
-    dst[3] = u8_from_norm(max_a + da * (1.0 - max_a));
+    dst[3] = div255_round(max_a * 255 + dst[3] as u32 * (255 - max_a));
 }

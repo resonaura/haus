@@ -275,3 +275,111 @@ fn renders_cosmic_text_glyphs_and_polychrome_sprites_through_software_atlas() {
     let pi = (15 * 200 + 165) * 4;
     assert_eq!(&rgba_buf[pi..pi + 4], &[0x80, 0xff, 0x00, 0xff]);
 }
+
+#[test]
+fn continuous_corner_sdf_matches_glass_rim_without_double_curve_overhang() {
+    use super::sdf::{QuadCornerShapes, rounded_rect_sdf_prepared};
+    use super::shaders::haus_glass_shape;
+
+    // Exact Haus CategoryDock pill, dock container, and card dimensions.
+    for (label, hw, hh, r) in [
+        ("pill 120x48", 60.0f32, 24.0f32, 20.52f32),
+        ("dock 700x60", 350.0f32, 30.0f32, 25.26f32),
+        ("card 240x160", 120.0f32, 80.0f32, 20.0f32),
+    ] {
+        let shapes = QuadCornerShapes::new(Corners::all(ScaledPixels(r)), 1.0, hw, hh);
+        let mut max_diff = 0.0f32;
+        let x_start = (hw - 40.0).max(0.0) as i32;
+        let y_start = (hh - 40.0).max(0.0) as i32;
+        for ix in x_start..=(hw as i32) {
+            for iy in y_start..=(hh as i32) {
+                let px = ix as f32 + 0.5;
+                let py = iy as f32 + 0.5;
+                let d_quad = rounded_rect_sdf_prepared(px, py, hw, hh, &shapes);
+                let d_glass = haus_glass_shape(px, py, hw, hh, r)[0];
+                if d_glass.abs() < 2.0 {
+                    max_diff = max_diff.max((d_quad - d_glass).abs());
+                }
+            }
+        }
+        assert!(
+            max_diff < 0.35,
+            "{label}: Quad corner_smoothing=1.0 diverged from GlassRim haus_glass_shape by {max_diff:.3}px"
+        );
+    }
+}
+
+#[test]
+fn zero_width_border_sides_never_paint_spurious_edges() {
+    let mut renderer = SoftwareRenderer::new();
+    renderer.set_clear_color_bgra([0, 0, 0, 255]);
+    renderer.resize(size(DevicePixels(60), DevicePixels(60)));
+
+    let mut scene = Scene::default();
+    scene.quads.push(Quad {
+        order: 0,
+        bounds: Bounds {
+            origin: point(ScaledPixels(10.0), ScaledPixels(10.0)),
+            size: size(ScaledPixels(40.0), ScaledPixels(40.0)),
+        },
+        content_mask: full_mask(60.0, 60.0),
+        background: rgba(0x101010ff).into(),
+        border_color: Hsla::from(rgba(0xff0000ff)),
+        corner_radii: Corners::all(ScaledPixels(0.0)),
+        border_widths: Edges {
+            top: ScaledPixels(2.0),
+            right: ScaledPixels(0.0),
+            bottom: ScaledPixels(0.0),
+            left: ScaledPixels(0.0),
+        },
+        corner_smoothing: 0.0,
+        ..Default::default()
+    });
+
+    renderer.draw_scene(&scene);
+    let buf = renderer.to_rgba_bytes();
+    let px_at = |x: usize, y: usize| -> [u8; 4] {
+        let i = (y * 60 + x) * 4;
+        [buf[i], buf[i + 1], buf[i + 2], buf[i + 3]]
+    };
+
+    assert!(px_at(30, 10)[0] > 200, "top border should be red: {:?}", px_at(30, 10));
+    assert!(px_at(10, 30)[0] < 32, "0-width left edge must stay fill color: {:?}", px_at(10, 30));
+    assert!(px_at(49, 30)[0] < 32, "0-width right edge must stay fill color: {:?}", px_at(49, 30));
+    assert!(px_at(30, 49)[0] < 32, "0-width bottom edge must stay fill color: {:?}", px_at(30, 49));
+}
+
+#[test]
+fn draw_scene_if_changed_skips_identical_frames_and_invalidates_on_change() {
+    let mut renderer = SoftwareRenderer::new();
+    renderer.resize(size(DevicePixels(64), DevicePixels(64)));
+
+    let make_scene = |color: u32| -> Scene {
+        let mut scene = Scene::default();
+        scene.quads.push(Quad {
+            order: 0,
+            bounds: Bounds {
+                origin: point(ScaledPixels(4.0), ScaledPixels(4.0)),
+                size: size(ScaledPixels(56.0), ScaledPixels(56.0)),
+            },
+            content_mask: full_mask(64.0, 64.0),
+            background: rgba(color).into(),
+            ..Default::default()
+        });
+        scene
+    };
+
+    let s1 = make_scene(0x3366ccff);
+    assert!(renderer.draw_scene_if_changed(&s1), "first frame must render");
+    assert!(!renderer.draw_scene_if_changed(&s1), "identical scene must skip redraw");
+
+    let s2 = make_scene(0x33cc66ff);
+    assert!(renderer.draw_scene_if_changed(&s2), "changed color must trigger redraw");
+    assert!(!renderer.draw_scene_if_changed(&s2), "second identical s2 must skip redraw");
+
+    renderer.set_clear_color_bgra([0x20, 0x20, 0x20, 0xff]);
+    assert!(renderer.draw_scene_if_changed(&s2), "clear color change must invalidate");
+
+    renderer.resize(size(DevicePixels(80), DevicePixels(64)));
+    assert!(renderer.draw_scene_if_changed(&s2), "resize must invalidate");
+}
