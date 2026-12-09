@@ -39,7 +39,7 @@ export const CRTDLL_WIN95_RTM_EXPORTS = words(`
   strtok strtol strtoul strxfrm system tan tanh time tmpfile tmpnam tolower
   toupper ungetc vfprintf vprintf vsprintf wcstombs wctomb _beginthread
   _beginthreadex _endthread _endthreadex _errno _exit _fileno _fstat _getcwd
-  _getpid _iob_dll _isatty _lseek _msize _open _read _setmode _snprintf _stat
+  _getpid _iob _isatty _lseek _msize _open _read _setmode _snprintf _stat
   _strdup _stricmp _strnicmp _vsnprintf _write _close _chmod _access _unlink
   _mkdir _rmdir _chdir _putenv _tzset
 `);

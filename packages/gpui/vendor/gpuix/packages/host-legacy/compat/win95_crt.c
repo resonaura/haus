@@ -25,14 +25,11 @@
 #endif
 
 #ifdef HAUS_USE_MSVCRT
-__declspec(dllimport) extern unsigned char _iob[];
-#define HAUS_IOB_ARRAY _iob
 extern void __cdecl haus_win2k_run_crt_inits(void);
 extern void __cdecl haus_win2k_run_crt_terms(void);
-#else
-__declspec(dllimport) extern unsigned char _iob_dll[];
-#define HAUS_IOB_ARRAY _iob_dll
 #endif
+__declspec(dllimport) extern unsigned char _iob[];
+#define HAUS_IOB_ARRAY _iob
 extern int __cdecl vfprintf(void *stream, const char *fmt, va_list ap);
 extern int __cdecl sprintf(char *buf, const char *fmt, ...);
 extern long __cdecl time(long *t);

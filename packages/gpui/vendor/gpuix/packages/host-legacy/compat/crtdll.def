@@ -4,7 +4,7 @@ _close
 _errno
 _exit
 _fileno
-_iob_dll DATA
+_iob DATA
 _lseek
 _msize
 _open

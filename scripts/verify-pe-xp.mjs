@@ -9,6 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
+import { auditZeroedRdataRelocs } from './pe/reloc-audit.mjs';
 
 const DEFAULT_WIN2K_BINARY = resolve(
   import.meta.dirname,
@@ -446,6 +447,7 @@ function verifyPe(opts) {
     }
   }
 
+  auditZeroedRdataRelocs(buf, errors);
   const isa = auditIsa(opts.binary, opts.isaProfile, errors, warnings);
 
   return {

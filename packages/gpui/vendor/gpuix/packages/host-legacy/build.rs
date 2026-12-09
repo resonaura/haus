@@ -5,8 +5,12 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
+mod imp;
+
 use std::env;
 use std::path::{Path, PathBuf};
+
+use imp::{CDECL_CRT_THUNKS, WIN2K_THUNKS, WIN95_THUNKS, emit_imp_coff};
 
 const YY_THUNKS_VERSION: &str = "v1.2.3";
 const YY_THUNKS_SHA256: &str = "4dc68ec8784e0afed7284e4393aec672873608161c3a5ae52faf618875d95b81";
@@ -92,172 +96,6 @@ fn stage_embedded_bundle(manifest_dir: &Path) {
     std::fs::write(&dest, []).expect("Failed to write placeholder legacy JS bundle");
 }
 
-fn emit_imp_coff(out_dir: &Path, filename: &str, thunks: &[(&str, &str)]) -> PathBuf {
-    // Strong __imp__Func@N and __imp_Func IAT pointer slots pointing to our C thunks.
-    // Using strong COFF definitions beats /alternatename (which is weak and gets
-    // shadowed by kernel32.lib / ws2_32.lib / windows.0.52.0.lib archive members).
-    let mut target_syms = Vec::new();
-    let mut imp_syms = Vec::new();
-    for (name, bytes) in thunks {
-        let target = format!("_{name}@{bytes}");
-        let imp_mangled = format!("__imp__{name}@{bytes}");
-        let imp_plain = format!("__imp_{name}");
-        target_syms.push(target);
-        imp_syms.push((imp_mangled, target_syms.len() - 1));
-        imp_syms.push((imp_plain, target_syms.len() - 1));
-    }
-
-    let sec_data = vec![0u8; imp_syms.len() * 4];
-    let mut relocs = Vec::with_capacity(imp_syms.len() * 10);
-    // Symbol 0 is `@feat.00`; extern target symbols occupy indices `1..=target_syms.len()`.
-    for (slot_idx, &(_, target_idx)) in imp_syms.iter().enumerate() {
-        let va = (slot_idx * 4) as u32;
-        let sym_idx = (1 + target_idx) as u32;
-        relocs.extend_from_slice(&va.to_le_bytes());
-        relocs.extend_from_slice(&sym_idx.to_le_bytes());
-        relocs.extend_from_slice(&0x0006u16.to_le_bytes()); // IMAGE_REL_I386_DIR32
-    }
-
-    let mut strtab = vec![0u8; 4]; // 4-byte total size placeholder
-    let push_sym_name = |buf: &mut Vec<u8>, name: &str, strtab: &mut Vec<u8>| {
-        let bytes = name.as_bytes();
-        if bytes.len() <= 8 {
-            let mut short = [0u8; 8];
-            short[..bytes.len()].copy_from_slice(bytes);
-            buf.extend_from_slice(&short);
-        } else {
-            let offset = strtab.len() as u32;
-            strtab.extend_from_slice(bytes);
-            strtab.push(0);
-            buf.extend_from_slice(&0u32.to_le_bytes());
-            buf.extend_from_slice(&offset.to_le_bytes());
-        }
-    };
-
-    let sym_count = 1 + target_syms.len() + imp_syms.len();
-    let header_size = 20u32 + 40u32;
-    let data_offset = header_size;
-    let reloc_offset = data_offset + sec_data.len() as u32;
-    let symtab_offset = reloc_offset + relocs.len() as u32;
-
-    let mut obj = Vec::new();
-    // COFF File Header (20 bytes)
-    obj.extend_from_slice(&0x014Cu16.to_le_bytes()); // IMAGE_FILE_MACHINE_I386
-    obj.extend_from_slice(&1u16.to_le_bytes()); // NumberOfSections
-    obj.extend_from_slice(&0u32.to_le_bytes()); // TimeDateStamp
-    obj.extend_from_slice(&symtab_offset.to_le_bytes());
-    obj.extend_from_slice(&(sym_count as u32).to_le_bytes());
-    obj.extend_from_slice(&0u16.to_le_bytes()); // SizeOfOptionalHeader
-    obj.extend_from_slice(&0u16.to_le_bytes()); // Characteristics
-
-    // Section Header `.rdata$h` (40 bytes)
-    obj.extend_from_slice(b".rdata$h");
-    obj.extend_from_slice(&0u32.to_le_bytes()); // VirtualSize
-    obj.extend_from_slice(&0u32.to_le_bytes()); // VirtualAddress
-    obj.extend_from_slice(&(sec_data.len() as u32).to_le_bytes());
-    obj.extend_from_slice(&data_offset.to_le_bytes());
-    obj.extend_from_slice(&reloc_offset.to_le_bytes());
-    obj.extend_from_slice(&0u32.to_le_bytes()); // PointerToLinenumbers
-    obj.extend_from_slice(&(imp_syms.len() as u16).to_le_bytes());
-    obj.extend_from_slice(&0u16.to_le_bytes()); // NumberOfLinenumbers
-    obj.extend_from_slice(&0x40300040u32.to_le_bytes()); // INITIALIZED_DATA | ALIGN_4 | MEM_READ
-
-    obj.extend_from_slice(&sec_data);
-    obj.extend_from_slice(&relocs);
-
-    // Sym 0: `@feat.00` = 1 (SafeSEH compatible)
-    push_sym_name(&mut obj, "@feat.00", &mut strtab);
-    obj.extend_from_slice(&1u32.to_le_bytes());
-    obj.extend_from_slice(&(-1i16).to_le_bytes()); // IMAGE_SYM_ABSOLUTE
-    obj.extend_from_slice(&0u16.to_le_bytes());
-    obj.push(3); // IMAGE_SYM_CLASS_STATIC
-    obj.push(0);
-
-    // Undefined extern target symbols `_Func@N`
-    for target in &target_syms {
-        push_sym_name(&mut obj, target, &mut strtab);
-        obj.extend_from_slice(&0u32.to_le_bytes());
-        obj.extend_from_slice(&0i16.to_le_bytes()); // IMAGE_SYM_UNDEFINED
-        obj.extend_from_slice(&0x20u16.to_le_bytes()); // function
-        obj.push(2); // IMAGE_SYM_CLASS_EXTERNAL
-        obj.push(0);
-    }
-
-    // Defined external `__imp__*` pointer symbols in section 1
-    for (slot_idx, (imp_name, _)) in imp_syms.iter().enumerate() {
-        push_sym_name(&mut obj, imp_name, &mut strtab);
-        obj.extend_from_slice(&((slot_idx * 4) as u32).to_le_bytes());
-        obj.extend_from_slice(&1i16.to_le_bytes()); // Section 1 (`.rdata$h`)
-        obj.extend_from_slice(&0u16.to_le_bytes());
-        obj.push(2); // IMAGE_SYM_CLASS_EXTERNAL
-        obj.push(0);
-    }
-
-    let strtab_len = (strtab.len() as u32).to_le_bytes();
-    strtab[..4].copy_from_slice(&strtab_len);
-    obj.extend_from_slice(&strtab);
-
-    let imp_obj = out_dir.join(filename);
-    std::fs::write(&imp_obj, obj).expect("Failed to write thunk import COFF object");
-    imp_obj
-}
-
-const WIN2K_THUNKS: &[(&str, &str)] = &[
-    ("AddVectoredExceptionHandler", "8"),
-    ("GetVolumePathNamesForVolumeNameW", "16"),
-    ("RtlCaptureContext", "4"),
-    ("GetModuleHandleA", "4"),
-    ("GetProcAddress", "8"),
-    ("getaddrinfo", "16"),
-    ("freeaddrinfo", "4"),
-];
-
-const WIN95_THUNKS: &[(&str, &str)] = &[
-    ("InterlockedCompareExchange", "12"), ("InterlockedExchangeAdd", "8"),
-    ("TryEnterCriticalSection", "4"), ("SwitchToThread", "0"),
-    ("GetSystemTimeAsFileTime", "4"), ("GetSystemTimePreciseAsFileTime", "4"),
-    ("GetFileSizeEx", "8"), ("SetFilePointerEx", "20"),
-    ("IsDebuggerPresent", "0"), ("IsProcessorFeaturePresent", "4"),
-    ("InitializeCriticalSectionAndSpinCount", "8"), ("InitializeCriticalSectionEx", "12"),
-    ("InitOnceExecuteOnce", "16"), ("InitOnceBeginInitialize", "16"), ("InitOnceComplete", "12"),
-    ("GetTimeZoneInformationForYear", "12"), ("CreateFileMappingW", "24"), ("InitializeSRWLock", "4"),
-    ("AcquireSRWLockExclusive", "4"), ("TryAcquireSRWLockExclusive", "4"),
-    ("ReleaseSRWLockExclusive", "4"), ("AcquireSRWLockShared", "4"),
-    ("TryAcquireSRWLockShared", "4"), ("ReleaseSRWLockShared", "4"),
-    ("InitializeConditionVariable", "4"), ("SleepConditionVariableCS", "12"),
-    ("WakeConditionVariable", "4"), ("WakeAllConditionVariable", "4"),
-    ("WaitOnAddress", "16"), ("WakeByAddressSingle", "4"), ("WakeByAddressAll", "4"),
-    ("AddVectoredExceptionHandler", "8"), ("RtlCaptureContext", "4"),
-    ("FlsAlloc", "4"), ("FlsFree", "4"), ("FlsGetValue", "4"), ("FlsSetValue", "8"),
-    ("GetModuleHandleExA", "12"), ("GetModuleHandleExW", "12"),
-    ("GetModuleHandleA", "4"), ("GetProcAddress", "8"),
-    ("SetThreadStackGuarantee", "4"), ("IsThreadAFiber", "0"), ("AreFileApisANSI", "0"),
-    ("GetFileInformationByHandleEx", "16"), ("SetFileInformationByHandle", "16"),
-    ("GetFinalPathNameByHandleW", "16"), ("LockFileEx", "24"), ("CancelIo", "4"),
-    ("SetWaitableTimer", "24"), ("CreateWaitableTimerExW", "16"),
-    ("InitializeProcThreadAttributeList", "16"), ("UpdateProcThreadAttribute", "28"),
-    ("DeleteProcThreadAttributeList", "4"), ("GetProcessId", "4"),
-    ("GetUserProfileDirectoryW", "12"), ("lstrlenW", "4"), ("LoadLibraryW", "4"),
-    ("LoadLibraryExW", "12"), ("GetModuleHandleW", "4"), ("GetModuleFileNameW", "12"),
-    ("GetCommandLineW", "0"), ("GetEnvironmentStringsW", "0"),
-    ("FreeEnvironmentStringsW", "4"), ("GetEnvironmentVariableW", "12"),
-    ("SetEnvironmentVariableW", "8"), ("GetCurrentDirectoryW", "8"),
-    ("SetCurrentDirectoryW", "4"), ("GetTempPathW", "8"),
-    ("GetWindowsDirectoryW", "8"), ("GetSystemDirectoryW", "8"),
-    ("GetFullPathNameW", "16"), ("CreateDirectoryW", "8"), ("RemoveDirectoryW", "4"),
-    ("CreateFileW", "28"), ("DeleteFileW", "4"), ("GetFileAttributesW", "4"),
-    ("SetFileAttributesW", "8"), ("CopyFileExW", "24"), ("MoveFileExW", "12"),
-    ("CreateHardLinkW", "12"), ("CreateSymbolicLinkW", "12"),
-    ("FindFirstFileExW", "24"), ("FindNextFileW", "8"), ("CreateEventW", "16"),
-    ("CreateProcessW", "40"), ("FormatMessageW", "28"), ("OutputDebugStringW", "4"),
-    ("WriteConsoleW", "20"), ("ReadConsoleW", "20"), ("CompareStringOrdinal", "20"),
-    ("ProcessPrng", "8"), ("NtCreateFile", "44"), ("NtOpenFile", "24"),
-    ("NtReadFile", "36"), ("NtWriteFile", "36"), ("NtCreateNamedPipeFile", "56"),
-    ("RtlNtStatusToDosError", "4"), ("GetHostNameW", "8"), ("getaddrinfo", "16"),
-    ("freeaddrinfo", "4"), ("WSASocketW", "24"), ("WSADuplicateSocketW", "12"),
-    ("WSARecv", "28"), ("WSASend", "28"),
-];
-
 fn compile_c_object(
     compiler: &str,
     cflags_env: Option<&str>,
@@ -328,7 +166,7 @@ fn compile_win2k_thunks(manifest_dir: &Path) -> (Vec<PathBuf>, PathBuf) {
     compile_c_object(&compiler, cflags.as_deref(), &crt_src, &crt_obj, crt_fl, cl_fl);
     compile_c_object(&compiler, cflags.as_deref(), &crt_aux_src, &crt_aux_obj, &[], &[]);
     compile_c_object(&compiler, cflags.as_deref(), &synch_src, &synch_obj, msvcrt_fl, msvcrt_fl);
-    let imp_obj = emit_imp_coff(&out_dir, "haus_win2k_thunks_imp.obj", WIN2K_THUNKS);
+    let imp_obj = emit_imp_coff(&out_dir, "haus_win2k_thunks_imp.obj", WIN2K_THUNKS, CDECL_CRT_THUNKS);
     let msvcrt_lib = build_def_lib(
         &manifest_dir.join("compat").join("msvcrt_win2k.def"),
         &out_dir.join("msvcrt_win2k.lib"),
@@ -388,7 +226,7 @@ fn compile_win95_compat(manifest_dir: &Path) -> (Vec<PathBuf>, PathBuf) {
     compile_c_object(&compiler, cflags.as_deref(), &compat.join("win95_wide.c"), &wide_obj, &[], &[]);
     compile_c_object(&compiler, cflags.as_deref(), &compat.join("win95_crt.c"), &crt_obj, &["/clang:-fno-builtin"], &["/Oi-"]);
     compile_c_object(&compiler, cflags.as_deref(), &compat.join("synch_shim.c"), &synch_obj, &[], &[]);
-    let imp_obj = emit_imp_coff(&out_dir, "haus_win95_thunks_imp.obj", WIN95_THUNKS);
+    let imp_obj = emit_imp_coff(&out_dir, "haus_win95_thunks_imp.obj", WIN95_THUNKS, CDECL_CRT_THUNKS);
     let crtdll_lib = build_def_lib(&compat.join("crtdll.def"), &out_dir.join("crtdll.lib"));
     (vec![thunks_obj, sync_obj, wide_obj, crt_obj, synch_obj, imp_obj], crtdll_lib)
 }

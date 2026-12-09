@@ -23,6 +23,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 
+import { auditZeroedRdataRelocs } from './pe/reloc-audit.mjs';
 import {
   CRTDLL_WIN95_RTM_EXPORTS,
   FORBIDDEN_DLL_PREFIXES,
@@ -366,6 +367,7 @@ function verifyWin95Pe(opts) {
     }
   }
 
+  auditZeroedRdataRelocs(buf, errors);
   const isa = auditPentiumIsa(opts.binary, opts.skipIsa, errors);
 
   return {
