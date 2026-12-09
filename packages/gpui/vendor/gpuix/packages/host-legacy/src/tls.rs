@@ -145,7 +145,7 @@ pub fn build_hub_hybrid_client_config(
     Ok(config)
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(feature = "target-win95")))]
 mod tests {
     use super::*;
     use rcgen::{BasicConstraints, CertificateParams, DnType, IsCa, KeyPair};

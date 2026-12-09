@@ -5,21 +5,47 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-//! Open-file handle table and OS kernel file locking (`LockFileEx` on Windows,
-//! `flock` on POSIX) so `apps/desktop/src/platform/owner.ts` acquires real
-//! single-owner process locks without `koffi` dynamic FFI.
+//! Open-file handle table and OS kernel file locking (`LockFileEx` on NT/XP/2K,
+//! `CreateMutexA` on Win95 RTM, `flock` on POSIX) so `apps/desktop/src/platform/owner.ts`
+//! acquires real single-owner process locks without `koffi` dynamic FFI.
 
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use super::node_shims::resolve_host_path;
 
+struct OpenFileEntry {
+    file: File,
+    #[allow(dead_code)]
+    path: PathBuf,
+    #[cfg(all(target_os = "windows", feature = "target-win95"))]
+    win95_mutex: Option<usize>,
+}
+
+#[cfg(all(target_os = "windows", feature = "target-win95"))]
+impl Drop for OpenFileEntry {
+    fn drop(&mut self) {
+        if let Some(h) = self.win95_mutex.take() {
+            #[link(name = "kernel32")]
+            unsafe extern "system" {
+                fn ReleaseMutex(hMutex: usize) -> i32;
+                fn CloseHandle(hObject: usize) -> i32;
+            }
+            unsafe {
+                let _ = ReleaseMutex(h);
+                let _ = CloseHandle(h);
+            }
+        }
+    }
+}
+
 /// Thread-safe table mapping JS synthetic file descriptors (`>= 100`) to OS [`File`]s.
 pub struct FdTable {
     next_fd: i32,
-    files: HashMap<i32, File>,
+    files: HashMap<i32, OpenFileEntry>,
 }
 
 impl Default for FdTable {
@@ -58,7 +84,15 @@ impl FdTable {
         let file = opts.open(&host_path).map_err(|e| format!("ENOENT/open failed: {e}"))?;
         let fd = self.next_fd;
         self.next_fd = self.next_fd.saturating_add(1);
-        self.files.insert(fd, file);
+        self.files.insert(
+            fd,
+            OpenFileEntry {
+                file,
+                path: host_path,
+                #[cfg(all(target_os = "windows", feature = "target-win95"))]
+                win95_mutex: None,
+            },
+        );
         Ok(fd)
     }
 
@@ -67,48 +101,48 @@ impl FdTable {
     }
 
     pub fn read_all(&mut self, fd: i32) -> Result<Vec<u8>, String> {
-        let file = self
+        let entry = self
             .files
             .get_mut(&fd)
             .ok_or_else(|| format!("EBADF: invalid fd {fd}"))?;
-        file.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
+        entry.file.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
         let mut buf = Vec::new();
-        file.read_to_end(&mut buf).map_err(|e| e.to_string())?;
+        entry.file.read_to_end(&mut buf).map_err(|e| e.to_string())?;
         Ok(buf)
     }
 
     pub fn write_all(&mut self, fd: i32, data: &[u8]) -> Result<(), String> {
-        let file = self
+        let entry = self
             .files
             .get_mut(&fd)
             .ok_or_else(|| format!("EBADF: invalid fd {fd}"))?;
-        file.write_all(data).map_err(|e| e.to_string())?;
-        file.flush().map_err(|e| e.to_string())
+        entry.file.write_all(data).map_err(|e| e.to_string())?;
+        entry.file.flush().map_err(|e| e.to_string())
     }
 
     pub fn try_lock_exclusive(&mut self, fd: i32) -> bool {
-        let Some(file) = self.files.get(&fd) else {
+        let Some(entry) = self.files.get_mut(&fd) else {
             return false;
         };
-        os_try_lock_exclusive(file)
+        os_try_lock_exclusive(entry)
     }
 }
 
 #[cfg(unix)]
-fn os_try_lock_exclusive(file: &File) -> bool {
+fn os_try_lock_exclusive(entry: &mut OpenFileEntry) -> bool {
     use std::os::fd::AsRawFd;
-    unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) == 0 }
+    unsafe { libc::flock(entry.file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) == 0 }
 }
 
-#[cfg(target_os = "windows")]
-fn os_try_lock_exclusive(file: &File) -> bool {
+#[cfg(all(target_os = "windows", not(feature = "target-win95")))]
+fn os_try_lock_exclusive(entry: &mut OpenFileEntry) -> bool {
     use std::os::windows::io::AsRawHandle;
     use windows::Win32::Foundation::HANDLE;
     use windows::Win32::Storage::FileSystem::{
         LOCKFILE_EXCLUSIVE_LOCK, LOCKFILE_FAIL_IMMEDIATELY, LockFileEx,
     };
     use windows::Win32::System::IO::OVERLAPPED;
-    let handle = HANDLE(file.as_raw_handle());
+    let handle = HANDLE(entry.file.as_raw_handle());
     let mut overlapped = OVERLAPPED::default();
     unsafe {
         LockFileEx(
@@ -120,6 +154,45 @@ fn os_try_lock_exclusive(file: &File) -> bool {
             &mut overlapped,
         )
         .is_ok()
+    }
+}
+
+#[cfg(all(target_os = "windows", feature = "target-win95"))]
+fn os_try_lock_exclusive(entry: &mut OpenFileEntry) -> bool {
+    use sha2::{Digest as _, Sha256};
+    use std::ffi::CString;
+
+    if entry.win95_mutex.is_some() {
+        return true;
+    }
+    let norm = entry.path.to_string_lossy().to_ascii_lowercase();
+    let digest = Sha256::digest(norm.as_bytes());
+    let mut name = String::from("HausLock_");
+    for b in &digest[..16] {
+        use std::fmt::Write as _;
+        let _ = write!(name, "{b:02x}");
+    }
+    let Ok(cname) = CString::new(name) else {
+        return false;
+    };
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn CreateMutexA(sa: *const core::ffi::c_void, initial_owner: i32, name: *const i8) -> usize;
+        fn GetLastError() -> u32;
+        fn CloseHandle(h: usize) -> i32;
+    }
+    const ERROR_ALREADY_EXISTS: u32 = 183;
+    unsafe {
+        let handle = CreateMutexA(std::ptr::null(), 1, cname.as_ptr());
+        if handle == 0 {
+            return false;
+        }
+        if GetLastError() == ERROR_ALREADY_EXISTS {
+            let _ = CloseHandle(handle);
+            return false;
+        }
+        entry.win95_mutex = Some(handle);
+        true
     }
 }
 

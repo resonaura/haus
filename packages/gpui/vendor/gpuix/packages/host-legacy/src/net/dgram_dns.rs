@@ -18,32 +18,7 @@ use tokio::net::{UdpSocket, lookup_host};
 use tokio::runtime::Handle;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
-use super::NetEvent;
-
-/// Commands dispatched to a live UDP socket task.
-#[derive(Debug)]
-pub enum UdpCommand {
-    Bind {
-        address: String,
-        port: u16,
-    },
-    Send {
-        data: Vec<u8>,
-        address: String,
-        port: u16,
-    },
-    AddMembership {
-        multicast: String,
-        interface: Option<String>,
-    },
-    DropMembership {
-        multicast: String,
-        interface: Option<String>,
-    },
-    SetMulticastTtl(u32),
-    SetMulticastLoopback(bool),
-    Close,
-}
+use super::{NetEvent, UdpCommand};
 
 fn enable_reuse_addr(std_sock: &std::net::UdpSocket) {
     #[cfg(unix)]

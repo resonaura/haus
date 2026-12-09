@@ -16,11 +16,16 @@ use parking_lot::RwLock;
 use smallvec::SmallVec;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CREATESTRUCTW, DefWindowProcW, DispatchMessageW, GWLP_USERDATA, HCURSOR, MSG, PM_QS_INPUT,
-    PM_QS_PAINT, PM_REMOVE, PeekMessageW, PostMessageW, PostQuitMessage, RegisterClassW,
-    SendMessageW, TranslateMessage, WM_KEYDOWN, WM_NCCREATE, WM_NCDESTROY, WM_POWERBROADCAST,
-    WM_SYSKEYDOWN, WNDCLASSW,
+    GWLP_USERDATA, HCURSOR, MSG, PM_QS_INPUT, PM_QS_PAINT, PM_REMOVE, PostQuitMessage,
+    TranslateMessage, WM_KEYDOWN, WM_NCCREATE, WM_NCDESTROY, WM_POWERBROADCAST, WM_SYSKEYDOWN,
 };
+#[cfg(feature = "target-win95")]
+use windows::Win32::UI::WindowsAndMessaging::{CREATESTRUCTA, RegisterClassA, WNDCLASSA};
+#[cfg(feature = "target-win95")]
+use windows::core::PCSTR;
+#[cfg(not(feature = "target-win95"))]
+use windows::Win32::UI::WindowsAndMessaging::{CREATESTRUCTW, RegisterClassW, WNDCLASSW};
+#[cfg(not(feature = "target-win95"))]
 use windows::core::{PCWSTR, w};
 
 use crate::dispatcher::LegacyDispatcher;
@@ -30,10 +35,14 @@ use super::super::notify::LegacyNotifier;
 use super::super::util::{
     SafeHwnd, WM_GPUI_CLOSE_ONE_WINDOW, WM_GPUI_END_SESSION, WM_GPUI_KEYBOARD_LAYOUT_CHANGED,
     WM_GPUI_KEYDOWN, WM_GPUI_TASK_DISPATCHED_ON_MAIN_THREAD, WM_GPUI_TRAY_NOTIFY,
-    get_module_handle, get_window_long, load_cursor, set_window_long,
+    def_window_proc, dispatch_message, get_module_handle, get_window_long, load_cursor,
+    peek_message, post_message, send_message, set_window_long,
 };
 
+#[cfg(not(feature = "target-win95"))]
 pub(super) const PLATFORM_CLASS_NAME: PCWSTR = w!("Haus::LegacyPlatform");
+#[cfg(feature = "target-win95")]
+pub(super) const PLATFORM_CLASS_NAME_A: PCSTR = PCSTR(c"Haus::LegacyPlatform".as_ptr().cast());
 const PBT_APMRESUMESUSPEND: usize = 0x0007;
 const PBT_APMRESUMEAUTOMATIC: usize = 0x0012;
 
@@ -127,7 +136,7 @@ impl LegacyPlatformInner {
         if let Some(res) = handled {
             LRESULT(res)
         } else {
-            unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
+            unsafe { def_window_proc(hwnd, msg, wparam, lparam) }
         }
     }
 
@@ -147,19 +156,19 @@ impl LegacyPlatformInner {
         if has_more {
             let mut msg = MSG::default();
             unsafe {
-                if PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE | PM_QS_PAINT).as_bool() {
+                if peek_message(&mut msg, PM_REMOVE | PM_QS_PAINT).as_bool() {
                     if translate_accelerator(&msg).is_none() {
                         let _ = TranslateMessage(&msg);
-                        DispatchMessageW(&msg);
+                        dispatch_message(&msg);
                     }
                 }
-                while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE | PM_QS_INPUT).as_bool() {
+                while peek_message(&mut msg, PM_REMOVE | PM_QS_INPUT).as_bool() {
                     if translate_accelerator(&msg).is_none() {
                         let _ = TranslateMessage(&msg);
-                        DispatchMessageW(&msg);
+                        dispatch_message(&msg);
                     }
                 }
-                if PostMessageW(
+                if post_message(
                     Some(self.helper_hwnd.get()),
                     WM_GPUI_TASK_DISPATCHED_ON_MAIN_THREAD,
                     WPARAM(self.validation_number),
@@ -180,7 +189,7 @@ pub(super) fn translate_accelerator(msg: &MSG) -> Option<()> {
         return None;
     }
     let result = unsafe {
-        SendMessageW(
+        send_message(
             msg.hwnd,
             WM_GPUI_KEYDOWN,
             Some(msg.wParam),
@@ -193,13 +202,26 @@ pub(super) fn translate_accelerator(msg: &MSG) -> Option<()> {
 pub(super) fn register_platform_class() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
-        let wc = WNDCLASSW {
-            lpfnWndProc: Some(platform_window_procedure),
-            hInstance: get_module_handle().into(),
-            lpszClassName: PLATFORM_CLASS_NAME,
-            ..Default::default()
-        };
-        unsafe { RegisterClassW(&wc) };
+        #[cfg(feature = "target-win95")]
+        {
+            let wc = WNDCLASSA {
+                lpfnWndProc: Some(platform_window_procedure),
+                hInstance: get_module_handle().into(),
+                lpszClassName: PLATFORM_CLASS_NAME_A,
+                ..Default::default()
+            };
+            unsafe { RegisterClassA(&wc) };
+        }
+        #[cfg(not(feature = "target-win95"))]
+        {
+            let wc = WNDCLASSW {
+                lpfnWndProc: Some(platform_window_procedure),
+                hInstance: get_module_handle().into(),
+                lpszClassName: PLATFORM_CLASS_NAME,
+                ..Default::default()
+            };
+            unsafe { RegisterClassW(&wc) };
+        }
     });
 }
 
@@ -210,8 +232,11 @@ unsafe extern "system" fn platform_window_procedure(
     lparam: LPARAM,
 ) -> LRESULT {
     if msg == WM_NCCREATE {
-        let cs = unsafe { &*(lparam.0 as *const CREATESTRUCTW) };
-        let params = unsafe { &mut *(cs.lpCreateParams as *mut PlatformCreateParams) };
+        #[cfg(feature = "target-win95")]
+        let create_params_ptr = unsafe { (*(lparam.0 as *const CREATESTRUCTA)).lpCreateParams };
+        #[cfg(not(feature = "target-win95"))]
+        let create_params_ptr = unsafe { (*(lparam.0 as *const CREATESTRUCTW)).lpCreateParams };
+        let params = unsafe { &mut *(create_params_ptr as *mut PlatformCreateParams) };
         let inner = Rc::new(LegacyPlatformInner {
             callbacks: PlatformCallbacks::default(),
             menus: RefCell::new(Vec::new()),
@@ -228,18 +253,18 @@ unsafe extern "system" fn platform_window_procedure(
         let weak = Box::new(Rc::downgrade(&inner));
         unsafe { set_window_long(hwnd, GWLP_USERDATA, Box::into_raw(weak) as isize) };
         params.inner = Some(inner);
-        return unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) };
+        return unsafe { def_window_proc(hwnd, msg, wparam, lparam) };
     }
 
     let ptr = unsafe { get_window_long(hwnd, GWLP_USERDATA) } as *mut Weak<LegacyPlatformInner>;
     if ptr.is_null() {
-        return unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) };
+        return unsafe { def_window_proc(hwnd, msg, wparam, lparam) };
     }
 
     let result = if let Some(inner) = unsafe { &*ptr }.upgrade() {
         inner.handle_msg(hwnd, msg, wparam, lparam)
     } else {
-        unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
+        unsafe { def_window_proc(hwnd, msg, wparam, lparam) }
     };
 
     if msg == WM_NCDESTROY {

@@ -23,24 +23,36 @@ use parking_lot::RwLock;
 use smallvec::SmallVec;
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::Graphics::Gdi::{RDW_INVALIDATE, RedrawWindow};
+#[cfg(not(feature = "target-win95"))]
 use windows::Win32::System::Ole::{OleInitialize, OleUninitialize};
 use windows::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DestroyWindow, HICON, IDI_APPLICATION, IMAGE_ICON, LR_DEFAULTSIZE, LR_SHARED,
-    LoadImageW, PostMessageW, WINDOW_EX_STYLE, WS_OVERLAPPED,
+    DestroyWindow, HICON, IDI_APPLICATION, IMAGE_ICON, LR_DEFAULTSIZE, LR_SHARED, WINDOW_EX_STYLE,
+    WS_OVERLAPPED,
 };
+#[cfg(feature = "target-win95")]
+use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExA, LoadImageA};
+#[cfg(feature = "target-win95")]
+use windows::core::PCSTR;
+#[cfg(not(feature = "target-win95"))]
+use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, LoadImageW};
+#[cfg(not(feature = "target-win95"))]
 use windows::core::w;
 
 use crate::dispatcher::LegacyDispatcher;
 use crate::renderer::RuntimeGraphicsCapabilities;
 
 use super::dpi::init_process_dpi_awareness;
-use super::util::{SafeHwnd, WM_GPUI_TASK_DISPATCHED_ON_MAIN_THREAD, get_module_handle};
+use super::util::{
+    SafeHwnd, WM_GPUI_TASK_DISPATCHED_ON_MAIN_THREAD, get_module_handle, post_message,
+};
 use super::vsync::LegacyVsyncProvider;
 
-use self::wndproc::{
-    LegacyPlatformInner, PLATFORM_CLASS_NAME, PlatformCreateParams, register_platform_class,
-};
+#[cfg(feature = "target-win95")]
+use self::wndproc::PLATFORM_CLASS_NAME_A;
+#[cfg(not(feature = "target-win95"))]
+use self::wndproc::PLATFORM_CLASS_NAME;
+use self::wndproc::{LegacyPlatformInner, PlatformCreateParams, register_platform_class};
 
 /// Self-contained Windows NT 5.1+ (`XP SP3` – `Win7+`) GPUI [`gpui::Platform`].
 pub struct LegacyWindowsPlatform {
@@ -69,7 +81,10 @@ impl LegacyWindowsPlatform {
             graphics_caps.has_opengl32_dll,
         );
 
+        #[cfg(not(feature = "target-win95"))]
         let ole_initialized = unsafe { OleInitialize(None).is_ok() };
+        #[cfg(feature = "target-win95")]
+        let ole_initialized = false;
 
         let text_system: Arc<dyn PlatformTextSystem> = if headless {
             Arc::new(NoopTextSystem::new())
@@ -93,8 +108,28 @@ impl LegacyWindowsPlatform {
             inner: None,
         };
 
-        // Top-level hidden overlapped window (NOT HWND_MESSAGE) so Windows XP delivers
+        // Top-level hidden overlapped window (NOT HWND_MESSAGE) so Win95/2000/XP delivers
         // WM_POWERBROADCAST wake notifications without RegisterSuspendResumeNotification.
+        #[cfg(feature = "target-win95")]
+        let handle = unsafe {
+            CreateWindowExA(
+                WINDOW_EX_STYLE(0),
+                PLATFORM_CLASS_NAME_A,
+                PCSTR(c"HausLegacyPlatform".as_ptr().cast()),
+                WS_OVERLAPPED,
+                0,
+                0,
+                0,
+                0,
+                None,
+                None,
+                Some(get_module_handle().into()),
+                Some((&mut create as *mut PlatformCreateParams).cast()),
+            )
+        }
+        .context("Failed to create LegacyWindowsPlatform helper window")?;
+
+        #[cfg(not(feature = "target-win95"))]
         let handle = unsafe {
             CreateWindowExW(
                 WINDOW_EX_STYLE(0),
@@ -123,7 +158,7 @@ impl LegacyWindowsPlatform {
         let dispatcher = Arc::new(LegacyDispatcher::new(
             main_sender,
             Box::new(move || unsafe {
-                let _ = PostMessageW(
+                let _ = post_message(
                     Some(safe_handle.as_raw()),
                     WM_GPUI_TASK_DISPATCHED_ON_MAIN_THREAD,
                     WPARAM(validation_number),
@@ -163,7 +198,7 @@ impl LegacyWindowsPlatform {
     pub(super) fn post_to_all_windows(&self, message: u32, wparam: WPARAM, lparam: LPARAM) {
         for hwnd in self.raw_window_handles.read().iter() {
             unsafe {
-                let _ = PostMessageW(Some(hwnd.as_raw()), message, wparam, lparam);
+                let _ = post_message(Some(hwnd.as_raw()), message, wparam, lparam);
             }
         }
     }
@@ -214,14 +249,30 @@ impl Drop for LegacyWindowsPlatform {
         self.dispatcher.shutdown();
         unsafe {
             let _ = DestroyWindow(self.handle);
+            #[cfg(not(feature = "target-win95"))]
             if self.ole_initialized {
                 OleUninitialize();
             }
+            #[cfg(feature = "target-win95")]
+            let _ = self.ole_initialized;
         }
     }
 }
 
 fn load_default_icon() -> HICON {
+    #[cfg(feature = "target-win95")]
+    let h = unsafe {
+        LoadImageA(
+            None,
+            PCSTR(IDI_APPLICATION.0 as *const u8),
+            IMAGE_ICON,
+            0,
+            0,
+            LR_DEFAULTSIZE | LR_SHARED,
+        )
+    }
+    .unwrap_or_default();
+    #[cfg(not(feature = "target-win95"))]
     let h = unsafe {
         LoadImageW(
             None,

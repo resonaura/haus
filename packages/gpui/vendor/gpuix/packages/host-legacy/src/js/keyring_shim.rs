@@ -38,14 +38,18 @@ impl KeyringStore {
                 .get(&(service.to_string(), account.to_string()))
                 .cloned());
         }
-        #[cfg(target_os = "windows")]
+        #[cfg(feature = "target-win95")]
+        {
+            crate::win95::win95_cred_read(service, account)
+        }
+        #[cfg(all(target_os = "windows", not(feature = "target-win95")))]
         {
             if let Some(found) = win32_cred_read(service, account)? {
                 return Ok(Some(found));
             }
             win32_dpapi_read(service, account)
         }
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(all(not(target_os = "windows"), not(feature = "target-win95")))]
         {
             Ok(self
                 .memory
@@ -64,7 +68,11 @@ impl KeyringStore {
                 .insert((service.to_string(), account.to_string()), password.to_string());
             return Ok(());
         }
-        #[cfg(target_os = "windows")]
+        #[cfg(feature = "target-win95")]
+        {
+            crate::win95::win95_cred_write(service, account, password)
+        }
+        #[cfg(all(target_os = "windows", not(feature = "target-win95")))]
         {
             // XP CredWriteW enforces a strict 512-byte blob limit; prefer CredMan for small entries
             // and fall back automatically to user-scoped Win32 DPAPI (`CryptProtectData`) on larger blobs.
@@ -75,7 +83,7 @@ impl KeyringStore {
             let _ = win32_cred_delete(service, account);
             win32_dpapi_write(service, account, password)
         }
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(all(not(target_os = "windows"), not(feature = "target-win95")))]
         {
             self.memory
                 .lock()
@@ -94,13 +102,17 @@ impl KeyringStore {
                 .remove(&(service.to_string(), account.to_string()))
                 .is_some());
         }
-        #[cfg(target_os = "windows")]
+        #[cfg(feature = "target-win95")]
+        {
+            crate::win95::win95_cred_delete(service, account)
+        }
+        #[cfg(all(target_os = "windows", not(feature = "target-win95")))]
         {
             let cred_deleted = win32_cred_delete(service, account)?;
             let dpapi_deleted = win32_dpapi_delete(service, account)?;
             Ok(cred_deleted || dpapi_deleted)
         }
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(all(not(target_os = "windows"), not(feature = "target-win95")))]
         {
             Ok(self
                 .memory
@@ -112,7 +124,7 @@ impl KeyringStore {
     }
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", not(feature = "target-win95")))]
 fn cred_target_name(service: &str, account: &str) -> Vec<u16> {
     format!("{account}.{service}")
         .encode_utf16()
@@ -120,85 +132,167 @@ fn cred_target_name(service: &str, account: &str) -> Vec<u16> {
         .collect()
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", not(feature = "target-win95")))]
+#[repr(C)]
+struct Win32CredentialW {
+    flags: u32,
+    cred_type: u32,
+    target_name: *mut u16,
+    comment: *mut u16,
+    last_written_low: u32,
+    last_written_high: u32,
+    credential_blob_size: u32,
+    credential_blob: *mut u8,
+    persist: u32,
+    attribute_count: u32,
+    attributes: *mut core::ffi::c_void,
+    target_alias: *mut u16,
+    user_name: *mut u16,
+}
+
+#[cfg(all(target_os = "windows", not(feature = "target-win95")))]
+struct CredManApi {
+    read: unsafe extern "system" fn(*const u16, u32, u32, *mut *mut Win32CredentialW) -> i32,
+    write: unsafe extern "system" fn(*const Win32CredentialW, u32) -> i32,
+    delete: unsafe extern "system" fn(*const u16, u32, u32) -> i32,
+    free: unsafe extern "system" fn(*mut core::ffi::c_void),
+}
+
+#[cfg(all(target_os = "windows", not(feature = "target-win95")))]
+const CRED_TYPE_GENERIC: u32 = 1;
+#[cfg(all(target_os = "windows", not(feature = "target-win95")))]
+const CRED_PERSIST_LOCAL_MACHINE: u32 = 2;
+#[cfg(all(target_os = "windows", not(feature = "target-win95")))]
+const ERROR_NOT_FOUND_CODE: u32 = 1168;
+
+/// Dynamically probes `advapi32.dll` for XP+ Credential Manager exports.
+/// Returns `None` under `target-win2k` or on Windows 2000 SP4 where `Cred*`
+/// exports do not exist, triggering transparent DPAPI file fallback.
+#[cfg(all(target_os = "windows", not(feature = "target-win95")))]
+fn credman_api() -> Option<&'static CredManApi> {
+    if cfg!(feature = "target-win2k") {
+        return None;
+    }
+    use std::sync::OnceLock;
+    use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+    use windows::core::{PCSTR, w};
+
+    static API: OnceLock<Option<CredManApi>> = OnceLock::new();
+    API.get_or_init(|| unsafe {
+        let advapi = LoadLibraryW(w!("advapi32.dll")).ok()?;
+        let read = GetProcAddress(advapi, PCSTR(c"CredReadW".as_ptr().cast()))?;
+        let write = GetProcAddress(advapi, PCSTR(c"CredWriteW".as_ptr().cast()))?;
+        let delete = GetProcAddress(advapi, PCSTR(c"CredDeleteW".as_ptr().cast()))?;
+        let free = GetProcAddress(advapi, PCSTR(c"CredFree".as_ptr().cast()))?;
+        Some(CredManApi {
+            read: std::mem::transmute(read),
+            write: std::mem::transmute(write),
+            delete: std::mem::transmute(delete),
+            free: std::mem::transmute(free),
+        })
+    })
+    .as_ref()
+}
+
+#[cfg(all(target_os = "windows", not(feature = "target-win95")))]
 fn win32_cred_read(service: &str, account: &str) -> Result<Option<String>, String> {
-    use windows::core::PCWSTR;
-    use windows::Win32::Foundation::ERROR_NOT_FOUND;
-    use windows::Win32::Security::Credentials::{
-        CredFree, CredReadW, CREDENTIALW, CRED_TYPE_GENERIC,
+    let Some(api) = credman_api() else {
+        return Ok(None);
     };
+    use windows::Win32::Foundation::GetLastError;
 
     let target = cred_target_name(service, account);
-    let mut cred_ptr: *mut CREDENTIALW = std::ptr::null_mut();
+    let mut cred_ptr: *mut Win32CredentialW = std::ptr::null_mut();
     unsafe {
-        match CredReadW(PCWSTR(target.as_ptr()), CRED_TYPE_GENERIC, Some(0), &mut cred_ptr) {
-            Ok(()) => {
-                let cred = &*cred_ptr;
-                let slice = if cred.CredentialBlob.is_null() || cred.CredentialBlobSize == 0 {
-                    &[]
-                } else {
-                    std::slice::from_raw_parts(
-                        cred.CredentialBlob,
-                        cred.CredentialBlobSize as usize,
-                    )
-                };
-                let text = String::from_utf8(slice.to_vec())
-                    .map_err(|e| format!("Invalid UTF-8 in Windows credential store: {e}"))?;
-                CredFree(cred_ptr as *const _);
-                Ok(Some(text))
+        if (api.read)(target.as_ptr(), CRED_TYPE_GENERIC, 0, &mut cred_ptr) != 0 {
+            if cred_ptr.is_null() {
+                return Ok(None);
             }
-            Err(err) if err.code() == ERROR_NOT_FOUND.to_hresult() => Ok(None),
-            Err(err) => Err(format!("CredReadW failed: {err}")),
+            let cred = &*cred_ptr;
+            let slice = if cred.credential_blob.is_null() || cred.credential_blob_size == 0 {
+                &[]
+            } else {
+                std::slice::from_raw_parts(cred.credential_blob, cred.credential_blob_size as usize)
+            };
+            let text = String::from_utf8(slice.to_vec())
+                .map_err(|e| format!("Invalid UTF-8 in Windows credential store: {e}"))?;
+            (api.free)(cred_ptr.cast());
+            Ok(Some(text))
+        } else {
+            let err = GetLastError().0;
+            if err == ERROR_NOT_FOUND_CODE {
+                Ok(None)
+            } else {
+                Err(format!("CredReadW failed (win32 error {err})"))
+            }
         }
     }
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", not(feature = "target-win95")))]
 fn win32_cred_write(service: &str, account: &str, password: &str) -> Result<(), String> {
-    use windows::core::PWSTR;
-    use windows::Win32::Security::Credentials::{
-        CredWriteW, CREDENTIALW, CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC,
+    let Some(api) = credman_api() else {
+        return Err("CredWriteW unavailable on this Windows version".to_string());
     };
+    use windows::Win32::Foundation::GetLastError;
 
     let mut target = cred_target_name(service, account);
     let mut user: Vec<u16> = account.encode_utf16().chain(std::iter::once(0)).collect();
     let mut blob = password.as_bytes().to_vec();
-    let cred = CREDENTIALW {
-        Type: CRED_TYPE_GENERIC,
-        TargetName: PWSTR(target.as_mut_ptr()),
-        CredentialBlobSize: blob.len() as u32,
-        CredentialBlob: blob.as_mut_ptr(),
-        Persist: CRED_PERSIST_LOCAL_MACHINE,
-        UserName: PWSTR(user.as_mut_ptr()),
-        ..Default::default()
+    let cred = Win32CredentialW {
+        flags: 0,
+        cred_type: CRED_TYPE_GENERIC,
+        target_name: target.as_mut_ptr(),
+        comment: std::ptr::null_mut(),
+        last_written_low: 0,
+        last_written_high: 0,
+        credential_blob_size: blob.len() as u32,
+        credential_blob: blob.as_mut_ptr(),
+        persist: CRED_PERSIST_LOCAL_MACHINE,
+        attribute_count: 0,
+        attributes: std::ptr::null_mut(),
+        target_alias: std::ptr::null_mut(),
+        user_name: user.as_mut_ptr(),
     };
-    unsafe { CredWriteW(&cred, 0).map_err(|e| format!("CredWriteW failed: {e}")) }
-}
-
-#[cfg(target_os = "windows")]
-fn win32_cred_delete(service: &str, account: &str) -> Result<bool, String> {
-    use windows::core::PCWSTR;
-    use windows::Win32::Foundation::ERROR_NOT_FOUND;
-    use windows::Win32::Security::Credentials::{CredDeleteW, CRED_TYPE_GENERIC};
-
-    let target = cred_target_name(service, account);
     unsafe {
-        match CredDeleteW(PCWSTR(target.as_ptr()), CRED_TYPE_GENERIC, Some(0)) {
-            Ok(()) => Ok(true),
-            Err(err) if err.code() == ERROR_NOT_FOUND.to_hresult() => Ok(false),
-            Err(err) => Err(format!("CredDeleteW failed: {err}")),
+        if (api.write)(&cred, 0) != 0 {
+            Ok(())
+        } else {
+            Err(format!("CredWriteW failed (win32 error {})", GetLastError().0))
         }
     }
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", not(feature = "target-win95")))]
+fn win32_cred_delete(service: &str, account: &str) -> Result<bool, String> {
+    let Some(api) = credman_api() else {
+        return Ok(false);
+    };
+    use windows::Win32::Foundation::GetLastError;
+
+    let target = cred_target_name(service, account);
+    unsafe {
+        if (api.delete)(target.as_ptr(), CRED_TYPE_GENERIC, 0) != 0 {
+            Ok(true)
+        } else {
+            let err = GetLastError().0;
+            if err == ERROR_NOT_FOUND_CODE {
+                Ok(false)
+            } else {
+                Err(format!("CredDeleteW failed (win32 error {err})"))
+            }
+        }
+    }
+}
+
+#[cfg(all(target_os = "windows", not(feature = "target-win95")))]
 #[repr(C)]
 struct CryptoapiBlob {
     cb_data: u32,
     pb_data: *mut u8,
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", not(feature = "target-win95")))]
 fn dpapi_blob_path(service: &str, account: &str) -> std::path::PathBuf {
     use sha2::{Digest, Sha256};
     let mut hasher = Sha256::new();
@@ -206,22 +300,13 @@ fn dpapi_blob_path(service: &str, account: &str) -> std::path::PathBuf {
     hasher.update([0]);
     hasher.update(account.as_bytes());
     let hex = format!("{:x}", hasher.finalize());
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(std::path::PathBuf::from)
-        .or_else(|| {
-            std::env::var_os("USERPROFILE").map(|p| {
-                std::path::PathBuf::from(p)
-                    .join("Local Settings")
-                    .join("Application Data")
-            })
-        })
-        .unwrap_or_else(std::env::temp_dir);
-    base.join("Haus GPUIX")
+    crate::win2k::resolve_win32_local_appdata()
+        .join("Haus GPUIX")
         .join("credentials")
         .join(format!("{hex}.dpapi"))
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", not(feature = "target-win95")))]
 fn dpapi_protect(plaintext: &[u8]) -> Result<Vec<u8>, String> {
     use windows::Win32::Foundation::LocalFree;
     use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
@@ -269,7 +354,7 @@ fn dpapi_protect(plaintext: &[u8]) -> Result<Vec<u8>, String> {
     }
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", not(feature = "target-win95")))]
 fn dpapi_unprotect(ciphertext: &[u8]) -> Result<Vec<u8>, String> {
     use windows::Win32::Foundation::LocalFree;
     use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
@@ -317,7 +402,7 @@ fn dpapi_unprotect(ciphertext: &[u8]) -> Result<Vec<u8>, String> {
     }
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", not(feature = "target-win95")))]
 fn win32_dpapi_read(service: &str, account: &str) -> Result<Option<String>, String> {
     let path = dpapi_blob_path(service, account);
     if !path.is_file() {
@@ -330,7 +415,7 @@ fn win32_dpapi_read(service: &str, account: &str) -> Result<Option<String>, Stri
         .map_err(|e| format!("Invalid UTF-8 in DPAPI credential: {e}"))
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", not(feature = "target-win95")))]
 fn win32_dpapi_write(service: &str, account: &str, password: &str) -> Result<(), String> {
     let path = dpapi_blob_path(service, account);
     if let Some(parent) = path.parent() {
@@ -343,7 +428,7 @@ fn win32_dpapi_write(service: &str, account: &str, password: &str) -> Result<(),
     Ok(())
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", not(feature = "target-win95")))]
 fn win32_dpapi_delete(service: &str, account: &str) -> Result<bool, String> {
     let path = dpapi_blob_path(service, account);
     if !path.exists() {
@@ -390,6 +475,7 @@ pub fn register_keyring_shim<'js>(
                 .map_err(|e| rquickjs::Error::new_from_js_message("keyring", "deleteCredential", e))
         })?,
     )?;
+    kr_obj.set("osDpapiAvailable", !cfg!(feature = "target-win95"))?;
     globals.set("__hausKeyring", kr_obj)?;
     Ok(())
 }

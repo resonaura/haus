@@ -11,6 +11,12 @@
 !ifndef HAUS_ARCH
   !define HAUS_ARCH "x86"
 !endif
+!ifndef HAUS_EXE
+  !define HAUS_EXE "haus-desktop-xp.exe"
+!endif
+!ifndef HAUS_TARGET_LABEL
+  !define HAUS_TARGET_LABEL "Legacy Windows"
+!endif
 !ifndef STAGE_DIR
   !define STAGE_DIR "."
 !endif
@@ -18,7 +24,7 @@
   !define OUT_FILE "Haus-Setup-${HAUS_VERSION}-win-${HAUS_ARCH}-legacy.exe"
 !endif
 
-Name "Haus Desktop (${HAUS_ARCH} Legacy Windows)"
+Name "Haus Desktop (${HAUS_ARCH} ${HAUS_TARGET_LABEL})"
 OutFile "${OUT_FILE}"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
@@ -39,8 +45,8 @@ Section "Haus Desktop" SecMain
   File /r "${STAGE_DIR}\*"
 
   CreateDirectory "$SMPROGRAMS\Haus"
-  CreateShortCut "$SMPROGRAMS\Haus\Haus.lnk" "$INSTDIR\haus-desktop-xp.exe" "" "$INSTDIR\haus-desktop-xp.exe" 0
-  CreateShortCut "$SMPROGRAMS\Haus\Haus (Preview Mode).lnk" "$INSTDIR\haus-desktop-xp.exe" "--demo" "$INSTDIR\haus-desktop-xp.exe" 0
+  CreateShortCut "$SMPROGRAMS\Haus\Haus.lnk" "$INSTDIR\${HAUS_EXE}" "" "$INSTDIR\${HAUS_EXE}" 0
+  CreateShortCut "$SMPROGRAMS\Haus\Haus (Preview Mode).lnk" "$INSTDIR\${HAUS_EXE}" "--demo" "$INSTDIR\${HAUS_EXE}" 0
   CreateShortCut "$SMPROGRAMS\Haus\Uninstall Haus.lnk" "$INSTDIR\uninstall.exe"
 
   WriteUninstaller "$INSTDIR\uninstall.exe"

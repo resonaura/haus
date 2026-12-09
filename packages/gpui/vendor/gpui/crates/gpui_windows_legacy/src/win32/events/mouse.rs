@@ -23,14 +23,16 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     ReleaseCapture, SetCapture, TME_LEAVE, TME_NONCLIENT,
 };
 use windows::Win32::UI::Shell::{DragFinish, DragQueryPoint, HDROP};
+#[cfg(feature = "target-win95")]
+use windows::Win32::UI::WindowsAndMessaging::KillTimer;
 use windows::Win32::UI::WindowsAndMessaging::{
-    HTCLOSE, HTMAXBUTTON, HTMINBUTTON, PostMessageW, SW_MAXIMIZE, SW_MINIMIZE, SW_NORMAL,
-    ShowWindowAsync, WHEEL_DELTA, WM_CLOSE, XBUTTON1, XBUTTON2,
+    HTCLOSE, HTMAXBUTTON, HTMINBUTTON, SW_MAXIMIZE, SW_MINIMIZE, SW_NORMAL, ShowWindowAsync,
+    WHEEL_DELTA, WM_CLOSE, XBUTTON1, XBUTTON2,
 };
 
 use super::super::clipboard::with_file_names;
 use super::super::keyboard::current_modifiers;
-use super::super::util::{HiLoWord, logical_point};
+use super::super::util::{HiLoWord, logical_point, post_message};
 use super::super::window::LegacyWindowInner;
 
 impl LegacyWindowInner {
@@ -68,7 +70,12 @@ impl LegacyWindowInner {
         }))
     }
 
-    pub(super) fn handle_mouse_leave_msg(&self) -> Option<isize> {
+    pub(super) fn handle_mouse_leave_msg(&self, handle: HWND) -> Option<isize> {
+        #[cfg(feature = "target-win95")]
+        unsafe {
+            let _ = KillTimer(Some(handle), super::MOUSE_LEAVE_POLL_TIMER_ID);
+        }
+        let _ = handle;
         self.state.hovered.set(false);
         self.state.cursor_visible.store(true, Ordering::Relaxed);
         if let Some(mut cb) = self.state.callbacks.hovered_status_change.take() {
@@ -170,6 +177,19 @@ impl LegacyWindowInner {
             modifiers,
             touch_phase: TouchPhase::Moved,
         }))
+    }
+
+    /// Handles Windows 95 IntelliMouse `MSH_MOUSEWHEEL` (`wparam` holds signed wheel delta directly).
+    #[cfg(feature = "target-win95")]
+    pub(super) fn handle_msh_mouse_wheel_msg(
+        &self,
+        handle: HWND,
+        wparam: WPARAM,
+        lparam: LPARAM,
+    ) -> Option<isize> {
+        let delta_raw = (wparam.0 as i32).clamp(i16::MIN as i32, i16::MAX as i32) as u16;
+        let synth_wparam = WPARAM((delta_raw as usize) << 16);
+        self.handle_mouse_wheel_msg(handle, synth_wparam, lparam, false)
     }
 
     pub(super) fn handle_nc_mouse_move_msg(&self, handle: HWND, lparam: LPARAM) -> Option<isize> {
@@ -275,7 +295,7 @@ impl LegacyWindowInner {
                     }
                     (HTCLOSE, HTCLOSE) => {
                         unsafe {
-                            let _ = PostMessageW(Some(handle), WM_CLOSE, WPARAM(0), LPARAM(0));
+                            let _ = post_message(Some(handle), WM_CLOSE, WPARAM(0), LPARAM(0));
                         }
                         return Some(0);
                     }

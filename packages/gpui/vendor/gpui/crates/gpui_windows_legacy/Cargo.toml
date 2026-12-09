@@ -16,6 +16,7 @@ path = "src/gpui_windows_legacy.rs"
 default = ["soft", "d3d9"]
 soft = []
 d3d9 = []
+target-win95 = ["soft", "gpui_cosmic_text/target-win95"]
 
 [dependencies]
 anyhow.workspace = true
@@ -44,7 +45,6 @@ windows = { version = "0.61", features = [
     "Win32_Graphics_Direct3D9",
     "Win32_Graphics_Gdi",
     "Win32_Media",
-    "Win32_Security_Credentials",
     "Win32_System_Com",
     "Win32_System_DataExchange",
     "Win32_System_Diagnostics_Debug",

@@ -8,11 +8,14 @@
 //! Parallel band flush & offscreen backdrop flatten helpers for `gpui_soft`.
 
 use std::sync::Arc;
+#[cfg(not(feature = "target-win95"))]
+use std::sync::OnceLock;
 
 use gpui::{
     Bounds, MonochromeSprite, Path, PolychromeSprite, PrimitiveBatch, Quad, ScaledPixels, Scene,
     Shadow, SubpixelSprite, Underline,
 };
+#[cfg(not(feature = "target-win95"))]
 use rayon::prelude::*;
 
 use crate::renderer::shaders::BackdropCacheKey;
@@ -24,7 +27,22 @@ use super::sprites::{
     rasterize_monochrome_sprite, rasterize_polychrome_sprite, rasterize_subpixel_sprite,
 };
 
+#[cfg(not(feature = "target-win95"))]
 const BAND_HEIGHT: usize = 64;
+
+/// Returns `true` only when multi-core tile parallelism is beneficial.
+/// Always `false` under `target-win95` (single-core Pentium / zero Rayon pool overhead)
+/// and on single-core NT 5.x hosts so tiles execute synchronously on the UI thread.
+#[cfg(not(feature = "target-win95"))]
+#[inline]
+pub(super) fn use_parallel_tiles() -> bool {
+    static PARALLEL: OnceLock<bool> = OnceLock::new();
+    *PARALLEL.get_or_init(|| {
+        std::thread::available_parallelism()
+            .map(|n| n.get() > 1)
+            .unwrap_or(false)
+    })
+}
 
 pub(super) struct SceneSlices<'a> {
     pub(super) shadows: &'a [Shadow],
@@ -51,16 +69,17 @@ impl<'a> SceneSlices<'a> {
 }
 
 pub(super) fn clear_buffer(buf: &mut [u8], clear: [u8; 4]) {
-    if buf.len() >= 128 * 1024 {
+    #[cfg(not(feature = "target-win95"))]
+    if use_parallel_tiles() && buf.len() >= 128 * 1024 {
         buf.par_chunks_mut(64 * 1024).for_each(|chunk| {
             for px in chunk.chunks_exact_mut(4) {
                 px.copy_from_slice(&clear);
             }
         });
-    } else {
-        for px in buf.chunks_exact_mut(4) {
-            px.copy_from_slice(&clear);
-        }
+        return;
+    }
+    for px in buf.chunks_exact_mut(4) {
+        px.copy_from_slice(&clear);
     }
 }
 
@@ -122,9 +141,9 @@ pub(super) fn flush_pending(
         return;
     }
     let row_bytes = (fb_w as usize) * 4;
-    let band_bytes = row_bytes * BAND_HEIGHT;
-
-    if fb_h as usize >= BAND_HEIGHT * 2 {
+    #[cfg(not(feature = "target-win95"))]
+    if use_parallel_tiles() && fb_h as usize >= BAND_HEIGHT * 2 {
+        let band_bytes = row_bytes * BAND_HEIGHT;
         target
             .par_chunks_mut(band_bytes)
             .enumerate()
@@ -134,9 +153,11 @@ pub(super) fn flush_pending(
                 let y1 = (y0 + rows as i32).min(fb_h);
                 render_band(band_buf, fb_w, y0, y1, slices, pending, atlas);
             });
-    } else {
-        render_band(target, fb_w, 0, fb_h, slices, pending, atlas);
+        pending.clear();
+        return;
     }
+    let _ = row_bytes;
+    render_band(target, fb_w, 0, fb_h, slices, pending, atlas);
     pending.clear();
 }
 

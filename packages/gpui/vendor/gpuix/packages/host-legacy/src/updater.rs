@@ -131,7 +131,11 @@ pub fn verify_ed25519_update(payload: &[u8], pubkey: &str, signature_b64: &str) 
 }
 
 pub fn legacy_platform_target_key() -> &'static str {
-    if cfg!(target_arch = "x86") {
+    if cfg!(feature = "target-win95") {
+        "windows-x86-win95"
+    } else if cfg!(feature = "target-win2k") {
+        "windows-x86-win2k"
+    } else if cfg!(target_arch = "x86") {
         "windows-x86"
     } else if cfg!(target_arch = "x86_64") {
         "windows-x86_64"

@@ -18,26 +18,22 @@ use gpui::{
 };
 use raw_window_handle as rwh;
 use windows::Win32::Foundation::{HWND, POINT, RECT};
-use windows::Win32::Graphics::Gdi::{
-    GetMonitorInfoW, InvalidateRect, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
-    ScreenToClient,
-};
+use windows::Win32::Graphics::Gdi::{InvalidateRect, ScreenToClient};
 use windows::Win32::System::Diagnostics::Debug::MessageBeep;
 use windows::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_STYLE, GetCursorPos, GetWindowRect, HWND_TOP, MB_OK, SW_MAXIMIZE,
-    SW_MINIMIZE, SW_RESTORE, SW_SHOW, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOOWNERZORDER, SWP_NOZORDER, SetForegroundWindow, SetWindowPos, SetWindowTextW, ShowWindow,
-    WINDOW_STYLE, WS_OVERLAPPEDWINDOW,
+    GWL_STYLE, GetCursorPos, GetWindowRect, HWND_TOP, MB_OK, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE,
+    SW_SHOW, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOZORDER,
+    SetForegroundWindow, SetWindowPos, ShowWindow, WINDOW_STYLE, WS_OVERLAPPEDWINDOW,
 };
-use windows::core::PCWSTR;
 
 use crate::renderer::LegacyRenderer;
 
 use super::super::dialogs::prompt_message_box;
+use super::super::display::LegacyDisplay;
 use super::super::keyboard::{current_capslock, current_modifiers};
 use super::super::util::{
-    get_module_handle, get_window_long, logical_point, set_window_long, to_wide_null,
+    get_module_handle, get_window_long, logical_point, set_window_long, set_window_text,
 };
 use super::{FullscreenRestore, LegacyWindowsWindow};
 
@@ -166,10 +162,7 @@ impl PlatformWindow for LegacyWindowsWindow {
 
     fn set_title(&mut self, title: &str) {
         *self.0.state.title.borrow_mut() = title.to_string();
-        let wide = to_wide_null(title);
-        unsafe {
-            let _ = SetWindowTextW(self.0.hwnd, PCWSTR(wide.as_ptr()));
-        }
+        set_window_text(self.0.hwnd, title);
     }
 
     fn get_title(&self) -> String {
@@ -221,13 +214,7 @@ impl PlatformWindow for LegacyWindowsWindow {
                 .state
                 .fullscreen
                 .set(Some(FullscreenRestore { style, rect }));
-            let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
-            let mut info = MONITORINFO {
-                cbSize: std::mem::size_of::<MONITORINFO>() as u32,
-                ..Default::default()
-            };
-            if unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool() {
-                let m = info.rcMonitor;
+            if let Some((m, _work)) = LegacyDisplay::monitor_rects_for_window(hwnd) {
                 unsafe {
                     set_window_long(hwnd, GWL_STYLE, (style & !WS_OVERLAPPEDWINDOW).0 as isize);
                     let _ = SetWindowPos(

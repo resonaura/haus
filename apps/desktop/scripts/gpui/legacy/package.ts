@@ -22,7 +22,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
 
 type LegacyArch = 'x86' | 'x64';
-type LegacyTarget = 'xp' | 'win2k';
+type LegacyTarget = 'xp' | 'win2k' | 'win95';
 
 interface PackageOptions {
   arch: LegacyArch;
@@ -61,8 +61,8 @@ function parseOptions(argv: string[], repoRoot: string): PackageOptions {
       arch = next;
     } else if (arg === '--target') {
       const next = argv[++i];
-      if (next !== 'xp' && next !== 'win2k') {
-        throw new Error(`Unsupported --target ${next}; expected xp or win2k`);
+      if (next !== 'xp' && next !== 'win2k' && next !== 'win95') {
+        throw new Error(`Unsupported --target ${next}; expected xp, win2k, or win95`);
       }
       target = next;
     } else if (arg === '--exe') {
@@ -81,17 +81,25 @@ function parseOptions(argv: string[], repoRoot: string): PackageOptions {
     }
   }
 
-  const triple = arch === 'x64' ? 'x86_64-pc-windows-msvc' : 'i686-pc-windows-msvc';
-  const defaultExe = resolve(
-    repoRoot,
-    'packages/gpui/vendor/gpuix/packages/host-legacy/target',
-    triple,
-    'release-xp/haus-desktop-xp.exe',
-  );
+  const defaultExe =
+    target === 'win95'
+      ? resolve(repoRoot, 'apps/desktop/out/gpui-legacy/haus-desktop-win95.exe')
+      : target === 'win2k'
+        ? resolve(repoRoot, 'apps/desktop/out/gpui-legacy/haus-desktop-win2k.exe')
+        : resolve(
+            repoRoot,
+            'packages/gpui/vendor/gpuix/packages/host-legacy/target',
+            arch === 'x64' ? 'x86_64-pc-windows-msvc' : 'i686-pc-windows-msvc',
+            'release-xp/haus-desktop-xp.exe',
+          );
   const exePath = explicitExe ? resolve(explicitExe) : defaultExe;
   const outDir = explicitOutDir
     ? resolve(explicitOutDir)
-    : resolve(repoRoot, 'apps/desktop/out/gpui-legacy', `dist-${arch}`);
+    : resolve(
+        repoRoot,
+        'apps/desktop/out/gpui-legacy',
+        target === 'win95' ? 'dist-win95' : target === 'win2k' ? 'dist-win2k' : `dist-${arch}`,
+      );
 
   return { arch, target, exePath, outDir, baseUrl, skipVerify, signingKeyPem };
 }
@@ -202,21 +210,36 @@ function signEd25519Payload(
   };
 }
 
-function buildReadme(version: string, arch: LegacyArch): string {
+function buildReadme(
+  version: string,
+  arch: LegacyArch,
+  target: LegacyTarget,
+  exeName: string,
+): string {
   const osNote =
-    arch === 'x64'
-      ? 'Windows XP Professional x64 Edition / Server 2003 x64 / Windows Vista x64 / Windows 7 x64'
-      : 'Windows XP SP3 (x86) / Windows Server 2003 / Windows Vista / Windows 7';
+    target === 'win95'
+      ? 'Stock Windows 95 RTM (4.00.950) / OSR2 / 98 / 98 SE / ME (Intel Pentium i586, zero OS patches)'
+      : target === 'win2k'
+        ? 'Windows 2000 SP4 + Update Rollup 1 (x86 i586, no SSE/SSE2 required)'
+        : arch === 'x64'
+          ? 'Windows XP Professional x64 Edition / Server 2003 x64 / Windows Vista x64 / Windows 7 x64'
+          : 'Windows XP SP3 (x86) / Windows Server 2003 / Windows Vista / Windows 7';
+  const titleLabel =
+    target === 'win95'
+      ? 'Windows 95 RTM i586'
+      : target === 'win2k'
+        ? 'Windows 2000 SP4 i586'
+        : `Legacy Windows ${arch}`;
   return [
-    `Haus Desktop ${version} (Legacy Windows ${arch})`,
+    `Haus Desktop ${version} (${titleLabel})`,
     '========================================',
     '',
     `Supported OS: ${osNote}`,
     '',
     'Run modes:',
-    '  haus-desktop-xp.exe            Launch interactive desktop client',
-    '  haus-desktop-xp.exe --demo     Launch Willow House Preview offline',
-    '  haus-desktop-xp.exe --live     Connect to saved or discovered Haus Hub over TLS 1.3 + X25519MLKEM768',
+    `  ${exeName}            Launch interactive desktop client`,
+    `  ${exeName} --demo     Launch Willow House Preview offline`,
+    `  ${exeName} --live     Connect to saved or discovered Haus Hub over TLS 1.3 + X25519MLKEM768`,
     '',
     'Renderer override:',
     '  HAUS_LEGACY_RENDERER=soft      Force pure-Rust tile-parallel CPU + GDI Liquid Glass renderer',
@@ -235,21 +258,36 @@ function main(): void {
   }
 
   if (!opts.skipVerify) {
-    const isa = opts.target === 'win2k' ? 'ia32' : opts.arch === 'x64' ? 'skip' : 'sse2';
-    const check = spawnSync(
-      'node',
-      [
-        resolve(repoRoot, 'scripts/verify-pe-xp.mjs'),
-        opts.exePath,
-        '--target',
-        opts.target,
-        '--isa-profile',
-        isa,
-      ],
-      { cwd: repoRoot, stdio: 'inherit' },
-    );
-    if (check.status !== 0) {
-      throw new Error(`PE XP audit failed for ${opts.exePath}`);
+    if (opts.target === 'win95') {
+      const check = spawnSync(
+        'node',
+        [resolve(repoRoot, 'scripts/verify-pe-win95.mjs'), opts.exePath],
+        {
+          cwd: repoRoot,
+          stdio: 'inherit',
+        },
+      );
+      if (check.status !== 0) {
+        throw new Error(`PE Win95 RTM audit failed for ${opts.exePath}`);
+      }
+    } else {
+      const verifyTarget = opts.target === 'win2k' ? 'win2k-i586' : 'xp';
+      const isa = opts.target === 'win2k' ? 'ia32' : opts.arch === 'x64' ? 'skip' : 'sse2';
+      const check = spawnSync(
+        'node',
+        [
+          resolve(repoRoot, 'scripts/verify-pe-xp.mjs'),
+          opts.exePath,
+          '--target',
+          verifyTarget,
+          '--isa-profile',
+          isa,
+        ],
+        { cwd: repoRoot, stdio: 'inherit' },
+      );
+      if (check.status !== 0) {
+        throw new Error(`PE ${verifyTarget} audit failed for ${opts.exePath}`);
+      }
     }
   }
 
@@ -257,13 +295,38 @@ function main(): void {
     readFileSync(resolve(repoRoot, 'apps/desktop/package.json'), 'utf8'),
   ) as { version: string };
   const version = desktopPkg.version;
-  const targetKey = opts.arch === 'x64' ? 'windows-x86_64' : 'windows-x86';
+  const targetKey =
+    opts.target === 'win95'
+      ? 'windows-x86-win95'
+      : opts.target === 'win2k'
+        ? 'windows-i586-win2k'
+        : opts.arch === 'x64'
+          ? 'windows-x86_64'
+          : 'windows-x86';
+  const exeName =
+    opts.target === 'win95'
+      ? 'haus-desktop-win95.exe'
+      : opts.target === 'win2k'
+        ? 'haus-desktop-win2k.exe'
+        : 'haus-desktop-xp.exe';
+  const readmeName =
+    opts.target === 'win95'
+      ? 'README-WIN95.txt'
+      : opts.target === 'win2k'
+        ? 'README-WIN2K.txt'
+        : 'README-XP.txt';
+  const suffix =
+    opts.target === 'win95'
+      ? 'win-x86-win95'
+      : opts.target === 'win2k'
+        ? 'win-x86-win2k'
+        : `win-${opts.arch}-legacy`;
 
   const stageRoot = join(opts.outDir, 'Haus');
   rmSync(stageRoot, { recursive: true, force: true });
   mkdirSync(join(stageRoot, 'THIRD_PARTY_NOTICES'), { recursive: true });
 
-  copyFileSync(opts.exePath, join(stageRoot, 'haus-desktop-xp.exe'));
+  copyFileSync(opts.exePath, join(stageRoot, exeName));
   copyFileSync(resolve(repoRoot, 'LICENSE'), join(stageRoot, 'LICENSE'));
   if (existsSync(resolve(repoRoot, 'THIRD_PARTY_NOTICES'))) {
     cpSync(resolve(repoRoot, 'THIRD_PARTY_NOTICES'), join(stageRoot, 'THIRD_PARTY_NOTICES'), {
@@ -282,9 +345,13 @@ function main(): void {
     resolve(repoRoot, 'packages/gpui/vendor/gpui/LICENSE-GPL'),
     join(stageRoot, 'THIRD_PARTY_NOTICES/GPUI-GPL-3.0.txt'),
   );
-  writeFileSync(join(stageRoot, 'README-XP.txt'), buildReadme(version, opts.arch), 'utf8');
+  writeFileSync(
+    join(stageRoot, readmeName),
+    buildReadme(version, opts.arch, opts.target, exeName),
+    'utf8',
+  );
 
-  const zipName = `Haus-Desktop-${version}-win-${opts.arch}-legacy.zip`;
+  const zipName = `Haus-Desktop-${version}-${suffix}.zip`;
   const zipPath = join(opts.outDir, zipName);
   writePortableZip(stageRoot, zipPath);
 
@@ -293,7 +360,7 @@ function main(): void {
   const exeSha256 = createHash('sha256').update(exeBytes).digest('hex');
   const zipSha256 = createHash('sha256').update(zipBytes).digest('hex');
 
-  const setupName = `Haus-Setup-${version}-win-${opts.arch}-legacy.exe`;
+  const setupName = `Haus-Setup-${version}-${suffix}.exe`;
   const setupPath = join(opts.outDir, setupName);
   const nsisProbe = spawnSync('makensis', ['-VERSION'], { encoding: 'utf8' });
   let setupSha256: string | null = null;
@@ -303,6 +370,14 @@ function main(): void {
       [
         `-DHAUS_VERSION=${version}`,
         `-DHAUS_ARCH=${opts.arch}`,
+        `-DHAUS_EXE=${exeName}`,
+        `-DHAUS_TARGET_LABEL=${
+          opts.target === 'win95'
+            ? 'Windows 95 RTM'
+            : opts.target === 'win2k'
+              ? 'Windows 2000 SP4'
+              : 'Legacy Windows'
+        }`,
         `-DSTAGE_DIR=${stageRoot}`,
         `-DOUT_FILE=${setupPath}`,
         resolve(scriptDir, 'haus-xp.nsi'),
@@ -324,7 +399,7 @@ function main(): void {
   }
 
   const checksumLines = [
-    `${exeSha256}  haus-desktop-xp.exe`,
+    `${exeSha256}  ${exeName}`,
     `${zipSha256}  ${zipName}`,
     ...(setupSha256 ? [`${setupSha256}  ${setupName}`] : []),
   ];
@@ -332,7 +407,12 @@ function main(): void {
 
   const manifest = {
     version,
-    notes: `Haus Desktop Legacy Windows (${opts.arch})`,
+    notes:
+      opts.target === 'win95'
+        ? 'Haus Desktop Stock Windows 95 RTM (4.00.950 / i586)'
+        : opts.target === 'win2k'
+          ? 'Haus Desktop Windows 2000 SP4 (i586 no-SSE2)'
+          : `Haus Desktop Legacy Windows (${opts.arch})`,
     pub_date: new Date().toISOString(),
     platforms: {
       [targetKey]: {
@@ -343,11 +423,13 @@ function main(): void {
       },
     },
   };
-  writeFileSync(
-    join(opts.outDir, `latest-xp-${opts.arch}.json`),
-    `${JSON.stringify(manifest, null, 2)}\n`,
-    'utf8',
-  );
+  const manifestFile =
+    opts.target === 'win95'
+      ? `latest-win95-${opts.arch}.json`
+      : opts.target === 'win2k'
+        ? `latest-win2k-${opts.arch}.json`
+        : `latest-xp-${opts.arch}.json`;
+  writeFileSync(join(opts.outDir, manifestFile), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
 
   mkdirSync(dirname(zipPath), { recursive: true });
   console.log(`Packaged ${zipPath} (${(zipBytes.length / (1024 * 1024)).toFixed(2)} MiB)`);

@@ -9,6 +9,7 @@
 //! `getifaddrs` on POSIX) backing mDNS interface discovery.
 
 use std::collections::HashMap;
+#[cfg(any(unix, not(feature = "target-win95")))]
 use std::net::Ipv4Addr;
 
 use serde::Serialize;
@@ -29,7 +30,9 @@ pub struct OsNetworkInterface {
 /// Enumerates local network interfaces for `os.networkInterfaces()`.
 pub fn list_network_interfaces() -> HashMap<String, Vec<OsNetworkInterface>> {
     let mut map: HashMap<String, Vec<OsNetworkInterface>> = HashMap::new();
-    #[cfg(target_os = "windows")]
+    #[cfg(all(target_os = "windows", feature = "target-win95"))]
+    super::win95::win95_list_interfaces(&mut map);
+    #[cfg(all(target_os = "windows", not(feature = "target-win95")))]
     collect_windows_interfaces(&mut map);
     #[cfg(unix)]
     collect_unix_interfaces(&mut map);
@@ -50,7 +53,7 @@ pub fn list_network_interfaces() -> HashMap<String, Vec<OsNetworkInterface>> {
     map
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", not(feature = "target-win95")))]
 fn collect_windows_interfaces(map: &mut HashMap<String, Vec<OsNetworkInterface>>) {
     use windows::Win32::Networking::WinSock::{
         AF_INET, INTERFACE_INFO, INVALID_SOCKET, SOCK_DGRAM, SOCKET, WSADATA, WSAIoctl,

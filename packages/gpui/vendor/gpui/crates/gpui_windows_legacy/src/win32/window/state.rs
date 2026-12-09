@@ -86,7 +86,10 @@ pub(crate) struct LegacyWindowState {
     pub(crate) callbacks: WindowCallbacks,
     pub(crate) input_handler: Cell<Option<PlatformInputHandler>>,
     pub(crate) ime_enabled: Cell<bool>,
+    #[cfg_attr(feature = "target-win95", allow(dead_code))]
     pub(crate) pending_surrogate: Cell<Option<u16>>,
+    #[cfg(feature = "target-win95")]
+    pub(crate) pending_dbcs_lead: Cell<Option<u8>>,
     pub(crate) dead_key_pending: Cell<bool>,
     pub(crate) last_reported_modifiers: Cell<Option<Modifiers>>,
     pub(crate) last_reported_capslock: Cell<Option<Capslock>>,
@@ -162,4 +165,6 @@ pub(crate) struct LegacyWindowInner {
     pub(crate) parent_hwnd: Option<HWND>,
     pub(crate) wheel_scroll_lines: Cell<u32>,
     pub(crate) wheel_scroll_chars: Cell<u32>,
+    #[cfg(feature = "target-win95")]
+    pub(crate) msh_mousewheel_msg: u32,
 }

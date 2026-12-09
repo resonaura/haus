@@ -13,30 +13,12 @@ use std::process::Stdio;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 
-use serde::Deserialize;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
 use tokio::runtime::Handle;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
-use super::NetEvent;
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ChildSpawnSpec {
-    pub command: String,
-    #[serde(default)]
-    pub args: Vec<String>,
-    #[serde(default)]
-    pub env: HashMap<String, String>,
-}
-
-#[derive(Debug)]
-pub enum ChildCommand {
-    StdinWrite(Vec<u8>),
-    StdinEnd,
-    Kill,
-}
+use super::{ChildCommand, ChildSpawnSpec, NetEvent};
 
 fn is_powershell_command(command: &str) -> bool {
     let lower = command.trim().to_ascii_lowercase();

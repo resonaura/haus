@@ -9,6 +9,7 @@
 //! clipping (`clip_radii` + `clip_smoothing`), edge fade masks, and 2D affine transforms.
 
 use gpui::{Bounds, LayerEffect, ScaledPixels};
+#[cfg(not(feature = "target-win95"))]
 use rayon::prelude::*;
 
 use super::blur::blur_bgra_in_place;
@@ -247,15 +248,16 @@ pub(crate) fn composite_layer(
         }
     };
 
-    if (y1 - y0) >= 64 {
+    #[cfg(not(feature = "target-win95"))]
+    if super::flush::use_parallel_tiles() && (y1 - y0) >= 64 {
         dst_slice
             .par_chunks_exact_mut(stride)
             .enumerate()
             .for_each(composite_row);
-    } else {
-        dst_slice
-            .chunks_exact_mut(stride)
-            .enumerate()
-            .for_each(composite_row);
+        return;
     }
+    dst_slice
+        .chunks_exact_mut(stride)
+        .enumerate()
+        .for_each(composite_row);
 }

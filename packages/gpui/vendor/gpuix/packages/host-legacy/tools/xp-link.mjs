@@ -77,22 +77,32 @@ if (rawArgs[0] === '-flavor' && rawArgs[1]) {
 
 const flat = flattenArgs(rawArgs.slice(idx));
 const hasVersionedSubsystem = flat.some((a) => /^\/subsystem:[^,]+,\d+\.\d+/i.test(a));
+const isWin95Exe = flat.some((a) => /haus_win95_crt\.obj$/i.test(a));
+const WIN95_DROP_LIB_RE =
+  /^(?:.*[/\\])?(?:libcmt|msvcrt|vcruntime|libvcruntime|ucrt|libucrt|oldnames|legacy_stdio_definitions|ws2_32|bcrypt|bcryptprimitives|ntdll|ole32|oleaut32|userenv|crypt32|imm32|msimg32|uxtheme|d3d9|shlwapi|iphlpapi|psapi|ktmw32|dbghelp|windows\.0\.\d+\.\d+|api-ms-win-[^/\\]*)\.lib$/i;
 
 const thunksFirst = [];
+const win95PriorityLibs = [];
 const remaining = [];
 
 for (const arg of flat) {
-  if (/YY_Thunks_for_[^/\\]+\.obj$/i.test(arg)) {
+  if (/(?:YY_Thunks_for_|haus_win(?:2k|95)_thunks|haus_win(?:2k|95)_sync|haus_win(?:2k|95)_wide|haus_win(?:2k|95)_crt)[^/\\]*\.obj$/i.test(arg)) {
     thunksFirst.push(arg);
   } else if (hasVersionedSubsystem && /^\/subsystem:[^,]+$/i.test(arg)) {
-    // Drop rustc's unversioned `/SUBSYSTEM:windows` when `/SUBSYSTEM:WINDOWS,5.01` is set.
+    // Drop rustc's unversioned `/SUBSYSTEM:windows` when a versioned subsystem is set.
     continue;
+  } else if (isWin95Exe && (WIN95_DROP_LIB_RE.test(arg) || /^\/defaultlib:/i.test(arg))) {
+    // Under Win95 /NODEFAULTLIB, drop rustc-injected MSVC CRT and post-Win95 import libraries.
+    continue;
+  } else if (isWin95Exe && /^(?:.*[/\\])?(?:wsock32|crtdll)\.lib$/i.test(arg)) {
+    // Place wsock32.lib & crtdll.lib before .rlib archives so WSOCK32.dll wins over raw-dylib ws2_32.dll.
+    win95PriorityLibs.push(arg);
   } else {
     remaining.push(arg);
   }
 }
 
-const reordered = [...thunksFirst, ...remaining];
+const reordered = [...thunksFirst, ...win95PriorityLibs, ...remaining];
 const rspPath = join(tmpdir(), `haus-xp-link-${process.pid}-${Date.now()}.rsp`);
 const rspBody = reordered
   .map((a) => (/\s|"/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a))

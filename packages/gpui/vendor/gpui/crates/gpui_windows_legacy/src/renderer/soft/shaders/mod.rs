@@ -16,6 +16,7 @@ use std::sync::Mutex;
 
 use collections::FxHashSet;
 use gpui::{ShaderId, ShaderQuad};
+#[cfg(not(feature = "target-win95"))]
 use rayon::prelude::*;
 
 use crate::renderer::shaders::{ClassifiedShader, HausShaderKind, eval_glass_rim_motion};
@@ -344,9 +345,10 @@ pub(crate) fn rasterize_shader_quad(
         }
     };
 
-    if y1 - y0 >= 32 {
+    #[cfg(not(feature = "target-win95"))]
+    if super::flush::use_parallel_tiles() && y1 - y0 >= 32 {
         slice.par_chunks_exact_mut(stride).enumerate().for_each(shade_row);
-    } else {
-        slice.chunks_exact_mut(stride).enumerate().for_each(shade_row);
+        return;
     }
+    slice.chunks_exact_mut(stride).enumerate().for_each(shade_row);
 }

@@ -19,15 +19,21 @@ use gpui::{
     size,
 };
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::Graphics::Gdi::{
-    BeginPaint, EndPaint, MONITOR_DEFAULTTONULL, MonitorFromWindow, PAINTSTRUCT,
-};
+#[cfg(feature = "target-win95")]
+use windows::Win32::Foundation::POINT;
+use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, PAINTSTRUCT};
+#[cfg(feature = "target-win95")]
+use windows::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetDoubleClickTime, TRACKMOUSEEVENT, TRACKMOUSEEVENT_FLAGS, TrackMouseEvent,
+    GetDoubleClickTime, TRACKMOUSEEVENT, TRACKMOUSEEVENT_FLAGS,
 };
+#[cfg(not(feature = "target-win95"))]
+use windows::Win32::UI::Input::KeyboardAndMouse::TrackMouseEvent;
+#[cfg(feature = "target-win95")]
+use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, WindowFromPoint};
 use windows::Win32::UI::WindowsAndMessaging::{
-    DefWindowProcW, GetSystemMetrics, KillTimer, MA_ACTIVATE, MINMAXINFO, SIZE_MINIMIZED,
-    SM_CXDOUBLECLK, SM_CYDOUBLECLK, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOCOPYBITS, SWP_NOMOVE,
+    GetSystemMetrics, KillTimer, MA_ACTIVATE, MINMAXINFO, SIZE_MINIMIZED, SM_CXDOUBLECLK,
+    SM_CYDOUBLECLK, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOCOPYBITS, SWP_NOMOVE,
     SWP_NOOWNERZORDER, SWP_NOREPOSITION, SWP_NOSENDCHANGING, SWP_NOSIZE, SWP_NOZORDER, SetCursor,
     SetTimer, SetWindowPos, USER_TIMER_MINIMUM, WM_ACTIVATE, WM_CHAR, WM_CLOSE, WM_CREATE,
     WM_DEADCHAR, WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_DROPFILES, WM_ENDSESSION,
@@ -40,6 +46,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_RBUTTONUP, WM_SETCURSOR, WM_SETTINGCHANGE, WM_SHOWWINDOW, WM_SIZE, WM_SYSKEYUP, WM_TIMER,
     WM_XBUTTONDOWN, WM_XBUTTONUP,
 };
+#[cfg(feature = "target-win95")]
+use windows::core::{BOOL, PCSTR};
 
 use crate::dispatcher::LegacyDispatcher;
 use crate::renderer::LegacyRenderer;
@@ -47,11 +55,13 @@ use crate::renderer::LegacyRenderer;
 use super::display::LegacyDisplay;
 use super::util::{
     HiLoWord, WM_GPUI_CURSOR_STYLE_CHANGED, WM_GPUI_FORCE_UPDATE_WINDOW, WM_GPUI_KEYDOWN,
-    logical_point,
+    def_window_proc, logical_point,
 };
 use super::window::LegacyWindowInner;
 
 const SIZE_MOVE_LOOP_TIMER_ID: usize = 1;
+#[cfg(feature = "target-win95")]
+pub(super) const MOUSE_LEAVE_POLL_TIMER_ID: usize = 2;
 const WM_MOUSELEAVE: u32 = 0x02A3;
 const HOVER_DEFAULT: u32 = 0xFFFF_FFFF;
 
@@ -174,7 +184,7 @@ impl LegacyWindowInner {
             WM_QUERYENDSESSION => Some(1),
             WM_ENDSESSION => self.handle_end_session_msg(wparam),
             WM_MOUSEMOVE => self.handle_mouse_move_msg(handle, lparam, wparam),
-            WM_MOUSELEAVE | WM_NCMOUSELEAVE => self.handle_mouse_leave_msg(),
+            WM_MOUSELEAVE | WM_NCMOUSELEAVE => self.handle_mouse_leave_msg(handle),
             WM_NCMOUSEMOVE => self.handle_nc_mouse_move_msg(handle, lparam),
             WM_NCLBUTTONDBLCLK | WM_NCLBUTTONDOWN => {
                 self.handle_nc_mouse_down_msg(handle, MouseButton::Left, wparam, lparam)
@@ -230,12 +240,23 @@ impl LegacyWindowInner {
             }
             WM_GPUI_CURSOR_STYLE_CHANGED => self.handle_cursor_changed(lparam),
             WM_GPUI_FORCE_UPDATE_WINDOW => self.draw_window(handle, true),
-            _ => None,
+            _ => {
+                #[cfg(feature = "target-win95")]
+                if self.msh_mousewheel_msg != 0 && msg == self.msh_mousewheel_msg {
+                    self.handle_msh_mouse_wheel_msg(handle, wparam, lparam)
+                } else {
+                    None
+                }
+                #[cfg(not(feature = "target-win95"))]
+                {
+                    None
+                }
+            }
         };
         if let Some(n) = handled {
             LRESULT(n)
         } else {
-            unsafe { DefWindowProcW(handle, msg, wparam, lparam) }
+            unsafe { def_window_proc(handle, msg, wparam, lparam) }
         }
     }
 
@@ -295,9 +316,8 @@ impl LegacyWindowInner {
             self.state.scale_factor.get(),
         );
         self.state.origin.set(origin);
-        let monitor = unsafe { MonitorFromWindow(handle, MONITOR_DEFAULTTONULL) };
-        if !monitor.is_invalid() && self.state.display.get().handle != monitor {
-            if let Some(display) = LegacyDisplay::from_monitor(monitor) {
+        if let Some(display) = LegacyDisplay::for_window(handle) {
+            if self.state.display.get().handle != display.handle {
                 self.state.display.set(display);
             }
         }
@@ -368,6 +388,16 @@ impl LegacyWindowInner {
             }
             self.draw_window(handle, false)
         } else {
+            #[cfg(feature = "target-win95")]
+            if wparam.0 == MOUSE_LEAVE_POLL_TIMER_ID {
+                let mut pt = POINT::default();
+                let still_inside = unsafe { GetCursorPos(&mut pt) }.is_ok()
+                    && unsafe { WindowFromPoint(pt) } == handle;
+                if !still_inside {
+                    return self.handle_mouse_leave_msg(handle);
+                }
+                return Some(0);
+            }
             None
         }
     }
@@ -390,6 +420,34 @@ impl LegacyWindowInner {
     pub(super) fn start_tracking_mouse(&self, handle: HWND, flags: TRACKMOUSEEVENT_FLAGS) {
         if !self.state.hovered.get() {
             self.state.hovered.set(true);
+            #[cfg(feature = "target-win95")]
+            {
+                type TrackMouseEventFn = unsafe extern "system" fn(*mut TRACKMOUSEEVENT) -> BOOL;
+                static PROBE: std::sync::OnceLock<Option<TrackMouseEventFn>> =
+                    std::sync::OnceLock::new();
+                if let Some(tme_fn) = *PROBE.get_or_init(|| unsafe {
+                    let user32 = GetModuleHandleA(PCSTR(c"user32.dll".as_ptr().cast())).ok()?;
+                    let proc =
+                        GetProcAddress(user32, PCSTR(c"TrackMouseEvent".as_ptr().cast()))?;
+                    Some(std::mem::transmute(proc))
+                }) {
+                    let mut tme = TRACKMOUSEEVENT {
+                        cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                        dwFlags: flags,
+                        hwndTrack: handle,
+                        dwHoverTime: HOVER_DEFAULT,
+                    };
+                    unsafe {
+                        let _ = tme_fn(&mut tme);
+                    }
+                } else {
+                    // Stock Win95 RTM lacks TrackMouseEvent: poll cursor leave via lightweight timer.
+                    unsafe {
+                        let _ = SetTimer(Some(handle), MOUSE_LEAVE_POLL_TIMER_ID, 50, None);
+                    }
+                }
+            }
+            #[cfg(not(feature = "target-win95"))]
             unsafe {
                 let _ = TrackMouseEvent(&mut TRACKMOUSEEVENT {
                     cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,

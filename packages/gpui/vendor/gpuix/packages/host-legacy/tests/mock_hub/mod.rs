@@ -15,8 +15,11 @@ use haus_desktop_legacy::tls::{cert_sha256, hybrid_required_crypto_provider};
 use rcgen::{BasicConstraints, CertificateParams, IsCa, KeyPair, SanType};
 use rustls::ServerConfig;
 use rustls::server::WebPkiClientVerifier;
+#[cfg(feature = "net-tokio")]
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+#[cfg(feature = "net-tokio")]
 use tokio::net::TcpListener;
+#[cfg(feature = "net-tokio")]
 use tokio_rustls::TlsAcceptor;
 
 pub fn load_real_bundle() -> String {
@@ -105,6 +108,7 @@ pub struct HubRecorder {
     pub ws_connected: bool,
 }
 
+#[cfg(feature = "net-tokio")]
 pub fn spawn_mock_hub_server(
     certs: &MockHubCerts,
 ) -> (u16, Arc<Mutex<HubRecorder>>, std::thread::JoinHandle<()>) {
@@ -201,6 +205,102 @@ pub fn spawn_mock_hub_server(
                 });
             }
         });
+    });
+    (port, recorder, handle)
+}
+
+#[cfg(not(feature = "net-tokio"))]
+pub fn spawn_mock_hub_server(
+    certs: &MockHubCerts,
+) -> (u16, Arc<Mutex<HubRecorder>>, std::thread::JoinHandle<()>) {
+    use std::io::{Read as _, Write as _};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server_cfg = certs.server_config.clone();
+    let recorder = Arc::new(Mutex::new(HubRecorder::default()));
+    let rec_clone = recorder.clone();
+
+    let handle = std::thread::spawn(move || {
+        for incoming in listener.incoming() {
+            let Ok(tcp) = incoming else { break };
+            let cfg = server_cfg.clone();
+            let rec = rec_clone.clone();
+            std::thread::spawn(move || {
+                let Ok(conn) = rustls::ServerConnection::new(cfg) else { return };
+                let mut tls = rustls::StreamOwned::new(conn, tcp);
+                let mut buf = [0u8; 16 * 1024];
+                let mut total = Vec::new();
+                let header_end = loop {
+                    let Ok(n) = tls.read(&mut buf) else { return };
+                    if n == 0 { return; }
+                    total.extend_from_slice(&buf[..n]);
+                    if let Some(pos) = total.windows(4).position(|w| w == b"\r\n\r\n") {
+                        break pos;
+                    }
+                };
+                let head = String::from_utf8_lossy(&total[..header_end]).to_string();
+                let mut body = total[header_end + 4..].to_vec();
+                let mut lines = head.split("\r\n");
+                let req_line = lines.next().unwrap_or("");
+                let mut parts = req_line.split_whitespace();
+                let method = parts.next().unwrap_or("GET").to_string();
+                let path = parts.next().unwrap_or("/").to_string();
+
+                let mut content_len = 0usize;
+                let mut ws_key = None;
+                for line in lines {
+                    if let Some((k, v)) = line.split_once(':') {
+                        if k.eq_ignore_ascii_case("content-length") {
+                            content_len = v.trim().parse().unwrap_or(0);
+                        } else if k.eq_ignore_ascii_case("sec-websocket-key") {
+                            ws_key = Some(v.trim().to_string());
+                        }
+                    }
+                }
+                while body.len() < content_len {
+                    let Ok(n) = tls.read(&mut buf) else { break };
+                    if n == 0 { break; }
+                    body.extend_from_slice(&buf[..n]);
+                }
+                let body_str =
+                    String::from_utf8_lossy(&body[..content_len.min(body.len())]).to_string();
+
+                if path.starts_with("/api/live") || path == "/api/ws" {
+                    let accept = ws_accept_key(ws_key.as_deref().unwrap_or(""));
+                    let resp = format!(
+                        "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n"
+                    );
+                    let _ = tls.write_all(resp.as_bytes());
+                    let _ = tls.flush();
+                    rec.lock().unwrap().ws_connected = true;
+                    let hello = serde_json::json!({
+                        "protocol": 1,
+                        "instance": "mock-hub-1",
+                        "sequence": 1,
+                        "topic": "heartbeat",
+                        "revision": "1",
+                        "connected": true
+                    }).to_string();
+                    let _ = tls.write_all(&encode_ws_text_frame(&hello));
+                    if path == "/api/ws" {
+                        let _ = tls.write_all(&encode_ws_text_frame("ws-mlkem-ok"));
+                    }
+                    let _ = tls.flush();
+                    std::thread::sleep(std::time::Duration::from_millis(3000));
+                    return;
+                }
+
+                rec.lock().unwrap().requests.push((method.clone(), path.clone(), body_str.clone()));
+                let json_body = handle_mock_hub_route(&method, &path, &body_str, &rec);
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    json_body.len(),
+                    json_body
+                );
+                let _ = tls.write_all(resp.as_bytes());
+                let _ = tls.flush();
+            });
+        }
     });
     (port, recorder, handle)
 }

@@ -26,13 +26,23 @@ use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::CreateSolidBrush;
 use windows::Win32::UI::Shell::DragAcceptFiles;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, CreateWindowExW, DefWindowProcW,
-    DestroyWindow, GWLP_USERDATA, GetClientRect, HCURSOR, HICON, PostMessageW, RegisterClassW,
-    SPI_GETWHEELSCROLLCHARS, SPI_GETWHEELSCROLLLINES, SW_SHOW, SW_SHOWNOACTIVATE, SWP_NOACTIVATE,
-    SWP_NOZORDER, SetForegroundWindow, SetWindowPos, ShowWindow, SystemParametersInfoW,
-    WM_NCCREATE, WM_NCDESTROY, WNDCLASSW, WS_CAPTION, WS_EX_ACCEPTFILES, WS_EX_APPWINDOW,
-    WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
+    CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, DestroyWindow, GWLP_USERDATA, GetClientRect, HCURSOR,
+    HICON, SPI_GETWHEELSCROLLCHARS, SPI_GETWHEELSCROLLLINES, SW_SHOW, SW_SHOWNOACTIVATE,
+    SWP_NOACTIVATE, SWP_NOZORDER, SetForegroundWindow, SetWindowPos, ShowWindow, WM_NCCREATE,
+    WM_NCDESTROY, WS_CAPTION, WS_EX_ACCEPTFILES, WS_EX_APPWINDOW, WS_MAXIMIZEBOX, WS_MINIMIZEBOX,
+    WS_OVERLAPPEDWINDOW, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
 };
+#[cfg(feature = "target-win95")]
+use windows::Win32::UI::WindowsAndMessaging::{
+    CREATESTRUCTA, CreateWindowExA, RegisterClassA, RegisterWindowMessageA, WNDCLASSA,
+};
+#[cfg(feature = "target-win95")]
+use windows::core::PCSTR;
+#[cfg(not(feature = "target-win95"))]
+use windows::Win32::UI::WindowsAndMessaging::{
+    CREATESTRUCTW, CreateWindowExW, RegisterClassW, WNDCLASSW,
+};
+#[cfg(not(feature = "target-win95"))]
 use windows::core::{PCWSTR, w};
 
 use crate::renderer::{LegacyRenderer, WindowRenderer};
@@ -41,11 +51,18 @@ use super::display::LegacyDisplay;
 use super::dpi::{USER_DEFAULT_SCREEN_DPI, dpi_for_window, try_configure_dwm_dark_mode};
 use super::events::{ClickState, DrawCoordinator, notify_frame_changed};
 use super::util::{
-    WM_GPUI_FORCE_UPDATE_WINDOW, get_module_handle, get_window_long, logical_point,
-    set_window_long, system_appearance, to_wide_null,
+    WM_GPUI_FORCE_UPDATE_WINDOW, def_window_proc, get_module_handle, get_window_long,
+    logical_point, post_message, set_window_long, system_appearance, system_parameters_info,
 };
+#[cfg(not(feature = "target-win95"))]
+use super::util::to_wide_null;
+#[cfg(feature = "target-win95")]
+use super::util::utf8_to_acp_null;
 
+#[cfg(not(feature = "target-win95"))]
 const WINDOW_CLASS_NAME: PCWSTR = w!("Haus::LegacyWindow");
+#[cfg(feature = "target-win95")]
+const WINDOW_CLASS_NAME_A: PCSTR = PCSTR(c"Haus::LegacyWindow".as_ptr().cast());
 
 pub(crate) struct WindowCreationContext {
     pub(crate) icon: HICON,
@@ -119,7 +136,6 @@ impl LegacyWindowsWindow {
             .as_ref()
             .and_then(|t| t.title.as_deref())
             .unwrap_or("Haus");
-        let title_w = to_wide_null(title);
 
         let show = options.show;
         let focus = options.focus;
@@ -128,6 +144,11 @@ impl LegacyWindowsWindow {
         } else {
             display.default_bounds()
         };
+
+        #[cfg(feature = "target-win95")]
+        let title_a = utf8_to_acp_null(title);
+        #[cfg(not(feature = "target-win95"))]
+        let title_w = to_wide_null(title);
 
         let mut create_params = CreateParams {
             handle,
@@ -138,6 +159,26 @@ impl LegacyWindowsWindow {
             inner: None,
         };
 
+        #[cfg(feature = "target-win95")]
+        let hwnd = unsafe {
+            CreateWindowExA(
+                ex_style,
+                WINDOW_CLASS_NAME_A,
+                PCSTR(title_a.as_ptr()),
+                style,
+                CW_USEDEFAULT,
+                CW_USEDEFAULT,
+                CW_USEDEFAULT,
+                CW_USEDEFAULT,
+                None,
+                None,
+                Some(get_module_handle().into()),
+                Some((&mut create_params as *mut CreateParams).cast()),
+            )
+        }
+        .context("CreateWindowExA failed for LegacyWindowsWindow")?;
+
+        #[cfg(not(feature = "target-win95"))]
         let hwnd = unsafe {
             CreateWindowExW(
                 ex_style,
@@ -227,16 +268,32 @@ impl Drop for LegacyWindowsWindow {
 fn register_window_class(icon: HICON) {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
-        let wc = WNDCLASSW {
-            style: CS_HREDRAW | CS_VREDRAW,
-            lpfnWndProc: Some(window_procedure),
-            hInstance: get_module_handle().into(),
-            hIcon: icon,
-            hbrBackground: unsafe { CreateSolidBrush(COLORREF(0x0010_1214)) },
-            lpszClassName: WINDOW_CLASS_NAME,
-            ..Default::default()
-        };
-        unsafe { RegisterClassW(&wc) };
+        #[cfg(feature = "target-win95")]
+        {
+            let wc = WNDCLASSA {
+                style: CS_HREDRAW | CS_VREDRAW,
+                lpfnWndProc: Some(window_procedure),
+                hInstance: get_module_handle().into(),
+                hIcon: icon,
+                hbrBackground: unsafe { CreateSolidBrush(COLORREF(0x0010_1214)) },
+                lpszClassName: WINDOW_CLASS_NAME_A,
+                ..Default::default()
+            };
+            unsafe { RegisterClassA(&wc) };
+        }
+        #[cfg(not(feature = "target-win95"))]
+        {
+            let wc = WNDCLASSW {
+                style: CS_HREDRAW | CS_VREDRAW,
+                lpfnWndProc: Some(window_procedure),
+                hInstance: get_module_handle().into(),
+                hIcon: icon,
+                hbrBackground: unsafe { CreateSolidBrush(COLORREF(0x0010_1214)) },
+                lpszClassName: WINDOW_CLASS_NAME,
+                ..Default::default()
+            };
+            unsafe { RegisterClassW(&wc) };
+        }
     });
 }
 
@@ -247,14 +304,23 @@ unsafe extern "system" fn window_procedure(
     lparam: LPARAM,
 ) -> LRESULT {
     if msg == WM_NCCREATE {
-        let cs = unsafe { &*(lparam.0 as *const CREATESTRUCTW) };
-        let params = unsafe { &mut *(cs.lpCreateParams as *mut CreateParams) };
-        match init_window_inner(params, hwnd, cs) {
+        #[cfg(feature = "target-win95")]
+        let (x, y, cx, cy, lp_create) = {
+            let cs = unsafe { &*(lparam.0 as *const CREATESTRUCTA) };
+            (cs.x, cs.y, cs.cx, cs.cy, cs.lpCreateParams)
+        };
+        #[cfg(not(feature = "target-win95"))]
+        let (x, y, cx, cy, lp_create) = {
+            let cs = unsafe { &*(lparam.0 as *const CREATESTRUCTW) };
+            (cs.x, cs.y, cs.cx, cs.cy, cs.lpCreateParams)
+        };
+        let params = unsafe { &mut *(lp_create as *mut CreateParams) };
+        match init_window_inner(params, hwnd, x, y, cx, cy) {
             Ok(inner) => {
                 let weak = Box::new(Rc::downgrade(&inner));
                 unsafe { set_window_long(hwnd, GWLP_USERDATA, Box::into_raw(weak) as isize) };
                 params.inner = Some(Ok(inner));
-                return unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) };
+                return unsafe { def_window_proc(hwnd, msg, wparam, lparam) };
             }
             Err(err) => {
                 params.inner = Some(Err(err));
@@ -265,13 +331,13 @@ unsafe extern "system" fn window_procedure(
 
     let ptr = unsafe { get_window_long(hwnd, GWLP_USERDATA) } as *mut Weak<LegacyWindowInner>;
     if ptr.is_null() {
-        return unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) };
+        return unsafe { def_window_proc(hwnd, msg, wparam, lparam) };
     }
 
     let result = if let Some(inner) = unsafe { &*ptr }.upgrade() {
         inner.handle_msg(hwnd, msg, wparam, lparam)
     } else {
-        unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
+        unsafe { def_window_proc(hwnd, msg, wparam, lparam) }
     };
 
     if msg == WM_NCDESTROY {
@@ -286,11 +352,15 @@ unsafe extern "system" fn window_procedure(
 fn init_window_inner(
     params: &mut CreateParams,
     hwnd: HWND,
-    cs: &CREATESTRUCTW,
+    cs_x: i32,
+    cs_y: i32,
+    cs_cx: i32,
+    cs_cy: i32,
 ) -> Result<Rc<LegacyWindowInner>> {
     let scale = (dpi_for_window(hwnd) as f32) / (USER_DEFAULT_SCREEN_DPI as f32);
-    let origin = logical_point(cs.x as f32, cs.y as f32, scale);
-    let logical_size = size(DevicePixels(cs.cx.max(1)), DevicePixels(cs.cy.max(1))).to_pixels(scale);
+    let origin = logical_point(cs_x as f32, cs_y as f32, scale);
+    let logical_size =
+        size(DevicePixels(cs_cx.max(1)), DevicePixels(cs_cy.max(1))).to_pixels(scale);
     let appearance = system_appearance();
     let title = params
         .options
@@ -308,17 +378,13 @@ fn init_window_inner(
     let mut wheel_lines = 3u32;
     let mut wheel_chars = 3u32;
     unsafe {
-        let _ = SystemParametersInfoW(
+        let _ = system_parameters_info(
             SPI_GETWHEELSCROLLLINES,
-            0,
-            Some((&mut wheel_lines as *mut u32).cast()),
-            Default::default(),
+            (&mut wheel_lines as *mut u32).cast(),
         );
-        let _ = SystemParametersInfoW(
+        let _ = system_parameters_info(
             SPI_GETWHEELSCROLLCHARS,
-            0,
-            Some((&mut wheel_chars as *mut u32).cast()),
-            Default::default(),
+            (&mut wheel_chars as *mut u32).cast(),
         );
     }
 
@@ -340,14 +406,16 @@ fn init_window_inner(
         input_handler: Cell::new(None),
         ime_enabled: Cell::new(true),
         pending_surrogate: Cell::new(None),
+        #[cfg(feature = "target-win95")]
+        pending_dbcs_lead: Cell::new(None),
         dead_key_pending: Cell::new(false),
         last_reported_modifiers: Cell::new(None),
         last_reported_capslock: Cell::new(None),
         hovered: Cell::new(false),
         renderer: RefCell::new(WindowRenderer::new(
             hwnd,
-            cs.cx.max(1) as u32,
-            cs.cy.max(1) as u32,
+            cs_cx.max(1) as u32,
+            cs_cy.max(1) as u32,
         )),
         paint_hdc: Cell::new(None),
         drew_this_paint: Cell::new(false),
@@ -366,6 +434,10 @@ fn init_window_inner(
         notify_frame_changed(hwnd);
     }
 
+    #[cfg(feature = "target-win95")]
+    let msh_mousewheel_msg =
+        unsafe { RegisterWindowMessageA(PCSTR(c"MSH_MOUSEWHEEL".as_ptr().cast())) };
+
     Ok(Rc::new(LegacyWindowInner {
         hwnd,
         state,
@@ -381,6 +453,8 @@ fn init_window_inner(
         parent_hwnd: params.parent_hwnd,
         wheel_scroll_lines: Cell::new(wheel_lines.max(1)),
         wheel_scroll_chars: Cell::new(wheel_chars.max(1)),
+        #[cfg(feature = "target-win95")]
+        msh_mousewheel_msg,
     }))
 }
 
@@ -399,6 +473,6 @@ pub(crate) fn window_from_hwnd(hwnd: HWND) -> Option<Rc<LegacyWindowInner>> {
 #[allow(dead_code)]
 pub(crate) fn request_force_redraw(hwnd: HWND) {
     unsafe {
-        let _ = PostMessageW(Some(hwnd), WM_GPUI_FORCE_UPDATE_WINDOW, WPARAM(0), LPARAM(0));
+        let _ = post_message(Some(hwnd), WM_GPUI_FORCE_UPDATE_WINDOW, WPARAM(0), LPARAM(0));
     }
 }

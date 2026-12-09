@@ -55,7 +55,7 @@ gpui_platform = { path = "../../../gpui/crates/gpui_platform", default-features 
 # through `App::http_client`; without this, GPUI's NullHttpClient fails every URL.
 # The updater uses this too. Do not add crates.io `reqwest`: that is a second
 # HTTP+TLS stack next to Zed's `zed-reqwest` fork.
-reqwest_client = { path = "../../../gpui/crates/reqwest_client", default-features = false }
+reqwest_client = { path = "../../../gpui/crates/reqwest_client", default-features = false, optional = true }
 http_client = { path = "../../../gpui/crates/http_client" }
 semver = "1"
 minisign-verify = "0.2"
@@ -101,12 +101,14 @@ windows = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_HiDpi"] 
 # letting users write GPU-backed tests for their apps.
 default = ["napi-binding", "windows-modern", "syntect-onig", "default-net", "test-support"]
 napi-binding = ["dep:napi", "dep:napi-derive"]
-embedded-host = ["syntect-fancy", "reqwest_client/http2", "reqwest_client/tls-webpki-roots"]
+reqwest-client = ["dep:reqwest_client"]
+embedded-host = ["syntect-fancy"]
 windows-modern = ["gpui_platform/windows-modern"]
-windows-legacy = ["gpui_platform/windows-legacy", "reqwest_client/http2", "reqwest_client/legacy-windows"]
+windows-legacy = ["gpui_platform/windows-legacy", "reqwest-client", "reqwest_client/http2", "reqwest_client/legacy-windows"]
+windows-legacy-win95 = ["gpui_platform/windows-legacy-win95"]
 syntect-onig = ["syntect/regex-onig", "two-face/syntect-onig"]
 syntect-fancy = ["syntect/regex-fancy", "two-face/syntect-fancy"]
-default-net = ["reqwest_client/platform-verifier", "reqwest_client/rustls-tls-native-roots", "reqwest_client/http2"]
+default-net = ["reqwest-client", "reqwest_client/platform-verifier", "reqwest_client/rustls-tls-native-roots", "reqwest_client/http2"]
 test-support = ["gpui/test-support", "gpui_platform/test-support", "gpui_macos/test-support", "gpui_macos/font-kit"]
 
 [build-dependencies]

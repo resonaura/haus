@@ -7,26 +7,43 @@
 
 use std::time::{Duration, Instant};
 
-use windows::Win32::Foundation::{CloseHandle, FreeLibrary, HANDLE};
-use windows::Win32::Graphics::Gdi::{DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplaySettingsW};
+use windows::Win32::Graphics::Gdi::ENUM_CURRENT_SETTINGS;
 use windows::Win32::Media::{timeBeginPeriod, timeEndPeriod};
+
+#[cfg(feature = "target-win95")]
+use windows::Win32::Graphics::Gdi::{DEVMODEA, EnumDisplaySettingsA};
+#[cfg(feature = "target-win95")]
+use windows::core::PCSTR;
+
+#[cfg(not(feature = "target-win95"))]
+use windows::Win32::Foundation::{CloseHandle, FreeLibrary, HANDLE};
+#[cfg(not(feature = "target-win95"))]
+use windows::Win32::Graphics::Gdi::{DEVMODEW, EnumDisplaySettingsW};
+#[cfg(not(feature = "target-win95"))]
 use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+#[cfg(not(feature = "target-win95"))]
 use windows::Win32::System::Threading::{
     CreateWaitableTimerW, INFINITE, SetWaitableTimer, WaitForSingleObject,
 };
+#[cfg(not(feature = "target-win95"))]
 use windows::core::{BOOL, HRESULT, PCSTR, PCWSTR, w};
 
+#[cfg(not(feature = "target-win95"))]
 use super::dpi::is_vista_or_newer;
 
+#[cfg(not(feature = "target-win95"))]
 type DwmIsCompositionEnabledFn = unsafe extern "system" fn(*mut BOOL) -> HRESULT;
+#[cfg(not(feature = "target-win95"))]
 type DwmFlushFn = unsafe extern "system" fn() -> HRESULT;
 
+#[cfg(not(feature = "target-win95"))]
 struct DynamicDwm {
     module: windows::Win32::Foundation::HMODULE,
     is_composition_enabled: DwmIsCompositionEnabledFn,
     flush: DwmFlushFn,
 }
 
+#[cfg(not(feature = "target-win95"))]
 impl DynamicDwm {
     fn load() -> Option<Self> {
         if !is_vista_or_newer() {
@@ -64,6 +81,7 @@ impl DynamicDwm {
     }
 }
 
+#[cfg(not(feature = "target-win95"))]
 impl Drop for DynamicDwm {
     fn drop(&mut self) {
         unsafe {
@@ -72,12 +90,15 @@ impl Drop for DynamicDwm {
     }
 }
 
-/// Frame pacer compatible with Windows XP SP3 through Windows 11.
+/// Frame pacer compatible with Windows 95 RTM through Windows 11.
+/// - On Win95 RTM (`target-win95`): paces frames using `winmm.dll!timeBeginPeriod(1)` + `Sleep`
+///   (zero `CreateWaitableTimerW`, `SetWaitableTimer`, or `dwmapi.dll` references).
+/// - On XP/2000 Classic: paces frames using `timeBeginPeriod(1)` + `CreateWaitableTimerW`.
 /// - On Vista/7+ with Aero/DWM active: dynamically calls `dwmapi.dll!DwmFlush()`.
-/// - On XP SP3 / Server 2003 / Classic theme: paces frames to monitor refresh rate
-///   using `timeBeginPeriod(1)` + a kernel waitable timer (`CreateWaitableTimerW`).
 pub(crate) struct LegacyVsyncProvider {
+    #[cfg(not(feature = "target-win95"))]
     dwm: Option<DynamicDwm>,
+    #[cfg(not(feature = "target-win95"))]
     waitable_timer: Option<HANDLE>,
     frame_interval: Duration,
     next_deadline: Instant,
@@ -86,22 +107,34 @@ pub(crate) struct LegacyVsyncProvider {
 
 impl LegacyVsyncProvider {
     pub(crate) fn new() -> Self {
-        let dwm = DynamicDwm::load();
         let refresh_hz = query_primary_refresh_hz();
         let frame_interval = Duration::from_secs_f64(1.0 / (refresh_hz as f64));
-        let waitable_timer = unsafe { CreateWaitableTimerW(None, false, PCWSTR::null()).ok() };
         let timer_period_active = unsafe { timeBeginPeriod(1) == 0 };
 
-        Self {
-            dwm,
-            waitable_timer,
-            frame_interval,
-            next_deadline: Instant::now() + frame_interval,
-            timer_period_active,
+        #[cfg(feature = "target-win95")]
+        {
+            Self {
+                frame_interval,
+                next_deadline: Instant::now() + frame_interval,
+                timer_period_active,
+            }
+        }
+        #[cfg(not(feature = "target-win95"))]
+        {
+            let dwm = DynamicDwm::load();
+            let waitable_timer = unsafe { CreateWaitableTimerW(None, false, PCWSTR::null()).ok() };
+            Self {
+                dwm,
+                waitable_timer,
+                frame_interval,
+                next_deadline: Instant::now() + frame_interval,
+                timer_period_active,
+            }
         }
     }
 
     pub(crate) fn wait_for_vsync(&mut self) {
+        #[cfg(not(feature = "target-win95"))]
         if let Some(dwm) = &self.dwm {
             if dwm.try_wait() {
                 self.next_deadline = Instant::now() + self.frame_interval;
@@ -115,6 +148,7 @@ impl LegacyVsyncProvider {
             return;
         }
         let remaining = self.next_deadline - now;
+        #[cfg(not(feature = "target-win95"))]
         if let Some(timer) = self.waitable_timer {
             let ticks_100ns = (remaining.as_nanos() / 100).max(1).min(i64::MAX as u128) as i64;
             let due_time = -ticks_100ns;
@@ -130,6 +164,11 @@ impl LegacyVsyncProvider {
         } else {
             std::thread::sleep(remaining);
         }
+        #[cfg(feature = "target-win95")]
+        {
+            std::thread::sleep(remaining);
+        }
+
         self.next_deadline += self.frame_interval;
         let after = Instant::now();
         if self.next_deadline < after {
@@ -140,6 +179,7 @@ impl LegacyVsyncProvider {
 
 impl Drop for LegacyVsyncProvider {
     fn drop(&mut self) {
+        #[cfg(not(feature = "target-win95"))]
         if let Some(timer) = self.waitable_timer.take() {
             unsafe {
                 let _ = CloseHandle(timer);
@@ -154,14 +194,30 @@ impl Drop for LegacyVsyncProvider {
 }
 
 fn query_primary_refresh_hz() -> u32 {
-    let mut mode = DEVMODEW {
-        dmSize: std::mem::size_of::<DEVMODEW>() as u16,
-        ..Default::default()
-    };
-    let ok = unsafe { EnumDisplaySettingsW(PCWSTR::null(), ENUM_CURRENT_SETTINGS, &mut mode) };
-    if ok.as_bool() && mode.dmDisplayFrequency >= 30 && mode.dmDisplayFrequency <= 240 {
-        mode.dmDisplayFrequency
-    } else {
-        60
+    #[cfg(feature = "target-win95")]
+    {
+        let mut mode = DEVMODEA {
+            dmSize: std::mem::size_of::<DEVMODEA>() as u16,
+            ..Default::default()
+        };
+        let ok = unsafe { EnumDisplaySettingsA(PCSTR::null(), ENUM_CURRENT_SETTINGS, &mut mode) };
+        if ok.as_bool() && mode.dmDisplayFrequency >= 30 && mode.dmDisplayFrequency <= 240 {
+            mode.dmDisplayFrequency
+        } else {
+            60
+        }
+    }
+    #[cfg(not(feature = "target-win95"))]
+    {
+        let mut mode = DEVMODEW {
+            dmSize: std::mem::size_of::<DEVMODEW>() as u16,
+            ..Default::default()
+        };
+        let ok = unsafe { EnumDisplaySettingsW(PCWSTR::null(), ENUM_CURRENT_SETTINGS, &mut mode) };
+        if ok.as_bool() && mode.dmDisplayFrequency >= 30 && mode.dmDisplayFrequency <= 240 {
+            mode.dmDisplayFrequency
+        } else {
+            60
+        }
     }
 }

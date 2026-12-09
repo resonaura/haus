@@ -5,8 +5,14 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 const MAX_IDLE_ENTRIES: usize = 32;
+#[cfg(feature = "windows-legacy-win95")]
+const MAX_IDLE_BYTES: usize = 12 * 1024 * 1024;
+#[cfg(not(feature = "windows-legacy-win95"))]
 const MAX_IDLE_BYTES: usize = 16 * 1024 * 1024;
 const MAX_DATA_IDLE_IMAGE_BYTES: usize = 512 * 1024;
+#[cfg(feature = "windows-legacy-win95")]
+const MAX_RESOURCE_IDLE_IMAGE_BYTES: usize = 2 * 1024 * 1024;
+#[cfg(not(feature = "windows-legacy-win95"))]
 const MAX_RESOURCE_IDLE_IMAGE_BYTES: usize = 4 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -216,15 +222,59 @@ impl DecodedImageCache {
     }
 }
 
+#[cfg(feature = "windows-legacy-win95")]
+fn downscale_win95_preview(image: Arc<gpui::RenderImage>) -> Arc<gpui::RenderImage> {
+    const MAX_W: u32 = 320;
+    const MAX_H: u32 = 180;
+    if image.frame_count() != 1 {
+        return image;
+    }
+    let size = image.size(0);
+    let sw = size.width.0.max(0) as u32;
+    let sh = size.height.0.max(0) as u32;
+    if sw <= MAX_W && sh <= MAX_H {
+        return image;
+    }
+    let Some(src) = image.as_bytes(0) else {
+        return image;
+    };
+    let scale = (MAX_W as f32 / sw as f32).min(MAX_H as f32 / sh as f32);
+    let dw = ((sw as f32 * scale).round() as u32).clamp(1, MAX_W);
+    let dh = ((sh as f32 * scale).round() as u32).clamp(1, MAX_H);
+    let mut dst = vec![0u8; (dw as usize) * (dh as usize) * 4];
+    for y in 0..dh {
+        let sy = ((y as u64 * sh as u64) / dh as u64).min((sh - 1) as u64) as usize;
+        for x in 0..dw {
+            let sx = ((x as u64 * sw as u64) / dw as u64).min((sw - 1) as u64) as usize;
+            let si = (sy * sw as usize + sx) * 4;
+            let di = (y as usize * dw as usize + x as usize) * 4;
+            if si + 4 <= src.len() {
+                dst[di..di + 4].copy_from_slice(&src[si..si + 4]);
+            }
+        }
+    }
+    gpui::RenderImage::from_bgra(dw, dh, dst)
+        .map(Arc::new)
+        .unwrap_or(image)
+}
+
 pub fn decode_data_url_to_render_image(
     src: &str,
     svg_renderer: gpui::SvgRenderer,
 ) -> std::result::Result<Arc<gpui::RenderImage>, String> {
     let (format, bytes) = super::img::decode_image_data_url(src)
         .ok_or_else(|| "invalid image data URL".to_string())?;
-    gpui::Image::from_bytes(format, bytes)
+    let decoded = gpui::Image::from_bytes(format, bytes)
         .to_image_data(svg_renderer)
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    #[cfg(feature = "windows-legacy-win95")]
+    {
+        Ok(downscale_win95_preview(decoded))
+    }
+    #[cfg(not(feature = "windows-legacy-win95"))]
+    {
+        Ok(decoded)
+    }
 }
 
 #[cfg(test)]

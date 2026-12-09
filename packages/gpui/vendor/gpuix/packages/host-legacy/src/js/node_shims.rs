@@ -46,7 +46,42 @@ struct ExecResultJson {
 }
 
 fn os_release_string() -> String {
-    #[cfg(target_os = "windows")]
+    #[cfg(all(target_os = "windows", feature = "target-win95"))]
+    {
+        #[repr(C)]
+        struct OsVersionInfoA {
+            dw_os_version_info_size: u32,
+            dw_major_version: u32,
+            dw_minor_version: u32,
+            dw_build_number: u32,
+            dw_platform_id: u32,
+            sz_csd_version: [u8; 128],
+        }
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetVersionExA(lpVersionInfo: *mut OsVersionInfoA) -> i32;
+        }
+        let mut info = OsVersionInfoA {
+            dw_os_version_info_size: std::mem::size_of::<OsVersionInfoA>() as u32,
+            dw_major_version: 0,
+            dw_minor_version: 0,
+            dw_build_number: 0,
+            dw_platform_id: 0,
+            sz_csd_version: [0; 128],
+        };
+        unsafe {
+            if GetVersionExA(&mut info) != 0 {
+                return format!(
+                    "{}.{}.{}",
+                    info.dw_major_version,
+                    info.dw_minor_version,
+                    info.dw_build_number & 0xFFFF
+                );
+            }
+        }
+        return "4.0.950".to_string();
+    }
+    #[cfg(all(target_os = "windows", not(feature = "target-win95")))]
     {
         use windows::Win32::System::SystemInformation::{GetVersionExW, OSVERSIONINFOW};
         let mut info = OSVERSIONINFOW {

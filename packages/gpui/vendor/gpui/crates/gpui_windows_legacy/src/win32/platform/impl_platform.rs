@@ -23,9 +23,7 @@ use gpui::{
 use gpui_util::ResultExt;
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow;
-use windows::Win32::UI::WindowsAndMessaging::{
-    DispatchMessageW, GetMessageW, MSG, PostQuitMessage, SetCursor, TranslateMessage,
-};
+use windows::Win32::UI::WindowsAndMessaging::{MSG, PostQuitMessage, SetCursor, TranslateMessage};
 
 use super::super::clipboard::{read_from_clipboard, write_to_clipboard};
 use super::super::dialogs::{file_open_dialog, file_save_dialog};
@@ -33,11 +31,14 @@ use super::super::display::LegacyDisplay;
 use super::super::keyboard::{LegacyKeyboardLayout, LegacyKeyboardMapper};
 use super::super::notify::set_process_app_user_model_id;
 use super::super::util::{
-    WM_GPUI_CURSOR_STYLE_CHANGED, load_cursor, should_auto_hide_scrollbars, system_appearance,
+    WM_GPUI_CURSOR_STYLE_CHANGED, dispatch_message, get_message, load_cursor,
+    should_auto_hide_scrollbars, system_appearance,
 };
 use super::super::window::{LegacyWindowsWindow, WindowCreationContext, window_from_hwnd};
 use super::LegacyWindowsPlatform;
-use super::credentials::{delete_credential, read_credential, shell_open, write_credential};
+use super::credentials::{
+    delete_credential, read_credential, reveal_in_explorer, shell_open, write_credential,
+};
 use super::wndproc::translate_accelerator;
 
 impl Platform for LegacyWindowsPlatform {
@@ -63,10 +64,10 @@ impl Platform for LegacyWindowsPlatform {
 
         let mut msg = MSG::default();
         unsafe {
-            while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+            while get_message(&mut msg).as_bool() {
                 if translate_accelerator(&msg).is_none() {
                     let _ = TranslateMessage(&msg);
-                    DispatchMessageW(&msg);
+                    dispatch_message(&msg);
                 }
             }
         }
@@ -208,9 +209,9 @@ impl Platform for LegacyWindowsPlatform {
         if path.as_os_str().is_empty() {
             return;
         }
-        let arg = format!("/select,\"{}\"", path.display());
+        let target = path.to_path_buf();
         self.background_executor
-            .spawn(async move { shell_open("explorer.exe", Some(&arg)) })
+            .spawn(async move { reveal_in_explorer(&target) })
             .detach();
     }
 

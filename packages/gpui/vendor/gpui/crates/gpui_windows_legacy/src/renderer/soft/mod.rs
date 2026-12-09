@@ -12,6 +12,7 @@ pub(crate) mod flush;
 #[cfg(target_os = "windows")]
 pub mod gdi;
 pub(crate) mod layers;
+pub mod pal8;
 pub(crate) mod primitives;
 pub(crate) mod shaders;
 pub(crate) mod sprites;
@@ -362,5 +363,7 @@ fn active_target_mut<'a>(root: &'a mut Vec<u8>, layers: &'a mut [Vec<u8>]) -> &'
 
 #[cfg(test)]
 mod liquid_glass_tests;
+#[cfg(test)]
+mod pal8_tests;
 #[cfg(test)]
 mod tests;

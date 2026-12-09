@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-#[cfg(any(feature = "d3d9", test))]
+#[cfg(any(all(feature = "d3d9", not(feature = "target-win95")), test))]
 pub(crate) mod d3d9;
 pub(crate) mod shaders;
 pub mod soft;
@@ -33,8 +33,9 @@ pub struct RuntimeGraphicsCapabilities {
 
 impl RuntimeGraphicsCapabilities {
     /// Dynamically probes `d3d9.dll` and `opengl32.dll` using `LoadLibraryW` / `GetProcAddress`
-    /// so neither DLL ever appears in the PE static import table.
-    #[cfg(target_os = "windows")]
+    /// so neither DLL ever appears in the PE static import table. Under `target-win95`, skips
+    /// probing entirely and runs unconditionally on `gpui_soft` CPU + GDI `BitBlt`.
+    #[cfg(all(target_os = "windows", not(feature = "target-win95")))]
     pub fn probe() -> Self {
         use windows::Win32::Foundation::FreeLibrary;
         use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
@@ -60,7 +61,7 @@ impl RuntimeGraphicsCapabilities {
         caps
     }
 
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(any(not(target_os = "windows"), feature = "target-win95"))]
     pub fn probe() -> Self {
         Self {
             has_d3d9_dll: false,
@@ -71,14 +72,21 @@ impl RuntimeGraphicsCapabilities {
 
     /// Selects the active rendering tier (Tier 1 D3D9 default -> Tier 3 SoftGdi fallback).
     pub fn select_backend(&self) -> LegacyBackendKind {
-        if std::env::var("HAUS_LEGACY_RENDERER").as_deref() == Ok("soft") {
+        #[cfg(feature = "target-win95")]
+        {
             return LegacyBackendKind::SoftGdi;
         }
-        #[cfg(feature = "d3d9")]
-        if self.has_d3d9_dll {
-            return LegacyBackendKind::D3d9;
+        #[cfg(not(feature = "target-win95"))]
+        {
+            if std::env::var("HAUS_LEGACY_RENDERER").as_deref() == Ok("soft") {
+                return LegacyBackendKind::SoftGdi;
+            }
+            #[cfg(feature = "d3d9")]
+            if self.has_d3d9_dll {
+                return LegacyBackendKind::D3d9;
+            }
+            LegacyBackendKind::SoftGdi
         }
-        LegacyBackendKind::SoftGdi
     }
 }
 
@@ -96,7 +104,7 @@ pub trait LegacyRenderer {
 /// and automatically falling back to `SoftGdiRenderer` (Tier 3) when D3D9 / SM 2.0+ is unavailable.
 #[cfg(target_os = "windows")]
 pub enum WindowRenderer {
-    #[cfg(feature = "d3d9")]
+    #[cfg(all(feature = "d3d9", not(feature = "target-win95")))]
     D3d9(d3d9::draw::D3d9Renderer),
     SoftGdi(soft::gdi::SoftGdiRenderer),
 }
@@ -105,7 +113,7 @@ pub enum WindowRenderer {
 impl WindowRenderer {
     pub fn new(hwnd: windows::Win32::Foundation::HWND, width: u32, height: u32) -> Self {
         let caps = RuntimeGraphicsCapabilities::probe();
-        #[cfg(feature = "d3d9")]
+        #[cfg(all(feature = "d3d9", not(feature = "target-win95")))]
         if caps.select_backend() == LegacyBackendKind::D3d9 {
             match d3d9::draw::D3d9Renderer::try_new(hwnd, width, height) {
                 Ok(renderer) => return Self::D3d9(renderer),
@@ -124,7 +132,7 @@ impl WindowRenderer {
         target_hdc: Option<windows::Win32::Graphics::Gdi::HDC>,
     ) {
         match self {
-            #[cfg(feature = "d3d9")]
+            #[cfg(all(feature = "d3d9", not(feature = "target-win95")))]
             Self::D3d9(r) => r.draw_and_present(scene),
             Self::SoftGdi(r) => r.draw_and_present(scene, target_hdc),
         }
@@ -135,7 +143,7 @@ impl WindowRenderer {
         target_hdc: Option<windows::Win32::Graphics::Gdi::HDC>,
     ) {
         match self {
-            #[cfg(feature = "d3d9")]
+            #[cfg(all(feature = "d3d9", not(feature = "target-win95")))]
             Self::D3d9(_) => {}
             Self::SoftGdi(r) => r.present_cached(target_hdc),
         }
@@ -146,7 +154,7 @@ impl WindowRenderer {
 impl LegacyRenderer for WindowRenderer {
     fn backend_kind(&self) -> LegacyBackendKind {
         match self {
-            #[cfg(feature = "d3d9")]
+            #[cfg(all(feature = "d3d9", not(feature = "target-win95")))]
             Self::D3d9(r) => r.backend_kind(),
             Self::SoftGdi(r) => r.backend_kind(),
         }
@@ -154,7 +162,7 @@ impl LegacyRenderer for WindowRenderer {
 
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {
         match self {
-            #[cfg(feature = "d3d9")]
+            #[cfg(all(feature = "d3d9", not(feature = "target-win95")))]
             Self::D3d9(r) => r.sprite_atlas(),
             Self::SoftGdi(r) => r.sprite_atlas(),
         }
@@ -162,7 +170,7 @@ impl LegacyRenderer for WindowRenderer {
 
     fn resize(&mut self, size: Size<DevicePixels>) {
         match self {
-            #[cfg(feature = "d3d9")]
+            #[cfg(all(feature = "d3d9", not(feature = "target-win95")))]
             Self::D3d9(r) => r.resize(size),
             Self::SoftGdi(r) => r.resize(size),
         }
@@ -170,7 +178,7 @@ impl LegacyRenderer for WindowRenderer {
 
     fn draw(&mut self, scene: &Scene) {
         match self {
-            #[cfg(feature = "d3d9")]
+            #[cfg(all(feature = "d3d9", not(feature = "target-win95")))]
             Self::D3d9(r) => r.draw(scene),
             Self::SoftGdi(r) => r.draw(scene),
         }
@@ -178,7 +186,7 @@ impl LegacyRenderer for WindowRenderer {
 
     fn is_subpixel_rendering_supported(&self) -> bool {
         match self {
-            #[cfg(feature = "d3d9")]
+            #[cfg(all(feature = "d3d9", not(feature = "target-win95")))]
             Self::D3d9(r) => r.is_subpixel_rendering_supported(),
             Self::SoftGdi(r) => r.is_subpixel_rendering_supported(),
         }
@@ -186,7 +194,7 @@ impl LegacyRenderer for WindowRenderer {
 
     fn gpu_specs(&self) -> GpuSpecs {
         match self {
-            #[cfg(feature = "d3d9")]
+            #[cfg(all(feature = "d3d9", not(feature = "target-win95")))]
             Self::D3d9(r) => r.gpu_specs(),
             Self::SoftGdi(r) => r.gpu_specs(),
         }

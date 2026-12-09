@@ -289,14 +289,14 @@ fn http_image_uri(src: &str) -> Option<gpui::SharedUri> {
 
 /// Install the GPUI HTTP client so `<img src="https://…">` can fetch.
 pub fn init(cx: &mut gpui::App) {
-    #[cfg(not(target_family = "wasm"))]
+    #[cfg(all(not(target_family = "wasm"), feature = "reqwest-client"))]
     match reqwest_client::ReqwestClient::user_agent("gpuix") {
         Ok(client) => cx.set_http_client(std::sync::Arc::new(client)),
         Err(error) => log::error!(
             "GPUIX HTTP client failed to start; <img src=\"http…\"> will not load: {error:#}"
         ),
     }
-    #[cfg(target_family = "wasm")]
+    #[cfg(not(all(not(target_family = "wasm"), feature = "reqwest-client")))]
     let _ = cx;
 }
 

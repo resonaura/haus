@@ -21,6 +21,7 @@ wayland = ["gpui_linux/wayland"]
 x11 = ["gpui_linux/x11"]
 windows-modern = ["dep:gpui_windows", "gpui/windows-manifest"]
 windows-legacy = ["dep:gpui_windows_legacy"]
+windows-legacy-win95 = ["windows-legacy", "gpui_windows_legacy/target-win95"]
 
 [dependencies]
 gpui.workspace = true

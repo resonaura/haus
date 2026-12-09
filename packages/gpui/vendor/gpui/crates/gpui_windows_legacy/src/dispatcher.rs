@@ -169,10 +169,17 @@ impl LegacyDispatcher {
         let worker_pool = WorkerPool::new();
         let timer_wheel = TimerWheel::new();
 
-        let worker_count = thread::available_parallelism()
-            .map(|n| n.get())
-            .unwrap_or(2)
-            .clamp(2, 8);
+        let worker_count = if cfg!(feature = "target-win95") {
+            thread::available_parallelism()
+                .map(|n| n.get())
+                .unwrap_or(1)
+                .clamp(1, 2)
+        } else {
+            thread::available_parallelism()
+                .map(|n| n.get())
+                .unwrap_or(2)
+                .clamp(2, 8)
+        };
 
         let mut threads = Vec::with_capacity(worker_count + 1);
         for index in 0..worker_count {

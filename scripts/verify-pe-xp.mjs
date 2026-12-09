@@ -10,6 +10,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 
+const DEFAULT_WIN2K_BINARY = resolve(
+  import.meta.dirname,
+  '..',
+  'apps/desktop/out/gpui-legacy/haus-desktop-win2k.exe',
+);
 const DEFAULT_EXPORTS_PATH = resolve(
   import.meta.dirname,
   '..',
@@ -40,10 +45,31 @@ const EXPLICITLY_FORBIDDEN_DLLS = new Set([
   'progwrp.dll',
 ]);
 
+const WIN2K_FORBIDDEN_DLLS = new Set(['uxtheme.dll', 'wtsapi32.dll']);
+
+const WIN2K_FORBIDDEN_EXPORTS = new Set([
+  'kernel32.dll!getmodulehandleexw',
+  'kernel32.dll!getmodulehandleexa',
+  'kernel32.dll!heapsetinformation',
+  'kernel32.dll!attachconsole',
+  'advapi32.dll!credreadw',
+  'advapi32.dll!credwritew',
+  'advapi32.dll!creddeletew',
+  'advapi32.dll!credfree',
+  'shell32.dll!shopenfolderandselectitems',
+  'ws2_32.dll!getaddrinfow',
+  'ws2_32.dll!freeaddrinfow',
+  'ws2_32.dll!getaddrinfo',
+  'ws2_32.dll!freeaddrinfo',
+  'wtsapi32.dll!wtsregistersessionnotification',
+]);
+
 const FORBIDDEN_DLL_PREFIXES = ['api-ms-win-', 'ext-ms-win-', 'vcruntime140', 'msvcp140'];
 
 const IA32_FORBIDDEN_RE =
-  /\b(?:xmm\d+|ymm\d+|zmm\d+|movss|movsd|movaps|movups|movdqa|movdqu|addps|addpd|mulps|mulpd|xorps|xorpd|pxor|padd|pmul|pshuf|cvtsi2sd|cvtsi2ss|ucomisd|ucomiss|comisd|comiss)\b/i;
+  /\b(?:xmm\d+|ymm\d+|zmm\d+|movss|movsd|movaps|movups|movdqa|movdqu|movlpd|movhpd|movlps|movhps|addss|subss|mulss|divss|addsd|subsd|mulsd|divsd|addps|addpd|subps|subpd|mulps|mulpd|divps|divpd|sqrtss|sqrtsd|sqrtps|sqrtpd|xorps|xorpd|andps|andpd|orps|orpd|pxor|pand|por|padd|psub|pmul|pshuf|pcmpeq|pcmpgt|pmovmskb|cvtsi2sd|cvtsi2ss|cvtsd2si|cvtss2si|cvttsd2si|cvttss2si|cvtsd2ss|cvtss2sd|ucomisd|ucomiss|comisd|comiss|ldmxcsr|stmxcsr|sfence|lfence|mfence)\b/i;
+
+const IA32_STRING_MOVSD_RE = /^(?:rep[nez]*\s+)?movsd(?:\s+dword\b|\s*$)/i;
 
 const SSE2_PLUS_FORBIDDEN_RE =
   /\b(?:ymm\d+|zmm\d+|vmov|vadd|vmul|vxor|vpadd|vpxor|vpcmpeq|aesenc|aesdec|pclmul|sha1|sha256|popcnt|lzcnt|tzcnt|bmi|andn|bextr|blsi|blsr|pmaddubsw|pshufb|palignr|pblend|ptest|roundsd|roundss|crc32|movbe|fma)\b/i;
@@ -56,7 +82,7 @@ function parseArgs(argv) {
     binary: null,
     target: 'xp',
     allowConsole: false,
-    isaProfile: 'sse2',
+    isaProfile: null,
     exportsPath: DEFAULT_EXPORTS_PATH,
     json: false,
   };
@@ -70,9 +96,17 @@ function parseArgs(argv) {
     else if (!arg.startsWith('-')) opts.binary = resolve(arg);
     else throw new Error(`Unknown flag: ${arg}`);
   }
+  if (opts.target !== 'xp' && opts.target !== 'win2k' && opts.target !== 'win2k-i586') {
+    throw new Error(`Unsupported --target ${opts.target}; expected xp, win2k, or win2k-i586.`);
+  }
+  const isWin2k = opts.target === 'win2k' || opts.target === 'win2k-i586';
+  opts.isaProfile ??= isWin2k ? 'ia32' : 'sse2';
+  if (!opts.binary && isWin2k) {
+    opts.binary = DEFAULT_WIN2K_BINARY;
+  }
   if (!opts.binary) {
     throw new Error(
-      'Usage: node scripts/verify-pe-xp.mjs <path-to-pe> [--target xp|win2k] [--allow-console] [--isa-profile sse2|ia32|skip] [--json]',
+      'Usage: node scripts/verify-pe-xp.mjs <path-to-pe> [--target xp|win2k|win2k-i586] [--allow-console] [--isa-profile sse2|ia32|skip] [--json]',
     );
   }
   return opts;
@@ -236,9 +270,14 @@ function parseDelayImports(buf, dir, sections) {
 }
 
 function findObjdump() {
-  const candidates = ['/opt/homebrew/opt/llvm/bin/llvm-objdump', 'llvm-objdump', 'objdump'];
+  const candidates = [
+    '/opt/homebrew/opt/llvm/bin/llvm-objdump',
+    'C:\\Program Files\\LLVM\\bin\\llvm-objdump.exe',
+    'llvm-objdump',
+    'objdump',
+  ];
   for (const bin of candidates) {
-    if (bin.startsWith('/') && !existsSync(bin)) continue;
+    if ((bin.startsWith('/') || /^[A-Za-z]:\\/.test(bin)) && !existsSync(bin)) continue;
     const probe = spawnSync(bin, ['--version'], { encoding: 'utf8' });
     if (probe.status === 0) return bin;
   }
@@ -249,7 +288,9 @@ function auditIsa(binaryPath, isaProfile, errors, warnings) {
   if (isaProfile === 'skip') return { status: 'skipped' };
   const objdump = findObjdump();
   if (!objdump) {
-    warnings.push('ISA scan skipped: neither llvm-objdump nor objdump found on PATH.');
+    const msg = 'ISA scan unavailable: neither llvm-objdump nor objdump found on PATH.';
+    if (isaProfile === 'ia32') errors.push(`[ISA TOOL MISSING] ${msg}`);
+    else warnings.push(msg);
     return { status: 'skipped-no-objdump' };
   }
   const proc = spawnSync(objdump, ['-d', '--no-show-raw-insn', binaryPath], {
@@ -257,12 +298,15 @@ function auditIsa(binaryPath, isaProfile, errors, warnings) {
     maxBuffer: 256 * 1024 * 1024,
   });
   if (proc.status !== 0) {
-    warnings.push(`ISA scan failed (${objdump} exit ${proc.status}): ${proc.stderr.trim()}`);
+    const msg = `ISA scan failed (${objdump} exit ${proc.status}): ${proc.stderr.trim()}`;
+    if (isaProfile === 'ia32') errors.push(`[ISA SCAN ERROR] ${msg}`);
+    else warnings.push(msg);
     return { status: 'error' };
   }
 
   let currentFn = '<unknown>';
   let instructionCount = 0;
+  let ia32TotalHits = 0;
   const unguardedHits = [];
   let guardedHits = 0;
 
@@ -278,7 +322,8 @@ function auditIsa(binaryPath, isaProfile, errors, warnings) {
     if (!insn) continue;
     instructionCount++;
 
-    if (isaProfile === 'ia32' && IA32_FORBIDDEN_RE.test(insn)) {
+    if (isaProfile === 'ia32' && IA32_FORBIDDEN_RE.test(insn) && !IA32_STRING_MOVSD_RE.test(insn)) {
+      ia32TotalHits++;
       if (unguardedHits.length < 25) unguardedHits.push(`${currentFn}: ${insn}`);
     } else if (isaProfile === 'sse2' && SSE2_PLUS_FORBIDDEN_RE.test(insn)) {
       if (CPUID_GUARDED_FN_RE.test(currentFn)) {
@@ -292,7 +337,7 @@ function auditIsa(binaryPath, isaProfile, errors, warnings) {
   if (unguardedHits.length > 0) {
     if (isaProfile === 'ia32') {
       errors.push(
-        `[ISA VIOLATION: ia32] Found SSE/SSE2/AVX instructions:\n  - ${unguardedHits.join('\n  - ')}`,
+        `[ISA VIOLATION: ia32] Found ${ia32TotalHits} SSE/SSE2/AVX instruction(s) (showing first ${unguardedHits.length}):\n  - ${unguardedHits.join('\n  - ')}`,
       );
     } else {
       warnings.push(
@@ -305,6 +350,7 @@ function auditIsa(binaryPath, isaProfile, errors, warnings) {
     tool: objdump,
     instructionCount,
     guardedHits,
+    ia32TotalHits,
     unguardedSampleCount: unguardedHits.length,
   };
 }
@@ -322,7 +368,11 @@ function verifyPe(opts) {
     errors.push(`Unsupported PE machine 0x${pe.machine.toString(16)}; expected i386 or AMD64.`);
   }
   const isX86 = pe.machine === IMAGE_FILE_MACHINE_I386;
-  const expectedMinor = !isX86 ? 2 : opts.target === 'win2k' ? 0 : 1;
+  const isWin2k = opts.target === 'win2k' || opts.target === 'win2k-i586';
+  if (isWin2k && !isX86) {
+    errors.push('[PE MACHINE] Windows 2000 SP4 requires 32-bit x86 (IMAGE_FILE_MACHINE_I386).');
+  }
+  const expectedMinor = !isX86 ? 2 : isWin2k ? 0 : 1;
 
   if (pe.majorSubsystemVersion !== 5 || pe.minorSubsystemVersion !== expectedMinor) {
     errors.push(
@@ -354,28 +404,44 @@ function verifyPe(opts) {
     }
   }
 
-  const exportDb = isX86 ? allowlist.x86_5_1_2600 : allowlist.x64_5_2_3790;
+  const exportDb = isWin2k
+    ? allowlist.x86_5_0_2195
+    : isX86
+      ? allowlist.x86_5_1_2600
+      : allowlist.x64_5_2_3790;
+  const targetLabel = isWin2k ? 'Win2000 SP4' : 'XP SP3';
   let totalImportedSymbols = 0;
 
   for (const imp of pe.imports) {
     totalImportedSymbols += imp.symbols.length;
     const isForbiddenPrefix = FORBIDDEN_DLL_PREFIXES.some((p) => imp.dll.startsWith(p));
-    if (EXPLICITLY_FORBIDDEN_DLLS.has(imp.dll) || isForbiddenPrefix) {
+    if (
+      EXPLICITLY_FORBIDDEN_DLLS.has(imp.dll) ||
+      isForbiddenPrefix ||
+      (isWin2k && WIN2K_FORBIDDEN_DLLS.has(imp.dll))
+    ) {
       errors.push(`[FORBIDDEN STATIC DLL] ${imp.dll} (${imp.symbols.length} symbol(s))`);
       continue;
     }
     const dllExports = exportDb[imp.dll];
     if (!dllExports) {
-      errors.push(`[UNALLOWLISTED STATIC DLL] ${imp.dll} is not in stock XP SP3 allowlist.`);
+      errors.push(
+        `[UNALLOWLISTED STATIC DLL] ${imp.dll} is not in stock ${targetLabel} allowlist.`,
+      );
       continue;
     }
     const nameSet = new Set(dllExports.names);
     const ordinalSet = new Set(dllExports.ordinals);
     for (const sym of imp.symbols) {
-      if (sym.kind === 'name' && !nameSet.has(sym.name)) {
-        errors.push(`[MISSING XP EXPORT] ${imp.dll}!${sym.name}`);
+      if (sym.kind === 'name') {
+        const key = `${imp.dll}!${sym.name.toLowerCase()}`;
+        if (isWin2k && WIN2K_FORBIDDEN_EXPORTS.has(key)) {
+          errors.push(`[FORBIDDEN XP+ EXPORT FOR WIN2K] ${imp.dll}!${sym.name}`);
+        } else if (!nameSet.has(sym.name)) {
+          errors.push(`[MISSING ${targetLabel.toUpperCase()} EXPORT] ${imp.dll}!${sym.name}`);
+        }
       } else if (sym.kind === 'ordinal' && !ordinalSet.has(sym.ordinal)) {
-        errors.push(`[MISSING XP ORDINAL] ${imp.dll}!#${sym.ordinal}`);
+        errors.push(`[MISSING ${targetLabel.toUpperCase()} ORDINAL] ${imp.dll}!#${sym.ordinal}`);
       }
     }
   }
@@ -408,8 +474,9 @@ try {
     console.log(JSON.stringify(report, null, 2));
   } else {
     const tag = report.ok ? 'PASS' : 'FAIL';
+    const label = opts.target === 'xp' ? 'PE XP Audit' : 'PE Win2K i586 Audit';
     console.log(
-      `[${tag}] PE XP Audit: ${report.binary} (${report.arch} ${report.kind}, subsystem ${report.subsystemVersion}, LAA=${report.largeAddressAware})`,
+      `[${tag}] ${label}: ${report.binary} (${report.arch} ${report.kind}, subsystem ${report.subsystemVersion}, LAA=${report.largeAddressAware})`,
     );
     console.log(
       `  Static IAT: ${report.staticDlls.length} DLL(s), ${report.totalImportedSymbols} symbol(s): ${report.staticDlls.map((d) => `${d.dll}(${d.count})`).join(', ')}`,

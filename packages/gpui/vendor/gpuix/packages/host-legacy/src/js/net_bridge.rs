@@ -14,10 +14,9 @@ use std::sync::Arc;
 use rquickjs::{CatchResultExt, Ctx, Function, Object, Result as JsResult, TypedArray, Value};
 use serde_json::json;
 
-use crate::net::dgram_dns::UdpCommand;
-use crate::net::proc_async::{ChildCommand, ChildSpawnSpec};
-use crate::net::tls_stream::TlsConnectOpts;
-use crate::net::{NetEngine, NetEvent, SocketCommand};
+use crate::net::{
+    ChildCommand, ChildSpawnSpec, NetEngine, NetEvent, SocketCommand, TlsConnectOpts, UdpCommand,
+};
 
 fn copy_typed_bytes(arr: TypedArray<'_, u8>) -> Vec<u8> {
     unsafe { arr.as_bytes().map(|s| s.to_vec()).unwrap_or_default() }

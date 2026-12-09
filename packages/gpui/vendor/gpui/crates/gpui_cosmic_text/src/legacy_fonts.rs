@@ -27,9 +27,49 @@ impl Default for LegacyFontOptions {
     }
 }
 
-/// Returns `%WINDIR%\Fonts` using NT 4.0 / Win2000 / WinXP-safe `GetWindowsDirectoryW`
-/// instead of Vista+ `SHGetKnownFolderPath`.
-#[cfg(target_os = "windows")]
+/// Returns `%WINDIR%\Fonts` using Win95 RTM-safe `GetWindowsDirectoryA` under `target-win95`
+/// or NT 4.0 / Win2000 / WinXP-safe `GetWindowsDirectoryW` otherwise (avoiding Vista+
+/// `SHGetKnownFolderPath`).
+#[cfg(all(target_os = "windows", feature = "target-win95"))]
+pub fn windows_system_fonts_dir() -> Option<PathBuf> {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetWindowsDirectoryA(lp_buffer: *mut u8, u_size: u32) -> u32;
+        fn MultiByteToWideChar(
+            code_page: u32,
+            flags: u32,
+            src: *const u8,
+            src_len: i32,
+            dst: *mut u16,
+            dst_len: i32,
+        ) -> i32;
+    }
+
+    let mut buf = [0u8; 260];
+    let len = unsafe { GetWindowsDirectoryA(buf.as_mut_ptr(), buf.len() as u32) } as usize;
+    if len == 0 || len >= buf.len() {
+        return None;
+    }
+    let mut wide = vec![0u16; len + 1];
+    let wlen = unsafe {
+        MultiByteToWideChar(
+            0, // CP_ACP
+            0,
+            buf.as_ptr(),
+            len as i32,
+            wide.as_mut_ptr(),
+            wide.len() as i32,
+        )
+    };
+    let windir = if wlen > 0 {
+        String::from_utf16_lossy(&wide[..wlen as usize])
+    } else {
+        String::from_utf8_lossy(&buf[..len]).into_owned()
+    };
+    Some(PathBuf::from(windir).join("Fonts"))
+}
+
+#[cfg(all(target_os = "windows", not(feature = "target-win95")))]
 pub fn windows_system_fonts_dir() -> Option<PathBuf> {
     use std::ffi::OsString;
     use std::os::windows::ffi::OsStringExt;

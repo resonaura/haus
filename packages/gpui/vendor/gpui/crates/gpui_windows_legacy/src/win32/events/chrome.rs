@@ -11,17 +11,17 @@ use std::sync::atomic::Ordering;
 use gpui::{ModifiersChangedEvent, PlatformInput, WindowControlArea};
 use gpui_util::ResultExt;
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::{
-    GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow, ScreenToClient,
-};
+use windows::Win32::Graphics::Gdi::ScreenToClient;
 use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, IsWindowEnabled};
 use windows::Win32::UI::WindowsAndMessaging::{
-    DefWindowProcW, GetWindowRect, HCURSOR, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT, HTCAPTION,
-    HTCLIENT, HTCLOSE, HTLEFT, HTMAXBUTTON, HTMINBUTTON, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT,
-    NCCALCSIZE_PARAMS, PostMessageW, SWP_NOACTIVATE, SWP_NOZORDER, SendMessageW, SetCursor,
-    SetForegroundWindow, SetWindowPos, WM_NCCALCSIZE,
+    GetWindowRect, HCURSOR, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT, HTCAPTION, HTCLIENT, HTCLOSE,
+    HTLEFT, HTMAXBUTTON, HTMINBUTTON, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, NCCALCSIZE_PARAMS,
+    SWP_NOACTIVATE, SWP_NOZORDER, SetCursor, SetForegroundWindow, SetWindowPos, WM_NCCALCSIZE,
 };
+#[cfg(not(feature = "target-win95"))]
 use windows::core::PCWSTR;
+#[cfg(feature = "target-win95")]
+use windows::Win32::UI::WindowsAndMessaging::KillTimer;
 
 use super::super::display::LegacyDisplay;
 use super::super::dpi::{
@@ -31,7 +31,7 @@ use super::super::dpi::{
 use super::super::keyboard::{current_capslock, current_modifiers};
 use super::super::util::{
     HiLoWord, WM_GPUI_CLOSE_ONE_WINDOW, WM_GPUI_END_SESSION, WM_GPUI_KEYBOARD_LAYOUT_CHANGED,
-    system_appearance,
+    def_window_proc, post_message, send_message, system_appearance,
 };
 use super::super::window::LegacyWindowInner;
 
@@ -48,7 +48,7 @@ impl LegacyWindowInner {
         unsafe {
             let params = lparam.0 as *mut NCCALCSIZE_PARAMS;
             let saved_top = (*params).rgrc[0].top;
-            let result = DefWindowProcW(handle, WM_NCCALCSIZE, wparam, lparam);
+            let result = def_window_proc(handle, WM_NCCALCSIZE, wparam, lparam);
             (*params).rgrc[0].top = saved_top;
             if self.state.is_maximized() {
                 (*params).rgrc[0].top += frame_thickness_x(dpi_for_window(handle));
@@ -68,13 +68,8 @@ impl LegacyWindowInner {
         self.state.border_offset.update(handle).log_err();
 
         let rect = if self.state.is_maximized() {
-            let monitor = unsafe { MonitorFromWindow(handle, MONITOR_DEFAULTTONEAREST) };
-            let mut info = MONITORINFO {
-                cbSize: std::mem::size_of::<MONITORINFO>() as u32,
-                ..Default::default()
-            };
-            if unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool() {
-                info.rcWork
+            if let Some((_mon, work)) = LegacyDisplay::monitor_rects_for_window(handle) {
+                work
             } else {
                 unsafe { *(lparam.0 as *const RECT) }
             }
@@ -96,8 +91,7 @@ impl LegacyWindowInner {
     }
 
     pub(super) fn handle_display_change_msg(&self, handle: HWND) -> Option<isize> {
-        let monitor = unsafe { MonitorFromWindow(handle, MONITOR_DEFAULTTONEAREST) };
-        if let Some(display) = LegacyDisplay::from_monitor(monitor) {
+        if let Some(display) = LegacyDisplay::for_window(handle) {
             self.state.display.set(display);
         }
         Some(0)
@@ -180,6 +174,10 @@ impl LegacyWindowInner {
     }
 
     pub(super) fn handle_destroy_msg(&self, handle: HWND) -> Option<isize> {
+        #[cfg(feature = "target-win95")]
+        unsafe {
+            let _ = KillTimer(Some(handle), super::MOUSE_LEAVE_POLL_TIMER_ID);
+        }
         if let Some(parent) = self.parent_hwnd {
             unsafe {
                 let _ = EnableWindow(parent, true);
@@ -190,7 +188,7 @@ impl LegacyWindowInner {
             cb();
         }
         unsafe {
-            let _ = PostMessageW(
+            let _ = post_message(
                 Some(self.platform_window_handle),
                 WM_GPUI_CLOSE_ONE_WINDOW,
                 WPARAM(self.validation_number),
@@ -203,7 +201,7 @@ impl LegacyWindowInner {
     pub(super) fn handle_end_session_msg(&self, wparam: WPARAM) -> Option<isize> {
         if wparam.0 != 0 {
             unsafe {
-                SendMessageW(
+                send_message(
                     self.platform_window_handle,
                     WM_GPUI_END_SESSION,
                     Some(WPARAM(self.validation_number)),
@@ -260,10 +258,20 @@ impl LegacyWindowInner {
             self.state.click_state.system_update(wparam.0);
             self.state.border_offset.update(handle).log_err();
         } else {
-            let param = PCWSTR::from_raw(lparam.0 as *const u16);
-            if !param.is_null()
-                && unsafe { param.to_string() }.ok().as_deref() == Some("ImmersiveColorSet")
-            {
+            #[cfg(feature = "target-win95")]
+            let is_immersive = {
+                let ptr = lparam.0 as *const std::ffi::c_char;
+                !ptr.is_null()
+                    && unsafe { std::ffi::CStr::from_ptr(ptr) }.to_str().ok()
+                        == Some("ImmersiveColorSet")
+            };
+            #[cfg(not(feature = "target-win95"))]
+            let is_immersive = {
+                let param = PCWSTR::from_raw(lparam.0 as *const u16);
+                !param.is_null()
+                    && unsafe { param.to_string() }.ok().as_deref() == Some("ImmersiveColorSet")
+            };
+            if is_immersive {
                 let next = system_appearance();
                 if next != self.state.appearance.get() {
                     self.state.appearance.set(next);
@@ -280,7 +288,7 @@ impl LegacyWindowInner {
 
     pub(super) fn handle_input_language_changed(&self) -> Option<isize> {
         unsafe {
-            let _ = PostMessageW(
+            let _ = post_message(
                 Some(self.platform_window_handle),
                 WM_GPUI_KEYBOARD_LAYOUT_CHANGED,
                 WPARAM(self.validation_number),

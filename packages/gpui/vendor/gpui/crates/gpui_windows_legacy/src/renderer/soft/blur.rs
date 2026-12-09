@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 use collections::FxHashMap;
 use gpui::{Backdrop, Bounds, ScaledPixels};
+#[cfg(not(feature = "target-win95"))]
 use rayon::prelude::*;
 
 use crate::renderer::shaders::BackdropCacheKey;
@@ -302,6 +303,7 @@ pub(crate) fn blur_bgra_in_place(buf: &mut [u8], w: usize, h: usize, sigma: f32)
 }
 
 fn box_blur_horizontal(src: &[u8], dst: &mut [u8], w: usize, h: usize, radius: usize) {
+    let _ = h;
     let win = (radius * 2 + 1) as u32;
     let half = win / 2;
     let stride = w * 4;
@@ -332,15 +334,16 @@ fn box_blur_horizontal(src: &[u8], dst: &mut [u8], w: usize, h: usize, radius: u
         }
     };
 
-    if h >= 64 {
+    #[cfg(not(feature = "target-win95"))]
+    if super::flush::use_parallel_tiles() && h >= 64 {
         dst.par_chunks_exact_mut(stride)
             .enumerate()
             .for_each(process_row);
-    } else {
-        dst.chunks_exact_mut(stride)
-            .enumerate()
-            .for_each(process_row);
+        return;
     }
+    dst.chunks_exact_mut(stride)
+        .enumerate()
+        .for_each(process_row);
 }
 
 fn box_blur_vertical(src: &[u8], dst: &mut [u8], w: usize, h: usize, radius: usize) {
@@ -427,9 +430,10 @@ pub(crate) fn rasterize_backdrop(
         }
     };
 
-    if y1 - y0 >= 64 {
+    #[cfg(not(feature = "target-win95"))]
+    if super::flush::use_parallel_tiles() && y1 - y0 >= 64 {
         slice.par_chunks_exact_mut(stride).enumerate().for_each(render_row);
-    } else {
-        slice.chunks_exact_mut(stride).enumerate().for_each(render_row);
+        return;
     }
+    slice.chunks_exact_mut(stride).enumerate().for_each(render_row);
 }

@@ -217,7 +217,12 @@ impl Render for LegacyShellView {
 /// Boots the Phase 1 GPUI desktop window backed by `gpui_windows_legacy` on Windows
 /// (or native `gpui_macos` / `gpui_linux` when run on the developer host).
 pub fn run_legacy_gpui_app() {
-    let http_client = Arc::new(reqwest_client::ReqwestClient::new());
+    #[cfg(feature = "target-win95")]
+    let http_client: Arc<dyn http_client::HttpClient> =
+        Arc::new(crate::net::win95::Win95HttpClient::new());
+    #[cfg(not(feature = "target-win95"))]
+    let http_client: Arc<dyn http_client::HttpClient> =
+        Arc::new(reqwest_client::ReqwestClient::new());
     gpui_platform::application()
         .with_http_client(http_client)
         .run(|cx: &mut App| {

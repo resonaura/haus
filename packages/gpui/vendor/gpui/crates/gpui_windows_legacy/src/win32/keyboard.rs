@@ -13,21 +13,37 @@ use gpui::{
 };
 use windows::Win32::System::Registry::HKEY_LOCAL_MACHINE;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, GetKeyboardLayoutNameW, GetKeyboardState, MAPVK_VK_TO_CHAR, MAPVK_VK_TO_VSC,
-    MapVirtualKeyW, ToUnicode, VIRTUAL_KEY, VK_0, VK_1, VK_2, VK_3, VK_4, VK_5, VK_6, VK_7, VK_8,
-    VK_9, VK_ABNT_C1, VK_APPS, VK_BACK, VK_BROWSER_BACK, VK_BROWSER_FORWARD, VK_CAPITAL,
-    VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_F2, VK_F3, VK_F4, VK_F5, VK_F6,
-    VK_F7, VK_F8, VK_F9, VK_F10, VK_F11, VK_F12, VK_F13, VK_F14, VK_F15, VK_F16, VK_F17, VK_F18,
-    VK_F19, VK_F20, VK_F21, VK_F22, VK_F23, VK_F24, VK_HOME, VK_INSERT, VK_LCONTROL, VK_LEFT,
-    VK_LMENU, VK_LWIN, VK_MENU, VK_NEXT, VK_OEM_1, VK_OEM_2, VK_OEM_3, VK_OEM_4, VK_OEM_5,
-    VK_OEM_6, VK_OEM_7, VK_OEM_8, VK_OEM_102, VK_OEM_COMMA, VK_OEM_MINUS, VK_OEM_PERIOD,
-    VK_OEM_PLUS, VK_PRIOR, VK_RCONTROL, VK_RETURN, VK_RIGHT, VK_RMENU, VK_RWIN, VK_SHIFT,
-    VK_SPACE, VK_TAB, VK_UP,
+    GetKeyState, GetKeyboardState, MAPVK_VK_TO_CHAR, MAPVK_VK_TO_VSC, VIRTUAL_KEY, VK_0, VK_1,
+    VK_2, VK_3, VK_4, VK_5, VK_6, VK_7, VK_8, VK_9, VK_ABNT_C1, VK_APPS, VK_BACK, VK_BROWSER_BACK,
+    VK_BROWSER_FORWARD, VK_CAPITAL, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F1,
+    VK_F2, VK_F3, VK_F4, VK_F5, VK_F6, VK_F7, VK_F8, VK_F9, VK_F10, VK_F11, VK_F12, VK_F13, VK_F14,
+    VK_F15, VK_F16, VK_F17, VK_F18, VK_F19, VK_F20, VK_F21, VK_F22, VK_F23, VK_F24, VK_HOME,
+    VK_INSERT, VK_LCONTROL, VK_LEFT, VK_LMENU, VK_LWIN, VK_MENU, VK_NEXT, VK_OEM_1, VK_OEM_2,
+    VK_OEM_3, VK_OEM_4, VK_OEM_5, VK_OEM_6, VK_OEM_7, VK_OEM_8, VK_OEM_102, VK_OEM_COMMA,
+    VK_OEM_MINUS, VK_OEM_PERIOD, VK_OEM_PLUS, VK_PRIOR, VK_RCONTROL, VK_RETURN, VK_RIGHT, VK_RMENU,
+    VK_RWIN, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
+};
+#[cfg(feature = "target-win95")]
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyboardLayoutNameA, MapVirtualKeyA, ToAscii};
+#[cfg(not(feature = "target-win95"))]
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetKeyboardLayoutNameW, MapVirtualKeyW, ToUnicode,
 };
 use windows::Win32::UI::WindowsAndMessaging::KL_NAMELENGTH;
 
+#[cfg(not(feature = "target-win95"))]
 use super::dpi::is_win10_1607_or_newer;
+#[cfg(feature = "target-win95")]
+use super::util::acp_to_utf8;
 use super::util::read_registry_string;
+
+#[inline]
+unsafe fn map_virtual_key(code: u32, map_type: windows::Win32::UI::Input::KeyboardAndMouse::MAP_VIRTUAL_KEY_TYPE) -> u32 {
+    #[cfg(feature = "target-win95")]
+    unsafe { MapVirtualKeyA(code, map_type) }
+    #[cfg(not(feature = "target-win95"))]
+    unsafe { MapVirtualKeyW(code, map_type) }
+}
 
 pub(crate) struct LegacyKeyboardLayout {
     id: String,
@@ -36,10 +52,19 @@ pub(crate) struct LegacyKeyboardLayout {
 
 impl LegacyKeyboardLayout {
     pub(crate) fn new() -> Result<Self> {
-        let mut buffer = [0u16; KL_NAMELENGTH as usize];
-        unsafe { GetKeyboardLayoutNameW(&mut buffer)? };
-        let end = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
-        let id = String::from_utf16_lossy(&buffer[..end]);
+        #[cfg(feature = "target-win95")]
+        let id = {
+            let mut buffer = [0u8; KL_NAMELENGTH as usize];
+            unsafe { GetKeyboardLayoutNameA(&mut buffer)? };
+            acp_to_utf8(&buffer)
+        };
+        #[cfg(not(feature = "target-win95"))]
+        let id = {
+            let mut buffer = [0u16; KL_NAMELENGTH as usize];
+            unsafe { GetKeyboardLayoutNameW(&mut buffer)? };
+            let end = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
+            String::from_utf16_lossy(&buffer[..end])
+        };
         let subkey = format!("System\\CurrentControlSet\\Control\\Keyboard Layouts\\{id}");
         let name = read_registry_string(HKEY_LOCAL_MACHINE, &subkey, "Layout Text")
             .unwrap_or_else(|| id.clone());
@@ -80,7 +105,7 @@ impl LegacyKeyboardMapper {
                 key_to_vkey.insert(key.clone(), (vkey.0, false));
                 vkey_to_key.insert(vkey.0, key);
             }
-            let scan_code = unsafe { MapVirtualKeyW(vkey.0 as u32, MAPVK_VK_TO_VSC) };
+            let scan_code = unsafe { map_virtual_key(vkey.0 as u32, MAPVK_VK_TO_VSC) };
             if scan_code == 0 {
                 continue;
             }
@@ -170,14 +195,43 @@ pub(crate) fn current_capslock() -> Capslock {
 /// Returns true if `vkey` is a dead key on the current keyboard layout.
 #[inline]
 pub(crate) fn is_dead_vkey(vkey: VIRTUAL_KEY) -> bool {
-    let mapped = unsafe { MapVirtualKeyW(vkey.0 as u32, MAPVK_VK_TO_CHAR) };
+    let mapped = unsafe { map_virtual_key(vkey.0 as u32, MAPVK_VK_TO_CHAR) };
     (mapped & 0x8000_0000) != 0
 }
 
-/// Calls `ToUnicode` safely across Windows XP SP3 through Windows 11.
-/// On Win10 1607+, passes flag `0x4` (no keyboard-state mutation).
-/// On pre-Win10 1607 (XP / 2003 / Vista / 7 / 8.1), avoids passing flag `0x4` (which is ignored)
-/// and clears any synthetic dead-key latch created during non-live probes.
+#[cfg(feature = "target-win95")]
+unsafe fn to_unicode_probe(
+    vkey: VIRTUAL_KEY,
+    scan_code: u32,
+    state: &[u8; 256],
+    buffer: &mut [u16; 8],
+    menu_active_flag: u32,
+) -> i32 {
+    let mut chars = 0u16;
+    let ret = unsafe { ToAscii(vkey.0 as u32, scan_code, Some(state), &mut chars, menu_active_flag) };
+    if ret == 0 {
+        return 0;
+    }
+    let bytes = chars.to_le_bytes();
+    let count = (ret.unsigned_abs() as usize).min(2);
+    let text = acp_to_utf8(&bytes[..count]);
+    let mut written = 0usize;
+    for u in text.encode_utf16().take(buffer.len()) {
+        buffer[written] = u;
+        written += 1;
+    }
+    if ret < 0 {
+        // Flush dead-key latch on Win95 using empty state.
+        let mut flush = 0u16;
+        let empty = [0u8; 256];
+        let _ = unsafe { ToAscii(VK_SPACE.0 as u32, 0, Some(&empty), &mut flush, 0) };
+        -(written as i32)
+    } else {
+        written as i32
+    }
+}
+
+#[cfg(not(feature = "target-win95"))]
 unsafe fn to_unicode_probe(
     vkey: VIRTUAL_KEY,
     scan_code: u32,
@@ -187,64 +241,36 @@ unsafe fn to_unicode_probe(
 ) -> i32 {
     if is_win10_1607_or_newer() {
         return unsafe {
-            ToUnicode(
-                vkey.0 as u32,
-                scan_code,
-                Some(state),
-                buffer,
-                menu_active_flag | 0x4,
-            )
+            ToUnicode(vkey.0 as u32, scan_code, Some(state), buffer, menu_active_flag | 0x4)
         };
     }
-
-    let len = unsafe {
-        ToUnicode(
-            vkey.0 as u32,
-            scan_code,
-            Some(state),
-            buffer,
-            menu_active_flag,
-        )
-    };
+    let len = unsafe { ToUnicode(vkey.0 as u32, scan_code, Some(state), buffer, menu_active_flag) };
     if len < 0 {
-        // Flush the dead-key state left in kernel memory by this synthetic probe so
-        // subsequent user typing is unaffected.
         let mut flush_buf = [0u16; 8];
         let empty_state = [0u8; 256];
-        let _ = unsafe {
-            ToUnicode(
-                VK_SPACE.0 as u32,
-                0,
-                Some(&empty_state),
-                &mut flush_buf,
-                0,
-            )
-        };
+        let _ = unsafe { ToUnicode(VK_SPACE.0 as u32, 0, Some(&empty_state), &mut flush_buf, 0) };
     }
     len
 }
 
-/// Translates a live key event into `(key_char, prefer_character_input)` while preserving
-/// Windows XP/Vista/7 kernel dead-key composition state for `TranslateMessage`.
 pub(crate) fn process_key(
     vkey: VIRTUAL_KEY,
     scan_code: u16,
     dead_key_pending: &std::cell::Cell<bool>,
 ) -> (Option<String>, bool) {
-    // On pre-Win10 1607, calling `ToUnicode` while a dead key is active or on a dead key
-    // consumes/mutates the kernel dead-key buffer before `TranslateMessage` runs, breaking
-    // accented characters (e.g. `^` + `e` -> `ê`). Detect dead keys via `MapVirtualKeyW`
-    // and let `TranslateMessage` -> `WM_DEADCHAR`/`WM_CHAR` deliver the composed character.
-    if !is_win10_1607_or_newer() {
+    #[cfg(feature = "target-win95")]
+    let pre_win10 = true;
+    #[cfg(not(feature = "target-win95"))]
+    let pre_win10 = !is_win10_1607_or_newer();
+
+    if pre_win10 {
         if is_dead_vkey(vkey) {
             dead_key_pending.set(true);
-            let mapped = unsafe { MapVirtualKeyW(vkey.0 as u32, MAPVK_VK_TO_CHAR) };
+            let mapped = unsafe { map_virtual_key(vkey.0 as u32, MAPVK_VK_TO_CHAR) };
             let ch = char::from_u32(mapped & 0xFFFF).map(|c| c.to_string());
             return (ch, true);
         }
         if dead_key_pending.get() {
-            // Do not call `ToUnicode` while the kernel holds the pending dead key; let
-            // `TranslateMessage` compose it into `WM_CHAR`.
             dead_key_pending.set(false);
             return (None, true);
         }
@@ -382,7 +408,7 @@ pub(crate) fn get_keystroke_key(
 }
 
 fn get_key_from_vkey(vkey: VIRTUAL_KEY) -> Option<String> {
-    let key_data = unsafe { MapVirtualKeyW(vkey.0 as u32, MAPVK_VK_TO_CHAR) };
+    let key_data = unsafe { map_virtual_key(vkey.0 as u32, MAPVK_VK_TO_CHAR) };
     if key_data == 0 {
         return None;
     }
@@ -436,51 +462,25 @@ fn get_shifted_key(vkey: VIRTUAL_KEY, scan_code: u32) -> Option<String> {
 }
 
 fn get_vkey_from_key_with_us_layout(key: &str) -> Option<(u16, bool)> {
-    match key {
-        "`" => Some((VK_OEM_3.0, false)),
-        "~" => Some((VK_OEM_3.0, true)),
-        "1" => Some((VK_1.0, false)),
-        "!" => Some((VK_1.0, true)),
-        "2" => Some((VK_2.0, false)),
-        "@" => Some((VK_2.0, true)),
-        "3" => Some((VK_3.0, false)),
-        "#" => Some((VK_3.0, true)),
-        "4" => Some((VK_4.0, false)),
-        "$" => Some((VK_4.0, true)),
-        "5" => Some((VK_5.0, false)),
-        "%" => Some((VK_5.0, true)),
-        "6" => Some((VK_6.0, false)),
-        "^" => Some((VK_6.0, true)),
-        "7" => Some((VK_7.0, false)),
-        "&" => Some((VK_7.0, true)),
-        "8" => Some((VK_8.0, false)),
-        "*" => Some((VK_8.0, true)),
-        "9" => Some((VK_9.0, false)),
-        "(" => Some((VK_9.0, true)),
-        "0" => Some((VK_0.0, false)),
-        ")" => Some((VK_0.0, true)),
-        "-" => Some((VK_OEM_MINUS.0, false)),
-        "_" => Some((VK_OEM_MINUS.0, true)),
-        "=" => Some((VK_OEM_PLUS.0, false)),
-        "+" => Some((VK_OEM_PLUS.0, true)),
-        "[" => Some((VK_OEM_4.0, false)),
-        "{" => Some((VK_OEM_4.0, true)),
-        "]" => Some((VK_OEM_6.0, false)),
-        "}" => Some((VK_OEM_6.0, true)),
-        "\\" => Some((VK_OEM_5.0, false)),
-        "|" => Some((VK_OEM_5.0, true)),
-        ";" => Some((VK_OEM_1.0, false)),
-        ":" => Some((VK_OEM_1.0, true)),
-        "'" => Some((VK_OEM_7.0, false)),
-        "\"" => Some((VK_OEM_7.0, true)),
-        "," => Some((VK_OEM_COMMA.0, false)),
-        "<" => Some((VK_OEM_COMMA.0, true)),
-        "." => Some((VK_OEM_PERIOD.0, false)),
-        ">" => Some((VK_OEM_PERIOD.0, true)),
-        "/" => Some((VK_OEM_2.0, false)),
-        "?" => Some((VK_OEM_2.0, true)),
-        _ => None,
-    }
+    const US_MAP: &[(&str, VIRTUAL_KEY, bool)] = &[
+        ("`", VK_OEM_3, false), ("~", VK_OEM_3, true),
+        ("1", VK_1, false), ("!", VK_1, true), ("2", VK_2, false), ("@", VK_2, true),
+        ("3", VK_3, false), ("#", VK_3, true), ("4", VK_4, false), ("$", VK_4, true),
+        ("5", VK_5, false), ("%", VK_5, true), ("6", VK_6, false), ("^", VK_6, true),
+        ("7", VK_7, false), ("&", VK_7, true), ("8", VK_8, false), ("*", VK_8, true),
+        ("9", VK_9, false), ("(", VK_9, true), ("0", VK_0, false), (")", VK_0, true),
+        ("-", VK_OEM_MINUS, false), ("_", VK_OEM_MINUS, true),
+        ("=", VK_OEM_PLUS, false), ("+", VK_OEM_PLUS, true),
+        ("[", VK_OEM_4, false), ("{", VK_OEM_4, true),
+        ("]", VK_OEM_6, false), ("}", VK_OEM_6, true),
+        ("\\", VK_OEM_5, false), ("|", VK_OEM_5, true),
+        (";", VK_OEM_1, false), (":", VK_OEM_1, true),
+        ("'", VK_OEM_7, false), ("\"", VK_OEM_7, true),
+        (",", VK_OEM_COMMA, false), ("<", VK_OEM_COMMA, true),
+        (".", VK_OEM_PERIOD, false), (">", VK_OEM_PERIOD, true),
+        ("/", VK_OEM_2, false), ("?", VK_OEM_2, true),
+    ];
+    US_MAP.iter().find(|(k, _, _)| *k == key).map(|(_, vk, sh)| (vk.0, *sh))
 }
 
 const CANDIDATE_VKEYS: &[VIRTUAL_KEY] = &[

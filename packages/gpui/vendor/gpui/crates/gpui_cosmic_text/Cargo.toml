@@ -14,6 +14,7 @@ path = "src/gpui_cosmic_text.rs"
 [features]
 default = []
 font-kit = ["dep:font-kit"]
+target-win95 = []
 
 [dependencies]
 anyhow.workspace = true

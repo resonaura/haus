@@ -16,10 +16,10 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v7.1.0
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.2.0
         with:
-          node-version: '24'
+          node-version: '26'
           cache: pnpm
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm --filter @haus/bridge typecheck
@@ -31,7 +31,7 @@ jobs:
           BRIDGE_RELEASE_TAG: ${{ github.ref_name }}
         run: node --input-type=module -e "import p from './packages/bridge/package.json' with {type:'json'};if(process.env.BRIDGE_RELEASE_TAG!=='haus-bridge-v'+p.version)process.exit(1)"
       - run: pnpm --filter @haus/bridge pack --pack-destination "$RUNNER_TEMP/bridge"
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: bridge-sdk
           path: ${{ runner.temp }}/bridge/*.tgz
@@ -42,7 +42,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: bridge-sdk
           path: bridge

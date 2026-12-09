@@ -209,6 +209,7 @@ mod packager {
         }
     }
 
+    #[cfg(feature = "reqwest-client")]
     fn http_client() -> Result<&'static reqwest_client::ReqwestClient> {
         static CLIENT: OnceLock<reqwest_client::ReqwestClient> = OnceLock::new();
         if let Some(client) = CLIENT.get() {
@@ -244,6 +245,7 @@ mod packager {
         .map_err(Into::into)
     }
 
+    #[cfg(feature = "reqwest-client")]
     fn get_blocking(
         url: &Url,
         headers: HeaderMap,
@@ -267,6 +269,17 @@ mod packager {
         futures::executor::block_on(response.body_mut().read_to_end(&mut body))
             .map_err(Error::Io)?;
         Ok((status, response_headers, body))
+    }
+
+    #[cfg(not(feature = "reqwest-client"))]
+    fn get_blocking(
+        _url: &Url,
+        _headers: HeaderMap,
+        _timeout: Option<Duration>,
+    ) -> Result<(StatusCode, HeaderMap, Vec<u8>)> {
+        Err(Error::Network(
+            "gpuix-native updater HTTP requires reqwest-client feature (use host-legacy updater on Win95)".to_string(),
+        ))
     }
 
     #[derive(Debug, PartialEq, Eq, Clone, Default, Deserialize, Serialize)]

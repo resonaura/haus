@@ -3,7 +3,7 @@
 # Licensed under the GNU General Public License v3.0 or later; see LICENSE.
 # SPDX-License-Identifier: GPL-3.0-or-later.
 
-FROM node:24-bookworm-slim AS shared-packages
+FROM node:26-bookworm-slim AS shared-packages
 RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 RUN npm install --global pnpm@11.22.0 --ignore-scripts --no-audit --no-fund \
@@ -78,7 +78,7 @@ for (const entry of readdirSync('/prod/hub/node_modules/.pnpm')) { \
 " \
     && node --input-type=module -e "import { openCatalog, openVault } from '/prod/hub/dist/storage/index.js'; const source = await openCatalog(':memory:'); const vault = await openVault(':memory:'); await vault.destroy(); await source.destroy();"
 
-FROM node:24-bookworm-slim AS camera-media-builder
+FROM node:26-bookworm-slim AS camera-media-builder
 ARG TARGETARCH
 ARG ORT_VERSION=1.32.0
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential cmake git ca-certificates curl libssl-dev pkg-config \
@@ -109,7 +109,7 @@ RUN --mount=type=bind,source=apps/hub/test,target=/workspace/apps/hub/test,reado
 
 FROM ghcr.io/astral-sh/uv:0.11 AS uv-bin
 
-FROM node:24-bookworm-slim AS ha-venv-builder
+FROM node:26-bookworm-slim AS ha-venv-builder
 ARG HA_VERSION=2026.11.2
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates build-essential pkg-config libffi-dev libssl-dev zlib1g-dev libjpeg62-turbo-dev libusb-1.0-0-dev libudev-dev \
@@ -134,7 +134,7 @@ RUN --mount=type=cache,id=uv-cache,target=/root/.cache/uv \
     && /opt/ha-venv/bin/python -c 'import homeassistant.components.esphome.config_flow' \
     && chmod -R a+rX /opt/ha-python /opt/ha-venv
 
-FROM node:24-bookworm-slim AS web-builder
+FROM node:26-bookworm-slim AS web-builder
 RUN npm install --global pnpm@11.22.0 --ignore-scripts --no-audit --no-fund \
     && pnpm config set store-dir /pnpm-store --location=global \
     && pnpm config set package-import-method copy --location=global
@@ -172,7 +172,7 @@ COPY apps/web ./apps/web
 RUN pnpm --filter @gpuix/native build:js \
     && pnpm -r --filter @haus/web... --filter '!@gpuix/native' build
 
-FROM node:24-bookworm-slim AS runtime
+FROM node:26-bookworm-slim AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg ca-certificates tini python3 libusb-1.0-0 libudev1 libturbojpeg0 \
     && rm -rf /var/lib/apt/lists/*

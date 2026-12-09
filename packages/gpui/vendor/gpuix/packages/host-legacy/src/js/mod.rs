@@ -61,6 +61,8 @@ impl Default for HostConfig {
         let mut env: HashMap<String, String> = std::env::vars().collect();
         env.entry("NODE_ENV".to_string())
             .or_insert_with(|| "production".to_string());
+        #[cfg(feature = "target-win95")]
+        env.insert("HAUS_OS_DPAPI_AVAILABLE".to_string(), "0".to_string());
         #[cfg(target_os = "windows")]
         ensure_windows_local_appdata(&mut env);
         Self {
@@ -120,8 +122,16 @@ pub struct LegacyJsHost {
 impl LegacyJsHost {
     pub fn new(config: HostConfig) -> Result<Self> {
         let rt = Runtime::new().map_err(|e| anyhow!("Failed to create QuickJS-NG runtime: {e}"))?;
-        rt.set_max_stack_size(8 * 1024 * 1024);
-        rt.set_memory_limit(512 * 1024 * 1024);
+        #[cfg(feature = "target-win95")]
+        {
+            rt.set_max_stack_size(2 * 1024 * 1024);
+            rt.set_memory_limit(48 * 1024 * 1024);
+        }
+        #[cfg(not(feature = "target-win95"))]
+        {
+            rt.set_max_stack_size(8 * 1024 * 1024);
+            rt.set_memory_limit(512 * 1024 * 1024);
+        }
         let ctx = Context::full(&rt).map_err(|e| anyhow!("Failed to create QuickJS-NG context: {e}"))?;
 
         let (events_tx, events_rx) = mpsc::channel::<HostEvent>();
@@ -412,28 +422,13 @@ fn ensure_windows_local_appdata(env: &mut HashMap<String, String>) {
     if env.get("LOCALAPPDATA").is_some_and(|v| !v.is_empty()) {
         return;
     }
-    use windows::Win32::UI::Shell::{CSIDL_LOCAL_APPDATA, SHGFP_TYPE_CURRENT, SHGetFolderPathW};
-    let mut buf = [0u16; 260];
-    let hr = unsafe {
-        SHGetFolderPathW(
-            None,
-            CSIDL_LOCAL_APPDATA as i32,
-            None,
-            SHGFP_TYPE_CURRENT.0 as u32,
-            &mut buf,
-        )
-    };
-    if hr.is_ok() {
-        let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
-        if end > 0 {
-            env.insert("LOCALAPPDATA".to_string(), String::from_utf16_lossy(&buf[..end]));
-            return;
-        }
-    }
-    if let Some(profile) = env.get("USERPROFILE").filter(|v| !v.is_empty()) {
-        env.insert(
-            "LOCALAPPDATA".to_string(),
-            format!("{profile}\\Local Settings\\Application Data"),
-        );
+    #[cfg(feature = "target-win95")]
+    let resolved = crate::win95::resolve_win95_appdata_dir();
+    #[cfg(not(feature = "target-win95"))]
+    let resolved = crate::win2k::resolve_win32_local_appdata();
+    let text = resolved.to_string_lossy().into_owned();
+    if !text.is_empty() {
+        env.insert("LOCALAPPDATA".to_string(), text.clone());
+        env.entry("APPDATA".to_string()).or_insert(text);
     }
 }

@@ -19,6 +19,8 @@ on:
       - 'packages/host/**'
       - 'packages/core/**'
       - 'scripts/verify-pe-xp.mjs'
+      - 'scripts/verify-pe-win95.mjs'
+      - 'scripts/pe/**'
       - '.github/workflows/gpui-legacy-windows.yml'
   pull_request:
     paths:
@@ -32,6 +34,8 @@ on:
       - 'packages/host/**'
       - 'packages/core/**'
       - 'scripts/verify-pe-xp.mjs'
+      - 'scripts/verify-pe-win95.mjs'
+      - 'scripts/pe/**'
       - '.github/workflows/gpui-legacy-windows.yml'
   workflow_dispatch:
 
@@ -49,10 +53,10 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v7.1.0
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.2.0
         with:
-          node-version: '24'
+          node-version: '26'
           cache: pnpm
       - uses: oven-sh/setup-bun@v2
         with:
@@ -74,10 +78,14 @@ jobs:
           rust_channel="$(node -e "console.log(JSON.parse(require('fs').readFileSync('packages/gpui/manifest.json','utf8')).rustToolchain)")"
           rustup toolchain install "$rust_channel" --profile minimal
           rustup default "$rust_channel"
-      - name: Test gpui_windows_legacy (D3D9 SM2/SM3 VM & soft Liquid Glass)
-        run: cargo test --manifest-path packages/gpui/vendor/gpui/Cargo.toml -p gpui_windows_legacy
-      - name: Test host-legacy E2E (Willow House Preview & TLS 1.3 ML-KEM Hub)
-        run: cargo test --manifest-path packages/gpui/vendor/gpuix/packages/host-legacy/Cargo.toml
+      - name: Test gpui_windows_legacy (D3D9 SM2/SM3 VM, soft Liquid Glass & Win95 8-bit dither)
+        run: |
+          cargo test --manifest-path packages/gpui/vendor/gpui/Cargo.toml -p gpui_windows_legacy
+          cargo test --manifest-path packages/gpui/vendor/gpui/Cargo.toml -p gpui_windows_legacy --features target-win95
+      - name: Test host-legacy E2E (Willow House Preview, TLS 1.3 ML-KEM Hub & Win95 non-tokio net)
+        run: |
+          cargo test --manifest-path packages/gpui/vendor/gpuix/packages/host-legacy/Cargo.toml
+          cargo test --manifest-path packages/gpui/vendor/gpuix/packages/host-legacy/Cargo.toml --no-default-features --features target-win95
 
   package-legacy-windows:
     name: Build & package Windows legacy (${{ matrix.arch }})
@@ -95,10 +103,10 @@ jobs:
             vs_dev_arch: amd64
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v7.1.0
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.2.0
         with:
-          node-version: '24'
+          node-version: '26'
           cache: pnpm
       - uses: oven-sh/setup-bun@v2
         with:
@@ -119,6 +127,9 @@ jobs:
           $llvmBin = Join-Path $sysroot "lib\rustlib\x86_64-pc-windows-msvc\bin"
           if (Test-Path $llvmBin) {
             Add-Content -Path $env:GITHUB_PATH -Value $llvmBin
+          }
+          if (Test-Path "C:\Program Files\LLVM\bin") {
+            Add-Content -Path $env:GITHUB_PATH -Value "C:\Program Files\LLVM\bin"
           }
       - name: Download MIT YY-Thunks (v1.2.3)
         shell: pwsh
@@ -193,3 +204,165 @@ jobs:
             apps/desktop/out/gpui-legacy/dist-${{ matrix.arch }}/*.exe
             apps/desktop/out/gpui-legacy/dist-${{ matrix.arch }}/*.json
             apps/desktop/out/gpui-legacy/dist-${{ matrix.arch }}/*.txt
+
+  package-win2k-i586:
+    name: Build & package Windows 2000 SP4 (i586, no-SSE2)
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '26'
+          cache: pnpm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - run: pnpm install --frozen-lockfile
+      - name: Build workspace JS dependencies and legacy bundle
+        run: |
+          pnpm exec turbo run build --filter='@haus/desktop^...' --filter='!@gpuix/native' --filter='!@haus/icons'
+          pnpm --filter @haus/icons exec tsc -p tsconfig.build.json
+          pnpm --filter @haus/desktop build:gpui:xp
+      - name: Install Rust toolchain, rust-src, and llvm-tools
+        shell: pwsh
+        run: |
+          $tc = node -e "console.log(JSON.parse(require('fs').readFileSync('packages/gpui/manifest.json','utf8')).rustToolchain)"
+          rustup toolchain install $tc --profile minimal --component rust-src --component llvm-tools
+          rustup default $tc
+          $sysroot = rustc --print sysroot
+          $llvmBin = Join-Path $sysroot "lib\rustlib\x86_64-pc-windows-msvc\bin"
+          if (Test-Path $llvmBin) {
+            Add-Content -Path $env:GITHUB_PATH -Value $llvmBin
+          }
+          if (Test-Path "C:\Program Files\LLVM\bin") {
+            Add-Content -Path $env:GITHUB_PATH -Value "C:\Program Files\LLVM\bin"
+          }
+      - name: Download MIT YY-Thunks (v1.2.3)
+        shell: pwsh
+        run: |
+          $zip = ".cache\yy-thunks\YY-Thunks-Objs.zip"
+          $dest = ".cache\yy-thunks\extracted"
+          New-Item -ItemType Directory -Force -Path ".cache\yy-thunks" | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/Chuyu-Team/YY-Thunks/releases/download/v1.2.3/YY-Thunks-Objs.zip" -OutFile $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne "4dc68ec8784e0afed7284e4393aec672873608161c3a5ae52faf618875d95b81") {
+            throw "YY-Thunks SHA-256 mismatch: $hash"
+          }
+          Expand-Archive -Path $zip -DestinationPath $dest -Force
+      - name: Configure MSVC x86 (IA32) environment and NSIS
+        shell: pwsh
+        run: |
+          $before = @{}
+          Get-ChildItem env: | ForEach-Object { $before[$_.Name] = $_.Value }
+          & "${env:ProgramFiles}\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\Launch-VsDevShell.ps1" -Arch x86 -HostArch amd64 -SkipAutomaticLocation
+          Get-ChildItem env: | ForEach-Object {
+            if ($_.Name -eq 'PATH') {
+              Add-Content -Path $env:GITHUB_PATH -Value $_.Value
+            } elseif (-not $before.ContainsKey($_.Name) -or $before[$_.Name] -ne $_.Value) {
+              Add-Content -Path $env:GITHUB_ENV -Value "$($_.Name)=$($_.Value)"
+            }
+          }
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
+            $nsisDir = "${env:ProgramFiles(x86)}\NSIS"
+            if (-not (Test-Path "$nsisDir\makensis.exe")) {
+              choco install nsis -y --no-progress
+            }
+            if (Test-Path "$nsisDir\makensis.exe") {
+              Add-Content -Path $env:GITHUB_PATH -Value $nsisDir
+            }
+          }
+      - name: Build haus-desktop-win2k.exe (i586 no-SSE2, AWS_LC_SYS_NO_ASM=1)
+        shell: pwsh
+        run: pnpm --filter @haus/desktop build:gpui:win2k --skip-bundle
+      - name: Audit Win2000 i586 PE imports & IA32 ISA purity + package
+        shell: pwsh
+        run: |
+          pnpm --filter @haus/desktop check:pe:win2k
+          pnpm --filter @haus/desktop package:gpui:win2k
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: Haus-desktop-win2k-i586
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            apps/desktop/out/gpui-legacy/dist-win2k/*.zip
+            apps/desktop/out/gpui-legacy/dist-win2k/*.exe
+            apps/desktop/out/gpui-legacy/dist-win2k/*.json
+            apps/desktop/out/gpui-legacy/dist-win2k/*.txt
+
+  package-win95-i586:
+    name: Build & package Stock Windows 95 RTM (4.00.950 / i586)
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '26'
+          cache: pnpm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - run: pnpm install --frozen-lockfile
+      - name: Build workspace JS dependencies and legacy bundle
+        run: |
+          pnpm exec turbo run build --filter='@haus/desktop^...' --filter='!@gpuix/native' --filter='!@haus/icons'
+          pnpm --filter @haus/icons exec tsc -p tsconfig.build.json
+          pnpm --filter @haus/desktop build:gpui:xp
+      - name: Install Rust toolchain, rust-src, and llvm-tools
+        shell: pwsh
+        run: |
+          $tc = node -e "console.log(JSON.parse(require('fs').readFileSync('packages/gpui/manifest.json','utf8')).rustToolchain)"
+          rustup toolchain install $tc --profile minimal --component rust-src --component llvm-tools
+          rustup default $tc
+          $sysroot = rustc --print sysroot
+          $llvmBin = Join-Path $sysroot "lib\rustlib\x86_64-pc-windows-msvc\bin"
+          if (Test-Path $llvmBin) {
+            Add-Content -Path $env:GITHUB_PATH -Value $llvmBin
+          }
+          if (Test-Path "C:\Program Files\LLVM\bin") {
+            Add-Content -Path $env:GITHUB_PATH -Value "C:\Program Files\LLVM\bin"
+          }
+      - name: Configure MSVC x86 (IA32) environment and NSIS
+        shell: pwsh
+        run: |
+          $before = @{}
+          Get-ChildItem env: | ForEach-Object { $before[$_.Name] = $_.Value }
+          & "${env:ProgramFiles}\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\Launch-VsDevShell.ps1" -Arch x86 -HostArch amd64 -SkipAutomaticLocation
+          Get-ChildItem env: | ForEach-Object {
+            if ($_.Name -eq 'PATH') {
+              Add-Content -Path $env:GITHUB_PATH -Value $_.Value
+            } elseif (-not $before.ContainsKey($_.Name) -or $before[$_.Name] -ne $_.Value) {
+              Add-Content -Path $env:GITHUB_ENV -Value "$($_.Name)=$($_.Value)"
+            }
+          }
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
+            $nsisDir = "${env:ProgramFiles(x86)}\NSIS"
+            if (-not (Test-Path "$nsisDir\makensis.exe")) {
+              choco install nsis -y --no-progress
+            }
+            if (Test-Path "$nsisDir\makensis.exe") {
+              Add-Content -Path $env:GITHUB_PATH -Value $nsisDir
+            }
+          }
+      - name: Build haus-desktop-win95.exe (i586 Pentium, crtdll.dll, no-tokio)
+        shell: pwsh
+        run: pnpm --filter @haus/desktop build:gpui:win95 --skip-bundle
+      - name: Audit Win95 RTM PE IAT, zero W-APIs & i586 ISA purity + package
+        shell: pwsh
+        run: |
+          pnpm --filter @haus/desktop check:pe:win95
+          pnpm --filter @haus/desktop package:gpui:win95
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: Haus-desktop-win95-i586
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            apps/desktop/out/gpui-legacy/dist-win95/*.zip
+            apps/desktop/out/gpui-legacy/dist-win95/*.exe
+            apps/desktop/out/gpui-legacy/dist-win95/*.json
+            apps/desktop/out/gpui-legacy/dist-win95/*.txt

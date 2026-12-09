@@ -16,27 +16,45 @@ use itertools::Itertools;
 use windows::Win32::Foundation::{HANDLE, HGLOBAL};
 use windows::Win32::System::DataExchange::{
     CloseClipboard, CountClipboardFormats, EmptyClipboard, EnumClipboardFormats, GetClipboardData,
-    GetClipboardFormatNameW, OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
+    OpenClipboard, SetClipboardData,
 };
 use windows::Win32::System::Memory::{
     GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock,
 };
-use windows::Win32::System::Ole::{CF_DIB, CF_HDROP, CF_UNICODETEXT};
-use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
-use windows::core::{Owned, PCWSTR, w};
+use windows::Win32::System::Ole::{CF_DIB, CF_HDROP, CF_TEXT, CF_UNICODETEXT};
+use windows::Win32::UI::Shell::HDROP;
+use windows::core::Owned;
+
+#[cfg(feature = "target-win95")]
+use windows::Win32::System::DataExchange::{GetClipboardFormatNameA, RegisterClipboardFormatA};
+#[cfg(feature = "target-win95")]
+use windows::Win32::UI::Shell::DragQueryFileA;
+#[cfg(feature = "target-win95")]
+use windows::core::PCSTR;
+
+#[cfg(not(feature = "target-win95"))]
+use windows::Win32::System::DataExchange::{GetClipboardFormatNameW, RegisterClipboardFormatW};
+#[cfg(not(feature = "target-win95"))]
+use windows::Win32::UI::Shell::DragQueryFileW;
+#[cfg(not(feature = "target-win95"))]
+use windows::core::PCWSTR;
+
+#[cfg(feature = "target-win95")]
+use super::util::{acp_to_utf8, utf8_to_acp_null};
+#[cfg(not(feature = "target-win95"))]
+use super::util::to_wide_null;
 
 const DRAGDROP_GET_FILES_COUNT: u32 = 0xFFFF_FFFF;
 
 static CLIPBOARD_HASH_FORMAT: LazyLock<u32> =
-    LazyLock::new(|| register_clipboard_format(w!("GPUI internal text hash")));
+    LazyLock::new(|| register_clipboard_format("GPUI internal text hash"));
 static CLIPBOARD_METADATA_FORMAT: LazyLock<u32> =
-    LazyLock::new(|| register_clipboard_format(w!("GPUI internal metadata")));
+    LazyLock::new(|| register_clipboard_format("GPUI internal metadata"));
 static CLIPBOARD_SVG_FORMAT: LazyLock<u32> =
-    LazyLock::new(|| register_clipboard_format(w!("image/svg+xml")));
-static CLIPBOARD_GIF_FORMAT: LazyLock<u32> = LazyLock::new(|| register_clipboard_format(w!("GIF")));
-static CLIPBOARD_PNG_FORMAT: LazyLock<u32> = LazyLock::new(|| register_clipboard_format(w!("PNG")));
-static CLIPBOARD_JPG_FORMAT: LazyLock<u32> =
-    LazyLock::new(|| register_clipboard_format(w!("JFIF")));
+    LazyLock::new(|| register_clipboard_format("image/svg+xml"));
+static CLIPBOARD_GIF_FORMAT: LazyLock<u32> = LazyLock::new(|| register_clipboard_format("GIF"));
+static CLIPBOARD_PNG_FORMAT: LazyLock<u32> = LazyLock::new(|| register_clipboard_format("PNG"));
+static CLIPBOARD_JPG_FORMAT: LazyLock<u32> = LazyLock::new(|| register_clipboard_format("JFIF"));
 
 static IMAGE_FORMATS_MAP: LazyLock<FxHashMap<u32, ImageFormat>> = LazyLock::new(|| {
     let mut map = FxHashMap::default();
@@ -47,8 +65,17 @@ static IMAGE_FORMATS_MAP: LazyLock<FxHashMap<u32, ImageFormat>> = LazyLock::new(
     map
 });
 
-fn register_clipboard_format(format: PCWSTR) -> u32 {
-    let ret = unsafe { RegisterClipboardFormatW(format) };
+fn register_clipboard_format(format: &str) -> u32 {
+    #[cfg(feature = "target-win95")]
+    let ret = {
+        let ansi = utf8_to_acp_null(format);
+        unsafe { RegisterClipboardFormatA(PCSTR(ansi.as_ptr())) }
+    };
+    #[cfg(not(feature = "target-win95"))]
+    let ret = {
+        let wide = to_wide_null(format);
+        unsafe { RegisterClipboardFormatW(PCWSTR(wide.as_ptr())) }
+    };
     if ret == 0 {
         log::error!(
             "Failed to register clipboard format: {}",
@@ -104,6 +131,7 @@ pub(crate) fn read_from_clipboard() -> Option<ClipboardItem> {
 
     let mut entries = Vec::new();
     let mut have_text = false;
+    let mut have_ansi_fallback = false;
     let mut have_image = false;
     let mut have_files = false;
 
@@ -116,6 +144,8 @@ pub(crate) fn read_from_clipboard() -> Option<ClipboardItem> {
                 entries.push(entry);
                 have_text = true;
             }
+        } else if format == CF_TEXT.0 as u32 {
+            have_ansi_fallback = true;
         } else if !have_image && is_image_format(format) {
             if let Some(entry) = read_image(format) {
                 entries.push(entry);
@@ -129,6 +159,15 @@ pub(crate) fn read_from_clipboard() -> Option<ClipboardItem> {
         }
     }
 
+    #[cfg(feature = "target-win95")]
+    if !have_text && have_ansi_fallback {
+        if let Some(entry) = read_ansi_string() {
+            entries.push(entry);
+        }
+    }
+    #[cfg(not(feature = "target-win95"))]
+    let _ = have_ansi_fallback;
+
     if entries.is_empty() {
         log_unsupported_clipboard_formats();
         return None;
@@ -140,16 +179,32 @@ pub(crate) fn with_file_names<F>(hdrop: HDROP, mut f: F)
 where
     F: FnMut(String),
 {
-    let file_count = unsafe { DragQueryFileW(hdrop, DRAGDROP_GET_FILES_COUNT, None) };
-    for file_index in 0..file_count {
-        let filename_length = unsafe { DragQueryFileW(hdrop, file_index, None) } as usize;
-        let mut buffer = vec![0u16; filename_length + 1];
-        let ret = unsafe { DragQueryFileW(hdrop, file_index, Some(buffer.as_mut_slice())) };
-        if ret == 0 {
-            continue;
+    #[cfg(feature = "target-win95")]
+    {
+        let file_count = unsafe { DragQueryFileA(hdrop, DRAGDROP_GET_FILES_COUNT, None) };
+        for file_index in 0..file_count {
+            let filename_length = unsafe { DragQueryFileA(hdrop, file_index, None) } as usize;
+            let mut buffer = vec![0u8; filename_length + 1];
+            let ret = unsafe { DragQueryFileA(hdrop, file_index, Some(buffer.as_mut_slice())) };
+            if ret == 0 {
+                continue;
+            }
+            f(acp_to_utf8(&buffer[..filename_length]));
         }
-        if let Ok(file_name) = String::from_utf16(&buffer[..filename_length]) {
-            f(file_name);
+    }
+    #[cfg(not(feature = "target-win95"))]
+    {
+        let file_count = unsafe { DragQueryFileW(hdrop, DRAGDROP_GET_FILES_COUNT, None) };
+        for file_index in 0..file_count {
+            let filename_length = unsafe { DragQueryFileW(hdrop, file_index, None) } as usize;
+            let mut buffer = vec![0u16; filename_length + 1];
+            let ret = unsafe { DragQueryFileW(hdrop, file_index, Some(buffer.as_mut_slice())) };
+            if ret == 0 {
+                continue;
+            }
+            if let Ok(file_name) = String::from_utf16(&buffer[..filename_length]) {
+                f(file_name);
+            }
         }
     }
 }
@@ -186,11 +241,24 @@ fn get_clipboard_string(format: u32) -> Option<String> {
     Some(String::from_utf16_lossy(&slice[..actual_len]))
 }
 
+#[cfg(feature = "target-win95")]
+fn read_ansi_string() -> Option<ClipboardEntry> {
+    let locked = get_clipboard_data(CF_TEXT.0 as u32)?;
+    let text = acp_to_utf8(locked.as_bytes());
+    let metadata = read_clipboard_metadata(&text);
+    Some(ClipboardEntry::String(ClipboardString { text, metadata }))
+}
+
 fn is_image_format(format: u32) -> bool {
     IMAGE_FORMATS_MAP.contains_key(&format) || format == CF_DIB.0 as u32
 }
 
 fn write_string(item: &ClipboardString) -> Result<()> {
+    #[cfg(feature = "target-win95")]
+    {
+        let ansi = utf8_to_acp_null(&item.text);
+        set_clipboard_bytes(&ansi, CF_TEXT.0 as u32)?;
+    }
     let wide: Vec<u16> = item.text.encode_utf16().chain(Some(0)).collect_vec();
     set_clipboard_bytes(&wide, CF_UNICODETEXT.0 as u32)?;
 
@@ -311,9 +379,18 @@ fn log_unsupported_clipboard_formats() {
     let mut format = 0;
     for _ in 0..count {
         format = unsafe { EnumClipboardFormats(format) };
-        let mut buffer = [0u16; 64];
-        unsafe { GetClipboardFormatNameW(format, &mut buffer) };
-        let name = String::from_utf16_lossy(&buffer);
+        #[cfg(feature = "target-win95")]
+        let name = {
+            let mut buffer = [0u8; 64];
+            unsafe { GetClipboardFormatNameA(format, &mut buffer) };
+            acp_to_utf8(&buffer)
+        };
+        #[cfg(not(feature = "target-win95"))]
+        let name = {
+            let mut buffer = [0u16; 64];
+            unsafe { GetClipboardFormatNameW(format, &mut buffer) };
+            String::from_utf16_lossy(&buffer)
+        };
         log::debug!("Unsupported clipboard format: {format} ({name})");
     }
 }
