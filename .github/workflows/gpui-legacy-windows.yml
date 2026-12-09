@@ -146,12 +146,16 @@ jobs:
       - name: Configure MSVC environment and NSIS
         shell: pwsh
         run: |
-          $before = @{}
+          $before = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
           Get-ChildItem env: | ForEach-Object { $before[$_.Name] = $_.Value }
+          $beforePaths = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+          ($env:PATH -split ';') | Where-Object { $_ } | ForEach-Object { [void]$beforePaths.Add($_) }
           & "${env:ProgramFiles}\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\Launch-VsDevShell.ps1" -Arch ${{ matrix.vs_dev_arch }} -HostArch amd64 -SkipAutomaticLocation
           Get-ChildItem env: | ForEach-Object {
-            if ($_.Name -eq 'PATH') {
-              Add-Content -Path $env:GITHUB_PATH -Value $_.Value
+            if ($_.Name -ieq 'PATH') {
+              ($_.Value -split ';') | Where-Object { $_ -and -not $beforePaths.Contains($_) } | ForEach-Object {
+                Add-Content -Path $env:GITHUB_PATH -Value $_
+              }
             } elseif (-not $before.ContainsKey($_.Name) -or $before[$_.Name] -ne $_.Value) {
               Add-Content -Path $env:GITHUB_ENV -Value "$($_.Name)=$($_.Value)"
             }
@@ -254,15 +258,22 @@ jobs:
       - name: Configure MSVC x86 (IA32) environment and NSIS
         shell: pwsh
         run: |
-          $before = @{}
+          $before = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
           Get-ChildItem env: | ForEach-Object { $before[$_.Name] = $_.Value }
+          $beforePaths = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+          ($env:PATH -split ';') | Where-Object { $_ } | ForEach-Object { [void]$beforePaths.Add($_) }
           & "${env:ProgramFiles}\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\Launch-VsDevShell.ps1" -Arch x86 -HostArch amd64 -SkipAutomaticLocation
           Get-ChildItem env: | ForEach-Object {
-            if ($_.Name -eq 'PATH') {
-              Add-Content -Path $env:GITHUB_PATH -Value $_.Value
+            if ($_.Name -ieq 'PATH') {
+              ($_.Value -split ';') | Where-Object { $_ -and -not $beforePaths.Contains($_) } | ForEach-Object {
+                Add-Content -Path $env:GITHUB_PATH -Value $_
+              }
             } elseif (-not $before.ContainsKey($_.Name) -or $before[$_.Name] -ne $_.Value) {
               Add-Content -Path $env:GITHUB_ENV -Value "$($_.Name)=$($_.Value)"
             }
+          }
+          if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) {
+            choco install ninja -y --no-progress
           }
           if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
             $nsisDir = "${env:ProgramFiles(x86)}\NSIS"
@@ -329,15 +340,22 @@ jobs:
       - name: Configure MSVC x86 (IA32) environment and NSIS
         shell: pwsh
         run: |
-          $before = @{}
+          $before = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
           Get-ChildItem env: | ForEach-Object { $before[$_.Name] = $_.Value }
+          $beforePaths = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+          ($env:PATH -split ';') | Where-Object { $_ } | ForEach-Object { [void]$beforePaths.Add($_) }
           & "${env:ProgramFiles}\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\Launch-VsDevShell.ps1" -Arch x86 -HostArch amd64 -SkipAutomaticLocation
           Get-ChildItem env: | ForEach-Object {
-            if ($_.Name -eq 'PATH') {
-              Add-Content -Path $env:GITHUB_PATH -Value $_.Value
+            if ($_.Name -ieq 'PATH') {
+              ($_.Value -split ';') | Where-Object { $_ -and -not $beforePaths.Contains($_) } | ForEach-Object {
+                Add-Content -Path $env:GITHUB_PATH -Value $_
+              }
             } elseif (-not $before.ContainsKey($_.Name) -or $before[$_.Name] -ne $_.Value) {
               Add-Content -Path $env:GITHUB_ENV -Value "$($_.Name)=$($_.Value)"
             }
+          }
+          if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) {
+            choco install ninja -y --no-progress
           }
           if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
             $nsisDir = "${env:ProgramFiles(x86)}\NSIS"
