@@ -140,6 +140,35 @@ function patchStdWindowsSysWin95(orig: string, srcPath: string): string {
   return orig.replaceAll('"ws2_32.dll"', '"wsock32.dll"');
 }
 
+function patchStdStdioWin95(orig: string, srcPath: string): string {
+  const getHandleNeedle = `    if handle == c::INVALID_HANDLE_VALUE {
+        Err(io::Error::last_os_error())
+    } else if handle.is_null() {`;
+  const ebadfNeedle = `pub fn is_ebadf(err: &io::Error) -> bool {
+    err.raw_os_error() == Some(c::ERROR_INVALID_HANDLE as i32)
+}`;
+  if (!orig.includes(getHandleNeedle) || !orig.includes(ebadfNeedle)) {
+    throw new Error(`Unexpected std sys/stdio/windows.rs format at ${srcPath}`);
+  }
+  // Stock Win95/98/ME GUI apps (/SUBSYSTEM:WINDOWS) return INVALID_HANDLE_VALUE with
+  // GetLastError()==0 from GetStdHandle (instead of NT's NULL), which made eprintln!/println!
+  // panic with "failed printing to stderr: The operation completed successfully. (os error 0)".
+  return orig
+    .replace(
+      getHandleNeedle,
+      `    if handle == c::INVALID_HANDLE_VALUE || handle.is_null() {
+        Err(io::Error::from_raw_os_error(c::ERROR_INVALID_HANDLE as i32))
+    } else if false {`,
+    )
+    .replace(
+      ebadfNeedle,
+      `pub fn is_ebadf(err: &io::Error) -> bool {
+    matches!(err.raw_os_error(), Some(0) | Some(6))
+}`,
+    )
+    .replaceAll('c::WC_ERR_INVALID_CHARS', '0');
+}
+
 function main(): void {
   const scriptDir = import.meta.dirname;
   const desktopRoot = resolve(scriptDir, '../../..');
@@ -224,6 +253,10 @@ function main(): void {
         {
           relPath: 'lib/rustlib/src/rust/library/std/src/sys/pal/windows/c/windows_sys.rs',
           apply: patchStdWindowsSysWin95,
+        },
+        {
+          relPath: 'lib/rustlib/src/rust/library/std/src/sys/stdio/windows.rs',
+          apply: patchStdStdioWin95,
         },
       ],
     );

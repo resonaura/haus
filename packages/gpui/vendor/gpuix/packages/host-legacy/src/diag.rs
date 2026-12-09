@@ -117,7 +117,7 @@ pub fn install_panic_hook() {
         write_diagnostic_log("PANIC", &text);
         prev(info);
         if show_dialog {
-            show_error_dialog("Haus Desktop — Fatal Error", &text);
+            show_error_dialog("Haus Desktop - Fatal Error", &text);
         }
     }));
 }
@@ -131,11 +131,11 @@ pub fn run_entrypoint() -> ! {
         Ok(()) => std::process::exit(0),
         Err(err) => {
             let text = format!("{err:#}");
-            eprintln!("Error: {text}");
+            let _ = writeln!(std::io::stderr(), "Error: {text}");
             write_diagnostic_log("ERROR", &text);
             if should_show_gui_dialog(&args) {
                 show_error_dialog(
-                    "Haus Desktop — Startup Error",
+                    "Haus Desktop - Startup Error",
                     &format!("{text}\n\nDetails were also saved to haus-legacy.log."),
                 );
             }

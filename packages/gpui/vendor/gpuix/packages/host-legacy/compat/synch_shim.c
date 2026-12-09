@@ -48,6 +48,12 @@ extern BOOL WINAPI WaitOnAddress(
 );
 extern void WINAPI WakeByAddressSingle(void *Address);
 extern void WINAPI WakeByAddressAll(void *Address);
+#ifndef HAUS_USE_MSVCRT
+extern BOOL WINAPI ProcessPrng(PBYTE pbData, SIZE_T cbData);
+static BOOLEAN WINAPI haus_win95_rtl_gen_random(PVOID buf, ULONG len) {
+    return ProcessPrng((PBYTE)buf, (SIZE_T)len) ? 1 : 0;
+}
+#endif
 
 typedef HMODULE (WINAPI *haus_gmha_fn)(LPCSTR);
 typedef FARPROC (WINAPI *haus_gpa_fn)(HMODULE, LPCSTR);
@@ -196,5 +202,18 @@ FARPROC WINAPI GetProcAddress(HMODULE hModule, LPCSTR lpProcName) {
     }
     haus_init_real_loader_fns();
     gpa = haus_real_gpa;
-    return gpa ? gpa(hModule, lpProcName) : NULL;
+    {
+        FARPROC res = gpa ? gpa(hModule, lpProcName) : NULL;
+#ifndef HAUS_USE_MSVCRT
+        if (!res && (uintptr_t)lpProcName > 0xFFFFu) {
+            if (haus_ascii_streq(lpProcName, "SystemFunction036")) {
+                return (FARPROC)(void *)haus_win95_rtl_gen_random;
+            }
+            if (haus_ascii_streq(lpProcName, "ProcessPrng")) {
+                return (FARPROC)(void *)ProcessPrng;
+            }
+        }
+#endif
+        return res;
+    }
 }
