@@ -59,7 +59,7 @@ void __fastcall __security_check_cookie(uintptr_t cookie) {
 __declspec(naked) void __cdecl _chkstk(void) {
     __asm {
         push ecx
-        lea ecx, [esp + 8]
+        lea ecx, [esp + 4]
         sub ecx, eax
         sbb eax, eax
         not eax
@@ -68,17 +68,17 @@ __declspec(naked) void __cdecl _chkstk(void) {
         and eax, 0xFFFFF000
     cs10:
         cmp ecx, eax
-        jb cs20
+        jae cs20
+        sub eax, 0x1000
+        test dword ptr [eax], eax
+        jmp cs10
+    cs20:
         mov eax, ecx
         pop ecx
         xchg eax, esp
         mov eax, dword ptr [eax]
         mov dword ptr [esp], eax
         ret
-    cs20:
-        sub eax, 0x1000
-        test dword ptr [eax], eax
-        jmp cs10
     }
 }
 __declspec(naked) void __cdecl _alloca_probe(void) {

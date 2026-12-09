@@ -109,6 +109,10 @@ static char *haus_w2a_heap(LPCWSTR src) {
     int needed;
     char *buf;
     if (!src) return NULL;
+    /* Strip NT extended-length prefix (`\\?\`) unsupported by Win9x ANSI APIs. */
+    if (src[0] == L'\\' && src[1] == L'\\' && src[2] == L'?' && src[3] == L'\\') {
+        src += 4;
+    }
     needed = WideCharToMultiByte(CP_ACP, 0, src, -1, NULL, 0, NULL, NULL);
     if (needed <= 0) return NULL;
     buf = (char *)malloc((size_t)needed);
@@ -288,7 +292,9 @@ BOOL WINAPI RemoveDirectoryW(LPCWSTR p) {
 }
 HANDLE WINAPI CreateFileW(LPCWSTR fn, DWORD acc, DWORD shr, LPSECURITY_ATTRIBUTES sa, DWORD cd, DWORD fl, HANDLE tmpl) {
     char *a = haus_w2a_heap(fn);
-    HANDLE h = a ? CreateFileA(a, acc, shr, sa, cd, fl, tmpl) : INVALID_HANDLE_VALUE;
+    /* Win95/98/ME CreateFileA rejects FILE_SHARE_DELETE (0x4), which Rust std sets by default. */
+    DWORD win9x_shr = shr & ~0x00000004u;
+    HANDLE h = a ? CreateFileA(a, acc, win9x_shr, sa, cd, fl, tmpl) : INVALID_HANDLE_VALUE;
     free(a); return h;
 }
 BOOL WINAPI DeleteFileW(LPCWSTR p) {
