@@ -296,9 +296,19 @@ BOOL WINAPI RemoveDirectoryW(LPCWSTR p) {
 }
 HANDLE WINAPI CreateFileW(LPCWSTR fn, DWORD acc, DWORD shr, LPSECURITY_ATTRIBUTES sa, DWORD cd, DWORD fl, HANDLE tmpl) {
     char *a = haus_w2a_heap(fn);
-    /* Win95/98/ME CreateFileA rejects FILE_SHARE_DELETE (0x4), which Rust std sets by default. */
+    /* Win95/98/ME CreateFileA rejects FILE_SHARE_DELETE (0x4), NT-only flags
+       (BACKUP_SEMANTICS, POSIX_SEMANTICS, OPEN_REPARSE_POINT, SECURITY_SQOS_*),
+       and NT-specific append access masks without GENERIC_WRITE (os error 87). */
+    DWORD win9x_acc = acc;
+    if ((win9x_acc & 0x00000004u) && !(win9x_acc & GENERIC_WRITE)) {
+        win9x_acc = (win9x_acc & GENERIC_READ) | GENERIC_WRITE;
+    }
     DWORD win9x_shr = shr & ~0x00000004u;
-    HANDLE h = a ? CreateFileA(a, acc, win9x_shr, sa, cd, fl, tmpl) : INVALID_HANDLE_VALUE;
+    DWORD win9x_fl = fl & ~0x033F0000u;
+    HANDLE h = a ? CreateFileA(a, win9x_acc, win9x_shr, sa, cd, win9x_fl, tmpl) : INVALID_HANDLE_VALUE;
+    if (h != INVALID_HANDLE_VALUE && (acc & 0x00000004u) && !(acc & 0x00000002u)) {
+        SetFilePointer(h, 0, NULL, FILE_END);
+    }
     free(a); return h;
 }
 BOOL WINAPI DeleteFileW(LPCWSTR p) {

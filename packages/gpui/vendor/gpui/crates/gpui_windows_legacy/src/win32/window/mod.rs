@@ -214,10 +214,18 @@ impl LegacyWindowsWindow {
         let phys_bounds = target_bounds.to_device_pixels(scale);
         let w_off = inner.state.border_offset.width_offset.get();
         let h_off = inner.state.border_offset.height_offset.get();
-        let win_w = (phys_bounds.size.width.0 + w_off).max(64);
-        let win_h = (phys_bounds.size.height.0 + h_off).max(64);
-        let win_x = phys_bounds.origin.x.0 - w_off / 2;
-        let win_y = phys_bounds.origin.y.0 - h_off / 2;
+        let mut win_w = (phys_bounds.size.width.0 + w_off).max(64);
+        let mut win_h = (phys_bounds.size.height.0 + h_off).max(64);
+        let mut win_x = phys_bounds.origin.x.0 - w_off / 2;
+        let mut win_y = phys_bounds.origin.y.0 - h_off / 2;
+        if let Some((_, work)) = LegacyDisplay::monitor_rects_for_window(hwnd) {
+            let work_w = (work.right - work.left).max(64);
+            let work_h = (work.bottom - work.top).max(64);
+            win_w = win_w.min(work_w);
+            win_h = win_h.min(work_h);
+            win_x = win_x.clamp(work.left, (work.right - win_w).max(work.left));
+            win_y = win_y.clamp(work.top, (work.bottom - win_h).max(work.top));
+        }
 
         unsafe {
             let _ = SetWindowPos(
