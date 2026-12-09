@@ -106,7 +106,8 @@ RUN cmake -S packages/icons/native -B build-icons -DCMAKE_BUILD_TYPE=Release \
 
 FROM shared-packages AS media-verification
 COPY --from=camera-media-builder /src/build/haus-camera-media /usr/local/bin/haus-camera-media
-RUN --mount=type=bind,source=packages/media/test,target=/workspace/packages/media/test,readonly HAUS_CAMERA_MEDIA_BIN=/usr/local/bin/haus-camera-media pnpm exec vitest run --maxWorkers=1 --exclude '**/._*' packages/media/test/native
+COPY --from=camera-media-builder /src/build/haus-media-output /usr/local/bin/haus-media-output
+RUN --mount=type=bind,source=packages/media/test,target=/workspace/packages/media/test,readonly HAUS_CAMERA_MEDIA_BIN=/usr/local/bin/haus-camera-media HAUS_AUDIO_OUTPUT_BIN=/usr/local/bin/haus-media-output pnpm exec vitest run --maxWorkers=1 --exclude '**/._*' packages/media/test/native
 RUN --mount=type=bind,source=apps/hub/test,target=/workspace/apps/hub/test,readonly HAUS_HUB_TEST_ENTRYPOINT=/prod/hub/dist/main.js pnpm exec vitest run --exclude '**/._*' --testTimeout=90000 apps/hub/test/nvr/storage/workspace.test.ts apps/hub/test/runtime/workspace.test.ts apps/hub/test/runtime/monitoring.test.ts apps/hub/test/runtime/health.test.ts
 
 FROM ghcr.io/astral-sh/uv:0.11 AS uv-bin
@@ -200,15 +201,16 @@ COPY --from=media-verification --chown=node:node /prod/hub ./
 COPY --from=web-builder --chown=node:node /workspace/apps/web/dist ./dist/public
 COPY --from=camera-media-builder /opt/onnxruntime/lib/libonnxruntime* /usr/local/lib/
 COPY --from=camera-media-builder /src/build/haus-camera-media /usr/local/bin/haus-camera-media
+COPY --from=camera-media-builder /src/build/haus-media-output /usr/local/bin/haus-media-output
 COPY --from=camera-media-builder /src/build-vision/haus-vision-worker /usr/local/bin/haus-vision-worker
 COPY --from=camera-media-builder /src/build-icons/haus-icon-worker /usr/local/bin/haus-icon-worker
-RUN ldconfig && chmod 755 /usr/local/bin/haus-camera-media /usr/local/bin/haus-vision-worker /usr/local/bin/haus-icon-worker /usr/local/bin/uv
+RUN ldconfig && chmod 755 /usr/local/bin/haus-camera-media /usr/local/bin/haus-media-output /usr/local/bin/haus-vision-worker /usr/local/bin/haus-icon-worker /usr/local/bin/uv
 RUN node dist/cli/catalog.js seed --out-dir /opt/ha-catalog-seed \
     && mkdir -p /data \
     && ln -sfn /data/ha-flow/config /config \
     && chown -R node:node /data /opt/ha-catalog-seed
 USER node
-ENV NODE_ENV=production HAUS_DATA=/data HAUS_CONTAINER=true HAUS_CATALOG_SEED_DIR=/opt/ha-catalog-seed HAUS_VISION_BIN=/usr/local/bin/haus-vision-worker HAUS_VISION_MODELS_DIR=/data/vision-models HAUS_CAMERA_MEDIA_BIN=/usr/local/bin/haus-camera-media HAUS_ICON_WORKER_BIN=/usr/local/bin/haus-icon-worker HAUS_HA_PYTHON=/opt/ha-venv/bin/python HAUS_HA_REQUIREMENTS_SCRIPT=/app/deploy/requirements.py HAUS_UV_BIN=/usr/local/bin/uv UV_CACHE_DIR=/data/uv-cache
+ENV NODE_ENV=production HAUS_DATA=/data HAUS_CONTAINER=true HAUS_CATALOG_SEED_DIR=/opt/ha-catalog-seed HAUS_VISION_BIN=/usr/local/bin/haus-vision-worker HAUS_VISION_MODELS_DIR=/data/vision-models HAUS_CAMERA_MEDIA_BIN=/usr/local/bin/haus-camera-media HAUS_AUDIO_OUTPUT_BIN=/usr/local/bin/haus-media-output HAUS_ICON_WORKER_BIN=/usr/local/bin/haus-icon-worker HAUS_HA_PYTHON=/opt/ha-venv/bin/python HAUS_HA_REQUIREMENTS_SCRIPT=/app/deploy/requirements.py HAUS_UV_BIN=/usr/local/bin/uv UV_CACHE_DIR=/data/uv-cache
 EXPOSE 4287 8790 8098 8099 8555-8586/udp 8600-8631/udp
 VOLUME ["/data"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=45s CMD ["node", "dist/cli/health.js"]
