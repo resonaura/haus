@@ -234,7 +234,7 @@ impl LegacyWindowInner {
             WM_INPUTLANGCHANGE => self.handle_input_language_changed(),
             WM_SHOWWINDOW => {
                 if wparam.0 == 1 {
-                    self.draw_window(handle, false);
+                    self.state.frame_signal.request();
                 }
                 None
             }
@@ -350,6 +350,7 @@ impl LegacyWindowInner {
             cb(logical_size, scale);
             self.state.callbacks.resize.set(Some(cb));
         }
+        self.state.frame_signal.request();
         Some(0)
     }
 

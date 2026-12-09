@@ -86,8 +86,9 @@ __declspec(naked) void __cdecl _alloca_probe(void) {
 }
 #endif
 
-/* Zeroed IMAGE_TLS_DIRECTORY32 satisfying rustc's /INCLUDE:__tls_used (has-thread-local=false). */
-const unsigned long _tls_used[6] = { 0, 0, 0, 0, 0, 0 };
+/* Minimal valid IMAGE_TLS_DIRECTORY32 satisfying rustc's /INCLUDE:__tls_used (has-thread-local=false). */
+static unsigned long haus_tls_index_slot = 0;
+const unsigned long _tls_used[6] = { 0, 0, (unsigned long)&haus_tls_index_slot, 0, 0, 0 };
 
 static uint64_t __cdecl haus_aulldiv(uint64_t a, uint64_t b) {
     uint64_t q = 0, r = 0;

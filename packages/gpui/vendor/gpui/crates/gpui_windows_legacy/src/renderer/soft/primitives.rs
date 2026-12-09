@@ -7,7 +7,9 @@
 
 use gpui::{BorderStyle, Bounds, Corners, Path, Quad, ScaledPixels, Shadow, Underline};
 
-use super::color::{blend_bgra_over, decode_background, eval_background, hsla_to_rgba};
+use super::color::{
+    PreparedBackground, blend_bgra_over, decode_background, hsla_to_rgba, u8_from_norm,
+};
 
 /// Intersected integer pixel rectangle `[x0, x1) x [y0, y1)` within a tile band.
 #[derive(Clone, Copy)]
@@ -87,20 +89,34 @@ pub(crate) fn rounded_rect_sdf(
     }
 }
 
-pub(crate) fn rasterize_quad(
-    quad: &Quad,
-    fb: &mut [u8],
-    fb_w: i32,
-    band_y0: i32,
-    band_y1: i32,
-) {
-    let Some(clip) = ClipRect::from_bounds(
-        &quad.bounds,
-        &quad.content_mask.bounds,
-        fb_w,
-        band_y0,
-        band_y1,
-    ) else {
+/// Computes an integer horizontal span `[x0, x1)` within `[clip_x0, clip_x1)` where
+/// `rounded_rect_sdf` is guaranteed `<= -0.501` (exact full interior coverage, zero border).
+#[inline]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn rounded_rect_interior_span(
+    py: f32, cx: f32, cy: f32, hw: f32, hh: f32, max_r: f32, clip_x0: i32, clip_x1: i32,
+) -> (i32, i32) {
+    let ay = (py - cy).abs();
+    if ay > hh - 0.501 {
+        return (clip_x1, clip_x1);
+    }
+    let r_lim = max_r.min(hw.min(hh)).max(0.501);
+    let span_half = hw - if ay <= hh - r_lim { 0.501 } else { r_lim };
+    if span_half <= 0.0 {
+        return (clip_x1, clip_x1);
+    }
+    let x0 = ((cx - span_half - 0.5).ceil() as i32).clamp(clip_x0, clip_x1);
+    let x1 = (((cx + span_half - 0.5).floor() as i32) + 1).clamp(x0, clip_x1);
+    (x0, x1)
+}
+
+#[inline]
+fn max_corner_radius(r: Corners<ScaledPixels>) -> f32 {
+    r.top_left.0.max(r.top_right.0).max(r.bottom_right.0).max(r.bottom_left.0)
+}
+
+pub(crate) fn rasterize_quad(quad: &Quad, fb: &mut [u8], fb_w: i32, band_y0: i32, band_y1: i32) {
+    let Some(clip) = ClipRect::from_bounds(&quad.bounds, &quad.content_mask.bounds, fb_w, band_y0, band_y1) else {
         return;
     };
 
@@ -114,82 +130,90 @@ pub(crate) fn rasterize_quad(
     }
 
     let border_rgba = hsla_to_rgba(quad.border_color);
-    let x0 = quad.bounds.origin.x.0;
-    let y0 = quad.bounds.origin.y.0;
-    let w = quad.bounds.size.width.0;
-    let h = quad.bounds.size.height.0;
-    let cx = x0 + w * 0.5;
-    let cy = y0 + h * 0.5;
-    let half_w = w * 0.5;
-    let half_h = h * 0.5;
-    let inner_cx = x0 + bw.left.0 + (w - bw.left.0 - bw.right.0) * 0.5;
-    let inner_cy = y0 + bw.top.0 + (h - bw.top.0 - bw.bottom.0) * 0.5;
+    let (x0, y0, w, h) = (
+        quad.bounds.origin.x.0,
+        quad.bounds.origin.y.0,
+        quad.bounds.size.width.0,
+        quad.bounds.size.height.0,
+    );
+    let prepared = PreparedBackground::new(bg, x0, y0, w, h);
+    let solid_opaque = match prepared {
+        PreparedBackground::Solid(c) if c[3] >= 0.999 => {
+            Some([u8_from_norm(c[2]), u8_from_norm(c[1]), u8_from_norm(c[0]), 255])
+        }
+        _ => None,
+    };
+    let (half_w, half_h) = (w * 0.5, h * 0.5);
+    let (cx, cy) = (x0 + half_w, y0 + half_h);
+    let max_r = max_corner_radius(quad.corner_radii);
     let inner_hw = ((w - bw.left.0 - bw.right.0) * 0.5).max(0.0);
     let inner_hh = ((h - bw.top.0 - bw.bottom.0) * 0.5).max(0.0);
+    let (inner_cx, inner_cy) = (x0 + bw.left.0 + inner_hw, y0 + bw.top.0 + inner_hh);
     let inner_radii = Corners {
         top_left: ScaledPixels((quad.corner_radii.top_left.0 - bw.left.0.max(bw.top.0)).max(0.0)),
-        top_right: ScaledPixels(
-            (quad.corner_radii.top_right.0 - bw.right.0.max(bw.top.0)).max(0.0),
-        ),
-        bottom_right: ScaledPixels(
-            (quad.corner_radii.bottom_right.0 - bw.right.0.max(bw.bottom.0)).max(0.0),
-        ),
-        bottom_left: ScaledPixels(
-            (quad.corner_radii.bottom_left.0 - bw.left.0.max(bw.bottom.0)).max(0.0),
-        ),
+        top_right: ScaledPixels((quad.corner_radii.top_right.0 - bw.right.0.max(bw.top.0)).max(0.0)),
+        bottom_right: ScaledPixels((quad.corner_radii.bottom_right.0 - bw.right.0.max(bw.bottom.0)).max(0.0)),
+        bottom_left: ScaledPixels((quad.corner_radii.bottom_left.0 - bw.left.0.max(bw.bottom.0)).max(0.0)),
     };
+    let inner_max_r = max_corner_radius(inner_radii);
     let dashed = quad.border_style == BorderStyle::Dashed;
     let stride = (fb_w as usize) * 4;
+
+    let shade_edge = |x: i32, py: f32, row: &mut [u8]| {
+        let px = x as f32 + 0.5;
+        let dist = rounded_rect_sdf(px - cx, py - cy, half_w, half_h, quad.corner_radii, quad.corner_smoothing);
+        let outer_cov = (0.5 - dist).clamp(0.0, 1.0);
+        if outer_cov <= 0.001 {
+            return;
+        }
+        let dst = &mut row[(x as usize) * 4..(x as usize) * 4 + 4];
+        if has_fill {
+            let fill = prepared.eval(px, py, x0, y0, w, h);
+            blend_bgra_over(dst, fill[0], fill[1], fill[2], fill[3] * outer_cov);
+        }
+        if has_border {
+            let inner_dist = rounded_rect_sdf(
+                px - inner_cx, py - inner_cy, inner_hw, inner_hh, inner_radii, quad.corner_smoothing,
+            );
+            let mut border_cov = outer_cov * (0.5 + inner_dist).clamp(0.0, 1.0);
+            if dashed && border_cov > 0.001 && ((px - x0) + (py - y0)).rem_euclid(10.0) > 6.0 {
+                border_cov = 0.0;
+            }
+            if border_cov > 0.001 {
+                blend_bgra_over(dst, border_rgba[0], border_rgba[1], border_rgba[2], border_rgba[3] * border_cov);
+            }
+        }
+    };
 
     for y in clip.y0..clip.y1 {
         let py = y as f32 + 0.5;
         let row_off = ((y - band_y0) as usize) * stride;
-        for x in clip.x0..clip.x1 {
-            let px = x as f32 + 0.5;
-            let dist = rounded_rect_sdf(
-                px - cx,
-                py - cy,
-                half_w,
-                half_h,
-                quad.corner_radii,
-                quad.corner_smoothing,
+        let row = &mut fb[row_off..row_off + stride];
+        let (mut in_x0, mut in_x1) =
+            rounded_rect_interior_span(py, cx, cy, half_w, half_h, max_r, clip.x0, clip.x1);
+        if has_border && in_x0 < in_x1 {
+            (in_x0, in_x1) = rounded_rect_interior_span(
+                py, inner_cx, inner_cy, inner_hw, inner_hh, inner_max_r, in_x0, in_x1,
             );
-            let outer_cov = (0.5 - dist).clamp(0.0, 1.0);
-            if outer_cov <= 0.001 {
-                continue;
-            }
-
-            let dst = &mut fb[row_off + (x as usize) * 4..row_off + (x as usize) * 4 + 4];
-            if has_fill {
-                let fill = eval_background(&bg, px, py, x0, y0, w, h);
-                blend_bgra_over(dst, fill[0], fill[1], fill[2], fill[3] * outer_cov);
-            }
-            if has_border {
-                let inner_dist = rounded_rect_sdf(
-                    px - inner_cx,
-                    py - inner_cy,
-                    inner_hw,
-                    inner_hh,
-                    inner_radii,
-                    quad.corner_smoothing,
-                );
-                let mut border_cov = outer_cov * (0.5 + inner_dist).clamp(0.0, 1.0);
-                if dashed && border_cov > 0.001 {
-                    let perim = ((px - x0) + (py - y0)).rem_euclid(10.0);
-                    if perim > 6.0 {
-                        border_cov = 0.0;
-                    }
+        }
+        for x in clip.x0..in_x0 {
+            shade_edge(x, py, row);
+        }
+        if has_fill && in_x0 < in_x1 {
+            if let Some(bgra) = solid_opaque {
+                for px in row[(in_x0 as usize) * 4..(in_x1 as usize) * 4].chunks_exact_mut(4) {
+                    px.copy_from_slice(&bgra);
                 }
-                if border_cov > 0.001 {
-                    blend_bgra_over(
-                        dst,
-                        border_rgba[0],
-                        border_rgba[1],
-                        border_rgba[2],
-                        border_rgba[3] * border_cov,
-                    );
+            } else {
+                for x in in_x0..in_x1 {
+                    let fill = prepared.eval(x as f32 + 0.5, py, x0, y0, w, h);
+                    let dst = &mut row[(x as usize) * 4..(x as usize) * 4 + 4];
+                    blend_bgra_over(dst, fill[0], fill[1], fill[2], fill[3]);
                 }
             }
+        }
+        for x in in_x1..clip.x1 {
+            shade_edge(x, py, row);
         }
     }
 }
@@ -253,12 +277,23 @@ pub(crate) fn rasterize_shadow(
     let ehw = shadow.element_bounds.size.width.0 * 0.5;
     let ehh = shadow.element_bounds.size.height.0 * 0.5;
     let inv_sqrt2_sigma = 1.0 / (std::f32::consts::SQRT_2 * sigma);
+    let elem_max_r = max_corner_radius(shadow.element_corner_radii);
     let stride = (fb_w as usize) * 4;
 
     for y in clip.y0..clip.y1 {
         let py = y as f32 + 0.5;
         let row_off = ((y - band_y0) as usize) * stride;
-        for x in clip.x0..clip.x1 {
+        let (skip_x0, skip_x1) = if shadow.inset == 0 && has_elem {
+            rounded_rect_interior_span(py, ecx, ecy, ehw, ehh, elem_max_r, clip.x0, clip.x1)
+        } else {
+            (clip.x1, clip.x1)
+        };
+        let mut x = clip.x0;
+        while x < clip.x1 {
+            if x == skip_x0 && skip_x0 < skip_x1 {
+                x = skip_x1;
+                continue;
+            }
             let px = x as f32 + 0.5;
             let dist = rounded_rect_sdf(
                 px - scx,
@@ -288,11 +323,11 @@ pub(crate) fn rasterize_shadow(
                 };
                 alpha *= elem_clip;
             }
-            if alpha <= 0.002 {
-                continue;
+            if alpha > 0.002 {
+                let dst = &mut fb[row_off + (x as usize) * 4..row_off + (x as usize) * 4 + 4];
+                blend_bgra_over(dst, rgba[0], rgba[1], rgba[2], rgba[3] * alpha);
             }
-            let dst = &mut fb[row_off + (x as usize) * 4..row_off + (x as usize) * 4 + 4];
-            blend_bgra_over(dst, rgba[0], rgba[1], rgba[2], rgba[3] * alpha);
+            x += 1;
         }
     }
 }
@@ -373,6 +408,7 @@ pub(crate) fn rasterize_path(
     let by = path.bounds.origin.y.0;
     let bw = path.bounds.size.width.0;
     let bh = path.bounds.size.height.0;
+    let prepared = PreparedBackground::new(bg, bx, by, bw, bh);
     let stride = (fb_w as usize) * 4;
 
     for tri in path.vertices.chunks_exact(3) {
@@ -415,7 +451,7 @@ pub(crate) fn rasterize_path(
                 if st_x * st_x - st_y > 0.0 {
                     continue;
                 }
-                let color = eval_background(&bg, px, py, bx, by, bw, bh);
+                let color = prepared.eval(px, py, bx, by, bw, bh);
                 let dst = &mut fb[row_off + (x as usize) * 4..row_off + (x as usize) * 4 + 4];
                 blend_bgra_over(dst, color[0], color[1], color[2], color[3]);
             }

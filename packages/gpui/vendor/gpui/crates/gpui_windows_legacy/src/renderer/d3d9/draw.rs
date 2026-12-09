@@ -74,6 +74,12 @@ impl D3d9Renderer {
         }
     }
 
+    pub fn present_cached(&mut self) {
+        if self.frame_seq > 0 && matches!(self.d3d.check_device_ready(), DeviceReady::Ready) {
+            let _ = self.d3d.present();
+        }
+    }
+
     fn recover_device(&mut self) -> Result<()> {
         self.targets.release_all();
         if !self.d3d.is_ex() {

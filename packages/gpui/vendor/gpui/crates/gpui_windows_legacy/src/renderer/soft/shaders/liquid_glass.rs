@@ -122,7 +122,10 @@ pub(super) fn shade_liquid_glass(
     let in_bevel = inside < z_r + 1.0;
 
     // Flat-interior early-out avoids 4x finite-diff SDF + 8-Rooks on >80% of glass card area.
-    let (n_edge, n_out) = if in_bevel || native_rim > 0.5 || specular_dial > 0.001 || edge_highlight > 0.001 {
+    let need_normals = in_bevel
+        || (inside < 10.0
+            && (native_rim > 0.5 || specular_dial > 0.001 || edge_highlight > 0.001));
+    let (n_edge, n_out) = if need_normals {
         let grad_eps = 0.75;
         let sdf_dx = haus_glass_shape(px + grad_eps, py, hw, hh, corner_r)[0]
             - haus_glass_shape(px - grad_eps, py, hw, hh, corner_r)[0];
@@ -197,7 +200,11 @@ pub(super) fn shade_liquid_glass(
         let s = sample_backdrop_elem_uv(quad, backdrop, uv_x, uv_y);
         [s[0], s[1], s[2]]
     } else {
-        let disp_edge = haus_bevel_disp(inside, z_r, ior);
+        let disp_edge = if in_bevel {
+            haus_bevel_disp(inside, z_r, ior)
+        } else {
+            0.0
+        };
         let refr_x = -px * zoom_factor - n_out[0] * (disp_edge * edge_amount);
         let refr_y = -py * zoom_factor - n_out[1] * (disp_edge * edge_amount);
         let chroma_x = -n_out[0] * (refr_sign * disp_edge * 3.8 * dispersion)

@@ -242,6 +242,8 @@ pub(crate) fn rasterize_shader_quad(
     } else {
         Default::default()
     };
+    let grad_prep = (classified.kind == HausShaderKind::Gradient)
+        .then(|| rim_gradient::GradientPrep::new(quad));
 
     let bx = quad.bounds.origin.x.0;
     let by = quad.bounds.origin.y.0;
@@ -264,6 +266,28 @@ pub(crate) fn rasterize_shader_quad(
     let log_w = bw * inv_scale;
     let log_h = bh * inv_scale;
     let custom_alpha = classified.custom_shape_alpha;
+    let need_dev_dist = !custom_alpha
+        || matches!(classified.kind, HausShaderKind::Gradient | HausShaderKind::Unknown)
+        || (classified.kind == HausShaderKind::GlassRim
+            && quad.params[8] <= 0.5
+            && quad.params[10] <= 0.5);
+    // GlassRim returns alpha=0 whenever dist_in > 9.5 logical px; skip the interior span bit-identically.
+    let rim_skip_geom = if classified.kind == HausShaderKind::GlassRim && quad.params[8] <= 0.5 {
+        let hw = log_w.max(1.0) * 0.5;
+        let hh = log_h.max(1.0) * 0.5;
+        let r_eff = if quad.params[10] > 0.5 {
+            quad.params[0].abs().min(hw.min(hh)).max(0.001) * 1.528665
+        } else {
+            logical_radii
+                .iter()
+                .copied()
+                .fold(0.0f32, f32::max)
+                .min(hw.min(hh))
+        };
+        Some((hw, hh, r_eff.max(10.0)))
+    } else {
+        None
+    };
     let opacity = quad.opacity.clamp(0.0, 1.0);
     let stride = (fb_w as usize) * 4;
     let y0 = clip.y0 as usize;
@@ -275,17 +299,47 @@ pub(crate) fn rasterize_shader_quad(
         let fy = y as f32 + 0.5;
         let dy = fy - by;
         let uv_y = dy / bh;
-        for x in clip.x0..clip.x1 {
+        let (skip_x0, skip_x1) = if let Some((hw, hh, r_lim)) = rim_skip_geom {
+            let ay = ((uv_y - 0.5) * log_h.max(1.0)).abs();
+            if ay <= hh - 10.0 {
+                let x_margin = if ay <= hh - r_lim { 10.0 } else { r_lim };
+                let span_half = (hw - x_margin) * scale;
+                if span_half > 0.0 {
+                    let cx_dev = bx + bw * 0.5;
+                    let sx0 = ((cx_dev - span_half - 0.5).ceil() as i32).clamp(clip.x0, clip.x1);
+                    let sx1 = (((cx_dev + span_half - 0.5).floor() as i32) + 1).clamp(sx0, clip.x1);
+                    (sx0, sx1)
+                } else {
+                    (clip.x1, clip.x1)
+                }
+            } else {
+                (clip.x1, clip.x1)
+            }
+        } else {
+            (clip.x1, clip.x1)
+        };
+
+        let mut x = clip.x0;
+        while x < clip.x1 {
+            if x == skip_x0 && skip_x0 < skip_x1 {
+                x = skip_x1;
+                continue;
+            }
             let fx = x as f32 + 0.5;
             let dx = fx - bx;
             let uv_x = dx / bw;
-            let dev_dist = sd_rounded_rect(dx - bw * 0.5, dy - bh * 0.5, bw * 0.5, bh * 0.5, dev_radii);
+            let dev_dist = if need_dev_dist {
+                sd_rounded_rect(dx - bw * 0.5, dy - bh * 0.5, bw * 0.5, bh * 0.5, dev_radii)
+            } else {
+                0.0
+            };
             let shape_mask = if custom_alpha {
                 1.0
             } else {
                 (0.5 - dev_dist).clamp(0.0, 1.0)
             };
             if !custom_alpha && shape_mask <= 0.001 {
+                x += 1;
                 continue;
             }
 
@@ -307,6 +361,7 @@ pub(crate) fn rasterize_shader_quad(
                 }
                 HausShaderKind::Gradient => rim_gradient::shade_gradient(
                     quad,
+                    grad_prep.as_ref().expect("grad_prep initialized for Gradient"),
                     uv_x,
                     uv_y,
                     fx,
@@ -331,17 +386,17 @@ pub(crate) fn rasterize_shader_quad(
             };
 
             let alpha = out[3].clamp(0.0, 1.0) * shape_mask * opacity;
-            if alpha <= 0.001 {
-                continue;
+            if alpha > 0.001 {
+                let dst = &mut row[(x as usize) * 4..(x as usize) * 4 + 4];
+                blend_bgra_over(
+                    dst,
+                    out[0].clamp(0.0, 1.0),
+                    out[1].clamp(0.0, 1.0),
+                    out[2].clamp(0.0, 1.0),
+                    alpha,
+                );
             }
-            let dst = &mut row[(x as usize) * 4..(x as usize) * 4 + 4];
-            blend_bgra_over(
-                dst,
-                out[0].clamp(0.0, 1.0),
-                out[1].clamp(0.0, 1.0),
-                out[2].clamp(0.0, 1.0),
-                alpha,
-            );
+            x += 1;
         }
     };
 

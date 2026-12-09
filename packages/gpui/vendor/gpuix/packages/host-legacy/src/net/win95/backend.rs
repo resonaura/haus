@@ -37,7 +37,8 @@ pub struct Win95NetBackend {
 
 impl Win95NetBackend {
     pub fn new(events_tx: Sender<NetEvent>) -> anyhow::Result<Self> {
-        ensure_wsock11()?;
+        // Best-effort WinSock 1.1 init so offline / no-TCP/IP Win95 machines still boot into Preview.
+        let _ = ensure_wsock11();
         Ok(Self {
             events_tx,
             sockets: Arc::new(Mutex::new(HashMap::new())),

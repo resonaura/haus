@@ -11,7 +11,6 @@ mod wndproc;
 
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::{Context as _, Result};
 use gpui::{
@@ -46,7 +45,7 @@ use super::dpi::init_process_dpi_awareness;
 use super::util::{
     SafeHwnd, WM_GPUI_TASK_DISPATCHED_ON_MAIN_THREAD, get_module_handle, post_message,
 };
-use super::vsync::LegacyVsyncProvider;
+use super::vsync::{FrameSignal, LegacyVsyncProvider};
 
 #[cfg(feature = "target-win95")]
 use self::wndproc::PLATFORM_CLASS_NAME_A;
@@ -67,6 +66,7 @@ pub struct LegacyWindowsPlatform {
     handle: HWND,
     ole_initialized: bool,
     graphics_caps: RuntimeGraphicsCapabilities,
+    frame_signal: Arc<FrameSignal>,
 }
 
 impl LegacyWindowsPlatform {
@@ -188,6 +188,7 @@ impl LegacyWindowsPlatform {
             handle,
             ole_initialized,
             graphics_caps,
+            frame_signal: Arc::new(FrameSignal::new()),
         })
     }
 
@@ -215,18 +216,16 @@ impl LegacyWindowsPlatform {
             .map(|h| h.as_raw())
     }
 
-    pub(super) fn spawn_vsync_thread(
-        &self,
-        stop: Arc<AtomicBool>,
-    ) -> Option<std::thread::JoinHandle<()>> {
+    pub(super) fn spawn_vsync_thread(&self) -> Option<std::thread::JoinHandle<()>> {
         let windows = Arc::downgrade(&self.raw_window_handles);
+        let signal = self.frame_signal.clone();
         std::thread::Builder::new()
             .name("gpui-legacy-vsync".to_string())
             .spawn(move || {
                 let mut vsync = LegacyVsyncProvider::new();
-                while !stop.load(Ordering::Relaxed) {
+                while signal.wait_for_request() {
                     vsync.wait_for_vsync();
-                    if stop.load(Ordering::Relaxed) {
+                    if signal.is_stopped() {
                         break;
                     }
                     let Some(all_windows) = windows.upgrade() else {

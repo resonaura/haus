@@ -348,10 +348,15 @@ pub(crate) fn recv_ui_response_raw<T>(
     receiver: std::sync::mpsc::Receiver<T>,
     operation: &str,
 ) -> std::result::Result<T, String> {
-    match receiver.recv_timeout(Duration::from_secs(2)) {
+    let secs = if cfg!(any(feature = "windows-legacy", feature = "windows-legacy-win95")) {
+        30
+    } else {
+        10
+    };
+    match receiver.recv_timeout(Duration::from_secs(secs)) {
         Ok(response) => Ok(response),
         Err(RecvTimeoutError::Timeout) => Err(format!(
-            "Timed out after 2 seconds waiting for {operation}"
+            "Timed out after {secs} seconds waiting for {operation}"
         )),
         Err(RecvTimeoutError::Disconnected) => Err(format!(
             "The GPUI UI thread stopped during {operation}"
@@ -578,10 +583,6 @@ pub(crate) enum UiCommand {
         id: String,
         value: f64,
         response: SyncSender<()>,
-    },
-    GetMotionValue {
-        id: String,
-        response: SyncSender<Option<f64>>,
     },
     AnimateMotionValue {
         id: String,
@@ -866,12 +867,6 @@ pub(crate) async fn run_ui_commands(
                 });
                 response.send(()).ok();
                 res
-            }
-            UiCommand::GetMotionValue { id, response } => {
-                response
-                    .send(crate::motion_values::get_motion_value(&id))
-                    .ok();
-                Ok(())
             }
             UiCommand::AnimateMotionValue {
                 id,
@@ -2892,26 +2887,7 @@ impl GpuixRenderer {
 
     #[napi]
     pub fn get_motion_value(&self, id: String) -> Result<Option<f64>> {
-        #[cfg(target_os = "macos")]
-        return Ok(crate::motion_values::get_motion_value(&id));
-
-        #[cfg(any(target_os = "windows", target_os = "linux", target_os = "freebsd"))]
-        {
-            let (response, receiver) = sync_channel(1);
-            self.send_ui_command(UiCommand::GetMotionValue { id, response })?;
-            return recv_ui_response(receiver, "get_motion_value");
-        }
-
-        #[cfg(not(any(
-            target_os = "macos",
-            target_os = "windows",
-            target_os = "linux",
-            target_os = "freebsd"
-        )))]
-        {
-            let _ = id;
-            Err(Error::from_reason("Unsupported operating system"))
-        }
+        Ok(crate::motion_values::get_motion_value(&id))
     }
 
     #[napi]

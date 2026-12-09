@@ -144,7 +144,7 @@ impl WindowRenderer {
     ) {
         match self {
             #[cfg(all(feature = "d3d9", not(feature = "target-win95")))]
-            Self::D3d9(_) => {}
+            Self::D3d9(r) => r.present_cached(),
             Self::SoftGdi(r) => r.present_cached(target_hdc),
         }
     }

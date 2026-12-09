@@ -110,6 +110,16 @@ pub fn run_cli() -> anyhow::Result<()> {
         let host = LegacyJsHost::new(HostConfig::default())?;
         host.eval_bundle(&source)?;
         let code = host.run_until_exit()?;
+        if !args.iter().any(|arg| arg == "--check-native") && host.latest_renderer().is_none() {
+            let diag = host.diagnostics();
+            let d = diag.lock().unwrap();
+            if !d.uncaught_errors.is_empty() {
+                return Err(anyhow::anyhow!(
+                    "JavaScript startup error:\n{}",
+                    d.uncaught_errors.join("\n")
+                ));
+            }
+        }
         if code != 0 {
             std::process::exit(code);
         }

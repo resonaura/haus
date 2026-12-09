@@ -206,6 +206,8 @@ const WIN2K_THUNKS: &[(&str, &str)] = &[
     ("AddVectoredExceptionHandler", "8"),
     ("GetVolumePathNamesForVolumeNameW", "16"),
     ("RtlCaptureContext", "4"),
+    ("GetModuleHandleA", "4"),
+    ("GetProcAddress", "8"),
     ("getaddrinfo", "16"),
     ("freeaddrinfo", "4"),
 ];
@@ -228,6 +230,7 @@ const WIN95_THUNKS: &[(&str, &str)] = &[
     ("AddVectoredExceptionHandler", "8"), ("RtlCaptureContext", "4"),
     ("FlsAlloc", "4"), ("FlsFree", "4"), ("FlsGetValue", "4"), ("FlsSetValue", "8"),
     ("GetModuleHandleExA", "12"), ("GetModuleHandleExW", "12"),
+    ("GetModuleHandleA", "4"), ("GetProcAddress", "8"),
     ("SetThreadStackGuarantee", "4"), ("IsThreadAFiber", "0"), ("AreFileApisANSI", "0"),
     ("GetFileInformationByHandleEx", "16"), ("SetFileInformationByHandle", "16"),
     ("GetFinalPathNameByHandleW", "16"), ("LockFileEx", "24"), ("CancelIo", "4"),
@@ -304,35 +307,33 @@ fn compile_win2k_thunks(manifest_dir: &Path) -> (Vec<PathBuf>, PathBuf) {
     let src = manifest_dir.join("src").join("win2k_thunks.c");
     let crt_src = manifest_dir.join("compat").join("win95_crt.c");
     let crt_aux_src = manifest_dir.join("compat").join("win2k_crt_aux.c");
-    println!("cargo:rerun-if-changed={}", src.display());
-    println!("cargo:rerun-if-changed={}", crt_src.display());
-    println!("cargo:rerun-if-changed={}", crt_aux_src.display());
-
+    let synch_src = manifest_dir.join("compat").join("synch_shim.c");
+    for p in [&src, &crt_src, &crt_aux_src, &synch_src] {
+        println!("cargo:rerun-if-changed={}", p.display());
+    }
     let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR missing"));
     let obj = out_dir.join("haus_win2k_thunks.obj");
     let crt_obj = out_dir.join("haus_win2k_crt.obj");
     let crt_aux_obj = out_dir.join("haus_win2k_crt_aux.obj");
+    let synch_obj = out_dir.join("haus_win2k_synch_shim.obj");
     let compiler = env::var("CC_i586_haus_windows_msvc")
         .or_else(|_| env::var("CC"))
         .unwrap_or_else(|_| "cl.exe".to_string());
     let cflags = env::var("CFLAGS_i586_haus_windows_msvc").ok();
 
+    let crt_fl = &["/DHAUS_USE_MSVCRT", "/clang:-fno-builtin"];
+    let cl_fl = &["/DHAUS_USE_MSVCRT", "/Oi-"];
+    let msvcrt_fl = &["/DHAUS_USE_MSVCRT"];
     compile_c_object(&compiler, cflags.as_deref(), &src, &obj, &[], &[]);
-    compile_c_object(
-        &compiler,
-        cflags.as_deref(),
-        &crt_src,
-        &crt_obj,
-        &["/DHAUS_USE_MSVCRT", "/clang:-fno-builtin"],
-        &["/DHAUS_USE_MSVCRT", "/Oi-"],
-    );
+    compile_c_object(&compiler, cflags.as_deref(), &crt_src, &crt_obj, crt_fl, cl_fl);
     compile_c_object(&compiler, cflags.as_deref(), &crt_aux_src, &crt_aux_obj, &[], &[]);
+    compile_c_object(&compiler, cflags.as_deref(), &synch_src, &synch_obj, msvcrt_fl, msvcrt_fl);
     let imp_obj = emit_imp_coff(&out_dir, "haus_win2k_thunks_imp.obj", WIN2K_THUNKS);
     let msvcrt_lib = build_def_lib(
         &manifest_dir.join("compat").join("msvcrt_win2k.def"),
         &out_dir.join("msvcrt_win2k.lib"),
     );
-    (vec![obj, imp_obj, crt_obj, crt_aux_obj], msvcrt_lib)
+    (vec![obj, imp_obj, crt_obj, crt_aux_obj, synch_obj], msvcrt_lib)
 }
 
 fn build_def_lib(def_path: &Path, lib_path: &Path) -> PathBuf {
@@ -367,7 +368,7 @@ fn build_def_lib(def_path: &Path, lib_path: &Path) -> PathBuf {
 
 fn compile_win95_compat(manifest_dir: &Path) -> (Vec<PathBuf>, PathBuf) {
     let compat = manifest_dir.join("compat");
-    let files = ["win95_thunks.c", "win95_sync.c", "win95_wide.c", "win95_crt.c"];
+    let files = ["win95_thunks.c", "win95_sync.c", "win95_wide.c", "win95_crt.c", "synch_shim.c"];
     for f in &files {
         println!("cargo:rerun-if-changed={}", compat.join(f).display());
     }
@@ -381,13 +382,15 @@ fn compile_win95_compat(manifest_dir: &Path) -> (Vec<PathBuf>, PathBuf) {
     let sync_obj = out_dir.join("haus_win95_sync.obj");
     let wide_obj = out_dir.join("haus_win95_wide.obj");
     let crt_obj = out_dir.join("haus_win95_crt.obj");
+    let synch_obj = out_dir.join("haus_win95_synch_shim.obj");
     compile_c_object(&compiler, cflags.as_deref(), &compat.join("win95_thunks.c"), &thunks_obj, &[], &[]);
     compile_c_object(&compiler, cflags.as_deref(), &compat.join("win95_sync.c"), &sync_obj, &[], &[]);
     compile_c_object(&compiler, cflags.as_deref(), &compat.join("win95_wide.c"), &wide_obj, &[], &[]);
     compile_c_object(&compiler, cflags.as_deref(), &compat.join("win95_crt.c"), &crt_obj, &["/clang:-fno-builtin"], &["/Oi-"]);
+    compile_c_object(&compiler, cflags.as_deref(), &compat.join("synch_shim.c"), &synch_obj, &[], &[]);
     let imp_obj = emit_imp_coff(&out_dir, "haus_win95_thunks_imp.obj", WIN95_THUNKS);
     let crtdll_lib = build_def_lib(&compat.join("crtdll.def"), &out_dir.join("crtdll.lib"));
-    (vec![thunks_obj, sync_obj, wide_obj, crt_obj, imp_obj], crtdll_lib)
+    (vec![thunks_obj, sync_obj, wide_obj, crt_obj, synch_obj, imp_obj], crtdll_lib)
 }
 
 fn main() {
@@ -429,11 +432,13 @@ fn main() {
             println!("cargo:rustc-link-arg=/ENTRY:mainCRTStartup");
             println!("cargo:rustc-link-arg=/SUBSYSTEM:{subsys_kind},4.00");
             println!("cargo:rustc-link-arg=/OSVERSION:4.00");
+            println!("cargo:rustc-link-arg=/STACK:4194304");
             println!("cargo:rustc-link-arg=/OPT:REF");
             println!("cargo:rustc-link-arg=/OPT:ICF");
         } else if target_env == "gnu" {
             let gnu_subsys = if console { "console" } else { "windows" };
             println!("cargo:rustc-link-arg=-Wl,--subsystem,{gnu_subsys}:4.00");
+            println!("cargo:rustc-link-arg=-Wl,--stack,4194304");
             for lib in ["crtdll", "kernel32", "user32", "gdi32", "advapi32", "shell32", "comdlg32", "wsock32", "winmm"] {
                 println!("cargo:rustc-link-lib={lib}");
             }
@@ -463,14 +468,8 @@ fn main() {
             println!("cargo:rustc-link-arg={}", msvcrt_lib.display());
             println!("cargo:rustc-link-arg=/ALTERNATENAME:??_7type_info@@6B@=_haus_win2k_type_info_vftable");
             for crt_lib in [
-                "libcmt.lib",
-                "msvcrt.lib",
-                "libvcruntime.lib",
-                "vcruntime.lib",
-                "libucrt.lib",
-                "ucrt.lib",
-                "oldnames.lib",
-                "legacy_stdio_definitions.lib",
+                "libcmt.lib", "msvcrt.lib", "libvcruntime.lib", "vcruntime.lib",
+                "libucrt.lib", "ucrt.lib", "oldnames.lib", "legacy_stdio_definitions.lib",
             ] {
                 println!("cargo:rustc-link-arg=/NODEFAULTLIB:{crt_lib}");
             }
@@ -479,6 +478,7 @@ fn main() {
         println!("cargo:rustc-link-arg={}", thunk_obj.display());
         println!("cargo:rustc-link-arg=/SUBSYSTEM:{subsys_kind},{subsys_ver}");
         println!("cargo:rustc-link-arg=/OSVERSION:{subsys_ver}");
+        println!("cargo:rustc-link-arg=/STACK:4194304");
         println!("cargo:rustc-link-arg=/OPT:REF");
         println!("cargo:rustc-link-arg=/OPT:ICF");
         if target_arch == "x86" {
@@ -488,6 +488,7 @@ fn main() {
         let gnu_subsys = if console { "console" } else { "windows" };
         println!("cargo:rustc-link-arg={}", thunk_obj.display());
         println!("cargo:rustc-link-arg=-Wl,--subsystem,{gnu_subsys}:{subsys_ver}");
+        println!("cargo:rustc-link-arg=-Wl,--stack,4194304");
         if target_arch == "x86" {
             println!("cargo:rustc-link-arg=-Wl,--large-address-aware");
         }

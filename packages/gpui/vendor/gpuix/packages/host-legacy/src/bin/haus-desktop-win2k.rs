@@ -10,8 +10,8 @@
     windows_subsystem = "windows"
 )]
 
-fn main() -> anyhow::Result<()> {
+fn main() {
     #[cfg(all(target_os = "windows", feature = "target-win2k"))]
     haus_desktop_legacy::win95_math::keep_alive();
-    haus_desktop_legacy::cli::run_cli()
+    haus_desktop_legacy::diag::run_entrypoint();
 }

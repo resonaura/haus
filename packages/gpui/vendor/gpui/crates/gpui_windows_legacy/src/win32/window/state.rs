@@ -29,6 +29,7 @@ use crate::renderer::WindowRenderer;
 use super::super::display::LegacyDisplay;
 use super::super::events::{ClickState, DrawCoordinator};
 use super::super::util::logical_point;
+use super::super::vsync::FrameSignal;
 
 #[derive(Default)]
 pub(crate) struct WindowCallbacks {
@@ -104,6 +105,7 @@ pub(crate) struct LegacyWindowState {
     pub(crate) nc_button_pressed: Cell<Option<u32>>,
     pub(crate) display: Cell<LegacyDisplay>,
     pub(crate) draw_coordinator: Rc<DrawCoordinator>,
+    pub(crate) frame_signal: Arc<FrameSignal>,
     pub(super) fullscreen: Cell<Option<FullscreenRestore>>,
     pub(super) title: RefCell<String>,
 }

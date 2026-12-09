@@ -8,28 +8,83 @@
 //! Exact CPU shader kernels for `haus.gradient.v1`, `haus.glass-rim.v1`,
 //! and the safe fallback for unrecognized future custom shaders.
 
-use gpui::{ColorSpace, ShaderQuad};
+use gpui::ShaderQuad;
 
 use crate::renderer::shaders::GlassRimMotion;
-use crate::renderer::soft::color::mix_color;
+use crate::renderer::soft::color::{oklab_to_srgb, srgb_to_oklab};
 
 use super::{
     apply_saturation, dither_rgb, dot3, fract, haus_glass_rim, haus_glass_rim_composite,
     haus_glass_shape, mix, mix3, smoothstep,
 };
 
-#[inline]
-fn grad_mix_stop(a: [f32; 4], b: [f32; 4], t: f32, use_oklab: bool) -> [f32; 4] {
-    let space = if use_oklab {
-        ColorSpace::Oklab
-    } else {
-        ColorSpace::Srgb
-    };
-    mix_color(a, b, t, space)
+/// Precomputed per-quad constants for `haus.gradient.v1` eliminating per-pixel
+/// `sin`/`cos`, `powf(2.4)`, and `cbrt()` stop conversions.
+#[derive(Clone, Copy)]
+pub(super) struct GradientPrep {
+    dx: f32,
+    dy: f32,
+    inv_denom: f32,
+    use_oklab: bool,
+    oklab_stops: [[f32; 3]; 4],
 }
 
+impl GradientPrep {
+    pub(super) fn new(quad: &ShaderQuad) -> Self {
+        let angle_rad = quad.params[5];
+        let dx = angle_rad.sin();
+        let dy = -angle_rad.cos();
+        let inv_denom = 1.0 / (dx.abs() + dy.abs()).max(1e-4);
+        let use_oklab = quad.params[7] > 0.5;
+        let oklab_stops = if use_oklab {
+            [
+                srgb_to_oklab([quad.colors[0][0], quad.colors[0][1], quad.colors[0][2]]),
+                srgb_to_oklab([quad.colors[1][0], quad.colors[1][1], quad.colors[1][2]]),
+                srgb_to_oklab([quad.colors[2][0], quad.colors[2][1], quad.colors[2][2]]),
+                srgb_to_oklab([quad.colors[3][0], quad.colors[3][1], quad.colors[3][2]]),
+            ]
+        } else {
+            [[0.0; 3]; 4]
+        };
+        Self {
+            dx,
+            dy,
+            inv_denom,
+            use_oklab,
+            oklab_stops,
+        }
+    }
+
+    #[inline]
+    fn mix_stops(&self, quad: &ShaderQuad, i0: usize, i1: usize, t: f32) -> [f32; 4] {
+        let t = t.clamp(0.0, 1.0);
+        let a = quad.colors[i0];
+        let b = quad.colors[i1];
+        let alpha = a[3] + (b[3] - a[3]) * t;
+        if self.use_oklab {
+            let la = self.oklab_stops[i0];
+            let lb = self.oklab_stops[i1];
+            let rgb = oklab_to_srgb([
+                la[0] + (lb[0] - la[0]) * t,
+                la[1] + (lb[1] - la[1]) * t,
+                la[2] + (lb[2] - la[2]) * t,
+            ]);
+            [rgb[0], rgb[1], rgb[2], alpha]
+        } else {
+            [
+                a[0] + (b[0] - a[0]) * t,
+                a[1] + (b[1] - a[1]) * t,
+                a[2] + (b[2] - a[2]) * t,
+                alpha,
+            ]
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 pub(super) fn shade_gradient(
     quad: &ShaderQuad,
+    prep: &GradientPrep,
     uv_x: f32,
     uv_y: f32,
     frag_x: f32,
@@ -40,17 +95,13 @@ pub(super) fn shade_gradient(
     let mode = quad.params[4];
     let angle_rad = quad.params[5];
     let stop_count = quad.params[6];
-    let use_oklab = quad.params[7] > 0.5;
     let cx = quad.params[8];
     let cy = quad.params[9];
     let rx = quad.params[10].max(1e-4);
     let ry = quad.params[11].max(1e-4);
 
     let t = if mode < 0.5 {
-        let dx = angle_rad.sin();
-        let dy = -angle_rad.cos();
-        let denom = (dx.abs() + dy.abs()).max(1e-4);
-        (((uv_x - 0.5) * dx + (uv_y - 0.5) * dy) / denom + 0.5).clamp(0.0, 1.0)
+        (((uv_x - 0.5) * prep.dx + (uv_y - 0.5) * prep.dy) * prep.inv_denom + 0.5).clamp(0.0, 1.0)
     } else if mode < 1.5 {
         ((uv_x - cx) / rx).hypot((uv_y - cy) / ry).clamp(0.0, 1.0)
     } else {
@@ -69,13 +120,13 @@ pub(super) fn shade_gradient(
         quad.colors[0]
     } else if t <= p1 {
         let local = ((t - p0) / (p1 - p0).max(1e-4)).clamp(0.0, 1.0);
-        grad_mix_stop(quad.colors[0], quad.colors[1], local, use_oklab)
+        prep.mix_stops(quad, 0, 1, local)
     } else if stop_count > 2.5 && t <= p2 {
         let local = ((t - p1) / (p2 - p1).max(1e-4)).clamp(0.0, 1.0);
-        grad_mix_stop(quad.colors[1], quad.colors[2], local, use_oklab)
+        prep.mix_stops(quad, 1, 2, local)
     } else if stop_count > 3.5 && t <= p3 {
         let local = ((t - p2) / (p3 - p2).max(1e-4)).clamp(0.0, 1.0);
-        grad_mix_stop(quad.colors[2], quad.colors[3], local, use_oklab)
+        prep.mix_stops(quad, 2, 3, local)
     } else if stop_count > 3.5 {
         quad.colors[3]
     } else if stop_count > 2.5 {

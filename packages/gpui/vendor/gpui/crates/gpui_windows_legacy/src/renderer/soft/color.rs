@@ -84,6 +84,25 @@ fn oklab_to_linear_srgb(l: f32, a: f32, b: f32) -> [f32; 3] {
 }
 
 #[inline]
+pub(crate) fn srgb_to_oklab(rgb: [f32; 3]) -> [f32; 3] {
+    linear_srgb_to_oklab(
+        srgb_to_linear(rgb[0]),
+        srgb_to_linear(rgb[1]),
+        srgb_to_linear(rgb[2]),
+    )
+}
+
+#[inline]
+pub(crate) fn oklab_to_srgb(lab: [f32; 3]) -> [f32; 3] {
+    let rgb = oklab_to_linear_srgb(lab[0], lab[1], lab[2]);
+    [
+        linear_to_srgb(rgb[0]),
+        linear_to_srgb(rgb[1]),
+        linear_to_srgb(rgb[2]),
+    ]
+}
+
+#[inline]
 pub(crate) fn mix_color(a: [f32; 4], b: [f32; 4], t: f32, space: ColorSpace) -> [f32; 4] {
     let t = t.clamp(0.0, 1.0);
     let alpha = a[3] + (b[3] - a[3]) * t;
@@ -95,27 +114,128 @@ pub(crate) fn mix_color(a: [f32; 4], b: [f32; 4], t: f32, space: ColorSpace) -> 
             alpha,
         ],
         ColorSpace::Oklab => {
-            let la = linear_srgb_to_oklab(
-                srgb_to_linear(a[0]),
-                srgb_to_linear(a[1]),
-                srgb_to_linear(a[2]),
-            );
-            let lb = linear_srgb_to_oklab(
-                srgb_to_linear(b[0]),
-                srgb_to_linear(b[1]),
-                srgb_to_linear(b[2]),
-            );
-            let rgb = oklab_to_linear_srgb(
+            let la = srgb_to_oklab([a[0], a[1], a[2]]);
+            let lb = srgb_to_oklab([b[0], b[1], b[2]]);
+            let rgb = oklab_to_srgb([
                 la[0] + (lb[0] - la[0]) * t,
                 la[1] + (lb[1] - la[1]) * t,
                 la[2] + (lb[2] - la[2]) * t,
-            );
-            [
-                linear_to_srgb(rgb[0]),
-                linear_to_srgb(rgb[1]),
-                linear_to_srgb(rgb[2]),
-                alpha,
-            ]
+            ]);
+            [rgb[0], rgb[1], rgb[2], alpha]
+        }
+    }
+}
+
+/// Per-primitive precomputed background evaluator avoiding repeated per-pixel
+/// trig, HSLA->RGBA, and Oklab conversions across solid and gradient quads.
+pub(crate) enum PreparedBackground {
+    Solid([f32; 4]),
+    LinearGradient {
+        dx: f32,
+        dy: f32,
+        cx: f32,
+        cy: f32,
+        inv_len: f32,
+        p0: f32,
+        p1: f32,
+        c0: [f32; 4],
+        c1: [f32; 4],
+        lab0: [f32; 3],
+        lab1: [f32; 3],
+        oklab: bool,
+    },
+    Other(RawBackground),
+}
+
+impl PreparedBackground {
+    pub(crate) fn new(raw: RawBackground, x0: f32, y0: f32, w: f32, h: f32) -> Self {
+        match raw.tag {
+            BG_TAG_SOLID => Self::Solid(hsla_to_rgba(raw.solid)),
+            BG_TAG_LINEAR_GRADIENT => {
+                let angle_rad = raw.gradient_angle_or_pattern_height.to_radians();
+                let dx = angle_rad.sin();
+                let dy = -angle_rad.cos();
+                let half_len = (dx.abs() * w + dy.abs() * h) * 0.5;
+                let inv_len = if half_len > 1e-4 {
+                    1.0 / (2.0 * half_len)
+                } else {
+                    0.0
+                };
+                let c0 = hsla_to_rgba(raw.colors[0].color);
+                let c1 = hsla_to_rgba(raw.colors[1].color);
+                let oklab = matches!(raw.color_space, ColorSpace::Oklab);
+                let (lab0, lab1) = if oklab {
+                    (srgb_to_oklab([c0[0], c0[1], c0[2]]), srgb_to_oklab([c1[0], c1[1], c1[2]]))
+                } else {
+                    ([0.0; 3], [0.0; 3])
+                };
+                Self::LinearGradient {
+                    dx,
+                    dy,
+                    cx: x0 + w * 0.5,
+                    cy: y0 + h * 0.5,
+                    inv_len,
+                    p0: raw.colors[0].percentage,
+                    p1: raw.colors[1].percentage,
+                    c0,
+                    c1,
+                    lab0,
+                    lab1,
+                    oklab,
+                }
+            }
+            _ => Self::Other(raw),
+        }
+    }
+
+    #[inline]
+    pub(crate) fn eval(&self, px: f32, py: f32, x0: f32, y0: f32, w: f32, h: f32) -> [f32; 4] {
+        match self {
+            Self::Solid(rgba) => *rgba,
+            Self::LinearGradient {
+                dx,
+                dy,
+                cx,
+                cy,
+                inv_len,
+                p0,
+                p1,
+                c0,
+                c1,
+                lab0,
+                lab1,
+                oklab,
+            } => {
+                let t_raw = if *inv_len > 0.0 {
+                    ((px - *cx) * *dx + (py - *cy) * *dy) * *inv_len + 0.5
+                } else {
+                    0.0
+                };
+                let t = if (*p1 - *p0).abs() > 1e-5 {
+                    ((t_raw - *p0) / (*p1 - *p0)).clamp(0.0, 1.0)
+                } else if t_raw < *p0 {
+                    0.0
+                } else {
+                    1.0
+                };
+                let alpha = c0[3] + (c1[3] - c0[3]) * t;
+                if *oklab {
+                    let rgb = oklab_to_srgb([
+                        lab0[0] + (lab1[0] - lab0[0]) * t,
+                        lab0[1] + (lab1[1] - lab0[1]) * t,
+                        lab0[2] + (lab1[2] - lab0[2]) * t,
+                    ]);
+                    [rgb[0], rgb[1], rgb[2], alpha]
+                } else {
+                    [
+                        c0[0] + (c1[0] - c0[0]) * t,
+                        c0[1] + (c1[1] - c0[1]) * t,
+                        c0[2] + (c1[2] - c0[2]) * t,
+                        alpha,
+                    ]
+                }
+            }
+            Self::Other(raw) => eval_background(raw, px, py, x0, y0, w, h),
         }
     }
 }

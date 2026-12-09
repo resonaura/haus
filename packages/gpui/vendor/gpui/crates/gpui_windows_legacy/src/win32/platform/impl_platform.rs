@@ -9,7 +9,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 
 use anyhow::{Result, anyhow};
 use futures::channel::oneshot;
@@ -57,9 +57,9 @@ impl Platform for LegacyWindowsPlatform {
     fn run(&self, on_finish_launching: Box<dyn 'static + FnOnce()>) {
         on_finish_launching();
 
-        let stop_vsync = Arc::new(AtomicBool::new(false));
+        self.frame_signal.reset();
         let vsync_thread = (!self.headless)
-            .then(|| self.spawn_vsync_thread(stop_vsync.clone()))
+            .then(|| self.spawn_vsync_thread())
             .flatten();
 
         let mut msg = MSG::default();
@@ -72,7 +72,7 @@ impl Platform for LegacyWindowsPlatform {
             }
         }
 
-        stop_vsync.store(true, Ordering::Release);
+        self.frame_signal.stop();
         if let Some(handle) = vsync_thread {
             let _ = handle.join();
         }
@@ -139,10 +139,12 @@ impl Platform for LegacyWindowsPlatform {
             main_receiver: self.inner.main_receiver.borrow().clone(),
             platform_window_handle: self.handle,
             draw_coordinator: self.inner.draw_coordinator.clone(),
+            frame_signal: self.frame_signal.clone(),
         };
         let window = LegacyWindowsWindow::new(handle, options, ctx)?;
         let raw = window.get_raw_handle();
         self.raw_window_handles.write().push(raw.into());
+        self.frame_signal.request();
         Ok(Box::new(window))
     }
 

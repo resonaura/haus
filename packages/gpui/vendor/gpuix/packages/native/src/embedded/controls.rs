@@ -383,19 +383,7 @@ impl EmbeddedGpuixRenderer {
     }
 
     pub fn get_motion_value(&self, id: String) -> Result<Option<f64>, String> {
-        if self.headless.is_some() {
-            return Ok(crate::motion_values::get_motion_value(&id));
-        }
-        #[cfg(target_os = "macos")]
-        return Ok(crate::motion_values::get_motion_value(&id));
-        #[cfg(any(target_os = "windows", target_os = "linux", target_os = "freebsd"))]
-        {
-            let (response, receiver) = sync_channel(1);
-            self.send_ui_command(UiCommand::GetMotionValue { id, response })?;
-            return recv_ui_response_raw(receiver, "get_motion_value");
-        }
-        #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux", target_os = "freebsd")))]
-        Err("Unsupported operating system".to_string())
+        Ok(crate::motion_values::get_motion_value(&id))
     }
 
     pub fn animate_motion_value(&self, id: String, spec_json: String) -> Result<(), String> {

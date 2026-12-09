@@ -54,6 +54,7 @@ use super::util::{
     WM_GPUI_FORCE_UPDATE_WINDOW, def_window_proc, get_module_handle, get_window_long,
     logical_point, post_message, set_window_long, system_appearance, system_parameters_info,
 };
+use super::vsync::FrameSignal;
 #[cfg(not(feature = "target-win95"))]
 use super::util::to_wide_null;
 #[cfg(feature = "target-win95")]
@@ -73,6 +74,7 @@ pub(crate) struct WindowCreationContext {
     pub(crate) main_receiver: PriorityQueueReceiver<RunnableVariant>,
     pub(crate) platform_window_handle: HWND,
     pub(crate) draw_coordinator: Rc<DrawCoordinator>,
+    pub(crate) frame_signal: Arc<FrameSignal>,
 }
 
 struct CreateParams {
@@ -426,6 +428,7 @@ fn init_window_inner(
         nc_button_pressed: Cell::new(None),
         display: Cell::new(params.display),
         draw_coordinator: params.ctx.draw_coordinator.clone(),
+        frame_signal: params.ctx.frame_signal.clone(),
         fullscreen: Cell::new(None),
         title: RefCell::new(title),
     };

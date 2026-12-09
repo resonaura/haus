@@ -193,8 +193,12 @@ LPWCH WINAPI GetEnvironmentStringsW(void) {
     size_t total = 0;
     LPWCH out;
     if (!env) return NULL;
-    while (env[total] != '\0' || env[total + 1] != '\0') total++;
-    total += 2;
+    if (env[0] == '\0') {
+        total = 2;
+    } else {
+        while (env[total] != '\0' || env[total + 1] != '\0') total++;
+        total += 2;
+    }
     {
         int wlen = MultiByteToWideChar(CP_ACP, 0, env, (int)total, NULL, 0);
         out = (LPWCH)malloc((size_t)(wlen > 0 ? wlen : 2) * sizeof(WCHAR));

@@ -125,7 +125,7 @@ impl LegacyJsHost {
         #[cfg(feature = "target-win95")]
         {
             rt.set_max_stack_size(2 * 1024 * 1024);
-            rt.set_memory_limit(48 * 1024 * 1024);
+            rt.set_memory_limit(64 * 1024 * 1024);
         }
         #[cfg(not(feature = "target-win95"))]
         {

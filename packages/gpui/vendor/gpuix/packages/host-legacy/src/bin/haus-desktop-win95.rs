@@ -7,6 +7,6 @@
 
 #![cfg_attr(all(target_os = "windows", not(feature = "console")), windows_subsystem = "windows")]
 
-fn main() -> anyhow::Result<()> {
-    haus_desktop_legacy::cli::run_cli()
+fn main() {
+    haus_desktop_legacy::diag::run_entrypoint();
 }

@@ -13,6 +13,7 @@ compile_error!("target-win95 requires the pure-C11 engine-quickjs runtime");
 pub mod app;
 pub mod bundle;
 pub mod cli;
+pub mod diag;
 pub mod js;
 pub mod net;
 pub mod tls;

@@ -339,6 +339,7 @@ impl EmbeddedGpuixRenderer {
         }
         std::thread::Builder::new()
             .name("gpuix-ui".to_string())
+            .stack_size(4 * 1024 * 1024)
             .spawn(move || {
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     #[cfg(any(target_os = "linux", target_os = "freebsd"))]

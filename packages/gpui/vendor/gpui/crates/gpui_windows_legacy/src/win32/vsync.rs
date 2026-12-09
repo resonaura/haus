@@ -7,6 +7,7 @@
 
 use std::time::{Duration, Instant};
 
+use parking_lot::{Condvar, Mutex};
 use windows::Win32::Graphics::Gdi::ENUM_CURRENT_SETTINGS;
 use windows::Win32::Media::{timeBeginPeriod, timeEndPeriod};
 
@@ -87,6 +88,57 @@ impl Drop for DynamicDwm {
         unsafe {
             let _ = FreeLibrary(self.module);
         }
+    }
+}
+
+/// Demand-driven frame wake signal shared between platform windows and the VSync pacer.
+/// Parks the pacer thread with zero CPU wakeups when idle and wakes immediately on dirty frames.
+pub(crate) struct FrameSignal {
+    state: Mutex<(bool, bool)>, // (requested, stopped)
+    cv: Condvar,
+}
+
+impl FrameSignal {
+    pub(crate) fn new() -> Self {
+        Self {
+            state: Mutex::new((false, false)),
+            cv: Condvar::new(),
+        }
+    }
+
+    pub(crate) fn reset(&self) {
+        let mut s = self.state.lock();
+        s.1 = false;
+    }
+
+    pub(crate) fn request(&self) {
+        let mut s = self.state.lock();
+        if !s.0 {
+            s.0 = true;
+            self.cv.notify_one();
+        }
+    }
+
+    pub(crate) fn stop(&self) {
+        let mut s = self.state.lock();
+        s.1 = true;
+        self.cv.notify_all();
+    }
+
+    pub(crate) fn is_stopped(&self) -> bool {
+        self.state.lock().1
+    }
+
+    pub(crate) fn wait_for_request(&self) -> bool {
+        let mut s = self.state.lock();
+        while !s.0 && !s.1 {
+            self.cv.wait(&mut s);
+        }
+        if s.1 {
+            return false;
+        }
+        s.0 = false;
+        true
     }
 }
 

@@ -1,10 +1,11 @@
 //! Native imperative MotionValue registry (`useMotionValue`, `useSpring`, `useTransform`,
 //! and `animate()`) ticked on GPUI's native frame loop with zero React commits.
 
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::LazyLock;
 
+use parking_lot::RwLock;
 use serde::Deserialize;
 use web_time::Instant;
 
@@ -54,18 +55,14 @@ enum MotionValueEntry {
     },
 }
 
-thread_local! {
-    static MOTION_VALUES: RefCell<HashMap<String, MotionValueEntry>> =
-        RefCell::new(HashMap::new());
-}
+static MOTION_VALUES: LazyLock<RwLock<HashMap<String, MotionValueEntry>>> =
+    LazyLock::new(|| RwLock::new(HashMap::new()));
 
 pub(crate) fn has_active_motion_values() -> bool {
-    MOTION_VALUES.with(|cell| {
-        cell.borrow().values().any(|entry| match entry {
-            MotionValueEntry::Direct { animation, .. } => animation.is_some(),
-            MotionValueEntry::SpringFollow { active, .. } => *active,
-            MotionValueEntry::Transform { .. } => false,
-        })
+    MOTION_VALUES.read().values().any(|entry| match entry {
+        MotionValueEntry::Direct { animation, .. } => animation.is_some(),
+        MotionValueEntry::SpringFollow { active, .. } => *active,
+        MotionValueEntry::Transform { .. } => false,
     })
 }
 
@@ -103,12 +100,10 @@ pub(crate) fn are_motion_bindings_active(bindings: &[MotionBindDesc], now: Insta
     if bindings.is_empty() {
         return false;
     }
-    MOTION_VALUES.with(|cell| {
-        let map = cell.borrow();
-        bindings
-            .iter()
-            .any(|binding| is_entry_active(&map, &binding.source_id, now, 0))
-    })
+    let map = MOTION_VALUES.read();
+    bindings
+        .iter()
+        .any(|binding| is_entry_active(&map, &binding.source_id, now, 0))
 }
 
 #[derive(Deserialize)]
@@ -219,107 +214,103 @@ pub(crate) fn set_motion_value(id: &str, value: f64, now: Instant) -> bool {
     if !value.is_finite() {
         return false;
     }
-    MOTION_VALUES.with(|cell| {
-        let mut map = cell.borrow_mut();
-        let unchanged = matches!(
-            map.get(id),
-            Some(MotionValueEntry::Direct {
-                value: prev,
-                animation: None,
-                ..
-            }) if prev.to_bits() == value.to_bits()
-        );
-        if unchanged {
-            return false;
-        }
-        bump_motion_epoch();
-        map.insert(
-            id.to_string(),
-            MotionValueEntry::Direct {
-                value,
-                velocity: 0.0,
-                started: now,
-                last_set: Some(now),
-                animation: None,
-            },
-        );
-        true
-    })
+    let mut map = MOTION_VALUES.write();
+    let unchanged = matches!(
+        map.get(id),
+        Some(MotionValueEntry::Direct {
+            value: prev,
+            animation: None,
+            ..
+        }) if prev.to_bits() == value.to_bits()
+    );
+    if unchanged {
+        return false;
+    }
+    bump_motion_epoch();
+    map.insert(
+        id.to_string(),
+        MotionValueEntry::Direct {
+            value,
+            velocity: 0.0,
+            started: now,
+            last_set: Some(now),
+            animation: None,
+        },
+    );
+    true
 }
 
 pub(crate) fn get_motion_value(id: &str) -> Option<f64> {
-    MOTION_VALUES.with(|cell| resolve_locked(&cell.borrow(), id, 0))
+    resolve_locked(&MOTION_VALUES.read(), id, 0)
 }
 
 pub(crate) fn animate_motion_value(id: &str, spec_json: &str, now: Instant) -> Result<(), String> {
     let spec: AnimateSpec = serde_json::from_str(spec_json).map_err(|e| e.to_string())?;
     validate_transition(&spec.transition)?;
 
-    MOTION_VALUES.with(|cell| {
-        let mut map = cell.borrow_mut();
-        let (current_val, current_vel) = match map.get(id) {
-            Some(MotionValueEntry::Direct {
-                value,
-                velocity,
-                started,
-                animation,
-                ..
-            }) => {
-                if let Some(track) = animation {
-                    let (pos, vel, _) = track.sample(now.saturating_duration_since(*started));
-                    (pos, vel)
+    let mut map = MOTION_VALUES.write();
+    let (current_val, current_vel) = match map.get(id) {
+        Some(MotionValueEntry::Direct {
+            value,
+            velocity,
+            started,
+            animation,
+            ..
+        }) => {
+            if let Some(track) = animation {
+                let (pos, vel, _) = track.sample(now.saturating_duration_since(*started));
+                (pos, vel)
+            } else {
+                (*value, *velocity)
+            }
+        }
+        _ => (spec.from.unwrap_or(0.0), 0.0),
+    };
+    let from_val = spec.from.unwrap_or(current_val);
+    let keyframes = match spec.to {
+        MotionTargetValue::Single(to) => {
+            if !to.is_finite() {
+                return Err("motion target must be finite".to_string());
+            }
+            vec![from_val, to]
+        }
+        MotionTargetValue::Keyframes(items) => {
+            if items.is_empty() {
+                return Err("motion keyframes cannot be empty".to_string());
+            }
+            let mut out = Vec::with_capacity(items.len());
+            for (i, item) in items.iter().enumerate() {
+                let v = item.unwrap_or(if i == 0 {
+                    from_val
                 } else {
-                    (*value, *velocity)
+                    *out.last().unwrap_or(&from_val)
+                });
+                if !v.is_finite() {
+                    return Err("motion keyframe must be finite".to_string());
                 }
+                out.push(v);
             }
-            _ => (spec.from.unwrap_or(0.0), 0.0),
-        };
-        let from_val = spec.from.unwrap_or(current_val);
-        let keyframes = match spec.to {
-            MotionTargetValue::Single(to) => {
-                if !to.is_finite() {
-                    return Err("motion target must be finite".to_string());
-                }
-                vec![from_val, to]
+            if out.len() == 1 {
+                vec![from_val, out[0]]
+            } else {
+                out
             }
-            MotionTargetValue::Keyframes(items) => {
-                if items.is_empty() {
-                    return Err("motion keyframes cannot be empty".to_string());
-                }
-                let mut out = Vec::with_capacity(items.len());
-                for (i, item) in items.iter().enumerate() {
-                    let v = item.unwrap_or(if i == 0 {
-                        from_val
-                    } else {
-                        *out.last().unwrap_or(&from_val)
-                    });
-                    if !v.is_finite() {
-                        return Err("motion keyframe must be finite".to_string());
-                    }
-                    out.push(v);
-                }
-                if out.len() == 1 {
-                    vec![from_val, out[0]]
-                } else {
-                    out
-                }
-            }
-        };
+        }
+    };
 
-        let track = ScalarTrack::from_transition(keyframes, &spec.transition, current_vel);
-        bump_motion_epoch();
-        map.insert(
-            id.to_string(),
-            MotionValueEntry::Direct {
-                value: from_val,
-                velocity: current_vel,
-                started: now,
-                last_set: None,
-                animation: Some(track),
-            },
-        );
-        Ok(())
-    })
+    let track = ScalarTrack::from_transition(keyframes, &spec.transition, current_vel);
+    bump_motion_epoch();
+    map.insert(
+        id.to_string(),
+        MotionValueEntry::Direct {
+            value: from_val,
+            velocity: current_vel,
+            started: now,
+            last_set: None,
+            animation: Some(track),
+        },
+    );
+    Ok(())
 }
 
 pub(crate) fn configure_motion_value(
@@ -328,197 +319,197 @@ pub(crate) fn configure_motion_value(
     now: Instant,
 ) -> Result<bool, String> {
     let spec: ConfigureSpec = serde_json::from_str(config_json).map_err(|e| e.to_string())?;
-    MOTION_VALUES.with(|cell| {
-        let mut map = cell.borrow_mut();
-        match spec {
-            ConfigureSpec::Value { initial } => {
-                if !initial.is_finite() {
-                    return Err("motion initial value must be finite".to_string());
-                }
-                if !map.contains_key(id) {
-                    map.insert(
-                        id.to_string(),
-                        MotionValueEntry::Direct {
-                            value: initial,
-                            velocity: 0.0,
-                            started: now,
-                            last_set: None,
-                            animation: None,
-                        },
-                    );
-                }
-                Ok(false)
+    let mut map = MOTION_VALUES.write();
+    match spec {
+        ConfigureSpec::Value { initial } => {
+            if !initial.is_finite() {
+                return Err("motion initial value must be finite".to_string());
             }
-            ConfigureSpec::Spring {
-                source_id,
-                initial,
-                transition,
-            } => {
-                validate_transition(&transition)?;
-                let spring = transition.resolved_spring();
-                let source_val = resolve_locked(&map, &source_id, 0).or(initial).unwrap_or(0.0);
-                let existing = map.get(id).and_then(|e| match e {
-                    MotionValueEntry::SpringFollow {
-                        value, velocity, ..
-                    } => Some((*value, *velocity)),
-                    _ => None,
-                });
-                let (cur_val, cur_vel) = existing.unwrap_or((initial.unwrap_or(source_val), 0.0));
-                let active = (cur_val - source_val).abs() > spring.rest_delta
-                    || cur_vel.abs() > spring.rest_speed;
-                if existing.is_none() || active {
-                    bump_motion_epoch();
-                }
+            if !map.contains_key(id) {
                 map.insert(
                     id.to_string(),
-                    MotionValueEntry::SpringFollow {
-                        source_id,
-                        spring,
-                        value: cur_val,
-                        velocity: cur_vel,
-                        anchor_from: cur_val,
-                        anchor_v0: cur_vel,
-                        anchor_target: source_val,
+                    MotionValueEntry::Direct {
+                        value: initial,
+                        velocity: 0.0,
                         started: now,
-                        active,
+                        last_set: None,
+                        animation: None,
                     },
                 );
-                Ok(active)
             }
-            ConfigureSpec::Transform {
-                source_id,
-                input_range,
-                output_range,
-                clamp,
-            } => {
-                if input_range.len() != output_range.len() || input_range.len() < 2 {
-                    return Err(
-                        "useTransform requires equal-length input/output ranges with at least 2 entries"
-                            .to_string(),
-                    );
-                }
+            Ok(false)
+        }
+        ConfigureSpec::Spring {
+            source_id,
+            initial,
+            transition,
+        } => {
+            validate_transition(&transition)?;
+            let spring = transition.resolved_spring();
+            let source_val = resolve_locked(&map, &source_id, 0).or(initial).unwrap_or(0.0);
+            let existing = map.get(id).and_then(|e| match e {
+                MotionValueEntry::SpringFollow {
+                    value, velocity, ..
+                } => Some((*value, *velocity)),
+                _ => None,
+            });
+            let (cur_val, cur_vel) = existing.unwrap_or((initial.unwrap_or(source_val), 0.0));
+            let active = (cur_val - source_val).abs() > spring.rest_delta
+                || cur_vel.abs() > spring.rest_speed;
+            if existing.is_none() || active {
                 bump_motion_epoch();
-                map.insert(
-                    id.to_string(),
-                    MotionValueEntry::Transform {
-                        source_id,
-                        input_range,
-                        output_range,
-                        clamp: clamp.unwrap_or(true),
-                    },
-                );
-                Ok(true)
             }
-            ConfigureSpec::Remove => {
-                map.remove(id);
-                Ok(false)
-            }
-        }
-    })
-}
-
-pub(crate) fn tick_motion_values(now: Instant) -> bool {
-    MOTION_VALUES.with(|cell| {
-        let mut map = cell.borrow_mut();
-        let mut any_active = false;
-        let mut any_changed = false;
-
-        // 1. Advance direct imperative tracks.
-        for entry in map.values_mut() {
-            if let MotionValueEntry::Direct {
-                value,
-                velocity,
-                started,
-                animation,
-                ..
-            } = entry
-            {
-                if let Some(track) = animation {
-                    let (pos, vel, active) = track.sample(now.saturating_duration_since(*started));
-                    *value = pos;
-                    *velocity = vel;
-                    any_changed = true;
-                    if active {
-                        any_active = true;
-                    } else {
-                        *velocity = 0.0;
-                        *animation = None;
-                    }
-                }
-            }
-        }
-
-        // 2. Advance spring followers driven by source MotionValues.
-        let follow_keys: Vec<String> = map
-            .iter()
-            .filter_map(|(id, e)| {
-                matches!(e, MotionValueEntry::SpringFollow { .. }).then(|| id.clone())
-            })
-            .collect();
-
-        for id in follow_keys {
-            let Some(MotionValueEntry::SpringFollow {
-                source_id,
-                spring,
-                anchor_from,
-                anchor_v0,
-                anchor_target,
-                started,
-                active: was_active,
-                ..
-            }) = map.get(&id).cloned()
-            else {
-                continue;
-            };
-
-            let Some(target) = resolve_locked(&map, &source_id, 0) else {
-                continue;
-            };
-            if !was_active && (target - anchor_target).abs() <= 1e-6 {
-                continue;
-            }
-            let elapsed = now.saturating_duration_since(started).as_secs_f64();
-            let (cur_pos, cur_vel, mut active) =
-                solve_spring(anchor_from, anchor_target, anchor_v0, spring, elapsed);
-
-            let (next_from, next_v0, next_target, next_started, next_pos, next_vel) =
-                if (target - anchor_target).abs() > 1e-6 {
-                    let is_active = (cur_pos - target).abs() > spring.rest_delta
-                        || cur_vel.abs() > spring.rest_speed;
-                    active = is_active;
-                    (cur_pos, cur_vel, target, now, cur_pos, cur_vel)
-                } else {
-                    (anchor_from, anchor_v0, anchor_target, started, cur_pos, cur_vel)
-                };
-
-            any_changed = true;
-            any_active |= active;
             map.insert(
-                id,
+                id.to_string(),
                 MotionValueEntry::SpringFollow {
                     source_id,
                     spring,
-                    value: next_pos,
-                    velocity: next_vel,
-                    anchor_from: next_from,
-                    anchor_v0: next_v0,
-                    anchor_target: next_target,
-                    started: next_started,
+                    value: cur_val,
+                    velocity: cur_vel,
+                    anchor_from: cur_val,
+                    anchor_v0: cur_vel,
+                    anchor_target: source_val,
+                    started: now,
                     active,
                 },
             );
+            Ok(active)
         }
-
-        if any_changed {
+        ConfigureSpec::Transform {
+            source_id,
+            input_range,
+            output_range,
+            clamp,
+        } => {
+            if input_range.len() != output_range.len() || input_range.len() < 2 {
+                return Err(
+                    "useTransform requires equal-length input/output ranges with at least 2 entries"
+                        .to_string(),
+                );
+            }
             bump_motion_epoch();
+            map.insert(
+                id.to_string(),
+                MotionValueEntry::Transform {
+                    source_id,
+                    input_range,
+                    output_range,
+                    clamp: clamp.unwrap_or(true),
+                },
+            );
+            Ok(true)
         }
-        any_active
-    })
+        ConfigureSpec::Remove => {
+            map.remove(id);
+            Ok(false)
+        }
+    }
+}
+
+pub(crate) fn tick_motion_values(now: Instant) -> bool {
+    let mut map = MOTION_VALUES.write();
+    let mut any_active = false;
+    let mut any_changed = false;
+
+    // 1. Advance direct imperative tracks.
+    for entry in map.values_mut() {
+        if let MotionValueEntry::Direct {
+            value,
+            velocity,
+            started,
+            animation,
+            ..
+        } = entry
+        {
+            if let Some(track) = animation {
+                let (pos, vel, active) = track.sample(now.saturating_duration_since(*started));
+                *value = pos;
+                *velocity = vel;
+                any_changed = true;
+                if active {
+                    any_active = true;
+                } else {
+                    *velocity = 0.0;
+                    *animation = None;
+                }
+            }
+        }
+    }
+
+    // 2. Advance spring followers driven by source MotionValues.
+    let follow_keys: Vec<String> = map
+        .iter()
+        .filter_map(|(id, e)| {
+            matches!(e, MotionValueEntry::SpringFollow { .. }).then(|| id.clone())
+        })
+        .collect();
+
+    for id in follow_keys {
+        let Some(MotionValueEntry::SpringFollow {
+            source_id,
+            spring,
+            anchor_from,
+            anchor_v0,
+            anchor_target,
+            started,
+            active: was_active,
+            ..
+        }) = map.get(&id).cloned()
+        else {
+            continue;
+        };
+
+        let Some(target) = resolve_locked(&map, &source_id, 0) else {
+            continue;
+        };
+        if !was_active && (target - anchor_target).abs() <= 1e-6 {
+            continue;
+        }
+        let elapsed = now.saturating_duration_since(started).as_secs_f64();
+        let (cur_pos, cur_vel, mut active) =
+            solve_spring(anchor_from, anchor_target, anchor_v0, spring, elapsed);
+
+        let (next_from, next_v0, next_target, next_started, next_pos, next_vel) =
+            if (target - anchor_target).abs() > 1e-6 {
+                let is_active = (cur_pos - target).abs() > spring.rest_delta
+                    || cur_vel.abs() > spring.rest_speed;
+                active = is_active;
+                (cur_pos, cur_vel, target, now, cur_pos, cur_vel)
+            } else {
+                (anchor_from, anchor_v0, anchor_target, started, cur_pos, cur_vel)
+            };
+
+        any_changed = true;
+        any_active |= active;
+        map.insert(
+            id,
+            MotionValueEntry::SpringFollow {
+                source_id,
+                spring,
+                value: next_pos,
+                velocity: next_vel,
+                anchor_from: next_from,
+                anchor_v0: next_v0,
+                anchor_target: next_target,
+                started: next_started,
+                active,
+            },
+        );
+    }
+
+    if any_changed {
+        bump_motion_epoch();
+    }
+    any_active
 }
 
 pub(crate) fn apply_motion_bindings_to_style(style: &mut StyleDesc, bindings: &[MotionBindDesc]) {
+    if bindings.is_empty() {
+        return;
+    }
+    let map = MOTION_VALUES.read();
     for binding in bindings {
-        let Some(raw) = get_motion_value(&binding.source_id) else {
+        let Some(raw) = resolve_locked(&map, &binding.source_id, 0) else {
             continue;
         };
         let mapped = match (binding.input_range, binding.output_range) {

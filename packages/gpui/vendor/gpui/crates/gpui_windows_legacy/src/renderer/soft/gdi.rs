@@ -7,13 +7,14 @@
 
 #[cfg(target_os = "windows")]
 use windows::Win32::{
-    Foundation::HWND,
+    Foundation::{COLORREF, HWND, RECT},
     Graphics::Gdi::{
         BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BITSPIXEL, BitBlt, CreateCompatibleDC,
-        CreateDIBSection, CreatePalette, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC,
-        GetDeviceCaps, HBITMAP, HDC, HGDIOBJ, HPALETTE, LOGPALETTE, PALETTEENTRY, RGBQUAD,
-        RealizePalette, ReleaseDC, SRCCOPY, SelectObject, SelectPalette,
+        CreateDIBSection, CreatePalette, CreateSolidBrush, DIB_RGB_COLORS, DeleteDC, DeleteObject,
+        FillRect, GetDC, GetDeviceCaps, HBITMAP, HDC, HGDIOBJ, HPALETTE, LOGPALETTE, PALETTEENTRY,
+        RGBQUAD, RealizePalette, ReleaseDC, SRCCOPY, SelectObject, SelectPalette,
     },
+    UI::WindowsAndMessaging::GetClientRect,
 };
 
 #[cfg(target_os = "windows")]
@@ -49,6 +50,7 @@ pub struct GdiPresenter {
     width: u32,
     height: u32,
     palettized_8bpp: bool,
+    has_frame: bool,
 }
 
 #[cfg(target_os = "windows")]
@@ -64,6 +66,7 @@ impl GdiPresenter {
             width: 0,
             height: 0,
             palettized_8bpp: false,
+            has_frame: false,
         }
     }
 
@@ -220,7 +223,41 @@ impl GdiPresenter {
             } else {
                 std::ptr::copy_nonoverlapping(bgra.as_ptr(), self.bits, byte_len);
             }
+        }
+        self.has_frame = true;
+        self.blit_surface(target_hdc);
+    }
 
+    /// Re-blits the last uploaded DIB surface directly (zero memcpy / zero 8bpp re-dither).
+    /// Before the first frame finishes rendering, fills the client rect with Haus dark background.
+    pub fn present_cached(&mut self, target_hdc: Option<HDC>) {
+        if self.has_frame && !self.mem_dc.is_invalid() && self.width > 0 && self.height > 0 {
+            self.blit_surface(target_hdc);
+            return;
+        }
+        unsafe {
+            let (hdc, must_release) = match target_hdc {
+                Some(hdc) => (hdc, false),
+                None => (GetDC(Some(self.hwnd)), true),
+            };
+            if !hdc.is_invalid() {
+                let mut rect = RECT::default();
+                if GetClientRect(self.hwnd, &mut rect).is_ok() {
+                    let brush = CreateSolidBrush(COLORREF(0x0010_1214));
+                    if !brush.is_invalid() {
+                        let _ = FillRect(hdc, &rect, brush);
+                        let _ = DeleteObject(HGDIOBJ(brush.0));
+                    }
+                }
+                if must_release {
+                    ReleaseDC(Some(self.hwnd), hdc);
+                }
+            }
+        }
+    }
+
+    fn blit_surface(&self, target_hdc: Option<HDC>) {
+        unsafe {
             let (hdc, must_release) = match target_hdc {
                 Some(hdc) => (hdc, false),
                 None => (GetDC(Some(self.hwnd)), true),
@@ -237,8 +274,8 @@ impl GdiPresenter {
                     hdc,
                     0,
                     0,
-                    width as i32,
-                    height as i32,
+                    self.width as i32,
+                    self.height as i32,
                     Some(self.mem_dc),
                     0,
                     0,
@@ -279,6 +316,7 @@ impl GdiPresenter {
         self.width = 0;
         self.height = 0;
         self.palettized_8bpp = false;
+        self.has_frame = false;
     }
 }
 
@@ -317,14 +355,7 @@ impl SoftGdiRenderer {
     }
 
     pub fn present_cached(&mut self, target_hdc: Option<HDC>) {
-        if self.software.width() > 0 && self.software.height() > 0 {
-            self.presenter.present(
-                self.software.framebuffer_bgra(),
-                self.software.width(),
-                self.software.height(),
-                target_hdc,
-            );
-        }
+        self.presenter.present_cached(target_hdc);
     }
 }
 

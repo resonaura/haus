@@ -92,6 +92,7 @@ impl SoftwareRenderer {
         self.width = w;
         self.height = h;
         self.framebuffer.resize((w as usize) * (h as usize) * 4, 0);
+        clear_buffer(&mut self.framebuffer, self.clear_bgra);
         self.backdrop_cache.sync_frame_size((w, h));
     }
 

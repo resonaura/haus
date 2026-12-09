@@ -18,7 +18,7 @@ use gpui::{
 };
 use raw_window_handle as rwh;
 use windows::Win32::Foundation::{HWND, POINT, RECT};
-use windows::Win32::Graphics::Gdi::{InvalidateRect, ScreenToClient};
+use windows::Win32::Graphics::Gdi::ScreenToClient;
 use windows::Win32::System::Diagnostics::Debug::MessageBeep;
 use windows::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -235,6 +235,11 @@ impl PlatformWindow for LegacyWindowsWindow {
         self.0.state.is_fullscreen()
     }
 
+    fn frame_waker(&self) -> Option<Rc<dyn Fn()>> {
+        let signal = self.0.state.frame_signal.clone();
+        Some(Rc::new(move || signal.request()))
+    }
+
     fn on_request_frame(&self, callback: Box<dyn FnMut(RequestFrameOptions)>) {
         self.0.state.callbacks.request_frame.set(Some(callback));
     }
@@ -290,9 +295,7 @@ impl PlatformWindow for LegacyWindowsWindow {
     }
 
     fn schedule_frame(&self) {
-        unsafe {
-            let _ = InvalidateRect(Some(self.0.hwnd), None, false);
-        }
+        self.0.state.frame_signal.request();
     }
 
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {

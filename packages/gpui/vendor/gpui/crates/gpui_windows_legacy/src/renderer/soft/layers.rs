@@ -166,6 +166,9 @@ pub(crate) fn composite_layer(
         let y = y0 + rel_y as i32;
         let py = y as f32 + 0.5;
         for x in x0..x1 {
+            if !transforms && src_ref[(y as usize) * stride + (x as usize) * 4 + 3] == 0 {
+                continue;
+            }
             let px = x as f32 + 0.5;
             let (sx, sy) = if transforms {
                 let dx = px - tx - origin_x;
