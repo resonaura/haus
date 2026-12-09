@@ -78,8 +78,13 @@ if (rawArgs[0] === '-flavor' && rawArgs[1]) {
 const flat = flattenArgs(rawArgs.slice(idx));
 const hasVersionedSubsystem = flat.some((a) => /^\/subsystem:[^,]+,\d+\.\d+/i.test(a));
 const isWin95Exe = flat.some((a) => /haus_win95_crt\.obj$/i.test(a));
+const isWin2kMsvcrt = flat.some((a) => /msvcrt_win2k\.lib$/i.test(a));
 const WIN95_DROP_LIB_RE =
   /^(?:.*[/\\])?(?:libcmt|msvcrt|vcruntime|libvcruntime|ucrt|libucrt|oldnames|legacy_stdio_definitions|ws2_32|bcrypt|bcryptprimitives|ntdll|ole32|oleaut32|userenv|crypt32|imm32|msimg32|uxtheme|d3d9|shlwapi|iphlpapi|psapi|ktmw32|dbghelp|windows\.0\.\d+\.\d+|api-ms-win-[^/\\]*)\.lib$/i;
+const WIN2K_DROP_CRT_RE =
+  /^(?:.*[/\\])?(?:libcmt|msvcrt|vcruntime|libvcruntime|ucrt|libucrt|oldnames|legacy_stdio_definitions)\.lib$/i;
+const WIN2K_DROP_DEFAULTLIB_RE =
+  /^\/defaultlib:(?:libcmt|msvcrt|vcruntime|libvcruntime|ucrt|libucrt|oldnames|legacy_stdio_definitions)(?:\.lib)?$/i;
 
 const thunksFirst = [];
 const win95PriorityLibs = [];
@@ -93,6 +98,10 @@ for (const arg of flat) {
     continue;
   } else if (isWin95Exe && (WIN95_DROP_LIB_RE.test(arg) || /^\/defaultlib:/i.test(arg))) {
     // Under Win95 /NODEFAULTLIB, drop rustc-injected MSVC CRT and post-Win95 import libraries.
+    continue;
+  } else if (isWin2kMsvcrt && (WIN2K_DROP_CRT_RE.test(arg) || WIN2K_DROP_DEFAULTLIB_RE.test(arg))) {
+    // Under Win2K + stock msvcrt.dll, drop host SDK libcmt/libucrt (which ship SSE2)
+    // while keeping SDK defaultlib directives (uuid.lib, etc.) needed by YY_Thunks_for_Win2K.obj.
     continue;
   } else if (isWin95Exe && /^(?:.*[/\\])?(?:wsock32|crtdll)\.lib$/i.test(arg)) {
     // Place wsock32.lib & crtdll.lib before .rlib archives so WSOCK32.dll wins over raw-dylib ws2_32.dll.

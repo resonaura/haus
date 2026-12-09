@@ -23,7 +23,7 @@ pub fn init_win2k_process_compat() {
     }
     #[cfg(all(target_os = "windows", feature = "target-win2k"))]
     {
-        crate::win2k_math::keep_alive();
+        crate::win95_math::keep_alive();
     }
 }
 

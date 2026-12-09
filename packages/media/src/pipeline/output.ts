@@ -33,7 +33,7 @@ export function videoOutputArgs({
     'bgra',
     '-c:v',
     profiled ? 'rawvideo' : 'bmp',
-    ...(!profiled ? ['-fps_mode', 'passthrough', '-enc_time_base:v', 'demux'] : []),
+    ...(!profiled ? ['-fps_mode', 'passthrough', '-enc_time_base:v', '1:90000'] : []),
     ...(audio
       ? [
           '-c:a',

@@ -19,9 +19,7 @@ pub mod tls;
 pub mod updater;
 #[cfg(not(feature = "target-win95"))]
 pub mod win2k;
-#[cfg(all(target_os = "windows", feature = "target-win2k"))]
-pub mod win2k_math;
 #[cfg(feature = "target-win95")]
 pub mod win95;
-#[cfg(all(target_os = "windows", feature = "target-win95"))]
+#[cfg(all(target_os = "windows", any(feature = "target-win95", feature = "target-win2k")))]
 pub mod win95_math;

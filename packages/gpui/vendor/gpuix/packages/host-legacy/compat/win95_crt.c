@@ -24,7 +24,15 @@
 #pragma function(memcpy, memmove, memset, memcmp, strlen, strcmp, strchr, strrchr, strstr)
 #endif
 
+#ifdef HAUS_USE_MSVCRT
+__declspec(dllimport) extern unsigned char _iob[];
+#define HAUS_IOB_ARRAY _iob
+extern void __cdecl haus_win2k_run_crt_inits(void);
+extern void __cdecl haus_win2k_run_crt_terms(void);
+#else
 __declspec(dllimport) extern unsigned char _iob_dll[];
+#define HAUS_IOB_ARRAY _iob_dll
+#endif
 extern int __cdecl vfprintf(void *stream, const char *fmt, va_list ap);
 extern int __cdecl sprintf(char *buf, const char *fmt, ...);
 extern long __cdecl time(long *t);
@@ -140,7 +148,7 @@ HAUS_I64_DIVREM_STUB(_alldiv, haus_alldiv)
 HAUS_I64_DIVREM_STUB(_allrem, haus_allrem)
 
 void *__cdecl __acrt_iob_func(unsigned idx) {
-    return (void *)(_iob_dll + (size_t)idx * 32u);
+    return (void *)(HAUS_IOB_ARRAY + (size_t)idx * 32u);
 }
 
 int __cdecl __stdio_common_vfprintf(
@@ -463,19 +471,26 @@ void __cdecl mainCRTStartup(void) {
         }
     }
     if (argc == 0) {
-        static char prog[] = "haus-desktop-win95.exe";
+        static char prog[] =
+#ifdef HAUS_USE_MSVCRT
+            "haus-desktop-win2k.exe";
+#else
+            "haus-desktop-win95.exe";
+#endif
         argv_buf[0] = prog;
         argc = 1;
     }
     argv_buf[argc] = NULL;
-    {
-        int rc = main(argc, argv_buf);
-        while (haus_atexit_count > 0) {
-            haus_atexit_list[--haus_atexit_count]();
-        }
-        free(copy);
-        ExitProcess((UINT)rc);
-    }
+#ifdef HAUS_USE_MSVCRT
+    haus_win2k_run_crt_inits();
+#endif
+    int rc = main(argc, argv_buf);
+    while (haus_atexit_count > 0) haus_atexit_list[--haus_atexit_count]();
+#ifdef HAUS_USE_MSVCRT
+    haus_win2k_run_crt_terms();
+#endif
+    free(copy);
+    ExitProcess((UINT)rc);
 }
 
 void __cdecl WinMainCRTStartup(void) {

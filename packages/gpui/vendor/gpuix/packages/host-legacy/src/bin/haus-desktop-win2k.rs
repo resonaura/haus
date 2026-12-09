@@ -11,5 +11,7 @@
 )]
 
 fn main() -> anyhow::Result<()> {
+    #[cfg(all(target_os = "windows", feature = "target-win2k"))]
+    haus_desktop_legacy::win95_math::keep_alive();
     haus_desktop_legacy::cli::run_cli()
 }

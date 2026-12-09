@@ -300,34 +300,43 @@ fn compile_c_object(
     assert!(status.success(), "`{compiler}` failed compiling {}", source.display());
 }
 
-fn compile_win2k_thunks(manifest_dir: &Path) -> (PathBuf, PathBuf, PathBuf, PathBuf) {
+fn compile_win2k_thunks(manifest_dir: &Path) -> (Vec<PathBuf>, PathBuf) {
     let src = manifest_dir.join("src").join("win2k_thunks.c");
-    let crt_src = manifest_dir.join("src").join("win2k_crt.c");
-    let crt_fp_src = manifest_dir.join("src").join("win2k_crt_fp.c");
+    let crt_src = manifest_dir.join("compat").join("win95_crt.c");
+    let crt_aux_src = manifest_dir.join("compat").join("win2k_crt_aux.c");
     println!("cargo:rerun-if-changed={}", src.display());
     println!("cargo:rerun-if-changed={}", crt_src.display());
-    println!("cargo:rerun-if-changed={}", crt_fp_src.display());
+    println!("cargo:rerun-if-changed={}", crt_aux_src.display());
 
     let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR missing"));
     let obj = out_dir.join("haus_win2k_thunks.obj");
     let crt_obj = out_dir.join("haus_win2k_crt.obj");
-    let crt_fp_obj = out_dir.join("haus_win2k_crt_fp.obj");
+    let crt_aux_obj = out_dir.join("haus_win2k_crt_aux.obj");
     let compiler = env::var("CC_i586_haus_windows_msvc")
         .or_else(|_| env::var("CC"))
         .unwrap_or_else(|_| "cl.exe".to_string());
     let cflags = env::var("CFLAGS_i586_haus_windows_msvc").ok();
 
     compile_c_object(&compiler, cflags.as_deref(), &src, &obj, &[], &[]);
-    compile_c_object(&compiler, cflags.as_deref(), &crt_src, &crt_obj, &["/clang:-fno-builtin"], &["/Oi-"]);
-    compile_c_object(&compiler, cflags.as_deref(), &crt_fp_src, &crt_fp_obj, &[], &[]);
+    compile_c_object(
+        &compiler,
+        cflags.as_deref(),
+        &crt_src,
+        &crt_obj,
+        &["/DHAUS_USE_MSVCRT", "/clang:-fno-builtin"],
+        &["/DHAUS_USE_MSVCRT", "/Oi-"],
+    );
+    compile_c_object(&compiler, cflags.as_deref(), &crt_aux_src, &crt_aux_obj, &[], &[]);
     let imp_obj = emit_imp_coff(&out_dir, "haus_win2k_thunks_imp.obj", WIN2K_THUNKS);
-    (obj, imp_obj, crt_obj, crt_fp_obj)
+    let msvcrt_lib = build_def_lib(
+        &manifest_dir.join("compat").join("msvcrt_win2k.def"),
+        &out_dir.join("msvcrt_win2k.lib"),
+    );
+    (vec![obj, imp_obj, crt_obj, crt_aux_obj], msvcrt_lib)
 }
 
-fn build_crtdll_lib(manifest_dir: &Path, out_dir: &Path) -> PathBuf {
-    let def_path = manifest_dir.join("compat").join("crtdll.def");
+fn build_def_lib(def_path: &Path, lib_path: &Path) -> PathBuf {
     println!("cargo:rerun-if-changed={}", def_path.display());
-    let lib_path = out_dir.join("crtdll.lib");
     let dlltool = env::var("HAUS_DLLTOOL")
         .ok()
         .filter(|s| !s.is_empty())
@@ -347,13 +356,13 @@ fn build_crtdll_lib(manifest_dir: &Path, out_dir: &Path) -> PathBuf {
             .arg(format!("/DEF:{}", def_path.display()))
             .arg(format!("/OUT:{}", lib_path.display()));
     } else {
-        cmd.args(["-m", "i386", "-d"]).arg(&def_path).arg("-l").arg(&lib_path);
+        cmd.args(["-m", "i386", "-d"]).arg(def_path).arg("-l").arg(lib_path);
     }
     let status = cmd
         .status()
-        .unwrap_or_else(|e| panic!("Failed to run `{dlltool}` for crtdll.lib: {e}"));
-    assert!(status.success(), "`{dlltool}` failed generating crtdll.lib");
-    lib_path
+        .unwrap_or_else(|e| panic!("Failed to run `{dlltool}` for {}: {e}", lib_path.display()));
+    assert!(status.success(), "`{dlltool}` failed generating {}", lib_path.display());
+    lib_path.to_path_buf()
 }
 
 fn compile_win95_compat(manifest_dir: &Path) -> (Vec<PathBuf>, PathBuf) {
@@ -377,7 +386,7 @@ fn compile_win95_compat(manifest_dir: &Path) -> (Vec<PathBuf>, PathBuf) {
     compile_c_object(&compiler, cflags.as_deref(), &compat.join("win95_wide.c"), &wide_obj, &[], &[]);
     compile_c_object(&compiler, cflags.as_deref(), &compat.join("win95_crt.c"), &crt_obj, &["/clang:-fno-builtin"], &["/Oi-"]);
     let imp_obj = emit_imp_coff(&out_dir, "haus_win95_thunks_imp.obj", WIN95_THUNKS);
-    let crtdll_lib = build_crtdll_lib(manifest_dir, &out_dir);
+    let crtdll_lib = build_def_lib(&compat.join("crtdll.def"), &out_dir.join("crtdll.lib"));
     (vec![thunks_obj, sync_obj, wide_obj, crt_obj, imp_obj], crtdll_lib)
 }
 
@@ -447,16 +456,25 @@ fn main() {
 
     if target_env == "msvc" {
         if target_arch == "x86" && win2k {
-            let (win2k_thunks_obj, win2k_thunks_imp_obj, win2k_crt_obj, win2k_crt_fp_obj) =
-                compile_win2k_thunks(&manifest_dir);
-            println!("cargo:rustc-link-arg={}", win2k_thunks_obj.display());
-            println!("cargo:rustc-link-arg={}", win2k_thunks_imp_obj.display());
-            println!("cargo:rustc-link-arg={}", win2k_crt_obj.display());
-            println!("cargo:rustc-link-arg={}", win2k_crt_fp_obj.display());
-            // Allow our first-in-order pure-IA32 CRT overrides to shadow companion members
-            // pulled from newer Windows SDK libucrt.lib (e.g. 10.0.26100.0); verify-pe-xp
-            // still disassembles the final binary to prove zero SSE/SSE2 instructions.
-            println!("cargo:rustc-link-arg=/FORCE:MULTIPLE");
+            let (win2k_objs, msvcrt_lib) = compile_win2k_thunks(&manifest_dir);
+            for obj in &win2k_objs {
+                println!("cargo:rustc-link-arg={}", obj.display());
+            }
+            println!("cargo:rustc-link-arg={}", msvcrt_lib.display());
+            println!("cargo:rustc-link-arg=/ALTERNATENAME:??_7type_info@@6B@=_haus_win2k_type_info_vftable");
+            for crt_lib in [
+                "libcmt.lib",
+                "msvcrt.lib",
+                "libvcruntime.lib",
+                "vcruntime.lib",
+                "libucrt.lib",
+                "ucrt.lib",
+                "oldnames.lib",
+                "legacy_stdio_definitions.lib",
+            ] {
+                println!("cargo:rustc-link-arg=/NODEFAULTLIB:{crt_lib}");
+            }
+            println!("cargo:rustc-link-arg=/ENTRY:mainCRTStartup");
         }
         println!("cargo:rustc-link-arg={}", thunk_obj.display());
         println!("cargo:rustc-link-arg=/SUBSYSTEM:{subsys_kind},{subsys_ver}");

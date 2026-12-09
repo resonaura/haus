@@ -57,7 +57,7 @@ function main(): void {
 
   const rustcWrapper = resolveRustcWrapper(repoRoot, scriptDir, realRustc, envPath);
 
-  const baseRustflags = '-C target-feature=+crt-static -C relocation-model=static';
+  const baseRustflags = '-C relocation-model=static';
   const cargoEnv: NodeJS.ProcessEnv = {
     ...process.env,
     PATH: envPath,
