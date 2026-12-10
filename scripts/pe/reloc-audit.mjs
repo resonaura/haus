@@ -34,7 +34,10 @@ export function auditZeroedRdataRelocs(buf, errors) {
   for (let i = 0; i < sectionCount; i++) {
     const o = secOff + i * 40;
     sections.push({
-      name: buf.subarray(o, o + 8).toString('ascii').replace(/\0+$/, ''),
+      name: buf
+        .subarray(o, o + 8)
+        .toString('ascii')
+        .replace(/\0+$/, ''),
       va: buf.readUInt32LE(o + 12),
       rawSize: buf.readUInt32LE(o + 16),
       rawPtr: buf.readUInt32LE(o + 20),
@@ -60,7 +63,7 @@ export function auditZeroedRdataRelocs(buf, errors) {
     if (blkSize < 8 || pos + blkSize > end) break;
     for (let j = pos + 8; j + 2 <= pos + blkSize; j += 2) {
       const entry = buf.readUInt16LE(j);
-      if ((entry >> 12) !== 3) continue; // IMAGE_REL_BASED_HIGHLOW
+      if (entry >> 12 !== 3) continue; // IMAGE_REL_BASED_HIGHLOW
       const loc = rvaToSecOff(pageRva + (entry & 0x0fff));
       if (loc && loc.name === '.rdata' && loc.off + 4 <= buf.length) {
         if (buf.readUInt32LE(loc.off) === imageBase) {
