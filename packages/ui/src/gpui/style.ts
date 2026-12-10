@@ -133,7 +133,13 @@ function resolveShadows(
 ): StyleDesc['boxShadow'] {
   const shadows = style?.shadows;
   if (!shadows || shadows.length === 0) return undefined;
-  return shadows.map((shadow) => ({
+  // CSS paints the first shadow on top; GPUI paints later inset shadows over earlier ones, so
+  // inset shadows go in reverse. Drop shadows keep their order.
+  const ordered = [
+    ...shadows.filter((shadow) => !shadow.inset),
+    ...shadows.filter((shadow) => shadow.inset).reverse(),
+  ];
+  return ordered.map((shadow) => ({
     offsetX: shadow.offsetX,
     offsetY: shadow.offsetY,
     blurRadius: shadow.blurRadius,
