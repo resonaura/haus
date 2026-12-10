@@ -50,6 +50,26 @@ export async function openSafeExternalUrl(raw: string): Promise<void> {
   await shell.openExternal(raw);
 }
 
+/**
+ * Whether the window may load `target`: packaged `file:` pages, or the dev server's exact origin.
+ * A prefix test would let `http://localhost:51730` pass for a dev server on port 5173.
+ */
+export function isInAppNavigation(target: string, devServerUrl?: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(target);
+  } catch {
+    return false;
+  }
+  if (url.protocol === 'file:') return true;
+  if (!devServerUrl) return false;
+  try {
+    return url.origin === new URL(devServerUrl).origin;
+  } catch {
+    return false;
+  }
+}
+
 function toElectronMenuTemplate(
   items: readonly NativeContextMenuOption[],
   finish: (id: string | null) => void,

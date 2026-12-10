@@ -12,7 +12,7 @@ import { desktopLog } from '@haus/host/logging/logger';
 import { openDesktopAppearance } from '../../platform/appearance.js';
 import { failureReport, type FailureReport, type RecoveryInfo } from '../shared/recovery.js';
 import { ElectronHostController } from './host.js';
-import { openSafeExternalUrl } from './host-platform.js';
+import { isInAppNavigation, openSafeExternalUrl } from './host-platform.js';
 import { registerHausMediaScheme } from './media-protocol.js';
 import { SecureStore } from './secure-store.js';
 import { ElectronWindowChromeController } from './window-chrome.js';
@@ -108,11 +108,7 @@ async function createMainWindow(): Promise<BrowserWindow> {
   });
 
   window.webContents.on('will-navigate', (event, targetUrl) => {
-    const allowedDev =
-      process.env.ELECTRON_RENDERER_URL &&
-      targetUrl.startsWith(new URL(process.env.ELECTRON_RENDERER_URL).origin);
-    const allowedFile = targetUrl.startsWith('file://');
-    if (!allowedDev && !allowedFile) {
+    if (!isInAppNavigation(targetUrl, process.env.ELECTRON_RENDERER_URL)) {
       event.preventDefault();
       void openSafeExternalUrl(targetUrl).catch(() => undefined);
     }
