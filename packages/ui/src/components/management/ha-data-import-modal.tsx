@@ -2,18 +2,9 @@
 
 import type { ReactNode } from 'react';
 import type { HaImportSummary } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import {
-  Box,
-  HausButton,
-  HausDialog,
-  HausTextArea,
-  Row,
-  ScrollView,
-  Stack,
-  Text,
-} from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, KgxButton, KgxDialog, KgxTextArea, Row, ScrollView, Stack, Text } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 
 export interface HaDataImportModalProps {
@@ -61,7 +52,7 @@ export function HaDataImportModal({
   const percent = entries.length ? Math.round((completed / entries.length) * 100) : 0;
 
   return (
-    <HausDialog
+    <KgxDialog
       title="Import Home Assistant data"
       size="md"
       backdrop="blur"
@@ -71,7 +62,7 @@ export function HaDataImportModal({
       }}
       footer={
         <Row justify="end" gapPx={8} style={{ layout: { width: pct(100) } }}>
-          <HausButton
+          <KgxButton
             id="ha-data-import-close"
             variant="plain"
             size="sm"
@@ -79,9 +70,9 @@ export function HaDataImportModal({
             onPress={onClose}
           >
             {complete ? 'Close' : 'Cancel'}
-          </HausButton>
+          </KgxButton>
           {!complete && (
-            <HausButton
+            <KgxButton
               id="ha-data-import-submit"
               variant="filled"
               size="sm"
@@ -94,7 +85,7 @@ export function HaDataImportModal({
               >
                 {importing ? 'Importing…' : 'Stage entries'}
               </Text>
-            </HausButton>
+            </KgxButton>
           )}
         </Row>
       }
@@ -110,7 +101,7 @@ export function HaDataImportModal({
         {(onPickFile || onLoadSample) && (
           <Row align="center" gapPx={8} wrap>
             {onPickFile && (
-              <HausButton
+              <KgxButton
                 id="ha-data-import-choose-file"
                 variant="plain"
                 size="sm"
@@ -119,10 +110,10 @@ export function HaDataImportModal({
               >
                 <UiIcon name="file-up" size={14} />
                 <Text size={12.5}>Choose JSON file</Text>
-              </HausButton>
+              </KgxButton>
             )}
             {onLoadSample && (
-              <HausButton
+              <KgxButton
                 id="ha-data-import-load-sample"
                 variant="plain"
                 size="sm"
@@ -130,14 +121,14 @@ export function HaDataImportModal({
                 onPress={onLoadSample}
               >
                 <Text size={12.5}>Load sample bundle</Text>
-              </HausButton>
+              </KgxButton>
             )}
           </Row>
         )}
 
         {allowJsonPaste && (
           <Stack gapPx={8} style={{ layout: { width: pct(100) } }}>
-            <HausTextArea
+            <KgxTextArea
               id="ha-data-import-json-input"
               label="Or paste Home Assistant transfer JSON"
               ariaLabel="Home Assistant transfer JSON"
@@ -150,7 +141,7 @@ export function HaDataImportModal({
             />
             {onParseJson && (
               <Row justify="start">
-                <HausButton
+                <KgxButton
                   id="ha-data-import-parse-json"
                   variant="plain"
                   size="sm"
@@ -158,7 +149,7 @@ export function HaDataImportModal({
                   onPress={onParseJson}
                 >
                   <Text size={12.5}>Parse JSON</Text>
-                </HausButton>
+                </KgxButton>
               </Row>
             )}
           </Stack>
@@ -256,6 +247,6 @@ export function HaDataImportModal({
           </Text>
         )}
       </Stack>
-    </HausDialog>
+    </KgxDialog>
   );
 }

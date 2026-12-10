@@ -6,7 +6,7 @@
  */
 
 import React, { useState } from 'react';
-import { StatGraphCard, getTimeRangeBounds, type TimeRangePreset } from '../charts/index.js';
+import { StatGraphCard, getTimeRangeBounds, type TimeRangePreset } from '@kgx/charts';
 import type { StatsDataPoint, StatisticMetadata } from '@haus/core';
 
 export interface TelemetryWidgetProps {

@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useState } from 'react';
-import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
-import { BackdropMaterial, SolidMaterial } from '../../ir/materials.js';
-import { HausUiThemeScope, useHausUi } from '../../primitives/context.js';
-import { Box, HausButton, Heading, Row, ScrollView, Stack, Text } from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
+import { BackdropMaterial, SolidMaterial } from '@kgx/ir';
+import { KgxUiThemeScope, useKgxUi } from '@kgx/ui';
+import { Box, KgxButton, Heading, Row, ScrollView, Stack, Text } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import { StoryboardCardsShowcase } from './cards-showcase.js';
 import { StoryboardChartsShowcase } from './charts-showcase.js';
@@ -35,7 +35,7 @@ export function HausComponentStoryboard({
   readonly peekMode?: boolean;
   readonly onClose: () => void;
 }) {
-  const parent = useHausUi();
+  const parent = useKgxUi();
   const [overrideMode, setOverrideMode] = useState<'dark' | 'light' | null>(null);
   const activeMode = overrideMode ?? parent.theme.mode;
 
@@ -104,7 +104,7 @@ export function HausComponentStoryboard({
         </Row>
 
         <Row align="center" gapPx={8}>
-          <HausButton
+          <KgxButton
             id="storyboard-toggle-theme"
             size="sm"
             variant="plain"
@@ -112,10 +112,10 @@ export function HausComponentStoryboard({
           >
             <UiIcon name={activeMode === 'dark' ? 'sun' : 'moon'} size={14} />
             <Text size={12}>{activeMode === 'dark' ? 'Light preview' : 'Dark preview'}</Text>
-          </HausButton>
-          <HausButton id="storyboard-close" size="sm" variant="filled" onPress={onClose}>
+          </KgxButton>
+          <KgxButton id="storyboard-close" size="sm" variant="filled" onPress={onClose}>
             Done
-          </HausButton>
+          </KgxButton>
         </Row>
       </Row>
 
@@ -149,7 +149,7 @@ export function HausComponentStoryboard({
   );
 
   if (overrideMode && overrideMode !== parent.theme.mode) {
-    return <HausUiThemeScope mode={overrideMode}>{content}</HausUiThemeScope>;
+    return <KgxUiThemeScope mode={overrideMode}>{content}</KgxUiThemeScope>;
   }
 
   return content;

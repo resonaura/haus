@@ -5,7 +5,7 @@ import type { Preferences } from '@haus/core/preferences';
 import type { Snapshot } from '@haus/ha/types';
 import type { HostSystemPorts } from '@haus/host/runtime/servers-port';
 import type { HomeRoute, SidebarContextualNav } from '@haus/ui/components';
-import { GpuiXtermTerminal } from '@haus/ui/gpui';
+import { KgxXtermTerminal } from '@kgx/terminal';
 
 export function GpuiServersView({
   snapshot,
@@ -44,7 +44,7 @@ export function GpuiServersView({
       onGo={onGo}
       onContextualSidebarChange={onContextualSidebarChange}
       renderTerminalSurface={(surface) => (
-        <GpuiXtermTerminal
+        <KgxXtermTerminal
           key={surface.surfaceKey}
           id={surface.id}
           terminalRef={surface.terminalRef}

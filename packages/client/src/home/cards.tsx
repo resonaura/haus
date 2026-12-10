@@ -14,7 +14,7 @@ import {
 } from '@haus/ha/view/home/actions';
 import { toDeviceBrandIconInput } from '@haus/ha/view/home/device-icon';
 import type { HausAccessory } from '@haus/ha/view/types';
-import { powerHapticAction } from '@haus/haptics';
+import { powerHapticAction } from '@kgx/haptics';
 import { getCategoryMetadata } from '@haus/ui/categories';
 import {
   DashboardGrid,

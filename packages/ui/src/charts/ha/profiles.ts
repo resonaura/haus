@@ -5,7 +5,7 @@ import type {
   ChartCurveType,
   ChartDecimationMode,
   ChartThresholdStop,
-} from '../core/types.js';
+} from '@kgx/charts';
 
 export type HaChartPresentation =
   'area' | 'line' | 'bar' | 'timeline' | 'climate' | 'humidifier' | 'water-heater' | 'radial';

@@ -2,12 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { RemoteRingItem, RingDirection } from '@haus/core/remote';
-import { colorToken, corners, insets, pct, px } from '../../../ir/geometry.js';
-import { LiquidGlassMaterial, SolidMaterial } from '../../../ir/materials.js';
-import { useHausUi } from '../../../primitives/context.js';
-import { GlassRim } from '../../../primitives/glass-rim.js';
-import { Box, Image, Pressable, Row, Stack, Text } from '../../../primitives/index.js';
-import { resolveColorToCss } from '../../../renderers/contract.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { LiquidGlassMaterial, SolidMaterial } from '@kgx/ir';
+import { useKgxUi } from '@kgx/ui';
+import { GlassRim } from '@kgx/ui';
+import { Box, Image, Pressable, Row, Stack, Text } from '@kgx/ui';
+import { resolveColorToCss } from '@kgx/host';
 import { DeviceBrandIcon } from '../../brand/device-icon.js';
 import type { DeviceBrandIconInput } from '../../brand/types.js';
 import { UiIcon } from '../../icon.js';
@@ -287,7 +287,7 @@ export function MediaArtworkHero({
   readonly onNext?: () => void;
   readonly onPower?: () => void;
 }) {
-  const { theme, viewport } = useHausUi();
+  const { theme, viewport } = useKgxUi();
   const artMaterial = viewport.reducedTransparency
     ? new SolidMaterial(colorToken('controlFill'))
     : new LiquidGlassMaterial({

@@ -2,9 +2,9 @@
 
 import { Fragment } from 'react';
 import type { AutomationFlowDraft, AutomationRunMode } from '@haus/core/transport';
-import { colorToken, corners, insets, pct } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { HausButton, Pressable, Row, Stack, Text } from '../../primitives/index.js';
+import { colorToken, corners, insets, pct } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { KgxButton, Pressable, Row, Stack, Text } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import type { SceneControllableDevice } from '../scenes/target-grid.js';
 import {
@@ -85,7 +85,7 @@ export function AutomationFlowCanvas({
       ))}
 
       <Row align="center" gapPx={8} style={{ layout: { padding: insets(2, 0, 2, 8) } }}>
-        <HausButton
+        <KgxButton
           id="automation-add-triggers"
           variant="plain"
           size="sm"
@@ -103,7 +103,7 @@ export function AutomationFlowCanvas({
           <Text size={11.5} tone="muted">
             Add alternative trigger
           </Text>
-        </HausButton>
+        </KgxButton>
       </Row>
 
       <AutomationFlowSpine />

@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import type { KeyEvent } from '@gpuix/react';
+import type { KeyEvent } from '@kgx/react';
 import { DEMO_LAMP_ENTITY_ID, useDemoHomeState } from '@haus/client/home';
 import type { HomeSessionStatusInfo } from '@haus/ui/components';
-import type { SidebarBackdrop } from '../platform/sidebar.js';
+import type { SidebarBackdrop } from '@kgx/platform-materials';
 import { HomeWorkspace } from './home/workspace.js';
 import type { GpuiPlatform } from './platform.js';
 

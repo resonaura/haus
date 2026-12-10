@@ -11,10 +11,10 @@ import {
   transparentColor,
   type ColorValue,
   type ShadowSpec,
-} from '../../ir/geometry.js';
-import { BackdropMaterial, GradientMaterial, SolidMaterial } from '../../ir/materials.js';
-import type { ThemeMode, UiStyleSpec } from '../../ir/node.js';
-import { Box, Heading, Text } from '../../primitives/elements.js';
+} from '@kgx/ir';
+import { BackdropMaterial, GradientMaterial, SolidMaterial } from '@kgx/ir';
+import type { ThemeMode, UiStyleSpec } from '@kgx/ir';
+import { Box, Heading, Text } from '@kgx/ui';
 import { getDeviceTileTokens } from '../devices/tile-theme.js';
 
 export const SCENE_WHITE_INK = rgba(255, 255, 255, 0.94);

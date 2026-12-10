@@ -2,28 +2,10 @@
 
 import { useMemo, useState } from 'react';
 import { AUTOMATION_STARTER_TEMPLATES } from '@haus/core/transport';
-import {
-  colorToken,
-  corners,
-  insets,
-  mixColor,
-  pct,
-  px,
-  transparentColor,
-} from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import {
-  Box,
-  HausButton,
-  Heading,
-  Pressable,
-  Row,
-  Stack,
-  Text,
-  TextInput,
-  useHausUi,
-} from '../../primitives/index.js';
-import { GlassRim } from '../../primitives/glass-rim.js';
+import { colorToken, corners, insets, mixColor, pct, px, transparentColor } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, KgxButton, Heading, Pressable, Row, Stack, Text, TextInput, useKgxUi } from '@kgx/ui';
+import { GlassRim } from '@kgx/ui';
 import { DashboardGrid } from '../home.js';
 import { UiIcon } from '../icon.js';
 import {
@@ -64,7 +46,7 @@ export function AutomationsGalleryView({
   readonly onRun?: (entityId: string) => void;
   readonly onCutover: (item: PortableAutomationItem) => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const dark = theme.mode === 'dark';
   const primaryFg = dark ? '#101010' : '#ffffff';
   const [query, setQuery] = useState('');
@@ -135,7 +117,7 @@ export function AutomationsGalleryView({
 
         <Row align="center" gapPx={8} wrap style={{ layout: { zIndex: 1 } }}>
           {canImportHa && onImportHa && (
-            <HausButton
+            <KgxButton
               id="automations-import-ha"
               variant="plain"
               size="sm"
@@ -144,9 +126,9 @@ export function AutomationsGalleryView({
             >
               <UiIcon name="file-up" size={14} />
               <Text size={12}>Import Home Assistant rules</Text>
-            </HausButton>
+            </KgxButton>
           )}
-          <HausButton
+          <KgxButton
             id="automations-create"
             variant="filled"
             size="sm"
@@ -160,7 +142,7 @@ export function AutomationsGalleryView({
             >
               Create automation
             </Text>
-          </HausButton>
+          </KgxButton>
         </Row>
         <GlassRim preset="card" variant="card" opacity={0.48} />
       </Row>

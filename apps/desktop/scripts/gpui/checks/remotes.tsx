@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, rmSync } from 'node:fs';
 import { createElement } from 'react';
-import { createTestRoot, hasNativeTestRenderer } from '@gpuix/react/testing';
+import { createTestRoot, hasNativeTestRenderer } from '@kgx/react/testing';
 import { addButton, addRing, createRemote, updateButtonShape, updateKey } from '@haus/core/remote';
 import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
 import { defaults } from '@haus/ha/view/preferences';

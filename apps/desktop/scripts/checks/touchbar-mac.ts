@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import assert from 'node:assert/strict';
 import * as koffi from 'koffi';
-import { appKitBridge, type Pointer } from '../../src/platform/appkit.js';
-import { macTouchBar } from '@haus/touchbar/desktop';
+import { appKitBridge, type Pointer } from '@kgx/platform-materials';
+import { macTouchBar } from '@kgx/touchbar/desktop';
 
 assert.equal(process.platform, 'darwin');
 const bridge = appKitBridge(koffi),

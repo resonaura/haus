@@ -12,12 +12,12 @@ import {
   type RemoteLayout,
   type RingDirection,
 } from '@haus/core/remote';
-import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { GlassRim } from '../../primitives/glass-rim.js';
-import { Box, HausButton, Heading, Pressable, Row, Stack, Text } from '../../primitives/index.js';
-import { useHausUi } from '../../primitives/context.js';
-import { resolveColorToCss } from '../../renderers/contract.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { GlassRim } from '@kgx/ui';
+import { Box, KgxButton, Heading, Pressable, Row, Stack, Text } from '@kgx/ui';
+import { useKgxUi } from '@kgx/ui';
+import { resolveColorToCss } from '@kgx/host';
 import { UiIcon } from '../icon.js';
 import { RemoteCanvas } from './canvas.js';
 import { RemoteEditor } from './editor.js';
@@ -168,7 +168,7 @@ export function RemotesWorkspace({ port }: { readonly port: RemotesPort }) {
             </Text>
           </Stack>
         </Row>
-        <HausButton
+        <KgxButton
           id="remote-create"
           variant="plain"
           size="sm"
@@ -177,7 +177,7 @@ export function RemotesWorkspace({ port }: { readonly port: RemotesPort }) {
         >
           <UiIcon name="plus" size={14} />
           <Text size={12}>New remote</Text>
-        </HausButton>
+        </KgxButton>
       </Row>
 
       {port.remotes.length > 1 && (
@@ -243,7 +243,7 @@ export function RemotesWorkspace({ port }: { readonly port: RemotesPort }) {
               </Text>
             </Row>
             <Row gapPx={8}>
-              <HausButton
+              <KgxButton
                 id="remote-listen-toggle"
                 variant={remote.listen ? 'filled' : 'plain'}
                 size="sm"
@@ -252,8 +252,8 @@ export function RemotesWorkspace({ port }: { readonly port: RemotesPort }) {
               >
                 <UiIcon name="radio" size={14} />
                 <Text size={12}>{remote.listen ? 'Physical: On' : 'Physical: Off'}</Text>
-              </HausButton>
-              <HausButton
+              </KgxButton>
+              <KgxButton
                 id="remote-edit"
                 variant="plain"
                 size="sm"
@@ -265,7 +265,7 @@ export function RemotesWorkspace({ port }: { readonly port: RemotesPort }) {
               >
                 <UiIcon name="pencil" size={14} />
                 <Text size={12}>Edit layout</Text>
-              </HausButton>
+              </KgxButton>
             </Row>
           </Row>
           {remote.items.length === 0 ? (
@@ -318,10 +318,10 @@ export function RemotesWorkspace({ port }: { readonly port: RemotesPort }) {
             Design a layout, learn buttons from your physical remote, and give each key a scene or
             automation.
           </Text>
-          <HausButton id="remote-create-empty" size="sm" disabled={!port.canEdit} onPress={create}>
+          <KgxButton id="remote-create-empty" size="sm" disabled={!port.canEdit} onPress={create}>
             <UiIcon name="plus" size={14} />
             <Text size={12}>Create your first remote</Text>
-          </HausButton>
+          </KgxButton>
         </Stack>
       )}
     </Stack>
@@ -337,7 +337,7 @@ function RemoteLinkedBadges({
   readonly port: RemotesPort;
   readonly flash: { code?: string; ref?: RemoteKeyRef } | null;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const receiver = remote.deviceId
     ? port.devices.find((candidate) => candidate.id === remote.deviceId)
     : undefined;

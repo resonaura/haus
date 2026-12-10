@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useEffect, useId, useState } from 'react';
-import { colorToken, insets, px } from '../../ir/geometry.js';
-import { useHausUi } from '../../primitives/context.js';
-import { Box } from '../../primitives/elements.js';
-import { VectorGraphic } from '../../primitives/media.js';
-import { resolveColorToCss } from '../../renderers/contract.js';
+import { colorToken, insets, px } from '@kgx/ir';
+import { useKgxUi } from '@kgx/ui';
+import { Box } from '@kgx/ui';
+import { VectorGraphic } from '@kgx/ui';
+import { resolveColorToCss } from '@kgx/host';
 import { getDeviceTileTokens } from './tile-theme.js';
 
 const BATTERY_BODY_PATH =
@@ -43,7 +43,7 @@ export function BatteryLevelIcon({
   readonly powerConnected?: boolean;
   readonly size?: number;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const id = useId().replace(/:/g, '');
   const tokens = getDeviceTileTokens(theme.mode);
   const baseColor = resolveColorToCss(tokens.deviceIconBase, theme, false);

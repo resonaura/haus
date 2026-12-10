@@ -14,7 +14,7 @@ export type {
   BrandIconTileResult,
   BrandIconTileStyleRequest,
   RenderedBrandTile,
-} from '../../primitives/brand-port.js';
+} from './port.js';
 
 /**
  * Platform-neutral device descriptor used by `@haus/ui` to resolve custom brand

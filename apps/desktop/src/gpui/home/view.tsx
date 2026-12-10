@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { useWindowInsets, useWindowSize, type KeyEvent } from '@gpuix/react';
+import { useWindowInsets, useWindowSize, type KeyEvent } from '@kgx/react';
 import { ClientLiveHome } from '@haus/client/home';
 import { encodeQrPayload } from '@haus/client/qr';
 import type { HostCameraStreams } from '@haus/host/camera/streams';
-import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import type { SidebarBackdrop } from '../../platform/sidebar.js';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import type { SidebarBackdrop } from '@kgx/platform-materials';
 import { resolveGpuiWindowControlsPlacement } from '../../platform/window-controls.js';
 import type { GpuiPlatform } from '../platform.js';
 import { Preview } from '../preview.js';
@@ -43,7 +43,7 @@ export function LiveHome({
       runtime={runtime}
       viewportSize={{ width, height }}
       safeArea={safeArea}
-      contentHost={GPUIX_CONTENT_HOST}
+      contentHost={HAUS_CONTENT_HOST}
       haptics={platform.haptics}
       windowControls={windowControls}
       fullscreen={fullscreen}

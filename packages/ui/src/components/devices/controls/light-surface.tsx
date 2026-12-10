@@ -16,20 +16,11 @@ import {
   type LightCapabilities,
   type SavedLightPreset,
 } from '@haus/core/optimistic';
-import { useTouchBar } from '@haus/touchbar/react';
-import { colorToken, corners, insets, pct, px, rgba } from '../../../ir/geometry.js';
-import { SolidMaterial } from '../../../ir/materials.js';
-import { useHausUi } from '../../../primitives/context.js';
-import {
-  Box,
-  Divider,
-  HausSegmentedControl,
-  HausSwitch,
-  Row,
-  Stack,
-  Text,
-  TextInput,
-} from '../../../primitives/index.js';
+import { useTouchBar } from '@kgx/touchbar/react';
+import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { useKgxUi } from '@kgx/ui';
+import { Box, Divider, KgxSegmentedControl, KgxSwitch, Row, Stack, Text, TextInput } from '@kgx/ui';
 import { LightEffectsPanel } from '../light-effects.js';
 import { LightGroupPanel, type LightGroupMemberItem } from '../specialty-controls.js';
 import { HueSaturationField } from './color-field.js';
@@ -96,7 +87,7 @@ export function UnifiedLightSurface({
   onSeparateGroup,
   onOpenDetails,
 }: LightSurfaceProps) {
-  const { viewport } = useHausUi();
+  const { viewport } = useKgxUi();
   const effectiveDisabled = disabled || !caps.commandReady;
   const presets = resolveLightPresets(savedPresets);
 
@@ -240,7 +231,7 @@ export function UnifiedLightSurface({
               </Text>
             )}
           </Stack>
-          <HausSwitch
+          <KgxSwitch
             id={`${idPrefix}-adaptive`}
             aria-label="Adaptive Lighting"
             checked={caps.adaptive.enabled && !caps.adaptive.manualOverride}
@@ -254,7 +245,7 @@ export function UnifiedLightSurface({
   const appearanceEditor = (compactLayout: boolean) => (
     <Stack gapPx={compactLayout ? 12 : 16} style={{ layout: { width: pct(100) } }}>
       {caps.supportsWhiteAndColor && (
-        <HausSegmentedControl<LightAppearanceMode>
+        <KgxSegmentedControl<LightAppearanceMode>
           id={`${idPrefix}-mode`}
           aria-label="Light mode"
           value={effectiveMode}

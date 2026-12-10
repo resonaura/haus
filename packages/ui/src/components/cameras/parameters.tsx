@@ -7,17 +7,9 @@ import {
   type CameraControl,
   type CameraControlIntent,
 } from '@haus/core/transport';
-import { pct, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import {
-  HausButton,
-  HausSlider,
-  HausSwitch,
-  Row,
-  Select,
-  Stack,
-  Text,
-} from '../../primitives/index.js';
+import { pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { KgxButton, KgxSlider, KgxSwitch, Row, Select, Stack, Text } from '@kgx/ui';
 import { LightColorPanel } from '../devices/light-controls.js';
 import { inkText, mutedText, surfaceCardStyle } from './settings-controls.js';
 
@@ -54,7 +46,7 @@ function CameraRange({
   useEffect(() => setDraft(undefined), [value]);
   const shown = draft ?? value;
   return (
-    <HausSlider
+    <KgxSlider
       id={id}
       label={label}
       value={shown}
@@ -112,7 +104,7 @@ export function CameraParameterControl({
           >
             {item.label}
           </Text>
-          <HausSwitch
+          <KgxSwitch
             id={`camera-${item.id}`}
             aria-label={item.label}
             checked={item.checked}
@@ -170,7 +162,7 @@ export function CameraParameterControl({
           {item.label}
         </Text>
         {item.kind === 'switch' ? (
-          <HausSwitch
+          <KgxSwitch
             id={`camera-${item.id}`}
             aria-label={item.label}
             checked={item.checked}
@@ -179,9 +171,9 @@ export function CameraParameterControl({
             onChange={() => send('toggle')}
           />
         ) : item.kind === 'button' ? (
-          <HausButton size="sm" variant="plain" disabled={disabled} onPress={() => send('press')}>
+          <KgxButton size="sm" variant="plain" disabled={disabled} onPress={() => send('press')}>
             Run
-          </HausButton>
+          </KgxButton>
         ) : item.kind === 'readonly' ? (
           <Text size={12} style={{ ...mutedText, layout: { minWidth: px(0), flexShrink: 1 } }}>
             {item.valueText}

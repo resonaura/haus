@@ -5,9 +5,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { insets, pct, px, transparentColor } from '../../../ir/geometry.js';
-import { SolidMaterial } from '../../../ir/materials.js';
-import { Box, Pressable, Row, Text } from '../../../primitives/index.js';
+import { insets, pct, px, transparentColor } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, Pressable, Row, Text } from '@kgx/ui';
 import { UiIcon } from '../../icon.js';
 
 export type ServicesSortKey = 'usage' | 'name' | 'status' | 'cpu' | 'memory' | 'extra';

@@ -117,6 +117,14 @@ Requirements:
 - **FFmpeg / ffprobe** for media, recording, and HomeKit SRTP fixtures
 - **Python 3.12 + `uv`** for Kitsune `ha-flow` / HACS / `custom_components/haus` checks and tests
 
+Haus's UI framework, [KazumiGX](https://github.com/resonaura/kgx), installs as `@kgx/*` packages from its own registry, `https://npm.rsnra.com`. The repository's [`.npmrc`](.npmrc) already points pnpm there, so a plain install works; keep that file. Outside this repository (another project, a CI job with its own `.npmrc`) add the same line:
+
+```sh
+echo '@kgx:registry=https://npm.rsnra.com/' >> .npmrc
+```
+
+Reading needs no account. Without that line pnpm fails with `404 Not Found - @kgx/...`, because it asks npmjs, where the `@kgx` scope is someone else's. Check where a package comes from with `pnpm view @kgx/ui dist.tarball`. `pnpm-workspace.yaml` exempts `@kgx/*` from `minimumReleaseAge`, so new framework releases install immediately. Publishing is restricted to KazumiGX maintainers (see the KazumiGX repository).
+
 ```sh
 pnpm install --frozen-lockfile
 pnpm dev            # Build adapters/Kitsune and launch Electron desktop app

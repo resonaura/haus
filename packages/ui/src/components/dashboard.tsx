@@ -1,15 +1,15 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { ReactNode } from 'react';
-import { colorToken, insets, pct, px } from '../ir/geometry.js';
-import { SolidMaterial } from '../ir/materials.js';
-import { Row, ScrollView, Stack, Text } from '../primitives/elements.js';
-import { SCROLL_SHADOW_PRESETS } from '../renderers/scroll-shadow.js';
+import { colorToken, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Row, ScrollView, Stack, Text } from '@kgx/ui';
+import { SCROLL_SHADOW_PRESETS } from '@kgx/host';
 import {
   resolveWindowChromeSafeArea,
   type DesktopWindowControlsMode,
   type SafeAreaInsets,
-} from '../tokens/chrome.js';
+} from '@kgx/ui';
 import { UiIcon } from './icon.js';
 
 export function CompactDashboard({

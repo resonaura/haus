@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { ReactNode } from 'react';
-import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { Box, HausButton, Heading, Pressable, Row, Stack, Text } from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, KgxButton, Heading, Pressable, Row, Stack, Text } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 
 export interface PortableHomeNotice {
@@ -149,22 +149,22 @@ export function AttentionFeed({
               </Stack>
             </Row>
             {notice.notificationId && onDismissNotice ? (
-              <HausButton
+              <KgxButton
                 id={`dismiss-notice-${notice.notificationId}`}
                 variant="plain"
                 onPress={() => onDismissNotice(notice.notificationId!)}
               >
                 Dismiss
-              </HausButton>
+              </KgxButton>
             ) : (
               onReviewNotice && (
-                <HausButton
+                <KgxButton
                   id={`review-notice-${notice.id}`}
                   variant="plain"
                   onPress={() => onReviewNotice(notice)}
                 >
                   Review
-                </HausButton>
+                </KgxButton>
               )
             )}
           </Row>

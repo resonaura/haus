@@ -2,8 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { CameraMediaStage, CameraVideo, cameraStageMediaStyle } from '@haus/ui/components';
-import { Box, HausUiProvider } from '@haus/ui/primitives';
-import { px, rgba, SolidMaterial } from '@haus/ui/ir';
+import { Box, KgxUiProvider } from '@kgx/ui';
+import { px, rgba, SolidMaterial } from '@kgx/ir';
 
 function Fixture() {
   const [fill, setFill] = useState(false),
@@ -79,7 +79,7 @@ function Fixture() {
 const root = document.getElementById('root');
 if (!root) throw new Error('Fixture root was unavailable');
 createRoot(root).render(
-  <HausUiProvider mode="dark">
+  <KgxUiProvider mode="dark">
     <Fixture />
-  </HausUiProvider>,
+  </KgxUiProvider>,
 );

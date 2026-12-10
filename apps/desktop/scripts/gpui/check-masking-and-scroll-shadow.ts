@@ -5,13 +5,13 @@ import { mkdirSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createElement } from 'react';
 import sharp from 'sharp';
-import { createTestRoot, hasNativeTestRenderer } from '@gpuix/react/testing';
+import { createTestRoot, hasNativeTestRenderer } from '@kgx/react/testing';
 import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
 import { defaults } from '@haus/ha/view/preferences';
-import { SCROLL_SHADOW_PRESETS } from '@haus/ui';
-import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import { corners, px, rgba, SolidMaterial } from '@haus/ui/ir';
-import { HausUiProvider, ScrollView } from '@haus/ui/primitives';
+import { SCROLL_SHADOW_PRESETS } from '@kgx/host';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import { corners, px, rgba, SolidMaterial } from '@kgx/ir';
+import { KgxUiProvider, ScrollView } from '@kgx/ui';
 import { requireGpuiBun } from '../../src/gpui/bun.js';
 import { HomeWorkspace } from '../../src/gpui/home/workspace.js';
 
@@ -83,8 +83,8 @@ async function checkRoundedOverflowMaskingAndPartialScroll(): Promise<void> {
 
   await withRoot({ width: 680, height: 320 }, async ({ renderer, render }) => {
     render(
-      createElement(HausUiProvider, {
-        contentHost: GPUIX_CONTENT_HOST,
+      createElement(KgxUiProvider, {
+        contentHost: HAUS_CONTENT_HOST,
         mode: 'dark',
         children: createElement(
           'div',
@@ -262,8 +262,8 @@ async function checkSmoothScrollShadowLifecycle(): Promise<void> {
 
     function ScrollShadowFixture() {
       commits++;
-      return createElement(HausUiProvider, {
-        contentHost: GPUIX_CONTENT_HOST,
+      return createElement(KgxUiProvider, {
+        contentHost: HAUS_CONTENT_HOST,
         mode: 'dark',
         children: createElement(
           'div',

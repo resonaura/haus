@@ -1,18 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { ReactNode } from 'react';
-import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import {
-  Box,
-  HausButton,
-  Pressable,
-  Row,
-  ScrollView,
-  Stack,
-  Text,
-  TextInput,
-} from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, KgxButton, Pressable, Row, ScrollView, Stack, Text, TextInput } from '@kgx/ui';
 import { Dialog } from '../dialog.js';
 import { UiIcon } from '../icon.js';
 import type { UiIconName } from '../icons.js';
@@ -79,14 +70,14 @@ export function SpotlightDialog({
             />
           </Box>
           {query.length > 0 && (
-            <HausButton
+            <KgxButton
               id="spotlight-clear"
               size="sm"
               variant="plain"
               onPress={() => onQueryChange('')}
             >
               <UiIcon name="x" size={14} />
-            </HausButton>
+            </KgxButton>
           )}
         </Row>
 

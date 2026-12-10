@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import { useCallback, useState } from 'react';
-import type { HostVideoAudioState } from '../../renderers/host-media.js';
+import type { HostVideoAudioState } from '@kgx/host';
 
 /** Shared mute intent and honest source/device capability, scoped to the selected media. */
 export function useCameraAudio({

@@ -6,19 +6,19 @@
  */
 
 import { useState } from 'react';
-import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
+import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
 import {
   Box,
-  HausButton,
-  HausDialog,
-  HausSelect,
+  KgxButton,
+  KgxDialog,
+  KgxSelect,
   Row,
   Stack,
   Text,
   TextInput,
-  useHausUi,
-} from '../../primitives/index.js';
+  useKgxUi,
+} from '@kgx/ui';
 import { ManagementGlassCard } from '../brand/index.js';
 import { UiIcon } from '../icon.js';
 import type { UiIconName } from '../icons.js';
@@ -110,7 +110,7 @@ export function CameraSetupModal({
   readonly onClose: () => void;
 }) {
   return (
-    <HausDialog
+    <KgxDialog
       size="md"
       eyebrow="ADD CAMERA"
       title="A little peace of mind."
@@ -120,16 +120,16 @@ export function CameraSetupModal({
       footer={
         <Row justify="between" align="center" style={{ layout: { width: pct(100) } }}>
           {onBack ? (
-            <HausButton variant="plain" size="sm" onPress={onBack}>
+            <KgxButton variant="plain" size="sm" onPress={onBack}>
               <UiIcon name="arrow-left" size={14} />
               <Text size={12.5}>Back</Text>
-            </HausButton>
+            </KgxButton>
           ) : (
             <Box />
           )}
-          <HausButton variant="plain" onPress={onClose}>
+          <KgxButton variant="plain" onPress={onClose}>
             <Text size={12.5}>Cancel</Text>
-          </HausButton>
+          </KgxButton>
         </Row>
       }
     >
@@ -168,7 +168,7 @@ export function CameraSetupModal({
           New cameras start in Stream only. You can enable local event recording in camera settings.
         </Text>
       </Stack>
-    </HausDialog>
+    </KgxDialog>
   );
 }
 
@@ -213,7 +213,7 @@ export function ManualCameraSetupModal({
   }) => void;
   readonly onClose: () => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const dark = theme.mode === 'dark';
   const [selectedEntityId, setSelectedEntityId] = useState(existingCameras[0]?.entityId ?? '');
   const [name, setName] = useState(
@@ -231,7 +231,7 @@ export function ManualCameraSetupModal({
       : Boolean(streamUrl.trim() || snapshotUrl.trim());
 
   return (
-    <HausDialog
+    <KgxDialog
       size="md"
       eyebrow={mode === 'existing' ? 'YOUR CAMERAS' : 'CUSTOM CAMERA'}
       title={mode === 'existing' ? 'Choose your camera' : 'Make the connection.'}
@@ -246,15 +246,15 @@ export function ManualCameraSetupModal({
       }}
       footer={
         <Row justify="between" align="center" style={{ layout: { width: pct(100) } }}>
-          <HausButton variant="plain" size="sm" disabled={busy} onPress={onBack}>
+          <KgxButton variant="plain" size="sm" disabled={busy} onPress={onBack}>
             <UiIcon name="arrow-left" size={14} />
             <Text size={12.5}>Back</Text>
-          </HausButton>
+          </KgxButton>
           <Row align="center" gapPx={8}>
-            <HausButton variant="plain" disabled={busy} onPress={onClose}>
+            <KgxButton variant="plain" disabled={busy} onPress={onClose}>
               <Text size={12.5}>Cancel</Text>
-            </HausButton>
-            <HausButton
+            </KgxButton>
+            <KgxButton
               id="manual-camera-submit"
               variant="filled"
               disabled={busy || !canSubmit}
@@ -281,7 +281,7 @@ export function ManualCameraSetupModal({
               >
                 {busy ? 'Saving…' : mode === 'existing' ? 'Save camera' : 'Continue'}
               </Text>
-            </HausButton>
+            </KgxButton>
           </Row>
         </Row>
       }
@@ -310,7 +310,7 @@ export function ManualCameraSetupModal({
             <Text size={12} weight={600}>
               Camera
             </Text>
-            <HausSelect
+            <KgxSelect
               id="manual-camera-existing-select"
               aria-label="Camera"
               value={selectedEntityId}
@@ -383,7 +383,7 @@ export function ManualCameraSetupModal({
             <Text size={12} weight={600}>
               Room
             </Text>
-            <HausSelect
+            <KgxSelect
               id="manual-camera-room"
               aria-label="Room"
               value={roomId}
@@ -398,6 +398,6 @@ export function ManualCameraSetupModal({
           </Stack>
         )}
       </Stack>
-    </HausDialog>
+    </KgxDialog>
   );
 }

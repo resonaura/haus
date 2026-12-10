@@ -1,27 +1,18 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import {
-  colorToken,
-  corners,
-  insets,
-  mixColor,
-  pct,
-  px,
-  rgba,
-  transparentColor,
-} from '../ir/geometry.js';
-import { SolidMaterial } from '../ir/materials.js';
-import type { UiMotionSpec } from '../ir/motion.js';
-import { useHausUi } from '../primitives/context.js';
-import { Box, Pressable, Row, ScrollView, Stack, Text } from '../primitives/elements.js';
-import { resolveColorToCss } from '../renderers/contract.js';
-import { SCROLL_SHADOW_PRESETS } from '../renderers/scroll-shadow.js';
+import { colorToken, corners, insets, mixColor, pct, px, rgba, transparentColor } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import type { UiMotionSpec } from '@kgx/ir';
+import { useKgxUi } from '@kgx/ui';
+import { Box, Pressable, Row, ScrollView, Stack, Text } from '@kgx/ui';
+import { resolveColorToCss } from '@kgx/host';
+import { SCROLL_SHADOW_PRESETS } from '@kgx/host';
 import {
   DESKTOP_SIDEBAR_CHROME,
   resolveWindowControlsPlacement,
   type DesktopWindowControlsMode,
-} from '../tokens/chrome.js';
+} from '@kgx/ui';
 import { SidebarNavButton } from './chrome.js';
 import { UiIcon } from './icon.js';
 import type { UiIconName } from './icons.js';
@@ -95,7 +86,7 @@ export function SidebarLayout<Route extends string>({
   readonly animateEntrance?: boolean;
   readonly children: ReactNode;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const dark = theme.mode === 'dark';
   const primaryCss = resolveColorToCss(colorToken('textPrimary'), theme, false);
   const mutedCss = resolveColorToCss(colorToken('textMuted'), theme, false);

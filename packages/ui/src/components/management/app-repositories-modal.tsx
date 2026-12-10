@@ -2,20 +2,20 @@
 
 import { useState } from 'react';
 import type { AddonRepositorySummary } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
 import {
   Box,
-  HausButton,
-  HausDialog,
+  KgxButton,
+  KgxDialog,
   Heading,
   Row,
   ScrollView,
   Stack,
   Text,
   TextInput,
-  useHausUi,
-} from '../../primitives/index.js';
+  useKgxUi,
+} from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 
 export function AppRepositoriesModal({
@@ -45,7 +45,7 @@ export function AppRepositoriesModal({
   readonly onOpenExternal?: (url: string) => void;
   readonly onClose: () => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const primaryFg = theme.mode === 'dark' ? '#101010' : '#ffffff';
   const [url, setUrl] = useState('');
 
@@ -57,7 +57,7 @@ export function AppRepositoriesModal({
   };
 
   return (
-    <HausDialog
+    <KgxDialog
       size="md"
       title="Add-on Repositories"
       subtitle="Add Home Assistant Supervisor-compatible GitHub add-on repositories (repository.yaml / config.yaml)."
@@ -67,9 +67,9 @@ export function AppRepositoriesModal({
       }}
       footer={
         <Row justify="end" style={{ layout: { width: pct(100) } }}>
-          <HausButton id="app-repos-done" variant="plain" disabled={busy} onPress={onClose}>
+          <KgxButton id="app-repos-done" variant="plain" disabled={busy} onPress={onClose}>
             Done
-          </HausButton>
+          </KgxButton>
         </Row>
       }
     >
@@ -108,7 +108,7 @@ export function AppRepositoriesModal({
                 }}
               />
             </Stack>
-            <HausButton
+            <KgxButton
               id="app-repos-add"
               variant="filled"
               size="sm"
@@ -122,7 +122,7 @@ export function AppRepositoriesModal({
               >
                 Add
               </Text>
-            </HausButton>
+            </KgxButton>
           </Row>
         )}
 
@@ -131,7 +131,7 @@ export function AppRepositoriesModal({
             {`Custom repositories (${repositories.length})`}
           </Text>
           {canManage && repositories.length > 0 && (
-            <HausButton
+            <KgxButton
               id="app-repos-reload-all"
               variant="plain"
               size="sm"
@@ -140,7 +140,7 @@ export function AppRepositoriesModal({
             >
               <UiIcon name="refresh-cw" size={13} />
               <Text size={12}>Reload all</Text>
-            </HausButton>
+            </KgxButton>
           )}
         </Row>
 
@@ -224,7 +224,7 @@ export function AppRepositoriesModal({
                   </Row>
                   <Row align="center" gapPx={6}>
                     {onOpenExternal && (
-                      <HausButton
+                      <KgxButton
                         id={`app-repo-open-${repo.id}`}
                         variant="plain"
                         size="sm"
@@ -232,11 +232,11 @@ export function AppRepositoriesModal({
                         onPress={() => onOpenExternal(repo.infoUrl || repo.url.replace(/#.*$/, ''))}
                       >
                         <UiIcon name="external-link" size={13} />
-                      </HausButton>
+                      </KgxButton>
                     )}
                     {canManage && (
                       <>
-                        <HausButton
+                        <KgxButton
                           id={`app-repo-reload-${repo.id}`}
                           variant="plain"
                           size="sm"
@@ -245,8 +245,8 @@ export function AppRepositoriesModal({
                           onPress={() => onReload(repo.id)}
                         >
                           <UiIcon name="refresh-cw" size={13} />
-                        </HausButton>
-                        <HausButton
+                        </KgxButton>
+                        <KgxButton
                           id={`app-repo-remove-${repo.id}`}
                           variant="glass"
                           destructive
@@ -256,7 +256,7 @@ export function AppRepositoriesModal({
                           onPress={() => onRemove(repo)}
                         >
                           <UiIcon name="trash-2" size={13} />
-                        </HausButton>
+                        </KgxButton>
                       </>
                     )}
                   </Row>
@@ -266,6 +266,6 @@ export function AppRepositoriesModal({
           </ScrollView>
         )}
       </Stack>
-    </HausDialog>
+    </KgxDialog>
   );
 }

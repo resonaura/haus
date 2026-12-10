@@ -1,20 +1,20 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { statePresetsForEntity, type AutomationConditionBlock } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
 import {
   Box,
-  HausButton,
-  HausSelect,
+  KgxButton,
+  KgxSelect,
   Pressable,
   Row,
   Stack,
   Text,
   TextInput,
-  useHausUi,
-} from '../../primitives/index.js';
-import { GlassRim } from '../../primitives/glass-rim.js';
+  useKgxUi,
+} from '@kgx/ui';
+import { GlassRim } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import type { AutomationEntityChoice } from './flow-blocks.js';
 import { automationPillStyle, getAutomationNeutralTokens } from './theme.js';
@@ -36,13 +36,13 @@ export function AutomationIfSection({
   readonly onUpdateCondition: (index: number, next: AutomationConditionBlock) => void;
   readonly onRemoveCondition: (index: number) => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const neutral = getAutomationNeutralTokens(theme.mode);
 
   if (conditions.length === 0) {
     return (
       <Row align="center" gapPx={8} style={{ layout: { padding: insets(0, 0, 0, 8) } }}>
-        <HausButton
+        <KgxButton
           id="automation-add-conditions"
           variant="plain"
           size="sm"
@@ -52,7 +52,7 @@ export function AutomationIfSection({
           <Text size={11.5} tone="muted">
             Add "If" condition (optional)
           </Text>
-        </HausButton>
+        </KgxButton>
       </Row>
     );
   }
@@ -119,7 +119,7 @@ export function AutomationIfSection({
             </Row>
           )}
         </Row>
-        <HausButton
+        <KgxButton
           id="automation-add-conditions"
           variant="plain"
           size="sm"
@@ -127,7 +127,7 @@ export function AutomationIfSection({
         >
           <UiIcon name="plus" size={13} />
           <Text size={11.5}>Add condition</Text>
-        </HausButton>
+        </KgxButton>
       </Row>
 
       {conditions.map((cond, index) => (
@@ -192,14 +192,14 @@ export function AutomationIfSection({
                 );
               })}
             </Row>
-            <HausButton variant="plain" size="sm" onPress={() => onRemoveCondition(index)}>
+            <KgxButton variant="plain" size="sm" onPress={() => onRemoveCondition(index)}>
               <UiIcon name="x" size={13} />
-            </HausButton>
+            </KgxButton>
           </Row>
 
           {cond.kind === 'device' && (
             <Stack gapPx={8}>
-              <HausSelect
+              <KgxSelect
                 aria-label="Condition accessory"
                 value={cond.entityId}
                 options={entityOptions}

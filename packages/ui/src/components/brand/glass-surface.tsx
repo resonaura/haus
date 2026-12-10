@@ -6,28 +6,10 @@
  */
 
 import { type ReactNode } from 'react';
-import {
-  colorToken,
-  corners,
-  insets,
-  mixColor,
-  pct,
-  px,
-  rgba,
-  type EdgeInsets,
-} from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import type { UiStyleSpec } from '../../ir/node.js';
-import {
-  Box,
-  GlassRim,
-  Heading,
-  Pressable,
-  Row,
-  Stack,
-  Text,
-  useHausUi,
-} from '../../primitives/index.js';
+import { colorToken, corners, insets, mixColor, pct, px, rgba, type EdgeInsets } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import type { UiStyleSpec } from '@kgx/ir';
+import { Box, GlassRim, Heading, Pressable, Row, Stack, Text, useKgxUi } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import type { UiIconName } from '../icons.js';
 
@@ -63,7 +45,7 @@ export function ManagementGlassCard({
   readonly onPress?: () => void;
   readonly children: ReactNode;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const hoverSurface =
     theme.mode === 'dark'
       ? mixColor(colorToken('card'), colorToken('ink'), 0.04)

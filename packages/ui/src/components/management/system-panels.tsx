@@ -15,9 +15,9 @@ import {
   type UnifiedUpdatesSummary,
   type UpdatesFilterId,
 } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { Box, HausButton, Heading, Row, Stack, Text, useHausUi } from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, KgxButton, Heading, Row, Stack, Text, useKgxUi } from '@kgx/ui';
 import {
   BrandIcon,
   ManagementEmptyCard,
@@ -55,7 +55,7 @@ export function RepairsPanelView({
   readonly onOpenExternal?: (url: string) => void;
   readonly onToggleIgnore: (issue: RepairIssueRecord, ignore: boolean) => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const primaryFg = theme.mode === 'dark' ? '#101010' : '#ffffff';
   const [showIgnored, setShowIgnored] = useState(false);
   const ignoredCount = issues.filter((item) => item.ignored).length;
@@ -64,16 +64,16 @@ export function RepairsPanelView({
   return (
     <Stack gapPx={16} style={{ layout: { width: pct(100) } }}>
       <Row align="center" justify="between" gapPx={10}>
-        <HausButton id="repairs-back" variant="plain" size="sm" onPress={onBack}>
+        <KgxButton id="repairs-back" variant="plain" size="sm" onPress={onBack}>
           <UiIcon name="arrow-left" size={16} />
           <Text size={13}>Back</Text>
-        </HausButton>
+        </KgxButton>
         {ignoredCount > 0 && (
-          <HausButton variant="plain" size="sm" onPress={() => setShowIgnored((prev) => !prev)}>
+          <KgxButton variant="plain" size="sm" onPress={() => setShowIgnored((prev) => !prev)}>
             <Text size={12.5}>
               {showIgnored ? 'Hide ignored' : `Show ignored (${ignoredCount})`}
             </Text>
-          </HausButton>
+          </KgxButton>
         )}
       </Row>
 
@@ -159,7 +159,7 @@ export function RepairsPanelView({
                   </Row>
                   <Row align="center" gapPx={8} wrap style={{ layout: { flexShrink: 0 } }}>
                     {issue.learn_more_url && onOpenExternal && (
-                      <HausButton
+                      <KgxButton
                         id={`repair-docs-${issue.issue_id}`}
                         variant="plain"
                         size="sm"
@@ -167,9 +167,9 @@ export function RepairsPanelView({
                       >
                         <Text size={12}>Docs</Text>
                         <UiIcon name="external-link" size={13} />
-                      </HausButton>
+                      </KgxButton>
                     )}
-                    <HausButton
+                    <KgxButton
                       id={`repair-ignore-${issue.issue_id}`}
                       variant="plain"
                       size="sm"
@@ -177,9 +177,9 @@ export function RepairsPanelView({
                       onPress={() => onToggleIgnore(issue, !issue.ignored)}
                     >
                       <Text size={12}>{issue.ignored ? 'Restore' : 'Ignore'}</Text>
-                    </HausButton>
+                    </KgxButton>
                     {canFix && (
-                      <HausButton
+                      <KgxButton
                         id={`repair-fix-${issue.issue_id}`}
                         variant="filled"
                         size="sm"
@@ -195,7 +195,7 @@ export function RepairsPanelView({
                         >
                           Fix
                         </Text>
-                      </HausButton>
+                      </KgxButton>
                     )}
                   </Row>
                 </Row>
@@ -227,7 +227,7 @@ export function UpdatesPanelView({
   readonly onInstallAll?: (items: readonly UnifiedUpdateRecord[]) => void;
   readonly onOpenHacs?: () => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const primaryFg = theme.mode === 'dark' ? '#101010' : '#ffffff';
   const [filter, setFilter] = useState<UpdatesFilterId>(() =>
     (updates?.availableCount ?? 0) > 0 ? 'available' : 'all',
@@ -244,19 +244,19 @@ export function UpdatesPanelView({
   return (
     <Stack gapPx={16} style={{ layout: { width: pct(100) } }}>
       <Row align="center" justify="between" gapPx={10} wrap>
-        <HausButton id="updates-back" variant="plain" size="sm" onPress={onBack}>
+        <KgxButton id="updates-back" variant="plain" size="sm" onPress={onBack}>
           <UiIcon name="arrow-left" size={16} />
           <Text size={13}>Back</Text>
-        </HausButton>
+        </KgxButton>
         <Row align="center" gapPx={8} wrap>
           {onOpenHacs && (
-            <HausButton id="updates-open-hacs" variant="plain" size="sm" onPress={onOpenHacs}>
+            <KgxButton id="updates-open-hacs" variant="plain" size="sm" onPress={onOpenHacs}>
               <UiIcon name="sparkles" size={14} />
               <Text size={12.5}>Community</Text>
-            </HausButton>
+            </KgxButton>
           )}
           {onInstallAll && installable.length > 1 && (
-            <HausButton
+            <KgxButton
               variant="filled"
               size="sm"
               disabled={Boolean(installingId) || checking}
@@ -269,12 +269,12 @@ export function UpdatesPanelView({
               >
                 {`Update all (${installable.length})`}
               </Text>
-            </HausButton>
+            </KgxButton>
           )}
-          <HausButton variant="plain" size="sm" disabled={checking} onPress={onCheck}>
+          <KgxButton variant="plain" size="sm" disabled={checking} onPress={onCheck}>
             <UiIcon name="refresh-cw" size={14} />
             <Text size={12.5}>{checking ? 'Checking…' : 'Check for updates'}</Text>
-          </HausButton>
+          </KgxButton>
         </Row>
       </Row>
 
@@ -364,7 +364,7 @@ export function UpdatesPanelView({
                   </Stack>
                 </Row>
                 {item.updateAvailable ? (
-                  <HausButton
+                  <KgxButton
                     variant="filled"
                     size="sm"
                     disabled={!item.canInstall || Boolean(installingId)}
@@ -376,7 +376,7 @@ export function UpdatesPanelView({
                     >
                       {installingId === item.id ? 'Updating…' : 'Update'}
                     </Text>
-                  </HausButton>
+                  </KgxButton>
                 ) : (
                   <ManagementStatusPill label="Up to date" tone="success" />
                 )}

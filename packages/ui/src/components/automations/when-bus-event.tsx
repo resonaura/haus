@@ -6,9 +6,9 @@ import {
   DEFAULT_HUE_BUTTON_EVENT_TYPES,
   type AutomationTriggerBlock,
 } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { Box, HausButton, Pressable, Row, Stack, Text, TextInput } from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, KgxButton, Pressable, Row, Stack, Text, TextInput } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import { automationPillStyle } from './theme.js';
 
@@ -168,9 +168,9 @@ export function WhenBusEventControls({
                 style={inputStyle}
               />
             </Box>
-            <HausButton variant="plain" size="sm" onPress={() => patchData(key, undefined)}>
+            <KgxButton variant="plain" size="sm" onPress={() => patchData(key, undefined)}>
               <UiIcon name="x" size={13} />
-            </HausButton>
+            </KgxButton>
           </Row>
         ))}
 
@@ -193,7 +193,7 @@ export function WhenBusEventControls({
               style={inputStyle}
             />
           </Box>
-          <HausButton
+          <KgxButton
             variant="plain"
             size="sm"
             disabled={!newKey.trim()}
@@ -207,7 +207,7 @@ export function WhenBusEventControls({
           >
             <UiIcon name="plus" size={13} />
             <Text size={11.5}>Add filter</Text>
-          </HausButton>
+          </KgxButton>
         </Row>
       </Stack>
     </Stack>

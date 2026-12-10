@@ -5,9 +5,9 @@ import {
   type AutomationTriggerBlock,
   type AutomationWeekday,
 } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { Box, Pressable, Row, Stack, Text, TextInput } from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, Pressable, Row, Stack, Text, TextInput } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import { automationPillStyle } from './theme.js';
 

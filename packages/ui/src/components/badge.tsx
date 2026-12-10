@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { DeviceBadgeStatus } from '../categories/index.js';
-import { corners, insets, rgba } from '../ir/geometry.js';
-import { SolidMaterial } from '../ir/materials.js';
-import { Text } from '../primitives/elements.js';
+import { corners, insets, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Text } from '@kgx/ui';
 
 export interface StatusBadgeProps {
   readonly status: DeviceBadgeStatus;

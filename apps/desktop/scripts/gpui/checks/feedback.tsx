@@ -2,12 +2,12 @@
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 import { useState } from 'react';
-import { App, InProcessBackend, liveRendererAsTest } from '@gpuix/react/automation';
+import { App, InProcessBackend, liveRendererAsTest } from '@kgx/react/automation';
 import { LockModalPanel } from '@haus/ui/components';
-import { HausUiProvider } from '@haus/ui/primitives';
-import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import { TouchBarController } from '@haus/touchbar';
-import { TouchBarProvider } from '@haus/touchbar/react';
+import { KgxUiProvider } from '@kgx/ui';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import { TouchBarController } from '@kgx/touchbar';
+import { TouchBarProvider } from '@kgx/touchbar/react';
 import { GpuiWindow } from '../../../src/gpui/window.js';
 
 const bar = new TouchBarController(),
@@ -36,11 +36,11 @@ function Fixture() {
   );
 }
 window.mount(
-  <HausUiProvider mode="dark" contentHost={GPUIX_CONTENT_HOST}>
+  <KgxUiProvider mode="dark" contentHost={HAUS_CONTENT_HOST}>
     <TouchBarProvider port={bar}>
       <Fixture />
     </TouchBarProvider>
-  </HausUiProvider>,
+  </KgxUiProvider>,
   async () => bar.close(),
 );
 async function until(check: () => boolean) {

@@ -11,28 +11,19 @@ import {
   type FlowLocalizationHelpers,
   type FlowStepRecord,
 } from '@haus/core/transport';
-import {
-  colorToken,
-  corners,
-  insets,
-  mixColor,
-  pct,
-  px,
-  rgba,
-  transparentColor,
-} from '../../../ir/geometry.js';
-import { SolidMaterial } from '../../../ir/materials.js';
+import { colorToken, corners, insets, mixColor, pct, px, rgba, transparentColor } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
 import {
   Box,
-  HausButton,
-  HausSpinner,
+  KgxButton,
+  KgxSpinner,
   Heading,
   Row,
   Stack,
   Text,
   TextInput,
-  useHausUi,
-} from '../../../primitives/index.js';
+  useKgxUi,
+} from '@kgx/ui';
 import { ManagementGlassCard, ManagementStatusPill } from '../../brand/index.js';
 import { UiIcon } from '../../icon.js';
 
@@ -68,7 +59,7 @@ export function FlowResultStepView({
   readonly busy?: boolean;
   readonly onSaveAppCredentials?: (clientId: string, clientSecret: string) => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const dark = theme.mode === 'dark';
   const [clientId, setClientId] = useState('');
   const [clientSecret, setClientSecret] = useState('');
@@ -202,7 +193,7 @@ export function FlowResultStepView({
             />
           </Stack>
           <Row justify="end">
-            <HausButton
+            <KgxButton
               id="flow-oauth-save-creds"
               variant="plain"
               size="sm"
@@ -210,7 +201,7 @@ export function FlowResultStepView({
               onPress={() => onSaveAppCredentials?.(clientId.trim(), clientSecret.trim())}
             >
               <Text size={12}>Save credentials &amp; retry setup</Text>
-            </HausButton>
+            </KgxButton>
           </Row>
         </ManagementGlassCard>
       )}
@@ -228,7 +219,7 @@ export function FlowUnsupportedView({
   readonly domainName: string;
   readonly onOpenWeb?: (url: string) => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const primaryFg = theme.mode === 'dark' ? '#101010' : '#ffffff';
 
   return (
@@ -273,7 +264,7 @@ export function FlowUnsupportedView({
       )}
       {unsupported.fallbackUrl && onOpenWeb && (
         <Row justify="end">
-          <HausButton
+          <KgxButton
             id="flow-open-ha-web"
             variant="filled"
             size="sm"
@@ -286,7 +277,7 @@ export function FlowUnsupportedView({
               Open in Home Assistant Web
             </Text>
             <UiIcon name="external-link" size={13} color={primaryFg} />
-          </HausButton>
+          </KgxButton>
         </Row>
       )}
     </ManagementGlassCard>
@@ -305,7 +296,7 @@ export function FlowTargetFallbackView({
   readonly onRetry?: () => void;
   readonly onBrowseAll?: () => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const primaryFg = theme.mode === 'dark' ? '#101010' : '#ffffff';
 
   return (
@@ -316,7 +307,7 @@ export function FlowTargetFallbackView({
     >
       {busy ? (
         <>
-          <HausSpinner size={24} label="Preparing setup" />
+          <KgxSpinner size={24} label="Preparing setup" />
           <Text size={13} weight={500}>
             {`Preparing setup for ${title}…`}
           </Text>
@@ -331,7 +322,7 @@ export function FlowTargetFallbackView({
           </Text>
           <Row gapPx={8} wrap>
             {onRetry && (
-              <HausButton id="flow-target-retry" variant="filled" size="sm" onPress={onRetry}>
+              <KgxButton id="flow-target-retry" variant="filled" size="sm" onPress={onRetry}>
                 <UiIcon name="refresh-cw" size={14} color={primaryFg} />
                 <Text
                   size={12}
@@ -339,12 +330,12 @@ export function FlowTargetFallbackView({
                 >
                   Retry
                 </Text>
-              </HausButton>
+              </KgxButton>
             )}
             {onBrowseAll && (
-              <HausButton id="flow-target-browse" variant="plain" size="sm" onPress={onBrowseAll}>
+              <KgxButton id="flow-target-browse" variant="plain" size="sm" onPress={onBrowseAll}>
                 <Text size={12}>Browse all integrations</Text>
-              </HausButton>
+              </KgxButton>
             )}
           </Row>
         </>

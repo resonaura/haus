@@ -14,9 +14,9 @@ import {
   type MediaProtocolId,
   type PhysicalMediaDevice,
 } from '@haus/core/media';
-import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { Box, Pressable, Row, Select, Stack, Text } from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, Pressable, Row, Select, Stack, Text } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import type { UiIconName } from '../icons.js';
 import { MediaVolumeSlider } from './volume.js';

@@ -11,12 +11,12 @@ import {
   px,
   transparentColor,
   type ColorValue,
-} from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { useHausUi } from '../../primitives/context.js';
-import { Box, Pressable, Row, Text } from '../../primitives/elements.js';
-import { HausSpinner } from '../../primitives/spinner.js';
-import { resolveColorToCss } from '../../renderers/contract.js';
+} from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { useKgxUi } from '@kgx/ui';
+import { Box, Pressable, Row, Text } from '@kgx/ui';
+import { KgxSpinner } from '@kgx/ui';
+import { resolveColorToCss } from '@kgx/host';
 import { UiIcon } from '../icon.js';
 import { BatteryLevelIcon } from './battery.js';
 import type { DeviceTileBatteryData } from './device.js';
@@ -49,7 +49,7 @@ export function DesktopTileIndicators({
   readonly topRight?: ReactNode;
   readonly indicators?: ReactNode;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const mutedCss = resolveColorToCss(colorToken('textMuted'), theme, false);
 
   const hasBattery =
@@ -90,7 +90,7 @@ export function DesktopTileIndicators({
       }}
     >
       {slowPending && (
-        <HausSpinner
+        <KgxSpinner
           size={13}
           color={mutedCss}
           className="tile-pending-indicator"
@@ -226,7 +226,7 @@ export function DesktopTileActions({
   readonly restoreLabel: string;
   readonly actions?: ReactNode;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const mutedCss = resolveColorToCss(colorToken('textMuted'), theme, false);
   const hasMore = Boolean(onMore || onMorePress);
   const hasRestore = Boolean(onRestore);

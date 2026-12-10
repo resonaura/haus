@@ -2,8 +2,8 @@
 
 import type { ReactNode } from 'react';
 import { switchServiceConsoleMode, type ActiveServiceConsole } from '@haus/core/transport';
-import { pct } from '../../ir/geometry.js';
-import { HausButton, HausDialog, Row, Stack, Text } from '../../primitives/index.js';
+import { pct } from '@kgx/ir';
+import { KgxButton, KgxDialog, Row, Stack, Text } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 
 export type { ActiveServiceConsole };
@@ -22,7 +22,7 @@ export function ServiceConsoleModal({
   readonly children: ReactNode;
 }) {
   return (
-    <HausDialog
+    <KgxDialog
       size="lg"
       title={consoleState.title}
       className={className}
@@ -31,16 +31,16 @@ export function ServiceConsoleModal({
       onClose={onClose}
       footer={
         <Row justify="end" style={{ layout: { width: pct(100) } }}>
-          <HausButton id="service-console-done" variant="plain" onPress={onClose}>
+          <KgxButton id="service-console-done" variant="plain" onPress={onClose}>
             Done
-          </HausButton>
+          </KgxButton>
         </Row>
       }
     >
       <Stack gapPx={12} style={{ layout: { width: pct(100) } }}>
         {consoleState.containerId && (
           <Row align="center" gapPx={8} className="service-terminal-mode-bar">
-            <HausButton
+            <KgxButton
               id="service-console-mode-logs"
               size="sm"
               variant={consoleState.target.kind === 'docker-logs' ? 'filled' : 'plain'}
@@ -48,8 +48,8 @@ export function ServiceConsoleModal({
             >
               <UiIcon name="file-text" size={14} />
               <Text size={12.5}>Live logs</Text>
-            </HausButton>
-            <HausButton
+            </KgxButton>
+            <KgxButton
               id="service-console-mode-terminal"
               size="sm"
               variant={consoleState.target.kind === 'docker-exec' ? 'filled' : 'plain'}
@@ -58,13 +58,13 @@ export function ServiceConsoleModal({
             >
               <UiIcon name="terminal" size={14} />
               <Text size={12.5}>Terminal</Text>
-            </HausButton>
+            </KgxButton>
           </Row>
         )}
         <Stack gapPx={8} style={{ layout: { width: pct(100) } }}>
           {children}
         </Stack>
       </Stack>
-    </HausDialog>
+    </KgxDialog>
   );
 }

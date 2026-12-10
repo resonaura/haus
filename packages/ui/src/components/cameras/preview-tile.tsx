@@ -6,18 +6,11 @@
  */
 
 import { useState, type ReactNode } from 'react';
-import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
-import { BackdropMaterial, GradientMaterial, SolidMaterial } from '../../ir/materials.js';
-import {
-  Box,
-  Pressable,
-  Row,
-  Stack,
-  Text,
-  type PressableProps,
-} from '../../primitives/elements.js';
-import { GlassRim } from '../../primitives/glass-rim.js';
-import { ProgressiveBlur } from '../../primitives/media.js';
+import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
+import { BackdropMaterial, GradientMaterial, SolidMaterial } from '@kgx/ir';
+import { Box, Pressable, Row, Stack, Text, type PressableProps } from '@kgx/ui';
+import { GlassRim } from '@kgx/ui';
+import { ProgressiveBlur } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import { formatSnapshotAge, SnapshotAge, snapshotAgeSeconds } from './snapshot-age.js';
 import { cameraGlass, cameraPreviewCorners } from './surfaces.js';

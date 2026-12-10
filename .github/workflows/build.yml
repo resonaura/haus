@@ -50,13 +50,6 @@ jobs:
         run: |
           cmake -S packages/media/native -B .cache/media-audio/linux-x64 -DCMAKE_BUILD_TYPE=Release -DHAUS_BUILD_CAMERA_ENGINE=OFF
           cmake --build .cache/media-audio/linux-x64 --parallel
-      - name: Build vendored GPUI/GPUIX native addon
-        run: |
-          rust_channel="$(node -e "console.log(JSON.parse(require('fs').readFileSync('packages/gpui/manifest.json','utf8')).rustToolchain)")"
-          rustup toolchain install "$rust_channel" --profile minimal --target x86_64-unknown-linux-gnu
-          pnpm --filter @gpuix/native build:js
-          pnpm --filter @gpuix/react build
-          pnpm --filter @haus/gpui fork:build
       - name: Run workspace checks with virtual environment
         run: PATH="$GITHUB_WORKSPACE/.venv/bin:$PATH" pnpm check
   mobile:
@@ -126,7 +119,7 @@ jobs:
       - if: matrix.platform == 'win'
         shell: bash
         run: |
-          pnpm exec turbo run build --filter="@haus/desktop^..." --filter="!@gpuix/native" --filter="!@haus/icons"
+          pnpm exec turbo run build --filter="@haus/desktop^..." --filter="!@haus/icons"
           pnpm --filter @haus/icons exec tsc -p tsconfig.build.json
           pnpm --filter @haus/desktop build
       - if: matrix.platform == 'win'
@@ -162,16 +155,13 @@ jobs:
             platform: macos
             arch: arm64
             macho: arm64
-            rust_target: aarch64-apple-darwin
           - os: macos-15-intel
             platform: macos
             arch: x64
             macho: x86_64
-            rust_target: x86_64-apple-darwin
           - os: ubuntu-24.04-arm
             platform: linux
             arch: arm64
-            rust_target: aarch64-unknown-linux-gnu
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: pnpm/action-setup@v6.1.1
@@ -183,7 +173,7 @@ jobs:
         with:
           bun-version: '1.4.5'
       - run: pnpm install --frozen-lockfile
-      - name: Build GPUIX workspace dependencies
+      - name: Build workspace dependencies
         run: pnpm build:desktop-deps
       - if: matrix.platform == 'linux'
         name: Install Linux GPUI system libraries
@@ -192,21 +182,6 @@ jobs:
           sudo apt-get install --yes --no-install-recommends \
             pkg-config libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
             libxcb1-dev libasound2-dev libfontconfig1-dev libssl-dev libvulkan-dev
-      - name: Build vendored GPUI/GPUIX native addon
-        run: |
-          rust_channel="$(node -e "console.log(JSON.parse(require('fs').readFileSync('packages/gpui/manifest.json','utf8')).rustToolchain)")"
-          rustup toolchain install "$rust_channel" --profile minimal --target "${{ matrix.rust_target }}"
-          if [ "${{ matrix.platform }}" = "macos" ] && [ "${{ matrix.arch }}" = "x64" ]; then
-            if [ -d /Applications/Xcode_26.3.app/Contents/Developer ]; then
-              export DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer
-            fi
-            xcodebuild -version
-            if ! xcrun --sdk macosx metal --version; then
-              xcodebuild -downloadComponent MetalToolchain
-              xcrun --sdk macosx metal --version
-            fi
-          fi
-          pnpm --filter @haus/gpui fork:build
       - name: Check native addon and compile the executable
         env:
           EXPECTED_ARCH: ${{ matrix.arch }}
@@ -215,11 +190,11 @@ jobs:
         run: |
           pnpm --filter @haus/desktop exec node --input-type=module -e '
             import assert from "node:assert/strict";
-            import { __napiBindingTarget, GpuixRenderer, TestGpuixRenderer } from "@gpuix/native";
+            import { __napiBindingTarget, KazumiGXRenderer, TestKazumiGXRenderer } from "@kgx/native";
             assert.equal(process.arch, process.env.EXPECTED_ARCH);
             assert.equal(__napiBindingTarget, "native");
-            assert.equal(typeof TestGpuixRenderer, "function");
-            new GpuixRenderer();
+            assert.equal(typeof TestKazumiGXRenderer, "function");
+            new KazumiGXRenderer();
           '
           pnpm --filter @haus/desktop build:gpui
           if [ "$TARGET_PLATFORM" = "macos" ]; then
@@ -266,12 +241,15 @@ jobs:
           install -m 755 apps/desktop/out/gpui/haus-preview "$preview_dir/haus-preview"
           cp LICENSE "$preview_dir/"
           cp -R THIRD_PARTY_NOTICES "$preview_dir/"
-          install -m 644 packages/gpui/vendor/gpuix/LICENSE \
-            "$preview_dir/THIRD_PARTY_NOTICES/GPUIX-Apache-2.0.txt"
-          install -m 644 packages/gpui/vendor/gpui/LICENSE-APACHE \
-            "$preview_dir/THIRD_PARTY_NOTICES/GPUI-Apache-2.0.txt"
-          install -m 644 packages/gpui/vendor/gpui/LICENSE-GPL \
-            "$preview_dir/THIRD_PARTY_NOTICES/GPUI-GPL-3.0.txt"
+          # The engine binary is KazumiGX's; its package carries the licenses it is under.
+          engine="$(cd apps/desktop && node -p "require('path').dirname(require.resolve('@kgx/native/package.json'))")"
+          install -m 644 "$engine/LICENSE" "$preview_dir/THIRD_PARTY_NOTICES/KazumiGX-Apache-2.0.txt"
+          install -m 644 "$engine/LICENSE-RUNTIME-APACHE" \
+            "$preview_dir/THIRD_PARTY_NOTICES/KazumiGX-runtime-Apache-2.0.txt"
+          install -m 644 "$engine/LICENSE-RUNTIME-GPL" \
+            "$preview_dir/THIRD_PARTY_NOTICES/KazumiGX-runtime-GPL-3.0.txt"
+          install -m 644 "$engine/THIRD_PARTY_NOTICES.md" \
+            "$preview_dir/THIRD_PARTY_NOTICES/KazumiGX-notices.md"
           tar -czf "$RUNNER_TEMP/gpui-preview-$PREVIEW_PLATFORM-$PREVIEW_ARCH.tar.gz" -C "$preview_dir" .
       - uses: actions/upload-artifact@v7.0.2
         with:

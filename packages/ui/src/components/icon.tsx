@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { getCategoryMetadata, type DeviceCategory } from '../categories/index.js';
-import { VectorGraphic } from '../primitives/media.js';
+import { VectorGraphic } from '@kgx/ui';
 import { DEVICE_ICONS, iconSource, type UiIconProps } from './icons.js';
 
 export function UiIcon({

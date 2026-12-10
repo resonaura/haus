@@ -1,21 +1,21 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useState } from 'react';
-import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
+import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
 import {
   Box,
-  HausButton,
-  HausDialog,
-  HausSegmentedControl,
-  HausSelect,
-  HausTextArea,
+  KgxButton,
+  KgxDialog,
+  KgxSegmentedControl,
+  KgxSelect,
+  KgxTextArea,
   Pressable,
   Row,
   Stack,
   Text,
   TextInput,
-} from '../../primitives/index.js';
+} from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import type { UiIconName } from '../icons.js';
 import { SceneIcon } from './artwork.js';
@@ -111,7 +111,7 @@ export function SceneEditorModal({
   const [pickingIcon, setPickingIcon] = useState(false);
 
   return (
-    <HausDialog
+    <KgxDialog
       size="lg"
       title={editing ? 'Edit scene' : 'New scene'}
       subtitle="SCENE COMPOSER · ACCESSORIES & MOOD"
@@ -121,7 +121,7 @@ export function SceneEditorModal({
         <Row align="center" justify="between" gapPx={10} style={{ layout: { width: pct(100) } }}>
           <Row align="center" gapPx={8}>
             {canDelete && (
-              <HausButton
+              <KgxButton
                 id="config-editor-delete"
                 variant="filled"
                 destructive
@@ -129,9 +129,9 @@ export function SceneEditorModal({
                 onPress={onRequestDelete}
               >
                 <Text size={12.5}>Delete</Text>
-              </HausButton>
+              </KgxButton>
             )}
-            <HausButton
+            <KgxButton
               id="config-editor-test"
               variant="plain"
               disabled={demo || busy || Object.keys(entities).length === 0}
@@ -139,13 +139,13 @@ export function SceneEditorModal({
             >
               <UiIcon name="play" size={13} />
               <Text size={12.5}>Test scene</Text>
-            </HausButton>
+            </KgxButton>
           </Row>
           <Row align="center" gapPx={8}>
-            <HausButton id="config-editor-cancel" variant="plain" onPress={onRequestClose}>
+            <KgxButton id="config-editor-cancel" variant="plain" onPress={onRequestClose}>
               <Text size={12.5}>Cancel</Text>
-            </HausButton>
-            <HausButton
+            </KgxButton>
+            <KgxButton
               id="config-editor-save"
               variant="filled"
               isPending={busy}
@@ -158,7 +158,7 @@ export function SceneEditorModal({
               >
                 {demo ? 'Connect to save' : 'Save scene'}
               </Text>
-            </HausButton>
+            </KgxButton>
           </Row>
         </Row>
       }
@@ -229,7 +229,7 @@ export function SceneEditorModal({
                   <Text size={11.5} weight={600} tone="muted">
                     Room
                   </Text>
-                  <HausSelect
+                  <KgxSelect
                     id="scene-editor-room"
                     aria-label="Scene room"
                     value={roomId ?? ''}
@@ -282,7 +282,7 @@ export function SceneEditorModal({
 
           <Row align="center" justify="between" gapPx={12} wrap>
             <Box style={{ layout: { width: px(240) } }}>
-              <HausSegmentedControl
+              <KgxSegmentedControl
                 id="config-editor-mode"
                 value={advanced ? 'advanced' : 'visual'}
                 options={[
@@ -300,7 +300,7 @@ export function SceneEditorModal({
           </Row>
 
           {advanced ? (
-            <HausTextArea
+            <KgxTextArea
               id="config-editor-json"
               label="Complete scene configuration"
               rows={12}
@@ -339,12 +339,12 @@ export function SceneEditorModal({
             >
               <Text size={12.5}>Discard unsaved scene changes?</Text>
               <Row gapPx={8}>
-                <HausButton variant="filled" destructive size="sm" onPress={onConfirmDiscard}>
+                <KgxButton variant="filled" destructive size="sm" onPress={onConfirmDiscard}>
                   <Text size={12}>Discard</Text>
-                </HausButton>
-                <HausButton variant="plain" size="sm" onPress={onCancelDiscard}>
+                </KgxButton>
+                <KgxButton variant="plain" size="sm" onPress={onCancelDiscard}>
                   <Text size={12}>Keep editing</Text>
-                </HausButton>
+                </KgxButton>
               </Row>
             </Row>
           )}
@@ -365,7 +365,7 @@ export function SceneEditorModal({
             >
               <Text size={12.5}>{`Delete "${nameValue || 'scene'}" permanently?`}</Text>
               <Row gapPx={8}>
-                <HausButton
+                <KgxButton
                   variant="filled"
                   destructive
                   size="sm"
@@ -373,15 +373,15 @@ export function SceneEditorModal({
                   onPress={onConfirmDelete}
                 >
                   <Text size={12}>Delete permanently</Text>
-                </HausButton>
-                <HausButton variant="plain" size="sm" onPress={onCancelDelete}>
+                </KgxButton>
+                <KgxButton variant="plain" size="sm" onPress={onCancelDelete}>
                   <Text size={12}>Keep</Text>
-                </HausButton>
+                </KgxButton>
               </Row>
             </Row>
           )}
         </Stack>
       )}
-    </HausDialog>
+    </KgxDialog>
   );
 }

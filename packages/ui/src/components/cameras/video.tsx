@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import type { HostVideoProps } from '../../renderers/host-media.js';
-import { VideoSurface } from '../../primitives/media.js';
+import type { HostVideoProps } from '@kgx/host';
+import { VideoSurface } from '@kgx/ui';
 import { useCameraSample } from './chrome/context.js';
 
 export interface CameraVideoProps extends HostVideoProps {

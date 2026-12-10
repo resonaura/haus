@@ -2,10 +2,10 @@
 
 import assert from 'node:assert/strict';
 import { createElement, useState } from 'react';
-import { createTestRoot, hasNativeTestRenderer } from '@gpuix/react/testing';
-import { insets, pct, px } from '@haus/ui/ir';
-import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import { HausSelect, HausUiProvider, Row, SelectInput, Stack, Text } from '@haus/ui/primitives';
+import { createTestRoot, hasNativeTestRenderer } from '@kgx/react/testing';
+import { insets, pct, px } from '@kgx/ir';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import { KgxSelect, KgxUiProvider, Row, SelectInput, Stack, Text } from '@kgx/ui';
 import { requireGpuiBun } from '../../../src/gpui/bun.js';
 
 requireGpuiBun();
@@ -17,12 +17,12 @@ async function main(): Promise<void> {
     const [rowVal, setRowVal] = useState('clear');
     const [rawVal, setRawVal] = useState('bedroom');
     return createElement(
-      HausUiProvider,
-      { mode: 'dark', contentHost: GPUIX_CONTENT_HOST },
+      KgxUiProvider,
+      { mode: 'dark', contentHost: HAUS_CONTENT_HOST },
       createElement(
         Stack,
         { gapPx: 14, style: { layout: { width: px(320), padding: insets(16) } } },
-        createElement(HausSelect, {
+        createElement(KgxSelect, {
           id: 'stack-select',
           'aria-label': 'Stack select',
           value: stackVal,
@@ -36,7 +36,7 @@ async function main(): Promise<void> {
           Row,
           { justify: 'between', style: { layout: { width: pct(100) } } },
           createElement(Text, { size: 13 }, 'Material profile'),
-          createElement(HausSelect, {
+          createElement(KgxSelect, {
             id: 'row-select',
             'aria-label': 'Row select',
             value: rowVal,

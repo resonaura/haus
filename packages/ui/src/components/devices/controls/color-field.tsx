@@ -12,11 +12,11 @@ import {
   hsvToRgbTriplet,
   type RgbTriplet,
 } from '@haus/core/optimistic';
-import { corners, pct, px, rgba } from '../../../ir/geometry.js';
-import { SolidMaterial } from '../../../ir/materials.js';
-import { useHausUi } from '../../../primitives/context.js';
-import { Box, VectorGraphic } from '../../../primitives/index.js';
-import type { HostKeyEvent, HostSurfacePointerEvent } from '../../../renderers/host.js';
+import { corners, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { useKgxUi } from '@kgx/ui';
+import { Box, VectorGraphic } from '@kgx/ui';
+import type { HostKeyEvent, HostSurfacePointerEvent } from '@kgx/host';
 
 const SPECTRUM_FIELD_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 150" preserveAspectRatio="none">' +
@@ -57,7 +57,7 @@ export function HueSaturationField({
   readonly disabled: boolean;
   readonly onCommitHs: (hue: number, saturation: number, rgb: RgbTriplet) => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const dark = theme.mode === 'dark';
   const [draftHs, setDraftHs] = useState<{ hue: number; saturation: number }>();
   const [fieldSize, setFieldSize] = useState({ width: 320, height });

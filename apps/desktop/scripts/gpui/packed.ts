@@ -6,7 +6,7 @@ import { chmod, copyFile, mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { launch } from '@gpuix/react/automation';
+import { launch } from '@kgx/react/automation';
 import { sidebarWidths } from '@haus/ui/components';
 import { demoLamp } from '../../src/gpui/preview.js';
 import { requireGpuiBun } from '../../src/gpui/bun.js';
@@ -29,7 +29,7 @@ const env: NodeJS.ProcessEnv = {
   ...process.env,
   HAUS_GPUI_DEMO: '1',
   GPUIX_BACKGROUND: '1',
-  GPUIX_TERMINAL: '0',
+  KAZUMIGX_TERMINAL: '0',
   NAPI_RS_NATIVE_LIBRARY_PATH: '',
   NODE_PATH: '',
   NODE_OPTIONS: '',

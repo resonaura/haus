@@ -13,19 +13,10 @@ import {
   type BrandCatalogItem,
   type IntegrationEcosystem,
 } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px } from '../../../ir/geometry.js';
-import { SolidMaterial } from '../../../ir/materials.js';
-import {
-  Box,
-  HausButton,
-  Pressable,
-  Row,
-  ScrollView,
-  Stack,
-  Text,
-  useHausUi,
-} from '../../../primitives/index.js';
-import { resolveColorToCss } from '../../../renderers/contract.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, KgxButton, Pressable, Row, ScrollView, Stack, Text, useKgxUi } from '@kgx/ui';
+import { resolveColorToCss } from '@kgx/host';
 import {
   ManagementEmptyCard,
   ManagementFilterBar,
@@ -86,7 +77,7 @@ export function IntegrationCatalogPicker({
   readonly onSelectBrand: (item: BrandCatalogItem) => void;
   readonly onAddCustomRepo?: () => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const accentFg = resolveColorToCss(colorToken('accentForeground'), theme, false);
   const [ecosystem, setEcosystem] = useState<IntegrationEcosystem>('all');
   const [letter, setLetter] = useState<string>('');
@@ -387,14 +378,14 @@ export function IntegrationCatalogPicker({
                   justify="center"
                   style={{ layout: { width: pct(100), padding: insets(4, 0) } }}
                 >
-                  <HausButton
+                  <KgxButton
                     id="flow-picker-load-more"
                     variant="plain"
                     size="sm"
                     onPress={() => setVisibleLimit((prev) => prev + PAGE_SIZE)}
                   >
                     <Text size={12}>{`Show more (${remaining.toLocaleString()} remaining)`}</Text>
-                  </HausButton>
+                  </KgxButton>
                 </Row>
               )}
             </Stack>

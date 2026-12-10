@@ -1,17 +1,17 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import type { GpuixRenderer, WindowOptions } from '@gpuix/native';
+import type { KazumiGXRenderer, WindowOptions } from '@kgx/native';
 import {
   DESKTOP_TRAFFIC_LIGHT_POSITION,
   DESKTOP_WINDOW_BOUNDS,
   type WindowControlsPlacement,
-} from '@haus/ui/tokens';
+} from '@kgx/ui';
 import type { SidebarMaterial, WindowChrome } from '@haus/host/types';
 
 export type WindowControlAction = 'close' | 'minimize' | 'maximize' | 'fullscreen' | 'activate';
 
 export type WindowControlHost = Pick<
-  GpuixRenderer,
+  KazumiGXRenderer,
   'minimizeWindow' | 'zoomWindow' | 'toggleFullscreen' | 'activateWindow' | 'setWindowTitle'
 > & {
   closeWindow(): Promise<void> | void;

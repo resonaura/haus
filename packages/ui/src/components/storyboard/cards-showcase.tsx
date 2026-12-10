@@ -2,9 +2,9 @@
 
 import { useState } from 'react';
 import { LIGHT_COLOUR_PRESETS } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { Box, Grid, HausSegmentedControl, Stack, Text } from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, Grid, KgxSegmentedControl, Stack, Text } from '@kgx/ui';
 import { AutomationTile } from '../automations/automation-tile.js';
 import { DeviceTile } from '../devices/device.js';
 import {
@@ -181,7 +181,7 @@ export function StoryboardCardsShowcase() {
         <Text size={15} weight={600}>
           Device Modal Controls · Unified Category Panels
         </Text>
-        <HausSegmentedControl<ModalPreviewKind>
+        <KgxSegmentedControl<ModalPreviewKind>
           id="storyboard-modal-tabs"
           aria-label="Device modal category preview"
           value={modalTab}

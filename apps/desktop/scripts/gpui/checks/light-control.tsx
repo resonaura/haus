@@ -3,13 +3,13 @@
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { createTestRoot, hasNativeTestRenderer } from '@gpuix/react/testing';
+import { createTestRoot, hasNativeTestRenderer } from '@kgx/react/testing';
 import { resolveLightCapabilities } from '@haus/core/optimistic';
 import type { HassEntity, Snapshot } from '@haus/ha/types';
 import type { HausAccessory } from '@haus/ha/view/types';
 import { LightModalPanel } from '@haus/ui/components';
-import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import { HausUiProvider } from '@haus/ui/primitives';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import { KgxUiProvider } from '@kgx/ui';
 import type { DeviceControl } from '@haus/ha/view/home/actions';
 import { DeviceDetailsModal, type HomeDevice } from '@haus/client/home';
 import { requireGpuiBun } from '../../../src/gpui/bun.js';
@@ -115,11 +115,11 @@ for (const colorMode of ['color_temp', 'hs'] as const) {
   const root = createTestRoot({ width: 980, height: 760 });
   try {
     root.render(
-      <HausUiProvider
+      <KgxUiProvider
         mode="dark"
         viewportWidth={980}
         viewportHeight={760}
-        contentHost={GPUIX_CONTENT_HOST}
+        contentHost={HAUS_CONTENT_HOST}
       >
         <DeviceDetailsModal
           device={makeDevice(entity)}
@@ -131,7 +131,7 @@ for (const colorMode of ['color_temp', 'hs'] as const) {
           onControl={onControl}
           onFavorite={() => undefined}
         />
-      </HausUiProvider>,
+      </KgxUiProvider>,
     );
     root.renderer.flush();
     root.renderer.captureScreenshot(resolve(outDir, `light-desktop-dark-${colorMode}.png`));
@@ -170,11 +170,11 @@ for (const pres of ['compact-sheet', 'expanded-sheet'] as const) {
   const root = createTestRoot({ width: 410, height: 680 });
   try {
     root.render(
-      <HausUiProvider
+      <KgxUiProvider
         mode="dark"
         viewportWidth={390}
         viewportHeight={680}
-        contentHost={GPUIX_CONTENT_HOST}
+        contentHost={HAUS_CONTENT_HOST}
       >
         <LightModalPanel
           idPrefix={`gpui-${pres}`}
@@ -202,7 +202,7 @@ for (const pres of ['compact-sheet', 'expanded-sheet'] as const) {
           onSavePreset={() => undefined}
           onOpenDetails={() => undefined}
         />
-      </HausUiProvider>,
+      </KgxUiProvider>,
     );
     root.renderer.flush();
     root.renderer.captureScreenshot(resolve(outDir, `light-mobile-${pres}.png`));

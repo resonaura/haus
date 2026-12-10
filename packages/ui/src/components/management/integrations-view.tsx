@@ -11,8 +11,8 @@ import type {
   UnifiedUpdateRecord,
   UnifiedUpdatesSummary,
 } from '@haus/core/transport';
-import { colorToken, insets, pct, px } from '../../ir/geometry.js';
-import { HausButton, Pressable, Row, Stack, Text, useHausUi } from '../../primitives/index.js';
+import { colorToken, insets, pct, px } from '@kgx/ir';
+import { KgxButton, Pressable, Row, Stack, Text, useKgxUi } from '@kgx/ui';
 import {
   BrandIcon,
   ManagementEmptyCard,
@@ -137,7 +137,7 @@ export function IntegrationsOverviewView({
   readonly onConfigureDiscovered?: () => void;
   readonly onAddDevice?: () => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const primaryFg = theme.mode === 'dark' ? '#101010' : '#ffffff';
   const showDiscoveredSection =
     (filter === 'all' || filter === 'discovered') &&
@@ -156,7 +156,7 @@ export function IntegrationsOverviewView({
         actions={
           <>
             {onAddDevice && (
-              <HausButton
+              <KgxButton
                 id="integrations-add-device"
                 variant="filled"
                 size="sm"
@@ -169,9 +169,9 @@ export function IntegrationsOverviewView({
                 >
                   Add integration
                 </Text>
-              </HausButton>
+              </KgxButton>
             )}
-            <HausButton
+            <KgxButton
               id="integrations-open-updates"
               variant="plain"
               size="sm"
@@ -179,8 +179,8 @@ export function IntegrationsOverviewView({
             >
               <UiIcon name="arrow-up-circle" size={14} />
               <Text size={12.5}>{updateCount > 0 ? `Updates (${updateCount})` : 'Updates'}</Text>
-            </HausButton>
-            <HausButton
+            </KgxButton>
+            <KgxButton
               id="integrations-open-repairs"
               variant="plain"
               size="sm"
@@ -188,28 +188,18 @@ export function IntegrationsOverviewView({
             >
               <UiIcon name="wrench" size={14} />
               <Text size={12.5}>{repairCount > 0 ? `Repairs (${repairCount})` : 'Repairs'}</Text>
-            </HausButton>
+            </KgxButton>
             {onOpenHacs && (
-              <HausButton
-                id="integrations-open-hacs"
-                variant="plain"
-                size="sm"
-                onPress={onOpenHacs}
-              >
+              <KgxButton id="integrations-open-hacs" variant="plain" size="sm" onPress={onOpenHacs}>
                 <UiIcon name="sparkles" size={14} />
                 <Text size={12.5}>Community · HACS</Text>
-              </HausButton>
+              </KgxButton>
             )}
             {onImportHa && (
-              <HausButton
-                id="integrations-import-ha"
-                variant="plain"
-                size="sm"
-                onPress={onImportHa}
-              >
+              <KgxButton id="integrations-import-ha" variant="plain" size="sm" onPress={onImportHa}>
                 <UiIcon name="file-up" size={14} />
                 <Text size={12.5}>Import HA data</Text>
-              </HausButton>
+              </KgxButton>
             )}
           </>
         }
@@ -231,10 +221,10 @@ export function IntegrationsOverviewView({
         value={query}
         onChange={onQueryChange}
         trailing={
-          <HausButton variant="plain" size="sm" disabled={loading} onPress={onRefresh}>
+          <KgxButton variant="plain" size="sm" disabled={loading} onPress={onRefresh}>
             <UiIcon name="refresh-cw" size={14} />
             <Text size={12.5}>Refresh</Text>
-          </HausButton>
+          </KgxButton>
         }
       />
 
@@ -288,14 +278,14 @@ export function IntegrationsOverviewView({
                 {`${discoveredCount} newly discovered ${discoveredCount === 1 ? 'device' : 'devices'} ready for setup.`}
               </Text>
             </Row>
-            <HausButton variant="filled" size="sm" onPress={onConfigureDiscovered}>
+            <KgxButton variant="filled" size="sm" onPress={onConfigureDiscovered}>
               <Text
                 size={12}
                 style={{ typography: { color: colorToken('accentForeground'), weight: 600 } }}
               >
                 View discovered
               </Text>
-            </HausButton>
+            </KgxButton>
           </Row>
         </ManagementGlassCard>
       )}
@@ -312,7 +302,7 @@ export function IntegrationsOverviewView({
             }
             action={
               onAddDevice && !query.trim() ? (
-                <HausButton variant="filled" size="sm" onPress={onAddDevice}>
+                <KgxButton variant="filled" size="sm" onPress={onAddDevice}>
                   <UiIcon name="plus" size={14} color={primaryFg} />
                   <Text
                     size={12.5}
@@ -320,7 +310,7 @@ export function IntegrationsOverviewView({
                   >
                     Add integration
                   </Text>
-                </HausButton>
+                </KgxButton>
               ) : undefined
             }
           />
@@ -446,7 +436,7 @@ export function IntegrationsOverviewView({
                     </Text>
                     <Row align="center" gapPx={8}>
                       {card.updateItem && canManage && onInstallUpdate && (
-                        <HausButton
+                        <KgxButton
                           id={`integration-update-${card.domain}`}
                           variant="filled"
                           size="sm"
@@ -469,9 +459,9 @@ export function IntegrationsOverviewView({
                           >
                             {updatingThis ? 'Updating…' : 'Update'}
                           </Text>
-                        </HausButton>
+                        </KgxButton>
                       )}
-                      <HausButton
+                      <KgxButton
                         id={`integration-manage-${card.domain}`}
                         variant="plain"
                         size="sm"
@@ -479,7 +469,7 @@ export function IntegrationsOverviewView({
                       >
                         <Text size={12}>Manage</Text>
                         <UiIcon name="chevron-right" size={14} />
-                      </HausButton>
+                      </KgxButton>
                     </Row>
                   </Row>
                 </ManagementGlassCard>

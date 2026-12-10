@@ -1,28 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useState } from 'react';
-import {
-  colorToken,
-  corners,
-  insets,
-  mixColor,
-  pct,
-  px,
-  transparentColor,
-} from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import {
-  Box,
-  HausButton,
-  Heading,
-  Pressable,
-  Row,
-  Stack,
-  Text,
-  TextInput,
-  useHausUi,
-} from '../../primitives/index.js';
-import { GlassRim } from '../../primitives/glass-rim.js';
+import { colorToken, corners, insets, mixColor, pct, px, transparentColor } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, KgxButton, Heading, Pressable, Row, Stack, Text, TextInput, useKgxUi } from '@kgx/ui';
+import { GlassRim } from '@kgx/ui';
 import { buildTileFrameStyle, getDeviceTileTokens } from '../devices/tile-theme.js';
 import { DashboardGrid } from '../home.js';
 import { UiIcon } from '../icon.js';
@@ -71,7 +53,7 @@ function RoomManagementCard({
   readonly onEditRoom: () => void;
   readonly onDeleteRoom: () => void;
 }) {
-  const { theme, viewport } = useHausUi();
+  const { theme, viewport } = useKgxUi();
   const [hovered, setHovered] = useState(false);
   const tokens = getDeviceTileTokens(theme.mode);
   const frameLayout = buildTileFrameStyle({
@@ -162,7 +144,7 @@ function RoomManagementCard({
 
         <Box style={{ opacity: hovered || picking ? 1 : 0, transitionMs: 160 }}>
           <Row align="center" gapPx={2}>
-            <HausButton
+            <KgxButton
               id={`room-add-devices-${room.id}`}
               isIconOnly
               variant="plain"
@@ -172,8 +154,8 @@ function RoomManagementCard({
               onPress={onAddDevices}
             >
               <UiIcon name="plus" size={15} />
-            </HausButton>
-            <HausButton
+            </KgxButton>
+            <KgxButton
               id={`room-edit-${room.id}`}
               isIconOnly
               variant="plain"
@@ -183,8 +165,8 @@ function RoomManagementCard({
               onPress={onEditRoom}
             >
               <UiIcon name="more-horizontal" size={16} />
-            </HausButton>
-            <HausButton
+            </KgxButton>
+            <KgxButton
               id={`room-delete-${room.id}`}
               isIconOnly
               variant="plain"
@@ -194,7 +176,7 @@ function RoomManagementCard({
               onPress={onDeleteRoom}
             >
               <UiIcon name="trash-2" size={15} />
-            </HausButton>
+            </KgxButton>
           </Row>
         </Box>
       </Row>
@@ -345,7 +327,7 @@ export function RoomsManagerView({
             }}
           />
         </Row>
-        <HausButton
+        <KgxButton
           id="create-room"
           variant="plain"
           size="sm"
@@ -354,7 +336,7 @@ export function RoomsManagerView({
         >
           <UiIcon name="plus" size={15} />
           <Text size={12.5}>New room</Text>
-        </HausButton>
+        </KgxButton>
       </Row>
 
       {unassignedCount > 0 && (

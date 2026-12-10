@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { pct } from '../../ir/geometry.js';
-import { Button, HausSwitch, Row, Select, Stack, Text } from '../../primitives/index.js';
+import { pct } from '@kgx/ir';
+import { Button, KgxSwitch, Row, Select, Stack, Text } from '@kgx/ui';
 import type {
   CameraTalkbackDestinationConfig,
   CameraTalkbackDestinationMode,
@@ -85,7 +85,7 @@ export function CameraTalkbackDestinationCard({
         <Text size={11.5} style={inkText}>
           Allow camera microphone in Intercom
         </Text>
-        <HausSwitch
+        <KgxSwitch
           id="camera-talkback-mic-consent"
           aria-label="Allow camera microphone in Intercom"
           checked={destination.cameraMicAuthorized}

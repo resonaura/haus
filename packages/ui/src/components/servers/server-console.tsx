@@ -2,19 +2,19 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { searchTerminalOutput, type TerminalSearchOptions } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
+import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
 import {
   Box,
-  HausButton,
+  KgxButton,
   Pressable,
   Row,
   ScrollView,
   Stack,
   Text,
   TextInput,
-  useHausUi,
-} from '../../primitives/index.js';
+  useKgxUi,
+} from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import { TerminalSearchBar } from './terminal-search.js';
 
@@ -67,7 +67,7 @@ export function ServerConsoleView({
   readonly onTrustHostKey?: (fingerprint: string) => void;
   readonly onDismissHostKey?: () => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const primaryFg = theme.mode === 'dark' ? '#101010' : '#ffffff';
   const [command, setCommand] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -163,17 +163,17 @@ export function ServerConsoleView({
           </Text>
         </Row>
         <Row align="center" gapPx={6} wrap>
-          <HausButton id="console-pause-toggle" variant="plain" size="sm" onPress={onTogglePause}>
+          <KgxButton id="console-pause-toggle" variant="plain" size="sm" onPress={onTogglePause}>
             <UiIcon name={paused ? 'play' : 'pause'} size={13} />
             <Text size={12}>{paused ? 'Resume' : 'Pause'}</Text>
-          </HausButton>
+          </KgxButton>
           {!readOnly && onSendInterrupt && (
-            <HausButton id="console-ctrl-c" variant="plain" size="sm" onPress={onSendInterrupt}>
+            <KgxButton id="console-ctrl-c" variant="plain" size="sm" onPress={onSendInterrupt}>
               <Text size={12}>Ctrl+C</Text>
-            </HausButton>
+            </KgxButton>
           )}
           {!readOnly && onSwitchToLogs && (
-            <HausButton
+            <KgxButton
               id="console-switch-to-logs"
               variant="plain"
               size="sm"
@@ -181,9 +181,9 @@ export function ServerConsoleView({
             >
               <UiIcon name="file-text" size={13} />
               <Text size={12}>View logs</Text>
-            </HausButton>
+            </KgxButton>
           )}
-          <HausButton
+          <KgxButton
             id="console-search-toggle"
             variant={searchOpen ? 'filled' : 'plain'}
             size="sm"
@@ -191,9 +191,9 @@ export function ServerConsoleView({
           >
             <UiIcon name="search" size={13} />
             <Text size={12}>Find</Text>
-          </HausButton>
+          </KgxButton>
           {onCopyOutput && (
-            <HausButton
+            <KgxButton
               id="console-copy"
               variant="plain"
               size="sm"
@@ -205,16 +205,16 @@ export function ServerConsoleView({
             >
               <UiIcon name={copied ? 'check' : 'copy'} size={13} />
               <Text size={12}>{copied ? 'Copied' : 'Copy'}</Text>
-            </HausButton>
+            </KgxButton>
           )}
-          <HausButton id="console-clear" variant="plain" size="sm" onPress={onClear}>
+          <KgxButton id="console-clear" variant="plain" size="sm" onPress={onClear}>
             <UiIcon name="trash-2" size={13} />
             <Text size={12}>Clear</Text>
-          </HausButton>
-          <HausButton id="console-reconnect" variant="plain" size="sm" onPress={onReconnect}>
+          </KgxButton>
+          <KgxButton id="console-reconnect" variant="plain" size="sm" onPress={onReconnect}>
             <UiIcon name="rotate-cw" size={13} />
             <Text size={12}>Reconnect</Text>
-          </HausButton>
+          </KgxButton>
         </Row>
       </Row>
 
@@ -239,7 +239,7 @@ export function ServerConsoleView({
               <Text size={11} tone="muted">
                 {`${searchResult.matchingLineIndices.length} matching lines`}
               </Text>
-              <HausButton
+              <KgxButton
                 id="console-search-filter-toggle"
                 variant="plain"
                 size="sm"
@@ -248,7 +248,7 @@ export function ServerConsoleView({
                 <Text size={11}>
                   {filterMatchesOnly ? 'Show full output' : 'Show matching lines'}
                 </Text>
-              </HausButton>
+              </KgxButton>
             </Row>
           )}
         </Stack>
@@ -279,17 +279,17 @@ export function ServerConsoleView({
           </Stack>
           <Row align="center" gapPx={8}>
             {onDismissHostKey && (
-              <HausButton
+              <KgxButton
                 id="console-dismiss-host-key"
                 variant="plain"
                 size="sm"
                 onPress={onDismissHostKey}
               >
                 Cancel
-              </HausButton>
+              </KgxButton>
             )}
             {onTrustHostKey && (
-              <HausButton
+              <KgxButton
                 id="console-trust-host-key"
                 variant="filled"
                 size="sm"
@@ -302,7 +302,7 @@ export function ServerConsoleView({
                 >
                   Trust & connect
                 </Text>
-              </HausButton>
+              </KgxButton>
             )}
           </Row>
         </Row>

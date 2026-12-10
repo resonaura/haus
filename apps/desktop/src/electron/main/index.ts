@@ -5,17 +5,25 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
+// Sets Haus's Touch Bar identity before anything else reads it.
+import '../../platform/touchbar.js';
+import '../../platform/logging.js';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, clipboard } from 'electron';
 import { desktopLog } from '@haus/host/logging/logger';
 import { openDesktopAppearance } from '../../platform/appearance.js';
-import { failureReport, type FailureReport, type RecoveryInfo } from '../shared/recovery.js';
 import { ElectronHostController } from './host.js';
-import { isInAppNavigation, openSafeExternalUrl } from './host-platform.js';
 import { registerHausMediaScheme } from './media-protocol.js';
 import { SecureStore } from './secure-store.js';
-import { ElectronWindowChromeController } from './window-chrome.js';
+import {
+  ElectronWindowChromeController,
+  failureReport,
+  guardNavigation,
+  type FailureReport,
+  type RecoveryInfo,
+} from '@kgx/host-electron';
+import { DESKTOP_WINDOW_BOUNDS } from '@kgx/ui';
 
 registerHausMediaScheme();
 app.setName('Haus');
@@ -72,7 +80,10 @@ async function createMainWindow(): Promise<BrowserWindow> {
     save: async () => undefined,
   }));
 
-  const chrome = new ElectronWindowChromeController();
+  const chrome = new ElectronWindowChromeController({
+    title: 'Haus',
+    bounds: DESKTOP_WINDOW_BOUNDS,
+  });
   chromeController = chrome;
   const options = await chrome.prepareWindowOptions(join(moduleDirectory, '../preload/index.cjs'));
   const window = new BrowserWindow(options);
@@ -102,17 +113,7 @@ async function createMainWindow(): Promise<BrowserWindow> {
   hostController = host;
   await host.start(window);
 
-  window.webContents.setWindowOpenHandler(({ url }) => {
-    void openSafeExternalUrl(url).catch(() => undefined);
-    return { action: 'deny' };
-  });
-
-  window.webContents.on('will-navigate', (event, targetUrl) => {
-    if (!isInAppNavigation(targetUrl, process.env.ELECTRON_RENDERER_URL)) {
-      event.preventDefault();
-      void openSafeExternalUrl(targetUrl).catch(() => undefined);
-    }
-  });
+  guardNavigation(window, { devServerUrl: process.env.ELECTRON_RENDERER_URL });
 
   window.webContents.on('render-process-gone', (_event, details) => {
     desktopLog.warn(`Electron renderer gone: ${details.reason}`);

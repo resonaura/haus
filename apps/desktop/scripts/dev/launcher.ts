@@ -16,7 +16,6 @@ export const DESKTOP_LINKED_PACKAGES_TURBO_ARGS = [
   'run',
   'build',
   '--filter=@haus/desktop^...',
-  '--filter=!@gpuix/native',
 ] as const;
 
 export interface DesktopDevLaunchContext {

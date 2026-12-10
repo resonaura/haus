@@ -27,10 +27,8 @@ import {
   DeviceTile,
   DiscoveredIntegrationsPanel,
   DiscoveryRadarPanel,
-  DOM_HOST_ADAPTER,
   formatDiscoverySourceLabel,
   getBrandIconCacheEpoch,
-  HausUiProvider,
   IntegrationsOverviewView,
   invalidateBrandIconCache,
   isDiscoveredFlowSource,
@@ -43,6 +41,8 @@ import {
   SystemSummaryCardsView,
   type BrandIconPort,
 } from '../src/index.js';
+import { DOM_HOST_ADAPTER } from '@kgx/renderer-dom';
+import { KgxUiProvider } from '@kgx/ui';
 import {
   applyBrandIconDropShadow,
   BRAND_ICON_SHADOW_BLEED_FRACTION,
@@ -174,7 +174,7 @@ describe('@haus/ui brand icons, unified management views, and discovery', () => 
   it('renders custom device brand SVGs and specialty glyphs inside DeviceTile', () => {
     const html = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         React.createElement(DeviceTile, {
           name: 'Living Room Apple TV',
@@ -270,7 +270,7 @@ describe('@haus/ui brand icons, unified management views, and discovery', () => 
   it('preserves Electron container sizing, @haus/icons enclosure geometry, tileFraction compensation, and exact drop-shadows on DOM', () => {
     const inheritLight = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'light' },
         React.createElement(BrandIcon, { kind: 'integration', id: 'hue' }),
       ),
@@ -289,7 +289,7 @@ describe('@haus/ui brand icons, unified management views, and discovery', () => 
 
     const sizedDark = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         React.createElement(BrandIcon, { kind: 'addon', id: 'zigbee2mqtt', size: 60 }),
       ),
@@ -302,17 +302,17 @@ describe('@haus/ui brand icons, unified management views, and discovery', () => 
     expect(sizedDark).toContain('max-width:111.1111%');
     expect(sizedDark).toContain('filter:drop-shadow(0px 1.5px 2.75px rgba(0, 0, 0, 0.42))');
 
-    // Non-DOM contentHost (as GPUIX passes `contentHost={GPUIX_CONTENT_HOST}` while `host`
+    // Non-DOM contentHost (as the native engine passes `contentHost={HAUS_CONTENT_HOST}` while `host`
     // defaults to `DOM_HOST_ADAPTER`) must enter the GPUIX shadow layout (`70px`, `-12px`)
     // rather than mistakenly taking the DOM percentage branch (`111.1111%`).
     const nonDomContentHost = Object.create(DOM_HOST_ADAPTER) as typeof DOM_HOST_ADAPTER;
     const gpuiRendered = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         {
           mode: 'dark',
           contentHost: nonDomContentHost,
-          brandIcons: { applyTileShadow: applyBrandIconDropShadow },
+          extensions: { brandIcons: { applyTileShadow: applyBrandIconDropShadow } },
         },
         React.createElement(BrandIcon, { kind: 'integration', id: 'hue', size: 46 }),
       ),
@@ -342,7 +342,7 @@ describe('@haus/ui brand icons, unified management views, and discovery', () => 
     );
     const integrationsHtml = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         React.createElement(IntegrationsOverviewView, {
           query: '',
@@ -402,7 +402,7 @@ describe('@haus/ui brand icons, unified management views, and discovery', () => 
     const appCounts = countAppFilters(demoApps.installed);
     const appsHtml = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'light' },
         React.createElement(AppsWorkspaceView, {
           tab: 'installed',
@@ -434,7 +434,7 @@ describe('@haus/ui brand icons, unified management views, and discovery', () => 
     const onboarding = buildDemoOnboardingState();
     const addHtml = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         React.createElement(AddDeviceModal, {
           query: '',

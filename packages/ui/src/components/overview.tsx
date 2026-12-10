@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { ReactNode } from 'react';
-import { Box } from '../primitives/elements.js';
+import { Box } from '@kgx/ui';
 import { Section } from './section.js';
 
 interface HomeQuickSection {

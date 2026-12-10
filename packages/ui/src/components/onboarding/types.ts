@@ -2,8 +2,8 @@
 
 import type { DiscoveredHomeTargetType } from '@haus/core/pairing';
 import type { ReactNode } from 'react';
-import type { UiStyleSpec } from '../../ir/node.js';
-import type { DesktopWindowControlsMode, SafeAreaInsets } from '../../tokens/chrome.js';
+import type { UiStyleSpec } from '@kgx/ir';
+import type { DesktopWindowControlsMode, SafeAreaInsets } from '@kgx/ui';
 
 export type OnboardingConnectionMode = 'haus-hub' | 'home-assistant';
 

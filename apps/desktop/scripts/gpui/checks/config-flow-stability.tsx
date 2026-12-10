@@ -2,11 +2,11 @@
 
 import assert from 'node:assert/strict';
 import { createElement, useState } from 'react';
-import { createTestRoot, hasNativeTestRenderer } from '@gpuix/react/testing';
+import { createTestRoot, hasNativeTestRenderer } from '@kgx/react/testing';
 import type { ManagementPort } from '@haus/core/transport';
 import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
-import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import { HausUiProvider } from '@haus/ui/primitives';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import { KgxUiProvider } from '@kgx/ui';
 import { ConnectedAddDeviceModal } from '@haus/client/management';
 import { requireGpuiBun } from '../../../src/gpui/bun.js';
 
@@ -54,8 +54,8 @@ async function main(): Promise<void> {
     const snapshot = createDemoSnapshot();
     // Simulate LiveHome re-rendering every second with fresh snapshot + fresh callback props.
     return createElement(
-      HausUiProvider,
-      { mode: 'dark', contentHost: GPUIX_CONTENT_HOST },
+      KgxUiProvider,
+      { mode: 'dark', contentHost: HAUS_CONTENT_HOST },
       createElement(ConnectedAddDeviceModal, {
         snapshot: { ...snapshot, states: [...snapshot.states] },
         demo: false,

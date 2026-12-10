@@ -12,8 +12,8 @@ import type {
   ServerRoomOption,
   ServerSummaryRecord,
 } from '@haus/core/transport';
-import { px } from '../../../ir/geometry.js';
-import { HausButton, Row, Stack, Text } from '../../../primitives/index.js';
+import { px } from '@kgx/ir';
+import { KgxButton, Row, Stack, Text } from '@kgx/ui';
 import { Dialog } from '../../dialog.js';
 import { UiIcon } from '../../icon.js';
 import type { ServerDevicePreferenceInput } from '../servers-workspace.js';
@@ -67,7 +67,7 @@ export function ServerOptionsDialog({
   return (
     <Dialog title={server.name} onClose={onClose}>
       <Stack gapPx={8} style={{ layout: { minWidth: px(260) } }}>
-        <HausButton
+        <KgxButton
           variant="plain"
           size="sm"
           onPress={() => {
@@ -79,9 +79,9 @@ export function ServerOptionsDialog({
             <UiIcon name="server" size={14} />
             <Text size={12.5}>Open server details</Text>
           </Row>
-        </HausButton>
+        </KgxButton>
         {canManage && (
-          <HausButton
+          <KgxButton
             variant="plain"
             size="sm"
             onPress={() => {
@@ -93,9 +93,9 @@ export function ServerOptionsDialog({
               <UiIcon name="settings-2" size={14} />
               <Text size={12.5}>Name, room &amp; icon settings</Text>
             </Row>
-          </HausButton>
+          </KgxButton>
         )}
-        <HausButton
+        <KgxButton
           variant="plain"
           size="sm"
           onPress={() => {
@@ -113,8 +113,8 @@ export function ServerOptionsDialog({
               {server.favorite ? 'Remove from Favorites' : 'Add to Favorites'}
             </Text>
           </Row>
-        </HausButton>
-        <HausButton
+        </KgxButton>
+        <KgxButton
           variant="plain"
           size="sm"
           onPress={() => {
@@ -130,7 +130,7 @@ export function ServerOptionsDialog({
             <UiIcon name="eye-off" size={14} />
             <Text size={12.5}>Hide from Haus</Text>
           </Row>
-        </HausButton>
+        </KgxButton>
       </Stack>
     </Dialog>
   );

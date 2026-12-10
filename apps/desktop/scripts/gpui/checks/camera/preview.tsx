@@ -6,9 +6,10 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import * as React from 'react';
 import sharp from 'sharp';
-import { App, InProcessBackend, liveRendererAsTest } from '@gpuix/react/automation';
-import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import { Box, HausUiProvider, Row, px } from '@haus/ui';
+import { App, InProcessBackend, liveRendererAsTest } from '@kgx/react/automation';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import { Box, KgxUiProvider, Row } from '@kgx/ui';
+import { px } from '@kgx/ir';
 import { LiveCameraThumbnail } from '@haus/client/camera';
 import { GpuiWindow } from '../../../../src/gpui/window.js';
 
@@ -28,7 +29,7 @@ const window = new GpuiWindow(
   done.resolve,
 );
 window.mount(
-  <HausUiProvider contentHost={GPUIX_CONTENT_HOST} mode="dark">
+  <KgxUiProvider contentHost={HAUS_CONTENT_HOST} mode="dark">
     <Row gapPx={16} paddingPx={16}>
       {items.map((id, index) => (
         <Box key={id} id={`preview-${id}`} style={{ layout: { width: px(260), height: px(160) } }}>
@@ -55,7 +56,7 @@ window.mount(
         </Box>
       ))}
     </Row>
-  </HausUiProvider>,
+  </KgxUiProvider>,
   async () => {},
 );
 const app = new App(new InProcessBackend(liveRendererAsTest(window.renderer)));

@@ -6,8 +6,8 @@
  */
 
 import { useEffect, useState } from 'react';
-import { colorToken, corners, insets, pct, px, rgba, SolidMaterial } from '../../ir/index.js';
-import { HausButton, Row, Stack, Text, TextInput } from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px, rgba, SolidMaterial } from '@kgx/ir';
+import { KgxButton, Row, Stack, Text, TextInput } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 
 export interface AirPlayPairingPromptState {
@@ -115,7 +115,7 @@ export function AirPlayPairingBanner({ control }: { readonly control: AirPlayPai
                   typography: { color: colorToken('textPrimary'), size: 15, weight: 600 },
                 }}
               />
-              <HausButton
+              <KgxButton
                 id="airplay-pin-submit"
                 size="sm"
                 variant="filled"
@@ -123,17 +123,17 @@ export function AirPlayPairingBanner({ control }: { readonly control: AirPlayPai
                 onPress={submit}
               >
                 {prompt.stage === 'confirming' ? 'Pairing…' : 'Pair & Connect'}
-              </HausButton>
+              </KgxButton>
             </>
           )}
           {prompt.stage === 'error' && (
-            <HausButton id="airplay-pin-retry" size="sm" variant="filled" onPress={control.onRetry}>
+            <KgxButton id="airplay-pin-retry" size="sm" variant="filled" onPress={control.onRetry}>
               Request new code
-            </HausButton>
+            </KgxButton>
           )}
-          <HausButton id="airplay-pin-cancel" size="sm" variant="plain" onPress={control.onCancel}>
+          <KgxButton id="airplay-pin-cancel" size="sm" variant="plain" onPress={control.onCancel}>
             Cancel
-          </HausButton>
+          </KgxButton>
         </Row>
       </Row>
     </Stack>

@@ -13,20 +13,20 @@ import {
   type SceneTarget,
 } from '@haus/core/transport';
 import type { DeviceCategory } from '../../categories/index.js';
-import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
+import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
 import {
   Box,
-  HausButton,
-  HausSlider,
-  HausTextArea,
+  KgxButton,
+  KgxSlider,
+  KgxTextArea,
   Heading,
   Pressable,
   Row,
   Stack,
   Text,
   TextInput,
-} from '../../primitives/index.js';
+} from '@kgx/ui';
 import { parseCssColor } from '../devices/tile-theme.js';
 import { UiIcon } from '../icon.js';
 import { DEVICE_ICONS, type UiIconName } from '../icons.js';
@@ -130,7 +130,7 @@ export function SceneTargetInspector({
             </Text>
           </Stack>
         </Row>
-        <HausButton
+        <KgxButton
           id={`scene-inspector-close-${id}`}
           variant="plain"
           size="sm"
@@ -138,7 +138,7 @@ export function SceneTargetInspector({
           onPress={onClose}
         >
           <UiIcon name="x" size={15} />
-        </HausButton>
+        </KgxButton>
       </Row>
 
       {missing ? (
@@ -288,7 +288,7 @@ export function SceneTargetInspector({
           {visual.stateValue !== 'off' && (
             <>
               {visual.hasBrightness && (
-                <HausSlider
+                <KgxSlider
                   label="Brightness"
                   value={visual.brightnessPct}
                   min={1}
@@ -301,7 +301,7 @@ export function SceneTargetInspector({
 
               {visual.hasTemperature && (
                 <Stack gapPx={4}>
-                  <HausSlider
+                  <KgxSlider
                     label="White temperature"
                     value={visual.kelvin}
                     min={visual.minKelvin}
@@ -351,7 +351,7 @@ export function SceneTargetInspector({
               )}
 
               {visual.domain === 'climate' && (
-                <HausSlider
+                <KgxSlider
                   label="Target temperature"
                   value={visual.temperature}
                   min={visual.minTemp}
@@ -363,7 +363,7 @@ export function SceneTargetInspector({
               )}
 
               {visual.hasLevel && (
-                <HausSlider
+                <KgxSlider
                   label={visual.levelLabel}
                   value={visual.levelPct}
                   min={0}
@@ -390,7 +390,7 @@ export function SceneTargetInspector({
       )}
 
       <Row align="center" justify="between" gapPx={10} wrap>
-        <HausButton
+        <KgxButton
           variant="plain"
           size="sm"
           onPress={() => {
@@ -403,8 +403,8 @@ export function SceneTargetInspector({
         >
           <UiIcon name={showRawJson ? 'chevron-up' : 'chevron-down'} size={13} />
           <Text size={11.5}>{showRawJson ? 'Hide JSON' : 'Stored target JSON'}</Text>
-        </HausButton>
-        <HausButton
+        </KgxButton>
+        <KgxButton
           id={`scene-remove-${id}`}
           variant="filled"
           destructive
@@ -413,11 +413,11 @@ export function SceneTargetInspector({
         >
           <UiIcon name="trash-2" size={13} />
           <Text size={11.5}>{removeLabel}</Text>
-        </HausButton>
+        </KgxButton>
       </Row>
 
       {showRawJson && (
-        <HausTextArea
+        <KgxTextArea
           label="Stored target JSON"
           rows={4}
           value={rawJsonText}

@@ -14,9 +14,9 @@ import {
   OnboardingShell,
   UiIcon,
 } from '@haus/ui/components';
-import { colorToken, corners, insets, pct, px } from '@haus/ui/ir';
-import { SolidMaterial } from '@haus/ui/ir';
-import { Box, HausButton, HausSpinner, Row, Stack, Text } from '@haus/ui/primitives';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, KgxButton, KgxSpinner, Row, Stack, Text } from '@kgx/ui';
 import type { WebRuntimeState } from '../hub/state.js';
 
 export interface WebPairingGateProps {
@@ -73,7 +73,7 @@ export function WebPairingGate({
   const topTrailing = (
     <Row align="center" gapPx={8}>
       {httpsUpgradeUrl && (
-        <HausButton
+        <KgxButton
           id="web-upgrade-https"
           variant="plain"
           size="sm"
@@ -81,11 +81,11 @@ export function WebPairingGate({
           onPress={() => window.location.assign(httpsUpgradeUrl)}
         >
           Switch to HTTPS
-        </HausButton>
+        </KgxButton>
       )}
-      <HausButton id="web-explore-demo" variant="plain" size="sm" onPress={onExploreDemo}>
+      <KgxButton id="web-explore-demo" variant="plain" size="sm" onPress={onExploreDemo}>
         Explore demo
-      </HausButton>
+      </KgxButton>
     </Row>
   );
 
@@ -100,7 +100,7 @@ export function WebPairingGate({
           gapPx={16}
           style={{ layout: { width: pct(100), padding: insets(16, 0) } }}
         >
-          <HausSpinner
+          <KgxSpinner
             id="web-loading-spinner"
             size={26}
             label={state.phase === 'loading' ? 'Loading home' : 'Checking Hub session'}
@@ -247,7 +247,7 @@ export function WebPairingGate({
             />
 
             <Row gapPx={10} align="center" wrap style={{ layout: { width: pct(100) } }}>
-              <HausButton
+              <KgxButton
                 id="web-cancel-pairing"
                 variant="plain"
                 icon={<UiIcon name="arrow-left" size={15} />}
@@ -255,9 +255,9 @@ export function WebPairingGate({
                 onPress={onCancelPairing}
               >
                 Cancel
-              </HausButton>
+              </KgxButton>
               <Box style={{ layout: { flexGrow: 1, minWidth: px(180) } }}>
-                <HausButton
+                <KgxButton
                   id="web-confirm-pairing"
                   variant="filled"
                   fullWidth
@@ -267,7 +267,7 @@ export function WebPairingGate({
                 >
                   {state.busy ? 'Verifying…' : 'Confirm pairing'}
                   <UiIcon name="arrow-right" size={15} />
-                </HausButton>
+                </KgxButton>
               </Box>
             </Row>
           </Stack>
@@ -291,7 +291,7 @@ export function WebPairingGate({
             <Row gapPx={10} align="center" wrap style={{ layout: { width: pct(100) } }}>
               {!state.hub ? (
                 <Box style={{ layout: { flexGrow: 1 } }}>
-                  <HausButton
+                  <KgxButton
                     id="web-retry-hub"
                     variant="filled"
                     fullWidth
@@ -299,11 +299,11 @@ export function WebPairingGate({
                     onPress={onRetryStatus}
                   >
                     Retry Hub connection
-                  </HausButton>
+                  </KgxButton>
                 </Box>
               ) : (
                 <Box style={{ layout: { flexGrow: 1 } }}>
-                  <HausButton
+                  <KgxButton
                     id="web-start-pairing"
                     variant="filled"
                     fullWidth
@@ -317,7 +317,7 @@ export function WebPairingGate({
                         ? 'Set up this Home'
                         : 'Pair this browser'}
                     <UiIcon name="arrow-right" size={15} />
-                  </HausButton>
+                  </KgxButton>
                 </Box>
               )}
             </Row>

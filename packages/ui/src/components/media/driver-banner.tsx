@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
-import { colorToken, corners, insets, pct } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { HausButton, Row, Text } from '../../primitives/index.js';
+import { colorToken, corners, insets, pct } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { KgxButton, Row, Text } from '@kgx/ui';
 import type { UniversalMediaWorkspaceProps } from './media-workspace.js';
 
 export function SystemAudioBanner({
@@ -80,17 +80,17 @@ export function SystemAudioBanner({
             </Row>
             <Row gapPx={6} align="center">
               {needsDriverInstall && onInstallSystemDriver && (
-                <HausButton
+                <KgxButton
                   id="install-haus-audio-driver"
                   size="sm"
                   variant="filled"
                   onPress={onInstallSystemDriver}
                 >
                   Install Driver
-                </HausButton>
+                </KgxButton>
               )}
               {driverReadyIdle && onSelectSystemAudioAsDefault && (
-                <HausButton
+                <KgxButton
                   id="select-haus-audio-output"
                   size="sm"
                   variant="plain"
@@ -99,10 +99,10 @@ export function SystemAudioBanner({
                   <Text size={11.5} weight={500}>
                     Route System Audio
                   </Text>
-                </HausButton>
+                </KgxButton>
               )}
               {systemDriverStatus.isDefaultOutput && onRestorePreviousOsOutput && (
-                <HausButton
+                <KgxButton
                   id="restore-system-audio-output"
                   size="sm"
                   variant="plain"
@@ -111,7 +111,7 @@ export function SystemAudioBanner({
                   <Text size={11.5} weight={500}>
                     Restore OS Output
                   </Text>
-                </HausButton>
+                </KgxButton>
               )}
             </Row>
           </Row>

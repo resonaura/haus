@@ -7,8 +7,8 @@
 
 import type { ReactNode } from 'react';
 import type { AppsFilterId, AppsTabId } from '@haus/core/transport';
-import { pct } from '../../ir/geometry.js';
-import { HausButton, Row, SegmentedControl, Stack, Text } from '../../primitives/index.js';
+import { pct } from '@kgx/ir';
+import { KgxButton, Row, SegmentedControl, Stack, Text } from '@kgx/ui';
 import {
   ManagementEmptyCard,
   ManagementFilterBar,
@@ -134,12 +134,12 @@ export function AppsWorkspaceView({
         onChange={onQueryChange}
         trailing={
           <Row align="center" gapPx={8}>
-            <HausButton variant="plain" size="sm" disabled={loading} onPress={onRefresh}>
+            <KgxButton variant="plain" size="sm" disabled={loading} onPress={onRefresh}>
               <UiIcon name="refresh-cw" size={14} />
               <Text size={12.5}>Refresh</Text>
-            </HausButton>
+            </KgxButton>
             {canManage && onOpenRepositories && (
-              <HausButton
+              <KgxButton
                 id="apps-open-repositories"
                 variant="plain"
                 size="sm"
@@ -148,7 +148,7 @@ export function AppsWorkspaceView({
               >
                 <UiIcon name="folder-git-2" size={14} />
                 <Text size={12.5}>Repositories</Text>
-              </HausButton>
+              </KgxButton>
             )}
           </Row>
         }
@@ -193,10 +193,10 @@ export function AppsWorkspaceView({
             title="No matching Apps"
             subtitle="Try another search term, clear filters, or browse the Catalog."
             action={
-              <HausButton variant="plain" size="sm" onPress={() => onTabChange('catalog')}>
+              <KgxButton variant="plain" size="sm" onPress={() => onTabChange('catalog')}>
                 <Text size={12.5}>{`Browse ${catalogTabLabel}`}</Text>
                 <UiIcon name="chevron-right" size={14} />
-              </HausButton>
+              </KgxButton>
             }
           />
         ) : (

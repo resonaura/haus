@@ -24,10 +24,10 @@ import {
   SwitchActionModalPanel,
 } from '../src/components/index.js';
 import { RemoteKeyFace } from '../src/components/remotes/keys.js';
-import { HausSlider, HausSwitch, HausUiProvider } from '../src/primitives/index.js';
-import { SLIDER_SIZES, SWITCH_SIZES } from '../src/styles/controls.js';
+import { KgxSlider, KgxSwitch, KgxUiProvider } from '@kgx/ui';
+import { SLIDER_SIZES, SWITCH_SIZES } from '@kgx/ui';
 
-describe('HeroUI-styled HausSwitch & HausSlider, Unified Scenes, Device Modals & Storyboard', () => {
+describe('HeroUI-styled KgxSwitch & KgxSlider, Unified Scenes, Device Modals & Storyboard', () => {
   it('configures Liquid Glass capsule switches and magnifying-rail sliders', () => {
     expect(SWITCH_SIZES.md).toMatchObject({
       width: 62,
@@ -50,10 +50,10 @@ describe('HeroUI-styled HausSwitch & HausSlider, Unified Scenes, Device Modals &
     });
 
     const html = renderToStaticMarkup(
-      <HausUiProvider mode="dark">
-        <HausSwitch id="sw-1" checked label="Enable notifications" />
-        <HausSlider id="sl-1" label="Volume" valueLabel="30" value={30} min={0} max={100} />
-      </HausUiProvider>,
+      <KgxUiProvider mode="dark">
+        <KgxSwitch id="sw-1" checked label="Enable notifications" />
+        <KgxSlider id="sl-1" label="Volume" valueLabel="30" value={30} min={0} max={100} />
+      </KgxUiProvider>,
     );
     expect(html).toContain('Enable notifications');
     expect(html).toContain('Volume');
@@ -63,7 +63,7 @@ describe('HeroUI-styled HausSwitch & HausSlider, Unified Scenes, Device Modals &
 
   it('eliminates card hover translateY lift across AutomationTile, RoomsManagerView, and SceneCard', () => {
     const html = renderToStaticMarkup(
-      <HausUiProvider mode="dark">
+      <KgxUiProvider mode="dark">
         <AutomationTile
           item={{
             entityId: 'automation.switch_1',
@@ -108,7 +108,7 @@ describe('HeroUI-styled HausSwitch & HausSlider, Unified Scenes, Device Modals &
           showAccessoryCount={false}
           onActivate={() => undefined}
         />
-      </HausUiProvider>,
+      </KgxUiProvider>,
     );
     expect(html).toContain('min-height:138px');
     expect(html).toContain('scene-source-inline');
@@ -122,7 +122,7 @@ describe('HeroUI-styled HausSwitch & HausSlider, Unified Scenes, Device Modals &
     expect(customHue?.colors.length).toBeGreaterThanOrEqual(3);
 
     const railHtml = renderToStaticMarkup(
-      <HausUiProvider mode="dark" viewportWidth={1440}>
+      <KgxUiProvider mode="dark" viewportWidth={1440}>
         <SceneCardCollection
           horizontal
           showAccessoryCount={false}
@@ -139,14 +139,14 @@ describe('HeroUI-styled HausSwitch & HausSlider, Unified Scenes, Device Modals &
             },
           ]}
         />
-      </HausUiProvider>,
+      </KgxUiProvider>,
     );
     expect(railHtml).toContain('Arctic Aurora');
     expect(railHtml).toContain('width:277.75px');
     expect(railHtml).toContain('gap:11px');
 
     const mediumGridHtml = renderToStaticMarkup(
-      <HausUiProvider mode="dark" viewportWidth={1024}>
+      <KgxUiProvider mode="dark" viewportWidth={1024}>
         <SceneCardCollection
           items={[
             {
@@ -160,14 +160,14 @@ describe('HeroUI-styled HausSwitch & HausSlider, Unified Scenes, Device Modals &
             },
           ]}
         />
-      </HausUiProvider>,
+      </KgxUiProvider>,
     );
     expect(mediumGridHtml).toContain('repeat(3, minmax(0px, 1fr))');
   });
 
   it('renders unified device modal panels across all device categories', () => {
     const html = renderToStaticMarkup(
-      <HausUiProvider mode="dark">
+      <KgxUiProvider mode="dark">
         <LightModalPanel
           idPrefix="l1"
           deviceName="Lamp"
@@ -260,7 +260,7 @@ describe('HeroUI-styled HausSwitch & HausSlider, Unified Scenes, Device Modals &
           buttons={[{ id: 'b1', label: 'Button 1', gestures: ['short release'] }]}
         />
         <SensorValueModalPanel idPrefix="sn1" reading="23.4 °C" />
-      </HausUiProvider>,
+      </KgxUiProvider>,
     );
     expect(html).toContain('aria-label="White color temperature"');
     expect(html).toContain('Thermostat');
@@ -287,9 +287,9 @@ describe('HeroUI-styled HausSwitch & HausSlider, Unified Scenes, Device Modals &
     expect(isStoryboardToggleShortcut({ key: 'k', metaKey: true })).toBe(false);
 
     const html = renderToStaticMarkup(
-      <HausUiProvider mode="dark">
+      <KgxUiProvider mode="dark">
         <HausComponentStoryboard rendererName="Test Host" onClose={() => undefined} />
-      </HausUiProvider>,
+      </KgxUiProvider>,
     );
     expect(html).toContain('hausfetch');
     expect(html).toContain('H · A · U · S');
@@ -330,7 +330,7 @@ describe('HeroUI-styled HausSwitch & HausSlider, Unified Scenes, Device Modals &
     };
 
     const desktopHtml = renderToStaticMarkup(
-      <HausUiProvider
+      <KgxUiProvider
         mode="dark"
         viewport={{
           width: 1280,
@@ -342,7 +342,7 @@ describe('HeroUI-styled HausSwitch & HausSlider, Unified Scenes, Device Modals &
         }}
       >
         <MediaModalPanel {...commonProps} />
-      </HausUiProvider>,
+      </KgxUiProvider>,
     );
     expect(desktopHtml).toContain('data-haus-apple-tv-remote="remotes-style"');
     expect(desktopHtml).toContain('data-haus-kind="remote-ring"');
@@ -358,7 +358,7 @@ describe('HeroUI-styled HausSwitch & HausSlider, Unified Scenes, Device Modals &
     expect(desktopHtml).toContain('transition:background-color 120ms');
 
     const tintedRemoteHtml = renderToStaticMarkup(
-      <HausUiProvider mode="dark">
+      <KgxUiProvider mode="dark">
         <MediaModalPanel {...commonProps} muted />
         <RemoteKeyFace
           keyDef={{ label: 'Off', icon: 'power', tone: 'danger' }}
@@ -368,13 +368,13 @@ describe('HeroUI-styled HausSwitch & HausSlider, Unified Scenes, Device Modals &
           ariaLabel="Power off"
           onPress={() => undefined}
         />
-      </HausUiProvider>,
+      </KgxUiProvider>,
     );
     expect(tintedRemoteHtml).toContain('data-rim-mode="tint"');
     expect(tintedRemoteHtml).toContain('data-haus-glass-rim="control"');
 
     const mobileHtml = renderToStaticMarkup(
-      <HausUiProvider
+      <KgxUiProvider
         mode="light"
         viewport={{
           width: 390,
@@ -386,7 +386,7 @@ describe('HeroUI-styled HausSwitch & HausSlider, Unified Scenes, Device Modals &
         }}
       >
         <MediaModalPanel {...commonProps} />
-      </HausUiProvider>,
+      </KgxUiProvider>,
     );
     expect(mobileHtml).toContain('data-haus-apple-tv-remote="remotes-style"');
     expect(mobileHtml).not.toContain('width:236px');

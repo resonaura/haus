@@ -18,9 +18,9 @@ import {
   type IntegrationCatalogChoice,
   type ParsedOAuthCallbackInput,
 } from '@haus/core/transport';
-import { corners, insets, pct, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { HausButton, HausDialog, Row, Stack, Text, useHausUi } from '../../primitives/index.js';
+import { corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { KgxButton, KgxDialog, Row, Stack, Text, useKgxUi } from '@kgx/ui';
 import { BrandIcon, type BrandIconKind } from '../brand/index.js';
 import { UiIcon } from '../icon.js';
 import { FlowFieldInput, type FlowFieldSnapshotContext } from './config-flow-fields.js';
@@ -125,7 +125,7 @@ export const ConfigFlowModal = memo(function ConfigFlowModal({
   onBrowseAll,
   onClose,
 }: ConfigFlowModalProps) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const dark = theme.mode === 'dark';
   const primaryFg = dark ? '#101010' : '#ffffff';
   const [selectedMenuKey, setSelectedMenuKey] = useState('');
@@ -220,7 +220,7 @@ export const ConfigFlowModal = memo(function ConfigFlowModal({
   ) : undefined;
 
   const headerActions = docsUrl ? (
-    <HausButton
+    <KgxButton
       id="flow-header-docs"
       variant="plain"
       size="sm"
@@ -229,7 +229,7 @@ export const ConfigFlowModal = memo(function ConfigFlowModal({
       onPress={() => onOpenExternalUrl(docsUrl)}
     >
       <UiIcon name="circle-help" size={16} />
-    </HausButton>
+    </KgxButton>
   ) : undefined;
 
   const handleSelectBrandFromPicker = (brand: BrandCatalogItem) => {
@@ -274,7 +274,7 @@ export const ConfigFlowModal = memo(function ConfigFlowModal({
   );
 
   return (
-    <HausDialog
+    <KgxDialog
       size={isPicker || (Boolean(activeBrand) && !step) ? 'lg' : 'md'}
       eyebrow={eyebrow}
       title={dialogTitle}
@@ -450,6 +450,6 @@ export const ConfigFlowModal = memo(function ConfigFlowModal({
             />
           )}
       </Stack>
-    </HausDialog>
+    </KgxDialog>
   );
 });

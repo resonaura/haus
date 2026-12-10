@@ -12,21 +12,21 @@ import {
   SERVER_GIB,
   type ServerSummaryRecord,
 } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px, transparentColor } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
+import { colorToken, corners, insets, pct, px, transparentColor } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
 import {
   Box,
   Grid,
-  HausButton,
-  HausSlider,
+  KgxButton,
+  KgxSlider,
   Heading,
   Pressable,
   Row,
   Stack,
   Text,
   TextInput,
-} from '../../primitives/index.js';
-import { GlassRim } from '../../primitives/glass-rim.js';
+} from '@kgx/ui';
+import { GlassRim } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import { HausStorageUsageCard } from './parts/haus-storage-card.js';
 import { ServerGlassPanel } from './server-surfaces.js';
@@ -319,7 +319,7 @@ export function ServerNvrTab({
                       {formatBytes(currentLimit)}
                     </Text>
                   </Row>
-                  <HausSlider
+                  <KgxSlider
                     aria-label="Storage budget in gigabytes"
                     min={1}
                     max={maxGib}
@@ -369,7 +369,7 @@ export function ServerNvrTab({
                     : 'Existing files stay. New recordings or copies pause safely at this limit.'}
               </Text>
               {canManage && onSaveStorageLimit && (
-                <HausButton
+                <KgxButton
                   id="server-save-storage-limit"
                   variant={changed ? 'filled' : 'plain'}
                   size="sm"
@@ -384,7 +384,7 @@ export function ServerNvrTab({
                   ) : (
                     <Text size={12}>Save limit</Text>
                   )}
-                </HausButton>
+                </KgxButton>
               )}
             </Row>
           </Stack>

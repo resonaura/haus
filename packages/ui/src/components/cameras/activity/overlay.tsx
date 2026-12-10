@@ -10,9 +10,9 @@ import type {
   CameraEventObservation,
   CameraEventTrack,
 } from '@haus/core/transport';
-import { corners, insets, pct, px, rgba, type ColorValue } from '../../../ir/geometry.js';
-import { SolidMaterial } from '../../../ir/materials.js';
-import { Box, Pressable, Row, Text } from '../../../primitives/index.js';
+import { corners, insets, pct, px, rgba, type ColorValue } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, Pressable, Row, Text } from '@kgx/ui';
 
 export interface ActiveOverlayBox {
   readonly key: string;

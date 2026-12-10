@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { HausButton, HausDialog, Row, Stack, Text } from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { KgxButton, KgxDialog, Row, Stack, Text } from '@kgx/ui';
 import { BrandIcon, ManagementGlassCard, type BrandIconKind } from '../brand/index.js';
 import { UiIcon } from '../icon.js';
 import type { PortableIntegrationEntryItem } from './integrations-view.js';
@@ -43,7 +43,7 @@ export function IntegrationDetailsModal({
   readonly onClose: () => void;
 }) {
   return (
-    <HausDialog
+    <KgxDialog
       size="md"
       title={title}
       subtitle={[runtimeLabel, iotClassLabel, version ? `v${version}` : undefined]
@@ -55,9 +55,9 @@ export function IntegrationDetailsModal({
       }}
       footer={
         <Row justify="end" style={{ layout: { width: pct(100) } }}>
-          <HausButton variant="plain" disabled={busy} onPress={onClose}>
+          <KgxButton variant="plain" disabled={busy} onPress={onClose}>
             Done
-          </HausButton>
+          </KgxButton>
         </Row>
       }
     >
@@ -126,7 +126,7 @@ export function IntegrationDetailsModal({
               </Stack>
               {canManage && (
                 <Row align="center" gapPx={6}>
-                  <HausButton
+                  <KgxButton
                     variant="plain"
                     size="sm"
                     disabled={busy || Boolean(entry.disabledBy)}
@@ -134,15 +134,15 @@ export function IntegrationDetailsModal({
                   >
                     <UiIcon name="rotate-cw" size={13} />
                     <Text size={12}>Reload</Text>
-                  </HausButton>
-                  <HausButton
+                  </KgxButton>
+                  <KgxButton
                     variant="plain"
                     size="sm"
                     disabled={busy}
                     onPress={() => onToggleDisabled(entry.entryId, !entry.disabledBy)}
                   >
                     <Text size={12}>{entry.disabledBy ? 'Enable' : 'Disable'}</Text>
-                  </HausButton>
+                  </KgxButton>
                 </Row>
               )}
             </Row>
@@ -156,7 +156,7 @@ export function IntegrationDetailsModal({
             </Text>
             <Row gapPx={8} wrap>
               {deviceNames.slice(0, 12).map((device) => (
-                <HausButton
+                <KgxButton
                   key={device.id}
                   variant="plain"
                   size="sm"
@@ -166,12 +166,12 @@ export function IntegrationDetailsModal({
                   }}
                 >
                   <Text size={12}>{device.name}</Text>
-                </HausButton>
+                </KgxButton>
               ))}
             </Row>
           </Stack>
         )}
       </Stack>
-    </HausDialog>
+    </KgxDialog>
   );
 }

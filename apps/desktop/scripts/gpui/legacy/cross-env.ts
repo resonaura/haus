@@ -24,6 +24,7 @@ import {
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
+import { kgxRustToolchain } from './kgx.js';
 
 export interface SysrootPatch {
   relPath: string;
@@ -169,9 +170,7 @@ export function resolveRustToolchainEnv(repoRoot: string): {
   realRustc: string;
   rustSysroot: string;
 } {
-  const manifestJson = JSON.parse(
-    readFileSync(resolve(repoRoot, 'packages/gpui/manifest.json'), 'utf8'),
-  ) as { rustToolchain: string };
+  const rustToolchain = kgxRustToolchain(repoRoot);
 
   let envPath = process.env.PATH ?? '';
   if (process.platform === 'darwin') {
@@ -179,7 +178,7 @@ export function resolveRustToolchainEnv(repoRoot: string): {
       homedir(),
       '.rustup',
       'toolchains',
-      `${manifestJson.rustToolchain}-aarch64-apple-darwin`,
+      `${rustToolchain}-aarch64-apple-darwin`,
       'bin',
     );
     if (existsSync(rustupBin)) envPath = prependPath(rustupBin, envPath);

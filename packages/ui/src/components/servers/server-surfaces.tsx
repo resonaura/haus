@@ -14,11 +14,11 @@ import {
   type ColorValue,
   type EdgeInsets,
   type ShadowSpec,
-} from '../../ir/geometry.js';
-import { SolidMaterial, type MaterialIR } from '../../ir/materials.js';
-import type { UiStyleSpec } from '../../ir/node.js';
-import { Box, Text } from '../../primitives/elements.js';
-import { Card } from '../../primitives/kit/card.js';
+} from '@kgx/ir';
+import { SolidMaterial, type MaterialIR } from '@kgx/ir';
+import type { UiStyleSpec } from '@kgx/ir';
+import { Box, Text } from '@kgx/ui';
+import { Card } from '@kgx/ui';
 
 export function serverPanelSurface(): {
   readonly material: MaterialIR;

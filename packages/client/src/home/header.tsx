@@ -2,10 +2,10 @@
 
 import type { Area } from '@haus/ha/types';
 import type { RegistryController } from '@haus/ha/ui/registry';
-import { sanitizeLiquidGlassSettings, type LiquidGlassSettings } from '@haus/ui';
+import { sanitizeLiquidGlassSettings, type LiquidGlassSettings } from '@kgx/ir';
 import { HomeCategoryDock, UiIcon, type HomeRoute } from '@haus/ui/components';
-import { insets } from '@haus/ui/ir';
-import { HausButton, Heading, Row, Stack, Text } from '@haus/ui/primitives';
+import { insets } from '@kgx/ir';
+import { KgxButton, Heading, Row, Stack, Text } from '@kgx/ui';
 import type { AddDeviceRequest } from '../management/add-device.js';
 import type { HomeDashboard } from './model.js';
 import { RoomEditAction } from './rooms.js';
@@ -97,7 +97,7 @@ export function WorkspacePageHeader({
           />
         )}
         {route === 'home' && (demo || isAdmin) && onAddDevice && (
-          <HausButton
+          <KgxButton
             id="home-add-device"
             variant="plain"
             disabled={disabled}
@@ -107,20 +107,20 @@ export function WorkspacePageHeader({
               <UiIcon name="plus" size={15} />
               <Text size={12.5}>Add device</Text>
             </Row>
-          </HausButton>
+          </KgxButton>
         )}
         {onConnect && (
-          <HausButton id="connect-home" variant="plain" onPress={onConnect}>
+          <KgxButton id="connect-home" variant="plain" onPress={onConnect}>
             <Row gapPx={8}>
               <UiIcon name="plus" size={17} />
               <Text size={13}>Connect your home</Text>
             </Row>
-          </HausButton>
+          </KgxButton>
         )}
         {onRefresh && (
-          <HausButton id="hub-reconnect" variant="plain" disabled={disabled} onPress={onRefresh}>
+          <KgxButton id="hub-reconnect" variant="plain" disabled={disabled} onPress={onRefresh}>
             Refresh home
-          </HausButton>
+          </KgxButton>
         )}
       </Row>
     </Row>

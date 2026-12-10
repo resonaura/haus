@@ -13,9 +13,9 @@ import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Terminal, type ITheme } from '@xterm/xterm';
 import type { ClientTerminalSurfaceProps } from '@haus/client/management';
 import type { TerminalSearchOptions } from '@haus/core/transport';
-import { resolveTerminalPalette } from '@haus/ui/components';
-import { pct, px } from '@haus/ui/ir';
-import { Box, useHausUi } from '@haus/ui/primitives';
+import { resolveTerminalPalette } from '@kgx/terminal';
+import { pct, px } from '@kgx/ir';
+import { Box, useKgxUi } from '@kgx/ui';
 
 function buildXtermTheme(mode: 'dark' | 'light'): ITheme {
   const palette = resolveTerminalPalette(mode);
@@ -68,7 +68,7 @@ export function WebXtermTerminal({
   onOpenSearch,
   onCopyText,
 }: ClientTerminalSurfaceProps) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const hostRef = useRef<HTMLElement | null>(null);
   const termRef = useRef<Terminal | null>(null);
   const searchRef = useRef<SearchAddon | null>(null);

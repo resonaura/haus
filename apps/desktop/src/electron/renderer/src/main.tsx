@@ -5,9 +5,11 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
+// Sets Haus's Touch Bar identity before anything else reads it.
+import '../../../platform/touchbar.js';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { failureReport } from '../../shared/recovery.js';
+import { failureReport } from '@kgx/host-electron/shared';
 import { ElectronApp } from './app.js';
 import './styles/vendor.css';
 import './styles/app.scss';

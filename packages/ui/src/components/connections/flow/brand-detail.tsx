@@ -11,8 +11,8 @@ import {
   VENDOR_GROUP_WHY_DEFAULT,
   type BrandCatalogItem,
 } from '@haus/core/transport';
-import { colorToken, insets, pct, px } from '../../../ir/geometry.js';
-import { HausButton, Heading, Row, Stack, Text, useHausUi } from '../../../primitives/index.js';
+import { colorToken, insets, pct, px } from '@kgx/ir';
+import { KgxButton, Heading, Row, Stack, Text, useKgxUi } from '@kgx/ui';
 import {
   BrandIcon,
   ManagementGlassCard,
@@ -60,7 +60,7 @@ export function IntegrationBrandDetailView({
   readonly onBack: () => void;
   readonly onLaunchDriver: (driver: BrandCatalogItem) => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const primaryFg = theme.mode === 'dark' ? '#101010' : '#ffffff';
   const drivers = brand.groupItems ?? [brand];
   const topMedal = formatStabilityMedal(brand.stabilityTier, brand.trustScore, brand.verified);
@@ -69,10 +69,10 @@ export function IntegrationBrandDetailView({
   return (
     <Stack gapPx={14} style={{ layout: { width: pct(100) } }}>
       <Row align="center" justify="between">
-        <HausButton id="brand-detail-back" variant="plain" size="sm" onPress={onBack}>
+        <KgxButton id="brand-detail-back" variant="plain" size="sm" onPress={onBack}>
           <UiIcon name="arrow-left" size={14} />
           <Text size={12.5}>Back to all brands</Text>
-        </HausButton>
+        </KgxButton>
       </Row>
 
       <ManagementGlassCard
@@ -182,7 +182,7 @@ export function IntegrationBrandDetailView({
                   </Stack>
                 </Row>
 
-                <HausButton
+                <KgxButton
                   id={`brand-driver-launch-${driver.id}`}
                   variant={isTop ? 'filled' : 'plain'}
                   size="sm"
@@ -203,7 +203,7 @@ export function IntegrationBrandDetailView({
                       ? 'Install & set up'
                       : 'Set up'}
                   </Text>
-                </HausButton>
+                </KgxButton>
               </Row>
             </ManagementGlassCard>
           );

@@ -1,19 +1,19 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { InventoryDeviceStatus, InventoryFilterId } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
+import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
 import {
   Box,
-  HausButton,
-  HausSelect,
+  KgxButton,
+  KgxSelect,
   Heading,
   Pressable,
   Row,
   Stack,
   Text,
   TextInput,
-} from '../../primitives/index.js';
+} from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import { DEVICE_ICONS, type UiIconName } from '../icons.js';
 import { DeviceBrandIcon, ManagementFilterBar, type DeviceBrandIconInput } from '../brand/index.js';
@@ -173,7 +173,7 @@ export function DeviceInventoryView({
           )}
         </Row>
         <Box style={{ layout: { width: px(185), flexShrink: 0 } }}>
-          <HausSelect
+          <KgxSelect
             id="inventory-room-filter"
             aria-label="Filter devices by room"
             value={area}
@@ -185,7 +185,7 @@ export function DeviceInventoryView({
 
       {canManage && (
         <Row align="center" gapPx={10} wrap>
-          <HausButton
+          <KgxButton
             id="inventory-toggle-select"
             variant="plain"
             size="sm"
@@ -193,10 +193,10 @@ export function DeviceInventoryView({
           >
             <UiIcon name="check-square" size={15} />
             <Text size={12.5}>{selecting ? 'Cancel selection' : 'Select devices'}</Text>
-          </HausButton>
+          </KgxButton>
           {selecting && (
             <>
-              <HausButton
+              <KgxButton
                 id="inventory-select-all"
                 variant="plain"
                 size="sm"
@@ -204,11 +204,11 @@ export function DeviceInventoryView({
                 onPress={onSelectAll}
               >
                 <Text size={12.5}>Select all shown</Text>
-              </HausButton>
+              </KgxButton>
               <Text size={12} tone="muted">
                 {`${selectedCount} selected`}
               </Text>
-              <HausButton
+              <KgxButton
                 id="inventory-move-selected"
                 variant="plain"
                 size="sm"
@@ -217,7 +217,7 @@ export function DeviceInventoryView({
               >
                 <UiIcon name="move-right" size={15} />
                 <Text size={12.5}>Move to room</Text>
-              </HausButton>
+              </KgxButton>
             </>
           )}
         </Row>
@@ -420,7 +420,7 @@ export function DeviceInventoryView({
                 {`${item.activeEntityCount} / ${item.entityCount}`}
               </Text>
 
-              <HausButton
+              <KgxButton
                 id={`inventory-manage-${item.id}`}
                 isIconOnly
                 variant="plain"
@@ -429,7 +429,7 @@ export function DeviceInventoryView({
                 onPress={() => onManageItem(item.id)}
               >
                 <UiIcon name="more-horizontal" size={16} />
-              </HausButton>
+              </KgxButton>
             </Row>
           );
         })}
@@ -447,14 +447,14 @@ export function DeviceInventoryView({
             <Text size={12.5} tone="muted">
               Try another name, room or filter.
             </Text>
-            <HausButton
+            <KgxButton
               id="inventory-clear-filters"
               variant="plain"
               size="sm"
               onPress={onClearFilters}
             >
               <Text size={12}>Clear filters</Text>
-            </HausButton>
+            </KgxButton>
           </Stack>
         )}
       </Stack>
@@ -464,10 +464,10 @@ export function DeviceInventoryView({
           {`${items.length} of ${totalCount} devices · Live entities / registered entities`}
         </Text>
         {onAddDevice && (
-          <HausButton id="inventory-add-device" variant="plain" size="sm" onPress={onAddDevice}>
+          <KgxButton id="inventory-add-device" variant="plain" size="sm" onPress={onAddDevice}>
             <UiIcon name="plus" size={14} />
             <Text size={12}>Add a device</Text>
-          </HausButton>
+          </KgxButton>
         )}
       </Row>
     </Stack>

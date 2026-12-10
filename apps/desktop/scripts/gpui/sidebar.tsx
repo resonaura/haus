@@ -4,13 +4,12 @@ import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 import * as koffi from 'koffi';
 import { sidebarWidths } from '@haus/ui/components';
-import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import { HausUiProvider } from '@haus/ui/primitives';
-import { DESKTOP_TRAFFIC_LIGHT_POSITION, DESKTOP_WINDOW_BOUNDS } from '@haus/ui/tokens';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import { KgxUiProvider } from '@kgx/ui';
+import { DESKTOP_TRAFFIC_LIGHT_POSITION, DESKTOP_WINDOW_BOUNDS } from '@kgx/ui';
 import { Preview } from '../../src/gpui/preview.js';
 import { GpuiWindow } from '../../src/gpui/window.js';
-import { appKitBridge, findAppKitWindow } from '../../src/platform/appkit.js';
-import { AppKitSidebar } from '../../src/platform/sidebar.js';
+import { AppKitSidebar, appKitBridge, findAppKitWindow } from '@kgx/platform-materials';
 import { buildGpuiWindowOptions } from '../../src/platform/window-controls.js';
 import { closeMacFixtureWindow } from './close.js';
 
@@ -163,9 +162,9 @@ let exit = 0;
 try {
   const workspace = bridge.id(bridge.klass('NSWorkspace'), 'sharedWorkspace');
   window.mount(
-    <HausUiProvider contentHost={GPUIX_CONTENT_HOST} mode="dark">
+    <KgxUiProvider contentHost={HAUS_CONTENT_HOST} mode="dark">
       <Preview platform={{}} sidebar={window.sidebar} />
-    </HausUiProvider>,
+    </KgxUiProvider>,
   );
   if (bridge.readFlag(workspace, 'accessibilityDisplayShouldReduceTransparency')) {
     assert.equal(window.sidebar.getSnapshot(), false);

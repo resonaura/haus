@@ -2,13 +2,13 @@
 
 import type { LightEffectOption } from '@haus/core/device';
 import type { DeviceCategory } from '../../categories/index.js';
-import { colorToken, corners, insets, mixColor, px, transparentColor } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { mergeStyleSpecs, type UiStyleSpec } from '../../ir/node.js';
-import { useHausUi } from '../../primitives/context.js';
-import { Box, Pressable, Text, type PressableProps } from '../../primitives/elements.js';
-import { HausSpinner } from '../../primitives/spinner.js';
-import { resolveColorToCss } from '../../renderers/contract.js';
+import { colorToken, corners, insets, mixColor, px, transparentColor } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { mergeStyleSpecs, type UiStyleSpec } from '@kgx/ir';
+import { useKgxUi } from '@kgx/ui';
+import { Box, Pressable, Text, type PressableProps } from '@kgx/ui';
+import { KgxSpinner } from '@kgx/ui';
+import { resolveColorToCss } from '@kgx/host';
 import { DEVICE_ICONS, type UiIconName } from '../icons.js';
 import { UiIcon } from '../icon.js';
 import { DeviceBrandIcon } from '../brand/device-icon.js';
@@ -101,7 +101,7 @@ export function DeviceTile(props: DeviceTileProps) {
     opened,
     selected,
   } = props;
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const slowPending = useDelayedPending(pending, pendingSince);
   const styles = compact ? compactStyles : undefined;
   const isActive = available && active;
@@ -116,7 +116,7 @@ export function DeviceTile(props: DeviceTileProps) {
     <UiIcon name={key} size={size} color={iconColor} />
   );
   const pendingSpinner = slowPending ? (
-    <HausSpinner
+    <KgxSpinner
       size={12}
       color={mutedCss}
       className="tile-pending-indicator"

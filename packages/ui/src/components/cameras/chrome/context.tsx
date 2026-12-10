@@ -11,8 +11,8 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import type { HostPixelSample } from '../../../renderers/host-media.js';
-import { Box } from '../../../primitives/elements.js';
+import type { HostPixelSample } from '@kgx/host';
+import { Box } from '@kgx/ui';
 import {
   CameraChromeContrast,
   type CameraChromeRegion,

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import type { ChartTimelineRow, HaHistorySample } from '@haus/ui/charts';
+import type { ChartTimelineRow } from '@kgx/charts';
+import type { HaHistorySample } from '@haus/ui/charts';
 
 export const FIXTURE_NOW = Date.UTC(2026, 11, 6, 18, 0, 0);
 export const FIXTURE_HOUR = 3_600_000;

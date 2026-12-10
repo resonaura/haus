@@ -6,8 +6,6 @@
 packages:
   - apps/*
   - packages/*
-  - packages/gpui/vendor/gpuix/packages/native
-  - packages/gpui/vendor/gpuix/packages/react
 
 allowBuilds:
   better-sqlite3: true
@@ -23,6 +21,8 @@ allowBuilds:
   '@swc/core': true
   usocket: false
 minimumReleaseAgeExclude:
+  # Our own framework, from our registry: new alphas must install right away.
+  - '@kgx/*'
   - '@homebridge/ciao@1.4.0'
   - '@homebridge/hap-nodejs@2.3.0'
   - '@napi-rs/canvas-android-arm64@1.2.1'
@@ -42,5 +42,3 @@ overrides:
   tar: '^7.5.23'
   'form-data@<2.5.6': '^2.5.6'
   'electron@>=44.0.0 <44.9.1': '^44.11.5'
-  '@gpuix/native': 'workspace:*'
-  '@gpuix/react': 'workspace:*'

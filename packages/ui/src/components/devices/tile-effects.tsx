@@ -2,20 +2,12 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { LightEffectMotion, LightEffectOption } from '@haus/core/device';
-import {
-  corners,
-  insets,
-  mixColor,
-  pct,
-  px,
-  transparentColor,
-  type ColorValue,
-} from '../../ir/geometry.js';
-import { GradientMaterial, SolidMaterial } from '../../ir/materials.js';
-import type { UiMotionSpec } from '../../ir/motion.js';
-import type { UiStyleSpec } from '../../ir/node.js';
-import { useHausUi } from '../../primitives/context.js';
-import { Box, Pressable, Text } from '../../primitives/elements.js';
+import { corners, insets, mixColor, pct, px, transparentColor, type ColorValue } from '@kgx/ir';
+import { GradientMaterial, SolidMaterial } from '@kgx/ir';
+import type { UiMotionSpec } from '@kgx/ir';
+import type { UiStyleSpec } from '@kgx/ir';
+import { useKgxUi } from '@kgx/ui';
+import { Box, Pressable, Text } from '@kgx/ui';
 import {
   buildTileIconOrbStyle,
   buildWashTransitionMotion,
@@ -182,7 +174,7 @@ export function DeviceTileWash({
   readonly deviceColor: ColorValue;
   readonly effect?: LightEffectOption;
 }) {
-  const { theme, viewport } = useHausUi();
+  const { theme, viewport } = useKgxUi();
   const tokens = getDeviceTileTokens(theme.mode);
   const [prevActive, setPrevActive] = useState(active);
   const [phase, setPhase] = useState<WashPhase>(() => (active ? 'steady-on' : 'idle-off'));
@@ -325,11 +317,11 @@ export function DeviceTileIconOrb({
   readonly effectMotion?: LightEffectMotion;
   readonly ariaLabel: string;
   readonly disabled?: boolean;
-  readonly deviceAction?: import('../../controls/haptics.js').DeviceHapticAction;
+  readonly deviceAction?: import('@kgx/haptics').DeviceHapticAction;
   readonly onQuick?: () => void;
   readonly renderIcon: (color: ColorValue) => ReactNode;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const [prevActive, setPrevActive] = useState(active);
   const [awakenCount, setAwakenCount] = useState(0);
   if (active !== prevActive) {

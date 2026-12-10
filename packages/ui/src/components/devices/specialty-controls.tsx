@@ -1,19 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { colorToken, corners, insets, mixColor, pct, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { useHausUi } from '../../primitives/context.js';
-import { resolveColorToCss } from '../../renderers/contract.js';
-import {
-  Box,
-  Grid,
-  HausButton,
-  HausSwitch,
-  Pressable,
-  Row,
-  Stack,
-  Text,
-} from '../../primitives/index.js';
+import { colorToken, corners, insets, mixColor, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { useKgxUi } from '@kgx/ui';
+import { resolveColorToCss } from '@kgx/host';
+import { Box, Grid, KgxButton, KgxSwitch, Pressable, Row, Stack, Text } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import { AppleTvRemotePanel } from './modal/apple-tv-remote.js';
 
@@ -50,7 +41,7 @@ export function LightGroupPanel({
             Lights in this group ({members.length})
           </Text>
         </Row>
-        <HausButton
+        <KgxButton
           id="separate-light-group"
           size="sm"
           variant="plain"
@@ -58,7 +49,7 @@ export function LightGroupPanel({
           onPress={onSeparate}
         >
           Show lights separately
-        </HausButton>
+        </KgxButton>
       </Row>
       <Stack gapPx={6}>
         {members.map((member) => (
@@ -129,7 +120,7 @@ export function PowerStripPanel({
   readonly disabled?: boolean;
   readonly onToggle: (id: string) => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   return (
     <Row
       semantic="section"
@@ -364,14 +355,14 @@ export function NetworkDetailsPanel({
             }}
           >
             <Text size={12}>{item.label}</Text>
-            <HausSwitch
+            <KgxSwitch
               checked={Boolean(item.active)}
               disabled={disabled || item.disabled}
               onChange={() => onToggleSwitch(item.id)}
             />
           </Row>
         ) : (
-          <HausButton
+          <KgxButton
             key={item.id}
             variant="plain"
             size="sm"
@@ -379,14 +370,14 @@ export function NetworkDetailsPanel({
             onPress={() => onPressButton(item.id)}
           >
             {item.label}
-          </HausButton>
+          </KgxButton>
         ),
       )}
 
       {managementUrl && onManage && (
-        <HausButton variant="plain" size="sm" onPress={() => onManage(managementUrl)}>
+        <KgxButton variant="plain" size="sm" onPress={() => onManage(managementUrl)}>
           Open in browser
-        </HausButton>
+        </KgxButton>
       )}
     </Stack>
   );

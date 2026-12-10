@@ -2,20 +2,20 @@
 
 import { useMemo, useState } from 'react';
 import type { EligibleBridgeDevice, HomeKitBridgeSummary } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
 import {
   Box,
-  HausButton,
-  HausCode,
-  HausSwitch,
+  KgxButton,
+  KgxCode,
+  KgxSwitch,
   Pressable,
   Row,
   Stack,
   Text,
   TextInput,
   VectorGraphic,
-} from '../../primitives/index.js';
+} from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 
 export interface HomeKitBridgeQrSvg {
@@ -56,9 +56,9 @@ export function BridgeSetupCard({
             {`Port ${bridge.port} · ID ${bridge.username} · ${bridge.devices.length} ${bridge.devices.length === 1 ? 'accessory' : 'accessories'}`}
           </Text>
         </Stack>
-        <HausButton variant="plain" size="sm" onPress={onClose}>
+        <KgxButton variant="plain" size="sm" onPress={onClose}>
           Done
-        </HausButton>
+        </KgxButton>
       </Row>
 
       {!bridge.paired && (
@@ -90,7 +90,7 @@ export function BridgeSetupCard({
               QR code or enter the 8-digit setup code below.
             </Text>
             <Row align="center" gapPx={10} wrap>
-              <HausCode ariaLabel="Apple Home bridge setup code">{bridge.pin}</HausCode>
+              <KgxCode ariaLabel="Apple Home bridge setup code">{bridge.pin}</KgxCode>
               <Text size={11} tone="muted" mono>
                 {`Setup ID: ${bridge.setupId}`}
               </Text>
@@ -106,7 +106,7 @@ export function BridgeSetupCard({
               Resetting generates a new setup PIN and disconnects existing Apple Home controllers.
             </Text>
             <Row gapPx={8}>
-              <HausButton
+              <KgxButton
                 id={`apple-home-bridge-reset-confirm-${bridge.id}`}
                 variant="filled"
                 destructive
@@ -118,20 +118,20 @@ export function BridgeSetupCard({
                 }}
               >
                 Reset pairing
-              </HausButton>
-              <HausButton
+              </KgxButton>
+              <KgxButton
                 variant="plain"
                 size="sm"
                 disabled={busy}
                 onPress={() => setConfirmReset(false)}
               >
                 Cancel
-              </HausButton>
+              </KgxButton>
             </Row>
           </Row>
         ) : (
           <Row justify="start">
-            <HausButton
+            <KgxButton
               id={`apple-home-bridge-reset-${bridge.id}`}
               variant="plain"
               size="sm"
@@ -139,7 +139,7 @@ export function BridgeSetupCard({
               onPress={() => setConfirmReset(true)}
             >
               Reset pairing code
-            </HausButton>
+            </KgxButton>
           </Row>
         ))}
     </Stack>
@@ -276,7 +276,7 @@ export function BridgeEditorCard({
                       : `${device.serviceType} · ${device.characteristicCount} HAP ${device.characteristicCount === 1 ? 'characteristic' : 'characteristics'}`}
                   </Text>
                 </Stack>
-                <HausSwitch
+                <KgxSwitch
                   aria-label={`Include ${device.name}`}
                   checked={isChecked}
                   disabled={busy}
@@ -291,7 +291,7 @@ export function BridgeEditorCard({
       <Row justify="between" align="center" gapPx={8} wrap>
         <Row gapPx={8}>
           {eligibleDevices.length > 0 && (
-            <HausButton
+            <KgxButton
               variant="plain"
               size="sm"
               disabled={busy}
@@ -304,14 +304,14 @@ export function BridgeEditorCard({
               }
             >
               {selected.size === filteredDevices.length ? 'Clear selection' : 'Select all'}
-            </HausButton>
+            </KgxButton>
           )}
         </Row>
         <Row gapPx={8}>
-          <HausButton variant="plain" size="sm" disabled={busy} onPress={onCancel}>
+          <KgxButton variant="plain" size="sm" disabled={busy} onPress={onCancel}>
             Cancel
-          </HausButton>
-          <HausButton
+          </KgxButton>
+          <KgxButton
             id="apple-home-bridge-save"
             size="sm"
             disabled={!canSubmit}
@@ -319,7 +319,7 @@ export function BridgeEditorCard({
           >
             <UiIcon name="check" size={14} />
             {mode === 'create' ? 'Create bridge' : 'Save changes'}
-          </HausButton>
+          </KgxButton>
         </Row>
       </Row>
     </Stack>

@@ -13,19 +13,11 @@ import {
   temperatureKelvinToRatio,
   type KelvinBounds,
 } from '@haus/core/optimistic';
-import { colorToken, corners, insets, pct, px, rgba } from '../../../ir/geometry.js';
-import { SolidMaterial } from '../../../ir/materials.js';
-import { useHausUi } from '../../../primitives/context.js';
-import {
-  Box,
-  Pressable,
-  Row,
-  Stack,
-  Text,
-  TextInput,
-  VectorGraphic,
-} from '../../../primitives/index.js';
-import type { HostKeyEvent, HostSurfacePointerEvent } from '../../../renderers/host.js';
+import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { useKgxUi } from '@kgx/ui';
+import { Box, Pressable, Row, Stack, Text, TextInput, VectorGraphic } from '@kgx/ui';
+import type { HostKeyEvent, HostSurfacePointerEvent } from '@kgx/host';
 
 const TEMP_GRADIENT_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 28" preserveAspectRatio="none">' +
@@ -57,7 +49,7 @@ export function WhiteTemperatureControl({
   readonly showBounds?: boolean;
   readonly onCommitKelvin: (kelvin: number) => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const dark = theme.mode === 'dark';
   const [draftKelvin, setDraftKelvin] = useState<number>();
   const [editing, setEditing] = useState(false);

@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { ReactNode } from 'react';
-import { colorToken, pct, px, rgba } from '../../ir/geometry.js';
-import type { PersistentBarGlassConfig } from '../../ir/liquid-glass-shader.js';
-import { GradientMaterial } from '../../ir/materials.js';
-import { Box, HausUiThemeScope, SegmentedControl, useHausUi } from '../../primitives/index.js';
+import { colorToken, pct, px, rgba } from '@kgx/ir';
+import type { PersistentBarGlassConfig } from '@kgx/ir';
+import { GradientMaterial } from '@kgx/ir';
+import { Box, KgxUiThemeScope, SegmentedControl, useKgxUi } from '@kgx/ui';
 import { useCameraControlGlass } from './surfaces.js';
 import { CameraControlText } from './chrome/glyph.js';
 
@@ -14,7 +14,7 @@ export enum CameraViewMode {
 }
 
 export function CameraSurfaceTheme({ children }: { readonly children: ReactNode }) {
-  return <HausUiThemeScope mode="dark">{children}</HausUiThemeScope>;
+  return <KgxUiThemeScope mode="dark">{children}</KgxUiThemeScope>;
 }
 
 interface CameraViewPickerProps {
@@ -25,11 +25,11 @@ interface CameraViewPickerProps {
 }
 
 export function CameraViewPicker(props: CameraViewPickerProps) {
-  const { globalTheme, globalThemeDefinition } = useHausUi();
+  const { globalTheme, globalThemeDefinition } = useKgxUi();
   return (
-    <HausUiThemeScope mode={globalTheme.mode} theme={globalThemeDefinition}>
+    <KgxUiThemeScope mode={globalTheme.mode} theme={globalThemeDefinition}>
       <CameraViewControl {...props} />
-    </HausUiThemeScope>
+    </KgxUiThemeScope>
   );
 }
 

@@ -17,10 +17,10 @@ import {
   visibleServerDisks,
   type ServerDiskRecord,
 } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px, transparentColor } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { Box, Heading, Pressable, Row, ScrollView, Stack, Text } from '../../primitives/index.js';
-import { GlassRim } from '../../primitives/glass-rim.js';
+import { colorToken, corners, insets, pct, px, transparentColor } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, Heading, Pressable, Row, ScrollView, Stack, Text } from '@kgx/ui';
+import { GlassRim } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import { ServerDiskGlyph } from './server-icons.js';
 import { ServerFactRow, ServerGlassPanel } from './server-surfaces.js';

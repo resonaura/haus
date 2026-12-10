@@ -5,8 +5,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { colorToken, corners, insets, pct, px, rgba, SolidMaterial } from '../../ir/index.js';
-import { Box, HausButton, Pressable, Row, Stack, Text, useHausUi } from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px, rgba, SolidMaterial } from '@kgx/ir';
+import { Box, KgxButton, Pressable, Row, Stack, Text, useKgxUi } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import type { ConsoleConnectionState, PendingHostKeyPrompt } from './server-console.js';
 
@@ -26,7 +26,7 @@ export function TerminalHostKeyBanner({
   readonly onTrust: (fingerprint: string) => void;
   readonly onDismiss: () => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const primaryFg = theme.mode === 'dark' ? '#101010' : '#ffffff';
   return (
     <Row
@@ -52,10 +52,10 @@ export function TerminalHostKeyBanner({
         </Text>
       </Stack>
       <Row align="center" gapPx={8}>
-        <HausButton id="console-dismiss-host-key" variant="plain" size="sm" onPress={onDismiss}>
+        <KgxButton id="console-dismiss-host-key" variant="plain" size="sm" onPress={onDismiss}>
           Cancel
-        </HausButton>
-        <HausButton
+        </KgxButton>
+        <KgxButton
           id="console-trust-host-key"
           variant="filled"
           size="sm"
@@ -68,7 +68,7 @@ export function TerminalHostKeyBanner({
           >
             Trust & connect
           </Text>
-        </HausButton>
+        </KgxButton>
       </Row>
     </Row>
   );

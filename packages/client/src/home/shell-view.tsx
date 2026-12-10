@@ -3,10 +3,11 @@
 import { memo } from 'react';
 import { buildCameraMovePreferencePatch } from '@haus/core/preferences';
 import type { HassEntity } from '@haus/ha/types';
-import { SCROLL_SHADOW_PRESETS, sanitizeLiquidGlassSettings } from '@haus/ui';
+import { SCROLL_SHADOW_PRESETS } from '@kgx/host';
+import { sanitizeLiquidGlassSettings } from '@kgx/ir';
 import { DesktopTopbar, settingsLink } from '@haus/ui/components';
-import { insets, pct, px } from '@haus/ui/ir';
-import { Box, ProgressiveBlur, ScrollView, Stack, Text } from '@haus/ui/primitives';
+import { insets, pct, px } from '@kgx/ir';
+import { Box, ProgressiveBlur, ScrollView, Stack, Text } from '@kgx/ui';
 import { CameraPreviews, LiveCameraThumbnail } from '../camera/previews.js';
 import { ConnectedServersView } from '../management/servers.js';
 import { ConnectedMediaCategoryBanner, ConnectedUniversalMediaView } from '../media/workspace.js';

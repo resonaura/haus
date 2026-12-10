@@ -1,17 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useEffect, useState } from 'react';
-import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import {
-  Box,
-  HausButton,
-  HausSlider,
-  Pressable,
-  Row,
-  Stack,
-  Text,
-} from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, KgxButton, KgxSlider, Pressable, Row, Stack, Text } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import { DevicePresetPills } from './modal/surfaces.js';
 
@@ -147,7 +139,7 @@ export function LightColorPanel({
 
       {canTemperature && (
         <Stack gapPx={9} style={{ layout: { width: pct(100) } }}>
-          <HausSlider
+          <KgxSlider
             id={`${idPrefix}-kelvin`}
             label="White warmth"
             valueLabel={`${shownKelvin} K`}
@@ -179,7 +171,7 @@ export function LightColorPanel({
 
       {canColor && (
         <Stack gapPx={8} style={{ layout: { width: pct(100) } }}>
-          <HausButton
+          <KgxButton
             id={`${idPrefix}-hsv-toggle`}
             size="sm"
             variant="plain"
@@ -191,7 +183,7 @@ export function LightColorPanel({
                 {expanded ? 'Hide fine colour controls' : 'Custom hue & saturation'}
               </Text>
             </Row>
-          </HausButton>
+          </KgxButton>
           {expanded && (
             <Stack
               gapPx={10}
@@ -202,7 +194,7 @@ export function LightColorPanel({
                 corners: corners(14),
               }}
             >
-              <HausSlider
+              <KgxSlider
                 id={`${idPrefix}-hue`}
                 label="Hue"
                 valueLabel={`${shownHue}°`}
@@ -218,7 +210,7 @@ export function LightColorPanel({
                   onColorHsv(nextHue, shownSat);
                 }}
               />
-              <HausSlider
+              <KgxSlider
                 id={`${idPrefix}-saturation`}
                 label="Saturation"
                 valueLabel={`${shownSat}%`}

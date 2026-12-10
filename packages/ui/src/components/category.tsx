@@ -1,22 +1,17 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { colorToken, corners, insets, pct, px, rgba, transparentColor } from '../ir/geometry.js';
-import {
-  BackdropMaterial,
-  GradientMaterial,
-  LiquidGlassMaterial,
-  SolidMaterial,
-} from '../ir/materials.js';
-import { useHausUi } from '../primitives/context.js';
-import { Box } from '../primitives/elements.js';
-import { GlassRim } from '../primitives/glass-rim.js';
-import { LensOverlay } from '../primitives/kit/lens-overlay.js';
-import { useSlidingLensRail, type LensRailSlot } from '../primitives/kit/lens-rail.js';
-import { ProgressiveBlur, ScrollView } from '../primitives/media.js';
-import { keepElementVisibleInScroll, readScrollLeft } from '../renderers/scroll-handle.js';
-import { SCROLL_SHADOW_PRESETS } from '../renderers/scroll-shadow.js';
-import { createLensMaterial } from '../tokens/controls.js';
+import { colorToken, corners, insets, pct, px, rgba, transparentColor } from '@kgx/ir';
+import { BackdropMaterial, GradientMaterial, LiquidGlassMaterial, SolidMaterial } from '@kgx/ir';
+import { useKgxUi } from '@kgx/ui';
+import { Box } from '@kgx/ui';
+import { GlassRim } from '@kgx/ui';
+import { LensOverlay } from '@kgx/ui';
+import { useSlidingLensRail, type LensRailSlot } from '@kgx/ui';
+import { ProgressiveBlur, ScrollView } from '@kgx/ui';
+import { keepElementVisibleInScroll, readScrollLeft } from '@kgx/host';
+import { SCROLL_SHADOW_PRESETS } from '@kgx/host';
+import { createLensMaterial } from '@kgx/theme-mizu';
 import {
   areCategoryDockPropsEqual,
   buildCategoryActivePillMaterial,
@@ -61,7 +56,7 @@ export const HomeCategoryDock = memo(function HomeCategoryDock({
   dockSurfaceTokens,
   filterOverlay,
 }: HomeCategoryDockProps) {
-  const { theme, viewport } = useHausUi();
+  const { theme, viewport } = useKgxUi();
   const dark = theme.mode === 'dark';
   const compact = viewport.width <= 760;
   const pillHeight = compact ? 48 : 50;

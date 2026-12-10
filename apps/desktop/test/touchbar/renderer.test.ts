@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { createTouchBarPanel } from '@haus/touchbar/linux';
+import { createTouchBarPanel } from '@kgx/touchbar/linux';
 
 it('preserves the compositor fallback when Haus has no active context', () => {
   const Panel = createTouchBarPanel(

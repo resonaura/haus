@@ -14,17 +14,9 @@ import {
   type IntegrationCatalogChoice,
   type OnboardingDiscoveredFlow,
 } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import {
-  Box,
-  HausButton,
-  HausDialog,
-  Row,
-  ScrollView,
-  Stack,
-  Text,
-} from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, KgxButton, KgxDialog, Row, ScrollView, Stack, Text } from '@kgx/ui';
 import {
   BrandIcon,
   ManagementEmptyCard,
@@ -141,7 +133,7 @@ export const AddDeviceModal = memo(function AddDeviceModal({
   const matchCount = useGrouped ? filteredBrands.length : filteredCatalog.length;
 
   return (
-    <HausDialog
+    <KgxDialog
       size="lg"
       eyebrow="ADD DEVICE"
       title="What are we adding?"
@@ -239,14 +231,14 @@ export const AddDeviceModal = memo(function AddDeviceModal({
                               </Text>
                             </Stack>
                           </Row>
-                          <HausButton
+                          <KgxButton
                             id={`add-device-choice-${item.id}`}
                             variant="plain"
                             size="sm"
                             onPress={() => onSelectBrand?.(item)}
                           >
                             <Text size={12}>{multi ? 'Choose driver' : 'Set up'}</Text>
-                          </HausButton>
+                          </KgxButton>
                         </Row>
                       </ManagementGlassCard>
                     );
@@ -298,14 +290,14 @@ export const AddDeviceModal = memo(function AddDeviceModal({
                           </Text>
                         </Stack>
                       </Row>
-                      <HausButton
+                      <KgxButton
                         id={`add-device-choice-${item.domain}`}
                         variant="plain"
                         size="sm"
                         onPress={() => onSelectCatalog(item)}
                       >
                         <Text size={12}>Set up</Text>
-                      </HausButton>
+                      </KgxButton>
                     </Row>
                   </ManagementGlassCard>
                 ))
@@ -366,6 +358,6 @@ export const AddDeviceModal = memo(function AddDeviceModal({
           </Stack>
         )}
       </Stack>
-    </HausDialog>
+    </KgxDialog>
   );
 });

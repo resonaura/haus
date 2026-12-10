@@ -20,12 +20,13 @@ import {
   resolveRustToolchainEnv,
   stagePatchedSysroot,
 } from './cross-env.js';
+import { kgxLegacyPaths } from './kgx.js';
 
 function main(): void {
   const scriptDir = import.meta.dirname;
   const desktopRoot = resolve(scriptDir, '../../..');
   const repoRoot = resolve(desktopRoot, '../..');
-  const legacyDir = resolve(repoRoot, 'packages/gpui/vendor/gpuix/packages/host-legacy');
+  const legacyDir = kgxLegacyPaths(repoRoot).hostLegacy;
   const targetJson = resolve(legacyDir, 'targets/i586-haus-windows-msvc.json');
   const skipBundle = process.argv.includes('--skip-bundle');
 

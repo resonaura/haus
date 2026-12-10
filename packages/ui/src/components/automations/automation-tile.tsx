@@ -6,20 +6,12 @@ import {
   type AutomationStarterTemplate,
   type EditableConfig,
 } from '@haus/core/transport';
-import {
-  colorToken,
-  corners,
-  insets,
-  mixColor,
-  pct,
-  px,
-  transparentColor,
-} from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import type { UiStyleSpec } from '../../ir/node.js';
-import { Box, Pressable, Row, Text, useHausUi } from '../../primitives/index.js';
-import { GlassRim } from '../../primitives/glass-rim.js';
-import { resolveColorToCss } from '../../renderers/contract.js';
+import { colorToken, corners, insets, mixColor, pct, px, transparentColor } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import type { UiStyleSpec } from '@kgx/ir';
+import { Box, Pressable, Row, Text, useKgxUi } from '@kgx/ui';
+import { GlassRim } from '@kgx/ui';
+import { resolveColorToCss } from '@kgx/host';
 import { DeviceTileIconOrb, DeviceTileStateText, DeviceTileWash } from '../devices/tile-effects.js';
 import { buildTileFrameStyle, getDeviceTileTokens } from '../devices/tile-theme.js';
 import { UiIcon } from '../icon.js';
@@ -108,7 +100,7 @@ export function AutomationTile({
   readonly onRun?: (entityId: string) => void;
   readonly onCutover: (item: PortableAutomationItem) => void;
 }) {
-  const { theme, viewport } = useHausUi();
+  const { theme, viewport } = useKgxUi();
   const [hovered, setHovered] = useState(false);
   const tokens = getDeviceTileTokens(theme.mode);
   const isActive = item.enabled;
@@ -339,7 +331,7 @@ export function StarterAutomationTile({
   readonly template: AutomationStarterTemplate;
   readonly onSelect: () => void;
 }) {
-  const { theme, viewport } = useHausUi();
+  const { theme, viewport } = useKgxUi();
   const [hovered, setHovered] = useState(false);
   const tokens = getDeviceTileTokens(theme.mode);
   const frameLayout = buildTileFrameStyle({

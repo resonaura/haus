@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { Box, CanvasSurface, Pressable, Text } from '../../primitives/index.js';
-import type { HostCameraFilmstripProps } from '../../renderers/camera/filmstrip.js';
+import { Box, CanvasSurface, Pressable, Text } from '@kgx/ui';
+import type { HostCameraFilmstripProps } from '../../controls/camera/host.js';
 import { useDomFilmstrip } from './use-filmstrip.js';
 import { ensureFilmstripStyle } from './style.js';
 const formatter = new Intl.DateTimeFormat(undefined, {

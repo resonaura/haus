@@ -13,11 +13,11 @@ import {
   useMotionValue,
   useSpring,
   useTransform,
-} from '@gpuix/react';
-import { createTestRoot, hasNativeTestRenderer } from '@gpuix/react/testing';
-import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import { colorToken, corners, LiquidGlassMaterial, px, rgba, SolidMaterial } from '@haus/ui/ir';
-import { Box, HausUiProvider, ProgressiveBlur } from '@haus/ui/primitives';
+} from '@kgx/react';
+import { createTestRoot, hasNativeTestRenderer } from '@kgx/react/testing';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import { colorToken, corners, LiquidGlassMaterial, px, rgba, SolidMaterial } from '@kgx/ir';
+import { Box, KgxUiProvider, ProgressiveBlur } from '@kgx/ui';
 import { requireGpuiBun } from '../../src/gpui/bun.js';
 
 requireGpuiBun();
@@ -77,8 +77,8 @@ async function checkLiquidGlassOpticalRefractionOnMetal(): Promise<void> {
 
   await withRoot({ width: 600, height: 400 }, async ({ renderer, render }) => {
     render(
-      createElement(HausUiProvider, {
-        contentHost: GPUIX_CONTENT_HOST,
+      createElement(KgxUiProvider, {
+        contentHost: HAUS_CONTENT_HOST,
         mode: 'dark',
         children: createElement(
           'div',
@@ -301,8 +301,8 @@ async function checkNativeMotionAndZeroReactCommits(): Promise<void> {
 async function checkGradientsMasksGlowRenderOnMetal(): Promise<void> {
   await withRoot({ width: 400, height: 300 }, ({ renderer, render }) => {
     render(
-      createElement(HausUiProvider, {
-        contentHost: GPUIX_CONTENT_HOST,
+      createElement(KgxUiProvider, {
+        contentHost: HAUS_CONTENT_HOST,
         mode: 'dark',
         children: createElement(
           'div',
@@ -387,8 +387,8 @@ async function checkProgressiveBlurOnMetal(): Promise<void> {
   const shotPath = resolve(shotDir, 'progressive-blur.png');
   await withRoot({ width: 600, height: 400 }, async ({ renderer, render }) => {
     render(
-      createElement(HausUiProvider, {
-        contentHost: GPUIX_CONTENT_HOST,
+      createElement(KgxUiProvider, {
+        contentHost: HAUS_CONTENT_HOST,
         mode: 'dark',
         children: createElement(
           Box,

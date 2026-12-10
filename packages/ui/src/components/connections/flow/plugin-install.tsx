@@ -5,10 +5,10 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { colorToken, corners, insets, pct, px, rgba } from '../../../ir/geometry.js';
-import { SolidMaterial } from '../../../ir/materials.js';
+import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
 import type { EcosystemPluginInstallInfo } from '@haus/core/transport';
-import { HausButton, HausSpinner, Row, Stack, Text, useHausUi } from '../../../primitives/index.js';
+import { KgxButton, KgxSpinner, Row, Stack, Text, useKgxUi } from '@kgx/ui';
 import { ManagementGlassCard, ManagementStatusPill } from '../../brand/index.js';
 import { UiIcon } from '../../icon.js';
 
@@ -87,7 +87,7 @@ export function PluginInstallFlowView({
   readonly onInstall: () => void;
   readonly onContinueSetup?: () => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const dark = theme.mode === 'dark';
   const primaryFg = dark ? '#101010' : '#ffffff';
   const rtLabel = runtimeDisplay(plugin.runtime);
@@ -97,10 +97,10 @@ export function PluginInstallFlowView({
     <Stack gapPx={14} style={{ layout: { width: pct(100) } }}>
       {!hideInlineActions && onBack && !busy && (
         <Row>
-          <HausButton id="plugin-install-back" variant="plain" size="sm" onPress={onBack}>
+          <KgxButton id="plugin-install-back" variant="plain" size="sm" onPress={onBack}>
             <UiIcon name="arrow-left" size={14} />
             <Text size={12.5}>Back</Text>
-          </HausButton>
+          </KgxButton>
         </Row>
       )}
 
@@ -129,7 +129,7 @@ export function PluginInstallFlowView({
           style={{ layout: { width: pct(100) } }}
         >
           <Row align="center" gapPx={10}>
-            <HausSpinner size={16} label="Loading plugin details" />
+            <KgxSpinner size={16} label="Loading plugin details" />
             <Text size={13} tone="muted">
               {`Loading ${rtLabel} plugin details…`}
             </Text>
@@ -162,24 +162,24 @@ export function PluginInstallFlowView({
           {(plugin.documentationUrl || plugin.repositoryUrl) && onOpenExternal && (
             <Row gapPx={8} wrap>
               {plugin.documentationUrl && (
-                <HausButton
+                <KgxButton
                   variant="plain"
                   size="sm"
                   onPress={() => onOpenExternal(plugin.documentationUrl!)}
                 >
                   <UiIcon name="external-link" size={13} />
                   <Text size={12}>Documentation</Text>
-                </HausButton>
+                </KgxButton>
               )}
               {plugin.repositoryUrl && (
-                <HausButton
+                <KgxButton
                   variant="plain"
                   size="sm"
                   onPress={() => onOpenExternal(plugin.repositoryUrl!)}
                 >
                   <UiIcon name="external-link" size={13} />
                   <Text size={12}>Repository</Text>
-                </HausButton>
+                </KgxButton>
               )}
             </Row>
           )}
@@ -195,7 +195,7 @@ export function PluginInstallFlowView({
                 corners: corners(14),
               }}
             >
-              <HausSpinner size={16} label="Installing driver" />
+              <KgxSpinner size={16} label="Installing driver" />
               <Stack gapPx={2}>
                 <Text size={12.5} weight={600}>
                   {STAGE_LABELS[stage ?? ''] ?? 'Installing driver…'}
@@ -237,28 +237,28 @@ export function PluginInstallFlowView({
                 </Stack>
               </Row>
               {onContinueSetup && (
-                <HausButton variant="filled" size="sm" onPress={onContinueSetup}>
+                <KgxButton variant="filled" size="sm" onPress={onContinueSetup}>
                   <Text
                     size={12}
                     style={{ typography: { color: colorToken('accentForeground'), weight: 600 } }}
                   >
                     Configure now
                   </Text>
-                </HausButton>
+                </KgxButton>
               )}
             </Row>
           )}
 
           {!hideInlineActions && !installed && (
             <Row justify="end" gapPx={8} style={{ layout: { width: pct(100) } }}>
-              <HausButton
+              <KgxButton
                 id="plugin-install-submit"
                 variant="filled"
                 disabled={busy}
                 onPress={onInstall}
               >
                 {busy ? (
-                  <HausSpinner size={14} color={primaryFg} label="Installing" />
+                  <KgxSpinner size={14} color={primaryFg} label="Installing" />
                 ) : (
                   <UiIcon name="plus" size={14} color={primaryFg} />
                 )}
@@ -272,7 +272,7 @@ export function PluginInstallFlowView({
                       ? 'Download & configure'
                       : `Install ${rtLabel} driver`}
                 </Text>
-              </HausButton>
+              </KgxButton>
             </Row>
           )}
         </>

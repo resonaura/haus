@@ -15,10 +15,10 @@ import {
   type ServerServiceRow,
   type ServerSummaryRecord,
 } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { Box, HausButton, Heading, Row, Stack, TabBar, Text } from '../../primitives/index.js';
-import { GlassRim } from '../../primitives/glass-rim.js';
+import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, KgxButton, Heading, Row, Stack, TabBar, Text } from '@kgx/ui';
+import { GlassRim } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import { resolveServerKindLabel } from './server-card.js';
 import { ServerDisksTab } from './server-disks-tab.js';
@@ -132,12 +132,12 @@ export function ServerDetailView({
               wrap
               style={{ layout: { width: pct(100) } }}
             >
-              <HausButton id="server-detail-back" variant="plain" size="sm" onPress={onBack}>
+              <KgxButton id="server-detail-back" variant="plain" size="sm" onPress={onBack}>
                 <Row align="center" gapPx={6}>
                   <UiIcon name="arrow-left" size={15} />
                   <Text size={12.5}>All servers</Text>
                 </Row>
-              </HausButton>
+              </KgxButton>
 
               <Row align="center" gapPx={12}>
                 <Row align="center" gapPx={6}>
@@ -154,12 +154,12 @@ export function ServerDetailView({
                   </Text>
                 </Row>
                 {canManage && onToggleEnabled && server.kind !== 'ssh' && !server.local && (
-                  <HausButton variant="plain" size="sm" disabled={busy} onPress={onToggleEnabled}>
+                  <KgxButton variant="plain" size="sm" disabled={busy} onPress={onToggleEnabled}>
                     <Row align="center" gapPx={6}>
                       <UiIcon name={server.enabled ? 'pause' : 'play'} size={13} />
                       <Text size={12}>{server.enabled ? 'Pause' : 'Resume'}</Text>
                     </Row>
-                  </HausButton>
+                  </KgxButton>
                 )}
               </Row>
             </Row>

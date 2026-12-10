@@ -7,26 +7,9 @@
 
 import { useState } from 'react';
 import { humanizeIdentifier } from '@haus/core/transport';
-import {
-  colorToken,
-  corners,
-  insets,
-  mixColor,
-  pct,
-  px,
-  rgba,
-  transparentColor,
-} from '../../../ir/geometry.js';
-import { SolidMaterial } from '../../../ir/materials.js';
-import {
-  Box,
-  HausButton,
-  Pressable,
-  Row,
-  Stack,
-  Text,
-  useHausUi,
-} from '../../../primitives/index.js';
+import { colorToken, corners, insets, mixColor, pct, px, rgba, transparentColor } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, KgxButton, Pressable, Row, Stack, Text, useKgxUi } from '@kgx/ui';
 import { DeviceBrandIcon, ManagementGlassCard, ManagementStatusPill } from '../../brand/index.js';
 import { UiIcon } from '../../icon.js';
 import type { PortableIntegrationEntryItem } from '../integrations-view.js';
@@ -82,7 +65,7 @@ export function IntegrationEntryCardView({
   readonly onDelete?: (entry: IntegrationEntryDetailItem) => void;
   readonly onOpenDevice?: (deviceId: string) => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const dark = theme.mode === 'dark';
   const primaryFg = dark ? '#101010' : '#ffffff';
   const [expanded, setExpanded] = useState(true);
@@ -156,7 +139,7 @@ export function IntegrationEntryCardView({
         {canManage && (
           <Row align="center" gapPx={6} wrap style={{ layout: { flexShrink: 0 } }}>
             {isReauth && onReauth && (
-              <HausButton
+              <KgxButton
                 id={`entry-reauth-${entry.entryId}`}
                 variant="filled"
                 size="sm"
@@ -170,10 +153,10 @@ export function IntegrationEntryCardView({
                 >
                   Reauthenticate
                 </Text>
-              </HausButton>
+              </KgxButton>
             )}
             {entry.supportsOptions !== false && onOptions && !entry.disabledBy && (
-              <HausButton
+              <KgxButton
                 id={`entry-options-${entry.entryId}`}
                 variant="plain"
                 size="sm"
@@ -182,10 +165,10 @@ export function IntegrationEntryCardView({
               >
                 <UiIcon name="sliders-horizontal" size={13} />
                 <Text size={12}>Options</Text>
-              </HausButton>
+              </KgxButton>
             )}
             {onReconfigure && !entry.disabledBy && (
-              <HausButton
+              <KgxButton
                 id={`entry-reconfigure-${entry.entryId}`}
                 variant="plain"
                 size="sm"
@@ -194,10 +177,10 @@ export function IntegrationEntryCardView({
               >
                 <UiIcon name="settings-2" size={13} />
                 <Text size={12}>Reconfigure</Text>
-              </HausButton>
+              </KgxButton>
             )}
             {!entry.disabledBy && (
-              <HausButton
+              <KgxButton
                 id={`entry-reload-${entry.entryId}`}
                 variant="plain"
                 size="sm"
@@ -206,9 +189,9 @@ export function IntegrationEntryCardView({
               >
                 <UiIcon name="rotate-cw" size={13} />
                 <Text size={12}>Reload</Text>
-              </HausButton>
+              </KgxButton>
             )}
-            <HausButton
+            <KgxButton
               id={`entry-toggle-disable-${entry.entryId}`}
               variant="plain"
               size="sm"
@@ -217,9 +200,9 @@ export function IntegrationEntryCardView({
             >
               <UiIcon name="power" size={13} />
               <Text size={12}>{entry.disabledBy ? 'Enable' : 'Disable'}</Text>
-            </HausButton>
+            </KgxButton>
             {onDelete && (
-              <HausButton
+              <KgxButton
                 id={`entry-delete-${entry.entryId}`}
                 variant="plain"
                 size="sm"
@@ -238,7 +221,7 @@ export function IntegrationEntryCardView({
                 >
                   Delete
                 </Text>
-              </HausButton>
+              </KgxButton>
             )}
           </Row>
         )}

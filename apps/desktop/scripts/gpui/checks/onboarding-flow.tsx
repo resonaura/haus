@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createElement } from 'react';
-import { createTestRoot, hasNativeTestRenderer } from '@gpuix/react/testing';
+import { createTestRoot, hasNativeTestRenderer } from '@kgx/react/testing';
 import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
 import { defaults } from '@haus/ha/view/preferences';
 import {
@@ -12,9 +12,9 @@ import {
   type DiscoveredHomeServer,
   type HomeOnboardingConnectRequest,
 } from '@haus/ui/components';
-import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import { HausUiProvider } from '@haus/ui/primitives';
-import { DESKTOP_TRAFFIC_LIGHT_POSITION, DESKTOP_WINDOW_CONTROLS_CLEARANCE } from '@haus/ui/tokens';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import { KgxUiProvider } from '@kgx/ui';
+import { DESKTOP_TRAFFIC_LIGHT_POSITION, DESKTOP_WINDOW_CONTROLS_CLEARANCE } from '@kgx/ui';
 import { requireGpuiBun } from '../../../src/gpui/bun.js';
 import { GpuiHomeRuntime } from '../../../src/gpui/home/runtime.js';
 import { LiveHome } from '../../../src/gpui/home/view.js';
@@ -151,8 +151,8 @@ function renderFlow(
   props: Parameters<typeof HomeOnboardingFlow>[0],
 ) {
   root.render(
-    createElement(HausUiProvider, {
-      contentHost: GPUIX_CONTENT_HOST,
+    createElement(KgxUiProvider, {
+      contentHost: HAUS_CONTENT_HOST,
       mode,
       viewportWidth: size.width,
       viewportHeight: size.height,

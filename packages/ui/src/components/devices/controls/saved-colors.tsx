@@ -12,11 +12,11 @@ import {
   type LightCapabilities,
   type SavedLightPreset,
 } from '@haus/core/optimistic';
-import { colorToken, corners, pct, px, rgba } from '../../../ir/geometry.js';
-import { SolidMaterial } from '../../../ir/materials.js';
-import { useHausUi } from '../../../primitives/context.js';
-import { Box, Pressable, Row } from '../../../primitives/index.js';
-import { resolveColorToCss } from '../../../renderers/contract.js';
+import { colorToken, corners, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { useKgxUi } from '@kgx/ui';
+import { Box, Pressable, Row } from '@kgx/ui';
+import { resolveColorToCss } from '@kgx/host';
 import { UiIcon } from '../../icon.js';
 
 /**
@@ -47,7 +47,7 @@ export function SavedLightColorsRow({
   readonly onRemovePreset?: (presetId: string) => void;
   readonly trailingSlot?: React.ReactNode;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const dark = theme.mode === 'dark';
   const filtered = filterPresetsForCapabilities(presets, capabilities).slice(0, maxVisible);
 

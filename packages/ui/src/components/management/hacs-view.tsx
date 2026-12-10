@@ -8,10 +8,10 @@ import {
   type HacsScope,
   type RemovedRepository,
 } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
+import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
 import {
-  HausButton,
+  KgxButton,
   Heading,
   Pressable,
   Row,
@@ -19,8 +19,8 @@ import {
   Stack,
   Text,
   TextInput,
-  useHausUi,
-} from '../../primitives/index.js';
+  useKgxUi,
+} from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import { BrandIcon, ManagementGlassCard, ManagementStatusPill } from '../brand/index.js';
 
@@ -91,7 +91,7 @@ export function HacsCommunityView({
   readonly onSelectRepo: (repo: CommunityRepository) => void;
   readonly onAcknowledgeCritical: (item: CriticalRepository) => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const primaryFg = theme.mode === 'dark' ? '#101010' : '#ffffff';
   const pendingUpgradeCount = repositories.filter((repo) => repo.pending_upgrade).length;
   const activeCritical = critical.filter((item) => !item.acknowledged);
@@ -99,13 +99,13 @@ export function HacsCommunityView({
   return (
     <Stack gapPx={16} style={{ layout: { width: pct(100) } }}>
       <Row align="center" justify="between" gapPx={10} wrap>
-        <HausButton id="hacs-back" variant="plain" size="sm" onPress={onBack}>
+        <KgxButton id="hacs-back" variant="plain" size="sm" onPress={onBack}>
           <UiIcon name="arrow-left" size={16} />
           <Text size={13}>Back</Text>
-        </HausButton>
+        </KgxButton>
         <Row align="center" gapPx={8} wrap>
           {pendingUpgradeCount > 0 && (
-            <HausButton
+            <KgxButton
               id="hacs-update-all"
               variant="filled"
               size="sm"
@@ -119,9 +119,9 @@ export function HacsCommunityView({
               >
                 {`Update all (${pendingUpgradeCount})`}
               </Text>
-            </HausButton>
+            </KgxButton>
           )}
-          <HausButton
+          <KgxButton
             id="hacs-add-source"
             variant="plain"
             size="sm"
@@ -130,11 +130,11 @@ export function HacsCommunityView({
           >
             <UiIcon name="plus" size={14} />
             <Text size={12.5}>Add source</Text>
-          </HausButton>
+          </KgxButton>
           {onOpenSettings && (
-            <HausButton id="hacs-settings" variant="plain" size="sm" onPress={onOpenSettings}>
+            <KgxButton id="hacs-settings" variant="plain" size="sm" onPress={onOpenSettings}>
               Settings
-            </HausButton>
+            </KgxButton>
           )}
         </Row>
       </Row>
@@ -191,7 +191,7 @@ export function HacsCommunityView({
               {item.reason || 'HACS has reported an important issue with this repository.'}
             </Text>
           </Stack>
-          <HausButton
+          <KgxButton
             id={`hacs-critical-ack-${index}`}
             variant="plain"
             size="sm"
@@ -199,7 +199,7 @@ export function HacsCommunityView({
             onPress={() => onAcknowledgeCritical(item)}
           >
             Reviewed
-          </HausButton>
+          </KgxButton>
         </Row>
       ))}
 
@@ -240,7 +240,7 @@ export function HacsCommunityView({
           ]}
           onChange={onCategoryChange}
         />
-        <HausButton
+        <KgxButton
           id="hacs-refresh"
           variant="plain"
           size="sm"
@@ -249,7 +249,7 @@ export function HacsCommunityView({
         >
           <UiIcon name="refresh-cw" size={15} />
           <Text size={12.5}>Refresh</Text>
-        </HausButton>
+        </KgxButton>
       </Row>
 
       <Row gapPx={8} wrap>
@@ -368,7 +368,7 @@ export function HacsCommunityView({
                   <UiIcon name="chevron-right" size={16} />
                 </Pressable>
                 {repo.pending_upgrade ? (
-                  <HausButton
+                  <KgxButton
                     id={`hacs-update-${repo.id}`}
                     variant="filled"
                     size="sm"
@@ -382,7 +382,7 @@ export function HacsCommunityView({
                     >
                       Update
                     </Text>
-                  </HausButton>
+                  </KgxButton>
                 ) : repo.installed ? (
                   <ManagementStatusPill label="Installed" tone="success" />
                 ) : null}

@@ -10,9 +10,9 @@ import {
   humanizeIdentifier,
   type RepairIssueRecord,
 } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px } from '../../../ir/geometry.js';
-import { SolidMaterial } from '../../../ir/materials.js';
-import { HausButton, Row, Stack, Text, useHausUi } from '../../../primitives/index.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { KgxButton, Row, Stack, Text, useKgxUi } from '@kgx/ui';
 import { ManagementGlassCard, ManagementStatusPill } from '../../brand/index.js';
 import type { PortableDiscoveredFlow } from '../../connections/discovered-panel.js';
 import { UiIcon } from '../../icon.js';
@@ -50,7 +50,7 @@ export function IntegrationAttentionSection({
   readonly onConfigureDiscovered?: (item: PortableDiscoveredFlow) => void;
   readonly onOpenExternal?: (url: string) => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const primaryFg = theme.mode === 'dark' ? '#101010' : '#ffffff';
   const totalCount = flaggedEntries.length + activeRepairs.length + discovered.length;
   if (totalCount === 0) return null;
@@ -98,7 +98,7 @@ export function IntegrationAttentionSection({
                 </Text>
               </Stack>
               {canManage && actionHandler && (
-                <HausButton
+                <KgxButton
                   id={`attention-action-${entry.entryId}`}
                   variant="filled"
                   size="sm"
@@ -112,7 +112,7 @@ export function IntegrationAttentionSection({
                   >
                     {isReauth ? 'Reauthenticate' : 'Reconfigure'}
                   </Text>
-                </HausButton>
+                </KgxButton>
               )}
             </Row>
           );
@@ -160,27 +160,27 @@ export function IntegrationAttentionSection({
               </Stack>
               <Row align="center" gapPx={6} wrap style={{ layout: { flexShrink: 0 } }}>
                 {issue.learn_more_url && onOpenExternal && (
-                  <HausButton
+                  <KgxButton
                     variant="plain"
                     size="sm"
                     onPress={() => onOpenExternal(issue.learn_more_url!)}
                   >
                     <Text size={12}>Docs</Text>
                     <UiIcon name="external-link" size={12} />
-                  </HausButton>
+                  </KgxButton>
                 )}
                 {onToggleIgnoreRepair && (
-                  <HausButton
+                  <KgxButton
                     variant="plain"
                     size="sm"
                     disabled={busy}
                     onPress={() => onToggleIgnoreRepair(issue, true)}
                   >
                     <Text size={12}>Ignore</Text>
-                  </HausButton>
+                  </KgxButton>
                 )}
                 {canManage && issue.is_fixable !== false && onFixRepair && (
-                  <HausButton
+                  <KgxButton
                     id={`integration-detail-fix-${issue.issue_id}`}
                     variant="filled"
                     size="sm"
@@ -196,7 +196,7 @@ export function IntegrationAttentionSection({
                     >
                       Fix
                     </Text>
-                  </HausButton>
+                  </KgxButton>
                 )}
               </Row>
             </Row>
@@ -226,7 +226,7 @@ export function IntegrationAttentionSection({
               </Text>
             </Stack>
             {canManage && onConfigureDiscovered && (
-              <HausButton
+              <KgxButton
                 variant="filled"
                 size="sm"
                 disabled={busy}
@@ -238,7 +238,7 @@ export function IntegrationAttentionSection({
                 >
                   Configure
                 </Text>
-              </HausButton>
+              </KgxButton>
             )}
           </Row>
         ))}

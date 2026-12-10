@@ -10,8 +10,8 @@ import {
   type CatalogAppRecord,
   type InstalledAppRecord,
 } from '@haus/core/transport';
-import { colorToken, insets, pct, px } from '../../../ir/geometry.js';
-import { HausButton, Row, Stack, Text, useHausUi } from '../../../primitives/index.js';
+import { colorToken, insets, pct, px } from '@kgx/ir';
+import { KgxButton, Row, Stack, Text, useKgxUi } from '@kgx/ui';
 import {
   BrandIcon,
   ManagementGlassCard,
@@ -138,7 +138,7 @@ export function InstalledAppGlassCard({
         </Text>
         <Row align="center" gapPx={6}>
           {canManage && onQuickToggle && app.managed && (
-            <HausButton
+            <KgxButton
               id={`app-toggle-${app.id}`}
               variant="plain"
               size="sm"
@@ -146,9 +146,9 @@ export function InstalledAppGlassCard({
               onPress={() => onQuickToggle(app, isRunning ? 'stop' : 'start')}
             >
               <Text size={12}>{isRunning ? 'Stop' : 'Start'}</Text>
-            </HausButton>
+            </KgxButton>
           )}
-          <HausButton
+          <KgxButton
             id={`app-manage-${app.id}`}
             variant="plain"
             size="sm"
@@ -156,7 +156,7 @@ export function InstalledAppGlassCard({
           >
             <Text size={12}>Manage</Text>
             <UiIcon name="chevron-right" size={14} />
-          </HausButton>
+          </KgxButton>
         </Row>
       </Row>
     </ManagementGlassCard>
@@ -174,7 +174,7 @@ export function CatalogAppGlassCard({
   readonly busy: boolean;
   readonly onSelect: (entry: PortableCatalogAppItem) => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const primaryFg = theme.mode === 'dark' ? '#101010' : '#ffffff';
 
   return (
@@ -249,7 +249,7 @@ export function CatalogAppGlassCard({
             .join(' · ') || entry.category}
         </Text>
         {entry.installed ? (
-          <HausButton
+          <KgxButton
             id={`catalog-manage-${entry.id}`}
             variant="plain"
             size="sm"
@@ -257,9 +257,9 @@ export function CatalogAppGlassCard({
           >
             <Text size={12}>Manage</Text>
             <UiIcon name="chevron-right" size={14} />
-          </HausButton>
+          </KgxButton>
         ) : (
-          <HausButton
+          <KgxButton
             id={`catalog-install-${entry.id}`}
             variant={canManage ? 'filled' : 'plain'}
             size="sm"
@@ -277,7 +277,7 @@ export function CatalogAppGlassCard({
             >
               {busy ? 'Installing…' : canManage ? 'Install' : 'Details'}
             </Text>
-          </HausButton>
+          </KgxButton>
         )}
       </Row>
     </ManagementGlassCard>

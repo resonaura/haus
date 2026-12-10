@@ -5,14 +5,14 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { DeviceTile, parseCssColor } from '../src/components/index.js';
-import { rgba } from '../src/ir/index.js';
-import { HausUiProvider } from '../src/primitives/index.js';
+import { rgba } from '@kgx/ir';
+import { KgxUiProvider } from '@kgx/ui';
 
 describe('shared 1:1 DeviceTile', () => {
   it('renders layered desktop glass surface, radial wash, swatch, badges, and muted unavailable body', () => {
     const activeMarkup = renderToStaticMarkup(
       createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         createElement(DeviceTile, {
           desktop: true,
@@ -53,7 +53,7 @@ describe('shared 1:1 DeviceTile', () => {
 
     const unavailableMarkup = renderToStaticMarkup(
       createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'light' },
         createElement(DeviceTile, {
           desktop: true,
@@ -85,7 +85,7 @@ describe('shared 1:1 DeviceTile', () => {
     };
     const fxMarkup = renderToStaticMarkup(
       createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         createElement(DeviceTile, {
           desktop: true,
@@ -107,7 +107,7 @@ describe('shared 1:1 DeviceTile', () => {
 
     const compactMarkup = renderToStaticMarkup(
       createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'light' },
         createElement(DeviceTile, {
           compact: true,

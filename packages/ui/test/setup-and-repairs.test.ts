@@ -17,22 +17,21 @@ import {
 import {
   CameraSetupModal,
   ConfigFlowModal,
-  HausUiProvider,
   IntegrationAlphabetOverlay,
   IntegrationDetailsView,
   ManualCameraSetupModal,
   RepairsPanelView,
-  resolveColorToSrgb,
-  resolveThemeCssVariables,
-  Theme,
 } from '../src/index.js';
+import { KgxUiProvider } from '@kgx/ui';
+import { resolveColorToSrgb, resolveThemeCssVariables } from '@kgx/host';
+import { Theme } from '@kgx/ir';
 
 describe('@haus/ui unified setup, repair, camera, and integration detail flows', () => {
   it('renders RepairsPanelView with Fix, Docs, and Ignore actions', () => {
     const demo = buildDemoIntegrationsState();
     const html = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         React.createElement(RepairsPanelView, {
           issues: demo.issues,
@@ -57,7 +56,7 @@ describe('@haus/ui unified setup, repair, camera, and integration detail flows',
     const demo = buildDemoIntegrationsState();
     const html = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         React.createElement(IntegrationDetailsView, {
           domain: 'zha',
@@ -135,7 +134,7 @@ describe('@haus/ui unified setup, repair, camera, and integration detail flows',
 
     const pickerHtml = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         React.createElement(ConfigFlowModal, {
           title: 'Connect an integration',
@@ -166,7 +165,7 @@ describe('@haus/ui unified setup, repair, camera, and integration detail flows',
     // Target error state must NOT dump the integration catalog picker underneath
     const targetErrorHtml = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         React.createElement(ConfigFlowModal, {
           title: 'Indoor Cam E220-6CBC',
@@ -202,7 +201,7 @@ describe('@haus/ui unified setup, repair, camera, and integration detail flows',
     // A-Z semantic zoom overlay shows letter tiles with integration counts
     const alphaHtml = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         React.createElement(IntegrationAlphabetOverlay, {
           sectionCounts: new Map([
@@ -225,7 +224,7 @@ describe('@haus/ui unified setup, repair, camera, and integration detail flows',
 
     const repairHtml = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         React.createElement(ConfigFlowModal, {
           title: 'Zigbee Home',
@@ -252,7 +251,7 @@ describe('@haus/ui unified setup, repair, camera, and integration detail flows',
 
     const cameraHtml = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         React.createElement(CameraSetupModal, {
           existingCameraCount: 2,

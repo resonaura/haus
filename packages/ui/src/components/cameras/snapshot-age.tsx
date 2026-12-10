@@ -6,8 +6,8 @@
  */
 
 import { useEffect, useState } from 'react';
-import { rgba } from '../../ir/geometry.js';
-import { Text } from '../../primitives/elements.js';
+import { rgba } from '@kgx/ir';
+import { Text } from '@kgx/ui';
 
 /** Age of the last successfully displayed snapshot, not the last polling attempt. */
 export function snapshotAgeSeconds(updatedAt: number, now: number): number | undefined {

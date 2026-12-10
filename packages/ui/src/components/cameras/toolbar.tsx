@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { Button, Toolbar, ToolbarGroup, useHausDialogClose } from '../../primitives/index.js';
-import type { ToolbarEntry, ToolbarItem } from '../../primitives/index.js';
+import { Button, Toolbar, ToolbarGroup, useKgxDialogClose } from '@kgx/ui';
+import type { ToolbarEntry, ToolbarItem } from '@kgx/ui';
 import type { UiIconName } from '../icons.js';
 import { CameraControlIcon } from './chrome/glyph.js';
 import { useCameraControlGlass } from './surfaces.js';
@@ -65,7 +65,7 @@ export function CameraCloseButton({
   readonly className?: string;
   readonly onClose: () => void;
 }) {
-  const closeDialog = useHausDialogClose() ?? onClose;
+  const closeDialog = useKgxDialogClose() ?? onClose;
   return (
     <CameraToolButton
       id={id}

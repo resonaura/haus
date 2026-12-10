@@ -9,22 +9,22 @@ import {
   type EditableConfig,
   type ParseAutomationFlowOptions,
 } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
 import {
   Box,
-  HausButton,
-  HausDialog,
-  HausSegmentedControl,
-  HausTextArea,
+  KgxButton,
+  KgxDialog,
+  KgxSegmentedControl,
+  KgxTextArea,
   Pressable,
   Row,
   Stack,
   Text,
   TextInput,
-  useHausUi,
-} from '../../primitives/index.js';
-import { resolveColorToCss } from '../../renderers/contract.js';
+  useKgxUi,
+} from '@kgx/ui';
+import { resolveColorToCss } from '@kgx/host';
 import { DeviceTileIconOrb } from '../devices/tile-effects.js';
 import { getDeviceTileTokens } from '../devices/tile-theme.js';
 import { UiIcon } from '../icon.js';
@@ -101,7 +101,7 @@ export function AutomationEditorModal({
   readonly onCancelDelete: () => void;
   readonly onSave: () => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const tileTokens = getDeviceTileTokens(theme.mode);
   const draft = parseAutomationFlow(config, { resolveDeviceEventEntity });
   const summary = describeAutomationCard(config, draft.alias || 'New automation');
@@ -111,7 +111,7 @@ export function AutomationEditorModal({
   };
 
   return (
-    <HausDialog
+    <KgxDialog
       size="lg"
       title={editing ? 'Edit automation' : 'New automation'}
       subtitle="AUTOMATION FLOW · WHEN -> IF -> DO"
@@ -121,7 +121,7 @@ export function AutomationEditorModal({
         <Row align="center" justify="between" gapPx={10} style={{ layout: { width: pct(100) } }}>
           <Row align="center" gapPx={8}>
             {canDelete && (
-              <HausButton
+              <KgxButton
                 id="config-editor-delete"
                 variant="filled"
                 destructive
@@ -129,10 +129,10 @@ export function AutomationEditorModal({
                 onPress={onRequestDelete}
               >
                 <Text size={12.5}>Delete</Text>
-              </HausButton>
+              </KgxButton>
             )}
             {onTestActions && (
-              <HausButton
+              <KgxButton
                 id="config-editor-test"
                 variant="plain"
                 disabled={demo || busy || draft.steps.length === 0}
@@ -140,14 +140,14 @@ export function AutomationEditorModal({
               >
                 <UiIcon name="play" size={13} />
                 <Text size={12.5}>Test actions</Text>
-              </HausButton>
+              </KgxButton>
             )}
           </Row>
           <Row align="center" gapPx={8}>
-            <HausButton id="config-editor-cancel" variant="plain" onPress={onRequestClose}>
+            <KgxButton id="config-editor-cancel" variant="plain" onPress={onRequestClose}>
               <Text size={12.5}>Cancel</Text>
-            </HausButton>
-            <HausButton
+            </KgxButton>
+            <KgxButton
               id="config-editor-save"
               variant="filled"
               isPending={busy}
@@ -160,7 +160,7 @@ export function AutomationEditorModal({
               >
                 {demo ? 'Connect to save' : 'Save automation'}
               </Text>
-            </HausButton>
+            </KgxButton>
           </Row>
         </Row>
       }
@@ -262,7 +262,7 @@ export function AutomationEditorModal({
 
           <Row align="center" justify="between" gapPx={10} wrap>
             <Box style={{ layout: { width: px(250) } }}>
-              <HausSegmentedControl
+              <KgxSegmentedControl
                 id="config-editor-mode"
                 value={advanced ? 'advanced' : 'visual'}
                 options={[
@@ -280,7 +280,7 @@ export function AutomationEditorModal({
           </Row>
 
           {advanced ? (
-            <HausTextArea
+            <KgxTextArea
               id="config-editor-json"
               label="Complete automation configuration"
               rows={12}
@@ -323,12 +323,12 @@ export function AutomationEditorModal({
             >
               <Text size={12.5}>Discard unsaved automation changes?</Text>
               <Row gapPx={8}>
-                <HausButton variant="filled" destructive size="sm" onPress={onConfirmDiscard}>
+                <KgxButton variant="filled" destructive size="sm" onPress={onConfirmDiscard}>
                   <Text size={12}>Discard</Text>
-                </HausButton>
-                <HausButton variant="plain" size="sm" onPress={onCancelDiscard}>
+                </KgxButton>
+                <KgxButton variant="plain" size="sm" onPress={onCancelDiscard}>
                   <Text size={12}>Keep editing</Text>
-                </HausButton>
+                </KgxButton>
               </Row>
             </Row>
           )}
@@ -349,7 +349,7 @@ export function AutomationEditorModal({
             >
               <Text size={12.5}>{`Delete "${draft.alias || 'automation'}" permanently?`}</Text>
               <Row gapPx={8}>
-                <HausButton
+                <KgxButton
                   variant="filled"
                   destructive
                   size="sm"
@@ -357,15 +357,15 @@ export function AutomationEditorModal({
                   onPress={onConfirmDelete}
                 >
                   <Text size={12}>Delete permanently</Text>
-                </HausButton>
-                <HausButton variant="plain" size="sm" onPress={onCancelDelete}>
+                </KgxButton>
+                <KgxButton variant="plain" size="sm" onPress={onCancelDelete}>
                   <Text size={12}>Keep</Text>
-                </HausButton>
+                </KgxButton>
               </Row>
             </Row>
           )}
         </Stack>
       )}
-    </HausDialog>
+    </KgxDialog>
   );
 }

@@ -12,12 +12,6 @@
       "development": "./src/index.ts",
       "default": "./dist/index.js"
     },
-    "./tokens": {
-      "types": "./src/tokens/index.ts",
-      "react-native": "./src/tokens/index.ts",
-      "development": "./src/tokens/index.ts",
-      "default": "./dist/tokens/index.js"
-    },
     "./categories": {
       "types": "./src/categories/index.ts",
       "react-native": "./src/categories/index.ts",
@@ -42,21 +36,10 @@
       "development": "./src/components/index.ts",
       "default": "./dist/components/index.js"
     },
-    "./canvas": {
-      "types": "./src/canvas/index.ts",
-      "react-native": "./src/canvas/index.ts",
-      "development": "./src/canvas/index.ts",
-      "default": "./dist/canvas/index.js"
-    },
     "./web": {
       "types": "./src/web/index.ts",
       "development": "./src/web/index.ts",
       "default": "./dist/web/index.js"
-    },
-    "./native": {
-      "types": "./src/native/index.ts",
-      "react-native": "./src/native/index.ts",
-      "default": "./dist/native/index.js"
     },
     "./gpui": {
       "types": "./src/gpui/index.ts",
@@ -68,92 +51,48 @@
       "react-native": "./src/charts/index.ts",
       "development": "./src/charts/index.ts",
       "default": "./dist/charts/index.js"
-    },
-    "./ir": {
-      "types": "./src/ir/index.ts",
-      "react-native": "./src/ir/index.ts",
-      "development": "./src/ir/index.ts",
-      "default": "./dist/ir/index.js"
-    },
-    "./compiler": {
-      "types": "./src/compiler/index.ts",
-      "react-native": "./src/compiler/index.ts",
-      "development": "./src/compiler/index.ts",
-      "default": "./dist/compiler/index.js"
-    },
-    "./generated": {
-      "types": "./src/generated/index.ts",
-      "react-native": "./src/generated/index.ts",
-      "development": "./src/generated/index.ts",
-      "default": "./dist/generated/index.js"
-    },
-    "./renderers": {
-      "types": "./src/renderers/index.ts",
-      "react-native": "./src/renderers/index.ts",
-      "development": "./src/renderers/index.ts",
-      "default": "./dist/renderers/index.js"
-    },
-    "./primitives": {
-      "types": "./src/primitives/index.ts",
-      "react-native": "./src/primitives/index.ts",
-      "development": "./src/primitives/index.ts",
-      "default": "./dist/primitives/index.js"
-    },
-    "./styles": {
-      "types": "./src/styles/index.ts",
-      "react-native": "./src/styles/index.ts",
-      "development": "./src/styles/index.ts",
-      "default": "./dist/styles/index.js"
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && node --input-type=module -e \"import { cpSync, mkdirSync, readdirSync } from 'node:fs'; mkdirSync('dist/shaders', { recursive: true }); for (const f of readdirSync('src/shaders')) { if (f.endsWith('.glsl') || f.endsWith('.wgsl')) cpSync('src/shaders/' + f, 'dist/shaders/' + f); }\"",
+    "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
     "@haus/core": "workspace:*",
-    "@haus/gpui": "workspace:*",
-    "@haus/haptics": "workspace:*",
     "@haus/icons": "workspace:*",
-    "@haus/touchbar": "workspace:*",
+    "@kgx/canvas": "0.1.0-alpha.0",
+    "@kgx/charts": "0.1.0-alpha.0",
+    "@kgx/compiler": "0.1.0-alpha.0",
+    "@kgx/haptics": "0.1.0-alpha.0",
+    "@kgx/host": "0.1.0-alpha.0",
+    "@kgx/ir": "0.1.0-alpha.0",
+    "@kgx/react": "0.1.0-alpha.0",
+    "@kgx/renderer-canvas": "0.1.0-alpha.0",
+    "@kgx/renderer-dom": "0.1.0-alpha.0",
+    "@kgx/renderer-mobile": "0.1.0-alpha.0",
+    "@kgx/renderer-native": "0.1.0-alpha.0",
+    "@kgx/shaders": "0.1.0-alpha.0",
+    "@kgx/terminal": "0.1.0-alpha.0",
+    "@kgx/theme-mizu": "0.1.0-alpha.0",
+    "@kgx/touchbar": "0.1.0-alpha.0",
+    "@kgx/ui": "0.1.0-alpha.0",
     "@napi-rs/canvas": "^1.2.1",
-    "@tanstack/react-virtual": "^3.14.21",
-    "@xterm/headless": "^6.0.0",
-    "koffi": "^3.3.3",
     "lucide": "1.57.0",
     "three": "^0.187.0"
   },
   "peerDependencies": {
-    "@gpuix/react": ">=0.11.0",
-    "expo-gl": ">=55.0.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "react-native": "0.88.1",
-    "react-native-svg": "^15.16.0"
+    "react-dom": "^19.0.0"
   },
   "peerDependenciesMeta": {
-    "@gpuix/react": {
-      "optional": true
-    },
-    "expo-gl": {
-      "optional": true
-    },
     "react": {
       "optional": true
     },
     "react-dom": {
       "optional": true
-    },
-    "react-native": {
-      "optional": true
-    },
-    "react-native-svg": {
-      "optional": true
     }
   },
   "devDependencies": {
-    "@gpuix/native": "workspace:*",
-    "@gpuix/react": "workspace:*",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",

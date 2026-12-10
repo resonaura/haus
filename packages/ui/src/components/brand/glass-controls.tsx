@@ -16,8 +16,8 @@ import {
   rgba,
   transparentColor,
   type ColorValue,
-} from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
+} from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
 import {
   Box,
   GlassRim,
@@ -26,8 +26,8 @@ import {
   SegmentedControl,
   Text,
   TextInput,
-  useHausUi,
-} from '../../primitives/index.js';
+  useKgxUi,
+} from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 
 /** Refined search input bar with glass rim & optional count badge / trailing actions. */
@@ -250,7 +250,7 @@ export function ManagementStatusPill({
   readonly tone?: ManagementPillTone;
   readonly showDot?: boolean;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const colors = pillToneColors(tone, theme.mode === 'dark');
 
   return (

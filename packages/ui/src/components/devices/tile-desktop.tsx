@@ -14,13 +14,13 @@ import {
   px,
   transparentColor,
   type ColorValue,
-} from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { mergeStyleSpecs, type UiStyleSpec } from '../../ir/node.js';
-import { useHausUi } from '../../primitives/context.js';
-import { Box, Pressable, Row, Text, type BoxProps } from '../../primitives/elements.js';
-import { GlassRim } from '../../primitives/glass-rim.js';
-import { resolveColorToCss } from '../../renderers/contract.js';
+} from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { mergeStyleSpecs, type UiStyleSpec } from '@kgx/ir';
+import { useKgxUi } from '@kgx/ui';
+import { Box, Pressable, Row, Text, type BoxProps } from '@kgx/ui';
+import { GlassRim } from '@kgx/ui';
+import { resolveColorToCss } from '@kgx/host';
 import { DEVICE_ICONS, type UiIconName } from '../icons.js';
 import { UiIcon } from '../icon.js';
 import { DeviceBrandIcon } from '../brand/device-icon.js';
@@ -65,7 +65,7 @@ export interface DesktopTileRenderProps {
   readonly indicators?: ReactNode;
   readonly actions?: ReactNode;
   readonly details?: ReactNode;
-  readonly quickDeviceAction?: import('../../controls/haptics.js').DeviceHapticAction;
+  readonly quickDeviceAction?: import('@kgx/haptics').DeviceHapticAction;
   readonly quickLabel?: string;
   readonly quickDisabled?: boolean;
   readonly onQuick?: () => void;
@@ -167,7 +167,7 @@ export function DesktopDeviceTile(props: DesktopTileRenderProps) {
     opened,
     selected,
   } = props;
-  const { theme, viewport } = useHausUi();
+  const { theme, viewport } = useKgxUi();
   const [hovered, setHovered] = useState(false);
   const tokens = getDeviceTileTokens(theme.mode);
   const isActive = active ?? (available && Boolean(accent));

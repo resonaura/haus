@@ -8,9 +8,9 @@ import {
   type RemoteKey,
   type SignalConflict,
 } from '@haus/core/remote';
-import { colorToken, corners, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { Box, HausButton, Pressable, Row, Stack, Text, TextInput } from '../../primitives/index.js';
+import { colorToken, corners, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, KgxButton, Pressable, Row, Stack, Text, TextInput } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import { RemoteBindingPicker } from './binding.js';
 import { Field, ShapeSwatches, ToneSwatches } from './fields.js';
@@ -125,16 +125,16 @@ export function RemoteKeyInspector({
           >
             {keyDef.icon ?? 'None'}
           </Text>
-          <HausButton
+          <KgxButton
             id="remote-icon-toggle"
             variant="plain"
             size="sm"
             onPress={() => setIconsOpen(!iconsOpen)}
           >
             <Text size={12}>{iconsOpen ? 'Hide' : 'Choose'}</Text>
-          </HausButton>
+          </KgxButton>
           {keyDef.icon && (
-            <HausButton
+            <KgxButton
               id="remote-icon-clear"
               aria-label="Remove icon"
               variant="plain"
@@ -143,7 +143,7 @@ export function RemoteKeyInspector({
               onPress={() => onChange(withoutKey(keyDef, 'icon'))}
             >
               <UiIcon name="x" size={13} />
-            </HausButton>
+            </KgxButton>
           )}
         </Row>
         {iconsOpen && (
@@ -235,7 +235,7 @@ export function RemoteKeyInspector({
           )}
           <Row gapPx={8} wrap>
             {learning ? (
-              <HausButton
+              <KgxButton
                 id="remote-learn-cancel"
                 variant="filled"
                 size="sm"
@@ -243,10 +243,10 @@ export function RemoteKeyInspector({
               >
                 <UiIcon name="radio" size={14} />
                 <Text size={12}>Listening… Cancel</Text>
-              </HausButton>
+              </KgxButton>
             ) : (
               <>
-                <HausButton
+                <KgxButton
                   id="remote-learn"
                   variant="plain"
                   size="sm"
@@ -256,9 +256,9 @@ export function RemoteKeyInspector({
                 >
                   <UiIcon name="radio" size={14} />
                   <Text size={12}>{signals.length ? 'Learn again' : 'Learn'}</Text>
-                </HausButton>
+                </KgxButton>
                 {signals.length > 0 && signals.length < REMOTE_LIMITS.maxSignals && (
-                  <HausButton
+                  <KgxButton
                     id="remote-learn-add"
                     variant="plain"
                     size="sm"
@@ -267,17 +267,12 @@ export function RemoteKeyInspector({
                   >
                     <UiIcon name="plus" size={13} />
                     <Text size={12}>Add code</Text>
-                  </HausButton>
+                  </KgxButton>
                 )}
                 {signals.length > 0 && canTransmit && (
-                  <HausButton
-                    id="remote-signal-send"
-                    variant="plain"
-                    size="sm"
-                    onPress={onTransmit}
-                  >
+                  <KgxButton id="remote-signal-send" variant="plain" size="sm" onPress={onTransmit}>
                     <Text size={12}>Send IR</Text>
-                  </HausButton>
+                  </KgxButton>
                 )}
               </>
             )}
@@ -334,7 +329,7 @@ export function RemoteKeyInspector({
         {keyDef.binding && (
           <Stack gapPx={8}>
             <Row>
-              <HausButton
+              <KgxButton
                 id="remote-binding-run"
                 variant="plain"
                 size="sm"
@@ -342,7 +337,7 @@ export function RemoteKeyInspector({
               >
                 <UiIcon name="play" size={13} />
                 <Text size={12}>Test</Text>
-              </HausButton>
+              </KgxButton>
             </Row>
             {!listening && onEnableListen && (
               <Stack gapPx={6}>
@@ -350,7 +345,7 @@ export function RemoteKeyInspector({
                   Physical remote listening is Off, so hardware presses only highlight on screen.
                 </Text>
                 <Row>
-                  <HausButton
+                  <KgxButton
                     id="remote-enable-listen"
                     variant="plain"
                     size="sm"
@@ -358,7 +353,7 @@ export function RemoteKeyInspector({
                   >
                     <UiIcon name="radio" size={13} />
                     <Text size={12}>Turn on physical remote</Text>
-                  </HausButton>
+                  </KgxButton>
                 </Row>
               </Stack>
             )}

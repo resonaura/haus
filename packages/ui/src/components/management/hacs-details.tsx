@@ -7,19 +7,9 @@ import {
   type HacsReleaseNote,
   type HacsReleaseTag,
 } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import {
-  Box,
-  HausButton,
-  HausSwitch,
-  Heading,
-  Pressable,
-  Row,
-  Select,
-  Stack,
-  Text,
-} from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, KgxButton, KgxSwitch, Heading, Pressable, Row, Select, Stack, Text } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 
 function isSafeExternalHttps(url: string): boolean {
@@ -207,10 +197,10 @@ export function HacsRepositoryDetailsView({
   return (
     <Stack gapPx={16} style={{ layout: { width: pct(100) } }}>
       <Row align="center" justify="between" gapPx={10}>
-        <HausButton id="hacs-details-back" variant="plain" size="sm" onPress={onBack}>
+        <KgxButton id="hacs-details-back" variant="plain" size="sm" onPress={onBack}>
           <UiIcon name="arrow-left" size={16} />
           <Text size={13}>Back</Text>
-        </HausButton>
+        </KgxButton>
       </Row>
 
       <Stack gapPx={3}>
@@ -275,7 +265,7 @@ export function HacsRepositoryDetailsView({
       </Row>
 
       <Row gapPx={8} wrap>
-        <HausButton
+        <KgxButton
           id="hacs-download-btn"
           variant="filled"
           size="sm"
@@ -287,12 +277,12 @@ export function HacsRepositoryDetailsView({
             : repository.installed
               ? 'Download version'
               : 'Install'}
-        </HausButton>
+        </KgxButton>
         {repository.installed &&
           repository.config_flow &&
           repository.domain &&
           onSetupIntegration && (
-            <HausButton
+            <KgxButton
               id="hacs-setup-integration"
               variant="plain"
               size="sm"
@@ -300,9 +290,9 @@ export function HacsRepositoryDetailsView({
               onPress={() => onSetupIntegration(repository.domain!)}
             >
               Set up integration
-            </HausButton>
+            </KgxButton>
           )}
-        <HausButton
+        <KgxButton
           id="hacs-details-refresh"
           variant="plain"
           size="sm"
@@ -311,9 +301,9 @@ export function HacsRepositoryDetailsView({
         >
           <UiIcon name="refresh-cw" size={14} />
           <Text size={12.5}>Refresh</Text>
-        </HausButton>
+        </KgxButton>
         {onOpenSource && (
-          <HausButton
+          <KgxButton
             id="hacs-details-source"
             variant="plain"
             size="sm"
@@ -321,7 +311,7 @@ export function HacsRepositoryDetailsView({
           >
             <UiIcon name="external-link" size={14} />
             <Text size={12.5}>Source</Text>
-          </HausButton>
+          </KgxButton>
         )}
       </Row>
 
@@ -339,7 +329,7 @@ export function HacsRepositoryDetailsView({
             onChange={onSelectVersion}
           />
         </Stack>
-        <HausSwitch
+        <KgxSwitch
           id="hacs-beta-toggle"
           label="Include beta releases"
           checked={Boolean(repository.beta)}
@@ -425,7 +415,7 @@ export function HacsRepositoryDetailsView({
       {(repository.installed || (repository.custom && !repository.installed)) && (
         <Row gapPx={8} wrap>
           {repository.installed && (
-            <HausButton
+            <KgxButton
               id="hacs-remove-download"
               variant="filled"
               destructive
@@ -434,10 +424,10 @@ export function HacsRepositoryDetailsView({
               onPress={onRemoveDownload}
             >
               Remove download
-            </HausButton>
+            </KgxButton>
           )}
           {repository.custom && !repository.installed && (
-            <HausButton
+            <KgxButton
               id="hacs-remove-custom"
               variant="filled"
               destructive
@@ -446,7 +436,7 @@ export function HacsRepositoryDetailsView({
               onPress={onRemoveCustom}
             >
               Remove custom repository
-            </HausButton>
+            </KgxButton>
           )}
         </Row>
       )}

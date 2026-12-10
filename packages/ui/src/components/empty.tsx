@@ -6,7 +6,7 @@
  */
 
 import type { ReactNode } from 'react';
-import { Box, Heading, Text } from '../primitives/index.js';
+import { Box, Heading, Text } from '@kgx/ui';
 
 export function EmptyState({
   icon,

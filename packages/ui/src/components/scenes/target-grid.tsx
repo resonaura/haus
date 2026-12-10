@@ -9,17 +9,9 @@ import {
   type SceneEntityLike,
   type SceneTarget,
 } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import {
-  HausButton,
-  Heading,
-  Pressable,
-  Row,
-  Stack,
-  Text,
-  TextInput,
-} from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { KgxButton, Heading, Pressable, Row, Stack, Text, TextInput } from '@kgx/ui';
 import { DashboardGrid } from '../home.js';
 import { UiIcon } from '../icon.js';
 import { SceneTargetInspector, type SceneReplacementOption } from './target-inspector.js';
@@ -175,7 +167,7 @@ export function SceneTargetGrid({
             </Text>
           )}
         </Stack>
-        <HausButton
+        <KgxButton
           id="scene-toggle-picker"
           variant={adding ? 'filled' : 'plain'}
           size="sm"
@@ -205,7 +197,7 @@ export function SceneTargetGrid({
                 ? 'Add or remove'
                 : 'Add accessories'}
           </Text>
-        </HausButton>
+        </KgxButton>
       </Row>
 
       {adding && (
@@ -287,10 +279,10 @@ export function SceneTargetGrid({
           >
             {emptySubtitle}
           </Text>
-          <HausButton variant="plain" size="sm" onPress={() => setAdding(true)}>
+          <KgxButton variant="plain" size="sm" onPress={() => setAdding(true)}>
             <UiIcon name="plus" size={14} />
             <Text size={12}>Choose accessories</Text>
-          </HausButton>
+          </KgxButton>
         </Stack>
       )}
 

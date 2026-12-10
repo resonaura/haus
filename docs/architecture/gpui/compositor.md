@@ -2,6 +2,8 @@
 
 # GPUI Compositor, Analytical Liquid Glass, Native Motion, and Incremental Rendering
 
+> The engine and `@haus/gpui` moved to KazumiGX (`resonaura/kgx`, installed as `@kgx/*`). Paths below are the pre-migration Haus layout; KazumiGX's `docs/migration/extraction-manifest.md` maps them (`packages/gpui/vendor/gpui` → `crates/engine/runtime`, `packages/gpui/vendor/gpuix` → `crates/engine`, `@gpuix/*` → `@kgx/*`). This document moves to KazumiGX with K5.4.
+
 Architecture reference for `@haus/gpui` (`packages/gpui`), GPUIX native compositor extensions, analytical Liquid Glass WGSL shading, incremental GPU rendering (`P29a`–`P29d`), `@haus/ui/gpui` style lowering, and verification boundaries.
 
 ## Minimized Standalone Runtime and Direct Vendoring

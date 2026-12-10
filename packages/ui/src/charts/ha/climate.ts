@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import type { UiTheme } from '../../ir/node.js';
-import { resolveChartTheme, resolveHaStateColor } from '../core/palette.js';
-import { normalizeTimestampMs } from '../core/scales.js';
+import type { UiTheme } from '@kgx/ir';
+import { resolveChartTheme, resolveHaStateColor } from '@kgx/charts';
+import { normalizeTimestampMs } from '@kgx/charts';
 import type {
   ChartBaseOptions,
   ChartCartesianSeries,
@@ -10,8 +10,8 @@ import type {
   ChartSeriesPoint,
   ChartSpanOverlay,
   ChartTimelineSegment,
-  HausChartSpec,
-} from '../core/types.js';
+  KgxChartSpec,
+} from '@kgx/charts';
 import { entityDomain, formatHaStateLabel, type HaEntityChartDescriptor } from './profiles.js';
 
 export interface HaHistorySample {
@@ -87,7 +87,7 @@ export function buildClimateComboSpec(
   toMs: number,
   theme: UiTheme,
   options: HaChartTransformOptions,
-): HausChartSpec | null {
+): KgxChartSpec | null {
   const domain = entityDomain(entity);
   const isHumidifier = domain === 'humidifier';
   const currentPts: ChartSeriesPoint[] = [];

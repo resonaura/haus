@@ -2,18 +2,9 @@
 
 import { useState } from 'react';
 import { REMOTE_LIMITS, type RemoteLayout } from '@haus/core/remote';
-import { colorToken, corners, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import {
-  Box,
-  HausButton,
-  HausSelect,
-  HausSwitch,
-  Row,
-  Stack,
-  Text,
-  TextInput,
-} from '../../primitives/index.js';
+import { colorToken, corners, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, KgxButton, KgxSelect, KgxSwitch, Row, Stack, Text, TextInput } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import { Field, Stepper } from './fields.js';
 import { RemoteGlyph } from './glyph.js';
@@ -84,14 +75,14 @@ export function RemoteSettings({
           <Text size={12.5} tone="secondary" style={{ layout: { flexGrow: 1 } }}>
             {remote.icon ?? 'tv'}
           </Text>
-          <HausButton
+          <KgxButton
             id="remote-settings-icon"
             variant="plain"
             size="sm"
             onPress={() => setIconsOpen(!iconsOpen)}
           >
             <Text size={12}>{iconsOpen ? 'Hide' : 'Choose'}</Text>
-          </HausButton>
+          </KgxButton>
         </Row>
         {iconsOpen && (
           <RemoteIconPicker
@@ -124,7 +115,7 @@ export function RemoteSettings({
         </Stack>
       </Field>
       <Field label="IR receiver">
-        <HausSelect
+        <KgxSelect
           id="remote-device"
           aria-label="IR receiver"
           value={remote.deviceId ?? ANY_DEVICE}
@@ -139,7 +130,7 @@ export function RemoteSettings({
         />
       </Field>
       <Field label="Physical remote">
-        <HausSwitch
+        <KgxSwitch
           id="remote-listen"
           checked={remote.listen === true}
           label="Run keys from the physical remote"
@@ -152,7 +143,7 @@ export function RemoteSettings({
       </Field>
       {canDelete && (
         <Row>
-          <HausButton
+          <KgxButton
             id="remote-delete"
             variant={confirm ? 'filled' : 'plain'}
             destructive={confirm}
@@ -161,7 +152,7 @@ export function RemoteSettings({
           >
             <UiIcon name="trash-2" size={14} />
             <Text size={12}>{confirm ? 'Confirm delete' : 'Delete remote'}</Text>
-          </HausButton>
+          </KgxButton>
         </Row>
       )}
     </Stack>

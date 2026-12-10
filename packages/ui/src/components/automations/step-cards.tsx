@@ -5,20 +5,20 @@ import {
   type AutomationActionStep,
   type SceneTarget,
 } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
+import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
 import {
   Box,
-  HausButton,
-  HausSelect,
+  KgxButton,
+  KgxSelect,
   Pressable,
   Row,
   Stack,
   Text,
   TextInput,
-  useHausUi,
-} from '../../primitives/index.js';
-import { GlassRim } from '../../primitives/glass-rim.js';
+  useKgxUi,
+} from '@kgx/ui';
+import { GlassRim } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import { SceneIcon } from '../scenes/artwork.js';
 import { SceneTargetGrid, type SceneControllableDevice } from '../scenes/target-grid.js';
@@ -62,7 +62,7 @@ export function AutomationDoStepCard({
   readonly onMoveDown: () => void;
   readonly onRemove: () => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const neutral = getAutomationNeutralTokens(theme.mode);
 
   const stepMeta =
@@ -119,7 +119,7 @@ export function AutomationDoStepCard({
         <Row align="center" gapPx={4}>
           {total > 1 && (
             <>
-              <HausButton
+              <KgxButton
                 variant="plain"
                 size="sm"
                 disabled={index === 0}
@@ -127,8 +127,8 @@ export function AutomationDoStepCard({
                 onPress={onMoveUp}
               >
                 <UiIcon name="arrow-up" size={13} />
-              </HausButton>
-              <HausButton
+              </KgxButton>
+              <KgxButton
                 variant="plain"
                 size="sm"
                 disabled={index === total - 1}
@@ -136,12 +136,12 @@ export function AutomationDoStepCard({
                 onPress={onMoveDown}
               >
                 <UiIcon name="arrow-down" size={13} />
-              </HausButton>
+              </KgxButton>
             </>
           )}
-          <HausButton variant="plain" size="sm" aria-label="Remove step" onPress={onRemove}>
+          <KgxButton variant="plain" size="sm" aria-label="Remove step" onPress={onRemove}>
             <UiIcon name="x" size={14} />
-          </HausButton>
+          </KgxButton>
         </Row>
       </Row>
 
@@ -256,13 +256,13 @@ export function AutomationDoStepCard({
 
       {step.kind === 'service' && (
         <Stack gapPx={8}>
-          <HausSelect
+          <KgxSelect
             aria-label="Action service"
             value={step.service}
             options={serviceOptions}
             onChange={(service) => onChange({ ...step, service, raw: undefined })}
           />
-          <HausSelect
+          <KgxSelect
             aria-label="Target entity"
             value={step.entityId}
             options={entityOptions}
@@ -302,7 +302,7 @@ export function AutomationAddStepPalette({
         ADD ACTION
       </Text>
       <Row gapPx={8} wrap>
-        <HausButton
+        <KgxButton
           id="automation-add-actions"
           variant="plain"
           size="sm"
@@ -310,21 +310,21 @@ export function AutomationAddStepPalette({
         >
           <UiIcon name="sliders-horizontal" size={13} />
           <Text size={12}>Set Accessories</Text>
-        </HausButton>
+        </KgxButton>
         {hasScenes && (
-          <HausButton id="automation-add-scene" variant="plain" size="sm" onPress={onAddScene}>
+          <KgxButton id="automation-add-scene" variant="plain" size="sm" onPress={onAddScene}>
             <UiIcon name="sparkles" size={13} />
             <Text size={12}>Run Scene</Text>
-          </HausButton>
+          </KgxButton>
         )}
-        <HausButton id="automation-add-wait" variant="plain" size="sm" onPress={onAddWait}>
+        <KgxButton id="automation-add-wait" variant="plain" size="sm" onPress={onAddWait}>
           <UiIcon name="timer" size={13} />
           <Text size={12}>Wait</Text>
-        </HausButton>
-        <HausButton id="automation-add-service" variant="plain" size="sm" onPress={onAddService}>
+        </KgxButton>
+        <KgxButton id="automation-add-service" variant="plain" size="sm" onPress={onAddService}>
           <UiIcon name="zap" size={13} />
           <Text size={12}>Custom Service</Text>
-        </HausButton>
+        </KgxButton>
       </Row>
     </Stack>
   );

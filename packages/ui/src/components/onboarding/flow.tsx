@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useEffect, useRef, useState } from 'react';
-import { HausButton } from '../../primitives/controls.js';
+import { KgxButton } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import { ConnectHomePanel } from './connect-panel.js';
 import { OnboardingShell } from './shell.js';
@@ -103,7 +103,7 @@ export function HomeOnboardingFlow({
 
   const topLeading =
     isManage && onBack ? (
-      <HausButton
+      <KgxButton
         id="hub-close"
         variant="plain"
         size="sm"
@@ -112,14 +112,14 @@ export function HomeOnboardingFlow({
         onPress={onBack}
       >
         {backLabel}
-      </HausButton>
+      </KgxButton>
     ) : undefined;
 
   const topTrailing =
     !isManage && onExploreDemo ? (
-      <HausButton id="hub-close" variant="plain" size="sm" disabled={busy} onPress={onExploreDemo}>
+      <KgxButton id="hub-close" variant="plain" size="sm" disabled={busy} onPress={onExploreDemo}>
         {exploreDemoLabel}
-      </HausButton>
+      </KgxButton>
     ) : undefined;
 
   return (

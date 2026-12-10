@@ -2,16 +2,9 @@
 
 import { useMemo, useState } from 'react';
 import type { RemoteBinding, RemoteBindingKind } from '@haus/core/remote';
-import { colorToken, corners, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import {
-  HausSegmentedControl,
-  Pressable,
-  Row,
-  Stack,
-  Text,
-  TextInput,
-} from '../../primitives/index.js';
+import { colorToken, corners, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { KgxSegmentedControl, Pressable, Row, Stack, Text, TextInput } from '@kgx/ui';
 import type { RemoteTargetOption } from './types.js';
 
 type Mode = 'none' | RemoteBindingKind;
@@ -44,7 +37,7 @@ export function RemoteBindingPicker({
 
   return (
     <Stack gapPx={8}>
-      <HausSegmentedControl<Mode>
+      <KgxSegmentedControl<Mode>
         id="remote-binding-kind"
         aria-label="Action type"
         value={browsing}

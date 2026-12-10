@@ -3,12 +3,12 @@
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createElement } from 'react';
-import { createTestRoot } from '@gpuix/react/testing';
+import { createTestRoot } from '@kgx/react/testing';
 import { defaults } from '@haus/core/preferences';
 import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
 import { MediaRuntime, type VideoFrame } from '@haus/media/pipeline';
-import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import { HausUiProvider } from '@haus/ui/primitives';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import { KgxUiProvider } from '@kgx/ui';
 import { GpuiCameraModal } from '../../../../src/gpui/camera/modal.js';
 import { HostCameraStreams } from '@haus/host/camera/streams';
 
@@ -81,8 +81,8 @@ async function until(check: () => boolean, message: string) {
 
 const mountWithState = (state: string) => {
   render(
-    createElement(HausUiProvider, {
-      contentHost: GPUIX_CONTENT_HOST,
+    createElement(KgxUiProvider, {
+      contentHost: HAUS_CONTENT_HOST,
       mode: 'dark',
       children: createElement(GpuiCameraModal, {
         cameraId: camera,

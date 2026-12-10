@@ -20,10 +20,11 @@ import {
   type HomeOnboardingConnectRequest,
   type HomeSessionStatusInfo,
 } from '@haus/ui/components';
-import type { HapticPort } from '@haus/ui/controls';
-import { HausUiProvider, Text } from '@haus/ui/primitives';
-import type { UiContentHost } from '@haus/ui/renderers';
-import type { DesktopWindowControlsMode, SafeAreaInsets } from '@haus/ui/tokens';
+import type { HapticPort } from '@kgx/haptics';
+import { HAUS_DOM_HOST } from '@haus/ui/web';
+import { KgxUiProvider, Text } from '@kgx/ui';
+import type { UiContentHost } from '@kgx/host';
+import type { DesktopWindowControlsMode, SafeAreaInsets } from '@kgx/ui';
 import type {
   CameraClientApi,
   CameraHttpViewer,
@@ -323,7 +324,8 @@ export function ClientLiveHome({
     : null;
 
   return (
-    <HausUiProvider
+    <KgxUiProvider
+      host={HAUS_DOM_HOST}
       mode={dark ? 'dark' : 'light'}
       liquidGlass={preferences.liquidGlass}
       reducedTransparency={reducedTransparency}
@@ -358,6 +360,6 @@ export function ClientLiveHome({
         backLabel={snapshot ? 'Back to home' : 'Back'}
         onExploreDemo={onExploreDemo}
       />
-    </HausUiProvider>
+    </KgxUiProvider>
   );
 }

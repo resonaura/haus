@@ -2,20 +2,21 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { isRecord } from '@haus/core/record';
-import { HaDeviceChart, formatChartNumber, type HaStatisticSample } from '../../../charts/index.js';
-import { colorToken, insets, px, SolidMaterial } from '../../../ir/index.js';
+import { formatChartNumber } from '@kgx/charts';
+import { HaDeviceChart, type HaStatisticSample } from '../../../charts/index.js';
+import { colorToken, insets, px, SolidMaterial } from '@kgx/ir';
 import {
   Card,
   Divider,
-  HausButton,
-  HausSegmentedControl,
+  KgxButton,
+  KgxSegmentedControl,
   Heading,
   Row,
   ScrollView,
   Stack,
   Text,
   TextInput,
-} from '../../../primitives/index.js';
+} from '@kgx/ui';
 import { UiIcon } from '../../icon.js';
 
 const ranges = [
@@ -251,7 +252,7 @@ export function StatisticsWorkspaceView({ request }: { readonly request?: Statis
             }}
           />
           {filtered.map((item) => (
-            <HausButton
+            <KgxButton
               key={item.id}
               size="sm"
               variant={selected?.id === item.id ? 'filled' : 'plain'}
@@ -260,7 +261,7 @@ export function StatisticsWorkspaceView({ request }: { readonly request?: Statis
               <Text size={12} style={{ typography: { maxLines: 1, truncate: true } }}>
                 {item.label}
               </Text>
-            </HausButton>
+            </KgxButton>
           ))}
         </ScrollView>
 
@@ -280,7 +281,7 @@ export function StatisticsWorkspaceView({ request }: { readonly request?: Statis
                 </Text>
               )}
             </Stack>
-            <HausSegmentedControl
+            <KgxSegmentedControl
               id="statistic-range"
               aria-label="History range"
               value={range}
@@ -290,7 +291,7 @@ export function StatisticsWorkspaceView({ request }: { readonly request?: Statis
           </Row>
 
           {metricOptions.length > 1 && (
-            <HausSegmentedControl<MetricKey>
+            <KgxSegmentedControl<MetricKey>
               id="statistic-metric"
               aria-label="Statistic metric"
               value={effectiveMetric}
@@ -304,7 +305,7 @@ export function StatisticsWorkspaceView({ request }: { readonly request?: Statis
               <Text tone="critical" role="alert">
                 {error}
               </Text>
-              <HausButton onPress={() => setRefresh((v) => v + 1)}>Retry</HausButton>
+              <KgxButton onPress={() => setRefresh((v) => v + 1)}>Retry</KgxButton>
             </Row>
           ) : loading ? (
             <Text tone="muted" role="status">

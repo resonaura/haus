@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { ReactNode } from 'react';
-import { insets, pct, px } from '../../ir/geometry.js';
+import { insets, pct, px } from '@kgx/ir';
 import { cameraPopupSurface } from './surfaces.js';
-import type { UiStyleSpec } from '../../ir/node.js';
-import { Box, HausScrollArea, Stack, useHausUi } from '../../primitives/index.js';
-import { useDialogTransition } from '../../primitives/dialog-motion.js';
+import type { UiStyleSpec } from '@kgx/ir';
+import { Box, KgxScrollArea, Stack, useKgxUi } from '@kgx/ui';
+import { useDialogTransition } from '@kgx/ui/dialog-motion';
 
 export function CameraFloatingPanel({
   open,
@@ -18,7 +18,7 @@ export function CameraFloatingPanel({
   readonly className?: string;
   readonly style?: UiStyleSpec;
 }) {
-  const { viewport } = useHausUi();
+  const { viewport } = useKgxUi();
   const { mounted, closing } = useDialogTransition({
     open,
     reducedMotion: viewport.reducedMotion,
@@ -58,7 +58,7 @@ export function CameraFloatingPanel({
         pointerEvents: open ? 'auto' : 'none',
       }}
     >
-      <HausScrollArea
+      <KgxScrollArea
         hideScrollBar
         size={0}
         edges={[]}
@@ -71,7 +71,7 @@ export function CameraFloatingPanel({
         >
           {children}
         </Stack>
-      </HausScrollArea>
+      </KgxScrollArea>
     </Box>
   );
 }

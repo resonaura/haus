@@ -5,8 +5,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { LightEffectsPanel, PowerStripPanel } from '../src/components/index.js';
-import { insets } from '../src/ir/index.js';
-import { HausUiProvider, ProgressiveBlur } from '../src/primitives/index.js';
+import { insets } from '@kgx/ir';
+import { KgxUiProvider, ProgressiveBlur } from '@kgx/ui';
 
 describe('shared camera and device effects', () => {
   it('composes increasingly strong masked DOM blur and respects reduced transparency', () => {
@@ -20,7 +20,7 @@ describe('shared camera and device effects', () => {
     expect(markup).toContain('backdrop-filter:blur(12px)');
     expect(markup.match(/;mask-image:linear-gradient/g)).toHaveLength(3);
     const reduced = renderToStaticMarkup(
-      createElement(HausUiProvider, { reducedTransparency: true }, blur),
+      createElement(KgxUiProvider, { reducedTransparency: true }, blur),
     );
     expect(reduced).not.toContain('backdrop-filter');
   });

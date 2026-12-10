@@ -31,15 +31,7 @@ import {
   type SecondaryEntityControlItem,
   type StatisticsRequest,
 } from '@haus/ui/components';
-import {
-  HausButton,
-  HausDialog,
-  Row,
-  Stack,
-  Text,
-  useHausUi,
-  type GlassRimProps,
-} from '@haus/ui/primitives';
+import { KgxButton, KgxDialog, Row, Stack, Text, useKgxUi, type GlassRimProps } from '@kgx/ui';
 import { availableAction, type DeviceControl } from '@haus/ha/view/home/actions';
 import { DeviceControls } from './controls.js';
 import type { HomeDevice } from './model.js';
@@ -78,7 +70,7 @@ export function DeviceDetailsModal({
   readonly onManage?: (url: string) => void;
 }) {
   const { accessory } = device;
-  const { viewport } = useHausUi();
+  const { viewport } = useKgxUi();
   const lightGroup = accessory.lightGroup;
   const [tab, setTab] = useState<DeviceDetailTabKey>('controls');
   const [selectedHistoryId, setSelectedHistoryId] = useState('');
@@ -233,7 +225,7 @@ export function DeviceDetailsModal({
               Updating…
             </Text>
           )}
-          <HausButton
+          <KgxButton
             id={`device-${device.id}-favorite`}
             size="sm"
             variant={device.favorite ? 'filled' : 'plain'}
@@ -242,7 +234,7 @@ export function DeviceDetailsModal({
           >
             <UiIcon name="heart" size={13} />
             <Text size={11.5}>{device.favorite ? 'Remove favorite' : 'Add to favorites'}</Text>
-          </HausButton>
+          </KgxButton>
         </Row>
       </Row>
       <DeviceControls
@@ -392,7 +384,7 @@ export function DeviceDetailsModal({
   const pinMediaRemote = hasMediaRemote && viewport.width >= 680;
 
   return (
-    <HausDialog
+    <KgxDialog
       title={device.name}
       onClose={onClose}
       size={
@@ -415,6 +407,6 @@ export function DeviceDetailsModal({
         details={detailsContent}
         settings={settingsContent}
       />
-    </HausDialog>
+    </KgxDialog>
   );
 }

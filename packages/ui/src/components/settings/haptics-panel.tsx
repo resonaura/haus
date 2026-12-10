@@ -6,16 +6,8 @@ import {
   NOSPEAKER_NOTICE,
   type HapticPreferences,
   type HapticState,
-} from '../../controls/haptics.js';
-import {
-  HausButton,
-  HausSlider,
-  HausSwitch,
-  Row,
-  Stack,
-  Text,
-  useHausUi,
-} from '../../primitives/index.js';
+} from '@kgx/haptics';
+import { KgxButton, KgxSlider, KgxSwitch, Row, Stack, Text, useKgxUi } from '@kgx/ui';
 
 const unavailable: HapticState = {
   preferences: DEFAULT_HAPTICS,
@@ -25,7 +17,7 @@ const unavailable: HapticState = {
 const subscribe = () => () => undefined;
 
 export function HapticSettingsPanel() {
-  const { haptics } = useHausUi();
+  const { haptics } = useKgxUi();
   const state = useSyncExternalStore(
     haptics?.subscribe ?? subscribe,
     haptics?.getSnapshot ?? (() => unavailable),
@@ -59,19 +51,19 @@ export function HapticSettingsPanel() {
           ? 'Saved on this device. Power and lock actions use the system haptic engine.'
           : 'Saved on this computer. Power and lock actions follow your trackpad click, with distinct feedback for each action.'}
       </Text>
-      <HausSwitch
+      <KgxSwitch
         label="Haptic feedback"
         checked={prefs.enabled}
         disabled={pending}
         onChange={(enabled) => void save({ enabled })}
       />
-      <HausSwitch
+      <KgxSwitch
         label="Slider steps"
         checked={prefs.detents}
         disabled={pending || !prefs.enabled}
         onChange={(detents) => void save({ detents })}
       />
-      <HausSwitch
+      <KgxSwitch
         label={touch ? 'Power & lock feedback' : 'Trackpad feedback for power & locks'}
         checked={prefs.activation}
         disabled={pending || !prefs.enabled}
@@ -82,7 +74,7 @@ export function HapticSettingsPanel() {
           {state.controls?.profiles !== false && (
             <Row gapPx={8}>
               {(['relay', 'soft'] as const).map((style) => (
-                <HausButton
+                <KgxButton
                   key={style}
                   size="sm"
                   variant={prefs.style === style ? 'filled' : 'plain'}
@@ -91,12 +83,12 @@ export function HapticSettingsPanel() {
                   onPress={() => void save({ style })}
                 >
                   {style === 'relay' ? 'Relay click' : 'Soft click'}
-                </HausButton>
+                </KgxButton>
               ))}
             </Row>
           )}
           {state.controls?.intensity !== false && (
-            <HausSlider
+            <KgxSlider
               label="Strength"
               value={prefs.intensity}
               min={0.05}
@@ -111,7 +103,7 @@ export function HapticSettingsPanel() {
             />
           )}
           {state.controls?.delay !== false && (
-            <HausSlider
+            <KgxSlider
               label="Delay after click"
               value={prefs.delayMs}
               min={0}
@@ -131,14 +123,14 @@ export function HapticSettingsPanel() {
       <Text size={10} tone="secondary">
         Actuator technique: nospeaker by Cody Collier · MIT.
       </Text>
-      <HausButton
+      <KgxButton
         variant="plain"
         size="sm"
         aria-expanded={showLicense}
         onPress={() => setShowLicense(!showLicense)}
       >
         nospeaker license
-      </HausButton>
+      </KgxButton>
       {showLicense && (
         <Text size={10} tone="secondary">
           {NOSPEAKER_NOTICE}

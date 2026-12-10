@@ -2,7 +2,7 @@
 
 import { expect, it } from 'vitest';
 import { CameraChromeContrast } from '../../src/components/cameras/chrome/contrast.js';
-import type { HostPixelSample } from '../../src/renderers/host-media.js';
+import type { HostPixelSample } from '@kgx/host';
 
 function frame(bright: boolean | 'right', format: 'rgba' | 'bgra' = 'rgba'): HostPixelSample {
   const pixels = new Uint8Array(128 * 72 * 4);

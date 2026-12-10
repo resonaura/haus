@@ -1,21 +1,21 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { useTouchBar } from '@haus/touchbar/react';
+import { useTouchBar } from '@kgx/touchbar/react';
 import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
-import { insets, pct, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
+import { insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
 import {
   Box,
-  HausDialog,
+  KgxDialog,
   Popover,
   Row,
   Stack,
   Text,
-  useHausDialogAnimating,
-  useHausDialogClose,
-  useHausDialogClosing,
-  useHausUi,
-} from '../../primitives/index.js';
+  useKgxDialogAnimating,
+  useKgxDialogClose,
+  useKgxDialogClosing,
+  useKgxUi,
+} from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import {
   CameraStageBackdrop,
@@ -93,9 +93,9 @@ function CameraModalSurface({
   readonly contrast: CameraChromeContrast;
   readonly reducedTransparency: boolean;
 }) {
-  const closeDialog = useHausDialogClose() ?? onClose;
-  const closing = useHausDialogClosing();
-  const animating = useHausDialogAnimating();
+  const closeDialog = useKgxDialogClose() ?? onClose;
+  const closing = useKgxDialogClosing();
+  const animating = useKgxDialogAnimating();
   const dismissDrawersRef = useRef(onDismissDrawers);
   dismissDrawersRef.current = onDismissDrawers;
 
@@ -301,10 +301,10 @@ export function CameraModalView(props: CameraModalViewProps) {
   const contrast = useMemo(() => new CameraChromeContrast(), []);
   const {
     viewport: { reducedTransparency },
-  } = useHausUi();
+  } = useKgxUi();
   return (
     <CameraSurfaceTheme>
-      <HausDialog
+      <KgxDialog
         size="cover"
         chromeless
         title={props.title}
@@ -317,7 +317,7 @@ export function CameraModalView(props: CameraModalViewProps) {
           contrast={contrast}
           reducedTransparency={reducedTransparency}
         />
-      </HausDialog>
+      </KgxDialog>
     </CameraSurfaceTheme>
   );
 }

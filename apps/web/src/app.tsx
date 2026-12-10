@@ -23,7 +23,8 @@ import { ConnectedMediaCategoryBanner, ConnectedUniversalMediaView } from '@haus
 import { encodeHomeKitQr, encodeQrPayload } from '@haus/client/qr';
 import { resolveDemoSceneKey } from '@haus/core/transport';
 import type { HomeSessionStatusInfo } from '@haus/ui/components';
-import { HausUiProvider, Text } from '@haus/ui/primitives';
+import { HAUS_DOM_HOST } from '@haus/ui/web';
+import { KgxUiProvider, Text } from '@kgx/ui';
 import webPackage from '../package.json' with { type: 'json' };
 import { WebCameraVideo } from './components/camera-video.js';
 import { WebPairingGate } from './components/pairing-gate.js';
@@ -390,7 +391,8 @@ export function WebApp() {
   }
 
   return (
-    <HausUiProvider
+    <KgxUiProvider
+      host={HAUS_DOM_HOST}
       mode={effectiveDark ? 'dark' : 'light'}
       liquidGlass={state.preferences.liquidGlass}
       viewportWidth={viewportSize.width}
@@ -404,6 +406,6 @@ export function WebApp() {
         onRetryStatus={() => void runtime.start()}
         onExploreDemo={handleExploreDemo}
       />
-    </HausUiProvider>
+    </KgxUiProvider>
   );
 }

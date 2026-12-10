@@ -6,7 +6,7 @@
  */
 
 import type { ReactNode } from 'react';
-import { HausDialog } from '../primitives/index.js';
+import { KgxDialog } from '@kgx/ui';
 
 export function Dialog({
   title,
@@ -20,8 +20,8 @@ export function Dialog({
   className?: string;
 }) {
   return (
-    <HausDialog title={title} onClose={onClose} className={className} backdrop="blur" scrollable>
+    <KgxDialog title={title} onClose={onClose} className={className} backdrop="blur" scrollable>
       {children}
-    </HausDialog>
+    </KgxDialog>
   );
 }

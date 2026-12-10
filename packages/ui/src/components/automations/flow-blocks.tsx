@@ -1,20 +1,20 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { statePresetsForEntity, type AutomationTriggerBlock } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
+import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
 import {
   Box,
-  HausButton,
-  HausSelect,
+  KgxButton,
+  KgxSelect,
   Pressable,
   Row,
   Stack,
   Text,
   TextInput,
-  useHausUi,
-} from '../../primitives/index.js';
-import { GlassRim } from '../../primitives/glass-rim.js';
+  useKgxUi,
+} from '@kgx/ui';
+import { GlassRim } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import type { UiIconName } from '../icons.js';
 import { automationPillStyle, getAutomationNeutralTokens } from './theme.js';
@@ -93,7 +93,7 @@ export function AutomationWhenCard({
   readonly onChange: (next: AutomationTriggerBlock) => void;
   readonly onRemove: () => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const neutral = getAutomationNeutralTokens(theme.mode);
 
   const switchKind = (kind: EditableTriggerKind) => {
@@ -195,9 +195,9 @@ export function AutomationWhenCard({
         </Row>
 
         {canRemove && (
-          <HausButton variant="plain" size="sm" onPress={onRemove}>
+          <KgxButton variant="plain" size="sm" onPress={onRemove}>
             <UiIcon name="x" size={13} />
-          </HausButton>
+          </KgxButton>
         )}
       </Row>
 
@@ -252,7 +252,7 @@ export function AutomationWhenCard({
 
       {trigger.kind === 'device' && (
         <Stack gapPx={10}>
-          <HausSelect
+          <KgxSelect
             aria-label="Trigger accessory or sensor"
             value={trigger.entityId}
             options={entityOptions.filter((o) => !o.value.startsWith('event.'))}
@@ -295,7 +295,7 @@ export function AutomationWhenCard({
 
       {trigger.kind === 'threshold' && (
         <Stack gapPx={10}>
-          <HausSelect
+          <KgxSelect
             aria-label="Sensor entity"
             value={trigger.entityId}
             options={entityOptions.filter((o) => !o.value.startsWith('event.'))}

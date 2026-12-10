@@ -19,8 +19,8 @@ import {
   type RemovedRepository,
   type RpcRequest,
 } from '@haus/core/transport';
-import { pct } from '../../../ir/index.js';
-import { Box } from '../../../primitives/index.js';
+import { pct } from '@kgx/ir';
+import { Box } from '@kgx/ui';
 import { HacsRepositoryDetailsView } from '../hacs-details.js';
 import {
   AddHacsRepositoryModal,

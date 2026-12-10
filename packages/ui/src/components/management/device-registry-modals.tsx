@@ -1,18 +1,18 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
 import {
   Box,
-  HausButton,
-  HausDialog,
-  HausSelect,
-  HausSwitch,
+  KgxButton,
+  KgxDialog,
+  KgxSelect,
+  KgxSwitch,
   Row,
   Stack,
   Text,
   TextInput,
-} from '../../primitives/index.js';
+} from '@kgx/ui';
 import { editorInputStyle } from './config-editor-sections.js';
 
 export interface PortableDeviceMoveItem {
@@ -53,7 +53,7 @@ export function RegistryDeviceModal({
   readonly onClose: () => void;
 }) {
   return (
-    <HausDialog
+    <KgxDialog
       size="md"
       title="Device settings"
       subtitle={subtitle}
@@ -63,10 +63,10 @@ export function RegistryDeviceModal({
       }}
       footer={
         <Row justify="end" gapPx={8} style={{ layout: { width: pct(100) } }}>
-          <HausButton variant="plain" disabled={busy} onPress={onClose}>
+          <KgxButton variant="plain" disabled={busy} onPress={onClose}>
             <Text size={13}>Cancel</Text>
-          </HausButton>
-          <HausButton
+          </KgxButton>
+          <KgxButton
             id="registry-device-save"
             variant="filled"
             disabled={busy || !canEdit || !name.trim()}
@@ -79,7 +79,7 @@ export function RegistryDeviceModal({
             >
               {busy ? 'Saving…' : 'Save'}
             </Text>
-          </HausButton>
+          </KgxButton>
         </Row>
       }
     >
@@ -133,7 +133,7 @@ export function RegistryDeviceModal({
           <Text size={12} weight={600} tone="muted">
             Room
           </Text>
-          <HausSelect
+          <KgxSelect
             id="registry-device-room"
             aria-label="Room"
             value={areaId}
@@ -149,7 +149,7 @@ export function RegistryDeviceModal({
           </Text>
         )}
       </Stack>
-    </HausDialog>
+    </KgxDialog>
   );
 }
 
@@ -181,7 +181,7 @@ export function DeviceMoveModal({
   readonly onClose: () => void;
 }) {
   return (
-    <HausDialog
+    <KgxDialog
       size="md"
       title="Move devices"
       subtitle={`Give ${deviceCount === 1 ? 'this device' : `${deviceCount} devices`} a new place in your home.`}
@@ -191,10 +191,10 @@ export function DeviceMoveModal({
       }}
       footer={
         <Row justify="end" gapPx={8} style={{ layout: { width: pct(100) } }}>
-          <HausButton variant="plain" disabled={busy} onPress={onClose}>
+          <KgxButton variant="plain" disabled={busy} onPress={onClose}>
             <Text size={13}>Cancel</Text>
-          </HausButton>
-          <HausButton
+          </KgxButton>
+          <KgxButton
             id="device-move-confirm"
             variant="filled"
             disabled={busy || !destination || !plan.length}
@@ -209,7 +209,7 @@ export function DeviceMoveModal({
                 ? 'Moving…'
                 : `Move ${plan.length || deviceCount} ${plan.length === 1 ? 'device' : 'devices'}`}
             </Text>
-          </HausButton>
+          </KgxButton>
         </Row>
       }
     >
@@ -218,7 +218,7 @@ export function DeviceMoveModal({
           <Text size={12} weight={600} tone="muted">
             Destination room
           </Text>
-          <HausSelect
+          <KgxSelect
             id="device-move-destination"
             aria-label="Destination room"
             value={destination}
@@ -229,7 +229,7 @@ export function DeviceMoveModal({
         </Stack>
 
         {hasOverrides && (
-          <HausSwitch
+          <KgxSwitch
             id="device-move-overrides"
             label="Also move controls assigned to another room"
             aria-label="Also move controls assigned to another room"
@@ -268,6 +268,6 @@ export function DeviceMoveModal({
           </Text>
         )}
       </Stack>
-    </HausDialog>
+    </KgxDialog>
   );
 }

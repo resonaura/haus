@@ -4,12 +4,12 @@ import { mkdir } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { useState } from 'react';
 import sharp from 'sharp';
-import { App, InProcessBackend, liveRendererAsTest } from '@gpuix/react/automation';
+import { App, InProcessBackend, liveRendererAsTest } from '@kgx/react/automation';
 import { cameraControls } from '@haus/ha/view/controls/camera';
 import { CameraHomeKitActions, CameraMetadata, CameraRelatedControls } from '@haus/ui/components';
-import { HausUiProvider, Stack } from '@haus/ui/primitives';
-import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import { px } from '@haus/ui/ir';
+import { KgxUiProvider, Stack } from '@kgx/ui';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import { px } from '@kgx/ir';
 import { GpuiWindow } from '../../../../src/gpui/window.js';
 import { encodeHomeKitQr } from '@haus/client/qr';
 
@@ -94,9 +94,9 @@ function Fixture() {
   );
 }
 window.mount(
-  <HausUiProvider mode="dark" contentHost={GPUIX_CONTENT_HOST}>
+  <KgxUiProvider mode="dark" contentHost={HAUS_CONTENT_HOST}>
     <Fixture />
-  </HausUiProvider>,
+  </KgxUiProvider>,
 );
 try {
   const app = new App(new InProcessBackend(liveRendererAsTest(window.renderer)));

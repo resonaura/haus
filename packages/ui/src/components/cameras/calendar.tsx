@@ -1,16 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useEffect, useState } from 'react';
-import { px } from '../../ir/geometry.js';
-import {
-  Button,
-  HausCalendar,
-  Popover,
-  Pressable,
-  Stack,
-  Text,
-  ToolbarGroup,
-} from '../../primitives/index.js';
+import { px } from '@kgx/ir';
+import { Button, KgxCalendar, Popover, Pressable, Stack, Text, ToolbarGroup } from '@kgx/ui';
 import { CameraControlIcon, CameraControlText } from './chrome/glyph.js';
 import { useCameraControlGlass } from './surfaces.js';
 
@@ -104,7 +96,7 @@ export function CameraRecordingCalendar({
         }
       >
         <Stack gapPx={10} style={{ layout: { width: px(270) } }}>
-          <HausCalendar
+          <KgxCalendar
             dayShape="circle"
             ariaLabel="Recording date"
             value={day}

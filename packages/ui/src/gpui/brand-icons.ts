@@ -21,7 +21,7 @@ import type {
   BrandIconPort,
   DecoratedBrandTile,
   RenderedBrandTile,
-} from '../primitives/brand-port.js';
+} from '../components/brand/port.js';
 
 /**
  * Baseline per-side shadow bleed fraction relative to the visible squircle body (`>= 12pt` per side).

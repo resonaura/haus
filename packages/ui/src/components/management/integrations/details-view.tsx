@@ -7,17 +7,9 @@
 
 import { useState } from 'react';
 import type { RepairIssueRecord, UnifiedUpdateRecord } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px, rgba } from '../../../ir/geometry.js';
-import { SolidMaterial } from '../../../ir/materials.js';
-import {
-  HausButton,
-  HausDialog,
-  Heading,
-  Row,
-  Stack,
-  Text,
-  useHausUi,
-} from '../../../primitives/index.js';
+import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { KgxButton, KgxDialog, Heading, Row, Stack, Text, useKgxUi } from '@kgx/ui';
 import {
   BrandIcon,
   ManagementEmptyCard,
@@ -108,7 +100,7 @@ export function IntegrationDetailsView({
   readonly onOpenExternal?: (url: string) => void;
   readonly onOpenDevice?: (deviceId: string) => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const dark = theme.mode === 'dark';
   const primaryFg = dark ? '#101010' : '#ffffff';
   const [searchQuery, setSearchQuery] = useState('');
@@ -132,13 +124,13 @@ export function IntegrationDetailsView({
   return (
     <Stack gapPx={16} style={{ layout: { width: pct(100), flexShrink: 0 } }}>
       <Row align="center" justify="between" gapPx={10} wrap style={{ layout: { width: pct(100) } }}>
-        <HausButton id="integration-detail-back" variant="plain" size="sm" onPress={onBack}>
+        <KgxButton id="integration-detail-back" variant="plain" size="sm" onPress={onBack}>
           <UiIcon name="arrow-left" size={16} />
           <Text size={13}>Integrations</Text>
-        </HausButton>
+        </KgxButton>
         <Row align="center" gapPx={8} wrap>
           {documentationUrl && onOpenExternal && (
-            <HausButton
+            <KgxButton
               id="integration-detail-docs"
               variant="plain"
               size="sm"
@@ -146,16 +138,16 @@ export function IntegrationDetailsView({
             >
               <Text size={12.5}>Documentation</Text>
               <UiIcon name="external-link" size={13} />
-            </HausButton>
+            </KgxButton>
           )}
           {onOpenHacs && (
-            <HausButton variant="plain" size="sm" onPress={onOpenHacs}>
+            <KgxButton variant="plain" size="sm" onPress={onOpenHacs}>
               <UiIcon name="sparkles" size={14} />
               <Text size={12.5}>Open in HACS</Text>
-            </HausButton>
+            </KgxButton>
           )}
           {updateItem?.updateAvailable && onInstallUpdate && canManage && (
-            <HausButton
+            <KgxButton
               id="integration-detail-update"
               variant="plain"
               size="sm"
@@ -168,10 +160,10 @@ export function IntegrationDetailsView({
                   ? 'Updating…'
                   : `Update to ${updateItem.latestVersion}`}
               </Text>
-            </HausButton>
+            </KgxButton>
           )}
           {canManage && onAddEntry && (
-            <HausButton
+            <KgxButton
               id="integration-detail-add-entry"
               variant="filled"
               size="sm"
@@ -185,7 +177,7 @@ export function IntegrationDetailsView({
               >
                 Add entry
               </Text>
-            </HausButton>
+            </KgxButton>
           )}
         </Row>
       </Row>
@@ -328,7 +320,7 @@ export function IntegrationDetailsView({
       </Stack>
 
       {confirmDelete && (
-        <HausDialog
+        <KgxDialog
           size="sm"
           eyebrow="REMOVE INTEGRATION"
           title={`Delete ${confirmDelete.title}?`}
@@ -337,10 +329,10 @@ export function IntegrationDetailsView({
           onClose={() => setConfirmDelete(null)}
           footer={
             <Row justify="end" gapPx={8} style={{ layout: { width: pct(100) } }}>
-              <HausButton variant="plain" onPress={() => setConfirmDelete(null)}>
+              <KgxButton variant="plain" onPress={() => setConfirmDelete(null)}>
                 <Text size={12.5}>Cancel</Text>
-              </HausButton>
-              <HausButton
+              </KgxButton>
+              <KgxButton
                 id="integration-confirm-delete"
                 variant="filled"
                 destructive
@@ -358,7 +350,7 @@ export function IntegrationDetailsView({
                 >
                   Delete entry
                 </Text>
-              </HausButton>
+              </KgxButton>
             </Row>
           }
         >
@@ -366,7 +358,7 @@ export function IntegrationDetailsView({
             Devices associated exclusively with this entry will stop updating until the integration
             is configured again.
           </Text>
-        </HausDialog>
+        </KgxDialog>
       )}
     </Stack>
   );

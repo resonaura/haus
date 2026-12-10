@@ -2,15 +2,15 @@
 
 import assert from 'node:assert/strict';
 import { createElement, useState } from 'react';
-import { createTestRoot, hasNativeTestRenderer } from '@gpuix/react/testing';
+import { createTestRoot, hasNativeTestRenderer } from '@kgx/react/testing';
 import {
   IntegrationsOverviewView,
   resetBrandIconCacheForTesting,
   type BrandIconPort,
   type PortableIntegrationCardItem,
 } from '@haus/ui/components';
-import { applyBrandIconDropShadow, GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import { HausUiProvider } from '@haus/ui/primitives';
+import { HAUS_CONTENT_HOST, applyBrandIconDropShadow } from '@haus/ui/gpui';
+import { KgxUiProvider } from '@kgx/ui';
 import { requireGpuiBun } from '../../../src/gpui/bun.js';
 import { createGpuiBrandIconsBridge } from '../../../src/gpui/home/brand-service.js';
 
@@ -124,8 +124,8 @@ async function verifyIntegrationsIconsSettleWithoutLoop(): Promise<void> {
     const [tick, setTick] = useState(0);
     bumpParent = () => setTick((n) => n + 1);
     return createElement(
-      HausUiProvider,
-      { mode: 'dark', contentHost: GPUIX_CONTENT_HOST, brandIcons: port },
+      KgxUiProvider,
+      { mode: 'dark', contentHost: HAUS_CONTENT_HOST, extensions: { brandIcons: port } },
       createElement(IntegrationsOverviewView, {
         columns: 3,
         query: '',

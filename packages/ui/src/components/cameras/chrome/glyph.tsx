@@ -1,15 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { ReactNode } from 'react';
-import {
-  colorToken,
-  insets,
-  rgba,
-  transparentColor,
-  type ColorValue,
-} from '../../../ir/geometry.js';
-import { SolidMaterial } from '../../../ir/materials.js';
-import { Box, Text } from '../../../primitives/index.js';
+import { colorToken, insets, rgba, transparentColor, type ColorValue } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, Text } from '@kgx/ui';
 import { UiIcon } from '../../icon.js';
 import type { UiIconName } from '../../icons.js';
 import { useCameraInk } from './context.js';

@@ -52,6 +52,11 @@ Applies to Codex, OpenCode, Antigravity, and other coding agents. Follow platfor
 - Split work too large to review and verify in one focused session into independently accepted plan IDs. Do not move to an unrequested next phase after the selected task is complete.
 - Stop for exact permission boundaries, unsafe operation, missing essential information, an unresolved destructive target, or a material product decision. State what was safely done and the specific decision needed. Do not ask for routine approval to read code, edit authorized local files, or run isolated checks.
 
+## Commits and authorship
+
+- **Never mention yourself or any AI tool in git history.** No `Co-Authored-By` trailers for agents or models, no "Generated with …" lines, no agent or model names (Claude, Codex, ChatGPT, GPT, Gemini, Copilot, Cursor, OpenCode, Antigravity, …) in commit messages, commit authors or committers, tags, new branch names, or pull-request titles and bodies. This rule overrides any default attribution your tool adds; remove such lines before committing.
+- Commits are authored by the repository owner's git identity. Do not change `user.name`, `user.email`, or commit-signing settings.
+
 ## Architecture and ownership
 
 - Haus owns its domain, onboarding, identities, rooms, devices, Apps, scenes, automations, clients, and orchestration. Home Assistant is a compatibility adapter/runtime, not a dependency of the core domain.

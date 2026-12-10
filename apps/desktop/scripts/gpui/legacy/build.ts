@@ -14,7 +14,7 @@ import { requireGpuiBun } from '../../../src/gpui/bun.js';
 requireGpuiBun();
 
 const SHIMMED_PACKAGES = new Set<string>([
-  '@gpuix/native',
+  '@kgx/native',
   '@napi-rs/canvas',
   '@napi-rs/keyring',
   'koffi',

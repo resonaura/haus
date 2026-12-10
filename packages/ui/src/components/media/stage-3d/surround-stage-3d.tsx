@@ -20,11 +20,11 @@ import {
   type ThreeFrameContext,
   type ThreeSceneContext,
   type ThreeTapEvent,
-} from '../../../canvas/index.js';
-import { colorToken, corners, insets, pct, px, rgba } from '../../../ir/geometry.js';
-import { SolidMaterial } from '../../../ir/materials.js';
-import { Box, Pressable, Row, Text } from '../../../primitives/index.js';
-import { useHausUi } from '../../../primitives/context.js';
+} from '@kgx/canvas';
+import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, Pressable, Row, Text } from '@kgx/ui';
+import { useKgxUi } from '@kgx/ui';
 import { getRouteMeter, subscribeRouteMeter } from '../meter-bar.js';
 import {
   getStageCameraPreset,
@@ -89,7 +89,7 @@ export function SurroundStage3d({
   onSelectRole,
   onTestSpeaker,
 }: SurroundStage3dProps) {
-  const ui = useHausUi();
+  const ui = useKgxUi();
   const palette = useMemo(() => deriveStagePalette(ui.theme), [ui.theme]);
   const reducedMotion = ui.viewport.reducedMotion;
   const stereoPair = isStereoPairRoles(activeRoles);

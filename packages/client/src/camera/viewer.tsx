@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useCallback, useState } from 'react';
-import type { HostVideoFramePlayback } from '@haus/ui/renderers';
+import type { HostVideoFramePlayback } from '@kgx/host';
 import { CameraVideo, DeviceTile } from '@haus/ui/components';
-import { HausButton, Stack, Text } from '@haus/ui/primitives';
-import { colorToken, pct, px, SolidMaterial, type UiStyleSpec } from '@haus/ui/ir';
+import { KgxButton, Stack, Text } from '@kgx/ui';
+import { colorToken, pct, px, SolidMaterial, type UiStyleSpec } from '@kgx/ir';
 import type { CameraStreamPort } from './ports.js';
 
 const videoStyle: UiStyleSpec = {
@@ -49,7 +49,7 @@ function CameraFrame({ hub, id, streams }: { hub: string; id: string; streams: C
           <Text tone="critical" role="alert">
             Live playback stopped.
           </Text>
-          <HausButton
+          <KgxButton
             variant="plain"
             onPress={() => {
               setState('connecting');
@@ -57,7 +57,7 @@ function CameraFrame({ hub, id, streams }: { hub: string; id: string; streams: C
             }}
           >
             Retry
-          </HausButton>
+          </KgxButton>
         </Stack>
       )}
     </Stack>

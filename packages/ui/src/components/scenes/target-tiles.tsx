@@ -6,9 +6,9 @@ import {
   type SceneEntityLike,
 } from '@haus/core/transport';
 import type { DeviceCategory } from '../../categories/index.js';
-import { colorToken, corners, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { Box } from '../../primitives/index.js';
+import { colorToken, corners, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box } from '@kgx/ui';
 import type { DeviceBrandIconInput } from '../brand/types.js';
 import { DeviceTile } from '../devices/device.js';
 import { parseCssColor } from '../devices/tile-theme.js';

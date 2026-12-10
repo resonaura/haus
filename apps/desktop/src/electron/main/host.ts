@@ -18,13 +18,13 @@ import {
 } from '@haus/host/runtime/brand-icons';
 import { HostHomeRuntime } from '@haus/host/runtime/home-runtime';
 import type { HostHomeAppearance, HostHomeBrandIconsContext } from '@haus/host/runtime/state';
-import type { TouchBarSnapshot } from '@haus/touchbar';
+import type { TouchBarSnapshot } from '@kgx/touchbar';
 import type {
   BrandIconTileResult,
   BrandIconTileStyleRequest,
   PickTextFileOptions,
 } from '@haus/ui/components';
-import type { HapticEffect, HapticPreferences } from '@haus/ui/controls';
+import type { HapticEffect, HapticPreferences } from '@kgx/haptics';
 import {
   ELECTRON_CHANNELS as C,
   type ElectronAlertsManagementRequest,
@@ -32,17 +32,19 @@ import {
   type ElectronRegistryRequest,
   type ElectronServersRequest,
 } from '../shared/electron-bridge.js';
-import { validateFailure, type FailureReport, type RecoveryInfo } from '../shared/recovery.js';
+import { applyElectronTouchBar, ElectronPlatformServices } from './host-platform.js';
 import {
-  applyElectronTouchBar,
-  ElectronPlatformServices,
   openSafeExternalUrl,
   pickNativeTextFile,
   showNativeContextMenu,
-} from './host-platform.js';
+  validateFailure,
+  type ElectronWindowAction,
+  type ElectronWindowChromeController,
+  type FailureReport,
+  type RecoveryInfo,
+} from '@kgx/host-electron';
 import { ElectronMediaBridge } from './media-protocol.js';
 import type { SecureStore } from './secure-store.js';
-import type { ElectronWindowChromeController } from './window-chrome.js';
 
 interface ElectronBrandBridge {
   resolveTile(
@@ -347,9 +349,7 @@ export class ElectronHostController {
       this.platform.stopSystemAudioRoute(routeId),
     );
     this.handle(C.windowChrome, () => this.chrome.getSnapshot());
-    this.handle(C.windowAction, (action: 'close' | 'minimize' | 'maximize' | 'fullscreen') =>
-      this.chrome.perform(action),
-    );
+    this.handle(C.windowAction, (action: ElectronWindowAction) => this.chrome.perform(action));
     this.handle(C.openExternal, (url: string) => openSafeExternalUrl(url));
     this.handle(C.showContextMenu, (items: readonly NativeContextMenuOption[]) =>
       showNativeContextMenu(this.window, items),

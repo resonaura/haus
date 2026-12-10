@@ -5,8 +5,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { px } from '../../ir/geometry.js';
-import { VectorGraphic } from '../../primitives/media.js';
+import { px } from '@kgx/ir';
+import { VectorGraphic } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import { DEVICE_ICONS, type UiIconName } from '../icons.js';
 import { resolveDeviceBrandArtwork } from './device-artworks.js';

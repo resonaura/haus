@@ -4,13 +4,15 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createTestRoot, hasNativeTestRenderer, type TestRenderer } from '@gpuix/react/testing';
-import { ChartCard, HaDeviceChart } from '@haus/ui/charts';
+import { createTestRoot, hasNativeTestRenderer, type TestRenderer } from '@kgx/react/testing';
+import { ChartCard } from '@kgx/charts';
+import { HaDeviceChart } from '@haus/ui/charts';
 import { ServerOverviewTab } from '@haus/ui/components';
 import { buildDemoServersState } from '@haus/core/transport';
-import { GPUIX_CONTENT_HOST, installGpuiCanvasGlobals } from '@haus/ui/gpui';
-import { colorToken, insets, pct, px, SolidMaterial, Theme } from '@haus/ui/ir';
-import { Box, Grid, HausUiProvider, Heading, Row, Text } from '@haus/ui/primitives';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import { installKgxCanvasGlobals } from '@kgx/renderer-canvas';
+import { colorToken, insets, pct, px, SolidMaterial, Theme } from '@kgx/ir';
+import { Box, Grid, KgxUiProvider, Heading, Row, Text } from '@kgx/ui';
 import { requireGpuiBun } from '../../../src/gpui/bun.js';
 import {
   CLIMATE_HISTORY,
@@ -23,7 +25,7 @@ import {
 
 requireGpuiBun();
 assert(hasNativeTestRenderer, 'GPUIX native test renderer is required');
-installGpuiCanvasGlobals();
+installKgxCanvasGlobals();
 
 const captureDir = process.env.HAUS_VISUAL_OUT_DIR;
 const scratchDir = captureDir ?? tmpdir();
@@ -56,7 +58,7 @@ function ChartsGallery({
   readonly themePreset?: 'haus' | 'ocean';
 }) {
   return (
-    <HausUiProvider mode={mode} theme={Theme.preset(themePreset)} contentHost={GPUIX_CONTENT_HOST}>
+    <KgxUiProvider mode={mode} theme={Theme.preset(themePreset)} contentHost={HAUS_CONTENT_HOST}>
       <Box
         style={{
           layout: {
@@ -203,13 +205,13 @@ function ChartsGallery({
           />
         </Grid>
       </Box>
-    </HausUiProvider>
+    </KgxUiProvider>
   );
 }
 
 function StatisticalGallery({ mode }: { readonly mode: 'dark' | 'light' }) {
   return (
-    <HausUiProvider mode={mode} theme={Theme.preset('ocean')} contentHost={GPUIX_CONTENT_HOST}>
+    <KgxUiProvider mode={mode} theme={Theme.preset('ocean')} contentHost={HAUS_CONTENT_HOST}>
       <Box
         style={{
           layout: {
@@ -333,7 +335,7 @@ function StatisticalGallery({ mode }: { readonly mode: 'dark' | 'light' }) {
           />
         </Grid>
       </Box>
-    </HausUiProvider>
+    </KgxUiProvider>
   );
 }
 
@@ -342,7 +344,7 @@ function ServerLiveGallery({ mode }: { readonly mode: 'dark' | 'light' }) {
   const server = demo.servers[0]!;
   const history = demo.historyByServerId?.[server.id] ?? [];
   return (
-    <HausUiProvider mode={mode} theme={Theme.preset('haus')} contentHost={GPUIX_CONTENT_HOST}>
+    <KgxUiProvider mode={mode} theme={Theme.preset('haus')} contentHost={HAUS_CONTENT_HOST}>
       <Box
         style={{
           layout: {
@@ -360,7 +362,7 @@ function ServerLiveGallery({ mode }: { readonly mode: 'dark' | 'light' }) {
         </Heading>
         <ServerOverviewTab server={server} history={history} onSelectTab={() => undefined} />
       </Box>
-    </HausUiProvider>
+    </KgxUiProvider>
   );
 }
 

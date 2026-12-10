@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useRef, useState } from 'react';
-import { HausForm } from '../primitives/feedback.js';
-import { HausButton } from '../primitives/controls.js';
-import { Box, Stack, Text } from '../primitives/elements.js';
-import { TextInput } from '../primitives/media.js';
-import { colorToken, corners, insets, px } from '../ir/geometry.js';
-import { SolidMaterial } from '../ir/materials.js';
+import { KgxForm } from '@kgx/ui';
+import { KgxButton } from '@kgx/ui';
+import { Box, Stack, Text } from '@kgx/ui';
+import { TextInput } from '@kgx/ui';
+import { colorToken, corners, insets, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
 import { Dialog } from './dialog.js';
 
 export function RoomNameEditor({
@@ -96,10 +96,10 @@ export function RoomNameEditor({
           portable ? { layout: { direction: 'row', justifyContent: 'end', gap: px(8) } } : undefined
         }
       >
-        <HausButton variant="plain" disabled={busy} onPress={close}>
+        <KgxButton variant="plain" disabled={busy} onPress={close}>
           Cancel
-        </HausButton>
-        <HausButton
+        </KgxButton>
+        <KgxButton
           id="room-save"
           type={portable ? 'button' : 'submit'}
           isPending={busy}
@@ -107,7 +107,7 @@ export function RoomNameEditor({
           onPress={portable ? () => void submit() : undefined}
         >
           {initialName === undefined ? 'Create room' : 'Save'}
-        </HausButton>
+        </KgxButton>
       </Box>
     </>
   );
@@ -120,7 +120,7 @@ export function RoomNameEditor({
       {portable ? (
         <Stack gapPx={10}>{content}</Stack>
       ) : (
-        <HausForm onSubmit={() => void submit()}>{content}</HausForm>
+        <KgxForm onSubmit={() => void submit()}>{content}</KgxForm>
       )}
     </Dialog>
   );

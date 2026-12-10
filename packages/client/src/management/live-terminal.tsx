@@ -17,8 +17,8 @@ import {
   type ConsoleConnectionState,
   type PendingHostKeyPrompt,
 } from '@haus/ui/components';
-import { colorToken, corners, insets, pct, px, rgba, SolidMaterial } from '@haus/ui/ir';
-import { Box, HausButton, Heading, Stack, Text, useHausUi } from '@haus/ui/primitives';
+import { colorToken, corners, insets, pct, px, rgba, SolidMaterial } from '@kgx/ir';
+import { Box, KgxButton, Heading, Stack, Text, useKgxUi } from '@kgx/ui';
 
 const NON_RETRYABLE_ERROR =
   /administrator|disabled|not trusted|could not be verified|not available|integrity|invalid encrypted|handshake|not found|Start this Docker|host with journalctl|container-backed|does not include an interactive shell|distroless/i;
@@ -89,7 +89,7 @@ export function ClientLiveTerminal({
   onSwitchToLogs,
   renderSurface,
 }: ClientLiveTerminalProps) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const readOnly = isReadOnlyTerminalTarget(target);
   const targetKey = JSON.stringify(target);
   const targetRef = useRef(target);
@@ -429,7 +429,7 @@ export function ClientLiveTerminal({
             {error}
           </Text>
           {onSwitchToLogs && (
-            <HausButton
+            <KgxButton
               id="console-switch-to-logs"
               variant="plain"
               size="sm"
@@ -437,7 +437,7 @@ export function ClientLiveTerminal({
             >
               <UiIcon name="file-text" size={14} />
               <Text size={12.5}>Open Live logs</Text>
-            </HausButton>
+            </KgxButton>
           )}
         </Stack>
       ) : (

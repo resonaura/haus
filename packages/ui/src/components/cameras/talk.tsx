@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { CameraTalkPort, CameraTalkSession } from '@haus/core/transport';
-import { Box, Button, HausSpinner, Row, Text } from '../../primitives/index.js';
-import { corners, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
+import { Box, Button, KgxSpinner, Row, Text } from '@kgx/ui';
+import { corners, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
 import { cameraGlass, useCameraControlGlass } from './surfaces.js';
 import { CameraControlIcon } from './chrome/glyph.js';
 import { CameraChromeScope } from './chrome/context.js';
@@ -101,7 +101,7 @@ export function CameraTalkControl({
           aria-pressed={state === 'speaking'}
           icon={
             state === 'connecting' ? (
-              <HausSpinner size={16} label="Connecting talkback" />
+              <KgxSpinner size={16} label="Connecting talkback" />
             ) : state === 'speaking' ? (
               <Row align="center" gapPx={2} ariaHidden style={{ pointerEvents: 'none' }}>
                 {[0.5, 0.8, 1, 0.8, 0.5].map((weight, index) => (

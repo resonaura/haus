@@ -13,9 +13,9 @@ import {
   type SpeakerRole,
 } from '@haus/core/media';
 import { useEffect, useRef, useState } from 'react';
-import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { HausButton, Pressable, Row, Select, Stack, Text } from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { KgxButton, Pressable, Row, Select, Stack, Text } from '@kgx/ui';
 import { SurroundStage3d } from './stage-3d/index.js';
 
 export const STAGE_ROLE_COORDS: Readonly<
@@ -197,7 +197,7 @@ export function SurroundStageEditor({
         </Row>
 
         {assignedRoles.length > 1 && onTestChannelTone && (
-          <HausButton
+          <KgxButton
             id="stage-test-all-speakers"
             size="sm"
             variant="plain"
@@ -205,7 +205,7 @@ export function SurroundStageEditor({
             onPress={runSequentialSweep}
           >
             {sweeping ? 'Testing speakers…' : 'Test all speakers'}
-          </HausButton>
+          </KgxButton>
         )}
       </Row>
 
@@ -223,14 +223,14 @@ export function SurroundStageEditor({
             {`Assign speaker for ${STAGE_ROLE_COORDS[selectedRole].label} (${selectedRole})`}
           </Text>
           {selectedDeviceId && onTestChannelTone && (
-            <HausButton
+            <KgxButton
               id={`test-tone-${selectedRole}`}
               size="sm"
               variant="plain"
               onPress={() => triggerTest(selectedDeviceId, selectedRole)}
             >
               Play safe test tone
-            </HausButton>
+            </KgxButton>
           )}
         </Row>
         <Select

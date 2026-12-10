@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import type { ReactNode } from 'react';
 import type { ActivityPerformanceProfile, ActivityTargetKind } from '@haus/core/transport';
-import { corners, insets, pct, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { Button, Grid, HausSwitch, Row, Select, Stack, Text } from '../../primitives/index.js';
+import { corners, insets, pct, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Button, Grid, KgxSwitch, Row, Select, Stack, Text } from '@kgx/ui';
 
 const ACTIVITY_TARGET_OPTIONS: readonly {
   readonly value: ActivityTargetKind;
@@ -131,7 +131,7 @@ export function CameraRecordingSettings({
         <Text size={12.5} weight={500} style={inkText}>
           Activity assist
         </Text>
-        <HausSwitch
+        <KgxSwitch
           id="camera-activity-assist"
           aria-label="Activity assist"
           checked={activityAssistEnabled}
@@ -182,7 +182,7 @@ export function CameraRecordingSettings({
             <Text size={12} style={inkText}>
               Recognize known people
             </Text>
-            <HausSwitch
+            <KgxSwitch
               id="camera-activity-recognize-people"
               aria-label="Recognize known people"
               checked={activityAssistRecognizePeople !== false}
@@ -257,7 +257,7 @@ export function CameraLightSettings({
               <Text size={12.5} style={inkText}>
                 Status light
               </Text>
-              <HausSwitch
+              <KgxSwitch
                 id="camera-indicator-switch"
                 aria-label="Status light"
                 checked={indicatorLight.value}
@@ -271,7 +271,7 @@ export function CameraLightSettings({
               <Text size={12.5} style={inkText}>
                 Automatic night vision
               </Text>
-              <HausSwitch
+              <KgxSwitch
                 id="camera-night-vision-switch"
                 aria-label="Automatic night vision"
                 checked={nightVision.value}

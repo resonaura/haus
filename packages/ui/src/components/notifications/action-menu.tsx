@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useState } from 'react';
-import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { Divider, HausButton, Pressable, Row, Stack, Text } from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Divider, KgxButton, Pressable, Row, Stack, Text } from '@kgx/ui';
 import { Dialog } from '../dialog.js';
 import { UiIcon } from '../icon.js';
 
@@ -35,12 +35,12 @@ export function ActionMenuDialog({
       <Stack gapPx={4}>
         {activeSubmenu && (
           <Row justify="start" style={{ layout: { padding: insets(0, 0, 6, 0) } }}>
-            <HausButton id="menu-back" size="sm" variant="plain" onPress={() => setSubmenuId(null)}>
+            <KgxButton id="menu-back" size="sm" variant="plain" onPress={() => setSubmenuId(null)}>
               <Row align="center" gapPx={6}>
                 <UiIcon name="chevron-left" size={14} />
                 Back
               </Row>
-            </HausButton>
+            </KgxButton>
           </Row>
         )}
         {visibleItems.map((item) => {

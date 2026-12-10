@@ -9,7 +9,7 @@ import { useCallback, type ReactNode, type RefObject } from 'react';
 import { isActiveLight } from '@haus/ha/view/room-devices';
 import { RoomSection, UiIcon, roomIcon, type HomeRoute } from '@haus/ui/components';
 import { useOnNow } from '@haus/ui/controls';
-import { Box, Stack, Text } from '@haus/ui/primitives';
+import { Box, Stack, Text } from '@kgx/ui';
 import type { HomeDashboard, HomeDevice } from '../home/model.js';
 
 function deviceCountCaption(count: number): string {

@@ -4,13 +4,11 @@ import { execFile } from 'node:child_process';
 import { readFile, stat } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { promisify } from 'node:util';
-import type { PathPromptOptions } from '@gpuix/react';
+import type { PathPromptOptions } from '@kgx/react';
 import type { PickTextFileFn } from '@haus/ui/components';
-import type { HapticPort } from '@haus/ui/controls';
-import type { WindowControlsPlacement } from '@haus/ui/tokens';
-import { NativeClipboard } from '../platform/clipboard.js';
-import { NativeMenuService } from '../platform/menus.js';
-import type { ContextMenuItem } from '@haus/ui/web';
+import type { HapticPort } from '@kgx/haptics';
+import type { WindowControlsPlacement } from '@kgx/ui';
+import { type ContextMenuItem, NativeClipboard, NativeMenuService } from '@kgx/platform-desktop';
 import { validateExternalUrl } from '@haus/host/validation';
 
 export function createNodeTextFilePicker(

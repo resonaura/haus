@@ -7,18 +7,10 @@
 
 import { useState } from 'react';
 import { formatBytes, type HausStorageUsageRecord } from '@haus/core/transport';
-import {
-  colorToken,
-  corners,
-  insets,
-  pct,
-  px,
-  rgba,
-  transparentColor,
-} from '../../../ir/geometry.js';
-import { SolidMaterial } from '../../../ir/materials.js';
-import { useHausUi } from '../../../primitives/context.js';
-import { Box, Heading, Pressable, Row, Stack, Text } from '../../../primitives/index.js';
+import { colorToken, corners, insets, pct, px, rgba, transparentColor } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { useKgxUi } from '@kgx/ui';
+import { Box, Heading, Pressable, Row, Stack, Text } from '@kgx/ui';
 import { UiIcon } from '../../icon.js';
 import type { UiIconName } from '../../icons.js';
 import { ServerGlassPanel } from '../server-surfaces.js';
@@ -49,7 +41,7 @@ export function HausStorageUsageCard({
   readonly usage: HausStorageUsageRecord | null | undefined;
   readonly online: boolean;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const isDark = theme.mode === 'dark';
   const [aboutOpen, setAboutOpen] = useState(false);
   const rows =

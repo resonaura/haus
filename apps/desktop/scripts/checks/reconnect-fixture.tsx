@@ -5,8 +5,8 @@ import {
   CameraOfflinePanel,
   type CameraReconnectPort,
 } from '@haus/ui/components';
-import { Box } from '@haus/ui/primitives';
-import { pct, rgba, SolidMaterial } from '@haus/ui/ir';
+import { Box } from '@kgx/ui';
+import { pct, rgba, SolidMaterial } from '@kgx/ir';
 import { encodeQrPayload } from '@haus/client/qr';
 
 export const reconnectFixture = {

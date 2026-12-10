@@ -19,11 +19,11 @@ import { ConnectedServersView, type ClientTerminalSurfaceProps } from '@haus/cli
 import { ConnectedMediaCategoryBanner, ConnectedUniversalMediaView } from '@haus/client/media';
 import { encodeHomeKitQr, encodeQrPayload } from '@haus/client/qr';
 import { resolveDemoSceneKey } from '@haus/core/transport';
-import { homeTouchBarModel } from '@haus/touchbar';
+import { homeTouchBarModel } from '@kgx/touchbar';
 import type { HomeSessionStatusInfo } from '@haus/ui/components';
-import { TouchBarProvider, useTouchBar } from '@haus/ui/primitives';
+import { TouchBarProvider, useTouchBar } from '@kgx/touchbar/react';
 import desktopPackage from '../../../../package.json' with { type: 'json' };
-import type { ElectronWindowChrome } from '../../shared/electron-bridge.js';
+import type { ElectronWindowChrome } from '@kgx/host-electron/shared';
 import {
   createElectronClientBridge,
   useElectronSystemAudio,

@@ -1,18 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
-import { insets, pct, rgba } from '../../ir/geometry.js';
-import {
-  Box,
-  HausButton,
-  HausSpinner,
-  Stack,
-  Text,
-  useHausDialogAnimating,
-  useHausUi,
-} from '../../primitives/index.js';
-import type { UiStyleSpec } from '../../ir/node.js';
-import type { HostDataAttrs } from '../../renderers/host.js';
+import { insets, pct, rgba } from '@kgx/ir';
+import { Box, KgxButton, KgxSpinner, Stack, Text, useKgxDialogAnimating, useKgxUi } from '@kgx/ui';
+import type { UiStyleSpec } from '@kgx/ir';
+import type { HostDataAttrs } from '@kgx/host';
 import { CameraStill } from './still.js';
 
 export function CameraLoading({
@@ -36,7 +28,7 @@ export function CameraLoading({
         pointerEvents: 'none',
       }}
     >
-      <HausSpinner label={label} />
+      <KgxSpinner label={label} />
       <Text size={12} style={{ typography: { color: rgba(255, 255, 255, 0.84) } }}>
         {label}
       </Text>
@@ -68,9 +60,9 @@ export function CameraPlaybackError({
       <Text size={12} style={{ typography: { color: rgba(255, 255, 255, 0.96) } }}>
         {message}
       </Text>
-      <HausButton variant="plain" onPress={onRetry}>
+      <KgxButton variant="plain" onPress={onRetry}>
         Retry
-      </HausButton>
+      </KgxButton>
     </Stack>
   );
 }
@@ -105,8 +97,8 @@ export function CameraMediaStage({
   readonly dataAttrs?: HostDataAttrs;
   readonly onPosterLoad?: () => void;
 }) {
-  const { viewport } = useHausUi();
-  const dialogAnimating = useHausDialogAnimating();
+  const { viewport } = useKgxUi();
+  const dialogAnimating = useKgxDialogAnimating();
   const presented = useRef(false);
   useLayoutEffect(() => {
     if (ready) presented.current = true;

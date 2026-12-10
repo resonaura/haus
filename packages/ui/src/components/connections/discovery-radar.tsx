@@ -6,28 +6,9 @@
  */
 
 import type { OnboardingDiscoveredFlow } from '@haus/core/transport';
-import {
-  colorToken,
-  corners,
-  insets,
-  mixColor,
-  pct,
-  px,
-  rgba,
-  transparentColor,
-} from '../../ir/geometry.js';
-import { GradientMaterial, SolidMaterial } from '../../ir/materials.js';
-import {
-  Box,
-  GlassRim,
-  HausButton,
-  Heading,
-  Pressable,
-  Row,
-  Stack,
-  Text,
-  useHausUi,
-} from '../../primitives/index.js';
+import { colorToken, corners, insets, mixColor, pct, px, rgba, transparentColor } from '@kgx/ir';
+import { GradientMaterial, SolidMaterial } from '@kgx/ir';
+import { Box, GlassRim, KgxButton, Heading, Pressable, Row, Stack, Text, useKgxUi } from '@kgx/ui';
 import { BrandIcon, ManagementGlassCard, ManagementStatusPill } from '../brand/index.js';
 import { UiIcon } from '../icon.js';
 
@@ -89,7 +70,7 @@ export function DiscoveryRadarPanel({
   readonly onRescan: () => void;
   readonly onSelectDiscovered: (item: OnboardingDiscoveredFlow) => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const dark = theme.mode === 'dark';
   const radarItems = discovered.slice(0, RADAR_BLIP_POSITIONS.length);
   const discBg = mixColor(transparentColor, colorToken('ink'), 0.03);
@@ -317,7 +298,7 @@ export function DiscoveryRadarPanel({
                 tone={discovered.length > 0 ? 'success' : 'neutral'}
               />
             </Row>
-            <HausButton
+            <KgxButton
               id="add-device-rescan"
               variant="plain"
               size="sm"
@@ -326,7 +307,7 @@ export function DiscoveryRadarPanel({
             >
               <UiIcon name="refresh-cw" size={12.5} />
               <Text size={12}>{loading ? 'Scanning…' : 'Rescan'}</Text>
-            </HausButton>
+            </KgxButton>
           </Row>
 
           {discovered.length > 0 ? (
@@ -381,7 +362,7 @@ export function DiscoveryRadarPanel({
                         </Text>
                       </Stack>
                     </Row>
-                    <HausButton
+                    <KgxButton
                       id={`add-device-discovered-${item.flowId}`}
                       variant="filled"
                       size="sm"
@@ -399,7 +380,7 @@ export function DiscoveryRadarPanel({
                       >
                         Set up
                       </Text>
-                    </HausButton>
+                    </KgxButton>
                   </Row>
                 </ManagementGlassCard>
               ))}

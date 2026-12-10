@@ -4,11 +4,11 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { App, InProcessBackend, liveRendererAsTest } from '@gpuix/react/automation';
+import { App, InProcessBackend, liveRendererAsTest } from '@kgx/react/automation';
 import { MediaRuntime } from '@haus/media/pipeline';
 import { CompactDashboard, sidebarWidths, type HomeRoute } from '@haus/ui/components';
-import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import { HausUiProvider, Text } from '@haus/ui/primitives';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import { KgxUiProvider, Text } from '@kgx/ui';
 import { useState } from 'react';
 import { CameraSection } from '@haus/client/camera';
 import { ClientShell } from '@haus/client/home';
@@ -64,9 +64,9 @@ function CameraFixture() {
 }
 
 window.mount(
-  <HausUiProvider contentHost={GPUIX_CONTENT_HOST} mode="dark">
+  <KgxUiProvider contentHost={HAUS_CONTENT_HOST} mode="dark">
     <CameraFixture />
-  </HausUiProvider>,
+  </KgxUiProvider>,
   async () => {
     fixture.allowRelease();
     await streams.close();

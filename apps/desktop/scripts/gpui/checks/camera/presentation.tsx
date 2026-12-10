@@ -5,10 +5,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { useCallback, useState } from 'react';
 import sharp from 'sharp';
 import { CameraVideo, CameraStill } from '@haus/ui/components';
-import { HausUiProvider, Box } from '@haus/ui/primitives';
-import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import { pct, rgba, SolidMaterial } from '@haus/ui/ir';
-import type { HostVideoFrame } from '@haus/ui/renderers';
+import { KgxUiProvider, Box } from '@kgx/ui';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import { pct, rgba, SolidMaterial } from '@kgx/ir';
+import type { HostVideoFrame } from '@kgx/host';
 import { GpuiWindow } from '../../../../src/gpui/window.js';
 
 const output = process.argv[2] ?? '/tmp/haus-camera-presentation-p38';
@@ -84,9 +84,9 @@ function Fixture() {
   );
 }
 window.mount(
-  <HausUiProvider mode="dark" contentHost={GPUIX_CONTENT_HOST}>
+  <KgxUiProvider mode="dark" contentHost={HAUS_CONTENT_HOST}>
     <Fixture />
-  </HausUiProvider>,
+  </KgxUiProvider>,
 );
 async function capture(name: string) {
   const path = `${output}/${name}.png`;

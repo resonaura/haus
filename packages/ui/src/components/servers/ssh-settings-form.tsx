@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { ServerSshProfileInput } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import type { UiStyleSpec } from '../../ir/node.js';
-import { HausButton, HausSwitch, Select, Stack, Text, TextInput } from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import type { UiStyleSpec } from '@kgx/ir';
+import { KgxButton, KgxSwitch, Select, Stack, Text, TextInput } from '@kgx/ui';
 
 export type { ServerSshProfileInput };
 
@@ -146,7 +146,7 @@ export function SshSettingsForm({
         </Stack>
       )}
 
-      <HausSwitch
+      <KgxSwitch
         id="ssh-settings-remember"
         className="server-terminal-remember"
         checked={Boolean(profile.rememberPassword)}
@@ -154,7 +154,7 @@ export function SshSettingsForm({
         onChange={(rememberPassword) => onChange({ rememberPassword })}
       />
 
-      <HausButton
+      <KgxButton
         id="ssh-settings-connect"
         variant="plain"
         disabled={!loaded || connecting}
@@ -163,7 +163,7 @@ export function SshSettingsForm({
         <Text size={12.5} weight={600}>
           Connect
         </Text>
-      </HausButton>
+      </KgxButton>
     </Stack>
   );
 }

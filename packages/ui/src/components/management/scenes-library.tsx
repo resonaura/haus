@@ -1,19 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { ReactNode } from 'react';
-import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import {
-  Box,
-  GlassRim,
-  HausButton,
-  HausSelect,
-  Heading,
-  Input,
-  Row,
-  Stack,
-  Text,
-} from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, GlassRim, KgxButton, KgxSelect, Heading, Input, Row, Stack, Text } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 
 export interface SceneScopeOption {
@@ -92,7 +82,7 @@ export function ScenesLibraryView({
         </Row>
         <Row align="center" gapPx={8} wrap>
           {canImportHa && onImportHa && (
-            <HausButton
+            <KgxButton
               id="scenes-import-ha"
               variant="plain"
               size="sm"
@@ -101,12 +91,12 @@ export function ScenesLibraryView({
             >
               <UiIcon name="file-up" size={14} />
               <Text size={12}>Import HA scenes</Text>
-            </HausButton>
+            </KgxButton>
           )}
-          <HausButton id="scenes-create" variant="plain" disabled={!canCreate} onPress={onCreate}>
+          <KgxButton id="scenes-create" variant="plain" disabled={!canCreate} onPress={onCreate}>
             <UiIcon name="sparkles" size={14} />
             Create scene
-          </HausButton>
+          </KgxButton>
         </Row>
         <GlassRim radiusPx={20} />
       </Row>
@@ -119,7 +109,7 @@ export function ScenesLibraryView({
           onChange={onQueryChange}
         />
         <Box style={{ layout: { width: px(180), flexShrink: 0 } }}>
-          <HausSelect
+          <KgxSelect
             id="scenes-scope"
             aria-label="Filter scenes by room"
             value={scope}

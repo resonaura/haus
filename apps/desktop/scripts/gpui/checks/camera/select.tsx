@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import assert from 'node:assert/strict';
 import { createElement as h, useState } from 'react';
-import { createTestRoot, hasNativeTestRenderer } from '@gpuix/react/testing';
+import { createTestRoot, hasNativeTestRenderer } from '@kgx/react/testing';
 import type { CameraTalkbackDestinationConfig } from '@haus/core/media';
 import { CameraTalkbackDestinationCard } from '@haus/ui/components';
-import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import { Button, HausUiProvider, Popover, Select, Stack } from '@haus/ui/primitives';
-import { insets, px } from '@haus/ui/ir';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import { Button, KgxUiProvider, Popover, Select, Stack } from '@kgx/ui';
+import { insets, px } from '@kgx/ir';
 import { requireGpuiBun } from '../../../../src/gpui/bun.js';
 
 requireGpuiBun();
@@ -26,8 +26,8 @@ function Fixture({ pending = false, revision = 0 }) {
   const [values, setValues] = useState<string[]>([]);
   const [open, setOpen] = useState(true);
   return h(
-    HausUiProvider,
-    { mode: 'dark', contentHost: GPUIX_CONTENT_HOST },
+    KgxUiProvider,
+    { mode: 'dark', contentHost: HAUS_CONTENT_HOST },
     h(
       Stack,
       { style: { layout: { padding: insets(24), width: px(500) } } },

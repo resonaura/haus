@@ -6,11 +6,11 @@
  */
 
 import type { ReactNode } from 'react';
-import { colorToken, corners, insets, pct, rgba } from '../../../ir/geometry.js';
-import { SolidMaterial } from '../../../ir/materials.js';
-import { useHausUi } from '../../../primitives/context.js';
-import { Box, HausSpinner, Row, Stack, Text } from '../../../primitives/index.js';
-import { resolveColorToCss } from '../../../renderers/contract.js';
+import { colorToken, corners, insets, pct, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { useKgxUi } from '@kgx/ui';
+import { Box, KgxSpinner, Row, Stack, Text } from '@kgx/ui';
+import { resolveColorToCss } from '@kgx/host';
 import { UiIcon } from '../../icon.js';
 
 export interface DeviceControlSurfaceProps {
@@ -36,7 +36,7 @@ export function DeviceControlSurface({
   children,
   footer,
 }: DeviceControlSurfaceProps) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const secondaryInk = resolveColorToCss(colorToken('textSecondary'), theme, false);
   const statusBanner =
     availability === 'unavailable'
@@ -103,7 +103,7 @@ export function DeviceControlSurface({
 
       {(loading || pending) && (
         <Row gapPx={8} align="center">
-          <HausSpinner size={14} />
+          <KgxSpinner size={14} />
           <Text size={11.5} tone="muted">
             {loading ? 'Loading state…' : 'Syncing with device…'}
           </Text>

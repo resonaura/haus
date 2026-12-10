@@ -1,29 +1,20 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { ReactNode } from 'react';
-import {
-  colorToken,
-  corners,
-  insets,
-  mixColor,
-  pct,
-  px,
-  rgba,
-  transparentColor,
-} from '../ir/geometry.js';
-import { GradientMaterial, SolidMaterial } from '../ir/materials.js';
-import type { UiStyleSpec } from '../ir/node.js';
-import { useHausUi } from '../primitives/context.js';
-import { Box, Pressable, Text } from '../primitives/elements.js';
-import { GlassRim } from '../primitives/glass-rim.js';
-import { ProgressiveBlur } from '../primitives/media.js';
-import { resolveColorToCss } from '../renderers/contract.js';
+import { colorToken, corners, insets, mixColor, pct, px, rgba, transparentColor } from '@kgx/ir';
+import { GradientMaterial, SolidMaterial } from '@kgx/ir';
+import type { UiStyleSpec } from '@kgx/ir';
+import { useKgxUi } from '@kgx/ui';
+import { Box, Pressable, Text } from '@kgx/ui';
+import { GlassRim } from '@kgx/ui';
+import { ProgressiveBlur } from '@kgx/ui';
+import { resolveColorToCss } from '@kgx/host';
 import {
   DESKTOP_WINDOW_CONTROLS_CLEARANCE,
   resolveWindowControlsPlacement,
   type DesktopWindowControlsMode,
-} from '../tokens/chrome.js';
-import { createPersistentBarBackdropMaterial } from '../tokens/controls.js';
+} from '@kgx/ui';
+import { createPersistentBarBackdropMaterial } from '@kgx/theme-mizu';
 import { type HomeCategoryDockGlass } from './category/filter.js';
 import { UiIcon } from './icon.js';
 
@@ -91,7 +82,7 @@ export function DesktopTopbar({
   readonly underBlurHeightPx?: number;
   readonly hideUnderBlurPass?: boolean;
 }) {
-  const { theme, viewport } = useHausUi();
+  const { theme, viewport } = useKgxUi();
   const compact = viewport.width <= 760;
   const padX = inset ?? (compact ? 19 : viewport.width <= 1180 ? 25 : 32);
   const hasRightControls = resolveWindowControlsPlacement(windowControls, fullscreen) === 'right';

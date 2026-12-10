@@ -11,7 +11,7 @@ import {
   type PhysicalMediaDevice,
   type SpeakerRole,
 } from '@haus/core/media';
-import type { OrbitPreset } from '../../../canvas/orbit.js';
+import type { OrbitPreset } from '@kgx/canvas';
 
 export type SpeakerFormFactor =
   'monitor' | 'pod' | 'center' | 'subwoofer' | 'height' | 'soundbar' | 'tower' | 'hub';

@@ -1,10 +1,10 @@
-/* @jsxImportSource @gpuix/react */
+/* @jsxImportSource @kgx/react */
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { recordingSeek } from '@haus/core/transport';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useMotionValue, type EventPayload } from '@gpuix/react';
-import type { HostCameraFilmstripProps } from '../../renderers/camera/filmstrip.js';
+import { useMotionValue, type EventPayload } from '@kgx/react';
+import type { HostCameraFilmstripProps } from '../../controls/camera/host.js';
 import {
   filmstripIndex,
   filmstripLayout,
@@ -19,9 +19,9 @@ import {
 } from '../../controls/camera/motion.js';
 import { FilmstripClock } from '../../controls/camera/clock.js';
 import { paintFilmstrip } from '../../controls/camera/paint.js';
-import { useHausDialogAnimating } from '../../primitives/dialog-motion.js';
-import { GpuiCanvas } from '../canvas/surface.js';
-import type { GpuiCanvasElement } from '../canvas/element.js';
+import { useKgxDialogAnimating } from '@kgx/ui';
+import { KgxCanvas } from '@kgx/renderer-canvas';
+import type { KgxCanvasElement } from '@kgx/renderer-canvas';
 import { NativeFilmstripThumbnails } from './thumbnails.js';
 
 const BUFFER = 64;
@@ -41,7 +41,7 @@ export function GpuiCameraFilmstrip({
   );
   const latest = useRef({ props, layout });
   latest.current = { props, layout };
-  const dialogAnimating = useHausDialogAnimating();
+  const dialogAnimating = useKgxDialogAnimating();
   const animatingRef = useRef(dialogAnimating);
   animatingRef.current = dialogAnimating;
   const wake = useRef(() => undefined as void);
@@ -49,7 +49,7 @@ export function GpuiCameraFilmstrip({
   useEffect(() => {
     if (!dialogAnimating) wake.current();
   }, [dialogAnimating]);
-  const canvas = useRef<GpuiCanvasElement | null>(null);
+  const canvas = useRef<KgxCanvasElement | null>(null);
   const bounds = useRef({ x: 0, width: 0 });
   const drag = useRef<{ x: number; left: number; moved: boolean } | undefined>(undefined);
   const model = useRef(new FilmstripMotion());
@@ -262,7 +262,7 @@ export function GpuiCameraFilmstrip({
           motionBind: translate.bind('translateX'),
         }}
       >
-        <GpuiCanvas
+        <KgxCanvas
           canvas={{
             id: 'camera-history-filmstrip',
             role: 'group',

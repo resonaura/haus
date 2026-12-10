@@ -7,7 +7,6 @@
 
 import { describe, it, expect } from 'vitest';
 import React from 'react';
-import { darkThemeTokens, lightThemeTokens, getThemeTokens } from '../src/tokens/index.js';
 import {
   ALL_DEVICE_CATEGORIES,
   getCategoryMetadata,
@@ -33,20 +32,6 @@ import {
   formatDeviceState,
 } from '../src/formatters/index.js';
 import { StatusBadge, CategoryIcon, DeviceCard, ControlTile } from '../src/components/index.js';
-
-describe('@haus/ui Design Tokens', () => {
-  it('provides complete dark and light tokens with consistent keys', () => {
-    expect(darkThemeTokens.mode).toBe('dark');
-    expect(lightThemeTokens.mode).toBe('light');
-    expect(darkThemeTokens.colors.background).toBe('#0d0f12');
-    expect(lightThemeTokens.colors.background).toBe('#f9fafb');
-    expect(darkThemeTokens.typography.fontSize.body).toBe('14px');
-    expect(darkThemeTokens.spacing[16]).toBe('16px');
-    expect(darkThemeTokens.radii.lg).toBe('16px');
-    expect(getThemeTokens('dark')).toEqual(darkThemeTokens);
-    expect(getThemeTokens('light')).toEqual(lightThemeTokens);
-  });
-});
 
 describe('@haus/ui Device Categories', () => {
   it('covers all 13 canonical device categories with rich metadata', () => {

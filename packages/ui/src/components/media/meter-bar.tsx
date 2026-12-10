@@ -7,10 +7,10 @@
 
 import { memo, useSyncExternalStore } from 'react';
 import type { MediaMeterTelemetryEvent } from '@haus/core/media';
-import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { Box, Row, Stack, Text } from '../../primitives/index.js';
-import { prefersReducedMotion } from '../../primitives/kit/spring.js';
+import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, Row, Stack, Text } from '@kgx/ui';
+import { prefersReducedMotion } from '@kgx/ui';
 
 const meterStore = new Map<string, MediaMeterTelemetryEvent>();
 const routeListeners = new Map<string, Set<() => void>>();

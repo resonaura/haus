@@ -9,11 +9,11 @@ import {
 } from '@haus/core/transport';
 import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
 import type { HausTerminalEvent, HausTerminalOpenRequest } from '@haus/ipc/client';
-import { createTestRoot, hasNativeTestRenderer, type TestRenderer } from '@gpuix/react/testing';
+import { createTestRoot, hasNativeTestRenderer, type TestRenderer } from '@kgx/react/testing';
 import { SshSettingsForm } from '@haus/ui/components';
-import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import { pct } from '@haus/ui/ir';
-import { Box, HausUiProvider } from '@haus/ui/primitives';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import { pct } from '@kgx/ir';
+import { Box, KgxUiProvider } from '@kgx/ui';
 import { requireGpuiBun } from '../../src/gpui/bun.js';
 import type { HostSystemPorts } from '@haus/host/runtime/servers-port';
 import { GpuiServersView } from '../../src/gpui/management/servers.js';
@@ -61,8 +61,8 @@ function withRoot(
 ): Promise<void> {
   const { renderer, render, unmount } = createTestRoot({ width: 1080, height: 820 });
   render(
-    createElement(HausUiProvider, {
-      contentHost: GPUIX_CONTENT_HOST,
+    createElement(KgxUiProvider, {
+      contentHost: HAUS_CONTENT_HOST,
       mode: 'dark',
       children: createElement(Box, {
         style: { layout: { width: pct(100), height: pct(100), overflowY: 'scroll' } },

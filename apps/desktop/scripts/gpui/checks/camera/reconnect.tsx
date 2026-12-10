@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import sharp from 'sharp';
-import { App, InProcessBackend, liveRendererAsTest } from '@gpuix/react/automation';
-import { HausUiProvider } from '@haus/ui/primitives';
-import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
+import { App, InProcessBackend, liveRendererAsTest } from '@kgx/react/automation';
+import { KgxUiProvider } from '@kgx/ui';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
 import { GpuiWindow } from '../../../../src/gpui/window.js';
 import { ReconnectFixture, reconnectFixture } from '../../../checks/reconnect-fixture.js';
 const output = process.argv[2] ?? '/tmp/haus-reconnect-native';
@@ -15,9 +15,9 @@ const window = new GpuiWindow(
   () => {},
 );
 window.mount(
-  <HausUiProvider mode="dark" contentHost={GPUIX_CONTENT_HOST}>
+  <KgxUiProvider mode="dark" contentHost={HAUS_CONTENT_HOST}>
     <ReconnectFixture />
-  </HausUiProvider>,
+  </KgxUiProvider>,
 );
 const app = new App(new InProcessBackend(liveRendererAsTest(window.renderer)));
 async function until(check: () => boolean) {

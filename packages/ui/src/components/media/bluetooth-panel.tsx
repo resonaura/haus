@@ -10,9 +10,9 @@ import type {
   BluetoothAudioDevice,
   BluetoothReceiverState,
 } from '@haus/core/media';
-import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { HausButton, Row, Stack, Text } from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { KgxButton, Row, Stack, Text } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 
 export interface BluetoothAudioUiState {
@@ -87,7 +87,7 @@ export function BluetoothAudioPanel({
 
         <Row align="center" gapPx={8}>
           {onToggleScan && (
-            <HausButton
+            <KgxButton
               id="bluetooth-scan-toggle"
               size="sm"
               variant={scanning ? 'filled' : 'plain'}
@@ -96,12 +96,12 @@ export function BluetoothAudioPanel({
               <Text size={11.5} weight={600}>
                 {scanning ? 'Stop Scan' : 'Scan Nearby'}
               </Text>
-            </HausButton>
+            </KgxButton>
           )}
           {onRefresh && (
-            <HausButton id="bluetooth-refresh" size="sm" variant="plain" onPress={onRefresh}>
+            <KgxButton id="bluetooth-refresh" size="sm" variant="plain" onPress={onRefresh}>
               <UiIcon name="refresh-cw" size={14} />
-            </HausButton>
+            </KgxButton>
           )}
         </Row>
       </Row>
@@ -170,45 +170,45 @@ export function BluetoothAudioPanel({
 
               <Row align="center" gapPx={6} wrap>
                 {!dev.paired && onPairDevice && (
-                  <HausButton
+                  <KgxButton
                     size="sm"
                     variant="filled"
                     onPress={() => onPairDevice(dev.adapterId, dev.address)}
                   >
                     Pair
-                  </HausButton>
+                  </KgxButton>
                 )}
                 {dev.paired && !dev.connected && onConnectDevice && (
-                  <HausButton
+                  <KgxButton
                     size="sm"
                     variant="filled"
                     onPress={() => onConnectDevice(dev.adapterId, dev.address)}
                   >
                     Connect
-                  </HausButton>
+                  </KgxButton>
                 )}
                 {dev.connected && onDisconnectDevice && (
-                  <HausButton
+                  <KgxButton
                     size="sm"
                     variant="plain"
                     onPress={() => onDisconnectDevice(dev.adapterId, dev.address)}
                   >
                     Disconnect
-                  </HausButton>
+                  </KgxButton>
                 )}
                 {dev.connected && onCalibrateDevice && (
-                  <HausButton size="sm" variant="plain" onPress={() => onCalibrateDevice(dev.id)}>
+                  <KgxButton size="sm" variant="plain" onPress={() => onCalibrateDevice(dev.id)}>
                     Calibrate
-                  </HausButton>
+                  </KgxButton>
                 )}
                 {dev.paired && onForgetDevice && (
-                  <HausButton
+                  <KgxButton
                     size="sm"
                     variant="plain"
                     onPress={() => onForgetDevice(dev.adapterId, dev.address)}
                   >
                     Forget
-                  </HausButton>
+                  </KgxButton>
                 )}
               </Row>
             </Row>
@@ -245,24 +245,24 @@ export function BluetoothAudioPanel({
 
             <Row align="center" gapPx={8} wrap>
               {onToggleReceiverEnabled && (
-                <HausButton
+                <KgxButton
                   id="bluetooth-receiver-toggle"
                   size="sm"
                   variant={receiver.enabled ? 'plain' : 'filled'}
                   onPress={() => onToggleReceiverEnabled(!receiver.enabled)}
                 >
                   {receiver.enabled ? 'Disable Receiver' : 'Enable Receiver'}
-                </HausButton>
+                </KgxButton>
               )}
               {receiver.enabled && onOpenReceiverPairingWindow && (
-                <HausButton
+                <KgxButton
                   id="bluetooth-receiver-pair-window"
                   size="sm"
                   variant="filled"
                   onPress={onOpenReceiverPairingWindow}
                 >
                   {receiver.discoverable ? 'Pairing Open…' : 'Pair Phone (60s)'}
-                </HausButton>
+                </KgxButton>
               )}
             </Row>
           </Row>

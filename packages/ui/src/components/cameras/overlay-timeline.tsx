@@ -8,10 +8,10 @@ import {
 } from '@haus/core/transport';
 import { useMemo } from 'react';
 import { formatDuration } from '../../formatters/index.js';
-import { corners, insets, pct, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { Box, Button, Pressable, Row, Stack, Text } from '../../primitives/index.js';
-import type { HostCameraFilmstripProps } from '../../renderers/camera/filmstrip.js';
+import { corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, Button, Pressable, Row, Stack, Text } from '@kgx/ui';
+import type { HostCameraFilmstripProps } from '../../controls/camera/host.js';
 import { UiIcon } from '../icon.js';
 import { CameraFilmstrip } from './filmstrip.js';
 import { useCameraControlGlass } from './surfaces.js';

@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { ReactNode } from 'react';
-import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { Box, HausButton, Heading, Pressable, Row, Stack, Text } from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, KgxButton, Heading, Pressable, Row, Stack, Text } from '@kgx/ui';
 import { DashboardGrid } from '../home.js';
 import { UiIcon } from '../icon.js';
 
@@ -108,7 +108,7 @@ export function HiddenItemsView({
                     {cam.name}
                   </Text>
                 </Pressable>
-                <HausButton
+                <KgxButton
                   id={`restore-hidden-${cam.id}`}
                   variant="plain"
                   size="sm"
@@ -116,7 +116,7 @@ export function HiddenItemsView({
                 >
                   <UiIcon name="eye" size={14} />
                   <Text size={12}>Restore to Haus</Text>
-                </HausButton>
+                </KgxButton>
               </Stack>
             ))}
           </DashboardGrid>

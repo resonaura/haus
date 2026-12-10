@@ -12,11 +12,11 @@ import {
   resolveIconStyle,
   type ResolvedIconStyle,
 } from '@haus/icons';
-import { pct, px } from '../../ir/geometry.js';
-import { useHausUi } from '../../primitives/context.js';
-import { Box } from '../../primitives/elements.js';
-import { Image } from '../../primitives/media.js';
-import type { HostImageDropShadow } from '../../renderers/host-media.js';
+import { pct, px } from '@kgx/ir';
+import { useKgxUi } from '@kgx/ui';
+import { Box } from '@kgx/ui';
+import { Image } from '@kgx/ui';
+import type { HostImageDropShadow } from '@kgx/host';
 import {
   buildMonogramBadgeSvgUri,
   computeBrandIconShadowLayout,
@@ -245,7 +245,7 @@ export const BrandIcon = memo(function BrandIcon({
   size,
   className,
 }: BrandIconProps) {
-  const { theme, viewport, host, contentHost, brandIcons } = useHausUi();
+  const { theme, viewport, host, contentHost, brandIcons } = useKgxUi();
   const cacheVersion = useBrandIconCacheVersion();
   const rootRef = useRef<unknown>(null);
   const isDom = host === contentHost && host.target === 'react-dom';

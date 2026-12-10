@@ -6,8 +6,8 @@
  */
 
 import { Suspense, type ReactNode } from 'react';
-import { px } from '../ir/geometry.js';
-import { HausSpinner, Row, Text } from '../primitives/index.js';
+import { px } from '@kgx/ir';
+import { KgxSpinner, Row, Text } from '@kgx/ui';
 
 export function FeatureLoading({ overlay = false }: { overlay?: boolean }) {
   return (
@@ -19,7 +19,7 @@ export function FeatureLoading({ overlay = false }: { overlay?: boolean }) {
       ariaLive="polite"
       style={{ layout: { gap: px(8), alignItems: 'center' } }}
     >
-      <HausSpinner size="sm" label="Loading" />
+      <KgxSpinner size="sm" label="Loading" />
       <Text>Loading…</Text>
     </Row>
   );

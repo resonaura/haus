@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useRef } from 'react';
 import { SAFE_DEFAULT_STARTUP_VOLUME_PCT } from '@haus/core/media';
-import { HausSlider } from '../../primitives/index.js';
+import { KgxSlider } from '@kgx/ui';
 
 /**
  * Throttles continuous slider drag changes (~50ms) so hardware/DSP volume responds smoothly
@@ -116,7 +116,7 @@ export function MediaVolumeSlider({
       : `Safe ${SAFE_DEFAULT_STARTUP_VOLUME_PCT}%`;
 
   return (
-    <HausSlider
+    <KgxSlider
       id={id}
       label={label}
       valueLabel={valueLabel}

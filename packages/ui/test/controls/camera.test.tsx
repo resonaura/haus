@@ -6,21 +6,21 @@ import { expect, it } from 'vitest';
 import { CameraRecordingCalendar } from '../../src/components/cameras/calendar.js';
 import { CameraViewMode, CameraViewPicker } from '../../src/components/cameras/chrome.js';
 import { CameraToolbar } from '../../src/components/cameras/toolbar.js';
-import { DEFAULT_LIQUID_GLASS_SETTINGS } from '../../src/ir/liquid-glass-shader.js';
-import { HausUiProvider } from '../../src/primitives/index.js';
-import { NativeIrHostAdapter } from '../../src/renderers/native-host.js';
+import { DEFAULT_LIQUID_GLASS_SETTINGS } from '@kgx/ir';
+import { KgxUiProvider } from '@kgx/ui';
+import { NativeIrHostAdapter } from '@kgx/renderer-mobile/compilers';
 
 function renderNative(child: React.ReactElement, reducedTransparency = false) {
   const host = new NativeIrHostAdapter();
   renderToStaticMarkup(
-    <HausUiProvider
+    <KgxUiProvider
       host={host}
       mode="dark"
       reducedTransparency={reducedTransparency}
       liquidGlass={{ ...DEFAULT_LIQUID_GLASS_SETTINGS, blurPx: 8 }}
     >
       {child}
-    </HausUiProvider>,
+    </KgxUiProvider>,
   );
   return host.takeRecords();
 }

@@ -20,8 +20,8 @@ import {
   type MediaWorkspaceTab,
   type SystemDriverUiStatus,
 } from '@haus/ui/components';
-import { SolidMaterial, colorToken, corners, insets, pct } from '@haus/ui/ir';
-import { HausButton, Row, Stack, Text } from '@haus/ui/primitives';
+import { SolidMaterial, colorToken, corners, insets, pct } from '@kgx/ir';
+import { KgxButton, Row, Stack, Text } from '@kgx/ui';
 import type { DeviceControl } from '@haus/ha/view/home/actions';
 import { useUniversalMediaController } from './controller.js';
 
@@ -155,7 +155,7 @@ export function ConnectedMediaCategoryBanner(props: ClientMediaProps) {
           </Text>
         </Stack>
         {props.onGo && (
-          <HausButton
+          <KgxButton
             id="open-gpui-audio-studio"
             size="sm"
             variant="plain"
@@ -165,7 +165,7 @@ export function ConnectedMediaCategoryBanner(props: ClientMediaProps) {
               <UiIcon name="speaker" size={14} />
               <Text size={12}>Open Studio</Text>
             </Row>
-          </HausButton>
+          </KgxButton>
         )}
       </Row>
     </Stack>

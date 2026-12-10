@@ -4,12 +4,12 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { App, InProcessBackend, liveRendererAsTest } from '@gpuix/react/automation';
+import { App, InProcessBackend, liveRendererAsTest } from '@kgx/react/automation';
 import { MediaRuntime } from '@haus/media/pipeline';
 import { CompactDashboard, sidebarWidths, type HomeRoute } from '@haus/ui/components';
-import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import { colorToken, pct, px, SolidMaterial } from '@haus/ui/ir';
-import { HausUiProvider, Text, VideoSurface } from '@haus/ui/primitives';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import { colorToken, pct, px, SolidMaterial } from '@kgx/ir';
+import { KgxUiProvider, Text, VideoSurface } from '@kgx/ui';
 import { useState } from 'react';
 import { ClientShell } from '@haus/client/home';
 import { HostCameraStreams } from '@haus/host/camera/streams';
@@ -88,9 +88,9 @@ function VideoFixture() {
 }
 
 window.mount(
-  <HausUiProvider contentHost={GPUIX_CONTENT_HOST} mode="dark">
+  <KgxUiProvider contentHost={HAUS_CONTENT_HOST} mode="dark">
     <VideoFixture />
-  </HausUiProvider>,
+  </KgxUiProvider>,
   async () => {
     await streams.close();
     await fixture.close();

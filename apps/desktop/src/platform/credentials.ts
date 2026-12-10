@@ -8,7 +8,7 @@ import { normalizeServerUrl } from '@haus/core/hub';
 import { isRecord } from '@haus/core/record';
 import type { CachedCameraSnapshot, CredentialStore, StoredSession } from '@haus/ha/native-types';
 import type { HubSessionManagerDependencies } from '@haus/host/hub-session';
-import { acquireHubSessionOwner } from './owner.js';
+import { acquireProcessOwner } from '@kgx/platform-desktop';
 
 const KEYRING_SERVICE = 'Haus GPUIX';
 const MAX_SNAPSHOT_ENTRIES = 24;
@@ -114,7 +114,8 @@ export async function openGpuiCredentialStore(
   }
   const directory = options.directory ?? gpuiStateDirectory(platform);
   const acquireOwner =
-    options.acquireOwner ?? ((dir: string) => acquireHubSessionOwner(dir, { platform }));
+    options.acquireOwner ??
+    ((dir: string) => acquireProcessOwner(dir, { platform, lockName: 'hub-session.lock' }));
   const owner = await acquireOwner(directory);
   const createEntry = options.createEntry ?? defaultCreateEntry;
   let closed = false;

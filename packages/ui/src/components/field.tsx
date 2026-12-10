@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { Text, TextInput } from '../primitives/elements.js';
-import type { HostTextInputProps } from '../renderers/host.js';
+import { Text, TextInput } from '@kgx/ui';
+import type { HostTextInputProps } from '@kgx/host';
 
 export function ConnectionField({
   label,

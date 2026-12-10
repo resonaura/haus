@@ -7,12 +7,12 @@ import {
   parseConfigJsonObject,
   type NativeConfigFieldMeta,
 } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import type { UiStyleSpec } from '../../ir/node.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import type { UiStyleSpec } from '@kgx/ir';
 import {
-  HausButton,
-  HausSwitch,
+  KgxButton,
+  KgxSwitch,
   Pressable,
   Row,
   ScrollView,
@@ -21,7 +21,7 @@ import {
   Text,
   TextArea,
   TextInput,
-} from '../../primitives/index.js';
+} from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 
 const fieldInputStyle: UiStyleSpec = {
@@ -282,7 +282,7 @@ export function AppConfigEditorPanel({
 
     if (typeof value === 'boolean') {
       return (
-        <HausSwitch
+        <KgxSwitch
           key={key}
           id={`app-config-field-${key}`}
           checked={value}
@@ -389,7 +389,7 @@ export function AppConfigEditorPanel({
             </Text>
           </Pressable>
         </Row>
-        <HausButton
+        <KgxButton
           id="app-config-reload"
           variant="plain"
           size="sm"
@@ -398,7 +398,7 @@ export function AppConfigEditorPanel({
         >
           <UiIcon name="refresh-cw" size={13} />
           <Text size={12}>Reload</Text>
-        </HausButton>
+        </KgxButton>
       </Row>
 
       {displayError && (
@@ -461,7 +461,7 @@ export function AppConfigEditorPanel({
       )}
 
       <Row align="center" gapPx={8} wrap>
-        <HausButton
+        <KgxButton
           id="app-config-save"
           variant="filled"
           size="sm"
@@ -474,9 +474,9 @@ export function AppConfigEditorPanel({
           >
             Save configuration
           </Text>
-        </HausButton>
+        </KgxButton>
         {appRunning && (
-          <HausButton
+          <KgxButton
             id="app-config-save-restart"
             variant="plain"
             size="sm"
@@ -485,7 +485,7 @@ export function AppConfigEditorPanel({
           >
             <UiIcon name="rotate-cw" size={13} />
             <Text size={12.5}>Save &amp; restart</Text>
-          </HausButton>
+          </KgxButton>
         )}
       </Row>
     </Stack>

@@ -21,10 +21,10 @@ import {
   type UnifiedNowPlayingSession,
 } from '@haus/core/media';
 import { useEffect, useMemo, useState } from 'react';
-import { colorToken, corners, insets, pct } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { Row, SegmentedControl, Stack, Text } from '../../primitives/index.js';
-import { createSpring, prefersReducedMotion } from '../../primitives/kit/spring.js';
+import { colorToken, corners, insets, pct } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Row, SegmentedControl, Stack, Text } from '@kgx/ui';
+import { createSpring, prefersReducedMotion } from '@kgx/ui';
 import { SystemAudioBanner } from './driver-banner.js';
 import type { UiIconName } from '../icons.js';
 import { AirPlayPairingBanner, type AirPlayPairingUiControl } from './airplay-pairing.js';

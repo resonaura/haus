@@ -3,14 +3,14 @@
 import { Worker } from 'node:worker_threads';
 import { usePrewarmCameras as useClientPrewarmCameras } from '@haus/client/camera';
 import type { HostCameraStreams } from '@haus/host/camera/streams';
-import { resolveGpuiCanvasModuleUrl } from '@haus/ui/gpui';
+import { resolveKgxCanvasModuleUrl } from '@kgx/renderer-canvas';
 
 let canvasFontsWarmed = false;
 
 function warmCanvasFontsOffThread(): void {
   if (canvasFontsWarmed) return;
   canvasFontsWarmed = true;
-  const moduleUrl = resolveGpuiCanvasModuleUrl();
+  const moduleUrl = resolveKgxCanvasModuleUrl();
   if (!moduleUrl) return;
   try {
     const worker = new Worker(

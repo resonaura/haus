@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useEffect, useRef } from 'react';
-import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { HausButton } from '../../primitives/controls.js';
-import { Box, Divider, Row, Stack, Text } from '../../primitives/elements.js';
-import { SegmentedControl } from '../../primitives/kit/segmented.js';
-import { HausSpinner } from '../../primitives/spinner.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { KgxButton } from '@kgx/ui';
+import { Box, Divider, Row, Stack, Text } from '@kgx/ui';
+import { SegmentedControl } from '@kgx/ui';
+import { KgxSpinner } from '@kgx/ui';
 import { ManagementStatusPill } from '../brand/glass-controls.js';
 import { UiIcon } from '../icon.js';
 import { DiscoveredHomeCard, DiscoveryEmptyCard } from './discovery.js';
@@ -203,7 +203,7 @@ export function ConnectHomePanel({
 
         <Row gapPx={10} align="center" wrap style={{ layout: { width: pct(100) } }}>
           {onCancelPairing && (
-            <HausButton
+            <KgxButton
               id="hub-cancel-pairing"
               variant="plain"
               icon={<UiIcon name="arrow-left" size={15} />}
@@ -211,10 +211,10 @@ export function ConnectHomePanel({
               onPress={onCancelPairing}
             >
               Back
-            </HausButton>
+            </KgxButton>
           )}
           <Box style={{ layout: { flexGrow: 1, minWidth: px(180) } }}>
-            <HausButton
+            <KgxButton
               id="hub-connect"
               variant="filled"
               fullWidth
@@ -224,13 +224,13 @@ export function ConnectHomePanel({
             >
               {pending ? 'Pairing…' : 'Pair with this Home'}
               <UiIcon name="arrow-right" size={15} />
-            </HausButton>
+            </KgxButton>
           </Box>
         </Row>
 
         {onClose && (
           <Row justify="center" style={{ layout: { width: pct(100) } }}>
-            <HausButton
+            <KgxButton
               id="hub-close"
               variant="plain"
               size="sm"
@@ -238,7 +238,7 @@ export function ConnectHomePanel({
               onPress={onClose}
             >
               {cancelLabel}
-            </HausButton>
+            </KgxButton>
           </Row>
         )}
       </Stack>
@@ -321,7 +321,7 @@ export function ConnectHomePanel({
           <Row justify="between" align="center" gapPx={8} style={{ layout: { width: pct(100) } }}>
             <Row gapPx={7} align="center">
               {showHeaderSpinner ? (
-                <HausSpinner id="discovery-header-spinner" size={13} label="Refreshing network" />
+                <KgxSpinner id="discovery-header-spinner" size={13} label="Refreshing network" />
               ) : (
                 <UiIcon name="radio" size={13} />
               )}
@@ -343,7 +343,7 @@ export function ConnectHomePanel({
               </Text>
             </Row>
             {onScan && (!scanning || hasDiscovered) && (
-              <HausButton
+              <KgxButton
                 id="hub-discover"
                 variant="plain"
                 size="sm"
@@ -352,7 +352,7 @@ export function ConnectHomePanel({
                 onPress={onScan}
               >
                 {scanning ? 'Scanning…' : 'Rescan'}
-              </HausButton>
+              </KgxButton>
             )}
           </Row>
 
@@ -449,7 +449,7 @@ export function ConnectHomePanel({
           {notice && !error && <OnboardingAlert tone="warning" role="status" message={notice} />}
           {error && <OnboardingAlert tone="critical" message={error} />}
 
-          <HausButton
+          <KgxButton
             id="hub-connect"
             variant="filled"
             fullWidth
@@ -459,15 +459,15 @@ export function ConnectHomePanel({
           >
             {pending ? 'Connecting…' : explicitHa ? 'Connect Home Assistant' : 'Connect'}
             <UiIcon name="arrow-right" size={15} />
-          </HausButton>
+          </KgxButton>
         </Stack>
       </Stack>
 
       {onClose && (
         <Row justify="center" style={{ layout: { width: pct(100) } }}>
-          <HausButton id="hub-close" variant="plain" size="sm" disabled={pending} onPress={onClose}>
+          <KgxButton id="hub-close" variant="plain" size="sm" disabled={pending} onPress={onClose}>
             {cancelLabel}
-          </HausButton>
+          </KgxButton>
         </Row>
       )}
     </Stack>

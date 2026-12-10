@@ -13,8 +13,8 @@ import {
   type DiscoveredHomeServer,
 } from '../../src/components/index.js';
 import { ConnectHomePanel as LegacyConnectHomePanel } from '../../src/components/connections/connect-panel.js';
-import { HausUiProvider } from '../../src/primitives/index.js';
-import { resolveWindowChromeSafeArea } from '../../src/tokens/chrome.js';
+import { KgxUiProvider } from '@kgx/ui';
+import { resolveWindowChromeSafeArea } from '@kgx/ui';
 
 const SAMPLE_SERVERS: readonly DiscoveredHomeServer[] = [
   {
@@ -95,7 +95,7 @@ describe('@haus/ui onboarding and home connection flow', () => {
     });
 
     const rightControlsHtml = renderToStaticMarkup(
-      <HausUiProvider mode="dark">
+      <KgxUiProvider mode="dark">
         <HomeOnboardingFlow
           mode="connect"
           servers={SAMPLE_SERVERS}
@@ -103,16 +103,16 @@ describe('@haus/ui onboarding and home connection flow', () => {
           windowControls="native-right"
           onExploreDemo={() => undefined}
         />
-      </HausUiProvider>,
+      </KgxUiProvider>,
     );
     expect(rightControlsHtml).toContain('data-window-controls="right"');
     expect(rightControlsHtml).toContain('padding-left:28px');
     expect(rightControlsHtml).toContain('padding-right:148px');
 
     const neutralLinuxHtml = renderToStaticMarkup(
-      <HausUiProvider mode="dark">
+      <KgxUiProvider mode="dark">
         <HomeOnboardingFlow mode="connect" servers={[]} autoScan={false} windowControls="none" />
-      </HausUiProvider>,
+      </KgxUiProvider>,
     );
     expect(neutralLinuxHtml).toContain('data-window-controls="none"');
     expect(neutralLinuxHtml).toContain('padding-left:28px');
@@ -122,7 +122,7 @@ describe('@haus/ui onboarding and home connection flow', () => {
 
   it('never renders duplicate spinners during local network scanning', () => {
     const emptyScanningHtml = renderToStaticMarkup(
-      <HausUiProvider mode="dark">
+      <KgxUiProvider mode="dark">
         <HomeOnboardingFlow
           mode="connect"
           servers={[]}
@@ -130,14 +130,14 @@ describe('@haus/ui onboarding and home connection flow', () => {
           autoScan={false}
           onScan={() => undefined}
         />
-      </HausUiProvider>,
+      </KgxUiProvider>,
     );
     expect(countSpinners(emptyScanningHtml)).toBe(1);
     expect(emptyScanningHtml).toContain('Scanning your local network…');
     expect(emptyScanningHtml).not.toContain('id="hub-discover"');
 
     const refreshWithServersHtml = renderToStaticMarkup(
-      <HausUiProvider mode="dark">
+      <KgxUiProvider mode="dark">
         <HomeOnboardingFlow
           mode="connect"
           servers={SAMPLE_SERVERS}
@@ -145,13 +145,13 @@ describe('@haus/ui onboarding and home connection flow', () => {
           autoScan={false}
           onScan={() => undefined}
         />
-      </HausUiProvider>,
+      </KgxUiProvider>,
     );
     expect(countSpinners(refreshWithServersHtml)).toBe(1);
     expect(refreshWithServersHtml).toContain('REFRESHING NETWORK…');
 
     const idleHtml = renderToStaticMarkup(
-      <HausUiProvider mode="dark">
+      <KgxUiProvider mode="dark">
         <HomeOnboardingFlow
           mode="connect"
           servers={SAMPLE_SERVERS}
@@ -159,7 +159,7 @@ describe('@haus/ui onboarding and home connection flow', () => {
           autoScan={false}
           onScan={() => undefined}
         />
-      </HausUiProvider>,
+      </KgxUiProvider>,
     );
     expect(countSpinners(idleHtml)).toBe(0);
     expect(idleHtml).toContain('id="hub-discover"');
@@ -167,7 +167,7 @@ describe('@haus/ui onboarding and home connection flow', () => {
 
   it('renders Step 2 encrypted pairing code view with target Home context and error banner', () => {
     const html = renderToStaticMarkup(
-      <HausUiProvider mode="light">
+      <KgxUiProvider mode="light">
         <HomeOnboardingFlow
           mode="connect"
           servers={SAMPLE_SERVERS}
@@ -176,7 +176,7 @@ describe('@haus/ui onboarding and home connection flow', () => {
           autoScan={false}
           onCancelPairing={() => undefined}
         />
-      </HausUiProvider>,
+      </KgxUiProvider>,
     );
     expect(html).toContain('Step 2 of 2');
     expect(html).toContain('Confirm pairing code');
@@ -191,7 +191,7 @@ describe('@haus/ui onboarding and home connection flow', () => {
 
   it('marks the active Home as Current in manage mode and shows active session banner', () => {
     const html = renderToStaticMarkup(
-      <HausUiProvider mode="dark">
+      <KgxUiProvider mode="dark">
         <HomeOnboardingFlow
           mode="manage"
           servers={SAMPLE_SERVERS}
@@ -200,7 +200,7 @@ describe('@haus/ui onboarding and home connection flow', () => {
           windowControls="left"
           onBack={() => undefined}
         />
-      </HausUiProvider>,
+      </KgxUiProvider>,
     );
     expect(html).toContain('Manage home connection');
     expect(html).toContain('id="onboarding-current-session"');
@@ -211,15 +211,15 @@ describe('@haus/ui onboarding and home connection flow', () => {
 
   it('renders opening, session-status recovery, and startup error screens cleanly', () => {
     const openingHtml = renderToStaticMarkup(
-      <HausUiProvider mode="dark">
+      <KgxUiProvider mode="dark">
         <HomeConnectionStatusScreen kind="opening" windowControls="left" />
-      </HausUiProvider>,
+      </KgxUiProvider>,
     );
     expect(openingHtml).toContain('Opening your Home');
     expect(openingHtml).toContain('Opening the desktop session store…');
 
     const recoveryHtml = renderToStaticMarkup(
-      <HausUiProvider mode="dark">
+      <KgxUiProvider mode="dark">
         <HomeOnboardingFlow
           mode="session-status"
           session={{ name: 'Willow Home', url: 'https://192.168.4.44:8790', kind: 'haus-hub' }}
@@ -231,7 +231,7 @@ describe('@haus/ui onboarding and home connection flow', () => {
           onDisconnect={() => undefined}
           onExploreDemo={() => undefined}
         />
-      </HausUiProvider>,
+      </KgxUiProvider>,
     );
     expect(recoveryHtml).toContain('Willow Home');
     expect(recoveryHtml).toContain('Hub is unreachable.');
@@ -241,7 +241,7 @@ describe('@haus/ui onboarding and home connection flow', () => {
     expect(recoveryHtml).toContain('Explore demo home');
 
     const errorHtml = renderToStaticMarkup(
-      <HausUiProvider mode="dark">
+      <KgxUiProvider mode="dark">
         <HomeOnboardingFlow
           mode="error"
           error="Session store locked."
@@ -249,7 +249,7 @@ describe('@haus/ui onboarding and home connection flow', () => {
           onBack={() => undefined}
           backLabel="Back to demo home"
         />
-      </HausUiProvider>,
+      </KgxUiProvider>,
     );
     expect(errorHtml).toContain('Session store locked.');
     expect(errorHtml).toContain('Back to demo home');
@@ -257,7 +257,7 @@ describe('@haus/ui onboarding and home connection flow', () => {
 
   it('adapts SidebarLayout, DesktopTopbar, CompactDashboard, and embedded ConnectHomePanel', () => {
     const leftSidebarHtml = renderToStaticMarkup(
-      <HausUiProvider mode="dark">
+      <KgxUiProvider mode="dark">
         <SidebarLayout
           items={[{ id: 'home', label: 'Home', icon: 'house' }]}
           selected="home"
@@ -267,12 +267,12 @@ describe('@haus/ui onboarding and home connection flow', () => {
         >
           <div>Home</div>
         </SidebarLayout>
-      </HausUiProvider>,
+      </KgxUiProvider>,
     );
     expect(leftSidebarHtml).toContain('height:45px');
 
     const rightSidebarHtml = renderToStaticMarkup(
-      <HausUiProvider mode="dark">
+      <KgxUiProvider mode="dark">
         <SidebarLayout
           items={[{ id: 'home', label: 'Home', icon: 'house' }]}
           selected="home"
@@ -281,13 +281,13 @@ describe('@haus/ui onboarding and home connection flow', () => {
         >
           <div>Home</div>
         </SidebarLayout>
-      </HausUiProvider>,
+      </KgxUiProvider>,
     );
     expect(rightSidebarHtml).toContain('height:12px');
     expect(rightSidebarHtml).not.toContain('height:45px');
 
     const rightTopbarHtml = renderToStaticMarkup(
-      <HausUiProvider mode="dark">
+      <KgxUiProvider mode="dark">
         <DesktopTopbar
           homeName="Willow"
           heading="Overview"
@@ -296,12 +296,12 @@ describe('@haus/ui onboarding and home connection flow', () => {
           onNotifications={() => undefined}
           onSettings={() => undefined}
         />
-      </HausUiProvider>,
+      </KgxUiProvider>,
     );
     expect(rightTopbarHtml).toContain('padding-right:148px');
 
     const embeddedHtml = renderToStaticMarkup(
-      <HausUiProvider mode="dark">
+      <KgxUiProvider mode="dark">
         <ConnectHomePanel
           showHeader={false}
           servers={SAMPLE_SERVERS}
@@ -318,7 +318,7 @@ describe('@haus/ui onboarding and home connection flow', () => {
           onScan={() => undefined}
           onClose={() => undefined}
         />
-      </HausUiProvider>,
+      </KgxUiProvider>,
     );
     expect(embeddedHtml).not.toContain('Welcome to Haus');
     expect(embeddedHtml).toContain('Home Assistant address');
@@ -326,11 +326,11 @@ describe('@haus/ui onboarding and home connection flow', () => {
     expect(embeddedHtml).not.toContain('Set up');
 
     const compactRightHtml = renderToStaticMarkup(
-      <HausUiProvider mode="dark">
+      <KgxUiProvider mode="dark">
         <CompactDashboard title="Diagnostics" windowControls="custom-right">
           <div>Body</div>
         </CompactDashboard>
-      </HausUiProvider>,
+      </KgxUiProvider>,
     );
     expect(compactRightHtml).toContain('padding-right:148px');
     expect(compactRightHtml).toContain('Diagnostics');

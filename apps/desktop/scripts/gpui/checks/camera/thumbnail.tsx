@@ -5,11 +5,11 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import sharp from 'sharp';
-import { createTestRoot, hasNativeTestRenderer } from '@gpuix/react/testing';
+import { createTestRoot, hasNativeTestRenderer } from '@kgx/react/testing';
 import { CameraPreviewTile } from '@haus/ui/components';
-import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import { insets, pct, px, rgba, SolidMaterial } from '@haus/ui/ir';
-import { Box, HausUiProvider } from '@haus/ui/primitives';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import { insets, pct, px, rgba, SolidMaterial } from '@kgx/ir';
+import { Box, KgxUiProvider } from '@kgx/ui';
 import { LiveCameraThumbnail } from '@haus/client/camera';
 import { requireGpuiBun } from '../../../../src/gpui/bun.js';
 
@@ -109,7 +109,7 @@ async function checkFirstLoadFadeIn(): Promise<void> {
   const root = createTestRoot({ width, height });
   try {
     root.render(
-      <HausUiProvider mode="dark" contentHost={GPUIX_CONTENT_HOST}>
+      <KgxUiProvider mode="dark" contentHost={HAUS_CONTENT_HOST}>
         <Box
           style={{
             layout: {
@@ -137,7 +137,7 @@ async function checkFirstLoadFadeIn(): Promise<void> {
             />
           </Box>
         </Box>
-      </HausUiProvider>,
+      </KgxUiProvider>,
     );
 
     await advanceFrames(root.renderer, 4);
@@ -170,7 +170,7 @@ async function checkHoverZoomAndRoundedCorners(): Promise<void> {
   const root = createTestRoot({ width, height });
   try {
     root.render(
-      <HausUiProvider mode="dark" contentHost={GPUIX_CONTENT_HOST}>
+      <KgxUiProvider mode="dark" contentHost={HAUS_CONTENT_HOST}>
         <Box
           style={{
             layout: {
@@ -198,7 +198,7 @@ async function checkHoverZoomAndRoundedCorners(): Promise<void> {
             />
           </Box>
         </Box>
-      </HausUiProvider>,
+      </KgxUiProvider>,
     );
 
     await advanceFrames(root.renderer, 24, 30);

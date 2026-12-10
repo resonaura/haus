@@ -7,7 +7,6 @@ uv.lock
 out
 dist
 release
-packages/gpui/vendor
 pnpm-lock.yaml
 coverage
 .playwright

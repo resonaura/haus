@@ -14,7 +14,7 @@ import {
   type ServerServiceManager,
   type ServerServiceRow,
 } from '@haus/core/transport';
-import { Stack, Text } from '../../../primitives/index.js';
+import { Stack, Text } from '@kgx/ui';
 import { UiIcon } from '../../icon.js';
 import { ServerFactRow } from '../server-surfaces.js';
 

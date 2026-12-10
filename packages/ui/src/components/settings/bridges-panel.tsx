@@ -6,18 +6,9 @@ import type {
   EligibleBridgeDevice,
   HomeKitBridgeSummary,
 } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import {
-  Box,
-  Divider,
-  HausButton,
-  Heading,
-  Pressable,
-  Row,
-  Stack,
-  Text,
-} from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, Divider, KgxButton, Heading, Pressable, Row, Stack, Text } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import { BridgeEditorCard, BridgeSetupCard, type HomeKitBridgeQrSvg } from './bridge-editor.js';
 
@@ -154,7 +145,7 @@ export function BridgeSuggestionsPanel({
           </Stack>
         </Row>
         {status === 'loaded' && onCreateBridge && !creating && (
-          <HausButton
+          <KgxButton
             id="apple-home-new-bridge"
             variant="plain"
             size="sm"
@@ -166,7 +157,7 @@ export function BridgeSuggestionsPanel({
           >
             <UiIcon name="plus" size={14} />
             New bridge
-          </HausButton>
+          </KgxButton>
         )}
       </Row>
 
@@ -190,9 +181,9 @@ export function BridgeSuggestionsPanel({
             Couldn’t load Apple Home bridges.
           </Text>
           {onRetry && (
-            <HausButton id="apple-home-bridges-retry" variant="plain" size="sm" onPress={onRetry}>
+            <KgxButton id="apple-home-bridges-retry" variant="plain" size="sm" onPress={onRetry}>
               Retry
-            </HausButton>
+            </KgxButton>
           )}
         </Row>
       )}
@@ -238,7 +229,7 @@ export function BridgeSuggestionsPanel({
                         </Text>
                       </Stack>
                       <Row gapPx={6} wrap>
-                        <HausButton
+                        <KgxButton
                           id={`apple-home-bridge-pair-${bridge.id}`}
                           variant={isSetupOpen ? 'filled' : 'plain'}
                           size="sm"
@@ -251,9 +242,9 @@ export function BridgeSuggestionsPanel({
                         >
                           <UiIcon name="qr-code" size={14} />
                           {bridge.paired ? 'Pairing info' : 'Pair'}
-                        </HausButton>
+                        </KgxButton>
                         {onUpdateBridge && (
-                          <HausButton
+                          <KgxButton
                             id={`apple-home-bridge-edit-${bridge.id}`}
                             variant={isEditing ? 'filled' : 'plain'}
                             size="sm"
@@ -265,10 +256,10 @@ export function BridgeSuggestionsPanel({
                             }}
                           >
                             Accessories
-                          </HausButton>
+                          </KgxButton>
                         )}
                         {onDeleteBridge && !isConfirmingDelete && (
-                          <HausButton
+                          <KgxButton
                             id={`apple-home-bridge-delete-${bridge.id}`}
                             variant="plain"
                             size="sm"
@@ -280,7 +271,7 @@ export function BridgeSuggestionsPanel({
                             }}
                           >
                             Remove
-                          </HausButton>
+                          </KgxButton>
                         )}
                       </Row>
                     </Row>
@@ -291,7 +282,7 @@ export function BridgeSuggestionsPanel({
                           {`Remove “${bridge.name}”? Its accessories will stay in Haus and can be added to another bridge.`}
                         </Text>
                         <Row gapPx={8}>
-                          <HausButton
+                          <KgxButton
                             id={`apple-home-bridge-delete-confirm-${bridge.id}`}
                             variant="filled"
                             destructive
@@ -303,15 +294,15 @@ export function BridgeSuggestionsPanel({
                             }}
                           >
                             Remove bridge
-                          </HausButton>
-                          <HausButton
+                          </KgxButton>
+                          <KgxButton
                             variant="plain"
                             size="sm"
                             disabled={busy}
                             onPress={() => setConfirmDeleteId(null)}
                           >
                             Cancel
-                          </HausButton>
+                          </KgxButton>
                         </Row>
                       </Row>
                     )}
@@ -372,7 +363,7 @@ export function BridgeSuggestionsPanel({
                         <UiIcon name={isOpen ? 'chevron-down' : 'chevron-right'} size={15} />
                       </Pressable>
                       {onCreateBridge && (
-                        <HausButton
+                        <KgxButton
                           id={`apple-home-create-suggested-${index}`}
                           variant="plain"
                           size="sm"
@@ -385,7 +376,7 @@ export function BridgeSuggestionsPanel({
                           }
                         >
                           Create bridge
-                        </HausButton>
+                        </KgxButton>
                       )}
                     </Row>
                     {isOpen && (

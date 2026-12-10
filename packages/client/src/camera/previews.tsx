@@ -8,8 +8,8 @@ import {
   DashboardGrid,
   UiIcon,
 } from '@haus/ui/components';
-import { Box, Image } from '@haus/ui/primitives';
-import { insets, pct } from '@haus/ui/ir';
+import { Box, Image } from '@kgx/ui';
+import { insets, pct } from '@kgx/ir';
 import type { DemoCameraPreviewResolver } from './ports.js';
 
 export function LiveCameraThumbnail({

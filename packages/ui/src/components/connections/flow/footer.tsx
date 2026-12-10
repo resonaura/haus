@@ -7,14 +7,8 @@
 
 import type { ReactNode } from 'react';
 import type { FlowStepRecord } from '@haus/core/transport';
-import { colorToken, pct } from '../../../ir/geometry.js';
-import {
-  HausButton,
-  HausSpinner,
-  Row,
-  Text,
-  useHausDialogClose,
-} from '../../../primitives/index.js';
+import { colorToken, pct } from '@kgx/ir';
+import { KgxButton, KgxSpinner, Row, Text, useKgxDialogClose } from '@kgx/ui';
 import { UiIcon } from '../../icon.js';
 import type { EcosystemPluginInstallInfo } from './plugin-install.js';
 
@@ -49,7 +43,7 @@ export function ConfigFlowDialogFooter({
   readonly onSelectMenu: (optionKey: string) => void;
   readonly onClose: () => void;
 }): ReactNode {
-  const animatedClose = useHausDialogClose() ?? onClose;
+  const animatedClose = useKgxDialogClose() ?? onClose;
   const primaryLabel = (text: string) => (
     <Text
       size={12.5}
@@ -71,26 +65,26 @@ export function ConfigFlowDialogFooter({
     return (
       <Row justify="between" align="center" style={{ layout: { width: pct(100) } }}>
         {onBackFromPlugin && !busy ? (
-          <HausButton id="plugin-install-back" variant="plain" size="sm" onPress={onBackFromPlugin}>
+          <KgxButton id="plugin-install-back" variant="plain" size="sm" onPress={onBackFromPlugin}>
             <UiIcon name="arrow-left" size={14} />
             <Text size={12.5}>Back</Text>
-          </HausButton>
+          </KgxButton>
         ) : (
           <Row />
         )}
         <Row align="center" gapPx={8}>
-          <HausButton variant="plain" disabled={busy} onPress={animatedClose}>
+          <KgxButton variant="plain" disabled={busy} onPress={animatedClose}>
             <Text size={12.5}>{pluginInstalled ? 'Done' : 'Cancel'}</Text>
-          </HausButton>
+          </KgxButton>
           {!pluginInstalled && (
-            <HausButton
+            <KgxButton
               id="plugin-install-submit"
               variant="filled"
               disabled={busy || pluginLoading}
               onPress={() => onInstallPlugin?.()}
             >
               {busy ? (
-                <HausSpinner size={14} color={primaryFg} label="Installing" />
+                <KgxSpinner size={14} color={primaryFg} label="Installing" />
               ) : (
                 <UiIcon name="plus" size={14} color={primaryFg} />
               )}
@@ -101,7 +95,7 @@ export function ConfigFlowDialogFooter({
                     ? 'Download & configure'
                     : `Install ${rtLabel} driver`,
               )}
-            </HausButton>
+            </KgxButton>
           )}
         </Row>
       </Row>
@@ -111,9 +105,9 @@ export function ConfigFlowDialogFooter({
   if (!step || unsupported) {
     return (
       <Row justify="end" style={{ layout: { width: pct(100) } }}>
-        <HausButton variant="plain" onPress={animatedClose}>
+        <KgxButton variant="plain" onPress={animatedClose}>
           <Text size={12.5}>Close</Text>
-        </HausButton>
+        </KgxButton>
       </Row>
     );
   }
@@ -121,12 +115,12 @@ export function ConfigFlowDialogFooter({
   if (step.type === 'form') {
     return (
       <Row justify="end" gapPx={8} style={{ layout: { width: pct(100) } }}>
-        <HausButton variant="plain" disabled={busy} onPress={animatedClose}>
+        <KgxButton variant="plain" disabled={busy} onPress={animatedClose}>
           <Text size={12.5}>Cancel</Text>
-        </HausButton>
-        <HausButton id="flow-submit" variant="filled" disabled={busy} onPress={onSubmitForm}>
+        </KgxButton>
+        <KgxButton id="flow-submit" variant="filled" disabled={busy} onPress={onSubmitForm}>
           {primaryLabel(busy ? 'Working…' : submitLabel)}
-        </HausButton>
+        </KgxButton>
       </Row>
     );
   }
@@ -134,10 +128,10 @@ export function ConfigFlowDialogFooter({
   if (step.type === 'menu') {
     return (
       <Row justify="end" gapPx={8} style={{ layout: { width: pct(100) } }}>
-        <HausButton variant="plain" disabled={busy} onPress={animatedClose}>
+        <KgxButton variant="plain" disabled={busy} onPress={animatedClose}>
           <Text size={12.5}>Cancel</Text>
-        </HausButton>
-        <HausButton
+        </KgxButton>
+        <KgxButton
           id="flow-menu-next"
           variant="filled"
           disabled={busy || !activeMenuKey}
@@ -145,7 +139,7 @@ export function ConfigFlowDialogFooter({
         >
           {primaryLabel(busy ? 'Opening…' : 'Next')}
           {!busy && <UiIcon name="arrow-right" size={14} color={primaryFg} />}
-        </HausButton>
+        </KgxButton>
       </Row>
     );
   }
@@ -153,18 +147,18 @@ export function ConfigFlowDialogFooter({
   if (step.type === 'create_entry' || step.type === 'abort') {
     return (
       <Row justify="end" style={{ layout: { width: pct(100) } }}>
-        <HausButton id="flow-done" variant="filled" onPress={animatedClose}>
+        <KgxButton id="flow-done" variant="filled" onPress={animatedClose}>
           {primaryLabel('Done')}
-        </HausButton>
+        </KgxButton>
       </Row>
     );
   }
 
   return (
     <Row justify="end" style={{ layout: { width: pct(100) } }}>
-      <HausButton variant="plain" onPress={animatedClose}>
+      <KgxButton variant="plain" onPress={animatedClose}>
         <Text size={12.5}>Cancel</Text>
-      </HausButton>
+      </KgxButton>
     </Row>
   );
 }

@@ -3,12 +3,12 @@
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { createTestRoot, hasNativeTestRenderer } from '@gpuix/react/testing';
+import { createTestRoot, hasNativeTestRenderer } from '@kgx/react/testing';
 import type { HassEntity, Snapshot } from '@haus/ha/types';
 import type { HausAccessory } from '@haus/ha/view/types';
 import { MediaPlayerEntityFeature } from '@haus/core/device';
-import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import { HausUiProvider } from '@haus/ui/primitives';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import { KgxUiProvider } from '@kgx/ui';
 import type { DeviceControl } from '@haus/ha/view/home/actions';
 import { DeviceDetailsModal, type HomeDevice } from '@haus/client/home';
 import { requireGpuiBun } from '../../../src/gpui/bun.js';
@@ -151,11 +151,11 @@ for (const mode of ['dark', 'light'] as const) {
   const root = createTestRoot({ width: 1120, height: 820 });
   try {
     root.render(
-      <HausUiProvider
+      <KgxUiProvider
         mode={mode}
         viewportWidth={1120}
         viewportHeight={820}
-        contentHost={GPUIX_CONTENT_HOST}
+        contentHost={HAUS_CONTENT_HOST}
       >
         <DeviceDetailsModal
           device={device}
@@ -167,7 +167,7 @@ for (const mode of ['dark', 'light'] as const) {
           onControl={onControl}
           onFavorite={() => undefined}
         />
-      </HausUiProvider>,
+      </KgxUiProvider>,
     );
     root.renderer.flush();
     root.renderer.captureScreenshot(resolve(outDir, `appletv-desktop-${mode}.png`));
@@ -220,11 +220,11 @@ for (const mode of ['dark', 'light'] as const) {
   const scrollRoot = createTestRoot({ width: 820, height: 760 });
   try {
     scrollRoot.render(
-      <HausUiProvider
+      <KgxUiProvider
         mode="dark"
         viewportWidth={820}
         viewportHeight={760}
-        contentHost={GPUIX_CONTENT_HOST}
+        contentHost={HAUS_CONTENT_HOST}
       >
         <DeviceDetailsModal
           device={scrollDevice}
@@ -236,7 +236,7 @@ for (const mode of ['dark', 'light'] as const) {
           onControl={onControl}
           onFavorite={() => undefined}
         />
-      </HausUiProvider>,
+      </KgxUiProvider>,
     );
     scrollRoot.renderer.flush();
     const prefix = `control-${mediaEntity.entity_id}`;

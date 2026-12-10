@@ -5,11 +5,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_STARTER_LIGHT_PRESETS, resolveLightCapabilities } from '@haus/core/optimistic';
 import { LightModalPanel } from '../../src/components/devices/modal/light-modal.js';
-import { HausUiProvider } from '../../src/primitives/index.js';
+import { KgxUiProvider } from '@kgx/ui';
 
 function renderPanel(ui: ReturnType<typeof createElement>, viewportWidth = 960): string {
   return renderToStaticMarkup(
-    createElement(HausUiProvider, { mode: 'dark', viewportWidth, viewportHeight: 800 }, ui),
+    createElement(KgxUiProvider, { mode: 'dark', viewportWidth, viewportHeight: 800 }, ui),
   );
 }
 

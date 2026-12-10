@@ -9,18 +9,18 @@ import { stageAudioOutput } from '@haus/media/build';
 requireGpuiBun();
 
 const addonLoaders =
-  /(?:[\\/]node_modules[\\/]@gpuix[\\/]native|[\\/]packages[\\/]gpui[\\/]vendor[\\/]gpuix[\\/]packages[\\/]native)[\\/]index\.js$|[\\/]node_modules[\\/]koffi[\\/]src[\\/]koffi[\\/]src[\\/]static\.js$/;
+  /[\\/]node_modules[\\/]@kgx[\\/]native[\\/]index\.js$|[\\/]node_modules[\\/]koffi[\\/]src[\\/]koffi[\\/]src[\\/]static\.js$/;
 const demoPreviewModule = /[\\/]src[\\/]gpui[\\/]camera[\\/]preview-image\.ts$/;
 const localRequire =
   /^import \{ createRequire \} from [^\n]+\nconst require = createRequire\(import\.meta\.url\);?\r?\n/m;
 
-const native = await import('@gpuix/native').catch((cause) => {
-  throw new Error(`GPUIX native addon unavailable for ${process.platform}/${process.arch}`, {
+const native = await import('@kgx/native').catch((cause) => {
+  throw new Error(`KazumiGX native addon unavailable for ${process.platform}/${process.arch}`, {
     cause,
   });
 });
 if (native.__napiBindingTarget !== 'native') {
-  throw new Error(`Expected GPUIX native bindings, loaded ${native.__napiBindingTarget}`);
+  throw new Error(`Expected KazumiGX native bindings, loaded ${native.__napiBindingTarget}`);
 }
 
 const output = `out/gpui/haus-preview${process.platform === 'win32' ? '.exe' : ''}`;

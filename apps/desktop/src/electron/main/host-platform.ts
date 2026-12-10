@@ -5,129 +5,18 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { readFile } from 'node:fs/promises';
-import { basename } from 'node:path';
-import {
-  clipboard,
-  dialog,
-  Menu,
-  shell,
-  TouchBar,
-  type BrowserWindow,
-  type MenuItemConstructorOptions,
-} from 'electron';
-import type { NativeContextMenuOption } from '@haus/client/home';
+import { clipboard, TouchBar, type BrowserWindow } from 'electron';
 import type { HostMediaManagementPort } from '@haus/core/media';
-import { DEFAULT_HAPTICS } from '@haus/haptics';
-import { openDesktopHaptics, type DesktopHaptics } from '@haus/haptics/desktop';
+import { DEFAULT_HAPTICS } from '@kgx/haptics';
+import { openDesktopHaptics, type DesktopHaptics } from '@kgx/haptics/desktop';
 import {
   createDesktopSystemAudioLifecycle,
   startDesktopSystemAudioCoordinator,
 } from '@haus/media/system-audio';
-import { parseTouchBarModel, type TouchBarSnapshot } from '@haus/touchbar';
-import type {
-  PickedTextFile,
-  PickTextFileOptions,
-  SystemDriverUiStatus,
-} from '@haus/ui/components';
-import type { HapticEffect, HapticPreferences, HapticState } from '@haus/ui/controls';
+import { parseTouchBarModel, type TouchBarSnapshot } from '@kgx/touchbar';
+import type { SystemDriverUiStatus } from '@haus/ui/components';
+import type { HapticEffect, HapticPreferences, HapticState } from '@kgx/haptics';
 import type { ElectronSystemAudioEvent } from '../shared/electron-bridge.js';
-
-const MAX_PICKED_TEXT_FALLBACK_BYTES = 1024 * 1024;
-
-export function isSafeExternalUrl(raw: string): boolean {
-  try {
-    const parsed = new URL(raw);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
-  } catch {
-    return false;
-  }
-}
-
-export async function openSafeExternalUrl(raw: string): Promise<void> {
-  if (!isSafeExternalUrl(raw))
-    throw new Error('Only http and https links can be opened externally.');
-  await shell.openExternal(raw);
-}
-
-/**
- * Whether the window may load `target`: packaged `file:` pages, or the dev server's exact origin.
- * A prefix test would let `http://localhost:51730` pass for a dev server on port 5173.
- */
-export function isInAppNavigation(target: string, devServerUrl?: string): boolean {
-  let url: URL;
-  try {
-    url = new URL(target);
-  } catch {
-    return false;
-  }
-  if (url.protocol === 'file:') return true;
-  if (!devServerUrl) return false;
-  try {
-    return url.origin === new URL(devServerUrl).origin;
-  } catch {
-    return false;
-  }
-}
-
-function toElectronMenuTemplate(
-  items: readonly NativeContextMenuOption[],
-  finish: (id: string | null) => void,
-): MenuItemConstructorOptions[] {
-  return items.slice(0, 64).map((item) => {
-    if (item.type === 'separator') return { type: 'separator' };
-    if (item.type === 'submenu' && item.items?.length) {
-      return {
-        type: 'submenu',
-        label: String(item.label ?? ''),
-        enabled: item.enabled !== false,
-        submenu: toElectronMenuTemplate(item.items, finish),
-      };
-    }
-    return {
-      type: 'normal',
-      label: String(item.label ?? ''),
-      enabled: item.enabled !== false,
-      click: () => finish(item.id ?? null),
-    };
-  });
-}
-
-export async function showNativeContextMenu(
-  window: BrowserWindow | undefined,
-  items: readonly NativeContextMenuOption[],
-): Promise<string | null> {
-  if (!window || window.isDestroyed() || items.length === 0) return null;
-  return new Promise<string | null>((resolve) => {
-    let settled = false;
-    const finish = (id: string | null) => {
-      if (settled) return;
-      settled = true;
-      resolve(id);
-    };
-    const menu = Menu.buildFromTemplate(toElectronMenuTemplate(items, finish));
-    menu.popup({ window, callback: () => finish(null) });
-  });
-}
-
-export async function pickNativeTextFile(
-  window: BrowserWindow | undefined,
-  options?: PickTextFileOptions,
-): Promise<PickedTextFile | null> {
-  if (!window || window.isDestroyed()) return null;
-  const result = await dialog.showOpenDialog(window, {
-    title: options?.prompt ?? 'Open file',
-    properties: ['openFile'],
-  });
-  const target = result.canceled ? undefined : result.filePaths[0];
-  if (!target) return null;
-  const raw = await readFile(target);
-  const maxBytes = options?.maxBytes ?? MAX_PICKED_TEXT_FALLBACK_BYTES;
-  if (raw.byteLength > maxBytes) {
-    throw new Error(options?.maxBytesError ?? 'Selected file is too large.');
-  }
-  return { name: basename(target), text: raw.toString('utf8'), byteLength: raw.byteLength };
-}
 
 export function applyElectronTouchBar(
   window: BrowserWindow | undefined,

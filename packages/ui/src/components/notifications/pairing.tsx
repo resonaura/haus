@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useEffect, useState } from 'react';
-import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { Box, HausButton, Row, Stack, Text } from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, KgxButton, Row, Stack, Text } from '@kgx/ui';
 import { Dialog } from '../dialog.js';
 import { UiIcon } from '../icon.js';
 
@@ -83,7 +83,7 @@ export function PortablePairingRequestDialog({
             {formatCode(request.challengeCode)}
           </Text>
           {onCopy && (
-            <HausButton
+            <KgxButton
               id="pairing-copy-code"
               size="sm"
               variant="plain"
@@ -93,7 +93,7 @@ export function PortablePairingRequestDialog({
                 <UiIcon name={copied ? 'check' : 'copy'} size={14} />
                 {copied ? 'Copied' : 'Copy code'}
               </Row>
-            </HausButton>
+            </KgxButton>
           )}
         </Stack>
         <Text tone="muted" size={12}>
@@ -101,13 +101,13 @@ export function PortablePairingRequestDialog({
         </Text>
         <Box style={{ layout: { width: pct(100), padding: insets(4, 0, 0, 0) } }}>
           <Row justify="end" style={{ layout: { width: pct(100), gap: px(8) } }}>
-            <HausButton
+            <KgxButton
               id="pairing-dismiss"
               variant="plain"
               onPress={() => onDismiss(request.sessionId)}
             >
               Dismiss
-            </HausButton>
+            </KgxButton>
           </Row>
         </Box>
       </Stack>

@@ -17,23 +17,16 @@ import {
   Checkbox,
   Combobox,
   ContextMenu,
-  createHausUiTheme,
-  createSpring,
+  createKgxUiTheme,
   Glass,
-  HausComponentStoryboard,
-  HausSpinner,
-  HausTabsView,
-  HausUiProvider,
-  HomeCategoryDock,
+  KgxTabsView,
+  KgxUiProvider,
   Input,
   LensController,
   LensOverlay,
   Modal,
-  NativeIrHostAdapter,
   Progress,
   RadioGroup,
-  resolveThemeCssVariables,
-  rubberBand,
   SearchField,
   SegmentedControl,
   Select,
@@ -53,78 +46,21 @@ import {
   SidebarSection,
   SidebarSeparator,
   SidebarTrigger,
-  SLIDER_SIZES,
   Slider,
-  Spinner,
   Stepper,
-  SWITCH_SIZES,
   Switch,
   TabBar,
-  Theme,
   Toolbar,
   ToolbarTitle,
-} from '../../src/index.js';
-import { pillCorners } from '../../src/ir/geometry.js';
-import { createLensMaterial, THUMB_SHADOWS } from '../../src/tokens/controls.js';
+} from '@kgx/ui';
+import { HausComponentStoryboard, HomeCategoryDock } from '../../src/index.js';
+import { NativeIrHostAdapter } from '@kgx/renderer-mobile/compilers';
+import { corners } from '@kgx/ir';
+import { createLensMaterial } from '@kgx/theme-mizu';
 
 const h = React.createElement;
 
 describe('@haus/ui unified controls, physics, theme tokens, and cross-host rendering', () => {
-  it('integrates glass and control tokens into the unified Theme across dark, light, and presets', () => {
-    const dark = createHausUiTheme('dark');
-    const light = createHausUiTheme('light');
-    const ocean = createHausUiTheme('dark', Theme.preset('ocean'));
-
-    for (const token of [
-      'glassRegular',
-      'glassRegularActive',
-      'glassClear',
-      'glassField',
-      'glassSidebar',
-      'glassLens',
-      'switchTrack',
-      'switchOn',
-      'sliderRail',
-      'controlAccent',
-      'segmentTrack',
-      'segmentThumb',
-      'segmentLabel',
-      'tabSelection',
-      'tabWell',
-      'selectionHighlight',
-      'placeholder',
-      'separator',
-      'focusRing',
-    ] as const) {
-      expect(dark.color(token)).toBeDefined();
-      expect(light.color(token)).toBeDefined();
-      expect(ocean.color(token)).toBeDefined();
-    }
-
-    const cssVars = resolveThemeCssVariables(Theme.preset('haus'), 'dark');
-    expect(cssVars['--haus-switch-on']).toBeDefined();
-    expect(cssVars['--haus-control-accent']).toBeDefined();
-    expect(cssVars['--haus-tab-selection']).toBeDefined();
-
-    expect(SWITCH_SIZES.md).toMatchObject({
-      width: 62,
-      height: 26,
-      thumbWidth: 37,
-      thumbHeight: 23,
-      pad: 2,
-      travel: 22.47,
-    });
-    expect(SLIDER_SIZES.md).toMatchObject({
-      height: 40,
-      trackHeight: 6,
-      magnifiedTrackHeight: 8,
-      thumbWidth: 36,
-      thumbHeight: 24,
-      thumbBoxWidth: 60,
-      thumbBoxHeight: 40,
-    });
-  });
-
   it('keeps @haus/ui source free of upstream brand naming', () => {
     const srcRoot = resolve(import.meta.dirname, '../../src');
     const collect = (dir: string): string[] => {
@@ -148,74 +84,10 @@ describe('@haus/ui unified controls, physics, theme tokens, and cross-host rende
     }
   });
 
-  it('converges analytical springs and applies rubber-band overshoot damping', () => {
-    const values: number[] = [];
-    const spring = createSpring(
-      0,
-      1000,
-      80,
-      (v) => {
-        values.push(v);
-      },
-      () => false,
-    );
-    spring.set(24);
-    expect(spring.target).toBe(24);
-    spring.set(24, true);
-    expect(spring.value).toBe(24);
-    expect(values.length).toBeGreaterThanOrEqual(1);
-    spring.stop();
-
-    expect(rubberBand(0, 100)).toBe(0);
-    expect(rubberBand(50, 100)).toBeGreaterThan(0);
-    expect(rubberBand(50, 100)).toBeLessThan(50);
-    expect(rubberBand(-50, 100)).toBe(-rubberBand(50, 100));
-  });
-
-  it('renders 8-spoke HausSpinner / Spinner across DOM and NativeIrHostAdapter', () => {
-    expect(Spinner).toBe(HausSpinner);
-    const domHtml = renderToStaticMarkup(
-      h(
-        HausUiProvider,
-        { mode: 'dark' },
-        h(Spinner, { id: 'sp-default' }),
-        h(Spinner, { id: 'sp-custom', size: 14, color: '#34c759', label: 'Syncing hub' }),
-      ),
-    );
-    expect(domHtml).toContain('id="sp-default"');
-    expect(domHtml).toContain('role="progressbar"');
-    expect(domHtml).toContain('aria-label="Syncing hub"');
-    expect(domHtml).toContain('width:20px;height:20px');
-    expect(domHtml).toContain('width:2.5px;height:6px;position:absolute;top:0px;left:8.75px');
-    expect(domHtml).not.toContain('43.75%');
-    expect(domHtml).toContain('width:14px;height:14px');
-    expect(domHtml).toContain('rotate(45deg)');
-    expect(domHtml).toContain('rotate(315deg)');
-    expect(THUMB_SHADOWS.every((s) => !s.inset)).toBe(true);
-
-    const nativeHost = new NativeIrHostAdapter();
-    const nativeHtml = renderToStaticMarkup(
-      h(
-        HausUiProvider,
-        { mode: 'dark', host: nativeHost },
-        h(Spinner, { id: 'sp-native', size: 'lg' }),
-      ),
-    );
-    expect(nativeHtml).not.toMatch(/<(div|span|svg)\b/i);
-    const records = nativeHost.takeRecords();
-    const root = records.find((r) => r.node.id === 'sp-native');
-    expect(root).toBeDefined();
-    for (const rec of records) {
-      if (rec.node.style?.material?.kind === 'solid') {
-        expect(rec.node.style.material.color.kind).not.toBe('current');
-      }
-    }
-  });
-
   it('preserves HomeCategoryDock Haus chrome while adding TabBar sliding selection & lens rail', () => {
     const html = renderToStaticMarkup(
       h(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         h(HomeCategoryDock, {
           selected: 'lights',
@@ -285,7 +157,7 @@ describe('@haus/ui unified controls, physics, theme tokens, and cross-host rende
           ],
           onValueChange: () => undefined,
         }),
-        h(HausTabsView, {
+        h(KgxTabsView, {
           selectedKey: 'a',
           onSelectionChange: () => undefined,
           items: [
@@ -416,7 +288,7 @@ describe('@haus/ui unified controls, physics, theme tokens, and cross-host rende
         ),
       );
 
-    const domHtml = renderToStaticMarkup(h(HausUiProvider, { mode: 'dark' }, buildSuite()));
+    const domHtml = renderToStaticMarkup(h(KgxUiProvider, { mode: 'dark' }, buildSuite()));
     expect(domHtml).toContain('kit-seg-day');
     expect(domHtml).toContain('kit-tabs-home');
     expect(domHtml).toContain('data-haus-glass-rim="pill"');
@@ -427,7 +299,7 @@ describe('@haus/ui unified controls, physics, theme tokens, and cross-host rende
 
     const storyboardHtml = renderToStaticMarkup(
       h(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         h(HausComponentStoryboard, { rendererName: 'Test Host', onClose: () => undefined }),
       ),
@@ -437,7 +309,7 @@ describe('@haus/ui unified controls, physics, theme tokens, and cross-host rende
 
     const nativeHost = new NativeIrHostAdapter();
     const nativeHtml = renderToStaticMarkup(
-      h(HausUiProvider, { mode: 'dark', host: nativeHost }, buildSuite()),
+      h(KgxUiProvider, { mode: 'dark', host: nativeHost }, buildSuite()),
     );
     expect(nativeHtml).not.toMatch(
       /<(div|span|button|input|textarea|select|option|section|form|svg)\b/i,
@@ -453,13 +325,13 @@ describe('@haus/ui unified controls, physics, theme tokens, and cross-host rende
   it('positions moving glass lenses via GPU-composited DOM translate3d and untransformed native layout bounds', () => {
     const controller = new LensController();
     controller.show({ left: 184, top: -6, width: 120, height: 60, opacity: 0.94 });
-    const mat = createLensMaterial(createHausUiTheme('dark'));
+    const mat = createLensMaterial(createKgxUiTheme('dark'));
     const renderLens = () =>
       renderToStaticMarkup(
         h(
-          HausUiProvider,
+          KgxUiProvider,
           { mode: 'dark' },
-          h(LensOverlay, { controller, material: mat, corners: pillCorners, rimRadiusPx: 999 }),
+          h(LensOverlay, { controller, material: mat, corners: corners(999), rimRadiusPx: 999 }),
         ),
       );
     const lensHtml = renderLens();
@@ -472,7 +344,7 @@ describe('@haus/ui unified controls, physics, theme tokens, and cross-host rende
 
     const dockHtml = renderToStaticMarkup(
       h(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         h(HomeCategoryDock, {
           selected: null,

@@ -9,7 +9,7 @@ import {
   type CameraEvent,
 } from '@haus/core/transport';
 import type { CameraLiveState } from '@haus/ui/components';
-import type { HostVideoEvent, HostVideoFramePlayback } from '@haus/ui/renderers';
+import type { HostVideoEvent, HostVideoFramePlayback } from '@kgx/host';
 import type { CameraStreamingContext } from './ports.js';
 
 export function useCameraSourceAvailability(entityState: string, demo?: boolean): boolean {

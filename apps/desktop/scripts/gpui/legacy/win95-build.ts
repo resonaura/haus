@@ -25,6 +25,7 @@ import {
   resolveRustToolchainEnv,
   stagePatchedSysroot,
 } from './cross-env.js';
+import { kgxLegacyPaths } from './kgx.js';
 
 function detectRust9xToolchain(): string | null {
   if (process.env.HAUS_WIN95_TOOLCHAIN === 'standard') return null;
@@ -173,7 +174,7 @@ function main(): void {
   const scriptDir = import.meta.dirname;
   const desktopRoot = resolve(scriptDir, '../../..');
   const repoRoot = resolve(desktopRoot, '../..');
-  const legacyDir = resolve(repoRoot, 'packages/gpui/vendor/gpuix/packages/host-legacy');
+  const legacyDir = kgxLegacyPaths(repoRoot).hostLegacy;
   const skipBundle = process.argv.includes('--skip-bundle');
 
   const { envPath, realCargo, realRustc, rustSysroot } = resolveRustToolchainEnv(repoRoot);

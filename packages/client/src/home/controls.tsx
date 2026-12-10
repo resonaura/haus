@@ -17,7 +17,7 @@ import {
   SensorValueModalPanel,
   SwitchActionModalPanel,
 } from '@haus/ui/components';
-import { Stack } from '@haus/ui/primitives';
+import { Stack } from '@kgx/ui';
 import {
   LightControlsSection,
   NetworkSection,

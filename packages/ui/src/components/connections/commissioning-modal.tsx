@@ -2,19 +2,19 @@
 
 import { useState } from 'react';
 import type { DetectedSetupCode } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
+import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
 import {
   Box,
-  HausButton,
-  HausDialog,
-  HausSpinner,
+  KgxButton,
+  KgxDialog,
+  KgxSpinner,
   Pressable,
   Row,
   ScrollView,
   Stack,
   Text,
-} from '../../primitives/index.js';
+} from '@kgx/ui';
 import { BrandIcon, ManagementGlassCard, ManagementStatusPill } from '../brand/index.js';
 import { UiIcon } from '../icon.js';
 import { CommissioningCodeStep, CommissioningCredentialsStep } from './commissioning-steps.js';
@@ -137,27 +137,27 @@ export function CommissioningModal({
     if (stage === 'code_entry') {
       return (
         <Row justify="end" gapPx={8} style={{ layout: { width: pct(100) } }}>
-          <HausButton variant="plain" disabled={busy} onPress={onCancel}>
+          <KgxButton variant="plain" disabled={busy} onPress={onCancel}>
             <Text size={12.5}>Cancel</Text>
-          </HausButton>
-          <HausButton
+          </KgxButton>
+          <KgxButton
             id="commissioning-start"
             variant="filled"
             disabled={!detected.valid || busy}
             onPress={onStart}
           >
             {primaryLabel(busy ? 'Starting…' : 'Start setup')}
-          </HausButton>
+          </KgxButton>
         </Row>
       );
     }
     if (stage === 'credentials') {
       return (
         <Row justify="end" gapPx={8} style={{ layout: { width: pct(100) } }}>
-          <HausButton variant="plain" disabled={busy} onPress={onCancel}>
+          <KgxButton variant="plain" disabled={busy} onPress={onCancel}>
             <Text size={12.5}>Cancel</Text>
-          </HausButton>
-          <HausButton
+          </KgxButton>
+          <KgxButton
             id="commissioning-submit-creds"
             variant="filled"
             disabled={busy || !ssid.trim()}
@@ -171,36 +171,36 @@ export function CommissioningModal({
             }
           >
             {primaryLabel(busy ? 'Connecting…' : 'Continue')}
-          </HausButton>
+          </KgxButton>
         </Row>
       );
     }
     if (stage === 'complete') {
       return (
         <Row justify="end" style={{ layout: { width: pct(100) } }}>
-          <HausButton id="commissioning-finish" variant="filled" disabled={busy} onPress={onFinish}>
+          <KgxButton id="commissioning-finish" variant="filled" disabled={busy} onPress={onFinish}>
             {primaryLabel(busy ? 'Saving…' : 'Done')}
-          </HausButton>
+          </KgxButton>
         </Row>
       );
     }
     if (stage === 'error') {
       return (
         <Row justify="end" gapPx={8} style={{ layout: { width: pct(100) } }}>
-          <HausButton variant="plain" onPress={onCancel}>
+          <KgxButton variant="plain" onPress={onCancel}>
             <Text size={12.5}>Close</Text>
-          </HausButton>
-          <HausButton id="commissioning-retry" variant="filled" onPress={onRetry}>
+          </KgxButton>
+          <KgxButton id="commissioning-retry" variant="filled" onPress={onRetry}>
             {primaryLabel('Try again')}
-          </HausButton>
+          </KgxButton>
         </Row>
       );
     }
     return (
       <Row justify="end" style={{ layout: { width: pct(100) } }}>
-        <HausButton variant="plain" disabled={busy} onPress={onCancel}>
+        <KgxButton variant="plain" disabled={busy} onPress={onCancel}>
           <Text size={12.5}>Cancel</Text>
-        </HausButton>
+        </KgxButton>
       </Row>
     );
   })();
@@ -215,7 +215,7 @@ export function CommissioningModal({
           : undefined;
 
   return (
-    <HausDialog
+    <KgxDialog
       size="md"
       eyebrow="SET UP WITH CODE"
       title={stageTitle(stage)}
@@ -284,7 +284,7 @@ export function CommissioningModal({
                         .join(' · ')}
                     </Text>
                   </Stack>
-                  <HausButton
+                  <KgxButton
                     id={`commissioning-candidate-${cand.identifier}`}
                     size="sm"
                     variant="filled"
@@ -292,7 +292,7 @@ export function CommissioningModal({
                     onPress={() => onSelectCandidate(cand.identifier)}
                   >
                     {primaryLabel('Pair')}
-                  </HausButton>
+                  </KgxButton>
                 </Row>
               </ManagementGlassCard>
             ))}
@@ -323,7 +323,7 @@ export function CommissioningModal({
             style={{ layout: { width: pct(100), gap: px(12) } }}
           >
             <Row align="center" gapPx={10}>
-              <HausSpinner size={17} label="Pairing" />
+              <KgxSpinner size={17} label="Pairing" />
               <Text size={13.5} weight={600}>
                 {statusMessage || 'Establishing secure local pairing session…'}
               </Text>
@@ -455,6 +455,6 @@ export function CommissioningModal({
           </ManagementGlassCard>
         )}
       </Stack>
-    </HausDialog>
+    </KgxDialog>
   );
 }

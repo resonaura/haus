@@ -36,7 +36,7 @@ import {
   PrinterSuppliesPanel,
   type DeviceMetricPill,
 } from '@haus/ui/components';
-import { HausSlider } from '@haus/ui/primitives';
+import { KgxSlider } from '@kgx/ui';
 import type { HomeDevice } from './model.js';
 
 export function collectEntityMetrics(
@@ -108,7 +108,7 @@ export function DeviceRange({
   const shown = draft ?? Math.min(max, Math.max(min, value));
 
   return (
-    <HausSlider
+    <KgxSlider
       id={id}
       label={label}
       valueLabel={`${shown}${unit}`}

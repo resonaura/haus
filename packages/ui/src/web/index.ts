@@ -5,11 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-export * from './glass.js';
-export * from './presence.js';
-export * from './image.js';
-export * from './virtual.js';
-export * from './menu.js';
 export { ThumbnailPool } from './filmstrip/thumbnails.js';
 
 export * from './talk.js';
+export * from './host.js';

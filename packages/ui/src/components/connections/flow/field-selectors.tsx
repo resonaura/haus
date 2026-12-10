@@ -6,17 +6,9 @@
  */
 
 import { useState } from 'react';
-import { colorToken, corners, insets, pct, px } from '../../../ir/geometry.js';
-import { SolidMaterial } from '../../../ir/materials.js';
-import {
-  Box,
-  HausButton,
-  HausTextArea,
-  Row,
-  Stack,
-  Text,
-  TextInput,
-} from '../../../primitives/index.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, KgxButton, KgxTextArea, Row, Stack, Text, TextInput } from '@kgx/ui';
 import { ManagementGlassCard } from '../../brand/index.js';
 import { UiIcon } from '../../icon.js';
 import { asFieldRec } from './field-select.js';
@@ -61,7 +53,7 @@ export function StructuredJsonFlowField({
       <Text size={12} weight={600}>
         {label}
       </Text>
-      <HausTextArea
+      <KgxTextArea
         id={id}
         ariaLabel={label}
         rows={4}
@@ -129,7 +121,7 @@ export function QrCodeFlowField({
           </Text>
         </Row>
         {qrData && onCopyText && (
-          <HausButton
+          <KgxButton
             variant="plain"
             size="sm"
             onPress={() => {
@@ -140,7 +132,7 @@ export function QrCodeFlowField({
           >
             <UiIcon name={copied ? 'check' : 'copy'} size={13} />
             <Text size={11.5}>{copied ? 'Copied' : 'Copy'}</Text>
-          </HausButton>
+          </KgxButton>
         )}
       </Row>
       {description && (

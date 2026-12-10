@@ -9,9 +9,9 @@ import {
   type ColorValue,
   type CornerRadius,
   type EdgeInsets,
-} from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import type { ThemeMode, UiStyleSpec } from '../../ir/node.js';
+} from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import type { ThemeMode, UiStyleSpec } from '@kgx/ir';
 import { getDeviceTileTokens } from '../devices/tile-theme.js';
 
 export interface AutomationNeutralTokens {

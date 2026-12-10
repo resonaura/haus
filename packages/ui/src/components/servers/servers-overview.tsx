@@ -6,9 +6,9 @@
  */
 
 import { resolveRoomIconName, type ServerSummaryRecord } from '@haus/core/transport';
-import { colorToken, insets, pct, px, transparentColor } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { Box, HausButton, Heading, Pressable, Row, Stack, Text } from '../../primitives/index.js';
+import { colorToken, insets, pct, px, transparentColor } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, KgxButton, Heading, Pressable, Row, Stack, Text } from '@kgx/ui';
 import { DashboardGrid } from '../home.js';
 import { UiIcon } from '../icon.js';
 import { UI_ICONS, type UiIconName } from '../icons.js';
@@ -85,7 +85,7 @@ export function ServersOverviewView({
   return (
     <Stack gapPx={22} style={{ layout: { width: pct(100) } }}>
       <Row align="center" justify="end" gapPx={8} style={{ layout: { width: pct(100) } }}>
-        <HausButton
+        <KgxButton
           id="servers-refresh"
           variant="plain"
           size="sm"
@@ -96,14 +96,14 @@ export function ServersOverviewView({
             <UiIcon name="refresh-cw" size={14} />
             <Text size={12.5}>{loading ? 'Refreshing…' : 'Refresh'}</Text>
           </Row>
-        </HausButton>
+        </KgxButton>
         {canManage && onAddHub && (
-          <HausButton id="servers-add-hub" variant="plain" size="sm" onPress={onAddHub}>
+          <KgxButton id="servers-add-hub" variant="plain" size="sm" onPress={onAddHub}>
             <Row align="center" gapPx={6}>
               <UiIcon name="plus" size={14} />
               <Text size={12.5}>Add server</Text>
             </Row>
-          </HausButton>
+          </KgxButton>
         )}
       </Row>
 

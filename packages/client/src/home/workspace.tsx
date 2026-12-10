@@ -1,17 +1,18 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import { HAUS_DOM_HOST } from '@haus/ui/web';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { mergeRoomIcons } from '@haus/core/transport';
 import type { HassEntity } from '@haus/ha/types';
-import type { HausScrollHandle } from '@haus/ui';
+import type { KgxScrollHandle } from '@kgx/host';
 import {
   buildWorkspaceNavigation,
   type HomeRoute,
   type SidebarContextualNav,
 } from '@haus/ui/components';
 import { recordUserDismissedLights, useHubAlerts } from '@haus/ui/controls';
-import { pct } from '@haus/ui/ir';
-import { Box, HausUiProvider, Text } from '@haus/ui/primitives';
+import { pct } from '@kgx/ir';
+import { Box, KgxUiProvider, Text } from '@kgx/ui';
 import { ClientCameraModal } from '../camera/modal.js';
 import type { AddDeviceRequest } from '../management/add-device.js';
 import { resolveModalDevice } from './cards.js';
@@ -101,7 +102,7 @@ export function ClientHomeWorkspace(props: ClientHomeWorkspaceProps) {
   const [query, setQuery] = useState('');
   const [serverSidebar, setServerSidebar] = useState<SidebarContextualNav>();
   const activeServerSidebar = route === 'servers' ? serverSidebar : undefined;
-  const mainScrollRef = useRef<HausScrollHandle | null>(null);
+  const mainScrollRef = useRef<KgxScrollHandle | null>(null);
   const userLightOffRef = useRef<Map<string, number>>(new Map());
   const homeRef = useRef(home);
   homeRef.current = home;
@@ -308,14 +309,15 @@ export function ClientHomeWorkspace(props: ClientHomeWorkspaceProps) {
   ) : undefined;
 
   return (
-    <HausUiProvider
+    <KgxUiProvider
+      host={HAUS_DOM_HOST}
       contentHost={contentHost}
       mode={dark ? 'dark' : 'light'}
       liquidGlass={preferences.liquidGlass}
       reducedTransparency={reducedTransparency}
       viewportWidth={width}
       viewportHeight={height}
-      brandIcons={props.brandIcons}
+      extensions={{ brandIcons: props.brandIcons }}
       haptics={platform?.haptics}
     >
       {props.renderHostBridge?.({ home, heading, route, go, openSearch })}
@@ -490,6 +492,6 @@ export function ClientHomeWorkspace(props: ClientHomeWorkspaceProps) {
           onCloseStoryboard={() => setStoryboardOpen(false)}
         />
       </Box>
-    </HausUiProvider>
+    </KgxUiProvider>
   );
 }

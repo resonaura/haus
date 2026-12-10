@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 import type { ClusterMeshMemberItem, ClusterMeshStatusView } from '@haus/core/transport';
-import { insets, pct, px } from '../../ir/geometry.js';
-import { HausButton, Heading, Row, Select, Stack, Text } from '../../primitives/index.js';
+import { insets, pct, px } from '@kgx/ir';
+import { KgxButton, Heading, Row, Select, Stack, Text } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import { OperationProgressPanel } from './operation-progress.js';
 import { ServerGlassPanel } from './server-surfaces.js';
@@ -64,7 +64,7 @@ export function ClusterMeshBanner({
           {canManage && cluster.members.length > 1 && (
             <Row align="center" gapPx={8} wrap>
               {onRebalance && (
-                <HausButton
+                <KgxButton
                   id="cluster-rebalance"
                   variant="plain"
                   size="sm"
@@ -72,10 +72,10 @@ export function ClusterMeshBanner({
                   onPress={onRebalance}
                 >
                   Rebalance
-                </HausButton>
+                </KgxButton>
               )}
               {onReconcile && (
-                <HausButton
+                <KgxButton
                   id="cluster-reconcile"
                   variant="plain"
                   size="sm"
@@ -83,7 +83,7 @@ export function ClusterMeshBanner({
                   onPress={onReconcile}
                 >
                   Reconcile
-                </HausButton>
+                </KgxButton>
               )}
             </Row>
           )}
@@ -103,7 +103,7 @@ export function ClusterMeshBanner({
                 label: `${node.name} (${node.id})`,
               }))}
             />
-            <HausButton
+            <KgxButton
               id="cluster-transfer-leadership"
               variant="plain"
               size="sm"
@@ -114,7 +114,7 @@ export function ClusterMeshBanner({
                 <UiIcon name="arrow-left-right" size={14} />
                 <Text size={12.5}>Transfer leadership</Text>
               </Row>
-            </HausButton>
+            </KgxButton>
           </Row>
         )}
 

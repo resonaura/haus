@@ -5,20 +5,12 @@ import { mkdirSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createElement, useState } from 'react';
 import sharp from 'sharp';
-import { createTestRoot, hasNativeTestRenderer } from '@gpuix/react/testing';
+import { createTestRoot, hasNativeTestRenderer } from '@kgx/react/testing';
 import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
 import { defaults } from '@haus/ha/view/preferences';
-import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import { corners, insets, px, rgba, SolidMaterial } from '@haus/ui/ir';
-import {
-  Box,
-  HausDialog,
-  HausScrollArea,
-  HausUiProvider,
-  Pressable,
-  Stack,
-  Text,
-} from '@haus/ui/primitives';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import { corners, insets, px, rgba, SolidMaterial } from '@kgx/ir';
+import { Box, KgxDialog, KgxScrollArea, KgxUiProvider, Pressable, Stack, Text } from '@kgx/ui';
 import { requireGpuiBun } from '../../../src/gpui/bun.js';
 import { HomeWorkspace } from '../../../src/gpui/home/workspace.js';
 
@@ -94,11 +86,11 @@ async function checkNoopBatchSuppression(): Promise<void> {
   await withRoot({ width: 960, height: 640 }, ({ renderer, render }) => {
     render(
       createElement(
-        HausUiProvider,
+        KgxUiProvider,
         {
           mode: 'dark',
           viewport: { width: 960, height: 640, scale: 1, reducedMotion: true },
-          contentHost: GPUIX_CONTENT_HOST,
+          contentHost: HAUS_CONTENT_HOST,
         },
         createElement(
           Stack,
@@ -169,18 +161,18 @@ async function checkPortalSubtreeReplayAndBackdropCache(): Promise<void> {
         item.toLowerCase().includes(query.trim().toLowerCase()),
       );
       return createElement(
-        HausUiProvider,
+        KgxUiProvider,
         {
           mode: 'dark',
           viewport: { width: 1280, height: 840, scale: 1, reducedMotion: true },
-          contentHost: GPUIX_CONTENT_HOST,
+          contentHost: HAUS_CONTENT_HOST,
         },
         createElement(
           Box,
           { style: { layout: { width: px(1280), height: px(840), position: 'relative' } } },
           renderHome(activeSnap),
           createElement(
-            HausDialog,
+            KgxDialog,
             {
               open: true,
               onClose: NOOP,
@@ -206,7 +198,7 @@ async function checkPortalSubtreeReplayAndBackdropCache(): Promise<void> {
                 },
               }),
               createElement(
-                HausScrollArea,
+                KgxScrollArea,
                 { id: 'modal-results-scroll', style: { layout: { height: px(280) } } },
                 createElement(
                   Stack,

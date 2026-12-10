@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { useTouchBar } from '@haus/touchbar/react';
+import { useTouchBar } from '@kgx/touchbar/react';
 import type { ReactNode } from 'react';
 import {
   colorToken,
@@ -11,12 +11,12 @@ import {
   px,
   transparentColor,
   type ColorValue,
-} from '../../../ir/geometry.js';
-import { SolidMaterial } from '../../../ir/materials.js';
-import { useHausUi } from '../../../primitives/context.js';
-import { GlassRim } from '../../../primitives/glass-rim.js';
-import { Box, HausSwitch, Pressable, Row, Stack, Text } from '../../../primitives/index.js';
-import { resolveColorToCss } from '../../../renderers/contract.js';
+} from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { useKgxUi } from '@kgx/ui';
+import { GlassRim } from '@kgx/ui';
+import { Box, KgxSwitch, Pressable, Row, Stack, Text } from '@kgx/ui';
+import { resolveColorToCss } from '@kgx/host';
 import { UiIcon } from '../../icon.js';
 import type { UiIconName } from '../../icons.js';
 import { DeviceTileIconOrb, DeviceTileWash } from '../tile-effects.js';
@@ -91,7 +91,7 @@ export function DeviceModalHeroBanner({
   readonly switchChecked?: boolean;
   readonly onToggle?: () => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   useTouchBar(
     {
       title,
@@ -163,7 +163,7 @@ export function DeviceModalHeroBanner({
           </Stack>
         </Row>
         {onToggle && switchChecked !== undefined && (
-          <HausSwitch
+          <KgxSwitch
             id={id}
             size="md"
             checked={switchChecked}
@@ -210,11 +210,11 @@ export function DeviceModalOrbStage({
   readonly accentColor?: ColorValue;
   readonly disabled?: boolean;
   readonly ariaLabel: string;
-  readonly deviceAction?: import('../../../controls/haptics.js').DeviceHapticAction;
+  readonly deviceAction?: import('@kgx/haptics').DeviceHapticAction;
   readonly onPress?: () => void;
   readonly footer?: ReactNode;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const ink =
     accentColor && active ? accentColor : colorToken(active ? 'textPrimary' : 'textMuted');
   const surface = colorToken('soft');

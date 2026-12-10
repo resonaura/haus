@@ -7,21 +7,21 @@ import { join } from 'node:path';
 import { createElement, useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
-import { createTestRoot, hasNativeTestRenderer, type TestRenderer } from '@gpuix/react/testing';
+import { createTestRoot, hasNativeTestRenderer, type TestRenderer } from '@kgx/react/testing';
 import {
   createNativeCanvas,
-  GPUIX_CONTENT_HOST,
-  installGpuiCanvasGlobals,
-  type GpuiCanvasElement,
-} from '@haus/ui/gpui';
-import { colorToken, corners, insets, pct, px, rgba, SolidMaterial } from '@haus/ui/ir';
-import { Box, CanvasSurface, HausUiProvider, Heading, Row, Stack, Text } from '@haus/ui/primitives';
+  installKgxCanvasGlobals,
+  type KgxCanvasElement,
+} from '@kgx/renderer-canvas';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import { colorToken, corners, insets, pct, px, rgba, SolidMaterial } from '@kgx/ir';
+import { Box, CanvasSurface, KgxUiProvider, Heading, Row, Stack, Text } from '@kgx/ui';
 import { requireGpuiBun } from '../../src/gpui/bun.js';
 import { GpuiServersView } from '../../src/gpui/management/servers.js';
 
 requireGpuiBun();
 assert(hasNativeTestRenderer, 'GPUIX native test renderer is required');
-installGpuiCanvasGlobals();
+installKgxCanvasGlobals();
 
 const captureDir = process.env.HAUS_VISUAL_OUT_DIR;
 const scratchDir = captureDir ?? tmpdir();
@@ -66,8 +66,8 @@ async function flush(renderer: TestRenderer, turns = 8): Promise<void> {
 }
 
 function CanvasAndThreeDemo({ onThreeError }: { readonly onThreeError: (err: number) => void }) {
-  const canvas2dRef = useRef<GpuiCanvasElement | null>(null);
-  const threeRef = useRef<GpuiCanvasElement | null>(null);
+  const canvas2dRef = useRef<KgxCanvasElement | null>(null);
+  const threeRef = useRef<KgxCanvasElement | null>(null);
 
   useEffect(() => {
     const c2d = canvas2dRef.current;
@@ -177,7 +177,7 @@ function CanvasAndThreeDemo({ onThreeError }: { readonly onThreeError: (err: num
     knot.castShadow = true;
     scene.add(knot);
 
-    const floorTex = new THREE.CanvasTexture<GpuiCanvasElement>(texCanvas);
+    const floorTex = new THREE.CanvasTexture<KgxCanvasElement>(texCanvas);
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(8, 8),
       new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.55, metalness: 0.1 }),
@@ -270,8 +270,8 @@ let threeGlErr = -1;
 {
   const { renderer, render, unmount } = createTestRoot({ width: 1080, height: 520 });
   render(
-    createElement(HausUiProvider, {
-      contentHost: GPUIX_CONTENT_HOST,
+    createElement(KgxUiProvider, {
+      contentHost: HAUS_CONTENT_HOST,
       mode: 'dark',
       children: createElement(CanvasAndThreeDemo, {
         onThreeError: (err) => {
@@ -291,8 +291,8 @@ async function checkXtermVisual(mode: 'dark' | 'light', tab: 'terminal' | 'logs'
   const snapshot = createDemoSnapshot();
   const { renderer, render, unmount } = createTestRoot({ width: 1080, height: 760 });
   render(
-    createElement(HausUiProvider, {
-      contentHost: GPUIX_CONTENT_HOST,
+    createElement(KgxUiProvider, {
+      contentHost: HAUS_CONTENT_HOST,
       mode,
       children: createElement(Box, {
         style: {

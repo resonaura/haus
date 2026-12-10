@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
-import { Button, HausForm, HausUiProvider, Select, Stack } from '@haus/ui/primitives';
+import { Button, KgxForm, KgxUiProvider, Select, Stack } from '@kgx/ui';
 
 const items = [
   { value: 'auto', label: 'Automatic' },
@@ -16,7 +16,7 @@ function Fixture() {
   const [revision, setRevision] = useState(0);
   return (
     <Stack gapPx={16}>
-      <HausForm id="fixture-form" onSubmit={() => undefined}>
+      <KgxForm id="fixture-form" onSubmit={() => undefined}>
         <Stack gapPx={16}>
           <Select
             id="single"
@@ -48,7 +48,7 @@ function Fixture() {
             Reset
           </Button>
         </Stack>
-      </HausForm>
+      </KgxForm>
       <Button id="pending" onPress={() => setPending(!pending)}>
         Pending
       </Button>
@@ -61,7 +61,7 @@ function Fixture() {
 const root = document.getElementById('root');
 if (!root) throw Error('Missing select fixture root');
 createRoot(root).render(
-  <HausUiProvider mode="dark" portal={(node) => createPortal(node, document.body)}>
+  <KgxUiProvider mode="dark" portal={(node) => createPortal(node, document.body)}>
     <Fixture />
-  </HausUiProvider>,
+  </KgxUiProvider>,
 );

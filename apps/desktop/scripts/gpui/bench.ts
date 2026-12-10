@@ -10,11 +10,11 @@ import {
   useSpring,
   useTransform,
   type MotionValue,
-} from '@gpuix/react';
-import { createTestRoot } from '@gpuix/react/testing';
-import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import { corners, LiquidGlassMaterial, px, rgba, SolidMaterial } from '@haus/ui/ir';
-import { Box, HausUiProvider, Pressable } from '@haus/ui/primitives';
+} from '@kgx/react';
+import { createTestRoot } from '@kgx/react/testing';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import { corners, LiquidGlassMaterial, px, rgba, SolidMaterial } from '@kgx/ir';
+import { Box, KgxUiProvider, Pressable } from '@kgx/ui';
 import { Preview } from '../../src/gpui/preview.js';
 import { requireGpuiBun } from '../../src/gpui/bun.js';
 
@@ -73,8 +73,8 @@ function benchPreviewHome(): BenchResult[] {
   const tMount0 = performance.now();
   const { renderer, render, unmount } = createTestRoot({ width: 1280, height: 900 });
   render(
-    createElement(HausUiProvider, {
-      contentHost: GPUIX_CONTENT_HOST,
+    createElement(KgxUiProvider, {
+      contentHost: HAUS_CONTENT_HOST,
       mode: 'dark',
       children: createElement(Preview, { platform: {} }),
     }),
@@ -234,8 +234,8 @@ function benchHoverNativeSynthetic(): BenchResult {
   }
   const { renderer, render, unmount } = createTestRoot({ width: 1000, height: 700 });
   render(
-    createElement(HausUiProvider, {
-      contentHost: GPUIX_CONTENT_HOST,
+    createElement(KgxUiProvider, {
+      contentHost: HAUS_CONTENT_HOST,
       mode: 'dark',
       children: createElement(NativeInteractiveRows),
     }),
@@ -353,8 +353,8 @@ function benchLongList(itemCount: number): BenchResult {
 function benchCompositorLiquidGlassPanel(): BenchResult {
   const { renderer, render, unmount } = createTestRoot({ width: 1200, height: 800 });
   render(
-    createElement(HausUiProvider, {
-      contentHost: GPUIX_CONTENT_HOST,
+    createElement(KgxUiProvider, {
+      contentHost: HAUS_CONTENT_HOST,
       mode: 'dark',
       children: createElement(
         'div',

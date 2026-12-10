@@ -1,20 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { useTouchBar } from '@haus/touchbar/react';
+import { useTouchBar } from '@kgx/touchbar/react';
 import { useEffect, useState } from 'react';
-import { colorToken, corners, insets, pct, px } from '../../../ir/geometry.js';
-import { SolidMaterial } from '../../../ir/materials.js';
-import { useHausUi } from '../../../primitives/context.js';
-import {
-  Grid,
-  HausButton,
-  HausSlider,
-  Row,
-  ScrollView,
-  Select,
-  Stack,
-  Text,
-} from '../../../primitives/index.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { useKgxUi } from '@kgx/ui';
+import { Grid, KgxButton, KgxSlider, Row, ScrollView, Select, Stack, Text } from '@kgx/ui';
 import type { DeviceBrandIconInput } from '../../brand/types.js';
 import type { UiIconName } from '../../icons.js';
 import { AppleTvRemotePanel, MediaArtworkHero } from './apple-tv-remote.js';
@@ -39,7 +30,7 @@ export function SwitchActionModalPanel({
 }: {
   readonly idPrefix: string;
   readonly kind: 'toggle' | 'press' | 'run';
-  readonly deviceAction?: import('../../../controls/haptics.js').DeviceHapticAction;
+  readonly deviceAction?: import('@kgx/haptics').DeviceHapticAction;
   readonly active: boolean;
   readonly stateLabel: string;
   readonly caption?: string;
@@ -83,7 +74,7 @@ export function SwitchActionModalPanel({
         deviceAction={kind === 'toggle' ? deviceAction : undefined}
         footer={
           onActivate && kind !== 'toggle' ? (
-            <HausButton
+            <KgxButton
               id={`${idPrefix}-action`}
               size="md"
               variant="plain"
@@ -92,7 +83,7 @@ export function SwitchActionModalPanel({
               onPress={onActivate}
             >
               {kind === 'run' ? 'Run now' : 'Press button'}
-            </HausButton>
+            </KgxButton>
           ) : undefined
         }
       />
@@ -187,7 +178,7 @@ export function MediaModalPanel({
   readonly onSelectSource?: (nextSource: string) => void;
   readonly onRemoteCommand?: (command: string) => void;
 }) {
-  const { viewport } = useHausUi();
+  const { viewport } = useKgxUi();
   useTouchBar(
     {
       title,
@@ -284,7 +275,7 @@ export function MediaModalPanel({
       >
         {canVolume && onVolume && (
           <>
-            <HausSlider
+            <KgxSlider
               id={`${idPrefix}-volume`}
               label="Volume"
               valueLabel={muted ? 'Muted' : `${shownVol}%`}
@@ -320,7 +311,7 @@ export function MediaModalPanel({
           </>
         )}
         {(!canVolume || !onVolume) && canMute && onToggleMute && (
-          <HausButton
+          <KgxButton
             id={`${idPrefix}-mute-btn`}
             variant={muted ? 'filled' : 'plain'}
             size="sm"
@@ -328,7 +319,7 @@ export function MediaModalPanel({
             onPress={() => onToggleMute(!muted)}
           >
             {muted ? 'Unmute audio' : 'Mute audio'}
-          </HausButton>
+          </KgxButton>
         )}
       </DeviceModalSurfaceCard>
     ) : null;

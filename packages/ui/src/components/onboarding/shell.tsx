@@ -1,21 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import {
-  colorToken,
-  corners,
-  insets,
-  mixColor,
-  pct,
-  px,
-  rgba,
-  transparentColor,
-} from '../../ir/geometry.js';
-import { GradientMaterial, SolidMaterial } from '../../ir/materials.js';
-import { useHausUi } from '../../primitives/context.js';
-import { Box, Row, ScrollView, Stack, Text } from '../../primitives/elements.js';
-import { GlassRim } from '../../primitives/glass-rim.js';
-import { SCROLL_SHADOW_PRESETS } from '../../renderers/scroll-shadow.js';
-import { resolveWindowChromeSafeArea } from '../../tokens/chrome.js';
+import { colorToken, corners, insets, mixColor, pct, px, rgba, transparentColor } from '@kgx/ir';
+import { GradientMaterial, SolidMaterial } from '@kgx/ir';
+import { useKgxUi } from '@kgx/ui';
+import { Box, Row, ScrollView, Stack, Text } from '@kgx/ui';
+import { GlassRim } from '@kgx/ui';
+import { SCROLL_SHADOW_PRESETS } from '@kgx/host';
+import { resolveWindowChromeSafeArea } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import {
   ONBOARDING_CARD_MOTION,
@@ -44,7 +35,7 @@ export function OnboardingShell({
   footerNote,
   children,
 }: OnboardingShellProps) {
-  const { theme, viewport } = useHausUi();
+  const { theme, viewport } = useKgxUi();
   const dark = theme.mode === 'dark';
   const compact = viewport.width <= 680;
   const narrow = viewport.width <= 500;

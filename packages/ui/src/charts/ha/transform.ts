@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import type { UiTheme } from '../../ir/node.js';
-import { formatAxisTime, normalizeTimestampMs } from '../core/scales.js';
-import type { ChartSeriesPoint, HausChartSpec } from '../core/types.js';
+import type { UiTheme } from '@kgx/ir';
+import { formatAxisTime, normalizeTimestampMs } from '@kgx/charts';
+import type { ChartSeriesPoint, KgxChartSpec } from '@kgx/charts';
 import {
   asFiniteNumber,
   buildClimateComboSpec,
@@ -36,7 +36,7 @@ function buildCounterBarSpec(
   toMs: number,
   accentColor: string | undefined,
   options: HaChartTransformOptions,
-): HausChartSpec {
+): KgxChartSpec {
   const spanMs = Math.max(3_600_000, toMs - fromMs);
   const bucketCount = Math.max(6, Math.min(24, spanMs <= 86_400_000 ? 12 : 14));
   const bucketSpan = spanMs / bucketCount;
@@ -82,14 +82,14 @@ function buildCounterBarSpec(
 
 /**
  * Transforms raw Home Assistant entity history (`history/history_during_period`) into
- * the optimal `HausChartSpec` for that entity's domain, `device_class`, and `state_class`.
+ * the optimal `KgxChartSpec` for that entity's domain, `device_class`, and `state_class`.
  */
 export function buildHaHistoryChartSpec(
   entity: HaEntityChartDescriptor,
   samples: readonly HaHistorySample[],
   theme: UiTheme,
   options: HaChartTransformOptions = {},
-): HausChartSpec {
+): KgxChartSpec {
   const domain = entityDomain(entity);
   const now = Date.now();
   const normalized = samples
@@ -238,7 +238,7 @@ export function buildHaStatisticsChartSpec(
   entity: HaEntityChartDescriptor,
   rows: readonly HaStatisticSample[],
   options: HaChartTransformOptions = {},
-): HausChartSpec {
+): KgxChartSpec {
   const profile = resolveHaEntityChartProfile(entity, true);
   const metric = options.metric ?? (entity.hasMean ? 'mean' : entity.hasSum ? 'sum' : 'state');
   const override = options.kindOverride ?? 'auto';

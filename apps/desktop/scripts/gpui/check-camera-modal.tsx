@@ -5,14 +5,14 @@ import { createHash } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { App, InProcessBackend, liveRendererAsTest } from '@gpuix/react/automation';
+import { App, InProcessBackend, liveRendererAsTest } from '@kgx/react/automation';
 import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
 import { defaults } from '@haus/ha/view/preferences';
 import { MediaRuntime } from '@haus/media/pipeline';
-import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import { TouchBarController } from '@haus/touchbar';
-import { TouchBarProvider } from '@haus/touchbar/react';
-import { HausUiProvider } from '@haus/ui/primitives';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import { TouchBarController } from '@kgx/touchbar';
+import { TouchBarProvider } from '@kgx/touchbar/react';
+import { KgxUiProvider } from '@kgx/ui';
 import { useEffect, useState } from 'react';
 import sharp from 'sharp';
 import { GpuiCameraModal } from '../../src/gpui/camera/modal.js';
@@ -85,15 +85,15 @@ function Fixture() {
 }
 
 window.mount(
-  <HausUiProvider
-    contentHost={GPUIX_CONTENT_HOST}
+  <KgxUiProvider
+    contentHost={HAUS_CONTENT_HOST}
     mode="dark"
     reducedTransparency={process.argv.includes('--reduced-transparency')}
   >
     <TouchBarProvider port={touchBar}>
       <Fixture />
     </TouchBarProvider>
-  </HausUiProvider>,
+  </KgxUiProvider>,
   async () => {
     touchBar.close();
     await streams.close();

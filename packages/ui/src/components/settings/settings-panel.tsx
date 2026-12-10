@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { ReactNode } from 'react';
-import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import type { UiStyleSpec } from '../../ir/node.js';
-import { HausButton, HausSegmentedControl, HausSwitch } from '../../primitives/controls.js';
-import { Box, Divider, Heading, Pressable, Row, Stack, Text } from '../../primitives/elements.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import type { UiStyleSpec } from '@kgx/ir';
+import { KgxButton, KgxSegmentedControl, KgxSwitch } from '@kgx/ui';
+import { Box, Divider, Heading, Pressable, Row, Stack, Text } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import type { UiIconName } from '../icons.js';
 
@@ -206,7 +206,7 @@ export function SettingsPanel({
                 : 'Exploring sample home until you connect a Haus Hub.'}
             </Text>
           </Stack>
-          <HausSwitch
+          <KgxSwitch
             id="settings-demo-mode"
             aria-label="Demo mode"
             isSelected={mode === 'demo'}
@@ -216,41 +216,41 @@ export function SettingsPanel({
         </Row>
         <Row gapPx={10} align="center">
           {mode === 'demo' && hasSession && onToggleDemo ? (
-            <HausButton
+            <KgxButton
               id="settings-return-live"
               disabled={busy}
               onPress={() => onToggleDemo(false)}
             >
               Return to live home
               <UiIcon name="arrow-right" size={15} />
-            </HausButton>
+            </KgxButton>
           ) : (
             onConnect && (
-              <HausButton id="settings-connect" disabled={busy} onPress={onConnect}>
+              <KgxButton id="settings-connect" disabled={busy} onPress={onConnect}>
                 {hasSession ? 'Manage connection' : 'Connect Haus Hub'}
                 <UiIcon name="arrow-right" size={15} />
-              </HausButton>
+              </KgxButton>
             )
           )}
           {hasSession && mode === 'demo' && onConnect && (
-            <HausButton
+            <KgxButton
               id="settings-manage-connection"
               variant="plain"
               disabled={busy}
               onPress={onConnect}
             >
               Manage connection
-            </HausButton>
+            </KgxButton>
           )}
           {hasSession && onDisconnect && (
-            <HausButton
+            <KgxButton
               id="settings-disconnect"
               variant="plain"
               disabled={busy}
               onPress={onDisconnect}
             >
               Disconnect
-            </HausButton>
+            </KgxButton>
           )}
         </Row>
       </Stack>
@@ -267,7 +267,7 @@ export function SettingsPanel({
         <Divider />
         <Row justify="between" align="center" gapPx={12}>
           <Text size={13}>Appearance</Text>
-          <HausSegmentedControl
+          <KgxSegmentedControl
             id="theme"
             aria-label="Appearance"
             value={theme}
@@ -284,7 +284,7 @@ export function SettingsPanel({
         <Stack gapPx={6}>
           <Row justify="between" align="center" gapPx={12}>
             <Text size={13}>Group numbered lights</Text>
-            <HausSwitch
+            <KgxSwitch
               id="group-lights"
               aria-label="Group numbered lights"
               isSelected={autoGroupLights}
@@ -298,14 +298,14 @@ export function SettingsPanel({
           </Text>
           {disabledLightGroupsCount > 0 && onResetLightGroups && (
             <Row>
-              <HausButton
+              <KgxButton
                 id="settings-reset-light-groups"
                 variant="plain"
                 disabled={busy}
                 onPress={onResetLightGroups}
               >
                 Reset separated light groups
-              </HausButton>
+              </KgxButton>
             </Row>
           )}
         </Stack>

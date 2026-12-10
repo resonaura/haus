@@ -14,7 +14,7 @@ import type {
 import type { Area, HassEntity, HausAction, Snapshot } from '@haus/ha/types';
 import type { RegistryController } from '@haus/ha/ui/registry';
 import type { HausAccessory } from '@haus/ha/view/types';
-import type { HausScrollHandle } from '@haus/ui';
+import type { KgxScrollHandle } from '@kgx/host';
 import {
   WORKSPACE_ROUTE_LABELS,
   isStoryboardToggleShortcut,
@@ -28,9 +28,9 @@ import {
   type SidebarGroup,
   type StatisticsRequest,
 } from '@haus/ui/components';
-import type { HapticPort } from '@haus/ui/controls';
-import type { UiContentHost } from '@haus/ui/renderers';
-import type { DesktopWindowControlsMode } from '@haus/ui/tokens';
+import type { HapticPort } from '@kgx/haptics';
+import type { UiContentHost } from '@kgx/host';
+import type { DesktopWindowControlsMode } from '@kgx/ui';
 import type {
   CameraClientApi,
   CameraModalVideoRenderer,
@@ -279,7 +279,7 @@ export interface WorkspaceShellViewProps {
   readonly integrationsRefreshSignal: number;
   readonly platform?: ClientPlatformPort;
   readonly animateEntrance?: boolean;
-  readonly mainScrollRef: RefObject<HausScrollHandle | null>;
+  readonly mainScrollRef: RefObject<KgxScrollHandle | null>;
   readonly userLightOffRef?: RefObject<Map<string, number>>;
   readonly fetchCameraSnapshot?: (
     id: string,

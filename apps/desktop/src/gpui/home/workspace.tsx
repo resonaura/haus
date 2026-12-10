@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useCallback, useMemo, type ReactNode } from 'react';
-import { useWindowSize, type KeyEvent } from '@gpuix/react';
+import { useWindowSize, type KeyEvent } from '@kgx/react';
 import type { CameraClientApi } from '@haus/client/camera';
 import {
   ClientHomeWorkspace,
@@ -13,21 +13,21 @@ import type { AlertsTransport, CameraPreviewSnapshot, ManagementPort } from '@ha
 import type { Snapshot } from '@haus/ha/types';
 import type { RegistryController } from '@haus/ha/ui/registry';
 import type { DeviceControl } from '@haus/ha/view/home/actions';
-import { homeTouchBarModel } from '@haus/touchbar';
+import { homeTouchBarModel } from '@kgx/touchbar';
 import type {
   BrandIconPort,
   HomeRoute,
   HomeSessionStatusInfo,
   StatisticsRequest,
 } from '@haus/ui/components';
-import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import { useTouchBar } from '@haus/ui/primitives';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import { useTouchBar } from '@kgx/touchbar/react';
 import desktopPackage from '../../../package.json' with { type: 'json' };
 import { encodeHomeKitQr } from '@haus/client/qr';
 import type { HostCameraStreams } from '@haus/host/camera/streams';
 import { logIpcError } from '@haus/host/logging/logger';
 import type { HostSystemPorts } from '@haus/host/runtime/servers-port';
-import type { SidebarBackdrop } from '../../platform/sidebar.js';
+import type { SidebarBackdrop } from '@kgx/platform-materials';
 import { demoCameraPreviewSrc } from '../camera/preview-image.js';
 import { usePrewarmCameras } from '../camera/prewarm.js';
 import { GpuiServersView } from '../management/servers.js';
@@ -140,7 +140,7 @@ export function HomeWorkspace(props: HomeWorkspaceProps) {
       snapshot={props.snapshot}
       preferences={props.preferences}
       viewportSize={{ width, height }}
-      contentHost={GPUIX_CONTENT_HOST}
+      contentHost={HAUS_CONTENT_HOST}
       rendererName="GPUIX Native"
       appVersion={desktopPackage.version}
       initialRoute={globalThis.hausGpuiRoute ?? 'home'}

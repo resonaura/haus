@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { Children, isValidElement, type ReactNode } from 'react';
-import { colorToken, corners, insets, pct, px } from '../ir/geometry.js';
-import { SolidMaterial } from '../ir/materials.js';
-import { Box, Grid, Heading, Pressable, Text } from '../primitives/elements.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, Grid, Heading, Pressable, Text } from '@kgx/ui';
 import { UiIcon } from './icon.js';
 
 export {

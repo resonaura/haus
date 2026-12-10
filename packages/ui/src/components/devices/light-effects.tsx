@@ -2,9 +2,9 @@
 
 import { useState } from 'react';
 import type { LightEffectOption } from '@haus/core/device';
-import { colorToken, corners, insets, pct, px, rgba, type ColorValue } from '../../ir/geometry.js';
-import { GradientMaterial, SolidMaterial } from '../../ir/materials.js';
-import { Box, HausButton, Pressable, Row, Stack, Text, TextInput } from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px, rgba, type ColorValue } from '@kgx/ir';
+import { GradientMaterial, SolidMaterial } from '@kgx/ir';
+import { Box, KgxButton, Pressable, Row, Stack, Text, TextInput } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 
 const compactLimit = 8;
@@ -65,9 +65,9 @@ export function LightEffectsPanel({
           </Row>
         )}
         {active && stop && (
-          <HausButton size="sm" variant="plain" disabled={disabled} onPress={() => onSelect(stop)}>
+          <KgxButton size="sm" variant="plain" disabled={disabled} onPress={() => onSelect(stop)}>
             Stop
-          </HausButton>
+          </KgxButton>
         )}
       </Row>
       {expanded && hasOverflow && (
@@ -146,7 +146,7 @@ export function LightEffectsPanel({
         )}
       </Row>
       {hasOverflow && (
-        <HausButton
+        <KgxButton
           size="sm"
           variant="plain"
           aria-expanded={expanded}
@@ -156,7 +156,7 @@ export function LightEffectsPanel({
           }}
         >
           {expanded ? 'Show fewer effects' : `All effects (${dynamic.length})`}
-        </HausButton>
+        </KgxButton>
       )}
     </Stack>
   );

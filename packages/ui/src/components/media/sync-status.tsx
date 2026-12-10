@@ -7,16 +7,9 @@
 
 import { PLAYBACK_MODE_POLICIES, type PlaybackModeId, type SyncUiStatus } from '@haus/core/media';
 import { useState } from 'react';
-import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import {
-  GlassRim,
-  HausButton,
-  Row,
-  SegmentedControl,
-  Stack,
-  Text,
-} from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { GlassRim, KgxButton, Row, SegmentedControl, Stack, Text } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 
 export interface SyncEndpointUiMetric {
@@ -146,7 +139,7 @@ export function MediaSyncStatusBar({
 
         <Row align="center" gapPx={6} wrap>
           {onOpenCalibration && (
-            <HausButton
+            <KgxButton
               id="open-acoustic-calibration"
               size="sm"
               variant={activeStatus === 'calibration-recommended' ? 'filled' : 'plain'}
@@ -158,9 +151,9 @@ export function MediaSyncStatusBar({
                   Calibrate
                 </Text>
               </Row>
-            </HausButton>
+            </KgxButton>
           )}
-          <HausButton
+          <KgxButton
             id="toggle-sync-advanced-inspector"
             size="sm"
             variant="plain"
@@ -172,7 +165,7 @@ export function MediaSyncStatusBar({
               </Text>
               <UiIcon name={showAdvanced ? 'chevron-up' : 'chevron-down'} size={12} />
             </Row>
-          </HausButton>
+          </KgxButton>
         </Row>
       </Row>
 
@@ -243,7 +236,7 @@ export function MediaSyncStatusBar({
 
               {onAdjustManualOffset && (
                 <Row align="center" gapPx={6}>
-                  <HausButton
+                  <KgxButton
                     size="sm"
                     variant="plain"
                     onPress={() =>
@@ -253,11 +246,11 @@ export function MediaSyncStatusBar({
                     <Text size={11} mono>
                       -10ms
                     </Text>
-                  </HausButton>
+                  </KgxButton>
                   <Text size={11} mono>
                     {`${ep.manualOffsetMs >= 0 ? '+' : ''}${ep.manualOffsetMs}ms`}
                   </Text>
-                  <HausButton
+                  <KgxButton
                     size="sm"
                     variant="plain"
                     onPress={() =>
@@ -267,7 +260,7 @@ export function MediaSyncStatusBar({
                     <Text size={11} mono>
                       +10ms
                     </Text>
-                  </HausButton>
+                  </KgxButton>
                 </Row>
               )}
             </Row>

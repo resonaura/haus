@@ -7,13 +7,13 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { clampBrightnessPct, type RgbTriplet } from '@haus/core/optimistic';
-import { colorToken, corners, insets, mixColor, pct, px, rgba } from '../../../ir/geometry.js';
-import { SolidMaterial } from '../../../ir/materials.js';
-import { useHausUi } from '../../../primitives/context.js';
-import { GlassRim } from '../../../primitives/glass-rim.js';
-import { Box, Pressable, Stack, Text, TextInput } from '../../../primitives/index.js';
-import { resolveColorToCss } from '../../../renderers/contract.js';
-import type { HostKeyEvent, HostSurfacePointerEvent } from '../../../renderers/host.js';
+import { colorToken, corners, insets, mixColor, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { useKgxUi } from '@kgx/ui';
+import { GlassRim } from '@kgx/ui';
+import { Box, Pressable, Stack, Text, TextInput } from '@kgx/ui';
+import { resolveColorToCss } from '@kgx/host';
+import type { HostKeyEvent, HostSurfacePointerEvent } from '@kgx/host';
 import { UiIcon } from '../../icon.js';
 
 export type BrightnessTrackVariant = 'desktop' | 'quick' | 'compact';
@@ -61,7 +61,7 @@ export function VerticalBrightnessControl({
   readonly onToggle?: () => void;
   readonly onCommitBrightness?: (pctValue: number) => void;
 }) {
-  const { theme, haptics } = useHausUi();
+  const { theme, haptics } = useKgxUi();
   const dark = theme.mode === 'dark';
   const [draftPct, setDraftPct] = useState<number>();
   const [editing, setEditing] = useState(false);

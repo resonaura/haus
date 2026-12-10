@@ -1,19 +1,19 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { colorToken, corners, insets, pct } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
+import { colorToken, corners, insets, pct } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
 import {
   Box,
-  HausButton,
-  HausDialog,
-  HausSegmentedControl,
-  HausSelect,
-  HausTextArea,
+  KgxButton,
+  KgxDialog,
+  KgxSegmentedControl,
+  KgxSelect,
+  KgxTextArea,
   Row,
   Stack,
   Text,
   TextInput,
-} from '../../primitives/index.js';
+} from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import {
   AutomationBlockList,
@@ -126,7 +126,7 @@ export function PortableConfigEditorModal({
   readonly onSave: () => void;
 }) {
   return (
-    <HausDialog
+    <KgxDialog
       size="lg"
       title={`${editing ? 'Edit' : 'New'} ${kind}`}
       scrollable
@@ -135,7 +135,7 @@ export function PortableConfigEditorModal({
         <Row align="center" justify="between" gapPx={10} style={{ layout: { width: pct(100) } }}>
           <Box>
             {canDelete && (
-              <HausButton
+              <KgxButton
                 id="config-editor-delete"
                 variant="filled"
                 destructive
@@ -143,14 +143,14 @@ export function PortableConfigEditorModal({
                 onPress={onRequestDelete}
               >
                 <Text size={12.5}>Delete</Text>
-              </HausButton>
+              </KgxButton>
             )}
           </Box>
           <Row align="center" gapPx={8}>
-            <HausButton id="config-editor-cancel" variant="plain" onPress={onRequestClose}>
+            <KgxButton id="config-editor-cancel" variant="plain" onPress={onRequestClose}>
               <Text size={12.5}>Cancel</Text>
-            </HausButton>
-            <HausButton
+            </KgxButton>
+            <KgxButton
               id="config-editor-save"
               variant="filled"
               isPending={busy}
@@ -163,7 +163,7 @@ export function PortableConfigEditorModal({
               >
                 {demo ? 'Connect to save' : 'Save'}
               </Text>
-            </HausButton>
+            </KgxButton>
           </Row>
         </Row>
       }
@@ -195,7 +195,7 @@ export function PortableConfigEditorModal({
             </Text>
           )}
 
-          <HausSegmentedControl
+          <KgxSegmentedControl
             id="config-editor-mode"
             value={advanced ? 'advanced' : 'visual'}
             options={[
@@ -206,7 +206,7 @@ export function PortableConfigEditorModal({
           />
 
           {advanced ? (
-            <HausTextArea
+            <KgxTextArea
               id="config-editor-json"
               label="Complete configuration"
               rows={10}
@@ -228,7 +228,7 @@ export function PortableConfigEditorModal({
                 onChangeBrightness={onChangeBrightness}
               />
               <Row align="center" gapPx={10} wrap>
-                <HausButton
+                <KgxButton
                   id="config-editor-test"
                   variant="plain"
                   size="sm"
@@ -237,7 +237,7 @@ export function PortableConfigEditorModal({
                 >
                   <UiIcon name="play" size={14} />
                   <Text size={12}>Test this scene</Text>
-                </HausButton>
+                </KgxButton>
                 <Text size={11.5} tone="muted">
                   {testMessage || 'Editing changes the draft. Testing applies these settings now.'}
                 </Text>
@@ -280,7 +280,7 @@ export function PortableConfigEditorModal({
                 <Text size={12} weight={600} tone="muted">
                   When already running
                 </Text>
-                <HausSelect
+                <KgxSelect
                   id="config-editor-run-mode"
                   aria-label="When already running"
                   value={modeValue}
@@ -316,12 +316,12 @@ export function PortableConfigEditorModal({
             >
               <Text size={12.5}>Discard unsaved changes?</Text>
               <Row gapPx={8}>
-                <HausButton variant="filled" destructive size="sm" onPress={onConfirmDiscard}>
+                <KgxButton variant="filled" destructive size="sm" onPress={onConfirmDiscard}>
                   <Text size={12}>Discard</Text>
-                </HausButton>
-                <HausButton variant="plain" size="sm" onPress={onCancelDiscard}>
+                </KgxButton>
+                <KgxButton variant="plain" size="sm" onPress={onCancelDiscard}>
                   <Text size={12}>Keep editing</Text>
-                </HausButton>
+                </KgxButton>
               </Row>
             </Row>
           )}
@@ -342,7 +342,7 @@ export function PortableConfigEditorModal({
             >
               <Text size={12.5}>{`Delete "${nameValue || kind}" from Haus Hub?`}</Text>
               <Row gapPx={8}>
-                <HausButton
+                <KgxButton
                   variant="filled"
                   destructive
                   size="sm"
@@ -350,15 +350,15 @@ export function PortableConfigEditorModal({
                   onPress={onConfirmDelete}
                 >
                   <Text size={12}>Delete permanently</Text>
-                </HausButton>
-                <HausButton variant="plain" size="sm" onPress={onCancelDelete}>
+                </KgxButton>
+                <KgxButton variant="plain" size="sm" onPress={onCancelDelete}>
                   <Text size={12}>Keep</Text>
-                </HausButton>
+                </KgxButton>
               </Row>
             </Row>
           )}
         </Stack>
       )}
-    </HausDialog>
+    </KgxDialog>
   );
 }

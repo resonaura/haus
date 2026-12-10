@@ -1,16 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { colorToken, corners, insets, pct, px } from '../../../ir/geometry.js';
-import { SolidMaterial } from '../../../ir/materials.js';
-import {
-  HausButton,
-  HausDialog,
-  Pressable,
-  Row,
-  Stack,
-  Text,
-  TextInput,
-} from '../../../primitives/index.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { KgxButton, KgxDialog, Pressable, Row, Stack, Text, TextInput } from '@kgx/ui';
 import { UiIcon } from '../../icon.js';
 
 export interface PortableRoomCandidate {
@@ -45,7 +37,7 @@ export function RoomAddDevicesModal({
   readonly onClose: () => void;
 }) {
   return (
-    <HausDialog
+    <KgxDialog
       size="md"
       title={`Add devices to ${roomName}`}
       subtitle="Move unassigned or other room accessories here."
@@ -53,10 +45,10 @@ export function RoomAddDevicesModal({
       onClose={onClose}
       footer={
         <Row justify="end" gapPx={8} style={{ layout: { width: pct(100) } }}>
-          <HausButton variant="plain" disabled={busy} onPress={onClose}>
+          <KgxButton variant="plain" disabled={busy} onPress={onClose}>
             <Text size={13}>Cancel</Text>
-          </HausButton>
-          <HausButton
+          </KgxButton>
+          <KgxButton
             id="room-add-devices-submit"
             variant="filled"
             disabled={busy || selectedCount === 0}
@@ -71,7 +63,7 @@ export function RoomAddDevicesModal({
                 ? 'Moving…'
                 : `Move ${selectedCount} ${selectedCount === 1 ? 'device' : 'devices'}`}
             </Text>
-          </HausButton>
+          </KgxButton>
         </Row>
       }
     >
@@ -144,7 +136,7 @@ export function RoomAddDevicesModal({
           )}
         </Stack>
       </Stack>
-    </HausDialog>
+    </KgxDialog>
   );
 }
 
@@ -162,16 +154,16 @@ export function RoomDeleteModal({
   readonly onClose: () => void;
 }) {
   return (
-    <HausDialog
+    <KgxDialog
       size="sm"
       title={`Remove ${roomName}?`}
       onClose={onClose}
       footer={
         <Row justify="end" gapPx={8} style={{ layout: { width: pct(100) } }}>
-          <HausButton variant="plain" disabled={busy} onPress={onClose}>
+          <KgxButton variant="plain" disabled={busy} onPress={onClose}>
             <Text size={13}>Cancel</Text>
-          </HausButton>
-          <HausButton
+          </KgxButton>
+          <KgxButton
             id="room-delete-confirm"
             variant="filled"
             destructive
@@ -180,7 +172,7 @@ export function RoomDeleteModal({
             onPress={onConfirm}
           >
             <Text size={13}>{busy ? 'Removing…' : 'Remove room'}</Text>
-          </HausButton>
+          </KgxButton>
         </Row>
       }
     >
@@ -194,6 +186,6 @@ export function RoomDeleteModal({
           </Text>
         )}
       </Stack>
-    </HausDialog>
+    </KgxDialog>
   );
 }

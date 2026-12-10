@@ -2,12 +2,12 @@
 
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
-import { createTestRoot, hasNativeTestRenderer } from '@gpuix/react/testing';
-import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import { HausUiProvider } from '@haus/ui/primitives';
+import { createTestRoot, hasNativeTestRenderer } from '@kgx/react/testing';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import { KgxUiProvider } from '@kgx/ui';
 import { demoLamp, Preview } from '../src/gpui/preview.js';
-import { macPerformer } from '@haus/haptics/desktop';
-import { DEFAULT_HAPTICS } from '@haus/ui/controls';
+import { macPerformer } from '@kgx/haptics/desktop';
+import { DEFAULT_HAPTICS } from '@kgx/haptics';
 
 type HapticPattern = 'generic' | 'alignment' | 'levelChange';
 
@@ -80,8 +80,8 @@ async function settleDialogExit() {
 
 try {
   render(
-    createElement(HausUiProvider, {
-      contentHost: GPUIX_CONTENT_HOST,
+    createElement(KgxUiProvider, {
+      contentHost: HAUS_CONTENT_HOST,
       mode: 'dark',
       children: createElement(Preview, {
         platform: {

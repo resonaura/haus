@@ -1,19 +1,19 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useState } from 'react';
-import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { GlassRim } from '../../primitives/glass-rim.js';
+import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { GlassRim } from '@kgx/ui';
 import {
   Button,
   Checkbox,
   Glass,
   Grid,
-  HausButton,
-  HausSegmentedControl,
-  HausSlider,
-  HausSpinner,
-  HausSwitch,
+  KgxButton,
+  KgxSegmentedControl,
+  KgxSlider,
+  KgxSpinner,
+  KgxSwitch,
   Progress,
   RadioGroup,
   Row,
@@ -24,7 +24,7 @@ import {
   TabBar,
   Text,
   TextInput,
-} from '../../primitives/index.js';
+} from '@kgx/ui';
 
 function ShowcaseCard({
   title,
@@ -87,25 +87,25 @@ export function StoryboardControlsShowcase() {
         subtitle="Press & drag lifts the capsule into a refractive Liquid Glass lens"
       >
         <Row gapPx={18} align="center" wrap>
-          <HausSwitch id="sb-switch-sm" size="sm" checked={swSm} label="Small" onChange={setSwSm} />
-          <HausSwitch
+          <KgxSwitch id="sb-switch-sm" size="sm" checked={swSm} label="Small" onChange={setSwSm} />
+          <KgxSwitch
             id="sb-switch-md"
             size="md"
             checked={swMd}
             label="Enable notifications"
             onChange={setSwMd}
           />
-          <HausSwitch id="sb-switch-lg" size="lg" checked={swLg} label="Large" onChange={setSwLg} />
+          <KgxSwitch id="sb-switch-lg" size="lg" checked={swLg} label="Large" onChange={setSwLg} />
         </Row>
         <Row gapPx={18} align="center" wrap>
-          <HausSwitch
+          <KgxSwitch
             id="sb-switch-off"
             size="md"
             checked={swOff}
             label="Unchecked"
             onChange={setSwOff}
           />
-          <HausSwitch
+          <KgxSwitch
             id="sb-switch-warm"
             size="md"
             checked={swWarm}
@@ -113,7 +113,7 @@ export function StoryboardControlsShowcase() {
             label="Lamp tint"
             onChange={setSwWarm}
           />
-          <HausSwitch id="sb-switch-disabled" size="md" checked disabled label="Disabled" />
+          <KgxSwitch id="sb-switch-disabled" size="md" checked disabled label="Disabled" />
         </Row>
       </ShowcaseCard>
 
@@ -121,7 +121,7 @@ export function StoryboardControlsShowcase() {
         title="Sliders · Magnifying Rail + Liquid Glass Thumb"
         subtitle="6px → 8px spring rail magnification with edge-blended fill and glass thumb"
       >
-        <HausSlider
+        <KgxSlider
           id="sb-slider-volume"
           label="Volume"
           valueLabel={String(vol)}
@@ -130,7 +130,7 @@ export function StoryboardControlsShowcase() {
           max={100}
           onChange={setVol}
         />
-        <HausSlider
+        <KgxSlider
           id="sb-slider-brightness"
           label="Light output"
           valueLabel={`${bright}%`}
@@ -141,7 +141,7 @@ export function StoryboardControlsShowcase() {
           accentColor={rgba(255, 186, 92, 1)}
           onChange={setBright}
         />
-        <HausSlider
+        <KgxSlider
           id="sb-slider-kelvin"
           label="White warmth"
           valueLabel={`${kelvin} K`}
@@ -159,20 +159,20 @@ export function StoryboardControlsShowcase() {
         subtitle="Superellipse surfaces without vertical hover-lift jitter"
       >
         <Row gapPx={8} wrap>
-          <HausButton id="sb-btn-filled" variant="filled" size="sm">
+          <KgxButton id="sb-btn-filled" variant="filled" size="sm">
             Filled
-          </HausButton>
-          <HausButton id="sb-btn-plain" size="sm">
+          </KgxButton>
+          <KgxButton id="sb-btn-plain" size="sm">
             Plain
-          </HausButton>
-          <HausButton id="sb-btn-glass" variant="glass" size="sm">
+          </KgxButton>
+          <KgxButton id="sb-btn-glass" variant="glass" size="sm">
             Liquid Glass
-          </HausButton>
-          <HausButton id="sb-btn-destructive" destructive size="sm">
+          </KgxButton>
+          <KgxButton id="sb-btn-destructive" destructive size="sm">
             Destructive
-          </HausButton>
+          </KgxButton>
         </Row>
-        <HausSegmentedControl
+        <KgxSegmentedControl
           id="sb-segmented"
           aria-label="Climate mode preview"
           value={seg}
@@ -283,9 +283,9 @@ export function StoryboardControlsShowcase() {
           <Button id="sb-btn-loading" variant="glass" size="sm" loading>
             Connecting
           </Button>
-          <HausSpinner id="sb-spinner-sm" size="sm" label="Small spinner" />
-          <HausSpinner id="sb-spinner-md" size="md" label="Medium spinner" />
-          <HausSpinner id="sb-spinner-lg" size="lg" label="Large spinner" />
+          <KgxSpinner id="sb-spinner-sm" size="sm" label="Small spinner" />
+          <KgxSpinner id="sb-spinner-md" size="md" label="Medium spinner" />
+          <KgxSpinner id="sb-spinner-lg" size="lg" label="Large spinner" />
         </Row>
         <Progress id="sb-progress" aria-label="Firmware transfer" value={68} />
       </ShowcaseCard>

@@ -16,7 +16,7 @@ import type {
   HostVideoFrame,
   HostVideoFramePlayback,
   HostVideoProps,
-} from '@haus/ui/renderers';
+} from '@kgx/host';
 
 export type CameraPlaybackStatus = (status: 'playing' | 'reconnecting') => void;
 

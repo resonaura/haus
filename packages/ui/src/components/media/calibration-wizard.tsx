@@ -6,17 +6,9 @@
  */
 
 import type { CalibrationCaptureMode, CalibrationSessionSnapshot } from '@haus/core/media';
-import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import {
-  Box,
-  HausButton,
-  Pressable,
-  Row,
-  Stack,
-  Text,
-  VectorGraphic,
-} from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, KgxButton, Pressable, Row, Stack, Text, VectorGraphic } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 
 export interface CalibrationQrSvgData {
@@ -130,9 +122,9 @@ export function AcousticCalibrationWizard({
               </Text>
             </Row>
           )}
-          <HausButton id="close-calibration-wizard" size="sm" variant="plain" onPress={onClose}>
+          <KgxButton id="close-calibration-wizard" size="sm" variant="plain" onPress={onClose}>
             Done
-          </HausButton>
+          </KgxButton>
         </Row>
       </Row>
 
@@ -174,14 +166,14 @@ export function AcousticCalibrationWizard({
           </Row>
 
           <Row justify="end" gapPx={8}>
-            <HausButton
+            <KgxButton
               id="start-calibration-session"
               size="sm"
               variant="filled"
               onPress={() => onStartSession(selectedMode)}
             >
               Start Calibration
-            </HausButton>
+            </KgxButton>
           </Row>
         </>
       )}
@@ -234,14 +226,14 @@ export function AcousticCalibrationWizard({
                 )}
                 {activeUrl && onCopyUrl && (
                   <Row gapPx={8} align="center">
-                    <HausButton
+                    <KgxButton
                       id="copy-calibration-link"
                       size="sm"
                       variant="plain"
                       onPress={() => onCopyUrl(activeUrl)}
                     >
                       Copy Calibration Link
-                    </HausButton>
+                    </KgxButton>
                   </Row>
                 )}
               </Stack>
@@ -306,14 +298,14 @@ export function AcousticCalibrationWizard({
 
           <Row justify="end" gapPx={8}>
             {session.stage !== 'completed' && session.stage !== 'cancelled' && (
-              <HausButton
+              <KgxButton
                 id="cancel-calibration-session"
                 size="sm"
                 variant="plain"
                 onPress={onCancelSession}
               >
                 Stop & Cancel
-              </HausButton>
+              </KgxButton>
             )}
           </Row>
         </Stack>

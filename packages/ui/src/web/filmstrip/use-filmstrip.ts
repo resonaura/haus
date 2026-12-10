@@ -17,7 +17,7 @@ import {
 import { FilmstripClock } from '../../controls/camera/clock.js';
 import { paintFilmstrip } from '../../controls/camera/paint.js';
 import { ThumbnailPool } from './thumbnails.js';
-import type { HostCameraFilmstripProps } from '../../renderers/camera/filmstrip.js';
+import type { HostCameraFilmstripProps } from '../../controls/camera/host.js';
 const CANVAS_BUFFER = 64;
 type FilmstripRendering = {
   surface: HTMLCanvasElement | OffscreenCanvas;

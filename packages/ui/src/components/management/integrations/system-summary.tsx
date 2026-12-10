@@ -12,18 +12,9 @@ import {
   type UnifiedUpdateRecord,
   type UnifiedUpdatesSummary,
 } from '@haus/core/transport';
-import {
-  colorToken,
-  corners,
-  insets,
-  mixColor,
-  pct,
-  px,
-  rgba,
-  transparentColor,
-} from '../../../ir/geometry.js';
-import { SolidMaterial } from '../../../ir/materials.js';
-import { Box, Pressable, Row, Stack, Text, useHausUi } from '../../../primitives/index.js';
+import { colorToken, corners, insets, mixColor, pct, px, rgba, transparentColor } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, Pressable, Row, Stack, Text, useKgxUi } from '@kgx/ui';
 import { BrandIcon, ManagementGlassCard, ManagementStatusPill } from '../../brand/index.js';
 import { UiIcon } from '../../icon.js';
 
@@ -74,7 +65,7 @@ export function SystemSummaryCardsView({
   readonly onFixRepair?: (issue: RepairIssueRecord) => void;
   readonly onOpenUpdates: () => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const dark = theme.mode === 'dark';
   const activeRepairs = issues.filter((item) => !item.ignored);
   const availableUpdates = (updates?.items ?? []).filter((item) => item.updateAvailable);

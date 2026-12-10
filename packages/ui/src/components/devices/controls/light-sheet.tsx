@@ -7,11 +7,11 @@
 
 import type { ReactNode } from 'react';
 import type { LightCapabilities, RgbTriplet, SavedLightPreset } from '@haus/core/optimistic';
-import { colorToken, corners, pct, px, rgba } from '../../../ir/geometry.js';
-import { SolidMaterial } from '../../../ir/materials.js';
-import { useHausUi } from '../../../primitives/context.js';
-import { Box, Divider, Pressable, Row, Stack, Text } from '../../../primitives/index.js';
-import { resolveColorToCss } from '../../../renderers/contract.js';
+import { colorToken, corners, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { useKgxUi } from '@kgx/ui';
+import { Box, Divider, Pressable, Row, Stack, Text } from '@kgx/ui';
+import { resolveColorToCss } from '@kgx/host';
 import { UiIcon } from '../../icon.js';
 import { SavedLightColorsRow } from './saved-colors.js';
 import { VerticalBrightnessControl } from './vertical-brightness.js';
@@ -49,7 +49,7 @@ export function MobileLightSheetContent({
   readonly onOpenDetails?: () => void;
   readonly expandedEditor: ReactNode;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const dark = theme.mode === 'dark';
   const primaryInk = resolveColorToCss(colorToken('textPrimary'), theme, false);
   const secondaryInk = resolveColorToCss(colorToken('textSecondary'), theme, false);

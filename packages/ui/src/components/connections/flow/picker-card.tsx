@@ -7,8 +7,8 @@
 
 import { memo, useMemo } from 'react';
 import { formatStabilityMedal, type BrandCatalogItem } from '@haus/core/transport';
-import { insets, pct, px } from '../../../ir/geometry.js';
-import { Row, Stack, Text } from '../../../primitives/index.js';
+import { insets, pct, px } from '@kgx/ir';
+import { Row, Stack, Text } from '@kgx/ui';
 import {
   BrandIcon,
   ManagementGlassCard,

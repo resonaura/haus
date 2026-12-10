@@ -12,9 +12,9 @@ import {
   type IntercomMode,
   type IntercomSessionState,
 } from '@haus/core/media';
-import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { Box, Grid, HausButton, Pressable, Row, Stack, Text } from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, Grid, KgxButton, Pressable, Row, Stack, Text } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import { MediaMeterLeaf } from './meter-bar.js';
 
@@ -79,14 +79,14 @@ export function IntercomWorkspacePanel({
           </Text>
         </Stack>
         {onEmergencyStop && activeSession && (
-          <HausButton
+          <KgxButton
             id="intercom-emergency-stop"
             size="sm"
             variant="plain"
             onPress={onEmergencyStop}
           >
             End all immediately
-          </HausButton>
+          </KgxButton>
         )}
       </Row>
 
@@ -155,24 +155,24 @@ export function IntercomWorkspacePanel({
           </Stack>
           <Row gapPx={8}>
             {onAcceptIncoming && (
-              <HausButton
+              <KgxButton
                 id="intercom-accept-incoming"
                 size="sm"
                 variant="filled"
                 onPress={onAcceptIncoming}
               >
                 Respond
-              </HausButton>
+              </KgxButton>
             )}
             {onEndSession && (
-              <HausButton
+              <KgxButton
                 id="intercom-decline-incoming"
                 size="sm"
                 variant="plain"
                 onPress={onEndSession}
               >
                 Dismiss
-              </HausButton>
+              </KgxButton>
             )}
           </Row>
         </Row>
@@ -193,14 +193,14 @@ export function IntercomWorkspacePanel({
             Microphone access is required before starting an announcement or call.
           </Text>
           {onRequestMicPermission && (
-            <HausButton
+            <KgxButton
               id="intercom-grant-mic"
               size="sm"
               variant="plain"
               onPress={onRequestMicPermission}
             >
               Allow microphone
-            </HausButton>
+            </KgxButton>
           )}
         </Row>
       )}
@@ -368,7 +368,7 @@ export function IntercomWorkspacePanel({
             </Box>
           ) : (
             onToggleMute && (
-              <HausButton
+              <KgxButton
                 id="intercom-mute-toggle"
                 size="md"
                 variant={activeSession.muted ? 'filled' : 'plain'}
@@ -378,19 +378,19 @@ export function IntercomWorkspacePanel({
                   <UiIcon name={activeSession.muted ? 'mic-off' : 'mic'} size={15} />
                   <Text size={12.5}>{activeSession.muted ? 'Unmute mic' : 'Mute mic'}</Text>
                 </Row>
-              </HausButton>
+              </KgxButton>
             )
           )}
 
           {onEndSession && (
-            <HausButton id="intercom-end-call" size="md" variant="filled" onPress={onEndSession}>
+            <KgxButton id="intercom-end-call" size="md" variant="filled" onPress={onEndSession}>
               End communication
-            </HausButton>
+            </KgxButton>
           )}
         </Row>
       ) : (
         <Row justify="end" style={{ layout: { width: pct(100) } }}>
-          <HausButton
+          <KgxButton
             id="intercom-start"
             size="md"
             variant="filled"
@@ -407,7 +407,7 @@ export function IntercomWorkspacePanel({
                     : 'Start two-way call'}
               </Text>
             </Row>
-          </HausButton>
+          </KgxButton>
         </Row>
       )}
     </Stack>

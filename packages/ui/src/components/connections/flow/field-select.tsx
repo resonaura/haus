@@ -6,17 +6,9 @@
  */
 
 import type { FlowFormFieldRecord } from '@haus/core/transport';
-import { colorToken, corners, insets, mixColor, pct, px } from '../../../ir/geometry.js';
-import { SolidMaterial } from '../../../ir/materials.js';
-import {
-  Box,
-  HausSelect,
-  Pressable,
-  Row,
-  Stack,
-  Text,
-  useHausUi,
-} from '../../../primitives/index.js';
+import { colorToken, corners, insets, mixColor, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, KgxSelect, Pressable, Row, Stack, Text, useKgxUi } from '@kgx/ui';
 import { UiIcon } from '../../icon.js';
 
 export interface FlowFieldSnapshotContext {
@@ -139,7 +131,7 @@ export function SelectFlowField({
   readonly disabled: boolean;
   readonly onChange: (next: unknown) => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const dark = theme.mode === 'dark';
 
   if (multiple) {
@@ -280,7 +272,7 @@ export function SelectFlowField({
       <Text size={12} weight={600}>
         {displayLabel}
       </Text>
-      <HausSelect
+      <KgxSelect
         id={`flow-field-${fieldName}`}
         aria-label={label}
         value={activeVal}

@@ -1,18 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useEffect, useState } from 'react';
-import { colorToken, corners, insets, pct, px, rgba } from '../../../ir/geometry.js';
-import { SolidMaterial } from '../../../ir/materials.js';
-import {
-  Box,
-  HausSegmentedControl,
-  HausSlider,
-  Pressable,
-  Row,
-  Select,
-  Stack,
-  Text,
-} from '../../../primitives/index.js';
+import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, KgxSegmentedControl, KgxSlider, Pressable, Row, Select, Stack, Text } from '@kgx/ui';
 import { UiIcon } from '../../icon.js';
 import { DeviceModalSurfaceCard, DevicePresetPills } from './surfaces.js';
 
@@ -196,7 +187,7 @@ export function ClimateModalPanel({
 
         {canSetTemperature && ranged && onTargetRange && (
           <Stack gapPx={10} style={{ layout: { width: pct(100) } }}>
-            <HausSlider
+            <KgxSlider
               id={`${idPrefix}-temp-low`}
               label="Heat below"
               valueLabel={`${shownLow}${unit}`}
@@ -212,7 +203,7 @@ export function ClimateModalPanel({
                 onTargetRange(next, shownHigh);
               }}
             />
-            <HausSlider
+            <KgxSlider
               id={`${idPrefix}-temp-high`}
               label="Cool above"
               valueLabel={`${shownHigh}${unit}`}
@@ -233,7 +224,7 @@ export function ClimateModalPanel({
 
         {canSetTemperature && !ranged && targetTemp !== undefined && onTargetTemp && (
           <Stack gapPx={10} style={{ layout: { width: pct(100) } }}>
-            <HausSlider
+            <KgxSlider
               id={`${idPrefix}-temperature`}
               label="Target"
               valueLabel={`${shownTarget}${unit}`}
@@ -268,7 +259,7 @@ export function ClimateModalPanel({
       {canSetMode && modes.length > 0 && onModeChange && (
         <DeviceModalSurfaceCard title="Mode">
           {modes.length <= 5 ? (
-            <HausSegmentedControl
+            <KgxSegmentedControl
               id={`${idPrefix}-mode`}
               aria-label={kettle ? 'Heater mode' : 'HVAC mode'}
               value={mode}

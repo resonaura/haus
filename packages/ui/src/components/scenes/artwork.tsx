@@ -9,9 +9,9 @@ import {
   rgba,
   transparentColor,
   type ColorValue,
-} from '../../ir/geometry.js';
-import { GradientMaterial, SolidMaterial } from '../../ir/materials.js';
-import { Box } from '../../primitives/elements.js';
+} from '@kgx/ir';
+import { GradientMaterial, SolidMaterial } from '@kgx/ir';
+import { Box } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import type { UiIconName } from '../icons.js';
 

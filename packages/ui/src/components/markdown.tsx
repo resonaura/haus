@@ -6,7 +6,7 @@
  */
 
 import { Fragment, type ReactNode } from 'react';
-import { Box, HausCode, HausLink, Heading, Text } from '../primitives/index.js';
+import { Box, KgxCode, KgxLink, Heading, Text } from '@kgx/ui';
 
 /** Render server documentation as text and semantic blocks, without executing HTML. */
 export function ServerMarkdown({
@@ -33,7 +33,7 @@ export function ServerMarkdown({
       .filter(Boolean)
       .map((part, index) => {
         if (part.startsWith('`') && part.endsWith('`'))
-          return <HausCode key={index}>{part.slice(1, -1)}</HausCode>;
+          return <KgxCode key={index}>{part.slice(1, -1)}</KgxCode>;
         if (part.startsWith('**') && part.endsWith('**'))
           return (
             <Text semantic="strong" key={index}>
@@ -45,9 +45,9 @@ export function ServerMarkdown({
           const url = link[2] ?? references.get(link[3]?.toLowerCase());
           if (url && canOpenLink(url))
             return (
-              <HausLink key={index} href={url} onPress={() => onOpenLink(url)}>
+              <KgxLink key={index} href={url} onPress={() => onOpenLink(url)}>
                 {link[1]}
-              </HausLink>
+              </KgxLink>
             );
           return <Text key={index}>{link[1]}</Text>;
         }
@@ -61,9 +61,9 @@ export function ServerMarkdown({
       const content: string[] = [];
       while (++i < lines.length && !lines[i].startsWith('```')) content.push(lines[i]);
       blocks.push(
-        <HausCode block key={i}>
+        <KgxCode block key={i}>
           {content.join('\n')}
-        </HausCode>,
+        </KgxCode>,
       );
       continue;
     }

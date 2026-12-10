@@ -6,8 +6,8 @@
  */
 
 import type { ReactNode } from 'react';
-import { Box, Heading, Pressable, Text } from '../primitives/index.js';
-import { colorToken, insets, px } from '../ir/geometry.js';
+import { Box, Heading, Pressable, Text } from '@kgx/ui';
+import { colorToken, insets, px } from '@kgx/ir';
 import { UiIcon } from './icon.js';
 
 export function Section({

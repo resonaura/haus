@@ -13,14 +13,11 @@ on:
       - 'apps/desktop/src/platform/**'
       - 'apps/desktop/scripts/gpui/legacy/**'
       - 'apps/desktop/package.json'
-      - 'packages/gpui/**'
+      - 'pnpm-lock.yaml'
       - 'packages/ui/src/**'
       - 'packages/ipc/**'
       - 'packages/host/**'
       - 'packages/core/**'
-      - 'scripts/verify-pe-xp.mjs'
-      - 'scripts/verify-pe-win95.mjs'
-      - 'scripts/pe/**'
       - '.github/workflows/gpui-legacy-windows.yml'
   pull_request:
     paths:
@@ -28,14 +25,11 @@ on:
       - 'apps/desktop/src/platform/**'
       - 'apps/desktop/scripts/gpui/legacy/**'
       - 'apps/desktop/package.json'
-      - 'packages/gpui/**'
+      - 'pnpm-lock.yaml'
       - 'packages/ui/src/**'
       - 'packages/ipc/**'
       - 'packages/host/**'
       - 'packages/core/**'
-      - 'scripts/verify-pe-xp.mjs'
-      - 'scripts/verify-pe-win95.mjs'
-      - 'scripts/pe/**'
       - '.github/workflows/gpui-legacy-windows.yml'
   workflow_dispatch:
 
@@ -46,6 +40,13 @@ concurrency:
   group: haus-gpui-legacy-${{ github.ref }}
   cancel-in-progress: true
 
+# The legacy host is KazumiGX source, not an npm package. Pin the commit that released the @kgx
+# version in pnpm-lock.yaml; the scripts find the checkout through KGX_ROOT.
+env:
+  KGX_REPOSITORY: resonaura/kgx
+  KGX_REF: bc6a06a79f90f44464d7cefc320f61a231a9f58c
+  KGX_ROOT: kgx
+
 jobs:
   host-tests:
     name: Legacy host & D3D9 VM tests (Linux)
@@ -53,6 +54,11 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: ${{ env.KGX_REPOSITORY }}
+          ref: ${{ env.KGX_REF }}
+          path: kgx
       - uses: pnpm/action-setup@v6.1.1
       - uses: actions/setup-node@v7.2.0
         with:
@@ -70,22 +76,25 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build workspace JS dependencies and legacy bundle
         run: |
-          pnpm exec turbo run build --filter='@haus/desktop^...' --filter='!@gpuix/native' --filter='!@haus/icons'
+          pnpm exec turbo run build --filter='@haus/desktop^...' --filter='!@haus/icons'
           pnpm --filter @haus/icons exec tsc -p tsconfig.build.json
           pnpm --filter @haus/desktop build:gpui:xp
       - name: Install Rust toolchain
         run: |
-          rust_channel="$(node -e "console.log(JSON.parse(require('fs').readFileSync('packages/gpui/manifest.json','utf8')).rustToolchain)")"
+          rust_channel="$(node -p "JSON.parse(require('fs').readFileSync('kgx/UPSTREAM.json','utf8')).rustToolchain")"
           rustup toolchain install "$rust_channel" --profile minimal
           rustup default "$rust_channel"
-      - name: Test gpui_windows_legacy (D3D9 SM2/SM3 VM, soft Liquid Glass & Win95 8-bit dither)
+      - name: Test kgx_windows_legacy (D3D9 SM2/SM3 VM, soft Liquid Glass & Win95 8-bit dither)
         run: |
-          cargo test --manifest-path packages/gpui/vendor/gpui/Cargo.toml -p gpui_windows_legacy
-          cargo test --manifest-path packages/gpui/vendor/gpui/Cargo.toml -p gpui_windows_legacy --features target-win95
+          cargo test --manifest-path kgx/crates/engine/runtime/Cargo.toml -p kgx_windows_legacy
+          cargo test --manifest-path kgx/crates/engine/runtime/Cargo.toml -p kgx_windows_legacy --features target-win95
       - name: Test host-legacy E2E (Willow House Preview, TLS 1.3 ML-KEM Hub & Win95 non-tokio net)
+        env:
+          # The host embeds this bundle; outside Haus it has no other way to find it.
+          HAUS_LEGACY_BUNDLE_GZ: ${{ github.workspace }}/apps/desktop/out/gpui-legacy/haus-legacy-bundle.js.gz
         run: |
-          cargo test --manifest-path packages/gpui/vendor/gpuix/packages/host-legacy/Cargo.toml
-          cargo test --manifest-path packages/gpui/vendor/gpuix/packages/host-legacy/Cargo.toml --no-default-features --features target-win95
+          cargo test --manifest-path kgx/crates/engine/packages/host-legacy/Cargo.toml
+          cargo test --manifest-path kgx/crates/engine/packages/host-legacy/Cargo.toml --no-default-features --features target-win95
 
   package-legacy-windows:
     name: Build & package Windows legacy (${{ matrix.arch }})
@@ -103,6 +112,11 @@ jobs:
             vs_dev_arch: amd64
     steps:
       - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: ${{ env.KGX_REPOSITORY }}
+          ref: ${{ env.KGX_REF }}
+          path: kgx
       - uses: pnpm/action-setup@v6.1.1
       - uses: actions/setup-node@v7.2.0
         with:
@@ -114,13 +128,13 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build workspace JS dependencies and legacy bundle
         run: |
-          pnpm exec turbo run build --filter='@haus/desktop^...' --filter='!@gpuix/native' --filter='!@haus/icons'
+          pnpm exec turbo run build --filter='@haus/desktop^...' --filter='!@haus/icons'
           pnpm --filter @haus/icons exec tsc -p tsconfig.build.json
           pnpm --filter @haus/desktop build:gpui:xp
       - name: Install Rust toolchain and llvm-tools
         shell: pwsh
         run: |
-          $tc = node -e "console.log(JSON.parse(require('fs').readFileSync('packages/gpui/manifest.json','utf8')).rustToolchain)"
+          $tc = node -p "JSON.parse(require('fs').readFileSync('kgx/UPSTREAM.json','utf8')).rustToolchain"
           rustup toolchain install $tc --profile minimal --target ${{ matrix.rust_target }} --component llvm-tools
           rustup default $tc
           $sysroot = rustc --print sysroot
@@ -186,7 +200,7 @@ jobs:
           HAUS_REAL_LINKER: link.exe
           HAUS_LEGACY_BUNDLE_GZ: ${{ github.workspace }}\apps\desktop\out\gpui-legacy\haus-legacy-bundle.js.gz
         run: |
-          $linker = (Resolve-Path "packages\gpui\vendor\gpuix\packages\host-legacy\tools\xp-link.cmd").Path
+          $linker = (Resolve-Path "kgx\crates\engine\packages\host-legacy\tools\xp-link.cmd").Path
           if ("${{ matrix.arch }}" -eq "x86") {
             $env:CARGO_TARGET_I686_PC_WINDOWS_MSVC_LINKER = $linker
             $env:CARGO_TARGET_I686_PC_WINDOWS_MSVC_RUSTFLAGS = "-C target-feature=+crt-static"
@@ -194,7 +208,7 @@ jobs:
             $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER = $linker
             $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS = "-C target-feature=+crt-static"
           }
-          cargo build --manifest-path packages\gpui\vendor\gpuix\packages\host-legacy\Cargo.toml --target ${{ matrix.rust_target }} --profile release-xp
+          cargo build --manifest-path kgx\crates\engine\packages\host-legacy\Cargo.toml --target ${{ matrix.rust_target }} --profile release-xp
       - name: Audit PE compatibility & package ZIP + NSIS installer
         shell: pwsh
         run: pnpm --filter @haus/desktop package:gpui:xp --arch ${{ matrix.arch }}
@@ -215,6 +229,11 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: ${{ env.KGX_REPOSITORY }}
+          ref: ${{ env.KGX_REF }}
+          path: kgx
       - uses: pnpm/action-setup@v6.1.1
       - uses: actions/setup-node@v7.2.0
         with:
@@ -226,13 +245,13 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build workspace JS dependencies and legacy bundle
         run: |
-          pnpm exec turbo run build --filter='@haus/desktop^...' --filter='!@gpuix/native' --filter='!@haus/icons'
+          pnpm exec turbo run build --filter='@haus/desktop^...' --filter='!@haus/icons'
           pnpm --filter @haus/icons exec tsc -p tsconfig.build.json
           pnpm --filter @haus/desktop build:gpui:xp
       - name: Install Rust toolchain, rust-src, and llvm-tools
         shell: pwsh
         run: |
-          $tc = node -e "console.log(JSON.parse(require('fs').readFileSync('packages/gpui/manifest.json','utf8')).rustToolchain)"
+          $tc = node -p "JSON.parse(require('fs').readFileSync('kgx/UPSTREAM.json','utf8')).rustToolchain"
           rustup toolchain install $tc --profile minimal --component rust-src --component llvm-tools
           rustup default $tc
           $sysroot = rustc --print sysroot
@@ -309,6 +328,11 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: ${{ env.KGX_REPOSITORY }}
+          ref: ${{ env.KGX_REF }}
+          path: kgx
       - uses: pnpm/action-setup@v6.1.1
       - uses: actions/setup-node@v7.2.0
         with:
@@ -320,13 +344,13 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build workspace JS dependencies and legacy bundle
         run: |
-          pnpm exec turbo run build --filter='@haus/desktop^...' --filter='!@gpuix/native' --filter='!@haus/icons'
+          pnpm exec turbo run build --filter='@haus/desktop^...' --filter='!@haus/icons'
           pnpm --filter @haus/icons exec tsc -p tsconfig.build.json
           pnpm --filter @haus/desktop build:gpui:xp
       - name: Install Rust toolchain, rust-src, and llvm-tools
         shell: pwsh
         run: |
-          $tc = node -e "console.log(JSON.parse(require('fs').readFileSync('packages/gpui/manifest.json','utf8')).rustToolchain)"
+          $tc = node -p "JSON.parse(require('fs').readFileSync('kgx/UPSTREAM.json','utf8')).rustToolchain"
           rustup toolchain install $tc --profile minimal --component rust-src --component llvm-tools
           rustup default $tc
           $sysroot = rustc --print sysroot

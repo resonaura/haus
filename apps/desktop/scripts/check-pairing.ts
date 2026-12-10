@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
-import { createTestRoot, hasNativeTestRenderer } from '@gpuix/react/testing';
+import { createTestRoot, hasNativeTestRenderer } from '@kgx/react/testing';
 import { LiveHome } from '../src/gpui/home/view.js';
 import { GpuiHomeRuntime } from '../src/gpui/home/runtime.js';
 

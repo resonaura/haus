@@ -1,17 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import {
-  Box,
-  HausButton,
-  HausDialog,
-  HausDivider,
-  Row,
-  Stack,
-  Text,
-  useHausUi,
-} from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, KgxButton, KgxDialog, KgxDivider, Row, Stack, Text, useKgxUi } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 
 export interface PortableSceneTargetDetail {
@@ -49,10 +40,10 @@ export function SceneDetailsModal({
   readonly onRestore?: () => void;
   readonly onApply: () => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const primaryFg = theme.mode === 'dark' ? '#101010' : '#ffffff';
   return (
-    <HausDialog
+    <KgxDialog
       size="md"
       title={title}
       subtitle={`SCENE DETAILS · ${roomName.toUpperCase()}`}
@@ -60,12 +51,12 @@ export function SceneDetailsModal({
       onClose={onClose}
       footer={
         <Row align="center" justify="between" gapPx={10} style={{ layout: { width: pct(100) } }}>
-          <HausButton id="scene-details-edit" variant="plain" disabled={!canEdit} onPress={onEdit}>
+          <KgxButton id="scene-details-edit" variant="plain" disabled={!canEdit} onPress={onEdit}>
             <UiIcon name="info" size={14} />
             <Text size={12.5}>Edit scene</Text>
-          </HausButton>
+          </KgxButton>
           {hiddenView && onRestore ? (
-            <HausButton id="scene-details-restore" variant="filled" onPress={onRestore}>
+            <KgxButton id="scene-details-restore" variant="filled" onPress={onRestore}>
               <UiIcon name="eye" size={14} color={primaryFg} />
               <Text
                 size={12.5}
@@ -73,9 +64,9 @@ export function SceneDetailsModal({
               >
                 Restore to Haus
               </Text>
-            </HausButton>
+            </KgxButton>
           ) : (
-            <HausButton
+            <KgxButton
               id="scene-details-apply"
               variant="filled"
               disabled={Boolean(applying || unavailable)}
@@ -89,7 +80,7 @@ export function SceneDetailsModal({
               >
                 {applying ? 'Applying…' : 'Apply scene'}
               </Text>
-            </HausButton>
+            </KgxButton>
           )}
         </Row>
       }
@@ -120,7 +111,7 @@ export function SceneDetailsModal({
           <Stack gapPx={0} style={{ layout: { width: pct(100) } }}>
             {targets.map((target, index) => (
               <Stack key={target.id} gapPx={0}>
-                {index > 0 && <HausDivider />}
+                {index > 0 && <KgxDivider />}
                 <Row align="center" gapPx={12} style={{ layout: { padding: insets(12, 2) } }}>
                   <Box
                     style={{
@@ -156,6 +147,6 @@ export function SceneDetailsModal({
           </Text>
         )}
       </Stack>
-    </HausDialog>
+    </KgxDialog>
   );
 }

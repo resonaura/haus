@@ -5,9 +5,9 @@ import {
   gesturesForEventTypes,
   type AutomationTriggerBlock,
 } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { HausSelect, Pressable, Row, Stack, Text, TextInput } from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { KgxSelect, Pressable, Row, Stack, Text, TextInput } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import { automationPillStyle } from './theme.js';
 
@@ -129,7 +129,7 @@ export function WhenButtonEventControls({
     <Stack gapPx={10}>
       {buttonControllers.length > 0 && activeController ? (
         <>
-          <HausSelect
+          <KgxSelect
             aria-label="Switch or button controller"
             value={activeController.controllerId}
             options={buttonControllers.map((ctrl) => ({

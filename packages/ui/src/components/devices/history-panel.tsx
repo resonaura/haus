@@ -1,8 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { pct, px } from '../../ir/geometry.js';
-import { HaDeviceChart, formatChartNumber, type HaHistorySample } from '../../charts/index.js';
-import { Box, HausSegmentedControl, Row, Select, Stack, Text } from '../../primitives/index.js';
+import { pct, px } from '@kgx/ir';
+import { formatChartNumber } from '@kgx/charts';
+import { HaDeviceChart, type HaHistorySample } from '../../charts/index.js';
+import { Box, KgxSegmentedControl, Row, Select, Stack, Text } from '@kgx/ui';
 import type { TrendPoint } from '../trend.js';
 
 export interface HistoryEntityOption {
@@ -81,7 +82,7 @@ export function DeviceHistoryPanel({
             onChange={onSelectEntity}
           />
         </Box>
-        <HausSegmentedControl<'1' | '7'>
+        <KgxSegmentedControl<'1' | '7'>
           id="device-history-period"
           aria-label="History period"
           value={String(days) as '1' | '7'}

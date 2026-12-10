@@ -34,8 +34,8 @@ import {
   SwitchActionModalPanel,
   type SecondaryEntityControlItem,
 } from '@haus/ui/components';
-import { REACT_NATIVE_CONTENT_HOST } from '@haus/ui/native';
-import { HausUiProvider } from '@haus/ui/primitives';
+import { REACT_NATIVE_CONTENT_HOST } from '@kgx/renderer-mobile';
+import { KgxUiProvider } from '@kgx/ui';
 import { mobileHaptics } from '../platform/haptics';
 
 export function MobileDeviceSheet({
@@ -209,7 +209,7 @@ export function MobileDeviceSheet({
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={sheetStyles.scrollContent}
           >
-            <HausUiProvider
+            <KgxUiProvider
               contentHost={REACT_NATIVE_CONTENT_HOST}
               mode={dark ? 'dark' : 'light'}
               viewport={{
@@ -337,7 +337,7 @@ export function MobileDeviceSheet({
                   }
                 />
               )}
-            </HausUiProvider>
+            </KgxUiProvider>
           </ScrollView>
         </SafeAreaView>
       </KeyboardAvoidingView>

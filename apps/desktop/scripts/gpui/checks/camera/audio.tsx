@@ -4,7 +4,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { App, InProcessBackend, liveRendererAsTest } from '@gpuix/react/automation';
+import { App, InProcessBackend, liveRendererAsTest } from '@kgx/react/automation';
 import { MeasuredMediaRuntime } from '../../../../../../packages/media/test/support/timing.js';
 import { openAudioOutput, type PcmOutput } from '@haus/media/audio';
 import {
@@ -14,10 +14,10 @@ import {
   cameraStageMediaStyle,
   useCameraAudio,
 } from '@haus/ui/components';
-import type { HostVideoFramePlayback } from '@haus/ui/renderers';
-import { HausButton, HausUiProvider, Row, Stack } from '@haus/ui/primitives';
-import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import { pct, px } from '@haus/ui/ir';
+import type { HostVideoFramePlayback } from '@kgx/host';
+import { KgxButton, KgxUiProvider, Row, Stack } from '@kgx/ui';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import { pct, px } from '@kgx/ir';
 import { HostCameraStreams } from '@haus/host/camera/streams';
 import { GpuiWindow } from '../../../../src/gpui/window.js';
 import { camera, openCameraFixture } from '../../fixture.js';
@@ -145,7 +145,7 @@ function Fixture() {
               : undefined
           }
         />
-        <HausButton
+        <KgxButton
           id="audio-source"
           onPress={() => {
             setRecording((previous) => !previous);
@@ -156,8 +156,8 @@ function Fixture() {
           }}
         >
           Switch source
-        </HausButton>
-        <HausButton
+        </KgxButton>
+        <KgxButton
           id="audio-seek-preview"
           onPress={() => {
             setSeek(position.current + 0.5);
@@ -166,15 +166,15 @@ function Fixture() {
           }}
         >
           Seek while paused
-        </HausButton>
+        </KgxButton>
       </Row>
     </Stack>
   );
 }
 window.mount(
-  <HausUiProvider mode="dark" contentHost={GPUIX_CONTENT_HOST}>
+  <KgxUiProvider mode="dark" contentHost={HAUS_CONTENT_HOST}>
     <Fixture />
-  </HausUiProvider>,
+  </KgxUiProvider>,
 );
 const app = new App(new InProcessBackend(liveRendererAsTest(window.renderer)));
 async function until(check: () => boolean, message: string) {

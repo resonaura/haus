@@ -9,23 +9,23 @@ import {
   type EditableConfig,
   type ParseAutomationFlowOptions,
 } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
 import {
   Box,
-  HausButton,
-  HausSegmentedControl,
-  HausTextArea,
+  KgxButton,
+  KgxSegmentedControl,
+  KgxTextArea,
   Heading,
   Pressable,
   Row,
   Stack,
   Text,
   TextInput,
-  useHausUi,
-} from '../../primitives/index.js';
-import { GlassRim } from '../../primitives/glass-rim.js';
-import { resolveColorToCss } from '../../renderers/contract.js';
+  useKgxUi,
+} from '@kgx/ui';
+import { GlassRim } from '@kgx/ui';
+import { resolveColorToCss } from '@kgx/host';
 import { DeviceTileIconOrb } from '../devices/tile-effects.js';
 import { getDeviceTileTokens } from '../devices/tile-theme.js';
 import { UiIcon } from '../icon.js';
@@ -111,7 +111,7 @@ export function AutomationEditorScreen({
   onCancelDelete,
   onSave,
 }: AutomationEditorScreenProps) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const tileTokens = getDeviceTileTokens(theme.mode);
   const draft = parseAutomationFlow(config, { resolveDeviceEventEntity });
   const summary = describeAutomationCard(config, draft.alias || 'New automation');
@@ -138,21 +138,16 @@ export function AutomationEditorScreen({
           wrap
           style={{ layout: { width: pct(100) } }}
         >
-          <HausButton
-            id="automation-editor-back"
-            variant="plain"
-            size="sm"
-            onPress={onRequestClose}
-          >
+          <KgxButton id="automation-editor-back" variant="plain" size="sm" onPress={onRequestClose}>
             <Row align="center" gapPx={6}>
               <UiIcon name="arrow-left" size={15} />
               <Text size={12.5}>All automations</Text>
             </Row>
-          </HausButton>
+          </KgxButton>
 
           <Row align="center" gapPx={8} wrap>
             <Box style={{ layout: { width: px(220) } }}>
-              <HausSegmentedControl
+              <KgxSegmentedControl
                 id="config-editor-mode"
                 value={advanced ? 'advanced' : 'visual'}
                 options={[
@@ -164,7 +159,7 @@ export function AutomationEditorScreen({
             </Box>
 
             {onTestActions && (
-              <HausButton
+              <KgxButton
                 id="config-editor-test"
                 variant="plain"
                 size="sm"
@@ -173,11 +168,11 @@ export function AutomationEditorScreen({
               >
                 <UiIcon name="play" size={13} />
                 <Text size={12}>Test actions</Text>
-              </HausButton>
+              </KgxButton>
             )}
 
             {canDelete && (
-              <HausButton
+              <KgxButton
                 id="config-editor-delete"
                 variant="filled"
                 destructive
@@ -186,19 +181,14 @@ export function AutomationEditorScreen({
                 onPress={onRequestDelete}
               >
                 <Text size={12}>Delete</Text>
-              </HausButton>
+              </KgxButton>
             )}
 
-            <HausButton
-              id="config-editor-cancel"
-              variant="plain"
-              size="sm"
-              onPress={onRequestClose}
-            >
+            <KgxButton id="config-editor-cancel" variant="plain" size="sm" onPress={onRequestClose}>
               <Text size={12}>Cancel</Text>
-            </HausButton>
+            </KgxButton>
 
-            <HausButton
+            <KgxButton
               id="config-editor-save"
               variant="filled"
               size="sm"
@@ -212,7 +202,7 @@ export function AutomationEditorScreen({
               >
                 {demo ? 'Connect to save' : 'Save automation'}
               </Text>
-            </HausButton>
+            </KgxButton>
           </Row>
         </Row>
 
@@ -232,7 +222,7 @@ export function AutomationEditorScreen({
           >
             <Text size={12.5}>Discard unsaved automation changes?</Text>
             <Row gapPx={8}>
-              <HausButton
+              <KgxButton
                 id="automation-discard-confirm"
                 variant="filled"
                 destructive
@@ -240,10 +230,10 @@ export function AutomationEditorScreen({
                 onPress={onConfirmDiscard}
               >
                 <Text size={12}>Discard</Text>
-              </HausButton>
-              <HausButton variant="plain" size="sm" onPress={onCancelDiscard}>
+              </KgxButton>
+              <KgxButton variant="plain" size="sm" onPress={onCancelDiscard}>
                 <Text size={12}>Keep editing</Text>
-              </HausButton>
+              </KgxButton>
             </Row>
           </Row>
         )}
@@ -264,7 +254,7 @@ export function AutomationEditorScreen({
           >
             <Text size={12.5}>{`Delete "${draft.alias || 'automation'}" permanently?`}</Text>
             <Row gapPx={8}>
-              <HausButton
+              <KgxButton
                 variant="filled"
                 destructive
                 size="sm"
@@ -272,10 +262,10 @@ export function AutomationEditorScreen({
                 onPress={onConfirmDelete}
               >
                 <Text size={12}>Delete permanently</Text>
-              </HausButton>
-              <HausButton variant="plain" size="sm" onPress={onCancelDelete}>
+              </KgxButton>
+              <KgxButton variant="plain" size="sm" onPress={onCancelDelete}>
                 <Text size={12}>Keep</Text>
-              </HausButton>
+              </KgxButton>
             </Row>
           </Row>
         )}
@@ -415,7 +405,7 @@ export function AutomationEditorScreen({
             </Stack>
 
             {advanced ? (
-              <HausTextArea
+              <KgxTextArea
                 id="config-editor-json"
                 label="Complete automation configuration"
                 rows={16}

@@ -12,9 +12,9 @@ import {
   CameraStill,
   cameraStageMediaStyle,
 } from '@haus/ui/components';
-import type { HostVideoEvent, HostVideoProps } from '@haus/ui/renderers';
-import { rgba } from '@haus/ui/ir';
-import { Text } from '@haus/ui/primitives';
+import type { HostVideoEvent, HostVideoProps } from '@kgx/host';
+import { rgba } from '@kgx/ir';
+import { Text } from '@kgx/ui';
 import type {
   CameraModalVideoRenderer,
   CameraPlaybackSpec,

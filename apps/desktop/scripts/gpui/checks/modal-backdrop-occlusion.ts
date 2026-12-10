@@ -2,23 +2,23 @@
 
 import assert from 'node:assert/strict';
 import { createElement, useState } from 'react';
-import { Dialog, DialogBackdrop, DialogPopup, DialogPortal } from '@gpuix/react/dialog';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@gpuix/react/select';
-import { createTestRoot, hasNativeTestRenderer } from '@gpuix/react/testing';
+import { Dialog, DialogBackdrop, DialogPopup, DialogPortal } from '@kgx/react/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@kgx/react/select';
+import { createTestRoot, hasNativeTestRenderer } from '@kgx/react/testing';
 import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
 import { defaults } from '@haus/ha/view/preferences';
-import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import { insets, px } from '@haus/ui/ir';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import { insets, px } from '@kgx/ir';
 import {
   Box,
-  HausButton,
-  HausDialog,
-  HausScrollArea,
-  HausUiProvider,
+  KgxButton,
+  KgxDialog,
+  KgxScrollArea,
+  KgxUiProvider,
   Pressable,
   Stack,
   Text,
-} from '@haus/ui/primitives';
+} from '@kgx/ui';
 import { requireGpuiBun } from '../../../src/gpui/bun.js';
 import { HomeWorkspace } from '../../../src/gpui/home/workspace.js';
 
@@ -71,17 +71,17 @@ async function testDimHausDialogMultiFrameDismiss(): Promise<void> {
     function Demo() {
       const [open, setOpen] = useState(true);
       return createElement(
-        HausUiProvider,
+        KgxUiProvider,
         {
           mode: 'dark',
           viewport: { width: 900, height: 640, scale: 1, reducedMotion: true },
-          contentHost: GPUIX_CONTENT_HOST,
+          contentHost: HAUS_CONTENT_HOST,
         },
         createElement(
           Box,
           { style: { layout: { width: px(900), height: px(640), position: 'relative' } } },
           createElement(
-            HausScrollArea,
+            KgxScrollArea,
             { id: 'bg-scroll', style: { layout: { width: px(900), height: px(640) } } },
             createElement(
               Stack,
@@ -104,10 +104,10 @@ async function testDimHausDialogMultiFrameDismiss(): Promise<void> {
           ),
           open
             ? createElement(
-                HausDialog,
+                KgxDialog,
                 { title: 'Dim Modal', backdrop: 'dim', onClose: () => setOpen(false) },
                 createElement(
-                  HausButton,
+                  KgxButton,
                   {
                     id: 'inside-modal-btn',
                     onPress: () => {

@@ -2,15 +2,15 @@
 
 import * as React from 'react';
 import {
-  HausChart,
+  KgxChart,
   formatAxisTime,
   normalizeTimestampMs,
   type ChartColorInput,
   type ChartCurveType,
   type ChartThemeOverrides,
-  type HausChartSpec,
-} from '../charts/index.js';
-import { Box } from '../primitives/elements.js';
+  type KgxChartSpec,
+} from '@kgx/charts';
+import { Box } from '@kgx/ui';
 
 export type TrendPoint = {
   readonly time: number;
@@ -61,7 +61,7 @@ export function RecorderTrend({
     [points],
   );
 
-  const spec = React.useMemo<HausChartSpec>(() => {
+  const spec = React.useMemo<KgxChartSpec>(() => {
     if (kind === 'bar') {
       const normalized = rows.map((r) => ({ ...r, ms: normalizeTimestampMs(r.time) }));
       const span =
@@ -141,7 +141,7 @@ export function RecorderTrend({
 
   return (
     <Box className="recorder-chart">
-      <HausChart id="recorder-trend" {...spec} height={height} />
+      <KgxChart id="recorder-trend" {...spec} height={height} />
     </Box>
   );
 }

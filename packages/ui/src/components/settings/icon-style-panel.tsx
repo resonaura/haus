@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { colorToken, corners, insets, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { HausSegmentedControl } from '../../primitives/controls.js';
-import { Box, Divider, Grid, Pressable, Row, Stack, Text } from '../../primitives/elements.js';
+import { colorToken, corners, insets, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { KgxSegmentedControl } from '@kgx/ui';
+import { Box, Divider, Grid, Pressable, Row, Stack, Text } from '@kgx/ui';
 
 export interface IconStyleOption<T extends string = string> {
   readonly value: T;
@@ -75,7 +75,7 @@ export function IconStylePanel<
             </Text>
           )}
         </Stack>
-        <HausSegmentedControl
+        <KgxSegmentedControl
           id="icon-appearance"
           aria-label="Icon style"
           value={appearance}
@@ -92,7 +92,7 @@ export function IconStylePanel<
                 ? 'Clear style'
                 : 'Tinted style'}
           </Text>
-          <HausSegmentedControl
+          <KgxSegmentedControl
             id="icon-variation"
             aria-label="Icon variation"
             value={variation}

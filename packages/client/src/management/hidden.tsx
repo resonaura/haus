@@ -5,8 +5,8 @@ import type { Preferences } from '@haus/core/preferences';
 import { restoreFromAppPatch } from '@haus/core/transport';
 import type { HassEntity, Snapshot } from '@haus/ha/types';
 import { HiddenItemsView, UiIcon, type PortableHiddenCameraItem } from '@haus/ui/components';
-import { insets, pct, px } from '@haus/ui/ir';
-import { HausButton, Heading, Row, Stack, Text } from '@haus/ui/primitives';
+import { insets, pct, px } from '@kgx/ir';
+import { KgxButton, Heading, Row, Stack, Text } from '@kgx/ui';
 import type { HomeDashboard, HomeDevice } from '../home/model.js';
 
 export function ConnectedHiddenView({
@@ -89,7 +89,7 @@ export function ConnectedHiddenView({
             {renderDevices(group.devices)}
             <Row align="center" gapPx={8} wrap>
               {group.devices.map((device) => (
-                <HausButton
+                <KgxButton
                   key={device.id}
                   id={`restore-device-${device.id}`}
                   size="sm"
@@ -100,7 +100,7 @@ export function ConnectedHiddenView({
                     <UiIcon name="eye" size={13} />
                     <Text size={11}>{`Restore ${device.name}`}</Text>
                   </Row>
-                </HausButton>
+                </KgxButton>
               ))}
             </Row>
           </Stack>
@@ -114,7 +114,7 @@ export function ConnectedHiddenView({
         {renderScenes(home.hiddenScenes, false)}
         <Row align="center" gapPx={8} wrap>
           {home.hiddenScenes.map((scene) => (
-            <HausButton
+            <KgxButton
               key={scene.entity_id}
               id={`restore-scene-${scene.entity_id}`}
               size="sm"
@@ -125,7 +125,7 @@ export function ConnectedHiddenView({
                 <UiIcon name="eye" size={13} />
                 <Text size={11}>{`Restore ${sceneLabel(scene)}`}</Text>
               </Row>
-            </HausButton>
+            </KgxButton>
           ))}
         </Row>
       </Stack>

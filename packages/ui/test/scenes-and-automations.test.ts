@@ -6,12 +6,12 @@ import { describe, expect, it } from 'vitest';
 import {
   AutomationEditorScreen,
   AutomationsGalleryView,
-  HausUiProvider,
   RoomsManagerView,
   SceneEditorModal,
   type AutomationButtonControllerChoice,
   type SceneControllableDevice,
 } from '../src/index.js';
+import { KgxUiProvider } from '@kgx/ui';
 
 const SAMPLE_DEVICES: readonly SceneControllableDevice[] = [
   {
@@ -99,7 +99,7 @@ describe('@haus/ui unified SceneEditorModal & DeviceTile-based Automations UI', 
   it('renders SceneEditorModal with room-grouped DeviceTile cards and unavailable targets', () => {
     const html = renderToStaticMarkup(
       createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         createElement(SceneEditorModal, {
           editing: true,
@@ -146,7 +146,7 @@ describe('@haus/ui unified SceneEditorModal & DeviceTile-based Automations UI', 
   it('renders monochrome DeviceTile-adapted AutomationTile cards with Hue switch summaries and zero third-party naming', () => {
     const html = renderToStaticMarkup(
       createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         createElement(AutomationsGalleryView, {
           canCreate: true,
@@ -214,7 +214,7 @@ describe('@haus/ui unified SceneEditorModal & DeviceTile-based Automations UI', 
   it('renders dedicated AutomationEditorScreen with Hue switch button/gesture controls, generic Event trigger, and Rooms GlassRim', () => {
     const html = renderToStaticMarkup(
       createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         createElement(AutomationEditorScreen, {
           editing: true,
@@ -301,7 +301,7 @@ describe('@haus/ui unified SceneEditorModal & DeviceTile-based Automations UI', 
 
     const roomsHtml = renderToStaticMarkup(
       createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         createElement(RoomsManagerView, {
           rooms: [

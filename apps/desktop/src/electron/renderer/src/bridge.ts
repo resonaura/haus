@@ -21,21 +21,18 @@ import type {
 } from '@haus/core/transport';
 import type { Area } from '@haus/ha/types';
 import type { MoveResult, RegistryController } from '@haus/ha/ui/registry';
-import { DEFAULT_HAPTICS } from '@haus/haptics';
-import { TouchBarController } from '@haus/touchbar';
+import { DEFAULT_HAPTICS } from '@kgx/haptics';
+import { TouchBarController } from '@kgx/touchbar';
 import {
   ingestHubMediaMetersStateChanges,
   type BrandIconPort,
   type PortableServersManagementPort,
   type SystemDriverUiStatus,
 } from '@haus/ui/components';
-import type { HapticPort, HapticState } from '@haus/ui/controls';
+import type { HapticPort, HapticState } from '@kgx/haptics';
 import { openBrowserTalk } from '@haus/ui/web';
-import type {
-  ElectronHostState,
-  ElectronWindowChrome,
-  HausElectronBridge,
-} from '../../shared/electron-bridge.js';
+import type { ElectronWindowChrome } from '@kgx/host-electron/shared';
+import type { ElectronHostState, HausElectronBridge } from '../../shared/electron-bridge.js';
 
 function createInitialState(): ElectronHostState {
   return {

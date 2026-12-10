@@ -2,16 +2,8 @@
 
 import { useState } from 'react';
 import { DEFAULT_HACS_CATEGORIES } from '@haus/core/transport';
-import { pct } from '../../ir/geometry.js';
-import {
-  HausButton,
-  HausDialog,
-  Row,
-  Select,
-  Stack,
-  Text,
-  TextInput,
-} from '../../primitives/index.js';
+import { pct } from '@kgx/ir';
+import { KgxButton, KgxDialog, Row, Select, Stack, Text, TextInput } from '@kgx/ui';
 
 export interface HacsConfirmation {
   readonly title: string;
@@ -33,7 +25,7 @@ export function HacsConfirmDialog({
   readonly onConfirm: () => void;
 }) {
   return (
-    <HausDialog
+    <KgxDialog
       title={confirmation.title}
       size="sm"
       onClose={() => {
@@ -41,7 +33,7 @@ export function HacsConfirmDialog({
       }}
       footer={
         <Row justify="end" gapPx={8} style={{ layout: { width: pct(100) } }}>
-          <HausButton
+          <KgxButton
             id="hacs-confirm-cancel"
             variant="plain"
             size="sm"
@@ -49,8 +41,8 @@ export function HacsConfirmDialog({
             onPress={onClose}
           >
             Cancel
-          </HausButton>
-          <HausButton
+          </KgxButton>
+          <KgxButton
             id="hacs-confirm-submit"
             variant={'filled'}
             destructive={confirmation.danger}
@@ -59,14 +51,14 @@ export function HacsConfirmDialog({
             onPress={onConfirm}
           >
             {confirmation.label}
-          </HausButton>
+          </KgxButton>
         </Row>
       }
     >
       <Text size={13} tone="secondary">
         {confirmation.description}
       </Text>
-    </HausDialog>
+    </KgxDialog>
   );
 }
 
@@ -91,7 +83,7 @@ export function AddHacsRepositoryModal({
   );
 
   return (
-    <HausDialog
+    <KgxDialog
       title="Add custom HACS repository"
       size="md"
       onClose={() => {
@@ -99,7 +91,7 @@ export function AddHacsRepositoryModal({
       }}
       footer={
         <Row justify="end" gapPx={8} style={{ layout: { width: pct(100) } }}>
-          <HausButton
+          <KgxButton
             id="hacs-add-repo-cancel"
             variant="plain"
             size="sm"
@@ -107,8 +99,8 @@ export function AddHacsRepositoryModal({
             onPress={onClose}
           >
             Cancel
-          </HausButton>
-          <HausButton
+          </KgxButton>
+          <KgxButton
             id="hacs-add-repo-submit"
             variant="filled"
             size="sm"
@@ -116,7 +108,7 @@ export function AddHacsRepositoryModal({
             onPress={() => onSubmit(source, category)}
           >
             Add repository
-          </HausButton>
+          </KgxButton>
         </Row>
       }
     >
@@ -160,6 +152,6 @@ export function AddHacsRepositoryModal({
           </Text>
         )}
       </Stack>
-    </HausDialog>
+    </KgxDialog>
   );
 }

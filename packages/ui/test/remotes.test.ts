@@ -18,7 +18,7 @@ import {
   remoteTonePalette,
 } from '../src/components/remotes/index.js';
 import { lucideKebab } from '../src/components/remotes/lucide.js';
-import { HausUiProvider } from '../src/primitives/index.js';
+import { KgxUiProvider } from '@kgx/ui';
 
 function must<T>(value: T | null | undefined): T {
   if (value === null || value === undefined) throw new Error('expected value');
@@ -88,7 +88,7 @@ describe('shared @haus/ui Remotes', () => {
 
     const viewHtml = renderToStaticMarkup(
       createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         createElement(RemoteCanvas, {
           layout: solo,
@@ -106,7 +106,7 @@ describe('shared @haus/ui Remotes', () => {
 
     const editHtml = renderToStaticMarkup(
       createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         createElement(RemoteCanvas, {
           layout: solo,
@@ -124,7 +124,7 @@ describe('shared @haus/ui Remotes', () => {
 
   it('renders ring controls, customized buttons, and editor tools across shared primitives', () => {
     const workspaceHtml = renderToStaticMarkup(
-      createElement(HausUiProvider, { mode: 'dark' }, createElement(RemotesWorkspace, { port })),
+      createElement(KgxUiProvider, { mode: 'dark' }, createElement(RemotesWorkspace, { port })),
     );
     expect(workspaceHtml).toContain('Living Room TV');
     expect(workspaceHtml).toContain('1 IR receiver online');
@@ -134,7 +134,7 @@ describe('shared @haus/ui Remotes', () => {
 
     const editorHtml = renderToStaticMarkup(
       createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         createElement(RemoteEditor, { remote: layout, isNew: false, port, onClose() {} }),
       ),

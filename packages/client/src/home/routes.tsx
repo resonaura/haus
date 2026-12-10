@@ -25,7 +25,7 @@ import {
   type PortableHomeNotice,
   type StatisticsRequest,
 } from '@haus/ui/components';
-import { Stack, Text } from '@haus/ui/primitives';
+import { Stack, Text } from '@kgx/ui';
 import { ConnectedAutomationsView } from '../management/automations.js';
 import { ConnectedDevicesInventoryView } from '../management/devices.js';
 import { ConnectedHiddenView } from '../management/hidden.js';

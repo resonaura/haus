@@ -6,9 +6,9 @@ import {
   type DeviceBadgeStatus,
   type DeviceCategory,
 } from '../categories/index.js';
-import { corners, insets, pct, px, rgba } from '../ir/geometry.js';
-import { SolidMaterial } from '../ir/materials.js';
-import { Pressable, Row, Stack, Text } from '../primitives/elements.js';
+import { corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Pressable, Row, Stack, Text } from '@kgx/ui';
 import { StatusBadge } from './badge.js';
 import { CategoryIcon } from './icon.js';
 

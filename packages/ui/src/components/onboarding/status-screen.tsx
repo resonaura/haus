@@ -1,19 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import {
-  colorToken,
-  corners,
-  insets,
-  mixColor,
-  pct,
-  px,
-  transparentColor,
-} from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { useHausUi } from '../../primitives/context.js';
-import { HausButton } from '../../primitives/controls.js';
-import { Box, Row, Stack, Text } from '../../primitives/elements.js';
-import { HausSpinner } from '../../primitives/spinner.js';
+import { colorToken, corners, insets, mixColor, pct, px, transparentColor } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { useKgxUi } from '@kgx/ui';
+import { KgxButton } from '@kgx/ui';
+import { Box, Row, Stack, Text } from '@kgx/ui';
+import { KgxSpinner } from '@kgx/ui';
 import { ManagementStatusPill } from '../brand/glass-controls.js';
 import { UiIcon } from '../icon.js';
 import { formatHostLabel, OnboardingAlert, OnboardingBrandHero } from './parts.js';
@@ -44,11 +36,11 @@ export function HomeConnectionStatusScreen({
   onExploreDemo,
   exploreDemoLabel = 'Explore demo home',
 }: HomeConnectionStatusScreenProps) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const dark = theme.mode === 'dark';
 
   const topTrailing = onExploreDemo ? (
-    <HausButton
+    <KgxButton
       id="onboarding-explore-demo"
       variant="plain"
       size="sm"
@@ -56,7 +48,7 @@ export function HomeConnectionStatusScreen({
       onPress={onExploreDemo}
     >
       {exploreDemoLabel}
-    </HausButton>
+    </KgxButton>
   ) : undefined;
 
   if (kind === 'opening') {
@@ -93,7 +85,7 @@ export function HomeConnectionStatusScreen({
               corners: corners(999, 'round'),
             }}
           >
-            <HausSpinner size={16} label="Opening session" />
+            <KgxSpinner size={16} label="Opening session" />
             <Text size={12.5} tone="secondary">
               Opening the desktop session store…
             </Text>
@@ -124,14 +116,14 @@ export function HomeConnectionStatusScreen({
           />
           {error && <OnboardingAlert tone="critical" message={error} />}
           {onPrimaryAction && (
-            <HausButton
+            <KgxButton
               id="onboarding-error-action"
               variant="filled"
               fullWidth
               onPress={onPrimaryAction}
             >
               {primaryActionLabel ?? 'Back to demo home'}
-            </HausButton>
+            </KgxButton>
           )}
         </Stack>
       </OnboardingShell>
@@ -208,7 +200,7 @@ export function HomeConnectionStatusScreen({
             gapPx={10}
             style={{ layout: { padding: insets(4, 0) } }}
           >
-            <HausSpinner size={18} label="Connecting" />
+            <KgxSpinner size={18} label="Connecting" />
             <Text size={13} tone="secondary">
               Reaching your Home…
             </Text>
@@ -227,7 +219,7 @@ export function HomeConnectionStatusScreen({
         {hasIssue && (
           <Stack gapPx={10} style={{ layout: { width: pct(100), padding: insets(2, 0, 0, 0) } }}>
             {onReconnect && (
-              <HausButton
+              <KgxButton
                 id="hub-reconnect"
                 variant="filled"
                 fullWidth
@@ -237,12 +229,12 @@ export function HomeConnectionStatusScreen({
                 onPress={onReconnect}
               >
                 {busy ? 'Reconnecting…' : 'Try again'}
-              </HausButton>
+              </KgxButton>
             )}
             <Row gapPx={8} justify="center" wrap style={{ layout: { width: pct(100) } }}>
               {onManageConnection && (
                 <Box style={{ layout: { flexGrow: 1, minWidth: px(140) } }}>
-                  <HausButton
+                  <KgxButton
                     id="hub-manage-connection"
                     variant="plain"
                     fullWidth
@@ -251,12 +243,12 @@ export function HomeConnectionStatusScreen({
                     onPress={onManageConnection}
                   >
                     Switch Home
-                  </HausButton>
+                  </KgxButton>
                 </Box>
               )}
               {onDisconnect && (
                 <Box style={{ layout: { flexGrow: 1, minWidth: px(120) } }}>
-                  <HausButton
+                  <KgxButton
                     id="hub-sign-out"
                     variant="plain"
                     fullWidth
@@ -265,7 +257,7 @@ export function HomeConnectionStatusScreen({
                     onPress={onDisconnect}
                   >
                     Sign out
-                  </HausButton>
+                  </KgxButton>
                 </Box>
               )}
             </Row>

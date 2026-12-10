@@ -1,5 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+// Sets Haus's Touch Bar identity before anything else reads it.
+import '../platform/touchbar.js';
+import '../platform/logging.js';
 import { useEffect, useState } from 'react';
 import {
   collectGarbageWhenIdle,
@@ -7,14 +10,14 @@ import {
   useWindowInsets,
   useWindowSize,
   type KeyEvent,
-} from '@gpuix/react';
+} from '@kgx/react';
 import { MediaRuntime } from '@haus/media/pipeline';
 import { HomeOnboardingFlow } from '@haus/ui/components';
-import { TouchBarController } from '@haus/touchbar';
-import { TouchBarProvider } from '@haus/ui/primitives';
-import { openTouchBar } from '@haus/touchbar/desktop';
-import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import { HausUiProvider } from '@haus/ui/primitives';
+import { TouchBarController } from '@kgx/touchbar';
+import { TouchBarProvider } from '@kgx/touchbar/react';
+import { openTouchBar } from '@kgx/touchbar/desktop';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import { KgxUiProvider } from '@kgx/ui';
 import { createGpuiPlatform, type GpuiPlatform } from './platform.js';
 import { Preview } from './preview.js';
 import {
@@ -22,15 +25,14 @@ import {
   openGpuiCredentialStore,
   type GpuiCredentialStore,
 } from '../platform/credentials.js';
-import { openDesktopHaptics, type DesktopHaptics } from '@haus/haptics/desktop';
+import { openDesktopHaptics, type DesktopHaptics } from '@kgx/haptics/desktop';
 import { openDesktopAppearance } from '../platform/appearance.js';
-import { probeSystemReducedTransparency } from '../platform/backdrop.js';
-import { probeInitialLinuxMaterial } from '../platform/materials.js';
+import { probeInitialLinuxMaterial, probeSystemReducedTransparency } from '@kgx/platform-materials';
 import {
   buildGpuiWindowOptions,
   resolveGpuiWindowControlsPlacement,
 } from '../platform/window-controls.js';
-import { readLinuxWindowControls } from '../platform/linux/window-controls.js';
+import { readLinuxWindowControls } from '@kgx/platform-materials/linux';
 import { GpuiHomeRuntime } from './home/runtime.js';
 import { LiveHome } from './home/view.js';
 import { CAMERA_STREAM_LIFECYCLE, HostCameraStreams } from '@haus/host/camera/streams';
@@ -66,9 +68,9 @@ requireGpuiBun();
 globalThis.hausGpuiStopIdleGc?.();
 globalThis.hausGpuiStopIdleGc = collectGarbageWhenIdle();
 if (process.argv.includes('--check-native')) {
-  const { __napiBindingTarget, GpuixRenderer } = await import('@gpuix/native');
+  const { __napiBindingTarget, KazumiGXRenderer } = await import('@kgx/native');
   if (__napiBindingTarget !== 'native') throw new Error('Expected a native GPUIX addon.');
-  new GpuixRenderer();
+  new KazumiGXRenderer();
   console.log(`Haus GPUIX native ${process.platform}/${process.arch}`);
   process.exit(0);
 }
@@ -252,8 +254,8 @@ function Desktop() {
   }
   if (opening || error) {
     return (
-      <HausUiProvider
-        contentHost={GPUIX_CONTENT_HOST}
+      <KgxUiProvider
+        contentHost={HAUS_CONTENT_HOST}
         haptics={haptics}
         mode={systemTheme}
         reducedTransparency={reduceTransparency}
@@ -276,7 +278,7 @@ function Desktop() {
           }
           backLabel="Back to demo home"
         />
-      </HausUiProvider>
+      </KgxUiProvider>
     );
   }
   return (
@@ -293,8 +295,8 @@ function Desktop() {
 }
 
 window.mount(
-  <HausUiProvider
-    contentHost={GPUIX_CONTENT_HOST}
+  <KgxUiProvider
+    contentHost={HAUS_CONTENT_HOST}
     haptics={haptics}
     mode="dark"
     reducedTransparency={reduceTransparency}
@@ -302,7 +304,7 @@ window.mount(
     <TouchBarProvider port={touchBar}>
       <Desktop />
     </TouchBarProvider>
-  </HausUiProvider>,
+  </KgxUiProvider>,
   async () => {
     globalThis.hausGpuiStopIdleGc?.();
     globalThis.hausGpuiStopIdleGc = undefined;

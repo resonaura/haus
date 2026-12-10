@@ -7,17 +7,9 @@
 
 import { memo } from 'react';
 import { INTEGRATION_CATALOG_ALPHABET } from '@haus/core/transport';
-import {
-  colorToken,
-  corners,
-  insets,
-  mixColor,
-  pct,
-  px,
-  transparentColor,
-} from '../../../ir/geometry.js';
-import { SolidMaterial } from '../../../ir/materials.js';
-import { Box, Pressable, Row, Stack, Text, useHausUi } from '../../../primitives/index.js';
+import { colorToken, corners, insets, mixColor, pct, px, transparentColor } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, Pressable, Row, Stack, Text, useKgxUi } from '@kgx/ui';
 import { DashboardGrid } from '../../home.js';
 
 const TILE_ENTER_EASE = [0.22, 1, 0.36, 1] as const;
@@ -53,7 +45,7 @@ export const IntegrationAlphabetOverlay = memo(function IntegrationAlphabetOverl
   readonly onShowAll?: () => void;
   readonly onClose: () => void;
 }) {
-  const { viewport } = useHausUi();
+  const { viewport } = useKgxUi();
   const columns = viewport.width < 520 ? 4 : viewport.width < 720 ? 5 : 7;
 
   return (

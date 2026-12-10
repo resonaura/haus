@@ -11,20 +11,20 @@ import {
   type NormalizedFlowMenuOption,
   type ParsedOAuthCallbackInput,
 } from '@haus/core/transport';
-import { colorToken, corners, insets, mixColor, pct, px } from '../../../ir/geometry.js';
-import { SolidMaterial } from '../../../ir/materials.js';
+import { colorToken, corners, insets, mixColor, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
 import {
   Box,
-  HausButton,
-  HausSpinner,
+  KgxButton,
+  KgxSpinner,
   Heading,
   Pressable,
   Row,
   Stack,
   Text,
   TextInput,
-  useHausUi,
-} from '../../../primitives/index.js';
+  useKgxUi,
+} from '@kgx/ui';
 import { BrandIcon, ManagementGlassCard } from '../../brand/index.js';
 import { UiIcon } from '../../icon.js';
 
@@ -52,7 +52,7 @@ export function FlowMenuStepView({
   readonly onSelectKey: (key: string) => void;
   readonly onDoubleSelect?: (key: string) => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const dark = theme.mode === 'dark';
 
   if (options.length === 0) {
@@ -168,7 +168,7 @@ export function FlowOAuthStepView({
   readonly onOpenExternal: () => void;
   readonly onSubmitManualCallback?: (parsed: ParsedOAuthCallbackInput) => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const primaryFg = theme.mode === 'dark' ? '#101010' : '#ffffff';
   const [showManual, setShowManual] = useState(false);
   const [callbackInput, setCallbackInput] = useState('');
@@ -205,7 +205,7 @@ export function FlowOAuthStepView({
               'This provider requires browser authorization. Haus will continue setup automatically once you finish signing in.'}
           </Text>
           {url && (
-            <HausButton
+            <KgxButton
               id="flow-open-external"
               variant="filled"
               disabled={busy}
@@ -218,10 +218,10 @@ export function FlowOAuthStepView({
                 Continue to sign in
               </Text>
               <UiIcon name="external-link" size={14} color={primaryFg} />
-            </HausButton>
+            </KgxButton>
           )}
           <Row align="center" gapPx={6}>
-            <HausSpinner size={13} label="Waiting for authorization" />
+            <KgxSpinner size={13} label="Waiting for authorization" />
             <Text size={11.5} tone="muted">
               Waiting for authorization callback…
             </Text>
@@ -277,7 +277,7 @@ export function FlowOAuthStepView({
                 </Text>
               )}
               <Row justify="end">
-                <HausButton
+                <KgxButton
                   id="flow-oauth-callback-submit"
                   variant="plain"
                   size="sm"
@@ -285,7 +285,7 @@ export function FlowOAuthStepView({
                   onPress={handleManual}
                 >
                   <Text size={12}>Complete authorization</Text>
-                </HausButton>
+                </KgxButton>
               </Row>
             </Stack>
           )}
@@ -304,7 +304,7 @@ export function FlowProgressStepView({ message }: { readonly message: string }) 
       style={{ layout: { width: pct(100) } }}
     >
       <Stack align="center" gapPx={10} style={{ layout: { width: pct(100) } }}>
-        <HausSpinner size={22} label={message} />
+        <KgxSpinner size={22} label={message} />
         <Text
           size={13.5}
           weight={500}

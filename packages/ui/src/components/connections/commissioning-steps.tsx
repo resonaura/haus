@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { DetectedSetupCode } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { HausButton, HausSwitch, Row, Stack, Text, TextInput } from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { KgxButton, KgxSwitch, Row, Stack, Text, TextInput } from '@kgx/ui';
 import { ManagementGlassCard, ManagementStatusPill } from '../brand/index.js';
 import { UiIcon } from '../icon.js';
 
@@ -67,22 +67,22 @@ export function CommissioningCodeStep({
           <Text size={11.5} tone="muted">
             Quick test:
           </Text>
-          <HausButton
+          <KgxButton
             id="commissioning-demo-pin"
             variant="plain"
             size="sm"
             onPress={() => onCodeChange('482-91-635')}
           >
             <Text size={11.5}>HomeKit PIN</Text>
-          </HausButton>
-          <HausButton
+          </KgxButton>
+          <KgxButton
             id="commissioning-demo-matter"
             variant="plain"
             size="sm"
             onPress={() => onCodeChange('MT:Y.K9042C00KA0648G00')}
           >
             <Text size={11.5}>Matter QR</Text>
-          </HausButton>
+          </KgxButton>
         </Row>
       )}
 
@@ -171,10 +171,10 @@ export function CommissioningCredentialsStep({
           <Text size={12} weight={600}>
             Wi-Fi password
           </Text>
-          <HausButton variant="plain" size="sm" onPress={onToggleShowPassword}>
+          <KgxButton variant="plain" size="sm" onPress={onToggleShowPassword}>
             <UiIcon name={showPassword ? 'eye-off' : 'eye'} size={13} />
             <Text size={11.5}>{showPassword ? 'Hide' : 'Show'}</Text>
-          </HausButton>
+          </KgxButton>
         </Row>
         <TextInput
           id="commissioning-wifi-password"
@@ -206,7 +206,7 @@ export function CommissioningCredentialsStep({
       )}
       <Row justify="between" align="center">
         <Text size={12.5}>Save credentials encrypted for future devices</Text>
-        <HausSwitch
+        <KgxSwitch
           id="commissioning-save-creds"
           isSelected={saveForReuse}
           isDisabled={busy}

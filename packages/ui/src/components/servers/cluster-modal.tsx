@@ -6,20 +6,20 @@ import type {
   AddClusterHubSubmitResult,
   DiscoveredClusterHubCandidate,
 } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import type { UiStyleSpec } from '../../ir/node.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import type { UiStyleSpec } from '@kgx/ir';
 import {
   Box,
   CheckboxInput,
-  HausButton,
-  HausDialog,
-  HausSpinner,
+  KgxButton,
+  KgxDialog,
+  KgxSpinner,
   Pressable,
   Row,
   Stack,
   Text,
-} from '../../primitives/index.js';
+} from '@kgx/ui';
 import { ConnectionField } from '../field.js';
 import { UiIcon } from '../icon.js';
 import { OperationProgressPanel } from './operation-progress.js';
@@ -154,7 +154,7 @@ export function AddClusterHubModal({
   };
 
   return (
-    <HausDialog
+    <KgxDialog
       open={open}
       title="Add a Hub to your Home"
       onClose={() => {
@@ -172,7 +172,7 @@ export function AddClusterHubModal({
             <Row align="center" justify="between">
               <Row align="center" gapPx={6}>
                 {scanning ? (
-                  <HausSpinner size={14} label="Scanning" />
+                  <KgxSpinner size={14} label="Scanning" />
                 ) : (
                   <UiIcon name="radio" size={14} />
                 )}
@@ -185,7 +185,7 @@ export function AddClusterHubModal({
                 </Text>
               </Row>
               {onRescan && (
-                <HausButton
+                <KgxButton
                   id="add-hub-rescan"
                   variant="plain"
                   size="sm"
@@ -193,7 +193,7 @@ export function AddClusterHubModal({
                   onPress={onRescan}
                 >
                   {scanning ? 'Scanning…' : 'Rescan'}
-                </HausButton>
+                </KgxButton>
               )}
             </Row>
 
@@ -325,18 +325,18 @@ export function AddClusterHubModal({
         )}
 
         <Row align="center" justify="end" gapPx={8}>
-          <HausButton variant="plain" disabled={busy} onPress={onClose}>
+          <KgxButton variant="plain" disabled={busy} onPress={onClose}>
             Cancel
-          </HausButton>
-          <HausButton
+          </KgxButton>
+          <KgxButton
             id="enroll-hub-submit"
             disabled={!canSubmit}
             onPress={() => void handleEnroll()}
           >
             {busy ? 'Joining Home…' : challengeSessionId ? 'Confirm & Join Home' : 'Add to Home'}
-          </HausButton>
+          </KgxButton>
         </Row>
       </Stack>
-    </HausDialog>
+    </KgxDialog>
   );
 }

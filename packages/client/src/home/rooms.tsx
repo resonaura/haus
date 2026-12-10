@@ -4,7 +4,7 @@ import { useState } from 'react';
 import type { Area } from '@haus/ha/types';
 import type { RegistryController } from '@haus/ha/ui/registry';
 import { RoomNameEditor, UiIcon, roomIcon } from '@haus/ui/components';
-import { HausButton, Stack, Text } from '@haus/ui/primitives';
+import { KgxButton, Stack, Text } from '@kgx/ui';
 
 export function RoomEditAction({
   room,
@@ -21,7 +21,7 @@ export function RoomEditAction({
   if (!registry) return null;
   return (
     <>
-      <HausButton
+      <KgxButton
         id={room ? 'edit-room' : 'create-room'}
         variant="plain"
         disabled={disabled}
@@ -29,7 +29,7 @@ export function RoomEditAction({
       >
         <UiIcon name={room ? 'settings-2' : 'plus'} size={16} />
         <Text size={13}>{room ? 'Room settings' : 'New room'}</Text>
-      </HausButton>
+      </KgxButton>
       {open && (
         <RoomNameEditor
           initialName={room?.name}
@@ -56,7 +56,7 @@ export function RoomsList({
   return (
     <Stack gapPx={8}>
       {rooms.map((room) => (
-        <HausButton
+        <KgxButton
           key={room.area_id}
           id={`room-${room.area_id}`}
           variant="plain"
@@ -64,7 +64,7 @@ export function RoomsList({
         >
           <UiIcon name={roomIcon(room.name)} size={18} />
           <Text>{room.name}</Text>
-        </HausButton>
+        </KgxButton>
       ))}
       {!rooms.length && <Text tone="muted">No rooms yet.</Text>}
     </Stack>

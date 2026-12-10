@@ -5,37 +5,39 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import {
+  COMPILED_GLASS_RIM_WGSL,
+  COMPILED_LIQUID_GLASS_WGSL,
+  COMPILED_PROGRESSIVE_BLUR_WGSL,
+} from '@kgx/shaders';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { Glass, KgxUiProvider, Text, createKgxUiTheme } from '@kgx/ui';
 import {
-  Glass,
-  HausUiProvider,
   LiquidGlassMaterial,
   ShaderMaterial,
-  Text,
-  buildProbeFragmentShaderGlsl,
-  buildSvgFilterPrimitives,
   colorToken,
-  compileStyleToReactCss,
   corners,
   createDefaultShaderRegistry,
-  createHausUiTheme,
   rgba,
-  transpileGpuiWgslToGlsl,
-  type RenderContext,
   type ShaderPassDescriptor,
-} from '../../src/index.js';
+} from '@kgx/ir';
+import {
+  buildProbeFragmentShaderGlsl,
+  buildSvgFilterPrimitives,
+  compileStyleToReactCss,
+  transpileKgxWgslToGlsl,
+} from '@kgx/renderer-dom';
+import { type RenderContext } from '@kgx/host';
 import { HomeCategoryDock } from '../../src/components/index.js';
-import { styleFor } from '../../src/gpui/style.js';
-import { mergeMotionLayerIntoStyle } from '../../src/renderers/motion/imperative.js';
-import { createLensMaterial } from '../../src/tokens/controls.js';
+import { styleFor } from '@kgx/renderer-native';
+import { mergeMotionLayerIntoStyle } from '@kgx/renderer-dom';
+import { createLensMaterial } from '@kgx/theme-mizu';
 
 function createContext(overrides: Partial<RenderContext['viewport']> = {}): RenderContext {
   return {
-    theme: createHausUiTheme('dark'),
+    theme: createKgxUiTheme('dark'),
     viewport: {
       width: 1280,
       height: 800,
@@ -49,46 +51,30 @@ function createContext(overrides: Partial<RenderContext['viewport']> = {}): Rend
   };
 }
 
-function stripWgslComments(source: string): string {
-  return source
-    .replace(/\/\/[^\n]*/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
 describe('Unified WGSL -> SVG backdrop shader pipeline', () => {
-  it('shares the exact canonical liquid-glass.wgsl algorithm with GPUIX native compositor', () => {
-    const uiWgsl = readFileSync(resolve('packages/ui/src/shaders/liquid-glass.wgsl'), 'utf8');
-    const gpuiWgsl = readFileSync(
-      resolve('packages/gpui/vendor/gpuix/packages/native/src/shaders/liquid-glass.wgsl'),
-      'utf8',
-    );
-    expect(stripWgslComments(uiWgsl)).toBe(stripWgslComments(gpuiWgsl));
-  });
-
   it('transpiles canonical WGSL shaders (liquid-glass, glass-rim, progressive-blur, custom) to valid GLSL ES 3.00', () => {
-    const liquidWgsl = readFileSync(resolve('packages/ui/src/shaders/liquid-glass.wgsl'), 'utf8');
-    const rimWgsl = readFileSync(resolve('packages/ui/src/shaders/glass-rim.wgsl'), 'utf8');
-    const blurWgsl = readFileSync(resolve('packages/ui/src/shaders/progressive-blur.wgsl'), 'utf8');
+    const liquidWgsl = COMPILED_LIQUID_GLASS_WGSL;
+    const rimWgsl = COMPILED_GLASS_RIM_WGSL;
+    const blurWgsl = COMPILED_PROGRESSIVE_BLUR_WGSL;
 
-    const liquidGlsl = transpileGpuiWgslToGlsl(liquidWgsl);
+    const liquidGlsl = transpileKgxWgslToGlsl(liquidWgsl);
     expect(liquidGlsl).toContain('vec4 shade(ShaderInput wgsl_input)');
     expect(liquidGlsl).toContain('haus_bevel_disp');
     expect(liquidGlsl).toContain('sample_backdrop(');
     expect(liquidGlsl).toContain('vec2[8](');
     expect(liquidGlsl).not.toContain('->');
 
-    const rimGlsl = transpileGpuiWgslToGlsl(rimWgsl);
+    const rimGlsl = transpileKgxWgslToGlsl(rimWgsl);
     expect(rimGlsl).toContain('vec4 shade(ShaderInput wgsl_input)');
     expect(rimGlsl).toContain('else if');
 
-    const blurGlsl = transpileGpuiWgslToGlsl(blurWgsl);
+    const blurGlsl = transpileKgxWgslToGlsl(blurWgsl);
     expect(blurGlsl).toContain('vec4 shade(ShaderInput wgsl_input)');
     expect(blurGlsl).toContain('sample_backdrop(wgsl_input.uv)');
 
     const probeSource = buildProbeFragmentShaderGlsl(liquidGlsl);
     expect(probeSource).toContain('#version 300 es');
-    expect(probeSource).toContain('gpui_eval_disp');
+    expect(probeSource).toContain('kgx_eval_disp');
   });
 
   it('aligns GPUIX and DOM uniform packing, magnification lens behavior, and opaque token tintOpacity', () => {
@@ -222,7 +208,7 @@ describe('Unified WGSL -> SVG backdrop shader pipeline', () => {
   it('isolates container LiquidGlass backdrop on a sibling layer behind foreground content and lenses', () => {
     const glassMarkup = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         React.createElement(
           Glass,
@@ -236,7 +222,7 @@ describe('Unified WGSL -> SVG backdrop shader pipeline', () => {
 
     const dockMarkup = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         React.createElement(HomeCategoryDock, {
           categories: [{ id: 'lights', name: 'Lights', summary: '4' }],

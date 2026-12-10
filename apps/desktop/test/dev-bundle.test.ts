@@ -24,7 +24,6 @@ describe('Unified desktop dev pipeline and macOS app bundle branding', () => {
       'run',
       'build',
       '--filter=@haus/desktop^...',
-      '--filter=!@gpuix/native',
     ]);
     expect(() =>
       buildLinkedDesktopPackages(resolve(desktopRoot, '../..'), {

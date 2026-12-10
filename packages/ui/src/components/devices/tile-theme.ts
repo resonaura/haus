@@ -9,10 +9,10 @@ import {
   type BorderSpec,
   type ColorValue,
   type ShadowSpec,
-} from '../../ir/geometry.js';
-import { GradientMaterial, SolidMaterial, type SurfaceMaterial } from '../../ir/materials.js';
-import type { UiMotionSpec } from '../../ir/motion.js';
-import type { ThemeMode, UiStyleSpec } from '../../ir/node.js';
+} from '@kgx/ir';
+import { GradientMaterial, SolidMaterial, type SurfaceMaterial } from '@kgx/ir';
+import type { UiMotionSpec } from '@kgx/ir';
+import type { ThemeMode, UiStyleSpec } from '@kgx/ir';
 
 export interface DeviceTileSurfaceTokens {
   readonly tileGlassBase: ColorValue;

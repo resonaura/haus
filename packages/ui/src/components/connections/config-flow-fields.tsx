@@ -11,18 +11,18 @@ import type {
   FlowLocalizationHelpers,
   FlowStepRecord,
 } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
 import {
-  HausButton,
-  HausDisclosure,
-  HausSwitch,
-  HausTextArea,
+  KgxButton,
+  KgxDisclosure,
+  KgxSwitch,
+  KgxTextArea,
   Row,
   Stack,
   Text,
   TextInput,
-} from '../../primitives/index.js';
+} from '@kgx/ui';
 import { ManagementGlassCard } from '../brand/index.js';
 import { UiIcon } from '../icon.js';
 import {
@@ -126,13 +126,13 @@ export function FlowFieldInput({
 
     if (selectorType === 'expandable' || field.type === 'expandable') {
       return (
-        <HausDisclosure
+        <KgxDisclosure
           defaultOpen={Boolean(field.expanded)}
           summary={label}
           style={{ layout: { width: pct(100) } }}
         >
           {content}
-        </HausDisclosure>
+        </KgxDisclosure>
       );
     }
 
@@ -209,7 +209,7 @@ export function FlowFieldInput({
               </Text>
             )}
           </Stack>
-          <HausSwitch
+          <KgxSwitch
             id={`flow-field-${field.name}`}
             aria-label={label}
             isSelected={Boolean(value)}
@@ -311,7 +311,7 @@ export function FlowFieldInput({
         <Text size={12} weight={600}>
           {displayLabel}
         </Text>
-        <HausTextArea
+        <KgxTextArea
           id={`flow-field-${field.name}`}
           ariaLabel={label}
           rows={3}
@@ -367,10 +367,10 @@ export function FlowFieldInput({
           {displayLabel}
         </Text>
         {isPassword ? (
-          <HausButton variant="plain" size="sm" onPress={() => setRevealed((prev) => !prev)}>
+          <KgxButton variant="plain" size="sm" onPress={() => setRevealed((prev) => !prev)}>
             <UiIcon name={revealed ? 'eye-off' : 'eye'} size={13} />
             <Text size={11}>{revealed ? 'Hide' : 'Show'}</Text>
-          </HausButton>
+          </KgxButton>
         ) : rangeHint ? (
           <Text size={11} mono tone="muted">
             {rangeHint}

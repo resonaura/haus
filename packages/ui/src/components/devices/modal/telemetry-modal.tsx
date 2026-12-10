@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useEffect, useState } from 'react';
-import { colorToken, corners, insets, pct, px } from '../../../ir/geometry.js';
-import { SolidMaterial } from '../../../ir/materials.js';
-import { Box, Grid, HausSlider, Row, Select, Stack, Text } from '../../../primitives/index.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, Grid, KgxSlider, Row, Select, Stack, Text } from '@kgx/ui';
 import { UiIcon } from '../../icon.js';
 import type { UiIconName } from '../../icons.js';
 import { DeviceModalOrbStage, DeviceModalSurfaceCard } from './surfaces.js';
@@ -183,7 +183,7 @@ export function SensorValueModalPanel({
 
       {slider && (
         <DeviceModalSurfaceCard title={slider.label}>
-          <HausSlider
+          <KgxSlider
             id={`${idPrefix}-value`}
             label={slider.label}
             valueLabel={`${draft ?? slider.value}${slider.unit}`}

@@ -3,5 +3,4 @@ export * from './layout.js';
 export * from './motion.js';
 export * from './clock.js';
 
-export * from './presentation.js';
 export * from './use-camera-history.js';

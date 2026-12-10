@@ -26,8 +26,8 @@ import {
   snapshotAgeSeconds,
 } from '../src/components/index.js';
 import { serverPanelSurface } from '../src/components/servers/server-surfaces.js';
-import { DEFAULT_LIQUID_GLASS_SETTINGS } from '../src/ir/liquid-glass-shader.js';
-import { HausUiProvider, SegmentedControl } from '../src/primitives/index.js';
+import { DEFAULT_LIQUID_GLASS_SETTINGS } from '@kgx/ir';
+import { KgxUiProvider, SegmentedControl } from '@kgx/ui';
 
 describe('shared CameraPreviewTile and Servers UI parity', () => {
   it('formats snapshot age units compactly and handles invalid timestamps', () => {
@@ -43,7 +43,7 @@ describe('shared CameraPreviewTile and Servers UI parity', () => {
   it('renders CameraPreviewTile with flex column layout, hover-hidden metadata, and offline overlay', () => {
     const restHtml = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         React.createElement(CameraPreviewTile, {
           name: 'Front Door',
@@ -64,7 +64,7 @@ describe('shared CameraPreviewTile and Servers UI parity', () => {
 
     const offlineHtml = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         React.createElement(CameraPreviewTile, {
           name: 'Garden Cam',
@@ -84,7 +84,7 @@ describe('shared CameraPreviewTile and Servers UI parity', () => {
     const demo = buildDemoServersState();
     const overviewHtml = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         React.createElement(ServersOverviewView, {
           servers: demo.servers,
@@ -103,7 +103,7 @@ describe('shared CameraPreviewTile and Servers UI parity', () => {
     const first = demo.servers[0]!;
     const detailHtml = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         React.createElement(ServerDetailView, {
           server: first,
@@ -139,7 +139,7 @@ describe('shared CameraPreviewTile and Servers UI parity', () => {
     // Contextual navigation hides duplicate inline server tabs and header.
     const contextualDetailHtml = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         React.createElement(ServerDetailView, {
           server: first,
@@ -160,7 +160,7 @@ describe('shared CameraPreviewTile and Servers UI parity', () => {
   it('renders Electron-matched active sidebar pill and contextual server navigation pane', () => {
     const html = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         React.createElement(
           SidebarLayout<'home' | 'servers'>,
@@ -206,7 +206,7 @@ describe('shared CameraPreviewTile and Servers UI parity', () => {
 
     const recCoverHtml = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         React.createElement(CameraVideo, {
           mode: 'recording',
@@ -221,7 +221,7 @@ describe('shared CameraPreviewTile and Servers UI parity', () => {
 
     const recContainHtml = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         React.createElement(CameraVideo, {
           mode: 'recording',
@@ -235,7 +235,7 @@ describe('shared CameraPreviewTile and Servers UI parity', () => {
 
     const stageContainHtml = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         React.createElement(CameraMediaStage, {
           poster: 'data:image/png;base64,AAAA',
@@ -251,7 +251,7 @@ describe('shared CameraPreviewTile and Servers UI parity', () => {
 
     const stageCoverHtml = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         React.createElement(CameraMediaStage, {
           poster: 'data:image/png;base64,AAAA',
@@ -267,7 +267,7 @@ describe('shared CameraPreviewTile and Servers UI parity', () => {
 
     const modalHtml = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         React.createElement(CameraModalView, {
           title: 'Guinea Pigs Camera',
@@ -313,7 +313,7 @@ describe('shared CameraPreviewTile and Servers UI parity', () => {
   it('renders SegmentedControl backdrop blur on opt-in and matches CameraViewPicker glass to global theme and blur settings', () => {
     const plainSegHtml = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         React.createElement(SegmentedControl, {
           value: 'a',
@@ -328,7 +328,7 @@ describe('shared CameraPreviewTile and Servers UI parity', () => {
 
     const blurredLightSegHtml = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         {
           mode: 'light',
           liquidGlass: { ...DEFAULT_LIQUID_GLASS_SETTINGS, enabled: true, sliderMode: 1 },
@@ -349,7 +349,7 @@ describe('shared CameraPreviewTile and Servers UI parity', () => {
     // Inside CameraSurfaceTheme (forced dark scope), CameraViewPicker still obeys global light theme & blur settings.
     const lightFrostedPickerHtml = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         {
           mode: 'light',
           liquidGlass: { ...DEFAULT_LIQUID_GLASS_SETTINGS, enabled: true, sliderMode: 1 },
@@ -377,7 +377,7 @@ describe('shared CameraPreviewTile and Servers UI parity', () => {
 
     const darkClearPickerHtml = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         {
           mode: 'dark',
           liquidGlass: { ...DEFAULT_LIQUID_GLASS_SETTINGS, enabled: true, sliderMode: 0 },

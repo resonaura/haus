@@ -11,19 +11,9 @@ import {
   type UnifiedNowPlayingSession,
 } from '@haus/core/media';
 import { memo, useEffect, useState } from 'react';
-import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
-import { LiquidGlassMaterial, SolidMaterial } from '../../ir/materials.js';
-import {
-  Box,
-  GlassRim,
-  Grid,
-  HausButton,
-  HausSlider,
-  Pressable,
-  Row,
-  Stack,
-  Text,
-} from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
+import { LiquidGlassMaterial, SolidMaterial } from '@kgx/ir';
+import { Box, GlassRim, Grid, KgxButton, KgxSlider, Pressable, Row, Stack, Text } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import { MediaMeterLeaf } from './meter-bar.js';
 import { MediaVolumeSlider } from './volume.js';
@@ -63,7 +53,7 @@ const NowPlayingProgressLeaf = memo(function NowPlayingProgressLeaf({
   const currentSec = interpolatePlaybackPosition(session, nowMs) ?? 0;
   if (session.supportedControls.seek && onSeek) {
     return (
-      <HausSlider
+      <KgxSlider
         id={`${idPrefix}-seek`}
         label="Position"
         valueLabel={`${formatClockSec(currentSec)} / ${formatClockSec(session.durationSec)}`}
@@ -335,24 +325,24 @@ export function NowPlayingSessionCard({
 
         <Row gapPx={6}>
           {onOpenDestinations && (
-            <HausButton
+            <KgxButton
               id={`np-route-${session.sessionId}`}
               size="sm"
               variant="plain"
               onPress={onOpenDestinations}
             >
               Speakers
-            </HausButton>
+            </KgxButton>
           )}
           {session.diagnostics && (
-            <HausButton
+            <KgxButton
               id={`np-diag-${session.sessionId}`}
               size="sm"
               variant="plain"
               onPress={() => setShowDiagnostics((v) => !v)}
             >
               {showDiagnostics ? 'Hide stats' : 'Signal'}
-            </HausButton>
+            </KgxButton>
           )}
         </Row>
       </Row>
@@ -368,7 +358,7 @@ export function NowPlayingSessionCard({
       <Row justify="between" align="center" gapPx={12} style={{ layout: { width: pct(100) } }}>
         <Row align="center" gapPx={8}>
           {session.supportedControls.previous && onPrevious && (
-            <HausButton
+            <KgxButton
               id={`np-prev-${session.sessionId}`}
               size="sm"
               variant="plain"
@@ -376,10 +366,10 @@ export function NowPlayingSessionCard({
               onPress={onPrevious}
             >
               <UiIcon name="skip-back" size={15} />
-            </HausButton>
+            </KgxButton>
           )}
           {session.supportedControls.playPause && onPlayPause && (
-            <HausButton
+            <KgxButton
               id={`np-play-${session.sessionId}`}
               size="sm"
               variant="filled"
@@ -390,10 +380,10 @@ export function NowPlayingSessionCard({
                 <UiIcon name={playing ? 'pause' : 'play'} size={14} />
                 <Text size={12}>{playing ? 'Pause' : 'Play'}</Text>
               </Row>
-            </HausButton>
+            </KgxButton>
           )}
           {session.supportedControls.next && onNext && (
-            <HausButton
+            <KgxButton
               id={`np-next-${session.sessionId}`}
               size="sm"
               variant="plain"
@@ -401,10 +391,10 @@ export function NowPlayingSessionCard({
               onPress={onNext}
             >
               <UiIcon name="skip-forward" size={15} />
-            </HausButton>
+            </KgxButton>
           )}
           {session.supportedControls.stop && onStop && (
-            <HausButton
+            <KgxButton
               id={`np-stop-${session.sessionId}`}
               size="sm"
               variant="plain"
@@ -412,12 +402,12 @@ export function NowPlayingSessionCard({
               onPress={onStop}
             >
               <UiIcon name="square" size={14} />
-            </HausButton>
+            </KgxButton>
           )}
         </Row>
 
         {session.supportedControls.mute && onToggleMute && (
-          <HausButton
+          <KgxButton
             id={`np-mute-${session.sessionId}`}
             size="sm"
             variant={session.muted ? 'filled' : 'plain'}
@@ -425,7 +415,7 @@ export function NowPlayingSessionCard({
             onPress={() => onToggleMute(!session.muted)}
           >
             <UiIcon name={session.muted ? 'volume-x' : 'volume-2'} size={15} />
-          </HausButton>
+          </KgxButton>
         )}
       </Row>
 

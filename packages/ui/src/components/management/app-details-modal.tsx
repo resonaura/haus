@@ -6,18 +6,18 @@ import {
   type AppActionId,
   type InstalledAppRecord,
 } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
+import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
 import {
-  HausButton,
-  HausDialog,
+  KgxButton,
+  KgxDialog,
   Row,
   ScrollView,
   SegmentedControl,
   Stack,
   Text,
-  useHausUi,
-} from '../../primitives/index.js';
+  useKgxUi,
+} from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import { BrandIcon, ManagementGlassCard, ManagementStatusPill } from '../brand/index.js';
 
@@ -48,7 +48,7 @@ export function AppDetailsModal({
   readonly onRemove?: () => void;
   readonly onClose: () => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const primaryFg = theme.mode === 'dark' ? '#101010' : '#ffffff';
   const [tab, setTab] = useState<'overview' | 'config' | 'logs'>('overview');
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -61,7 +61,7 @@ export function AppDetailsModal({
   const showConfigTab = Boolean(canManage && app.managed && configSlot);
 
   return (
-    <HausDialog
+    <KgxDialog
       size="md"
       title={app.name}
       subtitle={[app.version ? `Version ${app.version}` : undefined, app.state]
@@ -73,9 +73,9 @@ export function AppDetailsModal({
       }}
       footer={
         <Row justify="end" style={{ layout: { width: pct(100) } }}>
-          <HausButton id="app-detail-done" variant="plain" disabled={busy} onPress={onClose}>
+          <KgxButton id="app-detail-done" variant="plain" disabled={busy} onPress={onClose}>
             Done
-          </HausButton>
+          </KgxButton>
         </Row>
       }
     >
@@ -170,7 +170,7 @@ export function AppDetailsModal({
             {canManage && app.managed && app.actions.length > 0 && (
               <Row align="center" gapPx={8} wrap>
                 {app.actions.map((action) => (
-                  <HausButton
+                  <KgxButton
                     key={action}
                     id={`app-detail-action-${action}`}
                     variant={action === 'start' ? 'filled' : 'plain'}
@@ -195,7 +195,7 @@ export function AppDetailsModal({
                     >
                       {action === 'start' ? 'Start' : action === 'stop' ? 'Stop' : 'Restart'}
                     </Text>
-                  </HausButton>
+                  </KgxButton>
                 ))}
               </Row>
             )}
@@ -224,7 +224,7 @@ export function AppDetailsModal({
                         Uninstall this App and stop its managed runtime.
                       </Text>
                     </Stack>
-                    <HausButton
+                    <KgxButton
                       id="app-detail-remove"
                       variant="glass"
                       destructive
@@ -234,7 +234,7 @@ export function AppDetailsModal({
                     >
                       <UiIcon name="trash-2" size={13} />
                       <Text size={12.5}>Remove</Text>
-                    </HausButton>
+                    </KgxButton>
                   </Row>
                 ) : (
                   <Row align="center" justify="between" gapPx={10} wrap>
@@ -242,7 +242,7 @@ export function AppDetailsModal({
                       {`Remove ${app.name}? This stops the runtime and removes the container.`}
                     </Text>
                     <Row align="center" gapPx={8}>
-                      <HausButton
+                      <KgxButton
                         id="app-detail-remove-cancel"
                         variant="plain"
                         size="sm"
@@ -250,8 +250,8 @@ export function AppDetailsModal({
                         onPress={() => setConfirmRemove(false)}
                       >
                         Cancel
-                      </HausButton>
-                      <HausButton
+                      </KgxButton>
+                      <KgxButton
                         id="app-detail-remove-confirm"
                         variant="filled"
                         destructive
@@ -260,7 +260,7 @@ export function AppDetailsModal({
                         onPress={onRemove}
                       >
                         Remove App
-                      </HausButton>
+                      </KgxButton>
                     </Row>
                   </Row>
                 )}
@@ -275,7 +275,7 @@ export function AppDetailsModal({
               <Text size={11.5} tone="muted">
                 Recent service output
               </Text>
-              <HausButton
+              <KgxButton
                 id="app-detail-refresh-logs"
                 variant="plain"
                 size="sm"
@@ -284,7 +284,7 @@ export function AppDetailsModal({
               >
                 <UiIcon name="refresh-cw" size={13} />
                 <Text size={12}>{logsLoading ? 'Loading…' : 'Refresh logs'}</Text>
-              </HausButton>
+              </KgxButton>
             </Row>
             <ScrollView
               orientation="vertical"
@@ -302,6 +302,6 @@ export function AppDetailsModal({
           </Stack>
         )}
       </Stack>
-    </HausDialog>
+    </KgxDialog>
   );
 }

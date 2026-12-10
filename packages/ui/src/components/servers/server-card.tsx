@@ -12,8 +12,8 @@ import {
   resolveServerConnectionState,
   type ServerSummaryRecord,
 } from '@haus/core/transport';
-import { insets, pct } from '../../ir/geometry.js';
-import { Text } from '../../primitives/elements.js';
+import { insets, pct } from '@kgx/ir';
+import { Text } from '@kgx/ui';
 import { DeviceTile, type DeviceTileBatteryData } from '../devices/device.js';
 import type { UiIconName } from '../icons.js';
 import { ServerDistroIcon } from './server-icons.js';

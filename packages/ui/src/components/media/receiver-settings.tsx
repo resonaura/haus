@@ -15,17 +15,9 @@ import {
   type SessionArbitrationPolicy,
   type SpeakerRole,
 } from '@haus/core/media';
-import { colorToken, corners, insets, pct, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import {
-  HausButton,
-  HausSwitch,
-  Row,
-  Select,
-  Stack,
-  Text,
-  TextInput,
-} from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { KgxButton, KgxSwitch, Row, Select, Stack, Text, TextInput } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import { HubMultiOutputMatrix, type HubPhysicalAudioDeviceChoice } from './receiver-outputs.js';
 
@@ -119,7 +111,7 @@ export function HubReceiverSettingsPanel({
             {draft.friendlyName}
           </Text>
         </Stack>
-        <HausSwitch
+        <KgxSwitch
           id="receiver-master-enable"
           aria-label="Enable media receiver on this Hub"
           checked={draft.enabled}
@@ -218,7 +210,7 @@ export function HubReceiverSettingsPanel({
                   {item.caption}
                 </Text>
               </Stack>
-              <HausSwitch
+              <KgxSwitch
                 id={`receiver-proto-${item.id}`}
                 aria-label={item.label}
                 checked={checked}
@@ -282,7 +274,7 @@ export function HubReceiverSettingsPanel({
                 : 'Requires PTP clock service (UDP 319/320) on Linux Hub host for multiroom Apple Home sync'}
             </Text>
           </Stack>
-          <HausSwitch
+          <KgxSwitch
             id="receiver-apple-home"
             aria-label="Enable Apple Home AirPlay 2 speaker onboarding"
             checked={draft.appleHomeEnabled}
@@ -314,31 +306,31 @@ export function HubReceiverSettingsPanel({
           </Text>
           <Row gapPx={8}>
             {onInspectLegacyMigration && (
-              <HausButton
+              <KgxButton
                 id="migration-inspect"
                 size="sm"
                 variant="plain"
                 onPress={onInspectLegacyMigration}
               >
                 Inspect host
-              </HausButton>
+              </KgxButton>
             )}
             {legacyMigrationSummary.canRollback && onRollbackLegacyMigration && (
-              <HausButton
+              <KgxButton
                 id="migration-rollback"
                 size="sm"
                 variant="plain"
                 onPress={onRollbackLegacyMigration}
               >
                 Rollback cutover
-              </HausButton>
+              </KgxButton>
             )}
           </Row>
         </Stack>
       )}
 
       <Row justify="end" style={{ layout: { width: pct(100) } }}>
-        <HausButton
+        <KgxButton
           id="receiver-save"
           variant="filled"
           size="sm"
@@ -350,7 +342,7 @@ export function HubReceiverSettingsPanel({
           }}
         >
           Save receiver settings
-        </HausButton>
+        </KgxButton>
       </Row>
     </Stack>
   );

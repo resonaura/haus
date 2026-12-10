@@ -18,8 +18,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { HausAction, Snapshot } from '@haus/ha/types';
 import { defaults, type Preferences } from '@haus/core/preferences';
 import { ConnectHomePanel, type DiscoveredHomeServer } from '@haus/ui/components';
-import { REACT_NATIVE_CONTENT_HOST } from '@haus/ui/native';
-import { HausSpinner, HausUiProvider } from '@haus/ui/primitives';
+import { REACT_NATIVE_CONTENT_HOST } from '@kgx/renderer-mobile';
+import { KgxSpinner, KgxUiProvider } from '@kgx/ui';
 import { discoverHaOAuth, signInToHomeAssistant } from '../auth/home-assistant-oauth';
 import { MOBILE_HUB_PAIRING_REQUIRED, MobileHubSessionManager } from '../auth/hub-session';
 import { openMobileHubHome } from '../home/hub-home';
@@ -326,9 +326,9 @@ export default function Home() {
     return (
       <SafeAreaView style={[styles.screen, palette]}>
         <View style={styles.loading}>
-          <HausUiProvider contentHost={REACT_NATIVE_CONTENT_HOST} mode={dark ? 'dark' : 'light'}>
-            <HausSpinner size="md" color={dark ? '#f5f5f7' : '#1d1d1f'} label="Starting Haus" />
-          </HausUiProvider>
+          <KgxUiProvider contentHost={REACT_NATIVE_CONTENT_HOST} mode={dark ? 'dark' : 'light'}>
+            <KgxSpinner size="md" color={dark ? '#f5f5f7' : '#1d1d1f'} label="Starting Haus" />
+          </KgxUiProvider>
         </View>
       </SafeAreaView>
     );
@@ -473,7 +473,7 @@ export default function Home() {
               style={styles.brandIcon}
             />
           </View>
-          <HausUiProvider contentHost={REACT_NATIVE_CONTENT_HOST} mode={dark ? 'dark' : 'light'}>
+          <KgxUiProvider contentHost={REACT_NATIVE_CONTENT_HOST} mode={dark ? 'dark' : 'light'}>
             <ConnectHomePanel
               servers={discoveredHomes}
               scanning={discovering}
@@ -502,7 +502,7 @@ export default function Home() {
                 setError(null);
               }}
             />
-          </HausUiProvider>
+          </KgxUiProvider>
         </View>
       </ScrollView>
     </SafeAreaView>

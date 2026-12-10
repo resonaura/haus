@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import { useCallback, useState } from 'react';
-import type { MediaSize } from '../../controls/camera/presentation.js';
-import { pct } from '../../ir/geometry.js';
-import { MediaComposition } from '../../primitives/composition.js';
-import { Image } from '../../primitives/media.js';
-import type { UiStyleSpec } from '../../ir/node.js';
+import type { MediaSize } from '@kgx/host';
+import { pct } from '@kgx/ir';
+import { MediaComposition } from '@kgx/ui';
+import { Image } from '@kgx/ui';
+import type { UiStyleSpec } from '@kgx/ir';
 import { useCameraSample } from './chrome/context.js';
 
 /** Snapshot, live and recording surfaces use the same fit, centring and edge-light policy. */

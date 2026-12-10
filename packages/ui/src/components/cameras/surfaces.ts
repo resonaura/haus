@@ -1,13 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { corners, insets, pct, rgba } from '../../ir/geometry.js';
+import { corners, insets, pct, rgba } from '@kgx/ir';
 import { useMemo } from 'react';
-import type { PersistentBarGlassConfig } from '../../ir/liquid-glass-shader.js';
-import { BackdropMaterial, SolidMaterial, type SurfaceMaterial } from '../../ir/materials.js';
-import type { UiStyleSpec } from '../../ir/node.js';
-import { useHausUi } from '../../primitives/context.js';
-import { useHausDialogAnimating } from '../../primitives/dialog-motion.js';
-import { createControlGlassMaterial } from '../../tokens/controls.js';
+import type { PersistentBarGlassConfig } from '@kgx/ir';
+import { BackdropMaterial, SolidMaterial, type SurfaceMaterial } from '@kgx/ir';
+import type { UiStyleSpec } from '@kgx/ir';
+import { useKgxUi } from '@kgx/ui';
+import { useKgxDialogAnimating } from '@kgx/ui';
+import { createControlGlassMaterial } from '@kgx/theme-mizu';
 
 export const cameraPreviewCorners = corners(26);
 export const cameraStageCorners = corners(20, 'superellipse', 1.4);
@@ -39,8 +39,8 @@ const ANIMATING_LIGHT_GLASS = new SolidMaterial(rgba(248, 248, 252, 0.46));
 
 /** Camera chrome samples the video once, with a single restrained theme tint. */
 export function useCameraControlGlass(override?: PersistentBarGlassConfig): SurfaceMaterial {
-  const { theme, viewport, liquidGlass } = useHausUi();
-  const dialogAnimating = useHausDialogAnimating();
+  const { theme, viewport, liquidGlass } = useKgxUi();
+  const dialogAnimating = useKgxDialogAnimating();
   const settings = override ?? liquidGlass;
   return useMemo(() => {
     if (dialogAnimating && !viewport.reducedTransparency) {

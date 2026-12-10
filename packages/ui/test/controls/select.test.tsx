@@ -5,21 +5,21 @@ import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import {
-  HausUiProvider,
+  KgxUiProvider,
   Select,
   SelectInput,
   SelectBlueprint,
   renderUiNodeThroughHost,
-  useHausUi,
-} from '../../src/index.js';
-import { GPUIX_CONTENT_HOST } from '../../src/gpui/index.js';
-import { createHausUiTheme } from '../../src/generated/index.js';
-import { createDefaultShaderRegistry } from '../../src/ir/materials.js';
-import { DOM_HOST_ADAPTER } from '../../src/renderers/dom-host.js';
-import { NativeSceneGraphRenderer } from '../../src/renderers/native-ir.js';
-import { ReactDomRenderer } from '../../src/renderers/react-dom.js';
-import { ReactNativeRenderer } from '../../src/renderers/react-native.js';
-import { Theme } from '../../src/ir/theme.js';
+  useKgxUi,
+} from '@kgx/ui';
+import { HAUS_CONTENT_HOST } from '../../src/gpui/index.js';
+import { createKgxUiTheme } from '@kgx/ui';
+import { createDefaultShaderRegistry } from '@kgx/ir';
+import { DOM_HOST_ADAPTER } from '@kgx/renderer-dom';
+import { NativeSceneGraphRenderer } from '@kgx/renderer-mobile/compilers';
+import { ReactDomRenderer } from '@kgx/renderer-dom';
+import { ReactNativeRenderer } from '@kgx/renderer-mobile/compilers';
+import { Theme } from '@kgx/ir';
 
 const items = [
   { value: 'auto', label: 'Automatic' },
@@ -29,7 +29,7 @@ const items = [
 
 it('renders legacy platform and blueprint consumers through the kit combobox', () => {
   function Blueprint() {
-    const ctx = useHausUi();
+    const ctx = useKgxUi();
     return renderUiNodeThroughHost(
       new SelectBlueprint().build(
         {
@@ -43,10 +43,10 @@ it('renders legacy platform and blueprint consumers through the kit combobox', (
     );
   }
   const html = renderToStaticMarkup(
-    <HausUiProvider>
+    <KgxUiProvider>
       <SelectInput id="legacy" value="miku" options={items} ariaLabel="Legacy picker" />
       <Blueprint />
-    </HausUiProvider>,
+    </KgxUiProvider>,
   );
   expect(html.match(/role="combobox"/g)).toHaveLength(2);
   expect(html.match(/data-haus-kind="select-field"/g)).toHaveLength(2);
@@ -60,11 +60,11 @@ it('renders legacy platform and blueprint consumers through the kit combobox', (
 
 it('retains named multiple form values, empty required state and invalid/disabled semantics', () => {
   const html = renderToStaticMarkup(
-    <HausUiProvider>
+    <KgxUiProvider>
       <Select id="many" name="processors" multiple values={['auto', 'miku']} items={items} open />
       <Select id="empty" name="required" multiple values={[]} items={items} required aria-invalid />
       <Select id="disabled" name="disabled" items={items} value="miku" disabled />
-    </HausUiProvider>,
+    </KgxUiProvider>,
   );
   expect(html).toContain('Automatic, Miku');
   expect(html).toContain('aria-multiselectable="true"');
@@ -92,9 +92,9 @@ it('prevents application dropdowns from bypassing kit Select', () => {
 it('truncates long Select trigger labels with single-line ellipsis in DOM and GPUIX', () => {
   const longLabel = 'NVR automatically · follow Live priorities across all rooms';
   const html = renderToStaticMarkup(
-    <HausUiProvider>
+    <KgxUiProvider>
       <Select id="long-select" value="auto" items={[{ value: 'auto', label: longLabel }]} />
-    </HausUiProvider>,
+    </KgxUiProvider>,
   );
   expect(html).toContain(`title="${longLabel}"`);
   expect(html).toMatch(
@@ -102,8 +102,8 @@ it('truncates long Select trigger labels with single-line ellipsis in DOM and GP
   );
   expect(html).toMatch(/data-haus-kind="popover-anchor"[^>]*min-width:0px;max-width:100%/);
 
-  const theme = createHausUiTheme('dark');
-  const element = GPUIX_CONTENT_HOST.renderText(
+  const theme = createKgxUiTheme('dark');
+  const element = HAUS_CONTENT_HOST.renderText(
     {
       children: longLabel,
       style: { typography: { truncate: true, maxLines: 1, whiteSpace: 'nowrap' } },
@@ -123,7 +123,7 @@ it('truncates long Select trigger labels with single-line ellipsis in DOM and GP
       globalTheme: theme,
       globalThemeDefinition: Theme.dark,
       host: DOM_HOST_ADAPTER,
-      contentHost: GPUIX_CONTENT_HOST,
+      contentHost: HAUS_CONTENT_HOST,
       domRenderer: new ReactDomRenderer(),
       nativeRenderer: new NativeSceneGraphRenderer(),
       reactNativeRenderer: new ReactNativeRenderer(),

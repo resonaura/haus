@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { RemoteButtonShape, RemoteKey } from '@haus/core/remote';
-import { colorToken, corners, px, transparentColor, type CornerRadius } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { useHausUi } from '../../primitives/context.js';
-import { GlassRim, type GlassRimProps } from '../../primitives/glass-rim.js';
-import { Pressable, Stack, Text } from '../../primitives/index.js';
-import { resolveColorToCss } from '../../renderers/contract.js';
+import { colorToken, corners, px, transparentColor, type CornerRadius } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { useKgxUi } from '@kgx/ui';
+import { GlassRim, type GlassRimProps } from '@kgx/ui';
+import { Pressable, Stack, Text } from '@kgx/ui';
+import { resolveColorToCss } from '@kgx/host';
 import { RemoteGlyph } from './glyph.js';
 import { remoteTonePalette } from './tone.js';
 
@@ -126,7 +126,7 @@ export function RemoteKeyFace({
   ariaLabel,
   onPress,
 }: RemoteKeyFaceProps) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const palette = remoteTonePalette(keyDef.tone);
   const glyphColor = resolveColorToCss(palette.foreground, theme, false);
   const side = Math.min(width, height);

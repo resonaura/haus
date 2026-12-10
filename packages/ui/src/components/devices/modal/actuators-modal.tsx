@@ -1,19 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { useTouchBar } from '@haus/touchbar/react';
+import { useTouchBar } from '@kgx/touchbar/react';
 import { useEffect, useState } from 'react';
-import {
-  colorToken,
-  corners,
-  insets,
-  mixColor,
-  pct,
-  px,
-  rgba,
-  transparentColor,
-} from '../../../ir/geometry.js';
-import { SolidMaterial } from '../../../ir/materials.js';
-import { Box, HausButton, HausSlider, Row, Stack, Text } from '../../../primitives/index.js';
+import { colorToken, corners, insets, mixColor, pct, px, rgba, transparentColor } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, KgxButton, KgxSlider, Row, Stack, Text } from '@kgx/ui';
 import { UiIcon } from '../../icon.js';
 import {
   DeviceModalHeroBanner,
@@ -110,7 +101,7 @@ export function CoverModalPanel({
         {(canOpen || canStop || canClose) && (
           <Row gapPx={8} style={{ layout: { width: pct(100) } }}>
             {canOpen && onOpen && (
-              <HausButton
+              <KgxButton
                 id={`${idPrefix}-open`}
                 size="sm"
                 variant="plain"
@@ -120,10 +111,10 @@ export function CoverModalPanel({
               >
                 <UiIcon name="arrow-up" size={14} />
                 <Text size={12.5}>Open</Text>
-              </HausButton>
+              </KgxButton>
             )}
             {canStop && onStop && (
-              <HausButton
+              <KgxButton
                 id={`${idPrefix}-stop`}
                 size="sm"
                 variant="plain"
@@ -133,10 +124,10 @@ export function CoverModalPanel({
               >
                 <UiIcon name="pause" size={14} />
                 <Text size={12.5}>Stop</Text>
-              </HausButton>
+              </KgxButton>
             )}
             {canClose && onClose && (
-              <HausButton
+              <KgxButton
                 id={`${idPrefix}-close`}
                 size="sm"
                 variant="plain"
@@ -146,14 +137,14 @@ export function CoverModalPanel({
               >
                 <UiIcon name="arrow-down" size={14} />
                 <Text size={12.5}>Close</Text>
-              </HausButton>
+              </KgxButton>
             )}
           </Row>
         )}
 
         {canPosition && onPosition && (
           <Stack gapPx={10} style={{ layout: { width: pct(100) } }}>
-            <HausSlider
+            <KgxSlider
               id={`${idPrefix}-position`}
               label="Open position"
               valueLabel={`${shownPos}%`}
@@ -274,7 +265,7 @@ export function LockModalPanel({
                 {`Confirm ${confirming} for ${deviceName}?`}
               </Text>
               <Row gapPx={8} style={{ layout: { width: pct(100) } }}>
-                <HausButton
+                <KgxButton
                   id={`${idPrefix}-lock-cancel`}
                   size="sm"
                   variant="plain"
@@ -282,8 +273,8 @@ export function LockModalPanel({
                   onPress={() => setConfirming(null)}
                 >
                   Cancel
-                </HausButton>
-                <HausButton
+                </KgxButton>
+                <KgxButton
                   id={`${idPrefix}-lock-confirm`}
                   deviceAction={confirming}
                   size="sm"
@@ -298,11 +289,11 @@ export function LockModalPanel({
                   }}
                 >
                   {confirming === 'unlock' ? 'Confirm unlock' : 'Confirm lock'}
-                </HausButton>
+                </KgxButton>
               </Row>
             </Stack>
           ) : (
-            <HausButton
+            <KgxButton
               id={`${idPrefix}-lock-action`}
               size="md"
               variant="plain"
@@ -311,7 +302,7 @@ export function LockModalPanel({
               onPress={() => setConfirming(nextIntent)}
             >
               {locked ? 'Unlock door' : 'Lock door'}
-            </HausButton>
+            </KgxButton>
           )
         ) : undefined
       }
@@ -356,7 +347,7 @@ export function FanModalPanel({
       />
       {canPercentage && onPercentage && (
         <DeviceModalSurfaceCard title="Airflow speed">
-          <HausSlider
+          <KgxSlider
             id={`${idPrefix}-fan-speed`}
             label="Speed"
             valueLabel={`${shownPct}%`}

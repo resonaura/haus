@@ -196,7 +196,6 @@ export interface MediaControlState {
   readonly positionSeconds?: number;
 }
 
-export * from './haptics.js';
 export * from './on-now.js';
 export * from './use-hub-alerts.js';
 export * from './use-commissioning.js';

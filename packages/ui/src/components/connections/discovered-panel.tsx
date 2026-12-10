@@ -6,17 +6,9 @@
  */
 
 import { humanizeIdentifier, isDiscoveredFlowSource } from '@haus/core/transport';
-import {
-  colorToken,
-  corners,
-  insets,
-  mixColor,
-  pct,
-  px,
-  transparentColor,
-} from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { Box, HausButton, Heading, Row, Stack, Text } from '../../primitives/index.js';
+import { colorToken, corners, insets, mixColor, pct, px, transparentColor } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, KgxButton, Heading, Row, Stack, Text } from '@kgx/ui';
 import {
   BrandIcon,
   ManagementEmptyCard,
@@ -171,7 +163,7 @@ export function DiscoveredIntegrationsPanel({
 
               <Row align="center" justify="end" gapPx={8} style={{ layout: { width: pct(100) } }}>
                 {onIgnore && (
-                  <HausButton
+                  <KgxButton
                     id={`discovered-ignore-${item.flowId}`}
                     variant="plain"
                     size="sm"
@@ -181,9 +173,9 @@ export function DiscoveredIntegrationsPanel({
                     <Text size={12} tone="muted">
                       Ignore
                     </Text>
-                  </HausButton>
+                  </KgxButton>
                 )}
-                <HausButton
+                <KgxButton
                   id={`discovered-configure-${item.flowId}`}
                   variant="filled"
                   size="sm"
@@ -198,7 +190,7 @@ export function DiscoveredIntegrationsPanel({
                   >
                     Configure
                   </Text>
-                </HausButton>
+                </KgxButton>
               </Row>
             </ManagementGlassCard>
           );

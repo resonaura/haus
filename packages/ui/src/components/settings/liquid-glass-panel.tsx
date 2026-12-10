@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useState } from 'react';
-import { colorToken, corners, insets, px, rgba } from '../../ir/geometry.js';
+import { colorToken, corners, insets, px, rgba } from '@kgx/ir';
 import {
   DEFAULT_LIQUID_GLASS_SETTINGS,
   glassMaterialControls,
@@ -9,11 +9,11 @@ import {
   sanitizeLiquidGlassSettings,
   type LiquidGlassRecipeName,
   type LiquidGlassSettings,
-} from '../../ir/liquid-glass-shader.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { HausButton, HausSlider, HausSwitch } from '../../primitives/controls.js';
-import { Divider, Grid, Row, Stack, Text } from '../../primitives/elements.js';
-import { HausSelect } from '../../primitives/overlays.js';
+} from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { KgxButton, KgxSlider, KgxSwitch } from '@kgx/ui';
+import { Divider, Grid, Row, Stack, Text } from '@kgx/ui';
+import { KgxSelect } from '@kgx/ui';
 
 const RECIPE_LABELS: ReadonlyArray<{
   readonly value: LiquidGlassRecipeName;
@@ -77,7 +77,7 @@ export function LiquidGlassSettingsPanel({ value, onChange }: LiquidGlassSetting
             Optical bevel refraction, prism dispersion, and rim lighting on navigation bars
           </Text>
         </Stack>
-        <HausSwitch
+        <KgxSwitch
           id="liquid-glass-enabled"
           aria-label="Enable Liquid Glass"
           isSelected={settings.enabled}
@@ -85,7 +85,7 @@ export function LiquidGlassSettingsPanel({ value, onChange }: LiquidGlassSetting
         />
       </Row>
 
-      <HausSlider
+      <KgxSlider
         id="liquid-glass-blur"
         label="Blur strength"
         aria-label="Blur strength"
@@ -104,7 +104,7 @@ export function LiquidGlassSettingsPanel({ value, onChange }: LiquidGlassSetting
         <Stack gapPx={12}>
           <Row justify="between">
             <Text size={13}>Material profile</Text>
-            <HausSelect
+            <KgxSelect
               id="liquid-glass-recipe"
               aria-label="Liquid Glass material profile"
               value={settings.recipe}
@@ -114,22 +114,22 @@ export function LiquidGlassSettingsPanel({ value, onChange }: LiquidGlassSetting
           </Row>
 
           <Row justify="between">
-            <HausButton
+            <KgxButton
               id="liquid-glass-advanced"
               variant="plain"
               size="sm"
               onPress={() => setShowAdvanced((prev) => !prev)}
             >
               {showAdvanced ? 'Hide shader parameters' : 'Tune optical shader parameters'}
-            </HausButton>
+            </KgxButton>
             {showAdvanced && (
-              <HausButton
+              <KgxButton
                 variant="plain"
                 size="sm"
                 onPress={() => applyRecipePreset(settings.recipe)}
               >
                 Reset preset
-              </HausButton>
+              </KgxButton>
             )}
           </Row>
 
@@ -144,7 +144,7 @@ export function LiquidGlassSettingsPanel({ value, onChange }: LiquidGlassSetting
               }}
             >
               <Grid columns={2} minColumnWidthPx={200} gapPx={14}>
-                <HausSlider
+                <KgxSlider
                   label="Refraction strength"
                   value={settings.refractionStrength}
                   min={0}
@@ -153,7 +153,7 @@ export function LiquidGlassSettingsPanel({ value, onChange }: LiquidGlassSetting
                   valueLabel={settings.refractionStrength.toFixed(2)}
                   onChange={(refractionStrength) => update({ refractionStrength })}
                 />
-                <HausSlider
+                <KgxSlider
                   label="Bevel width"
                   value={settings.edgeWidth}
                   min={4}
@@ -162,7 +162,7 @@ export function LiquidGlassSettingsPanel({ value, onChange }: LiquidGlassSetting
                   valueLabel={`${settings.edgeWidth.toFixed(2)} pt`}
                   onChange={(edgeWidth) => update({ edgeWidth })}
                 />
-                <HausSlider
+                <KgxSlider
                   label="Chromatic dispersion"
                   value={settings.dispersion}
                   min={0}
@@ -171,7 +171,7 @@ export function LiquidGlassSettingsPanel({ value, onChange }: LiquidGlassSetting
                   valueLabel={settings.dispersion.toFixed(3)}
                   onChange={(dispersion) => update({ dispersion })}
                 />
-                <HausSlider
+                <KgxSlider
                   label="Backdrop saturation"
                   value={settings.saturation}
                   min={0.5}
@@ -180,7 +180,7 @@ export function LiquidGlassSettingsPanel({ value, onChange }: LiquidGlassSetting
                   valueLabel={`${settings.saturation.toFixed(2)}×`}
                   onChange={(saturation) => update({ saturation })}
                 />
-                <HausSlider
+                <KgxSlider
                   label="Specular highlight"
                   value={settings.specularDial}
                   min={0}
@@ -189,7 +189,7 @@ export function LiquidGlassSettingsPanel({ value, onChange }: LiquidGlassSetting
                   valueLabel={settings.specularDial.toFixed(2)}
                   onChange={(specularDial) => update({ specularDial })}
                 />
-                <HausSlider
+                <KgxSlider
                   label="Rim highlight"
                   value={settings.edgeHighlight}
                   min={0}
@@ -198,7 +198,7 @@ export function LiquidGlassSettingsPanel({ value, onChange }: LiquidGlassSetting
                   valueLabel={settings.edgeHighlight.toFixed(2)}
                   onChange={(edgeHighlight) => update({ edgeHighlight })}
                 />
-                <HausSlider
+                <KgxSlider
                   label="Edge darkening"
                   value={settings.darkenedEdge}
                   min={0}
@@ -207,7 +207,7 @@ export function LiquidGlassSettingsPanel({ value, onChange }: LiquidGlassSetting
                   valueLabel={settings.darkenedEdge.toFixed(3)}
                   onChange={(darkenedEdge) => update({ darkenedEdge })}
                 />
-                <HausSlider
+                <KgxSlider
                   label="Index of refraction (IOR)"
                   value={settings.ior}
                   min={1.1}
@@ -219,7 +219,7 @@ export function LiquidGlassSettingsPanel({ value, onChange }: LiquidGlassSetting
               </Grid>
               <Row justify="between" style={{ layout: { padding: { top: px(4) } } }}>
                 <Text size={12}>Analytical dual-band rim lighting</Text>
-                <HausSwitch
+                <KgxSwitch
                   aria-label="Analytical dual-band rim lighting"
                   size="sm"
                   isSelected={settings.nativeRim}

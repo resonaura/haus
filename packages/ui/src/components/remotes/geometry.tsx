@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { REMOTE_LIMITS, type RemoteItem } from '@haus/core/remote';
-import { HausButton, Row, Stack, Text } from '../../primitives/index.js';
+import { KgxButton, Row, Stack, Text } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import { Stepper } from './fields.js';
 
@@ -31,14 +31,14 @@ export function RemoteItemGeometry({
           <ArrowButton name="chevron-right" label="Move right" onPress={() => onNudge(1, 0)} />
         </Row>
         {onToggleMove && (
-          <HausButton
+          <KgxButton
             id="remote-item-move"
             variant={moving ? 'filled' : 'plain'}
             size="sm"
             onPress={onToggleMove}
           >
             <Text size={11.5}>{moving ? 'Tap + cell…' : 'Move to +'}</Text>
-          </HausButton>
+          </KgxButton>
         )}
       </Stack>
       <Stack gapPx={6}>
@@ -86,7 +86,7 @@ function ArrowButton({
   readonly onPress: () => void;
 }) {
   return (
-    <HausButton
+    <KgxButton
       aria-label={label}
       title={label}
       variant="plain"
@@ -95,6 +95,6 @@ function ArrowButton({
       onPress={onPress}
     >
       <UiIcon name={name} size={14} />
-    </HausButton>
+    </KgxButton>
   );
 }

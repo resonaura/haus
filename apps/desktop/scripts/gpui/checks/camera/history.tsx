@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict';
 import * as React from 'react';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createTestRoot } from '@gpuix/react/testing';
-import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import { HausUiProvider } from '@haus/ui/primitives';
+import { createTestRoot } from '@kgx/react/testing';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import { KgxUiProvider } from '@kgx/ui';
 import { CameraModalView, CameraPtzPanel, CameraViewMode } from '@haus/ui/components';
 import { createCameraClientApi } from '@haus/client/camera';
 import { GpuiCameraModal } from '../../../../src/gpui/camera/modal.js';
@@ -15,12 +15,12 @@ const now = Date.now(),
   yesterday = new Date(now);
 yesterday.setDate(yesterday.getDate() - 1);
 const requests: string[] = [];
-let film: Parameters<NonNullable<typeof GPUIX_CONTENT_HOST.renderCameraFilmstrip>>[0] | undefined;
-const host: typeof GPUIX_CONTENT_HOST = {
-  ...GPUIX_CONTENT_HOST,
+let film: Parameters<NonNullable<typeof HAUS_CONTENT_HOST.renderCameraFilmstrip>>[0] | undefined;
+const host: typeof HAUS_CONTENT_HOST = {
+  ...HAUS_CONTENT_HOST,
   renderCameraFilmstrip(props, ctx) {
     film = props;
-    const render = GPUIX_CONTENT_HOST.renderCameraFilmstrip;
+    const render = HAUS_CONTENT_HOST.renderCameraFilmstrip;
     assert(render, 'native filmstrip renderer');
     return render(props, ctx);
   },
@@ -101,7 +101,7 @@ const click = async (id: string) => {
 try {
   await root.render(
     h(
-      HausUiProvider,
+      KgxUiProvider,
       { mode: 'dark', contentHost: host },
       h(GpuiCameraModal, {
         cameraId: 'camera.fixture',
@@ -193,7 +193,7 @@ try {
     });
   }
   await root.render(
-    h(HausUiProvider, { mode: 'dark', contentHost: GPUIX_CONTENT_HOST }, h(PtzHarness)),
+    h(KgxUiProvider, { mode: 'dark', contentHost: HAUS_CONTENT_HOST }, h(PtzHarness)),
   );
   await delay(300);
   root.renderer.flush();

@@ -1,15 +1,15 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import type { HostCameraFilmstripProps } from '../../renderers/camera/filmstrip.js';
+import type { HostCameraFilmstripProps } from '../../controls/camera/host.js';
 import { useCallback, useRef, useState } from 'react';
-import { pct, px } from '../../ir/geometry.js';
-import { EdgeMask } from '../../ir/masks.js';
-import { Box, Text, useHausUi } from '../../primitives/index.js';
+import { pct, px } from '@kgx/ir';
+import { EdgeMask } from '@kgx/ir';
+import { Box, Text, useKgxUi } from '@kgx/ui';
 
 const EDGE_FADE_PX = 24;
 
 export function CameraFilmstrip(props: HostCameraFilmstripProps) {
-  const context = useHausUi();
+  const context = useKgxUi();
   const [overflow, setOverflow] = useState({ left: false, right: false });
   const previousOverflow = useRef(overflow);
   const onOverflowChange = useCallback(

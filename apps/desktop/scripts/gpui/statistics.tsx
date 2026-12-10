@@ -2,14 +2,14 @@
 
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
-import { App, InProcessBackend, liveRendererAsTest } from '@gpuix/react/automation';
+import { App, InProcessBackend, liveRendererAsTest } from '@kgx/react/automation';
 import {
   CompactDashboard,
   StatisticsWorkspaceView,
   type StatisticsRequest,
 } from '@haus/ui/components';
-import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import { HausUiProvider } from '@haus/ui/primitives';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import { KgxUiProvider } from '@kgx/ui';
 import { GpuiWindow } from '../../src/gpui/window.js';
 
 const output = process.argv[2];
@@ -39,11 +39,11 @@ const window = new GpuiWindow(
   closed.resolve,
 );
 window.mount(
-  <HausUiProvider mode="dark" contentHost={GPUIX_CONTENT_HOST}>
+  <KgxUiProvider mode="dark" contentHost={HAUS_CONTENT_HOST}>
     <CompactDashboard title="Statistics">
       <StatisticsWorkspaceView request={request} />
     </CompactDashboard>
-  </HausUiProvider>,
+  </KgxUiProvider>,
 );
 
 let exit = 0;

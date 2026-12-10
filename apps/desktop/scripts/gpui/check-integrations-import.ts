@@ -10,10 +10,10 @@ import { ConnectedIntegrationsView } from '@haus/client/management';
 import type { RpcRequest } from '@haus/core/transport';
 import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
 import { defaults } from '@haus/ha/view/preferences';
-import { createTestRoot, hasNativeTestRenderer, type TestRenderer } from '@gpuix/react/testing';
-import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import { pct } from '@haus/ui/ir';
-import { Box, HausUiProvider } from '@haus/ui/primitives';
+import { createTestRoot, hasNativeTestRenderer, type TestRenderer } from '@kgx/react/testing';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import { pct } from '@kgx/ir';
+import { Box, KgxUiProvider } from '@kgx/ui';
 import { requireGpuiBun } from '../../src/gpui/bun.js';
 import { createNodeTextFilePicker } from '../../src/gpui/platform.js';
 
@@ -63,8 +63,8 @@ function withRoot(
 ): Promise<void> {
   const { renderer, render, unmount } = createTestRoot({ width: 1080, height: 820 });
   render(
-    createElement(HausUiProvider, {
-      contentHost: GPUIX_CONTENT_HOST,
+    createElement(KgxUiProvider, {
+      contentHost: HAUS_CONTENT_HOST,
       mode: 'dark',
       children: createElement(Box, {
         style: { layout: { width: pct(100), height: pct(100), overflowY: 'scroll' } },

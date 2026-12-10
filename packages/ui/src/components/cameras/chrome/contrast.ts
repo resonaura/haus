@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import type { HostPixelSample } from '../../../renderers/host-media.js';
+import type { HostPixelSample } from '@kgx/host';
 
 export type CameraChromeRegion = 'view' | 'date' | 'tools' | 'settings' | 'close' | 'talk' | 'ptz';
 type Fit = 'cover' | 'contain' | 'fill';

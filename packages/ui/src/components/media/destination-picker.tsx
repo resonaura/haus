@@ -14,18 +14,9 @@ import {
   type SavedMediaGroup,
   type SpeakerRole,
 } from '@haus/core/media';
-import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import {
-  Grid,
-  HausButton,
-  Pressable,
-  Row,
-  ScrollView,
-  Stack,
-  Text,
-  TextInput,
-} from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Grid, KgxButton, Pressable, Row, ScrollView, Stack, Text, TextInput } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import { MediaDestinationRow, mediaCategoryIcon } from './destination-row.js';
 import { MediaVolumeSlider } from './volume.js';
@@ -317,24 +308,24 @@ export function MediaDestinationPicker({
             />
           )}
           {onPlayEverywhere && partitioned.homeDevices.length > 1 && (
-            <HausButton
+            <KgxButton
               id={`${idPrefix}-everywhere`}
               size="sm"
               variant="plain"
               onPress={onPlayEverywhere}
             >
               Play everywhere
-            </HausButton>
+            </KgxButton>
           )}
           {onOpenGroupComposer && (
-            <HausButton
+            <KgxButton
               id={`${idPrefix}-compose-group`}
               size="sm"
               variant="plain"
               onPress={onOpenGroupComposer}
             >
               Group…
-            </HausButton>
+            </KgxButton>
           )}
         </Row>
       </Row>
@@ -382,24 +373,24 @@ export function MediaDestinationPicker({
           </Stack>
           <Row align="center" gapPx={8}>
             {onPairAirPlayFromError && /airplay|470|pair/i.test(interruptedReason) && (
-              <HausButton
+              <KgxButton
                 id={`${idPrefix}-pair-airplay-pin`}
                 size="sm"
                 variant="filled"
                 onPress={onPairAirPlayFromError}
               >
                 Pair with PIN
-              </HausButton>
+              </KgxButton>
             )}
             {canRestorePreviousOsOutput && onRestorePreviousOsOutput && (
-              <HausButton
+              <KgxButton
                 id={`${idPrefix}-restore-os`}
                 size="sm"
                 variant="plain"
                 onPress={onRestorePreviousOsOutput}
               >
                 Restore system speaker
-              </HausButton>
+              </KgxButton>
             )}
           </Row>
         </Row>
@@ -421,24 +412,24 @@ export function MediaDestinationPicker({
             </Text>
             <Row gapPx={6} align="center">
               {onMasterMute && (
-                <HausButton
+                <KgxButton
                   id={`${idPrefix}-master-mute`}
                   size="sm"
                   variant={activeRouteMuted ? 'filled' : 'plain'}
                   onPress={() => onMasterMute(!activeRouteMuted)}
                 >
                   {activeRouteMuted ? 'Unmute' : 'Mute'}
-                </HausButton>
+                </KgxButton>
               )}
               {onEmergencyStop && (
-                <HausButton
+                <KgxButton
                   id={`${idPrefix}-emergency-stop`}
                   size="sm"
                   variant="plain"
                   onPress={onEmergencyStop}
                 >
                   Stop Audio
-                </HausButton>
+                </KgxButton>
               )}
             </Row>
           </Row>
@@ -470,9 +461,9 @@ export function MediaDestinationPicker({
 
       {onClose && (
         <Row justify="end" style={{ layout: { width: pct(100) } }}>
-          <HausButton id={`${idPrefix}-done`} size="sm" variant="filled" onPress={onClose}>
+          <KgxButton id={`${idPrefix}-done`} size="sm" variant="filled" onPress={onClose}>
             Done
-          </HausButton>
+          </KgxButton>
         </Row>
       )}
     </Stack>

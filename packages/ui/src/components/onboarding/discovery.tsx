@@ -1,20 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import {
-  colorToken,
-  corners,
-  insets,
-  mixColor,
-  pct,
-  px,
-  transparentColor,
-} from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { useHausUi } from '../../primitives/context.js';
-import { Box, Pressable, Row, Stack, Text } from '../../primitives/elements.js';
-import { GlassRim } from '../../primitives/glass-rim.js';
-import { HausSpinner } from '../../primitives/spinner.js';
-import { resolveColorToCss } from '../../renderers/contract.js';
+import { colorToken, corners, insets, mixColor, pct, px, transparentColor } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { useKgxUi } from '@kgx/ui';
+import { Box, Pressable, Row, Stack, Text } from '@kgx/ui';
+import { GlassRim } from '@kgx/ui';
+import { KgxSpinner } from '@kgx/ui';
+import { resolveColorToCss } from '@kgx/host';
 import { ManagementStatusPill, type ManagementPillTone } from '../brand/glass-controls.js';
 import { UiIcon } from '../icon.js';
 import { onboardingListItemMotion } from './motion.js';
@@ -82,7 +74,7 @@ export function DiscoveredHomeCard({
   readonly disabled: boolean;
   readonly onSelect: () => void;
 }) {
-  const { theme, viewport } = useHausUi();
+  const { theme, viewport } = useKgxUi();
   const dark = theme.mode === 'dark';
   const badge = targetBadge(server, explicitHa);
   const actionLabel = isCurrent
@@ -176,7 +168,7 @@ export function DiscoveryEmptyCard({
   readonly scanning: boolean;
   readonly explicitHa: boolean;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const dark = theme.mode === 'dark';
   const mutedCss = resolveColorToCss(colorToken('textMuted'), theme, false);
 
@@ -210,7 +202,7 @@ export function DiscoveryEmptyCard({
         }}
       >
         {scanning ? (
-          <HausSpinner id="discovery-empty-spinner" size={18} label="Scanning local network" />
+          <KgxSpinner id="discovery-empty-spinner" size={18} label="Scanning local network" />
         ) : (
           <UiIcon name="radar" size={17} color={mutedCss} />
         )}

@@ -10,21 +10,22 @@ import { existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createElement } from 'react';
-import { createTestRoot, hasNativeTestRenderer, type TestRenderer } from '@gpuix/react/testing';
+import { createTestRoot, hasNativeTestRenderer, type TestRenderer } from '@kgx/react/testing';
 import type {
   IntercomEndpointDescriptor,
   PhysicalMediaDevice,
   SavedMediaGroup,
 } from '@haus/core/media';
 import { SurroundStageEditor, UniversalMediaWorkspace } from '@haus/ui/components';
-import { GPUIX_CONTENT_HOST, installGpuiCanvasGlobals } from '@haus/ui/gpui';
-import { colorToken, insets, pct, px, SolidMaterial, Theme } from '@haus/ui/ir';
-import { Box, HausUiProvider, Stack } from '@haus/ui/primitives';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import { installKgxCanvasGlobals } from '@kgx/renderer-canvas';
+import { colorToken, insets, pct, px, SolidMaterial, Theme } from '@kgx/ir';
+import { Box, KgxUiProvider, Stack } from '@kgx/ui';
 import { requireGpuiBun } from '../../../src/gpui/bun.js';
 
 requireGpuiBun();
 assert(hasNativeTestRenderer, 'GPUIX native test renderer is required');
-installGpuiCanvasGlobals();
+installKgxCanvasGlobals();
 
 const captureDir = process.env.HAUS_VISUAL_OUT_DIR;
 if (captureDir) mkdirSync(captureDir, { recursive: true });
@@ -222,8 +223,8 @@ async function runScene(
   const { renderer, render, unmount } = createTestRoot({ width: 1080, height: 760 });
   try {
     render(
-      createElement(HausUiProvider, {
-        contentHost: GPUIX_CONTENT_HOST,
+      createElement(KgxUiProvider, {
+        contentHost: HAUS_CONTENT_HOST,
         mode,
         theme,
         children: createElement(Box, {
@@ -406,8 +407,8 @@ await runScene(
   const { renderer, render, unmount } = createTestRoot({ width: 960, height: 640 });
   try {
     render(
-      createElement(HausUiProvider, {
-        contentHost: GPUIX_CONTENT_HOST,
+      createElement(KgxUiProvider, {
+        contentHost: HAUS_CONTENT_HOST,
         mode: 'dark',
         theme: Theme.haus,
         children: createElement(Box, {

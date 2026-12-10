@@ -12,20 +12,20 @@ import {
   rgba,
   transparentColor,
   type CornerRadius,
-} from '../../ir/geometry.js';
+} from '@kgx/ir';
 import {
   resolvePersistentBarGlass,
   type PersistentBarGlassConfig,
   type ResolvedPersistentBarGlass,
-} from '../../ir/liquid-glass-shader.js';
-import { GradientMaterial, SolidMaterial } from '../../ir/materials.js';
-import { useHausUi } from '../../primitives/context.js';
-import { Box, Pressable, Text } from '../../primitives/elements.js';
-import { GlassRim } from '../../primitives/glass-rim.js';
-import { ScrollView } from '../../primitives/media.js';
-import { resolveColorToCss } from '../../renderers/contract.js';
-import type { HostKeyEvent, HostSurfaceTokens } from '../../renderers/host.js';
-import { SCROLL_SHADOW_PRESETS } from '../../renderers/scroll-shadow.js';
+} from '@kgx/ir';
+import { GradientMaterial, SolidMaterial } from '@kgx/ir';
+import { useKgxUi } from '@kgx/ui';
+import { Box, Pressable, Text } from '@kgx/ui';
+import { GlassRim } from '@kgx/ui';
+import { ScrollView } from '@kgx/ui';
+import { resolveColorToCss } from '@kgx/host';
+import type { HostKeyEvent, HostSurfaceTokens } from '@kgx/host';
+import { SCROLL_SHADOW_PRESETS } from '@kgx/host';
 import { UiIcon } from '../icon.js';
 import { DEVICE_ICONS, type UiIconName } from '../icons.js';
 
@@ -150,7 +150,7 @@ export const CategoryFilter = memo(function CategoryFilter({
   /** @deprecated Unified across Electron and GPUIX; retained for backwards compatibility. */
   readonly portable?: boolean;
 }) {
-  const { theme, viewport } = useHausUi();
+  const { theme, viewport } = useKgxUi();
   const dark = theme.mode === 'dark';
   const compact = viewport.width <= 760;
   const drawLocalPill = selected && !pillManaged;

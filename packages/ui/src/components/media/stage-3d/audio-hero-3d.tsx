@@ -19,11 +19,11 @@ import {
   type ThreeFrameContext,
   type ThreeSceneContext,
   type ThreeTapEvent,
-} from '../../../canvas/index.js';
-import { colorToken, corners, insets, pct, px } from '../../../ir/geometry.js';
-import { SolidMaterial } from '../../../ir/materials.js';
-import { Box, Row, Text } from '../../../primitives/index.js';
-import { useHausUi } from '../../../primitives/context.js';
+} from '@kgx/canvas';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, Row, Text } from '@kgx/ui';
+import { useKgxUi } from '@kgx/ui';
 import type { ActiveIntercomUiSession } from '../intercom-panel.js';
 import { getRouteMeter, subscribeRouteMeter } from '../meter-bar.js';
 import {
@@ -73,7 +73,7 @@ export function AudioWorkspaceStage3d({
   activeIntercom,
   onToggleDevice,
 }: AudioWorkspaceStage3dProps) {
-  const ui = useHausUi();
+  const ui = useKgxUi();
   const palette = useMemo(() => deriveStagePalette(ui.theme), [ui.theme]);
   const reducedMotion = ui.viewport.reducedMotion;
   const intercomMode = tab === 'intercom';

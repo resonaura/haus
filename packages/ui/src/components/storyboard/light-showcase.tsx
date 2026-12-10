@@ -8,9 +8,9 @@ import {
   upsertSavedLightPreset,
   type SavedLightPreset,
 } from '@haus/core/optimistic';
-import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { Box, HausSegmentedControl, Row, Stack, Text } from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, KgxSegmentedControl, Row, Stack, Text } from '@kgx/ui';
 import { LightModalPanel } from '../devices/modal/light-modal.js';
 
 type StoryScenarioId =
@@ -108,7 +108,7 @@ export function LightControlMatrixShowcase() {
         </Text>
       </Row>
 
-      <HausSegmentedControl<StoryScenarioId>
+      <KgxSegmentedControl<StoryScenarioId>
         id="sb-light-scenario"
         aria-label="Light capability scenario"
         value={scenario}

@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { insets, pct, px } from '../../ir/geometry.js';
-import { useHausUi } from '../../primitives/context.js';
-import { Box } from '../../primitives/elements.js';
-import { ScrollView } from '../../primitives/media.js';
-import { SCROLL_SHADOW_PRESETS } from '../../renderers/scroll-shadow.js';
+import { insets, pct, px } from '@kgx/ir';
+import { useKgxUi } from '@kgx/ui';
+import { Box } from '@kgx/ui';
+import { ScrollView } from '@kgx/ui';
+import { SCROLL_SHADOW_PRESETS } from '@kgx/host';
 import { DashboardGrid } from '../home.js';
 import { SceneCard } from '../scene.js';
 
@@ -69,7 +69,7 @@ export function SceneCardCollection({
   readonly showAccessoryCount?: boolean;
   readonly scrollId?: string;
 }) {
-  const { viewport } = useHausUi();
+  const { viewport } = useKgxUi();
   const resolvedColumns = resolveSceneCollectionColumns(viewport.width, columns);
   const containerRef = useRef<unknown>(null);
   const [measuredWidth, setMeasuredWidth] = useState<number>(0);

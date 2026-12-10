@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { RING_DIRECTIONS, type RemoteRingItem, type RingDirection } from '@haus/core/remote';
-import { colorToken, corners, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { GlassRim } from '../../primitives/glass-rim.js';
-import { Box } from '../../primitives/index.js';
+import { colorToken, corners, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { GlassRim } from '@kgx/ui';
+import { Box } from '@kgx/ui';
 import { keyAccessibleName, RemoteKeyFace } from './keys.js';
 
 const DIRECTION_NAMES: Readonly<Record<RingDirection, string>> = {

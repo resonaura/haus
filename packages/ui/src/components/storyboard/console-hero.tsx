@@ -1,20 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useState } from 'react';
-import {
-  colorToken,
-  corners,
-  insets,
-  pct,
-  px,
-  rgba,
-  type SemanticColorToken,
-} from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { useHausUi } from '../../primitives/context.js';
-import { GlassRim } from '../../primitives/glass-rim.js';
-import { Box, Grid, Pressable, Row, Stack, Text, TextInput } from '../../primitives/index.js';
-import { resolveColorToCss } from '../../renderers/contract.js';
+import { colorToken, corners, insets, pct, px, rgba, type SemanticColorToken } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { useKgxUi } from '@kgx/ui';
+import { GlassRim } from '@kgx/ui';
+import { Box, Grid, Pressable, Row, Stack, Text, TextInput } from '@kgx/ui';
+import { resolveColorToCss } from '@kgx/host';
 
 export const HAUS_ASCII_LOGO_LINES: ReadonlyArray<{
   readonly art: string;
@@ -91,7 +83,7 @@ export function StoryboardConsoleHero({
   readonly rendererName?: string;
   readonly onTogglePreviewMode?: () => void;
 }) {
-  const { theme, viewport } = useHausUi();
+  const { theme, viewport } = useKgxUi();
   const [command, setCommand] = useState('');
   const [selectedAnsi, setSelectedAnsi] = useState<string | null>(null);
   const [logs, setLogs] = useState<readonly string[]>([

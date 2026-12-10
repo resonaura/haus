@@ -3,18 +3,18 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   Box,
-  HausButton,
-  HausCode,
-  HausSwitch,
+  KgxButton,
+  KgxCode,
+  KgxSwitch,
   Row,
   Select,
   Stack,
   Text,
   QrGraphic,
   type QrGraphicData,
-} from '../../primitives/index.js';
-import { corners, insets, pct, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
+} from '@kgx/ui';
+import { corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
 import { UiIcon } from '../icon.js';
 import { surfaceCardStyle, inkText, mutedText } from './settings-controls.js';
 
@@ -64,7 +64,7 @@ export function CameraHomeKitCard({
               {status}
             </Text>
           )}
-          <HausSwitch
+          <KgxSwitch
             id="camera-homekit-toggle"
             aria-label="Apple Home"
             checked={enabled}
@@ -172,9 +172,9 @@ export function CameraHomeKitActions({
       </Row>
 
       {!paired && !code && onPair && (
-        <HausButton id="camera-homekit-pair" variant="plain" disabled={pending} onPress={onPair}>
+        <KgxButton id="camera-homekit-pair" variant="plain" disabled={pending} onPress={onPair}>
           Add to Apple Home
-        </HausButton>
+        </KgxButton>
       )}
 
       {!paired && code && (
@@ -194,13 +194,13 @@ export function CameraHomeKitActions({
             On your iPhone or iPad, open Home → Add Accessory and scan this QR code, or enter the
             setup code manually.
           </Text>
-          <HausCode ariaLabel="HomeKit setup code">{code}</HausCode>
+          <KgxCode ariaLabel="HomeKit setup code">{code}</KgxCode>
           <Text size={10} style={mutedText}>
             Pairing stays open for 10 minutes. An Apple home hub and iCloud+ enable Secure Video
             recording.
           </Text>
           {onStopPairing && (
-            <HausButton
+            <KgxButton
               id="camera-homekit-stop-pair"
               variant="plain"
               size="sm"
@@ -208,7 +208,7 @@ export function CameraHomeKitActions({
               onPress={onStopPairing}
             >
               Stop pairing
-            </HausButton>
+            </KgxButton>
           )}
         </Stack>
       )}
@@ -222,7 +222,7 @@ export function CameraHomeKitActions({
               old camera from Apple Home before adding it again.
             </Text>
             <Row gapPx={8} wrap>
-              <HausButton
+              <KgxButton
                 id="camera-homekit-reset-confirm"
                 variant="filled"
                 destructive
@@ -233,21 +233,21 @@ export function CameraHomeKitActions({
                 }}
               >
                 Reset pairing
-              </HausButton>
-              <HausButton variant="plain" disabled={pending} onPress={() => setConfirm(false)}>
+              </KgxButton>
+              <KgxButton variant="plain" disabled={pending} onPress={() => setConfirm(false)}>
                 Cancel
-              </HausButton>
+              </KgxButton>
             </Row>
           </Stack>
         ) : (
-          <HausButton
+          <KgxButton
             id="camera-homekit-reset"
             variant="plain"
             disabled={pending}
             onPress={() => setConfirm(true)}
           >
             Manage pairing
-          </HausButton>
+          </KgxButton>
         ))}
     </Stack>
   );

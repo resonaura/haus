@@ -9,7 +9,7 @@ import {
   type SidebarGroup,
   type SidebarItem,
 } from '@haus/ui/components';
-import type { DesktopWindowControlsMode } from '@haus/ui/tokens';
+import type { DesktopWindowControlsMode } from '@kgx/ui';
 
 export interface SidebarBackdropPort {
   subscribe(listener: () => void): () => void;

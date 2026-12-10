@@ -1,24 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useMemo, useState } from 'react';
-import { pct, px } from '../../ir/geometry.js';
-import {
-  ChartCard,
-  HaDeviceChart,
-  HausChart,
-  type ChartCurveType,
-  type ChartPalettePreset,
-  type HaHistorySample,
-} from '../../charts/index.js';
-import {
-  Grid,
-  Heading,
-  Row,
-  SegmentedControl,
-  Slider,
-  Stack,
-  Text,
-} from '../../primitives/index.js';
+import { pct, px } from '@kgx/ir';
+import { ChartCard, KgxChart, type ChartCurveType, type ChartPalettePreset } from '@kgx/charts';
+import { HaDeviceChart, type HaHistorySample } from '../../charts/index.js';
+import { Grid, Heading, Row, SegmentedControl, Slider, Stack, Text } from '@kgx/ui';
 
 const NOW = Date.UTC(2026, 11, 6, 18, 0, 0);
 const HOUR = 3_600_000;
@@ -478,7 +464,7 @@ export function StoryboardChartsShowcase() {
         <Text size={11.5} tone="muted">
           Inline sparkline:
         </Text>
-        <HausChart
+        <KgxChart
           id="storyboard-chart-sparkline"
           kind="sparkline"
           width={160}

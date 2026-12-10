@@ -15,17 +15,9 @@ import {
   type MediaCodecId,
   type SpeakerRole,
 } from '@haus/core/media';
-import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import {
-  HausButton,
-  HausSlider,
-  HausSwitch,
-  Row,
-  Select,
-  Stack,
-  Text,
-} from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { KgxButton, KgxSlider, KgxSwitch, Row, Select, Stack, Text } from '@kgx/ui';
 
 export interface HubPhysicalAudioDeviceChoice {
   readonly id: string;
@@ -227,7 +219,7 @@ export function HubMultiOutputMatrix({
                   </Stack>
                   <Row align="center" gapPx={6}>
                     {onTestPhysicalOutput && (
-                      <HausButton
+                      <KgxButton
                         id={`receiver-test-out-${choice.id}`}
                         size="sm"
                         variant="plain"
@@ -236,9 +228,9 @@ export function HubMultiOutputMatrix({
                         }
                       >
                         Test
-                      </HausButton>
+                      </KgxButton>
                     )}
-                    <HausSwitch
+                    <KgxSwitch
                       id={`receiver-out-toggle-${choice.id}`}
                       aria-label={`Enable ${choice.label}`}
                       checked={checked}
@@ -288,7 +280,7 @@ export function HubMultiOutputMatrix({
 
                     <Row gapPx={10} wrap style={{ layout: { width: pct(100) } }}>
                       <Stack style={{ layout: { flexGrow: 1, minWidth: px(140) } }}>
-                        <HausSlider
+                        <KgxSlider
                           id={`receiver-out-delay-${choice.id}`}
                           label="Delay compensation"
                           valueLabel={`${slot.delayOffsetMs} ms`}
@@ -301,7 +293,7 @@ export function HubMultiOutputMatrix({
                         />
                       </Stack>
                       <Stack style={{ layout: { flexGrow: 1, minWidth: px(140) } }}>
-                        <HausSlider
+                        <KgxSlider
                           id={`receiver-out-trim-${choice.id}`}
                           label="Gain trim"
                           valueLabel={`${slot.gainTrimDb > 0 ? '+' : ''}${slot.gainTrimDb} dB`}
@@ -321,7 +313,7 @@ export function HubMultiOutputMatrix({
           })}
         </Stack>
 
-        <HausSlider
+        <KgxSlider
           id="receiver-default-vol"
           label="Default startup volume"
           valueLabel={`${draft.defaultVolumePct}%`}
@@ -331,7 +323,7 @@ export function HubMultiOutputMatrix({
           size="sm"
           onChangeEnd={(defaultVolumePct) => onChange({ ...draft, defaultVolumePct })}
         />
-        <HausSlider
+        <KgxSlider
           id="receiver-max-vol"
           label="Maximum volume ceiling"
           valueLabel={`${draft.maxVolumePct}%`}
@@ -376,7 +368,7 @@ export function HubMultiOutputMatrix({
                 {codec.note}
               </Text>
             </Stack>
-            <HausSwitch
+            <KgxSwitch
               id={`receiver-codec-${codec.id}`}
               aria-label={`Enable ${codec.label}`}
               checked={enabledCodecs.has(codec.id)}

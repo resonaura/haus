@@ -16,9 +16,9 @@ import {
   type ServerResourceSample,
   type ServerSummaryRecord,
 } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px, transparentColor } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { Box, Grid, Heading, Pressable, Row, Stack, Text } from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px, transparentColor } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, Grid, Heading, Pressable, Row, Stack, Text } from '@kgx/ui';
 import { BatteryLevelIcon } from '../devices/battery.js';
 import { UiIcon } from '../icon.js';
 import type { UiIconName } from '../icons.js';

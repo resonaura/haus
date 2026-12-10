@@ -26,7 +26,7 @@ import type { Area } from '@haus/ha/types';
 import type { MoveResult } from '@haus/ha/ui/registry';
 import type { DeviceIntent, DeviceTarget } from '@haus/ha/view/home/actions';
 import type { DeviceMove } from '@haus/ha/view/registry';
-import type { TouchBarSnapshot } from '@haus/touchbar';
+import type { TouchBarSnapshot } from '@kgx/touchbar';
 import type {
   BrandIconTileResult,
   BrandIconTileStyleRequest,
@@ -34,29 +34,10 @@ import type {
   PickTextFileOptions,
   SystemDriverUiStatus,
 } from '@haus/ui/components';
-import type { HapticEffect, HapticPreferences, HapticState } from '@haus/ui/controls';
-import type { DesktopWindowControlsMode } from '@haus/ui/tokens';
-import type { FailureReport, RecoveryInfo } from './recovery.js';
+import type { HapticEffect, HapticPreferences, HapticState } from '@kgx/haptics';
+import type { ElectronWindowChrome, FailureReport, RecoveryInfo } from '@kgx/host-electron/shared';
 
 export type ElectronHostState = ClientLiveHomeState;
-
-export interface ElectronWindowChrome {
-  readonly platform: NodeJS.Platform;
-  readonly controls: DesktopWindowControlsMode;
-  readonly trafficLights: boolean;
-  readonly fullscreen: boolean;
-  readonly maximized: boolean;
-  readonly dark: boolean;
-  readonly reducedTransparency: boolean;
-  readonly material:
-    | 'liquid-glass'
-    | 'vibrancy'
-    | 'acrylic'
-    | 'blur-my-shell'
-    | 'kwin-blur'
-    | 'hyprland-blur'
-    | 'none';
-}
 
 export type ElectronAlertsManagementRequest = Parameters<
   NonNullable<AlertsTransport['management']>

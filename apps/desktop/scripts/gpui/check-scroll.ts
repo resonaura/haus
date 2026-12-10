@@ -2,10 +2,10 @@
 
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
-import { createTestRoot, hasNativeTestRenderer, type TestRenderer } from '@gpuix/react/testing';
-import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import { px } from '@haus/ui/ir';
-import { HausUiProvider, ScrollView } from '@haus/ui/primitives';
+import { createTestRoot, hasNativeTestRenderer, type TestRenderer } from '@kgx/react/testing';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import { px } from '@kgx/ir';
+import { KgxUiProvider, ScrollView } from '@kgx/ui';
 import { requireGpuiBun } from '../../src/gpui/bun.js';
 
 requireGpuiBun();
@@ -376,8 +376,8 @@ function checkSharedStateBindAndShadows(): void {
     let commits = 0;
     function ScrollDashboard() {
       commits++;
-      return createElement(HausUiProvider, {
-        contentHost: GPUIX_CONTENT_HOST,
+      return createElement(KgxUiProvider, {
+        contentHost: HAUS_CONTENT_HOST,
         mode: 'dark',
         children: createElement(
           'div',

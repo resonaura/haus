@@ -17,8 +17,8 @@ import {
   dialogBackdropMotion,
   dialogExitDurationMs,
   dialogPanelMotion,
-} from '../../src/primitives/dialog-motion.js';
-import { HausModalOverlay, HausUiProvider } from '../../src/primitives/index.js';
+} from '@kgx/ui/dialog-motion';
+import { KgxModalOverlay, KgxUiProvider } from '@kgx/ui';
 
 describe('camera modal zoom-in and zoom-out motion', () => {
   it('defines subtle centered zoom-in and zoom-out specs with soft non-sluggish easing', () => {
@@ -54,7 +54,7 @@ describe('camera modal zoom-in and zoom-out motion', () => {
 
   it('renders pure centered scale zoom-in without vertical shift on DOM camera modals', () => {
     const modalHtml = renderToStaticMarkup(
-      <HausUiProvider mode="dark">
+      <KgxUiProvider mode="dark">
         <CameraModalView
           title="Patio Camera"
           view={CameraViewMode.Live}
@@ -75,24 +75,24 @@ describe('camera modal zoom-in and zoom-out motion', () => {
           onDismissDrawers={() => undefined}
           onClose={() => undefined}
         />
-      </HausUiProvider>,
+      </KgxUiProvider>,
     );
     expect(modalHtml).toContain('transform:scale(0.93)');
     expect(modalHtml).toContain('transform-origin:50% 50%');
     expect(modalHtml).not.toContain('translate3d(0px, 10px, 0)');
 
     const overlayHtml = renderToStaticMarkup(
-      <HausUiProvider mode="dark">
-        <HausModalOverlay isOpen motion="zoom" onOpenChange={() => undefined}>
-          <HausModalOverlay.Backdrop>
-            <HausModalOverlay.Container size="cover">
-              <HausModalOverlay.Dialog size="cover">
+      <KgxUiProvider mode="dark">
+        <KgxModalOverlay isOpen motion="zoom" onOpenChange={() => undefined}>
+          <KgxModalOverlay.Backdrop>
+            <KgxModalOverlay.Container size="cover">
+              <KgxModalOverlay.Dialog size="cover">
                 <CameraCloseButton className="camera-close-trigger" onClose={() => undefined} />
-              </HausModalOverlay.Dialog>
-            </HausModalOverlay.Container>
-          </HausModalOverlay.Backdrop>
-        </HausModalOverlay>
-      </HausUiProvider>,
+              </KgxModalOverlay.Dialog>
+            </KgxModalOverlay.Container>
+          </KgxModalOverlay.Backdrop>
+        </KgxModalOverlay>
+      </KgxUiProvider>,
     );
     expect(overlayHtml).toContain('transform:scale(0.93)');
     expect(overlayHtml).toContain('camera-close-trigger');
@@ -126,15 +126,15 @@ describe('camera modal zoom-in and zoom-out motion', () => {
       const uiRoot = resolve(import.meta.dirname, '../..');
       const script = `
         import * as React from 'react';
-        import { createTestRoot, hasNativeTestRenderer } from '@gpuix/react/testing';
-        import { GPUIX_CONTENT_HOST } from './dist/gpui/host.js';
+        import { createTestRoot, hasNativeTestRenderer } from '@kgx/react/testing';
+        import { HAUS_CONTENT_HOST } from './dist/gpui/host.js';
         import {
           CameraModalView,
           CameraVideo,
           CameraViewMode,
           cameraStageMediaStyle,
         } from './dist/components/index.js';
-        import { HausUiProvider } from './dist/primitives/index.js';
+        import { KgxUiProvider } from '@kgx/ui';
 
         if (!hasNativeTestRenderer) {
           console.log(JSON.stringify({ skipped: true }));
@@ -160,8 +160,8 @@ describe('camera modal zoom-in and zoom-out motion', () => {
           };
           const renderModal = (reducedMotion, onCloseOverride) =>
             h(
-              HausUiProvider,
-              { mode: 'dark', contentHost: GPUIX_CONTENT_HOST, viewport: { reducedMotion } },
+              KgxUiProvider,
+              { mode: 'dark', contentHost: HAUS_CONTENT_HOST, viewport: { reducedMotion } },
               h(CameraModalView, {
                 title: 'Front Door',
                 view: CameraViewMode.Live,

@@ -5,9 +5,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { colorToken, type SemanticColorToken } from '../../../ir/geometry.js';
-import type { UiTheme } from '../../../ir/node.js';
-import { resolveColorToSrgb } from '../../../renderers/contract.js';
+import { colorToken, type SemanticColorToken } from '@kgx/ir';
+import type { UiTheme } from '@kgx/ir';
+import { resolveColorToSrgb } from '@kgx/host';
 
 export interface StagePalette {
   readonly isDark: boolean;

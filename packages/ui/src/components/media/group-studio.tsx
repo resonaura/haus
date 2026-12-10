@@ -18,20 +18,20 @@ import {
   type SavedMediaGroup,
   type SpeakerRole,
 } from '@haus/core/media';
-import { colorToken, corners, insets, pct, px, rgba } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
+import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
 import {
   Grid,
-  HausButton,
-  HausSlider,
-  HausSwitch,
+  KgxButton,
+  KgxSlider,
+  KgxSwitch,
   Pressable,
   Row,
   Select,
   Stack,
   Text,
   TextInput,
-} from '../../primitives/index.js';
+} from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import { SurroundStageEditor } from './stage-visualizer.js';
 
@@ -260,16 +260,16 @@ export function AudioGroupStudio({
                   </Text>
                   <Row align="center" gapPx={8}>
                     {onTestChannelTone && (
-                      <HausButton
+                      <KgxButton
                         id={`dup-test-${dev.id}`}
                         size="sm"
                         variant="plain"
                         onPress={() => onTestChannelTone(dev.id, 'MONO')}
                       >
                         Test
-                      </HausButton>
+                      </KgxButton>
                     )}
-                    <HausSwitch
+                    <KgxSwitch
                       id={`dup-member-${dev.id}`}
                       aria-label={`Include ${dev.name}`}
                       checked={included}
@@ -283,7 +283,7 @@ export function AudioGroupStudio({
                 </Row>
                 {included && mode === 'custom-matrix' && (
                   <Grid columns={2} gapPx={10}>
-                    <HausSlider
+                    <KgxSlider
                       id={`trim-${dev.id}`}
                       label="Gain trim"
                       valueLabel={`${memberTrimDb[dev.id] ?? 0} dB`}
@@ -294,7 +294,7 @@ export function AudioGroupStudio({
                       size="sm"
                       onChangeEnd={(v) => setMemberTrimDb((p) => ({ ...p, [dev.id]: v }))}
                     />
-                    <HausSlider
+                    <KgxSlider
                       id={`delay-${dev.id}`}
                       label="Delay offset"
                       valueLabel={`${memberDelayMs[dev.id] ?? 0} ms`}
@@ -357,7 +357,7 @@ export function AudioGroupStudio({
             Selectable directly in macOS, Windows, and Linux sound settings
           </Text>
         </Stack>
-        <HausSwitch
+        <KgxSwitch
           id="group-expose-virtual-os"
           aria-label="Show as system audio output"
           checked={exposeVirtualOsDevice}
@@ -367,11 +367,11 @@ export function AudioGroupStudio({
 
       <Row justify="end" gapPx={8} style={{ layout: { width: pct(100) } }}>
         {onCancel && (
-          <HausButton id="group-studio-cancel" variant="plain" size="sm" onPress={onCancel}>
+          <KgxButton id="group-studio-cancel" variant="plain" size="sm" onPress={onCancel}>
             Cancel
-          </HausButton>
+          </KgxButton>
         )}
-        <HausButton
+        <KgxButton
           id="group-studio-save"
           variant="filled"
           size="sm"
@@ -397,7 +397,7 @@ export function AudioGroupStudio({
           }
         >
           Save group
-        </HausButton>
+        </KgxButton>
       </Row>
     </Stack>
   );

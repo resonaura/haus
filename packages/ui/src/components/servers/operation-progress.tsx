@@ -1,19 +1,19 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { colorToken, corners, insets, pct, px, rgba, type ColorValue } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
+import { colorToken, corners, insets, pct, px, rgba, type ColorValue } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
 import {
   Box,
-  HausButton,
-  HausSpinner,
+  KgxButton,
+  KgxSpinner,
   Pressable,
   Row,
   ScrollView,
   Stack,
   Text,
-  useHausUi,
-} from '../../primitives/index.js';
+  useKgxUi,
+} from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import type { UiIconName } from '../icons.js';
 
@@ -205,7 +205,7 @@ export function ColoredLogViewer({
   readonly emptyLabel?: string;
   readonly id?: string;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const dark = theme.mode === 'dark';
   const resolvedLines =
     lines && lines.length > 0 ? lines : text ? text.replace(/\r\n/g, '\n').split('\n') : [];
@@ -383,7 +383,7 @@ export function OperationProgressPanel({
           {state === 'failed' || state === 'complete' ? (
             <UiIcon name={iconName} size={15} />
           ) : (
-            <HausSpinner size={15} label={title} />
+            <KgxSpinner size={15} label={title} />
           )}
           <Stack gapPx={1} style={{ layout: { flexGrow: 1, minWidth: px(0) } }}>
             <Text size={12.5} weight={600} tone={state === 'failed' ? 'critical' : 'primary'}>
@@ -424,9 +424,9 @@ export function OperationProgressPanel({
             </Pressable>
           )}
           {onDismiss && state !== 'running' && (
-            <HausButton id={`${id}-dismiss`} variant="plain" size="sm" onPress={onDismiss}>
+            <KgxButton id={`${id}-dismiss`} variant="plain" size="sm" onPress={onDismiss}>
               Close
-            </HausButton>
+            </KgxButton>
           )}
         </Row>
       </Row>

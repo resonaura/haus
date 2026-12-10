@@ -20,9 +20,10 @@ describe('Combobox and Select GPUIX native glass, click/double-click toggle, and
         import { tmpdir } from 'node:os';
         import { join } from 'node:path';
         import { createCanvas, loadImage } from '@napi-rs/canvas';
-        import { createTestRoot, hasNativeTestRenderer } from '@gpuix/react/testing';
-        import { GPUIX_CONTENT_HOST } from './dist/gpui/host.js';
-        import { Button, Combobox, HausScrollArea, HausUiProvider, Select, px } from './dist/index.js';
+        import { createTestRoot, hasNativeTestRenderer } from '@kgx/react/testing';
+        import { HAUS_CONTENT_HOST } from './dist/gpui/host.js';
+        import { Button, Combobox, KgxScrollArea, KgxUiProvider, Select } from '@kgx/ui';
+        import { px } from '@kgx/ir';
 
         if (!hasNativeTestRenderer) {
           console.log(JSON.stringify({ skipped: true }));
@@ -38,8 +39,8 @@ describe('Combobox and Select GPUIX native glass, click/double-click toggle, and
           }));
           const renderTree = (mode, selectOpen, comboOpen, reducedMotion = false) =>
             h(
-              HausUiProvider,
-              { mode, contentHost: GPUIX_CONTENT_HOST, reducedMotion },
+              KgxUiProvider,
+              { mode, contentHost: HAUS_CONTENT_HOST, reducedMotion },
               h(
                 'div',
                 { style: { width: 900, height: 640, padding: 24, display: 'flex', flexDirection: 'column', gap: 16 } },
@@ -73,8 +74,8 @@ describe('Combobox and Select GPUIX native glass, click/double-click toggle, and
           // - single click trigger while open -> closes (no mouseDownOutside + onActivate reopen!)
           // - reopen, then rapid double click while open -> closes and stays closed!
           const interactiveTree = () => h(
-              HausUiProvider,
-              { mode: 'dark', contentHost: GPUIX_CONTENT_HOST, reducedMotion: false },
+              KgxUiProvider,
+              { mode: 'dark', contentHost: HAUS_CONTENT_HOST, reducedMotion: false },
               h(
                 'div',
                 { style: { width: 900, height: 640, padding: 24, display: 'flex' } },
@@ -138,8 +139,8 @@ describe('Combobox and Select GPUIX native glass, click/double-click toggle, and
           // popup opens ABOVE the trigger even when it fits below.
           testRoot.render(
             h(
-              HausUiProvider,
-              { mode: 'dark', contentHost: GPUIX_CONTENT_HOST, viewport: { width: 900, height: 640 }, reducedMotion: true },
+              KgxUiProvider,
+              { mode: 'dark', contentHost: HAUS_CONTENT_HOST, viewport: { width: 900, height: 640 }, reducedMotion: true },
               h(
                 'div',
                 {
@@ -168,10 +169,10 @@ describe('Combobox and Select GPUIX native glass, click/double-click toggle, and
           const outerScrollRef = { current: null };
           testRoot.render(
             h(
-              HausUiProvider,
-              { mode: 'dark', contentHost: GPUIX_CONTENT_HOST, viewport: { width: 900, height: 640 }, reducedMotion: true },
+              KgxUiProvider,
+              { mode: 'dark', contentHost: HAUS_CONTENT_HOST, viewport: { width: 900, height: 640 }, reducedMotion: true },
               h(
-                HausScrollArea,
+                KgxScrollArea,
                 {
                   id: 'outer-scroll',
                   scrollRef: outerScrollRef,

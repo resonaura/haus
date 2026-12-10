@@ -15,13 +15,13 @@ import {
   type ServerServiceManager,
   type ServerSummaryRecord,
 } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px, transparentColor } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { useHausUi } from '../../primitives/context.js';
-import { Grid, Pressable, Row, Stack, Text } from '../../primitives/elements.js';
-import { GlassRim } from '../../primitives/glass-rim.js';
-import { VectorGraphic } from '../../primitives/media.js';
-import { resolveColorToCss } from '../../renderers/contract.js';
+import { colorToken, corners, insets, pct, px, transparentColor } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { useKgxUi } from '@kgx/ui';
+import { Grid, Pressable, Row, Stack, Text } from '@kgx/ui';
+import { GlassRim } from '@kgx/ui';
+import { VectorGraphic } from '@kgx/ui';
+import { resolveColorToCss } from '@kgx/host';
 import { UiIcon } from '../icon.js';
 import type { UiIconName } from '../icons.js';
 
@@ -92,7 +92,7 @@ function BrandPathGlyph({
   readonly viewSize?: number;
   readonly size: number;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const fill = resolveColorToCss(colorToken('textPrimary'), theme, false);
   return (
     <VectorGraphic

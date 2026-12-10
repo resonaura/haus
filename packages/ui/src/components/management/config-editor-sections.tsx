@@ -1,20 +1,20 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import type { UiStyleSpec } from '../../ir/node.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import type { UiStyleSpec } from '@kgx/ir';
 import {
-  HausButton,
-  HausSelect,
-  HausSlider,
-  HausSwitch,
+  KgxButton,
+  KgxSelect,
+  KgxSlider,
+  KgxSwitch,
   Heading,
   Pressable,
   Row,
   Stack,
   Text,
   TextInput,
-} from '../../primitives/index.js';
+} from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import type { UiIconName } from '../icons.js';
 
@@ -189,7 +189,7 @@ export function SceneVisualSection({
                     </Stack>
                   </Pressable>
                   {target && (
-                    <HausSwitch
+                    <KgxSwitch
                       aria-label={`${acc.name} target power`}
                       checked={target.on}
                       size="sm"
@@ -198,7 +198,7 @@ export function SceneVisualSection({
                   )}
                 </Row>
                 {target && target.on && acc.hasBrightness && (
-                  <HausSlider
+                  <KgxSlider
                     label="Brightness"
                     value={target.brightness ?? 100}
                     min={1}
@@ -256,9 +256,9 @@ export function AutomationBlockList({
         <Heading level={3} size={13.5} weight={600}>
           {heading}
         </Heading>
-        <HausButton id={`automation-add-${kind}`} variant="plain" size="sm" onPress={onAdd}>
+        <KgxButton id={`automation-add-${kind}`} variant="plain" size="sm" onPress={onAdd}>
           <Text size={12}>{addLabel}</Text>
-        </HausButton>
+        </KgxButton>
       </Row>
       {blocks.map((block, index) => (
         <Stack
@@ -275,13 +275,13 @@ export function AutomationBlockList({
             <Text size={11.5} weight={600} tone="muted">
               {`#${index + 1}`}
             </Text>
-            <HausButton variant="plain" size="sm" onPress={() => onRemove(index)}>
+            <KgxButton variant="plain" size="sm" onPress={() => onRemove(index)}>
               <Text size={11.5}>Remove</Text>
-            </HausButton>
+            </KgxButton>
           </Row>
           {kind !== 'actions' ? (
             <>
-              <HausSelect
+              <KgxSelect
                 aria-label={`${heading} type`}
                 value={block.type}
                 options={typeOptions}
@@ -296,7 +296,7 @@ export function AutomationBlockList({
                   style={editorInputStyle}
                 />
               ) : block.type === 'sun' ? (
-                <HausSelect
+                <KgxSelect
                   aria-label="Sun event"
                   value={block.sunEvent}
                   options={[
@@ -307,7 +307,7 @@ export function AutomationBlockList({
                 />
               ) : (
                 <Row gapPx={8} wrap>
-                  <HausSelect
+                  <KgxSelect
                     aria-label="Entity"
                     value={block.entityId}
                     options={entityOptions}
@@ -325,13 +325,13 @@ export function AutomationBlockList({
             </>
           ) : (
             <Stack gapPx={8}>
-              <HausSelect
+              <KgxSelect
                 aria-label="Action service"
                 value={block.service}
                 options={serviceOptions}
                 onChange={(service) => onUpdate(index, { ...block, service })}
               />
-              <HausSelect
+              <KgxSelect
                 aria-label="Target entity"
                 value={block.entityId}
                 options={entityOptions}

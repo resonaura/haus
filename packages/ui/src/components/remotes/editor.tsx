@@ -19,9 +19,9 @@ import {
   type RemoteKeyRef,
   type RemoteLayout,
 } from '@haus/core/remote';
-import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { HausButton, HausSegmentedControl, Row, Stack, Text } from '../../primitives/index.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { KgxButton, KgxSegmentedControl, Row, Stack, Text } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import { RemoteCanvas } from './canvas.js';
 import { RemotePlacementChooser } from './fields.js';
@@ -263,7 +263,7 @@ export function RemoteEditor({
             : 'Tap any + cell to add a button or ring, or tap a key to edit it.'}
         </Text>
         <Row gapPx={8}>
-          <HausButton
+          <KgxButton
             id="remote-cancel"
             variant="plain"
             size="sm"
@@ -271,8 +271,8 @@ export function RemoteEditor({
             onPress={onClose}
           >
             <Text size={12}>{dirty ? 'Discard' : 'Close'}</Text>
-          </HausButton>
-          <HausButton
+          </KgxButton>
+          <KgxButton
             id="remote-save"
             size="sm"
             disabled={saving || !dirty || !port.canEdit}
@@ -280,7 +280,7 @@ export function RemoteEditor({
           >
             <UiIcon name="check" size={14} />
             <Text size={12}>{saving ? 'Saving…' : 'Save'}</Text>
-          </HausButton>
+          </KgxButton>
         </Row>
       </Row>
 
@@ -337,7 +337,7 @@ export function RemoteEditor({
           ) : item && key && selected ? (
             <>
               <Row justify="between">
-                <HausButton
+                <KgxButton
                   id="remote-deselect"
                   variant="plain"
                   size="sm"
@@ -345,8 +345,8 @@ export function RemoteEditor({
                 >
                   <UiIcon name="chevron-left" size={14} />
                   <Text size={12}>Remote</Text>
-                </HausButton>
-                <HausButton
+                </KgxButton>
+                <KgxButton
                   id="remote-item-delete"
                   variant="glass"
                   destructive
@@ -358,7 +358,7 @@ export function RemoteEditor({
                 >
                   <UiIcon name="trash-2" size={14} />
                   <Text size={12}>{item.type === 'ring' ? 'Delete ring' : 'Delete'}</Text>
-                </HausButton>
+                </KgxButton>
               </Row>
 
               <RemoteItemGeometry
@@ -370,7 +370,7 @@ export function RemoteEditor({
               />
 
               {item.type === 'ring' && (
-                <HausSegmentedControl
+                <KgxSegmentedControl
                   id="remote-ring-direction"
                   aria-label="Ring key"
                   value={selected.direction ?? 'center'}

@@ -4,8 +4,8 @@ import { memo } from 'react';
 import { mobileHaptics } from '../platform/haptics';
 import type { HausAction } from '@haus/ha/types';
 import { DeviceTile, parseCssColor } from '@haus/ui/components';
-import { REACT_NATIVE_CONTENT_HOST } from '@haus/ui/native';
-import { HausUiProvider } from '@haus/ui/primitives';
+import { REACT_NATIVE_CONTENT_HOST } from '@kgx/renderer-mobile';
+import { KgxUiProvider } from '@kgx/ui';
 import type { MobileHomeItem } from './mobile-dashboard.js';
 
 export const HomeDeviceRow = memo(function HomeDeviceRow({
@@ -26,7 +26,7 @@ export const HomeDeviceRow = memo(function HomeDeviceRow({
   const trigger =
     canQuick && actions && onTriggerActions ? () => onTriggerActions(actions) : undefined;
   return (
-    <HausUiProvider
+    <KgxUiProvider
       contentHost={REACT_NATIVE_CONTENT_HOST}
       mode={dark ? 'dark' : 'light'}
       haptics={mobileHaptics}
@@ -59,6 +59,6 @@ export const HomeDeviceRow = memo(function HomeDeviceRow({
         }
         onOpen={item.kind === 'scene' ? trigger : onOpen ? () => onOpen(item) : undefined}
       />
-    </HausUiProvider>
+    </KgxUiProvider>
   );
 });

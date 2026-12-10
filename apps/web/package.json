@@ -21,6 +21,8 @@
     "@haus/host": "workspace:*",
     "@haus/icons": "workspace:*",
     "@haus/ui": "workspace:*",
+    "@kgx/ir": "0.1.0-alpha.0",
+    "@kgx/ui": "0.1.0-alpha.0",
     "hls.js": "^1.7.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

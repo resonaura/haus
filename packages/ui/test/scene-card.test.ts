@@ -9,13 +9,13 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { SceneCard } from '../src/components/index.js';
-import { HausUiProvider } from '../src/primitives/index.js';
+import { KgxUiProvider } from '@kgx/ui';
 
 describe('unified SceneCard', () => {
   it('shares DeviceTile 26px superellipse frame, blurred light preview, and non-button frosted icon', () => {
     const html = renderToStaticMarkup(
       createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         createElement(SceneCard, {
           id: 'scene-movie',
@@ -60,7 +60,7 @@ describe('unified SceneCard', () => {
   it('renders dark scenes cleanly without light orbs when colors are empty', () => {
     const html = renderToStaticMarkup(
       createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark' },
         createElement(SceneCard, {
           name: 'Away',

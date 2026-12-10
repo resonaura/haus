@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useMemo, useState } from 'react';
-import { colorToken, corners, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { Pressable, Row, Stack, Text, TextInput } from '../../primitives/index.js';
+import { colorToken, corners, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Pressable, Row, Stack, Text, TextInput } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import { RemoteGlyph } from './glyph.js';
 import { useLucideCatalog } from './lucide.js';

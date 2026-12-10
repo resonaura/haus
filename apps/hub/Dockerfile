@@ -142,7 +142,8 @@ RUN npm install --global pnpm@11.22.0 --ignore-scripts --no-audit --no-fund \
     && pnpm config set store-dir /pnpm-store --location=global \
     && pnpm config set package-import-method copy --location=global
 WORKDIR /workspace
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+# .npmrc points @kgx/* at the KazumiGX registry.
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 COPY packages/core/package.json ./packages/core/
 COPY packages/state/package.json ./packages/state/
 COPY packages/ha/package.json ./packages/ha/
@@ -153,11 +154,6 @@ COPY packages/servers/package.json ./packages/servers/
 COPY packages/icons/package.json ./packages/icons/
 COPY packages/ipc/package.json ./packages/ipc/
 COPY packages/media/package.json ./packages/media/
-COPY packages/haptics/package.json ./packages/haptics/
-COPY packages/touchbar/package.json ./packages/touchbar/
-COPY packages/gpui/package.json ./packages/gpui/
-COPY packages/gpui/vendor/gpuix/packages/native/package.json ./packages/gpui/vendor/gpuix/packages/native/
-COPY packages/gpui/vendor/gpuix/packages/react/package.json ./packages/gpui/vendor/gpuix/packages/react/
 COPY packages/ui/package.json ./packages/ui/
 COPY packages/client/package.json ./packages/client/
 COPY packages/host/package.json ./packages/host/
@@ -175,16 +171,12 @@ COPY packages/servers ./packages/servers
 COPY packages/icons ./packages/icons
 COPY packages/ipc ./packages/ipc
 COPY packages/media ./packages/media
-COPY packages/haptics ./packages/haptics
-COPY packages/touchbar ./packages/touchbar
-COPY packages/gpui ./packages/gpui
 COPY packages/ui ./packages/ui
 COPY packages/client ./packages/client
 COPY packages/host ./packages/host
 COPY apps/web ./apps/web
-RUN pnpm --filter @gpuix/native build:js \
-    && pnpm --filter @haus/icons exec tsc -p tsconfig.build.json \
-    && pnpm -r --filter @haus/web... --filter '!@gpuix/native' --filter '!@haus/icons' build
+RUN pnpm --filter @haus/icons exec tsc -p tsconfig.build.json \
+    && pnpm -r --filter @haus/web... --filter '!@haus/icons' build
 
 FROM node:26-bookworm-slim AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends \

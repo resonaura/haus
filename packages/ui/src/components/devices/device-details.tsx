@@ -1,20 +1,20 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useState, type ReactNode } from 'react';
-import { colorToken, corners, insets, pct, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
+import { colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
 import {
   Box,
-  HausButton,
-  HausSegmentedControl,
-  HausSwitch,
+  KgxButton,
+  KgxSegmentedControl,
+  KgxSwitch,
   Row,
   ScrollView,
   Select,
   Stack,
   Text,
   TextInput,
-} from '../../primitives/index.js';
+} from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 export { DeviceHistoryPanel, type HistoryEntityOption } from './history-panel.js';
 
@@ -107,20 +107,20 @@ export function DeviceDetailsTab({
                 </Text>
               </Stack>
               {item.kind === 'switch' ? (
-                <HausSwitch
+                <KgxSwitch
                   checked={Boolean(item.checked)}
                   disabled={disabled}
                   onChange={() => onToggleSecondary(item.id)}
                 />
               ) : item.kind === 'button' ? (
-                <HausButton
+                <KgxButton
                   size="sm"
                   variant="plain"
                   disabled={disabled}
                   onPress={() => onPressSecondary(item.id)}
                 >
                   Run
-                </HausButton>
+                </KgxButton>
               ) : item.kind === 'select' && item.options?.length ? (
                 <Box style={{ layout: { minWidth: px(120) } }}>
                   <Select
@@ -197,14 +197,14 @@ export function DeviceSettingsTab({
               </Text>
             </Stack>
           </Row>
-          <HausButton
+          <KgxButton
             id="device-toggle-home"
             size="sm"
             variant="plain"
             onPress={onToggleHomeVisibility}
           >
             {hiddenHome ? 'Show on Home' : 'Hide from Home view'}
-          </HausButton>
+          </KgxButton>
         </Row>
         <Row justify="between" align="center" style={{ layout: { width: pct(100) } }}>
           <Row align="center" gapPx={8}>
@@ -218,14 +218,14 @@ export function DeviceSettingsTab({
               </Text>
             </Stack>
           </Row>
-          <HausButton
+          <KgxButton
             id="device-toggle-app"
             size="sm"
             variant="plain"
             onPress={onToggleAppVisibility}
           >
             {hiddenApp ? 'Restore to app' : 'Hide from app'}
-          </HausButton>
+          </KgxButton>
         </Row>
       </Stack>
 
@@ -248,7 +248,7 @@ export function DeviceSettingsTab({
               }}
             />
           </Box>
-          <HausButton
+          <KgxButton
             id="device-rename-save"
             size="sm"
             variant="plain"
@@ -256,7 +256,7 @@ export function DeviceSettingsTab({
             onPress={() => onRename(name.trim())}
           >
             Save name
-          </HausButton>
+          </KgxButton>
         </Row>
       </Stack>
 
@@ -278,7 +278,7 @@ export function DeviceSettingsTab({
               onChange={setAreaId}
             />
           </Box>
-          <HausButton
+          <KgxButton
             id="device-move-room-save"
             size="sm"
             variant="plain"
@@ -286,7 +286,7 @@ export function DeviceSettingsTab({
             onPress={() => onMoveRoom(areaId)}
           >
             Move to room
-          </HausButton>
+          </KgxButton>
         </Row>
       </Stack>
 
@@ -328,7 +328,7 @@ export function DeviceDetailTabs({
 
   return (
     <Stack gapPx={12} style={{ layout: { width: pct(100) } }}>
-      <HausSegmentedControl<DeviceDetailTabKey>
+      <KgxSegmentedControl<DeviceDetailTabKey>
         id="device-detail-tabs"
         aria-label="Device sections"
         value={activeTab}

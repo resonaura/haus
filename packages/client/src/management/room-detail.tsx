@@ -12,8 +12,8 @@ import {
   type PortableRoomCategoryPill,
   type UiIconName,
 } from '@haus/ui/components';
-import { SolidMaterial, colorToken, corners, insets, pct, px } from '@haus/ui/ir';
-import { Box, HausButton, Heading, Row, Stack, Text } from '@haus/ui/primitives';
+import { SolidMaterial, colorToken, corners, insets, pct, px } from '@kgx/ir';
+import { Box, KgxButton, Heading, Row, Stack, Text } from '@kgx/ui';
 import type { HomeDashboard, HomeDevice } from '../home/model.js';
 
 function categoryIconName(categoryId: string): UiIconName {
@@ -109,9 +109,9 @@ export function ConnectedRoomDetailView({
                 Run a scene without leaving the room.
               </Text>
             </Stack>
-            <HausButton variant="plain" size="sm" onPress={() => onGo('scenes')}>
+            <KgxButton variant="plain" size="sm" onPress={() => onGo('scenes')}>
               All scenes
-            </HausButton>
+            </KgxButton>
           </Row>
           {renderScenes(roomScenes, true, true)}
         </Stack>
@@ -144,9 +144,9 @@ export function ConnectedRoomDetailView({
           <Text size={12} tone="muted" style={{ typography: { align: 'center' } }}>
             Accessories appear here as you add them to your home.
           </Text>
-          <HausButton variant="plain" onPress={() => onGo('rooms')}>
+          <KgxButton variant="plain" onPress={() => onGo('rooms')}>
             Manage rooms
-          </HausButton>
+          </KgxButton>
         </Stack>
       ) : activeBucket ? (
         renderDevices(activeBucket.devices)

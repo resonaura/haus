@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import * as React from 'react';
-import { useHausUi } from '../primitives/context.js';
-import { Row, Stack } from '../primitives/elements.js';
-import { SegmentedControl } from '../primitives/kit/segments.js';
-import type { ChartCurveType, ChartThemeOverrides, ChartTooltipPayload } from './core/types.js';
+import { useKgxUi } from '@kgx/ui';
+import { Row, Stack } from '@kgx/ui';
+import { SegmentedControl } from '@kgx/ui';
+import type { ChartCurveType, ChartThemeOverrides, ChartTooltipPayload } from '@kgx/charts';
 import {
   buildHaHistoryChartSpec,
   buildHaStatisticsChartSpec,
@@ -12,7 +12,7 @@ import {
   type HaHistorySample,
   type HaStatisticSample,
 } from './ha/index.js';
-import { HausChart } from './haus-chart.js';
+import { KgxChart } from '@kgx/charts';
 
 export type HaChartStyleChoice = 'auto' | 'area' | 'line' | 'bar';
 export type HaChartSmoothChoice = 'smooth' | 'linear' | 'step-after';
@@ -58,7 +58,7 @@ export function HaDeviceChart({
   className,
   onHoverChange,
 }: HaDeviceChartProps): React.ReactElement {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const [styleChoice, setStyleChoice] = React.useState<HaChartStyleChoice>('auto');
   const [smoothChoice, setSmoothChoice] = React.useState<HaChartSmoothChoice>(
     curve === 'linear' ? 'linear' : curve === 'step-after' ? 'step-after' : 'smooth',
@@ -136,7 +136,7 @@ export function HaDeviceChart({
           )}
         </Row>
       )}
-      <HausChart id={id} {...spec} height={height} onHoverChange={onHoverChange} />
+      <KgxChart id={id} {...spec} height={height} onHoverChange={onHoverChange} />
     </Stack>
   );
 }

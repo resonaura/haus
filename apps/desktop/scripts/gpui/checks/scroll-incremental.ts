@@ -6,12 +6,12 @@ import { createServer } from 'node:http';
 import { dirname, resolve } from 'node:path';
 import { createElement, useCallback, useState } from 'react';
 import sharp from 'sharp';
-import { createTestRoot, hasNativeTestRenderer } from '@gpuix/react/testing';
+import { createTestRoot, hasNativeTestRenderer } from '@kgx/react/testing';
 import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
 import { defaults } from '@haus/ha/view/preferences';
-import { GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
-import { px } from '@haus/ui/ir';
-import { Box, HausUiProvider, Image } from '@haus/ui/primitives';
+import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
+import { px } from '@kgx/ir';
+import { Box, KgxUiProvider, Image } from '@kgx/ui';
 import { requireGpuiBun } from '../../../src/gpui/bun.js';
 import { homeDashboard } from '@haus/client/home';
 import { CameraSnapshotWorker } from '@haus/media/camera';
@@ -121,11 +121,11 @@ async function checkScrollSubtreeReplayAndStickyAndWorker(): Promise<void> {
       );
 
       return createElement(
-        HausUiProvider,
+        KgxUiProvider,
         {
           mode: 'dark',
           viewport: { width: 1280, height: 840, scale: 1, reducedMotion: true },
-          contentHost: GPUIX_CONTENT_HOST,
+          contentHost: HAUS_CONTENT_HOST,
         },
         createElement(
           Box,
@@ -437,8 +437,8 @@ async function checkScrollSubtreeReplayAndStickyAndWorker(): Promise<void> {
       renderer.setIncrementalRendering(true);
       const wrapLive = (key: string, imgChild: ReturnType<typeof createElement>) =>
         createElement(
-          HausUiProvider,
-          { key, mode: 'dark', contentHost: GPUIX_CONTENT_HOST },
+          KgxUiProvider,
+          { key, mode: 'dark', contentHost: HAUS_CONTENT_HOST },
           createElement(
             Box,
             { style: { layout: { width: px(160), height: px(100) } } },

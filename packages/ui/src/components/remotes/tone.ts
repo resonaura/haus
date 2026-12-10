@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { RemoteTone } from '@haus/core/remote';
-import { colorToken, type ColorValue } from '../../ir/geometry.js';
+import { colorToken, type ColorValue } from '@kgx/ir';
 
 export interface RemoteTonePalette {
   readonly label: string;

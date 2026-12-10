@@ -16,10 +16,10 @@ import {
   type ServerServiceRow,
   type ServerSummaryRecord,
 } from '@haus/core/transport';
-import { colorToken, corners, insets, pct, px, transparentColor } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { Box, HausButton, Heading, Pressable, Row, Stack, Text } from '../../primitives/index.js';
-import { GlassRim } from '../../primitives/glass-rim.js';
+import { colorToken, corners, insets, pct, px, transparentColor } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, KgxButton, Heading, Pressable, Row, Stack, Text } from '@kgx/ui';
+import { GlassRim } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import { ServerServicesTableHeader, type ServicesSortKey } from './parts/service-table-header.js';
 import { ServiceManagerBadgeIcon } from './server-icons.js';
@@ -359,7 +359,7 @@ export function ServerServicesTab({
                         gapPx={4}
                         style={{ layout: { width: px(158), flexShrink: 0 } }}
                       >
-                        <HausButton
+                        <KgxButton
                           id={`service-logs-${service.rawId ?? service.id}`}
                           variant="plain"
                           size="sm"
@@ -370,9 +370,9 @@ export function ServerServicesTab({
                             <UiIcon name="file-text" size={13} />
                             <Text size={11.5}>Logs</Text>
                           </Row>
-                        </HausButton>
+                        </KgxButton>
                         {service.manager === 'docker' && (
-                          <HausButton
+                          <KgxButton
                             id={`service-terminal-${service.rawId ?? service.id}`}
                             variant="plain"
                             size="sm"
@@ -384,7 +384,7 @@ export function ServerServicesTab({
                               <UiIcon name="terminal" size={13} />
                               <Text size={11.5}>Terminal</Text>
                             </Row>
-                          </HausButton>
+                          </KgxButton>
                         )}
                       </Row>
                     )}

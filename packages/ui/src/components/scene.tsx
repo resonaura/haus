@@ -1,22 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useState, type ReactNode } from 'react';
-import {
-  colorToken,
-  corners,
-  insets,
-  mixColor,
-  pct,
-  px,
-  rgba,
-  transparentColor,
-} from '../ir/geometry.js';
-import { GradientMaterial, SolidMaterial } from '../ir/materials.js';
-import { useHausUi } from '../primitives/context.js';
-import { Box, Pressable, Row, Text } from '../primitives/elements.js';
-import { GlassRim } from '../primitives/glass-rim.js';
-import { HausSpinner } from '../primitives/spinner.js';
-import { resolveColorToCss } from '../renderers/contract.js';
+import { colorToken, corners, insets, mixColor, pct, px, rgba, transparentColor } from '@kgx/ir';
+import { GradientMaterial, SolidMaterial } from '@kgx/ir';
+import { useKgxUi } from '@kgx/ui';
+import { Box, Pressable, Row, Text } from '@kgx/ui';
+import { GlassRim } from '@kgx/ui';
+import { KgxSpinner } from '@kgx/ui';
+import { resolveColorToCss } from '@kgx/host';
 import { parseCssColor } from './devices/tile-theme.js';
 import { UiIcon } from './icon.js';
 import {
@@ -83,7 +74,7 @@ export function SceneCard({
   onContextOptions,
   onActivate,
 }: SceneCardProps) {
-  const { theme, viewport } = useHausUi();
+  const { theme, viewport } = useKgxUi();
   const [hovered, setHovered] = useState(false);
   const isDarkTheme = theme.mode === 'dark';
   const action = `${details ? 'Details for' : 'Apply'} ${name}`;
@@ -230,7 +221,7 @@ export function SceneCard({
               }}
             >
               {applying ? (
-                <HausSpinner size={11} color={whiteCss} label="Applying scene" />
+                <KgxSpinner size={11} color={whiteCss} label="Applying scene" />
               ) : (
                 <UiIcon size={11} name="check" color={whiteCss} />
               )}
@@ -258,7 +249,7 @@ export function SceneCard({
             }}
           >
             {applying ? (
-              <HausSpinner size={18} color={whiteCss} label="Applying scene" />
+              <KgxSpinner size={18} color={whiteCss} label="Applying scene" />
             ) : completed ? (
               <UiIcon name="check" size={19} color={whiteCss} />
             ) : (

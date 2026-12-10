@@ -10,9 +10,9 @@ import {
   type RemoteLayout,
   type RemoteTone,
 } from '@haus/core/remote';
-import { colorToken, corners, insets, px } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { Box, HausButton, Pressable, Row, Stack, Text } from '../../primitives/index.js';
+import { colorToken, corners, insets, px } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { Box, KgxButton, Pressable, Row, Stack, Text } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import { remoteButtonCorners } from './keys.js';
 import { remoteTonePalette } from './tone.js';
@@ -60,7 +60,7 @@ export function Stepper({
         {label}
       </Text>
       <Row gapPx={6}>
-        <HausButton
+        <KgxButton
           id={`${id}-minus`}
           aria-label={`Decrease ${label}`}
           variant="plain"
@@ -70,7 +70,7 @@ export function Stepper({
           onPress={() => onChange(value - 1)}
         >
           <UiIcon name="minus" size={13} />
-        </HausButton>
+        </KgxButton>
         <Text
           size={13}
           weight={600}
@@ -81,7 +81,7 @@ export function Stepper({
         >
           {value}
         </Text>
-        <HausButton
+        <KgxButton
           id={`${id}-plus`}
           aria-label={`Increase ${label}`}
           variant="plain"
@@ -91,7 +91,7 @@ export function Stepper({
           onPress={() => onChange(value + 1)}
         >
           <UiIcon name="plus" size={13} />
-        </HausButton>
+        </KgxButton>
       </Row>
     </Row>
   );
@@ -246,10 +246,10 @@ export function RemotePlacementChooser({
         <Text size={14} weight={600}>
           {`Add at col ${slot.col + 1}, row ${slot.row + 1}`}
         </Text>
-        <HausButton id="remote-place-cancel" variant="plain" size="sm" onPress={onCancel}>
+        <KgxButton id="remote-place-cancel" variant="plain" size="sm" onPress={onCancel}>
           <UiIcon name="x" size={14} />
           <Text size={12}>Cancel</Text>
-        </HausButton>
+        </KgxButton>
       </Row>
       <Text size={12} tone="muted">
         Choose what to place with its top-left corner in this cell.

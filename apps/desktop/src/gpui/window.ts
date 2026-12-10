@@ -1,24 +1,25 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { release } from 'node:os';
-import { createRenderer, isTerminal, render, resetRender, startFrameLoop } from '@gpuix/react';
-import type { FrameLoop, KeyEvent, PathPromptOptions, WindowOptions } from '@gpuix/react';
+import { createRenderer, isTerminal, render, resetRender, startFrameLoop } from '@kgx/react';
+import type { FrameLoop, KeyEvent, PathPromptOptions, WindowOptions } from '@kgx/react';
 import type { ReactNode } from 'react';
 import * as koffi from 'koffi';
-import { appKitBridge } from '../platform/appkit.js';
 import {
+  appKitBridge,
+  AppKitSidebar,
   createNativeWindowsDwmBridge,
   LinuxSidebarBackdrop,
+  type SidebarBackdrop,
   WindowsSidebarBackdrop,
-} from '../platform/backdrop.js';
+} from '@kgx/platform-materials';
 import {
+  installMacQuit,
   promptOpenPaths,
   promptSaveFilePath,
-  writeSavedFile,
   type SaveFileOptions,
-} from '../platform/dialogs.js';
-import { installMacQuit } from '../platform/quit.js';
-import { AppKitSidebar, type SidebarBackdrop } from '../platform/sidebar.js';
+  writeSavedFile,
+} from '@kgx/platform-desktop';
 import { WindowControlsController } from '../platform/window-controls.js';
 import type { SidebarMaterial } from '@haus/host/types';
 import { desktopLog } from '@haus/host/logging/logger';

@@ -12,17 +12,8 @@ import {
   type ServerRoomOption,
   type ServerSummaryRecord,
 } from '@haus/core/transport';
-import { insets, pct, px } from '../../ir/geometry.js';
-import {
-  Grid,
-  HausButton,
-  Heading,
-  Row,
-  Select,
-  Stack,
-  Text,
-  TextInput,
-} from '../../primitives/index.js';
+import { insets, pct, px } from '@kgx/ir';
+import { Grid, KgxButton, Heading, Row, Select, Stack, Text, TextInput } from '@kgx/ui';
 import { Dialog } from '../dialog.js';
 import { UiIcon } from '../icon.js';
 import { ServerIconPicker } from './server-icons.js';
@@ -179,7 +170,7 @@ export function ServerSettingsTab({
                   </Text>
                 </Row>
               )}
-              <HausButton
+              <KgxButton
                 id="server-identity-save"
                 variant={identityChanged ? 'filled' : 'plain'}
                 size="sm"
@@ -187,7 +178,7 @@ export function ServerSettingsTab({
                 onPress={submitIdentity}
               >
                 <Text size={12}>{savingIdentity ? 'Saving…' : 'Save details'}</Text>
-              </HausButton>
+              </KgxButton>
             </Row>
           </Stack>
         </ServerGlassPanel>
@@ -210,7 +201,7 @@ export function ServerSettingsTab({
             <Row align="center" gapPx={10} wrap>
               {onToggleEnabled &&
                 (server.kind === 'nvr' || server.kind === 'hub' || Boolean(server.managedId)) && (
-                  <HausButton
+                  <KgxButton
                     id="server-connection-toggle"
                     variant="plain"
                     size="sm"
@@ -223,11 +214,11 @@ export function ServerSettingsTab({
                         {server.enabled ? 'Pause connection' : 'Resume connection'}
                       </Text>
                     </Row>
-                  </HausButton>
+                  </KgxButton>
                 )}
 
               {onRemoveServer && (
-                <HausButton
+                <KgxButton
                   id="server-connection-disconnect"
                   variant="plain"
                   size="sm"
@@ -241,7 +232,7 @@ export function ServerSettingsTab({
                     <UiIcon name="unplug" size={14} />
                     <Text size={12}>Disconnect</Text>
                   </Row>
-                </HausButton>
+                </KgxButton>
               )}
             </Row>
           </Stack>
@@ -266,15 +257,15 @@ export function ServerSettingsTab({
               </Text>
             )}
             <Row align="center" justify="end" gapPx={8}>
-              <HausButton
+              <KgxButton
                 variant="plain"
                 size="sm"
                 disabled={disconnecting}
                 onPress={() => setConfirmDisconnect(false)}
               >
                 <Text size={12}>Keep connected</Text>
-              </HausButton>
-              <HausButton
+              </KgxButton>
+              <KgxButton
                 variant="filled"
                 destructive
                 size="sm"
@@ -282,7 +273,7 @@ export function ServerSettingsTab({
                 onPress={confirmRemove}
               >
                 <Text size={12}>{disconnecting ? 'Disconnecting…' : 'Disconnect server'}</Text>
-              </HausButton>
+              </KgxButton>
             </Row>
           </Stack>
         </Dialog>

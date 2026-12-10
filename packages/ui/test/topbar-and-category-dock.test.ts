@@ -15,19 +15,15 @@ import {
   resolvePersistentBarGlass,
   SidebarLayout,
 } from '../src/components/index.js';
-import { DEFAULT_LIQUID_GLASS_SETTINGS } from '../src/ir/liquid-glass-shader.js';
-import { HausUiProvider } from '../src/primitives/context.js';
-import {
-  keepElementVisibleInScroll,
-  scrollContainerTo,
-  type HausScrollHandle,
-} from '../src/renderers/scroll-handle.js';
+import { DEFAULT_LIQUID_GLASS_SETTINGS } from '@kgx/ir';
+import { KgxUiProvider } from '@kgx/ui';
+import { keepElementVisibleInScroll, scrollContainerTo, type KgxScrollHandle } from '@kgx/host';
 
 describe('Unified DesktopTopbar, HomeCategoryDock, scrollTo, and sidebar without fold', () => {
   it('renders unified DesktopTopbar matching Electron styling without portable fork', () => {
     const html = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark', viewportWidth: 1280, viewportHeight: 840 },
         React.createElement(DesktopTopbar, {
           homeName: 'Willow House',
@@ -57,7 +53,7 @@ describe('Unified DesktopTopbar, HomeCategoryDock, scrollTo, and sidebar without
   it('renders sticky HomeCategoryDock with top-down progressive blur, All pill, divider, and categories', () => {
     const html = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark', viewportWidth: 1280, viewportHeight: 840 },
         React.createElement(HomeCategoryDock, {
           categories: [
@@ -90,7 +86,7 @@ describe('Unified DesktopTopbar, HomeCategoryDock, scrollTo, and sidebar without
   it('renders SidebarLayout without the removed collapse/fold button', () => {
     const html = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark', viewportWidth: 1280, viewportHeight: 840 },
         React.createElement(
           SidebarLayout<'home' | 'servers'>,
@@ -117,7 +113,7 @@ describe('Unified DesktopTopbar, HomeCategoryDock, scrollTo, and sidebar without
   it('scrollContainerTo and keepElementVisibleInScroll work on both GPUIX handles and DOM boxes', () => {
     const scrollTo = vi.fn();
     const scrollElementIntoView = vi.fn(() => true);
-    const gpuiHandle: HausScrollHandle = {
+    const gpuiHandle: KgxScrollHandle = {
       scrollTo,
       scrollLeft: 0,
       scrollTop: 0,
@@ -190,7 +186,7 @@ describe('Unified DesktopTopbar, HomeCategoryDock, scrollTo, and sidebar without
 
     const clearDockHtml = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark', viewportWidth: 1280, viewportHeight: 840 },
         React.createElement(HomeCategoryDock, {
           categories: [{ id: 'lights', name: 'Lights', summary: '3 on' }],
@@ -207,7 +203,7 @@ describe('Unified DesktopTopbar, HomeCategoryDock, scrollTo, and sidebar without
 
     const frostedDockHtml = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark', viewportWidth: 1280, viewportHeight: 840 },
         React.createElement(HomeCategoryDock, {
           categories: [{ id: 'lights', name: 'Lights', summary: '3 on' }],
@@ -222,7 +218,7 @@ describe('Unified DesktopTopbar, HomeCategoryDock, scrollTo, and sidebar without
 
     const clearTopbarHtml = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark', viewportWidth: 1280, viewportHeight: 840 },
         React.createElement(DesktopTopbar, {
           homeName: 'Willow House',
@@ -245,7 +241,7 @@ describe('Unified DesktopTopbar, HomeCategoryDock, scrollTo, and sidebar without
 
     const frostedTopbarHtml = renderToStaticMarkup(
       React.createElement(
-        HausUiProvider,
+        KgxUiProvider,
         { mode: 'dark', viewportWidth: 1280, viewportHeight: 840 },
         React.createElement(DesktopTopbar, {
           homeName: 'Willow House',

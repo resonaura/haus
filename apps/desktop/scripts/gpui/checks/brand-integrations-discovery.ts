@@ -4,20 +4,13 @@ import assert from 'node:assert/strict';
 import { mkdirSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createElement } from 'react';
-import { createTestRoot, hasNativeTestRenderer } from '@gpuix/react/testing';
+import { createTestRoot, hasNativeTestRenderer } from '@kgx/react/testing';
 import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
 import { defaults } from '@haus/ha/view/preferences';
-import {
-  DashboardGrid,
-  DeviceTile,
-  HausUiProvider,
-  Heading,
-  insets,
-  parseCssColor,
-  pct,
-  Stack,
-} from '@haus/ui';
-import { createGpuiBrandIconPort, GPUIX_CONTENT_HOST } from '@haus/ui/gpui';
+import { DashboardGrid, DeviceTile, parseCssColor } from '@haus/ui';
+import { KgxUiProvider, Heading, Stack } from '@kgx/ui';
+import { insets, pct } from '@kgx/ir';
+import { HAUS_CONTENT_HOST, createGpuiBrandIconPort } from '@haus/ui/gpui';
 import { requireGpuiBun } from '../../../src/gpui/bun.js';
 import { getHostIconRenderService } from '@haus/host/runtime/brand-icons';
 import { HomeWorkspace } from '../../../src/gpui/home/workspace.js';
@@ -176,13 +169,13 @@ async function verifyDeviceBrands(mode: 'dark' | 'light'): Promise<void> {
   await withRoot({ width: 1080, height: 520 }, async ({ renderer, render }) => {
     render(
       createElement(
-        HausUiProvider,
+        KgxUiProvider,
         {
           mode,
-          contentHost: GPUIX_CONTENT_HOST,
+          contentHost: HAUS_CONTENT_HOST,
           viewportWidth: 1080,
           viewportHeight: 520,
-          brandIcons,
+          extensions: { brandIcons },
         },
         createElement(
           Stack,

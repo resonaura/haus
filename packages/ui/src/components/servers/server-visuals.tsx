@@ -20,17 +20,13 @@ import {
   type ServerDiskSpaceSegment,
   type ServerResourceSample,
 } from '@haus/core/transport';
-import {
-  LiveSparkline,
-  type ChartColorInput,
-  type ChartThresholdStop,
-} from '../../charts/index.js';
-import { colorToken, corners, insets, pct, px, rgba, transparentColor } from '../../ir/geometry.js';
-import { SolidMaterial } from '../../ir/materials.js';
-import { useHausUi } from '../../primitives/context.js';
-import { Box, Heading, Pressable, Row, Stack, Text } from '../../primitives/elements.js';
-import { VectorGraphic } from '../../primitives/media.js';
-import { resolveColorToCss } from '../../renderers/contract.js';
+import { LiveSparkline, type ChartColorInput, type ChartThresholdStop } from '@kgx/charts';
+import { colorToken, corners, insets, pct, px, rgba, transparentColor } from '@kgx/ir';
+import { SolidMaterial } from '@kgx/ir';
+import { useKgxUi } from '@kgx/ui';
+import { Box, Heading, Pressable, Row, Stack, Text } from '@kgx/ui';
+import { VectorGraphic } from '@kgx/ui';
+import { resolveColorToCss } from '@kgx/host';
 
 export { computeServiceUsageScore };
 
@@ -171,7 +167,7 @@ export function ServerUsageGauge({
   readonly memoryIncomplete?: boolean;
   readonly size?: number;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const { cpuRatio, memoryRatio, usage, pressure } = computeDuoBarGaugeMetrics({
     cpuPercent,
     memoryBytes,
@@ -374,7 +370,7 @@ export function ServerDiskSpaceBar({
   readonly disks?: readonly ServerDiskRecord[];
   readonly onSelectVolume?: (id: string) => void;
 }) {
-  const { theme } = useHausUi();
+  const { theme } = useKgxUi();
   const isDark = theme.mode === 'dark';
   const space = computeServerDiskSpace(disk, disks ?? [disk]);
 

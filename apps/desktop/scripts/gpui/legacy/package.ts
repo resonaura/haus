@@ -20,6 +20,7 @@ import {
 } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
+import { kgxLegacyPaths } from './kgx.js';
 
 type LegacyArch = 'x86' | 'x64';
 type LegacyTarget = 'xp' | 'win2k' | 'win95';
@@ -87,8 +88,8 @@ function parseOptions(argv: string[], repoRoot: string): PackageOptions {
       : target === 'win2k'
         ? resolve(repoRoot, 'apps/desktop/out/gpui-legacy/haus-desktop-win2k.exe')
         : resolve(
-            repoRoot,
-            'packages/gpui/vendor/gpuix/packages/host-legacy/target',
+            kgxLegacyPaths(repoRoot).hostLegacy,
+            'target',
             arch === 'x64' ? 'x86_64-pc-windows-msvc' : 'i686-pc-windows-msvc',
             'release-xp/haus-desktop-xp.exe',
           );
@@ -259,14 +260,10 @@ function main(): void {
 
   if (!opts.skipVerify) {
     if (opts.target === 'win95') {
-      const check = spawnSync(
-        'node',
-        [resolve(repoRoot, 'scripts/verify-pe-win95.mjs'), opts.exePath],
-        {
-          cwd: repoRoot,
-          stdio: 'inherit',
-        },
-      );
+      const check = spawnSync('node', [kgxLegacyPaths(repoRoot).verifyWin95, opts.exePath], {
+        cwd: repoRoot,
+        stdio: 'inherit',
+      });
       if (check.status !== 0) {
         throw new Error(`PE Win95 RTM audit failed for ${opts.exePath}`);
       }
@@ -276,7 +273,7 @@ function main(): void {
       const check = spawnSync(
         'node',
         [
-          resolve(repoRoot, 'scripts/verify-pe-xp.mjs'),
+          kgxLegacyPaths(repoRoot).verifyXp,
           opts.exePath,
           '--target',
           verifyTarget,
@@ -333,17 +330,18 @@ function main(): void {
       recursive: true,
     });
   }
+  const engine = kgxLegacyPaths(repoRoot);
   copyFileSync(
-    resolve(repoRoot, 'packages/gpui/vendor/gpuix/LICENSE'),
-    join(stageRoot, 'THIRD_PARTY_NOTICES/GPUIX-Apache-2.0.txt'),
+    engine.engineLicense,
+    join(stageRoot, 'THIRD_PARTY_NOTICES/KazumiGX-Apache-2.0.txt'),
   );
   copyFileSync(
-    resolve(repoRoot, 'packages/gpui/vendor/gpui/LICENSE-APACHE'),
-    join(stageRoot, 'THIRD_PARTY_NOTICES/GPUI-Apache-2.0.txt'),
+    engine.runtimeApacheLicense,
+    join(stageRoot, 'THIRD_PARTY_NOTICES/KazumiGX-runtime-Apache-2.0.txt'),
   );
   copyFileSync(
-    resolve(repoRoot, 'packages/gpui/vendor/gpui/LICENSE-GPL'),
-    join(stageRoot, 'THIRD_PARTY_NOTICES/GPUI-GPL-3.0.txt'),
+    engine.runtimeGplLicense,
+    join(stageRoot, 'THIRD_PARTY_NOTICES/KazumiGX-runtime-GPL-3.0.txt'),
   );
   writeFileSync(
     join(stageRoot, readmeName),

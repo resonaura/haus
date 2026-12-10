@@ -2,16 +2,16 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   Box,
-  HausButton,
-  HausDialog,
-  HausSpinner,
+  KgxButton,
+  KgxDialog,
+  KgxSpinner,
   Row,
   Select,
   Stack,
   Text,
   QrGraphic,
-} from '../../../primitives/index.js';
-import { corners, insets, pct, px, rgba } from '../../../ir/geometry.js';
+} from '@kgx/ui';
+import { corners, insets, pct, px, rgba } from '@kgx/ir';
 import { UiIcon } from '../../icon.js';
 import { cameraGlass } from '../surfaces.js';
 import { CameraQrSession, cameraReconnectFailure, type CameraReconnectPort } from './session.js';
@@ -38,7 +38,7 @@ export function CameraReconnectDialog({
   }, [session]);
   const pending = state.phase === 'loading' || state.phase === 'connected';
   return (
-    <HausDialog
+    <KgxDialog
       title={`Reconnect ${title}`}
       eyebrow="CAMERA ACCOUNT"
       size="sm"
@@ -78,7 +78,7 @@ export function CameraReconnectDialog({
         )}
         {state.phase !== 'error' && (
           <Row gapPx={8} align="center" role="status">
-            <HausSpinner size={15} />
+            <KgxSpinner size={15} />
             <Text size={12}>
               {state.phase === 'loading'
                 ? 'Generating camera QR code…'
@@ -94,15 +94,15 @@ export function CameraReconnectDialog({
           </Text>
         )}
         <Row gapPx={8} justify="end">
-          <HausButton variant="plain" onPress={onClose}>
+          <KgxButton variant="plain" onPress={onClose}>
             Close
-          </HausButton>
-          <HausButton variant="plain" isDisabled={pending} onPress={() => void session.open()}>
+          </KgxButton>
+          <KgxButton variant="plain" isDisabled={pending} onPress={() => void session.open()}>
             {state.phase === 'connected' ? 'Reconnect camera' : 'Refresh QR'}
-          </HausButton>
+          </KgxButton>
         </Row>
       </Stack>
-    </HausDialog>
+    </KgxDialog>
   );
 }
 
@@ -133,10 +133,10 @@ export function CameraReconnectAction({
   if (!supported) return null;
   return (
     <>
-      <HausButton size="sm" variant="plain" id="camera-reconnect-qr" onPress={() => setOpen(true)}>
+      <KgxButton size="sm" variant="plain" id="camera-reconnect-qr" onPress={() => setOpen(true)}>
         <UiIcon name="qr-code" size={14} />
         Reconnect QR
-      </HausButton>
+      </KgxButton>
       {open && (
         <CameraReconnectDialog
           port={port}
@@ -215,7 +215,7 @@ export function CameraOfflinePanel({
           {error ?? message}
         </Text>
         <Row gapPx={8} align="center" justify="center">
-          <HausButton
+          <KgxButton
             size="sm"
             variant="plain"
             isPending={pending}
@@ -223,7 +223,7 @@ export function CameraOfflinePanel({
             onPress={() => void retry()}
           >
             Retry
-          </HausButton>
+          </KgxButton>
           {port && <CameraReconnectAction port={port} title={title} onConnected={onRetry} />}
         </Row>
       </Stack>

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "buildCommands": [
-    "pnpm exec turbo run build --filter=@haus/web... --filter=!@gpuix/native",
+    "pnpm exec turbo run build --filter=@haus/web...",
     "pnpm exec turbo run build --filter=@haus/hub...",
     "pnpm --filter @haus/hub sync:web"
   ],

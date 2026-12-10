@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { VectorGraphic } from '../../primitives/media.js';
+import { VectorGraphic } from '@kgx/ui';
 import { iconSource, renderIconNodes, UI_ICONS, type UiIconName } from '../icons.js';
 import { useLucideCatalog } from './lucide.js';
 
