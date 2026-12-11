@@ -52,10 +52,10 @@
     "@haus/ha": "workspace:*",
     "@haus/icons": "workspace:*",
     "@haus/ui": "workspace:*",
-    "@kgx/haptics": "0.1.0-alpha.0",
-    "@kgx/host": "0.1.0-alpha.0",
-    "@kgx/ir": "0.1.0-alpha.0",
-    "@kgx/ui": "0.1.0-alpha.0",
+    "@kgx/haptics": "0.1.0-alpha.1",
+    "@kgx/host": "0.1.0-alpha.1",
+    "@kgx/ir": "0.1.0-alpha.1",
+    "@kgx/ui": "0.1.0-alpha.1",
     "qrcode": "^1.5.4"
   },
   "peerDependencies": {

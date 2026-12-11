@@ -20,21 +20,6 @@ const reactPeerSources = [resolve(__dirname, '../../packages/ui/src').concat(sep
 const kgxModule = /[\\/]node_modules[\\/]@kgx[\\/]/;
 const appOrigin = resolve(__dirname, 'package.json');
 
-// @kgx 0.1.0-alpha.0 sends React Native to TypeScript sources whose NodeNext `.js` specifiers
-// Metro cannot map back to `.ts`. Resolve its built code instead, as later releases publish it.
-const withoutReactNativeCondition = (context) => ({
-  ...context,
-  unstable_conditionNames: context.unstable_conditionNames.filter(
-    (name) => name !== 'react-native',
-  ),
-  unstable_conditionsByPlatform: Object.fromEntries(
-    Object.entries(context.unstable_conditionsByPlatform).map(([platform, names]) => [
-      platform,
-      names.filter((name) => name !== 'react-native'),
-    ]),
-  ),
-});
-
 // Shared packages use NodeNext ESM imports so their emitted JavaScript runs on Node.
 // Metro consumes those same TypeScript sources through the react-native export.
 config.resolver.resolveRequest = (context, moduleName, platform) => {
@@ -51,9 +36,6 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
       moduleName,
       platform,
     );
-  }
-  if (moduleName.startsWith('@kgx/')) {
-    return context.resolveRequest(withoutReactNativeCondition(context), moduleName, platform);
   }
   const sourceImport =
     moduleName.startsWith('.') &&

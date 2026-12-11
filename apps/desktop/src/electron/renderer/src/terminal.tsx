@@ -13,7 +13,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Terminal, type ITheme } from '@xterm/xterm';
 import type { ClientTerminalSurfaceProps } from '@haus/client/management';
 import type { TerminalSearchOptions } from '@haus/core/transport';
-import { resolveTerminalPalette } from '@kgx/terminal';
+import { resolveTerminalPalette } from '@kgx/terminal/theme';
 import { pct, px } from '@kgx/ir';
 import { Box, useKgxUi } from '@kgx/ui';
 
