@@ -63,17 +63,20 @@ export function profile(board: string) {
         : ['local-http', 'hap-ip', 'matter-wifi-onnet', 'mqtt', 'kitsune-driver-v1'],
   };
 }
+/** Images built outside the board bundles: recovery slots and the 802.15.4 coprocessor. */
+export const auxiliaryTargets = [
+  'recovery-esp32',
+  'recovery-esp32p4',
+  'recovery-esp32s3',
+  'rcp-esp32h2',
+] as const;
+/** Every ESP-IDF image this repository can build; CI must build each one (tools/coverage.ts). */
+export const firmwareTargets: readonly string[] = [
+  ...new Set<string>([...Object.values(boards).flat(), ...auxiliaryTargets]),
+];
+
 export function target(name: string) {
-  if (
-    name !== 'recovery-esp32' &&
-    name !== 'recovery-esp32p4' &&
-    name !== 'recovery-esp32s3' &&
-    name !== 'rcp-esp32h2' &&
-    !Object.values(boards)
-      .flat()
-      .some((part) => part === name)
-  )
-    throw new Error('Unsupported firmware target');
+  if (!firmwareTargets.includes(name)) throw new Error('Unsupported firmware target');
   const chip = name.slice(name.lastIndexOf('-') + 1) as Chip;
   return { name, chip, role: name.split('-')[0], ...chips[chip] };
 }

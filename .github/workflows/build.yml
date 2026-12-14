@@ -296,12 +296,16 @@ jobs:
             ca-certificates git curl build-essential cmake ninja-build python3.12 python3.12-venv \
             python3-pip libusb-1.0-0 libffi-dev libssl-dev xz-utils unzip
       - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
       - uses: actions/setup-node@v7.2.0
         with:
           node-version: '26'
+      # The catalog generator reads the built core package; install only what it needs.
+      - run: pnpm install --frozen-lockfile --filter @haus/core...
       - name: Check shared wire format and embedded components
         run: |
           node firmware/nano/tools/schema.ts
+          node firmware/nano/tools/coverage.ts
           pnpm --filter @haus/core build
           node firmware/nano/tools/catalog-gen.ts
           node packages/native/tools/caps.ts --check

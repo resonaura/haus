@@ -1,0 +1,134 @@
+# Haus — A thoughtful home.
+# Copyright © 2026 Andrii Vynohradov. All rights reserved.
+# Licensed under the GNU General Public License v3.0 or later; see LICENSE.
+# SPDX-License-Identifier: GPL-3.0-or-later.
+
+# Full firmware matrix (Phase 78 §55.4). build.yml's nano-dev job builds the production images on
+# every push; this workflow builds everything else the repository can flash: the esp-matter
+# reference profiles, the plugin sandbox experiments and the ESPHome IR nodes. The inventory job
+# runs firmware/nano/tools/coverage.ts so a new target without CI fails fast.
+name: Firmware matrix
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'firmware/**'
+      - 'packages/native/**'
+      - '.github/workflows/firmware.yml'
+  pull_request:
+    paths:
+      - 'firmware/**'
+      - 'packages/native/**'
+      - '.github/workflows/firmware.yml'
+  schedule:
+    - cron: '17 2 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: firmware-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '26'
+      - name: Every firmware artifact has CI coverage
+        run: node firmware/nano/tools/coverage.ts >> "$GITHUB_STEP_SUMMARY"
+
+  # The esp-matter builds pull ~1 GiB of connectedhomeip; keep them off pull requests.
+  matter:
+    needs: inventory
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    container: ubuntu:24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        profile:
+          - esp32-0m-ctrlonly
+          - esp32-0m-onnet
+          - esp32-0m-onnet-heap
+          - esp32-0m-onnet-tuned
+          - esp32-0m-ble
+          - esp32-0m-combined
+          - esp32s3-0m-onnet
+          - esp32s3-0m-combined
+          - esp32s3-8m-combined
+          - esp32s3-8m-ble
+    steps:
+      - name: Install build prerequisites
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates git curl build-essential cmake ninja-build python3.12 python3.12-venv \
+            python3-pip libusb-1.0-0 libffi-dev libssl-dev xz-utils unzip
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '26'
+      - run: node firmware/nano/tools/cli.ts bootstrap
+      - name: Build esp-matter profile
+        run: bash firmware/nano/experiments/matter/build-matter-exp.sh ${{ matrix.profile }}
+      - name: Record image size
+        run: |
+          for report in .cache/nano/experiments/matter-*/size.txt; do
+            echo "### ${{ matrix.profile }} ($report)" >> "$GITHUB_STEP_SUMMARY"
+            head -n 16 "$report" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+  sandbox:
+    needs: inventory
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    container: ubuntu:24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [wamr, qjs]
+        chip: [esp32, esp32s3, esp32p4]
+    steps:
+      - name: Install build prerequisites
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates git curl build-essential cmake ninja-build python3.12 python3.12-venv \
+            python3-pip libusb-1.0-0 libffi-dev libssl-dev xz-utils unzip
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '26'
+      - run: node firmware/nano/tools/cli.ts bootstrap
+      - name: Build plugin sandbox experiment
+        run: bash firmware/nano/experiments/sandbox/build-sandbox-exp.sh ${{ matrix.mode }} ${{ matrix.chip }}
+
+  esphome:
+    needs: inventory
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        config:
+          - firmware/foxyir/foxyir.yaml
+          - firmware/foxyir/foxyir-tx.yaml
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+      # Synthetic credentials: the compiled image is a CI artifact, never flashed.
+      - name: Write throwaway secrets
+        run: |
+          {
+            echo "wifi_ssid: ci-network"
+            echo "wifi_password: ci-password-$RANDOM$RANDOM"
+            echo "api_key: \"$(openssl rand -base64 32)\""
+            echo "ota_password: ci-ota-$RANDOM$RANDOM"
+            echo "ap_password: ci-ap-$RANDOM$RANDOM"
+          } > firmware/foxyir/secrets.yaml
+      - run: uvx --python 3.12 --from esphome==2025.7.5 esphome config ${{ matrix.config }} > /dev/null
+      - run: uvx --python 3.12 --from esphome==2025.7.5 esphome compile ${{ matrix.config }}
