@@ -11,7 +11,6 @@ import {
   PROVIDERS_SERVICE,
   type IProvidersService,
 } from './providers.controller.js';
-import type { NativeCameraSources } from '../camera/control/sources.js';
 import { NativeProviders } from './native.js';
 import { NativeProviderService } from './service.js';
 import { AppAccessories } from './accessories.js';
@@ -19,7 +18,12 @@ import { AppAccessoriesController } from './apps.controller.js';
 import { STANDALONE_HOME_SERVICE, type StandaloneHomeService } from '../home/home.service.js';
 import { NativeGraph } from './graph/service.js';
 import { createLocalAppBridgeHints } from './local-hints.js';
-import { NATIVE_CAMERA_SOURCES, NATIVE_ENTITIES, NATIVE_MIGRATION } from './ports.js';
+import {
+  NATIVE_CAMERA_SOURCES,
+  NATIVE_ENTITIES,
+  NATIVE_MIGRATION,
+  type NativeCameraSourcesPort,
+} from './ports.js';
 import { HAUS_GOVEE_SERVICE, HausGoveeService } from '../integrations/govee.service.js';
 import type { NativeEntities } from '@haus/ha/node/native-entities';
 import type { NativeMigration } from '@haus/ha/node/native-migration';
@@ -66,7 +70,7 @@ export class ProvidersModule {
               useFactory: (
                 home: StandaloneHomeService,
                 providers: NativeProviders,
-                sources: NativeCameraSources,
+                sources: NativeCameraSourcesPort,
                 graph: NativeGraph,
               ) =>
                 new AppAccessories(
@@ -92,7 +96,7 @@ export class ProvidersModule {
               provide: PROVIDERS_SERVICE,
               useFactory: (
                 providers: NativeProviders,
-                sources: NativeCameraSources,
+                sources: NativeCameraSourcesPort,
                 graph: NativeGraph,
                 nativeEntities?: NativeEntities,
                 nativeMigration?: NativeMigration,

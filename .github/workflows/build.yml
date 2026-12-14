@@ -244,7 +244,9 @@ jobs:
           cp LICENSE "$preview_dir/"
           cp -R THIRD_PARTY_NOTICES "$preview_dir/"
           # The engine binary is KazumiGX's; its package carries the licenses it is under.
-          engine="$(cd apps/desktop && node -p "require('path').dirname(require.resolve('@kgx/native/package.json'))")"
+          # The package exports no ./package.json; its CommonJS entry sits at the package root.
+          engine="$(cd apps/desktop && node -p "require('path').dirname(require.resolve('@kgx/native'))")"
+          test -f "$engine/package.json" || { echo "::error::@kgx/native root not found at $engine"; exit 1; }
           install -m 644 "$engine/LICENSE" "$preview_dir/THIRD_PARTY_NOTICES/KazumiGX-Apache-2.0.txt"
           install -m 644 "$engine/LICENSE-RUNTIME-APACHE" \
             "$preview_dir/THIRD_PARTY_NOTICES/KazumiGX-runtime-Apache-2.0.txt"

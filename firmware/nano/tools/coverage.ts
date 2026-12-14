@@ -80,7 +80,12 @@ for (const mode of modes)
     );
 
 // 4. ESPHome device configs (tracked files only; secrets never are).
-const tracked = execFileSync('git', ['ls-files', 'firmware'], { cwd: root, encoding: 'utf8' })
+const tracked = execFileSync(
+  'git',
+  // CI containers check out as another user; trust only this checkout, on the command line.
+  ['-c', `safe.directory=${root}`, 'ls-files', 'firmware'],
+  { cwd: root, encoding: 'utf8' },
+)
   .split('\n')
   .filter((path) => /\.ya?ml$/.test(path) && !/secrets/.test(basename(path)));
 // A package pulled in with `!include` is covered by building the config that includes it.

@@ -9,6 +9,7 @@ import 'reflect-metadata';
 import { mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { NestFactory } from '@nestjs/core';
+import { UnknownElementException } from '@nestjs/core/errors/exceptions/unknown-element.exception.js';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { NvrModule } from './nvr/transport/module.js';
 import { NvrTransport } from './nvr/transport/service.js';
@@ -31,6 +32,7 @@ import { HubTerminalService } from './servers/terminal/service.js';
 import { NativeUplinkService } from './media/uplink/service.js';
 import { localCameraNode } from './camera/sessions/local.js';
 import { createHubNestLogger } from './platform/logger.js';
+import { resolveHubProfile } from './profile.js';
 
 export interface NestAppOptions {
   port?: number;
@@ -44,6 +46,21 @@ export interface NestAppOptions {
   apiToken?: string;
   hubId?: string;
   webDirectory?: string;
+  /** Runtime profile expression (§9.1); defaults to HAUS_HUB_PROFILE, then `full`. */
+  profile?: string;
+}
+
+/** A provider from a domain the profile may not mount; absent domains are expected. */
+function lookup<T>(
+  app: INestApplication,
+  token: string | symbol | (new (...args: never[]) => T),
+): T | undefined {
+  try {
+    return app.get<T>(token, { strict: false });
+  } catch (error) {
+    if (error instanceof UnknownElementException) return undefined;
+    throw error;
+  }
 }
 
 export async function createNestApp(options: NestAppOptions = {}): Promise<INestApplication> {
@@ -53,9 +70,13 @@ export async function createNestApp(options: NestAppOptions = {}): Promise<INest
   const requestedMedia = options.mediaDirectory ?? join(root, 'media');
   if (!requestedMedia.trim()) throw Error('invalid_recording_media_directory');
   const mediaDirectory = resolve(requestedMedia);
-  // Validate the recording path before opening any Nest-owned catalog connection.
-  await mkdir(mediaDirectory, { recursive: true, mode: 0o750 });
+  const profile = resolveHubProfile(options.profile ?? runtimeEnv.HAUS_HUB_PROFILE);
+  // Validate the recording path before opening any Nest-owned catalog connection; a profile
+  // without the recording runtime never creates it.
+  if (profile.features.has('nvr')) await mkdir(mediaDirectory, { recursive: true, mode: 0o750 });
   const haAppliance = isExplicitHaAppliance(options.appliance);
+  // A configured NVR node role needs the camera runtime; refuse a contradictory profile.
+  if (options.nvr && !profile.features.has('nvr')) throw Error('hub_profile_excludes_nvr');
   @Module({
     imports: [
       AppModule.forRoot(root, {
@@ -70,6 +91,7 @@ export async function createNestApp(options: NestAppOptions = {}): Promise<INest
           runtimeEnv,
         ),
         hubId: options.hubId,
+        profile,
       }),
       ...(options.nvr ? [NvrModule.forRoot(options.nvr)] : []),
     ],
@@ -89,9 +111,7 @@ export async function createNestApp(options: NestAppOptions = {}): Promise<INest
 
   try {
     const fastify = app.getHttpAdapter().getInstance();
-    const homeService = app.get<StandaloneHomeService>(STANDALONE_HOME_SERVICE, {
-      strict: false,
-    });
+    const homeService = lookup<StandaloneHomeService>(app, STANDALONE_HOME_SERVICE);
     if (homeService) {
       await homeService.configureSupervisor({
         dataDirectory: root,
@@ -106,9 +126,9 @@ export async function createNestApp(options: NestAppOptions = {}): Promise<INest
       });
     }
 
-    const statusService = app.get<IStatusService & { setMode?: (mode: string) => void }>(
+    const statusService = lookup<IStatusService & { setMode?: (mode: string) => void }>(
+      app,
       STATUS_SERVICE,
-      { strict: false },
     );
     statusService?.setMode?.(haAppliance ? 'ha-appliance' : 'standalone');
     let nvrTransport: NvrTransport | undefined;
@@ -153,8 +173,9 @@ export async function createNestApp(options: NestAppOptions = {}): Promise<INest
 
     const liveService = app.get<LiveService>(LIVE_SERVICE, { strict: false });
     const webSessions = app.get<HubWebSessionService>(HubWebSessionService, { strict: false });
-    const terminalService = app.get<HubTerminalService>(HubTerminalService, { strict: false });
-    const nativeUplinks = app.get<NativeUplinkService>(NativeUplinkService, { strict: false });
+    const terminalService = lookup(app, HubTerminalService);
+    // Absent when the profile leaves out media (§9.1).
+    const nativeUplinks = lookup(app, NativeUplinkService);
     app.useWebSocketAdapter(
       new HausWsAdapter(
         app,

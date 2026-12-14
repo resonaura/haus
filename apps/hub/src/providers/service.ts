@@ -7,7 +7,7 @@ import { discoverProviderBridges, type ProviderDiscoveryConfig } from './discove
 import type { IProvidersService } from './providers.controller.js';
 import type { EnrollProviderDto } from './providers.dto.js';
 import type { NativeProviders } from './native.js';
-import type { NativeCameraSources } from '../camera/control/sources.js';
+import type { NativeCameraSourcesPort } from './ports.js';
 import type { NativeGraph } from './graph/service.js';
 import {
   getTuyaBridgeLoginState,
@@ -23,7 +23,7 @@ export class NativeProviderService implements IProvidersService {
 
   constructor(
     private readonly providers: NativeProviders,
-    private readonly sources: NativeCameraSources,
+    private readonly sources: NativeCameraSourcesPort,
     private readonly config: ProviderDiscoveryConfig = { standalone: true },
     private readonly graph?: Pick<NativeGraph, 'registry' | 'sync' | 'release'>,
     private readonly nativeEntities?: NativeEntities,

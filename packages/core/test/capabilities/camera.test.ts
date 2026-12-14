@@ -10,6 +10,7 @@ import {
   EMBEDDED_TARGET_HARDWARE,
   hapServiceCode,
   type CameraEvidence,
+  type HubDescriptor,
   type CameraSignal,
 } from '../../src/capabilities/index.js';
 
@@ -30,12 +31,12 @@ const { evidence: vectors, adverts } = JSON.parse(
   readFileSync(new URL('./camera-vectors.json', import.meta.url), 'utf8'),
 ) as { readonly evidence: readonly Vector[]; readonly adverts: readonly AdvertVector[] };
 
-const hub = {
+const hub: HubDescriptor = {
   hubId: 'hub-1',
   productModel: 'test',
   firmwareVersion: '1.0.0',
-  apiVersion: '1',
-  protocols: [],
+  apiVersion: 1,
+  protocols: {},
 };
 
 describe('camera workload classification (Phase 78 §51)', () => {

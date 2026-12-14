@@ -5,9 +5,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { Global, Module } from '@nestjs/common';
+import { Global, Module, type DynamicModule } from '@nestjs/common';
 import { ClusterModule } from '../cluster/cluster.module.js';
-import { CommissioningModule } from '../commissioning/commissioning.module.js';
 import { HomeModule } from '../home/home.module.js';
 import { LiveModule } from '../live/live.module.js';
 import { PreferencesModule } from '../preferences/preferences.module.js';
@@ -25,7 +24,7 @@ import { NativeUplinkService } from './uplink/service.js';
 
 @Global()
 @Module({
-  imports: [PreferencesModule, LiveModule, HomeModule, CommissioningModule, ClusterModule],
+  imports: [PreferencesModule, LiveModule, HomeModule, ClusterModule],
   controllers: [
     NativeUplinkController,
     MediaController,
@@ -54,4 +53,12 @@ import { NativeUplinkService } from './uplink/service.js';
     HUB_MEDIA_SERVICE,
   ],
 })
-export class MediaModule {}
+export class MediaModule {
+  /**
+   * The composition root passes CommissioningModule when the profile includes smart-home, so
+   * media discovery can hand devices to commissioning; a media-only Hub runs without it (§9.1).
+   */
+  static forRoot(imports: NonNullable<DynamicModule['imports']> = []): DynamicModule {
+    return { module: MediaModule, imports };
+  }
+}

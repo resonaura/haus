@@ -32,6 +32,11 @@ export interface HubCapabilityOptions {
   readonly productModel?: string;
   /** How often to recompute and announce changes; 0 disables the timer. */
   readonly refreshMs?: number;
+  /**
+   * Capabilities the runtime profile leaves out (§9.1). They are reported `not-compiled` with
+   * reason `profile` even if a provider happens to be mounted, so the guard refuses them.
+   */
+  readonly disabled?: readonly CapabilityId[];
 }
 
 /** Wire protocol versions a client can negotiate against. */
@@ -50,6 +55,7 @@ export class HubCapabilitiesService
   private readonly hardware: HubHardware;
   private readonly productModel: string;
   private readonly refreshMs: number;
+  private readonly disabled: readonly CapabilityId[];
   private firmwareVersion = '0.0.0';
   private current?: CapabilityManifest;
   private timer?: NodeJS.Timeout;
@@ -62,6 +68,7 @@ export class HubCapabilitiesService
     this.hardware = options.hardware ?? detectHubHardware();
     this.productModel = options.productModel ?? (process.env.HAUS_PRODUCT_MODEL?.trim() || 'diy');
     this.refreshMs = options.refreshMs ?? DEFAULT_REFRESH_MS;
+    this.disabled = options.disabled ?? [];
   }
 
   async onApplicationBootstrap(): Promise<void> {
@@ -101,6 +108,7 @@ export class HubCapabilitiesService
       const report = probe?.(context);
       if (report) runtime[id as CapabilityId] = report;
     }
+    for (const id of this.disabled) runtime[id] = { state: 'not-compiled', reason: 'profile' };
     const identity = context.get<IdentitySource>(HUB_AUTH_SERVICE)?.getIdentity();
     return buildCapabilityManifest({
       hub: {

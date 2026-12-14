@@ -72,9 +72,32 @@ jobs:
         with:
           node-version: '26'
       - run: node firmware/nano/tools/cli.ts bootstrap
+      # esp32-0m-onnet (upstream 64 active devices) and esp32-0m-ble (BLE commissioning on a
+      # classic ESP32 without PSRAM) are measured limits: they must keep overflowing dram0_0_seg.
+      # The step fails if they start to link, so the feasibility table gets revisited.
       - name: Build esp-matter profile
-        run: bash firmware/nano/experiments/matter/build-matter-exp.sh ${{ matrix.profile }}
+        shell: bash
+        env:
+          PROFILE: ${{ matrix.profile }}
+        run: |
+          case "$PROFILE" in
+            esp32-0m-onnet|esp32-0m-ble)
+              if bash firmware/nano/experiments/matter/build-matter-exp.sh "$PROFILE" > matter-build.log 2>&1; then
+                echo "::error::$PROFILE now links; move it to the fitting profiles and update the feasibility table"
+                exit 1
+              fi
+              if ! grep -q "region \`dram0_0_seg' overflowed" matter-build.log; then
+                tail -n 80 matter-build.log
+                echo "::error::$PROFILE failed for a reason other than the expected DRAM overflow"
+                exit 1
+              fi
+              overflow=$(grep -o "overflowed by [0-9]* bytes" matter-build.log | head -n 1)
+              echo "### $PROFILE: expected dram0_0_seg overflow reproduced ($overflow)" >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            *) bash firmware/nano/experiments/matter/build-matter-exp.sh "$PROFILE" ;;
+          esac
       - name: Record image size
+        if: matrix.profile != 'esp32-0m-onnet' && matrix.profile != 'esp32-0m-ble'
         run: |
           for report in .cache/nano/experiments/matter-*/size.txt; do
             echo "### ${{ matrix.profile }} ($report)" >> "$GITHUB_STEP_SUMMARY"
@@ -131,4 +154,5 @@ jobs:
             echo "ap_password: ci-ap-$RANDOM$RANDOM"
           } > firmware/foxyir/secrets.yaml
       - run: uvx --python 3.12 --from esphome==2025.7.5 esphome config ${{ matrix.config }} > /dev/null
-      - run: uvx --python 3.12 --from esphome==2025.7.5 esphome compile ${{ matrix.config }}
+      # ESP-IDF builds query `python -m pip`; the ephemeral uv environment has no pip by default.
+      - run: uvx --python 3.12 --with pip --from esphome==2025.7.5 esphome compile ${{ matrix.config }}

@@ -23,6 +23,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { AuthGuard } from '../auth/auth.guard.js';
+import { ServesCapability } from '../capabilities/guard.js';
 import {
   AddNodeDto,
   AttachClusterDto,
@@ -91,6 +92,7 @@ function assertClusterAdmin(req: object | undefined): void {
 
 @ApiTags('Cluster')
 @ApiBearerAuth('bearer')
+@ServesCapability('hub.cluster')
 @UseGuards(AuthGuard)
 @Controller('api/cluster')
 export class ClusterController {

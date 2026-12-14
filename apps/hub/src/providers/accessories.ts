@@ -4,7 +4,8 @@ import { appAccessoryPort, type AppManifest } from '@haus/apps';
 import { uuid, providerId } from '@haus/bridge/protocol';
 import { loopbackProviderJson } from './managed.js';
 import type { NativeProviders } from './native.js';
-import type { NativeCameraSources, NativeCameraRegistry } from '../camera/control/sources.js';
+import type { NativeCameraRegistry } from '../camera/control/sources.js';
+import type { NativeCameraSourcesPort } from './ports.js';
 import type { NativeGraph } from './graph/service.js';
 
 interface Home {
@@ -34,7 +35,7 @@ export class AppAccessories {
   constructor(
     private readonly home: Home,
     private readonly providers: Pick<NativeProviders, 'connections' | 'refresh' | 'add'>,
-    private readonly sources: Pick<NativeCameraSources, 'preview' | 'import'>,
+    private readonly sources: Pick<NativeCameraSourcesPort, 'preview' | 'import'>,
     private readonly registry: () => NativeCameraRegistry,
     private readonly local = loopbackProviderJson,
     private readonly address = hostAddress,

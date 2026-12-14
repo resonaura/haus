@@ -5,8 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { Module } from '@nestjs/common';
-import { KitsuneModule } from '../kitsune/kitsune.module.js';
+import { Module, type DynamicModule } from '@nestjs/common';
 import { CatalogController } from './catalog.controller.js';
 import { CommissioningController } from './controller.js';
 import { CommissioningCredentialsController } from './credentials.controller.js';
@@ -31,7 +30,6 @@ import { HaFlowDiscoverySyncService } from './ha-flow/discovery-sync.service.js'
 import { HaFlowController, HaOAuthCallbackController } from './ha-flow/ha-flow.controller.js';
 
 @Module({
-  imports: [KitsuneModule],
   controllers: [
     CatalogController,
     HaFlowController,
@@ -75,4 +73,13 @@ import { HaFlowController, HaOAuthCallbackController } from './ha-flow/ha-flow.c
     VendorCommissioningService,
   ],
 })
-export class CommissioningModule {}
+export class CommissioningModule {
+  /**
+   * The composition root passes KitsuneModule when the profile includes Kitsune; commissioning
+   * then reports Kitsune compatibility diagnostics, and runs without them otherwise (§9.1).
+   * Pass the same returned object to every importer so Nest mounts one instance.
+   */
+  static forRoot(imports: NonNullable<DynamicModule['imports']> = []): DynamicModule {
+    return { module: CommissioningModule, imports };
+  }
+}

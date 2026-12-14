@@ -63,3 +63,37 @@ resolver moved to `camera/sessions/local.ts`.
 
 Persistent names are unchanged: TypeORM entity names, table names, migration class names and
 timestamps, DI token strings and HTTP routes are the same, so existing catalogs open in place.
+
+## Runtime profiles (§9.1)
+
+`HAUS_HUB_PROFILE` (or `createNestApp({ profile })`) selects which feature domains the
+composition root mounts. It takes a comma- or plus-separated list of profile and feature names;
+unknown names are rejected. Empty means `full`, the existing Full Hub.
+
+| Profile      | Features                    | Mounts in addition to core                                         |
+| ------------ | --------------------------- | ------------------------------------------------------------------ |
+| `core`       | none                        | nothing                                                            |
+| `smart-home` | smart-home                  | MQTT, Matter, HomeKit controller, commissioning, brands, providers |
+| `kitsune`    | smart-home, kitsune         | the above plus Kitsune (HA/HACS compatibility)                     |
+| `media`      | media                       | media (audio routing, AirPlay, calibration, uplink)                |
+| `nvr`        | camera, nvr, smart-home     | cameras, streams, events, recording runtime                        |
+| `ai`         | camera, nvr, ai, smart-home | the above; serves activity intelligence                            |
+| `cluster`    | cluster                     | serves cluster membership and the peer API                         |
+| `full`       | all                         | everything (default)                                               |
+
+Core always mounts auth, capabilities, storage, stats, home, preferences, live, status, servers,
+backups and the local cluster coordination (leases, sync state), which other domains inject.
+A feature left out never initializes its runtime: no recorder, camera sessions or media
+directory without `nvr`, no Python bridge without `kitsune`. Its capabilities are reported
+`not-compiled` with reason `profile`, and the capability guard refuses its routes even where a
+module stays mounted for another feature (the cluster API with local coordination, AI routes
+inside the events module).
+
+Current couplings, recorded as limitations rather than hidden:
+
+- `camera` and `nvr` imply each other: live sessions, snapshots, talkback and warm streams run on
+  the recording runtime.
+- `camera` requires `smart-home`: camera discovery requires device discovery, and the LAN scanner
+  lives in commissioning.
+
+`apps/hub/test/runtime/profiles.test.ts` boots the core, smart-home, media and nvr profiles.

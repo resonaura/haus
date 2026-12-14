@@ -37,6 +37,8 @@ import { StorageModule } from './storage/storage.module.js';
 import { BrandsModule } from './brands/brands.module.js';
 import { MediaModule } from './media/media.module.js';
 import { CapabilitiesModule } from './manifest/module.js';
+import { NativeProvidersModule } from './providers/native.module.js';
+import { resolveHubProfile, type HubFeature, type HubProfile } from './profile.js';
 import { join } from 'node:path';
 
 export interface AppModuleOptions {
@@ -46,62 +48,89 @@ export interface AppModuleOptions {
   hubId?: string;
   eufyWsUrl?: string;
   localCameraNode?: LocalCameraNode;
+  /** Runtime profile (§9.1); defaults to HAUS_HUB_PROFILE, then the full Hub. */
+  profile?: HubProfile;
 }
 
-@Module({
-  imports: [
-    DocsModule,
-    ControlModule,
-    PreferencesModule,
-    ServersModule,
-    ClusterModule,
-    BackupsModule,
-    StatusModule,
-    KitsuneModule,
-    CamerasModule,
-    StreamModule,
-    EventsModule,
-    LiveModule,
-    HomeModule,
-    MqttModule,
-    MatterModule,
-    HomeKitControllerModule,
-    CommissioningModule,
-    BrandsModule,
-    MediaModule,
-  ],
-})
+type Imports = NonNullable<DynamicModule['imports']>;
+
+/** Domains every profile mounts: identity, home, storage, live, status, backups, coordination. */
+const CORE_MODULES: Imports = [
+  DocsModule,
+  ControlModule,
+  PreferencesModule,
+  ServersModule,
+  ClusterModule,
+  BackupsModule,
+  StatusModule,
+  LiveModule,
+  HomeModule,
+];
+
+/** Native protocols and controllers (Full Smart Home); commissioning is composed per profile. */
+const PROTOCOL_MODULES: Imports = [MqttModule, MatterModule, HomeKitControllerModule];
+
+@Module({})
 export class AppModule {
   static forRoot(dataDirectory: string, options?: AppModuleOptions): DynamicModule {
     const haAppliance = isExplicitHaAppliance(options?.appliance);
+    const profile = options?.profile ?? resolveHubProfile(process.env.HAUS_HUB_PROFILE);
+    const on = (feature: HubFeature): boolean => profile.features.has(feature);
+    const media = options?.mediaDirectory ?? join(dataDirectory, 'media');
+    // Camera live sessions, snapshots and talkback run on the recording runtime today, so the
+    // camera and NVR features mount together (resolveHubProfile makes them imply each other).
+    const cameras = on('camera');
+    const smartHome = on('smart-home');
+    // One object, so brands, media and the root share a single commissioning instance.
+    const commissioning = CommissioningModule.forRoot(on('kitsune') ? [KitsuneModule] : []);
     return {
       module: AppModule,
       imports: [
         HealthModule.forRoot(haAppliance ? 'ha-appliance' : 'standalone'),
-        CapabilitiesModule.forRoot(),
+        CapabilitiesModule.forRoot({ disabled: profile.disabled }),
         AuthModule.forRoot(
           options?.apiToken || options?.hubId
             ? { apiToken: options.apiToken, hubId: options.hubId }
             : undefined,
           { dataDirectory },
         ),
-        ...(haAppliance ? [HaCamerasModule.forRoot()] : []),
-        ProvidersModule.forRoot(undefined, {
-          imports: [CamerasModule],
-          controllers: [CameraReconnectController],
-        }),
         StorageModule.forRoot({
           databasePath: join(dataDirectory, 'haus.sqlite'),
           dataDirectory,
         }),
-        RecordingModule.forRoot(options?.mediaDirectory ?? join(dataDirectory, 'media')),
-        RecordingRuntimeModule.forRoot(
-          dataDirectory,
-          options?.mediaDirectory ?? join(dataDirectory, 'media'),
-          options?.eufyWsUrl,
-          options?.localCameraNode,
-        ),
         StatsModule.forRoot({ dbPath: join(dataDirectory, 'hub-stats.sqlite') }),
+        ...CORE_MODULES,
+        ...(smartHome
+          ? [...PROTOCOL_MODULES, commissioning, BrandsModule.forRoot([commissioning])]
+          : []),
+        ...(on('kitsune') ? [KitsuneModule] : []),
+        ...(on('media') ? [MediaModule.forRoot(smartHome ? [commissioning] : [])] : []),
+        ...(cameras
+          ? [
+              CamerasModule,
+              StreamModule,
+              EventsModule,
+              RecordingModule.forRoot(media),
+              RecordingRuntimeModule.forRoot(
+                dataDirectory,
+                media,
+                options?.eufyWsUrl,
+                options?.localCameraNode,
+              ),
+              ...(haAppliance ? [HaCamerasModule.forRoot()] : []),
+            ]
+          : []),
+        // Generic device providers; camera-specific provider routes only with cameras.
+        ...(cameras
+          ? [
+              ProvidersModule.forRoot(undefined, {
+                imports: [CamerasModule],
+                controllers: [CameraReconnectController],
+              }),
+            ]
+          : smartHome
+            ? [ProvidersModule.forRoot(undefined, { imports: [NativeProvidersModule] })]
+            : []),
       ],
     };
   }

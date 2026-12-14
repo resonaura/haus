@@ -24,6 +24,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { AuthGuard } from '../auth/auth.guard.js';
+import { ServesCapability } from '../capabilities/guard.js';
 import { requireCameraAdministrator, type CameraAccountRequest } from './camera/authorization.js';
 import {
   ConnectProviderDto,
@@ -140,6 +141,7 @@ export class ProvidersController {
   @ApiResponse({ status: 200, description: 'Camera preview list' })
   @ApiOperation({ summary: 'Preview cameras exposed by provider bridge' })
   @ApiParam({ name: 'id', description: 'Provider bridge UUID' })
+  @ServesCapability('camera.discovery')
   @Get(':id')
   async preview(@Param('id') id: string): Promise<{ cameras: unknown }> {
     const service = this.requireService();
@@ -228,6 +230,7 @@ export class ProvidersController {
   @ApiParam({ name: 'id', description: 'Provider bridge UUID' })
   @ApiResponse({ status: 200, description: 'Imported cameras' })
   @HttpCode(200)
+  @ServesCapability('camera.discovery')
   @Post(':id/import')
   async importCameras(
     @Param('id') id: string,

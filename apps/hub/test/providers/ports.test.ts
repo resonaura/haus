@@ -21,6 +21,12 @@ import { Recorder } from '../../src/events/recorder/recorder.js';
 import { RecordingStore } from '../../src/events/recording.store.js';
 import { NATIVE_CAMERA_SOURCES } from '../../src/providers/ports.js';
 import { HubTerminalService } from '../../src/servers/terminal/service.js';
+import { BrandsService } from '../../src/brands/brands.service.js';
+import { CommissioningService } from '../../src/commissioning/service.js';
+import { HubIntegrationEntryService } from '../../src/commissioning/entries.js';
+import { HubRepairsService } from '../../src/commissioning/repairs.js';
+import { KITSUNE_SERVICE } from '../../src/kitsune/kitsune.controller.js';
+import { HubMediaService } from '../../src/media/media.service.js';
 
 /*
  * Phase 78 §9 replaced direct cross-domain class injection with ports owned by the consuming
@@ -75,6 +81,17 @@ it('binds every cross-domain port to its implementation in the Hub composition',
   expect(get(NATIVE_CAMERA_SOURCES)).toBe(get(NativeCameraSources));
   expect(get(CLUSTER_PEER_TERMINAL)).toBe(get(HubTerminalService));
   expect(get(RECORDING_CLUSTER)).toBeDefined();
+
+  // Commissioning is composed per profile: one instance shared by brands and media, with
+  // Kitsune diagnostics wired in the full profile.
+  const commissioning = app.get(CommissioningService, { strict: false, each: true });
+  expect(commissioning).toHaveLength(1);
+  expect(Reflect.get(Object(get(BrandsService)), 'commissioning')).toBe(commissioning[0]);
+  expect(Reflect.get(Object(get(HubMediaService)), 'commissioning')).toBe(commissioning[0]);
+  const kitsune = get(KITSUNE_SERVICE);
+  expect(kitsune).toBeDefined();
+  expect(Reflect.get(Object(get(HubIntegrationEntryService)), 'kitsune')).toBe(kitsune);
+  expect(Reflect.get(Object(get(HubRepairsService)), 'kitsune')).toBe(kitsune);
 
   // The camera reconnect route moved to the camera domain and is mounted by the root.
   await app.listen(0, '127.0.0.1');

@@ -5,15 +5,18 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { Module } from '@nestjs/common';
-import { CommissioningModule } from '../commissioning/commissioning.module.js';
+import { Module, type DynamicModule } from '@nestjs/common';
 import { BrandsController } from './brands.controller.js';
 import { BrandsService } from './brands.service.js';
 
 @Module({
-  imports: [CommissioningModule],
   controllers: [BrandsController],
   providers: [BrandsService],
   exports: [BrandsService],
 })
-export class BrandsModule {}
+export class BrandsModule {
+  /** Receives the commissioning module (catalog overlays) from the composition root. */
+  static forRoot(imports: NonNullable<DynamicModule['imports']> = []): DynamicModule {
+    return { module: BrandsModule, imports };
+  }
+}

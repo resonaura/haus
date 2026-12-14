@@ -44,6 +44,7 @@ import { ClusterTransferManager } from './transfer.js';
 import { CLUSTER_SERVICE, type IClusterService } from './cluster.controller.js';
 import { dispatchCoordinatorProxyCall } from './coordination/proxy.js';
 import { CLUSTER_PEER_TERMINAL, type ClusterPeerTerminal } from './ports.js';
+import { ServesCapability } from '../capabilities/guard.js';
 import type {
   RemoteTransferCommitPayload,
   RemoteTransferPreparePayload,
@@ -57,6 +58,7 @@ const DIGEST_PATTERN = /^[a-f0-9]{64}$/i;
  * Every endpoint requires mutual Ed25519 + HMAC-SHA256 + anti-replay verification via ClusterPeerGuard.
  */
 @Controller('api/cluster/peer')
+@ServesCapability('hub.cluster')
 @UseGuards(ClusterPeerGuard)
 export class ClusterPeerController {
   constructor(
