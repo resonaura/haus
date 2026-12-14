@@ -43,9 +43,12 @@ extern "C" {
 #include "net/mqtt.h"
 #include "net/policy.h"
 #include "net/tuya_lan.h"
+#include "net/wifi_recovery.h"
 #include "partition.h"
 #include "pool.h"
 #include "protocols.h"
+#include "scheduler.h"
+#include "state_sync.h"
 }
 
 static haus_clock_t g_clock;
@@ -59,6 +62,9 @@ static haus_hap_pairing_t g_hap_pairings[2];
 static haus_mqtt_client_t g_mqtt;
 static haus_esp_state_ctx_t g_state_ctx;
 static haus_snapshot_store_t g_store;
+static haus_net_scheduler_t g_sched;
+static haus_state_cache_t g_state_cache;
+static haus_wifi_recovery_t g_wifi_rec;
 
 static void print_stage(const char *stage) {
     uint32_t free_int = (uint32_t)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
@@ -244,6 +250,9 @@ extern "C" void app_main(void) {
     haus_mqtt_init(&g_mqtt, 60U);
 
     uint64_t now_ms = (uint64_t)(esp_timer_get_time() / 1000LL);
+    haus_net_scheduler_init(&g_sched);
+    haus_state_cache_init(&g_state_cache);
+    haus_wifi_rec_init(&g_wifi_rec, now_ms, 0x77002U, true);
     haus_clock_init(&g_clock, now_ms, nullptr);
     haus_auto_ports_t ports = {
         .ctx = nullptr, .read_state = combined_read_state, .dispatch_cmd = combined_dispatch_cmd};

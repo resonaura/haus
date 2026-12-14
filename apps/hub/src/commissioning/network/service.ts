@@ -63,6 +63,8 @@ export class HubNetworkDeviceService implements OnModuleDestroy {
   >();
   private probe: NetworkReachabilityProbe = probeTcpReachability;
   private pollTimer?: NodeJS.Timeout;
+  private lastKnownReachable = new Map<string, boolean>();
+  private recentTransitionUntilMs = 0;
   private destroyed = false;
 
   constructor(
@@ -81,9 +83,10 @@ export class HubNetworkDeviceService implements OnModuleDestroy {
   onModuleDestroy(): void {
     this.destroyed = true;
     if (this.pollTimer) {
-      clearInterval(this.pollTimer);
+      clearTimeout(this.pollTimer);
       this.pollTimer = undefined;
     }
+    this.lastKnownReachable.clear();
     this.tracked.clear();
   }
 
@@ -193,7 +196,7 @@ export class HubNetworkDeviceService implements OnModuleDestroy {
     this.tracked.delete(entryId);
     this.homeService?.removeDevice(networkDeviceIdForEntry(entryId));
     if (this.tracked.size === 0 && this.pollTimer) {
-      clearInterval(this.pollTimer);
+      clearTimeout(this.pollTimer);
       this.pollTimer = undefined;
     }
   }
@@ -202,8 +205,23 @@ export class HubNetworkDeviceService implements OnModuleDestroy {
     if (this.destroyed || !this.homeService) return false;
     const record = this.tracked.get(entryId);
     if (!record || record.entry.disabled_by === 'user') return false;
-    const reachable = await this.probe(record.config.host, record.config.probePort);
+    const reachable = await this.homeService.network.scheduler.enqueue<boolean>({
+      id: `netprobe:${entryId}:${Date.now()}`,
+      kind: 'poll',
+      lane: 'lan',
+      priority: 6,
+      integrationId: GENERIC_NETWORK_DOMAIN,
+      endpointId: networkEndpointIdForEntry(entryId),
+      coalesceKey: `netprobe:${entryId}`,
+      createdAtMs: Date.now(),
+      run: () => this.probe(record.config.host, record.config.probePort),
+    });
     if (this.destroyed || !this.tracked.has(entryId)) return reachable;
+    const prev = this.lastKnownReachable.get(entryId);
+    if (prev !== undefined && prev !== reachable) {
+      this.recentTransitionUntilMs = Date.now() + 30_000;
+    }
+    this.lastKnownReachable.set(entryId, reachable);
     const endpointId = networkEndpointIdForEntry(entryId);
     await this.homeService.updateEndpointState(endpointId, {
       connectivity: reachable,
@@ -226,9 +244,22 @@ export class HubNetworkDeviceService implements OnModuleDestroy {
 
   private ensurePollLoop(): void {
     if (this.destroyed || this.pollTimer || this.tracked.size === 0) return;
-    this.pollTimer = setInterval(() => {
-      void this.pollAll().catch(() => undefined);
-    }, POLL_INTERVAL_MS);
-    this.pollTimer.unref?.();
+    const scheduleNext = () => {
+      if (this.destroyed || this.tracked.size === 0) {
+        this.pollTimer = undefined;
+        return;
+      }
+      const nextDelayMs =
+        Date.now() < this.recentTransitionUntilMs
+          ? Math.min(5_000, POLL_INTERVAL_MS)
+          : Math.max(POLL_INTERVAL_MS, 45_000);
+      this.pollTimer = setTimeout(() => {
+        void this.pollAll()
+          .catch(() => undefined)
+          .finally(() => scheduleNext());
+      }, nextDelayMs);
+      this.pollTimer.unref?.();
+    };
+    scheduleNext();
   }
 }

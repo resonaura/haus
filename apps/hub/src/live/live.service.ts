@@ -11,6 +11,7 @@ import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { WebSocket } from 'ws';
 import { HubAuthService } from '../auth/service.js';
 import { HUB_AUTH_SERVICE } from '../auth/tokens.js';
+import type { EndpointDeltaPacket } from '@haus/core';
 import type { LiveClientMeta, LivePublishOptions, LiveService, LiveState } from './types.js';
 
 const MAX_LIVE_FRAME_BYTES = 48 * 1024;
@@ -49,6 +50,26 @@ function redactStateChanges(
   return Object.keys(clean).length > 0 ? clean : undefined;
 }
 
+function redactStateDeltas(
+  raw: Record<string, EndpointDeltaPacket> | undefined,
+): Record<string, EndpointDeltaPacket> | undefined {
+  if (!raw) return undefined;
+  const entries = Object.entries(raw);
+  if (entries.length === 0 || entries.length > MAX_LIVE_ENDPOINTS_PER_FRAME) return undefined;
+  const clean: Record<string, EndpointDeltaPacket> = {};
+  for (const [endpointId, packet] of entries) {
+    const safeChanged = redactLiveValue(packet.changed, 0);
+    clean[endpointId] = {
+      ...packet,
+      changed:
+        safeChanged && typeof safeChanged === 'object' && !Array.isArray(safeChanged)
+          ? (safeChanged as Record<string, unknown>)
+          : {},
+    };
+  }
+  return Object.keys(clean).length > 0 ? clean : undefined;
+}
+
 interface WebSocketWithAlive extends WebSocket {
   isAlive?: boolean;
   sessionId?: string;
@@ -72,6 +93,8 @@ export class HubLiveService implements LiveService, OnModuleDestroy {
   private authValidator: (header: string | undefined) => boolean;
   private readonly clients = new Set<WebSocketWithAlive>();
   private heartbeatTimer?: NodeJS.Timeout;
+  private heartbeatIntervalMs = 5000;
+  private lastNonHeartbeatBroadcastAtMs = 0;
 
   constructor(
     @Optional()
@@ -101,7 +124,10 @@ export class HubLiveService implements LiveService, OnModuleDestroy {
           }
         }
       }
-      this.publish('heartbeat');
+      const nowMs = Date.now();
+      if (nowMs - this.lastNonHeartbeatBroadcastAtMs >= this.heartbeatIntervalMs) {
+        this.publish('heartbeat');
+      }
     }, 5000);
     this.heartbeatTimer.unref();
   }
@@ -137,23 +163,32 @@ export class HubLiveService implements LiveService, OnModuleDestroy {
       this.authValidator = options.authValidator;
     }
     if (options.heartbeatMs) {
+      this.heartbeatIntervalMs = options.heartbeatMs;
       if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
       this.heartbeatTimer = setInterval(() => {
-        this.publish('heartbeat');
+        if (Date.now() - this.lastNonHeartbeatBroadcastAtMs >= this.heartbeatIntervalMs) {
+          this.publish('heartbeat');
+        }
       }, options.heartbeatMs);
       this.heartbeatTimer.unref();
     }
   }
 
   publish(topic: string, options?: LivePublishOptions): void {
+    if (topic !== 'heartbeat') {
+      this.lastNonHeartbeatBroadcastAtMs = Date.now();
+    }
     if (this.clients.size === 0) {
       this.sequence += 1;
       return;
     }
     const state = this.getState(topic, options);
     let payload = JSON.stringify(state);
-    if (state.stateChanges && Buffer.byteLength(payload, 'utf8') > MAX_LIVE_FRAME_BYTES) {
-      const { stateChanges: _omitted, ...compact } = state;
+    if (
+      (state.stateChanges || state.stateDeltas) &&
+      Buffer.byteLength(payload, 'utf8') > MAX_LIVE_FRAME_BYTES
+    ) {
+      const { stateChanges: _omitted, stateDeltas: _omittedDeltas, ...compact } = state;
       payload = JSON.stringify(compact);
     }
     for (const socket of this.clients) {
@@ -178,15 +213,18 @@ export class HubLiveService implements LiveService, OnModuleDestroy {
   getState(topic = 'home', options?: LivePublishOptions): LiveState {
     this.sequence += 1;
     const stateChanges = redactStateChanges(options?.stateChanges);
+    const stateDeltas = redactStateDeltas(options?.stateDeltas);
     return {
       protocol: 1,
       instance: this.instance,
       sequence: this.sequence,
       topic,
       revision: this.revision,
+      ...(options?.homeRevision !== undefined ? { homeRevision: options.homeRevision } : {}),
       connected: this.connected,
       ...(this.sourcesProvider ? { sources: this.sourcesProvider() } : {}),
       ...(stateChanges ? { stateChanges } : {}),
+      ...(stateDeltas ? { stateDeltas } : {}),
       ...(options?.registryChanged !== undefined
         ? { registryChanged: options.registryChanged }
         : {}),

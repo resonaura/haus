@@ -75,7 +75,11 @@ import { ClusterLeaseService } from '../cluster/coordination/leases.js';
 import { ClusterOrchestrator } from '../cluster/coordination/orchestrator.js';
 import { ClusterSyncService } from '../cluster/sync/service.js';
 import { HomeClusterCoordinator } from './cluster-apps.js';
-import { createHomeIoPipeline, initializeHomeRulesAndCluster } from './home-wiring.js';
+import {
+  createHomeIoPipeline,
+  initializeHomeRulesAndCluster,
+  type HomeNetworkRuntime,
+} from './home-wiring.js';
 import type { AdaptiveLightingConfig } from '@haus/core/optimistic';
 import type { AdaptiveLightingEngine } from './adaptive/service.js';
 
@@ -105,6 +109,7 @@ export class StandaloneHomeService implements OnModuleInit, OnModuleDestroy {
   private readonly installedApps = new Map<string, InstalledAppEntry>();
   private readonly identities = createAppIdentities();
   public readonly apps: Apps;
+  public readonly network: HomeNetworkRuntime;
   public readonly automationExecutor: AutomationExecutor;
   public readonly automationEngine: LocalAutomationEngine;
   public readonly appManager: StandaloneAppManager;
@@ -128,7 +133,7 @@ export class StandaloneHomeService implements OnModuleInit, OnModuleDestroy {
       clusterOrchestrator,
     );
     this.persistence = new StandaloneHomePersistence(transactions);
-    const { statsTracker, livePublisher, endpointReadings, commands } = createHomeIoPipeline({
+    const io = createHomeIoPipeline({
       devices: this.devices,
       actionQueue: this.actionQueue,
       endpointStates: this.endpointStates,
@@ -141,10 +146,11 @@ export class StandaloneHomeService implements OnModuleInit, OnModuleDestroy {
       statsStore: this.statsStore,
       liveService: this.liveService,
     });
-    this.statsTracker = statsTracker;
-    this.livePublisher = livePublisher;
-    this.endpointReadings = endpointReadings;
-    this.commands = commands;
+    this.statsTracker = io.statsTracker;
+    this.livePublisher = io.livePublisher;
+    this.endpointReadings = io.endpointReadings;
+    this.commands = io.commands;
+    this.network = io.network;
     ({ apps: this.apps, appManager: this.appManager } = createStandaloneAppManager(
       this.installedApps,
       this.identities,
@@ -177,7 +183,7 @@ export class StandaloneHomeService implements OnModuleInit, OnModuleDestroy {
       operateApp: (appId, op, opts) => this.operateApp('cluster', appId, op, opts),
       registerAlias: (alias, canonicalId) => this.registerAlias(alias, canonicalId),
       publishDevices: () => this.publishDevices(),
-      publishState: (epId, state) => this.livePublisher.publishState(epId, state),
+      publishState: (epId, state, patch) => this.livePublisher.publishState(epId, state, patch),
       isAppRunning: (appId) => this.appManager.isAppRunning(appId),
     });
     this.roomManager = wired.roomManager;
@@ -316,19 +322,12 @@ export class StandaloneHomeService implements OnModuleInit, OnModuleDestroy {
     this.statsTracker.remove(endpointId);
   }
 
+  private resolveIds = (ids: readonly string[]) => ids.map((id) => this.resolveEndpointId(id));
   getEndpointHistory(endpointIds: readonly string[], fromMs: number, toMs: number) {
-    return this.statsTracker.query(
-      endpointIds.map((id) => this.resolveEndpointId(id)),
-      fromMs,
-      toMs,
-    );
+    return this.statsTracker.query(this.resolveIds(endpointIds), fromMs, toMs);
   }
   getEndpointHistoryAsync(endpointIds: readonly string[], fromMs: number, toMs: number) {
-    return this.statsTracker.queryAsync(
-      endpointIds.map((id) => this.resolveEndpointId(id)),
-      fromMs,
-      toMs,
-    );
+    return this.statsTracker.queryAsync(this.resolveIds(endpointIds), fromMs, toMs);
   }
 
   listAdaptiveLightingConfigs() {
@@ -359,7 +358,7 @@ export class StandaloneHomeService implements OnModuleInit, OnModuleDestroy {
       );
       if (!update) return undefined;
       this.endpointStates.set(canonicalEpId, update.current);
-      this.livePublisher.publishState(canonicalEpId, update.current);
+      this.livePublisher.publishState(canonicalEpId, update.current, patch);
       return { ...update, device: resolved.device, priorSnapshot };
     });
     if (!outcome) return;

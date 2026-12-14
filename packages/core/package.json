@@ -197,6 +197,12 @@
       "react-native": "./src/integrations/index.ts",
       "development": "./src/integrations/index.ts",
       "default": "./dist/integrations/index.js"
+    },
+    "./scheduler": {
+      "types": "./src/scheduler/index.ts",
+      "react-native": "./src/scheduler/index.ts",
+      "development": "./src/scheduler/index.ts",
+      "default": "./dist/scheduler/index.js"
     }
   },
   "scripts": {

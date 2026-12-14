@@ -45,12 +45,18 @@ export interface HomeState<S, V, A> {
   entitiesFreshness: SnapshotFreshness;
   lastLiveAt: string | null;
   revision: number;
+  syncHomeRevision?: number;
+  needsFullResync?: boolean;
   commandErrors: Readonly<Record<string, string>>;
   commandNotice: string | null;
   hydrateSnapshot(homeId: string, snapshot: S): void;
   hydrateLiveSnapshot(homeId: string, snapshot: S): void;
   syncLiveSnapshot(homeId: string, snapshot: S): void;
   applyObservation(homeId: string, observation: ValueObservation<V>): void;
+  trackSyncRevision?(homeRevision: number): {
+    readonly accepted: boolean;
+    readonly resyncRequired: boolean;
+  };
   confirmedSnapshot(): S | null;
   connectHome(homeId: string, cachedSnapshot?: S): Promise<void>;
   disconnect(): void;

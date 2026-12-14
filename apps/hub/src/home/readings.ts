@@ -1,6 +1,15 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import { isDeepStrictEqual } from 'node:util';
-import type { HausDevice, HausEndpoint, SourceServiceRef, TriggerEvent } from '@haus/core';
+import {
+  UnifiedDeviceStateCache,
+  type EndpointDeltaPacket,
+  type HausDevice,
+  type HausEndpoint,
+  type LiveDeltaEnvelope,
+  type SourceServiceRef,
+  type StateSyncMetrics,
+  type TriggerEvent,
+} from '@haus/core';
 import type { LiveService } from '../live/types.js';
 import type { StandaloneHomePersistence } from './home.persistence.js';
 
@@ -176,19 +185,27 @@ export class EndpointReadings {
       if (hadPrev && isDeepStrictEqual(prev, state)) continue;
       this.states.set(endpoint.id, state);
       void this.store.save('endpoint_state', endpoint.id, state);
-      if (Object.keys(state).length > 0 && !isDeepStrictEqual(prev, state)) {
-        this.onStateUpdated?.(endpoint.id, state, state);
+      const deltaPatch: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(state)) {
+        if (!isDeepStrictEqual(prev[k], v)) {
+          deltaPatch[k] = v;
+        }
+      }
+      if (Object.keys(deltaPatch).length > 0) {
+        this.onStateUpdated?.(endpoint.id, state, deltaPatch);
       }
     }
   }
 }
 
 /**
- * Coalesces same-tick endpoint state deltas via microtask (0ms timer wait) and pushes them
- * directly over LiveService so frontends update immediately without full snapshot reloads.
+ * Coalesces same-tick endpoint field deltas via microtask (0ms timer wait), maintains monotonic
+ * revisions & replay log in UnifiedDeviceStateCache, and skips unchanged/duplicate emissions.
  */
 export class LiveDevicePublisher {
-  private readonly pendingStates = new Map<string, Record<string, unknown>>();
+  private readonly pendingChanges = new Map<string, Record<string, unknown>>();
+  private readonly pendingDeltas = new Map<string, EndpointDeltaPacket>();
+  private readonly stateCache = new UnifiedDeviceStateCache();
   private pendingRegistry = false;
   private microtaskScheduled = false;
   private immediateHandle?: NodeJS.Immediate;
@@ -198,14 +215,40 @@ export class LiveDevicePublisher {
     private readonly listeners: ReadonlySet<() => void>,
   ) {}
 
-  publishState(endpointId: string, fullState: Record<string, unknown>): void {
-    this.pendingStates.set(endpointId, { ...fullState });
+  publishState(
+    endpointId: string,
+    fullState: Record<string, unknown>,
+    patch?: Record<string, unknown>,
+  ): void {
+    const candidate = patch && Object.keys(patch).length > 0 ? patch : fullState;
+    const packet = this.stateCache.applyReported(endpointId, candidate, {
+      source: patch ? 'reported' : 'snapshot',
+    });
+    if (!packet) return;
+
+    const merged = { ...this.pendingChanges.get(endpointId), ...packet.changed };
+    this.pendingChanges.set(endpointId, merged);
+    const prevDelta = this.pendingDeltas.get(endpointId);
+    this.pendingDeltas.set(endpointId, {
+      ...packet,
+      prevRev: prevDelta?.prevRev ?? packet.prevRev,
+      changed: merged,
+    });
+
     if (this.microtaskScheduled) return;
     this.microtaskScheduled = true;
     queueMicrotask(() => {
       this.microtaskScheduled = false;
       this.flush();
     });
+  }
+
+  getReplaySince(sinceRevision: number): LiveDeltaEnvelope {
+    return this.stateCache.buildReplaySince(sinceRevision);
+  }
+
+  getSyncMetrics(): StateSyncMetrics {
+    return this.stateCache.getMetrics();
   }
 
   publishRegistry(): void {
@@ -223,7 +266,8 @@ export class LiveDevicePublisher {
       clearImmediate(this.immediateHandle);
       this.immediateHandle = undefined;
     }
-    this.pendingStates.clear();
+    this.pendingChanges.clear();
+    this.pendingDeltas.clear();
     this.pendingRegistry = false;
   }
 
@@ -235,12 +279,16 @@ export class LiveDevicePublisher {
     const registryChanged = this.pendingRegistry;
     this.pendingRegistry = false;
     const stateChanges =
-      this.pendingStates.size > 0 ? Object.fromEntries(this.pendingStates.entries()) : undefined;
-    this.pendingStates.clear();
-    if (!registryChanged && !stateChanges) return;
+      this.pendingChanges.size > 0 ? Object.fromEntries(this.pendingChanges.entries()) : undefined;
+    const stateDeltas =
+      this.pendingDeltas.size > 0 ? Object.fromEntries(this.pendingDeltas.entries()) : undefined;
+    this.pendingChanges.clear();
+    this.pendingDeltas.clear();
+    if (!registryChanged && !stateChanges && !stateDeltas) return;
 
     this.liveService?.publish('devices', {
       ...(stateChanges ? { stateChanges } : {}),
+      ...(stateDeltas ? { stateDeltas, homeRevision: this.stateCache.getHomeRevision() } : {}),
       registryChanged,
     });
     for (const listener of this.listeners) {

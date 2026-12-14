@@ -1,0 +1,49 @@
+# Haus — A thoughtful home.
+# Copyright © 2026 Andrii Vynohradov. All rights reserved.
+# Licensed under the GNU General Public License v3.0 or later; see LICENSE.
+# SPDX-License-Identifier: GPL-3.0-or-later.
+
+name: Network Chaos, Recovery Torture & Soak
+on:
+  schedule:
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+    inputs:
+      soak_hours:
+        description: 'Virtual soak hours to execute (24, 72, 168)'
+        required: false
+        default: '168'
+permissions:
+  contents: read
+jobs:
+  chaos-and-soak:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '26'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @haus/core build
+      - name: Run TS chaos, APOCALYPSE, 10k-reconnect torture & benchmark suites
+        run: >
+          pnpm exec vitest run
+          packages/core/test/hub/scheduler-sync.test.ts
+          packages/core/test/hub/chaos-apocalypse.test.ts
+          packages/core/test/hub/network-recovery-torture.test.ts
+      - name: Run C11 ASan/UBSan scheduler, delta fuzzer & 168h recovery torture
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -O2 \
+            -I firmware/nano/components \
+            firmware/nano/components/scheduler.c firmware/nano/components/net/wifi_recovery.c \
+            firmware/nano/fixtures/scheduler_recovery_chaos.c -o /tmp/c11_chaos
+          /tmp/c11_chaos
+      - name: Run accelerated 24h / 72h / 168h virtual soak matrix
+        run: |
+          mkdir -p .cache/nano
+          node firmware/nano/tools/soak.ts --hours 24 --devices 200
+          node firmware/nano/tools/soak.ts --hours 72 --devices 200
+          node firmware/nano/tools/soak.ts --hours "${{ github.event.inputs.soak_hours || '168' }}" --devices 500

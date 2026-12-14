@@ -14,17 +14,30 @@ import type { StatsStore } from '../stats/stats.store.js';
 import type { StatsCollector } from '../stats/stats.collector.js';
 import type { LiveService } from '../live/types.js';
 import {
+  AutonomousNetworkRecoveryManager,
+  HausNetworkScheduler,
+  UnifiedDiscoveryCoordinator,
+  type AtomicRoomMoveCoordinator,
   type DeviceRegistry,
   type EntityActionQueue,
   type ExecutionHistoryRecord,
   type HausAutomationRule,
   type HausScene,
   type HausScript,
+  type LiveDeltaEnvelope,
   type NotificationActionPayload,
   type Room,
-  type AtomicRoomMoveCoordinator,
+  type StateSyncMetrics,
   type TriggerEvent,
 } from '@haus/core';
+
+export interface HomeNetworkRuntime {
+  readonly scheduler: HausNetworkScheduler;
+  readonly recovery: AutonomousNetworkRecoveryManager;
+  readonly discovery: UnifiedDiscoveryCoordinator;
+  getSyncReplay(sinceRevision: number): LiveDeltaEnvelope;
+  getSyncMetrics(): StateSyncMetrics;
+}
 import type { InstalledAppEntry } from './app-driver.js';
 import {
   attachHomeAppCoordinator,
@@ -74,7 +87,7 @@ export function createHomeIoPipeline(deps: {
     deps.endpointStates,
     deps.persistence,
     (endpointId, fullState, patch) => {
-      livePublisher.publishState(endpointId, fullState);
+      livePublisher.publishState(endpointId, fullState, patch);
       onStateUpdated(endpointId, fullState, patch);
     },
   );
@@ -84,13 +97,26 @@ export function createHomeIoPipeline(deps: {
     deps.endpointStates,
     deps.persistence,
     deps.resolveEndpointId,
-    (epId, state) => livePublisher.publishState(epId, state),
+    (epId, state, patch) => livePublisher.publishState(epId, state, patch),
     deps.dispatchAutomationEvent,
     onStateUpdated,
     (dev, epId, cap, cmd, params) =>
       deps.clusterCoordinator.forwardDeviceCommand(dev, epId, cap, cmd, params),
   );
-  return { statsTracker, livePublisher, endpointReadings, commands };
+  const network: HomeNetworkRuntime = {
+    scheduler: new HausNetworkScheduler(),
+    recovery: new AutonomousNetworkRecoveryManager(),
+    discovery: new UnifiedDiscoveryCoordinator(),
+    getSyncReplay: (sinceRevision) => livePublisher.getReplaySince(sinceRevision),
+    getSyncMetrics: () => livePublisher.getSyncMetrics(),
+  };
+  return {
+    statsTracker,
+    livePublisher,
+    endpointReadings,
+    commands,
+    network,
+  };
 }
 
 export interface HomeWiringDeps {
@@ -127,7 +153,11 @@ export interface HomeWiringDeps {
   ) => Promise<AppOperationResult>;
   readonly registerAlias: (alias: string, canonicalId: string) => Promise<void>;
   readonly publishDevices: () => void;
-  readonly publishState?: (endpointId: string, state: Record<string, unknown>) => void;
+  readonly publishState?: (
+    endpointId: string,
+    state: Record<string, unknown>,
+    patch?: Record<string, unknown>,
+  ) => void;
   readonly isAppRunning?: (appId: string) => boolean;
 }
 

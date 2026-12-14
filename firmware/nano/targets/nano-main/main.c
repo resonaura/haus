@@ -28,6 +28,9 @@
 #include "partition.h"
 #include "pool.h"
 #include "protocols.h"
+#include "scheduler.h"
+#include "state_sync.h"
+#include "net/wifi_recovery.h"
 
 #if CONFIG_IDF_TARGET_ESP32P4
 #include "diagnostics.h"
@@ -74,6 +77,10 @@ static haus_hap_pairing_t nano_hap_pairings[2];
 static haus_esp_state_ctx_t nano_state_ctx;
 static haus_snapshot_store_t nano_store;
 static haus_backoff_t wifi_backoff;
+static haus_net_scheduler_t nano_sched;
+static haus_state_cache_t nano_state_cache;
+static haus_wifi_recovery_t nano_wifi_rec;
+static esp_timer_handle_t wifi_retry_timer;
 static TaskHandle_t main_task_handle;
 static uint32_t boot_ready_ms;
 
@@ -211,15 +218,44 @@ static haus_cmd_result_t nano_dispatch_cmd(void *ctx, uint64_t key, const haus_d
     return ok ? HAUS_CMD_OK : HAUS_CMD_FAILED;
 }
 
+static void on_wifi_retry_timer(void *arg) {
+    (void)arg;
+    if (haus_wifi_rec_lan_ready(&nano_wifi_rec)) return;
+    (void)haus_wifi_rec_begin_connect(&nano_wifi_rec);
+    (void)esp_wifi_connect();
+}
+
 static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data) {
     (void)arg;
-    (void)data;
     uint64_t now_ms = (uint64_t)(esp_timer_get_time() / 1000LL);
-    if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
+    if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
+        (void)haus_wifi_rec_begin_connect(&nano_wifi_rec);
+    } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_CONNECTED) {
+        (void)haus_wifi_rec_on_associated(&nano_wifi_rec);
+    } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
+        wifi_event_sta_disconnected_t *ev = (wifi_event_sta_disconnected_t *)data;
+        haus_rec_reason_t reason = HAUS_REC_REASON_UNKNOWN;
+        if (ev && (ev->reason == WIFI_REASON_AUTH_FAIL || ev->reason == WIFI_REASON_HANDSHAKE_TIMEOUT)) {
+            reason = HAUS_REC_REASON_AUTH_FAIL;
+        } else if (ev && ev->reason == WIFI_REASON_BEACON_TIMEOUT) {
+            reason = HAUS_REC_REASON_BEACON_TIMEOUT;
+        } else if (ev && ev->reason == WIFI_REASON_NO_AP_FOUND) {
+            reason = HAUS_REC_REASON_AP_GONE;
+        }
         (void)haus_backoff_record_failure(&wifi_backoff, now_ms);
-        haus_diag_record(&nano_diag, now_ms, 1U, 1U, (int32_t)wifi_backoff.failures);
+        haus_wifi_rec_decision_t dec = haus_wifi_rec_on_failure(&nano_wifi_rec, reason, now_ms);
+        haus_diag_record(&nano_diag, now_ms, 1U, (uint16_t)dec.escalation,
+                         (int32_t)nano_wifi_rec.consecutive_failures);
+        if (wifi_retry_timer) {
+            (void)esp_timer_stop(wifi_retry_timer);
+            (void)esp_timer_start_once(wifi_retry_timer, (uint64_t)dec.next_retry_delay_ms * 1000ULL);
+        }
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         haus_backoff_reset(&wifi_backoff);
+        (void)haus_wifi_rec_on_got_ip(&nano_wifi_rec, now_ms, true);
+        if (wifi_retry_timer) (void)esp_timer_stop(wifi_retry_timer);
+    } else if (base == IP_EVENT && id == IP_EVENT_STA_LOST_IP) {
+        (void)haus_wifi_rec_on_failure(&nano_wifi_rec, HAUS_REC_REASON_IP_LOST, now_ms);
     }
 }
 
@@ -246,18 +282,21 @@ static void report_metrics(const char *phase, int stage_idx) {
     m.queue_drops = nano_auto.queue_drops;
     haus_heap_thresholds_t thr = haus_default_heap_thresholds(m.free_psram_bytes > 0U);
     m.degrade_level = haus_eval_degradation(&m, &thr);
+    haus_net_scheduler_set_degrade(&nano_sched, m.degrade_level);
     if (stage_idx >= 0 && stage_idx < (int)HAUS_MEM_STAGE_COUNT) {
         haus_mem_profile_record(&nano_mem_profile, (haus_mem_stage_t)stage_idx, &m,
                                 (uint64_t)(esp_timer_get_time() / 1000LL));
     }
     printf(
         "haus metrics phase=%s free=%lu min=%lu largest=%lu frag=%u psram=%lu hwm=%lu boot_ms=%lu "
-        "degrade=%u state_gen=%lu\n",
+        "degrade=%u state_gen=%lu wifi=%s sched_exec=%lu\n",
         phase, (unsigned long)m.free_internal_bytes, (unsigned long)m.min_free_internal_bytes,
         (unsigned long)m.largest_free_block_bytes, (unsigned)m.fragmentation_pct,
         (unsigned long)m.free_psram_bytes, (unsigned long)m.main_stack_hwm_bytes,
         (unsigned long)m.boot_time_ms, (unsigned)m.degrade_level,
-        (unsigned long)nano_store.active_generation);
+        (unsigned long)nano_store.active_generation,
+        haus_wifi_rec_state_name(nano_wifi_rec.state),
+        (unsigned long)nano_sched.executed);
 }
 
 void app_main(void) {
@@ -275,6 +314,11 @@ void app_main(void) {
     haus_backoff_init(&wifi_backoff, 1000U, 60000U);
 
     uint64_t now_ms = (uint64_t)(esp_timer_get_time() / 1000LL);
+    haus_net_scheduler_init(&nano_sched);
+    haus_state_cache_init(&nano_state_cache);
+    haus_wifi_rec_init(&nano_wifi_rec, now_ms, 0x77001U, true);
+    const esp_timer_create_args_t retry_args = {.callback = on_wifi_retry_timer, .name = "wrec"};
+    (void)esp_timer_create(&retry_args, &wifi_retry_timer);
     haus_clock_init(&nano_clock, now_ms, NULL);
     haus_auto_ports_t auto_ports = {
         .ctx = NULL, .read_state = nano_read_state, .dispatch_cmd = nano_dispatch_cmd};
@@ -304,6 +348,8 @@ void app_main(void) {
     ESP_ERROR_CHECK(
         esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_wifi_event, NULL));
     ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_wifi_event, NULL));
+    ESP_ERROR_CHECK(
+        esp_event_handler_register(IP_EVENT, IP_EVENT_STA_LOST_IP, on_wifi_event, NULL));
 
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
     cfg.nvs_enable = false;
@@ -335,6 +381,11 @@ void app_main(void) {
         uint64_t t_ms = (uint64_t)(esp_timer_get_time() / 1000LL);
         (void)haus_clock_advance_mono(&nano_clock, t_ms);
         (void)haus_auto_tick(&nano_auto);
+        (void)haus_net_scheduler_pump(&nano_sched, t_ms, 8U);
+        if (haus_wifi_rec_lan_ready(&nano_wifi_rec)) {
+            size_t r_exec = 0U, r_exp = 0U;
+            (void)haus_wifi_rec_drain_batch(&nano_wifi_rec, t_ms, 4U, &r_exec, &r_exp);
+        }
         ticks++;
         if ((ticks % 30U) == 0U) {
 #if CONFIG_IDF_TARGET_ESP32P4

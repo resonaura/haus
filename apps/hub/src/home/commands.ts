@@ -199,7 +199,11 @@ export class HomeCommands {
     private readonly states: Map<string, Record<string, unknown>>,
     private readonly persistence: Pick<StandaloneHomePersistence, 'save'>,
     private readonly resolveEndpointId: (id: string) => string,
-    private readonly publishState: (endpointId: string, state: Record<string, unknown>) => void,
+    private readonly publishState: (
+      endpointId: string,
+      state: Record<string, unknown>,
+      patch?: Record<string, unknown>,
+    ) => void,
     private readonly dispatch: (event: TriggerEvent) => Promise<readonly ExecutionHistoryRecord[]>,
     private readonly onStateUpdated?: (
       endpointId: string,
@@ -381,11 +385,6 @@ export class HomeCommands {
             handler.execute(canonicalId, dispatchCapability, active.command, active.parameters))()
         : undefined;
       void execPromise?.catch(() => undefined);
-      this.publishState(canonicalId, current);
-      // Persist asynchronously so device commands never stall 25ms waiting on SQLite batching.
-      void this.persistence.save('endpoint_state', canonicalId, current).catch(() => {
-        process.emitWarning('home_endpoint_state_persist_failed');
-      });
       const patch: Record<string, unknown> = {
         ...active.parameters,
         ...(clearedEffect ? { effect: null } : {}),
@@ -400,6 +399,11 @@ export class HomeCommands {
         patch.state = current.state;
         patch.on_off = current.on_off;
       }
+      this.publishState(canonicalId, current, patch);
+      // Persist asynchronously so device commands never stall 25ms waiting on SQLite batching.
+      void this.persistence.save('endpoint_state', canonicalId, current).catch(() => {
+        process.emitWarning('home_endpoint_state_persist_failed');
+      });
       this.onStateUpdated?.(canonicalId, current, patch);
       if (execPromise) {
         await execPromise;

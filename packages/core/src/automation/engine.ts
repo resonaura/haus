@@ -56,23 +56,37 @@ export function calculatePercentiles(samples: readonly number[]): LatencyMetrics
   };
 }
 
+function canonicalPropertyKeys(property: string | undefined): readonly string[] {
+  if (!property) return ['*'];
+  if (property === 'power' || property === 'on_off') return ['power', 'on_off'];
+  return [property];
+}
+
 export interface LocalAutomationEngineOptions {
   readonly maxQueuedPerRule?: number;
+  readonly maxCascadeDepth?: number;
   readonly resolveEndpointId?: (id: string) => string;
 }
 
 export class LocalAutomationEngine {
   private readonly rulesById = new Map<string, CompiledAutomationRule>();
   private readonly stateIndex = new Map<string, Set<string>>();
+  private readonly statePropIndex = new Map<string, Set<string>>();
   private readonly eventIndex = new Map<string, Set<string>>();
   private readonly numericIndex = new Map<string, Set<string>>();
+  private readonly numericPropIndex = new Map<string, Set<string>>();
   private readonly executor: AutomationExecutor;
   private readonly maxQueuedPerRule: number;
+  private readonly maxCascadeDepth: number;
   private readonly resolveEndpointId?: (id: string) => string;
 
   private readonly activeCountByRule = new Map<string, number>();
   private readonly activeAbortByRule = new Map<string, AbortController>();
   private readonly queueTailByRule = new Map<string, Promise<unknown>>();
+  private dispatchDepth = 0;
+  private candidatesEvaluated = 0;
+  private evaluationsSkippedByPropIndex = 0;
+  private cascadesSuppressed = 0;
 
   constructor(
     private readonly env: AutomationExecutorEnvironment,
@@ -80,7 +94,17 @@ export class LocalAutomationEngine {
   ) {
     this.executor = new AutomationExecutor(env);
     this.maxQueuedPerRule = options.maxQueuedPerRule ?? 32;
+    this.maxCascadeDepth = options.maxCascadeDepth ?? 8;
     this.resolveEndpointId = options.resolveEndpointId;
+  }
+
+  private addToIndex(index: Map<string, Set<string>>, key: string, ruleId: string): void {
+    let set = index.get(key);
+    if (!set) {
+      set = new Set();
+      index.set(key, set);
+    }
+    set.add(ruleId);
   }
 
   registerRule(rule: HausAutomationRule): void {
@@ -94,35 +118,28 @@ export class LocalAutomationEngine {
         case 'state': {
           const epIds = new Set<string>([trigger.endpointId]);
           if (resolve && trigger.endpointId) epIds.add(resolve(trigger.endpointId));
+          const propKeys = canonicalPropertyKeys(trigger.property);
           for (const epId of epIds) {
-            let set = this.stateIndex.get(epId);
-            if (!set) {
-              set = new Set();
-              this.stateIndex.set(epId, set);
+            this.addToIndex(this.stateIndex, epId, rule.id);
+            for (const propKey of propKeys) {
+              this.addToIndex(this.statePropIndex, `${epId}\0${propKey}`, rule.id);
             }
-            set.add(rule.id);
           }
           break;
         }
         case 'event': {
-          let set = this.eventIndex.get(trigger.eventType);
-          if (!set) {
-            set = new Set();
-            this.eventIndex.set(trigger.eventType, set);
-          }
-          set.add(rule.id);
+          this.addToIndex(this.eventIndex, trigger.eventType, rule.id);
           break;
         }
         case 'numeric_state': {
           const epIds = new Set<string>([trigger.endpointId]);
           if (resolve && trigger.endpointId) epIds.add(resolve(trigger.endpointId));
+          const propKeys = canonicalPropertyKeys(trigger.property);
           for (const epId of epIds) {
-            let set = this.numericIndex.get(epId);
-            if (!set) {
-              set = new Set();
-              this.numericIndex.set(epId, set);
+            this.addToIndex(this.numericIndex, epId, rule.id);
+            for (const propKey of propKeys) {
+              this.addToIndex(this.numericPropIndex, `${epId}\0${propKey}`, rule.id);
             }
-            set.add(rule.id);
           }
           break;
         }
@@ -133,8 +150,10 @@ export class LocalAutomationEngine {
   unregisterRule(ruleId: string): void {
     this.rulesById.delete(ruleId);
     for (const set of this.stateIndex.values()) set.delete(ruleId);
+    for (const set of this.statePropIndex.values()) set.delete(ruleId);
     for (const set of this.eventIndex.values()) set.delete(ruleId);
     for (const set of this.numericIndex.values()) set.delete(ruleId);
+    for (const set of this.numericPropIndex.values()) set.delete(ruleId);
     this.activeAbortByRule.get(ruleId)?.abort();
     this.activeAbortByRule.delete(ruleId);
     this.activeCountByRule.delete(ruleId);
@@ -148,13 +167,55 @@ export class LocalAutomationEngine {
 
   private getCandidateRuleIds(event: TriggerEvent): ReadonlySet<string> | undefined {
     switch (event.type) {
-      case 'state':
-        return event.endpointId ? this.stateIndex.get(event.endpointId) : undefined;
+      case 'state': {
+        if (!event.endpointId) return undefined;
+        const allForEp = this.stateIndex.get(event.endpointId);
+        if (!allForEp || allForEp.size === 0) return allForEp;
+        if (!event.property) return allForEp;
+        const propSet = this.statePropIndex.get(`${event.endpointId}\0${event.property}`);
+        const wildcardSet = this.statePropIndex.get(`${event.endpointId}\0*`);
+        if (!propSet && !wildcardSet) {
+          this.evaluationsSkippedByPropIndex += allForEp.size;
+          return undefined;
+        }
+        const merged = new Set<string>();
+        if (propSet) for (const id of propSet) merged.add(id);
+        if (wildcardSet) for (const id of wildcardSet) merged.add(id);
+        this.evaluationsSkippedByPropIndex += Math.max(0, allForEp.size - merged.size);
+        return merged;
+      }
       case 'event':
         return event.eventType ? this.eventIndex.get(event.eventType) : undefined;
-      case 'numeric_state':
-        return event.endpointId ? this.numericIndex.get(event.endpointId) : undefined;
+      case 'numeric_state': {
+        if (!event.endpointId) return undefined;
+        const allForEp = this.numericIndex.get(event.endpointId);
+        if (!allForEp || allForEp.size === 0) return allForEp;
+        if (!event.property) return allForEp;
+        const propSet = this.numericPropIndex.get(`${event.endpointId}\0${event.property}`);
+        const wildcardSet = this.numericPropIndex.get(`${event.endpointId}\0*`);
+        if (!propSet && !wildcardSet) {
+          this.evaluationsSkippedByPropIndex += allForEp.size;
+          return undefined;
+        }
+        const merged = new Set<string>();
+        if (propSet) for (const id of propSet) merged.add(id);
+        if (wildcardSet) for (const id of wildcardSet) merged.add(id);
+        this.evaluationsSkippedByPropIndex += Math.max(0, allForEp.size - merged.size);
+        return merged;
+      }
     }
+  }
+
+  getIndexMetrics(): {
+    readonly candidatesEvaluated: number;
+    readonly evaluationsSkippedByPropIndex: number;
+    readonly cascadesSuppressed: number;
+  } {
+    return {
+      candidatesEvaluated: this.candidatesEvaluated,
+      evaluationsSkippedByPropIndex: this.evaluationsSkippedByPropIndex,
+      cascadesSuppressed: this.cascadesSuppressed,
+    };
   }
 
   private async runCompiledRule(
@@ -213,12 +274,17 @@ export class LocalAutomationEngine {
   }
 
   async dispatch(event: TriggerEvent): Promise<readonly ExecutionHistoryRecord[]> {
+    if (this.dispatchDepth >= this.maxCascadeDepth) {
+      this.cascadesSuppressed += 1;
+      return [];
+    }
     const candidateRuleIds = this.getCandidateRuleIds(event);
     if (!candidateRuleIds || candidateRuleIds.size === 0) return [];
 
     const matched: CompiledAutomationRule[] = [];
 
     for (const ruleId of candidateRuleIds) {
+      this.candidatesEvaluated += 1;
       const rule = this.rulesById.get(ruleId);
       if (!rule || !rule.enabled) continue;
 
@@ -237,7 +303,12 @@ export class LocalAutomationEngine {
       matched.push(rule);
     }
 
-    return this.executeMatchedRules(matched);
+    this.dispatchDepth += 1;
+    try {
+      return await this.executeMatchedRules(matched);
+    } finally {
+      this.dispatchDepth = Math.max(0, this.dispatchDepth - 1);
+    }
   }
 
   /**
@@ -251,6 +322,10 @@ export class LocalAutomationEngine {
       const first = events[0];
       return first ? this.dispatch(first) : [];
     }
+    if (this.dispatchDepth >= this.maxCascadeDepth) {
+      this.cascadesSuppressed += 1;
+      return [];
+    }
 
     const matchedById = new Map<string, CompiledAutomationRule>();
     for (const event of events) {
@@ -259,6 +334,7 @@ export class LocalAutomationEngine {
 
       for (const ruleId of candidateRuleIds) {
         if (matchedById.has(ruleId)) continue;
+        this.candidatesEvaluated += 1;
         const rule = this.rulesById.get(ruleId);
         if (!rule || !rule.enabled) continue;
 
@@ -278,7 +354,12 @@ export class LocalAutomationEngine {
     }
 
     if (matchedById.size === 0) return [];
-    return this.executeMatchedRules(Array.from(matchedById.values()));
+    this.dispatchDepth += 1;
+    try {
+      return await this.executeMatchedRules(Array.from(matchedById.values()));
+    } finally {
+      this.dispatchDepth = Math.max(0, this.dispatchDepth - 1);
+    }
   }
 
   private async executeMatchedRules(

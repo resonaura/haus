@@ -39,6 +39,7 @@ import {
   type TuyaDetectedCamera,
 } from './cameras.js';
 import type { TuyaStoredCredentials } from './types.js';
+import { startTuyaAdaptivePollingLoop } from './polling.js';
 
 const POLL_INTERVAL_MS = Math.max(5_000, Number(process.env.HAUS_TUYA_POLL_MS) || 15_000);
 const SYNC_TIMEOUT_MS = 10_000;
@@ -452,27 +453,26 @@ export class HubTuyaService implements OnModuleDestroy {
 
   private ensurePollingLoop(): void {
     if (this.destroyed || this.pollTimer || process.env.VITEST) return;
-    this.pollTimer = setInterval(() => {
-      if (this.destroyed) return;
-      for (const entryId of this.sessions.keys()) {
-        if (
-          this.clusterLeases &&
-          !this.clusterLeases.shouldRunLocally(`integration:tuya:${entryId}`)
-        ) {
-          continue;
-        }
-        if (!this.disabledEntries.has(entryId)) {
-          this.trackSync(
-            this.syncEntry(entryId).catch((err) => {
-              if (!this.destroyed) {
-                this.logger.warn(`Periodic Tuya sync failed for ${entryId}: ${String(err)}`);
-              }
-            }),
-          );
-        }
-      }
-    }, POLL_INTERVAL_MS);
-    this.pollTimer.unref();
+    startTuyaAdaptivePollingLoop({
+      isDestroyed: () => this.destroyed,
+      getEntryIds: () => this.sessions.keys(),
+      shouldRunLocally: (id) =>
+        !this.clusterLeases || this.clusterLeases.shouldRunLocally(`integration:tuya:${id}`),
+      isDisabled: (id) => this.disabledEntries.has(id),
+      scheduler: this.homeService?.network.scheduler,
+      pollIntervalMs: POLL_INTERVAL_MS,
+      syncEntry: (entryId) =>
+        this.trackSync(
+          this.syncEntry(entryId).catch((err) => {
+            if (!this.destroyed) {
+              this.logger.warn(`Periodic Tuya sync failed for ${entryId}: ${String(err)}`);
+            }
+          }),
+        ),
+      setTimer: (t) => {
+        this.pollTimer = t;
+      },
+    });
   }
 
   private async saveEncryptedCredentials(

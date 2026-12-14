@@ -6,9 +6,12 @@
  */
 
 import type { WebSocket } from 'ws';
+import type { EndpointDeltaPacket } from '@haus/core';
 
 export interface LivePublishOptions {
   readonly stateChanges?: Record<string, Record<string, unknown>>;
+  readonly stateDeltas?: Record<string, EndpointDeltaPacket>;
+  readonly homeRevision?: number;
   readonly registryChanged?: boolean;
 }
 
@@ -18,9 +21,11 @@ export interface LiveState {
   sequence: number;
   topic: string;
   revision: string;
+  homeRevision?: number;
   connected: boolean;
   sources?: unknown[];
   stateChanges?: Record<string, Record<string, unknown>>;
+  stateDeltas?: Record<string, EndpointDeltaPacket>;
   registryChanged?: boolean;
 }
 

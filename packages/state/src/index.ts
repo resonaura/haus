@@ -181,6 +181,8 @@ export function createHomeStore<S, V, A>(options: HomeStoreOptions<S, V, A>) {
       entitiesFreshness: 'none',
       lastLiveAt: null,
       revision: 0,
+      syncHomeRevision: 0,
+      needsFullResync: false,
       commandErrors: {},
       commandNotice: null,
       hydrateSnapshot(homeId, snapshot) {
@@ -223,6 +225,8 @@ export function createHomeStore<S, V, A>(options: HomeStoreOptions<S, V, A>) {
           entitiesFreshness: 'live',
           lastLiveAt: new Date(now()).toISOString(),
           commandNotice: failures.at(-1) ?? state.commandNotice,
+          syncHomeRevision: Math.max(state.syncHomeRevision ?? 0, 0),
+          needsFullResync: false,
           revision: state.revision + 1,
         }));
       },
@@ -241,8 +245,22 @@ export function createHomeStore<S, V, A>(options: HomeStoreOptions<S, V, A>) {
           entitiesFreshness: 'live',
           lastLiveAt: new Date(now()).toISOString(),
           commandNotice: failures.at(-1) ?? state.commandNotice,
+          syncHomeRevision: Math.max(state.syncHomeRevision ?? 0, 0),
+          needsFullResync: false,
           revision: state.revision + 1,
         }));
+      },
+      trackSyncRevision(homeRevision) {
+        const cur = get().syncHomeRevision ?? 0;
+        if (homeRevision <= cur) {
+          return { accepted: false, resyncRequired: false };
+        }
+        if (cur > 0 && homeRevision > cur + 1) {
+          set({ needsFullResync: true });
+          return { accepted: false, resyncRequired: true };
+        }
+        set({ syncHomeRevision: homeRevision, needsFullResync: false });
+        return { accepted: true, resyncRequired: false };
       },
       applyObservation(homeId, observation) {
         const current = get();

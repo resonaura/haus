@@ -148,8 +148,25 @@ export class HomeKitCameras {
       this.identities.set(row.cameraId, JSON.parse(row.value) as Identity);
     }
     await this.loadHap();
-    this.timer = setInterval(() => void this.tick().catch(() => {}), 2000);
-    this.timer.unref();
+    const scheduleNextTick = () => {
+      if (this.stopped) return;
+      const nowMs = this.now();
+      let needsFastTick = false;
+      for (const entry of this.entries.values()) {
+        if (entry.live.size > 0 || (entry.pairUntil ?? 0) > nowMs || !entry.published) {
+          needsFastTick = true;
+          break;
+        }
+      }
+      const delayMs = needsFastTick ? 2_000 : 15_000;
+      this.timer = setTimeout(() => {
+        void this.tick()
+          .catch(() => {})
+          .finally(() => scheduleNextTick());
+      }, delayMs);
+      this.timer.unref();
+    };
+    scheduleNextTick();
     return this;
   }
   private lifecycle: Promise<unknown> = Promise.resolve();
@@ -776,7 +793,7 @@ export class HomeKitCameras {
   }
   async stop() {
     this.stopped = true;
-    clearInterval(this.timer);
+    clearTimeout(this.timer);
     await this.lifecycle;
     for (const entry of this.entries.values()) await this.remove(entry);
     await this.local?.stop();

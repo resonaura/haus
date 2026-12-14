@@ -338,6 +338,10 @@ jobs:
             firmware/nano/components/net/tuya_lan.c firmware/nano/components/net/lan_drivers.c \
             firmware/nano/fixtures/integrations_e2e.c -lcrypto -o /tmp/integrations_e2e
           /tmp/integrations_e2e
+          cc -Wall -Wextra -Werror -std=c11 -fsanitize=address,undefined -O2 -Ifirmware/nano/components \
+            firmware/nano/components/scheduler.c firmware/nano/components/net/wifi_recovery.c \
+            firmware/nano/fixtures/scheduler_recovery_chaos.c -o /tmp/scheduler_recovery_chaos
+          /tmp/scheduler_recovery_chaos
       - name: Compile Dev images without signing or release access
         run: |
           node firmware/nano/tools/cli.ts bootstrap

@@ -43,6 +43,8 @@
     "nano:hil": "node firmware/nano/tools/hil.ts",
     "nano:sbom": "node firmware/nano/tools/sbom.ts",
     "nano:catalog": "node firmware/nano/tools/catalog-gen.ts",
+    "nano:emu": "node firmware/nano/tools/emu.ts",
+    "nano:soak": "node firmware/nano/tools/soak.ts",
     "deploy:hubs": "node scripts/deploy-hubs.ts",
     "catalog:check": "node scripts/ha-catalog.ts check",
     "catalog:generate": "pnpm build:adapters && node scripts/ha-catalog.ts generate",
