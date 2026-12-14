@@ -331,6 +331,9 @@ export class HaFlowDiscoverySyncService
 
   private async dispatchDiscoveries(): Promise<void> {
     if (this.retryRuntimeAt > Date.now()) return;
+    // Passive advertisements stay queued instead of starting Python for nothing (§10.2); they are
+    // delivered once the worker runs, and a user-picked candidate still starts it on demand.
+    if (this.discoveries.size > 0 && !(await this.bridgeService.isRuntimeWanted())) return;
     for (const [key, discovery] of this.discoveries) {
       if (this.destroyed) return;
       const id = discovery.request.discoveryKey;

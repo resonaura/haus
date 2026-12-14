@@ -34,6 +34,8 @@ import { HaFlowRuntimeMaintenance } from './runtime-maintenance.js';
 import { syncHaFlowState } from './state-sync.js';
 import { HaFlowEntryLifecycle } from './entry-lifecycle.js';
 import { HaFlowActions } from './flow-actions.js';
+import { createHaSyncBindings } from './bindings.js';
+import { countPythonEntries, HaFlowIdlePolicy, resolveIdleMs } from './idle.js';
 import {
   getEntityImage,
   getHueSceneDiagnostics,
@@ -71,6 +73,8 @@ export class HaFlowBridgeService implements OnModuleInit, OnModuleDestroy {
   private readonly entryImporter: HaEntryImporter;
   private readonly entryLifecycle: HaFlowEntryLifecycle;
   private readonly flowActions: HaFlowActions;
+  private readonly idlePolicy: HaFlowIdlePolicy;
+  private lastUsedAt = Date.now();
 
   constructor(
     private readonly commissioning: CommissioningService,
@@ -136,41 +140,45 @@ export class HaFlowBridgeService implements OnModuleInit, OnModuleDestroy {
       syncAllState: () => this.syncAllState(),
       logger: this.logger,
     });
+    this.idlePolicy = new HaFlowIdlePolicy(
+      {
+        running: () => Boolean(this.runtime?.isRunning()),
+        pythonEntries: () => countPythonEntries(this.entriesService),
+        busy: async () =>
+          this.runtimeMaintenance.busy ||
+          ((await this.runtime?.listProgressFlows().catch(() => undefined))?.flows.length ?? 1) > 0,
+        lastUsedAt: () => Math.max(this.lastUsedAt, this.runtimeMaintenance.lastUsedAt),
+        stop: () => this.stopIdleRuntime(),
+      },
+      resolveIdleMs(),
+    );
     this.wireHooks();
   }
 
+  /** Passive discovery may start the worker only if it runs anyway or entries need it (§10.2). */
+  async isRuntimeWanted(): Promise<boolean> {
+    return (
+      Boolean(this.runtime?.isRunning()) || (await countPythonEntries(this.entriesService)) > 0
+    );
+  }
+
+  private async stopIdleRuntime(): Promise<void> {
+    if (this.destroyed || this.runtimeMaintenance.busy) return;
+    this.logger.log('Stopping the idle HA flow worker: no Python-backed integration needs it.');
+    const disposed = this.initBridgeSyncOnly();
+    this.startPromise = undefined;
+    this.workerReady = false;
+    await disposed;
+  }
+
   private getSyncBindings() {
-    return {
-      reloadEntries: async () => {
-        const list = await this.entriesService.reload();
-        for (const item of list) {
-          if (item.state !== 'loaded' || item.reason) this.entities.invalidateState(item.entry_id);
-        }
-        return list;
-      },
-      syncRuntimeState: () => this.syncAllState(),
-      removeEntryFromRuntime: async (entryId: string) => {
-        if (this.runtime) {
-          const result = await this.runtime.unloadEntry(entryId);
-          if (!result.ok) throw Error('integration_unload_failed');
-        }
-      },
-      executeLocalDeviceCommand: async (
-        endpointId: string,
-        capability: string,
-        command: string,
-        parameters?: Record<string, unknown>,
-      ) => {
-        if (!this.homeService) return undefined;
-        const receipt = await this.homeService.executeDeviceCommand(
-          endpointId,
-          capability,
-          command,
-          parameters,
-        );
-        return receipt.state;
-      },
-    };
+    return createHaSyncBindings({
+      entries: this.entriesService,
+      entities: this.entities,
+      home: this.homeService,
+      runtime: () => this.runtime,
+      syncAllState: () => this.syncAllState(),
+    });
   }
 
   private wireHooks(): void {
@@ -184,7 +192,7 @@ export class HaFlowBridgeService implements OnModuleInit, OnModuleDestroy {
       await this.handleCatalogUpdated();
     });
     this.entryLifecycle.register();
-    this.initBridgeSyncOnly();
+    void this.initBridgeSyncOnly();
   }
 
   private createBridge(
@@ -202,7 +210,9 @@ export class HaFlowBridgeService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  private initBridgeSyncOnly(pythonBin?: string): void {
+  /** Installs a fresh, not yet started runtime; resolves once the replaced worker has exited. */
+  private initBridgeSyncOnly(pythonBin?: string): Promise<void> {
+    const previous = this.runtime;
     const rt = this.createRuntime(pythonBin);
     this.runtime = rt;
     this.entryImporter.reset();
@@ -211,6 +221,10 @@ export class HaFlowBridgeService implements OnModuleInit, OnModuleDestroy {
       if (!(await this.ensureStarted())) throw new Error('ha_flow_runtime_unavailable');
     });
     this.commissioning.flows.setExternalRuntime(this.bridge);
+    // A replaced runtime must never keep its Python worker alive (it would be orphaned).
+    return previous && previous !== rt
+      ? previous.dispose().catch(() => undefined)
+      : Promise.resolve();
   }
 
   private createRuntime(pythonBin?: string): HaFlowRuntime {
@@ -234,17 +248,22 @@ export class HaFlowBridgeService implements OnModuleInit, OnModuleDestroy {
       process.env.NODE_ENV === 'test'
     )
       return;
-    void this.ensureStarted().catch((err: unknown) => {
-      if (!this.destroyed) {
-        this.logger.warn(
-          `HA flow host background warmup unavailable: ${err instanceof Error ? err.message : String(err)}`,
-        );
-      }
-    });
+    this.idlePolicy.start();
+    // Warm the Python worker only when persisted entries run in it; otherwise start on demand.
+    void countPythonEntries(this.entriesService)
+      .then((count) => (count > 0 ? this.ensureStarted() : undefined))
+      .catch((err: unknown) => {
+        if (!this.destroyed) {
+          this.logger.warn(
+            `HA flow host background warmup unavailable: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        }
+      });
   }
 
   async onModuleDestroy(): Promise<void> {
     this.destroyed = true;
+    this.idlePolicy.stop();
     this.entryLifecycle.dispose();
     await this.entities.close();
     this.clusterHaSync.dispose();
@@ -284,6 +303,7 @@ export class HaFlowBridgeService implements OnModuleInit, OnModuleDestroy {
 
   async ensureStarted(maintenanceOperation = false): Promise<HaConfigFlowBridge | undefined> {
     if (this.destroyed || process.env.HAUS_DISABLE_HA_FLOW === '1') return undefined;
+    this.lastUsedAt = Date.now();
     if (this.workerReady && !this.runtime?.isRunning()) {
       this.workerReady = false;
       this.startPromise = undefined;
@@ -377,16 +397,14 @@ export class HaFlowBridgeService implements OnModuleInit, OnModuleDestroy {
     if (oldRuntime) await oldRuntime.dispose().catch(() => undefined);
     if (this.destroyed || process.env.HAUS_DISABLE_HA_FLOW === '1')
       throw Error('ha_flow_runtime_disabled');
-    this.initBridgeSyncOnly(pythonBin);
+    await this.initBridgeSyncOnly(pythonBin);
+    this.startPromise = undefined;
+    this.workerReady = false;
     const bridge = await this.ensureStarted(true);
-    const runtime = this.currentRuntime();
-    if (!bridge || !runtime) throw Error('ha_flow_runtime_unavailable');
-    const health = await runtime.health();
+    const health = bridge ? await this.getRuntimeHealth() : undefined;
+    if (!health) throw Error('ha_flow_runtime_unavailable');
     if (!health.ok) throw Error('ha_flow_runtime_unhealthy');
     return health;
-  }
-  private currentRuntime(): HaFlowRuntime | undefined {
-    return this.runtime;
   }
   async listProgressFlows(): Promise<readonly ExternalFlowProgressEntry[]> {
     const bridge = await this.ensureStarted().catch(() => this.bridge);
@@ -443,30 +461,23 @@ export class HaFlowBridgeService implements OnModuleInit, OnModuleDestroy {
     return getUpdateReleaseNotes(entityId, this.startFn, this.runtimeFn);
   }
   async addApplicationCredential(input: HaSyncCredentialInput): Promise<StoredAppCredentialPublic> {
-    return this.runtimeMaintenance.run(() => this.addApplicationCredentialAvailable(input));
-  }
-
-  private async addApplicationCredentialAvailable(
-    input: HaSyncCredentialInput,
-  ): Promise<StoredAppCredentialPublic> {
-    const stored = await this.secretsStore.saveCredential(input);
-    this.clusterHaSync.scheduleSync('credential', `ha_app:${input.domain}`);
-    if (this.runtime) {
-      await this.ensureStarted(true)
-        .then(() => this.runtime?.addApplicationCredential(input))
-        .catch(() => undefined);
-    }
-    return stored;
+    return this.runtimeMaintenance.run(async () => {
+      const stored = await this.secretsStore.saveCredential(input);
+      this.clusterHaSync.scheduleSync('credential', `ha_app:${input.domain}`);
+      if (this.runtime)
+        await this.ensureStarted(true)
+          .then(() => this.runtime?.addApplicationCredential(input))
+          .catch(() => undefined);
+      return stored;
+    });
   }
   async removeApplicationCredential(domain: string): Promise<boolean> {
-    return this.runtimeMaintenance.run(() => this.removeApplicationCredentialAvailable(domain));
-  }
-
-  private async removeApplicationCredentialAvailable(domain: string): Promise<boolean> {
-    const removed = await this.secretsStore.deleteCredential(domain);
-    if (removed) this.clusterHaSync.scheduleSync('credential', `ha_app:${domain}`);
-    if (removed && this.bridge) await this.syncAllStateInternal().catch(() => undefined);
-    return removed;
+    return this.runtimeMaintenance.run(async () => {
+      const removed = await this.secretsStore.deleteCredential(domain);
+      if (removed) this.clusterHaSync.scheduleSync('credential', `ha_app:${domain}`);
+      if (removed && this.bridge) await this.syncAllStateInternal().catch(() => undefined);
+      return removed;
+    });
   }
   async startFlowDirect(options: FlowInitOptions): Promise<IntegrationFlowStep> {
     await this.ensureStarted();

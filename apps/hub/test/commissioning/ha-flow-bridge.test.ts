@@ -211,6 +211,9 @@ describe('Hub HA Flow Bridge, Discovery Sync, Secrets Persistence, and OAuth/Fil
       .spyOn(h.bridgeService, 'triggerDiscovery')
       .mockResolvedValueOnce(undefined)
       .mockResolvedValue({ outcome: 'form' });
+    // Phase 78 §10.2: without Python-backed entries or a running worker, a passive advertisement
+    // stays queued instead of starting Python; it is delivered once the worker is wanted.
+    const wanted = vi.spyOn(h.bridgeService, 'isRuntimeWanted').mockResolvedValue(false);
     try {
       const advertisement = {
         protocol: 'zeroconf' as const,
@@ -220,6 +223,9 @@ describe('Hub HA Flow Bridge, Discovery Sync, Secrets Persistence, and OAuth/Fil
         details: { serviceType: '_esphomelib._tcp.local.' },
       };
       h.commissioning.ingestDiscovery(advertisement);
+      await h.discoverySync.flush();
+      expect(trigger).not.toHaveBeenCalled();
+      wanted.mockResolvedValue(true);
       await h.discoverySync.flush();
       expect(trigger).toHaveBeenCalledTimes(1);
       now.mockReturnValue(31_000);
@@ -231,6 +237,7 @@ describe('Hub HA Flow Bridge, Discovery Sync, Secrets Persistence, and OAuth/Fil
     } finally {
       now.mockRestore();
       trigger.mockRestore();
+      wanted.mockRestore();
     }
   });
 
