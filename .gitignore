@@ -25,3 +25,6 @@ packages/ai/vision/model.onnx
 # ESPHome firmware secrets and build output
 firmware/**/secrets.yaml
 firmware/**/.esphome/
+
+# Owner working notes (may hold local network details)
+docs/1412.md

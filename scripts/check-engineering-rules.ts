@@ -199,6 +199,17 @@ function isSystemMetadataFile(name: string): boolean {
   return EXCLUDED_FILES.has(name) || name.startsWith('._');
 }
 
+/** Untracked paths git ignores (ignored directories end with `/`); they never reach a commit. */
+function gitIgnoredPaths(): string[] {
+  const result = spawnSync(
+    'git',
+    ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'],
+    { encoding: 'utf8' },
+  );
+  if (result.status !== 0) return [];
+  return result.stdout.split('\0').filter(Boolean);
+}
+
 async function walk(directory: string): Promise<string[]> {
   const entries = await readdir(directory, { withFileTypes: true });
   const files: string[] = [];
@@ -251,7 +262,11 @@ async function main(): Promise<void> {
   // ---------------------------------------------------------
   // 1. File Length Bounds (Max 500 lines for authored files)
   // ---------------------------------------------------------
-  const allFiles = await walk(resolve('.'));
+  const ignored = gitIgnoredPaths();
+  const allFiles = (await walk(resolve('.'))).filter((file) => {
+    const rel = relative(resolve('.'), file).replaceAll('\\', '/');
+    return !ignored.some((path) => (path.endsWith('/') ? rel.startsWith(path) : rel === path));
+  });
   let inspectedCount = 0;
 
   for (const file of allFiles) {
