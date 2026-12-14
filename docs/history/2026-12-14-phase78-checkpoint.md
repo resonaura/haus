@@ -3,8 +3,8 @@
 Persistent recovery record for Phase 78 (unified native Hub). Update after each significant
 step. Final report will be `docs/history/2026-12-14-phase78-unified-native-hub.md`.
 
-- **Branch:** `phase78` (from `main` at `45fd98a8`). CI `build.yml` runs on `main`, tags and PRs
-  only, so WIP pushes to `phase78` do not start the full matrix.
+- **Branch:** `main` (owner instruction: merge into main and work there). Started from `45fd98a8`;
+  the early `phase78` work is merged. Every slice below is committed and pushed to `main`.
 - **Owner instructions in force:** implement first, commit and push regularly (no force push,
   no history rewrite, no releases, no production deploy); no flashing, eFuse, production keys,
   live Hub restarts or live database migrations; Pi access read-only.
@@ -105,10 +105,34 @@ Checks (observed): `pnpm typecheck` PASS; `pnpm lint` PASS; `pnpm rules:check` P
 core hub tests 7 files / 19 PASS; host commissioning/connection/helper + core hub 9 files / 46
 PASS; Hub api/capabilities/foundation/cluster-servers 11 files / 48 PASS; mobile 6 files / 26 PASS.
 
+## Slices committed on main after 78.2
+
+| Commit     | Slice                                                                                                                       | Status                                                                       |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `95d5bc5d` | §55.4 firmware CI: `firmware.yml` (Matter profiles, sandbox modes × chips, ESPHome), `coverage.ts` fails on uncovered items | IMPLEMENTED; coverage 42/42 locally; CI runs not yet observed                |
+| `6e3ff610` | §25 sync contract `@haus/core/sync` (cursors, pages, resync reasons, history gaps, acks, idempotent replica)                | IMPLEMENTED, UNIT_VERIFIED (11 tests); Hub endpoints not yet built           |
+| `0907de97` | §10.2 Kitsune lifecycle from the live audit: lazy worker, queued passive discovery, idle stop, orphan-worker race fix       | IMPLEMENTED, UNIT_VERIFIED; live effect NOT VERIFIED (no deploy authority)   |
+| `f5393615` | §50.2 `ServesCapability` on 21 domain controllers, auth before capability, typed 409                                        | IMPLEMENTED, CONTRACT_VERIFIED (full-app test); 176 Hub files PASS           |
+| `102d56ae` | §51 camera admission: shared TS/C classifier + vectors, Nano registry gate, Hub discovery policy, typed 409                 | HOST_VERIFIED (ASan/UBSan), BUILD_VERIFIED (`main esp32`), CONTRACT_VERIFIED |
+
+Live audit (read-only, `docs/history/2026-12-14-phase78-live-audit.md`): the busy "MainThread" is
+the Hub itself (≈770 MB RSS); two identical idle Kitsune Python workers held ≈408 MB PSS — the
+root cause of the second one is the restart race fixed in `0907de97`.
+
+Parallel subagents: four worktree agents were started once and all stopped on the usage limit
+before committing anything; one locked worktree `.claude/worktrees/agent-ae14bcf342d0755e6`
+(no changes) is left in place because deleting branches is not authorised. Work continues
+sequentially on `main` (8 GiB RAM, usage limits).
+
 ## Next actions
 
-1. Commit and push slice 78.2.
-2. Firmware CI inventory coverage check (§55.4); camera admission control (§51).
-3. C++23 native core extraction (scheduler, state sync, recovery, automation) with C ABI and
-   differential tests; embedded storage; embedded HTTP/WS API; real `esp_matter` in nano-main.
-4. Final verification: full `pnpm check`, all firmware targets via `cli.ts`, budgets.
+1. §9 runtime profiles and module decoupling (measure SCCs, `HAUS_HUB_PROFILE`, feature-specific
+   schema registration).
+2. §25–§28 Hub sync journals, `/api/sync/changes|ack|snapshot`, live heads, mobile WebSocket
+   instead of 4 s polling, versioned config mutations, reference cloud service (local only).
+3. §53–§54 storage delegation and delegated jobs; §23–§24 placement, ownership and fencing.
+4. §4.1 contract codegen beyond capabilities; §5–§8 C++23 native core, C ABI, Node-API.
+5. §11–§21 embedded runtime (storage, HTTP/WS API, auth, SoftAP, real `esp_matter`, OTA).
+6. §56–§58 signed update catalog, hybrid PQ pairing, CVE scanning; §59 benchmarks.
+7. Final verification: full `pnpm check`, all firmware targets via `cli.ts`, budgets, final
+   report and feature matrix; then CI health on main.
