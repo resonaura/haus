@@ -22,3 +22,6 @@ export * from './archive/recovery.js';
 export * from './archive/cache.js';
 export * from './recorder/index.js';
 export * from './intelligence/index.js';
+export * from './replication/playback.js';
+export * from './replication/engine.js';
+export * from './replication/cluster.js';

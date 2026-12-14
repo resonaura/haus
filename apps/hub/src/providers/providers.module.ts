@@ -5,15 +5,13 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { Module, type DynamicModule } from '@nestjs/common';
-import { CameraReconnectController } from './camera/reconnect.js';
+import { Module, type DynamicModule, type ModuleMetadata } from '@nestjs/common';
 import {
   ProvidersController,
   PROVIDERS_SERVICE,
   type IProvidersService,
 } from './providers.controller.js';
-import { CamerasModule } from '../camera/camera.module.js';
-import { NativeCameraSources } from '../camera/control/sources.js';
+import type { NativeCameraSources } from '../camera/control/sources.js';
 import { NativeProviders } from './native.js';
 import { NativeProviderService } from './service.js';
 import { AppAccessories } from './accessories.js';
@@ -21,15 +19,20 @@ import { AppAccessoriesController } from './apps.controller.js';
 import { STANDALONE_HOME_SERVICE, type StandaloneHomeService } from '../home/home.service.js';
 import { NativeGraph } from './graph/service.js';
 import { createLocalAppBridgeHints } from './local-hints.js';
-import { NATIVE_ENTITIES, NATIVE_MIGRATION } from '../ha/tokens.js';
+import { NATIVE_CAMERA_SOURCES, NATIVE_ENTITIES, NATIVE_MIGRATION } from './ports.js';
 import { HAUS_GOVEE_SERVICE, HausGoveeService } from '../integrations/govee.service.js';
 import type { NativeEntities } from '@haus/ha/node/native-entities';
 import type { NativeMigration } from '@haus/ha/node/native-migration';
 
 export { PROVIDERS_SERVICE, HAUS_GOVEE_SERVICE, HausGoveeService, type IProvidersService };
 
+export interface ProviderExtension {
+  imports?: ModuleMetadata['imports'];
+  controllers?: ModuleMetadata['controllers'];
+}
+
 @Module({
-  controllers: [ProvidersController, CameraReconnectController],
+  controllers: [ProvidersController],
   providers: [
     {
       provide: PROVIDERS_SERVICE,
@@ -41,13 +44,18 @@ export { PROVIDERS_SERVICE, HAUS_GOVEE_SERVICE, HausGoveeService, type IProvider
   exports: [PROVIDERS_SERVICE, HAUS_GOVEE_SERVICE, HausGoveeService],
 })
 export class ProvidersModule {
-  static forRoot(service?: IProvidersService): DynamicModule {
+  /**
+   * The composition root supplies the module that binds the native provider graph and camera
+   * sources (today CamerasModule) plus camera-specific provider routes, so this generic module
+   * never imports the camera domain (Phase 78 §9).
+   */
+  static forRoot(service?: IProvidersService, native: ProviderExtension = {}): DynamicModule {
     return {
       module: ProvidersModule,
       controllers: service
         ? [ProvidersController]
-        : [ProvidersController, AppAccessoriesController],
-      imports: service ? [] : [CamerasModule],
+        : [ProvidersController, AppAccessoriesController, ...(native.controllers ?? [])],
+      imports: service ? [] : (native.imports ?? []),
       providers: service
         ? [{ provide: PROVIDERS_SERVICE, useValue: service }]
         : [
@@ -73,7 +81,12 @@ export class ProvidersModule {
                   undefined,
                   graph,
                 ),
-              inject: [STANDALONE_HOME_SERVICE, NativeProviders, NativeCameraSources, NativeGraph],
+              inject: [
+                STANDALONE_HOME_SERVICE,
+                NativeProviders,
+                NATIVE_CAMERA_SOURCES,
+                NativeGraph,
+              ],
             },
             {
               provide: PROVIDERS_SERVICE,
@@ -95,7 +108,7 @@ export class ProvidersModule {
                 ),
               inject: [
                 NativeProviders,
-                NativeCameraSources,
+                NATIVE_CAMERA_SOURCES,
                 NativeGraph,
                 { token: NATIVE_ENTITIES, optional: true },
                 { token: NATIVE_MIGRATION, optional: true },

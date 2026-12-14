@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import { networkInterfaces } from 'node:os';
-import { privateIp, type LocalCameraNode } from '../camera/sessions/types.js';
-import type { NvrOptions } from '../nvr/transport/types.js';
-import { hubMdnsAddresses } from './discovery.js';
+import { privateIp, type LocalCameraNode } from './types.js';
+import type { NvrOptions } from '../../nvr/transport/types.js';
+import { hubMdnsAddresses } from '../../platform/mdns.js';
 
 /** The HTTP hop uses the local listener; ICE advertises a reachable host address. */
 export function localCameraNode(

@@ -7,8 +7,8 @@ import {
   type OnModuleDestroy,
   type Provider,
 } from '@nestjs/common';
-import { Cluster } from '../cluster/cluster.js';
-import type { LoadedHubConfig } from '../runtime/appliance-config.js';
+import { Cluster } from './replication/cluster.js';
+import type { LoadedHubConfig } from '../platform/options.js';
 import { RetentionCatalog } from '../storage/retention/catalog.js';
 import { CATALOG_TRANSACTIONS } from '../storage/storage.module.js';
 import type { Transactions } from '../storage/transactions.js';

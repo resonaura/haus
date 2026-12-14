@@ -9,7 +9,7 @@ import { Inject, Module, type DynamicModule, type OnModuleDestroy } from '@nestj
 import { mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { DataSource } from 'typeorm';
-import { HUB_DATA_DIRECTORY } from '../cluster/crypto/master-key.js';
+import { HUB_DATA_DIRECTORY } from '../platform/data.js';
 import { isPostgresUrl, resolveCatalogTarget } from './dialect.js';
 import { CatalogLifetime } from './lifetime.js';
 import {

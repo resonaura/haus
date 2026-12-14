@@ -13,7 +13,7 @@ import {
   ActivityPersonSampleEntity,
   type ActivityKnownPersonRow,
   type ActivityPersonSampleRow,
-} from './entities.js';
+} from '../../storage/activity/entities.js';
 import type { KnownPersonRecord, KnownPersonSampleRecord } from './types.js';
 
 export interface ActivityCatalogOps {

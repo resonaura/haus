@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { RecordingStore } from '../../src/events/recording.store.js';
-import { EventArchiveEntity } from '../../src/events/recording.entities.js';
+import { EventArchiveEntity } from '../../src/storage/events/entities.js';
 import { openTestRecordingStore } from './recording-test-store.js';
 
 describe('Event recording TypeORM migration', () => {

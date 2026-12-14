@@ -6,8 +6,8 @@
  */
 
 export * from './types.js';
-export * from './entities.js';
-export * from './migration.js';
+export * from '../../storage/activity/entities.js';
+export * from '../../storage/activity/migration.js';
 export * from './geometry.js';
 export * from './people.js';
 export * from './queries.js';

@@ -6,12 +6,12 @@
  */
 
 import type { EntityManager } from 'typeorm';
-import { RecordingEventEntity } from '../recording.entities.js';
+import { RecordingEventEntity } from '../../storage/events/entities.js';
 import {
   CameraActivityHeatmapEntity,
   EventActivityObservationEntity,
   EventActivityTrackEntity,
-} from './entities.js';
+} from '../../storage/activity/entities.js';
 import { mapObservationRow, mapTrackRow } from './geometry.js';
 import {
   ACTIVITY_MAP_GRID_COLS,

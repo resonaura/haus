@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { isRecord } from '@haus/core/record';
 import { nodeAddress, nodeJson } from '@haus/servers';
-import type { Cluster } from './cluster.js';
+import type { Cluster } from '../events/replication/cluster.js';
 import type { ClusterNode } from './health.js';
 import { validSshServerId } from './nodes.js';
 import { enrollmentStatus } from './status.js';

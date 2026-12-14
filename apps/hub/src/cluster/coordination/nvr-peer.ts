@@ -13,7 +13,7 @@ import {
 } from '../crypto/envelope.js';
 import { ClusterNodeEntity } from '../../storage/entities/domains.js';
 import type { Transactions } from '../../storage/transactions.js';
-import type { Cluster } from '../cluster.js';
+import type { Cluster } from '../../events/replication/cluster.js';
 
 export interface PeerNvrAccess {
   readonly key: string;

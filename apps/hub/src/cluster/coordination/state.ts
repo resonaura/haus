@@ -25,12 +25,12 @@ import {
   type ClusterWorkloadRow,
 } from '../../storage/cluster/entities.js';
 import { ClusterCryptoIdentity, type ClusterPublicIdentity } from '../crypto/identity.js';
+import { HUB_DATA_DIRECTORY } from '../../platform/data.js';
 import {
-  HUB_DATA_DIRECTORY,
   openLocalSecret,
   resolveOrProvisionMasterKey,
   sealLocalSecret,
-} from '../crypto/master-key.js';
+} from '../../platform/key.js';
 import type { PeerTrustRecord } from '../crypto/transport.js';
 
 export type PersistentClusterRole = 'coordinator' | 'node' | 'standalone' | 'fenced';

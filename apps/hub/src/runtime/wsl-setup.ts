@@ -11,7 +11,7 @@ import {
   isWindowsMountPath,
   type WslEnvironmentAssessment,
   type WslNetworkingMode,
-} from './wsl.js';
+} from '../platform/wsl.js';
 
 const execFileAsync = promisify(execFile);
 

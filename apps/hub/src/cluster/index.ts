@@ -12,6 +12,3 @@ export * from './cluster.module.js';
 export { ClusterCatalog } from './catalog.js';
 export * from './auth.js';
 export * from './health.js';
-export * from './playback.js';
-export * from './replication.js';
-export * from './cluster.js';

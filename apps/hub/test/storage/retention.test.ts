@@ -14,7 +14,7 @@ import { openRecordingSource } from '../../src/events/recording.source.js';
 import {
   RecordingEventEntity,
   EventArchiveLocationEntity,
-} from '../../src/events/recording.entities.js';
+} from '../../src/storage/events/entities.js';
 
 describe('Preparation and retention TypeORM persistence', () => {
   let root: string;

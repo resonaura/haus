@@ -9,8 +9,6 @@ import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:
 import { closeSync, constants, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
-export const HUB_DATA_DIRECTORY = 'HUB_DATA_DIRECTORY';
-
 const KEY_LENGTH_BYTES = 32;
 const KEY_FILENAME = 'secrets.key';
 const cachedDirectoryKeys = new Map<string, Buffer>();

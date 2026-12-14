@@ -18,7 +18,7 @@ import {
   EventArchiveEntity,
   EventArchiveLocationEntity,
   RecordingEventEntity,
-} from '../../src/events/recording.entities.js';
+} from '../../src/storage/events/entities.js';
 import { HomeClusterCoordinator } from '../../src/home/cluster-apps.js';
 import { MATTER_WORKLOAD_ID } from '../../src/matter/cluster.js';
 import { MatterService } from '../../src/matter/service.js';

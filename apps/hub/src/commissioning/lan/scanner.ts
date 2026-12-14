@@ -16,7 +16,7 @@ import {
   assessWslEnvironment,
   parseProcNetRouteDefaultGateway,
   type WslAssessmentOptions,
-} from '../../runtime/wsl.js';
+} from '../../platform/wsl.js';
 import { CommissioningService } from '../service.js';
 import { LanProtocolProbe } from './probe.js';
 import { scanUsbDevices } from './usb.js';

@@ -7,7 +7,7 @@
 
 import { createServer as createHttpServer, type Server as HttpServer } from 'node:http';
 import type { Socket } from 'node:net';
-import { createHubLogger } from '../runtime/logger.js';
+import { createHubLogger } from '../platform/logger.js';
 
 /** Dedicated unique TCP port for the Haus Web UI (`4287` = `HAUS` on T9 keypad). */
 export const DEFAULT_HAUS_WEB_PORT = 4287;

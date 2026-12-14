@@ -12,7 +12,7 @@ import { CameraBridgeClient, cameraBridgeEndpoint } from '@haus/bridge/client';
 import { validateCommand } from '@haus/bridge/protocol';
 import { protectedNativeTransport } from '@haus/kitsune/native';
 import { cameraSource, privateIp } from '@haus/media/source';
-import { NativeCameraIdentities, type NativeIdentityCatalogPort } from '../camera/identities.js';
+import { NativeCameraIdentities, type NativeIdentityCatalogPort } from './identities.js';
 import { getTuyaBridgeLoginState } from './tuya-login.js';
 
 export interface NativeProviderConnection {

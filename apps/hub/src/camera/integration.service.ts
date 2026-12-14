@@ -27,8 +27,7 @@ import { CAMERA_SERVICE } from './tokens.js';
 import type { CameraService } from './types.js';
 import { DefaultCameraService } from './camera.service.js';
 import { STANDALONE_HOME_SERVICE, StandaloneHomeService } from '../home/home.service.js';
-import { Recorder } from '../events/recorder/recorder.js';
-import { RECORDING_CONFIG } from '../events/tokens.js';
+import { CAMERA_RECORDER, RECORDING_CONFIG, type CameraRecorder } from './ports.js';
 
 interface CameraIntegrationConfig {
   readonly eufy_ws_url?: string;
@@ -106,7 +105,8 @@ export class CameraIntegrationService implements OnApplicationBootstrap, OnAppli
     @Inject(STANDALONE_HOME_SERVICE)
     private readonly homeService?: StandaloneHomeService,
     @Optional()
-    private readonly recorder?: Recorder,
+    @Inject(CAMERA_RECORDER)
+    private readonly recorder?: CameraRecorder,
     @Optional()
     @Inject(RECORDING_CONFIG)
     private readonly recordingConfig?: CameraIntegrationConfig,

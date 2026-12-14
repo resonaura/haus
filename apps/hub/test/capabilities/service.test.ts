@@ -5,14 +5,14 @@ import { Test } from '@nestjs/testing';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { capabilityEntry } from '@haus/core/capabilities';
-import { CapabilitiesModule } from '../../src/capabilities/module.js';
+import { CapabilitiesModule } from '../../src/manifest/module.js';
 import { CapabilityGuard, RequireCapability } from '../../src/capabilities/guard.js';
-import { HubCapabilitiesService } from '../../src/capabilities/service.js';
+import { HubCapabilitiesService } from '../../src/manifest/service.js';
 import { HAUS_MATTER_SERVICE } from '../../src/matter/tokens.js';
 import { CommissioningService } from '../../src/commissioning/service.js';
 import { LanDiscoveryService } from '../../src/commissioning/lan/scanner.js';
 import { LIVE_SERVICE } from '../../src/live/tokens.js';
-import { detectHubHardware } from '../../src/capabilities/hardware.js';
+import { detectHubHardware } from '../../src/manifest/hardware.js';
 
 const matter = { isConfigured: true, isRunning: false };
 const live = { publish: vi.fn() };

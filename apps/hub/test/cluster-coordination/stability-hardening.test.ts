@@ -14,7 +14,7 @@ import { isShutdownStorageError, runSerialized } from '../../src/cluster/sync/me
 import { HaEntryImporter } from '../../src/commissioning/ha-flow/entry-importer.js';
 import { EncryptedHaSecretsStore } from '../../src/commissioning/ha-flow/helpers.js';
 import { HubIntegrationEntryService } from '../../src/commissioning/entries.js';
-import { startHubMdnsAdvertisement } from '../../src/runtime/discovery.js';
+import { startHubMdnsAdvertisement } from '../../src/platform/mdns.js';
 import { StatsEngine } from '../../src/stats/stats.engine.js';
 import { openStatsSource } from '../../src/stats/stats.source.js';
 import { StatsStore } from '../../src/stats/stats.store.js';

@@ -6,7 +6,7 @@
  */
 
 import { createHubService } from './runtime/application.js';
-import { createHubLogger } from './runtime/logger.js';
+import { createHubLogger } from './platform/logger.js';
 
 const log = createHubLogger('Hub');
 const service = createHubService({

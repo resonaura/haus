@@ -2,7 +2,7 @@
 import { Test } from '@nestjs/testing';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import { CameraReconnectController } from '../../../src/providers/camera/reconnect.js';
+import { CameraReconnectController } from '../../../src/camera/reconnect.js';
 import { AuthGuard } from '../../../src/auth/auth.guard.js';
 import { HUB_AUTH_SERVICE } from '../../../src/auth/tokens.js';
 import { CAMERA_SERVICE } from '../../../src/camera/tokens.js';

@@ -9,7 +9,7 @@ import {
   int64Col,
   isPostgresSource,
   sqlParams,
-} from '../storage/dialect.js';
+} from '../dialect.js';
 
 function getEventColumns(isPg: boolean) {
   const int64 = int64Col(isPg);

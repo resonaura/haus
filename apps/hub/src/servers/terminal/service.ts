@@ -36,7 +36,7 @@ import {
 import type { HubAuthService } from '../../auth/service.js';
 import { HUB_AUTH_SERVICE } from '../../auth/tokens.js';
 import { CLUSTER_SERVICE, type IClusterService } from '../../cluster/cluster.controller.js';
-import type { Cluster } from '../../cluster/cluster.js';
+import type { Cluster } from '../../events/replication/cluster.js';
 import { ClusterStateStore } from '../../cluster/coordination/state.js';
 import { ClusterCryptoIdentity } from '../../cluster/crypto/identity.js';
 import { ClusterPeerVerifier, sha256Hex } from '../../cluster/crypto/transport.js';

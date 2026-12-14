@@ -5,7 +5,7 @@ import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagg
 import type { FastifyReply } from 'fastify';
 import type { CapabilityManifest } from '@haus/core/capabilities';
 import { AuthGuard } from '../auth/auth.guard.js';
-import { HUB_CAPABILITIES, type HubCapabilitySource } from './tokens.js';
+import { HUB_CAPABILITIES, type HubCapabilitySource } from '../capabilities/tokens.js';
 
 function etagMatches(header: string | undefined, etag: string): boolean {
   if (!header) return false;

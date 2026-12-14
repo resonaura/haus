@@ -20,7 +20,7 @@ import {
   SharedConfigEntity,
 } from '../../storage/entities/domains.js';
 import { ClusterWorkloadEntity } from '../../storage/cluster/entities.js';
-import { AesGcmCredentialCipher } from '../../commissioning/credentials.service.js';
+import { AesGcmCredentialCipher } from '../../platform/cipher.js';
 import { sha256Hex } from '../crypto/transport.js';
 import {
   reconcileConfigTombstones,

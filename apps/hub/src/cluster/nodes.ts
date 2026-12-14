@@ -11,7 +11,7 @@ import { StandaloneHomeEntryEntity } from '../storage/standalone/entities.js';
 import type { Transactions } from '../storage/transactions.js';
 import { assertValidClusterRoles } from './attach.js';
 import type { AddNodeDto, ClusterNodeRecordDto, UpdateNodeDto } from './cluster.dto.js';
-import type { Cluster } from './cluster.js';
+import type { Cluster } from '../events/replication/cluster.js';
 import type { ClusterStateStore } from './coordination/state.js';
 import { validateClusterPeerUrl } from './crypto/transport.js';
 

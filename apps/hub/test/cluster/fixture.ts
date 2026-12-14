@@ -10,7 +10,7 @@ import { vi } from 'vitest';
 import { RecordingStore } from '../../src/events/recording.store.js';
 import { openCatalog, Transactions } from '../../src/storage/index.js';
 import { ClusterCatalog } from '../../src/cluster/catalog.js';
-import { Cluster, type ClusterBackups } from '../../src/cluster/cluster.js';
+import { Cluster, type ClusterBackups } from '../../src/events/replication/cluster.js';
 
 export const sshServerId = 'ssh:98406f80-75ca-4c91-9633-23cc2f32a100';
 

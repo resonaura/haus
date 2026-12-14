@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import type { Recorder } from '../events/recorder/recorder.js';
-import type { NvrCameraSessions } from '../camera/sessions/sessions.js';
+import type { Recorder } from './recorder.js';
+import type { NvrCameraSessions } from '../../camera/sessions/sessions.js';
 
 /** Cancel both owners before awaiting work that may depend on the peer's cancellation. */
 export async function stopRecordingRuntime(

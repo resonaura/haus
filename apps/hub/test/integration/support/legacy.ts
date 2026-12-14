@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { record } from '../../nvr/support/values.js';
 
 import * as backupModule from '@haus/hub/backup';
-import * as clusterModule from '@haus/hub/cluster';
+// The NVR recording cluster moved from cluster/ to events/replication (Phase 78 §9.1).
+import * as clusterModule from '@haus/hub/events';
 import * as runtimeModule from '@haus/hub/runtime';
 
 type LegacyModule = 'backup/backups.mjs' | 'cluster/cluster.mjs' | 'config.mjs';

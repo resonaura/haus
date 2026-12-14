@@ -17,7 +17,7 @@ import { HubAuthService } from '../auth/service.js';
 import { ClusterLeaseService } from './coordination/leases.js';
 import { ClusterStateStore } from './coordination/state.js';
 import { BoundedReplayGuard } from './crypto/envelope.js';
-import { HUB_DATA_DIRECTORY } from './crypto/master-key.js';
+import { HUB_DATA_DIRECTORY } from '../platform/data.js';
 import { ClusterSyncService } from './sync/service.js';
 import { ClusterSnapshotCodec, type CredentialBundlePayload } from './sync/snapshot.js';
 import type {

@@ -11,7 +11,7 @@ import { STANDALONE_HOME_SERVICE, type StandaloneHomeService } from '../../home/
 import { StandaloneHomePersistence } from '../../home/home.persistence.js';
 import { CATALOG_TRANSACTIONS } from '../../storage/storage.module.js';
 import type { Transactions } from '../../storage/transactions.js';
-import { HUB_DATA_DIRECTORY } from '../../cluster/crypto/master-key.js';
+import { HUB_DATA_DIRECTORY } from '../../platform/data.js';
 import { ClusterLeaseService } from '../../cluster/coordination/leases.js';
 import { deriveRequirementsFromWorkloadMeta } from '../../cluster/coordination/placement.js';
 import { ClusterSyncService } from '../../cluster/sync/service.js';

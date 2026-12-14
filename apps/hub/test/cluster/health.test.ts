@@ -13,7 +13,8 @@ import { mkdtemp, mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { Servers, ServiceCatalog } from '@haus/hub/servers';
-import type { ClusterBackups, ClusterNodeRemoteHost } from '@haus/hub/cluster';
+import type { ClusterNodeRemoteHost } from '@haus/hub/cluster';
+import type { ClusterBackups } from '@haus/hub/events';
 import { openTestRecordingStore } from '../support/recording.js';
 import { openTestCluster } from '../support/catalog.js';
 

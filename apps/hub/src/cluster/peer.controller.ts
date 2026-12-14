@@ -35,7 +35,7 @@ import { detectLocalCapacity } from './coordination/placement.js';
 import { ClusterReconciliationService } from './coordination/reconcile.js';
 import { ClusterStateStore } from './coordination/state.js';
 import type { ClusterSecretEnvelope } from './crypto/envelope.js';
-import { HUB_DATA_DIRECTORY } from './crypto/master-key.js';
+import { HUB_DATA_DIRECTORY } from '../platform/data.js';
 import { findLocalDigestMediaPath } from './drain/media.js';
 import { NvrTransport } from '../nvr/transport/service.js';
 import { ClusterPeerGuard, type AuthenticatedPeerRequest } from './peer.guard.js';
@@ -43,7 +43,7 @@ import { ClusterSyncService } from './sync/service.js';
 import { ClusterTransferManager } from './transfer.js';
 import { CLUSTER_SERVICE, type IClusterService } from './cluster.controller.js';
 import { dispatchCoordinatorProxyCall } from './coordination/proxy.js';
-import { HubTerminalService } from '../servers/terminal/service.js';
+import { CLUSTER_PEER_TERMINAL, type ClusterPeerTerminal } from './ports.js';
 import type {
   RemoteTransferCommitPayload,
   RemoteTransferPreparePayload,
@@ -71,7 +71,9 @@ export class ClusterPeerController {
     @Optional() @Inject(HUB_DATA_DIRECTORY) private readonly dataDir?: string,
     @Optional() @Inject(CATALOG_TRANSACTIONS) private readonly transactions?: Transactions,
     @Optional() @Inject(NvrTransport) private readonly nvrTransport?: NvrTransport,
-    @Optional() @Inject(HubTerminalService) private readonly terminalService?: HubTerminalService,
+    @Optional()
+    @Inject(CLUSTER_PEER_TERMINAL)
+    private readonly terminalService?: ClusterPeerTerminal,
     @Optional() @Inject(CLUSTER_SERVICE) private readonly clusterService?: IClusterService,
   ) {}
 

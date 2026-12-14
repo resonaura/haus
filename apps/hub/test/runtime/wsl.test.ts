@@ -8,7 +8,7 @@
 import type { NetworkInterfaceInfo } from 'node:os';
 import { describe, expect, it } from 'vitest';
 import { resolveRelayConfig } from '../../src/commissioning/lan/scanner.js';
-import { hubMdnsAddresses, startHubMdnsAdvertisement } from '../../src/runtime/discovery.js';
+import { hubMdnsAddresses, startHubMdnsAdvertisement } from '../../src/platform/mdns.js';
 import {
   assessWslEnvironment,
   detectWslEnvironment,
@@ -18,7 +18,7 @@ import {
   parseProcNetRouteDefaultGateway,
   parseWslConfSystemd,
   parseWslConfigNetworkingMode,
-} from '../../src/runtime/wsl.js';
+} from '../../src/platform/wsl.js';
 
 function ipv4(address: string, internal = false): NetworkInterfaceInfo {
   return {

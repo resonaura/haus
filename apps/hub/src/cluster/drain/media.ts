@@ -13,7 +13,7 @@ import {
   EventArchiveLocationEntity,
   RecordingEventEntity,
   type EventArchiveRow,
-} from '../../events/recording.entities.js';
+} from '../../storage/events/entities.js';
 import {
   BackupEntity,
   ClusterLocationEntity,

@@ -9,10 +9,12 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypt
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage } from 'node:http';
 import { dirname, join } from 'node:path';
-import { TLSSocket } from 'node:tls';
 import type { FastifyReply } from 'fastify';
 import type { ClientSessionView } from '@haus/core/auth';
 import type { HubIdentity } from '@haus/core/pairing';
+import { isIncomingRequestSecure, readRequestHeader } from '../http/request.js';
+
+export { isIncomingRequestSecure, readRequestHeader };
 
 export const WEB_SESSION_COOKIE = 'haus_web_session';
 export const WEB_SESSION_COOKIE_SECURE = '__Host-haus_web_session';
@@ -97,11 +99,6 @@ export function loadOrCreateWebKey(dataDirectory?: string): Buffer {
   }
 }
 
-export function isIncomingRequestSecure(req: IncomingMessage): boolean {
-  const socket = req.socket as { encrypted?: boolean } | undefined;
-  return socket instanceof TLSSocket || socket?.encrypted === true;
-}
-
 export function resolveExpectedOrigin(req: IncomingMessage): string | undefined {
   const hostHeader = typeof req.headers.host === 'string' ? req.headers.host.trim() : '';
   if (!hostHeader) return undefined;
@@ -135,13 +132,6 @@ export function parsePairedCookie(
   const match = COOKIE_TOKEN_RE.exec(value);
   if (!match) return undefined;
   return { id: match[1]!, secret: match[2]! };
-}
-
-export function readRequestHeader(req: IncomingMessage, name: string): string | undefined {
-  const val = req.headers[name.toLowerCase()];
-  if (typeof val === 'string') return val;
-  if (Array.isArray(val) && typeof val[0] === 'string') return val[0];
-  return undefined;
 }
 
 export function hashRequestUserAgent(req: IncomingMessage): string {

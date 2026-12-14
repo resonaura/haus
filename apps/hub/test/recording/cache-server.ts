@@ -8,7 +8,7 @@ import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
 import { parseRange } from '../../src/events/range.js';
 import type { RecordingStore } from '../../src/events/recording.store.js';
-import type { Cluster } from '../../src/cluster/cluster.js';
+import type { Cluster } from '../../src/events/replication/cluster.js';
 
 export interface CacheTestServerOptions {
   config: { apiToken: string };

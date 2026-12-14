@@ -12,10 +12,10 @@ import {
   startHubMdnsAdvertisement,
   startHubNvrMdnsAdvertisement,
   type DiscoveryOptions,
-} from './discovery.js';
+} from '../platform/mdns.js';
 import { CatalogLifetime } from '../storage/lifetime.js';
-import { createHubLogger } from './logger.js';
-import { assessWslEnvironment } from './wsl.js';
+import { createHubLogger } from '../platform/logger.js';
+import { assessWslEnvironment } from '../platform/wsl.js';
 import { openHybridHubListener } from '../http/secure.js';
 import { openLocalBrowserHttpsListener } from '../http/local-tls.js';
 import { openHubWebListeners } from '../http/web-listener.js';

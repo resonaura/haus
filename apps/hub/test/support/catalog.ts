@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { CameraCatalog, HaCatalog, openCatalog, Transactions } from '@haus/hub/storage';
-import { Cluster, ClusterCatalog } from '@haus/hub/cluster';
+import { ClusterCatalog } from '@haus/hub/cluster';
+import { Cluster } from '@haus/hub/events';
 import type { DataSource } from 'typeorm';
 
 export interface TestCatalog {

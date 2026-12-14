@@ -15,7 +15,10 @@ import {
   type EventActivityTrack,
 } from './types.js';
 import type { EventDetection } from '../recording.types.js';
-import type { EventActivityObservationRow, EventActivityTrackRow } from './entities.js';
+import type {
+  EventActivityObservationRow,
+  EventActivityTrackRow,
+} from '../../storage/activity/entities.js';
 
 export function buildEventDetection(
   kind: string,

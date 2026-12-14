@@ -14,7 +14,7 @@ import { Motion } from '../../src/camera/motion/motion.js';
 import { RecentPlayback } from '../../src/events/playback.js';
 import { Recorder } from '../../src/events/recorder/recorder.js';
 import { RecordingStore } from '../../src/events/recording.store.js';
-import { Cluster } from '../../src/cluster/cluster.js';
+import { Cluster } from '../../src/events/replication/cluster.js';
 import { NvrCameraSessions } from '../../src/camera/sessions/sessions.js';
 import {
   CAMERA_SNAPSHOTS,

@@ -3,6 +3,7 @@
 import { Module, type DynamicModule } from '@nestjs/common';
 import { resolve } from 'node:path';
 import { CatalogLifetime } from '../storage/lifetime.js';
+import { CAMERA_SETTINGS_STORE } from '../camera/ports.js';
 import { RecordingStore } from './recording.store.js';
 
 /** Shares the catalog's connection/transaction owner; the recording store never destroys it. */
@@ -24,8 +25,9 @@ export class RecordingModule {
             return store;
           },
         },
+        { provide: CAMERA_SETTINGS_STORE, useExisting: RecordingStore },
       ],
-      exports: [RecordingStore],
+      exports: [RecordingStore, CAMERA_SETTINGS_STORE],
     };
   }
 }

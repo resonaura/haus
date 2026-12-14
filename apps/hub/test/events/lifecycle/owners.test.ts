@@ -2,7 +2,7 @@
 
 import { expect, it, vi } from 'vitest';
 import { ChildProcess } from 'node:child_process';
-import { stopRecordingRuntime } from '../../../src/runtime/recording.js';
+import { stopRecordingRuntime } from '../../../src/events/recorder/stop.js';
 import { deferred, lifecycleFixture, turn } from './fixture.js';
 const fixture = lifecycleFixture();
 

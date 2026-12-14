@@ -9,7 +9,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { isIncomingRequestSecure, readRequestHeader } from '../auth/web-cookie.js';
+import { isIncomingRequestSecure, readRequestHeader } from './request.js';
 
 const RESERVED_PREFIXES = [
   '/api',

@@ -2,7 +2,7 @@
 
 import { Between, type DataSource } from 'typeorm';
 import { boolLiteral, isPostgresSource, sqlParams } from '../storage/dialect.js';
-import { RecordingEventEntity } from './recording.entities.js';
+import { RecordingEventEntity } from '../storage/events/entities.js';
 import { toEventRecord, toRawEvent } from './recording.mapper.js';
 import type { LocalMediaRow, PrunableEvent } from './recording.media.js';
 import { decodeCursor, toRawEventRow } from './recording.types.js';

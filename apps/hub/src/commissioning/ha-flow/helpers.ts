@@ -9,8 +9,8 @@ import type { IntegrationFlowStep } from '@haus/core';
 import type { HubIntegrationEntryService, PersistedIntegrationEntry } from '../entries.js';
 import { StandaloneHomePersistence } from '../../home/home.persistence.js';
 import type { Transactions } from '../../storage/transactions.js';
-import { resolveOrProvisionMasterKey } from '../../cluster/crypto/master-key.js';
-import { AesGcmCredentialCipher } from '../credentials.service.js';
+import { resolveOrProvisionMasterKey } from '../../platform/key.js';
+import { AesGcmCredentialCipher } from '../../platform/cipher.js';
 
 const APP_CRED_KIND = 'ha_app_credential';
 const ENTRY_RUNTIME_KIND = 'ha_entry_runtime';

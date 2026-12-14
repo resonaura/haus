@@ -9,6 +9,7 @@ import { Global, Module, type DynamicModule } from '@nestjs/common';
 import { SERVERS_SERVICE, ServersController, type IServersService } from './servers.controller.js';
 import { DefaultServersService } from './servers.service.js';
 import { HubTerminalService } from './terminal/service.js';
+import { CLUSTER_PEER_TERMINAL } from '../cluster/ports.js';
 
 export { DefaultServersService, HubTerminalService, SERVERS_SERVICE, type IServersService };
 
@@ -18,12 +19,13 @@ export { DefaultServersService, HubTerminalService, SERVERS_SERVICE, type IServe
   providers: [
     DefaultServersService,
     HubTerminalService,
+    { provide: CLUSTER_PEER_TERMINAL, useExisting: HubTerminalService },
     {
       provide: SERVERS_SERVICE,
       useExisting: DefaultServersService,
     },
   ],
-  exports: [SERVERS_SERVICE, DefaultServersService, HubTerminalService],
+  exports: [SERVERS_SERVICE, DefaultServersService, HubTerminalService, CLUSTER_PEER_TERMINAL],
 })
 export class ServersModule {
   static forRoot(service?: IServersService): DynamicModule {
@@ -32,6 +34,7 @@ export class ServersModule {
       controllers: [ServersController],
       providers: [
         HubTerminalService,
+        { provide: CLUSTER_PEER_TERMINAL, useExisting: HubTerminalService },
         service
           ? {
               provide: SERVERS_SERVICE,
@@ -42,7 +45,7 @@ export class ServersModule {
               useClass: DefaultServersService,
             },
       ],
-      exports: [SERVERS_SERVICE, HubTerminalService],
+      exports: [SERVERS_SERVICE, HubTerminalService, CLUSTER_PEER_TERMINAL],
     };
   }
 }

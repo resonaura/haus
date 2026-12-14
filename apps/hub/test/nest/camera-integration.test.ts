@@ -254,7 +254,7 @@ describe('CameraIntegrationService & DefaultCameraService Native Cameras', () =>
       undefined,
       undefined,
       undefined,
-      mockHomekit as unknown as import('../../src/homekit/cameras.js').HomeKitCameras,
+      mockHomekit as unknown as import('../../src/camera/homekit.js').HomeKitCameras,
       mockBackups as unknown as import('../../src/backup/backups.js').Backups,
     );
     svc.registerCamera({ id: 'camera.hk', name: 'HomeKit Camera', enabled: true });

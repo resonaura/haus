@@ -20,6 +20,7 @@ import { KitsuneModule } from './kitsune/kitsune.module.js';
 import { ProvidersModule } from './providers/providers.module.js';
 import { HaCamerasModule } from './ha/ha.module.js';
 import { CamerasModule } from './camera/camera.module.js';
+import { CameraReconnectController } from './camera/reconnect.js';
 import { StreamModule } from './stream/stream.module.js';
 import { EventsModule } from './events/events.module.js';
 import { RecordingModule } from './events/recording.module.js';
@@ -35,7 +36,7 @@ import { StatsModule } from './stats/stats.module.js';
 import { StorageModule } from './storage/storage.module.js';
 import { BrandsModule } from './brands/brands.module.js';
 import { MediaModule } from './media/media.module.js';
-import { CapabilitiesModule } from './capabilities/module.js';
+import { CapabilitiesModule } from './manifest/module.js';
 import { join } from 'node:path';
 
 export interface AppModuleOptions {
@@ -85,7 +86,10 @@ export class AppModule {
           { dataDirectory },
         ),
         ...(haAppliance ? [HaCamerasModule.forRoot()] : []),
-        ProvidersModule.forRoot(),
+        ProvidersModule.forRoot(undefined, {
+          imports: [CamerasModule],
+          controllers: [CameraReconnectController],
+        }),
         StorageModule.forRoot({
           databasePath: join(dataDirectory, 'haus.sqlite'),
           dataDirectory,

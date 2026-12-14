@@ -20,9 +20,9 @@ import {
 } from 'node:os';
 import { CLUSTER_SERVICE, type IClusterService } from '../cluster/cluster.controller.js';
 import type { ClusterNodeRecordDto } from '../cluster/cluster.dto.js';
-import type { Cluster } from '../cluster/cluster.js';
+import type { Cluster } from '../events/replication/cluster.js';
 import { ClusterStateStore } from '../cluster/coordination/state.js';
-import { HUB_DATA_DIRECTORY } from '../cluster/crypto/master-key.js';
+import { HUB_DATA_DIRECTORY } from '../platform/data.js';
 import { normalizeClusterUrl } from '../cluster/nodes.js';
 import { RECORDING_CLUSTER } from '../events/tokens.js';
 import { NvrTransport } from '../nvr/transport/service.js';

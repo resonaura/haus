@@ -14,8 +14,8 @@ import {
   RecordingEventEntity,
   RecordingMigrationEntity,
   RecordingSettingEntity,
-} from './recording.entities.js';
-import { Recording1793953000000 } from './recording.migration.js';
+} from '../storage/events/entities.js';
+import { Recording1793953000000 } from '../storage/events/migration.js';
 import {
   activityIntelligenceEntities,
   ActivityIntelligence1796500000000,

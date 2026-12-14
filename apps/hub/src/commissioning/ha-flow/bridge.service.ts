@@ -18,7 +18,7 @@ import {
   type HaSyncCredentialInput,
 } from '@haus/kitsune';
 import { STANDALONE_HOME_SERVICE, type StandaloneHomeService } from '../../home/home.service.js';
-import { HUB_DATA_DIRECTORY } from '../../cluster/crypto/master-key.js';
+import { HUB_DATA_DIRECTORY } from '../../platform/data.js';
 import { ClusterLeaseService } from '../../cluster/coordination/leases.js';
 import { ClusterSyncService } from '../../cluster/sync/service.js';
 import { CATALOG_TRANSACTIONS } from '../../storage/storage.module.js';

@@ -23,15 +23,18 @@ import {
   parseCameraQrPoll,
   type CameraReconnectInfo,
 } from '@haus/core/transport';
-import { AuthGuard } from '../../auth/auth.guard.js';
-import { ServesCapability } from '../../capabilities/guard.js';
-import { CAMERA_SERVICE } from '../../camera/tokens.js';
-import type { CameraService } from '../../camera/types.js';
-import { NativeCameraSources } from '../../camera/control/sources.js';
-import { NativeProviders } from '../native.js';
-import { NativeGraph } from '../graph/service.js';
-import { PROVIDERS_SERVICE, type IProvidersService } from '../providers.controller.js';
-import { requireCameraAdministrator, type CameraAccountRequest } from './authorization.js';
+import { AuthGuard } from '../auth/auth.guard.js';
+import { ServesCapability } from '../capabilities/guard.js';
+import { CAMERA_SERVICE } from './tokens.js';
+import type { CameraService } from './types.js';
+import { NativeCameraSources } from './control/sources.js';
+import { NativeProviders } from '../providers/native.js';
+import { NativeGraph } from '../providers/graph/service.js';
+import { PROVIDERS_SERVICE, type IProvidersService } from '../providers/providers.controller.js';
+import {
+  requireCameraAdministrator,
+  type CameraAccountRequest,
+} from '../providers/camera/authorization.js';
 
 /** Camera identity selects its enrolled bridge. Callers cannot redirect a QR token to another bridge. */
 @Controller('api/cameras/:id/reconnect')

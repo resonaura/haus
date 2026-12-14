@@ -8,7 +8,7 @@
 import { ServiceUnavailableException } from '@nestjs/common';
 import type { NvrCameraSessions } from '../sessions/sessions.js';
 import type { WarmStreams, WarmStreamCamera } from './warm.js';
-import type { Recorder } from '../../events/recorder/recorder.js';
+import type { CameraRecorder } from '../ports.js';
 import type { NativeCameraRuntime } from './runtime.js';
 import type { SessionCamera } from '../sessions/types.js';
 import type { NvrCameraSource } from '../source-url.js';
@@ -34,7 +34,7 @@ export interface CameraMediaConfig {
 export interface CameraMediaHost {
   sessions?: NvrCameraSessions;
   warm?: WarmStreams;
-  recorder?: Recorder;
+  recorder?: CameraRecorder;
   nativeCameras?: NativeCameraRuntime;
   streamWarmer?: (cameraId: string, active: boolean) => Promise<boolean> | boolean;
 }
@@ -274,7 +274,11 @@ export class CameraMediaCoordinator {
     cameraId: string,
     cameras: Map<string, CameraMediaConfig>,
   ): Promise<
-    Awaited<ReturnType<Recorder['trigger']>> & { started: boolean; jobId: string; cameraId: string }
+    Awaited<ReturnType<CameraRecorder['trigger']>> & {
+      started: boolean;
+      jobId: string;
+      cameraId: string;
+    }
   > {
     const camera = this.findCamera(cameraId, cameras);
     if (!camera) throw new Error('camera_not_found');

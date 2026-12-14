@@ -8,7 +8,7 @@
 export const EVENTS_SERVICE = Symbol('EVENTS_SERVICE');
 
 export const RECORDING_CAMERAS = Symbol('RECORDING_CAMERAS');
-export const RECORDING_BACKUPS = Symbol('RECORDING_BACKUPS');
-export const RECORDING_CLUSTER = Symbol('RECORDING_CLUSTER');
-export const RECORDING_SESSIONS = Symbol('RECORDING_SESSIONS');
-export const RECORDING_CONFIG = Symbol('RECORDING_CONFIG');
+
+// Ports consumed by the camera domain are owned there (Phase 78 §9).
+export { RECORDING_BACKUPS, RECORDING_CONFIG, RECORDING_SESSIONS } from '../camera/ports.js';
+export { RECORDING_CLUSTER } from '../cluster/ports.js';

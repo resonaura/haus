@@ -23,7 +23,7 @@ import type { LiveService } from '../live/types.js';
 import { STATUS_SERVICE, type IStatusService } from '../status/status.controller.js';
 import { detectHubHardware } from './hardware.js';
 import { HUB_CAPABILITY_PROBES, type ProbeContext, type ProbeToken } from './probes.js';
-import type { HubCapabilitySource } from './tokens.js';
+import type { HubCapabilitySource } from '../capabilities/tokens.js';
 
 export const HUB_CAPABILITY_OPTIONS = Symbol('HUB_CAPABILITY_OPTIONS');
 

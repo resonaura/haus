@@ -6,8 +6,8 @@ import {
   EventArchiveEntity,
   EventArchiveLocationEntity,
   EventArchiveStateEntity,
-} from './recording.entities.js';
-import type { EventArchiveLocationRow, EventArchiveRow } from './recording.entities.js';
+} from '../storage/events/entities.js';
+import type { EventArchiveLocationRow, EventArchiveRow } from '../storage/events/entities.js';
 
 export interface ArchiveCandidate {
   readonly id: string;

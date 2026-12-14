@@ -9,8 +9,10 @@ import { HomeKitCameras as CameraBridge } from '@haus/homekit/controller';
 import { nodeJson, nodeRequest } from '@haus/servers';
 import { join } from 'node:path';
 import { openCatalog, Transactions } from '../storage/index.js';
-import { HomeKitIdentityStore } from './identity-store.js';
-import { nvrCameraSource } from '../camera/index.js';
+import { HomeKitIdentityStore } from '../homekit/identity-store.js';
+import { nvrCameraSource } from './source-url.js';
+import type { NvrCameraSessions } from './sessions/sessions.js';
+import type { createTalkback } from './control/talkback.js';
 import { cameraSource } from '@haus/media/source';
 
 export { homekitSettings, recordingProfile } from '@haus/homekit/controller';
@@ -52,12 +54,9 @@ export type HomeKitCamerasOptions = Omit<
   store: {
     overrides: () => unknown;
   };
-  sessions:
-    | ConstructorParameters<typeof CameraBridge>[0]['sessions']
-    | import('../camera/index.js').NvrCameraSessions;
+  sessions: ConstructorParameters<typeof CameraBridge>[0]['sessions'] | NvrCameraSessions;
   talkback:
-    | ConstructorParameters<typeof CameraBridge>[0]['talkback']
-    | ReturnType<typeof import('../camera/index.js').createTalkback>;
+    ConstructorParameters<typeof CameraBridge>[0]['talkback'] | ReturnType<typeof createTalkback>;
 };
 
 /** Helper owns HA discovery, root-authenticated worker requests and pairing storage. */

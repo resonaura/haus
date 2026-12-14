@@ -10,7 +10,7 @@ import { Transactions } from '../../src/storage/transactions.js';
 import {
   EventArchiveEntity,
   EventArchiveLocationEntity,
-} from '../../src/events/recording.entities.js';
+} from '../../src/storage/events/entities.js';
 
 describe('TypeORM recording archive catalog', () => {
   let directory: string | undefined;

@@ -23,15 +23,26 @@ import type {
   CameraSummary,
   DetectorSummary,
 } from './types.js';
-import { RecordingStore } from '../events/recording.store.js';
-import { Recorder } from '../events/recorder/recorder.js';
 import { NativeCameraRuntime } from './control/runtime.js';
 import { CAMERA_SNAPSHOTS, CAMERA_TALKBACK } from './tokens.js';
 import { CameraSnapshots } from './control/snapshots.js';
 import { type Talkback, type TalkbackCamera } from './control/talkback.js';
-import { HomeKitCameras, homekitSettings } from '../homekit/index.js';
+import { homekitSettings } from '@haus/homekit/controller';
 import { Backups } from '../backup/backups.js';
-import { RECORDING_BACKUPS, RECORDING_SESSIONS } from '../events/tokens.js';
+import {
+  CAMERA_HOMEKIT,
+  CAMERA_RECORDER,
+  CAMERA_RECORDING_SYNC,
+  CAMERA_SETTINGS_STORE,
+  cameraRtspUrl,
+  mergeCameraOverrides,
+  RECORDING_BACKUPS,
+  RECORDING_SESSIONS,
+  type CameraHomeKit,
+  type CameraRecorder,
+  type CameraRecordingSync,
+  type CameraSettingsStore,
+} from './ports.js';
 import { NvrCameraSessions } from './sessions/sessions.js';
 import { WarmStreams } from './control/warm.js';
 import { CameraMediaCoordinator } from './control/media.js';
@@ -39,7 +50,6 @@ import { IntegratedCameraSources, type IntegratedCameraConfig } from './control/
 import type { RecorderCamera, RecorderSensor } from '../events/recorder/types.js';
 import { Motion } from './motion/motion.js';
 import { CameraActivity } from './control/activity.js';
-import { RecordingOwner } from '../events/owner.js';
 import {
   PREFERENCES_SERVICE,
   type IPreferencesService,
@@ -72,19 +82,21 @@ export class DefaultCameraService implements CameraService {
   private readonly mediaRuntime: MediaRuntime = defaultMediaRuntime;
 
   constructor(
-    @Optional() private readonly store?: RecordingStore,
-    @Optional() private readonly recorder?: Recorder,
+    @Optional() @Inject(CAMERA_SETTINGS_STORE) private readonly store?: CameraSettingsStore,
+    @Optional() @Inject(CAMERA_RECORDER) private readonly recorder?: CameraRecorder,
     @Optional() @Inject(NativeCameraRuntime) private readonly nativeCameras?: NativeCameraRuntime,
     @Optional() @Inject(CAMERA_SNAPSHOTS) private readonly snapshots?: CameraSnapshots,
     @Optional() @Inject(CAMERA_TALKBACK) private readonly talkback?: Talkback,
-    @Optional() private readonly homekit?: HomeKitCameras,
+    @Optional() @Inject(CAMERA_HOMEKIT) private readonly homekit?: CameraHomeKit,
     @Optional() @Inject(RECORDING_BACKUPS) private readonly backups?: Backups,
     @Optional() @Inject(RECORDING_SESSIONS) private readonly sessions?: NvrCameraSessions,
     @Optional() private readonly warm?: WarmStreams,
     @Optional() private readonly integrated?: IntegratedCameraSources,
     @Optional() @Inject(Motion) private readonly motion?: Motion,
     @Optional() @Inject(CameraActivity) private readonly activity?: CameraActivity,
-    @Optional() @Inject(RecordingOwner) private readonly recordingOwner?: RecordingOwner,
+    @Optional()
+    @Inject(CAMERA_RECORDING_SYNC)
+    private readonly recordingOwner?: CameraRecordingSync,
     @Optional() @Inject(PREFERENCES_SERVICE) private readonly preferences?: IPreferencesService,
     @Optional() @Inject(HUB_MEDIA_SERVICE) private readonly mediaService?: HubMediaService,
   ) {
@@ -99,16 +111,7 @@ export class DefaultCameraService implements CameraService {
 
   private async readOverrides(): Promise<Record<string, Record<string, unknown>>> {
     const persisted = (await this.store?.overrides().catch(() => ({}))) ?? {};
-    const merged: Record<string, Record<string, unknown>> = {};
-    for (const [id, value] of Object.entries(persisted)) {
-      if (value && typeof value === 'object' && !Array.isArray(value)) {
-        merged[id] = value as Record<string, unknown>;
-      }
-    }
-    for (const [id, value] of this.memoryOverrides) {
-      merged[id] = { ...merged[id], ...value };
-    }
-    return merged;
+    return mergeCameraOverrides(persisted, this.memoryOverrides);
   }
 
   private findAnyCamera(cameraId: string) {
@@ -124,13 +127,7 @@ export class DefaultCameraService implements CameraService {
   getCameraRtsp(cameraId: string): string | undefined {
     const cam = this.cameras.get(cameraId);
     const native = this.nativeCameras?.cameras().find((c) => c.id === cameraId);
-    const sessionCam = this.sessions?.camera(cameraId);
-    return (
-      cam?.rtspUrl ??
-      (native as { rtspUrl?: string } | undefined)?.rtspUrl ??
-      (sessionCam as { rtspUrl?: string; nativeSource?: { url?: string } } | undefined)?.rtspUrl ??
-      (sessionCam as { nativeSource?: { url?: string } } | undefined)?.nativeSource?.url
-    );
+    return cameraRtspUrl(cam, native, this.sessions?.camera(cameraId));
   }
 
   liveStream(cameraId: string, owner: string, signal: AbortSignal): Promise<Response> {

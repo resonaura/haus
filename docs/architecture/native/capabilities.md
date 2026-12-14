@@ -14,7 +14,8 @@ Phase 78 §49–§50. Decision record: [ADR 0003](../../adr/0003-capability-regi
 | Shared client evaluation (presentation, workload admission) | `packages/core/src/capabilities/evaluate.ts`  |
 | C / C++23 headers (generated, committed)                    | `packages/native/generated/haus/caps.{h,hpp}` |
 | Generator and `--check`                                     | `packages/native/tools/caps.ts`               |
-| Hub manifest service, probes, endpoint, guard               | `apps/hub/src/capabilities/`                  |
+| Hub guard and tokens (importable by every domain)           | `apps/hub/src/capabilities/`                  |
+| Hub manifest service, probes, endpoint (composition only)   | `apps/hub/src/manifest/`                      |
 | Nano/Mini firmware report (`haus.caps.v1` + design mask)    | `firmware/nano/components/capabilities.h`     |
 
 ## Rules
@@ -45,7 +46,7 @@ Phase 78 §49–§50. Decision record: [ADR 0003](../../adr/0003-capability-regi
 ## Full Hub probe mapping (OS Hubs)
 
 A capability is reported from the providers mounted in the Nest composition and their
-configuration (`apps/hub/src/capabilities/probes.ts`). Absent probe → `not-compiled`.
+configuration (`apps/hub/src/manifest/probes.ts`). Absent probe → `not-compiled`.
 
 | Capability                                                                                                             | Evidence used                                                                                                |
 | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |

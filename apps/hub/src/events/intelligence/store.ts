@@ -14,7 +14,7 @@ import {
   type CameraActivityHeatmapRow,
   type EventActivityObservationRow,
   type EventActivityTrackRow,
-} from './entities.js';
+} from '../../storage/activity/entities.js';
 import {
   normalizedBoxIou,
   parseTrackPath,

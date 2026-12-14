@@ -10,7 +10,7 @@ import {
   homekitSettings,
   recordingProfile,
   type HomeKitCamerasOptions,
-} from '@haus/hub/homekit';
+} from '@haus/hub/camera';
 
 let sharedHapRoot = '';
 beforeAll(async () => {

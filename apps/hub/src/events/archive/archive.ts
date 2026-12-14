@@ -11,7 +11,7 @@ import { fileDigest } from '../../backup/backups.service.js';
 import { playbackReady, PLAYBACK_VERSION, ORIGINAL_POLICY_VERSION } from '../playback.js';
 import type { RecordingMetadataInput } from '../recording-metadata.js';
 import type { ArchiveCandidate } from '../recording.archive.js';
-import type { EventArchiveLocationRow, EventArchiveRow } from '../recording.entities.js';
+import type { EventArchiveLocationRow, EventArchiveRow } from '../../storage/events/entities.js';
 import { archiveStorageMetadata, type ArchiveDescriptorRow } from './metadata.js';
 
 export type ArchiveVariant = 'original' | 'prepared';

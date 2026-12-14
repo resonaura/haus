@@ -26,8 +26,8 @@ import {
   CameraAvailabilityEntity,
   RecordingEventEntity,
   RecordingSettingEntity,
-} from './recording.entities.js';
-import type { CameraAvailabilityRow, RecordingEventRow } from './recording.entities.js';
+} from '../storage/events/entities.js';
+import type { CameraAvailabilityRow, RecordingEventRow } from '../storage/events/entities.js';
 import { RecordingMediaManager, type MissingLocalMedia } from './recording.media.js';
 import { RecordingArchiveCatalog } from './recording.archive.js';
 import {

@@ -13,7 +13,7 @@ import type { DataSource } from 'typeorm';
 import { CATALOG_SOURCE, CATALOG_TRANSACTIONS } from '../storage/storage.module.js';
 import { ClusterLocationEntity, ClusterNodeEntity } from '../storage/entities/domains.js';
 import { StandaloneHomeEntryEntity } from '../storage/standalone/entities.js';
-import { EventArchiveLocationEntity } from '../events/recording.entities.js';
+import { EventArchiveLocationEntity } from '../storage/events/entities.js';
 import type { Transactions } from '../storage/transactions.js';
 import { HUB_AUTH_SERVICE } from '../auth/tokens.js';
 import { HubAuthService } from '../auth/service.js';
@@ -57,8 +57,8 @@ import {
   syncRemovedNodeToRecordingCluster,
   updateClusterNodeRecord,
 } from './nodes.js';
-import type { Cluster } from './cluster.js';
-import { RECORDING_CLUSTER } from '../events/tokens.js';
+import type { Cluster } from '../events/replication/cluster.js';
+import { RECORDING_CLUSTER } from './ports.js';
 
 @Injectable()
 export class DefaultClusterService implements IClusterService, OnModuleInit {

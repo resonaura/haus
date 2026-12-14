@@ -9,7 +9,7 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import type { Transactions } from '../../storage/transactions.js';
 import { CATALOG_TRANSACTIONS } from '../../storage/storage.module.js';
-import { HUB_DATA_DIRECTORY } from '../crypto/master-key.js';
+import { HUB_DATA_DIRECTORY } from '../../platform/data.js';
 import { fetchSignedPeerBytes, sendSignedPeerRequest } from '../crypto/transport.js';
 import { ClusterLeaseService } from '../coordination/leases.js';
 import {

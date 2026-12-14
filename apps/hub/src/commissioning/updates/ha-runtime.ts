@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { HaRuntimeEnvironmentManager } from '@haus/kitsune';
 import { HUB_AUTH_SERVICE } from '../../auth/tokens.js';
 import type { HubAuthService } from '../../auth/service.js';
-import { HUB_DATA_DIRECTORY } from '../../cluster/crypto/master-key.js';
+import { HUB_DATA_DIRECTORY } from '../../platform/data.js';
 import { CATALOG_TRANSACTIONS } from '../../storage/storage.module.js';
 import type { Transactions } from '../../storage/transactions.js';
 import {

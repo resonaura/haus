@@ -6,7 +6,7 @@ import {
   startHubMdnsAdvertisement,
   startHubNvrMdnsAdvertisement,
   startNvrMdnsAdvertisement,
-} from '../../src/runtime/discovery.js';
+} from '../../src/platform/mdns.js';
 import { deferred } from './support.js';
 import assert from 'node:assert/strict';
 import { required, record } from '../nvr/support/values.js';

@@ -7,7 +7,7 @@ import { mediaInputArguments } from '@haus/media/pipeline';
 import { BackupCatalog } from '../backup/catalog.js';
 import { Backups } from '../backup/backups.js';
 import { ClusterCatalog } from '../cluster/catalog.js';
-import { Cluster } from '../cluster/cluster.js';
+import { Cluster } from './replication/cluster.js';
 import { CamerasModule } from '../camera/camera.module.js';
 import { CameraAvailability } from '../camera/control/availability.js';
 import { WarmStreams } from '../camera/control/warm.js';
@@ -29,10 +29,11 @@ import {
 } from '../preferences/preferences.controller.js';
 import { HUB_MEDIA_SERVICE, type HubMediaService } from '../media/media.service.js';
 import { CAMERA_SNAPSHOTS, CAMERA_TALKBACK } from '../camera/tokens.js';
+import { CAMERA_HOMEKIT, CAMERA_RECORDER, CAMERA_RECORDING_SYNC } from '../camera/ports.js';
 import { NativeCameraControls } from '../camera/control/native.js';
 import { cameraSpotlight } from '../camera/control/spotlight.js';
 import { cameraOperating } from '../camera/control/operating.js';
-import { HomeKitCameras } from '../homekit/cameras.js';
+import { HomeKitCameras } from '../camera/homekit.js';
 import { StandaloneHaClient } from '../ha/client.js';
 import { CameraActivity } from '../camera/control/activity.js';
 import { Motion } from '../camera/motion/motion.js';
@@ -49,8 +50,8 @@ import {
 } from './tokens.js';
 import { activityProviders } from './activity.js';
 import { maintenanceProviders } from './maintenance.js';
-import { stopRecordingRuntime } from '../runtime/recording.js';
-import { defaults, loadHubOptions, type HubOptions } from '../runtime/appliance-config.js';
+import { stopRecordingRuntime } from './recorder/stop.js';
+import { defaults, loadHubOptions, type HubOptions } from '../platform/options.js';
 import { CatalogLifetime } from '../storage/lifetime.js';
 import { CATALOG_TRANSACTIONS } from '../storage/storage.module.js';
 import type { Transactions } from '../storage/transactions.js';
@@ -451,8 +452,14 @@ export class RecordingRuntimeModule {
         ...activityProviders(),
         ...maintenanceProviders(),
         RecordingOwner,
+        { provide: CAMERA_RECORDER, useExisting: Recorder },
+        { provide: CAMERA_RECORDING_SYNC, useExisting: RecordingOwner },
+        { provide: CAMERA_HOMEKIT, useExisting: HomeKitCameras },
       ],
       exports: [
+        CAMERA_HOMEKIT,
+        CAMERA_RECORDER,
+        CAMERA_RECORDING_SYNC,
         RECORDING_BACKUPS,
         RECORDING_CLUSTER,
         RECORDING_SESSIONS,

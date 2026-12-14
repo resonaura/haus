@@ -13,10 +13,10 @@ import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { setTimeout as pause } from 'node:timers/promises';
 import { nodeJson, nodeRequest } from '@haus/servers';
-import { fileDigest } from '../backup/backups.service.js';
-import { probe } from '../events/index.js';
-import type { ClusterCatalog } from './catalog.js';
-import type { ClusterHealthEntry, ClusterNode } from './health.js';
+import { fileDigest } from '../../backup/backups.service.js';
+import { probe } from '../recorder/compatible.js';
+import type { ClusterCatalog } from '../../cluster/catalog.js';
+import type { ClusterHealthEntry, ClusterNode } from '../../cluster/health.js';
 
 export interface ClusterPlaybackHost {
   stopped: boolean;

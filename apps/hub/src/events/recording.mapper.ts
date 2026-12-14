@@ -7,7 +7,7 @@ import type {
   EventRecord,
   RawEventRow,
 } from './recording.types.js';
-import type { CameraAvailabilityRow, RecordingEventRow } from './recording.entities.js';
+import type { CameraAvailabilityRow, RecordingEventRow } from '../storage/events/entities.js';
 
 export function toRawEvent(row: RecordingEventRow): RawEventRow {
   return {

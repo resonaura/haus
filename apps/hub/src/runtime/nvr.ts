@@ -19,7 +19,7 @@ import type { NvrOptions } from '../nvr/transport/types.js';
 import type { NvrConfig } from './config.js';
 import { nvrIdentity } from './identity.js';
 import { composeMedia } from './media.js';
-import { detectWslEnvironment } from './wsl.js';
+import { detectWslEnvironment } from '../platform/wsl.js';
 import { isRecord } from '../nvr/recovery.js';
 import { stopTelemetry } from './telemetry.js';
 

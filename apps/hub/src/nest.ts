@@ -29,8 +29,8 @@ import { isExplicitHaAppliance } from './status/status.service.js';
 import { STANDALONE_HOME_SERVICE, StandaloneHomeService } from './home/home.service.js';
 import { HubTerminalService } from './servers/terminal/service.js';
 import { NativeUplinkService } from './media/uplink/service.js';
-import { localCameraNode } from './runtime/live-media.js';
-import { createHubNestLogger } from './runtime/logger.js';
+import { localCameraNode } from './camera/sessions/local.js';
+import { createHubNestLogger } from './platform/logger.js';
 
 export interface NestAppOptions {
   port?: number;

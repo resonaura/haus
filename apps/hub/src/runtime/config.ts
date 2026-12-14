@@ -4,7 +4,7 @@ import { isIP } from 'node:net';
 import { resolve } from 'node:path';
 import { nodeRoles } from '../nvr/roles.js';
 import { storageLimitFromEnvironment } from '../nvr/settings.js';
-import { loadHubOptions } from './appliance-config.js';
+import { loadHubOptions } from '../platform/options.js';
 
 export interface RuntimeConfig {
   root: string;

@@ -34,8 +34,8 @@ import {
   RecordingEventEntity,
   RecordingMigrationEntity,
   RecordingSettingEntity,
-} from '../events/recording.entities.js';
-import { Recording1793953000000 } from '../events/recording.migration.js';
+} from './events/entities.js';
+import { Recording1793953000000 } from './events/migration.js';
 import { cameraEntities } from './cameras/entities.js';
 import { CameraCatalog1793957000000 } from './cameras/migration.js';
 import { standaloneEntities } from './standalone/entities.js';
@@ -49,10 +49,8 @@ import { StorageIndexes1794690000000 } from './migrations/pg-indexes.js';
 import { CameraAddress1796285400000 } from './migrations/camera-address.js';
 import { HaRuntimeUpdateEntity } from './updates/ha-runtime-entities.js';
 import { HaRuntimeUpdates1796400000000 } from './updates/ha-runtime-migration.js';
-import {
-  activityIntelligenceEntities,
-  ActivityIntelligence1796500000000,
-} from '../events/intelligence/index.js';
+import { activityIntelligenceEntities } from './activity/entities.js';
+import { ActivityIntelligence1796500000000 } from './activity/migration.js';
 import { configurePgTypeParsers, createPostgresPoolExtra, isPostgresUrl } from './dialect.js';
 
 export async function openCatalog(database: string): Promise<DataSource> {

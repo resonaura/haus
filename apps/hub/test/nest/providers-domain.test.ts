@@ -25,7 +25,7 @@ import { deduplicateClusterNodes } from '../../src/cluster/nodes.js';
 import { DefaultServersService } from '../../src/servers/servers.service.js';
 import { DefaultStatusService } from '../../src/status/status.service.js';
 import type { NvrTransport } from '../../src/nvr/transport/service.js';
-import type { Cluster } from '../../src/cluster/cluster.js';
+import type { Cluster } from '../../src/events/replication/cluster.js';
 import type { ClusterStateStore } from '../../src/cluster/coordination/state.js';
 
 describe('Nest Providers & Domain Services (P11.7)', () => {

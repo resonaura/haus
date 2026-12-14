@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AesGcmCredentialCipher } from '../../src/commissioning/credentials.service.js';
 import { ClusterCryptoIdentity } from '../../src/cluster/crypto/identity.js';
-import { resolveOrProvisionMasterKey } from '../../src/cluster/crypto/master-key.js';
+import { resolveOrProvisionMasterKey } from '../../src/platform/key.js';
 import { openCatalog } from '../../src/storage/source.js';
 import { ClusterStateEntity } from '../../src/storage/cluster/entities.js';
 import { ClusterCoordination1794700000000 } from '../../src/storage/cluster/migration.js';

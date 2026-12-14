@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import type { DataSource } from 'typeorm';
 import { afterEach, expect, it, vi } from 'vitest';
 import { RecordingStore } from '../../src/events/recording.store.js';
-import { RecordingSettingEntity } from '../../src/events/recording.entities.js';
+import { RecordingSettingEntity } from '../../src/storage/events/entities.js';
 import { CatalogLifetime } from '../../src/storage/lifetime.js';
 import { openCatalog, Transactions } from '../../src/storage/index.js';
 import {

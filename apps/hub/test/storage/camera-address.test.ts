@@ -9,7 +9,7 @@ import { openCatalog, OrmAddresses, Transactions } from '../../src/storage/index
 import { AddressEntity, PrimaryEntity } from '../../src/storage/entities/address.js';
 import { IdentityEntity } from '../../src/storage/entities/identity.js';
 import { HomeKitIdentityEntity } from '../../src/storage/entities/domains.js';
-import { RecordingSettingEntity } from '../../src/events/recording.entities.js';
+import { RecordingSettingEntity } from '../../src/storage/events/entities.js';
 import { StandaloneHomeEntryEntity } from '../../src/storage/standalone/entities.js';
 
 const migration = 'CameraAddress1796285400000',

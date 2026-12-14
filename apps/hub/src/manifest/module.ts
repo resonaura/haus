@@ -2,13 +2,13 @@
 
 import { Global, Module, type DynamicModule } from '@nestjs/common';
 import { CapabilitiesController } from './controller.js';
-import { CapabilityGuard } from './guard.js';
+import { CapabilityGuard } from '../capabilities/guard.js';
 import {
   HUB_CAPABILITY_OPTIONS,
   HubCapabilitiesService,
   type HubCapabilityOptions,
 } from './service.js';
-import { HUB_CAPABILITIES } from './tokens.js';
+import { HUB_CAPABILITIES } from '../capabilities/tokens.js';
 
 /**
  * Capability manifest for this Hub (Phase 78 §49–§50). Global so that guards on any domain

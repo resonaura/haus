@@ -6,7 +6,7 @@
  */
 
 import type { StandaloneHomePersistence } from '../../home/home.persistence.js';
-import type { AesGcmCredentialCipher } from '../credentials.service.js';
+import type { AesGcmCredentialCipher } from '../../platform/cipher.js';
 import type { TuyaStoredCredentials } from './types.js';
 
 export interface EncryptedCredentialsEnvelope {

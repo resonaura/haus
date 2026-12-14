@@ -1,10 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { Brackets } from 'typeorm';
-import {
-  RecordingEventEntity,
-  EventArchiveLocationEntity,
-} from '../../events/recording.entities.js';
+import { RecordingEventEntity, EventArchiveLocationEntity } from '../events/entities.js';
 import { isPostgresSource } from '../dialect.js';
 import type { Transactions } from '../transactions.js';
 import { PreparationAttemptEntity } from './entities.js';

@@ -4,7 +4,7 @@ import { test, onTestFinished } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { HomeKitCameras, type HomeKitCamerasOptions } from '@haus/hub/homekit';
+import { HomeKitCameras, type HomeKitCamerasOptions } from '@haus/hub/camera';
 
 const stubNode = {
   id: 'n',

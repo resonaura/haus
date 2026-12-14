@@ -17,7 +17,7 @@ import { recordingMetadata } from '../../src/events/recording-metadata.js';
 import { playbackReady, PLAYBACK_VERSION } from '../../src/events/playback.js';
 import { DefaultEventsService } from '../../src/events/events.service.js';
 import { ServiceUnavailableException } from '@nestjs/common';
-import { EventArchiveEntity } from '../../src/events/recording.entities.js';
+import { EventArchiveEntity } from '../../src/storage/events/entities.js';
 
 describe('Storage & Events Domain Suite', () => {
   let tempDir: string;

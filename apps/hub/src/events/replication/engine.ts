@@ -8,18 +8,16 @@
 import { createHash } from 'node:crypto';
 import { stat } from 'node:fs/promises';
 import { nodeJson, nodeRequest } from '@haus/servers';
-import { fileDigest } from '../backup/backups.service.js';
+import { fileDigest } from '../../backup/backups.service.js';
+import { archivePending, type ArchiveCluster, type ArchiveStore } from '../archive/archive.js';
+import type { RecordingCache } from '../archive/cache.js';
 import {
-  archivePending,
   archiveStorageMetadata,
   refreshArchiveStorageMetadata,
-  type ArchiveCluster,
   type ArchiveMetadataStore,
-  type ArchiveStore,
-  type RecordingCache,
-} from '../events/index.js';
-import type { ClusterCatalog } from './catalog.js';
-import type { ClusterHealthEntry, ClusterNode } from './health.js';
+} from '../archive/metadata.js';
+import type { ClusterCatalog } from '../../cluster/catalog.js';
+import type { ClusterHealthEntry, ClusterNode } from '../../cluster/health.js';
 
 export interface ClusterReplicationBackupItem {
   digest: string;

@@ -20,7 +20,7 @@ import type { Transactions } from '../../storage/transactions.js';
 import { STATS_ENGINE, STATS_STORE } from '../../stats/tokens.js';
 import type { StatsEngine } from '../../stats/stats.engine.js';
 import type { StatsStore } from '../../stats/stats.store.js';
-import { HUB_DATA_DIRECTORY } from '../crypto/master-key.js';
+import { HUB_DATA_DIRECTORY } from '../../platform/data.js';
 import {
   BoundedReplayGuard,
   type ClusterSecretEnvelope,

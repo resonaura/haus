@@ -15,7 +15,7 @@ import {
   type PlatformOperatingSystem,
   type PlatformRadioCapabilities,
 } from '@haus/core';
-import { detectWslEnvironment } from '../runtime/wsl.js';
+import { detectWslEnvironment } from '../platform/wsl.js';
 import { AuthGuard } from '../auth/auth.guard.js';
 
 @ApiTags('Commissioning')

@@ -6,7 +6,7 @@ export {
   nvrMdnsConfiguration,
   startNvrMdnsAdvertisement,
   type DiscoveryOptions,
-} from './discovery.js';
+} from '../platform/mdns.js';
 export {
   SUPPORTED_HA_APPLIANCES,
   defaults,
@@ -15,7 +15,7 @@ export {
   loadConfig,
   type HubOptions,
   type LoadedHubConfig,
-} from './appliance-config.js';
+} from '../platform/options.js';
 export {
   assessWslEnvironment,
   detectWslEnvironment,
@@ -31,7 +31,7 @@ export {
   type WslEnvironmentInfo,
   type WslEnvironmentProbe,
   type WslNetworkingMode,
-} from './wsl.js';
+} from '../platform/wsl.js';
 export {
   formatWslPreflightReport,
   inspectWslPreflight,

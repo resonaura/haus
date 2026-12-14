@@ -22,7 +22,7 @@ import { NativeGraph } from '../providers/graph/service.js';
 import { CameraSnapshots } from '../camera/control/snapshots.js';
 import { CameraActivity } from '../camera/control/activity.js';
 import { NvrCameraSessions } from '../camera/sessions/sessions.js';
-import { RECORDING_BACKUPS, RECORDING_SESSIONS } from '../events/tokens.js';
+import { RECORDING_BACKUPS, RECORDING_SESSIONS } from '../camera/ports.js';
 import type { Backups } from '../backup/backups.js';
 import { StandaloneHaClient } from './client.js';
 import { HaController, HA_CAMERAS_SERVICE, type IHaCamerasService } from './ha.controller.js';

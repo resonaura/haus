@@ -16,6 +16,7 @@ import { CATALOG_TRANSACTIONS } from '../storage/storage.module.js';
 import type { Transactions } from '../storage/transactions.js';
 import { CameraCatalog } from '../storage/cameras/catalog.js';
 import { NativeProviders } from '../providers/native.js';
+import { NATIVE_CAMERA_SOURCES } from '../providers/ports.js';
 import { NativeCameraSources } from './control/sources.js';
 import { NativeCameraControls } from './control/native.js';
 import { NativeCameraRuntime } from './control/runtime.js';
@@ -92,6 +93,7 @@ import { PreferencesModule } from '../preferences/preferences.module.js';
     },
     CameraIntegrationService,
     CameraSnapshotScheduler,
+    { provide: NATIVE_CAMERA_SOURCES, useExisting: NativeCameraSources },
   ],
   exports: [
     CAMERA_SERVICE,
@@ -99,6 +101,7 @@ import { PreferencesModule } from '../preferences/preferences.module.js';
     CameraCatalog,
     NativeProviders,
     NativeCameraSources,
+    NATIVE_CAMERA_SOURCES,
     NativeCameraControls,
     NativeCameraRuntime,
     IntegratedCameraSources,
