@@ -6,7 +6,12 @@
  */
 
 import { OptimisticState } from '@haus/core/optimistic';
-import { defaults, sanitizePreferences, type Preferences } from '@haus/core/preferences';
+import {
+  defaults,
+  sanitizePreferences,
+  sharedPreferencePatch,
+  type Preferences,
+} from '@haus/core/preferences';
 import { Auth, openHaTransport, type AuthData, type HaTransport } from '@haus/ha/ha-transport';
 import { HaIngressHelperPort } from '@haus/ha/helper-ingress';
 import { createHausHomeStore, type HausHomeStore } from '@haus/ha/store';
@@ -241,7 +246,8 @@ export async function openMobileHome(
       optimistic.lightMemory.hydrate(homeId, next.lightMemories?.[homeId]);
       for (const listener of preferenceListeners) listener();
       await mobilePersistence.saveHomePreferences(session, next);
-      if (transport?.connected) {
+      const shared = sharedPreferencePatch(patch, next);
+      if (transport?.connected && shared) {
         const current = await helper
           .request<{ revision?: string }>({ method: 'GET', path: '/api/preferences' })
           .catch(() => undefined);
@@ -250,7 +256,7 @@ export async function openMobileHome(
             .request({
               method: 'PATCH',
               path: '/api/preferences',
-              data: { revision: current.revision, patch },
+              data: { baseRevision: current.revision, patch: shared },
             })
             .catch(() => undefined);
         }

@@ -82,19 +82,33 @@ Checks run for this slice (observed):
 incremental,.fingerprint}` and `wasm32-unknown-unknown/{release,debug}/{deps,build,
 incremental,.fingerprint}`; final libraries kept. Freed ≈11 GiB → 14 GiB free.
 
-## Route drift found (to fix in 78.10)
+## Slice 78.2 — client/Hub route drift
 
-Mobile `POST /api/scenes/:id/apply` vs Hub `/activate`; preferences PATCH sends `revision`
-where Hub requires `baseRevision` (Hub and HA helper); host commissioning credential routes
-without Hub handlers; `GET /api/availability` without a Hub route; `POST /api/rpc` unused;
-cluster node rename falls through the host dispatcher; spotlight route missing from the core
-request allowlist. No shared route table exists.
+Shared table `HUB_ROUTES` + `hubRoutePath` in `@haus/core/hub` (`packages/core/src/hub/routes.ts`);
+`apps/hub/test/api/routes.test.ts` asserts every entry is registered on the composed Hub
+(CONTRACT_VERIFIED) and that the old mobile `/apply` path is not.
+
+| Drift                                                                                        | Fix                                                                                        | Status                         |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------ |
+| Mobile scene activation posted `/api/scenes/:id/apply` (404)                                 | Uses `HUB_ROUTES.sceneActivate` (`/activate`)                                              | IMPLEMENTED, CONTRACT_VERIFIED |
+| Mobile preference PATCH sent `revision` and local-only keys (400 in Hub and HA helper modes) | `baseRevision` + `sharedPreferencePatch(patch, next)`                                      | IMPLEMENTED, UNIT_VERIFIED     |
+| Host forwarded POST credential writes with no Hub route                                      | Removed; forwards the routes the Hub serves (system network, Wi-Fi delete, Thread resolve) | IMPLEMENTED, UNIT_VERIFIED     |
+| Web camera history called `GET /api/availability` (404 on Hub)                               | Hub serves `/api/availability` (same answer the desktop host gives for a Hub)              | IMPLEMENTED, CONTRACT_VERIFIED |
+| Media receiver rename via host fell through to `{}`                                          | `forwardHubManagement` forwards `PATCH cluster/nodes/:id` (name/enabled only)              | IMPLEMENTED, typecheck only    |
+| Desktop→Hub camera spotlight rejected by the service allowlist                               | Dedicated spotlight validator mirroring `CameraSpotlightDto`                               | IMPLEMENTED, UNIT_VERIFIED     |
+| `HttpHubTransport` `POST /api/rpc`                                                           | Used only by tests; left as is                                                             | NOT_IMPLEMENTED (no consumer)  |
+
+Not verified: mobile flows on a device or simulator; desktop media rename end to end.
+
+Checks (observed): `pnpm typecheck` PASS; `pnpm lint` PASS; `pnpm rules:check` PASS;
+`pnpm architecture:check` PASS; `pnpm format:check` PASS; mobile lint/typecheck PASS;
+core hub tests 7 files / 19 PASS; host commissioning/connection/helper + core hub 9 files / 46
+PASS; Hub api/capabilities/foundation/cluster-servers 11 files / 48 PASS; mobile 6 files / 26 PASS.
 
 ## Next actions
 
-1. Commit and push slice 78.1a.
-2. Shared typed Hub route table in core + contract tests; fix the drift above.
-3. Firmware CI inventory coverage check (§55.4); camera admission control (§51).
-4. C++23 native core extraction (scheduler, state sync, recovery, automation) with C ABI and
+1. Commit and push slice 78.2.
+2. Firmware CI inventory coverage check (§55.4); camera admission control (§51).
+3. C++23 native core extraction (scheduler, state sync, recovery, automation) with C ABI and
    differential tests; embedded storage; embedded HTTP/WS API; real `esp_matter` in nano-main.
-5. Final verification: full `pnpm check`, all firmware targets via `cli.ts`, budgets.
+4. Final verification: full `pnpm check`, all firmware targets via `cli.ts`, budgets.

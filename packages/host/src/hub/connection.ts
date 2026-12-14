@@ -35,7 +35,7 @@ import { HubCommissioningClient } from './commissioning.js';
 import { HubHomeKitPublishing } from './homekit-publishing.js';
 import { HubBrandIconsClient } from './management/hub-brand-icons.js';
 import { handleHubHueDiagnostics } from './management/hub-hue-diagnostics.js';
-import { handleHubMediaManagement } from '@haus/core/media';
+import { forwardHubManagement } from './management/hub-forward.js';
 import { HubAppLogStreamManager } from './management/app-logs.js';
 import * as transport from './transport.js';
 import type { HubConnectionStore } from './security/store.js';
@@ -241,10 +241,10 @@ export class HubConnection {
       );
       if (mqttExports.handled) return mqttExports.result;
       if (/^commissioning(?:\/|$)/.test(input.path)) return this.commissioningClient.request(input);
-      if (/^media(?:\/|$)/.test(input.path))
-        return handleHubMediaManagement(input.method, input.path, input.data, (p, i) =>
-          this.api(p, i),
-        );
+      const hub = await forwardHubManagement(input.method, input.path, input.data, (p, i) =>
+        this.api(p, i),
+      );
+      if (hub.handled) return hub.result;
       const ruleMgmt = await this.rules.management(input);
       if (ruleMgmt.handled) return ruleMgmt.result;
     }

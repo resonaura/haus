@@ -1,8 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import { HUB_ROUTES, hubRoutePath } from '@haus/core/hub';
 import { OptimisticState } from '@haus/core/optimistic';
 import { orderClusterCandidateUrls } from '@haus/core/pairing';
-import { defaults, sanitizePreferences, type Preferences } from '@haus/core/preferences';
+import {
+  defaults,
+  sanitizePreferences,
+  sharedPreferencePatch,
+  type Preferences,
+} from '@haus/core/preferences';
 import type { HaTransport } from '@haus/ha/ha-transport';
 import { decodeHaSnapshot } from '@haus/ha/snapshot';
 import { createHausHomeStore } from '@haus/ha/store';
@@ -115,8 +121,8 @@ export async function openMobileHubHome(
           if (domain === 'scene') {
             const sceneId = sceneTargets.get(entityId);
             if (sceneId) {
-              await hubRequest(`/api/scenes/${encodeURIComponent(sceneId)}/apply`, {
-                method: 'POST',
+              await hubRequest(hubRoutePath('sceneActivate', { id: sceneId }), {
+                method: HUB_ROUTES.sceneActivate.method,
                 body: {},
               });
             }
@@ -292,13 +298,15 @@ export async function openMobileHubHome(
       preferences = next;
       optimistic.lightMemory.hydrate(homeId, next.lightMemories?.[homeId]);
       for (const listener of preferenceListeners) listener();
-      const current = await hubRequest<{ revision?: string }>('/api/preferences').catch(
+      const shared = sharedPreferencePatch(patch, next);
+      if (!shared) return;
+      const current = await hubRequest<{ revision?: string }>(HUB_ROUTES.preferences.path).catch(
         () => undefined,
       );
       if (current?.revision) {
-        await hubRequest('/api/preferences', {
-          method: 'PATCH',
-          body: { revision: current.revision, patch },
+        await hubRequest(HUB_ROUTES.preferencesPatch.path, {
+          method: HUB_ROUTES.preferencesPatch.method,
+          body: { baseRevision: current.revision, patch: shared },
         }).catch(() => undefined);
       }
     },

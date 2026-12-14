@@ -15,6 +15,33 @@ import { validateHubServiceOperation } from './service-validation.js';
 import type { HubServiceRequest } from './types.js';
 
 /** Validates an authenticated client request destined for a Haus Hub. */
+const CAMERA_CONTROL_ENTITY =
+  /^(?:(switch|light)\.[a-z0-9_]+|native:[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127})$/;
+const SPOTLIGHT_RANGES: Readonly<Record<string, readonly [number, number]>> = {
+  brightness: [0, 100],
+  hue: [0, 360],
+  saturation: [0, 100],
+  colorTemperature: [1000, 20000],
+};
+
+/** Mirrors the Hub's `CameraSpotlightDto`: an entity plus optional power and colour. */
+function isValidSpotlightCommand(data: unknown): data is Record<string, unknown> {
+  if (!isRecord(data) || typeof data.entityId !== 'string') return false;
+  if (!CAMERA_CONTROL_ENTITY.test(data.entityId)) return false;
+  return Object.entries(data).every(([key, value]) => {
+    if (key === 'entityId') return true;
+    if (key === 'on') return typeof value === 'boolean';
+    const range = SPOTLIGHT_RANGES[key];
+    return (
+      range !== undefined &&
+      typeof value === 'number' &&
+      Number.isFinite(value) &&
+      value >= range[0] &&
+      value <= range[1]
+    );
+  });
+}
+
 export function validateHubServiceRequest(input: unknown): HubServiceRequest {
   if (
     !isRecord(input) ||
@@ -37,6 +64,8 @@ export function validateHubServiceRequest(input: unknown): HubServiceRequest {
     /^\/api\/cameras\/camera\.[a-z0-9_]+\/homekit(?:\/(?:pair|close|reset))?$/.test(url.pathname);
   const operating =
     input.method === 'POST' && /^\/api\/cameras\/camera\.[a-z0-9_]+\/operating$/.test(url.pathname);
+  const spotlight =
+    input.method === 'POST' && /^\/api\/cameras\/camera\.[a-z0-9_]+\/spotlight$/.test(url.pathname);
   const read =
     input.method === 'GET' &&
     [
@@ -59,7 +88,8 @@ export function validateHubServiceRequest(input: unknown): HubServiceRequest {
       !(camera && input.method === 'PATCH') &&
       !(record && input.method === 'POST') &&
       !homekit &&
-      !operating)
+      !operating &&
+      !spotlight)
   )
     throw new Error('This Haus service operation is unavailable.');
   if (
@@ -88,6 +118,10 @@ export function validateHubServiceRequest(input: unknown): HubServiceRequest {
   }
   if ((input.method === 'GET' || input.method === 'DELETE') && input.data !== undefined)
     throw new Error('Unexpected Haus service form.');
+  if (spotlight) {
+    if (!isValidSpotlightCommand(input.data)) throw new Error('Invalid camera spotlight command.');
+    return { method: 'POST', path: url.pathname, data: input.data };
+  }
   if (
     !service &&
     input.method !== 'GET' &&

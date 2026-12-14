@@ -72,6 +72,9 @@ it('routes valid commissioning requests and rejects traversal or invalid operati
   // 9. Stored credentials
   await client.request({ method: 'GET', path: 'commissioning/credentials/wifi' });
   await client.request({ method: 'GET', path: 'commissioning/credentials/thread' });
+  await client.request({ method: 'GET', path: 'commissioning/credentials/system-network' });
+  await client.request({ method: 'DELETE', path: 'commissioning/credentials/wifi/Haus%20Net' });
+  await client.request({ method: 'POST', path: 'commissioning/credentials/thread/resolve' });
 
   expect(api.mock.calls).toEqual([
     ['/api/commissioning/sessions', { method: 'POST', body: { code: 'MT:Y.K9042C00KA0648G00' } }],
@@ -110,6 +113,9 @@ it('routes valid commissioning requests and rejects traversal or invalid operati
     ],
     ['/api/commissioning/credentials/wifi'],
     ['/api/commissioning/credentials/thread'],
+    ['/api/commissioning/credentials/system-network'],
+    ['/api/commissioning/credentials/wifi/Haus%20Net', { method: 'DELETE' }],
+    ['/api/commissioning/credentials/thread/resolve', { method: 'POST', body: {} }],
   ]);
 
   api.mockClear();
@@ -122,6 +128,10 @@ it('routes valid commissioning requests and rejects traversal or invalid operati
     { method: 'POST', path: 'commissioning/sessions/sess-1/manual-address', data: {} }, // missing address
     { method: 'DELETE', path: 'commissioning/sessions/sess-1' },
     { method: 'GET', path: 'commissioning/unknown' },
+    // The Hub stores credentials only through approved sessions; no direct writes.
+    { method: 'POST', path: 'commissioning/credentials/wifi', data: { ssid: 'x', password: 'y' } },
+    { method: 'POST', path: 'commissioning/credentials/thread', data: { dataset: '00' } },
+    { method: 'DELETE', path: 'commissioning/credentials/wifi/..' },
   ]) {
     await expect(client.request(invalidRequest)).rejects.toThrow();
   }

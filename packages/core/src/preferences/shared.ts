@@ -60,6 +60,21 @@ export function sharedPreferences(preferences: Preferences): Record<string, unkn
   );
 }
 
+/**
+ * The part of a local preference change that Hubs and the HA helper store. Device-local keys
+ * (light memories, layout) stay on the device; `undefined` means nothing to send.
+ */
+export function sharedPreferencePatch(
+  patch: Partial<Preferences>,
+  /** Where values are read from, typically the sanitized preferences after the change. */
+  from: Partial<Preferences> = patch,
+): Record<string, unknown> | undefined {
+  const shared = Object.fromEntries(
+    sharedPreferenceKeys.filter((key) => key in patch).map((key) => [key, from[key]]),
+  );
+  return Object.keys(shared).length > 0 ? shared : undefined;
+}
+
 export function changedPreferences(
   before: Record<string, unknown>,
   after: Record<string, unknown>,

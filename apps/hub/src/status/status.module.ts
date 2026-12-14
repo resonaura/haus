@@ -8,11 +8,12 @@
 import { Module, type DynamicModule } from '@nestjs/common';
 import { StatusController, STATUS_SERVICE, type IStatusService } from './status.controller.js';
 import { DefaultStatusService } from './status.service.js';
+import { AvailabilityController } from './availability.controller.js';
 
 export { STATUS_SERVICE, type IStatusService, DefaultStatusService };
 
 @Module({
-  controllers: [StatusController],
+  controllers: [StatusController, AvailabilityController],
   providers: [
     DefaultStatusService,
     {
@@ -26,7 +27,7 @@ export class StatusModule {
   static forRoot(service?: IStatusService): DynamicModule {
     return {
       module: StatusModule,
-      controllers: [StatusController],
+      controllers: [StatusController, AvailabilityController],
       providers: [
         service
           ? {

@@ -142,16 +142,25 @@ export class HubCommissioningClient {
     if (path === 'commissioning/credentials/thread' && method === 'GET') {
       return this.api('/api/commissioning/credentials/thread');
     }
-    if (path === 'commissioning/credentials/wifi' && method === 'POST' && record(data)) {
-      return this.api('/api/commissioning/credentials/wifi', {
-        method: 'POST',
-        body: data,
+    // Credentials are stored only through an approved commissioning session; the Hub has no
+    // direct write route, so none is forwarded here.
+    if (path === 'commissioning/credentials/system-network' && method === 'GET') {
+      return this.api('/api/commissioning/credentials/system-network');
+    }
+    const wifiDeleteMatch = /^commissioning\/credentials\/wifi\/([^/]{1,96})$/.exec(path);
+    if (wifiDeleteMatch && method === 'DELETE') {
+      const ssid = decodeURIComponent(wifiDeleteMatch[1]!);
+      if (!ssid || ssid === '.' || ssid === '..' || ssid.length > 32) {
+        throw new Error('Invalid Wi-Fi network name.');
+      }
+      return this.api(`/api/commissioning/credentials/wifi/${encodeURIComponent(ssid)}`, {
+        method: 'DELETE',
       });
     }
-    if (path === 'commissioning/credentials/thread' && method === 'POST' && record(data)) {
-      return this.api('/api/commissioning/credentials/thread', {
+    if (path === 'commissioning/credentials/thread/resolve' && method === 'POST') {
+      return this.api('/api/commissioning/credentials/thread/resolve', {
         method: 'POST',
-        body: data,
+        body: {},
       });
     }
 
