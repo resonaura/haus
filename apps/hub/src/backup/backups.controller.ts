@@ -19,6 +19,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { AuthGuard } from '../auth/auth.guard.js';
+import { ServesCapability } from '../capabilities/guard.js';
 import { CreateBackupDto, BackupsListResponseDto, RecoveryKitResponseDto } from './backups.dto.js';
 
 export const BACKUPS_SERVICE = 'BACKUPS_SERVICE';
@@ -34,6 +35,7 @@ export interface IBackupsService {
 
 @ApiTags('Backups')
 @ApiBearerAuth('bearer')
+@ServesCapability('hub.backup')
 @UseGuards(AuthGuard)
 @Controller('api/backups')
 export class BackupsController {

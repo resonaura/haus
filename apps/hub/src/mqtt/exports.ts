@@ -15,6 +15,7 @@ import {
 } from '@nestjs/common';
 import { projectMqttEndpoint } from '@haus/mqtt';
 import { AuthGuard } from '../auth/auth.guard.js';
+import { ServesCapability } from '../capabilities/guard.js';
 import { appActor } from '../home/actor.js';
 import { STANDALONE_HOME_SERVICE, type StandaloneHomeService } from '../home/home.service.js';
 import {
@@ -28,6 +29,7 @@ function selectedIds(value: unknown): Set<string> {
   );
 }
 
+@ServesCapability('protocol.mqtt.client')
 @UseGuards(AuthGuard)
 @Controller('api/mqtt/exports')
 export class MqttExportsController {

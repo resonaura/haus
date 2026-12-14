@@ -42,6 +42,7 @@ import {
 import { renderCalibrationBrowserHtml } from './browser.js';
 import { HubCalibrationService } from './service.js';
 import type { CalibrationSessionCoordinator, VerificationArrivalSample } from './session.js';
+import { ServesCapability } from '../../capabilities/guard.js';
 
 function extractBearer(req: object): string {
   const headers = (req as { headers?: Record<string, string | string[] | undefined> }).headers;
@@ -60,6 +61,7 @@ const MAX_REQUESTS_PER_WINDOW = 120;
  * protection, and strict isolation from general Hub APIs.
  */
 @ApiTags('Media Calibration Session')
+@ServesCapability('media.audio.calibration')
 @Controller('api/media/calibration')
 export class MediaCalibrationPublicController {
   private readonly rateWindowBySession = new Map<

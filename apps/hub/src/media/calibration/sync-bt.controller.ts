@@ -29,6 +29,7 @@ import {
   type PlaybackModeId,
 } from '@haus/core/media';
 import { AuthGuard } from '../../auth/auth.guard.js';
+import { RequireCapability, ServesCapability } from '../../capabilities/guard.js';
 import { HubConnectionSecurity } from '../../http/security.js';
 import { HubBluetoothService } from '../bluetooth.service.js';
 import { actorFromMediaRequest } from '../media-http.js';
@@ -39,6 +40,7 @@ import { HubCalibrationService } from './service.js';
 
 @ApiTags('Media Sync & Bluetooth')
 @ApiBearerAuth('bearer')
+@ServesCapability('media.audio.route')
 @UseGuards(AuthGuard)
 @Controller('api/media')
 export class MediaSyncAndBluetoothController {
@@ -181,6 +183,7 @@ export class MediaSyncAndBluetoothController {
   }
 
   @HttpCode(200)
+  @RequireCapability('media.bluetoothAudio')
   @Post('bluetooth/scan')
   async setBluetoothScan(
     @Req() req: object,
@@ -193,6 +196,7 @@ export class MediaSyncAndBluetoothController {
   }
 
   @HttpCode(200)
+  @RequireCapability('media.bluetoothAudio')
   @Post('bluetooth/pair')
   async pairBluetooth(
     @Req() req: object,
@@ -209,6 +213,7 @@ export class MediaSyncAndBluetoothController {
   }
 
   @HttpCode(200)
+  @RequireCapability('media.bluetoothAudio')
   @Post('bluetooth/connect')
   async connectBluetooth(
     @Req() req: object,
@@ -225,6 +230,7 @@ export class MediaSyncAndBluetoothController {
   }
 
   @HttpCode(200)
+  @RequireCapability('media.bluetoothAudio')
   @Post('bluetooth/disconnect')
   async disconnectBluetooth(
     @Req() req: object,
@@ -240,6 +246,7 @@ export class MediaSyncAndBluetoothController {
   }
 
   @HttpCode(200)
+  @RequireCapability('media.bluetoothAudio')
   @Post('bluetooth/forget')
   async forgetBluetooth(
     @Req() req: object,
@@ -252,6 +259,7 @@ export class MediaSyncAndBluetoothController {
   }
 
   @HttpCode(200)
+  @RequireCapability('media.bluetoothAudio')
   @Post('bluetooth/receiver')
   async configureBluetoothReceiver(
     @Req() req: object,
@@ -270,6 +278,7 @@ export class MediaSyncAndBluetoothController {
   }
 
   @HttpCode(200)
+  @RequireCapability('media.bluetoothAudio')
   @Post('bluetooth/receiver/discoverable')
   async openBluetoothDiscoverableWindow(
     @Req() req: object,
@@ -284,6 +293,7 @@ export class MediaSyncAndBluetoothController {
   @ApiOperation({
     summary: 'Create a cross-device acoustic calibration session (desktop/mobile/QR browser)',
   })
+  @RequireCapability('media.audio.calibration')
   @Post('calibration/sessions')
   createCalibrationSession(
     @Req() req: object,

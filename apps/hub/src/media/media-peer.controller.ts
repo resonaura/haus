@@ -23,6 +23,7 @@ import { ClusterPeerGuard, type AuthenticatedPeerRequest } from '../cluster/peer
 import { HubBluetoothService } from './bluetooth.service.js';
 import { MediaClusterBridge } from './cluster-bridge.js';
 import { HUB_MEDIA_SERVICE, HubMediaService } from './media.service.js';
+import { ServesCapability } from '../capabilities/guard.js';
 
 /**
  * Authenticated internal Hub-to-Hub media cluster RPC controller.
@@ -30,6 +31,7 @@ import { HUB_MEDIA_SERVICE, HubMediaService } from './media.service.js';
  * so spoofed or cross-home revocation/fencing messages are rejected with HTTP 403.
  */
 @Controller('api/media/peer')
+@ServesCapability('media.audio.route')
 @UseGuards(ClusterPeerGuard)
 export class MediaPeerController {
   constructor(

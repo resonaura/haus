@@ -1,12 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import {
+  applyDecorators,
   HttpException,
   HttpStatus,
   Inject,
   Injectable,
   Optional,
   SetMetadata,
+  UseGuards,
   type CanActivate,
   type ExecutionContext,
 } from '@nestjs/common';
@@ -16,8 +18,16 @@ import { HUB_CAPABILITIES, type HubCapabilitySource } from './tokens.js';
 
 const REQUIRED = 'haus:capabilities';
 
-/** Mark a handler or controller as serving these capabilities (Phase 78 §50.3). */
+/** Mark a handler or controller as serving these capabilities (Phase 78 §50.2). */
 export const RequireCapability = (...ids: CapabilityId[]) => SetMetadata(REQUIRED, ids);
+
+/**
+ * Declares the capabilities a controller or handler serves and enforces them. Place it above
+ * `@UseGuards(AuthGuard)` so authentication runs first; a handler-level `@RequireCapability`
+ * replaces the controller's list for that handler.
+ */
+export const ServesCapability = (...ids: CapabilityId[]) =>
+  applyDecorators(RequireCapability(...ids), UseGuards(CapabilityGuard));
 
 /**
  * Server-side enforcement: a request for a capability this Hub cannot serve is refused with a

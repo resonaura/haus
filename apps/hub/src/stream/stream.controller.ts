@@ -21,6 +21,7 @@ import { ApiBearerAuth, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger'
 import type { FastifyReply } from 'fastify';
 import { Readable } from 'node:stream';
 import { AuthGuard } from '../auth/auth.guard.js';
+import { ServesCapability } from '../capabilities/guard.js';
 import { STREAM_SERVICE } from './tokens.js';
 import type { StreamService } from './types.js';
 import { rewritePlaylist } from './playlist.js';
@@ -129,6 +130,7 @@ export class StreamController {
 
   @Get('api/cameras/:id/live/index.m3u8')
   @ApiBearerAuth('bearer')
+  @ServesCapability('camera.live')
   @UseGuards(AuthGuard)
   @ApiOperation({ summary: 'Proxy active HLS live stream playlist for camera' })
   @ApiParam({ name: 'id', description: 'Camera entity ID', example: 'camera.porch' })
@@ -153,6 +155,7 @@ export class StreamController {
 
   @Get('api/cameras/:id/live.ts')
   @ApiBearerAuth('bearer')
+  @ServesCapability('camera.live')
   @UseGuards(AuthGuard)
   @ApiOperation({ summary: 'Read original compressed video from an existing camera lease' })
   async getLiveStream(
@@ -192,6 +195,7 @@ export class StreamController {
 
   @Get('api/cameras/:id/live/:segment')
   @ApiBearerAuth('bearer')
+  @ServesCapability('camera.live')
   @UseGuards(AuthGuard)
   @ApiOperation({ summary: 'Proxy active HLS live stream video segment for camera' })
   @ApiParam({ name: 'id', description: 'Camera entity ID', example: 'camera.porch' })

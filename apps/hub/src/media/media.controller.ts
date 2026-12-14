@@ -36,6 +36,7 @@ import {
   type ManualIdentityRule,
 } from '@haus/core/media';
 import { AuthGuard } from '../auth/auth.guard.js';
+import { ServesCapability } from '../capabilities/guard.js';
 import {
   actorFromMediaRequest as actorFromRequest,
   mapMediaServiceError as mapServiceError,
@@ -45,6 +46,7 @@ import { HUB_MEDIA_SERVICE, HubMediaService } from './media.service.js';
 
 @ApiTags('Media')
 @ApiBearerAuth('bearer')
+@ServesCapability('media.audio.route')
 @UseGuards(AuthGuard)
 @Controller('api/media')
 export class MediaController {

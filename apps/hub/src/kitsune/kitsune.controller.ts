@@ -23,6 +23,7 @@ import {
 import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiBearerAuth } from '@nestjs/swagger';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { AuthGuard } from '../auth/auth.guard.js';
+import { ServesCapability } from '../capabilities/guard.js';
 import {
   KitsuneOnboardDto,
   KitsuneCreateDeviceDto,
@@ -90,6 +91,7 @@ export class KitsuneController {
 
   @ApiOperation({ summary: 'Get available and installed Kitsune plugin vendors catalog' })
   @ApiBearerAuth('bearer')
+  @ServesCapability('integration.kitsune.full')
   @UseGuards(AuthGuard)
   @ApiResponse({ status: 200, description: 'Plugin catalog', type: KitsuneCatalogResponseDto })
   @Get('catalog')
@@ -100,6 +102,7 @@ export class KitsuneController {
 
   @ApiOperation({ summary: 'Onboard a vendor bridge plugin with cloud or local credentials' })
   @ApiBearerAuth('bearer')
+  @ServesCapability('integration.kitsune.full')
   @UseGuards(AuthGuard)
   @ApiParam({ name: 'vendor', description: 'Vendor identifier (e.g. tuya, eufy)' })
   @ApiResponse({ status: 200, description: 'Vendor onboarding successful' })
@@ -120,6 +123,7 @@ export class KitsuneController {
 
   @ApiOperation({ summary: 'Create a new vendor device instance' })
   @ApiBearerAuth('bearer')
+  @ServesCapability('integration.kitsune.full')
   @UseGuards(AuthGuard)
   @ApiParam({ name: 'vendor', description: 'Vendor identifier' })
   @ApiResponse({ status: 200, description: 'Device created' })
@@ -140,6 +144,7 @@ export class KitsuneController {
 
   @ApiOperation({ summary: 'Enable vendor bridge runtime' })
   @ApiBearerAuth('bearer')
+  @ServesCapability('integration.kitsune.full')
   @UseGuards(AuthGuard)
   @ApiParam({ name: 'vendor', description: 'Vendor identifier' })
   @ApiResponse({ status: 200, description: 'Plugin enabled' })
@@ -156,6 +161,7 @@ export class KitsuneController {
 
   @ApiOperation({ summary: 'Get vendor device creation settings schema' })
   @ApiBearerAuth('bearer')
+  @ServesCapability('integration.kitsune.full')
   @UseGuards(AuthGuard)
   @ApiParam({ name: 'vendor', description: 'Vendor identifier' })
   @ApiResponse({ status: 200, description: 'Settings schema' })
@@ -173,6 +179,7 @@ export class KitsuneController {
 
   @ApiOperation({ summary: 'Get Kitsune compatibility matrix, active sessions, and diagnostics' })
   @ApiBearerAuth('bearer')
+  @ServesCapability('integration.kitsune.full')
   @UseGuards(AuthGuard)
   @ApiResponse({ status: 200, description: 'Compatibility engine snapshot' })
   @Get('compatibility')
@@ -189,6 +196,7 @@ export class KitsuneController {
 
   @ApiOperation({ summary: 'Acquire single-owner Kitsune compatibility session lease' })
   @ApiBearerAuth('bearer')
+  @ServesCapability('integration.kitsune.full')
   @UseGuards(AuthGuard)
   @ApiResponse({ status: 201, description: 'Session lease acquired' })
   @Post('sessions/acquire')
@@ -212,6 +220,7 @@ export class KitsuneController {
 
   @ApiOperation({ summary: 'Restart Kitsune compatibility session lease with monotonic epoch' })
   @ApiBearerAuth('bearer')
+  @ServesCapability('integration.kitsune.full')
   @UseGuards(AuthGuard)
   @ApiResponse({ status: 200, description: 'Session lease restarted' })
   @Post('sessions/restart')
@@ -235,6 +244,7 @@ export class KitsuneController {
 
   @ApiOperation({ summary: 'Release Kitsune compatibility session lease' })
   @ApiBearerAuth('bearer')
+  @ServesCapability('integration.kitsune.full')
   @UseGuards(AuthGuard)
   @ApiResponse({ status: 200, description: 'Session lease released' })
   @Post('sessions/release')

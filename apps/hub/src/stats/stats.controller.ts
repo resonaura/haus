@@ -3,6 +3,7 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { AuthGuard } from '../auth/auth.guard.js';
+import { ServesCapability } from '../capabilities/guard.js';
 import { StatsService } from './stats.service.js';
 import {
   QueryStatsDto,
@@ -13,6 +14,7 @@ import {
 
 @ApiTags('Statistics')
 @ApiBearerAuth('bearer')
+@ServesCapability('hub.statistics')
 @UseGuards(AuthGuard)
 @Controller('api/stats')
 export class StatsController {

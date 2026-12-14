@@ -24,6 +24,7 @@ import {
   type CameraReconnectInfo,
 } from '@haus/core/transport';
 import { AuthGuard } from '../../auth/auth.guard.js';
+import { ServesCapability } from '../../capabilities/guard.js';
 import { CAMERA_SERVICE } from '../../camera/tokens.js';
 import type { CameraService } from '../../camera/types.js';
 import { NativeCameraSources } from '../../camera/control/sources.js';
@@ -34,6 +35,7 @@ import { requireCameraAdministrator, type CameraAccountRequest } from './authori
 
 /** Camera identity selects its enrolled bridge. Callers cannot redirect a QR token to another bridge. */
 @Controller('api/cameras/:id/reconnect')
+@ServesCapability('camera.live')
 @UseGuards(AuthGuard)
 export class CameraReconnectController {
   constructor(

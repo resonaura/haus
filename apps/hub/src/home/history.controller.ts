@@ -8,6 +8,7 @@
 import { Controller, Get, Inject, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthGuard } from '../auth/auth.guard.js';
+import { ServesCapability } from '../capabilities/guard.js';
 import { STANDALONE_HOME_SERVICE, type StandaloneHomeService } from './home.service.js';
 
 function parseHistoryMs(raw: string | undefined, fallback: number): number {
@@ -20,6 +21,7 @@ function parseHistoryMs(raw: string | undefined, fallback: number): number {
 
 @ApiTags('Home Domain')
 @ApiBearerAuth('bearer')
+@ServesCapability('hub.history')
 @UseGuards(AuthGuard)
 @Controller('api')
 export class HistoryController {

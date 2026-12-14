@@ -20,11 +20,13 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthGuard } from '../../auth/auth.guard.js';
+import { ServesCapability } from '../../capabilities/guard.js';
 import { actorFromMediaRequest, mapMediaServiceError } from '../media-http.js';
 import { HUB_MEDIA_SERVICE, HubMediaService } from '../media.service.js';
 
 @ApiTags('Media')
 @ApiBearerAuth('bearer')
+@ServesCapability('media.airplay.sender')
 @UseGuards(AuthGuard)
 @Controller('api/media/airplay')
 export class MediaAirPlayPairingController {

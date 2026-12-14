@@ -89,4 +89,25 @@ describe('GET /api/capabilities on the full Hub composition', () => {
       revision: manifest.revision,
     });
   });
+
+  it('enforces served capabilities on domain routes after authentication (§50.2)', async () => {
+    const post = (path: string, init: RequestInit = {}) =>
+      fetch(`${base}${path}`, { method: 'POST', ...init });
+    // Authentication runs first: an anonymous caller learns nothing about missing capabilities.
+    expect((await post('/api/media/bluetooth/scan')).status).toBe(401);
+    // No Bluetooth radio on this Hub: Bluetooth audio actions are refused with a typed 409.
+    const scan = await post('/api/media/bluetooth/scan', authed());
+    expect(scan.status).toBe(409);
+    const body = (await scan.json()) as { error?: string; missing?: string[]; revision?: string };
+    expect(body.error).toBe('capability_unavailable');
+    expect(body.missing).toEqual(['media.bluetoothAudio']);
+    expect(body.revision).toMatch(/^[0-9a-f]+$/);
+    // Matter controller is unconfigured: node removal is refused instead of failing deep inside.
+    const matter = await fetch(`${base}/api/matter/nodes/1`, { method: 'DELETE', ...authed() });
+    expect(matter.status).toBe(409);
+    // Served capabilities stay reachable, and status reads are not gated by the radio.
+    expect((await fetch(`${base}/api/media/bluetooth`, authed())).status).not.toBe(409);
+    expect((await fetch(`${base}/api/cameras`, authed())).status).toBe(200);
+    expect((await fetch(`${base}/api/backups`, authed())).status).not.toBe(409);
+  });
 });

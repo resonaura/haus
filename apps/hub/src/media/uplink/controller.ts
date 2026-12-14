@@ -12,10 +12,12 @@ import {
 import type { FastifyRequest } from 'fastify';
 import { isValidMediaSafeId } from '@haus/core/media';
 import { AuthGuard } from '../../auth/auth.guard.js';
+import { ServesCapability } from '../../capabilities/guard.js';
 import { actorFromMediaRequest, mapMediaServiceError } from '../media-http.js';
 import { HUB_MEDIA_SERVICE, HubMediaService } from '../media.service.js';
 import { NativeUplinkService } from './service.js';
 
+@ServesCapability('media.systemAudioCapture')
 @UseGuards(AuthGuard)
 @Controller('api/media/routes')
 export class NativeUplinkController {

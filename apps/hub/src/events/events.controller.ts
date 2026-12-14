@@ -25,12 +25,14 @@ import { ApiBearerAuth, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger'
 import type { FastifyReply } from 'fastify';
 import { Readable } from 'node:stream';
 import { AuthGuard } from '../auth/auth.guard.js';
+import { ServesCapability } from '../capabilities/guard.js';
 import { EVENTS_SERVICE } from './tokens.js';
 import type { EventsService, MediaResult } from './types.js';
 import { CalendarQueryDto, EventFrameQueryDto, EventsQueryDto } from './events.dto.js';
 
 @ApiTags('Events')
 @ApiBearerAuth('bearer')
+@ServesCapability('camera.recording')
 @UseGuards(AuthGuard)
 @Controller()
 export class EventsController {

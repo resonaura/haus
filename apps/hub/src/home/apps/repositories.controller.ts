@@ -21,6 +21,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthGuard } from '../../auth/auth.guard.js';
+import { ServesCapability } from '../../capabilities/guard.js';
 import { appActor } from '../actor.js';
 import { CustomAddonRepositoryService } from './repositories.js';
 
@@ -37,6 +38,7 @@ function mapRepoError(err: unknown): never {
 
 @ApiTags('apps')
 @ApiBearerAuth()
+@ServesCapability('integration.apps')
 @UseGuards(AuthGuard)
 @Controller('api/apps/repositories')
 export class AddonRepositoriesController {

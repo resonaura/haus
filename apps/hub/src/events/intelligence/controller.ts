@@ -25,6 +25,7 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import { probeVisionCapabilities } from '@haus/ai';
 import { AuthGuard } from '../../auth/auth.guard.js';
+import { ServesCapability } from '../../capabilities/guard.js';
 import { Motion } from '../../camera/motion/motion.js';
 import { LIVE_SERVICE } from '../../live/tokens.js';
 import type { LiveService } from '../../live/types.js';
@@ -45,6 +46,7 @@ const ALLOWED_MAP_KINDS = new Set([
 
 @ApiTags('Activity Intelligence')
 @ApiBearerAuth('bearer')
+@ServesCapability('camera.ai')
 @UseGuards(AuthGuard)
 @Controller()
 export class ActivityIntelligenceController {

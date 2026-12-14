@@ -27,6 +27,7 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { AuthGuard } from '../auth/auth.guard.js';
+import { RequireCapability, ServesCapability } from '../capabilities/guard.js';
 import { LIVE_SERVICE } from '../live/tokens.js';
 import type { LiveService } from '../live/types.js';
 import { CAMERA_SERVICE } from './tokens.js';
@@ -44,6 +45,7 @@ import {
 
 @ApiTags('Cameras')
 @ApiBearerAuth('bearer')
+@ServesCapability('camera.discovery')
 @UseGuards(AuthGuard)
 @Controller()
 export class CamerasController {
@@ -79,6 +81,7 @@ export class CamerasController {
     }
   }
 
+  @RequireCapability('camera.live')
   @Get('api/cameras/:id/snapshot')
   @ApiOperation({ summary: 'Retrieve latest cached or real-time camera snapshot' })
   @ApiParam({ name: 'id', description: 'Camera entity ID', example: 'camera.porch' })
@@ -103,6 +106,7 @@ export class CamerasController {
     }
   }
 
+  @RequireCapability('camera.talkback')
   @Post('api/cameras/:id/talk')
   @ApiOperation({ summary: 'Stream two-way talkback audio to the camera' })
   @ApiParam({ name: 'id', description: 'Camera entity ID', example: 'camera.porch' })
@@ -173,6 +177,7 @@ export class CamerasController {
     }
   }
 
+  @RequireCapability('camera.live')
   @Post('api/cameras/:id/viewer')
   @HttpCode(200)
   @ApiOperation({ summary: 'Create or update WebRTC viewer session offer' })
@@ -185,6 +190,7 @@ export class CamerasController {
     }
   }
 
+  @RequireCapability('camera.live')
   @Post('api/cameras/:id/viewer/close')
   @HttpCode(200)
   @ApiOperation({ summary: 'Close active WebRTC viewer session' })
@@ -197,6 +203,7 @@ export class CamerasController {
     }
   }
 
+  @RequireCapability('camera.live')
   @Post('api/cameras/:id/warm')
   @HttpCode(200)
   @ApiOperation({ summary: 'Touch warm live streaming session' })
@@ -209,6 +216,7 @@ export class CamerasController {
     }
   }
 
+  @RequireCapability('camera.recording')
   @Post('api/cameras/:id/record')
   @HttpCode(201)
   @ApiOperation({ summary: 'Trigger manual camera recording session' })
@@ -223,6 +231,7 @@ export class CamerasController {
     }
   }
 
+  @RequireCapability('camera.homekit')
   @Post('api/cameras/:id/homekit')
   @HttpCode(200)
   @ApiOperation({ summary: 'Update HomeKit Secure Video accessory settings' })
@@ -237,6 +246,7 @@ export class CamerasController {
     }
   }
 
+  @RequireCapability('camera.homekit')
   @Post('api/cameras/:id/homekit/pair')
   @HttpCode(200)
   @ApiOperation({ summary: 'Generate or retrieve HomeKit pairing setup payload' })
@@ -249,6 +259,7 @@ export class CamerasController {
     }
   }
 
+  @RequireCapability('camera.homekit')
   @Post('api/cameras/:id/homekit/close')
   @HttpCode(200)
   @ApiOperation({ summary: 'Close active HomeKit pairing session' })
@@ -263,6 +274,7 @@ export class CamerasController {
     }
   }
 
+  @RequireCapability('camera.homekit')
   @Post('api/cameras/:id/homekit/reset')
   @HttpCode(200)
   @ApiOperation({ summary: 'Reset HomeKit pairing configuration and keys' })

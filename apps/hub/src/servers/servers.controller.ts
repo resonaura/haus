@@ -24,6 +24,7 @@ import type { FastifyRequest } from 'fastify';
 import type { ClientSession } from '@haus/core/auth';
 import type { TerminalTicketResponse } from '@haus/core/protocol';
 import { AuthGuard } from '../auth/auth.guard.js';
+import { ServesCapability } from '../capabilities/guard.js';
 import { UpdateStoragePolicyDto, ServersStatusResponseDto } from './servers.dto.js';
 import { HubTerminalService } from './terminal/service.js';
 
@@ -96,6 +97,7 @@ export class ServersController {
   })
   @ApiResponse({ status: 200, description: 'Signed X25519 terminal handshake ticket' })
   @ApiResponse({ status: 403, description: 'Admin session required or peer untrusted' })
+  @ServesCapability('system.terminal')
   @Post('terminal/ticket')
   @HttpCode(200)
   async issueTerminalTicket(

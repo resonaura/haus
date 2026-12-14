@@ -16,6 +16,7 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IsArray, IsNumber, IsOptional, IsString } from 'class-validator';
 import { AuthGuard } from '../auth/auth.guard.js';
+import { ServesCapability } from '../capabilities/guard.js';
 import { HomeKitPublicationService } from './publication.service.js';
 
 export class AddBridgeDeviceDto {
@@ -64,6 +65,7 @@ export class PublishStandaloneCameraDto {
 
 @ApiTags('Apple Home Publishing')
 @ApiBearerAuth('bearer')
+@ServesCapability('protocol.homekit.bridge')
 @UseGuards(AuthGuard)
 @Controller('api/homekit/publication')
 export class HomeKitPublicationController {

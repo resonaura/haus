@@ -21,6 +21,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthGuard } from '../auth/auth.guard.js';
+import { ServesCapability } from '../capabilities/guard.js';
 import { MatterService } from '../matter/service.js';
 import { HomeKitControllerService } from './service.js';
 
@@ -44,6 +45,7 @@ export class HomeKitDiscoveryController {
     private readonly matterService?: MatterService,
   ) {}
 
+  @ServesCapability('protocol.homekit.ip')
   @Get('discovery/homekit')
   @ApiOperation({ summary: 'Discover HomeKit accessories on LAN via mDNS' })
   async discoverHomeKit(@Query('timeoutMs') timeoutMs?: string) {
@@ -57,6 +59,7 @@ export class HomeKitDiscoveryController {
     };
   }
 
+  @ServesCapability('protocol.homekit.ip')
   @Post('discovery/homekit/pair')
   @HttpCode(200)
   @ApiOperation({ summary: 'Pair a HomeKit accessory or bridge with its 8-digit setup code' })
@@ -82,6 +85,7 @@ export class HomeKitDiscoveryController {
     }
   }
 
+  @ServesCapability('protocol.homekit.ip')
   @Delete('discovery/homekit/:accessoryId')
   @ApiOperation({ summary: 'Unpair a HomeKit accessory/bridge and remove its devices' })
   async unpairHomeKit(@Param('accessoryId') accessoryId: string) {
@@ -89,6 +93,7 @@ export class HomeKitDiscoveryController {
     return { status: 'unpaired', accessoryId, ...result };
   }
 
+  @ServesCapability('protocol.matter.controller')
   @Delete('matter/nodes/:nodeId')
   @ApiOperation({ summary: 'Remove a Matter node and its bridged devices from Haus Hub' })
   async removeMatterNode(@Param('nodeId') nodeId: string) {

@@ -13,9 +13,11 @@ import {
 } from '@nestjs/common';
 import type { FastifyRequest } from 'fastify';
 import { AuthGuard } from '../auth/auth.guard.js';
+import { ServesCapability } from '../capabilities/guard.js';
 import { AppAccessories } from './accessories.js';
 import { appActor } from '../home/actor.js';
 
+@ServesCapability('integration.apps')
 @UseGuards(AuthGuard)
 @Controller('api/apps')
 export class AppAccessoriesController {
