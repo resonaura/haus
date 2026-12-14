@@ -42,9 +42,10 @@ project(haus-matter-exp)
 EOF
 if [ "$combined" = 1 ]; then
   nano=$root/firmware/nano
-  mkdir -p main/net main/kitsune
+  mkdir -p main/net main/kitsune main/haus
   cp "$exp/combined_main.cpp" main/main.cpp
   cp "$nano/generated/drivers.h" main/
+  cp "$root/packages/native/generated/haus/caps.h" main/haus/
   cp "$nano/components/sha256.h" "$nano/components/clock.h" "$nano/components/storage.h" \
      "$nano/components/partition.h" "$nano/components/metrics.h" "$nano/components/capabilities.h" \
      "$nano/components/pool.h" "$nano/components/hbus.h" "$nano/components/protocols.h" \

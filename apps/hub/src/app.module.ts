@@ -35,6 +35,7 @@ import { StatsModule } from './stats/stats.module.js';
 import { StorageModule } from './storage/storage.module.js';
 import { BrandsModule } from './brands/brands.module.js';
 import { MediaModule } from './media/media.module.js';
+import { CapabilitiesModule } from './capabilities/module.js';
 import { join } from 'node:path';
 
 export interface AppModuleOptions {
@@ -76,6 +77,7 @@ export class AppModule {
       module: AppModule,
       imports: [
         HealthModule.forRoot(haAppliance ? 'ha-appliance' : 'standalone'),
+        CapabilitiesModule.forRoot(),
         AuthModule.forRoot(
           options?.apiToken || options?.hubId
             ? { apiToken: options.apiToken, hubId: options.hubId }

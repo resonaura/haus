@@ -7,6 +7,8 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include "haus/caps.h"
+
 #define HAUS_CAP_RADIO_WIFI_24 (1U << 0)
 #define HAUS_CAP_RADIO_WIFI_5 (1U << 1)
 #define HAUS_CAP_RADIO_BLE (1U << 2)
@@ -34,7 +36,15 @@ typedef struct {
     uint32_t controller_flags;
     bool nvs_encrypted;
     bool ab_ota;
+    // Upper bound from the canonical registry (packages/core/src/capabilities), generated into
+    // haus/caps.h. Runtime state is reported separately; this is never widened at runtime.
+    const uint8_t *design_mask;
 } haus_capabilities_t;
+
+static const uint8_t haus_caps_design_nano_wroom[HAUS_CAP_MASK_BYTES] = HAUS_CAP_DESIGN_NANO_WROOM;
+static const uint8_t haus_caps_design_nano_s3[HAUS_CAP_MASK_BYTES] = HAUS_CAP_DESIGN_NANO_S3;
+static const uint8_t haus_caps_design_mini_p4_c5[HAUS_CAP_MASK_BYTES] = HAUS_CAP_DESIGN_MINI_P4_C5;
+static const uint8_t haus_caps_design_mini_p4_c6[HAUS_CAP_MASK_BYTES] = HAUS_CAP_DESIGN_MINI_P4_C6;
 
 // Dynamic capability descriptor compiled from the active target profile (never client-hardcoded).
 static inline haus_capabilities_t haus_target_capabilities(bool nvs_encrypted) {
@@ -51,9 +61,11 @@ static inline haus_capabilities_t haus_target_capabilities(bool nvs_encrypted) {
 #if defined(CONFIG_ESP_HOSTED_CP_TARGET_ESP32C5)
     c.radio_flags = HAUS_CAP_RADIO_WIFI_24 | HAUS_CAP_RADIO_WIFI_5 | HAUS_CAP_RADIO_BLE |
                     HAUS_CAP_EXT_THREAD_BR | HAUS_CAP_PROV_SOFTAP;
+    c.design_mask = haus_caps_design_mini_p4_c5;
 #else
     c.radio_flags = HAUS_CAP_RADIO_WIFI_24 | HAUS_CAP_RADIO_BLE | HAUS_CAP_EXT_THREAD_BR |
                     HAUS_CAP_PROV_SOFTAP;
+    c.design_mask = haus_caps_design_mini_p4_c6;
 #endif
     c.controller_flags = HAUS_CAP_CTRL_LOCAL_HTTP | HAUS_CAP_CTRL_HAP_IP |
                          HAUS_CAP_CTRL_MATTER_WIFI | HAUS_CAP_CTRL_MATTER_ONNET |
@@ -71,6 +83,7 @@ static inline haus_capabilities_t haus_target_capabilities(bool nvs_encrypted) {
     c.controller_flags = HAUS_CAP_CTRL_LOCAL_HTTP | HAUS_CAP_CTRL_HAP_IP |
                          HAUS_CAP_CTRL_MATTER_WIFI | HAUS_CAP_CTRL_MATTER_ONNET |
                          HAUS_CAP_CTRL_MQTT | HAUS_CAP_CTRL_KITSUNE_DRIVER_V1;
+    c.design_mask = haus_caps_design_nano_s3;
 #else
     // Haus Nano WROOM-32 (Phase 76 §25): 4 MiB flash, 0 PSRAM, NO Bluetooth, SoftAP/LAN provisioning,
     // variable-complexity arena (up to 96 simple rules), local IP/HAP/MQTT/driver.v1 + on-network Matter client.
@@ -83,22 +96,31 @@ static inline haus_capabilities_t haus_target_capabilities(bool nvs_encrypted) {
     c.radio_flags = HAUS_CAP_RADIO_WIFI_24 | HAUS_CAP_EXT_THREAD_BR | HAUS_CAP_PROV_SOFTAP;
     c.controller_flags = HAUS_CAP_CTRL_LOCAL_HTTP | HAUS_CAP_CTRL_HAP_IP | HAUS_CAP_CTRL_MQTT |
                          HAUS_CAP_CTRL_KITSUNE_DRIVER_V1 | HAUS_CAP_CTRL_MATTER_ONNET;
+    c.design_mask = haus_caps_design_nano_wroom;
 #endif
     return c;
 }
 
 static inline int haus_capabilities_format_json(const haus_capabilities_t *c, char *out,
                                                 size_t out_cap) {
-    if (!c || !out || out_cap == 0U) return -1;
+    if (!c || !out || out_cap == 0U || !c->design_mask) return -1;
     bool has_ble = (c->radio_flags & HAUS_CAP_RADIO_BLE) != 0U;
+    char design[HAUS_CAP_MASK_BYTES * 2U + 1U];
+    static const char digits[] = "0123456789abcdef";
+    for (size_t i = 0; i < HAUS_CAP_MASK_BYTES; ++i) {
+        design[i * 2U] = digits[c->design_mask[i] >> 4];
+        design[i * 2U + 1U] = digits[c->design_mask[i] & 0x0FU];
+    }
+    design[HAUS_CAP_MASK_BYTES * 2U] = '\0';
     int n = snprintf(
         out, out_cap,
         "{\"schema\":\"haus.caps.v1\",\"product\":\"%s\",\"chip\":\"%s\",\"flashMiB\":%u,"
         "\"psramMiB\":%u,\"maxRules\":%u,\"maxDevices\":%u,\"radios\":%lu,\"controllers\":%lu,"
-        "\"ble\":%s,\"abOta\":%s,\"nvsEnc\":%s}",
+        "\"ble\":%s,\"abOta\":%s,\"nvsEnc\":%s,\"capSchema\":%u,\"design\":\"%s\"}",
         c->product, c->chip, (unsigned)c->flash_mib, (unsigned)c->psram_mib, (unsigned)c->max_rules,
         (unsigned)c->max_devices, (unsigned long)c->radio_flags, (unsigned long)c->controller_flags,
-        has_ble ? "true" : "false", c->ab_ota ? "true" : "false", c->nvs_encrypted ? "true" : "false");
+        has_ble ? "true" : "false", c->ab_ota ? "true" : "false", c->nvs_encrypted ? "true" : "false",
+        (unsigned)HAUS_CAP_SCHEMA_VERSION, design);
     if (n < 0 || (size_t)n >= out_cap) return -1;
     return n;
 }

@@ -126,6 +126,12 @@
       "development": "./src/automation/index.ts",
       "default": "./dist/automation/index.js"
     },
+    "./capabilities": {
+      "types": "./src/capabilities/index.ts",
+      "react-native": "./src/capabilities/index.ts",
+      "development": "./src/capabilities/index.ts",
+      "default": "./dist/capabilities/index.js"
+    },
     "./cluster": {
       "types": "./src/cluster/index.ts",
       "react-native": "./src/cluster/index.ts",

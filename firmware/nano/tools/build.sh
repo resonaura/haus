@@ -29,8 +29,9 @@ cp "$nano/targets/CMakeLists.txt" .
 node "$nano/tools/schema.ts"
 cp "$nano/generated/health.h" "$src/main.c" "$nano/components/diagnostics.h" main/
 if [ "$role" = main ]; then
-  mkdir -p main/net main/kitsune
+  mkdir -p main/net main/kitsune main/haus
   cp "$nano/generated/drivers.h" main/
+  cp "$root/packages/native/generated/haus/caps.h" main/haus/
   cp "$nano/components/sha256.h" "$nano/components/clock.h" "$nano/components/storage.h" \
      "$nano/components/partition.h" "$nano/components/metrics.h" "$nano/components/capabilities.h" \
      "$nano/components/pool.h" "$nano/components/hbus.h" "$nano/components/protocols.h" \

@@ -304,6 +304,8 @@ jobs:
           node firmware/nano/tools/schema.ts
           pnpm --filter @haus/core build
           node firmware/nano/tools/catalog-gen.ts
+          node packages/native/tools/caps.ts --check
+          node packages/native/tools/test.ts
           cc -Wall -Wextra -Werror -std=c11 -Ifirmware/nano/components -Ifirmware/nano/generated firmware/nano/fixtures/health.c -o /tmp/health
           /tmp/health
           cc -Wall -Wextra -Werror -std=c11 -Ifirmware/nano/components -Ifirmware/nano/generated firmware/nano/fixtures/storage.c -o /tmp/storage
@@ -312,7 +314,7 @@ jobs:
           /tmp/automation
           cc -Wall -Wextra -Werror -std=c11 -DHAUS_EMBEDDED_COMPACT -Ifirmware/nano/components -Ifirmware/nano/generated firmware/nano/components/automation.c firmware/nano/fixtures/automation.c -o /tmp/automation-compact
           /tmp/automation-compact
-          cc -Wall -Wextra -Werror -std=c11 -Ifirmware/nano/components -Ifirmware/nano/generated firmware/nano/fixtures/embedded.c -o /tmp/embedded
+          cc -Wall -Wextra -Werror -std=c11 -Ifirmware/nano/components -Ifirmware/nano/generated -Ipackages/native/generated firmware/nano/fixtures/embedded.c -o /tmp/embedded
           /tmp/embedded
           cc -Wall -Wextra -Werror -std=c11 -pthread -Ifirmware/nano/components -Ifirmware/nano/generated \
             firmware/nano/components/net/http.c firmware/nano/components/net/mqtt.c \

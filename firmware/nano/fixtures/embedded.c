@@ -162,9 +162,15 @@ static void test_mini_hbus_and_ota_bypass_guard(void) {
 
 static void test_protocols_and_capabilities(void) {
     haus_capabilities_t wroom_caps = haus_target_capabilities(false);
-    char json[256];
+    char json[320];
     assert(haus_capabilities_format_json(&wroom_caps, json, sizeof(json)) > 0);
     assert(strstr(json, "\"schema\":\"haus.caps.v1\"") != NULL);
+    // Design mask from the generated registry: hub.core (code 1) set, camera.live (55) absent.
+    assert(strstr(json, "\"capSchema\":1,\"design\":\"ee") != NULL);
+    assert((wroom_caps.design_mask[HAUS_CAP_CAMERA_LIVE >> 3] &
+            (1U << (HAUS_CAP_CAMERA_LIVE & 7U))) == 0U);
+    char tiny[64];
+    assert(haus_capabilities_format_json(&wroom_caps, tiny, sizeof(tiny)) == -1);
     assert(strstr(json, "\"product\":\"nano\"") != NULL);
     assert(strstr(json, "\"chip\":\"esp32\"") != NULL);
     assert(strstr(json, "\"ble\":false") != NULL);

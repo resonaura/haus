@@ -335,7 +335,7 @@ void app_main(void) {
     }
 
     haus_capabilities_t caps = haus_target_capabilities(nvs.nvs_encryption_compiled);
-    char caps_json[256];
+    char caps_json[320];
     if (haus_capabilities_format_json(&caps, caps_json, sizeof(caps_json)) > 0) {
         printf("Haus %s dev %s slot=%s nvs_enc=%u drivers=0x%lx caps=%s\n", caps.product,
                CONFIG_IDF_TARGET, running->label, (unsigned)nvs.nvs_encryption_compiled,

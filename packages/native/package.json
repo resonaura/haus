@@ -1,0 +1,13 @@
+{
+  "name": "@haus/native",
+  "license": "GPL-3.0-or-later",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Shared Haus native core: generated C/C++ contracts, portable C++23 components and their C ABI",
+  "scripts": {
+    "generate": "node tools/caps.ts",
+    "check": "node tools/caps.ts --check",
+    "test": "node tools/caps.ts --check && node tools/test.ts"
+  }
+}

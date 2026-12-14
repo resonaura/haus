@@ -24,6 +24,7 @@ import { HubAuthService } from './service.js';
 import { HUB_AUTH_SERVICE } from './tokens.js';
 import { HubWebSessionService } from './web-session.js';
 import { HubConnectionSecurity } from '../http/security.js';
+import { HUB_CAPABILITIES, type HubCapabilitySource } from '../capabilities/tokens.js';
 import {
   ChallengeRequestDto,
   ConfirmChallengeRequestDto,
@@ -48,6 +49,9 @@ export class AuthController {
     private readonly authService?: HubAuthService,
     @Optional() private readonly connectionSecurity?: HubConnectionSecurity,
     @Optional() private readonly webSessions?: HubWebSessionService,
+    @Optional()
+    @Inject(HUB_CAPABILITIES)
+    private readonly capabilities?: HubCapabilitySource,
   ) {}
 
   private async resolveCaller(
@@ -78,7 +82,21 @@ export class AuthController {
   @Get('identity')
   identity() {
     const service = this.requireService();
-    return { hub: service.getIdentity(), securityUpgrade: this.connectionSecurity?.offer() };
+    const manifest = this.capabilities?.manifest();
+    return {
+      hub: service.getIdentity(),
+      securityUpgrade: this.connectionSecurity?.offer(),
+      // Revision only: the manifest itself is served to authenticated clients (Phase 78 §50.1).
+      ...(manifest
+        ? {
+            capabilities: {
+              schema: manifest.schema,
+              schemaVersion: manifest.schemaVersion,
+              revision: manifest.revision,
+            },
+          }
+        : {}),
+    };
   }
 
   @ApiOperation({ summary: 'Initiate standalone pairing challenge session' })
