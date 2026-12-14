@@ -78,13 +78,15 @@ describe('Built-in Integration Catalog & Tooling (P18.7)', () => {
     const catalog = HaIntegrationCatalog.fromFile(CATALOG_PATH, false);
     const summary = catalog.getCoverageSummary();
 
+    // Phase 76 moved Tuya from Kitsune and five catalog-only entries (Xiaomi Home, Govee
+    // local, Shelly, WLED, WiZ, TP-Link family) to native Haus adapters.
     expect(summary.totalCatalogIntegrations).toBe(1303);
-    expect(summary.nativeHausCount).toBe(9);
-    expect(summary.kitsuneHacsCount).toBe(7);
+    expect(summary.nativeHausCount).toBe(15);
+    expect(summary.kitsuneHacsCount).toBe(6);
     expect(summary.homebridgeCount).toBe(1);
     expect(summary.scryptedCount).toBe(5);
-    expect(summary.catalogOnlyCount).toBe(1281);
-    expect(summary.executableCoveragePercent).toBe(1.69);
+    expect(summary.catalogOnlyCount).toBe(1276);
+    expect(summary.executableCoveragePercent).toBe(2.07);
 
     // Verified executable profiles
     const mqttCoverage = catalog.getRuntimeCoverage('mqtt')!;

@@ -8,7 +8,7 @@
  * into Haus Hub with lazy socket ownership and zero-loss legacy device migration.
  */
 
-import { Injectable, type OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable, Optional, type OnModuleDestroy } from '@nestjs/common';
 import {
   HausGoveeCore,
   type GoveeCommand,
@@ -20,6 +20,8 @@ import {
 import { GoveeUdpLanTransport, type GoveeUdpLanOptions } from './govee-udp.js';
 
 export const HAUS_GOVEE_SERVICE = Symbol('HAUS_GOVEE_SERVICE');
+/** Optional Nest token for service options; without it the service uses its defaults. */
+export const HAUS_GOVEE_OPTIONS = Symbol('HAUS_GOVEE_OPTIONS');
 
 export interface HausGoveeServiceOptions {
   readonly apiKey?: string;
@@ -33,7 +35,7 @@ export class HausGoveeService implements OnModuleDestroy {
   private readonly lan: GoveeUdpLanTransport;
   private readonly core: HausGoveeCore;
 
-  constructor(options: HausGoveeServiceOptions = {}) {
+  constructor(@Optional() @Inject(HAUS_GOVEE_OPTIONS) options: HausGoveeServiceOptions = {}) {
     this.lan = new GoveeUdpLanTransport(options.lanOptions);
     this.core = new HausGoveeCore({
       allowBle: options.allowBle ?? true,
