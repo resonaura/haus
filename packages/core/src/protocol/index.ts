@@ -9,3 +9,4 @@ export * from './nvram.js';
 export * from './ota.js';
 export * from './terminal.js';
 export * from './security.js';
+export * from './releases.js';

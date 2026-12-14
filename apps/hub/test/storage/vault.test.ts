@@ -306,3 +306,47 @@ it('renames the installed vault schema and preserves encrypted credentials', asy
     await runner.release();
   }
 });
+
+it('checkpoints the last credential rotation with its catalog, blocks writers and reopens an isolated rollback pair', async () => {
+  const { CatalogLifetime } = await import('../../src/storage/lifetime.js');
+  const { checkpointBeforeSwitch, materializePreviousPair } =
+    await import('../../src/storage/updates/checkpoint.js');
+  const test = await setup();
+  const catalog = new CatalogLifetime(test.catalog, new Transactions(test.catalog));
+  const vault = new CatalogLifetime(test.secret, new Transactions(test.secret));
+  await expect(
+    checkpointBeforeSwitch(catalog, vault, test.root, async () => {
+      throw Error('unexpected switch');
+    }),
+  ).rejects.toThrow('closed_local_store');
+  expect((await test.vault.begin(test.grant, 'pre-switch')).status).toBe('ready');
+  expect(await test.vault.complete(test.grant, 'pre-switch', replacement)).toBe(true);
+  await catalog.close();
+  await vault.close();
+  const checkpoint = await checkpointBeforeSwitch(catalog, vault, test.root, async (record) => {
+    expect(record.vault).toHaveLength(64);
+    for (const file of ['catalog.sqlite', 'vault.sqlite']) {
+      const other = await new DataSource({
+        type: 'better-sqlite3',
+        database: join(test.root, file),
+        timeout: 0,
+        fileMustExist: true,
+        synchronize: false,
+      }).initialize();
+      try {
+        await expect(other.query('BEGIN IMMEDIATE')).rejects.toThrow(/locked/);
+      } finally {
+        await other.destroy();
+      }
+    }
+  });
+  await expect(
+    materializePreviousPair(test.root, { ...checkpoint, vault: '0'.repeat(64) }),
+  ).rejects.toThrow('digest_mismatch');
+  const rollback = await materializePreviousPair(test.root, checkpoint);
+  const previous = await open(rollback.path, test.key);
+  expect(await previous.vault.read(resource)).toBe(replacement);
+  expect(
+    (await readFile(join(rollback.path, 'vault.sqlite'))).includes(Buffer.from(replacement)),
+  ).toBe(false);
+});

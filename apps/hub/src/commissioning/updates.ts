@@ -31,6 +31,7 @@ import { collectHaCatalogUpdate } from './updates/ha-catalog-item.js';
 import { buildHacsRuntimeHooks } from './updates/hacs-hooks.js';
 import { collectHaRuntimeUpdate } from './updates/ha-runtime-item.js';
 import { HaRuntimeUpdatesService, type HaRuntimeUpdateOperation } from './updates/ha-runtime.js';
+import { DevNanoUpdates, type NanoOperation } from './updates/nano.js';
 import { UpdateMutationGate } from './updates/mutation-gate.js';
 import type { UnifiedUpdateItem, UnifiedUpdatesResponse } from './updates/types.js';
 export type { UpdateCategory, UnifiedUpdateItem, UnifiedUpdatesResponse } from './updates/types.js';
@@ -46,6 +47,7 @@ export class HubUpdatesService implements OnModuleInit, OnModuleDestroy {
     payload: UnifiedUpdatesResponse;
   };
   private inFlight?: Promise<UnifiedUpdatesResponse>;
+  private readonly nano = new DevNanoUpdates();
   private readonly installing = new Set<string>();
   private fetchImpl: typeof fetch = fetch;
   private hacsManager?: HacsUpdateManager;
@@ -154,6 +156,10 @@ export class HubUpdatesService implements OnModuleInit, OnModuleDestroy {
   }
 
   async listUpdates(forceRefresh = false): Promise<UnifiedUpdatesResponse> {
+    return this.nano.merge(await this.listCached(forceRefresh));
+  }
+
+  private async listCached(forceRefresh: boolean): Promise<UnifiedUpdatesResponse> {
     const now = Date.now();
     const activeCatalogVersion = this.commissioning.catalog.getVersion();
     if (
@@ -285,6 +291,7 @@ export class HubUpdatesService implements OnModuleInit, OnModuleDestroy {
     options: {
       readonly version?: string;
       readonly expectedDigest?: string;
+      readonly admin?: boolean;
       readonly activate?: boolean;
     } = {},
   ): Promise<{
@@ -294,7 +301,22 @@ export class HubUpdatesService implements OnModuleInit, OnModuleDestroy {
     readonly error?: string;
     readonly operation?: HacsUpdateOperation;
     readonly runtimeOperation?: HaRuntimeUpdateOperation;
+    readonly nanoOperation?: NanoOperation;
   }> {
+    if (id.startsWith('nano:')) {
+      if (
+        !options.admin ||
+        options.version !== undefined ||
+        options.activate !== undefined ||
+        options.expectedDigest !== undefined
+      )
+        return { status: 'unsupported', id };
+      try {
+        return { status: 'accepted', id, nanoOperation: await this.nano.install(id) };
+      } catch {
+        return { status: 'error', id, error: 'nano_update_unavailable' };
+      }
+    }
     const releaseMutation =
       id === 'runtime:ha-core'
         ? this.updateMutationGate.acquire('ha-core')
@@ -405,6 +427,8 @@ export class HubUpdatesService implements OnModuleInit, OnModuleDestroy {
   }
 
   async installBatch(ids: readonly string[]): Promise<HacsBatchUpdateResult> {
+    if (ids.some((id) => id.startsWith('nano:')))
+      throw Error('nano_update_requires_explicit_install');
     if (ids.includes('runtime:ha-core')) throw Error('ha_runtime_update_requires_explicit_install');
     const releaseMutation = this.updateMutationGate.acquire('hacs');
     try {
@@ -432,7 +456,8 @@ export class HubUpdatesService implements OnModuleInit, OnModuleDestroy {
 
   async getOperation(
     operationId: string,
-  ): Promise<HacsUpdateOperation | HaRuntimeUpdateOperation | undefined> {
+  ): Promise<HacsUpdateOperation | HaRuntimeUpdateOperation | NanoOperation | undefined> {
+    if (operationId.startsWith('nano:')) return this.nano.operation(operationId);
     await this.ensureHacsInitialized();
     const runtimeOperation = await this.haRuntimeUpdates?.getOperation(operationId);
     return runtimeOperation ?? this.hacs.getOperation(operationId);

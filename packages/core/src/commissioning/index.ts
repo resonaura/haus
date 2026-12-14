@@ -235,3 +235,5 @@ export type {
 } from './vendor.js';
 
 export { classifyVendorDevice, provisionVendorDevice } from './vendor.js';
+
+export { nanoButtonAction, type NanoButtonAction } from './nano.js';

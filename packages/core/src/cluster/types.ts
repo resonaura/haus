@@ -30,7 +30,34 @@ export enum ResourceKindEnum {
 export const ResourceKind = ResourceKindEnum;
 export type ResourceKind = ResourceKindEnum | `${ResourceKindEnum}`;
 
-export type CpuArchitecture = 'arm64' | 'x64';
+export type CpuArchitecture = 'arm64' | 'x64' | 'xtensa' | 'riscv32';
+
+export type ExecutionKind =
+  'hub' | 'air' | 'mini' | 'nano' | 'desktop' | 'mobile' | 'device-native' | 'cloud';
+export type ExecutionRuntime =
+  'native' | 'declarative-v1' | 'wasm' | 'quickjs' | 'hermes' | 'node' | 'python' | 'docker';
+
+export type ControllerCapability =
+  | 'local-http'
+  | 'hap-ip'
+  | 'matter-wifi'
+  | 'matter-wifi-onnet'
+  | 'mqtt'
+  | 'kitsune-driver-v1'
+  | 'kitsune-sandbox';
+
+export interface ExecutionCapabilities {
+  readonly kind: ExecutionKind;
+  readonly runtimes: readonly ExecutionRuntime[];
+  readonly continuous: boolean;
+  readonly lanSegment?: string;
+  readonly ble: boolean;
+  readonly internet: boolean;
+  readonly controllers?: readonly ControllerCapability[];
+  readonly externalThreadBr?: boolean;
+  readonly maxRules?: number;
+  readonly maxDevices?: number;
+}
 
 export interface HubCapacityMetrics {
   readonly cpuCores: number;
@@ -38,6 +65,7 @@ export interface HubCapacityMetrics {
   readonly storageAvailableBytes: number;
   readonly hasHardwareTranscoder: boolean;
   readonly attachedRadios: readonly ('zigbee' | 'matter' | 'thread' | 'zwave')[];
+  readonly execution?: ExecutionCapabilities;
   readonly cpuArch?: CpuArchitecture;
 }
 

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import { it, expect, type TestContext } from 'vitest';
 import { createServer } from 'node:http';
+import { HealthController } from '../../src/health/health.controller.js';
 import { checkHealth } from '../../src/runtime/health.js';
 import { runtimeConfig } from '../../src/runtime/config.js';
 import { healthProbe } from './process.js';
@@ -72,3 +73,36 @@ it('the compiled CLI exits quietly with the observed healthy/unhealthy status', 
   target.status(503);
   expect(await healthProbe(target.env)).toEqual({ code: 1, stdout: '', stderr: '' });
 }, 15000);
+
+it('reports supervised build and release identifiers on /health only when valid', () => {
+  const prev = {
+    v: process.env.HAUS_VERSION,
+    b: process.env.HAUS_BUILD_ID,
+    r: process.env.HAUS_RELEASE_ID,
+  };
+  try {
+    delete process.env.HAUS_VERSION;
+    delete process.env.HAUS_BUILD_ID;
+    delete process.env.HAUS_RELEASE_ID;
+    const ctrl = new HealthController('standalone');
+    expect(ctrl.getHealth()).not.toHaveProperty('buildId');
+    process.env.HAUS_VERSION = '0.3.77';
+    process.env.HAUS_BUILD_ID = 'build-1234';
+    process.env.HAUS_RELEASE_ID = 'hub-build-1234';
+    expect(ctrl.getHealth()).toMatchObject({
+      status: 'ok',
+      version: '0.3.77',
+      buildId: 'build-1234',
+      releaseId: 'hub-build-1234',
+    });
+    process.env.HAUS_BUILD_ID = '../bad value\n';
+    expect(ctrl.getHealth()).not.toHaveProperty('buildId');
+  } finally {
+    if (prev.v === undefined) delete process.env.HAUS_VERSION;
+    else process.env.HAUS_VERSION = prev.v;
+    if (prev.b === undefined) delete process.env.HAUS_BUILD_ID;
+    else process.env.HAUS_BUILD_ID = prev.b;
+    if (prev.r === undefined) delete process.env.HAUS_RELEASE_ID;
+    else process.env.HAUS_RELEASE_ID = prev.r;
+  }
+});

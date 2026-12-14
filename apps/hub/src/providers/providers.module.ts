@@ -22,10 +22,11 @@ import { STANDALONE_HOME_SERVICE, type StandaloneHomeService } from '../home/hom
 import { NativeGraph } from './graph/service.js';
 import { createLocalAppBridgeHints } from './local-hints.js';
 import { NATIVE_ENTITIES, NATIVE_MIGRATION } from '../ha/tokens.js';
+import { HAUS_GOVEE_SERVICE, HausGoveeService } from '../integrations/govee.service.js';
 import type { NativeEntities } from '@haus/ha/node/native-entities';
 import type { NativeMigration } from '@haus/ha/node/native-migration';
 
-export { PROVIDERS_SERVICE, type IProvidersService };
+export { PROVIDERS_SERVICE, HAUS_GOVEE_SERVICE, HausGoveeService, type IProvidersService };
 
 @Module({
   controllers: [ProvidersController, CameraReconnectController],
@@ -34,8 +35,10 @@ export { PROVIDERS_SERVICE, type IProvidersService };
       provide: PROVIDERS_SERVICE,
       useValue: undefined,
     },
+    HausGoveeService,
+    { provide: HAUS_GOVEE_SERVICE, useExisting: HausGoveeService },
   ],
-  exports: [PROVIDERS_SERVICE],
+  exports: [PROVIDERS_SERVICE, HAUS_GOVEE_SERVICE, HausGoveeService],
 })
 export class ProvidersModule {
   static forRoot(service?: IProvidersService): DynamicModule {
@@ -48,6 +51,8 @@ export class ProvidersModule {
       providers: service
         ? [{ provide: PROVIDERS_SERVICE, useValue: service }]
         : [
+            HausGoveeService,
+            { provide: HAUS_GOVEE_SERVICE, useExisting: HausGoveeService },
             {
               provide: AppAccessories,
               useFactory: (
@@ -98,7 +103,7 @@ export class ProvidersModule {
               ],
             },
           ],
-      exports: [PROVIDERS_SERVICE],
+      exports: [PROVIDERS_SERVICE, HAUS_GOVEE_SERVICE, HausGoveeService],
     };
   }
 }

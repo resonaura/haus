@@ -49,6 +49,7 @@ const SAFE_RUNTIME_UPDATE_ERRORS = new Set([
   'ha_runtime_update_not_offered',
   'ha_runtime_active_version_mismatch',
   'ha_runtime_update_requires_explicit_install',
+  'nano_update_requires_explicit_install',
 ]);
 
 @ApiTags('Integration Management')
@@ -332,8 +333,12 @@ export class ManagementController {
       activate?: boolean;
     },
   ) {
-    if (!body?.id) throw new BadRequestException({ error: 'update_id_required' });
-    if (body.id === 'runtime:ha-core' && req.session?.clientRole !== 'admin') {
+    if (typeof body?.id !== 'string' || !body.id)
+      throw new BadRequestException({ error: 'update_id_required' });
+    if (
+      (body.id === 'runtime:ha-core' || body.id.startsWith('nano:')) &&
+      req.session?.clientRole !== 'admin'
+    ) {
       throw new ForbiddenException({ error: 'admin_required' });
     }
     let res: Awaited<ReturnType<HubUpdatesService['installUpdate']>>;
@@ -341,6 +346,7 @@ export class ManagementController {
       res = await this.updates.installUpdate(body.id, req.session?.clientId ?? 'hub', {
         version: body.version,
         expectedDigest: body.expectedDigest,
+        ...(body.id.startsWith('nano:') ? { admin: req.session?.clientRole === 'admin' } : {}),
         activate: body.activate,
       });
     } catch (error: unknown) {
@@ -394,7 +400,9 @@ export class ManagementController {
     return {
       ...response,
       items: response.items.map((item) =>
-        item.id === 'runtime:ha-core' ? { ...item, canInstall: false } : item,
+        item.id === 'runtime:ha-core' || item.id.startsWith('nano:')
+          ? { ...item, canInstall: false }
+          : item,
       ),
     };
   }

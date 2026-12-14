@@ -1,11 +1,25 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import type { CpuArchitecture, HubCapacityMetrics } from './types.js';
+import type {
+  ControllerCapability,
+  CpuArchitecture,
+  ExecutionKind,
+  ExecutionRuntime,
+  HubCapacityMetrics,
+} from './types.js';
 
 export type WorkloadKind =
   'vision' | 'recording' | 'media' | 'radio' | 'integration' | 'automation' | 'app';
 
 export interface WorkloadRequirements {
+  readonly targets?: readonly ExecutionKind[];
+  readonly runtime?: ExecutionRuntime;
+  readonly continuous?: boolean;
+  readonly localOnly?: boolean;
+  readonly lanSegment?: string;
+  readonly requiresInternet?: boolean;
+  readonly requiresBle?: boolean;
+  readonly requiredController?: ControllerCapability;
   readonly minCores?: number;
   readonly minMemoryMb?: number;
   readonly minStorageGb?: number;
@@ -53,6 +67,44 @@ export interface PlacementPlan {
   readonly scheduledAt: string;
 }
 
+// Existing capacity reports without an execution descriptor describe server Hubs.
+// Other executors must be opted into by the workload, even when user-preferred.
+export function canHostWorkload(
+  node: Pick<HubPlacementNode, 'capacity' | 'isWeakHub' | 'currentLoad'>,
+  workload: PlacementWorkload,
+): boolean {
+  const { capacity, currentLoad } = node;
+  const req = workload.requirements;
+  const execution = capacity.execution;
+  const kind = execution?.kind ?? 'hub';
+  if (req.targets ? !req.targets.includes(kind) : kind !== 'hub') return false;
+  if ((capacity.cpuArch === 'xtensa' || capacity.cpuArch === 'riscv32') && !execution) return false;
+  if ((kind === 'nano' || kind === 'mini') && !req.runtime) return false;
+  if (req.runtime && !execution?.runtimes.includes(req.runtime)) return false;
+  if (req.requiredController && !execution?.controllers?.includes(req.requiredController))
+    return false;
+  if (req.continuous && (kind === 'mobile' || !execution?.continuous)) return false;
+  if (req.localOnly && kind === 'cloud') return false;
+  if (req.lanSegment && (kind === 'cloud' || req.lanSegment !== execution?.lanSegment))
+    return false;
+  if (req.requiresBle && !execution?.ble) return false;
+  if (req.requiresInternet && !execution?.internet) return false;
+  if (req.forbiddenOnWeakHub && node.isWeakHub) return false;
+  if (req.requiredRadio && !capacity.attachedRadios.includes(req.requiredRadio)) return false;
+  if (req.requiresHardwareTranscoder && !capacity.hasHardwareTranscoder) return false;
+  if (req.requiredArch && req.requiredArch !== capacity.cpuArch) return false;
+  const memory = req.minMemoryMb ?? 0;
+  const disk = req.minStorageGb ?? 0;
+  return (
+    (req.minCores ?? 0) >= 0 &&
+    capacity.cpuCores >= (req.minCores ?? 0) &&
+    memory >= 0 &&
+    disk >= 0 &&
+    capacity.memoryBytes >= (currentLoad.reservedMemoryMb + memory) * 1024 ** 2 &&
+    capacity.storageAvailableBytes >= (currentLoad.reservedStorageGb + disk) * 1024 ** 3
+  );
+}
+
 export class ResourcePlacementScheduler {
   scheduleWorkload(
     workload: PlacementWorkload,
@@ -63,50 +115,7 @@ export class ResourcePlacementScheduler {
     for (const node of nodes) {
       if (!node.available) continue;
 
-      const req = workload.requirements;
-
-      // 1. Weak Hub exclusion
-      if (req.forbiddenOnWeakHub && node.isWeakHub) {
-        continue;
-      }
-
-      // 2. Hardware radio constraint
-      if (req.requiredRadio && !node.capacity.attachedRadios.includes(req.requiredRadio)) {
-        continue;
-      }
-
-      // 3. Hardware transcoder constraint
-      if (req.requiresHardwareTranscoder && !node.capacity.hasHardwareTranscoder) {
-        continue;
-      }
-
-      // 3b. CPU architecture constraint (e.g. arm64-only Docker image vs x64 host)
-      if (req.requiredArch && node.capacity.cpuArch && req.requiredArch !== node.capacity.cpuArch) {
-        continue;
-      }
-
-      // 4. CPU cores constraint
-      if (req.minCores && node.capacity.cpuCores < req.minCores) {
-        continue;
-      }
-
-      // 5. Memory constraint
-      if (req.minMemoryMb) {
-        const totalMb = Math.round(node.capacity.memoryBytes / (1024 * 1024));
-        const freeMb = totalMb - node.currentLoad.reservedMemoryMb;
-        if (freeMb < req.minMemoryMb) {
-          continue;
-        }
-      }
-
-      // 6. Storage constraint
-      if (req.minStorageGb) {
-        const totalGb = Math.round(node.capacity.storageAvailableBytes / (1024 * 1024 * 1024));
-        const freeGb = totalGb - node.currentLoad.reservedStorageGb;
-        if (freeGb < req.minStorageGb) {
-          continue;
-        }
-      }
+      if (!canHostWorkload(node, workload)) continue;
 
       // Compute deterministic score
       let score = 100;

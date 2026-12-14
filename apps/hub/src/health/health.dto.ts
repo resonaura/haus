@@ -33,6 +33,24 @@ export class HealthResponseDto {
   version?: string;
 
   @ApiProperty({
+    example: 'b2b4a5d0-0000-4000-8000-000000000001',
+    description: 'Supervised build identifier',
+    required: false,
+  })
+  @IsOptional()
+  @IsString()
+  buildId?: string;
+
+  @ApiProperty({
+    example: 'hub-b2b4a5d0-0000-4000-8000-000000000001',
+    description: 'Supervised release identifier',
+    required: false,
+  })
+  @IsOptional()
+  @IsString()
+  releaseId?: string;
+
+  @ApiProperty({
     example: 1730812800000,
     description: 'Timestamp of the health check',
     required: false,

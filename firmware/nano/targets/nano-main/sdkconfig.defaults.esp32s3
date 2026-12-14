@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Phase 76 §25: Haus Nano strictly excludes Bluetooth Classic and BLE.
+CONFIG_BT_ENABLED=n
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y

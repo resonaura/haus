@@ -185,7 +185,19 @@ const EXCLUDED_EXTENSIONS = new Set([
   '.otf',
 ]);
 
-const EXCLUDED_FILES = new Set(['pnpm-lock.yaml', 'package-lock.json', 'yarn.lock', 'uv.lock']);
+const EXCLUDED_FILES = new Set([
+  'pnpm-lock.yaml',
+  'package-lock.json',
+  'yarn.lock',
+  'uv.lock',
+  '.DS_Store',
+  'Thumbs.db',
+  'Desktop.ini',
+]);
+
+function isSystemMetadataFile(name: string): boolean {
+  return EXCLUDED_FILES.has(name) || name.startsWith('._');
+}
 
 async function walk(directory: string): Promise<string[]> {
   const entries = await readdir(directory, { withFileTypes: true });
@@ -195,7 +207,7 @@ async function walk(directory: string): Promise<string[]> {
     const fullPath = resolve(directory, entry.name);
     if (entry.isDirectory()) {
       files.push(...(await walk(fullPath)));
-    } else {
+    } else if (!isSystemMetadataFile(entry.name)) {
       files.push(fullPath);
     }
   }
@@ -212,7 +224,7 @@ async function scanDirectories(rootDir: string): Promise<Record<string, number>>
       const full = resolve(dir, entry.name);
       if (entry.isDirectory()) {
         await visit(full);
-      } else {
+      } else if (!isSystemMetadataFile(entry.name)) {
         fileCount++;
       }
     }

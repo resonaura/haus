@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Allow for nested flash mapping, hashing and formatted diagnostics.
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=12288

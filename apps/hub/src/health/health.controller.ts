@@ -11,6 +11,12 @@ import { HealthResponseDto } from './health.dto.js';
 
 export const HAUS_RUNTIME_MODE = 'HAUS_RUNTIME_MODE';
 
+const SAFE_IDENTITY_RE = /^[a-zA-Z0-9][a-zA-Z0-9._+-]{0,95}$/;
+
+function supervisedIdentity(value: string | undefined): string | undefined {
+  return value && SAFE_IDENTITY_RE.test(value) ? value : undefined;
+}
+
 @ApiTags('System')
 @Controller()
 export class HealthController {
@@ -29,10 +35,16 @@ export class HealthController {
   @Get('health')
   getHealth(): HealthResponseDto {
     const mode = this.runtimeMode === 'ha-appliance' ? 'ha-appliance' : 'standalone';
+    const version = supervisedIdentity(process.env.HAUS_VERSION);
+    const buildId = supervisedIdentity(process.env.HAUS_BUILD_ID);
+    const releaseId = supervisedIdentity(process.env.HAUS_RELEASE_ID);
     return {
       status: 'ok',
       mode,
       ha: mode === 'ha-appliance',
+      ...(version ? { version } : {}),
+      ...(buildId ? { buildId } : {}),
+      ...(releaseId ? { releaseId } : {}),
       timestamp: Date.now(),
     };
   }

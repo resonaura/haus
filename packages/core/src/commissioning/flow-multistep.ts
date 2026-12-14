@@ -154,7 +154,6 @@ export const MULTISTEP_FLOW_DOMAINS: Readonly<Record<string, DomainFlowDefinitio
               { value: 'de', label: 'Europe / Germany (de)' },
               { value: 'us', label: 'United States (us)' },
               { value: 'sg', label: 'Singapore (sg)' },
-              { value: 'ru', label: 'Russia (ru)' },
               { value: 'tw', label: 'Taiwan (tw)' },
               { value: 'in', label: 'India (in)' },
               { value: 'i2', label: 'International (i2)' },

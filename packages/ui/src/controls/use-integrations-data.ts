@@ -246,6 +246,30 @@ export function useIntegrationsData({
       .finally(() => setBusy(false));
   };
 
+  // One poll at a time. During a reboot retain the last confirmed phase and
+  // refetch the authoritative list, never repeat the install command.
+  const hasActiveUpdate = updates?.items.some((item) => item.updateStatus === 'running');
+  useEffect(() => {
+    if (!requestRpc || demo || !hasActiveUpdate) return;
+    let closed = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const result = await requestRpc<UnifiedUpdatesSummary>({ type: 'haus/updates/list' });
+        if (!closed && result?.items) setUpdates(result);
+      } catch {
+        if (!closed) setNotice('Waiting to reconnect and check the update.');
+      } finally {
+        if (!closed) timer = setTimeout(poll, 2000);
+      }
+    };
+    timer = setTimeout(poll, 1000);
+    return () => {
+      closed = true;
+      clearTimeout(timer);
+    };
+  }, [demo, hasActiveUpdate, requestRpc]);
+
   const checkUpdates = () => {
     if (demo) {
       setNotice('Updates checked.');
@@ -265,7 +289,7 @@ export function useIntegrationsData({
       setNotice(`Updated ${item.title} to ${item.latestVersion}.`);
       return;
     }
-    if (!requestRpc) return;
+    if (!requestRpc || !item.canInstall || item.updateStatus === 'running') return;
     setInstallingId(item.id);
     void requestRpc({ type: 'haus/updates/install', update_id: item.id })
       .then(() => load())
@@ -274,7 +298,9 @@ export function useIntegrationsData({
   };
 
   const installAllUpdates = (items: readonly UnifiedUpdateRecord[]) => {
-    const targets = filterUpdates(items, 'available');
+    const targets = filterUpdates(items, 'available').filter(
+      (item) => item.canInstall && !item.release,
+    );
     if (!targets.length || demo || !requestRpc) return;
     setInstallingId('__batch__');
     void Promise.all(

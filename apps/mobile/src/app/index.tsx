@@ -33,6 +33,7 @@ import {
   safeMobileError as safeError,
   type MobileDestination,
 } from '../home/mobile-dashboard';
+import { localLights } from '../home/local';
 import { HomeHeaderActions } from '../home/header';
 import { HomeDeviceRow } from '../home/device';
 import { MobileDeviceSheet } from '../home/device-sheet';
@@ -51,10 +52,8 @@ export default function Home() {
   const params = useLocalSearchParams<{ view?: string; room?: string }>();
   const destination: MobileDestination =
     params.view === 'rooms' || params.view === 'scenes' ? params.view : 'home';
-  const roomId =
-    destination === 'rooms' && typeof params.room === 'string'
-      ? params.room || undefined
-      : undefined;
+  const room = typeof params.room === 'string' ? params.room : '';
+  const roomId = destination === 'rooms' ? room || undefined : undefined;
   const { width, fontScale } = useWindowDimensions();
   const stackedHeader = width < 420 || fontScale > 1.3;
   const navigate = (view: MobileDestination, room = '') => router.setParams({ view, room });
@@ -285,6 +284,12 @@ export default function Home() {
     }
   };
 
+  const cancelPairing = () => {
+    if (pairingUrl) hubManagerRef.current?.cancelPairing();
+    setPairingUrl(null);
+    setCode('');
+    setError(null);
+  };
   const reconnect = async () => {
     setError(null);
     try {
@@ -475,6 +480,7 @@ export default function Home() {
           </View>
           <KgxUiProvider contentHost={REACT_NATIVE_CONTENT_HOST} mode={dark ? 'dark' : 'light'}>
             <ConnectHomePanel
+              localLights={localLights}
               servers={discoveredHomes}
               scanning={discovering}
               pending={busy}
@@ -487,19 +493,12 @@ export default function Home() {
               onCodeChange={setCode}
               onSubmit={(addr, selected) => void submitConnect(addr, selected)}
               onScan={() => void findHome(explicitHa)}
-              onCancelPairing={() => {
-                getHubManager().cancelPairing();
-                setPairingUrl(null);
-                setCode('');
-                setError(null);
-              }}
+              onCancelPairing={cancelPairing}
               onToggleExplicitHa={(next) => {
                 setExplicitHa(next);
                 setDiscoveredHomes([]);
                 setUrl('');
-                setPairingUrl(null);
-                setCode('');
-                setError(null);
+                cancelPairing();
               }}
             />
           </KgxUiProvider>

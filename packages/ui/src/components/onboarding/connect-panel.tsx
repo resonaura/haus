@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { colorToken, corners, insets, pct, px } from '@kgx/ir';
 import { SolidMaterial } from '@kgx/ir';
 import { KgxButton } from '@kgx/ui';
@@ -23,6 +23,7 @@ import {
   OnboardingBrandHero,
   OnboardingField,
 } from './parts.js';
+import { DirectPanel } from './direct.js';
 import type { ConnectHomePanelProps, OnboardingConnectionMode } from './types.js';
 
 function SectionDivider({ label }: { readonly label: string }) {
@@ -52,6 +53,7 @@ function SectionDivider({ label }: { readonly label: string }) {
  * explicit sign-in, and guided 2-step encrypted pairing with smooth step/tab motion.
  */
 export function ConnectHomePanel({
+  localLights,
   servers,
   scanning,
   pending,
@@ -76,6 +78,7 @@ export function ConnectHomePanel({
   onClose,
   cancelLabel = 'Keep exploring for now',
 }: ConnectHomePanelProps) {
+  const [direct, setDirect] = useState(false);
   const prevPairingRef = useRef(Boolean(pairingUrl));
   const returningFromPairing = prevPairingRef.current && !pairingUrl;
   const activeMode: OnboardingConnectionMode = explicitHa ? 'home-assistant' : 'haus-hub';
@@ -110,6 +113,8 @@ export function ConnectHomePanel({
     matchedPairingServer?.name ??
     (pairingUrl ? formatHostLabel(pairingUrl) : '');
 
+  if (direct && localLights && !pairingUrl)
+    return <DirectPanel port={localLights} onBack={() => setDirect(false)} />;
   if (pairingUrl) {
     return (
       <Stack
@@ -462,6 +467,12 @@ export function ConnectHomePanel({
           </KgxButton>
         </Stack>
       </Stack>
+
+      {localLights && !pending && !explicitHa && !currentSession && (
+        <KgxButton id="local-wled" variant="plain" onPress={() => setDirect(true)}>
+          Control WLED without a Hub
+        </KgxButton>
+      )}
 
       {onClose && (
         <Row justify="center" style={{ layout: { width: pct(100) } }}>

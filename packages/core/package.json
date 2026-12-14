@@ -191,6 +191,12 @@
       "react-native": "./src/media/index.ts",
       "development": "./src/media/index.ts",
       "default": "./dist/media/index.js"
+    },
+    "./integrations": {
+      "types": "./src/integrations/index.ts",
+      "react-native": "./src/integrations/index.ts",
+      "development": "./src/integrations/index.ts",
+      "default": "./dist/integrations/index.js"
     }
   },
   "scripts": {

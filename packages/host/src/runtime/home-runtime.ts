@@ -58,6 +58,7 @@ export class HostHomeRuntime<TBrandIcons = undefined> {
   private readonly listeners = new Set<() => void>();
   private readonly lifetime = new AbortController();
   private generation = 0;
+  readonly localLights: import('@haus/core/device').LocalPort;
   readonly registry: RegistryController;
   readonly alertsTransport: AlertsTransport;
   readonly managementPort: HostMediaManagementPort;
@@ -84,6 +85,7 @@ export class HostHomeRuntime<TBrandIcons = undefined> {
     this.runtimeLabel = options.runtimeLabel ?? 'Host';
     if (appearance) this.state = createInitialHomeState(appearance.theme);
     const scopedFetch = createHostScopedFetch(fetchFn, this.lifetime.signal);
+    this.localLights = { request: scopedFetch };
     this.optimistic = new OptimisticHomeBridge({
       send: (action) => this.requestRpc({ type: 'call_service', ...action }),
       onProjectedSnapshot: (snapshot) => this.update({ snapshot }),

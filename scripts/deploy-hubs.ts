@@ -46,6 +46,7 @@ Builds & updates Hub server, @haus/web UI, all workspace packages, and native C+
 Reads target configuration from .local/deploy-hubs.json (gitignored).
 
 Options:
+  --ota <action>        Local signed Dev bundles only. See firmware/nano/README.md
   --config <path>       Config file path (default: .local/deploy-hubs.json)
   --target <a,b>        Deploy or inspect only named targets
   --paths <a,b>         Restrict file sync to matching container-relative prefixes
@@ -80,10 +81,15 @@ function makeBackupId(): string {
   ].join('');
 }
 
-function runBuildCommands(commands: readonly string[], cwd: string): void {
+function runBuildCommands(commands: readonly string[], cwd: string, signing = false): void {
   for (const cmd of commands) {
     console.log(`[build] ${cmd}`);
-    const res = spawnSync(cmd, { cwd, shell: true, stdio: 'inherit' });
+    // The OTA parent receives the signing password on stdin.
+    const res = spawnSync(cmd, {
+      cwd,
+      shell: true,
+      stdio: signing ? ['ignore', 'inherit', 'inherit'] : 'inherit',
+    });
     if (res.status !== 0) {
       throw new Error(`Build command failed (${res.status}): ${cmd}`);
     }
@@ -294,7 +300,12 @@ async function deployTarget(
 }
 
 async function main(): Promise<void> {
-  const options = parseCliArgs(process.argv.slice(2));
+  const args = process.argv.slice(2);
+  if (args.some((arg) => arg === '--ota' || arg.startsWith('--ota='))) {
+    const { otaWorkflow } = await import('./deploy/ota.ts');
+    return otaWorkflow(args, (commands, cwd) => runBuildCommands(commands, cwd, true));
+  }
+  const options = parseCliArgs(args);
   if (options.help) {
     printHelp();
     return;

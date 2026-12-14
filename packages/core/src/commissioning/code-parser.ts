@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import { parseNanoQr } from './nano.js';
 import type {
   HomeKitOnboardingPayload,
   MatterOnboardingPayload,
@@ -289,6 +290,13 @@ export function parseSetupCode(rawInput: string, options?: ParseSetupCodeOptions
   }
 
   const upper = trimmed.toUpperCase();
+
+  if (upper.startsWith('HAUSNANO:')) {
+    if (options?.contextProtocol && options.contextProtocol !== 'haus-nano') {
+      throw new Error('Mismatched protocol for Haus Nano QR');
+    }
+    return parseNanoQr(trimmed);
+  }
 
   if (upper.startsWith('X-HM://')) {
     if (options?.contextProtocol && options.contextProtocol !== 'homekit') {

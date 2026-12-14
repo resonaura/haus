@@ -1,0 +1,129 @@
+{
+  "schema": "haus.embedded.budget.v1",
+  "targets": {
+    "main-esp32": {
+      "product": "nano",
+      "chip": "esp32",
+      "maxBinBytes": 800000,
+      "minOtaHeadroomPct": 49,
+      "maxStaticDramBytes": 62000,
+      "maxStaticIramBytes": 100000,
+      "maxBssBytes": 42000,
+      "runtimeTargets": {
+        "minFreeInternalBytes": 49152,
+        "minLargestBlockBytes": 24576,
+        "maxFragmentationPct": 55,
+        "maxBootMs": 3000,
+        "maxP95CommandMs": 250,
+        "maxAutomationLatencyMs": 50
+      },
+      "hilSoakHours": [24, 72, 168]
+    },
+    "recovery-esp32": {
+      "product": "nano",
+      "chip": "esp32",
+      "maxBinBytes": 196608,
+      "minOtaHeadroomPct": 85,
+      "maxStaticDramBytes": 16384,
+      "maxStaticIramBytes": 52000,
+      "maxBssBytes": 4096
+    },
+    "main-esp32s3": {
+      "product": "nano",
+      "chip": "esp32s3",
+      "maxBinBytes": 800000,
+      "minOtaHeadroomPct": 80,
+      "maxStaticDiramBytes": 170000,
+      "maxBssBytes": 68000,
+      "runtimeTargets": {
+        "minFreeInternalBytes": 65536,
+        "minLargestBlockBytes": 32768,
+        "maxFragmentationPct": 40,
+        "minFreePsramBytes": 3145728,
+        "maxBootMs": 3500,
+        "maxP95CommandMs": 200,
+        "maxAutomationLatencyMs": 30
+      },
+      "hilSoakHours": [24, 72, 168]
+    },
+    "recovery-esp32s3": {
+      "product": "nano",
+      "chip": "esp32s3",
+      "maxBinBytes": 229376,
+      "minOtaHeadroomPct": 93,
+      "maxStaticDiramBytes": 56000,
+      "maxBssBytes": 4096
+    },
+    "main-esp32p4": {
+      "product": "mini",
+      "chip": "esp32p4",
+      "maxBinBytes": 660000,
+      "minOtaHeadroomPct": 89,
+      "maxStaticDiramBytes": 160000,
+      "maxBssBytes": 66000,
+      "runtimeTargets": {
+        "minFreeInternalBytes": 184320,
+        "minLargestBlockBytes": 65536,
+        "maxFragmentationPct": 35,
+        "minFreePsramBytes": 12582912,
+        "maxBootMs": 4000,
+        "maxP95CommandMs": 150,
+        "maxAutomationLatencyMs": 20
+      },
+      "hilSoakHours": [24, 72, 168]
+    },
+    "main-c6-esp32p4": {
+      "product": "mini",
+      "chip": "esp32p4",
+      "maxBinBytes": 660000,
+      "minOtaHeadroomPct": 89,
+      "maxStaticDiramBytes": 160000,
+      "maxBssBytes": 66000,
+      "runtimeTargets": {
+        "minFreeInternalBytes": 184320,
+        "minLargestBlockBytes": 65536,
+        "maxFragmentationPct": 35,
+        "minFreePsramBytes": 12582912,
+        "maxBootMs": 4000,
+        "maxP95CommandMs": 150,
+        "maxAutomationLatencyMs": 20
+      },
+      "hilSoakHours": [24, 72, 168]
+    },
+    "recovery-esp32p4": {
+      "product": "mini",
+      "chip": "esp32p4",
+      "maxBinBytes": 262144,
+      "minOtaHeadroomPct": 95,
+      "maxStaticDiramBytes": 88000,
+      "maxBssBytes": 10240
+    },
+    "net-esp32c5": {
+      "product": "mini",
+      "chip": "esp32c5",
+      "maxBinBytes": 1400000,
+      "minOtaHeadroomPct": 23,
+      "maxStaticDiramBytes": 176000,
+      "maxBssBytes": 32768,
+      "hilSoakHours": [24, 72, 168]
+    },
+    "net-esp32c6": {
+      "product": "mini",
+      "chip": "esp32c6",
+      "maxBinBytes": 1400000,
+      "minOtaHeadroomPct": 23,
+      "maxStaticDiramBytes": 192000,
+      "maxBssBytes": 32768,
+      "hilSoakHours": [24, 72, 168]
+    },
+    "rcp-esp32h2": {
+      "product": "mini",
+      "chip": "esp32h2",
+      "maxBinBytes": 360000,
+      "minOtaHeadroomPct": 80,
+      "maxStaticDiramBytes": 108000,
+      "maxBssBytes": 20480,
+      "hilSoakHours": [24, 72, 168]
+    }
+  }
+}

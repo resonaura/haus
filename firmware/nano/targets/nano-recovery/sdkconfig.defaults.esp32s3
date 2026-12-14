@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Verify the full image with software SHA-256 on the S3 diagnostic profile.
+CONFIG_MBEDTLS_HARDWARE_SHA=n
+# S3 diagnostics do not need a second application core.
+CONFIG_FREERTOS_UNICORE=y
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y

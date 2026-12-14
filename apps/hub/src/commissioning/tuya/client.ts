@@ -7,6 +7,11 @@
 
 import { randomUUID } from 'node:crypto';
 import {
+  resolveTuyaAuthProvider,
+  type TuyaAuthMode,
+  type TuyaAuthorizationPolicy,
+} from '@haus/core';
+import {
   computeTuyaHashKey,
   generateTuyaAesSecret,
   signTuyaRequest,
@@ -33,6 +38,9 @@ export interface TuyaClientOptions {
   readonly clientId?: string;
   readonly schema?: string;
   readonly timeoutMs?: number;
+  readonly authMode?: TuyaAuthMode;
+  readonly requireHausClientId?: boolean;
+  readonly env?: Readonly<Record<string, string | undefined>>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -80,17 +88,43 @@ export class TuyaClient {
   private readonly clientId: string;
   private readonly schema: string;
   private readonly timeoutMs: number;
+  private readonly authPolicy: TuyaAuthorizationPolicy;
+  private readonly enforceAuthorization: boolean;
 
   constructor(options: TuyaClientOptions = {}) {
+    const env = options.env ?? process.env;
+    const isProd = env.NODE_ENV === 'production';
+    const mode: TuyaAuthMode =
+      options.authMode ?? (options.requireHausClientId || isProd ? 'production' : 'development');
+    this.authPolicy = resolveTuyaAuthProvider({
+      mode,
+      hausClientId: options.clientId ?? env.HAUS_TUYA_CLIENT_ID,
+      hausSchema: options.schema ?? env.HAUS_TUYA_SCHEMA,
+      devClientId: mode === 'development' ? (options.clientId ?? TUYA_CLIENT_ID) : undefined,
+      devSchema: mode === 'development' ? (options.schema ?? TUYA_SCHEMA) : undefined,
+    });
+    this.enforceAuthorization = mode === 'production';
     this.fetchFn = options.fetchFn ?? globalThis.fetch.bind(globalThis);
     this.authBaseUrl = normalizeTuyaEndpoint(options.authBaseUrl ?? TUYA_DEFAULT_AUTH_BASE_URL);
-    this.clientId = options.clientId ?? TUYA_CLIENT_ID;
-    this.schema = options.schema ?? TUYA_SCHEMA;
+    this.clientId = this.authPolicy.clientId ?? options.clientId ?? TUYA_CLIENT_ID;
+    this.schema = this.authPolicy.schema ?? options.schema ?? TUYA_SCHEMA;
     this.timeoutMs = options.timeoutMs ?? 15_000;
+  }
+
+  /** Reports whether this Tuya client uses a HAUS-owned Client ID or needs commercial authorization. */
+  getAuthorizationPolicy(): TuyaAuthorizationPolicy {
+    return this.authPolicy;
   }
 
   /** Requests a fresh Tuya QR login token for the user's case-sensitive Smart Life user code. */
   async requestQrCode(userCode: string): Promise<TuyaQrCodeResult> {
+    if (this.enforceAuthorization && !this.authPolicy.authorized) {
+      return {
+        success: false,
+        code: 'AUTHORIZATION_REQUIRED',
+        msg: this.authPolicy.warning ?? 'HAUS-owned Tuya Client ID required',
+      };
+    }
     const url = new URL('/v1.0/m/life/home-assistant/qrcode/tokens', this.authBaseUrl);
     url.searchParams.set('clientid', this.clientId);
     url.searchParams.set('usercode', userCode);
@@ -135,6 +169,13 @@ export class TuyaClient {
 
   /** Polls Tuya Cloud to check whether the displayed QR login token was confirmed in the mobile app. */
   async pollLoginResult(qrToken: string, userCode: string): Promise<TuyaLoginPollResult> {
+    if (this.enforceAuthorization && !this.authPolicy.authorized) {
+      return {
+        success: false,
+        code: 'AUTHORIZATION_REQUIRED',
+        msg: this.authPolicy.warning ?? 'HAUS-owned Tuya Client ID required',
+      };
+    }
     const url = new URL(
       `/v1.0/m/life/home-assistant/qrcode/tokens/${encodeURIComponent(qrToken)}`,
       this.authBaseUrl,
@@ -221,7 +262,7 @@ export class TuyaClient {
 /** Authenticated Tuya Sharing REST client handling AES-128-GCM payloads and token refresh. */
 export class TuyaApiSession {
   private credentials: TuyaStoredCredentials;
-  private refreshing = false;
+  private refreshInFlight: Promise<void> | null = null;
 
   constructor(
     private readonly fetchFn: typeof fetch,
@@ -241,15 +282,18 @@ export class TuyaApiSession {
     return tokenInfo.t + tokenInfo.expire_time * 1000;
   }
 
+  /** Single-flight token refresh: concurrent callers share one refresh request and never race. */
   async refreshAccessTokenIfNeeded(): Promise<void> {
-    if (this.refreshing) return;
+    if (this.refreshInFlight) {
+      await this.refreshInFlight;
+      return;
+    }
     if (this.getTokenExpiryMs(this.credentials.token_info) - 60_000 > Date.now()) {
       return;
     }
-    this.refreshing = true;
-    try {
+    this.refreshInFlight = (async () => {
       const refreshPath = `/v1.0/m/token/${encodeURIComponent(this.credentials.token_info.refresh_token)}`;
-      const res = await this.signedRequest('GET', refreshPath);
+      const res = await this.signedRequest('GET', refreshPath, undefined, undefined, true);
       const result = res.result;
       if (!isRecord(result)) return;
       const accessToken = asString(result.accessToken) ?? asString(result.access_token);
@@ -269,8 +313,11 @@ export class TuyaApiSession {
         },
       };
       await this.onTokenRefreshed?.(this.credentials);
+    })();
+    try {
+      await this.refreshInFlight;
     } finally {
-      this.refreshing = false;
+      this.refreshInFlight = null;
     }
   }
 
@@ -340,8 +387,11 @@ export class TuyaApiSession {
     path: string,
     params?: Readonly<Record<string, unknown>>,
     body?: Readonly<Record<string, unknown>>,
+    skipRefresh = false,
   ): Promise<{ readonly t?: number; readonly result: unknown }> {
-    await this.refreshAccessTokenIfNeeded();
+    if (!skipRefresh) {
+      await this.refreshAccessTokenIfNeeded();
+    }
 
     const rid = randomUUID();
     const sid = '';

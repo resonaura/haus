@@ -28,6 +28,7 @@ export interface OnboardingSessionSummary {
 }
 
 export interface ConnectHomePanelProps {
+  readonly localLights?: import('@haus/core/device').LocalPort;
   readonly servers: readonly DiscoveredHomeServer[];
   readonly scanning: boolean;
   readonly pending: boolean;
@@ -95,6 +96,7 @@ export interface HomeOnboardingConnectRequest {
 }
 
 export interface HomeOnboardingFlowProps {
+  readonly localLights?: import('@haus/core/device').LocalPort;
   readonly mode: 'connect' | 'manage' | 'session-status' | 'opening' | 'error';
   readonly servers?: readonly DiscoveredHomeServer[];
   readonly scanning?: boolean;

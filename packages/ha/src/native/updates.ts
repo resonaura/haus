@@ -1,9 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-export type HaUpdateCategory =
-  'core' | 'integration' | 'plugin' | 'addon' | 'homebridge' | 'scrypted' | 'hacs';
+import type { UpdateProgress } from '@haus/core/protocol';
 
-export interface HaUnifiedUpdateItem {
+export type HaUpdateCategory =
+  'core' | 'integration' | 'plugin' | 'addon' | 'homebridge' | 'scrypted' | 'hacs' | 'firmware';
+
+export interface HaUnifiedUpdateItem extends UpdateProgress {
   readonly id: string;
   readonly domain: string;
   readonly title: string;
@@ -23,10 +25,6 @@ export interface HaUnifiedUpdateItem {
   readonly pendingRestart?: boolean;
   readonly compatibility?: 'verified' | 'unknown' | 'incompatible';
   readonly compatibilityReason?: string;
-  readonly operationId?: string;
-  readonly updatePhase?: string;
-  readonly updateStatus?: 'running' | 'completed' | 'failed' | 'interrupted';
-  readonly updateErrorCode?: string;
 }
 
 export interface HaUnifiedUpdatesResponse {

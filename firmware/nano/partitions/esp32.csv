@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# ESP32-WROOM-32 4 MiB flash layout: 64 KiB-aligned dual OTA slots + persistent A/B state.
+otadata,data,ota,0x11000,8K
+fctry,data,nvs,,16K
+nvs,data,nvs,,36K
+ota_0,app,ota_0,0x20000,1536K
+ota_1,app,ota_1,0x1a0000,1536K
+state,data,0x41,0x320000,64K

@@ -36,13 +36,23 @@ export const KNOWN_HACS_REPOS: Readonly<Record<string, KnownHacsRepositoryMeta>>
     description: 'Home Assistant Community Store integration manager.',
     defaultBranch: 'main',
   },
+  xiaomi_home: {
+    id: '888557678',
+    repo: 'XiaoMi/ha_xiaomi_home',
+    domain: 'xiaomi_home',
+    title: 'Xiaomi Home (Official)',
+    category: 'integration',
+    description:
+      'Official Xiaomi Home OAuth 2.0 + MIoT integration (upstream LICENSE is non-commercial HA-only; clean-room HAUS native provider preferred).',
+    defaultBranch: 'main',
+  },
   xiaomi_miot: {
     id: '295081715',
     repo: 'al-one/hass-xiaomi-miot',
     domain: 'xiaomi_miot',
-    title: 'Xiaomi Miot Auto',
+    title: 'Xiaomi Miot Auto (Legacy)',
     category: 'integration',
-    description: 'Integrate Xiaomi devices via MIoT specification.',
+    description: 'Legacy community Xiaomi MIoT integration (superseded by Xiaomi Home OAuth 2.0).',
     defaultBranch: 'master',
   },
   meross_lan: {

@@ -234,7 +234,7 @@ export function UpdatesPanelView({
   );
   const items = updates?.items ?? [];
   const availableItems = items.filter((item) => item.updateAvailable);
-  const installable = availableItems.filter((item) => item.canInstall);
+  const installable = availableItems.filter((item) => item.canInstall && !item.release);
   const visible = filterUpdates(items, filter);
   const tabsWithCounts = UPDATE_TABS.map((tab) => ({
     ...tab,
@@ -356,6 +356,37 @@ export function UpdatesPanelView({
                         ? `${item.installedVersion} → ${item.latestVersion}`
                         : `Installed v${item.installedVersion}`}
                     </Text>
+                    {item.release && (
+                      <Stack gapPx={3}>
+                        <Text size={12} weight={600}>
+                          {item.release.simulated ? 'Simulation · ' : ''}
+                          {item.release.board} · {item.release.domain} / {item.release.channel}
+                        </Text>
+                        <Text size={11.5} tone="muted">
+                          {item.release.buildId} · {item.release.commit.slice(0, 10)} · #
+                          {item.release.sequence}
+                        </Text>
+                        <Text size={11.5} tone="muted">
+                          {(item.release.bytes / 1024).toFixed(1)} KiB · Key{' '}
+                          {item.release.keyGeneration} ·{' '}
+                          {item.release.verified
+                            ? 'Signatures and hashes verified'
+                            : 'Verification required'}
+                        </Text>
+                        {item.release.parts.map((part) => (
+                          <Text key={part.hardware} size={11.5} tone="muted">
+                            {part.hardware} · ABI {part.abi} · SHA-256 {part.sha256.slice(0, 16)}…
+                          </Text>
+                        ))}
+                      </Stack>
+                    )}
+                    {item.updatePhase && (
+                      <Text size={12} weight={600}>
+                        {[item.updateStatus, item.updatePhase, item.updateErrorCode]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </Text>
+                    )}
                     {item.releaseSummary && (
                       <Text size={11.5} tone="muted">
                         {item.releaseSummary}
@@ -367,16 +398,22 @@ export function UpdatesPanelView({
                   <KgxButton
                     variant="filled"
                     size="sm"
-                    disabled={!item.canInstall || Boolean(installingId)}
+                    disabled={
+                      !item.canInstall || item.updateStatus === 'running' || Boolean(installingId)
+                    }
                     onPress={() => onInstall(item)}
                   >
                     <Text
                       size={12.5}
                       style={{ typography: { color: colorToken('accentForeground'), weight: 600 } }}
                     >
-                      {installingId === item.id ? 'Updating…' : 'Update'}
+                      {installingId === item.id || item.updateStatus === 'running'
+                        ? 'Updating…'
+                        : 'Update'}
                     </Text>
                   </KgxButton>
+                ) : item.updateStatus === 'interrupted' || item.updateStatus === 'failed' ? (
+                  <Text size={12}>Check device</Text>
                 ) : (
                   <ManagementStatusPill label="Up to date" tone="success" />
                 )}

@@ -350,6 +350,13 @@ export class MobilePersistence {
     );
   }
 
+  async localLightAddress(ip?: string): Promise<string | undefined> {
+    const store = await this.openCache();
+    const key = 'haus.mobile.wled.address.v1';
+    if (ip) store.set(key, ip);
+    return store.getString(key);
+  }
+
   private openCache(): Promise<StringKeyValueStore> {
     if (!this.cache) {
       this.cache = (async () => {

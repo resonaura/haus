@@ -20,3 +20,4 @@ export * from './security.js';
 export * from './heuristics.js';
 export * from './effects.js';
 export * from './assignment.js';
+export * from './local.js';

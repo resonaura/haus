@@ -1,7 +1,21 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import type { UpdateProgress } from '../protocol/releases.js';
+import { INTEGRATION_FAMILY_MAP, formatRuntimeLabel } from '../integrations/families.js';
+
+export { formatRuntimeLabel };
+
 export type IntegrationRuntimeType =
-  'built_in' | 'custom_integration' | 'homebridge' | 'scrypted' | 'docker_app' | 'addon';
+  | 'haus_native'
+  | 'embedded_native'
+  | 'declarative_v1'
+  | 'wasm'
+  | 'built_in'
+  | 'custom_integration'
+  | 'homebridge'
+  | 'scrypted'
+  | 'docker_app'
+  | 'addon';
 
 export interface IntegrationEntryRecord {
   readonly entry_id: string;
@@ -72,7 +86,7 @@ export interface RepairIssueRecord {
 export type UpdateCategory =
   'core' | 'integration' | 'plugin' | 'addon' | 'homebridge' | 'scrypted' | 'hacs' | 'firmware';
 
-export interface UnifiedUpdateRecord {
+export interface UnifiedUpdateRecord extends UpdateProgress {
   readonly id: string;
   readonly domain: string;
   readonly title: string;
@@ -103,14 +117,6 @@ export interface DemoIntegrationsState {
   readonly updates: UnifiedUpdatesSummary;
 }
 
-const FAMILY_MAP = new Map<string, string>([
-  ['tuya', 'tuya'],
-  ['tuya-rtsp-bridge', 'tuya'],
-  ['govee', 'govee'],
-  ['homebridge-govee', 'govee'],
-  ['govee2mqtt', 'govee'],
-]);
-
 const ERROR_STATES = new Set(['setup_error', 'migration_error', 'setup_retry', 'failed_unload']);
 
 export function integrationFamilyKey(domain: string): string {
@@ -118,30 +124,11 @@ export function integrationFamilyKey(domain: string): string {
     .toLowerCase()
     .replace(/^[a-f0-9]{8}_/, '')
     .replaceAll('_', '-');
-  return FAMILY_MAP.get(normalized) ?? domain;
+  return INTEGRATION_FAMILY_MAP.get(normalized) ?? domain;
 }
 
 export function humanizeIdentifier(value: string): string {
   return value.replaceAll('_', ' ').replace(/\b\w/g, (ch) => ch.toUpperCase());
-}
-
-export function formatRuntimeLabel(runtime?: IntegrationRuntimeType): string {
-  switch (runtime) {
-    case 'custom_integration':
-      return 'Custom integration';
-    case 'homebridge':
-      return 'Homebridge plugin';
-    case 'scrypted':
-      return 'Scrypted plugin';
-    case 'docker_app':
-      return 'Docker app';
-    case 'addon':
-      return 'Add-on';
-    case 'built_in':
-      return 'Built-in integration';
-    default:
-      return 'Integration';
-  }
 }
 
 export function formatIotClass(iotClass?: string): string | undefined {

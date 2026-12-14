@@ -53,7 +53,16 @@ export function toCompatibilityRuntime(rt: IntegrationRuntimeType): Compatibilit
 }
 
 export type IntegrationRuntimeType =
-  'built_in' | 'custom_integration' | 'homebridge' | 'scrypted' | 'docker_app' | 'addon';
+  | 'haus_native'
+  | 'embedded_native'
+  | 'declarative_v1'
+  | 'wasm'
+  | 'built_in'
+  | 'custom_integration'
+  | 'homebridge'
+  | 'scrypted'
+  | 'docker_app'
+  | 'addon';
 
 export type IntegrationEntryState =
   'loaded' | 'setup_error' | 'setup_retry' | 'not_loaded' | 'failed_unload';
@@ -169,6 +178,10 @@ export function inferDomainFromDevice(device: HausDevice): string {
 
 export function appRuntimeToIntegrationType(entry?: AppCatalogEntry): IntegrationRuntimeType {
   if (!entry) return 'docker_app';
+  if (entry.runtimeType === 'native') return 'haus_native';
+  if (entry.runtimeType === 'embedded_native') return 'embedded_native';
+  if (entry.runtimeType === 'declarative_v1') return 'declarative_v1';
+  if (entry.runtimeType === 'wasm') return 'wasm';
   if (entry.runtimeType === 'homebridge') return 'homebridge';
   if (entry.runtimeType === 'hacs') return 'custom_integration';
   if (entry.runtimeType === 'scrypted') return 'scrypted';

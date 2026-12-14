@@ -52,6 +52,8 @@ jobs:
           cmake --build .cache/media-audio/linux-x64 --parallel
       - name: Run workspace checks with virtual environment
         run: PATH="$GITHUB_WORKSPACE/.venv/bin:$PATH" pnpm check
+      - name: Check Dev release and deployment boundaries
+        run: node --test scripts/deploy/config.test.ts scripts/updates/release.test.ts scripts/supervisor/native.test.ts scripts/supervisor/docker-cluster.test.ts
   mobile:
     name: mobile JS (${{ matrix.platform }})
     runs-on: ubuntu-24.04
@@ -281,3 +283,78 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" artifacts/* --verify-tag --generate-notes --title "Haus ${GITHUB_REF_NAME#v}"
+
+  nano-dev:
+    runs-on: ubuntu-24.04
+    container: ubuntu:24.04
+    timeout-minutes: 65
+    steps:
+      - name: Install build prerequisites
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates git curl build-essential cmake ninja-build python3.12 python3.12-venv \
+            python3-pip libusb-1.0-0 libffi-dev libssl-dev xz-utils unzip
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '26'
+      - name: Check shared wire format and embedded components
+        run: |
+          node firmware/nano/tools/schema.ts
+          pnpm --filter @haus/core build
+          node firmware/nano/tools/catalog-gen.ts
+          cc -Wall -Wextra -Werror -std=c11 -Ifirmware/nano/components -Ifirmware/nano/generated firmware/nano/fixtures/health.c -o /tmp/health
+          /tmp/health
+          cc -Wall -Wextra -Werror -std=c11 -Ifirmware/nano/components -Ifirmware/nano/generated firmware/nano/fixtures/storage.c -o /tmp/storage
+          /tmp/storage
+          cc -Wall -Wextra -Werror -std=c11 -Ifirmware/nano/components -Ifirmware/nano/generated firmware/nano/components/automation.c firmware/nano/fixtures/automation.c -o /tmp/automation
+          /tmp/automation
+          cc -Wall -Wextra -Werror -std=c11 -DHAUS_EMBEDDED_COMPACT -Ifirmware/nano/components -Ifirmware/nano/generated firmware/nano/components/automation.c firmware/nano/fixtures/automation.c -o /tmp/automation-compact
+          /tmp/automation-compact
+          cc -Wall -Wextra -Werror -std=c11 -Ifirmware/nano/components -Ifirmware/nano/generated firmware/nano/fixtures/embedded.c -o /tmp/embedded
+          /tmp/embedded
+          cc -Wall -Wextra -Werror -std=c11 -pthread -Ifirmware/nano/components -Ifirmware/nano/generated \
+            firmware/nano/components/net/http.c firmware/nano/components/net/mqtt.c \
+            firmware/nano/fixtures/protocols_e2e.c -lssl -lcrypto -o /tmp/protocols_e2e
+          /tmp/protocols_e2e
+          cc -Wall -Wextra -Werror -std=c11 -pthread -Ifirmware/nano/components -Ifirmware/nano/generated \
+            firmware/nano/components/net/http.c firmware/nano/components/net/hap_crypto.c \
+            firmware/nano/components/net/hap.c firmware/nano/components/net/matter.c \
+            firmware/nano/fixtures/hap_matter_e2e.c -lcrypto -o /tmp/hap_matter_e2e
+          /tmp/hap_matter_e2e
+          cc -Wall -Wextra -Werror -std=c11 -pthread -Ifirmware/nano/components -Ifirmware/nano/generated \
+            firmware/nano/components/automation.c firmware/nano/components/net/http.c \
+            firmware/nano/components/kitsune/driver.c firmware/nano/fixtures/reliability_security.c \
+            -o /tmp/reliability_security
+          /tmp/reliability_security
+          cc -Wall -Wextra -Werror -std=c11 -pthread -DHAUS_EMBEDDED_COMPACT -Ifirmware/nano/components -Ifirmware/nano/generated \
+            firmware/nano/components/automation.c firmware/nano/components/net/http.c \
+            firmware/nano/components/kitsune/driver.c firmware/nano/fixtures/reliability_security.c \
+            -o /tmp/reliability_security_compact
+          /tmp/reliability_security_compact
+          cc -Wall -Wextra -Werror -std=c11 -pthread -DHAUS_DRV_ALL=1 -Ifirmware/nano/components -Ifirmware/nano/generated \
+            firmware/nano/components/net/http.c firmware/nano/components/net/govee.c \
+            firmware/nano/components/net/tuya_lan.c firmware/nano/components/net/lan_drivers.c \
+            firmware/nano/fixtures/integrations_e2e.c -lcrypto -o /tmp/integrations_e2e
+          /tmp/integrations_e2e
+      - name: Compile Dev images without signing or release access
+        run: |
+          node firmware/nano/tools/cli.ts bootstrap
+          node firmware/nano/tools/cli.ts bundle wroom
+          node firmware/nano/tools/cli.ts bundle p4-c5-h2
+          node firmware/nano/tools/cli.ts bundle p4-c6
+          node firmware/nano/tools/cli.ts bundle s3
+          node firmware/nano/tools/cli.ts build recovery-esp32
+          node firmware/nano/tools/cli.ts build recovery-esp32p4
+          node firmware/nano/tools/cli.ts build recovery-esp32s3
+      - name: Enforce embedded performance budgets and generate per-image SBOM
+        run: |
+          node firmware/nano/tools/budget.ts --require-all
+          node firmware/nano/tools/sbom.ts
+      - name: Record image sizes in the job summary
+        run: |
+          for report in .cache/nano/nano-*/size.txt; do
+            echo "### $report" >> "$GITHUB_STEP_SUMMARY"
+            head -n 12 "$report" >> "$GITHUB_STEP_SUMMARY"
+          done

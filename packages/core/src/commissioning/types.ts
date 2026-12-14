@@ -3,9 +3,9 @@
 import type { HausDevice } from '../device/types.js';
 
 export type OnboardingKind =
-  'matter-qr' | 'matter-manual' | 'homekit-uri' | 'homekit-pin' | 'improv' | 'vendor';
+  'matter-qr' | 'matter-manual' | 'homekit-uri' | 'homekit-pin' | 'nano-qr' | 'improv' | 'vendor';
 
-export type CommissioningProtocol = 'matter' | 'homekit' | 'improv' | 'vendor';
+export type CommissioningProtocol = 'haus-nano' | 'matter' | 'homekit' | 'improv' | 'vendor';
 
 export type CommissioningState =
   | 'PARSE_CODE'
@@ -118,6 +118,14 @@ export interface ParsedSetupCode {
   readonly matter?: MatterOnboardingPayload;
   readonly homekit?: HomeKitOnboardingPayload;
   readonly improv?: ImprovOnboardingPayload;
+  readonly nano?: {
+    readonly deviceId: string;
+    readonly transport: 'softap' | 'lan' | 'ble';
+    readonly softapSsid?: string;
+    readonly bleName?: string;
+    readonly fingerprintHint: string;
+    takeProof(): string;
+  };
   readonly vendor?: VendorOnboardingPayload;
 }
 

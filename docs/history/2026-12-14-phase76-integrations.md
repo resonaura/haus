@@ -1,0 +1,42 @@
+# Phase 76 Evidence Log — Unified Integrations, Govee Consolidation, Global Catalog & Nano NO-Bluetooth (2026-12-14)
+
+All results below are directly observed from local builds, C11 ASan/UBSan loopback harnesses, ESP32/S3 QEMU simulations, Vitest, Node tests, and repository gates. No production keys, eFuse programming, physical board flashing, hardware purchases, or live Hub deploys occurred.
+
+## 1. Haus Nano STRICT NO-Bluetooth (§25) & Matter WROOM DRAM Resolution (§15, §26)
+
+- Enforced `CONFIG_BT_ENABLED=n` on `esp32` and `esp32s3` targets with post-link `nm` ELF verification (`0` `esp_bt_controller_init` / `esp_bluedroid_init` / `nimble_port_init` / `ble_hs_init` / `btdm_controller_enable` symbols).
+- Switched Nano QR/button onboarding (`packages/core/src/commissioning/nano.ts`, `firmware/nano/boards/profiles.ts`, `firmware/nano/components/capabilities.h`) to SoftAP/LAN (`"ble":false`); preserved BLE on Mini (`p4-c5`/`p4-c6`), Air, Desktop, and Mobile.
+- Root-caused the Phase 75 `3,672 B` `dram0_0_seg` overflow in `esp32-0m-onnet` via DWARF inspection: `esp_matter::controller::matter_controller_client` was `130,536 B` (`m_device_commissioner = 126,112 B`) strictly due to upstream `CHIP_CONFIG_CONTROLLER_MAX_ACTIVE_DEVICES = 64` (and `CASE_CLIENTS = 16`).
+- Verified two experiments on `espressif/esp_matter@1.6.1` (`CONFIG_BT_ENABLED=n`, `CONFIG_SPIRAM=n`, ESP32 WROOM-32):
+
+| Experiment Profile             | Change vs Upstream `esp32-0m-onnet`                                                              | `.bin` Size                                            | Static DRAM (`dram0_0_seg`)                                  | Static IRAM | ESP32 QEMU Runtime Result                                                                                                                                                    | Status                                                                     |
+| ------------------------------ | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------ | ------------------------------------------------------------ | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `esp32-0m-onnet` (BEFORE)      | Upstream `64` active devices, `16` CASE, static singleton                                        | LINK FAILED                                            | Overflow by `+3,672 B` (`~184,408 B` needed)                 | —           | N/A                                                                                                                                                                          | `BUILD_VERIFIED` (reproduced)                                              |
+| `esp32-0m-onnet-heap`          | Lazy `new matter_controller_client()` (still `64` devices)                                       | `1,133,728 B`                                          | `53,868 B` (29.8%, `126,868 B` free)                         | `91,959 B`  | `pre_matter` free `243,260 B`, `post_matter_start` free `203,344 B`, `largest=110,592 B` -> `std::bad_alloc` (`130,536 B > 110,592 B` contiguous bank)                       | `SIMULATION_VERIFIED` (diagnostic)                                         |
+| `esp32-0m-onnet-tuned` (AFTER) | `CHIP_CONFIG_CONTROLLER_MAX_ACTIVE_DEVICES=8`, `CASE_CLIENTS=4`, static singleton intact, `BT=n` | **`1,133,840 B`** (27.9% headroom in 1536 KiB A/B OTA) | **`81,364 B`** (**−103,044 B**, 45.0% used, `99,372 B` free) | `91,959 B`  | **`pre_matter` free `215,540 B`**, `largest=110,592 B` (static controller already allocated!), hits QEMU unemulated Wi-Fi PHY clock (`phy_init.c:332`) on `esp_wifi_start()` | `BUILD_VERIFIED`, `SIMULATION_VERIFIED` (RF/PASE/CASE peak `HIL_REQUIRED`) |
+
+## 2. Real Combined Regional Firmware Measurements (ESP-IDF v5.5.4)
+
+Built sequentially with real compiled & linked C11 drivers (`govee.c`, `tuya_lan.c`, `lan_drivers.c`) referenced from `nano_dispatch_cmd()` in `main.c` (never summed from separate binaries):
+
+| Firmware Image          | Target        | Compiled Drivers                                       | `.bin` Size | Δ `.bin` vs Baseline | OTA Headroom           | Static DRAM / D/IRAM     | `.bss`               | Zero-BT ELF Gate |
+| ----------------------- | ------------- | ------------------------------------------------------ | ----------- | -------------------- | ---------------------- | ------------------------ | -------------------- | ---------------- |
+| `nano-main-esp32`       | Nano WROOM-32 | Baseline (`HTTP/WLED/Shelly/MQTT/Matter/HAP/Auto`)     | `680,368 B` | baseline             | `56.7%` (of 1,536 KiB) | `53,628 B` (29.7%)       | `36,728 B`           | PASS (0 BT)      |
+| `nano-main-esp32-na`    | Nano WROOM-32 | NA (`Tuya LAN, TP-Link, Govee, WiZ, LIFX`)             | `685,600 B` | **`+5,232 B`**       | `56.4%`                | `53,628 B` (`+0 B`)      | `36,728 B` (`+0 B`)  | PASS (0 BT)      |
+| `nano-main-esp32-dach`  | Nano WROOM-32 | DACH (`Tuya LAN, TP-Link, Sonoff, WiZ, Govee`)         | `685,616 B` | **`+5,248 B`**       | `56.4%`                | `53,628 B` (`+0 B`)      | `36,728 B` (`+0 B`)  | PASS (0 BT)      |
+| `nano-main-esp32-jp`    | Nano WROOM-32 | JP (`ECHONET, Tuya LAN, TP-Link, Broadlink, Yeelight`) | `685,008 B` | **`+4,640 B`**       | `56.4%`                | `53,628 B` (`+0 B`)      | `36,728 B` (`+0 B`)  | PASS (0 BT)      |
+| `nano-main-esp32s3`     | Nano S3 N16R8 | Baseline (NO-BT)                                       | `680,016 B` | baseline             | `83.8%` (of 4,096 KiB) | `143,331 B` (41.9%)      | `53,520 B`           | PASS (0 BT)      |
+| `nano-main-esp32s3-na`  | Nano S3 N16R8 | NA (`Tuya LAN, TP-Link, Govee, WiZ, LIFX`)             | `685,120 B` | **`+5,104 B`**       | `83.7%`                | `143,331 B` (`+0 B`)     | `53,520 B` (`+0 B`)  | PASS (0 BT)      |
+| `nano-main-esp32p4`     | Mini P4+C5    | Baseline                                               | `540,128 B` | baseline             | `91.4%` (of 6,144 KiB) | `128,308 B` (15.1%)      | `49,860 B`           | Mini BLE on C5   |
+| `nano-main-esp32p4-all` | Mini P4+C5    | **ALL 12 LAN Drivers**                                 | `562,576 B` | **`+22,448 B`**      | `91.1%`                | `129,398 B` (`+1,090 B`) | `49,956 B` (`+96 B`) | Mini BLE on C5   |
+| `nano-main-c6-esp32p4`  | Mini P4+C6    | Baseline                                               | `540,128 B` | baseline             | `91.4%`                | `128,308 B` (15.1%)      | `49,860 B`           | Mini BLE on C6   |
+
+Live ESP32 QEMU boot of `nano-main-esp32-na`:
+`Haus nano dev esp32 slot=ota_0 nvs_enc=0 drivers=0x57 caps={"schema":"haus.caps.v1","product":"nano","chip":"esp32","flashMiB":4,"psramMiB":0,"maxRules":96,"maxDevices":24,"radios":97,"controllers":107,"ble":false,"abOta":true,"nvsEnc":false}`
+`haus metrics phase=boot free=221744 min=221704 largest=110580 frag=50 psram=0 hwm=2180 boot_ms=425 degrade=0 state_gen=1`
+
+## 3. Verification Summary
+
+- **C11 ASan/UBSan host suites (10/10 PASS)**: `health`, `storage`, `automation` (full + compact), `embedded` (verifying `"ble":false` & `HAUS_CAP_RADIO_BLE == 0`), `protocols_e2e`, `hap_matter_e2e`, `reliability_security` (full + compact), `integrations_e2e` (all 12 LAN drivers live TCP/UDP loopback + CRC/HMAC tamper + WAN IP rejection).
+- **Embedded gates**: `pnpm nano:catalog` PASS (53 integrations, 14 profiles, 41 countries, 17 excluded); `pnpm nano:budget -- --require-all` PASS (10/10); `pnpm nano:sbom` PASS (10/10); `qemu.ts` PASS (9/9 scenarios + live `nano-main-esp32-na` QEMU boot); `smoke.ts` PASS (`wroom`, `s3`, `p4-c5-h2`, `p4-c6`); Node signing/deploy/OCI/supervisor tests PASS (25/25).
+- **Workspace gates**: `pnpm typecheck` (all 23 packages + root) PASS; `pnpm lint` (2,864 files) PASS; `pnpm rules:check` (3,328 files, 553 dirs, 2,911 GPL headers) PASS; `pnpm architecture:check` PASS; `pnpm format:check` PASS; Vitest 26/26 files (89/89 tests) PASS including live loopback Govee UDP, live loopback Tuya LAN v3.3/3.4/3.5 TCP, Tuya single-flight refresh, Xiaomi OAuth 2.0 single-flight/revocation/reboot/migration, and all legacy Govee/Tuya regression tests.

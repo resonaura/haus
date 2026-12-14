@@ -44,7 +44,11 @@ function collectSourceFiles(dir: string): string[] {
       if (!IGNORED_DIRS.has(entry.name)) {
         results.push(...collectSourceFiles(path.join(dir, entry.name)));
       }
-    } else if (/\.(ts|tsx|mjs|js)$/.test(entry.name) && !entry.name.endsWith('.d.ts')) {
+    } else if (
+      (/\.(ts|tsx|mjs|js)$/.test(entry.name) ||
+        (dir.startsWith('firmware/nano') && /\.[ch]$/.test(entry.name))) &&
+      !entry.name.endsWith('.d.ts')
+    ) {
       results.push(path.join(dir, entry.name));
     }
   }
@@ -100,6 +104,7 @@ function verifySourceHeaders(): { issues: string[]; fileCount: number } {
     ...collectSourceFiles('packages'),
     ...collectSourceFiles('apps'),
     ...collectSourceFiles('scripts'),
+    ...collectSourceFiles('firmware/nano'),
   ];
 
   for (const file of sourceFiles) {

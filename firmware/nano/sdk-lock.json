@@ -1,0 +1,16 @@
+{
+  "idf": {
+    "tag": "v5.5.4",
+    "commit": "735507283d5b2f9fb363a1901172dbd9e847945d",
+    "toolsSha256": "113bf865724ddf0c6e554c2da3cd55b39655f0b220fdf5a52ab0518d04dffde3"
+  },
+  "hosted": { "tag": "v3.1.0", "commit": "235aca95b52e3501b55eeb610b0275d288edc8c2" },
+  "secureVersionBits": {
+    "esp32": 32,
+    "esp32c5": 9,
+    "esp32c6": 16,
+    "esp32h2": 16,
+    "esp32p4": 16,
+    "esp32s3": 16
+  }
+}

@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Measurement-only 4 MiB single-app table so linker maps & exact sizes are captured even when
+# an experimental Matter image exceeds 1536 KiB dual A/B OTA headroom.
+nvs,      data, nvs,     0x11000,  36K,
+otadata,  data, ota,     0x1a000,  8K,
+app0,     app,  ota_0,   0x20000,  3840K,

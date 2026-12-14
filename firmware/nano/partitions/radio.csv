@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+otadata,data,ota,0x11000,8K
+nvs,data,nvs,,128K
+phy_init,data,phy,,4K
+ota_0,app,ota_0,0x40000,1792K
+ota_1,app,ota_1,,1792K

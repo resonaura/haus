@@ -59,6 +59,7 @@ export interface ClientLiveHomeState {
 }
 
 export interface ClientLiveHomeRuntime {
+  readonly localLights?: import('@haus/core/device').LocalPort;
   readonly subscribe: (listener: () => void) => () => void;
   readonly getSnapshot: () => ClientLiveHomeState;
   readonly registry?: ClientHomeWorkspaceProps['registry'];
@@ -335,6 +336,7 @@ export function ClientLiveHome({
       haptics={haptics}
     >
       <HomeOnboardingFlow
+        localLights={runtime.localLights}
         mode={onboardingMode}
         servers={state.servers}
         scanning={state.scanning}

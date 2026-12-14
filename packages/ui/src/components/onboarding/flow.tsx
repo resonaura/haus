@@ -15,6 +15,7 @@ import type { DiscoveredHomeServer, HomeOnboardingFlowProps } from './types.js';
  * so GPUIX and other desktop hosts simply pass session/runtime bindings.
  */
 export function HomeOnboardingFlow({
+  localLights,
   mode,
   servers = [],
   scanning = false,
@@ -139,6 +140,7 @@ export function HomeOnboardingFlow({
       }
     >
       <ConnectHomePanel
+        localLights={localLights}
         servers={servers}
         scanning={scanning}
         pending={busy}

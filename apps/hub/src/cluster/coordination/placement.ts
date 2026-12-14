@@ -7,6 +7,7 @@
 
 import { cpus, freemem, totalmem } from 'node:os';
 import {
+  canHostWorkload,
   ResourcePlacementScheduler,
   type HubCapacityMetrics,
   type HubPlacementNode,
@@ -50,6 +51,7 @@ export function detectLocalCapacity(overrides?: Partial<HubCapacityMetrics>): Hu
   const detectedArch =
     process.arch === 'arm64' ? 'arm64' : process.arch === 'x64' ? 'x64' : undefined;
   return {
+    ...(overrides?.execution ? { execution: overrides.execution } : {}),
     cpuCores: overrides?.cpuCores ?? hostCores,
     memoryBytes: overrides?.memoryBytes ?? hostMem,
     storageAvailableBytes: overrides?.storageAvailableBytes ?? freeDiskFallback,
@@ -107,27 +109,6 @@ export function deriveRequirementsFromWorkloadMeta(meta: {
   }
 
   return req;
-}
-
-function canNodeHost(node: NodeCapacityInput, workload: PlacementWorkload): boolean {
-  if (!node.available || node.draining || node.fenced) return false;
-  const req = workload.requirements;
-  if (req.forbiddenOnWeakHub && node.isWeakHub) return false;
-  if (req.requiredRadio && !node.capacity.attachedRadios.includes(req.requiredRadio)) return false;
-  if (req.requiresHardwareTranscoder && !node.capacity.hasHardwareTranscoder) return false;
-  if (req.requiredArch && node.capacity.cpuArch && req.requiredArch !== node.capacity.cpuArch) {
-    return false;
-  }
-  if (req.minCores && node.capacity.cpuCores < req.minCores) return false;
-  if (req.minMemoryMb) {
-    const totalMb = Math.round(node.capacity.memoryBytes / (1024 * 1024));
-    if (totalMb < req.minMemoryMb) return false;
-  }
-  if (req.minStorageGb) {
-    const totalGb = Math.round(node.capacity.storageAvailableBytes / (1024 * 1024 * 1024));
-    if (totalGb < req.minStorageGb) return false;
-  }
-  return true;
 }
 
 /**
@@ -189,6 +170,19 @@ export class ClusterPlacementPlanner {
 
     const decisionMap = new Map<string, PlacementDecision>();
     const pendingRelocation: PlacementWorkload[] = [];
+    const canNodeHost = (node: NodeCapacityInput, workload: PlacementWorkload) =>
+      canHostWorkload(
+        {
+          capacity: node.capacity,
+          isWeakHub: Boolean(node.isWeakHub),
+          currentLoad: {
+            assignedWorkloadCount: counts.get(node.hubId) ?? 0,
+            reservedMemoryMb: memReserved.get(node.hubId) ?? 0,
+            reservedStorageGb: diskReserved.get(node.hubId) ?? 0,
+          },
+        },
+        workload,
+      );
 
     for (const workload of params.workloads) {
       const prevOwner = params.currentOwners.get(workload.id);

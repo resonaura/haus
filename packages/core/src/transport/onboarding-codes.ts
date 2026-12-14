@@ -62,6 +62,20 @@ export function detectSetupCodeFormat(input: string): DetectedSetupCode {
     };
   }
 
+  if (/^HAUSNANO:/i.test(trimmed)) {
+    try {
+      parseSetupCode(trimmed);
+      return invalidCode(
+        'Haus Nano',
+        'Secure Nano setup requires a Bluetooth provisioning adapter.',
+        'haus-nano',
+        'warning',
+      );
+    } catch {
+      return invalidCode('Invalid Haus Nano QR', 'Scan the complete device label.', 'haus-nano');
+    }
+  }
+
   if (/^aqara[:_-]proprietary/i.test(trimmed) || /^_aqara\./i.test(trimmed)) {
     return {
       valid: false,

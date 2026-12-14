@@ -307,9 +307,32 @@ describe('P53 Multi-process Bluetooth cluster ownership, Linux A2DP sink capture
       deviceUid: 'com.haus.audio.device.default',
     });
     if (process.platform === 'darwin' && probed.totalReportedLatencyMs !== null) {
-      // Expected mean occupancy: (64 + 0 + 64 + 0.5*512) / 48000 = 8.0 ms (not blind 13.333 ms full capacity!)
+      // Expected mean occupancy adapts to active CoreAudio device sampleRate (44.1 kHz / 48 kHz / ...),
+      // and must not blindly report full ring capacity.
       expect(probed.backend).toBe('coreaudio');
-      expect(probed.totalReportedLatencyMs).toBeCloseTo(8.0, 1);
+      const raw = probed.rawProbe;
+      if (
+        raw &&
+        typeof raw.sampleRate === 'number' &&
+        raw.sampleRate > 0 &&
+        typeof raw.deviceLatencyFrames === 'number' &&
+        typeof raw.streamLatencyFrames === 'number' &&
+        typeof raw.safetyOffsetFrames === 'number' &&
+        typeof raw.bufferFrames === 'number' &&
+        typeof raw.totalReportedLatencyMs === 'number'
+      ) {
+        const expectedMeanMs =
+          ((raw.deviceLatencyFrames +
+            raw.streamLatencyFrames +
+            raw.safetyOffsetFrames +
+            0.5 * raw.bufferFrames) *
+            1000) /
+          raw.sampleRate;
+        expect(probed.totalReportedLatencyMs).toBeCloseTo(expectedMeanMs, 1);
+        expect(probed.totalReportedLatencyMs).toBeLessThan(raw.totalReportedLatencyMs);
+      } else {
+        expect(probed.totalReportedLatencyMs).toBeGreaterThan(0);
+      }
     }
 
     const now = Date.now();

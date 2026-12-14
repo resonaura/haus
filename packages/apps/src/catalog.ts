@@ -6,7 +6,15 @@ import { registerBridgeCatalogEntries } from './bridge-catalog.js';
 export type AppCatalogCategory =
   'security' | 'media' | 'automation' | 'utility' | 'network' | 'bridge' | 'integration';
 
-export type AppRuntimeType = 'docker' | 'hacs' | 'homebridge' | 'scrypted';
+export type AppRuntimeType =
+  | 'docker'
+  | 'hacs'
+  | 'homebridge'
+  | 'scrypted'
+  | 'native'
+  | 'embedded_native'
+  | 'declarative_v1'
+  | 'wasm';
 
 export type AppStabilityTier = 'gold' | 'silver' | 'bronze' | 'low';
 

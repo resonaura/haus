@@ -1,0 +1,155 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -euo pipefail
+root=$(cd "$(dirname "$0")/../../.." && pwd)
+nano=$root/firmware/nano
+cache=$root/.cache/nano
+export ESP_IDF_VERSION=5.5
+export IDF_PATH="$cache/idf" IDF_TOOLS_PATH="$cache/tools"
+export IDF_PYTHON_ENV_PATH="$IDF_TOOLS_PATH/python_env/idf5.5_py3.12_env"
+export PATH="$IDF_PYTHON_ENV_PATH/bin:$IDF_PATH/tools:$PATH"
+for dir in "$IDF_TOOLS_PATH"/tools/*/*/*/bin; do export PATH="$dir:$PATH"; done
+export ESP_ROM_ELF_DIR="$IDF_TOOLS_PATH/tools/esp-rom-elfs/20241011"
+export SOURCE_DATE_EPOCH=$(git -C "$root" log -1 --format=%ct)
+role=$1
+chip=$2
+case "$role-$chip" in
+  main-esp32|recovery-esp32|main-esp32p4|main-c6-esp32p4|main-esp32s3|recovery-esp32p4|recovery-esp32s3|net-esp32c5|net-esp32c6|rcp-esp32h2) ;;
+  *) echo "unsupported Nano/Mini role/chip" >&2; exit 1 ;;
+esac
+variant=$role
+role=${role%-c6}
+image=nano-$role
+region=${HAUS_REGION:-}
+out=$cache/nano-$variant-$chip${region:+-$region}
+src=$nano/targets/$image
+mkdir -p "$out/main"
+cd "$out"
+cp "$nano/targets/CMakeLists.txt" .
+node "$nano/tools/schema.ts"
+cp "$nano/generated/health.h" "$src/main.c" "$nano/components/diagnostics.h" main/
+if [ "$role" = main ]; then
+  mkdir -p main/net main/kitsune
+  cp "$nano/generated/drivers.h" main/
+  cp "$nano/components/sha256.h" "$nano/components/clock.h" "$nano/components/storage.h" \
+     "$nano/components/partition.h" "$nano/components/metrics.h" "$nano/components/capabilities.h" \
+     "$nano/components/pool.h" "$nano/components/hbus.h" "$nano/components/protocols.h" \
+     "$nano/components/automation.h" "$nano/components/rules.h" "$nano/components/automation.c" main/
+  cp "$nano/components/net/policy.h" "$nano/components/net/mdns.h" "$nano/components/net/http.h" \
+     "$nano/components/net/http.c" "$nano/components/net/mqtt.h" "$nano/components/net/mqtt.c" \
+     "$nano/components/net/ed25519.h" "$nano/components/net/hap_crypto.h" \
+     "$nano/components/net/hap_crypto_esp.c" "$nano/components/net/hap.h" \
+     "$nano/components/net/hap.c" "$nano/components/net/matter.h" \
+     "$nano/components/net/matter.c" "$nano/components/net/govee.h" \
+     "$nano/components/net/govee.c" "$nano/components/net/tuya_lan.h" \
+     "$nano/components/net/tuya_lan.c" "$nano/components/net/lan_drivers.h" \
+     "$nano/components/net/lan_drivers.c" main/net/
+  cp "$nano/components/kitsune/driver.h" "$nano/components/kitsune/driver.c" main/kitsune/
+fi
+cp "$nano/profiles/sdkconfig.dev" sdkconfig.defaults
+for extra in "$src/sdkconfig.defaults" "$src/sdkconfig.defaults.$chip"; do
+  if [ -f "$extra" ]; then cat "$extra" >> sdkconfig.defaults; fi
+done
+if [ "$variant" = main-c6 ]; then
+  sed 's/TARGET_ESP32C5/TARGET_ESP32C6/g' sdkconfig.defaults > c6.defaults
+  mv c6.defaults sdkconfig.defaults
+fi
+case "$chip" in
+  esp32) mb=4; layout=$chip ;;
+  esp32s3) mb=16; layout=$chip ;;
+  esp32p4) mb=32; layout=$chip ;;
+  *) mb=4; layout=radio ;;
+esac
+cp "$nano/partitions/$layout.csv" partitions.csv
+printf 'CONFIG_ESPTOOLPY_FLASHSIZE_%sMB=y\n' "$mb" >> sdkconfig.defaults
+drv_defs=""
+case "${region:-none}" in
+  baseline) drv_defs="" ;;
+  none|all) drv_defs="HAUS_DRV_ALL" ;;
+  na)     drv_defs="HAUS_DRV_TUYA_LAN HAUS_DRV_TPLINK HAUS_DRV_GOVEE HAUS_DRV_WIZ HAUS_DRV_LIFX" ;;
+  dach)   drv_defs="HAUS_DRV_TUYA_LAN HAUS_DRV_TPLINK HAUS_DRV_SONOFF HAUS_DRV_WIZ HAUS_DRV_GOVEE" ;;
+  weu)    drv_defs="HAUS_DRV_TUYA_LAN HAUS_DRV_TPLINK HAUS_DRV_SONOFF HAUS_DRV_HOMEWIZARD HAUS_DRV_BROADLINK" ;;
+  eeu)    drv_defs="HAUS_DRV_TUYA_LAN HAUS_DRV_SONOFF HAUS_DRV_TPLINK HAUS_DRV_XIAOMI HAUS_DRV_BLEBOX" ;;
+  uk)     drv_defs="HAUS_DRV_TUYA_LAN HAUS_DRV_TPLINK HAUS_DRV_WIZ HAUS_DRV_SONOFF HAUS_DRV_GOVEE" ;;
+  nordic) drv_defs="HAUS_DRV_TUYA_LAN HAUS_DRV_TPLINK HAUS_DRV_SONOFF HAUS_DRV_WIZ HAUS_DRV_HOMEWIZARD" ;;
+  jp)     drv_defs="HAUS_DRV_ECHONET HAUS_DRV_TUYA_LAN HAUS_DRV_TPLINK HAUS_DRV_BROADLINK HAUS_DRV_YEELIGHT" ;;
+  cn)     drv_defs="HAUS_DRV_XIAOMI HAUS_DRV_TUYA_LAN HAUS_DRV_SONOFF HAUS_DRV_YEELIGHT HAUS_DRV_BROADLINK" ;;
+  kr)     drv_defs="HAUS_DRV_TUYA_LAN HAUS_DRV_TPLINK HAUS_DRV_XIAOMI HAUS_DRV_SONOFF HAUS_DRV_YEELIGHT" ;;
+  sea)    drv_defs="HAUS_DRV_TUYA_LAN HAUS_DRV_TPLINK HAUS_DRV_XIAOMI HAUS_DRV_SONOFF HAUS_DRV_BROADLINK" ;;
+  anz)    drv_defs="HAUS_DRV_TUYA_LAN HAUS_DRV_TPLINK HAUS_DRV_LIFX HAUS_DRV_SONOFF HAUS_DRV_GOVEE" ;;
+  gcc)    drv_defs="HAUS_DRV_TUYA_LAN HAUS_DRV_TPLINK HAUS_DRV_BROADLINK HAUS_DRV_XIAOMI HAUS_DRV_SONOFF" ;;
+  latam)  drv_defs="HAUS_DRV_TUYA_LAN HAUS_DRV_SONOFF HAUS_DRV_TPLINK HAUS_DRV_BROADLINK HAUS_DRV_XIAOMI" ;;
+  diy)    drv_defs="HAUS_DRV_WIZ HAUS_DRV_YEELIGHT HAUS_DRV_LIFX HAUS_DRV_SONOFF HAUS_DRV_HOMEWIZARD HAUS_DRV_BLEBOX HAUS_DRV_ECHONET" ;;
+  *) echo "unknown HAUS_REGION: $region" >&2; exit 1 ;;
+esac
+if [ "$role" = main ]; then
+  cat >> sdkconfig.defaults <<'EOF'
+CONFIG_MBEDTLS_CHACHA20_C=y
+CONFIG_MBEDTLS_POLY1305_C=y
+CONFIG_MBEDTLS_CHACHAPOLY_C=y
+CONFIG_MBEDTLS_HKDF_C=y
+EOF
+  cat > main/CMakeLists.txt <<EOF
+idf_component_register(SRCS "main.c" "automation.c" "net/http.c" "net/mqtt.c" "net/hap_crypto_esp.c" "net/hap.c" "net/matter.c" "net/govee.c" "net/tuya_lan.c" "net/lan_drivers.c" "kitsune/driver.c" INCLUDE_DIRS "." "net" "kitsune")
+EOF
+  if [ -n "$drv_defs" ]; then
+    printf 'target_compile_definitions(${COMPONENT_LIB} PRIVATE %s)\n' "$drv_defs" >> main/CMakeLists.txt
+  fi
+elif [ "$role" = net ]; then
+  cat > main/CMakeLists.txt <<'EOF'
+idf_component_register(SRCS "main.c" INCLUDE_DIRS ".")
+target_link_options(${COMPONENT_LIB} INTERFACE
+  "-Wl,--wrap=req_ota_begin_handler"
+  "-Wl,--wrap=req_ota_write_handler"
+  "-Wl,--wrap=req_ota_end_handler"
+  "-Wl,--wrap=req_ota_activate_handler")
+EOF
+else
+  printf 'idf_component_register(SRCS "main.c" INCLUDE_DIRS ".")\n' > main/CMakeLists.txt
+fi
+if [[ "$role" == net || "$role-$chip" == main-esp32p4 ]]; then
+  printf 'dependencies:\n  espressif/esp_hosted:\n    override_path: "../../espressif__esp_hosted"\n' > main/idf_component.yml
+  if [ "$role" = main ]; then
+    printf '  espressif/esp_wifi_remote: ">=1.3.1"\n' >> main/idf_component.yml
+  fi
+fi
+lock="$nano/targets/$role-$chip.lock"
+if [ -f "$lock" ]; then
+  python -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).read_text().replace("@CACHE@",sys.argv[2]),end="")' "$lock" "$cache" > dependencies.lock
+  cp dependencies.lock expected.lock
+fi
+# Regenerate only the scratch project's derived configuration.
+rm -f "$out/sdkconfig"
+prefix=riscv32-esp-elf
+if [ "$chip" = esp32 ]; then prefix=xtensa-esp32-elf; fi
+if [ "$chip" = esp32s3 ]; then prefix=xtensa-esp32s3-elf; fi
+cmake -DCMAKE_OBJDUMP="$(command -v "$prefix-objdump")" -DCMAKE_AR="$(command -v "$prefix-ar")" -DCMAKE_RANLIB="$(command -v "$prefix-ranlib")" -S . -B build -G Ninja -DHAUS_IMAGE="$image" -DIDF_TARGET="$chip" -DPYTHON="$IDF_PYTHON_ENV_PATH/bin/python"
+if [ -f "$lock" ]; then diff -u expected.lock dependencies.lock; fi
+cmake --build build --parallel 3
+if [ "$role" = net ]; then
+  "$prefix-nm" build/"$image.elf" > build/"$image.syms"
+  if grep -Eq ' [Tt] (esp_ota_begin|esp_ota_write|esp_ota_end|esp_ota_set_boot_partition)$' build/"$image.syms"; then
+    echo "SECURITY FAILURE: unauthenticated ESP-Hosted OTA flash symbols leaked into $image.elf" >&2
+    exit 1
+  fi
+  for w in __wrap_req_ota_begin_handler __wrap_req_ota_write_handler __wrap_req_ota_end_handler __wrap_req_ota_activate_handler; do
+    grep -q " T ${w}$" build/"$image.syms"
+  done
+fi
+if [ "$chip" = esp32 ] || [ "$chip" = esp32s3 ]; then
+  # Phase 76 §25: Haus Nano strictly excludes Bluetooth Classic and BLE runtimes.
+  if grep -Eq '^CONFIG_BT_ENABLED=y' sdkconfig; then
+    echo "POLICY FAILURE: Bluetooth enabled in Nano target $role-$chip" >&2
+    exit 1
+  fi
+  "$prefix-nm" build/"$image.elf" > build/"$image.syms"
+  if grep -Eq ' [Tt] (esp_bt_controller_init|esp_bluedroid_init|nimble_port_init|ble_hs_init|btdm_controller_enable)$' build/"$image.syms"; then
+    echo "POLICY FAILURE: Bluetooth stack symbols linked into Nano target $role-$chip" >&2
+    exit 1
+  fi
+fi
+python -m esp_idf_size build/"$image.map" > size.txt
+python "$IDF_PATH/components/partition_table/gen_esp32part.py" --offset 0x10000 --flash-size "${mb}MB" build/partition_table/partition-table.bin > partitions.checked.csv
+grep -Fx "CONFIG_IDF_TARGET=\"$chip\"" sdkconfig
+if grep -Eq 'CONFIG_(SECURE_BOOT|SECURE_FLASH_ENC_ENABLED|BOOTLOADER_APP_ANTI_ROLLBACK)=y' sdkconfig; then exit 1; fi
+wc -c build/"$image.bin"

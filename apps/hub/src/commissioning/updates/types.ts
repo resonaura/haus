@@ -1,9 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import type { UpdateProgress } from '@haus/core/protocol';
+
 export type UpdateCategory =
   'core' | 'integration' | 'plugin' | 'addon' | 'homebridge' | 'scrypted' | 'hacs' | 'firmware';
 
-export interface UnifiedUpdateItem {
+export interface UnifiedUpdateItem extends UpdateProgress {
   readonly id: string;
   readonly domain: string;
   readonly title: string;
@@ -21,10 +23,6 @@ export interface UnifiedUpdateItem {
   readonly compatibility?: 'verified' | 'unknown' | 'incompatible';
   readonly compatibilityReason?: string;
   readonly pendingRestart?: boolean;
-  readonly operationId?: string;
-  readonly updatePhase?: string;
-  readonly updateStatus?: 'running' | 'completed' | 'failed' | 'interrupted';
-  readonly updateErrorCode?: string;
 }
 
 export interface UnifiedUpdatesResponse {
