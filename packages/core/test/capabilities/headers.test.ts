@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   CAPABILITY_REGISTRY,
@@ -12,7 +11,10 @@ import {
 } from '../../src/capabilities/index.js';
 
 // The generated C header is what firmware compiles against; it must match this registry.
-const header = readFileSync(resolve('packages/native/generated/haus/caps.h'), 'utf8');
+const header = readFileSync(
+  new URL('../../../native/generated/haus/caps.h', import.meta.url),
+  'utf8',
+);
 
 function macro(name: string): string | undefined {
   return new RegExp(`^#define ${name} (.+)$`, 'm').exec(header)?.[1]?.trim();

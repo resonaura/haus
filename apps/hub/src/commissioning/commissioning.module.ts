@@ -17,6 +17,7 @@ import { ManagementController } from './management.controller.js';
 import { CommissioningPlatformController } from './platform.controller.js';
 import { HubRepairsService } from './repairs.js';
 import { CommissioningService } from './service.js';
+import { CameraAdmissionService } from './admission.js';
 import { MatterHandoffController } from './matter-handoff.controller.js';
 import { MatterHandoffService } from './matter-handoff.service.js';
 import { HubNetworkDeviceService } from './network/service.js';
@@ -44,6 +45,7 @@ import { HaFlowController, HaOAuthCallbackController } from './ha-flow/ha-flow.c
   ],
   providers: [
     CommissioningService,
+    CameraAdmissionService,
     LanDiscoveryService,
     HubNetworkCredentialService,
     HubNetworkDeviceService,

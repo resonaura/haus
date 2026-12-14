@@ -358,7 +358,8 @@ export class HaFlowDiscoverySyncService
   }
 
   private queueDiscovery(candidate: DiscoveredCandidate, input: DiscoveryAdvertisementInput): void {
-    if (candidate.status === 'ignored') return;
+    // Ignored and refused candidates never reach the Python worker (§51: no camera processing).
+    if (candidate.status === 'ignored' || candidate.admission) return;
     const bridge = this.bridgeService.getBridge();
     if (!bridge) return;
 

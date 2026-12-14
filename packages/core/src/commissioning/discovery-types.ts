@@ -13,6 +13,32 @@ export interface DurableIdentity {
   readonly value: string;
 }
 
+/**
+ * Why this Hub will not add a discovered device (Phase 78 §51). Sticky for a candidate: a later
+ * advertisement with different metadata cannot clear it.
+ */
+export interface DiscoveryAdmission {
+  readonly status: 'refused';
+  readonly reason: 'camera_workload_unsupported';
+  /** Kinds of protocol evidence that identified the workload. */
+  readonly signals: readonly string[];
+  /** Cluster Hub that can own the device instead, when exactly one serves it. */
+  readonly delegateTo?: string;
+}
+
+/** Decides admission from a candidate's protocol facts; undefined admits it. */
+export type DiscoveryAdmissionPolicy = (
+  candidate: DiscoveredCandidate,
+) => DiscoveryAdmission | undefined;
+
+/** Thrown when a flow or commissioning session targets a refused candidate. */
+export class DiscoveryAdmissionError extends Error {
+  constructor(readonly admission: DiscoveryAdmission) {
+    super(admission.reason);
+    this.name = 'DiscoveryAdmissionError';
+  }
+}
+
 export interface DiscoveredCandidate {
   readonly id: string;
   readonly domain: string;
@@ -30,6 +56,7 @@ export interface DiscoveredCandidate {
   readonly ttlMs?: number;
   readonly expiresAt?: number;
   readonly flowId?: string;
+  readonly admission?: DiscoveryAdmission;
 }
 
 export interface DiscoveryAdvertisementInput {

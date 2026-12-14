@@ -2,6 +2,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include "admission.h"
 #include "automation.h"
 #include "capabilities.h"
 #include "drivers.h"
@@ -73,6 +74,7 @@ static haus_lifetime_mgr_t nano_life;
 static haus_mem_profile_t nano_mem_profile;
 static haus_net_policy_t nano_net_policy;
 static haus_local_registry_t nano_devices;
+static const uint8_t *nano_design_mask;
 static haus_hap_pairing_t nano_hap_pairings[2];
 static haus_esp_state_ctx_t nano_state_ctx;
 static haus_snapshot_store_t nano_store;
@@ -341,6 +343,11 @@ void app_main(void) {
                CONFIG_IDF_TARGET, running->label, (unsigned)nvs.nvs_encryption_compiled,
                (unsigned long)HAUS_COMPILED_DRIVER_MASK, caps_json);
     }
+    // Phase 78 §51: this design never owns camera workloads; every device-add path must pass
+    // haus_local_registry_admit with this mask.
+    nano_design_mask = caps.design_mask;
+    printf("camera workloads: %s\n",
+           haus_design_serves(nano_design_mask, HAUS_CAP_CAMERA_LIVE) ? "served" : "refused");
 
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());

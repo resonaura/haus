@@ -161,3 +161,35 @@ locally, `·` cannot (it may still be `delegated` to a cluster Hub). Nano has no
 | Cluster, backups                                                                        | `hub.cluster`, `hub.cluster.coordinator`, `hub.cluster.storageProvider`, `hub.backup`               |
 | Client pairing and approval prompts                                                     | `security.clientPairing`, `security.pqPairing`                                                      |
 | Live updates                                                                            | `hub.live`                                                                                          |
+
+## Server enforcement (§50.2)
+
+`ServesCapability(...)` (apps/hub/src/capabilities/guard.ts) declares what a controller or handler
+serves and runs `CapabilityGuard` after `AuthGuard`. Anonymous callers still get 401; an
+authenticated request for a capability this Hub cannot serve gets `409 capability_unavailable`
+with `missing`, the manifest `revision` and `delegateTo` when exactly one cluster Hub serves it.
+Status reads stay ungated where they only report state (for example `GET /api/media/bluetooth`).
+
+## Camera admission (§51)
+
+Nano and Mini never own camera workloads. One source,
+`packages/core/src/capabilities/camera.ts`, lists the protocol facts that identify a camera:
+Matter device types `0x0140`–`0x0145` and clusters `0x0550`–`0x0553`, `0x0555` (checked against
+connectedhomeip in esp_matter 1.6.1), HomeKit categories 17/18, HAP services `110`/`204`/`21A`,
+the `_rtsp._tcp` / `_axis-video._tcp` service types and the `camera` entity platform. Names are
+never evidence; a doorbell (`0x0148`) or chime is not a camera.
+
+- `packages/native/tools/camera.ts` generates `haus/camera_ids.h` and `haus/camera_vectors.h`;
+  `packages/native/include/haus/camera.h` is the C11 classifier. The TS and C classifiers run the
+  same vectors (`packages/core/test/capabilities/camera-vectors.json`).
+- Firmware: `firmware/nano/components/admission.h` refuses camera evidence for every embedded
+  design mask before a device enters the registry (`haus_local_registry_admit`) and at discovery
+  (`haus_advert_admissible`). nano-main records the design mask at boot; it has no device-add
+  path yet, so the gate is host-verified and build-verified, not exercised on hardware.
+- Hub: `CameraAdmissionService` installs the policy on the discovery registry. A Hub that cannot
+  serve `camera.live` (for example `HAUS_HUB_MEDIA=0`) marks the candidate refused, keeps the
+  refusal when the device re-advertises different metadata, never hands it to the Kitsune Python
+  worker, and answers flows or commissioning sessions for it with `409
+camera_workload_unsupported` plus `delegateTo` when one cluster Hub serves cameras.
+- Not covered yet: setup-code HomeKit/Matter commissioning on a non-media OS Hub inspects the
+  device only through discovery evidence; post-pairing service inspection lands with §14.

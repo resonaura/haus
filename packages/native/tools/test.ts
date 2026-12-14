@@ -30,6 +30,13 @@ interface Case {
 const cases: Case[] = [
   { name: 'caps-c11', compiler: cc, flags: ['-std=c11'], sources: ['tests/caps.c'] },
   { name: 'caps-cxx23', compiler: cxx, flags: ['-std=c++23'], sources: ['tests/caps.cpp'] },
+  { name: 'camera-c11', compiler: cc, flags: ['-std=c11'], sources: ['tests/camera.c'] },
+  {
+    name: 'camera-cxx23',
+    compiler: cxx,
+    flags: ['-std=c++23', '-x', 'c++'],
+    sources: ['tests/camera.c'],
+  },
 ];
 
 const out = mkdtempSync(join(tmpdir(), 'haus-native-'));

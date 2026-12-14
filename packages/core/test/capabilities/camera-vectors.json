@@ -1,0 +1,226 @@
+{
+  "evidence": [
+    {
+      "name": "matter-camera-device-type",
+      "evidence": {
+        "matterDeviceTypes": [322]
+      },
+      "signals": ["matter-device-type"]
+    },
+    {
+      "name": "matter-video-doorbell-with-light-and-occupancy",
+      "evidence": {
+        "matterDeviceTypes": [256, 263, 323]
+      },
+      "signals": ["matter-device-type"]
+    },
+    {
+      "name": "matter-plain-doorbell-is-not-a-camera",
+      "evidence": {
+        "matterDeviceTypes": [328]
+      },
+      "signals": []
+    },
+    {
+      "name": "matter-chime-is-not-a-camera",
+      "evidence": {
+        "matterDeviceTypes": [326],
+        "matterClusters": [1366]
+      },
+      "signals": []
+    },
+    {
+      "name": "matter-renamed-device-type-still-has-stream-cluster",
+      "evidence": {
+        "matterDeviceTypes": [21],
+        "matterClusters": [6, 1361]
+      },
+      "signals": ["matter-cluster"]
+    },
+    {
+      "name": "matter-webrtc-provider-cluster",
+      "evidence": {
+        "matterClusters": [1363]
+      },
+      "signals": ["matter-cluster"]
+    },
+    {
+      "name": "matter-light",
+      "evidence": {
+        "matterDeviceTypes": [257],
+        "matterClusters": [6, 8]
+      },
+      "signals": []
+    },
+    {
+      "name": "homekit-ip-camera-category",
+      "evidence": {
+        "homekitCategory": 17
+      },
+      "signals": ["homekit-category"]
+    },
+    {
+      "name": "homekit-video-doorbell-category",
+      "evidence": {
+        "homekitCategory": 18
+      },
+      "signals": ["homekit-category"]
+    },
+    {
+      "name": "homekit-bridge-with-camera-service",
+      "evidence": {
+        "homekitCategory": 2,
+        "hapServices": ["43", "00000110-0000-1000-8000-0026BB765291"]
+      },
+      "signals": ["hap-service"]
+    },
+    {
+      "name": "homekit-doorbell-service-only",
+      "evidence": {
+        "homekitCategory": 15,
+        "hapServices": ["121", "89"]
+      },
+      "signals": []
+    },
+    {
+      "name": "homekit-recording-service-short-form",
+      "evidence": {
+        "hapServices": ["204"]
+      },
+      "signals": ["hap-service"]
+    },
+    {
+      "name": "homekit-malformed-service-ignored",
+      "evidence": {
+        "hapServices": ["zz110", "00000110-0000-1000-8000-000000000000"]
+      },
+      "signals": []
+    },
+    {
+      "name": "rtsp-service-type",
+      "evidence": {
+        "serviceTypes": ["_rtsp._tcp.local."]
+      },
+      "signals": ["service-type"]
+    },
+    {
+      "name": "axis-video-service-type-uppercase",
+      "evidence": {
+        "serviceTypes": ["_AXIS-video._tcp"]
+      },
+      "signals": ["service-type"]
+    },
+    {
+      "name": "esphome-without-camera-entities",
+      "evidence": {
+        "serviceTypes": ["_esphomelib._tcp.local."],
+        "platforms": ["light", "sensor"]
+      },
+      "signals": []
+    },
+    {
+      "name": "esphome-with-camera-entity",
+      "evidence": {
+        "serviceTypes": ["_esphomelib._tcp.local."],
+        "platforms": ["sensor", "camera"]
+      },
+      "signals": ["platform"]
+    },
+    {
+      "name": "every-signal",
+      "evidence": {
+        "matterDeviceTypes": [324],
+        "matterClusters": [1360],
+        "homekitCategory": 17,
+        "hapServices": ["21A"],
+        "serviceTypes": ["_rtsp._tcp"],
+        "platforms": ["Camera"]
+      },
+      "signals": [
+        "matter-device-type",
+        "matter-cluster",
+        "homekit-category",
+        "hap-service",
+        "service-type",
+        "platform"
+      ]
+    },
+    {
+      "name": "empty",
+      "evidence": {},
+      "signals": []
+    }
+  ],
+  "adverts": [
+    {
+      "name": "matter-commissionable-camera",
+      "details": {
+        "serviceType": "_matterc._udp.local.",
+        "DT": "322"
+      },
+      "camera": true
+    },
+    {
+      "name": "matter-commissionable-light",
+      "details": {
+        "serviceType": "_matterc._udp.local.",
+        "DT": "257"
+      },
+      "camera": false
+    },
+    {
+      "name": "matter-dt-on-other-service-ignored",
+      "details": {
+        "serviceType": "_http._tcp",
+        "DT": "322"
+      },
+      "camera": false
+    },
+    {
+      "name": "hap-ip-camera",
+      "details": {
+        "serviceType": "_hap._tcp.local.",
+        "ci": "17"
+      },
+      "camera": true
+    },
+    {
+      "name": "hap-thread-video-doorbell",
+      "details": {
+        "serviceType": "_hap._udp.local.",
+        "ci": "18"
+      },
+      "camera": true
+    },
+    {
+      "name": "hap-lightbulb",
+      "details": {
+        "serviceType": "_hap._tcp",
+        "ci": "5"
+      },
+      "camera": false
+    },
+    {
+      "name": "hap-category-not-a-number",
+      "details": {
+        "serviceType": "_hap._tcp",
+        "ci": "17a"
+      },
+      "camera": false
+    },
+    {
+      "name": "rtsp-advert",
+      "details": {
+        "serviceType": "_rtsp._tcp.local."
+      },
+      "camera": true
+    },
+    {
+      "name": "name-only-is-not-evidence",
+      "details": {
+        "name": "Front Door Camera"
+      },
+      "camera": false
+    }
+  ]
+}

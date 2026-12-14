@@ -6,6 +6,7 @@
  */
 
 import {
+  DiscoveryAdmissionError,
   redactSetupCode,
   wipeBuffer,
   wipeWifiCredentials,
@@ -17,6 +18,7 @@ import {
   type CommissioningResult,
   type CommissioningState,
   type CommissioningTransaction,
+  type DiscoveryAdmission,
   type HausDevice,
   type ParsedSetupCode,
   type RequiredCredentialsPrompt,
@@ -97,9 +99,11 @@ export function buildCandidateAdvertisement(
     readonly addresses: readonly string[];
     readonly port?: number;
     readonly details: Readonly<Record<string, unknown>>;
+    readonly admission?: DiscoveryAdmission;
   },
   fallbackProtocol: CommissioningProtocol,
 ): Advertisement {
+  if (candidate.admission) throw new DiscoveryAdmissionError(candidate.admission);
   return {
     agentId: 'hub',
     transport: 'lan',

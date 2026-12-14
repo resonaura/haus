@@ -24,6 +24,7 @@ import {
   RETIRED_CAPABILITY_CODES,
   validateCapabilityRegistry,
 } from '../../core/src/capabilities/registry.ts';
+import { cameraIdsHeader, cameraVectorsHeader } from './camera.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const outDir = resolve(here, '../generated/haus');
@@ -224,9 +225,12 @@ if (errors.length > 0) {
   process.exit(1);
 }
 
+const cameraVectors = resolve(here, '../../core/test/capabilities/camera-vectors.json');
 const outputs = new Map([
   [resolve(outDir, 'caps.h'), cHeader()],
   [resolve(outDir, 'caps.hpp'), cppHeader()],
+  [resolve(outDir, 'camera_ids.h'), cameraIdsHeader(header)],
+  [resolve(outDir, 'camera_vectors.h'), cameraVectorsHeader(header, cameraVectors)],
 ]);
 
 if (process.argv.includes('--check')) {

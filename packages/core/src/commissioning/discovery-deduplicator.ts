@@ -2,6 +2,7 @@
 
 import type {
   DiscoveredCandidate,
+  DiscoveryAdmissionPolicy,
   DiscoveryAdvertisementInput,
   DiscoveryFilter,
   DiscoveryMatcherRule,
@@ -153,6 +154,12 @@ export class DiscoveryRegistry {
   private readonly configured = new Set<string>();
   private readonly inProgress = new Map<string, string>();
   private readonly candidateListeners = new Set<(c: DiscoveredCandidate) => void>();
+  private admissionPolicy?: DiscoveryAdmissionPolicy;
+
+  /** Installs the policy that refuses candidates this Hub must not own (Phase 78 §51). */
+  setAdmissionPolicy(policy: DiscoveryAdmissionPolicy | undefined): void {
+    this.admissionPolicy = policy;
+  }
 
   ingest(
     input: DiscoveryAdvertisementInput,
@@ -236,7 +243,7 @@ export class DiscoveryRegistry {
       (input.details?.ttlMs ? Number(input.details.ttlMs) : 120_000);
     const expiresAt = now + ttlMs;
 
-    const candidate: DiscoveredCandidate = {
+    let candidate: DiscoveredCandidate = {
       id: primaryId,
       domain: matchedDomain,
       name: input.name?.trim() || existing?.name || matchedDomain,
@@ -254,6 +261,9 @@ export class DiscoveryRegistry {
       expiresAt,
       flowId: this.inProgress.get(primaryId),
     };
+    // A refusal is sticky so that changed metadata cannot bypass it.
+    const admission = existing?.admission ?? this.admissionPolicy?.(candidate);
+    if (admission) candidate = { ...candidate, admission };
 
     this.candidates.set(primaryId, candidate);
     for (const id of mergedIdentities) {

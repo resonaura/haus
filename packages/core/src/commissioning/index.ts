@@ -125,7 +125,10 @@ export type {
   UsbMatcherRule,
   DiscoveryMatcherRule,
   DiscoveryFilter,
+  DiscoveryAdmission,
+  DiscoveryAdmissionPolicy,
 } from './discovery-types.js';
+export { DiscoveryAdmissionError } from './discovery-types.js';
 
 export {
   DiscoveryRegistry,

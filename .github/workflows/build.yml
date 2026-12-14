@@ -320,6 +320,8 @@ jobs:
           /tmp/automation-compact
           cc -Wall -Wextra -Werror -std=c11 -Ifirmware/nano/components -Ifirmware/nano/generated -Ipackages/native/generated firmware/nano/fixtures/embedded.c -o /tmp/embedded
           /tmp/embedded
+          cc -Wall -Wextra -Werror -std=c11 -Ifirmware/nano/components -Ifirmware/nano/generated -Ipackages/native/include -Ipackages/native/generated firmware/nano/fixtures/admission.c -o /tmp/admission
+          /tmp/admission
           cc -Wall -Wextra -Werror -std=c11 -pthread -Ifirmware/nano/components -Ifirmware/nano/generated \
             firmware/nano/components/net/http.c firmware/nano/components/net/mqtt.c \
             firmware/nano/fixtures/protocols_e2e.c -lssl -lcrypto -o /tmp/protocols_e2e

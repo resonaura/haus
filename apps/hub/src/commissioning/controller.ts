@@ -23,6 +23,7 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { FastifyRequest } from 'fastify';
 import {
+  DiscoveryAdmissionError,
   RemoteRadioAgentProxy,
   type CommissioningProtocol,
   type DiscoveryAdvertisementInput,
@@ -35,6 +36,7 @@ import {
   type RadioRpcMessage,
 } from '@haus/core';
 import { AuthGuard } from '../auth/auth.guard.js';
+import { admissionConflict } from './admission.js';
 import { CommissioningService } from './service.js';
 
 function resolveHomeId(req: FastifyRequest & { session?: { homeId?: string } }): string {
@@ -171,6 +173,7 @@ export class CommissioningController {
         throw new NotFoundException({ error: 'candidate_not_found' });
       }
       if (err instanceof NotFoundException) throw err;
+      if (err instanceof DiscoveryAdmissionError) throw admissionConflict(err);
       throw new BadRequestException({
         error: err instanceof Error ? err.message : 'select_failed',
       });
@@ -436,6 +439,7 @@ export class CommissioningController {
         initialData: body.initialData,
       });
     } catch (err: unknown) {
+      if (err instanceof DiscoveryAdmissionError) throw admissionConflict(err);
       throw new BadRequestException({
         error: err instanceof Error ? err.message : 'cannot_start_flow',
       });

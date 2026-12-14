@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { DiscoveryRegistry } from './discovery-deduplicator.js';
+import { DiscoveryAdmissionError } from './discovery-types.js';
 import { KNOWN_FLOW_DOMAINS } from './flow-domains.js';
 import {
   createAdoptedExternalSession,
@@ -71,6 +72,10 @@ export class IntegrationFlowEngine {
     if (!homeId || !userId) {
       throw new Error('home_and_user_required');
     }
+    const refused = options.candidateId
+      ? this.discoveryRegistry?.getCandidate(options.candidateId)?.admission
+      : undefined;
+    if (refused) throw new DiscoveryAdmissionError(refused);
 
     const source = options.source ?? 'user';
     const targetEntryId = options.entryId ?? options.reauthEntryId;
