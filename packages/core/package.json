@@ -132,6 +132,12 @@
       "development": "./src/capabilities/index.ts",
       "default": "./dist/capabilities/index.js"
     },
+    "./sync": {
+      "types": "./src/sync/index.ts",
+      "react-native": "./src/sync/index.ts",
+      "development": "./src/sync/index.ts",
+      "default": "./dist/sync/index.js"
+    },
     "./cluster": {
       "types": "./src/cluster/index.ts",
       "react-native": "./src/cluster/index.ts",
