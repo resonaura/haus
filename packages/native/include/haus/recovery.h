@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "haus/target.h"
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

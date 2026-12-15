@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include "haus/target.h"
+
 #include "haus/policy.h"
 
 #include <stdbool.h>

@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 #pragma once
 
+#include "haus/target.h"
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

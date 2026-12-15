@@ -390,6 +390,8 @@ jobs:
       - name: Enforce embedded performance budgets and generate per-image SBOM
         run: |
           node firmware/nano/tools/budget.ts --require-all
+          # Native core units and firmware sources must agree on every shared struct layout.
+          node firmware/nano/tools/layout.ts
           node firmware/nano/tools/sbom.ts
       # Phase 78 §5.1: measure the C++23 baseline on the host GCC and every bootstrapped ESP-IDF
       # cross compiler instead of assuming it from version numbers.

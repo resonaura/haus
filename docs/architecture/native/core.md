@@ -40,8 +40,10 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
 | `automation`/`rules` | C++23 (`src/automation`) | Differential vs C11 with re-entrant callbacks       |
 | `storage.h` diag     | C++23 (`src/diag`)       | Covered by the automation differential              |
 | `pool.h`             | C++23 (`src/pool`)       | Differential vs C11, host profile; 32/32 mutations  |
+| `net/policy.h`       | C++23 (`src/policy`)     | Differential vs C11, 39/40 mutations (1 equivalent) |
+| `protocols.h`        | C++23 (`src/protocols`)  | Differential vs C11, host registry, Matter grid     |
 | `metrics.h` degrade  | Moved (`haus/degrade.h`) | Shared enum, `metrics.h` includes it                |
-| Everything else      | C11 in `firmware/nano`   | Next: `protocols`, `hbus`, `storage`                |
+| Everything else      | C11 in `firmware/nano`   | Next: `hbus`, `storage`, `partition`                |
 
 ### Scheduler evidence
 
@@ -161,13 +163,50 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
 - All 32 mutations fail, many at compile time against the `static_assert`s in
   `src/pool/pool.cpp`.
 
+### Policy and protocols evidence
+
+- `haus/policy.hpp` decides which addresses and capabilities a hub may use and formats
+  addresses; `haus/protocols.hpp` holds the device registry (host profile in
+  `haus/host/protocols.hpp`), HAP TLV8 validation and lookup, and the Matter controller
+  admission model. Formatting no longer calls `snprintf`, but truncates and counts exactly as
+  it does, which the differential checks byte for byte. A prefix longer than 128 bits now
+  matches nothing instead of reading past the address.
+- `tests/protocols.cpp` draws addresses around every boundary the policy draws: RFC 1918 edges,
+  0/8 and 224/3, link-local with and without a scope, ULA neighbours, mapped and nearly-mapped
+  IPv4, near-loopback, multicast, and addresses one bit away from an authorized prefix. Policies
+  are random, with prefixes of any length that may cover multicast. The registry starts from
+  garbage and compares stable-id bytes past the terminator. TLV8 buffers are cut, padded and
+  corrupted. The Matter model is compared on a 46,000-case grid around every threshold.
+- 39 of 40 mutations fail. The survivor is equivalent: the 0/8 and 224/3 early exit of the IPv4
+  check, since every such address reaches the final "not private" answer anyway.
+- Unknown protocol values must stay within the enum's range (0..31); C++ does not allow others.
+
+### Target configuration
+
+- On ESP-IDF the `CONFIG_IDF_TARGET_*` macros live in `sdkconfig.h`, not on the command line.
+  Table sizes in `automation.h`, `protocols.h`, `scheduler.h`, `state.h` and `recovery.h`
+  depend on them. The native units include those headers before anything that reads
+  `sdkconfig.h`, so on `main-esp32` they used the host-sized tables, while `main.c`, which
+  includes an ESP-IDF header first, used the ESP32 ones. The rule engine (96 vs 192 rules), the
+  scheduler (16/24 vs 32/32) and the recovery queue (16 vs 32) disagreed on the layout of the
+  structs `main.c` allocates. Found while porting the protocols. No image built with this was
+  flashed.
+- Each of those headers now includes `haus/target.h` first, which reads `sdkconfig.h` whenever
+  `ESP_PLATFORM` is defined. `tests/target.c` builds the headers that way against a stand-in
+  `sdkconfig.h` and requires the ESP32 sizes. In CI, `firmware/nano/tools/layout.ts` reruns
+  every main-component compile command of each built image with `-E -dM` and fails when any
+  `HAUS_*` macro differs between units. It reports the original fault when the include is
+  removed.
+
 ### Consumption
 
 - Firmware consumes the scheduler through `firmware/nano/components/scheduler.h`, which includes
   `haus/scheduler.h`; recovery through `components/net/wifi_recovery.h` (`haus/recovery.h`);
   the state cache through `components/state_sync.h` (`haus/state.h`); the clock through
   `components/clock.h` (`haus/clock.h`); the rule engine through `components/automation.h`
-  (`haus/automation.h`); the bounded resources through `components/pool.h` (`haus/pool.h`).
+  (`haus/automation.h`); the bounded resources through `components/pool.h` (`haus/pool.h`); the policy through
+  `components/net/policy.h` (`haus/policy.h`); the registry, TLV8 and Matter admission through
+  `components/protocols.h` (`haus/protocols.h`).
 - `build.sh` and the Matter experiment copy every native header and every `src/<unit>/<unit>.cpp`
   into the IDF project; `main/CMakeLists.txt` globs the units, so a new unit needs no script edit.
 - Host C fixtures link `libhaus.a` from `tools/lib.ts` (plain, `--sanitize` for ASan/UBSan, or

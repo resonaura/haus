@@ -114,6 +114,12 @@ const cases: Case[] = [
     flags: ['-std=c++23', '-x', 'c++'],
     sources: ['tests/camera.c'],
   },
+  {
+    name: 'target-esp32',
+    compiler: cc,
+    flags: ['-std=c11', '-DESP_PLATFORM', `-I${join(root, 'tests/target')}`],
+    sources: ['tests/target.c'],
+  },
   differential('scheduler', scheduler, []),
   differential('scheduler-small', scheduler, [
     '-DHAUS_SCHED_TASK_CAP=8U',
