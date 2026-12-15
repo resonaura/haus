@@ -17,12 +17,12 @@
 
 #include "haus/bus/hbus.h"
 #include "haus/crypto/sha256.hpp"
+#include "haus/wire/le.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <span>
 
 namespace haus::hbus {
@@ -52,34 +52,6 @@ namespace detail {
 
 inline constexpr std::array<std::uint8_t, 20> kSessionInfo = {
     'h', 'a', 'u', 's', '.', 'h', 'b', 'u', 's', '.', 's', 'e', 's', 's', 'i', 'o', 'n', '.', 'v', '2'};
-
-constexpr void putLe32(std::span<std::uint8_t> out, std::size_t at, std::uint32_t value) {
-    for (std::size_t i = 0; i < 4U; ++i) out[at + i] = static_cast<std::uint8_t>(value >> (i * 8U));
-}
-
-constexpr std::uint32_t le32(Bytes in, std::size_t at) {
-    return std::uint32_t{in[at]} | (std::uint32_t{in[at + 1U]} << 8) | (std::uint32_t{in[at + 2U]} << 16) |
-           (std::uint32_t{in[at + 3U]} << 24);
-}
-
-constexpr std::uint16_t le16(Bytes in, std::size_t at) {
-    return static_cast<std::uint16_t>(in[at] | (in[at + 1U] << 8));
-}
-
-constexpr bool nonzero(Key key) {
-    std::uint8_t acc = 0U;
-    for (const std::uint8_t b : key) acc = static_cast<std::uint8_t>(acc | b);
-    return acc != 0U;
-}
-
-/** Clears a struct, padding included, the way the C code's memset did. */
-template <class T> constexpr void clear(T &object) {
-    if consteval {
-        object = T{};
-    } else {
-        std::memset(&object, 0, sizeof(T));
-    }
-}
 
 } // namespace detail
 
@@ -147,14 +119,14 @@ constexpr bool deriveSessionKey(haus_trust_domain_t domain, Key root, Nonce host
                                 std::uint32_t hostEpoch, std::uint32_t cpEpoch, std::uint32_t sessionId,
                                 KeyOut out) {
     if (domain != HAUS_DOMAIN_DEV && domain != HAUS_DOMAIN_PROD) return false;
-    if (!detail::nonzero(root)) return false;
+    if (!crypto::nonzero(root)) return false;
     std::array<std::uint8_t, 45> salt{};
     salt[0] = static_cast<std::uint8_t>(domain);
     std::ranges::copy(hostNonce, salt.begin() + 1);
     std::ranges::copy(cpNonce, salt.begin() + 17);
-    detail::putLe32(salt, 33U, hostEpoch);
-    detail::putLe32(salt, 37U, cpEpoch);
-    detail::putLe32(salt, 41U, sessionId);
+    wire::put32(salt, 33U, hostEpoch);
+    wire::put32(salt, 37U, cpEpoch);
+    wire::put32(salt, 41U, sessionId);
     return crypto::hkdf(salt, root, detail::kSessionInfo, out);
 }
 
@@ -162,8 +134,8 @@ constexpr void computeMac(Key key, haus_trust_domain_t domain, std::uint32_t hos
                           Bytes body, MacOut out) {
     std::array<std::uint8_t, 9> prefix{};
     prefix[0] = static_cast<std::uint8_t>(domain);
-    detail::putLe32(prefix, 1U, hostEpoch);
-    detail::putLe32(prefix, 5U, cpEpoch);
+    wire::put32(prefix, 1U, hostEpoch);
+    wire::put32(prefix, 5U, cpEpoch);
     crypto::Digest full{};
     haus_hmac_sha256_ctx_t h{};
     crypto::init(h, key);
@@ -185,8 +157,8 @@ constexpr std::size_t pack(const haus_hbus_frame_t &f, const Session *session, s
     raw[1] = f.msg_type;
     raw[2] = static_cast<std::uint8_t>(flags & 0xffU);
     raw[3] = static_cast<std::uint8_t>(flags >> 8);
-    detail::putLe32(raw, 4U, f.session_id);
-    detail::putLe32(raw, 8U, f.seq);
+    wire::put32(raw, 4U, f.session_id);
+    wire::put32(raw, 8U, f.seq);
     std::ranges::copy(Bytes{f.payload}.first(f.payload_len), raw.begin() + kHeader);
     std::size_t pos = kHeader + f.payload_len;
     if (session != nullptr) {
@@ -210,8 +182,8 @@ constexpr bool unpack(Bytes encoded, const Session *session, haus_hbus_frame_t &
     const std::size_t rawLen = cobsDecode(encoded, raw);
     if (rawLen < kHeader + kCrc) return false;
     const std::size_t noCrc = rawLen - kCrc;
-    if (detail::le16(raw, noCrc) != crc16(Bytes{raw}.first(noCrc))) return false;
-    const std::uint16_t flags = detail::le16(raw, 2U);
+    if (wire::get16(raw, noCrc) != crc16(Bytes{raw}.first(noCrc))) return false;
+    const std::uint16_t flags = wire::get16(raw, 2U);
     const bool hasAuth = (flags & kFlagAuth) != 0U;
     if (session != nullptr && !hasAuth) return false;
     std::size_t bodyLen = noCrc;
@@ -229,12 +201,12 @@ constexpr bool unpack(Bytes encoded, const Session *session, haus_hbus_frame_t &
         }
     }
     if (bodyLen - kHeader > kMaxPayload) return false;
-    detail::clear(out);
+    crypto::clear(out);
     out.abi_version = raw[0];
     out.msg_type = raw[1];
     out.flags = flags;
-    out.session_id = detail::le32(raw, 4U);
-    out.seq = detail::le32(raw, 8U);
+    out.session_id = wire::get32(raw, 4U);
+    out.seq = wire::get32(raw, 8U);
     out.payload_len = static_cast<std::uint16_t>(bodyLen - kHeader);
     std::ranges::copy(Bytes{raw}.subspan(kHeader, out.payload_len), std::begin(out.payload));
     if (hasAuth) std::ranges::copy(Bytes{raw}.subspan(bodyLen, kMac), std::begin(out.mac));
@@ -246,7 +218,7 @@ constexpr bool unpack(Bytes encoded, const Session *session, haus_hbus_frame_t &
 
 constexpr void init(haus_cp_supervisor_t &sup, std::uint32_t sessionId, std::uint32_t heartbeatTimeoutMs,
                     std::uint8_t maxResets) {
-    detail::clear(sup);
+    crypto::clear(sup);
     sup.state = HAUS_CP_STATE_NEGOTIATING;
     sup.domain = HAUS_DOMAIN_DEV;
     sup.session_id = sessionId != 0U ? sessionId : 1U;

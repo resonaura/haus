@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <assert.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -12,6 +13,7 @@
 
 // Flash-sector-aligned A/B slot stride (8 KiB per slot = two 4 KiB SPI flash erase sectors).
 #define HAUS_STATE_SLOT_STRIDE 8192U
+static_assert(HAUS_STATE_SLOT_STRIDE >= HAUS_SNAPSHOT_SLOT_SIZE, "a snapshot slot fits its stride");
 
 typedef struct {
     const esp_partition_t *part;

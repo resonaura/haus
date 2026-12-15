@@ -6,17 +6,17 @@
 
 ## Layout
 
-| Path                      | Contents                                                    |
-| ------------------------- | ----------------------------------------------------------- |
-| `include/haus/*.h`        | C ABI headers; C11 firmware code includes these unchanged   |
-| `include/haus/*.hpp`      | C++23 algorithm headers, embedded-safe (no heap, no RTTI)   |
-| `include/haus/<area>/*`   | Newer components by area (`crypto`, `bus`), same split      |
-| `include/haus/host/*.hpp` | Host-profile storage (runtime capacities) for the same code |
-| `src/<subsystem>/*.cpp`   | C ABI implementations over the C++ algorithms               |
-| `generated/haus/*`        | Headers generated from the TypeScript contracts             |
-| `tests/*.c(pp)`           | Host tests, built with ASan+UBSan by `tools/test.ts`        |
-| `tests/reference/*`       | Retired C11 implementations kept as differential oracles    |
-| `tools/`                  | Generators, the test runner and the toolchain probe         |
+| Path                      | Contents                                                      |
+| ------------------------- | ------------------------------------------------------------- |
+| `include/haus/*.h`        | C ABI headers; C11 firmware code includes these unchanged     |
+| `include/haus/*.hpp`      | C++23 algorithm headers, embedded-safe (no heap, no RTTI)     |
+| `include/haus/<area>/*`   | Newer components by area (`crypto`, `bus`, `storage`, `wire`) |
+| `include/haus/host/*.hpp` | Host-profile storage (runtime capacities) for the same code   |
+| `src/<subsystem>/*.cpp`   | C ABI implementations over the C++ algorithms                 |
+| `generated/haus/*`        | Headers generated from the TypeScript contracts               |
+| `tests/*.c(pp)`           | Host tests, built with ASan+UBSan by `tools/test.ts`          |
+| `tests/reference/*`       | Retired C11 implementations kept as differential oracles      |
+| `tools/`                  | Generators, the test runner and the toolchain probe           |
 
 ## Profiles
 
@@ -32,21 +32,22 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
 
 ## Migration status (§5.2)
 
-| Component            | Status                   | Evidence                                            |
-| -------------------- | ------------------------ | --------------------------------------------------- |
-| `scheduler.c/.h`     | C++23 (`src/scheduler`)  | Differential vs C11, three capacity sets; see below |
-| `wifi_recovery.c/h`  | C++23 (`src/recovery`)   | Differential vs C11 plus directed boundary script   |
-| `state_sync.h`       | C++23 (`src/state`)      | Differential vs C11, golden vectors; one bug fixed  |
-| `clock.h`            | C++23 (`src/clock`)      | Differential vs C11, compile-time calendar checks   |
-| `automation`/`rules` | C++23 (`src/automation`) | Differential vs C11 with re-entrant callbacks       |
-| `storage.h` diag     | C++23 (`src/diag`)       | Covered by the automation differential              |
-| `pool.h`             | C++23 (`src/pool`)       | Differential vs C11, host profile; 32/32 mutations  |
-| `net/policy.h`       | C++23 (`src/policy`)     | Differential vs C11, 39/40 mutations (1 equivalent) |
-| `protocols.h`        | C++23 (`src/protocols`)  | Differential vs C11, host registry, Matter grid     |
-| `sha256.h`           | C++23 (`src/sha256`)     | Differential vs C11, RFC vectors at compile time    |
-| `hbus.h`             | C++23 (`src/hbus`)       | Differential vs C11; two bugs fixed                 |
-| `metrics.h` degrade  | Moved (`haus/degrade.h`) | Shared enum, `metrics.h` includes it                |
-| Everything else      | C11 in `firmware/nano`   | Next: `storage`, `partition`, `capabilities`        |
+| Component            | Status                   | Evidence                                             |
+| -------------------- | ------------------------ | ---------------------------------------------------- |
+| `scheduler.c/.h`     | C++23 (`src/scheduler`)  | Differential vs C11, three capacity sets; see below  |
+| `wifi_recovery.c/h`  | C++23 (`src/recovery`)   | Differential vs C11 plus directed boundary script    |
+| `state_sync.h`       | C++23 (`src/state`)      | Differential vs C11, golden vectors; one bug fixed   |
+| `clock.h`            | C++23 (`src/clock`)      | Differential vs C11, compile-time calendar checks    |
+| `automation`/`rules` | C++23 (`src/automation`) | Differential vs C11 with re-entrant callbacks        |
+| `storage.h` diag     | C++23 (`src/diag`)       | Covered by the automation differential               |
+| `pool.h`             | C++23 (`src/pool`)       | Differential vs C11, host profile; 32/32 mutations   |
+| `net/policy.h`       | C++23 (`src/policy`)     | Differential vs C11, 39/40 mutations (1 equivalent)  |
+| `protocols.h`        | C++23 (`src/protocols`)  | Differential vs C11, host registry, Matter grid      |
+| `sha256.h`           | C++23 (`src/sha256`)     | Differential vs C11, RFC vectors at compile time     |
+| `hbus.h`             | C++23 (`src/hbus`)       | Differential vs C11; two bugs fixed                  |
+| `storage.h` snapshot | C++23 (`src/snapshot`)   | Differential vs C11 under flash faults and tampering |
+| `metrics.h` degrade  | Moved (`haus/degrade.h`) | Shared enum, `metrics.h` includes it                 |
+| Everything else      | C11 in `firmware/nano`   | Next: `capabilities`, `metrics`, `partition`         |
 
 ### Scheduler evidence
 
@@ -216,7 +217,34 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
   reaches both. The last is equivalent: an absent HKDF salt and 32 zero bytes give the same HMAC
   key.
 
-### Target configuration
+### Snapshot store evidence
+
+- `haus/storage/snapshot.hpp` holds the authenticated snapshot store: two alternating flash
+  slots, an HMAC-SHA256 over the trust domain, the metadata and the payload, a commit trailer
+  written last, wear limits (minimum interval, commits per hour) and authenticated backups. It is
+  generic over a `Flash` concept; the C ABI adapts the callbacks of `haus_flash_ops_t`. The flash
+  format is unchanged and now encoded explicitly in little-endian, so it no longer depends on
+  the struct layout of the compiler; padding is written as zero.
+- `HAUS_NVS_ENCRYPTION` now carries the NVS-encryption setting, so `layout.ts` checks that every
+  unit agrees on the posture written into each header.
+- One fix: when a flash read failed while a payload was being copied out, the bytes already
+  copied stayed in the caller's buffer without authentication. They are now zeroized, as they
+  were after a tag mismatch.
+- `tests/storage.cpp` runs the C ABI, the C++ API and the C11 code against three flash
+  simulators with the same injected faults (failed reads, writes and erases at a random call,
+  torn writes that land part of their bytes, writes and erases that report success and do
+  nothing) and the same tampering between operations (bit flips, erased slots, one slot replayed
+  over the other, broken trailers, authentic slots forged with the store's key that break one
+  rule). Writes program like NOR flash. After every operation the results, stores, flash
+  contents and sequence of flash calls must match; outputs must match the C11 output with the
+  read-error fix applied. A second build compiles NVS encryption in.
+- Images grow by about 1.1 KB (main-esp32 706,688 B, S3 706,064 B, P4 596,976 B): the store is now
+  one out-of-line copy with the explicit encoding instead of code inlined into `main.c`.
+- 42 of 42 mutations fail, every one in the differential and 23 also at compile time. Four first
+  survived the differential (the generation-zero check, the trailer magic, the exact end of the
+  wear window, the generation recheck after a commit). The simulator now forges slots with the
+  store's own key, breaks trailers, lies about writes and erases, and moves the clock onto the
+  window edge; directed compile-time checks cover the same cases.
 
 - On ESP-IDF the `CONFIG_IDF_TARGET_*` macros live in `sdkconfig.h`, not on the command line.
   Table sizes in `automation.h`, `protocols.h`, `scheduler.h`, `state.h` and `recovery.h`
@@ -242,7 +270,9 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
   (`haus/automation.h`); the bounded resources through `components/pool.h` (`haus/pool.h`); the policy through
   `components/net/policy.h` (`haus/policy.h`); the registry, TLV8 and Matter admission through
   `components/protocols.h` (`haus/protocols.h`); digests through `components/sha256.h`
-  (`haus/crypto/sha256.h`); HBus through `components/hbus.h` (`haus/bus/hbus.h`).
+  (`haus/crypto/sha256.h`); HBus through `components/hbus.h` (`haus/bus/hbus.h`); snapshots
+  through `components/storage.h` (`haus/storage/snapshot.h`). Little-endian helpers shared by
+  the formats are in `haus/wire/le.hpp`.
 - `build.sh` and the Matter experiment copy every native header and every `src/<unit>/<unit>.cpp`
   into the IDF project; `main/CMakeLists.txt` globs the units, so a new unit needs no script edit.
 - Host C fixtures link `libhaus.a` from `tools/lib.ts` (plain, `--sanitize` for ASan/UBSan, or

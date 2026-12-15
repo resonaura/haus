@@ -121,3 +121,16 @@
 #define haus_cp_sup_on_reboot ref_cp_sup_on_reboot
 #define haus_cp_sup_watchdog_tick ref_cp_sup_watchdog_tick
 #define haus_cp_sup_allow_ota_op ref_cp_sup_allow_ota_op
+#define haus_nvs_posture ref_nvs_posture
+#define haus_key_nonzero ref_key_nonzero
+#define haus_dev_default_state_key ref_dev_default_state_key
+#define haus_snapshot_mac_meta ref_snapshot_mac_meta
+#define haus_snapshot_compute_mac ref_snapshot_compute_mac
+#define haus_snapshot_verify_slot ref_snapshot_verify_slot
+#define haus_snapshot_init_keyed ref_snapshot_init_keyed
+#define haus_snapshot_init ref_snapshot_init
+#define haus_snapshot_wear_allows ref_snapshot_wear_allows
+#define haus_snapshot_commit ref_snapshot_commit
+#define haus_snapshot_load ref_snapshot_load
+#define haus_snapshot_export ref_snapshot_export
+#define haus_snapshot_import ref_snapshot_import

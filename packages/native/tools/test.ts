@@ -78,6 +78,12 @@ const hbus: Migrated = {
   references: ['tests/reference/sha256.c', 'tests/reference/hbus.c'],
 };
 
+const storage: Migrated = {
+  test: 'tests/storage.cpp',
+  units: ['src/sha256/sha256.cpp', 'src/snapshot/snapshot.cpp'],
+  references: ['tests/reference/sha256.c', 'tests/reference/storage.c'],
+};
+
 const protocols: Migrated = {
   test: 'tests/protocols.cpp',
   units: ['src/policy/policy.cpp', 'src/protocols/protocols.cpp'],
@@ -146,6 +152,8 @@ const cases: Case[] = [
   differential('protocols', protocols, []),
   differential('protocols-compact', protocols, ['-DHAUS_EMBEDDED_COMPACT']),
   differential('hbus', hbus, []),
+  differential('storage', storage, []),
+  differential('storage-nvs', storage, ['-DCONFIG_NVS_ENCRYPTION=1']),
 ];
 
 const out = mkdtempSync(join(tmpdir(), 'haus-native-'));
