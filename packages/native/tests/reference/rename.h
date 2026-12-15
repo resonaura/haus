@@ -158,3 +158,8 @@
 #define haus_health_request ref_health_request
 #define haus_health_reply ref_health_reply
 #define haus_health_parse ref_health_parse
+#define haus_mdns_build_query ref_mdns_build_query
+#define haus_dns_read_name ref_dns_read_name
+#define haus_mdns_parse_txt ref_mdns_parse_txt
+#define haus_mdns_parse_packet ref_mdns_parse_packet
+#define haus_mdns_txt_find ref_mdns_txt_find

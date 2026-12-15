@@ -6,17 +6,17 @@
 
 ## Layout
 
-| Path                      | Contents                                                                 |
-| ------------------------- | ------------------------------------------------------------------------ |
-| `include/haus/*.h`        | C ABI headers; C11 firmware code includes these unchanged                |
-| `include/haus/*.hpp`      | C++23 algorithm headers, embedded-safe (no heap, no RTTI)                |
-| `include/haus/<area>/*`   | Newer components by area (`crypto`, `bus`, `storage`, `runtime`, `wire`) |
-| `include/haus/host/*.hpp` | Host-profile storage (runtime capacities) for the same code              |
-| `src/<subsystem>/*.cpp`   | C ABI implementations over the C++ algorithms                            |
-| `generated/haus/*`        | Headers generated from the TypeScript contracts                          |
-| `tests/*.c(pp)`           | Host tests, built with ASan+UBSan by `tools/test.ts`                     |
-| `tests/reference/*`       | Retired C11 implementations kept as differential oracles                 |
-| `tools/`                  | Generators, the test runner and the toolchain probe                      |
+| Path                      | Contents                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------- |
+| `include/haus/*.h`        | C ABI headers; C11 firmware code includes these unchanged                       |
+| `include/haus/*.hpp`      | C++23 algorithm headers, embedded-safe (no heap, no RTTI)                       |
+| `include/haus/<area>/*`   | Newer components by area (`crypto`, `bus`, `net`, `storage`, `runtime`, `wire`) |
+| `include/haus/host/*.hpp` | Host-profile storage (runtime capacities) for the same code                     |
+| `src/<subsystem>/*.cpp`   | C ABI implementations over the C++ algorithms                                   |
+| `generated/haus/*`        | Headers generated from the TypeScript contracts                                 |
+| `tests/*.c(pp)`           | Host tests, built with ASan+UBSan by `tools/test.ts`                            |
+| `tests/reference/*`       | Retired C11 implementations kept as differential oracles                        |
+| `tools/`                  | Generators, the test runner and the toolchain probe                             |
 
 ## Profiles
 
@@ -51,8 +51,9 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
 | `haus/camera.h`      | C++23 (`src/camera`)     | Differential vs C11; shared TS vectors at compile time |
 | `admission.h`        | C++23 (`src/admission`)  | Differential vs C11 on embedded and host registries    |
 | `diagnostics.h`      | C++23 (`src/health`)     | Differential vs C11 and nano-main's inline parse       |
+| `net/mdns.h`         | C++23 (`src/mdns`)       | Differential vs C11, host profile; two fixes           |
 | `partition.h`        | Stays in `firmware/nano` | ESP-IDF adapter for the snapshot flash and NVS (§6.1)  |
-| Everything else      | C11 in `firmware/nano`   | Next: `net/*`, `kitsune`                               |
+| Everything else      | C11 in `firmware/nano`   | Next: the other `net/*` units, `kitsune`               |
 
 ### Scheduler evidence
 
@@ -316,6 +317,30 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
   outputs prefilled so that a refused call that writes anything fails. 18 of 18 mutants are
   caught.
 
+### mDNS evidence
+
+- `haus/net/mdns.hpp` holds the RFC 6762 / 6763 query builder and the response parser for
+  untrusted packets. The parser writes into a `Sink`. The embedded record
+  (`haus_mdns_service_t`: names of 95 characters, 8 TXT items, 4 addresses) and the host profile
+  (`haus/host/mdns.hpp`: whole names, keys and values, runtime limits) run the same code.
+- Two fixes:
+  - A name that ran off the end of the packet after a compression pointer, without a root label,
+    was accepted. It is now malformed, like a name that does so without a pointer.
+  - TXT keys are found ignoring ASCII case (RFC 6763 §6.4). Before, a device advertising `CI`
+    instead of `ci` was not found by a lookup for `ci`.
+- `tests/mdns.cpp` generates responses with every record kind and the faults a hostile sender
+  can send: pointer loops and chains, pointers past the end or forward, reserved label types,
+  overruns, unrooted names, wrong lengths and counts, flipped bytes and truncation. The C ABI, the
+  embedded and host C++ paths and the C11 code with the name fix applied must agree. When the fix
+  changes no name, that fixed oracle must equal the C11 parser byte for byte. The host profile
+  must keep everything the record keeps, and more.
+- 240,000 operations a run (400 seeds): about 20,000 packets parse and 40,000 are refused;
+  2,500 are changed by the name fix. 35 of 38 mutants are caught. Two survivors are equivalent:
+  a final capacity check in the query builder that its label loop makes unreachable, and a
+  question check one byte short, after which the record loop ends with the same result. The
+  third was a null check in the TXT wrapper that the span helper already makes; it was removed.
+- nano-main does not parse mDNS yet, so its images are unchanged in size.
+
 ### Target configuration
 
 - On ESP-IDF the `CONFIG_IDF_TARGET_*` macros live in `sdkconfig.h`, not on the command line.
@@ -360,7 +385,8 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
   through `components/storage.h` (`haus/storage/snapshot.h`); the capability descriptor and
   metrics through `components/capabilities.h` and `components/metrics.h` (`haus/runtime/*.h`);
   admission through `components/admission.h` (`haus/runtime/admission.h`); health frames through
-  `components/diagnostics.h` (`haus/runtime/health.h`), in nano-net too. Little-endian helpers
+  `components/diagnostics.h` (`haus/runtime/health.h`), in nano-net too; mDNS through
+  `components/net/mdns.h` (`haus/net/mdns.h`). Little-endian helpers
   shared by the formats are in `haus/wire/le.hpp`.
 - `build.sh` and the Matter experiment copy every native header and every `src/<unit>/<unit>.cpp`
   into the IDF project; `main/CMakeLists.txt` globs the units, so a new unit needs no script edit.

@@ -96,6 +96,12 @@ const health: Migrated = {
   references: ['tests/reference/health.c'],
 };
 
+const mdns: Migrated = {
+  test: 'tests/mdns.cpp',
+  units: ['src/mdns/mdns.cpp', 'src/policy/policy.cpp'],
+  references: ['tests/reference/mdns.c', 'tests/reference/policy.c'],
+};
+
 const admission: Migrated = {
   test: 'tests/admission.cpp',
   units: [
@@ -194,6 +200,7 @@ const cases: Case[] = [
   differential('storage-nvs', storage, ['-DCONFIG_NVS_ENCRYPTION=1']),
   differential('admission', admission, []),
   differential('health', health, []),
+  differential('mdns', mdns, []),
   differential('runtime', runtime, []),
   differential('runtime-esp32', runtime, ['-DCONFIG_IDF_TARGET_ESP32']),
   differential('runtime-esp32s3', runtime, ['-DCONFIG_IDF_TARGET_ESP32S3']),
