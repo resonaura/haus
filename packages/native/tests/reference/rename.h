@@ -134,3 +134,14 @@
 #define haus_snapshot_load ref_snapshot_load
 #define haus_snapshot_export ref_snapshot_export
 #define haus_snapshot_import ref_snapshot_import
+#define haus_target_capabilities ref_target_capabilities
+#define haus_capabilities_format_json ref_capabilities_format_json
+#define haus_degrade_policy ref_degrade_policy
+#define haus_mem_stage_name ref_mem_stage_name
+#define haus_mem_profile_init ref_mem_profile_init
+#define haus_mem_profile_record ref_mem_profile_record
+#define haus_mem_profile_verify_release ref_mem_profile_verify_release
+#define haus_calc_fragmentation_pct ref_calc_fragmentation_pct
+#define haus_default_heap_thresholds ref_default_heap_thresholds
+#define haus_eval_degradation ref_eval_degradation
+#define haus_admit_subsystem ref_admit_subsystem

@@ -84,6 +84,12 @@ const storage: Migrated = {
   references: ['tests/reference/sha256.c', 'tests/reference/storage.c'],
 };
 
+const runtime: Migrated = {
+  test: 'tests/runtime.cpp',
+  units: ['src/runtime/runtime.cpp'],
+  references: ['tests/reference/capabilities.c', 'tests/reference/metrics.c'],
+};
+
 const protocols: Migrated = {
   test: 'tests/protocols.cpp',
   units: ['src/policy/policy.cpp', 'src/protocols/protocols.cpp'],
@@ -154,6 +160,14 @@ const cases: Case[] = [
   differential('hbus', hbus, []),
   differential('storage', storage, []),
   differential('storage-nvs', storage, ['-DCONFIG_NVS_ENCRYPTION=1']),
+  differential('runtime', runtime, []),
+  differential('runtime-esp32', runtime, ['-DCONFIG_IDF_TARGET_ESP32']),
+  differential('runtime-esp32s3', runtime, ['-DCONFIG_IDF_TARGET_ESP32S3']),
+  differential('runtime-esp32p4', runtime, ['-DCONFIG_IDF_TARGET_ESP32P4']),
+  differential('runtime-esp32p4-c5', runtime, [
+    '-DCONFIG_IDF_TARGET_ESP32P4',
+    '-DCONFIG_ESP_HOSTED_CP_TARGET_ESP32C5',
+  ]),
 ];
 
 const out = mkdtempSync(join(tmpdir(), 'haus-native-'));

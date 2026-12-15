@@ -136,7 +136,8 @@ PASS; Hub api/capabilities/foundation/cluster-servers 11 files / 48 PASS; mobile
 | `f34ef748` | ESP32 layout fix through `haus/target.h`, CI layout check                                                                                        | Layouts agree in 3 images, budgets PASS                                                                    |
 | `083ff0e2` | GCC mixed enum conditional warning in the protocols test                                                                                         | ESP GCC syntax check PASS                                                                                  |
 | `431ceb15` | §5.2 SHA-256/HMAC/HKDF and HBus v2 in C++23; two HBus bugs fixed                                                                                 | DIFFERENTIAL_VERIFIED (51/52 mutations, 1 equivalent), fixtures PASS                                       |
-| _next_     | §5.2 snapshot store in C++23; read-error zeroization                                                                                             | DIFFERENTIAL_VERIFIED (42/42 mutations), fixtures PASS                                                     |
+| `8f04769d` | §5.2 snapshot store in C++23; read-error zeroization                                                                                             | DIFFERENTIAL_VERIFIED (42/42 mutations), fixtures PASS                                                     |
+| _next_     | §5.2 capability descriptor and runtime metrics in C++23                                                                                          | DIFFERENTIAL_VERIFIED (39/42 mutations, 3 equivalent), fixtures PASS                                       |
 
 Live audit (read-only, `docs/history/2026-12-14-phase78-live-audit.md`): the busy "MainThread" is
 the Hub itself (≈770 MB RSS); two identical idle Kitsune Python workers held ≈408 MB PSS — the
