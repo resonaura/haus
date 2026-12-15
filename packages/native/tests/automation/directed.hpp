@@ -155,7 +155,7 @@ inline void queueOrder(const Engines &e) {
         w->accept = true;
         onRule(*w, queuedRule(1U, 5U));
         onRule(*w, queuedRule(2U, 6U));
-        for (const auto [type, seq] : {std::pair{5U, 1U}, {6U, 2U}, {5U, 3U}, {6U, 4U}, {5U, 5U}})
+        for (const auto &[type, seq] : {std::pair{5U, 1U}, {6U, 2U}, {5U, 3U}, {6U, 4U}, {5U, 5U}})
             onEvent(*w, type, 0U, seq);
     }
     t.advance(1000U);

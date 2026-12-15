@@ -65,7 +65,7 @@ describe('LTTB Downsampling Engine', () => {
     // still fails, a descheduled run does not.
     downsampleLTTB(points, 500);
     let fastestMs = Number.POSITIVE_INFINITY;
-    let downsampled: StatsDataPoint[] = [];
+    let downsampled: readonly StatsDataPoint[] = [];
     for (let run = 0; run < 7; run++) {
       const startTime = performance.now();
       downsampled = downsampleLTTB(points, 500);
