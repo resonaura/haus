@@ -341,7 +341,8 @@ jobs:
           cc -Wall -Wextra -Werror -std=c11 -Ifirmware/nano/components -Ifirmware/nano/generated -Ipackages/native/include -Ipackages/native/generated \
             firmware/nano/fixtures/embedded.c /tmp/native/libhaus.a -o /tmp/embedded
           /tmp/embedded
-          cc -Wall -Wextra -Werror -std=c11 -Ifirmware/nano/components -Ifirmware/nano/generated -Ipackages/native/include -Ipackages/native/generated firmware/nano/fixtures/admission.c -o /tmp/admission
+          cc -Wall -Wextra -Werror -std=c11 -Ifirmware/nano/components -Ifirmware/nano/generated -Ipackages/native/include -Ipackages/native/generated \
+            firmware/nano/fixtures/admission.c /tmp/native/libhaus.a -o /tmp/admission
           /tmp/admission
           cc -Wall -Wextra -Werror -std=c11 -pthread -Ifirmware/nano/components -Ifirmware/nano/generated \
             -Ipackages/native/include \
