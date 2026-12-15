@@ -323,13 +323,18 @@ jobs:
           node firmware/nano/tools/catalog-gen.ts
           node packages/native/tools/caps.ts --check
           node packages/native/tools/test.ts
+          # The C ABI units of the native core, plain and under ASan/UBSan, linked by the fixtures.
+          node packages/native/tools/lib.ts /tmp/native/libhaus.a
+          node packages/native/tools/lib.ts /tmp/native-san/libhaus.a --sanitize
           cc -Wall -Wextra -Werror -std=c11 -Ifirmware/nano/components -Ifirmware/nano/generated firmware/nano/fixtures/health.c -o /tmp/health
           /tmp/health
           cc -Wall -Wextra -Werror -std=c11 -Ifirmware/nano/components -Ifirmware/nano/generated firmware/nano/fixtures/storage.c -o /tmp/storage
           /tmp/storage
-          cc -Wall -Wextra -Werror -std=c11 -Ifirmware/nano/components -Ifirmware/nano/generated firmware/nano/components/automation.c firmware/nano/fixtures/automation.c -o /tmp/automation
+          cc -Wall -Wextra -Werror -std=c11 -Ifirmware/nano/components -Ifirmware/nano/generated -Ipackages/native/include \
+            firmware/nano/components/automation.c firmware/nano/fixtures/automation.c /tmp/native/libhaus.a -o /tmp/automation
           /tmp/automation
-          cc -Wall -Wextra -Werror -std=c11 -DHAUS_EMBEDDED_COMPACT -Ifirmware/nano/components -Ifirmware/nano/generated firmware/nano/components/automation.c firmware/nano/fixtures/automation.c -o /tmp/automation-compact
+          cc -Wall -Wextra -Werror -std=c11 -DHAUS_EMBEDDED_COMPACT -Ifirmware/nano/components -Ifirmware/nano/generated -Ipackages/native/include \
+            firmware/nano/components/automation.c firmware/nano/fixtures/automation.c /tmp/native/libhaus.a -o /tmp/automation-compact
           /tmp/automation-compact
           cc -Wall -Wextra -Werror -std=c11 -Ifirmware/nano/components -Ifirmware/nano/generated -Ipackages/native/include -Ipackages/native/generated firmware/nano/fixtures/embedded.c -o /tmp/embedded
           /tmp/embedded
@@ -348,13 +353,13 @@ jobs:
             -Ipackages/native/include \
             firmware/nano/components/automation.c firmware/nano/components/net/http.c \
             firmware/nano/components/kitsune/driver.c firmware/nano/fixtures/reliability_security.c \
-            -o /tmp/reliability_security
+            /tmp/native/libhaus.a -o /tmp/reliability_security
           /tmp/reliability_security
           cc -Wall -Wextra -Werror -std=c11 -pthread -DHAUS_EMBEDDED_COMPACT -Ifirmware/nano/components -Ifirmware/nano/generated \
             -Ipackages/native/include \
             firmware/nano/components/automation.c firmware/nano/components/net/http.c \
             firmware/nano/components/kitsune/driver.c firmware/nano/fixtures/reliability_security.c \
-            -o /tmp/reliability_security_compact
+            /tmp/native/libhaus.a -o /tmp/reliability_security_compact
           /tmp/reliability_security_compact
           cc -Wall -Wextra -Werror -std=c11 -pthread -DHAUS_DRV_ALL=1 -Ifirmware/nano/components -Ifirmware/nano/generated \
             -Ipackages/native/generated \
@@ -362,13 +367,8 @@ jobs:
             firmware/nano/components/net/tuya_lan.c firmware/nano/components/net/lan_drivers.c \
             firmware/nano/fixtures/integrations_e2e.c -lcrypto -o /tmp/integrations_e2e
           /tmp/integrations_e2e
-          for unit in scheduler recovery state; do
-            c++ -Wall -Wextra -Werror -std=c++23 -fno-exceptions -fno-rtti -fsanitize=address,undefined -O2 \
-              -Ipackages/native/include -c "packages/native/src/$unit/$unit.cpp" -o "/tmp/$unit.o"
-          done
           cc -Wall -Wextra -Werror -std=c11 -fsanitize=address,undefined -O2 -Ifirmware/nano/components \
-            -Ipackages/native/include -c firmware/nano/fixtures/scheduler_recovery_chaos.c -o /tmp/scheduler_chaos.o
-          c++ -fsanitize=address,undefined /tmp/scheduler.o /tmp/recovery.o /tmp/state.o /tmp/scheduler_chaos.o \
+            -Ipackages/native/include firmware/nano/fixtures/scheduler_recovery_chaos.c /tmp/native-san/libhaus.a \
             -o /tmp/scheduler_recovery_chaos
           /tmp/scheduler_recovery_chaos
       - name: Compile Dev images without signing or release access

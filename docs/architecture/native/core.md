@@ -36,6 +36,7 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
 | `scheduler.c/.h`    | C++23 (`src/scheduler`)  | Differential vs C11, three capacity sets; see below |
 | `wifi_recovery.c/h` | C++23 (`src/recovery`)   | Differential vs C11 plus directed boundary script   |
 | `state_sync.h`      | C++23 (`src/state`)      | Differential vs C11, golden vectors; one bug fixed  |
+| `clock.h`           | C++23 (`src/clock`)      | Differential vs C11, compile-time calendar checks   |
 | `metrics.h` degrade | Moved (`haus/degrade.h`) | Shared enum, `metrics.h` includes it                |
 | Everything else     | C11 in `firmware/nano`   | Next: `automation`/`rules`, `pool`, `protocols`     |
 
@@ -87,12 +88,34 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
   1,186 B): the bounded reader/writer and the atomic encode. Current images call only
   `haus_state_cache_init`, and `--gc-sections` drops the rest.
 
+### Clock evidence
+
+- `haus/clock.hpp` is constexpr throughout. `src/clock/clock.cpp` proves at compile time the
+  epoch weekday, floor division before 1970, the 2000-02-29 leap day, the Central European 2026
+  spring transition (01:59:59 → 03:00:00) and its gap, the UTC+14 offset limit, and the
+  sync → drift → expiry life cycle of trusted wall time.
+- `tests/clock.cpp` compares it with the C11 header code on 800,000 instants and zones (±3,000
+  years, valid and invalid offsets and DST windows, instants near transitions), every minute of
+  each transition day for spring gaps, 600,000 random clock events (syncs inside and outside
+  the trusted window, uptime going backwards, expiry, loss) and all 537,600 schedule inputs.
+  Directed edges cover the first and last DST second, the trusted window ends and the exact
+  maximum sync age.
+- Mutations of the maximum-age edge, DST end, sync window, `ntp_lost`, weekday origin, weekday
+  mask, gap end and offset limit all fail it (the gap end fails the compile).
+- Object text: xtensa 1,821 B vs 1,509 B. `main-esp32` grows by 272 B (706,640 B): before, the
+  header-inline functions were inlined into `app_main` and `haus_auto_tick`. Now three small
+  predicates with two callers each (`wallTrusted`, `wallUtc`, `tzValid`) stay out of line.
+
 ### Consumption
 
 - Firmware consumes the scheduler through `firmware/nano/components/scheduler.h`, which includes
   `haus/scheduler.h`; recovery through `components/net/wifi_recovery.h` (`haus/recovery.h`);
-  the state cache through `components/state_sync.h` (`haus/state.h`). `build.sh` and the Matter experiment copy the native sources into the IDF
-  project.
+  the state cache through `components/state_sync.h` (`haus/state.h`); the clock through
+  `components/clock.h` (`haus/clock.h`).
+- `build.sh` and the Matter experiment copy every native header and every `src/<unit>/<unit>.cpp`
+  into the IDF project; `main/CMakeLists.txt` globs the units, so a new unit needs no script edit.
+- Host C fixtures link `libhaus.a` from `tools/lib.ts` (plain, or `--sanitize` for ASan/UBSan).
+  The units reference nothing from the C++ runtime, so `cc` links them.
 - Native host tests run with ASan, and UBSan set to abort on its first report
   (`-fno-sanitize-recover=undefined`).
 

@@ -32,3 +32,15 @@
 #define haus_state_apply_field ref_state_apply_field
 #define haus_delta_encode ref_delta_encode
 #define haus_delta_decode ref_delta_decode
+#define haus_tz_valid ref_tz_valid
+#define haus_clock_init ref_clock_init
+#define haus_clock_advance_mono ref_clock_advance_mono
+#define haus_clock_sync_wall ref_clock_sync_wall
+#define haus_clock_mark_ntp_lost ref_clock_mark_ntp_lost
+#define haus_clock_wall_trusted ref_clock_wall_trusted
+#define haus_clock_wall_utc ref_clock_wall_utc
+#define haus_tz_is_dst_at ref_tz_is_dst_at
+#define haus_utc_to_local ref_utc_to_local
+#define haus_clock_local_time ref_clock_local_time
+#define haus_schedule_time_valid ref_schedule_time_valid
+#define haus_is_dst_spring_gap ref_is_dst_spring_gap

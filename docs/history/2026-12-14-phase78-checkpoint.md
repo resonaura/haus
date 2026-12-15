@@ -125,7 +125,8 @@ PASS; Hub api/capabilities/foundation/cluster-servers 11 files / 48 PASS; mobile
 | `0e9ad689` | §5.1 C++23 toolchain probe (`probe.ts --require`) in nano-dev; matrix in `native/toolchains.md`                                                  | HOST_VERIFIED (Apple clang 21, ESP GCC 14.2 × 6 targets)                                                   |
 | `10204c3e` | §5.2–§5.4 network scheduler in C++23 (`packages/native`), C ABI kept, host profile, C11 oracle differential test                                 | DIFFERENTIAL_VERIFIED (3 capacity sets, ASan/UBSan), BUILD_VERIFIED `main-esp32`                           |
 | `e5578536` | §5.2 Wi-Fi recovery in C++23 with host profile; outage seeds and a directed boundary script vs the C11 oracle; UBSan made fatal                  | DIFFERENTIAL_VERIFIED (8 mutations caught), BUILD_VERIFIED `main-esp32`/`-s3`/`-p4`                        |
-| _next_     | §5.2/§7.2 state cache and delta codec in C++23: bounded reader/writer, `std::expected` errors, atomic encode (fixes lost dirty bits on overflow) | DIFFERENTIAL_VERIFIED (2 layouts, golden vectors, truncation/bit-flip sweep), BUILD_VERIFIED 3 main images |
+| `ca65f9d6` | §5.2/§7.2 state cache and delta codec in C++23: bounded reader/writer, `std::expected` errors, atomic encode (fixes lost dirty bits on overflow) | DIFFERENTIAL_VERIFIED (2 layouts, golden vectors, truncation/bit-flip sweep), BUILD_VERIFIED 3 main images |
+| _next_     | §5.2 clock in C++23 (constexpr calendar/DST proofs); one native archive (`tools/lib.ts`) for fixtures, IDF images glob the units                 | DIFFERENTIAL_VERIFIED (8 mutations caught), BUILD_VERIFIED `main-esp32` (+272 B)                           |
 
 Live audit (read-only, `docs/history/2026-12-14-phase78-live-audit.md`): the busy "MainThread" is
 the Hub itself (≈770 MB RSS); two identical idle Kitsune Python workers held ≈408 MB PSS — the

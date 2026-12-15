@@ -57,6 +57,11 @@ const recovery: Migrated = {
   unit: 'src/recovery/recovery.cpp',
   reference: 'tests/reference/recovery.c',
 };
+const clock: Migrated = {
+  test: 'tests/clock.cpp',
+  unit: 'src/clock/clock.cpp',
+  reference: 'tests/reference/clock.c',
+};
 const state: Migrated = {
   test: 'tests/state.cpp',
   unit: 'src/state/state.cpp',
@@ -107,6 +112,7 @@ const cases: Case[] = [
   differential('recovery-small', recovery, ['-DHAUS_REC_QUEUE_CAP=4U']),
   differential('state', state, []),
   differential('state-esp32', state, ['-DCONFIG_IDF_TARGET_ESP32']),
+  differential('clock', clock, []),
 ];
 
 const out = mkdtempSync(join(tmpdir(), 'haus-native-'));
