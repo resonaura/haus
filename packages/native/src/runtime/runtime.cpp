@@ -27,8 +27,9 @@ constexpr std::string_view view(std::span<const char> out, int n) { return {out.
 constexpr bool everyProfileFits() {
     for (const int p : {HAUS_PROFILE_NANO_WROOM, HAUS_PROFILE_NANO_S3, HAUS_PROFILE_MINI_P4_C6, HAUS_PROFILE_MINI_P4_C5}) {
         const runtime::Sheet s = runtime::sheet(p);
+        const runtime::Mask design = *s.design;
         haus_capabilities_t c{s.product, s.chip, s.flashMib, s.psramMib, 65535U, 65535U, 0xFFFFFFFFU,
-                              0xFFFFFFFFU, true, false, s.design->data()};
+                              0xFFFFFFFFU, true, false, design.data()};
         std::array<char, HAUS_CAPS_JSON_MAX> out{};
         if (runtime::formatJson(c, out) < 0) return false;
     }
@@ -38,8 +39,9 @@ static_assert(everyProfileFits(), "HAUS_CAPS_JSON_MAX holds every profile, even 
 
 static_assert([] {
     const runtime::Sheet s = runtime::sheet(HAUS_PROFILE_NANO_WROOM);
+    const runtime::Mask design = *s.design;
     const haus_capabilities_t c{s.product, s.chip, 4U, 0U, 96U, 24U, s.radios, s.controllers, false, true,
-                                s.design->data()};
+                                design.data()};
     std::array<char, HAUS_CAPS_JSON_MAX> out{};
     const int n = runtime::formatJson(c, out);
     return n > 0 && out[static_cast<std::size_t>(n)] == '\0' &&
@@ -51,8 +53,9 @@ static_assert([] {
 
 static_assert([] {
     const runtime::Sheet s = runtime::sheet(HAUS_PROFILE_MINI_P4_C5);
+    const runtime::Mask design = *s.design;
     haus_capabilities_t c{s.product, s.chip, s.flashMib, s.psramMib, 192U, 64U, s.radios, s.controllers, true, true,
-                          s.design->data()};
+                          design.data()};
     std::array<char, 400> out{};
     const int n = runtime::formatJson(c, out);
     if (n <= 0 || view(out, n).find(R"("ble":true,)") == std::string_view::npos) return false;
