@@ -26,19 +26,26 @@ src=$nano/targets/$image
 mkdir -p "$out/main"
 cd "$out"
 cp "$nano/targets/CMakeLists.txt" .
-node "$nano/tools/schema.ts"
-cp "$nano/generated/health.h" "$src/main.c" "$nano/components/diagnostics.h" main/
-if [ "$role" = main ]; then
-  mkdir -p main/net main/kitsune main/haus
-  cp "$nano/generated/drivers.h" main/
-  # The whole native core: its headers and every C ABI unit (main/CMakeLists.txt globs native/).
-  mkdir -p main/native
+node "$root/packages/native/tools/health.ts" --check
+cp "$src/main.c" main/
+if [ "$role" = main ] || [ "$role" = net ]; then
+  # Native core headers. main builds every C ABI unit (main/CMakeLists.txt globs native/); the
+  # network coprocessor builds only the health frames it answers.
+  mkdir -p main/haus main/native
   cp "$root"/packages/native/generated/haus/*.h "$root"/packages/native/include/haus/*.h \
      "$root"/packages/native/include/haus/*.hpp main/haus/
   # Header subdirectories (crypto, bus, ...); host profiles stay on hosts.
   for dir in "$root"/packages/native/include/haus/*/; do
     case "$(basename "$dir")" in host) ;; *) cp -R "${dir%/}" main/haus/ ;; esac
   done
+  cp "$nano/components/diagnostics.h" main/
+fi
+if [ "$role" = net ]; then
+  cp "$root/packages/native/src/health/health.cpp" main/native/
+fi
+if [ "$role" = main ]; then
+  mkdir -p main/net main/kitsune
+  cp "$nano/generated/drivers.h" main/
   cp "$root"/packages/native/src/*/*.cpp main/native/
   cp "$nano/components/sha256.h" "$nano/components/clock.h" "$nano/components/storage.h" \
      "$nano/components/partition.h" "$nano/components/metrics.h" "$nano/components/capabilities.h" \
@@ -109,7 +116,7 @@ EOF
   fi
 elif [ "$role" = net ]; then
   cat > main/CMakeLists.txt <<'EOF'
-idf_component_register(SRCS "main.c" INCLUDE_DIRS ".")
+idf_component_register(SRCS "main.c" "native/health.cpp" INCLUDE_DIRS ".")
 target_link_options(${COMPONENT_LIB} INTERFACE
   "-Wl,--wrap=req_ota_begin_handler"
   "-Wl,--wrap=req_ota_write_handler"

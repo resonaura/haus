@@ -6,8 +6,8 @@
   "type": "module",
   "description": "Shared Haus native core: generated C/C++ contracts, portable C++23 components and their C ABI",
   "scripts": {
-    "generate": "node tools/caps.ts",
-    "check": "node tools/caps.ts --check",
-    "test": "node tools/caps.ts --check && node tools/test.ts"
+    "generate": "node tools/caps.ts && node tools/health.ts",
+    "check": "node tools/caps.ts --check && node tools/health.ts --check",
+    "test": "node tools/caps.ts --check && node tools/health.ts --check && node tools/test.ts"
   }
 }

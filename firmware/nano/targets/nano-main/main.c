@@ -45,20 +45,18 @@ static haus_cp_supervisor_t cp_sup;
 static void health(uint32_t id, const uint8_t *data, size_t len, void *context) {
     (void)id;
     (void)context;
-    if (!data || len != HAUS_HEALTH_BYTES || data[0] != HAUS_HEALTH_VERSION) return;
-    unsigned nonce;
-    uint32_t heap;
-    memcpy(&nonce, data + 1, sizeof(nonce));
-    if (!nonce || !atomic_compare_exchange_strong(&expected, &nonce, 0)) return;
-    memcpy(&heap, data + 6, sizeof(heap));
+    haus_health_status_t status;
+    if (!haus_health_parse(data, len, &status)) return;
+    unsigned nonce = status.nonce;
+    if (!atomic_compare_exchange_strong(&expected, &nonce, 0)) return;
     cp_sup.last_heartbeat_mono_ms = (uint64_t)(esp_timer_get_time() / 1000LL);
-    printf("mini-net reset=%u internal=%lu\n", data[5], (unsigned long)heap);
+    printf("mini-net reset=%u internal=%lu\n", status.reason, (unsigned long)status.heap);
 }
 
 static void probe_coprocessor(void) {
-    uint8_t request[HAUS_REQUEST_BYTES] = {HAUS_HEALTH_VERSION};
-    unsigned nonce = esp_random() | 1U;
-    memcpy(request + 1, &nonce, sizeof(nonce));
+    uint8_t request[HAUS_REQUEST_BYTES];
+    const unsigned nonce = esp_random() | 1U;
+    if (!haus_health_request(nonce, request)) return;
     atomic_store(&expected, nonce);
     esp_err_t result = eh_host_peer_data_send(HAUS_HEALTH_REQUEST, request, sizeof(request));
     if (result != ESP_OK) printf("mini-net probe failed: %s\n", esp_err_to_name(result));

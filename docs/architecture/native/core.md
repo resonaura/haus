@@ -50,8 +50,9 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
 | `metrics.h`          | C++23 (`src/runtime`)    | Differential vs C11; degrade enum in `haus/degrade.h`  |
 | `haus/camera.h`      | C++23 (`src/camera`)     | Differential vs C11; shared TS vectors at compile time |
 | `admission.h`        | C++23 (`src/admission`)  | Differential vs C11 on embedded and host registries    |
+| `diagnostics.h`      | C++23 (`src/health`)     | Differential vs C11 and nano-main's inline parse       |
 | `partition.h`        | Stays in `firmware/nano` | ESP-IDF adapter for the snapshot flash and NVS (§6.1)  |
-| Everything else      | C11 in `firmware/nano`   | Next: `diagnostics`, `net/*`, `kitsune`                |
+| Everything else      | C11 in `firmware/nano`   | Next: `net/*`, `kitsune`                               |
 
 ### Scheduler evidence
 
@@ -299,6 +300,22 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
   only the base, a span over a null list, HomeKit category 0, and a `ci` above `INT32_MAX` (it
   wraps negative and is ignored either way).
 
+### Health frame evidence
+
+- `haus/runtime/health.hpp` holds the health frames that nano-main and its network coprocessor
+  exchange over ESP-Hosted peer data: the request, the reply (formerly
+  `components/diagnostics.h`) and its decoding, which nano-main did inline with `memcpy` of
+  native integers. The port writes and reads the correlation bytes and the heap little endian on
+  every host. The bytes are the same on the little-endian ESP chips, and the host tests no longer
+  depend on the host byte order.
+- `schemas/health.json` and its generator `tools/health.ts` moved from `firmware/nano`, so the
+  core does not depend on firmware; `haus/health.h` is generated next to the capability headers.
+  The network coprocessor image compiles only `src/health` from the native core.
+- `tests/health.cpp` compares the C ABI, the C++ API and the C11 code on 400,000 operations:
+  frames of every size around the expected one, any version byte, zero and nonzero nonces, and
+  outputs prefilled so that a refused call that writes anything fails. 18 of 18 mutants are
+  caught.
+
 ### Target configuration
 
 - On ESP-IDF the `CONFIG_IDF_TARGET_*` macros live in `sdkconfig.h`, not on the command line.
@@ -338,7 +355,8 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
   (`haus/crypto/sha256.h`); HBus through `components/hbus.h` (`haus/bus/hbus.h`); snapshots
   through `components/storage.h` (`haus/storage/snapshot.h`); the capability descriptor and
   metrics through `components/capabilities.h` and `components/metrics.h` (`haus/runtime/*.h`);
-  admission through `components/admission.h` (`haus/runtime/admission.h`). Little-endian helpers
+  admission through `components/admission.h` (`haus/runtime/admission.h`); health frames through
+  `components/diagnostics.h` (`haus/runtime/health.h`), in nano-net too. Little-endian helpers
   shared by the formats are in `haus/wire/le.hpp`.
 - `build.sh` and the Matter experiment copy every native header and every `src/<unit>/<unit>.cpp`
   into the IDF project; `main/CMakeLists.txt` globs the units, so a new unit needs no script edit.

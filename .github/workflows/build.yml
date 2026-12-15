@@ -317,7 +317,7 @@ jobs:
       - run: pnpm install --frozen-lockfile --filter @haus/core...
       - name: Check shared wire format and embedded components
         run: |
-          node firmware/nano/tools/schema.ts
+          node packages/native/tools/health.ts --check
           node firmware/nano/tools/coverage.ts
           pnpm --filter @haus/core build
           node firmware/nano/tools/catalog-gen.ts
@@ -327,7 +327,8 @@ jobs:
           node packages/native/tools/lib.ts /tmp/native/libhaus.a
           node packages/native/tools/lib.ts /tmp/native-san/libhaus.a --sanitize
           node packages/native/tools/lib.ts /tmp/native-compact/libhaus.a -DHAUS_EMBEDDED_COMPACT
-          cc -Wall -Wextra -Werror -std=c11 -Ifirmware/nano/components -Ifirmware/nano/generated firmware/nano/fixtures/health.c -o /tmp/health
+          cc -Wall -Wextra -Werror -std=c11 -Ifirmware/nano/components -Ipackages/native/include -Ipackages/native/generated \
+            firmware/nano/fixtures/health.c /tmp/native/libhaus.a -o /tmp/health
           /tmp/health
           cc -Wall -Wextra -Werror -std=c11 -Ifirmware/nano/components -Ifirmware/nano/generated -Ipackages/native/include \
             firmware/nano/fixtures/storage.c /tmp/native/libhaus.a -o /tmp/storage

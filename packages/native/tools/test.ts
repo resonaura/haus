@@ -90,6 +90,12 @@ const runtime: Migrated = {
   references: ['tests/reference/capabilities.c', 'tests/reference/metrics.c'],
 };
 
+const health: Migrated = {
+  test: 'tests/health.cpp',
+  units: ['src/health/health.cpp'],
+  references: ['tests/reference/health.c'],
+};
+
 const admission: Migrated = {
   test: 'tests/admission.cpp',
   units: [
@@ -187,6 +193,7 @@ const cases: Case[] = [
   differential('storage', storage, []),
   differential('storage-nvs', storage, ['-DCONFIG_NVS_ENCRYPTION=1']),
   differential('admission', admission, []),
+  differential('health', health, []),
   differential('runtime', runtime, []),
   differential('runtime-esp32', runtime, ['-DCONFIG_IDF_TARGET_ESP32']),
   differential('runtime-esp32s3', runtime, ['-DCONFIG_IDF_TARGET_ESP32S3']),

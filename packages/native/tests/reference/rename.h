@@ -155,3 +155,6 @@
 #define haus_camera_refusal ref_camera_refusal
 #define haus_local_registry_admit ref_local_registry_admit
 #define haus_advert_admissible ref_advert_admissible
+#define haus_health_request ref_health_request
+#define haus_health_reply ref_health_reply
+#define haus_health_parse ref_health_parse
