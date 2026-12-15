@@ -3,9 +3,10 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { espEmuBinary } from './host.ts';
 import { cache, python, sdk } from './sdk.ts';
 
-const espEmu = join(cache, 'tools/esp-emu/esp-emu-1.5.0-aarch64-apple-darwin/esp-emu');
+const espEmu = espEmuBinary(cache);
 
 function mergeFlash(buildDir: string, chip: string, outName = 'esp-emu-flash.bin'): string {
   const argsJson = JSON.parse(readFileSync(join(buildDir, 'flasher_args.json'), 'utf8')) as {
@@ -118,7 +119,7 @@ async function runHostedPair(
 async function main(): Promise<void> {
   sdk();
   if (!existsSync(espEmu)) {
-    throw new Error(`esp-emu v1.5.0 not found at ${espEmu}`);
+    throw new Error(`esp-emu v1.5.0 not found at ${espEmu}; run pnpm nano emulator`);
   }
 
   const results: Array<Record<string, unknown>> = [];

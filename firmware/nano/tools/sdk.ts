@@ -5,10 +5,11 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import lock from '../sdk-lock.json' with { type: 'json' };
+import { bootstrapPython, idfPython } from './host.ts';
 
 export const root = resolve(import.meta.dirname, '../../..');
 export const cache = resolve(root, '.cache/nano');
-export const python = resolve(cache, 'tools/python_env/idf5.5_py3.12_env/bin/python');
+export const python = idfPython(resolve(cache, 'tools/python_env/idf5.5_py3.12_env'));
 export const sha = (data: Buffer | string) => createHash('sha256').update(data).digest('hex');
 export const git = (...args: string[]) =>
   execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
@@ -58,8 +59,14 @@ export function sdk(bootstrap = false) {
     for (const args of [
       ['install', 'xtensa-esp-elf', 'riscv32-esp-elf', 'esp32ulp-elf', 'esp-rom-elfs'],
       ['install-python-env'],
-    ])
-      execFileSync('python3.12', ['tools/idf_tools.py', ...args], { env, cwd, stdio: 'inherit' });
+    ]) {
+      const [launcher, ...prefix] = bootstrapPython();
+      execFileSync(launcher, [...prefix, 'tools/idf_tools.py', ...args], {
+        env,
+        cwd,
+        stdio: 'inherit',
+      });
+    }
   }
   return lock;
 }

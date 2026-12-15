@@ -4,6 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { closeSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { checkImage, inspectOutput, profile, target } from '../boards/profiles.ts';
+import { installEspEmu } from './host.ts';
 import { cache, git, python, root, sdk, sha } from './sdk.ts';
 
 function inspect(port: string) {
@@ -121,10 +122,13 @@ function build(name: string, lock: ReturnType<typeof sdk>) {
   return report;
 }
 
-function main([command, ...args]: string[]) {
+async function main([command, ...args]: string[]) {
   switch (command) {
     case 'bootstrap':
       if (!args.length) return void sdk(true);
+      break;
+    case 'emulator':
+      if (!args.length) return void console.log(await installEspEmu(cache));
       break;
     case 'check':
       if (!args.length) return void console.log(sdk());
@@ -178,11 +182,11 @@ function main([command, ...args]: string[]) {
       break;
   }
   throw new Error(
-    'Usage: pnpm nano bootstrap | check | ports | inspect <port> | build <role-chip> | bundle <board> | flash --dry-run <role-chip> <port>',
+    'Usage: pnpm nano bootstrap | emulator | check | ports | inspect <port> | build <role-chip> | bundle <board> | flash --dry-run <role-chip> <port>',
   );
 }
 try {
-  main(process.argv.slice(2));
+  await main(process.argv.slice(2));
 } catch (error) {
   console.error(error instanceof Error ? error.message : 'Nano command failed');
   process.exitCode = 1;

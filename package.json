@@ -35,7 +35,7 @@
     "check": "pnpm typecheck && pnpm lint && pnpm rules:check && pnpm format:check && pnpm test && pnpm check:apps",
     "check:apps": "pnpm build:services && pnpm --filter @haus/kitsune test && pnpm --filter @haus/homekit test && pnpm --filter @haus/hub check",
     "package": "pnpm build && pnpm --filter @haus/desktop package",
-    "rules:check": "node scripts/check-engineering-rules.ts && node scripts/check-license-provenance.ts",
+    "rules:check": "node scripts/check-engineering-rules.ts && node scripts/check-license-provenance.ts && node scripts/check-portability.ts",
     "licenses:check": "node scripts/check-license-provenance.ts",
     "architecture:check": "node scripts/check-architecture.ts",
     "nano": "node firmware/nano/tools/cli.ts",

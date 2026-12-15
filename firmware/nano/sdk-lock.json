@@ -4,7 +4,10 @@
     "commit": "735507283d5b2f9fb363a1901172dbd9e847945d",
     "toolsSha256": "113bf865724ddf0c6e554c2da3cd55b39655f0b220fdf5a52ab0518d04dffde3"
   },
-  "hosted": { "tag": "v3.1.0", "commit": "235aca95b52e3501b55eeb610b0275d288edc8c2" },
+  "hosted": {
+    "tag": "v3.1.0",
+    "commit": "235aca95b52e3501b55eeb610b0275d288edc8c2"
+  },
   "secureVersionBits": {
     "esp32": 32,
     "esp32c5": 9,
@@ -12,5 +15,23 @@
     "esp32h2": 16,
     "esp32p4": 16,
     "esp32s3": 16
+  },
+  "espEmu": {
+    "version": "1.5.0",
+    "url": "https://github.com/espressif/esp-emulator/releases/download/v1.5.0/",
+    "assets": {
+      "darwin-arm64": {
+        "name": "esp-emu-1.5.0-aarch64-apple-darwin",
+        "sha256": "92be71a6952934ce0c44dd96754fe94b30156b3e7212edd185ad48de076f3336"
+      },
+      "linux-arm64": {
+        "name": "esp-emu-1.5.0-aarch64-unknown-linux-gnu",
+        "sha256": "db3547cd824963a517a372cd646b63e4182110102934b5a02072af57de9cf48f"
+      },
+      "linux-x64": {
+        "name": "esp-emu-1.5.0-x86_64-unknown-linux-gnu",
+        "sha256": "6913e0dca08023ed0e298499a05ef05518feecfca8c6812ca93ebd9fe5adb9c9"
+      }
+    }
   }
 }

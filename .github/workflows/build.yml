@@ -113,6 +113,12 @@ jobs:
         with:
           bun-version: '1.4.5'
       - run: pnpm install --frozen-lockfile
+      # Phase 78 §55.3: the same portability rules and shared-contract tests on every build host.
+      - name: Check build portability and run core tests on this host
+        shell: bash
+        run: |
+          node scripts/check-portability.ts
+          pnpm exec vitest run packages/core
       - if: matrix.platform == 'linux'
         name: Install Linux build and packaging tools
         run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends cmake g++ libasound2-dev libarchive-tools rpm zstd

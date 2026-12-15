@@ -74,9 +74,13 @@ static void make_ephemeral_tls(SSL_CTX **srv_out, SSL_CTX **cli_out) {
     X509_gmtime_adj(X509_getm_notBefore(cert), -60);
     X509_gmtime_adj(X509_getm_notAfter(cert), 3600);
     X509_set_pubkey(cert, pkey);
-    X509_NAME *name = X509_get_subject_name(cert);
-    X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, (const unsigned char *)"haus.local", -1, -1, 0);
-    X509_set_issuer_name(cert, name);
+    /* OpenSSL 4 returns a const subject name; build one instead so 3.0 through 4.x compile. */
+    X509_NAME *name = X509_NAME_new();
+    assert(name != NULL);
+    assert(X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, (const unsigned char *)"haus.local", -1, -1, 0) == 1);
+    assert(X509_set_subject_name(cert, name) == 1);
+    assert(X509_set_issuer_name(cert, name) == 1);
+    X509_NAME_free(name);
     assert(X509_sign(cert, pkey, EVP_sha256()) > 0);
 
     SSL_CTX *sctx = SSL_CTX_new(TLS_server_method());
