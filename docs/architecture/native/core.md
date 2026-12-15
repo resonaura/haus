@@ -39,8 +39,9 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
 | `clock.h`            | C++23 (`src/clock`)      | Differential vs C11, compile-time calendar checks   |
 | `automation`/`rules` | C++23 (`src/automation`) | Differential vs C11 with re-entrant callbacks       |
 | `storage.h` diag     | C++23 (`src/diag`)       | Covered by the automation differential              |
+| `pool.h`             | C++23 (`src/pool`)       | Differential vs C11, host profile; 32/32 mutations  |
 | `metrics.h` degrade  | Moved (`haus/degrade.h`) | Shared enum, `metrics.h` includes it                |
-| Everything else      | C11 in `firmware/nano`   | Next: `pool`, `protocols`, `hbus`, `storage`        |
+| Everything else      | C11 in `firmware/nano`   | Next: `protocols`, `hbus`, `storage`                |
 
 ### Scheduler evidence
 
@@ -143,13 +144,30 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
   text shrank, and the clock's C entry points that only the engine used are now dropped by the
   linker.
 
+### Bounded resources evidence
+
+- `haus/pool.hpp` holds the commissioning scratch blocks, the commissioning/BLE lifetime, the
+  connection pool, reconnect backoff and the streaming JSON value extractor. Blocks and
+  connections are generic over their storage; `haus/host/pool.hpp` sizes both at runtime. The
+  JSON extractor is generic over the value buffer. Released blocks are cleared with volatile
+  stores, which the optimizer must keep.
+- `tests/pool.cpp` runs the C ABI build, the host profile and the C11 code on 100 seeds of
+  random operations per part (840,000 in all). It compares every result and field, block
+  contents included, so a missing zeroization fails. Structures start full of garbage, so
+  initialisation must clear every field. Connection times include ties and `UINT64_MAX`.
+  Backoff bases go up to `UINT32_MAX`. JSON documents mix real key/value text with byte
+  noise, arrive in random chunks and hit the 64-byte value and stream-length limits. A
+  256-byte value buffer must find the same value wherever both buffers hold it.
+- All 32 mutations fail, many at compile time against the `static_assert`s in
+  `src/pool/pool.cpp`.
+
 ### Consumption
 
 - Firmware consumes the scheduler through `firmware/nano/components/scheduler.h`, which includes
   `haus/scheduler.h`; recovery through `components/net/wifi_recovery.h` (`haus/recovery.h`);
   the state cache through `components/state_sync.h` (`haus/state.h`); the clock through
   `components/clock.h` (`haus/clock.h`); the rule engine through `components/automation.h`
-  (`haus/automation.h`).
+  (`haus/automation.h`); the bounded resources through `components/pool.h` (`haus/pool.h`).
 - `build.sh` and the Matter experiment copy every native header and every `src/<unit>/<unit>.cpp`
   into the IDF project; `main/CMakeLists.txt` globs the units, so a new unit needs no script edit.
 - Host C fixtures link `libhaus.a` from `tools/lib.ts` (plain, `--sanitize` for ASan/UBSan, or

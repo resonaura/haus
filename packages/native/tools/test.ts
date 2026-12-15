@@ -67,6 +67,11 @@ const automation: Migrated = {
   units: ['src/automation/automation.cpp', 'src/clock/clock.cpp', 'src/diag/diag.cpp'],
   references: ['tests/reference/automation.c', 'tests/reference/clock.c', 'tests/reference/diag.c'],
 };
+const pool: Migrated = {
+  test: 'tests/pool.cpp',
+  units: ['src/pool/pool.cpp'],
+  references: ['tests/reference/pool.c'],
+};
 const state: Migrated = {
   test: 'tests/state.cpp',
   units: ['src/state/state.cpp'],
@@ -120,6 +125,7 @@ const cases: Case[] = [
   differential('clock', clock, []),
   differential('automation', automation, []),
   differential('automation-compact', automation, ['-DHAUS_EMBEDDED_COMPACT']),
+  differential('pool', pool, []),
 ];
 
 const out = mkdtempSync(join(tmpdir(), 'haus-native-'));

@@ -338,18 +338,21 @@ jobs:
           cc -Wall -Wextra -Werror -std=c11 -DHAUS_EMBEDDED_COMPACT -Ifirmware/nano/components -Ifirmware/nano/generated -Ipackages/native/include \
             firmware/nano/fixtures/automation.c /tmp/native-compact/libhaus.a -o /tmp/automation-compact
           /tmp/automation-compact
-          cc -Wall -Wextra -Werror -std=c11 -Ifirmware/nano/components -Ifirmware/nano/generated -Ipackages/native/include -Ipackages/native/generated firmware/nano/fixtures/embedded.c -o /tmp/embedded
+          cc -Wall -Wextra -Werror -std=c11 -Ifirmware/nano/components -Ifirmware/nano/generated -Ipackages/native/include -Ipackages/native/generated \
+            firmware/nano/fixtures/embedded.c /tmp/native/libhaus.a -o /tmp/embedded
           /tmp/embedded
           cc -Wall -Wextra -Werror -std=c11 -Ifirmware/nano/components -Ifirmware/nano/generated -Ipackages/native/include -Ipackages/native/generated firmware/nano/fixtures/admission.c -o /tmp/admission
           /tmp/admission
           cc -Wall -Wextra -Werror -std=c11 -pthread -Ifirmware/nano/components -Ifirmware/nano/generated \
+            -Ipackages/native/include \
             firmware/nano/components/net/http.c firmware/nano/components/net/mqtt.c \
-            firmware/nano/fixtures/protocols_e2e.c -lssl -lcrypto -o /tmp/protocols_e2e
+            firmware/nano/fixtures/protocols_e2e.c /tmp/native/libhaus.a -lssl -lcrypto -o /tmp/protocols_e2e
           /tmp/protocols_e2e
           cc -Wall -Wextra -Werror -std=c11 -pthread -Ifirmware/nano/components -Ifirmware/nano/generated \
+            -Ipackages/native/include \
             firmware/nano/components/net/http.c firmware/nano/components/net/hap_crypto.c \
             firmware/nano/components/net/hap.c firmware/nano/components/net/matter.c \
-            firmware/nano/fixtures/hap_matter_e2e.c -lcrypto -o /tmp/hap_matter_e2e
+            firmware/nano/fixtures/hap_matter_e2e.c /tmp/native/libhaus.a -lcrypto -o /tmp/hap_matter_e2e
           /tmp/hap_matter_e2e
           cc -Wall -Wextra -Werror -std=c11 -pthread -Ifirmware/nano/components -Ifirmware/nano/generated \
             -Ipackages/native/include \
@@ -364,10 +367,10 @@ jobs:
             /tmp/native-compact/libhaus.a -o /tmp/reliability_security_compact
           /tmp/reliability_security_compact
           cc -Wall -Wextra -Werror -std=c11 -pthread -DHAUS_DRV_ALL=1 -Ifirmware/nano/components -Ifirmware/nano/generated \
-            -Ipackages/native/generated \
+            -Ipackages/native/include -Ipackages/native/generated \
             firmware/nano/components/net/http.c firmware/nano/components/net/govee.c \
             firmware/nano/components/net/tuya_lan.c firmware/nano/components/net/lan_drivers.c \
-            firmware/nano/fixtures/integrations_e2e.c -lcrypto -o /tmp/integrations_e2e
+            firmware/nano/fixtures/integrations_e2e.c /tmp/native/libhaus.a -lcrypto -o /tmp/integrations_e2e
           /tmp/integrations_e2e
           cc -Wall -Wextra -Werror -std=c11 -fsanitize=address,undefined -O2 -Ifirmware/nano/components \
             -Ipackages/native/include firmware/nano/fixtures/scheduler_recovery_chaos.c /tmp/native-san/libhaus.a \

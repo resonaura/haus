@@ -129,7 +129,8 @@ PASS; Hub api/capabilities/foundation/cluster-servers 11 files / 48 PASS; mobile
 | `a7bb19c7` | §5.2 clock in C++23 (constexpr calendar/DST proofs); one native archive (`tools/lib.ts`) for fixtures, IDF images glob the units                 | DIFFERENTIAL_VERIFIED (8 mutations caught), BUILD_VERIFIED `main-esp32` (+272 B)                           |
 | `8a5cee15` | CI: LTTB latency judged on warm runs (Intel macOS runner failed one cold 194 ms timing)                                                          | Test PASS locally; next CI run                                                                             |
 | `95c99da0` | §5.2 rule engine and diagnostics ring in C++23, host profile, re-entrant differential vs the C11 engine                                          | DIFFERENTIAL_VERIFIED (2 layouts), BUILD_VERIFIED `main-esp32` (−176 B), all host fixtures PASS            |
-| _next_     | Queued mode keeps arrival order; a refused trigger no longer stalls the queue                                                                    | Regression tests (C engine fails them), 29/32 mutations (3 unreachable), host fixtures PASS                |
+| `457771cf` | Queued mode keeps arrival order; a refused trigger no longer stalls the queue                                                                    | Regression tests (C engine fails them), 29/32 mutations (3 unreachable), host fixtures PASS                |
+| _next_     | §5.2 bounded resources in C++23, host profile; CI fixes for the LTTB test type and a GCC loop warning                                            | DIFFERENTIAL_VERIFIED (32/32 mutations), BUILD_VERIFIED 3 main images, budgets PASS                        |
 
 Live audit (read-only, `docs/history/2026-12-14-phase78-live-audit.md`): the busy "MainThread" is
 the Hub itself (≈770 MB RSS); two identical idle Kitsune Python workers held ≈408 MB PSS — the

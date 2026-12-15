@@ -1,31 +1,27 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-#pragma once
+/*
+ * Retired C11 bounded resources (formerly firmware/nano/components/pool.h), kept unchanged as
+ * the differential oracle for haus/pool.hpp. Built with tests/reference/rename.h (ref_*).
+ */
 
-#include <stdbool.h>
-#include <stddef.h>
-#include <stdint.h>
+#include "haus/pool.h"
+
 #include <string.h>
 
-#include "sha256.h"
+static void zeroize(void *ptr, size_t len) {
+    volatile uint8_t *p = (volatile uint8_t *)ptr;
+    for (size_t i = 0; i < len; ++i) p[i] = 0U;
+}
 
 // Fixed-block commissioning & session scratch pool (zero malloc/free fragmentation).
-#define HAUS_COMM_POOL_SLOTS 4U
-#define HAUS_COMM_BLOCK_BYTES 512U
 
-typedef struct {
-    uint8_t blocks[HAUS_COMM_POOL_SLOTS][HAUS_COMM_BLOCK_BYTES];
-    uint8_t in_use[HAUS_COMM_POOL_SLOTS];
-    uint32_t peak_used;
-    uint32_t alloc_failures;
-} haus_comm_pool_t;
-
-static inline void haus_comm_pool_init(haus_comm_pool_t *pool) {
+void haus_comm_pool_init(haus_comm_pool_t *pool) {
     if (!pool) return;
     memset(pool, 0, sizeof(*pool));
 }
 
-static inline uint8_t *haus_comm_pool_acquire(haus_comm_pool_t *pool, size_t min_bytes) {
+uint8_t *haus_comm_pool_acquire(haus_comm_pool_t *pool, size_t min_bytes) {
     if (!pool || min_bytes == 0U || min_bytes > HAUS_COMM_BLOCK_BYTES) {
         if (pool) pool->alloc_failures++;
         return NULL;
@@ -45,11 +41,11 @@ static inline uint8_t *haus_comm_pool_acquire(haus_comm_pool_t *pool, size_t min
     return pool->blocks[free_idx];
 }
 
-static inline bool haus_comm_pool_release(haus_comm_pool_t *pool, uint8_t *ptr) {
+bool haus_comm_pool_release(haus_comm_pool_t *pool, uint8_t *ptr) {
     if (!pool || !ptr) return false;
     for (size_t i = 0; i < HAUS_COMM_POOL_SLOTS; ++i) {
         if (pool->blocks[i] == ptr && pool->in_use[i]) {
-            haus_zeroize(pool->blocks[i], HAUS_COMM_BLOCK_BYTES);
+            zeroize(pool->blocks[i], HAUS_COMM_BLOCK_BYTES);
             pool->in_use[i] = 0U;
             return true;
         }
@@ -57,11 +53,11 @@ static inline bool haus_comm_pool_release(haus_comm_pool_t *pool, uint8_t *ptr) 
     return false;
 }
 
-static inline void haus_comm_pool_release_all(haus_comm_pool_t *pool) {
+void haus_comm_pool_release_all(haus_comm_pool_t *pool) {
     if (!pool) return;
     for (size_t i = 0; i < HAUS_COMM_POOL_SLOTS; ++i) {
         if (pool->in_use[i]) {
-            haus_zeroize(pool->blocks[i], HAUS_COMM_BLOCK_BYTES);
+            zeroize(pool->blocks[i], HAUS_COMM_BLOCK_BYTES);
             pool->in_use[i] = 0U;
         }
     }
@@ -69,22 +65,8 @@ static inline void haus_comm_pool_release_all(haus_comm_pool_t *pool) {
 
 // Lifetime-based memory reuse & lazy commissioning/BLE resource manager.
 // Separates ephemeral commissioning/BLE lifetimes from steady-state hub operation.
-typedef enum {
-    HAUS_LIFE_STEADY = 0,
-    HAUS_LIFE_COMMISSIONING = 1,
-} haus_lifetime_phase_t;
 
-typedef struct {
-    haus_lifetime_phase_t phase;
-    bool ble_active;
-    bool ble_release_permitted;
-    uint32_t commissioning_cycles;
-    uint32_t ble_releases;
-    uint64_t phase_entered_mono_ms;
-    uint32_t max_commissioning_ms;
-} haus_lifetime_mgr_t;
-
-static inline void haus_lifetime_init(haus_lifetime_mgr_t *m, bool ble_release_permitted,
+void haus_lifetime_init(haus_lifetime_mgr_t *m, bool ble_release_permitted,
                                       uint32_t max_commissioning_ms) {
     if (!m) return;
     memset(m, 0, sizeof(*m));
@@ -93,7 +75,7 @@ static inline void haus_lifetime_init(haus_lifetime_mgr_t *m, bool ble_release_p
     m->max_commissioning_ms = max_commissioning_ms ? max_commissioning_ms : 180000U;
 }
 
-static inline bool haus_lifetime_begin_commissioning(haus_lifetime_mgr_t *m, bool needs_ble,
+bool haus_lifetime_begin_commissioning(haus_lifetime_mgr_t *m, bool needs_ble,
                                                      uint64_t now_mono_ms) {
     if (!m || m->phase == HAUS_LIFE_COMMISSIONING) return false;
     m->phase = HAUS_LIFE_COMMISSIONING;
@@ -104,7 +86,7 @@ static inline bool haus_lifetime_begin_commissioning(haus_lifetime_mgr_t *m, boo
 }
 
 // Returns true when BLE controller memory can be released back to internal heap after commissioning.
-static inline bool haus_lifetime_end_commissioning(haus_lifetime_mgr_t *m, haus_comm_pool_t *pool,
+bool haus_lifetime_end_commissioning(haus_lifetime_mgr_t *m, haus_comm_pool_t *pool,
                                                    bool ble_still_required_by_devices) {
     if (!m) return false;
     haus_comm_pool_release_all(pool);
@@ -118,30 +100,14 @@ static inline bool haus_lifetime_end_commissioning(haus_lifetime_mgr_t *m, haus_
 }
 
 // Shared bounded connection & crypto-context pool with LRU eviction of idle non-critical slots.
-#define HAUS_CONN_POOL_CAP 6U
 
-typedef struct {
-    uint8_t in_use;
-    uint8_t critical_automation;
-    uint8_t proto_tag; // 1=HTTP, 2=HTTPS, 3=MQTT, 4=HAP, 5=MATTER
-    uint32_t device_id;
-    int fd;
-    uint64_t last_used_mono_ms;
-} haus_conn_slot_t;
-
-typedef struct {
-    haus_conn_slot_t slots[HAUS_CONN_POOL_CAP];
-    uint32_t evictions;
-    uint32_t rejected;
-} haus_conn_pool_t;
-
-static inline void haus_conn_pool_init(haus_conn_pool_t *cp) {
+void haus_conn_pool_init(haus_conn_pool_t *cp) {
     if (!cp) return;
     memset(cp, 0, sizeof(*cp));
     for (size_t i = 0; i < HAUS_CONN_POOL_CAP; ++i) cp->slots[i].fd = -1;
 }
 
-static inline haus_conn_slot_t *haus_conn_pool_acquire(haus_conn_pool_t *cp, uint32_t device_id,
+haus_conn_slot_t *haus_conn_pool_acquire(haus_conn_pool_t *cp, uint32_t device_id,
                                                        uint8_t proto_tag, bool critical,
                                                        uint64_t now_mono_ms, int *evicted_fd) {
     if (evicted_fd) *evicted_fd = -1;
@@ -184,14 +150,8 @@ static inline haus_conn_slot_t *haus_conn_pool_acquire(haus_conn_pool_t *cp, uin
 }
 
 // Capped exponential reconnect backoff (1s -> 2s -> 4s ... capped at max_ms).
-typedef struct {
-    uint32_t base_ms;
-    uint32_t max_ms;
-    uint8_t failures;
-    uint64_t next_retry_mono_ms;
-} haus_backoff_t;
 
-static inline void haus_backoff_init(haus_backoff_t *b, uint32_t base_ms, uint32_t max_ms) {
+void haus_backoff_init(haus_backoff_t *b, uint32_t base_ms, uint32_t max_ms) {
     if (!b) return;
     b->base_ms = base_ms ? base_ms : 1000U;
     b->max_ms = max_ms >= b->base_ms ? max_ms : b->base_ms;
@@ -199,13 +159,13 @@ static inline void haus_backoff_init(haus_backoff_t *b, uint32_t base_ms, uint32
     b->next_retry_mono_ms = 0ULL;
 }
 
-static inline void haus_backoff_reset(haus_backoff_t *b) {
+void haus_backoff_reset(haus_backoff_t *b) {
     if (!b) return;
     b->failures = 0U;
     b->next_retry_mono_ms = 0ULL;
 }
 
-static inline uint32_t haus_backoff_record_failure(haus_backoff_t *b, uint64_t now_mono_ms) {
+uint32_t haus_backoff_record_failure(haus_backoff_t *b, uint64_t now_mono_ms) {
     if (!b) return 0U;
     uint32_t shift = b->failures < 16U ? b->failures : 16U;
     uint64_t wait = (uint64_t)b->base_ms << shift;
@@ -215,25 +175,13 @@ static inline uint32_t haus_backoff_record_failure(haus_backoff_t *b, uint64_t n
     return (uint32_t)wait;
 }
 
-static inline bool haus_backoff_ready(const haus_backoff_t *b, uint64_t now_mono_ms) {
+bool haus_backoff_ready(const haus_backoff_t *b, uint64_t now_mono_ms) {
     return b && now_mono_ms >= b->next_retry_mono_ms;
 }
 
 // Streaming bounded JSON primitive extractor (zero full-body buffering).
-typedef struct {
-    const char *key;
-    size_t key_len;
-    uint8_t state;
-    size_t matched;
-    bool in_quotes;
-    bool escaped;
-    char value[64];
-    size_t value_len;
-    size_t total_seen;
-    size_t max_stream_bytes;
-} haus_json_stream_t;
 
-static inline void haus_json_stream_init(haus_json_stream_t *s, const char *key,
+void haus_json_stream_init(haus_json_stream_t *s, const char *key,
                                          size_t max_stream_bytes) {
     memset(s, 0, sizeof(*s));
     s->key = key;
@@ -241,7 +189,7 @@ static inline void haus_json_stream_init(haus_json_stream_t *s, const char *key,
     s->max_stream_bytes = max_stream_bytes ? max_stream_bytes : 32768U;
 }
 
-static inline void haus_json_stream_feed(haus_json_stream_t *s, const uint8_t *chunk, size_t len) {
+void haus_json_stream_feed(haus_json_stream_t *s, const uint8_t *chunk, size_t len) {
     if (!s || !chunk || !s->key || s->key_len == 0U || s->state >= 4U) return;
     for (size_t i = 0; i < len && s->state < 4U; ++i) {
         if (++s->total_seen > s->max_stream_bytes) {
@@ -313,6 +261,6 @@ static inline void haus_json_stream_feed(haus_json_stream_t *s, const uint8_t *c
     }
 }
 
-static inline bool haus_json_stream_found(const haus_json_stream_t *s) {
+bool haus_json_stream_found(const haus_json_stream_t *s) {
     return s && s->state == 4U;
 }
