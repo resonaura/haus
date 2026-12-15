@@ -35,6 +35,10 @@ if [ "$role" = main ]; then
   mkdir -p main/native
   cp "$root"/packages/native/generated/haus/*.h "$root"/packages/native/include/haus/*.h \
      "$root"/packages/native/include/haus/*.hpp main/haus/
+  # Header subdirectories (crypto, bus, ...); host profiles stay on hosts.
+  for dir in "$root"/packages/native/include/haus/*/; do
+    case "$(basename "$dir")" in host) ;; *) cp -R "${dir%/}" main/haus/ ;; esac
+  done
   cp "$root"/packages/native/src/*/*.cpp main/native/
   cp "$nano/components/sha256.h" "$nano/components/clock.h" "$nano/components/storage.h" \
      "$nano/components/partition.h" "$nano/components/metrics.h" "$nano/components/capabilities.h" \

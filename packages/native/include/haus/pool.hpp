@@ -10,6 +10,7 @@
 
 #pragma once
 
+#include "haus/crypto/secure.hpp"
 #include "haus/pool.h"
 
 #include <algorithm>
@@ -41,15 +42,8 @@ concept Connections = requires(C &c) {
     { c.rejected } -> std::convertible_to<std::uint32_t>;
 };
 
-/** Overwrites secrets in a way the optimizer must keep (volatile stores outside constant evaluation). */
-constexpr void zeroize(std::span<std::uint8_t> bytes) {
-    if consteval {
-        std::ranges::fill(bytes, std::uint8_t{0});
-    } else {
-        volatile std::uint8_t *p = bytes.data();
-        for (std::size_t i = 0; i < bytes.size(); ++i) p[i] = 0U;
-    }
-}
+/** Released blocks are wiped with the shared secret zeroization (haus/crypto/secure.hpp). */
+using crypto::zeroize;
 
 // Scratch blocks.
 

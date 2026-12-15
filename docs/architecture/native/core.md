@@ -10,6 +10,7 @@
 | ------------------------- | ----------------------------------------------------------- |
 | `include/haus/*.h`        | C ABI headers; C11 firmware code includes these unchanged   |
 | `include/haus/*.hpp`      | C++23 algorithm headers, embedded-safe (no heap, no RTTI)   |
+| `include/haus/<area>/*`   | Newer components by area (`crypto`, `bus`), same split      |
 | `include/haus/host/*.hpp` | Host-profile storage (runtime capacities) for the same code |
 | `src/<subsystem>/*.cpp`   | C ABI implementations over the C++ algorithms               |
 | `generated/haus/*`        | Headers generated from the TypeScript contracts             |
@@ -42,8 +43,10 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
 | `pool.h`             | C++23 (`src/pool`)       | Differential vs C11, host profile; 32/32 mutations  |
 | `net/policy.h`       | C++23 (`src/policy`)     | Differential vs C11, 39/40 mutations (1 equivalent) |
 | `protocols.h`        | C++23 (`src/protocols`)  | Differential vs C11, host registry, Matter grid     |
+| `sha256.h`           | C++23 (`src/sha256`)     | Differential vs C11, RFC vectors at compile time    |
+| `hbus.h`             | C++23 (`src/hbus`)       | Differential vs C11; two bugs fixed                 |
 | `metrics.h` degrade  | Moved (`haus/degrade.h`) | Shared enum, `metrics.h` includes it                |
-| Everything else      | C11 in `firmware/nano`   | Next: `hbus`, `storage`, `partition`                |
+| Everything else      | C11 in `firmware/nano`   | Next: `storage`, `partition`, `capabilities`        |
 
 ### Scheduler evidence
 
@@ -181,6 +184,38 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
   check, since every such address reaches the final "not private" answer anyway.
 - Unknown protocol values must stay within the enum's range (0..31); C++ does not allow others.
 
+### Digest and HBus evidence
+
+- `haus/crypto/sha256.hpp` holds SHA-256, HMAC-SHA256 and HKDF-SHA256 (outputs of at most 64
+  bytes), constexpr and heap-free. `src/sha256/sha256.cpp` checks the FIPS 180-2 examples,
+  RFC 4231 cases 1-4, 6 and 7 and RFC 5869 cases 1 and 3 at compile time; the test adds the
+  million-`a` vector. `haus/crypto/secure.hpp` holds the zeroization and constant-time comparison
+  that the pool now shares. Trust domains moved to `haus/crypto/trust.h`.
+- `haus/bus/hbus.hpp` holds HBus v2: CRC-16/CCITT-FALSE, COBS, per-session HKDF keys, truncated
+  HMAC tags bound to the domain and both boot epochs, and the coprocessor supervisor. HBus has
+  fixed protocol sizes, so there is no host profile.
+- Two bugs found in the port and fixed:
+  - an unauthenticated frame could decode with 272 payload bytes, 16 more than
+    `HAUS_HBUS_MAX_PAYLOAD`, the extra bytes landing in the tag field. Such frames are now
+    refused;
+  - every handshake cleared the watchdog's reset count, and the watchdog only runs while
+    online, so the count never passed one and `FAULTED` was unreachable. The count is now
+    cleared by an accepted heartbeat or health frame and saturates.
+- `tests/hbus.cpp` streams random messages in random pieces (empty and null pieces included)
+  and compares whole contexts after every call. Keys straddle the block size; salts, infos and
+  output lengths straddle the 64-byte bound. COBS inputs cover every zero density and output
+  sizes around the exact need, with buffers over-allocated to catch writes past the stated
+  capacity. Frames are corrupted, truncated, re-sealed with a valid CRC but a wrong tag,
+  oversized, and unpacked under matching and mismatching sessions. Each supervisor operation
+  starts all three implementations from the same state. The C11 result, with the watchdog fix
+  applied, must equal the port's.
+- Images shrink by about 1 KB (main-esp32 705,600 B, S3 704,960 B, P4 595,712 B): SHA-256 had
+  been inlined into every unit that used it.
+- 51 of 52 mutations fail: 40 at compile time, 11 in the differential. Two first survived (the
+  exclusive timeout and the saturation); a directed check now covers each, and the generator now
+  reaches both. The last is equivalent: an absent HKDF salt and 32 zero bytes give the same HMAC
+  key.
+
 ### Target configuration
 
 - On ESP-IDF the `CONFIG_IDF_TARGET_*` macros live in `sdkconfig.h`, not on the command line.
@@ -206,7 +241,8 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
   `components/clock.h` (`haus/clock.h`); the rule engine through `components/automation.h`
   (`haus/automation.h`); the bounded resources through `components/pool.h` (`haus/pool.h`); the policy through
   `components/net/policy.h` (`haus/policy.h`); the registry, TLV8 and Matter admission through
-  `components/protocols.h` (`haus/protocols.h`).
+  `components/protocols.h` (`haus/protocols.h`); digests through `components/sha256.h`
+  (`haus/crypto/sha256.h`); HBus through `components/hbus.h` (`haus/bus/hbus.h`).
 - `build.sh` and the Matter experiment copy every native header and every `src/<unit>/<unit>.cpp`
   into the IDF project; `main/CMakeLists.txt` globs the units, so a new unit needs no script edit.
 - Host C fixtures link `libhaus.a` from `tools/lib.ts` (plain, `--sanitize` for ASan/UBSan, or

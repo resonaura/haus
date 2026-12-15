@@ -72,6 +72,12 @@ const pool: Migrated = {
   units: ['src/pool/pool.cpp'],
   references: ['tests/reference/pool.c'],
 };
+const hbus: Migrated = {
+  test: 'tests/hbus.cpp',
+  units: ['src/sha256/sha256.cpp', 'src/hbus/hbus.cpp'],
+  references: ['tests/reference/sha256.c', 'tests/reference/hbus.c'],
+};
+
 const protocols: Migrated = {
   test: 'tests/protocols.cpp',
   units: ['src/policy/policy.cpp', 'src/protocols/protocols.cpp'],
@@ -139,6 +145,7 @@ const cases: Case[] = [
   differential('pool', pool, []),
   differential('protocols', protocols, []),
   differential('protocols-compact', protocols, ['-DHAUS_EMBEDDED_COMPACT']),
+  differential('hbus', hbus, []),
 ];
 
 const out = mkdtempSync(join(tmpdir(), 'haus-native-'));

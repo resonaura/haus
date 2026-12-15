@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "haus/crypto/trust.h"
 #include "haus/diag.h"
 #include "sha256.h"
 
@@ -18,12 +19,6 @@
 #define HAUS_SNAPSHOT_CHUNK_BYTES 128U
 #define HAUS_WEAR_WINDOW_MS (3600ULL * 1000ULL)
 #define HAUS_WEAR_RING_MAX 64U
-#define HAUS_TRUST_KEY_BYTES 32U
-
-typedef enum {
-    HAUS_DOMAIN_DEV = 1,
-    HAUS_DOMAIN_PROD = 2,
-} haus_trust_domain_t;
 
 typedef enum {
     HAUS_STORE_OK = 0,
