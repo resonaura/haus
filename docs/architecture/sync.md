@@ -70,9 +70,19 @@ Tests: `apps/hub/test/sync/journal.test.ts` (SQLite, and PostgreSQL with
 `HAUS_TEST_PG_CATALOG_URL`), `apps/hub/test/sync/http.test.ts`,
 `packages/core/test/sync/{serve,engine}.test.ts`.
 
+## Mobile
+
+`apps/mobile/src/home/hub-feed.ts` keeps the Mobile home current. Against a Hub with
+`/api/sync` it bootstraps from snapshots (`device`, `room`, `scene`, `state`), opens the live
+socket in the foreground (`hub-live.ts`, React Native WebSocket with the bearer header) and pulls
+deltas when `sync` or `devices` notices arrive. It polls (default 4 s) only while that socket is
+down. Against an older Hub (`404`) it keeps the previous four-request REST refresh. The socket
+closes when the app leaves the foreground.
+
 ## Not done yet
 
 - `history` stream with gaps and storage-provider acknowledgements (`POST /api/sync/ack`, §53).
 - Preferences, groups and schedules in the config stream.
-- Mobile, Desktop and Web clients still poll; moving them onto these endpoints and the `sync`
-  live notice is §26–§27.
+- Desktop and Web still poll (§27); Mobile keeps replicas in memory only, its encrypted MMKV
+  snapshot cache still covers cold start and offline display (§26.2), and background sync
+  (§26.3) is not built.
