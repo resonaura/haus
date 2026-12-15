@@ -378,6 +378,12 @@ jobs:
         run: |
           node firmware/nano/tools/budget.ts --require-all
           node firmware/nano/tools/sbom.ts
+      # Phase 78 §5.1: measure the C++23 baseline on the host GCC and every bootstrapped ESP-IDF
+      # cross compiler instead of assuming it from version numbers.
+      - name: Probe C++ toolchains
+        run: |
+          node packages/native/tools/probe.ts --require > /tmp/toolchains.json
+          node -e "for (const t of JSON.parse(require('fs').readFileSync('/tmp/toolchains.json','utf8'))) console.log(t.id, '|', t.version, '|', t.modes.join(' '), '| expected', t.features.__cpp_lib_expected ?? '-', '| 64-bit atomics lock-free', t.features.__GCC_ATOMIC_LLONG_LOCK_FREE ?? '-', '| embedded', t.embeddedProfile === 'ok' ? 'ok' : 'FAIL', '| lto', t.lto)" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Record image sizes in the job summary
         run: |
           for report in .cache/nano/nano-*/size.txt; do
