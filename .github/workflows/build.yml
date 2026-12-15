@@ -304,6 +304,11 @@ jobs:
             ca-certificates git curl build-essential cmake ninja-build python3.12 python3.12-venv \
             python3-pip libusb-1.0-0 libffi-dev libssl-dev xz-utils unzip
       - uses: actions/checkout@v7.0.1
+      # The container runs as root while the workspace belongs to the runner user; the build
+      # scripts read the commit (SOURCE_DATE_EPOCH, image metadata) after checkout's own exception
+      # is gone.
+      - name: Trust the workspace checkout inside the container
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: pnpm/action-setup@v6.1.1
       - uses: actions/setup-node@v7.2.0
         with:
