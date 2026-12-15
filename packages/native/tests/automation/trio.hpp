@@ -21,6 +21,7 @@ class Trio {
     World abi{Impl::Abi};
     World ref{Impl::Ref};
     World host{Impl::Host};
+    bool oracle = true; // false: the C11 engine runs but is not compared (queued mode)
 
     /** `utc` 0 leaves wall time untrusted. */
     Trio(haus_auto_engine_t &a, haus_auto_engine_t &r, autom::Host &h, uint64_t mono, int64_t utc) {
@@ -44,7 +45,8 @@ class Trio {
     /** Runs `op` on each world in turn; the results must agree. Returns that result. */
     template <typename Op> auto each(const char *what, Op op) {
         const auto a = op(abi);
-        if (op(ref) != a || op(host) != a) fail(what);
+        const auto r = op(ref);
+        if ((oracle && r != a) || op(host) != a) fail(what);
         return a;
     }
 
@@ -53,7 +55,7 @@ class Trio {
     }
 
     void compare() {
-        sameWorld(abi, ref);
+        if (oracle) sameWorld(abi, ref);
         sameWorld(abi, host);
         gCommands += abi.calls.size();
         for (World *w : worlds()) w->calls.clear();

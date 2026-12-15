@@ -10,6 +10,8 @@
 
 #include "trio.hpp"
 
+#include <utility>
+
 namespace autotest {
 
 struct Engines {
@@ -124,10 +126,111 @@ inline void fullPool(const Engines &e, uint8_t triggers, uint8_t conditions, uin
     t.compare();
 }
 
+/** Started trigger sequences of `rule`, oldest first, from a world's history. */
+inline std::vector<uint64_t> started(World &w, uint32_t rule) {
+    std::vector<uint64_t> seqs;
+    const uint32_t count = w.c != nullptr ? w.c->history_count : w.host->history_count;
+    for (uint32_t i = count; i-- > 0;) {
+        const haus_history_record_t *rec =
+            w.c != nullptr ? autom::history(*w.c, i) : autom::history(*w.host, i);
+        if (rec->rule_id == rule) seqs.push_back(rec->trigger_seq);
+    }
+    return seqs;
+}
+
+inline haus_rule_t queuedRule(uint32_t id, uint32_t type) {
+    haus_rule_t r = eventRule(id, type, 2U);
+    r.mode = HAUS_MODE_QUEUED;
+    r.steps[0].kind = HAUS_STEP_DELAY;
+    r.steps[0].u.delay_ms = 1000U;
+    return r;
+}
+
+/** Queued triggers start in arrival order even after other rules free earlier queue entries. */
+inline void queueOrder(const Engines &e) {
+    gStep = -14;
+    Trio t(e.abi, e.ref, e.host, 1000U, kNoon);
+    t.oracle = false;
+    for (World *w : t.worlds()) {
+        w->accept = true;
+        onRule(*w, queuedRule(1U, 5U));
+        onRule(*w, queuedRule(2U, 6U));
+        for (const auto [type, seq] : {std::pair{5U, 1U}, {6U, 2U}, {5U, 3U}, {6U, 4U}, {5U, 5U}})
+            onEvent(*w, type, 0U, seq);
+    }
+    t.advance(1000U);
+    t.each("queue tick", [](World &w) { return onTick(w); });
+    t.each("late trigger", [](World &w) { return onEvent(w, 5U, 0U, 6U); });
+    for (int i = 0; i < 4; ++i) {
+        t.advance(1000U);
+        t.each("queue drain", [](World &w) { return onTick(w); });
+    }
+    t.compare();
+    const std::vector<uint64_t> fifo{1U, 3U, 5U, 6U};
+    check(started(t.abi, 1U) == fifo && started(t.host, 1U) == fifo, "queued triggers run in arrival order");
+    check(started(t.ref, 1U) == std::vector<uint64_t>{1U, 3U, 6U, 5U}, "the C11 engine reordered them");
+}
+
+/** A dequeued trigger refused by its conditions hands its turn on instead of stalling the queue. */
+inline void queueRefusal(const Engines &e) {
+    gStep = -15;
+    Trio t(e.abi, e.ref, e.host, 1000U, kNoon);
+    t.oracle = false;
+    haus_rule_t r = queuedRule(7U, 8U);
+    r.cond_count = 1U;
+    r.conditions[0].kind = HAUS_COND_STATE;
+    r.conditions[0].u.state = {1U, HAUS_OP_EQ, 1U, 1};
+    for (World *w : t.worlds()) {
+        w->accept = true;
+        onRule(*w, r);
+        cell(*w, 1U, 1U) = 1;
+        for (const uint64_t seq : {11U, 12U, 13U}) onEvent(*w, 8U, 0U, seq);
+        cell(*w, 1U, 1U) = 0; // conditions now fail for the queued triggers
+    }
+    t.advance(1000U);
+    t.each("refusal tick", [](World &w) { return onTick(w); });
+    t.compare();
+    const std::vector<uint64_t> all{11U, 12U, 13U};
+    check(started(t.abi, 7U) == all && started(t.host, 7U) == all && t.abi.c->queue[0].in_use == 0U,
+          "both queued triggers had their turn");
+    check(started(t.ref, 7U) == std::vector<uint64_t>{11U, 12U} && t.ref.c->queue[1].in_use != 0U &&
+              autom::detail::activeFor(*t.ref.c, 7U) == 0U,
+          "the C11 engine stranded the last trigger");
+}
+
+/** Cancelling one rule keeps the other rule's queued triggers in order; the per-rule limit holds. */
+inline void queueCancel(const Engines &e) {
+    gStep = -16;
+    Trio t(e.abi, e.ref, e.host, 1000U, kNoon);
+    t.oracle = false;
+    std::vector<uint32_t> cancelled;
+    for (World *w : t.worlds()) {
+        w->accept = true;
+        onRule(*w, queuedRule(1U, 5U));
+        onRule(*w, queuedRule(2U, 6U));
+        for (uint64_t seq = 1; seq <= 6U; ++seq) onEvent(*w, 5U + static_cast<uint32_t>(seq % 2U == 0U), 0U, seq);
+        for (uint64_t seq = 7; seq <= 7U + HAUS_MAX_QUEUE_PER_RULE; ++seq) onEvent(*w, 6U, 0U, seq);
+        cancelled.push_back(onCancel(*w, 1U));
+    }
+    check(cancelled == std::vector<uint32_t>(3U, 3U), "one run and two queued triggers cancelled");
+    check(t.abi.c->queue_drops == 3U && t.ref.c->queue_drops == 3U && t.host.host->queue_drops == 3U,
+          "the per-rule queue limit drops the same triggers");
+    for (int i = 0; i < 6; ++i) {
+        t.advance(1000U);
+        t.each("cancel drain", [](World &w) { return onTick(w); });
+    }
+    t.compare();
+    const std::vector<uint64_t> rest{2U, 4U, 6U, 7U, 8U};
+    check(started(t.abi, 2U) == rest && started(t.host, 2U) == rest, "the other rule kept its order");
+}
+
 inline void directed(const Engines &e) {
     dedupWindow(e);
     cascadeDepth(e);
     parallelEdge(e);
+    queueOrder(e);
+    queueRefusal(e);
+    queueCancel(e);
     fullPool(e, HAUS_MAX_TRIGGERS_PER_RULE, 0U, 1U, HAUS_POOL_TRIGGERS / HAUS_MAX_TRIGGERS_PER_RULE);
     fullPool(e, 1U, HAUS_MAX_CONDS_PER_RULE, 1U, HAUS_POOL_CONDS / HAUS_MAX_CONDS_PER_RULE);
     fullPool(e, 1U, 0U, HAUS_MAX_STEPS_PER_RULE, HAUS_POOL_STEPS / HAUS_MAX_STEPS_PER_RULE);

@@ -128,7 +128,8 @@ PASS; Hub api/capabilities/foundation/cluster-servers 11 files / 48 PASS; mobile
 | `ca65f9d6` | §5.2/§7.2 state cache and delta codec in C++23: bounded reader/writer, `std::expected` errors, atomic encode (fixes lost dirty bits on overflow) | DIFFERENTIAL_VERIFIED (2 layouts, golden vectors, truncation/bit-flip sweep), BUILD_VERIFIED 3 main images |
 | `a7bb19c7` | §5.2 clock in C++23 (constexpr calendar/DST proofs); one native archive (`tools/lib.ts`) for fixtures, IDF images glob the units                 | DIFFERENTIAL_VERIFIED (8 mutations caught), BUILD_VERIFIED `main-esp32` (+272 B)                           |
 | `8a5cee15` | CI: LTTB latency judged on warm runs (Intel macOS runner failed one cold 194 ms timing)                                                          | Test PASS locally; next CI run                                                                             |
-| _next_     | §5.2 rule engine and diagnostics ring in C++23, host profile, re-entrant differential vs the C11 engine                                          | DIFFERENTIAL_VERIFIED (2 layouts, 25/28 mutations, 3 unreachable), BUILD_VERIFIED `main-esp32` (−176 B)    |
+| `95c99da0` | §5.2 rule engine and diagnostics ring in C++23, host profile, re-entrant differential vs the C11 engine                                          | DIFFERENTIAL_VERIFIED (2 layouts), BUILD_VERIFIED `main-esp32` (−176 B), all host fixtures PASS            |
+| _next_     | Queued mode keeps arrival order; a refused trigger no longer stalls the queue                                                                    | Regression tests (C engine fails them), 29/32 mutations (3 unreachable), host fixtures PASS                |
 
 Live audit (read-only, `docs/history/2026-12-14-phase78-live-audit.md`): the busy "MainThread" is
 the Hub itself (≈770 MB RSS); two identical idle Kitsune Python workers held ≈408 MB PSS — the

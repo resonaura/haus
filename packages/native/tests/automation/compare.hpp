@@ -152,4 +152,20 @@ inline void sameWorld(const World &a, const World &b) {
     check(a.state == b.state, "device state");
 }
 
+/**
+ * Queue invariants of the fixed engine: queued triggers are contiguous at the front (so array
+ * order is arrival order), and every rule with queued triggers has an active run.
+ */
+template <autom::Engine E> void queueSound(const E &e) {
+    bool gap = false;
+    for (const haus_queued_trigger_t &q : e.queue) {
+        if (q.in_use == 0U) {
+            gap = true;
+            continue;
+        }
+        check(!gap, "queued triggers stay contiguous");
+        check(autom::detail::activeFor(e, q.rule_id) > 0U, "no queued trigger waits without a run");
+    }
+}
+
 } // namespace autotest

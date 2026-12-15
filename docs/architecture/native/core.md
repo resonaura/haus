@@ -121,17 +121,24 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
   twelve invalid, and up to 120 ids overflow the pools. Command results vary, commands cascade
   into state changes, and rules are sometimes registered, cancelled or unregistered from inside
   a command. Clocks start near both 2026 DST changes. After every operation each table entry,
-  the diagnostics ring, the commands sent and the device state must match.
+  the diagnostics ring, the commands sent and the device state must match. Seeds that use
+  queued mode (one in three) compare the two C++ builds with each other and check two queue
+  invariants: queued triggers stay contiguous in arrival order, and none waits without an
+  active run of its rule.
 - Directed scenarios cover the exact dedup window end, cascade depth 8, `max_parallel` equal
-  to the run table and replacement in an exactly full pool. A 3,000-rule host fills its pools,
+  to the run table, replacement in an exactly full pool, the per-rule queue limit, and
+  cancelling one rule while another has queued triggers. A 3,000-rule host fills its pools,
   compacts them and runs 64 parallel runs.
-- 25 of 28 mutations fail the test. The other three cannot be reached: the step budget (a rule
+- 29 of 32 mutations fail the test. The other three cannot be reached: the step budget (a rule
   runs at most 481 steps, the budget is 512), the `>=` at a spring-forward gap (a nonexistent
-  minute is never the current one), and the active-run check before dequeueing (a queued rule
-  has no other run at that point).
-- Found while porting, reproduced against the C engine: in queued mode a dequeue frees a slot
-  that a later trigger can take, so triggers run out of order (1, 3, 6, 5). A dequeued trigger
-  whose conditions fail also leaves the rest of that rule's queue waiting.
+  minute is never the current one), and the active-run check before dequeueing (a run of the
+  queued rule has just finished, and replacing a rule cancels its runs).
+- Queued mode, fixed after the faithful port: the C engine dequeued by array position, so a
+  slot freed by another rule let a later trigger start first (1, 3, 6, 5). A dequeued trigger
+  whose conditions failed also left that rule's remaining triggers waiting with no run to
+  release them. Queued triggers now stay in arrival order, and a refused one is recorded and
+  hands its turn to the next. Directed tests require the new results from both C++ builds
+  and the old ones from the C engine.
 - `main-esp32`: 706,464 B, 176 B below the clock slice and 96 B above the all-C11 image. Engine
   text shrank, and the clock's C entry points that only the engine used are now dropped by the
   linker.

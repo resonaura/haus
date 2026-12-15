@@ -22,17 +22,18 @@ struct Totals {
     uint64_t ops = 0, launched = 0, rejected = 0, history = 0;
 } totals;
 
-void run(uint64_t seed, const Engines &engines) {
+void run(uint64_t seed, const Engines &engines, bool oracle) {
     gSeed = seed;
     gStep = -1;
     Random rng{seed | 1U};
     const uint32_t ids = rng.chance(3) ? 120U : 24U; // 120 ids overflow the pools
     std::vector<haus_rule_t> catalog;
-    for (int i = 0; i < 32; ++i) catalog.push_back(rule(rng, ids));
+    for (int i = 0; i < 32; ++i) catalog.push_back(rule(rng, ids, !oracle));
     static constexpr int64_t kStarts[] = {kZone.dst_start_utc_s - 4 * 3600, kZone.dst_end_utc_s - 4 * 3600,
                                           HAUS_MIN_TRUSTED_UTC_S + 86400 * 100};
     int64_t utc = kStarts[rng.below(3)] + static_cast<int64_t>(rng.below(6 * 3600));
     Trio t(engines.abi, engines.ref, engines.host, rng.below(100000), rng.chance(8) ? 0 : utc);
+    t.oracle = oracle;
     for (World *w : t.worlds()) w->catalog = &catalog;
     World &abi = t.abi;
     World &ref = t.ref;
@@ -44,7 +45,7 @@ void run(uint64_t seed, const Engines &engines) {
         const uint32_t pick = rng.below(100);
         const uint64_t trigger = rng.chance(6) && seq > 0U ? seq : ++seq; // replays exercise dedup
         if (pick < 12U) {
-            const haus_rule_t r = rng.chance(4) ? catalog[rng.below(32)] : rule(rng, ids);
+            const haus_rule_t r = rng.chance(4) ? catalog[rng.below(32)] : rule(rng, ids, !oracle);
             if (!t.each("register rule", [&](World &w) { return onRule(w, r); })) ++totals.rejected;
         } else if (pick < 15U) {
             const haus_scene_t s = scene(rng);
@@ -98,22 +99,29 @@ void run(uint64_t seed, const Engines &engines) {
         } else if (pick < 96U) {
             t.each("tick in place", [](World &w) { return onTick(w); });
         } else {
-            check(haus_auto_active_rule_count(abi.c) == ref_auto_active_rule_count(ref.c) &&
-                      haus_auto_active_rule_count(abi.c) == autom::activeRules(hostEngine),
+            const uint32_t active = haus_auto_active_rule_count(abi.c);
+            check(active == autom::activeRules(hostEngine) && (!oracle || active == ref_auto_active_rule_count(ref.c)),
                   "active rule count");
             const haus_arena_usage_t a = haus_auto_arena_usage(abi.c);
-            const haus_arena_usage_t r = ref_auto_arena_usage(ref.c);
+            const haus_arena_usage_t r = oracle ? ref_auto_arena_usage(ref.c) : autom::usage(hostEngine);
             check(a.rules_used == r.rules_used && a.triggers_used == r.triggers_used &&
                       a.conds_used == r.conds_used && a.steps_used == r.steps_used,
                   "arena usage");
             const uint32_t offset = rng.below(HAUS_MAX_HISTORY + 2U);
-            haus_history_record_t x{}, y{};
+            haus_history_record_t x{};
             const bool got = haus_auto_history_latest(abi.c, offset, &x);
-            check(got == ref_auto_history_latest(ref.c, offset, &y) && (!got || same(x, y)) &&
-                      got == (autom::history(hostEngine, offset) != nullptr),
-                  "history latest");
+            const haus_history_record_t *h = autom::history(hostEngine, offset);
+            check(got == (h != nullptr) && (!got || same(x, *h)), "history latest (host)");
+            if (oracle) {
+                haus_history_record_t y{};
+                check(got == ref_auto_history_latest(ref.c, offset, &y) && (!got || same(x, y)), "history latest");
+            }
         }
         t.compare();
+        if (!oracle) {
+            queueSound(*abi.c);
+            queueSound(hostEngine);
+        }
     }
     totals.history += abi.c->history_count;
 }
@@ -194,7 +202,8 @@ int main() {
     const auto host = std::make_unique<autom::Host>();
     const Engines engines{*abi, *ref, *host};
     directed(engines);
-    for (uint64_t seed = 1; seed <= 200; ++seed) run(seed * 0xA24BAED4963EE407ULL, engines);
+    // Two in three seeds compare with the C11 engine; the rest exercise queued mode.
+    for (uint64_t seed = 1; seed <= 200; ++seed) run(seed * 0xA24BAED4963EE407ULL, engines, seed % 3U != 0U);
     large();
     std::printf("automation differential passed: %llu ops, %llu runs launched by state, %llu commands, "
                 "%llu rejected rules, %llu history records, directed edges; C ABI == host == C11; "

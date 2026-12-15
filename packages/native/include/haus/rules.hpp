@@ -320,6 +320,37 @@ template <Engine E> std::uint32_t queuedFor(const E &e, std::uint32_t rule) {
     return n;
 }
 
+/*
+ * Queued triggers stay contiguous at the front of the queue in arrival order: enqueue takes the
+ * first free entry (the end), and removal shifts later entries down. The oldest trigger of a
+ * rule is therefore its first entry.
+ */
+
+/** Removes entry `index`, keeping the order of the entries behind it. */
+template <Engine E> void dropQueued(E &e, std::uint32_t index) {
+    std::uint32_t last = index;
+    for (; last + 1U < cap(e.queue) && e.queue[last + 1U].in_use != 0U; ++last)
+        e.queue[last] = e.queue[last + 1U];
+    e.queue[last].in_use = 0U;
+}
+
+/** Removes every queued trigger of `rule` (stable); returns how many. */
+template <Engine E> std::uint32_t dropQueuedFor(E &e, std::uint32_t rule) {
+    std::uint32_t kept = 0U;
+    std::uint32_t dropped = 0U;
+    for (std::uint32_t i = 0; i < cap(e.queue); ++i) {
+        const haus_queued_trigger_t q = e.queue[i];
+        if (q.in_use == 0U) continue;
+        if (q.rule_id == rule) {
+            ++dropped;
+            continue;
+        }
+        e.queue[kept++] = q;
+    }
+    for (std::uint32_t i = kept; i < cap(e.queue); ++i) e.queue[i].in_use = 0U;
+    return dropped;
+}
+
 template <Engine E>
 bool enqueue(E &e, std::uint16_t slot, std::uint32_t rule, haus_trigger_kind_t kind, std::uint64_t seq,
              std::uint8_t depth) {

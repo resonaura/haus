@@ -54,18 +54,22 @@ template <Engine E> std::uint32_t activeFor(const E &e, std::uint32_t rule) {
     return n;
 }
 
-/** When the rule has no active run, starts its oldest queued trigger (array order). */
+/**
+ * When the rule has no active run, starts its oldest queued trigger. A trigger refused at its
+ * turn (conditions, cascade depth) is recorded and the next one gets its turn, so a refusal
+ * never strands the rest of the queue. Callers have just freed a run slot.
+ */
 template <Engine E> void startQueued(E &e, std::uint16_t slot) {
     if (slot >= cap(e.rules) || e.rules[slot].in_use == 0U) return;
     const std::uint32_t rule = e.rules[slot].rule_id;
-    if (activeFor(e, rule) > 0U) return;
-    for (haus_queued_trigger_t &q : e.queue) {
-        if (q.in_use == 0U || q.rule_id != rule) continue;
-        const haus_queued_trigger_t next = q;
-        q.in_use = 0U;
-        launch(e, slot, static_cast<haus_trigger_kind_t>(next.trigger_kind), next.trigger_seq,
-               next.cascade_depth);
-        return;
+    while (activeFor(e, rule) == 0U) {
+        std::uint32_t i = 0;
+        while (i < cap(e.queue) && (e.queue[i].in_use == 0U || e.queue[i].rule_id != rule)) ++i;
+        if (i == cap(e.queue)) return;
+        const haus_queued_trigger_t next = e.queue[i];
+        dropQueued(e, i);
+        const auto kind = static_cast<haus_trigger_kind_t>(next.trigger_kind);
+        if (launch(e, slot, kind, next.trigger_seq, next.cascade_depth)) return;
     }
 }
 
@@ -280,12 +284,7 @@ template <Engine E> bool registerScene(E &e, const haus_scene_t &scene) {
 /** Cancels the rule's queued triggers and active runs; returns how many. */
 template <Engine E> std::uint32_t cancelRule(E &e, std::uint32_t rule) {
     if (rule == 0U) return 0U;
-    std::uint32_t cancelled = 0U;
-    for (haus_queued_trigger_t &q : e.queue) {
-        if (q.in_use == 0U || q.rule_id != rule) continue;
-        q.in_use = 0U;
-        ++cancelled;
-    }
+    std::uint32_t cancelled = detail::dropQueuedFor(e, rule);
     for (haus_active_run_t &run : e.runs) {
         if (run.active == 0U || run.rule_id != rule) continue;
         detail::recordHistory(e, run, HAUS_RUN_CANCELLED);

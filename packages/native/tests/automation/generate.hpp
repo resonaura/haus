@@ -118,11 +118,13 @@ inline void breakRule(Random &rng, haus_rule_t &r) {
     }
 }
 
-inline haus_rule_t rule(Random &rng, uint32_t ids) {
+/** `queued` false keeps queued mode out (its order and refusal handling changed on purpose). */
+inline haus_rule_t rule(Random &rng, uint32_t ids, bool queued) {
     haus_rule_t r{};
     r.rule_id = 1U + rng.below(ids);
     r.enabled = static_cast<uint8_t>(!rng.chance(10));
     r.mode = static_cast<uint8_t>(rng.below(4));
+    if (!queued && r.mode == HAUS_MODE_QUEUED) r.mode = HAUS_MODE_PARALLEL;
     r.max_parallel = static_cast<uint8_t>(rng.chance(16) ? HAUS_MAX_ACTIVE_RUNS : 1U + rng.below(4));
     r.cond_combine = static_cast<uint8_t>(rng.below(2));
     r.trigger_count = static_cast<uint8_t>(1U + rng.below(HAUS_MAX_TRIGGERS_PER_RULE));
