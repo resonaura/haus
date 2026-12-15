@@ -24,6 +24,10 @@ int haus_platform_tcp_open(const haus_net_addr_t *addr, uint32_t timeout_ms) {
     tv.tv_usec = static_cast<suseconds_t>((timeout_ms % 1000U) * 1000U);
     (void)setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
     (void)setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
+#ifdef SO_NOSIGPIPE
+    const int on = 1; // a send to a closed peer fails instead of raising SIGPIPE (Darwin)
+    (void)setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
+#endif
 
     int rc = -1;
     if (af == AF_INET) {
@@ -47,9 +51,15 @@ int haus_platform_tcp_open(const haus_net_addr_t *addr, uint32_t timeout_ms) {
     return fd;
 }
 
+#ifdef MSG_NOSIGNAL
+constexpr int kSendFlags = MSG_NOSIGNAL; // Linux and lwIP: no SIGPIPE from a closed peer
+#else
+constexpr int kSendFlags = 0;
+#endif
+
 int haus_platform_send(int fd, const uint8_t *buf, size_t len) {
     for (;;) {
-        const auto n = send(fd, buf, len, 0);
+        const auto n = send(fd, buf, len, kSendFlags);
         if (n < 0 && errno == EINTR) continue;
         return static_cast<int>(n);
     }

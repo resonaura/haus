@@ -174,3 +174,10 @@
 #define haus_shelly_gen1_set_relay ref_shelly_gen1_set_relay
 #define haus_shelly_gen2_set_switch ref_shelly_gen2_set_switch
 #define haus_shelly_gen2_get_info ref_shelly_gen2_get_info
+#define haus_mqtt_init ref_mqtt_init
+#define haus_mqtt_connect ref_mqtt_connect
+#define haus_mqtt_publish ref_mqtt_publish
+#define haus_mqtt_subscribe ref_mqtt_subscribe
+#define haus_mqtt_ping ref_mqtt_ping
+#define haus_mqtt_poll ref_mqtt_poll
+#define haus_mqtt_disconnect ref_mqtt_disconnect

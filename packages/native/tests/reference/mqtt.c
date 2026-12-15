@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-#include "mqtt.h"
+#include "haus/net/mqtt.h"
 
 #include <string.h>
 #include <unistd.h>

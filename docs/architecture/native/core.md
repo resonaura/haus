@@ -18,6 +18,7 @@
 | `generated/haus/*`        | Headers generated from the TypeScript contracts                                 |
 | `tests/*.c(pp)`           | Host tests, built with ASan+UBSan by `tools/test.ts`                            |
 | `tests/reference/*`       | Retired C11 implementations kept as differential oracles                        |
+| `tests/net/*`             | Loopback and scripted TLS peers shared by the network tests                     |
 | `tools/`                  | Generators, the test runner and the toolchain probe                             |
 
 ## Profiles
@@ -55,8 +56,9 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
 | `diagnostics.h`      | C++23 (`src/health`)     | Differential vs C11 and nano-main's inline parse       |
 | `net/mdns.h`         | C++23 (`src/mdns`)       | Differential vs C11, host profile; two fixes           |
 | `net/http.c/.h`      | C++23 (`src/http`)       | Differential vs C11 over loopback sockets; two fixes   |
+| `net/mqtt.c/.h`      | C++23 (`src/mqtt`)       | Differential vs C11 over TLS and plain sockets; fixes  |
 | `partition.h`        | Stays in `firmware/nano` | ESP-IDF adapter for the snapshot flash and NVS (§6.1)  |
-| Everything else      | C11 in `firmware/nano`   | Next: `mqtt`, `hap`, the LAN drivers, `kitsune`        |
+| Everything else      | C11 in `firmware/nano`   | Next: `hap`, the LAN drivers, `kitsune`                |
 
 ### Scheduler evidence
 
@@ -373,6 +375,50 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
   HTTP/HTTPS and MQTT/MQTTS in `protocols_e2e`, HAP in `hap_matter_e2e`, and the 12 LAN drivers in
   `integrations_e2e`.
 
+### MQTT evidence
+
+- `haus/net/mqtt.hpp` builds CONNECT, PUBLISH and SUBSCRIBE into spans, reads packets, parses
+  PUBLISH and runs the client exchanges over any byte stream. The C record keeps its 1 KiB
+  buffers; `haus/host/mqtt.hpp` sends and receives packets of a configured size through the
+  same code.
+- Fixes:
+  - A PUBLISH that came while the client waited for a PUBACK, SUBACK or PINGRESP failed the call
+    and was lost. A broker that echoes a QoS 1 publish to a subscribed client may send it before
+    the acknowledgement. The client now keeps one such message, acknowledges it and gives it to
+    the next poll. One that comes while another is held is dropped, counted in `dropped` and not
+    acknowledged.
+  - A packet larger than the 1 KiB buffer stayed in the stream, and its payload was read as the
+    next packets, which could turn a large retained message into packets the broker never sent.
+    Such a packet is now read and discarded. A message whose topic or payload does not fit the
+    record is dropped whole and counted; the C code cut payloads over 512 bytes silently.
+  - A packet cut short, a length longer than four bytes, a malformed PUBLISH, a NUL in a topic,
+    or a PUBLISH at QoS 2 or 3 (the client subscribes at QoS 0 and 1) now closes the connection,
+    as MQTT 3.1.1 requires. The C code kept reading a stream that was out of step, and took a
+    QoS 2 packet id for payload.
+  - Refused before anything is sent: a password without a user name (MQTT-3.1.2-22), a topic
+    that is empty or has wildcards, a filter invalid by §4.7.1, a NUL, and a payload length with
+    no payload (the C code sent what was on its stack). A CONNECT that does not fit is refused
+    before connecting, and a packet id is used only by a packet that is sent.
+- The POSIX adapter sends with `MSG_NOSIGNAL` (Linux, lwIP) or sets `SO_NOSIGPIPE` (Darwin), so
+  a send to a peer that closed fails instead of raising SIGPIPE in a host process.
+- `tests/mqtt.cpp` runs seeded broker sessions on the C ABI, the C++ host session and the C11
+  client. A session is a connect and up to ten calls with the broker's bytes for each, replayed
+  through a scripted TLS peer in chunks of 1, 1–7 or 4,096 bytes. One in twelve also runs over a
+  plain loopback socket to a broker thread and must behave the same. Where the client corrects
+  the C code, the session says what it must return and send, and the C client reads the stream
+  it would have needed to agree. One session in eight breaks the socket after a random number of
+  bytes. Large host sessions carry topics of up to 4,000 bytes and payloads of up to 60,000.
+- 9,000 sessions a run (300 seeds): 35,152 calls and 7,696 messages. Of them, 448 also run over
+  plain sockets, 4,622 on the host session, 1,026 with send failures and 988 with packet ids
+  that wrap past 65,535; 300 more are large host sessions. Corrections counted in a run: 1,058
+  CONNECTs refused, 709 invalid topics, 400 invalid filters, 410 NULL payloads, 172 packet ids
+  the C code used without sending, 888 messages held through an acknowledgement, 1,703 dropped
+  whole and 749 connections ended. A session must also leave no socket open.
+- All 55 mutants are caught. Three of them only by the compile-time checks: the length-byte
+  count at 127 and 16,383 bytes and the frame size check, which matter only when a packet fills
+  the output buffer exactly.
+- `protocols_e2e` still passes over MQTT and MQTTS against its loopback broker.
+
 ### Target configuration
 
 - On ESP-IDF the `CONFIG_IDF_TARGET_*` macros live in `sdkconfig.h`, not on the command line.
@@ -419,7 +465,8 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
   admission through `components/admission.h` (`haus/runtime/admission.h`); health frames through
   `components/diagnostics.h` (`haus/runtime/health.h`), in nano-net too; mDNS through
   `components/net/mdns.h` (`haus/net/mdns.h`); HTTP, WLED and Shelly through
-  `components/net/http.h` (`haus/net/http.h`). Little-endian helpers
+  `components/net/http.h` (`haus/net/http.h`); MQTT through `components/net/mqtt.h`
+  (`haus/net/mqtt.h`). Little-endian helpers
   shared by the formats are in `haus/wire/le.hpp`.
 - `build.sh` and the Matter experiment copy every native header, every `src/<unit>/<unit>.cpp`
   and the `platform/posix` adapters into the IDF project; `main/CMakeLists.txt` globs the units, so a new unit needs no script edit.

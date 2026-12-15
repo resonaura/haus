@@ -347,7 +347,6 @@ jobs:
           /tmp/admission
           cc -Wall -Wextra -Werror -std=c11 -pthread -Ifirmware/nano/components -Ifirmware/nano/generated \
             -Ipackages/native/include \
-            firmware/nano/components/net/mqtt.c \
             firmware/nano/fixtures/protocols_e2e.c /tmp/native/libhaus.a -lssl -lcrypto -o /tmp/protocols_e2e
           /tmp/protocols_e2e
           cc -Wall -Wextra -Werror -std=c11 -pthread -Ifirmware/nano/components -Ifirmware/nano/generated \
