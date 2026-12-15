@@ -32,24 +32,26 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
 
 ## Migration status (§5.2)
 
-| Component            | Status                   | Evidence                                              |
-| -------------------- | ------------------------ | ----------------------------------------------------- |
-| `scheduler.c/.h`     | C++23 (`src/scheduler`)  | Differential vs C11, three capacity sets; see below   |
-| `wifi_recovery.c/h`  | C++23 (`src/recovery`)   | Differential vs C11 plus directed boundary script     |
-| `state_sync.h`       | C++23 (`src/state`)      | Differential vs C11, golden vectors; one bug fixed    |
-| `clock.h`            | C++23 (`src/clock`)      | Differential vs C11, compile-time calendar checks     |
-| `automation`/`rules` | C++23 (`src/automation`) | Differential vs C11 with re-entrant callbacks         |
-| `storage.h` diag     | C++23 (`src/diag`)       | Covered by the automation differential                |
-| `pool.h`             | C++23 (`src/pool`)       | Differential vs C11, host profile; 32/32 mutations    |
-| `net/policy.h`       | C++23 (`src/policy`)     | Differential vs C11, 39/40 mutations (1 equivalent)   |
-| `protocols.h`        | C++23 (`src/protocols`)  | Differential vs C11, host registry, Matter grid       |
-| `sha256.h`           | C++23 (`src/sha256`)     | Differential vs C11, RFC vectors at compile time      |
-| `hbus.h`             | C++23 (`src/hbus`)       | Differential vs C11; two bugs fixed                   |
-| `storage.h` snapshot | C++23 (`src/snapshot`)   | Differential vs C11 under flash faults and tampering  |
-| `capabilities.h`     | C++23 (`src/runtime`)    | Differential vs C11 in five target configurations     |
-| `metrics.h`          | C++23 (`src/runtime`)    | Differential vs C11; degrade enum in `haus/degrade.h` |
-| `partition.h`        | Stays in `firmware/nano` | ESP-IDF adapter for the snapshot flash and NVS (§6.1) |
-| Everything else      | C11 in `firmware/nano`   | Next: `admission`, `diagnostics`, `net/*`, `kitsune`  |
+| Component            | Status                   | Evidence                                               |
+| -------------------- | ------------------------ | ------------------------------------------------------ |
+| `scheduler.c/.h`     | C++23 (`src/scheduler`)  | Differential vs C11, three capacity sets; see below    |
+| `wifi_recovery.c/h`  | C++23 (`src/recovery`)   | Differential vs C11 plus directed boundary script      |
+| `state_sync.h`       | C++23 (`src/state`)      | Differential vs C11, golden vectors; one bug fixed     |
+| `clock.h`            | C++23 (`src/clock`)      | Differential vs C11, compile-time calendar checks      |
+| `automation`/`rules` | C++23 (`src/automation`) | Differential vs C11 with re-entrant callbacks          |
+| `storage.h` diag     | C++23 (`src/diag`)       | Covered by the automation differential                 |
+| `pool.h`             | C++23 (`src/pool`)       | Differential vs C11, host profile; 32/32 mutations     |
+| `net/policy.h`       | C++23 (`src/policy`)     | Differential vs C11, 39/40 mutations (1 equivalent)    |
+| `protocols.h`        | C++23 (`src/protocols`)  | Differential vs C11, host registry, Matter grid        |
+| `sha256.h`           | C++23 (`src/sha256`)     | Differential vs C11, RFC vectors at compile time       |
+| `hbus.h`             | C++23 (`src/hbus`)       | Differential vs C11; two bugs fixed                    |
+| `storage.h` snapshot | C++23 (`src/snapshot`)   | Differential vs C11 under flash faults and tampering   |
+| `capabilities.h`     | C++23 (`src/runtime`)    | Differential vs C11 in five target configurations      |
+| `metrics.h`          | C++23 (`src/runtime`)    | Differential vs C11; degrade enum in `haus/degrade.h`  |
+| `haus/camera.h`      | C++23 (`src/camera`)     | Differential vs C11; shared TS vectors at compile time |
+| `admission.h`        | C++23 (`src/admission`)  | Differential vs C11 on embedded and host registries    |
+| `partition.h`        | Stays in `firmware/nano` | ESP-IDF adapter for the snapshot flash and NVS (§6.1)  |
+| Everything else      | C11 in `firmware/nano`   | Next: `diagnostics`, `net/*`, `kitsune`                |
 
 ### Scheduler evidence
 
@@ -275,6 +277,28 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
   boundary. The rule count of the product sheet is read only by the compile-time check, which
   catches a change to it. A redundant overflow flag found this way was removed.
 
+### Camera classification and admission evidence
+
+- `haus/camera.hpp` holds the camera workload classifier, the twin of
+  `packages/core/src/capabilities/camera.ts`, over string views; `haus/runtime/admission.hpp`
+  holds the admission gate, generic over the registry, so the host registry runs the same gate.
+  The generated vectors that the TypeScript test runs (19 evidence records, 9 advertisements) are
+  now also proven at compile time in `src/camera/camera.cpp`, so the native build fails when the
+  two classifiers diverge.
+- One difference: an evidence list whose pointer is null while its count is not now counts as
+  absent; the C code read through the null pointer.
+- `tests/admission.cpp` draws evidence around what the classifier recognises (listed and
+  neighbouring identifiers, HAP services in short and UUID form in any case with padding, DNS-SD
+  types with `.local`, trailing dots and whitespace, null entries) and runs admission on
+  registries filled past capacity under random policies, designs, addresses and stable ids. The
+  C ABI, the C++ API on the host registry and the C11 code must agree on every result, signal
+  and registry slot.
+- 440,000 operations a run (400 seeds) raise every signal; about 56,000 admissions are camera
+  refusals and 3,800 succeed. Of 36 mutants of the classifier and gate, 32 fail the static_asserts
+  or the differential. The other four are equivalent: stripping the UUID base from a text that is
+  only the base, a span over a null list, HomeKit category 0, and a `ci` above `INT32_MAX` (it
+  wraps negative and is ignored either way).
+
 ### Target configuration
 
 - On ESP-IDF the `CONFIG_IDF_TARGET_*` macros live in `sdkconfig.h`, not on the command line.
@@ -292,6 +316,16 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
   `HAUS_*` macro differs between units. It reports the original fault when the include is
   removed.
 
+### Compiler portability
+
+- CI's host compiler is Ubuntu 24.04's GCC 13. It treats an `inline constexpr` variable as a weak
+  symbol whose address may be null, so a compile-time check cannot compare a pointer to one with
+  `nullptr`. The capability checks format documents over local copies of the design masks for
+  this reason.
+- GCC 14 for Xtensa reports `-Wmaybe-uninitialized` on `std::optional` values only at `-Os`, the
+  IDF level; `-fsyntax-only` does not run that analysis. Native units are checked with an
+  optimised Xtensa compile, and parsers that feed a struct initialiser use out-parameters.
+
 ### Consumption
 
 - Firmware consumes the scheduler through `firmware/nano/components/scheduler.h`, which includes
@@ -303,8 +337,9 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
   `components/protocols.h` (`haus/protocols.h`); digests through `components/sha256.h`
   (`haus/crypto/sha256.h`); HBus through `components/hbus.h` (`haus/bus/hbus.h`); snapshots
   through `components/storage.h` (`haus/storage/snapshot.h`); the capability descriptor and
-  metrics through `components/capabilities.h` and `components/metrics.h` (`haus/runtime/*.h`). Little-endian helpers shared by
-  the formats are in `haus/wire/le.hpp`.
+  metrics through `components/capabilities.h` and `components/metrics.h` (`haus/runtime/*.h`);
+  admission through `components/admission.h` (`haus/runtime/admission.h`). Little-endian helpers
+  shared by the formats are in `haus/wire/le.hpp`.
 - `build.sh` and the Matter experiment copy every native header and every `src/<unit>/<unit>.cpp`
   into the IDF project; `main/CMakeLists.txt` globs the units, so a new unit needs no script edit.
 - Host C fixtures link `libhaus.a` from `tools/lib.ts` (plain, `--sanitize` for ASan/UBSan, or

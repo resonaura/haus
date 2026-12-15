@@ -90,6 +90,22 @@ const runtime: Migrated = {
   references: ['tests/reference/capabilities.c', 'tests/reference/metrics.c'],
 };
 
+const admission: Migrated = {
+  test: 'tests/admission.cpp',
+  units: [
+    'src/camera/camera.cpp',
+    'src/admission/admission.cpp',
+    'src/protocols/protocols.cpp',
+    'src/policy/policy.cpp',
+  ],
+  references: [
+    'tests/reference/camera.c',
+    'tests/reference/admission.c',
+    'tests/reference/protocols.c',
+    'tests/reference/policy.c',
+  ],
+};
+
 const protocols: Migrated = {
   test: 'tests/protocols.cpp',
   units: ['src/policy/policy.cpp', 'src/protocols/protocols.cpp'],
@@ -122,15 +138,25 @@ function differential(name: string, m: Migrated, caps: readonly string[]): Case 
   };
 }
 
+/** The camera classifier, linked into the tests that run the vectors shared with TypeScript. */
+const cameraUnit: Unit = { compiler: cxx, flags: embedded, source: 'src/camera/camera.cpp' };
+
 const cases: Case[] = [
   { name: 'caps-c11', compiler: cc, flags: ['-std=c11'], sources: ['tests/caps.c'] },
   { name: 'caps-cxx23', compiler: cxx, flags: ['-std=c++23'], sources: ['tests/caps.cpp'] },
-  { name: 'camera-c11', compiler: cc, flags: ['-std=c11'], sources: ['tests/camera.c'] },
+  {
+    name: 'camera-c11',
+    compiler: cc,
+    flags: ['-std=c11'],
+    sources: ['tests/camera.c'],
+    units: [cameraUnit],
+  },
   {
     name: 'camera-cxx23',
     compiler: cxx,
     flags: ['-std=c++23', '-x', 'c++'],
     sources: ['tests/camera.c'],
+    units: [cameraUnit],
   },
   {
     name: 'target-esp32',
@@ -160,6 +186,7 @@ const cases: Case[] = [
   differential('hbus', hbus, []),
   differential('storage', storage, []),
   differential('storage-nvs', storage, ['-DCONFIG_NVS_ENCRYPTION=1']),
+  differential('admission', admission, []),
   differential('runtime', runtime, []),
   differential('runtime-esp32', runtime, ['-DCONFIG_IDF_TARGET_ESP32']),
   differential('runtime-esp32s3', runtime, ['-DCONFIG_IDF_TARGET_ESP32S3']),
@@ -209,7 +236,8 @@ try {
         ...sanitizers,
         ...includes,
         ...test.sources.map((s) => join(root, s)),
-        ...objects,
+        // A test compiled with `-x c++` must not read the unit objects as source.
+        ...(objects.length > 0 ? ['-x', 'none', ...objects] : []),
         '-o',
         binary,
       ],

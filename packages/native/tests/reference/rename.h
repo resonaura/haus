@@ -145,3 +145,13 @@
 #define haus_default_heap_thresholds ref_default_heap_thresholds
 #define haus_eval_degradation ref_eval_degradation
 #define haus_admit_subsystem ref_admit_subsystem
+#define haus_camera_service_type_is ref_camera_service_type_is
+#define haus_camera_name_is ref_camera_name_is
+#define haus_camera_hap_service_code ref_camera_hap_service_code
+#define haus_camera_txt_number ref_camera_txt_number
+#define haus_camera_classify ref_camera_classify
+#define haus_camera_classify_advert ref_camera_classify_advert
+#define haus_design_serves ref_design_serves
+#define haus_camera_refusal ref_camera_refusal
+#define haus_local_registry_admit ref_local_registry_admit
+#define haus_advert_admissible ref_advert_admissible

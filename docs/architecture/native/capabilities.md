@@ -181,10 +181,12 @@ the `_rtsp._tcp` / `_axis-video._tcp` service types and the `camera` entity plat
 never evidence; a doorbell (`0x0148`) or chime is not a camera.
 
 - `packages/native/tools/camera.ts` generates `haus/camera_ids.h` and `haus/camera_vectors.h`;
-  `packages/native/include/haus/camera.h` is the C11 classifier. The TS and C classifiers run the
-  same vectors (`packages/core/test/capabilities/camera-vectors.json`).
-- Firmware: `firmware/nano/components/admission.h` refuses camera evidence for every embedded
-  design mask before a device enters the registry (`haus_local_registry_admit`) and at discovery
+  `packages/native/include/haus/camera.hpp` is the C++23 classifier (C ABI `haus/camera.h`). The
+  TS and C++ classifiers run the same vectors (`packages/core/test/capabilities/camera-vectors.json`);
+  the native unit proves them at compile time.
+- Firmware: the admission gate (`haus/runtime/admission.hpp`, included by
+  `firmware/nano/components/admission.h`) refuses camera evidence for every embedded design mask
+  before a device enters the registry (`haus_local_registry_admit`) and at discovery
   (`haus_advert_admissible`). nano-main records the design mask at boot; it has no device-add
   path yet, so the gate is host-verified and build-verified, not exercised on hardware.
 - Hub: `CameraAdmissionService` installs the policy on the discovery registry. A Hub that cannot
