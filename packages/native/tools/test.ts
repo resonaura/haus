@@ -3,7 +3,8 @@
 /**
  * Build and run the native host tests with the platform compiler under sanitizers.
  * `CC`/`CXX` select the compilers; `HAUS_NATIVE_SANITIZE=0` disables sanitizers where the
- * toolchain lacks them (the result is then reported as such, not as sanitizer-verified).
+ * toolchain lacks them (the result is then reported as such, not as sanitizer-verified). Names
+ * given as arguments run only those cases: `node packages/native/tools/test.ts tuya crypto`.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -11,6 +12,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { libcrypto, type Library, mbedcrypto } from './crypto.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const cc = process.env.CC ?? 'cc';
@@ -35,6 +37,8 @@ interface Case {
   readonly sources: readonly string[];
   /** Translation units compiled separately (own language and flags) and linked in. */
   readonly units?: readonly Unit[];
+  /** Libraries for the link only (the cryptography adapters' vetted libraries). */
+  readonly libs?: readonly string[];
 }
 
 /** C++23 embedded profile of the native core: no exceptions, no RTTI, size-optimised. */
@@ -99,7 +103,7 @@ const health: Migrated = {
 const mdns: Migrated = {
   test: 'tests/mdns.cpp',
   units: ['src/mdns/mdns.cpp', 'src/policy/policy.cpp'],
-  references: ['tests/reference/mdns.c', 'tests/reference/policy.c'],
+  references: ['tests/reference/net/mdns.c', 'tests/reference/policy.c'],
 };
 
 const http: Migrated = {
@@ -110,7 +114,7 @@ const http: Migrated = {
     'src/pool/pool.cpp',
     'platform/posix/net.cpp',
   ],
-  references: ['tests/reference/http.c', 'tests/reference/policy.c', 'tests/reference/pool.c'],
+  references: ['tests/reference/net/http.c', 'tests/reference/policy.c', 'tests/reference/pool.c'],
 };
 
 const mqtt: Migrated = {
@@ -123,8 +127,8 @@ const mqtt: Migrated = {
     'platform/posix/net.cpp',
   ],
   references: [
-    'tests/reference/mqtt.c',
-    'tests/reference/http.c',
+    'tests/reference/net/mqtt.c',
+    'tests/reference/net/http.c',
     'tests/reference/policy.c',
     'tests/reference/pool.c',
   ],
@@ -141,9 +145,9 @@ const driver: Migrated = {
     'platform/posix/net.cpp',
   ],
   references: [
-    'tests/reference/driver.c',
-    'tests/reference/http.c',
-    'tests/reference/mdns.c',
+    'tests/reference/net/driver.c',
+    'tests/reference/net/http.c',
+    'tests/reference/net/mdns.c',
     'tests/reference/policy.c',
     'tests/reference/pool.c',
   ],
@@ -159,11 +163,31 @@ const lan: Migrated = {
     'platform/posix/net.cpp',
   ],
   references: [
-    'tests/reference/govee.c',
-    'tests/reference/lan.c',
-    'tests/reference/http.c',
+    'tests/reference/net/govee.c',
+    'tests/reference/net/lan.c',
+    'tests/reference/net/http.c',
     'tests/reference/policy.c',
     'tests/reference/pool.c',
+  ],
+};
+
+const tuya: Migrated = {
+  test: 'tests/tuya.cpp',
+  units: [
+    'src/tuya/tuya.cpp',
+    'src/http/http.cpp',
+    'src/policy/policy.cpp',
+    'src/pool/pool.cpp',
+    'src/sha256/sha256.cpp',
+    'platform/posix/net.cpp',
+    'platform/openssl/crypto.cpp',
+  ],
+  references: [
+    'tests/reference/net/tuya.c',
+    'tests/reference/net/http.c',
+    'tests/reference/policy.c',
+    'tests/reference/pool.c',
+    'tests/reference/sha256.c',
   ],
 };
 
@@ -198,20 +222,64 @@ const state: Migrated = {
  * The component against its oracle (renamed to `ref_*` by `tests/reference/rename.h`), with
  * optional capacity overrides so small tables force eviction and full queues.
  */
-function differential(name: string, m: Migrated, caps: readonly string[]): Case {
+const none: Library = { cflags: [], libs: [] };
+
+/** A migrated component's differential case; `lib` is a vetted library its adapters (and oracle) use. */
+function differential(
+  name: string,
+  m: Migrated,
+  caps: readonly string[],
+  lib: Library = none,
+): Case {
   return {
     name,
     compiler: cxx,
-    flags: ['-std=c++23', ...caps],
+    flags: ['-std=c++23', ...caps, ...lib.cflags],
     sources: [m.test],
     units: [
-      ...m.units.map((source) => ({ compiler: cxx, flags: [...embedded, ...caps], source })),
+      ...m.units.map((source) => ({
+        compiler: cxx,
+        flags: [...embedded, ...caps, ...lib.cflags],
+        source,
+      })),
       ...m.references.map((source) => ({
         compiler: cc,
-        flags: ['-std=c11', ...caps, '-include', join(root, 'tests/reference/rename.h')],
+        flags: [
+          '-std=c11',
+          ...caps,
+          ...lib.cflags,
+          '-include',
+          join(root, 'tests/reference/rename.h'),
+        ],
         source,
       })),
     ],
+    libs: lib.libs,
+  };
+}
+
+/** The AES adapters side by side: mbedTLS's under another name, so both link into one test. */
+function adapters(): Case {
+  const openssl = libcrypto();
+  const mbed = mbedcrypto();
+  return {
+    name: 'crypto',
+    compiler: cxx,
+    flags: ['-std=c++23'],
+    sources: ['tests/crypto.cpp'],
+    units: [
+      {
+        compiler: cxx,
+        flags: [...embedded, ...openssl.cflags],
+        source: 'platform/openssl/crypto.cpp',
+      },
+      {
+        compiler: cxx,
+        flags: [...embedded, ...mbed.cflags, '-Dhaus_platform_aes128_ecb=haus_mbedtls_aes128_ecb'],
+        source: 'platform/mbedtls/crypto.cpp',
+      },
+    ],
+    libs: [...openssl.libs, ...mbed.libs],
   };
 }
 
@@ -270,6 +338,8 @@ const cases: Case[] = [
   differential('mqtt', mqtt, ['-pthread']),
   differential('driver', driver, ['-pthread']),
   differential('lan', lan, ['-pthread', '-DHAUS_DRV_ALL']),
+  adapters(),
+  differential('tuya', tuya, ['-pthread', '-DHAUS_DRV_ALL'], libcrypto()),
   differential('runtime', runtime, []),
   differential('runtime-esp32', runtime, ['-DCONFIG_IDF_TARGET_ESP32']),
   differential('runtime-esp32s3', runtime, ['-DCONFIG_IDF_TARGET_ESP32S3']),
@@ -280,10 +350,18 @@ const cases: Case[] = [
   ]),
 ];
 
+const names = process.argv.slice(2);
+const unknownNames = names.filter((name) => !cases.some((test) => test.name === name));
+if (unknownNames.length > 0) {
+  console.error(`test: no case named ${unknownNames.join(', ')}`);
+  process.exit(2);
+}
+const selected = names.length > 0 ? cases.filter((test) => names.includes(test.name)) : cases;
+
 const out = mkdtempSync(join(tmpdir(), 'haus-native-'));
 let failed = 0;
 try {
-  for (const test of cases) {
+  for (const test of selected) {
     const binary = join(out, test.name);
     const objects: string[] = [];
     let unitsBuilt = true;
@@ -321,6 +399,7 @@ try {
         ...test.sources.map((s) => join(root, s)),
         // A test compiled with `-x c++` must not read the unit objects as source.
         ...(objects.length > 0 ? ['-x', 'none', ...objects] : []),
+        ...(test.libs ?? []),
         '-o',
         binary,
       ],
@@ -341,6 +420,6 @@ try {
   rmSync(out, { recursive: true, force: true });
 }
 console.log(
-  `${cases.length - failed}/${cases.length} native host tests passed${sanitize ? ' (ASan+UBSan)' : ' (no sanitizers)'}`,
+  `${selected.length - failed}/${selected.length} native host tests passed${sanitize ? ' (ASan+UBSan)' : ' (no sanitizers)'}`,
 );
 process.exit(failed === 0 ? 0 : 1);

@@ -2,7 +2,7 @@
 
 /*
  * Differential test of the haus.driver.v1 runtime: the C ABI over haus/kitsune/driver.hpp
- * against the retired C11 runtime (tests/reference/driver.c, linked against the C11 HTTP, mDNS,
+ * against the retired C11 runtime (tests/reference/net/driver.c, linked against the C11 HTTP, mDNS,
  * policy and JSON oracles).
  *   specs  - generated valid and flawed specs. The answers agree, but for paths the HTTP client
  *            refuses to send and for fields without a terminator (the C runtime read past them).

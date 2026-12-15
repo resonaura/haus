@@ -210,3 +210,8 @@
 #define haus_echonet_set_power ref_echonet_set_power
 #define haus_xiaomi_build_hello ref_xiaomi_build_hello
 #define haus_xiaomi_miot_ping ref_xiaomi_miot_ping
+#define haus_tuya_crc32 ref_tuya_crc32
+#define haus_tuya_lan_encode_frame ref_tuya_lan_encode_frame
+#define haus_tuya_lan_decode_frame ref_tuya_lan_decode_frame
+#define haus_tuya_lan_send_dps ref_tuya_lan_send_dps
+#define haus_tuya_lan_query_dps ref_tuya_lan_query_dps

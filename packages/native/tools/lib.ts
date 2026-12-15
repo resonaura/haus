@@ -2,9 +2,10 @@
 
 /**
  * Build every C ABI unit of the native core (`src/<unit>/<unit>.cpp`) and the host's platform
- * adapters (`platform/posix/*.cpp`) with the embedded C++23 profile into one static archive, so
- * C fixtures and soak runs link the whole core without naming units. The units need nothing
- * from the C++ runtime, so a C linker is enough.
+ * adapters (`platform/posix/*.cpp`, and `platform/openssl/*.cpp` for cryptography) with the
+ * embedded C++23 profile into one static archive, so C fixtures and soak runs link the whole
+ * core without naming units. The units need nothing from the C++ runtime, so a C linker is
+ * enough; a consumer that calls a unit using cryptography (Tuya LAN) also links `-lcrypto`.
  *
  *   node packages/native/tools/lib.ts <archive.a> [--sanitize] [-D...]
  *
@@ -16,6 +17,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { libcrypto } from './crypto.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const cxx = process.env.CXX ?? 'c++';
@@ -48,13 +50,20 @@ function units(): string[] {
     .sort();
 }
 
-/** Platform adapters of this host: BSD sockets and the rest of POSIX (no Windows adapter yet). */
+/** Platform adapters of this host: BSD sockets, OpenSSL cryptography (no Windows adapter yet). */
 function adapters(): string[] {
   if (process.platform === 'win32') return [];
-  return readdirSync(join(root, 'platform', 'posix'))
-    .filter((file) => file.endsWith('.cpp'))
-    .sort()
-    .map((file) => join('platform', 'posix', file));
+  return ['posix', 'openssl'].flatMap((dir) =>
+    readdirSync(join(root, 'platform', dir))
+      .filter((file) => file.endsWith('.cpp'))
+      .sort()
+      .map((file) => join('platform', dir, file)),
+  );
+}
+
+/** Flags a source needs beyond the profile: the library headers of a cryptography adapter. */
+function extra(source: string): readonly string[] {
+  return source.startsWith(join('platform', 'openssl')) ? libcrypto().cflags : [];
 }
 
 function run(command: string, argv: readonly string[]): void {
@@ -80,6 +89,7 @@ try {
       '-Werror',
       ...sanitizers,
       ...defines,
+      ...extra(source),
       `-I${join(root, 'include')}`,
       `-I${join(root, 'generated')}`,
       '-c',

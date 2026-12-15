@@ -188,12 +188,8 @@ constexpr std::uint64_t kasaExpected(std::span<const std::uint8_t> got) {
 
 inline constexpr char kSonoffPath[] = "/zeroconf/switch";
 
-/** A device id goes into the body as it is: no quote, backslash or control character. */
-constexpr bool sonoffId(std::string_view id) {
-    for (const char c : id)
-        if (c == '"' || c == '\\' || static_cast<unsigned char>(c) < 0x20U || c == 0x7F) return false;
-    return true;
-}
+/** A device id goes into the body as it is, so it must be plain (wire::plain). */
+constexpr bool sonoffId(std::string_view id) { return wire::plain(id); }
 
 constexpr std::size_t sonoffBody(std::span<char> out, std::string_view id, bool on) {
     wire::Text w{out};

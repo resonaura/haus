@@ -3,7 +3,7 @@
 /*
  * Differential test of the HTTP client: the C ABI build (src/http over platform/posix), the C++
  * API with the embedded record and with host buffers, and the retired C11 code
- * (tests/reference/http.c), over real loopback sockets. Two behaviours differ on purpose:
+ * (tests/reference/net/http.c), over real loopback sockets. Two behaviours differ on purpose:
  *   - a status that reaches 100..599 only through int overflow in atoi (4294967496 read as 200)
  *     is refused; every other status is read as atoi reads it;
  *   - a method, path or content type that would change the request head's structure (CR, LF,

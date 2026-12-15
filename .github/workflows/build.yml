@@ -307,7 +307,7 @@ jobs:
           done
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             ca-certificates git curl build-essential cmake ninja-build python3.12 python3.12-venv \
-            python3-pip libusb-1.0-0 libffi-dev libssl-dev xz-utils unzip
+            python3-pip libusb-1.0-0 libffi-dev libssl-dev libmbedtls-dev xz-utils unzip
       - uses: actions/checkout@v7.0.1
       # The container runs as root while the workspace belongs to the runner user; the build
       # scripts read the commit (SOURCE_DATE_EPOCH, image metadata) after checkout's own exception
@@ -372,7 +372,6 @@ jobs:
           /tmp/reliability_security_compact
           cc -Wall -Wextra -Werror -std=c11 -pthread -DHAUS_DRV_ALL=1 -Ifirmware/nano/components -Ifirmware/nano/generated \
             -Ipackages/native/include -Ipackages/native/generated \
-            firmware/nano/components/net/tuya_lan.c \
             firmware/nano/fixtures/integrations_e2e.c /tmp/native/libhaus.a -lcrypto -o /tmp/integrations_e2e
           /tmp/integrations_e2e
           cc -Wall -Wextra -Werror -std=c11 -fsanitize=address,undefined -O2 -Ifirmware/nano/components \

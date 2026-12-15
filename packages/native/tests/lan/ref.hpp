@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-/* The retired C11 LAN drivers (tests/reference/govee.c and lan.c) and the test's shared state. */
+/* The retired C11 LAN drivers (tests/reference/net/govee.c and lan.c) and the test's shared state. */
 
 #pragma once
 

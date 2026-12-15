@@ -148,7 +148,8 @@ PASS; Hub api/capabilities/foundation/cluster-servers 11 files / 48 PASS; mobile
 | `ed63c8a6` | §5.2 Kitsune Lite haus.driver.v1 runtime in C++23 over views; four fixes                                                                         | DIFFERENTIAL_VERIFIED over loopback HTTP, fixtures PASS                                                    |
 | `186e282d` | CI: retry apt index downloads in the firmware containers (mirror sync failure)                                                                   | CONFIG_VERIFIED (loop simulated under sh and bash)                                                         |
 | `e0b3e586` | §5.2 Govee and regional LAN drivers in C++23; UDP platform interface; four fixes                                                                 | DIFFERENTIAL_VERIFIED over loopback UDP/TCP/HTTP, 88/92 mutations                                          |
-| _next_     | §7.2 audit of first-party cryptography; seven findings open for the HAP slice                                                                    | AUDITED from sources and generated code; timing NOT_VERIFIED (HIL)                                         |
+| `97c1cd70` | §7.2 audit of first-party cryptography; seven findings open for the HAP slice                                                                    | AUDITED from sources and generated code; timing NOT_VERIFIED (HIL)                                         |
+| _next_     | §5.2 Tuya LAN 3.3/3.4 in C++23; §6.1 AES interface with OpenSSL and mbedTLS adapters; four fixes                                                 | DIFFERENTIAL_VERIFIED over loopback TCP, 79/84 mutations; adapters vs FIPS-197/SP 800-38A and each other   |
 
 Live audit (read-only, `docs/history/2026-12-14-phase78-live-audit.md`): the busy "MainThread" is
 the Hub itself (≈770 MB RSS); two identical idle Kitsune Python workers held ≈408 MB PSS — the

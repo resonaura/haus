@@ -180,3 +180,54 @@ the migration status are in [core.md](core.md).
   at the very end leaves an empty value either way, a negative number already exceeds the field
   through the unsigned cast, the 504-byte Kasa buffer refuses a 501-byte command by itself, and
   every reader refuses an empty datagram.
+
+## Tuya LAN evidence
+
+- `haus/net/tuya.hpp` frames and opens Tuya LAN 3.3 and 3.4 frames, generic over the cipher, so
+  the layout, CRC-32, HMAC-SHA256, padding and request bodies are checked at compile time with a
+  stand-in cipher. `src/tuya` passes the platform's AES (`haus/platform/crypto.h`, see
+  [core.md](core.md)) and runs the calls over the policy-checked TCP helpers. One 1,024-byte
+  buffer holds the request and then the answer; the payload is laid out in the frame and
+  encrypted in place, and the decryption scratch is zeroized. `main-esp32` grows by 576 B
+  (710,480 to 711,056 B; S3 +592 B, P4 +416 B); the Tuya code in it is 1,996 B.
+- Fixes:
+  - A version other than 3.3 or 3.4 was framed as 3.3 without its clear header. It is refused
+    before anything is sent, and a frame is not opened under it.
+  - A device frame with more than 816 bytes of ciphertext was refused by the size of the C
+    decryption buffer, though it fits the 1,024-byte frame. It opens now, up to 992 bytes.
+  - A query answer longer than the caller's buffer was cut and reported as success. It fails
+    now.
+  - The device id went into the 3.3 control body and the query body as it was, so a quote or a
+    backslash could change the request. An id with a quote, a backslash or a control character
+    is refused before anything is sent, by the rule the Sonoff driver uses (`wire::plain`).
+  - A frame that failed after its check no longer leaves its return code in the caller's
+    variable.
+- Unchanged: 3.4 frames use the local key directly (devices that require the 3.4 session key
+  negotiation are not served), every request has sequence number 1, the first answer frame is
+  taken, a payload is at most 768 bytes and a frame 1,024 bytes. nano-main still sends with an
+  all-zero key, since nothing provisions a device's local key yet.
+- `tests/tuya.cpp` runs the C ABI and the C11 client side by side; the C11 client is linked
+  against the C11 HTTP, policy and SHA-256 oracles. The test builds and checks frames with
+  OpenSSL itself. Client frames are compared byte for byte and opened by the test. Device frames
+  carry version headers inside and outside the ciphertext, damaged padding, ciphertext that is
+  not whole blocks or empty, a changed byte, marker or length, a cut or extended frame, the
+  wrong key or version, and buffers around the payload's size. Some damage keeps a valid check:
+  a wrong prefix, a frame longer than it says. Others are frames too short for a return code,
+  clear headers the version does not skip, and a 17-byte pad. The test models what each must
+  open to, and both sides are held to that model. Send and query run against a loopback device
+  with scripted answers: missing, cut, extended, with a return code, damaged, too long for the
+  buffer, arriving in pieces, or held open so a client must stop at the frame's end. Control
+  bodies land around their 511-byte cap.
+- In a run: 4,000 CRCs, 8,000 encodes (4,747 framed and opened by the test), 12,000 device
+  frames against the model (4,663 opened), 298 sends and 302 queries (385 over TCP, 80 targets
+  the policy denied). Corrections: 1,081 calls or frames with an unknown version, 315 with
+  ciphertext past 816 bytes, 15 answers that did not fit, 63 ids that would change the body.
+- 79 of 84 mutants are caught, over the codec, the C ABI, `wire::plain` and both AES adapters.
+  The first run caught 72. The survivors showed the test lacked answers in pieces, damage under
+  a recomputed check, clear headers of the other version, a 17-byte pad and a control body at
+  its cap. The other five are equivalent or cannot be observed:
+  - Twice, a dropped whole-block check is made again by AES itself (the frame codec, and the
+    OpenSSL adapter, whose library refuses partial blocks).
+  - No valid frame is 1,021 to 1,024 bytes long, so a 1,023-byte cap changes nothing.
+  - A frame too short for its return code is refused by the ciphertext checks anyway.
+  - The zeroized scratch cannot be seen from the test.

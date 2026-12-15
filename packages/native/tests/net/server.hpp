@@ -32,8 +32,11 @@ inline constexpr int kNoSignal = MSG_NOSIGNAL;
 inline constexpr int kNoSignal = 0;
 #endif
 
-/** How a request ends: an HTTP message, a Kasa frame (4-byte big-endian length) or a CRLF line. */
-enum class Framing { kHttp, kKasa, kLine };
+/**
+ * How a request ends: an HTTP message, a Kasa frame (4-byte big-endian length), a CRLF line or a
+ * Tuya frame (16-byte header whose last word is the length of the rest).
+ */
+enum class Framing { kHttp, kKasa, kLine, kTuya };
 
 class Server {
   public:
@@ -52,11 +55,15 @@ class Server {
 
     uint16_t port() const { return listener_.port; }
 
-    /** Answers the next request with `reply`; with `hold`, keeps the connection until the client closes it. */
-    void expect(std::string reply, bool hold = false) {
+    /**
+     * Answers the next request with `reply`; with `hold`, keeps the connection until the client
+     * closes it. A `chunk` below 1,500 sends the reply in pieces of that size, 2 ms apart.
+     */
+    void expect(std::string reply, bool hold = false, size_t chunk = 1500U) {
         std::lock_guard<std::mutex> lock(mutex_);
         reply_ = std::move(reply);
         hold_ = hold;
+        chunk_ = chunk;
         served_ = false;
     }
     /**
@@ -93,13 +100,16 @@ class Server {
             std::string got = read(c, framing_);
             std::string reply;
             bool hold = false;
+            size_t chunk = 1500U;
             {
                 std::lock_guard<std::mutex> lock(mutex_);
                 reply = reply_;
                 hold = hold_;
+                chunk = chunk_;
             }
             for (size_t at = 0; at < reply.size();) {
-                const ssize_t n = send(c, reply.data() + at, std::min<size_t>(reply.size() - at, 1500U), kNoSignal);
+                if (at > 0U && chunk < 1500U) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                const ssize_t n = send(c, reply.data() + at, std::min<size_t>(reply.size() - at, chunk), kNoSignal);
                 if (n <= 0) break;
                 at += static_cast<size_t>(n);
             }
@@ -122,11 +132,14 @@ class Server {
             const ssize_t n = recv(c, buf, sizeof buf, 0);
             if (n <= 0) break;
             got.append(buf, static_cast<size_t>(n));
-            if (framing == Framing::kKasa && got.size() >= 4U) {
-                want = 4U + ((size_t{static_cast<uint8_t>(got[0])} << 24U) | (size_t{static_cast<uint8_t>(got[1])} << 16U) |
-                             (size_t{static_cast<uint8_t>(got[2])} << 8U) | size_t{static_cast<uint8_t>(got[3])});
+            if ((framing == Framing::kKasa && got.size() >= 4U) || (framing == Framing::kTuya && got.size() >= 16U)) {
+                const size_t at = framing == Framing::kKasa ? 0U : 12U;
+                want = (framing == Framing::kKasa ? 4U : 16U) +
+                       ((size_t{static_cast<uint8_t>(got[at])} << 24U) | (size_t{static_cast<uint8_t>(got[at + 1U])} << 16U) |
+                        (size_t{static_cast<uint8_t>(got[at + 2U])} << 8U) | size_t{static_cast<uint8_t>(got[at + 3U])});
                 continue;
             }
+            if (framing == Framing::kKasa || framing == Framing::kTuya) continue;
             if (framing == Framing::kLine) {
                 const size_t line = got.find("\r\n");
                 if (line != std::string::npos) want = line + 2U;
@@ -149,6 +162,7 @@ class Server {
     std::condition_variable done_;
     std::string reply_, request_;
     bool served_ = false, stop_ = false, hold_ = false;
+    size_t chunk_ = 1500U;
     std::atomic<unsigned> accepted_{0U};
 };
 

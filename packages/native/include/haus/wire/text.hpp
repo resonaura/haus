@@ -70,6 +70,13 @@ constexpr std::string_view cstr(std::string_view s) {
     return s;
 }
 
+/** Whether `s` can go into a JSON string as it is: no quote, backslash, control character or DEL. */
+constexpr bool plain(std::string_view s) {
+    for (const char c : s)
+        if (c == '"' || c == '\\' || static_cast<unsigned char>(c) < 0x20U || c == 0x7F) return false;
+    return true;
+}
+
 /**
  * The decimal number at the start of `s`, read as strtol reads one: blanks, a sign, then digits;
  * what follows them is ignored. Nullopt without a digit; saturates at the int64 limits.

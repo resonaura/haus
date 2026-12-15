@@ -2,7 +2,7 @@
 
 /*
  * Differential test of the regional LAN drivers: the C ABI over haus/net/lan.hpp against the
- * retired C11 drivers (tests/reference/govee.c and lan.c, linked against the C11 HTTP and policy
+ * retired C11 drivers (tests/reference/net/govee.c and lan.c, linked against the C11 HTTP and policy
  * oracles).
  *   frames    - the Govee, LIFX, Broadlink, ECHONET and miIO builders, the Kasa XOR stream and
  *               the Govee scan parser on generated inputs. They agree, but for an ECHONET frame

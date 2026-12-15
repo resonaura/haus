@@ -52,7 +52,8 @@ if [ "$combined" = 1 ]; then
   for dir in "$root"/packages/native/include/haus/*/; do
     case "$(basename "$dir")" in host) ;; *) cp -R "${dir%/}" main/haus/ ;; esac
   done
-  cp "$root"/packages/native/src/*/*.cpp "$root"/packages/native/platform/posix/*.cpp main/native/
+  cp "$root"/packages/native/src/*/*.cpp "$root"/packages/native/platform/posix/*.cpp \
+     "$root"/packages/native/platform/mbedtls/*.cpp main/native/
   cp "$nano/components/sha256.h" "$nano/components/clock.h" "$nano/components/storage.h" \
      "$nano/components/partition.h" "$nano/components/metrics.h" "$nano/components/capabilities.h" \
      "$nano/components/pool.h" "$nano/components/hbus.h" "$nano/components/protocols.h" \
@@ -63,14 +64,13 @@ if [ "$combined" = 1 ]; then
      "$nano/components/net/ed25519.h" "$nano/components/net/hap_crypto.h" \
      "$nano/components/net/hap_crypto_esp.c" "$nano/components/net/hap.h" \
      "$nano/components/net/hap.c" "$nano/components/net/govee.h" \
-     "$nano/components/net/tuya_lan.h" "$nano/components/net/tuya_lan.c" \
+     "$nano/components/net/tuya_lan.h" \
      "$nano/components/net/lan_drivers.h" "$nano/components/net/wifi_recovery.h" main/net/
   cp "$nano/components/kitsune/driver.h" main/kitsune/
   cat > main/CMakeLists.txt <<'EOF'
 file(GLOB haus_native "${CMAKE_CURRENT_LIST_DIR}/native/*.cpp")
 idf_component_register(
   SRCS "main.cpp" ${haus_native} "net/hap_crypto_esp.c" "net/hap.c"
-       "net/tuya_lan.c"
   INCLUDE_DIRS "." "net" "kitsune"
 )
 target_compile_definitions(${COMPONENT_LIB} PRIVATE HAUS_DRV_ALL=1)

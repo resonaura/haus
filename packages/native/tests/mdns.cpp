@@ -3,7 +3,7 @@
 /*
  * Differential test of the mDNS / DNS-SD codec: the C ABI build (src/mdns), the C++ API with the
  * embedded record and with the host profile, and the retired C11 code
- * (tests/reference/mdns.c). Two behaviours differ on purpose:
+ * (tests/reference/net/mdns.c). Two behaviours differ on purpose:
  *   - a name that runs off the packet after a compression pointer, without a root label, is
  *     malformed; the port must equal the C11 code with that check added (mdns/oracle.hpp);
  *   - TXT keys are found ignoring ASCII case (RFC 6763 §6.4); the port must return the first

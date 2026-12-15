@@ -12,12 +12,12 @@
 | `include/haus/*.hpp`      | C++23 algorithm headers, embedded-safe (no heap, no RTTI)                                  |
 | `include/haus/<area>/*`   | Newer components by area (`crypto`, `bus`, `net`, `storage`, `runtime`, `wire`, `kitsune`) |
 | `include/haus/host/*.hpp` | Host-profile storage (runtime capacities) for the same code                                |
-| `include/haus/platform/*` | Platform interfaces the portable core calls (§6.1): network I/O (TCP, UDP) so far          |
-| `platform/<os>/*.cpp`     | Platform adapters: `posix` (BSD sockets, which also serve ESP-IDF through lwIP)            |
+| `include/haus/platform/*` | Platform interfaces the portable core calls (§6.1): network I/O (TCP, UDP) and AES so far  |
+| `platform/<name>/*.cpp`   | Platform adapters: `posix` (BSD sockets, also ESP-IDF's lwIP), `openssl`, `mbedtls`        |
 | `src/<subsystem>/*.cpp`   | C ABI implementations over the C++ algorithms                                              |
 | `generated/haus/*`        | Headers generated from the TypeScript contracts                                            |
 | `tests/*.c(pp)`           | Host tests, built with ASan+UBSan by `tools/test.ts`                                       |
-| `tests/reference/*`       | Retired C11 implementations kept as differential oracles                                   |
+| `tests/reference/*`       | Retired C11 implementations kept as differential oracles, the network ones in `net/`       |
 | `tests/net/*`             | Loopback and scripted TLS peers shared by the network tests                                |
 | `tools/`                  | Generators, the test runner and the toolchain probe                                        |
 
@@ -59,11 +59,12 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
 | `net/mqtt.c/.h`                | C++23 (`src/mqtt`)       | Differential vs C11 over TLS and plain sockets; fixes            |
 | `kitsune/driver`               | C++23 (`src/driver`)     | Differential vs C11 over loopback HTTP; four fixes               |
 | `net/govee`, `net/lan_drivers` | C++23 (`src/lan`)        | Differential vs C11 over loopback UDP, TCP and HTTP; three fixes |
+| `net/tuya_lan.c/.h`            | C++23 (`src/tuya`)       | Differential vs C11 over loopback TCP; four fixes                |
 | `partition.h`                  | Stays in `firmware/nano` | ESP-IDF adapter for the snapshot flash and NVS (§6.1)            |
-| Everything else                | C11 in `firmware/nano`   | Next: `tuya_lan` (with an AES port), `hap`, `matter`             |
+| Everything else                | C11 in `firmware/nano`   | Next: `hap` (with the §7.2 findings), `matter`                   |
 
 Evidence for each unit: [runtime.md](runtime.md) (scheduler through health frames) and
-[network.md](network.md) (mDNS, HTTP, MQTT, the declarative driver runtime and the LAN drivers).
+[network.md](network.md) (mDNS, HTTP, MQTT, the declarative driver runtime, the LAN drivers and Tuya).
 
 ### Target configuration
 
@@ -81,6 +82,20 @@ Evidence for each unit: [runtime.md](runtime.md) (scheduler through health frame
   every main-component compile command of each built image with `-E -dM` and fails when any
   `HAUS_*` macro differs between units. It reports the original fault when the include is
   removed.
+
+### Cryptography adapters
+
+- `haus/platform/crypto.h` declares what the core takes from a vetted library instead of
+  implementing it (§6.1, §7.2). It holds AES-128-ECB for Tuya so far; HAP's curve and SRP
+  operations are to join it with the §7.2 remediation.
+- `platform/openssl` implements it over libcrypto's EVP API for hosts, `platform/mbedtls` over
+  mbedTLS for ESP-IDF. In the `main-esp32` image the adapter calls `esp_aes_*`: the IDF port maps
+  mbedTLS's AES onto the chip's accelerator.
+- `tests/crypto.cpp` links both on the host (mbedTLS under another name). It checks the FIPS-197
+  C.1 and SP 800-38A F.1.1 vectors, compares the two on 3,000 random keys and lengths, also in
+  place, and checks that partial blocks and missing arguments are refused. `tools/crypto.ts`
+  finds the libraries through pkg-config, else in the system paths; CI installs
+  `libmbedtls-dev`.
 
 ### Compiler portability
 
@@ -114,14 +129,17 @@ Evidence for each unit: [runtime.md](runtime.md) (scheduler through health frame
   `components/net/http.h` (`haus/net/http.h`); MQTT through `components/net/mqtt.h`
   (`haus/net/mqtt.h`); the haus.driver.v1 runtime through `components/kitsune/driver.h`
   (`haus/kitsune/driver.h`); Govee and the regional LAN drivers through `components/net/govee.h`
-  and `components/net/lan_drivers.h` (`haus/net/lan.h`). Little-endian helpers shared by the
+  and `components/net/lan_drivers.h` (`haus/net/lan.h`); Tuya through `components/net/tuya_lan.h`
+  (`haus/net/tuya.h`). Little-endian helpers shared by the
   formats are in `haus/wire/le.hpp`, text helpers (a writer, search, strtol's number) in
   `haus/wire/text.hpp`.
 - `build.sh` and the Matter experiment copy every native header, every `src/<unit>/<unit>.cpp`
-  and the `platform/posix` adapters into the IDF project; `main/CMakeLists.txt` globs the units, so a new unit needs no script edit.
-- Host C fixtures link `libhaus.a` from `tools/lib.ts`, units and POSIX adapters (plain, `--sanitize` for ASan/UBSan, or
-  `-DHAUS_EMBEDDED_COMPACT` for the compact rule-engine layout).
-  The units reference nothing from the C++ runtime, so `cc` links them.
+  and the `platform/posix` and `platform/mbedtls` adapters into the IDF project;
+  `main/CMakeLists.txt` globs the units, so a new unit needs no script edit.
+- Host C fixtures link `libhaus.a` from `tools/lib.ts`, units with the POSIX and OpenSSL adapters
+  (plain, `--sanitize` for ASan/UBSan, or `-DHAUS_EMBEDDED_COMPACT` for the compact rule-engine
+  layout). The units reference nothing from the C++ runtime, so `cc` links them; a fixture that
+  calls Tuya also links `-lcrypto`.
 - Native host tests run with ASan, and UBSan set to abort on its first report
   (`-fno-sanitize-recover=undefined`).
 

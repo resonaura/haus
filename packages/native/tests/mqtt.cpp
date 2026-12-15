@@ -2,7 +2,7 @@
 
 /*
  * MQTT differential test: the C ABI and the C++ host session against the retired C11 client
- * (tests/reference/mqtt.c) over seeded broker sessions (mqtt/script.hpp). Each session runs
+ * (tests/reference/net/mqtt.c) over seeded broker sessions (mqtt/script.hpp). Each session runs
  * over a scripted TLS peer and, now and then, over a plain loopback socket. Where the new
  * client corrects the C code the session says what it must do instead, and the C client reads
  * the stream it would have needed to agree. Host sessions with large limits carry messages the

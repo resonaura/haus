@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-#include "tuya_lan.h"
-#include "../sha256.h"
-#include "http.h"
+#include "haus/net/tuya.h"
+#include "haus/crypto/sha256.h"
+#include "haus/net/http.h"
 
 #include <stdio.h>
 #include <string.h>
