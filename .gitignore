@@ -1,6 +1,8 @@
 node_modules/
 out/
 dist/
+# Object files of packages/ai's vision worker (make builds them)
+packages/ai/native/obj/
 release/
 coverage/
 .DS_Store
