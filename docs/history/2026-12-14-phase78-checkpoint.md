@@ -107,15 +107,16 @@ PASS; Hub api/capabilities/foundation/cluster-servers 11 files / 48 PASS; mobile
 
 ## Slices committed on main after 78.2
 
-| Commit     | Slice                                                                                                                              | Status                                                                       |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `95d5bc5d` | §55.4 firmware CI: `firmware.yml` (Matter profiles, sandbox modes × chips, ESPHome), `coverage.ts` fails on uncovered items        | IMPLEMENTED; coverage 42/42 locally; CI runs not yet observed                |
-| `6e3ff610` | §25 sync contract `@haus/core/sync` (cursors, pages, resync reasons, history gaps, acks, idempotent replica)                       | IMPLEMENTED, UNIT_VERIFIED (11 tests); Hub endpoints not yet built           |
-| `0907de97` | §10.2 Kitsune lifecycle from the live audit: lazy worker, queued passive discovery, idle stop, orphan-worker race fix              | IMPLEMENTED, UNIT_VERIFIED; live effect NOT VERIFIED (no deploy authority)   |
-| `f5393615` | §50.2 `ServesCapability` on 21 domain controllers, auth before capability, typed 409                                               | IMPLEMENTED, CONTRACT_VERIFIED (full-app test); 176 Hub files PASS           |
-| `102d56ae` | §51 camera admission: shared TS/C classifier + vectors, Nano registry gate, Hub discovery policy, typed 409                        | HOST_VERIFIED (ASan/UBSan), BUILD_VERIFIED (`main esp32`), CONTRACT_VERIFIED |
-| `ef483435` | §9 domain cycles removed: ports owned by the consumer, `platform/`, NVR replication in `events/`, §9.2 schemas in `storage/`       | ARCHITECTURE_VERIFIED (`domains.test.ts`, no SCC); 308 Hub files PASS        |
-| _next_     | §9.1 runtime profiles `HAUS_HUB_PROFILE` (core, smart-home, kitsune, media, nvr, ai, cluster, full); commissioning without Kitsune | CONTRACT_VERIFIED (`profiles.test.ts` boots 4 profiles)                      |
+| Commit     | Slice                                                                                                                              | Status                                                                         |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `95d5bc5d` | §55.4 firmware CI: `firmware.yml` (Matter profiles, sandbox modes × chips, ESPHome), `coverage.ts` fails on uncovered items        | IMPLEMENTED; coverage 42/42 locally; CI runs not yet observed                  |
+| `6e3ff610` | §25 sync contract `@haus/core/sync` (cursors, pages, resync reasons, history gaps, acks, idempotent replica)                       | IMPLEMENTED, UNIT_VERIFIED (11 tests); Hub endpoints not yet built             |
+| `0907de97` | §10.2 Kitsune lifecycle from the live audit: lazy worker, queued passive discovery, idle stop, orphan-worker race fix              | IMPLEMENTED, UNIT_VERIFIED; live effect NOT VERIFIED (no deploy authority)     |
+| `f5393615` | §50.2 `ServesCapability` on 21 domain controllers, auth before capability, typed 409                                               | IMPLEMENTED, CONTRACT_VERIFIED (full-app test); 176 Hub files PASS             |
+| `102d56ae` | §51 camera admission: shared TS/C classifier + vectors, Nano registry gate, Hub discovery policy, typed 409                        | HOST_VERIFIED (ASan/UBSan), BUILD_VERIFIED (`main esp32`), CONTRACT_VERIFIED   |
+| `ef483435` | §9 domain cycles removed: ports owned by the consumer, `platform/`, NVR replication in `events/`, §9.2 schemas in `storage/`       | ARCHITECTURE_VERIFIED (`domains.test.ts`, no SCC); 308 Hub files PASS          |
+| `8427941a` | §9.1 runtime profiles `HAUS_HUB_PROFILE` (core, smart-home, kitsune, media, nvr, ai, cluster, full); commissioning without Kitsune | CONTRACT_VERIFIED (`profiles.test.ts` boots 4 profiles)                        |
+| _next_     | §25 Hub sync origin: trigger-journaled `config` stream, `state` stream, epochs, `/api/sync/*`, live heads                          | CONTRACT_VERIFIED on SQLite and a disposable PostgreSQL 17 (journal 7, HTTP 3) |
 
 Live audit (read-only, `docs/history/2026-12-14-phase78-live-audit.md`): the busy "MainThread" is
 the Hub itself (≈770 MB RSS); two identical idle Kitsune Python workers held ≈408 MB PSS — the
@@ -133,8 +134,8 @@ sequentially on `main` (8 GiB RAM, usage limits).
    capability test types its descriptor, the GPUIX archive resolves the engine root. Open:
    macOS GPUIX screenshot check needs a `test-support` build of `@kgx/native` (the published
    0.1.0-alpha.1 binary has none).
-2. §25–§28 Hub sync journals, `/api/sync/changes|ack|snapshot`, live heads, mobile WebSocket
-   instead of 4 s polling, versioned config mutations, reference cloud service (local only).
+2. §25–§28 remaining: `history` stream and acks, preferences in `config`, mobile WebSocket and
+   delta sync instead of 4 s polling, versioned config mutations, reference cloud (local only).
 3. §53–§54 storage delegation and delegated jobs; §23–§24 placement, ownership and fencing.
 4. §4.1 contract codegen beyond capabilities; §5–§8 C++23 native core, C ABI, Node-API.
 5. §11–§21 embedded runtime (storage, HTTP/WS API, auth, SoftAP, real `esp_matter`, OTA).

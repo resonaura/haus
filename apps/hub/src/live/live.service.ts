@@ -223,6 +223,7 @@ export class HubLiveService implements LiveService, OnModuleDestroy {
       ...(options?.homeRevision !== undefined ? { homeRevision: options.homeRevision } : {}),
       connected: this.connected,
       ...(this.sourcesProvider ? { sources: this.sourcesProvider() } : {}),
+      ...(options?.syncHeads ? { syncHeads: options.syncHeads } : {}),
       ...(stateChanges ? { stateChanges } : {}),
       ...(stateDeltas ? { stateDeltas } : {}),
       ...(options?.registryChanged !== undefined

@@ -7,7 +7,7 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import type { Apps, AppOperation, AppOperationResult } from '@haus/apps';
-import { EndpointReadings, LiveDevicePublisher } from './readings.js';
+import { EndpointReadings, LiveDevicePublisher, type LiveStateChange } from './readings.js';
 import { HomeCommands } from './commands.js';
 import { HomeStatsTracker } from './home-stats.js';
 import type { StatsStore } from '../stats/stats.store.js';
@@ -37,6 +37,9 @@ export interface HomeNetworkRuntime {
   readonly discovery: UnifiedDiscoveryCoordinator;
   getSyncReplay(sinceRevision: number): LiveDeltaEnvelope;
   getSyncMetrics(): StateSyncMetrics;
+  /** Live-state journal position for the Haus Sync Protocol `state` stream (Phase 78 §25). */
+  getHomeRevision(): number;
+  getStateChanges(sinceHomeRevision: number, limit: number): LiveStateChange[];
 }
 import type { InstalledAppEntry } from './app-driver.js';
 import {
@@ -109,6 +112,8 @@ export function createHomeIoPipeline(deps: {
     discovery: new UnifiedDiscoveryCoordinator(),
     getSyncReplay: (sinceRevision) => livePublisher.getReplaySince(sinceRevision),
     getSyncMetrics: () => livePublisher.getSyncMetrics(),
+    getHomeRevision: () => livePublisher.getHomeRevision(),
+    getStateChanges: (since, limit) => livePublisher.getStateChanges(since, limit),
   };
   return {
     statsTracker,

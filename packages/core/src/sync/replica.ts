@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import type { SyncChangesPage, SyncGap } from './contract.js';
+import type { SyncChangesPage, SyncGap, SyncSnapshotPage } from './contract.js';
 import { parseSyncCursor } from './cursor.js';
 
 /**
@@ -69,4 +69,27 @@ export function applySyncPage(replica: SyncReplica, page: SyncChangesPage): Sync
     applied,
     replica: { cursor, records, gaps: page.gap ? [...replica.gaps, page.gap] : replica.gaps },
   };
+}
+
+/**
+ * Builds a replica from every page of one snapshot (same origin and cursor). Records the snapshot
+ * does not contain are dropped, so deletes the replica never saw cannot come back.
+ */
+export function replicaFromSnapshot(pages: readonly SyncSnapshotPage[]): SyncReplica | undefined {
+  const first = pages[0];
+  if (!first) return undefined;
+  const records = new Map<string, SyncReplicaRecord>();
+  for (const page of pages) {
+    if (page.nodeId !== first.nodeId || page.epoch !== first.epoch) return undefined;
+    if (page.stream !== first.stream || page.cursor !== first.cursor) return undefined;
+    for (const record of page.records)
+      records.set(record.id, {
+        kind: record.kind,
+        seq: record.seq,
+        deleted: false,
+        value: record.value,
+      });
+  }
+  if (pages.at(-1)?.after !== undefined) return undefined;
+  return { cursor: first.cursor, records, gaps: [] };
 }

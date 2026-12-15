@@ -51,6 +51,8 @@ import { HaRuntimeUpdateEntity } from './updates/ha-runtime-entities.js';
 import { HaRuntimeUpdates1796400000000 } from './updates/ha-runtime-migration.js';
 import { activityIntelligenceEntities } from './activity/entities.js';
 import { ActivityIntelligence1796500000000 } from './activity/migration.js';
+import { syncEntities } from './sync/entities.js';
+import { SyncJournal1797100000000 } from './sync/migration.js';
 import { configurePgTypeParsers, createPostgresPoolExtra, isPostgresUrl } from './dialect.js';
 
 export async function openCatalog(database: string): Promise<DataSource> {
@@ -89,6 +91,7 @@ export async function openCatalog(database: string): Promise<DataSource> {
     isPg ? createMqttRetainedEntity(true) : MqttRetainedEntity,
     HaRuntimeUpdateEntity,
     ...activityIntelligenceEntities,
+    ...syncEntities,
   ];
   const migrations = [
     Identity1793793227000,
@@ -109,6 +112,7 @@ export async function openCatalog(database: string): Promise<DataSource> {
     CameraAddress1796285400000,
     HaRuntimeUpdates1796400000000,
     ActivityIntelligence1796500000000,
+    SyncJournal1797100000000,
   ];
 
   const options: DataSourceOptions = isPg

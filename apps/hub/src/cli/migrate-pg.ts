@@ -51,6 +51,10 @@ const EXCLUDED_TABLES = new Set([
   'haus_platform_migrations',
   'haus_stats_migrations',
   'haus_events_migrations',
+  // The target's own triggers journal every copied configuration row under the target's epoch,
+  // so clients of either catalog resync instead of mixing two journals (Phase 78 §25).
+  'sync_journal',
+  'sync_state',
 ]);
 
 function quoteIdent(name: string): string {

@@ -8,7 +8,16 @@
 import type { WebSocket } from 'ws';
 import type { EndpointDeltaPacket } from '@haus/core';
 
+/** Journal head of one sync stream, pushed so clients fetch changes instead of polling (§26.1). */
+export interface LiveSyncHead {
+  readonly stream: string;
+  readonly nodeId: string;
+  readonly epoch: number;
+  readonly head: number;
+}
+
 export interface LivePublishOptions {
+  readonly syncHeads?: readonly LiveSyncHead[];
   readonly stateChanges?: Record<string, Record<string, unknown>>;
   readonly stateDeltas?: Record<string, EndpointDeltaPacket>;
   readonly homeRevision?: number;
@@ -24,6 +33,7 @@ export interface LiveState {
   homeRevision?: number;
   connected: boolean;
   sources?: unknown[];
+  syncHeads?: readonly LiveSyncHead[];
   stateChanges?: Record<string, Record<string, unknown>>;
   stateDeltas?: Record<string, EndpointDeltaPacket>;
   registryChanged?: boolean;

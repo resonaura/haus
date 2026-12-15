@@ -28,6 +28,7 @@ import { RecordingRuntimeModule } from './events/runtime.module.js';
 import type { LocalCameraNode } from './camera/sessions/types.js';
 import { LiveModule } from './live/live.module.js';
 import { HomeModule } from './home/home.module.js';
+import { SyncModule } from './sync/sync.module.js';
 import { MqttModule } from './mqtt/mqtt.module.js';
 import { MatterModule } from './matter/matter.module.js';
 import { HomeKitControllerModule } from './homekit/homekit.module.js';
@@ -65,6 +66,7 @@ const CORE_MODULES: Imports = [
   StatusModule,
   LiveModule,
   HomeModule,
+  SyncModule,
 ];
 
 /** Native protocols and controllers (Full Smart Home); commissioning is composed per profile. */

@@ -67,7 +67,11 @@ export interface SyncChangesPage extends SyncOrigin {
   readonly protocol: typeof SYNC_PROTOCOL_VERSION;
   readonly stream: SyncStream;
   readonly changes: readonly SyncChange[];
-  /** Cursor to send next; equals the request cursor when nothing changed. */
+  /**
+   * Cursor to send next. Never below the last change in the page; it may move past records the
+   * journal compacted away or the `kinds` filter skipped, and equals the request cursor when
+   * nothing was scanned.
+   */
   readonly next: string;
   /** Latest sequence in the origin journal when the page was built. */
   readonly head: number;
@@ -104,6 +108,30 @@ export interface SyncResyncRequired extends SyncOrigin {
 }
 
 export type SyncChangesResponse = SyncChangesPage | SyncResyncRequired;
+
+/** One current record in a snapshot; `seq` is the journal position of its latest change. */
+export interface SyncRecord {
+  readonly id: string;
+  readonly kind: string;
+  readonly seq: number;
+  readonly value: unknown;
+}
+
+/**
+ * `GET /api/sync/snapshot`: current records of one stream, paged by record id. `cursor` is the
+ * journal head read before the first record, so changes made while the client pages are replayed
+ * by `/api/sync/changes` from that cursor; a replica must drop records absent from a complete
+ * snapshot instead of keeping them (no resurrection of deletes it never saw).
+ */
+export interface SyncSnapshotPage extends SyncOrigin {
+  readonly status: 'ok';
+  readonly protocol: typeof SYNC_PROTOCOL_VERSION;
+  readonly stream: SyncStream;
+  readonly cursor: string;
+  readonly records: readonly SyncRecord[];
+  /** Record id to pass as `after` for the next page; absent on the last page. */
+  readonly after?: string;
+}
 
 /** Request parameters for `GET /api/sync/changes`. */
 export interface SyncChangesQuery {

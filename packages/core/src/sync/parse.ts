@@ -10,7 +10,9 @@ import {
   type SyncChangesQuery,
   type SyncChangesResponse,
   type SyncGap,
+  type SyncRecord,
   type SyncResyncReason,
+  type SyncSnapshotPage,
 } from './contract.js';
 import { isSyncNodeId, isSyncStream, parseSyncCursor } from './cursor.js';
 
@@ -82,7 +84,7 @@ export function parseSyncChangesResponse(value: unknown): SyncChangesResponse | 
     changes.push(change);
     previous = change.seq;
   }
-  if (changes.length > 0 && next.seq !== previous) return undefined;
+  if (changes.length > 0 && next.seq < previous) return undefined;
   if (next.seq > head || typeof value.hasMore !== 'boolean') return undefined;
   const gap = value.gap === undefined ? undefined : parseGap(value.gap);
   if (value.gap !== undefined && (!gap || stream !== 'history')) return undefined;
@@ -96,6 +98,37 @@ export function parseSyncChangesResponse(value: unknown): SyncChangesResponse | 
     head,
     hasMore: value.hasMore,
     ...(gap ? { gap } : {}),
+  };
+}
+
+/** Client-side validation of a `GET /api/sync/snapshot` page. */
+export function parseSyncSnapshotPage(value: unknown): SyncSnapshotPage | undefined {
+  if (!isRecord(value) || value.protocol !== SYNC_PROTOCOL_VERSION || value.status !== 'ok')
+    return undefined;
+  const { stream, nodeId, epoch, records, after } = value;
+  if (!isSyncStream(stream) || !isSyncNodeId(nodeId) || !counter(epoch)) return undefined;
+  const cursor = parseSyncCursor(value.cursor);
+  if (!cursor || cursor.stream !== stream || cursor.nodeId !== nodeId || cursor.epoch !== epoch)
+    return undefined;
+  if (!Array.isArray(records) || records.length > SYNC_PAGE_MAX) return undefined;
+  if (after !== undefined && (typeof after !== 'string' || after.length > 256)) return undefined;
+  const parsed: SyncRecord[] = [];
+  for (const item of records) {
+    if (!isRecord(item) || !counter(item.seq) || !Object.hasOwn(item, 'value')) return undefined;
+    const { id, kind } = item;
+    if (typeof id !== 'string' || id.length === 0 || id.length > 256) return undefined;
+    if (typeof kind !== 'string' || !kindPattern.test(kind)) return undefined;
+    parsed.push({ id, kind, seq: item.seq, value: item.value });
+  }
+  return {
+    status: 'ok',
+    protocol: SYNC_PROTOCOL_VERSION,
+    stream,
+    nodeId,
+    epoch,
+    cursor: value.cursor as string,
+    records: parsed,
+    ...(after !== undefined ? { after } : {}),
   };
 }
 
@@ -132,6 +165,38 @@ export function parseSyncChangesQuery(query: Readonly<Record<string, unknown>>):
       limit,
       ...(cursor ? { cursor } : {}),
       ...(kinds ? { kinds } : {}),
+    },
+  };
+}
+
+export interface SyncSnapshotQuery {
+  readonly stream: SyncChangesQuery['stream'];
+  readonly limit: number;
+  readonly after?: string;
+  readonly kinds?: readonly string[];
+}
+
+/** Hub-side validation of `GET /api/sync/snapshot` parameters. */
+export function parseSyncSnapshotQuery(
+  query: Readonly<Record<string, unknown>>,
+):
+  | { readonly ok: true; readonly query: SyncSnapshotQuery }
+  | { readonly ok: false; readonly error: string } {
+  const base = parseSyncChangesQuery({ ...query, cursor: undefined });
+  if (!base.ok) return base;
+  const { after } = query;
+  if (
+    after !== undefined &&
+    (typeof after !== 'string' || after.length === 0 || after.length > 256)
+  )
+    return { ok: false, error: 'after' };
+  return {
+    ok: true,
+    query: {
+      stream: base.query.stream,
+      limit: base.query.limit ?? SYNC_PAGE_DEFAULT,
+      ...(after !== undefined ? { after } : {}),
+      ...(base.query.kinds ? { kinds: base.query.kinds } : {}),
     },
   };
 }

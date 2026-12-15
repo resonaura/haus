@@ -29,6 +29,7 @@ const PRIORITY_TABLE_ORDER: readonly string[] = [
 ];
 
 const EXCLUDED_TABLES = new Set(['haus_platform_migrations']);
+const TRAILING_TABLES: readonly string[] = ['sync_journal', 'sync_state'];
 
 function toSqliteBindValue(value: unknown): unknown {
   if (value === null || value === undefined) return null;
@@ -69,6 +70,11 @@ export async function exportPostgresCatalogToSqlite(
       .filter((name) => !EXCLUDED_TABLES.has(name) && sqliteTableSet.has(name));
 
     exportTables.sort((a, b) => {
+      // Sync journal tables are written by triggers while other tables are copied; copying them
+      // last leaves the exact source journal, epoch and head.
+      const ta = TRAILING_TABLES.indexOf(a);
+      const tb = TRAILING_TABLES.indexOf(b);
+      if (ta !== -1 || tb !== -1) return ta - tb;
       const ia = PRIORITY_TABLE_ORDER.indexOf(a);
       const ib = PRIORITY_TABLE_ORDER.indexOf(b);
       if (ia !== -1 && ib !== -1) return ia - ib;

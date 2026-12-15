@@ -83,6 +83,8 @@ function stableEquals(a: unknown, b: unknown): boolean {
 interface MutableEndpointState {
   endpointId: string;
   revision: number;
+  /** Home revision of the endpoint's latest change; orders the compacted live-state stream. */
+  homeRevisionAt: number;
   availability: DeviceAvailability;
   availabilityUpdatedAtMs: number;
   lastConfirmedAtMs: number;
@@ -131,6 +133,7 @@ export class UnifiedDeviceStateCache {
       entry = {
         endpointId,
         revision: 0,
+        homeRevisionAt: 0,
         availability: 'unknown',
         availabilityUpdatedAtMs: nowMs,
         lastConfirmedAtMs: 0,
@@ -237,6 +240,7 @@ export class UnifiedDeviceStateCache {
     const prevRev = ep.revision;
     ep.revision += 1;
     this.homeRevision += 1;
+    ep.homeRevisionAt = this.homeRevision;
 
     const packet: EndpointDeltaPacket = {
       endpointId,
@@ -266,6 +270,7 @@ export class UnifiedDeviceStateCache {
     if (availability === 'online') ep.lastConfirmedAtMs = nowMs;
     ep.revision += 1;
     this.homeRevision += 1;
+    ep.homeRevisionAt = this.homeRevision;
 
     const packet: EndpointDeltaPacket = {
       endpointId,
@@ -355,6 +360,37 @@ export class UnifiedDeviceStateCache {
       desired,
       optimistic,
     };
+  }
+
+  /**
+   * Endpoints whose latest change is newer than `sinceHomeRevision`, oldest first, at most `limit`.
+   * Each endpoint appears once with its current flat state: the compacted form of the replay log
+   * used by the Haus Sync Protocol `state` stream (Phase 78 §25).
+   */
+  changedSince(
+    sinceHomeRevision: number,
+    limit: number,
+  ): Array<{
+    readonly endpointId: string;
+    readonly homeRevision: number;
+    readonly availability: DeviceAvailability;
+    readonly updatedAtMs: number;
+    readonly state: Record<string, unknown>;
+  }> {
+    const changed = [...this.endpoints.values()]
+      .filter((ep) => ep.homeRevisionAt > sinceHomeRevision)
+      .sort((a, b) => a.homeRevisionAt - b.homeRevisionAt)
+      .slice(0, Math.max(0, limit));
+    return changed.map((ep) => ({
+      endpointId: ep.endpointId,
+      homeRevision: ep.homeRevisionAt,
+      availability: ep.availability,
+      updatedAtMs: Math.max(
+        ep.availabilityUpdatedAtMs,
+        ...[...ep.fields.values()].map((entry) => entry.updatedAtMs),
+      ),
+      state: Object.fromEntries([...ep.fields].map(([key, entry]) => [key, entry.value])),
+    }));
   }
 
   buildSnapshot(): LiveDeltaEnvelope {

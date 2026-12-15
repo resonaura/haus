@@ -17,6 +17,7 @@ const lifecycles = new WeakMap<
     accepting: boolean;
     pending: Set<Promise<unknown>>;
     flushers: Set<() => Promise<void>>;
+    committed: Set<() => void>;
     flushing: boolean;
   }
 >();
@@ -125,6 +126,7 @@ export class Transactions {
     accepting: boolean;
     pending: Set<Promise<unknown>>;
     flushers: Set<() => Promise<void>>;
+    committed: Set<() => void>;
     flushing: boolean;
   };
   constructor(
@@ -137,6 +139,7 @@ export class Transactions {
       accepting: true,
       pending: new Set(),
       flushers: new Set(),
+      committed: new Set(),
       flushing: false,
     };
     lifecycles.set(source, this.lifecycle);
@@ -146,6 +149,25 @@ export class Transactions {
   onFlush(flusher: () => Promise<void>): () => void {
     this.lifecycle.flushers.add(flusher);
     return () => this.lifecycle.flushers.delete(flusher);
+  }
+
+  /**
+   * Called after every transaction committed through `run` on this data source. Listeners must
+   * be cheap and must not throw; they get no details, only the hint that something changed.
+   */
+  onCommit(listener: () => void): () => void {
+    this.lifecycle.committed.add(listener);
+    return () => this.lifecycle.committed.delete(listener);
+  }
+
+  private notifyCommitted(): void {
+    for (const listener of this.lifecycle.committed) {
+      try {
+        listener();
+      } catch {
+        process.emitWarning('storage_commit_listener_failed');
+      }
+    }
   }
 
   private async flushPending(): Promise<void> {
@@ -181,6 +203,12 @@ export class Transactions {
   }
 
   async run<T>(operation: (manager: EntityManager) => Promise<T>): Promise<T> {
+    const result = await this.commit(operation);
+    this.notifyCommitted();
+    return result;
+  }
+
+  private async commit<T>(operation: (manager: EntityManager) => Promise<T>): Promise<T> {
     await this.flushPending();
     if (this.isPg) {
       return this.schedule(() =>

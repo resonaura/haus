@@ -11,6 +11,9 @@ import {
   type TriggerEvent,
 } from '@haus/core';
 import type { LiveService } from '../live/types.js';
+
+/** One endpoint in the compacted live-state stream: ordering from the cache, not its values. */
+export type LiveStateChange = ReturnType<UnifiedDeviceStateCache['changedSince']>[number];
 import type { StandaloneHomePersistence } from './home.persistence.js';
 
 export function buildEndpointStatePatchUpdate(
@@ -249,6 +252,14 @@ export class LiveDevicePublisher {
 
   getSyncMetrics(): StateSyncMetrics {
     return this.stateCache.getMetrics();
+  }
+
+  getHomeRevision(): number {
+    return this.stateCache.getHomeRevision();
+  }
+
+  getStateChanges(sinceHomeRevision: number, limit: number): LiveStateChange[] {
+    return this.stateCache.changedSince(sinceHomeRevision, limit);
   }
 
   publishRegistry(): void {
