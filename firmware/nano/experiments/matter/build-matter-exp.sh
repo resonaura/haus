@@ -47,8 +47,9 @@ if [ "$combined" = 1 ]; then
   cp "$nano/generated/drivers.h" main/
   cp "$root/packages/native/generated/haus/caps.h" "$root/packages/native/include/haus/degrade.h" \
      "$root/packages/native/include/haus/scheduler.h" "$root/packages/native/include/haus/scheduler.hpp" \
-     "$root/packages/native/include/haus/recovery.h" "$root/packages/native/include/haus/recovery.hpp" main/haus/
-  cp "$root/packages/native/src/scheduler/scheduler.cpp" "$root/packages/native/src/recovery/recovery.cpp" main/
+     "$root/packages/native/include/haus/recovery.h" "$root/packages/native/include/haus/recovery.hpp" \
+     "$root/packages/native/include/haus/state.h" "$root/packages/native/include/haus/state.hpp" main/haus/
+  for unit in scheduler recovery state; do cp "$root/packages/native/src/$unit/$unit.cpp" main/; done
   cp "$nano/components/sha256.h" "$nano/components/clock.h" "$nano/components/storage.h" \
      "$nano/components/partition.h" "$nano/components/metrics.h" "$nano/components/capabilities.h" \
      "$nano/components/pool.h" "$nano/components/hbus.h" "$nano/components/protocols.h" \
@@ -65,7 +66,7 @@ if [ "$combined" = 1 ]; then
   cp "$nano/components/kitsune/driver.h" "$nano/components/kitsune/driver.c" main/kitsune/
   cat > main/CMakeLists.txt <<'EOF'
 idf_component_register(
-  SRCS "main.cpp" "automation.c" "scheduler.cpp" "net/http.c" "net/mqtt.c" "net/hap_crypto_esp.c" "net/hap.c"
+  SRCS "main.cpp" "automation.c" "scheduler.cpp" "state.cpp" "net/http.c" "net/mqtt.c" "net/hap_crypto_esp.c" "net/hap.c"
        "net/govee.c" "net/tuya_lan.c" "net/lan_drivers.c" "recovery.cpp" "kitsune/driver.c"
   INCLUDE_DIRS "." "net" "kitsune"
 )

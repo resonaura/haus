@@ -107,24 +107,25 @@ PASS; Hub api/capabilities/foundation/cluster-servers 11 files / 48 PASS; mobile
 
 ## Slices committed on main after 78.2
 
-| Commit     | Slice                                                                                                                              | Status                                                                              |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `95d5bc5d` | §55.4 firmware CI: `firmware.yml` (Matter profiles, sandbox modes × chips, ESPHome), `coverage.ts` fails on uncovered items        | IMPLEMENTED; coverage 42/42 locally; CI runs not yet observed                       |
-| `6e3ff610` | §25 sync contract `@haus/core/sync` (cursors, pages, resync reasons, history gaps, acks, idempotent replica)                       | IMPLEMENTED, UNIT_VERIFIED (11 tests); Hub endpoints not yet built                  |
-| `0907de97` | §10.2 Kitsune lifecycle from the live audit: lazy worker, queued passive discovery, idle stop, orphan-worker race fix              | IMPLEMENTED, UNIT_VERIFIED; live effect NOT VERIFIED (no deploy authority)          |
-| `f5393615` | §50.2 `ServesCapability` on 21 domain controllers, auth before capability, typed 409                                               | IMPLEMENTED, CONTRACT_VERIFIED (full-app test); 176 Hub files PASS                  |
-| `102d56ae` | §51 camera admission: shared TS/C classifier + vectors, Nano registry gate, Hub discovery policy, typed 409                        | HOST_VERIFIED (ASan/UBSan), BUILD_VERIFIED (`main esp32`), CONTRACT_VERIFIED        |
-| `ef483435` | §9 domain cycles removed: ports owned by the consumer, `platform/`, NVR replication in `events/`, §9.2 schemas in `storage/`       | ARCHITECTURE_VERIFIED (`domains.test.ts`, no SCC); 308 Hub files PASS               |
-| `8427941a` | §9.1 runtime profiles `HAUS_HUB_PROFILE` (core, smart-home, kitsune, media, nvr, ai, cluster, full); commissioning without Kitsune | CONTRACT_VERIFIED (`profiles.test.ts` boots 4 profiles)                             |
-| `8cf171e1` | §25 Hub sync origin: trigger-journaled `config` stream, `state` stream, epochs, `/api/sync/*`, live heads                          | CONTRACT_VERIFIED on SQLite and a disposable PostgreSQL 17 (journal 7, HTTP 3)      |
-| `576fa54c` | §26.1 Mobile on live sync deltas: `SyncEngine` replicas, live socket in the foreground, polling only while it is down              | UNIT_VERIFIED (fake Hub + socket); NOT VERIFIED on a device                         |
-| `c12def69` | §27 Desktop/Web: heads probe, state deltas, registry refresh on config change, REST fallback                                       | UNIT_VERIFIED (fake Hub, 3 tests); host/web/desktop 299 tests PASS                  |
-| `d7fac79d` | CI fixes: rules check (docs split, 489-line controller), nano-dev generated include path, legacy Windows `HAUS_YY_THUNKS_DIR`      | rules check PASS locally; CI re-run below                                           |
-| `b5a12604` | §55.1–§55.3 portability check on six hosts, `esp-emu` pinned per host with SHA-256, Windows Python layout, OpenSSL 4 fixture       | HOST_VERIFIED (macOS); negative cases on a throwaway repo; six-host CI pending      |
-| `8a3dddf2` | nano-dev: trust the container checkout (`safe.directory`) for firmware builds                                                      | CI fix; observed in the next run                                                    |
-| `0e9ad689` | §5.1 C++23 toolchain probe (`probe.ts --require`) in nano-dev; matrix in `native/toolchains.md`                                    | HOST_VERIFIED (Apple clang 21, ESP GCC 14.2 × 6 targets)                            |
-| `10204c3e` | §5.2–§5.4 network scheduler in C++23 (`packages/native`), C ABI kept, host profile, C11 oracle differential test                   | DIFFERENTIAL_VERIFIED (3 capacity sets, ASan/UBSan), BUILD_VERIFIED `main-esp32`    |
-| _next_     | §5.2 Wi-Fi recovery in C++23 with host profile; outage seeds and a directed boundary script vs the C11 oracle; UBSan made fatal    | DIFFERENTIAL_VERIFIED (8 mutations caught), BUILD_VERIFIED `main-esp32`/`-s3`/`-p4` |
+| Commit     | Slice                                                                                                                                            | Status                                                                                                     |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `95d5bc5d` | §55.4 firmware CI: `firmware.yml` (Matter profiles, sandbox modes × chips, ESPHome), `coverage.ts` fails on uncovered items                      | IMPLEMENTED; coverage 42/42 locally; CI runs not yet observed                                              |
+| `6e3ff610` | §25 sync contract `@haus/core/sync` (cursors, pages, resync reasons, history gaps, acks, idempotent replica)                                     | IMPLEMENTED, UNIT_VERIFIED (11 tests); Hub endpoints not yet built                                         |
+| `0907de97` | §10.2 Kitsune lifecycle from the live audit: lazy worker, queued passive discovery, idle stop, orphan-worker race fix                            | IMPLEMENTED, UNIT_VERIFIED; live effect NOT VERIFIED (no deploy authority)                                 |
+| `f5393615` | §50.2 `ServesCapability` on 21 domain controllers, auth before capability, typed 409                                                             | IMPLEMENTED, CONTRACT_VERIFIED (full-app test); 176 Hub files PASS                                         |
+| `102d56ae` | §51 camera admission: shared TS/C classifier + vectors, Nano registry gate, Hub discovery policy, typed 409                                      | HOST_VERIFIED (ASan/UBSan), BUILD_VERIFIED (`main esp32`), CONTRACT_VERIFIED                               |
+| `ef483435` | §9 domain cycles removed: ports owned by the consumer, `platform/`, NVR replication in `events/`, §9.2 schemas in `storage/`                     | ARCHITECTURE_VERIFIED (`domains.test.ts`, no SCC); 308 Hub files PASS                                      |
+| `8427941a` | §9.1 runtime profiles `HAUS_HUB_PROFILE` (core, smart-home, kitsune, media, nvr, ai, cluster, full); commissioning without Kitsune               | CONTRACT_VERIFIED (`profiles.test.ts` boots 4 profiles)                                                    |
+| `8cf171e1` | §25 Hub sync origin: trigger-journaled `config` stream, `state` stream, epochs, `/api/sync/*`, live heads                                        | CONTRACT_VERIFIED on SQLite and a disposable PostgreSQL 17 (journal 7, HTTP 3)                             |
+| `576fa54c` | §26.1 Mobile on live sync deltas: `SyncEngine` replicas, live socket in the foreground, polling only while it is down                            | UNIT_VERIFIED (fake Hub + socket); NOT VERIFIED on a device                                                |
+| `c12def69` | §27 Desktop/Web: heads probe, state deltas, registry refresh on config change, REST fallback                                                     | UNIT_VERIFIED (fake Hub, 3 tests); host/web/desktop 299 tests PASS                                         |
+| `d7fac79d` | CI fixes: rules check (docs split, 489-line controller), nano-dev generated include path, legacy Windows `HAUS_YY_THUNKS_DIR`                    | rules check PASS locally; CI re-run below                                                                  |
+| `b5a12604` | §55.1–§55.3 portability check on six hosts, `esp-emu` pinned per host with SHA-256, Windows Python layout, OpenSSL 4 fixture                     | HOST_VERIFIED (macOS); negative cases on a throwaway repo; six-host CI pending                             |
+| `8a3dddf2` | nano-dev: trust the container checkout (`safe.directory`) for firmware builds                                                                    | CI fix; observed in the next run                                                                           |
+| `0e9ad689` | §5.1 C++23 toolchain probe (`probe.ts --require`) in nano-dev; matrix in `native/toolchains.md`                                                  | HOST_VERIFIED (Apple clang 21, ESP GCC 14.2 × 6 targets)                                                   |
+| `10204c3e` | §5.2–§5.4 network scheduler in C++23 (`packages/native`), C ABI kept, host profile, C11 oracle differential test                                 | DIFFERENTIAL_VERIFIED (3 capacity sets, ASan/UBSan), BUILD_VERIFIED `main-esp32`                           |
+| `e5578536` | §5.2 Wi-Fi recovery in C++23 with host profile; outage seeds and a directed boundary script vs the C11 oracle; UBSan made fatal                  | DIFFERENTIAL_VERIFIED (8 mutations caught), BUILD_VERIFIED `main-esp32`/`-s3`/`-p4`                        |
+| _next_     | §5.2/§7.2 state cache and delta codec in C++23: bounded reader/writer, `std::expected` errors, atomic encode (fixes lost dirty bits on overflow) | DIFFERENTIAL_VERIFIED (2 layouts, golden vectors, truncation/bit-flip sweep), BUILD_VERIFIED 3 main images |
 
 Live audit (read-only, `docs/history/2026-12-14-phase78-live-audit.md`): the busy "MainThread" is
 the Hub itself (≈770 MB RSS); two identical idle Kitsune Python workers held ≈408 MB PSS — the
@@ -137,7 +138,9 @@ sequentially on `main` (8 GiB RAM, usage limits).
 
 ## Next actions
 
-1. CI (observed on `8427941a`): firmware matrix, Hub and NVR images PASS. Fixed after it: the
+1. CI (observed on `0e9ad689`): `check`, `nano-dev`, mobile, firmware matrix and all six
+   desktop hosts PASS; only the two macOS GPUIX previews fail (below). Earlier, on `8427941a`:
+   firmware matrix, Hub and NVR images PASS. Fixed after it: the
    engineering-rules check (`docs/architecture` over 25 files, a 501-line controller) and the
    `nano-dev` LAN driver fixture missing the generated capability header path; legacy Windows
    builds now get `HAUS_YY_THUNKS_DIR`. Open, KazumiGX side: macOS GPUIX screenshot check needs a

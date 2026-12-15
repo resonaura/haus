@@ -35,8 +35,9 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
 | ------------------- | ------------------------ | --------------------------------------------------- |
 | `scheduler.c/.h`    | C++23 (`src/scheduler`)  | Differential vs C11, three capacity sets; see below |
 | `wifi_recovery.c/h` | C++23 (`src/recovery`)   | Differential vs C11 plus directed boundary script   |
+| `state_sync.h`      | C++23 (`src/state`)      | Differential vs C11, golden vectors; one bug fixed  |
 | `metrics.h` degrade | Moved (`haus/degrade.h`) | Shared enum, `metrics.h` includes it                |
-| Everything else     | C11 in `firmware/nano`   | Next: `automation`/`rules`, `state_sync`, `pool`    |
+| Everything else     | C11 in `firmware/nano`   | Next: `automation`/`rules`, `pool`, `protocols`     |
 
 ### Scheduler evidence
 
@@ -63,11 +64,34 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
 - Object text: xtensa 1,447 B vs 1,503 B; riscv 1,612 B vs 1,672 B. `main-esp32` with both
   components in C++23: 706,352 B (all-C11 baseline 706,368 B).
 
+### State cache and delta codec evidence
+
+- `haus/state.hpp` writes frames through a bounded `Writer` and parses untrusted frames
+  through a `Reader` that cannot index past its span. `decode` returns
+  `std::expected<Frame, DecodeError>`; the C ABI collapses that to `bool` and writes its outputs
+  only on success.
+- Fixed while porting: the C11 encoder cleared each endpoint's dirty bits as it wrote the
+  endpoint, then dropped the whole frame when a later endpoint did not fit. Those changes were
+  never sent. The C++ encoder is atomic: on overflow it returns 0 and leaves the cache
+  untouched.
+- `tests/state.cpp` checks the port against the C11 code (300 seeds × 2,000 operations, at the
+  64×8 host layout and the 24×4 ESP32 layout). Cache updates and frame bytes must match. The
+  decoder verdicts are also compared on about 130,000 random and near-valid frames, and on every
+  truncation and bit flip of an encoder frame. On each overflow (about 6,000–9,000 per run) the
+  test confirms the reference lost bits and the port kept them, then resynchronises.
+- Thirteen golden vectors fix the verdicts (empty frame, endpoint id 0, trailing byte, six-byte
+  varint, `UINT32_MAX` revision, too many endpoints, …). Varint length, endpoint count, trailing
+  bytes, stale ordering, edge handling and zigzag mutations all fail the tests; zigzag already
+  fails the compile, through a `static_assert` round trip.
+- Object text is larger than the C11 header code (xtensa 1,261 B vs 1,035 B, riscv 1,402 B vs
+  1,186 B): the bounded reader/writer and the atomic encode. Current images call only
+  `haus_state_cache_init`, and `--gc-sections` drops the rest.
+
 ### Consumption
 
 - Firmware consumes the scheduler through `firmware/nano/components/scheduler.h`, which includes
-  `haus/scheduler.h`, and recovery through `components/net/wifi_recovery.h`, which includes
-  `haus/recovery.h`. `build.sh` and the Matter experiment copy the native sources into the IDF
+  `haus/scheduler.h`; recovery through `components/net/wifi_recovery.h` (`haus/recovery.h`);
+  the state cache through `components/state_sync.h` (`haus/state.h`). `build.sh` and the Matter experiment copy the native sources into the IDF
   project.
 - Native host tests run with ASan, and UBSan set to abort on its first report
   (`-fno-sanitize-recover=undefined`).

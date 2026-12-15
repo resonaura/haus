@@ -40,27 +40,45 @@ interface Case {
 /** C++23 embedded profile of the native core: no exceptions, no RTTI, size-optimised. */
 const embedded = ['-std=c++23', '-fno-exceptions', '-fno-rtti', '-Os'];
 
+/** A migrated C++23 component: its test, C ABI unit and the retired C11 oracle. */
+interface Migrated {
+  readonly test: string;
+  readonly unit: string;
+  readonly reference: string;
+}
+
+const scheduler: Migrated = {
+  test: 'tests/scheduler.cpp',
+  unit: 'src/scheduler/scheduler.cpp',
+  reference: 'tests/reference/scheduler.c',
+};
+const recovery: Migrated = {
+  test: 'tests/recovery.cpp',
+  unit: 'src/recovery/recovery.cpp',
+  reference: 'tests/reference/recovery.c',
+};
+const state: Migrated = {
+  test: 'tests/state.cpp',
+  unit: 'src/state/state.cpp',
+  reference: 'tests/reference/state.c',
+};
+
 /**
- * A migrated C++23 component against the C11 implementation it replaced
- * (`tests/reference/<subsystem>.c`, renamed to `ref_*`), with optional capacity overrides so
- * small tables force eviction and full queues.
+ * The component against its oracle (renamed to `ref_*` by `tests/reference/rename.h`), with
+ * optional capacity overrides so small tables force eviction and full queues.
  */
-function differential(subsystem: string, suffix: string, caps: readonly string[]): Case {
+function differential(name: string, m: Migrated, caps: readonly string[]): Case {
   return {
-    name: `${subsystem}-differential${suffix}`,
+    name,
     compiler: cxx,
     flags: ['-std=c++23', ...caps],
-    sources: [`tests/${subsystem}.cpp`],
+    sources: [m.test],
     units: [
-      {
-        compiler: cxx,
-        flags: [...embedded, ...caps],
-        source: `src/${subsystem}/${subsystem}.cpp`,
-      },
+      { compiler: cxx, flags: [...embedded, ...caps], source: m.unit },
       {
         compiler: cc,
         flags: ['-std=c11', ...caps, '-include', join(root, 'tests/reference/rename.h')],
-        source: `tests/reference/${subsystem}.c`,
+        source: m.reference,
       },
     ],
   };
@@ -76,11 +94,19 @@ const cases: Case[] = [
     flags: ['-std=c++23', '-x', 'c++'],
     sources: ['tests/camera.c'],
   },
-  differential('scheduler', '', []),
-  differential('scheduler', '-small', ['-DHAUS_SCHED_TASK_CAP=8U', '-DHAUS_POLL_TARGET_CAP=6U']),
-  differential('scheduler', '-large', ['-DHAUS_SCHED_TASK_CAP=96U', '-DHAUS_POLL_TARGET_CAP=80U']),
-  differential('recovery', '', []),
-  differential('recovery', '-small', ['-DHAUS_REC_QUEUE_CAP=4U']),
+  differential('scheduler', scheduler, []),
+  differential('scheduler-small', scheduler, [
+    '-DHAUS_SCHED_TASK_CAP=8U',
+    '-DHAUS_POLL_TARGET_CAP=6U',
+  ]),
+  differential('scheduler-large', scheduler, [
+    '-DHAUS_SCHED_TASK_CAP=96U',
+    '-DHAUS_POLL_TARGET_CAP=80U',
+  ]),
+  differential('recovery', recovery, []),
+  differential('recovery-small', recovery, ['-DHAUS_REC_QUEUE_CAP=4U']),
+  differential('state', state, []),
+  differential('state-esp32', state, ['-DCONFIG_IDF_TARGET_ESP32']),
 ];
 
 const out = mkdtempSync(join(tmpdir(), 'haus-native-'));

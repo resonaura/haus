@@ -27,3 +27,8 @@
 #define haus_wifi_rec_enqueue_post ref_wifi_rec_enqueue_post
 #define haus_wifi_rec_drain_batch ref_wifi_rec_drain_batch
 #define haus_wifi_rec_state_name ref_wifi_rec_state_name
+#define haus_state_cache_init ref_state_cache_init
+#define haus_state_find_or_alloc ref_state_find_or_alloc
+#define haus_state_apply_field ref_state_apply_field
+#define haus_delta_encode ref_delta_encode
+#define haus_delta_decode ref_delta_decode
