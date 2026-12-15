@@ -181,3 +181,7 @@
 #define haus_mqtt_ping ref_mqtt_ping
 #define haus_mqtt_poll ref_mqtt_poll
 #define haus_mqtt_disconnect ref_mqtt_disconnect
+#define haus_driver_validate ref_driver_validate
+#define haus_driver_match_mdns ref_driver_match_mdns
+#define haus_driver_poll_state ref_driver_poll_state
+#define haus_driver_exec_cmd ref_driver_exec_cmd

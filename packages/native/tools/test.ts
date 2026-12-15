@@ -130,6 +130,25 @@ const mqtt: Migrated = {
   ],
 };
 
+const driver: Migrated = {
+  test: 'tests/driver.cpp',
+  units: [
+    'src/driver/driver.cpp',
+    'src/http/http.cpp',
+    'src/mdns/mdns.cpp',
+    'src/policy/policy.cpp',
+    'src/pool/pool.cpp',
+    'platform/posix/net.cpp',
+  ],
+  references: [
+    'tests/reference/driver.c',
+    'tests/reference/http.c',
+    'tests/reference/mdns.c',
+    'tests/reference/policy.c',
+    'tests/reference/pool.c',
+  ],
+};
+
 const admission: Migrated = {
   test: 'tests/admission.cpp',
   units: [
@@ -231,6 +250,7 @@ const cases: Case[] = [
   differential('mdns', mdns, []),
   differential('http', http, ['-pthread']),
   differential('mqtt', mqtt, ['-pthread']),
+  differential('driver', driver, ['-pthread']),
   differential('runtime', runtime, []),
   differential('runtime-esp32', runtime, ['-DCONFIG_IDF_TARGET_ESP32']),
   differential('runtime-esp32s3', runtime, ['-DCONFIG_IDF_TARGET_ESP32S3']),

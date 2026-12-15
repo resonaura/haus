@@ -1,0 +1,133 @@
+# Native core evidence: network units
+
+Differential and mutation evidence for the network units of `packages/native`. The layout and
+the migration status are in [core.md](core.md).
+
+## mDNS evidence
+
+- `haus/net/mdns.hpp` holds the RFC 6762 / 6763 query builder and the response parser for
+  untrusted packets. The parser writes into a `Sink`. The embedded record
+  (`haus_mdns_service_t`: names of 95 characters, 8 TXT items, 4 addresses) and the host profile
+  (`haus/host/mdns.hpp`: whole names, keys and values, runtime limits) run the same code.
+- Two fixes:
+  - A name that ran off the end of the packet after a compression pointer, without a root label,
+    was accepted. It is now malformed, like a name that does so without a pointer.
+  - TXT keys are found ignoring ASCII case (RFC 6763 §6.4). Before, a device advertising `CI`
+    instead of `ci` was not found by a lookup for `ci`.
+- `tests/mdns.cpp` generates responses with every record kind and the faults a hostile sender
+  can send: pointer loops and chains, pointers past the end or forward, reserved label types,
+  overruns, unrooted names, wrong lengths and counts, flipped bytes and truncation. The C ABI, the
+  embedded and host C++ paths and the C11 code with the name fix applied must agree. When the fix
+  changes no name, that fixed oracle must equal the C11 parser byte for byte. The host profile
+  must keep everything the record keeps, and more.
+- 240,000 operations a run (400 seeds): about 20,000 packets parse and 40,000 are refused;
+  2,500 are changed by the name fix. 35 of 38 mutants are caught. Two survivors are equivalent:
+  a final capacity check in the query builder that its label loop makes unreachable, and a
+  question check one byte short, after which the record loop ends with the same result. The
+  third was a null check in the TXT wrapper that the span helper already makes; it was removed.
+- nano-main does not parse mDNS yet, so its images are unchanged in size.
+
+## HTTP evidence
+
+- `haus/net/http.hpp` formats request heads, parses responses, runs one exchange over any byte
+  stream and builds the WLED and Shelly bodies and paths. Buffers are spans: the embedded record
+  keeps 4,095 body bytes, and `haus/host/http.hpp` reads responses of any configured size.
+- Sockets moved behind the network I/O interface (`haus/platform/net.h`), implemented by
+  `platform/posix/net.cpp`. The policy check stays in the portable `haus_net_tcp_connect`, so an
+  adapter cannot skip it. `hap`, `mqtt`, `tuya_lan`, `lan_drivers` and `kitsune` keep calling the
+  same C functions.
+- Two fixes:
+  - The status was read with `atoi`. A status such as `4294967496` overflowed `int` and was
+    accepted as 200. A status is now refused unless its value is in 100..599.
+  - A method, path or content type with CR, LF, spaces or other control characters, or a method
+    that is not a token, went into the request head as it was, so it could add headers. Such a
+    request is now refused before connecting.
+- A refused response leaves the record zeroed, where the C code could leave a status and a body.
+  No caller reads the record after a failure.
+- `tests/http.cpp` runs the C ABI, the C++ API with embedded and host buffers, and the C11 code
+  side by side. Parsing and formatting run on generated inputs, and full requests go over real
+  loopback connections. A scripted TLS peer replays responses in chunks, with errors, early ends
+  and refused sends. The WLED and Shelly calls go to a loopback server on a thread, over IPv4 and
+  IPv6. Socket timeouts are read back from the connections.
+- 125,200 operations a run (400 seeds), about 3,000 of them full requests. Of those, 2,700
+  statuses would wrap into range in `atoi`, and 480 requests the C code sent with an unsafe head
+  are refused. 39 of 44 mutants are caught. One of them, a stream that claims more bytes than it gave, is caught only by the compile-time checks. The other five are equivalent: a byte the terminator overwrites anyway, a length check that 11 bytes cannot reach, a header end that is never a space, a zero-size read that ends the stream either way, and a port-0 check that `connect` repeats.
+- The fixtures that link the native library still pass over real sockets: WLED, Shelly,
+  HTTP/HTTPS and MQTT/MQTTS in `protocols_e2e`, HAP in `hap_matter_e2e`, and the 12 LAN drivers in
+  `integrations_e2e`.
+
+## MQTT evidence
+
+- `haus/net/mqtt.hpp` builds CONNECT, PUBLISH and SUBSCRIBE into spans, reads packets, parses
+  PUBLISH and runs the client exchanges over any byte stream. The C record keeps its 1 KiB
+  buffers; `haus/host/mqtt.hpp` sends and receives packets of a configured size through the
+  same code.
+- Fixes:
+  - A PUBLISH that came while the client waited for a PUBACK, SUBACK or PINGRESP failed the call
+    and was lost. A broker that echoes a QoS 1 publish to a subscribed client may send it before
+    the acknowledgement. The client now keeps one such message, acknowledges it and gives it to
+    the next poll. One that comes while another is held is dropped, counted in `dropped` and not
+    acknowledged.
+  - A packet larger than the 1 KiB buffer stayed in the stream, and its payload was read as the
+    next packets, which could turn a large retained message into packets the broker never sent.
+    Such a packet is now read and discarded. A message whose topic or payload does not fit the
+    record is dropped whole and counted; the C code cut payloads over 512 bytes silently.
+  - A packet cut short, a length longer than four bytes, a malformed PUBLISH, a NUL in a topic,
+    or a PUBLISH at QoS 2 or 3 (the client subscribes at QoS 0 and 1) now closes the connection,
+    as MQTT 3.1.1 requires. The C code kept reading a stream that was out of step, and took a
+    QoS 2 packet id for payload.
+  - Refused before anything is sent: a password without a user name (MQTT-3.1.2-22), a topic
+    that is empty or has wildcards, a filter invalid by §4.7.1, a NUL, and a payload length with
+    no payload (the C code sent what was on its stack). A CONNECT that does not fit is refused
+    before connecting, and a packet id is used only by a packet that is sent.
+- The POSIX adapter sends with `MSG_NOSIGNAL` (Linux, lwIP) or sets `SO_NOSIGPIPE` (Darwin), so
+  a send to a peer that closed fails instead of raising SIGPIPE in a host process.
+- `tests/mqtt.cpp` runs seeded broker sessions on the C ABI, the C++ host session and the C11
+  client. A session is a connect and up to ten calls with the broker's bytes for each, replayed
+  through a scripted TLS peer in chunks of 1, 1–7 or 4,096 bytes. One in twelve also runs over a
+  plain loopback socket to a broker thread and must behave the same. Where the client corrects
+  the C code, the session says what it must return and send, and the C client reads the stream
+  it would have needed to agree. One session in eight breaks the socket after a random number of
+  bytes. Large host sessions carry topics of up to 4,000 bytes and payloads of up to 60,000.
+- 9,000 sessions a run (300 seeds): 35,152 calls and 7,696 messages. Of them, 448 also run over
+  plain sockets, 4,622 on the host session, 1,026 with send failures and 988 with packet ids
+  that wrap past 65,535; 300 more are large host sessions. Corrections counted in a run: 1,058
+  CONNECTs refused, 709 invalid topics, 400 invalid filters, 410 NULL payloads, 172 packet ids
+  the C code used without sending, 888 messages held through an acknowledgement, 1,703 dropped
+  whole and 749 connections ended. A session must also leave no socket open.
+- All 55 mutants are caught. Three of them only by the compile-time checks: the length-byte
+  count at 127 and 16,383 bytes and the frame size check, which matter only when a packet fills
+  the output buffer exactly.
+- `protocols_e2e` still passes over MQTT and MQTTS against its loopback broker.
+
+## Declarative driver evidence
+
+- `haus/kitsune/driver.hpp` checks and runs haus.driver.v1 specs over views, so the embedded
+  record and a host's strings, which have no size limits of their own, go through the same rules.
+  The two calls take the HTTP exchange as a callable; the C ABI passes `haus_http_request`.
+- Fixes:
+  - A path with a space, a tab or another control character passed validation, though the HTTP
+    client refuses to send it. Each call was counted against the quota and then failed (the C11
+    HTTP client sent such a path as it was). Validation now refuses these paths.
+  - A text field without a terminator made validation, matching and the calls read past it. Such
+    a spec is now invalid, and an mDNS name without one matches nothing.
+  - A quota window that started at time 0 was reset on every call, so no limit held while the
+    clock read 0. A window now starts with its first call.
+  - A state value longer than the caller's buffer was cut to fit and reported as read, so a level
+    of 100 could come back as 10. The call now fails instead.
+- mDNS matching keeps the C runtime's rule: the driver's service anywhere in the name. TXT keys
+  match regardless of case, through the mDNS fix (RFC 6763 §6.4).
+- `tests/driver.cpp` runs the C ABI and the C11 runtime side by side; the C11 runtime is linked
+  against the C11 HTTP, mDNS, policy and JSON oracles. A run has 30,000 generated specs with up
+  to two flaws each, 30,000 services, and 1,800 devices. The devices poll and run commands
+  against a loopback HTTP server with scripted replies, a clock that jumps back and forward, and
+  policies that deny. Results, state values, quota counters and the requests on the wire agree,
+  except for the corrections.
+- In a run: 3,186 polls and 3,102 commands, 1,877 of them reaching the device. Corrections: 1,083
+  specs with paths the HTTP client refuses (the C runtime sent 72 such requests), 5,053 fields
+  and 1,466 names without a terminator, 236 state values not cut, and 489 matches through TXT
+  keys by case. 561 calls were denied by the policy and 451 rate limited.
+- 50 of 52 mutants are caught; one of them, the body buffer's capacity check, only by the
+  compile-time checks (no template fills 160 bytes). The other two are equivalent: dropping the
+  check for a clock that went back (the unsigned interval then exceeds a minute anyway) and
+  sending a content type with an empty body (the HTTP client writes no body headers then).

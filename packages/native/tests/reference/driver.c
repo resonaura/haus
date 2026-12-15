@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-#include "driver.h"
-#include "../pool.h"
+#include "haus/kitsune/driver.h"
+#include "haus/pool.h"
 
 #include <stdio.h>
 #include <string.h>

@@ -62,7 +62,7 @@ if [ "$role" = main ]; then
      "$nano/components/net/govee.c" "$nano/components/net/tuya_lan.h" \
      "$nano/components/net/tuya_lan.c" "$nano/components/net/lan_drivers.h" \
      "$nano/components/net/lan_drivers.c" "$nano/components/net/wifi_recovery.h" main/net/
-  cp "$nano/components/kitsune/driver.h" "$nano/components/kitsune/driver.c" main/kitsune/
+  cp "$nano/components/kitsune/driver.h" main/kitsune/
 fi
 cp "$nano/profiles/sdkconfig.dev" sdkconfig.defaults
 for extra in "$src/sdkconfig.defaults" "$src/sdkconfig.defaults.$chip"; do
@@ -109,7 +109,7 @@ CONFIG_MBEDTLS_HKDF_C=y
 EOF
   cat > main/CMakeLists.txt <<'EOF'
 file(GLOB haus_native "${CMAKE_CURRENT_LIST_DIR}/native/*.cpp")
-idf_component_register(SRCS "main.c" ${haus_native} "net/hap_crypto_esp.c" "net/hap.c" "net/matter.c" "net/govee.c" "net/tuya_lan.c" "net/lan_drivers.c" "kitsune/driver.c" INCLUDE_DIRS "." "net" "kitsune")
+idf_component_register(SRCS "main.c" ${haus_native} "net/hap_crypto_esp.c" "net/hap.c" "net/matter.c" "net/govee.c" "net/tuya_lan.c" "net/lan_drivers.c" INCLUDE_DIRS "." "net" "kitsune")
 EOF
   if [ -n "$drv_defs" ]; then
     printf 'target_compile_definitions(${COMPONENT_LIB} PRIVATE %s)\n' "$drv_defs" >> main/CMakeLists.txt

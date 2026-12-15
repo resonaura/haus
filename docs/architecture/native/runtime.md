@@ -1,0 +1,266 @@
+# Native core evidence: runtime units
+
+Differential and mutation evidence for the units of `packages/native` outside the network
+stack. The layout and the migration status are in [core.md](core.md).
+
+## Scheduler evidence
+
+- `tests/scheduler.cpp` runs the C ABI build, the host profile and the C11 reference
+  (`tests/reference/scheduler.c`, renamed to `ref_*`) in lockstep: 400 seeds × 2,000 random
+  operations. Every return value, callback order and state field must match. It runs at the
+  shipped capacities (32/32), at 8/6 (forces eviction and full tables) and at 96/80.
+- Mutations of the C++ code (victim tie-break, deadline cap, post-command clamp, barrier scope)
+  all fail it.
+- `firmware/nano/fixtures/scheduler_recovery_chaos.c` produces byte-identical output against
+  both implementations.
+- ESP GCC 14.2, `-Os`, object text: xtensa 1,892 B vs 1,977 B (C11); riscv 2,087 B vs 2,114 B.
+  No new runtime symbols (`memcpy`, `memset`, `__udivdi3` as before; no `__cxa_*`, typeinfo or
+  static initialisers). `main-esp32` image: 706,336 B vs 706,368 B with the C11 scheduler.
+
+## Recovery evidence
+
+- `tests/recovery.cpp` drives the C ABI build, the host profile and the C11 reference from one
+  event stream (400 seeds × 2,000 events; half the seeds are outages that reach L3/L4, 540
+  controlled reboots in total). It also runs a directed script that hits the exact uptime,
+  one-hour reboot window, OTA and authentication boundaries. Queue capacity runs at 32 and 4.
+- Eight mutations (window length, inclusive window edge, uptime edge, reboot count, OTA guard,
+  history slot, auth threshold, stage ranking) all fail the test.
+- Object text: xtensa 1,447 B vs 1,503 B; riscv 1,612 B vs 1,672 B. `main-esp32` with both
+  components in C++23: 706,352 B (all-C11 baseline 706,368 B).
+
+## State cache and delta codec evidence
+
+- `haus/state.hpp` writes frames through a bounded `Writer` and parses untrusted frames
+  through a `Reader` that cannot index past its span. `decode` returns
+  `std::expected<Frame, DecodeError>`; the C ABI collapses that to `bool` and writes its outputs
+  only on success.
+- Fixed while porting: the C11 encoder cleared each endpoint's dirty bits as it wrote the
+  endpoint, then dropped the whole frame when a later endpoint did not fit. Those changes were
+  never sent. The C++ encoder is atomic: on overflow it returns 0 and leaves the cache
+  untouched.
+- `tests/state.cpp` checks the port against the C11 code (300 seeds × 2,000 operations, at the
+  64×8 host layout and the 24×4 ESP32 layout). Cache updates and frame bytes must match. The
+  decoder verdicts are also compared on about 130,000 random and near-valid frames, and on every
+  truncation and bit flip of an encoder frame. On each overflow (about 6,000–9,000 per run) the
+  test confirms the reference lost bits and the port kept them, then resynchronises.
+- Thirteen golden vectors fix the verdicts (empty frame, endpoint id 0, trailing byte, six-byte
+  varint, `UINT32_MAX` revision, too many endpoints, …). Varint length, endpoint count, trailing
+  bytes, stale ordering, edge handling and zigzag mutations all fail the tests; zigzag already
+  fails the compile, through a `static_assert` round trip.
+- Object text is larger than the C11 header code (xtensa 1,261 B vs 1,035 B, riscv 1,402 B vs
+  1,186 B): the bounded reader/writer and the atomic encode. Current images call only
+  `haus_state_cache_init`, and `--gc-sections` drops the rest.
+
+## Clock evidence
+
+- `haus/clock.hpp` is constexpr throughout. `src/clock/clock.cpp` proves at compile time the
+  epoch weekday, floor division before 1970, the 2000-02-29 leap day, the Central European 2026
+  spring transition (01:59:59 → 03:00:00) and its gap, the UTC+14 offset limit, and the
+  sync → drift → expiry life cycle of trusted wall time.
+- `tests/clock.cpp` compares it with the C11 header code on 800,000 instants and zones (±3,000
+  years, valid and invalid offsets and DST windows, instants near transitions), every minute of
+  each transition day for spring gaps, 600,000 random clock events (syncs inside and outside
+  the trusted window, uptime going backwards, expiry, loss) and all 537,600 schedule inputs.
+  Directed edges cover the first and last DST second, the trusted window ends and the exact
+  maximum sync age.
+- Mutations of the maximum-age edge, DST end, sync window, `ntp_lost`, weekday origin, weekday
+  mask, gap end and offset limit all fail it (the gap end fails the compile).
+- Object text: xtensa 1,821 B vs 1,509 B. `main-esp32` grows by 272 B (706,640 B): before, the
+  header-inline functions were inlined into `app_main` and `haus_auto_tick`. Now three small
+  predicates with two callers each (`wallTrusted`, `wallUtc`, `tzValid`) stay out of line.
+
+## Rule engine evidence
+
+- `haus/rules.hpp` (validation, arena pools, conditions, dedup, history, queue) and
+  `haus/automation.hpp` (runs, modes, cascades, triggers, time tick) form one engine. It works
+  on the fixed C struct and on `haus::automation::Host`, whose tables are sized at runtime
+  (rule slots and pool offsets stay 16-bit, so indexed tables cap at 65,535). The diagnostics
+  ring moved with it (`haus/diag.hpp`, `src/diag`); `storage.h` includes `haus/diag.h`.
+- Commands may call back into the engine, so the port keeps the C engine's order of table reads
+  around every callback. `tests/automation.cpp` runs the C ABI build, the host profile and the
+  C11 engine on 200 seeds × 2,000 operations at both layouts. Rules are random, about one in
+  twelve invalid, and up to 120 ids overflow the pools. Command results vary, commands cascade
+  into state changes, and rules are sometimes registered, cancelled or unregistered from inside
+  a command. Clocks start near both 2026 DST changes. After every operation each table entry,
+  the diagnostics ring, the commands sent and the device state must match. Seeds that use
+  queued mode (one in three) compare the two C++ builds with each other and check two queue
+  invariants: queued triggers stay contiguous in arrival order, and none waits without an
+  active run of its rule.
+- Directed scenarios cover the exact dedup window end, cascade depth 8, `max_parallel` equal
+  to the run table, replacement in an exactly full pool, the per-rule queue limit, and
+  cancelling one rule while another has queued triggers. A 3,000-rule host fills its pools,
+  compacts them and runs 64 parallel runs.
+- 29 of 32 mutations fail the test. The other three cannot be reached: the step budget (a rule
+  runs at most 481 steps, the budget is 512), the `>=` at a spring-forward gap (a nonexistent
+  minute is never the current one), and the active-run check before dequeueing (a run of the
+  queued rule has just finished, and replacing a rule cancels its runs).
+- Queued mode, fixed after the faithful port: the C engine dequeued by array position, so a
+  slot freed by another rule let a later trigger start first (1, 3, 6, 5). A dequeued trigger
+  whose conditions failed also left that rule's remaining triggers waiting with no run to
+  release them. Queued triggers now stay in arrival order, and a refused one is recorded and
+  hands its turn to the next. Directed tests require the new results from both C++ builds
+  and the old ones from the C engine.
+- `main-esp32`: 706,464 B, 176 B below the clock slice and 96 B above the all-C11 image. Engine
+  text shrank, and the clock's C entry points that only the engine used are now dropped by the
+  linker.
+
+## Bounded resources evidence
+
+- `haus/pool.hpp` holds the commissioning scratch blocks, the commissioning/BLE lifetime, the
+  connection pool, reconnect backoff and the streaming JSON value extractor. Blocks and
+  connections are generic over their storage; `haus/host/pool.hpp` sizes both at runtime. The
+  JSON extractor is generic over the value buffer. Released blocks are cleared with volatile
+  stores, which the optimizer must keep.
+- `tests/pool.cpp` runs the C ABI build, the host profile and the C11 code on 100 seeds of
+  random operations per part (840,000 in all). It compares every result and field, block
+  contents included, so a missing zeroization fails. Structures start full of garbage, so
+  initialisation must clear every field. Connection times include ties and `UINT64_MAX`.
+  Backoff bases go up to `UINT32_MAX`. JSON documents mix real key/value text with byte
+  noise, arrive in random chunks and hit the 64-byte value and stream-length limits. A
+  256-byte value buffer must find the same value wherever both buffers hold it.
+- All 32 mutations fail, many at compile time against the `static_assert`s in
+  `src/pool/pool.cpp`.
+
+## Policy and protocols evidence
+
+- `haus/policy.hpp` decides which addresses and capabilities a hub may use and formats
+  addresses; `haus/protocols.hpp` holds the device registry (host profile in
+  `haus/host/protocols.hpp`), HAP TLV8 validation and lookup, and the Matter controller
+  admission model. Formatting no longer calls `snprintf`, but truncates and counts exactly as
+  it does, which the differential checks byte for byte. A prefix longer than 128 bits now
+  matches nothing instead of reading past the address.
+- `tests/protocols.cpp` draws addresses around every boundary the policy draws: RFC 1918 edges,
+  0/8 and 224/3, link-local with and without a scope, ULA neighbours, mapped and nearly-mapped
+  IPv4, near-loopback, multicast, and addresses one bit away from an authorized prefix. Policies
+  are random, with prefixes of any length that may cover multicast. The registry starts from
+  garbage and compares stable-id bytes past the terminator. TLV8 buffers are cut, padded and
+  corrupted. The Matter model is compared on a 46,000-case grid around every threshold.
+- 39 of 40 mutations fail. The survivor is equivalent: the 0/8 and 224/3 early exit of the IPv4
+  check, since every such address reaches the final "not private" answer anyway.
+- Unknown protocol values must stay within the enum's range (0..31); C++ does not allow others.
+
+## Digest and HBus evidence
+
+- `haus/crypto/sha256.hpp` holds SHA-256, HMAC-SHA256 and HKDF-SHA256 (outputs of at most 64
+  bytes), constexpr and heap-free. `src/sha256/sha256.cpp` checks the FIPS 180-2 examples,
+  RFC 4231 cases 1-4, 6 and 7 and RFC 5869 cases 1 and 3 at compile time; the test adds the
+  million-`a` vector. `haus/crypto/secure.hpp` holds the zeroization and constant-time comparison
+  that the pool now shares. Trust domains moved to `haus/crypto/trust.h`.
+- `haus/bus/hbus.hpp` holds HBus v2: CRC-16/CCITT-FALSE, COBS, per-session HKDF keys, truncated
+  HMAC tags bound to the domain and both boot epochs, and the coprocessor supervisor. HBus has
+  fixed protocol sizes, so there is no host profile.
+- Two bugs found in the port and fixed:
+  - an unauthenticated frame could decode with 272 payload bytes, 16 more than
+    `HAUS_HBUS_MAX_PAYLOAD`, the extra bytes landing in the tag field. Such frames are now
+    refused;
+  - every handshake cleared the watchdog's reset count, and the watchdog only runs while
+    online, so the count never passed one and `FAULTED` was unreachable. The count is now
+    cleared by an accepted heartbeat or health frame and saturates.
+- `tests/hbus.cpp` streams random messages in random pieces (empty and null pieces included)
+  and compares whole contexts after every call. Keys straddle the block size; salts, infos and
+  output lengths straddle the 64-byte bound. COBS inputs cover every zero density and output
+  sizes around the exact need, with buffers over-allocated to catch writes past the stated
+  capacity. Frames are corrupted, truncated, re-sealed with a valid CRC but a wrong tag,
+  oversized, and unpacked under matching and mismatching sessions. Each supervisor operation
+  starts all three implementations from the same state. The C11 result, with the watchdog fix
+  applied, must equal the port's.
+- Images shrink by about 1 KB (main-esp32 705,600 B, S3 704,960 B, P4 595,712 B): SHA-256 had
+  been inlined into every unit that used it.
+- 51 of 52 mutations fail: 40 at compile time, 11 in the differential. Two first survived (the
+  exclusive timeout and the saturation); a directed check now covers each, and the generator now
+  reaches both. The last is equivalent: an absent HKDF salt and 32 zero bytes give the same HMAC
+  key.
+
+## Snapshot store evidence
+
+- `haus/storage/snapshot.hpp` holds the authenticated snapshot store: two alternating flash
+  slots, an HMAC-SHA256 over the trust domain, the metadata and the payload, a commit trailer
+  written last, wear limits (minimum interval, commits per hour) and authenticated backups. It is
+  generic over a `Flash` concept; the C ABI adapts the callbacks of `haus_flash_ops_t`. The flash
+  format is unchanged and now encoded explicitly in little-endian, so it no longer depends on
+  the struct layout of the compiler; padding is written as zero.
+- `HAUS_NVS_ENCRYPTION` now carries the NVS-encryption setting, so `layout.ts` checks that every
+  unit agrees on the posture written into each header.
+- One fix: when a flash read failed while a payload was being copied out, the bytes already
+  copied stayed in the caller's buffer without authentication. They are now zeroized, as they
+  were after a tag mismatch.
+- `tests/storage.cpp` runs the C ABI, the C++ API and the C11 code against three flash
+  simulators with the same injected faults (failed reads, writes and erases at a random call,
+  torn writes that land part of their bytes, writes and erases that report success and do
+  nothing) and the same tampering between operations (bit flips, erased slots, one slot replayed
+  over the other, broken trailers, authentic slots forged with the store's key that break one
+  rule). Writes program like NOR flash. After every operation the results, stores, flash
+  contents and sequence of flash calls must match; outputs must match the C11 output with the
+  read-error fix applied. A second build compiles NVS encryption in.
+- Images grow by about 1.1 KB (main-esp32 706,688 B, S3 706,064 B, P4 596,976 B): the store is now
+  one out-of-line copy with the explicit encoding instead of code inlined into `main.c`.
+- 42 of 42 mutations fail, every one in the differential and 23 also at compile time. Four first
+  survived the differential (the generation-zero check, the trailer magic, the exact end of the
+  wear window, the generation recheck after a commit). The simulator now forges slots with the
+  store's own key, breaks trailers, lies about writes and erases, and moves the clock onto the
+  window edge; directed compile-time checks cover the same cases.
+
+## Capability and metrics evidence
+
+- `haus/runtime/capabilities.hpp` holds the product sheet of each hardware profile as a constexpr
+  table and the `haus.caps.v1` writer; `haus/runtime/metrics.hpp` holds the heap thresholds, the
+  degradation tier they select, what each tier admits and the per-stage memory profile.
+  `HAUS_TARGET_PROFILE` names the profile of a build, so `layout.ts` checks that every unit
+  agrees on it.
+- The descriptor's rule and device limits are now the capacities the build compiles
+  (`HAUS_MAX_RULES`, `HAUS_STATE_MAX_ENDPOINTS`) instead of a second copy of the sheet. On every
+  target they are equal, which the unit asserts at compile time; on hosts the C code advertised
+  96 rules and 24 devices while the engine held 192 and 64.
+- The JSON writer now refuses a product or chip string that would need escaping, and a missing
+  string or mask, where the C code wrote the string unescaped or dereferenced null. When the
+  document does not fit, the whole buffer is cleared instead of holding a truncated document.
+  `HAUS_CAPS_JSON_MAX` (320 bytes) is proven at compile time to hold every profile with every
+  flag and limit at its maximum.
+- `tests/runtime.cpp` runs in five configurations (host, ESP32, ESP32-S3, ESP32-P4 with a C6 or
+  a C5 coprocessor). It compares the descriptor with the C11 profile, random documents (strings
+  with quotes, backslashes, control and high bytes; every buffer size from 0 to 420), and random
+  metrics around each threshold with profile records and release checks after every step.
+- Images grow by about 1.1 KB more (main-esp32 707,760 B, S3 707,152 B, P4 598,160 B): the
+  writer that refuses unescaped strings replaces one `snprintf` call.
+- 39 of 42 mutations fail. Three are equivalent: the C5 and C6 Mini profiles have the same
+  design mask in the generated registry, and two boundary changes give the same result at the
+  boundary. The rule count of the product sheet is read only by the compile-time check, which
+  catches a change to it. A redundant overflow flag found this way was removed.
+
+## Camera classification and admission evidence
+
+- `haus/camera.hpp` holds the camera workload classifier, the twin of
+  `packages/core/src/capabilities/camera.ts`, over string views; `haus/runtime/admission.hpp`
+  holds the admission gate, generic over the registry, so the host registry runs the same gate.
+  The generated vectors that the TypeScript test runs (19 evidence records, 9 advertisements) are
+  now also proven at compile time in `src/camera/camera.cpp`, so the native build fails when the
+  two classifiers diverge.
+- One difference: an evidence list whose pointer is null while its count is not now counts as
+  absent; the C code read through the null pointer.
+- `tests/admission.cpp` draws evidence around what the classifier recognises (listed and
+  neighbouring identifiers, HAP services in short and UUID form in any case with padding, DNS-SD
+  types with `.local`, trailing dots and whitespace, null entries) and runs admission on
+  registries filled past capacity under random policies, designs, addresses and stable ids. The
+  C ABI, the C++ API on the host registry and the C11 code must agree on every result, signal
+  and registry slot.
+- 440,000 operations a run (400 seeds) raise every signal; about 56,000 admissions are camera
+  refusals and 3,800 succeed. Of 38 mutants of the classifier and gate, 34 fail the static_asserts
+  or the differential. The other four are equivalent: stripping the UUID base from a text that is
+  only the base, a span over a null list, HomeKit category 0, and a `ci` above `INT32_MAX` (it
+  wraps negative and is ignored either way).
+
+## Health frame evidence
+
+- `haus/runtime/health.hpp` holds the health frames that nano-main and its network coprocessor
+  exchange over ESP-Hosted peer data: the request, the reply (formerly
+  `components/diagnostics.h`) and its decoding, which nano-main did inline with `memcpy` of
+  native integers. The port writes and reads the correlation bytes and the heap little endian on
+  every host. The bytes are the same on the little-endian ESP chips, and the host tests no longer
+  depend on the host byte order.
+- `schemas/health.json` and its generator `tools/health.ts` moved from `firmware/nano`, so the
+  core does not depend on firmware; `haus/health.h` is generated next to the capability headers.
+  The network coprocessor image compiles only `src/health` from the native core.
+- `tests/health.cpp` compares the C ABI, the C++ API and the C11 code on 400,000 operations:
+  frames of every size around the expected one, any version byte, zero and nonzero nonces, and
+  outputs prefilled so that a refused call that writes anything fails. 18 of 18 mutants are
+  caught.

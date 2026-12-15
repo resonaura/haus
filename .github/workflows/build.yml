@@ -357,12 +357,12 @@ jobs:
           /tmp/hap_matter_e2e
           cc -Wall -Wextra -Werror -std=c11 -pthread -Ifirmware/nano/components -Ifirmware/nano/generated \
             -Ipackages/native/include \
-            firmware/nano/components/kitsune/driver.c firmware/nano/fixtures/reliability_security.c \
+            firmware/nano/fixtures/reliability_security.c \
             /tmp/native/libhaus.a -o /tmp/reliability_security
           /tmp/reliability_security
           cc -Wall -Wextra -Werror -std=c11 -pthread -DHAUS_EMBEDDED_COMPACT -Ifirmware/nano/components -Ifirmware/nano/generated \
             -Ipackages/native/include \
-            firmware/nano/components/kitsune/driver.c firmware/nano/fixtures/reliability_security.c \
+            firmware/nano/fixtures/reliability_security.c \
             /tmp/native-compact/libhaus.a -o /tmp/reliability_security_compact
           /tmp/reliability_security_compact
           cc -Wall -Wextra -Werror -std=c11 -pthread -DHAUS_DRV_ALL=1 -Ifirmware/nano/components -Ifirmware/nano/generated \

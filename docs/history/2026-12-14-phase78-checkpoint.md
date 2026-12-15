@@ -144,7 +144,8 @@ PASS; Hub api/capabilities/foundation/cluster-servers 11 files / 48 PASS; mobile
 | `185fd032` | CI: camera classifier free of libstdc++ calls (C-driver links)                                                                                   | CI_FIX (34/38 mutations, 4 equivalent)                                                                     |
 | `aaff98af` | §5.2 mDNS / DNS-SD in C++23 with a host profile; two parser fixes                                                                                | DIFFERENTIAL_VERIFIED (35/38 mutations, 3 equivalent), fixtures PASS                                       |
 | `e3d864ed` | §5.2/§6.1 HTTP client, WLED and Shelly in C++23; network I/O platform interface with a POSIX adapter; two fixes                                  | DIFFERENTIAL_VERIFIED over loopback sockets (39/44 mutations, 5 equivalent), fixtures PASS                 |
-| _next_     | §5.2 MQTT client in C++23 with a host session; held messages, oversize packets skipped, protocol violations end the connection                   | DIFFERENTIAL_VERIFIED over TLS and plain sockets (55/55 mutations), fixtures PASS                          |
+| `fde54f5b` | §5.2 MQTT client in C++23 with a host session; held messages, oversize packets skipped, protocol violations end the connection                   | DIFFERENTIAL_VERIFIED over TLS and plain sockets (55/55 mutations), fixtures PASS                          |
+| _next_     | §5.2 Kitsune Lite haus.driver.v1 runtime in C++23 over views; four fixes                                                                         | DIFFERENTIAL_VERIFIED over loopback HTTP, fixtures PASS                                                    |
 
 Live audit (read-only, `docs/history/2026-12-14-phase78-live-audit.md`): the busy "MainThread" is
 the Hub itself (≈770 MB RSS); two identical idle Kitsune Python workers held ≈408 MB PSS — the

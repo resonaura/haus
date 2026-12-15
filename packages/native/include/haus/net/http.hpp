@@ -94,6 +94,9 @@ constexpr bool blank(char c) { return c == ' ' || (c >= '\t' && c <= '\r'); }
 
 } // namespace detail
 
+/** A request target this client sends: origin form, no spaces or control characters. */
+constexpr bool target(std::string_view p) { return detail::target(p); }
+
 /**
  * Writes a request head for `addr` into `out` with a terminator. Returns its length, or 0 when
  * it does not fit or a part would change the head's structure (see haus_http_format_request).
