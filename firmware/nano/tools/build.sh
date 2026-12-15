@@ -32,12 +32,14 @@ if [ "$role" = main ]; then
   mkdir -p main/net main/kitsune main/haus
   cp "$nano/generated/drivers.h" main/
   cp "$root/packages/native/generated/haus/caps.h" "$root/packages/native/generated/haus/camera_ids.h" \
-     "$root/packages/native/include/haus/camera.h" main/haus/
+     "$root/packages/native/include/haus/camera.h" "$root/packages/native/include/haus/degrade.h" \
+     "$root/packages/native/include/haus/scheduler.h" "$root/packages/native/include/haus/scheduler.hpp" main/haus/
+  cp "$root/packages/native/src/scheduler/scheduler.cpp" main/
   cp "$nano/components/sha256.h" "$nano/components/clock.h" "$nano/components/storage.h" \
      "$nano/components/partition.h" "$nano/components/metrics.h" "$nano/components/capabilities.h" \
      "$nano/components/pool.h" "$nano/components/hbus.h" "$nano/components/protocols.h" \
      "$nano/components/admission.h" \
-     "$nano/components/scheduler.h" "$nano/components/scheduler.c" "$nano/components/state_sync.h" \
+     "$nano/components/scheduler.h" "$nano/components/state_sync.h" \
      "$nano/components/automation.h" "$nano/components/rules.h" "$nano/components/automation.c" main/
   cp "$nano/components/net/policy.h" "$nano/components/net/mdns.h" "$nano/components/net/http.h" \
      "$nano/components/net/http.c" "$nano/components/net/mqtt.h" "$nano/components/net/mqtt.c" \
@@ -95,7 +97,7 @@ CONFIG_MBEDTLS_CHACHAPOLY_C=y
 CONFIG_MBEDTLS_HKDF_C=y
 EOF
   cat > main/CMakeLists.txt <<EOF
-idf_component_register(SRCS "main.c" "automation.c" "scheduler.c" "net/http.c" "net/mqtt.c" "net/hap_crypto_esp.c" "net/hap.c" "net/matter.c" "net/govee.c" "net/tuya_lan.c" "net/lan_drivers.c" "net/wifi_recovery.c" "kitsune/driver.c" INCLUDE_DIRS "." "net" "kitsune")
+idf_component_register(SRCS "main.c" "automation.c" "scheduler.cpp" "net/http.c" "net/mqtt.c" "net/hap_crypto_esp.c" "net/hap.c" "net/matter.c" "net/govee.c" "net/tuya_lan.c" "net/lan_drivers.c" "net/wifi_recovery.c" "kitsune/driver.c" INCLUDE_DIRS "." "net" "kitsune")
 EOF
   if [ -n "$drv_defs" ]; then
     printf 'target_compile_definitions(${COMPONENT_LIB} PRIVATE %s)\n' "$drv_defs" >> main/CMakeLists.txt

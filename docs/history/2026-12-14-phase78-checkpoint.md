@@ -107,18 +107,23 @@ PASS; Hub api/capabilities/foundation/cluster-servers 11 files / 48 PASS; mobile
 
 ## Slices committed on main after 78.2
 
-| Commit     | Slice                                                                                                                              | Status                                                                         |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `95d5bc5d` | §55.4 firmware CI: `firmware.yml` (Matter profiles, sandbox modes × chips, ESPHome), `coverage.ts` fails on uncovered items        | IMPLEMENTED; coverage 42/42 locally; CI runs not yet observed                  |
-| `6e3ff610` | §25 sync contract `@haus/core/sync` (cursors, pages, resync reasons, history gaps, acks, idempotent replica)                       | IMPLEMENTED, UNIT_VERIFIED (11 tests); Hub endpoints not yet built             |
-| `0907de97` | §10.2 Kitsune lifecycle from the live audit: lazy worker, queued passive discovery, idle stop, orphan-worker race fix              | IMPLEMENTED, UNIT_VERIFIED; live effect NOT VERIFIED (no deploy authority)     |
-| `f5393615` | §50.2 `ServesCapability` on 21 domain controllers, auth before capability, typed 409                                               | IMPLEMENTED, CONTRACT_VERIFIED (full-app test); 176 Hub files PASS             |
-| `102d56ae` | §51 camera admission: shared TS/C classifier + vectors, Nano registry gate, Hub discovery policy, typed 409                        | HOST_VERIFIED (ASan/UBSan), BUILD_VERIFIED (`main esp32`), CONTRACT_VERIFIED   |
-| `ef483435` | §9 domain cycles removed: ports owned by the consumer, `platform/`, NVR replication in `events/`, §9.2 schemas in `storage/`       | ARCHITECTURE_VERIFIED (`domains.test.ts`, no SCC); 308 Hub files PASS          |
-| `8427941a` | §9.1 runtime profiles `HAUS_HUB_PROFILE` (core, smart-home, kitsune, media, nvr, ai, cluster, full); commissioning without Kitsune | CONTRACT_VERIFIED (`profiles.test.ts` boots 4 profiles)                        |
-| `8cf171e1` | §25 Hub sync origin: trigger-journaled `config` stream, `state` stream, epochs, `/api/sync/*`, live heads                          | CONTRACT_VERIFIED on SQLite and a disposable PostgreSQL 17 (journal 7, HTTP 3) |
-| `576fa54c` | §26.1 Mobile on live sync deltas: `SyncEngine` replicas, live socket in the foreground, polling only while it is down              | UNIT_VERIFIED (fake Hub + socket); NOT VERIFIED on a device                    |
-| _next_     | §27 Desktop/Web: heads probe, state deltas, registry refresh on config change, REST fallback                                       | UNIT_VERIFIED (fake Hub, 3 tests); host/web/desktop 299 tests PASS             |
+| Commit     | Slice                                                                                                                              | Status                                                                           |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `95d5bc5d` | §55.4 firmware CI: `firmware.yml` (Matter profiles, sandbox modes × chips, ESPHome), `coverage.ts` fails on uncovered items        | IMPLEMENTED; coverage 42/42 locally; CI runs not yet observed                    |
+| `6e3ff610` | §25 sync contract `@haus/core/sync` (cursors, pages, resync reasons, history gaps, acks, idempotent replica)                       | IMPLEMENTED, UNIT_VERIFIED (11 tests); Hub endpoints not yet built               |
+| `0907de97` | §10.2 Kitsune lifecycle from the live audit: lazy worker, queued passive discovery, idle stop, orphan-worker race fix              | IMPLEMENTED, UNIT_VERIFIED; live effect NOT VERIFIED (no deploy authority)       |
+| `f5393615` | §50.2 `ServesCapability` on 21 domain controllers, auth before capability, typed 409                                               | IMPLEMENTED, CONTRACT_VERIFIED (full-app test); 176 Hub files PASS               |
+| `102d56ae` | §51 camera admission: shared TS/C classifier + vectors, Nano registry gate, Hub discovery policy, typed 409                        | HOST_VERIFIED (ASan/UBSan), BUILD_VERIFIED (`main esp32`), CONTRACT_VERIFIED     |
+| `ef483435` | §9 domain cycles removed: ports owned by the consumer, `platform/`, NVR replication in `events/`, §9.2 schemas in `storage/`       | ARCHITECTURE_VERIFIED (`domains.test.ts`, no SCC); 308 Hub files PASS            |
+| `8427941a` | §9.1 runtime profiles `HAUS_HUB_PROFILE` (core, smart-home, kitsune, media, nvr, ai, cluster, full); commissioning without Kitsune | CONTRACT_VERIFIED (`profiles.test.ts` boots 4 profiles)                          |
+| `8cf171e1` | §25 Hub sync origin: trigger-journaled `config` stream, `state` stream, epochs, `/api/sync/*`, live heads                          | CONTRACT_VERIFIED on SQLite and a disposable PostgreSQL 17 (journal 7, HTTP 3)   |
+| `576fa54c` | §26.1 Mobile on live sync deltas: `SyncEngine` replicas, live socket in the foreground, polling only while it is down              | UNIT_VERIFIED (fake Hub + socket); NOT VERIFIED on a device                      |
+| `c12def69` | §27 Desktop/Web: heads probe, state deltas, registry refresh on config change, REST fallback                                       | UNIT_VERIFIED (fake Hub, 3 tests); host/web/desktop 299 tests PASS               |
+| `d7fac79d` | CI fixes: rules check (docs split, 489-line controller), nano-dev generated include path, legacy Windows `HAUS_YY_THUNKS_DIR`      | rules check PASS locally; CI re-run below                                        |
+| `b5a12604` | §55.1–§55.3 portability check on six hosts, `esp-emu` pinned per host with SHA-256, Windows Python layout, OpenSSL 4 fixture       | HOST_VERIFIED (macOS); negative cases on a throwaway repo; six-host CI pending   |
+| `8a3dddf2` | nano-dev: trust the container checkout (`safe.directory`) for firmware builds                                                      | CI fix; observed in the next run                                                 |
+| `0e9ad689` | §5.1 C++23 toolchain probe (`probe.ts --require`) in nano-dev; matrix in `native/toolchains.md`                                    | HOST_VERIFIED (Apple clang 21, ESP GCC 14.2 × 6 targets)                         |
+| _next_     | §5.2–§5.4 network scheduler in C++23 (`packages/native`), C ABI kept, host profile, C11 oracle differential test                   | DIFFERENTIAL_VERIFIED (3 capacity sets, ASan/UBSan), BUILD_VERIFIED `main-esp32` |
 
 Live audit (read-only, `docs/history/2026-12-14-phase78-live-audit.md`): the busy "MainThread" is
 the Hub itself (≈770 MB RSS); two identical idle Kitsune Python workers held ≈408 MB PSS — the
@@ -139,11 +144,12 @@ sequentially on `main` (8 GiB RAM, usage limits).
    legacy Linux host tests fail on shader paths in the pinned KGX commit `bc6a06a`, fixed in KGX
    `ee92cde`, which also renames the public `Haus*` exports, so moving the pin needs a new `@kgx`
    release and a Haus migration.
-2. §25–§28 remaining: `history` stream and acks, preferences in `config`, Desktop/Web on the
-   Mobile replica persistence and background sync, Desktop/Web replica persistence, versioned config mutations,
+2. §25–§28 remaining: `history` stream and acks, preferences in `config`, Mobile replica
+   persistence and background sync, Desktop/Web replica persistence, versioned config mutations,
    reference cloud (local only).
 3. §53–§54 storage delegation and delegated jobs; §23–§24 placement, ownership and fencing.
-4. §4.1 contract codegen beyond capabilities; §5–§8 C++23 native core, C ABI, Node-API.
+4. §4.1 contract codegen beyond capabilities; §5.2 remaining C11 components (scheduler done),
+   §6.1 platform boundaries, §7 TS hot paths, §8 Node-API.
 5. §11–§21 embedded runtime (storage, HTTP/WS API, auth, SoftAP, real `esp_matter`, OTA).
 6. §56–§58 signed update catalog, hybrid PQ pairing, CVE scanning; §59 benchmarks.
 7. Final verification: full `pnpm check`, all firmware targets via `cli.ts`, budgets, final

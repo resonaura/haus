@@ -20,11 +20,43 @@ const sanitizers = sanitize ? ['-fsanitize=address,undefined', '-fno-omit-frame-
 const includes = [`-I${join(root, 'include')}`, `-I${join(root, 'generated')}`];
 const warnings = ['-Wall', '-Wextra', '-Werror', '-pedantic'];
 
+interface Unit {
+  readonly compiler: string;
+  readonly flags: readonly string[];
+  readonly source: string;
+}
+
 interface Case {
   readonly name: string;
   readonly compiler: string;
   readonly flags: readonly string[];
   readonly sources: readonly string[];
+  /** Translation units compiled separately (own language and flags) and linked in. */
+  readonly units?: readonly Unit[];
+}
+
+/** C++23 embedded profile of the native core: no exceptions, no RTTI, size-optimised. */
+const embedded = ['-std=c++23', '-fno-exceptions', '-fno-rtti', '-Os'];
+
+/**
+ * The C++23 scheduler against the C11 implementation it replaced, at the shipped capacities and
+ * at small ones that force eviction and full tables.
+ */
+function schedulerCase(name: string, caps: readonly string[]): Case {
+  return {
+    name,
+    compiler: cxx,
+    flags: ['-std=c++23', ...caps],
+    sources: ['tests/scheduler.cpp'],
+    units: [
+      { compiler: cxx, flags: [...embedded, ...caps], source: 'src/scheduler/scheduler.cpp' },
+      {
+        compiler: cc,
+        flags: ['-std=c11', ...caps, '-include', join(root, 'tests/reference/rename.h')],
+        source: 'tests/reference/scheduler.c',
+      },
+    ],
+  };
 }
 
 const cases: Case[] = [
@@ -37,6 +69,15 @@ const cases: Case[] = [
     flags: ['-std=c++23', '-x', 'c++'],
     sources: ['tests/camera.c'],
   },
+  schedulerCase('scheduler-differential', []),
+  schedulerCase('scheduler-differential-small', [
+    '-DHAUS_SCHED_TASK_CAP=8U',
+    '-DHAUS_POLL_TARGET_CAP=6U',
+  ]),
+  schedulerCase('scheduler-differential-large', [
+    '-DHAUS_SCHED_TASK_CAP=96U',
+    '-DHAUS_POLL_TARGET_CAP=80U',
+  ]),
 ];
 
 const out = mkdtempSync(join(tmpdir(), 'haus-native-'));
@@ -44,6 +85,32 @@ let failed = 0;
 try {
   for (const test of cases) {
     const binary = join(out, test.name);
+    const objects: string[] = [];
+    let unitsBuilt = true;
+    for (const [index, unit] of (test.units ?? []).entries()) {
+      const object = join(out, `${test.name}-${index}.o`);
+      const compiled = spawnSync(
+        unit.compiler,
+        [
+          ...unit.flags,
+          ...warnings,
+          ...sanitizers,
+          ...includes,
+          '-c',
+          join(root, unit.source),
+          '-o',
+          object,
+        ],
+        { stdio: 'inherit' },
+      );
+      if (compiled.status !== 0) unitsBuilt = false;
+      objects.push(object);
+    }
+    if (!unitsBuilt) {
+      console.error(`${test.name}: build FAILED`);
+      failed += 1;
+      continue;
+    }
     const build = spawnSync(
       test.compiler,
       [
@@ -52,6 +119,7 @@ try {
         ...sanitizers,
         ...includes,
         ...test.sources.map((s) => join(root, s)),
+        ...objects,
         '-o',
         binary,
       ],

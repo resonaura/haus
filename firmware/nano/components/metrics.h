@@ -7,11 +7,7 @@
 #include <stdint.h>
 #include <string.h>
 
-typedef enum {
-    HAUS_DEGRADE_NORMAL = 0,         // All features admitted
-    HAUS_DEGRADE_SHED_DISCOVERY = 1, // Pause passive discovery, commissioning & verbose telemetry
-    HAUS_DEGRADE_AUTO_ONLY = 2,      // Preserve local automations, critical transport & OTA recovery
-} haus_degrade_level_t;
+#include "haus/degrade.h"
 
 // Explicit subsystem policy per degradation tier.
 // AUTO_ONLY NEVER shuts down active network transport needed to execute critical automation rules.

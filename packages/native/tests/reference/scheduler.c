@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-#include "scheduler.h"
+/* C11 reference kept for the differential test of the C++23 scheduler (Phase 78 §5.2). */
+#include "haus/scheduler.h"
 #include <string.h>
 
 void haus_net_scheduler_init(haus_net_scheduler_t *s) {

@@ -331,7 +331,7 @@ jobs:
           /tmp/automation
           cc -Wall -Wextra -Werror -std=c11 -DHAUS_EMBEDDED_COMPACT -Ifirmware/nano/components -Ifirmware/nano/generated firmware/nano/components/automation.c firmware/nano/fixtures/automation.c -o /tmp/automation-compact
           /tmp/automation-compact
-          cc -Wall -Wextra -Werror -std=c11 -Ifirmware/nano/components -Ifirmware/nano/generated -Ipackages/native/generated firmware/nano/fixtures/embedded.c -o /tmp/embedded
+          cc -Wall -Wextra -Werror -std=c11 -Ifirmware/nano/components -Ifirmware/nano/generated -Ipackages/native/include -Ipackages/native/generated firmware/nano/fixtures/embedded.c -o /tmp/embedded
           /tmp/embedded
           cc -Wall -Wextra -Werror -std=c11 -Ifirmware/nano/components -Ifirmware/nano/generated -Ipackages/native/include -Ipackages/native/generated firmware/nano/fixtures/admission.c -o /tmp/admission
           /tmp/admission
@@ -345,11 +345,13 @@ jobs:
             firmware/nano/fixtures/hap_matter_e2e.c -lcrypto -o /tmp/hap_matter_e2e
           /tmp/hap_matter_e2e
           cc -Wall -Wextra -Werror -std=c11 -pthread -Ifirmware/nano/components -Ifirmware/nano/generated \
+            -Ipackages/native/include \
             firmware/nano/components/automation.c firmware/nano/components/net/http.c \
             firmware/nano/components/kitsune/driver.c firmware/nano/fixtures/reliability_security.c \
             -o /tmp/reliability_security
           /tmp/reliability_security
           cc -Wall -Wextra -Werror -std=c11 -pthread -DHAUS_EMBEDDED_COMPACT -Ifirmware/nano/components -Ifirmware/nano/generated \
+            -Ipackages/native/include \
             firmware/nano/components/automation.c firmware/nano/components/net/http.c \
             firmware/nano/components/kitsune/driver.c firmware/nano/fixtures/reliability_security.c \
             -o /tmp/reliability_security_compact
@@ -360,9 +362,14 @@ jobs:
             firmware/nano/components/net/tuya_lan.c firmware/nano/components/net/lan_drivers.c \
             firmware/nano/fixtures/integrations_e2e.c -lcrypto -o /tmp/integrations_e2e
           /tmp/integrations_e2e
+          c++ -Wall -Wextra -Werror -std=c++23 -fno-exceptions -fno-rtti -fsanitize=address,undefined -O2 \
+            -Ipackages/native/include -c packages/native/src/scheduler/scheduler.cpp -o /tmp/scheduler.o
           cc -Wall -Wextra -Werror -std=c11 -fsanitize=address,undefined -O2 -Ifirmware/nano/components \
-            firmware/nano/components/scheduler.c firmware/nano/components/net/wifi_recovery.c \
-            firmware/nano/fixtures/scheduler_recovery_chaos.c -o /tmp/scheduler_recovery_chaos
+            -Ipackages/native/include -c firmware/nano/components/net/wifi_recovery.c -o /tmp/wifi_recovery.o
+          cc -Wall -Wextra -Werror -std=c11 -fsanitize=address,undefined -O2 -Ifirmware/nano/components \
+            -Ipackages/native/include -c firmware/nano/fixtures/scheduler_recovery_chaos.c -o /tmp/scheduler_chaos.o
+          c++ -fsanitize=address,undefined /tmp/scheduler.o /tmp/wifi_recovery.o /tmp/scheduler_chaos.o \
+            -o /tmp/scheduler_recovery_chaos
           /tmp/scheduler_recovery_chaos
       - name: Compile Dev images without signing or release access
         run: |
