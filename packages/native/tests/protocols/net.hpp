@@ -117,7 +117,7 @@ inline void v6Bytes(Random &rng, uint8_t *out, const uint8_t *near) {
 inline haus_net_addr_t address(Random &rng, const uint8_t *near) {
     haus_net_addr_t a{};
     const uint32_t kind = rng.below(20);
-    a.family = kind < 9U ? HAUS_ADDR_IPV4 : kind < 19U ? HAUS_ADDR_IPV6 : static_cast<uint8_t>(rng.below(8));
+    a.family = static_cast<uint8_t>(kind < 9U ? uint32_t{HAUS_ADDR_IPV4} : kind < 19U ? uint32_t{HAUS_ADDR_IPV6} : rng.below(8));
     if (a.family == HAUS_ADDR_IPV4) v4Bytes(rng, a.bytes);
     else v6Bytes(rng, a.bytes, near);
     if (a.family == HAUS_ADDR_IPV4 && rng.chance(8)) a.bytes[5] = 9U; // bytes past IPv4 are ignored
