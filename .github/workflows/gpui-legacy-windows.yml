@@ -157,6 +157,9 @@ jobs:
             throw "YY-Thunks SHA-256 mismatch: $hash"
           }
           Expand-Archive -Path $zip -DestinationPath $dest -Force
+          # host-legacy now builds from the KazumiGX checkout, whose build script looks for the
+          # repository-root cache one level above this workspace; point it at the cache directly.
+          "HAUS_YY_THUNKS_DIR=$((Resolve-Path $dest).Path)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Configure MSVC environment and NSIS
         shell: pwsh
         run: |
@@ -274,6 +277,9 @@ jobs:
             throw "YY-Thunks SHA-256 mismatch: $hash"
           }
           Expand-Archive -Path $zip -DestinationPath $dest -Force
+          # host-legacy now builds from the KazumiGX checkout, whose build script looks for the
+          # repository-root cache one level above this workspace; point it at the cache directly.
+          "HAUS_YY_THUNKS_DIR=$((Resolve-Path $dest).Path)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Configure MSVC x86 (IA32) environment and NSIS
         shell: pwsh
         run: |

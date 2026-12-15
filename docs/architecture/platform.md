@@ -73,4 +73,4 @@ The sidebar material depends on window-host capabilities. The released desktop u
 ## Apps, permissions & compatibility
 
 - Managed **Apps** declare manifests covering image/digest, architectures, health checks, options/secrets, ports, namespaced mounts, device nodes, network mode, resource limits, and restart policy (`packages/apps`). Unknown privileges deny by default, and arbitrary host root or Docker socket mounts are rejected.
-- Kitsune runs third-party integrations/plugins in dedicated child processes (`ha-flow` Python worker, isolated Node workers for Homebridge/Scrypted) with bounded memory, explicit capability checks, and persistent per-entry/plugin state. See [apps manifest](apps-manifest.md), [apps drivers](apps-drivers.md), and [Kitsune README](../../packages/kitsune/README.md).
+- Kitsune runs third-party integrations/plugins in dedicated child processes (`ha-flow` Python worker, isolated Node workers for Homebridge/Scrypted) with bounded memory, explicit capability checks, and persistent per-entry/plugin state. See [apps manifest](apps/manifest.md), [apps drivers](apps/drivers.md), and [Kitsune README](../../packages/kitsune/README.md).

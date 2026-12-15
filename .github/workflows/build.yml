@@ -344,6 +344,7 @@ jobs:
             -o /tmp/reliability_security_compact
           /tmp/reliability_security_compact
           cc -Wall -Wextra -Werror -std=c11 -pthread -DHAUS_DRV_ALL=1 -Ifirmware/nano/components -Ifirmware/nano/generated \
+            -Ipackages/native/generated \
             firmware/nano/components/net/http.c firmware/nano/components/net/govee.c \
             firmware/nano/components/net/tuya_lan.c firmware/nano/components/net/lan_drivers.c \
             firmware/nano/fixtures/integrations_e2e.c -lcrypto -o /tmp/integrations_e2e
