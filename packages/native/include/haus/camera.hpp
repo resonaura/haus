@@ -48,6 +48,19 @@ constexpr bool equalsLower(std::string_view s, std::string_view want) {
     return true;
 }
 
+/**
+ * Whether `s` ends with lowercase `suffix`, ASCII case-insensitive. Indexes instead of
+ * `substr`, whose bounds check calls into libstdc++ even without exceptions, which a unit linked
+ * by a C driver cannot resolve.
+ */
+constexpr bool endsWithLower(std::string_view s, std::string_view suffix) {
+    if (s.size() < suffix.size()) return false;
+    const std::size_t at = s.size() - suffix.size();
+    for (std::size_t i = 0; i < suffix.size(); ++i)
+        if (lower(s[at + i]) != suffix[i]) return false;
+    return true;
+}
+
 template <std::size_t N> constexpr bool contains(const std::array<std::uint32_t, N> &set, std::uint32_t v) {
     for (const std::uint32_t x : set)
         if (x == v) return true;
@@ -66,8 +79,7 @@ constexpr bool serviceTypeIs(std::string_view type, std::string_view want) {
     std::string_view t = detail::trim(type);
     while (!t.empty() && t.back() == '.') t.remove_suffix(1);
     constexpr std::string_view local = ".local";
-    if (t.size() >= local.size() && detail::equalsLower(t.substr(t.size() - local.size()), local))
-        t.remove_suffix(local.size());
+    if (detail::endsWithLower(t, local)) t.remove_suffix(local.size());
     return detail::equalsLower(t, want);
 }
 
@@ -78,8 +90,7 @@ constexpr bool nameIs(std::string_view name, std::string_view want) {
 constexpr std::optional<std::uint32_t> hapServiceCode(std::string_view text) {
     constexpr std::string_view base = "-0000-1000-8000-0026bb765291";
     std::string_view t = detail::trim(text);
-    if (t.size() > base.size() && detail::equalsLower(t.substr(t.size() - base.size()), base))
-        t.remove_suffix(base.size());
+    if (t.size() > base.size() && detail::endsWithLower(t, base)) t.remove_suffix(base.size());
     if (t.empty() || t.size() > 8U) return std::nullopt;
     std::uint32_t value = 0U;
     for (const char raw : t) {

@@ -295,7 +295,7 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
   C ABI, the C++ API on the host registry and the C11 code must agree on every result, signal
   and registry slot.
 - 440,000 operations a run (400 seeds) raise every signal; about 56,000 admissions are camera
-  refusals and 3,800 succeed. Of 36 mutants of the classifier and gate, 32 fail the static_asserts
+  refusals and 3,800 succeed. Of 38 mutants of the classifier and gate, 34 fail the static_asserts
   or the differential. The other four are equivalent: stripping the UUID base from a text that is
   only the base, a span over a null list, HomeKit category 0, and a `ci` above `INT32_MAX` (it
   wraps negative and is ignored either way).
@@ -342,6 +342,10 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
 - GCC 14 for Xtensa reports `-Wmaybe-uninitialized` on `std::optional` values only at `-Os`, the
   IDF level; `-fsyntax-only` does not run that analysis. Native units are checked with an
   optimised Xtensa compile, and parsers that feed a struct initialiser use out-parameters.
+- Units are linked by C drivers (fixtures, the C tests), so they must not call into libstdc++.
+  `std::string_view::substr` does through its bounds check, even without exceptions, unless the
+  optimiser removes the check; it did not under the sanitizers. Runtime code compares by index
+  instead.
 
 ### Consumption
 
