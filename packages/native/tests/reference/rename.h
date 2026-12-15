@@ -163,3 +163,14 @@
 #define haus_mdns_parse_txt ref_mdns_parse_txt
 #define haus_mdns_parse_packet ref_mdns_parse_packet
 #define haus_mdns_txt_find ref_mdns_txt_find
+#define haus_net_tcp_connect ref_net_tcp_connect
+#define haus_net_send_all ref_net_send_all
+#define haus_net_recv_some ref_net_recv_some
+#define haus_http_parse_response ref_http_parse_response
+#define haus_http_request ref_http_request
+#define haus_extract_json_key ref_extract_json_key
+#define haus_wled_get_info ref_wled_get_info
+#define haus_wled_set_state ref_wled_set_state
+#define haus_shelly_gen1_set_relay ref_shelly_gen1_set_relay
+#define haus_shelly_gen2_set_switch ref_shelly_gen2_set_switch
+#define haus_shelly_gen2_get_info ref_shelly_gen2_get_info

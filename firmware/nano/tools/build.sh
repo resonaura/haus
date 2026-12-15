@@ -46,7 +46,7 @@ fi
 if [ "$role" = main ]; then
   mkdir -p main/net main/kitsune
   cp "$nano/generated/drivers.h" main/
-  cp "$root"/packages/native/src/*/*.cpp main/native/
+  cp "$root"/packages/native/src/*/*.cpp "$root"/packages/native/platform/posix/*.cpp main/native/
   cp "$nano/components/sha256.h" "$nano/components/clock.h" "$nano/components/storage.h" \
      "$nano/components/partition.h" "$nano/components/metrics.h" "$nano/components/capabilities.h" \
      "$nano/components/pool.h" "$nano/components/hbus.h" "$nano/components/protocols.h" \
@@ -54,7 +54,7 @@ if [ "$role" = main ]; then
      "$nano/components/scheduler.h" "$nano/components/state_sync.h" \
      "$nano/components/automation.h" main/
   cp "$nano/components/net/policy.h" "$nano/components/net/mdns.h" "$nano/components/net/http.h" \
-     "$nano/components/net/http.c" "$nano/components/net/mqtt.h" "$nano/components/net/mqtt.c" \
+     "$nano/components/net/mqtt.h" "$nano/components/net/mqtt.c" \
      "$nano/components/net/ed25519.h" "$nano/components/net/hap_crypto.h" \
      "$nano/components/net/hap_crypto_esp.c" "$nano/components/net/hap.h" \
      "$nano/components/net/hap.c" "$nano/components/net/matter.h" \
@@ -109,7 +109,7 @@ CONFIG_MBEDTLS_HKDF_C=y
 EOF
   cat > main/CMakeLists.txt <<'EOF'
 file(GLOB haus_native "${CMAKE_CURRENT_LIST_DIR}/native/*.cpp")
-idf_component_register(SRCS "main.c" ${haus_native} "net/http.c" "net/mqtt.c" "net/hap_crypto_esp.c" "net/hap.c" "net/matter.c" "net/govee.c" "net/tuya_lan.c" "net/lan_drivers.c" "kitsune/driver.c" INCLUDE_DIRS "." "net" "kitsune")
+idf_component_register(SRCS "main.c" ${haus_native} "net/mqtt.c" "net/hap_crypto_esp.c" "net/hap.c" "net/matter.c" "net/govee.c" "net/tuya_lan.c" "net/lan_drivers.c" "kitsune/driver.c" INCLUDE_DIRS "." "net" "kitsune")
 EOF
   if [ -n "$drv_defs" ]; then
     printf 'target_compile_definitions(${COMPONENT_LIB} PRIVATE %s)\n' "$drv_defs" >> main/CMakeLists.txt

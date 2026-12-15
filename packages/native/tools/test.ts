@@ -102,6 +102,17 @@ const mdns: Migrated = {
   references: ['tests/reference/mdns.c', 'tests/reference/policy.c'],
 };
 
+const http: Migrated = {
+  test: 'tests/http.cpp',
+  units: [
+    'src/http/http.cpp',
+    'src/policy/policy.cpp',
+    'src/pool/pool.cpp',
+    'platform/posix/net.cpp',
+  ],
+  references: ['tests/reference/http.c', 'tests/reference/policy.c', 'tests/reference/pool.c'],
+};
+
 const admission: Migrated = {
   test: 'tests/admission.cpp',
   units: [
@@ -201,6 +212,7 @@ const cases: Case[] = [
   differential('admission', admission, []),
   differential('health', health, []),
   differential('mdns', mdns, []),
+  differential('http', http, ['-pthread']),
   differential('runtime', runtime, []),
   differential('runtime-esp32', runtime, ['-DCONFIG_IDF_TARGET_ESP32']),
   differential('runtime-esp32s3', runtime, ['-DCONFIG_IDF_TARGET_ESP32S3']),

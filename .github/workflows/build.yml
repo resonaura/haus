@@ -347,30 +347,28 @@ jobs:
           /tmp/admission
           cc -Wall -Wextra -Werror -std=c11 -pthread -Ifirmware/nano/components -Ifirmware/nano/generated \
             -Ipackages/native/include \
-            firmware/nano/components/net/http.c firmware/nano/components/net/mqtt.c \
+            firmware/nano/components/net/mqtt.c \
             firmware/nano/fixtures/protocols_e2e.c /tmp/native/libhaus.a -lssl -lcrypto -o /tmp/protocols_e2e
           /tmp/protocols_e2e
           cc -Wall -Wextra -Werror -std=c11 -pthread -Ifirmware/nano/components -Ifirmware/nano/generated \
             -Ipackages/native/include \
-            firmware/nano/components/net/http.c firmware/nano/components/net/hap_crypto.c \
+            firmware/nano/components/net/hap_crypto.c \
             firmware/nano/components/net/hap.c firmware/nano/components/net/matter.c \
             firmware/nano/fixtures/hap_matter_e2e.c /tmp/native/libhaus.a -lcrypto -o /tmp/hap_matter_e2e
           /tmp/hap_matter_e2e
           cc -Wall -Wextra -Werror -std=c11 -pthread -Ifirmware/nano/components -Ifirmware/nano/generated \
             -Ipackages/native/include \
-            firmware/nano/components/net/http.c \
             firmware/nano/components/kitsune/driver.c firmware/nano/fixtures/reliability_security.c \
             /tmp/native/libhaus.a -o /tmp/reliability_security
           /tmp/reliability_security
           cc -Wall -Wextra -Werror -std=c11 -pthread -DHAUS_EMBEDDED_COMPACT -Ifirmware/nano/components -Ifirmware/nano/generated \
             -Ipackages/native/include \
-            firmware/nano/components/net/http.c \
             firmware/nano/components/kitsune/driver.c firmware/nano/fixtures/reliability_security.c \
             /tmp/native-compact/libhaus.a -o /tmp/reliability_security_compact
           /tmp/reliability_security_compact
           cc -Wall -Wextra -Werror -std=c11 -pthread -DHAUS_DRV_ALL=1 -Ifirmware/nano/components -Ifirmware/nano/generated \
             -Ipackages/native/include -Ipackages/native/generated \
-            firmware/nano/components/net/http.c firmware/nano/components/net/govee.c \
+            firmware/nano/components/net/govee.c \
             firmware/nano/components/net/tuya_lan.c firmware/nano/components/net/lan_drivers.c \
             firmware/nano/fixtures/integrations_e2e.c /tmp/native/libhaus.a -lcrypto -o /tmp/integrations_e2e
           /tmp/integrations_e2e

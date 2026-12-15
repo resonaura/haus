@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-#include "http.h"
-#include "../pool.h"
+/* Retired C11 HTTP client: the differential oracle for haus/net/http.hpp. */
+
+#include "haus/net/http.h"
+#include "haus/pool.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -72,7 +74,7 @@ int haus_net_recv_some(int fd, const haus_tls_ops_t *tls, uint8_t *buf, size_t c
     }
 }
 
-static bool haus_http_parse_response(const char *raw, size_t raw_len, haus_http_response_t *out) {
+bool haus_http_parse_response(const char *raw, size_t raw_len, haus_http_response_t *out) {
     const char *hdr_end = NULL;
     for (size_t i = 0; i + 3U < raw_len; ++i) {
         if (raw[i] == '\r' && raw[i + 1] == '\n' && raw[i + 2] == '\r' && raw[i + 3] == '\n') {
@@ -152,7 +154,7 @@ bool haus_http_request(const haus_net_policy_t *policy, const haus_net_addr_t *a
     return ok && haus_http_parse_response(raw, got, out);
 }
 
-static bool haus_extract_json_key(const char *json, size_t len, const char *key, char *out,
+bool haus_extract_json_key(const char *json, size_t len, const char *key, char *out,
                                   size_t cap) {
     haus_json_stream_t st;
     haus_json_stream_init(&st, key, len + 16U);

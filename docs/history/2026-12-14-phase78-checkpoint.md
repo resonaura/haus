@@ -142,7 +142,8 @@ PASS; Hub api/capabilities/foundation/cluster-servers 11 files / 48 PASS; mobile
 | `c3869130` | §5.2 camera classifier and admission gate in C++23                                                                                               | DIFFERENTIAL_VERIFIED (32/36 mutations, 4 equivalent), fixtures PASS                                       |
 | `7529579c` | §5.2 health frames in C++23; schema moved to packages/native                                                                                     | DIFFERENTIAL_VERIFIED (18/18 mutations), fixtures PASS                                                     |
 | `185fd032` | CI: camera classifier free of libstdc++ calls (C-driver links)                                                                                   | CI_FIX (34/38 mutations, 4 equivalent)                                                                     |
-| _next_     | §5.2 mDNS / DNS-SD in C++23 with a host profile; two parser fixes                                                                                | DIFFERENTIAL_VERIFIED (35/38 mutations, 3 equivalent), fixtures PASS                                       |
+| `aaff98af` | §5.2 mDNS / DNS-SD in C++23 with a host profile; two parser fixes                                                                                | DIFFERENTIAL_VERIFIED (35/38 mutations, 3 equivalent), fixtures PASS                                       |
+| _next_     | §5.2/§6.1 HTTP client, WLED and Shelly in C++23; network I/O platform interface with a POSIX adapter; two fixes                                  | DIFFERENTIAL_VERIFIED over loopback sockets, fixtures PASS                                                 |
 
 Live audit (read-only, `docs/history/2026-12-14-phase78-live-audit.md`): the busy "MainThread" is
 the Hub itself (≈770 MB RSS); two identical idle Kitsune Python workers held ≈408 MB PSS — the

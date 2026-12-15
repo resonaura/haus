@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 /**
- * Build every C ABI unit of the native core (`src/<unit>/<unit>.cpp`) with the embedded C++23
- * profile into one static archive, so C fixtures and soak runs link the whole core without
- * naming units. The units need nothing from the C++ runtime, so a C linker is enough.
+ * Build every C ABI unit of the native core (`src/<unit>/<unit>.cpp`) and the host's platform
+ * adapters (`platform/posix/*.cpp`) with the embedded C++23 profile into one static archive, so
+ * C fixtures and soak runs link the whole core without naming units. The units need nothing
+ * from the C++ runtime, so a C linker is enough.
  *
  *   node packages/native/tools/lib.ts <archive.a> [--sanitize] [-D...]
  *
@@ -47,6 +48,15 @@ function units(): string[] {
     .sort();
 }
 
+/** Platform adapters of this host: BSD sockets and the rest of POSIX (no Windows adapter yet). */
+function adapters(): string[] {
+  if (process.platform === 'win32') return [];
+  return readdirSync(join(root, 'platform', 'posix'))
+    .filter((file) => file.endsWith('.cpp'))
+    .sort()
+    .map((file) => join('platform', 'posix', file));
+}
+
 function run(command: string, argv: readonly string[]): void {
   const result = spawnSync(command, argv, { stdio: 'inherit' });
   if (result.status !== 0) {
@@ -57,8 +67,9 @@ function run(command: string, argv: readonly string[]): void {
 
 const work = mkdtempSync(join(tmpdir(), 'haus-native-lib-'));
 try {
-  const objects = units().map((unit) => {
-    const object = join(work, `${unit}.o`);
+  const sources = [...units().map((unit) => join('src', unit, `${unit}.cpp`)), ...adapters()];
+  const objects = sources.map((source) => {
+    const object = join(work, `${source.replaceAll(/[\\/]/g, '-')}.o`);
     run(cxx, [
       '-std=c++23',
       '-fno-exceptions',
@@ -72,7 +83,7 @@ try {
       `-I${join(root, 'include')}`,
       `-I${join(root, 'generated')}`,
       '-c',
-      join(root, 'src', unit, `${unit}.cpp`),
+      join(root, source),
       '-o',
       object,
     ]);
@@ -82,7 +93,9 @@ try {
   mkdirSync(dirname(out), { recursive: true });
   rmSync(out, { force: true });
   run(ar, ['rcs', out, ...objects]);
-  console.log(`${out}: ${objects.length} native units (${units().join(', ')})`);
+  console.log(
+    `${out}: ${units().length} native units (${units().join(', ')}) and ${adapters().length} platform adapter${adapters().length === 1 ? '' : 's'}`,
+  );
 } finally {
   rmSync(work, { recursive: true, force: true });
 }

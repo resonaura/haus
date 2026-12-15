@@ -12,6 +12,8 @@
 | `include/haus/*.hpp`      | C++23 algorithm headers, embedded-safe (no heap, no RTTI)                       |
 | `include/haus/<area>/*`   | Newer components by area (`crypto`, `bus`, `net`, `storage`, `runtime`, `wire`) |
 | `include/haus/host/*.hpp` | Host-profile storage (runtime capacities) for the same code                     |
+| `include/haus/platform/*` | Platform interfaces the portable core calls (§6.1): network I/O so far          |
+| `platform/<os>/*.cpp`     | Platform adapters: `posix` (BSD sockets, which also serve ESP-IDF through lwIP) |
 | `src/<subsystem>/*.cpp`   | C ABI implementations over the C++ algorithms                                   |
 | `generated/haus/*`        | Headers generated from the TypeScript contracts                                 |
 | `tests/*.c(pp)`           | Host tests, built with ASan+UBSan by `tools/test.ts`                            |
@@ -52,8 +54,9 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
 | `admission.h`        | C++23 (`src/admission`)  | Differential vs C11 on embedded and host registries    |
 | `diagnostics.h`      | C++23 (`src/health`)     | Differential vs C11 and nano-main's inline parse       |
 | `net/mdns.h`         | C++23 (`src/mdns`)       | Differential vs C11, host profile; two fixes           |
+| `net/http.c/.h`      | C++23 (`src/http`)       | Differential vs C11 over loopback sockets; two fixes   |
 | `partition.h`        | Stays in `firmware/nano` | ESP-IDF adapter for the snapshot flash and NVS (§6.1)  |
-| Everything else      | C11 in `firmware/nano`   | Next: the other `net/*` units, `kitsune`               |
+| Everything else      | C11 in `firmware/nano`   | Next: `mqtt`, `hap`, the LAN drivers, `kitsune`        |
 
 ### Scheduler evidence
 
@@ -341,6 +344,35 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
   third was a null check in the TXT wrapper that the span helper already makes; it was removed.
 - nano-main does not parse mDNS yet, so its images are unchanged in size.
 
+### HTTP evidence
+
+- `haus/net/http.hpp` formats request heads, parses responses, runs one exchange over any byte
+  stream and builds the WLED and Shelly bodies and paths. Buffers are spans: the embedded record
+  keeps 4,095 body bytes, and `haus/host/http.hpp` reads responses of any configured size.
+- Sockets moved behind the network I/O interface (`haus/platform/net.h`), implemented by
+  `platform/posix/net.cpp`. The policy check stays in the portable `haus_net_tcp_connect`, so an
+  adapter cannot skip it. `hap`, `mqtt`, `tuya_lan`, `lan_drivers` and `kitsune` keep calling the
+  same C functions.
+- Two fixes:
+  - The status was read with `atoi`. A status such as `4294967496` overflowed `int` and was
+    accepted as 200. A status is now refused unless its value is in 100..599.
+  - A method, path or content type with CR, LF, spaces or other control characters, or a method
+    that is not a token, went into the request head as it was, so it could add headers. Such a
+    request is now refused before connecting.
+- A refused response leaves the record zeroed, where the C code could leave a status and a body.
+  No caller reads the record after a failure.
+- `tests/http.cpp` runs the C ABI, the C++ API with embedded and host buffers, and the C11 code
+  side by side. Parsing and formatting run on generated inputs, and full requests go over real
+  loopback connections. A scripted TLS peer replays responses in chunks, with errors, early ends
+  and refused sends. The WLED and Shelly calls go to a loopback server on a thread, over IPv4 and
+  IPv6. Socket timeouts are read back from the connections.
+- 125,200 operations a run (400 seeds), about 3,000 of them full requests. Of those, 2,700
+  statuses would wrap into range in `atoi`, and 480 requests the C code sent with an unsafe head
+  are refused. 39 of 44 mutants are caught. One of them, a stream that claims more bytes than it gave, is caught only by the compile-time checks. The other five are equivalent: a byte the terminator overwrites anyway, a length check that 11 bytes cannot reach, a header end that is never a space, a zero-size read that ends the stream either way, and a port-0 check that `connect` repeats.
+- The fixtures that link the native library still pass over real sockets: WLED, Shelly,
+  HTTP/HTTPS and MQTT/MQTTS in `protocols_e2e`, HAP in `hap_matter_e2e`, and the 12 LAN drivers in
+  `integrations_e2e`.
+
 ### Target configuration
 
 - On ESP-IDF the `CONFIG_IDF_TARGET_*` macros live in `sdkconfig.h`, not on the command line.
@@ -386,11 +418,12 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
   metrics through `components/capabilities.h` and `components/metrics.h` (`haus/runtime/*.h`);
   admission through `components/admission.h` (`haus/runtime/admission.h`); health frames through
   `components/diagnostics.h` (`haus/runtime/health.h`), in nano-net too; mDNS through
-  `components/net/mdns.h` (`haus/net/mdns.h`). Little-endian helpers
+  `components/net/mdns.h` (`haus/net/mdns.h`); HTTP, WLED and Shelly through
+  `components/net/http.h` (`haus/net/http.h`). Little-endian helpers
   shared by the formats are in `haus/wire/le.hpp`.
-- `build.sh` and the Matter experiment copy every native header and every `src/<unit>/<unit>.cpp`
-  into the IDF project; `main/CMakeLists.txt` globs the units, so a new unit needs no script edit.
-- Host C fixtures link `libhaus.a` from `tools/lib.ts` (plain, `--sanitize` for ASan/UBSan, or
+- `build.sh` and the Matter experiment copy every native header, every `src/<unit>/<unit>.cpp`
+  and the `platform/posix` adapters into the IDF project; `main/CMakeLists.txt` globs the units, so a new unit needs no script edit.
+- Host C fixtures link `libhaus.a` from `tools/lib.ts`, units and POSIX adapters (plain, `--sanitize` for ASan/UBSan, or
   `-DHAUS_EMBEDDED_COMPACT` for the compact rule-engine layout).
   The units reference nothing from the C++ runtime, so `cc` links them.
 - Native host tests run with ASan, and UBSan set to abort on its first report
