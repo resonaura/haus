@@ -79,10 +79,22 @@ deltas when `sync` or `devices` notices arrive. It polls (default 4 s) only whil
 down. Against an older Hub (`404`) it keeps the previous four-request REST refresh. The socket
 closes when the app leaves the foreground.
 
+## Desktop and Web
+
+Desktop (`packages/host`) and Web (`apps/web`) share `fetchHubRefreshPayloads` and its follower
+`packages/host/src/hub/management/hub-sync.ts`. Their 2 s tick reads `/api/sync/heads`; endpoint
+states are pulled as deltas only when the `state` head moved, and a moved `config` head refreshes
+devices, rooms, integrations and rules at once (the 30 s staleness timer stays as a backstop for
+integration entries, which are not journaled). The device registry still comes from
+`/api/devices`, whose view adds room-derived addresses the journal does not carry. Against a Hub
+without `/api/sync` (`404`) both keep reading `/api/states`. The existing live socket still pushes
+endpoint deltas between ticks.
+
 ## Not done yet
 
 - `history` stream with gaps and storage-provider acknowledgements (`POST /api/sync/ack`, §53).
 - Preferences, groups and schedules in the config stream.
-- Desktop and Web still poll (§27); Mobile keeps replicas in memory only, its encrypted MMKV
-  snapshot cache still covers cold start and offline display (§26.2), and background sync
-  (§26.3) is not built.
+- Desktop and Web still tick every 2 s (one heads read) and keep no replica across restarts;
+  Mobile keeps replicas in memory only, its encrypted MMKV snapshot cache still covers cold start
+  and offline display (§26.2), and background sync (§26.3) is not built.
+- Journaled device values are stored rows; clients that need Haus addresses read `/api/devices`.

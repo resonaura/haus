@@ -21,6 +21,7 @@ import {
 } from '../types.js';
 import type { HubRulesBridge } from './hub-automations.js';
 import { diffCompatStates } from './hub-registry.js';
+import { HubStateSync } from './hub-sync.js';
 
 export interface HubStateDeltaInput {
   readonly devices: readonly HubDevice[];
@@ -219,6 +220,8 @@ export interface HubRefreshSnapshotState {
   latestStates: Record<string, Record<string, unknown>>;
   devicesAt: number;
   view: CompatView;
+  /** Sync follower for the current session; created on the first refresh, cleared on reset. */
+  sync: HubStateSync | undefined;
 }
 
 /** Parses fetched Hub refresh payloads, rebuilds CompatView, and emits state or registry events. */
@@ -288,6 +291,7 @@ export function createInitialHubRefreshState(): HubRefreshSnapshotState {
     cachedEntries: [],
     devicesAt: 0,
     view: { states: [], devices: [], entities: [], areas: [], bindings: new Map() },
+    sync: undefined,
   };
 }
 
@@ -301,19 +305,29 @@ export function readCachedHubHome(view: CompatView, homeName: string, isAdmin: b
   });
 }
 
-/** Fetch optional registry metadata together with current states and rules. */
-export function fetchHubRefreshPayloads(
+/**
+ * Fetch optional registry metadata together with current states and rules. With a sync follower
+ * against a sync-capable Hub, states come from its replica and a moved config journal makes the
+ * registry stale at once; otherwise `/api/states` is read in full.
+ */
+export async function fetchHubRefreshPayloads(
   api: (path: string) => Promise<unknown>,
   rules: Pick<HubRulesBridge, 'fetchIfStale'>,
   stale: boolean,
+  state?: Pick<HubRefreshSnapshotState, 'sync'>,
 ) {
-  return Promise.all([
-    stale ? api('/api/devices') : Promise.resolve(undefined),
-    stale ? api('/api/rooms').catch(() => undefined) : Promise.resolve(undefined),
-    api('/api/states'),
-    stale
+  const sync = state ? (state.sync ??= new HubStateSync(api)) : undefined;
+  const tick = sync ? await sync.tick() : undefined;
+  const registry = stale || tick?.configChanged === true;
+  const payloads = await Promise.all([
+    registry ? api('/api/devices') : Promise.resolve(undefined),
+    registry ? api('/api/rooms').catch(() => undefined) : Promise.resolve(undefined),
+    tick ? Promise.resolve(tick.states) : api('/api/states'),
+    registry
       ? api('/api/commissioning/integrations').catch(() => undefined)
       : Promise.resolve(undefined),
-    rules.fetchIfStale(stale),
+    rules.fetchIfStale(registry),
   ]);
+  if (registry) tick?.commit();
+  return payloads;
 }

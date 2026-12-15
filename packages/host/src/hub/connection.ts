@@ -479,7 +479,7 @@ export class HubConnection {
     const stale =
       force || Date.now() - this.snapshot.devicesAt > DEVICES_MS || !this.snapshot.devices.length;
     const [devicesBody, roomsBody, statesBody, integrationsBody, nextRules] =
-      await fetchHubRefreshPayloads((path) => this.api(path), this.rules, stale);
+      await fetchHubRefreshPayloads((path) => this.api(path), this.rules, stale, this.snapshot);
     if (generation !== this.generation) return;
     applyHubRefreshPayloads({
       state: this.snapshot,

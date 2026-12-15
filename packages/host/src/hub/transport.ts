@@ -227,7 +227,10 @@ async function fetchHubApiUncached(
         return body;
       const code = isRecord(body) && typeof body.error === 'string' ? body.error : undefined;
       const safeCode = code && /^[a-z0-9_]{1,96}$/.test(code) ? `: ${code}` : '';
-      throw new Error(`The Hub request failed (${response.status}${safeCode}).`);
+      throw new HubRequestError(
+        `The Hub request failed (${response.status}${safeCode}).`,
+        response.status,
+      );
     }
     return response.json().catch(() => ({}));
   }
@@ -235,6 +238,17 @@ async function fetchHubApiUncached(
 }
 
 /** Call an authenticated Hub API endpoint, coalescing & caching hot GETs and refreshing once on 401. */
+/** A non-2xx Hub answer; `status` lets callers tell a missing endpoint from a failure. */
+export class HubRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = 'HubRequestError';
+  }
+}
+
 export async function requestHubApi(
   fetchFn: HttpFetch,
   manager: DesktopHubSessionManager,

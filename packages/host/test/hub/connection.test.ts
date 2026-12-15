@@ -175,7 +175,8 @@ describe('HubConnection camera snapshots', () => {
 
     await fixture.connection.getSession();
     await expect(fixture.connection.request({ type: 'get_states' })).rejects.toThrow(
-      'Could not reach the Haus Hub at 127.0.0.1:8090 for /api/states (ECONNREFUSED).',
+      // The first read of a refresh is the sync heads probe (Phase 78 §27).
+      'Could not reach the Haus Hub at 127.0.0.1:8090 for /api/sync/heads (ECONNREFUSED).',
     );
     expect(
       fixture.fetchFn.mock.calls.every(

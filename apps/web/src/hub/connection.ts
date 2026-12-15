@@ -110,6 +110,7 @@ export class WebHubConnection {
     this.snapshotState.cachedEntries = initial.cachedEntries;
     this.snapshotState.devicesAt = 0;
     this.snapshotState.view = initial.view;
+    this.snapshotState.sync = initial.sync;
   }
 
   currentSnapshot(): Snapshot | null {
@@ -127,7 +128,12 @@ export class WebHubConnection {
       this.snapshotState.devicesAt === 0 ||
       Date.now() - this.snapshotState.devicesAt >= DEVICES_STALE_MS;
     const [devicesBody, roomsBody, statesBody, integrationsBody, nextRules] =
-      await fetchHubRefreshPayloads((path) => this.transport.api(path), this.rules, stale);
+      await fetchHubRefreshPayloads(
+        (path) => this.transport.api(path),
+        this.rules,
+        stale,
+        this.snapshotState,
+      );
     applyHubRefreshPayloads({
       state: this.snapshotState,
       devicesBody,
