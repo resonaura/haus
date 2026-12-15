@@ -12,7 +12,7 @@
 | `include/haus/*.hpp`      | C++23 algorithm headers, embedded-safe (no heap, no RTTI)                                  |
 | `include/haus/<area>/*`   | Newer components by area (`crypto`, `bus`, `net`, `storage`, `runtime`, `wire`, `kitsune`) |
 | `include/haus/host/*.hpp` | Host-profile storage (runtime capacities) for the same code                                |
-| `include/haus/platform/*` | Platform interfaces the portable core calls (§6.1): network I/O so far                     |
+| `include/haus/platform/*` | Platform interfaces the portable core calls (§6.1): network I/O (TCP, UDP) so far          |
 | `platform/<os>/*.cpp`     | Platform adapters: `posix` (BSD sockets, which also serve ESP-IDF through lwIP)            |
 | `src/<subsystem>/*.cpp`   | C ABI implementations over the C++ algorithms                                              |
 | `generated/haus/*`        | Headers generated from the TypeScript contracts                                            |
@@ -35,34 +35,35 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
 
 ## Migration status (§5.2)
 
-| Component            | Status                   | Evidence                                               |
-| -------------------- | ------------------------ | ------------------------------------------------------ |
-| `scheduler.c/.h`     | C++23 (`src/scheduler`)  | Differential vs C11, three capacity sets               |
-| `wifi_recovery.c/h`  | C++23 (`src/recovery`)   | Differential vs C11 plus directed boundary script      |
-| `state_sync.h`       | C++23 (`src/state`)      | Differential vs C11, golden vectors; one bug fixed     |
-| `clock.h`            | C++23 (`src/clock`)      | Differential vs C11, compile-time calendar checks      |
-| `automation`/`rules` | C++23 (`src/automation`) | Differential vs C11 with re-entrant callbacks          |
-| `storage.h` diag     | C++23 (`src/diag`)       | Covered by the automation differential                 |
-| `pool.h`             | C++23 (`src/pool`)       | Differential vs C11, host profile; 32/32 mutations     |
-| `net/policy.h`       | C++23 (`src/policy`)     | Differential vs C11, 39/40 mutations (1 equivalent)    |
-| `protocols.h`        | C++23 (`src/protocols`)  | Differential vs C11, host registry, Matter grid        |
-| `sha256.h`           | C++23 (`src/sha256`)     | Differential vs C11, RFC vectors at compile time       |
-| `hbus.h`             | C++23 (`src/hbus`)       | Differential vs C11; two bugs fixed                    |
-| `storage.h` snapshot | C++23 (`src/snapshot`)   | Differential vs C11 under flash faults and tampering   |
-| `capabilities.h`     | C++23 (`src/runtime`)    | Differential vs C11 in five target configurations      |
-| `metrics.h`          | C++23 (`src/runtime`)    | Differential vs C11; degrade enum in `haus/degrade.h`  |
-| `haus/camera.h`      | C++23 (`src/camera`)     | Differential vs C11; shared TS vectors at compile time |
-| `admission.h`        | C++23 (`src/admission`)  | Differential vs C11 on embedded and host registries    |
-| `diagnostics.h`      | C++23 (`src/health`)     | Differential vs C11 and nano-main's inline parse       |
-| `net/mdns.h`         | C++23 (`src/mdns`)       | Differential vs C11, host profile; two fixes           |
-| `net/http.c/.h`      | C++23 (`src/http`)       | Differential vs C11 over loopback sockets; two fixes   |
-| `net/mqtt.c/.h`      | C++23 (`src/mqtt`)       | Differential vs C11 over TLS and plain sockets; fixes  |
-| `kitsune/driver`     | C++23 (`src/driver`)     | Differential vs C11 over loopback HTTP; four fixes     |
-| `partition.h`        | Stays in `firmware/nano` | ESP-IDF adapter for the snapshot flash and NVS (§6.1)  |
-| Everything else      | C11 in `firmware/nano`   | Next: the LAN drivers, `hap`                           |
+| Component                      | Status                   | Evidence                                                         |
+| ------------------------------ | ------------------------ | ---------------------------------------------------------------- |
+| `scheduler.c/.h`               | C++23 (`src/scheduler`)  | Differential vs C11, three capacity sets                         |
+| `wifi_recovery.c/h`            | C++23 (`src/recovery`)   | Differential vs C11 plus directed boundary script                |
+| `state_sync.h`                 | C++23 (`src/state`)      | Differential vs C11, golden vectors; one bug fixed               |
+| `clock.h`                      | C++23 (`src/clock`)      | Differential vs C11, compile-time calendar checks                |
+| `automation`/`rules`           | C++23 (`src/automation`) | Differential vs C11 with re-entrant callbacks                    |
+| `storage.h` diag               | C++23 (`src/diag`)       | Covered by the automation differential                           |
+| `pool.h`                       | C++23 (`src/pool`)       | Differential vs C11, host profile; 32/32 mutations               |
+| `net/policy.h`                 | C++23 (`src/policy`)     | Differential vs C11, 39/40 mutations (1 equivalent)              |
+| `protocols.h`                  | C++23 (`src/protocols`)  | Differential vs C11, host registry, Matter grid                  |
+| `sha256.h`                     | C++23 (`src/sha256`)     | Differential vs C11, RFC vectors at compile time                 |
+| `hbus.h`                       | C++23 (`src/hbus`)       | Differential vs C11; two bugs fixed                              |
+| `storage.h` snapshot           | C++23 (`src/snapshot`)   | Differential vs C11 under flash faults and tampering             |
+| `capabilities.h`               | C++23 (`src/runtime`)    | Differential vs C11 in five target configurations                |
+| `metrics.h`                    | C++23 (`src/runtime`)    | Differential vs C11; degrade enum in `haus/degrade.h`            |
+| `haus/camera.h`                | C++23 (`src/camera`)     | Differential vs C11; shared TS vectors at compile time           |
+| `admission.h`                  | C++23 (`src/admission`)  | Differential vs C11 on embedded and host registries              |
+| `diagnostics.h`                | C++23 (`src/health`)     | Differential vs C11 and nano-main's inline parse                 |
+| `net/mdns.h`                   | C++23 (`src/mdns`)       | Differential vs C11, host profile; two fixes                     |
+| `net/http.c/.h`                | C++23 (`src/http`)       | Differential vs C11 over loopback sockets; two fixes             |
+| `net/mqtt.c/.h`                | C++23 (`src/mqtt`)       | Differential vs C11 over TLS and plain sockets; fixes            |
+| `kitsune/driver`               | C++23 (`src/driver`)     | Differential vs C11 over loopback HTTP; four fixes               |
+| `net/govee`, `net/lan_drivers` | C++23 (`src/lan`)        | Differential vs C11 over loopback UDP, TCP and HTTP; three fixes |
+| `partition.h`                  | Stays in `firmware/nano` | ESP-IDF adapter for the snapshot flash and NVS (§6.1)            |
+| Everything else                | C11 in `firmware/nano`   | Next: `tuya_lan` (with an AES port), `hap`, `matter`             |
 
 Evidence for each unit: [runtime.md](runtime.md) (scheduler through health frames) and
-[network.md](network.md) (mDNS, HTTP, MQTT and the declarative driver runtime).
+[network.md](network.md) (mDNS, HTTP, MQTT, the declarative driver runtime and the LAN drivers).
 
 ### Target configuration
 
@@ -112,8 +113,10 @@ Evidence for each unit: [runtime.md](runtime.md) (scheduler through health frame
   `components/net/mdns.h` (`haus/net/mdns.h`); HTTP, WLED and Shelly through
   `components/net/http.h` (`haus/net/http.h`); MQTT through `components/net/mqtt.h`
   (`haus/net/mqtt.h`); the haus.driver.v1 runtime through `components/kitsune/driver.h`
-  (`haus/kitsune/driver.h`). Little-endian helpers
-  shared by the formats are in `haus/wire/le.hpp`.
+  (`haus/kitsune/driver.h`); Govee and the regional LAN drivers through `components/net/govee.h`
+  and `components/net/lan_drivers.h` (`haus/net/lan.h`). Little-endian helpers shared by the
+  formats are in `haus/wire/le.hpp`, text helpers (a writer, search, strtol's number) in
+  `haus/wire/text.hpp`.
 - `build.sh` and the Matter experiment copy every native header, every `src/<unit>/<unit>.cpp`
   and the `platform/posix` adapters into the IDF project; `main/CMakeLists.txt` globs the units, so a new unit needs no script edit.
 - Host C fixtures link `libhaus.a` from `tools/lib.ts`, units and POSIX adapters (plain, `--sanitize` for ASan/UBSan, or

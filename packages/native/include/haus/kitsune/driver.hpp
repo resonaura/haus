@@ -19,6 +19,7 @@
 #include "haus/kitsune/driver.h"
 #include "haus/net/http.hpp"
 #include "haus/pool.hpp"
+#include "haus/wire/text.hpp"
 
 namespace haus::driver {
 
@@ -52,21 +53,6 @@ template <std::size_t N> constexpr bool text(const char (&field)[N], std::string
     return false;
 }
 
-inline constexpr std::size_t npos = std::string_view::npos;
-
-/**
- * Index of `what` in `s` from `from` on, or npos. By index: GCC does not fold string_view::find
- * over a field of a temporary in a constant expression.
- */
-constexpr std::size_t find(std::string_view s, std::string_view what, std::size_t from = 0U) {
-    for (std::size_t i = from; i <= s.size() && what.size() <= s.size() - i; ++i) {
-        std::size_t k = 0;
-        while (k < what.size() && s[i + k] == what[k]) ++k;
-        if (k == what.size()) return i;
-    }
-    return npos;
-}
-
 } // namespace detail
 
 /**
@@ -92,15 +78,15 @@ constexpr bool view(const haus_driver_spec_t &raw, std::array<Command, HAUS_DRIV
 }
 
 /** A path the HTTP client sends as it is (no spaces or control characters), without "..". */
-constexpr bool path(std::string_view p) { return http::target(p) && detail::find(p, "..") == detail::npos; }
+constexpr bool path(std::string_view p) { return http::target(p) && wire::find(p, "..") == wire::npos; }
 
 constexpr bool method(std::string_view m) { return m == "GET" || m == "POST" || m == "PUT"; }
 
 /** A body template: no '%' but at most one "%d", where the argument goes. */
 constexpr bool tmpl(std::string_view t) {
-    const std::size_t at = detail::find(t, "%");
-    if (at == detail::npos) return true;
-    return at + 1U < t.size() && t[at + 1U] == 'd' && detail::find(t, "%", at + 2U) == detail::npos;
+    const std::size_t at = wire::find(t, "%");
+    if (at == wire::npos) return true;
+    return at + 1U < t.size() && t[at + 1U] == 'd' && wire::find(t, "%", at + 2U) == wire::npos;
 }
 
 constexpr bool validate(const Spec &s) {
@@ -116,7 +102,7 @@ constexpr bool validate(const Spec &s) {
  * driver names a TXT key, `txt(key, value)` finds it with the driver's value (if one is given).
  */
 template <class Txt> constexpr bool match(const Spec &s, std::string_view name, Txt &&txt) {
-    if (s.service.empty() || detail::find(name, s.service) == detail::npos) return false;
+    if (s.service.empty() || wire::find(name, s.service) == wire::npos) return false;
     if (s.txtKey.empty()) return true;
     std::string_view value;
     if (!txt(s.txtKey, value)) return false;
@@ -160,7 +146,7 @@ constexpr std::size_t render(std::span<char> out, std::string_view t, std::int32
         if (size < out.size()) out[size] = c;
         ++size;
     };
-    const std::size_t at = detail::find(t, "%d");
+    const std::size_t at = wire::find(t, "%d");
     for (std::size_t i = 0; i < t.size(); ++i) {
         if (i != at) {
             put(t[i]);

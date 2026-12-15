@@ -12,6 +12,7 @@
 #include "haus/net/http.h"
 #include "haus/policy.hpp"
 #include "haus/pool.hpp"
+#include "haus/wire/text.hpp"
 
 #include <algorithm>
 #include <array>
@@ -28,36 +29,7 @@ inline constexpr std::string_view kJson = "application/json";
 
 namespace detail {
 
-/** Text written into a span with a terminator, counting what did not fit, like snprintf. */
-struct Writer {
-    std::span<char> out;
-    std::size_t size = 0U;
-
-    constexpr void put(char c) {
-        if (size + 1U < out.size()) out[size] = c;
-        ++size;
-    }
-    constexpr void text(std::string_view s) {
-        for (const char c : s) put(c);
-    }
-    constexpr void decimal(std::uint64_t v) {
-        char digits[20] = {};
-        std::size_t n = 0;
-        do digits[n++] = static_cast<char>('0' + v % 10U);
-        while ((v /= 10U) != 0U);
-        while (n > 0U) put(digits[--n]);
-    }
-    /** The length written, or 0 when the text and its terminator did not fit. */
-    constexpr std::size_t finish() {
-        if (out.empty()) return 0U;
-        if (size >= out.size()) {
-            out[out.size() - 1U] = '\0';
-            return 0U;
-        }
-        out[size] = '\0';
-        return size;
-    }
-};
+using Writer = wire::Text;
 
 constexpr bool control(char c) {
     const auto u = static_cast<unsigned char>(c);

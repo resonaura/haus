@@ -328,6 +328,6 @@ int main(void) {
     assert(!haus_lifx_set_power(&pol, &wan, true));
     assert(!haus_broadlink_send_hello(&pol, &wan));
 
-    printf("integrations_e2e: ALL 12 C11 LAN DRIVERS + SECURITY CHECKS PASS\n");
+    printf("integrations_e2e: ALL 12 LAN DRIVERS + SECURITY CHECKS PASS\n");
     return 0;
 }

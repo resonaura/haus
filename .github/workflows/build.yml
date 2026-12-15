@@ -372,8 +372,7 @@ jobs:
           /tmp/reliability_security_compact
           cc -Wall -Wextra -Werror -std=c11 -pthread -DHAUS_DRV_ALL=1 -Ifirmware/nano/components -Ifirmware/nano/generated \
             -Ipackages/native/include -Ipackages/native/generated \
-            firmware/nano/components/net/govee.c \
-            firmware/nano/components/net/tuya_lan.c firmware/nano/components/net/lan_drivers.c \
+            firmware/nano/components/net/tuya_lan.c \
             firmware/nano/fixtures/integrations_e2e.c /tmp/native/libhaus.a -lcrypto -o /tmp/integrations_e2e
           /tmp/integrations_e2e
           cc -Wall -Wextra -Werror -std=c11 -fsanitize=address,undefined -O2 -Ifirmware/nano/components \

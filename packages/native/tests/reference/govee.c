@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-#include "govee.h"
+#include "haus/net/lan.h"
 
 #include <netinet/in.h>
 #include <stdio.h>

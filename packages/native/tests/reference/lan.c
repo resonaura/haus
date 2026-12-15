@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-#include "lan_drivers.h"
-#include "http.h"
+#include "haus/net/lan.h"
+#include "haus/net/http.h"
 
 #include <netinet/in.h>
 #include <stdio.h>

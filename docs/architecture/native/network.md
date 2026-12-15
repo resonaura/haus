@@ -131,3 +131,52 @@ the migration status are in [core.md](core.md).
   compile-time checks (no template fills 160 bytes). The other two are equivalent: dropping the
   check for a clock that went back (the unsigned interval then exceeds a minute anyway) and
   sending a content type with an empty body (the HTTP client writes no body headers then).
+
+## LAN driver evidence
+
+- `haus/net/lan.hpp` holds the frames and parsers of Govee, TP-Link Kasa, Sonoff, WiZ, Yeelight,
+  LIFX, Broadlink, HomeWizard, BleBox, ECHONET Lite and Xiaomi miIO, constexpr and checked at
+  compile time. `src/lan` runs them through the platform: the UDP calls through the new UDP part
+  of the §6.1 network interface (`haus_platform_udp_*`), Kasa and Yeelight through the TCP
+  helpers, the rest through the HTTP client. Images keep only the drivers their region calls,
+  because the linker drops the rest. `main-esp32` grows by 1,280 B (709,200 to 710,480 B; S3
+  +1,296 B, P4 +1,600 B), within budget: the unit carries its own number reader, bounded writer
+  and key search where the C called `strtol`, `snprintf` and `strstr`.
+- Fixes:
+  - A Govee status value that did not fit its field was wrapped into it, so a brightness of 300
+    read as 44 and an onOff of 2 as on. Through strtol, the value also differed between 32-bit
+    targets and 64-bit hosts. Such a reply now fails.
+  - A HomeWizard reading that was not a number (`null`, a string) was reported as 0 W, and one
+    outside 32 bits was wrapped. Both now fail.
+  - A Sonoff device id went into the JSON body as it was, so a quote or a backslash could change
+    the command. An id with a quote, a backslash or a control character is refused before
+    anything is sent.
+  - The ECHONET builder, asked for property data from a null pointer, framed whatever the
+    buffer held. It now returns 0.
+  - Null buffers in the LIFX, Broadlink and miIO builders and in the Kasa XOR helpers are
+    refused (C dereferenced them). A failed Govee parse or query leaves the record zeroed (C left
+    the fields it had filled).
+- Unchanged: a UDP reply is taken from any sender, ECHONET replies are not matched by transaction
+  id, the UDP drivers take IPv4 only, and a timeout of 0 waits without a limit, as the TCP clients
+  do.
+- `tests/lan.cpp` runs the C ABI and the C11 drivers side by side; the C11 drivers are linked
+  against the C11 HTTP and policy oracles. Generated frames and Govee scan replies are compared
+  directly. Status and power replies run the native parsers against models of the C11 reading.
+  The calls run against a loopback UDP peer and Kasa, line and HTTP servers with scripted
+  replies: no reply, empty, cut, oversized, with a NUL, or two datagrams. Targets vary too: denied
+  by the policy, port 0, or IPv6. Replies carry near-miss keys (no closing quote, a space before
+  the colon, a longer name, a string field that is not a string) and answers placed on the C
+  receive buffers' last byte. A held Kasa connection checks that a client stops at the frame's
+  end. Results, outputs and the bytes each peer received agree, except for the fixes.
+- In a run: 48,000 frames and 18,000 scan replies, 30,000 status and 30,000 power replies against
+  the models, 2,400 UDP calls (1,834 sent, 1,039 answered), 456 TCP and 744 HTTP calls.
+  Corrections: 17 statuses with a value that does not fit, 28 readings that are not a number and
+  22 that do not fit 32 bits, 53 Sonoff ids that would change the body, 640 ECHONET frames with
+  a null property pointer.
+- 88 of 92 mutants are caught. The first run caught 76; the survivors showed the replies lacked
+  near-miss keys, exact buffer edges, other ECHONET services, `ok` without its quotes, a failed
+  Sonoff status with a good body and a connection the device keeps open. The model of Sonoff
+  ids also reused the header's rule, so it now has its own. The other four are equivalent: a key
+  at the very end leaves an empty value either way, a negative number already exceeds the field
+  through the unsigned cast, the 504-byte Kasa buffer refuses a 501-byte command by itself, and
+  every reader refuses an empty datagram.

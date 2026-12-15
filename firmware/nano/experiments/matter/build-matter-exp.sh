@@ -62,16 +62,15 @@ if [ "$combined" = 1 ]; then
      "$nano/components/net/mqtt.h" \
      "$nano/components/net/ed25519.h" "$nano/components/net/hap_crypto.h" \
      "$nano/components/net/hap_crypto_esp.c" "$nano/components/net/hap.h" \
-     "$nano/components/net/hap.c" "$nano/components/net/govee.h" "$nano/components/net/govee.c" \
+     "$nano/components/net/hap.c" "$nano/components/net/govee.h" \
      "$nano/components/net/tuya_lan.h" "$nano/components/net/tuya_lan.c" \
-     "$nano/components/net/lan_drivers.h" "$nano/components/net/lan_drivers.c" \
-     "$nano/components/net/wifi_recovery.h" main/net/
+     "$nano/components/net/lan_drivers.h" "$nano/components/net/wifi_recovery.h" main/net/
   cp "$nano/components/kitsune/driver.h" main/kitsune/
   cat > main/CMakeLists.txt <<'EOF'
 file(GLOB haus_native "${CMAKE_CURRENT_LIST_DIR}/native/*.cpp")
 idf_component_register(
   SRCS "main.cpp" ${haus_native} "net/hap_crypto_esp.c" "net/hap.c"
-       "net/govee.c" "net/tuya_lan.c" "net/lan_drivers.c"
+       "net/tuya_lan.c"
   INCLUDE_DIRS "." "net" "kitsune"
 )
 target_compile_definitions(${COMPONENT_LIB} PRIVATE HAUS_DRV_ALL=1)

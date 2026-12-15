@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 /*
- * Server: a loopback HTTP server on a thread for the network tests. It reads a whole request
- * (head and Content-Length body), records it and sends the expected reply.
+ * Server: a loopback TCP server on a thread for the network tests. It reads a whole request
+ * (by default an HTTP head and its Content-Length body), records it and sends the expected reply.
  */
 
 #pragma once
@@ -26,9 +26,18 @@
 
 namespace nettest {
 
+#ifdef MSG_NOSIGNAL
+inline constexpr int kNoSignal = MSG_NOSIGNAL;
+#else
+inline constexpr int kNoSignal = 0;
+#endif
+
+/** How a request ends: an HTTP message, a Kasa frame (4-byte big-endian length) or a CRLF line. */
+enum class Framing { kHttp, kKasa, kLine };
+
 class Server {
   public:
-    explicit Server(bool v6) : listener_(v6) {
+    explicit Server(bool v6, Framing framing = Framing::kHttp) : listener_(v6), framing_(framing) {
         if (listener_.fd >= 0) thread_ = std::thread([this] { loop(); });
     }
     ~Server() {
@@ -43,10 +52,11 @@ class Server {
 
     uint16_t port() const { return listener_.port; }
 
-    /** Answers the next request with `reply`. */
-    void expect(std::string reply) {
+    /** Answers the next request with `reply`; with `hold`, keeps the connection until the client closes it. */
+    void expect(std::string reply, bool hold = false) {
         std::lock_guard<std::mutex> lock(mutex_);
         reply_ = std::move(reply);
+        hold_ = hold;
         served_ = false;
     }
     /**
@@ -76,16 +86,24 @@ class Server {
             ++accepted_;
             const timeval tv{2, 0};
             (void)setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
-            std::string got = read(c);
+#ifdef SO_NOSIGPIPE
+            const int on = 1; // a client that stops reading early must not kill the test
+            (void)setsockopt(c, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
+#endif
+            std::string got = read(c, framing_);
             std::string reply;
+            bool hold = false;
             {
                 std::lock_guard<std::mutex> lock(mutex_);
                 reply = reply_;
+                hold = hold_;
             }
             for (size_t at = 0; at < reply.size();) {
-                const ssize_t n = send(c, reply.data() + at, std::min<size_t>(reply.size() - at, 1500U), 0);
+                const ssize_t n = send(c, reply.data() + at, std::min<size_t>(reply.size() - at, 1500U), kNoSignal);
                 if (n <= 0) break;
                 at += static_cast<size_t>(n);
+            }
+            for (char drain[64]; hold && recv(c, drain, sizeof drain, 0) > 0;) {
             }
             close(c);
             std::lock_guard<std::mutex> lock(mutex_);
@@ -95,8 +113,8 @@ class Server {
         }
     }
 
-    /** A head up to its empty line, then as many body bytes as Content-Length says. */
-    static std::string read(int c) {
+    /** One request as `framing` delimits it, or what came before the peer stopped. */
+    static std::string read(int c, Framing framing) {
         std::string got;
         size_t want = std::string::npos;
         char buf[2048];
@@ -104,6 +122,16 @@ class Server {
             const ssize_t n = recv(c, buf, sizeof buf, 0);
             if (n <= 0) break;
             got.append(buf, static_cast<size_t>(n));
+            if (framing == Framing::kKasa && got.size() >= 4U) {
+                want = 4U + ((size_t{static_cast<uint8_t>(got[0])} << 24U) | (size_t{static_cast<uint8_t>(got[1])} << 16U) |
+                             (size_t{static_cast<uint8_t>(got[2])} << 8U) | size_t{static_cast<uint8_t>(got[3])});
+                continue;
+            }
+            if (framing == Framing::kLine) {
+                const size_t line = got.find("\r\n");
+                if (line != std::string::npos) want = line + 2U;
+                continue;
+            }
             const size_t end = got.find("\r\n\r\n");
             if (want == std::string::npos && end != std::string::npos) {
                 const size_t at = got.find("Content-Length: ");
@@ -115,11 +143,12 @@ class Server {
     }
 
     Listener listener_;
+    Framing framing_;
     std::thread thread_;
     std::mutex mutex_;
     std::condition_variable done_;
     std::string reply_, request_;
-    bool served_ = false, stop_ = false;
+    bool served_ = false, stop_ = false, hold_ = false;
     std::atomic<unsigned> accepted_{0U};
 };
 
