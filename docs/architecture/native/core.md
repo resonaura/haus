@@ -31,11 +31,12 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
 
 ## Migration status (§5.2)
 
-| Component           | Status                   | Evidence                                                  |
-| ------------------- | ------------------------ | --------------------------------------------------------- |
-| `scheduler.c/.h`    | C++23 (`src/scheduler`)  | Differential vs C11, three capacity sets; see below       |
-| `metrics.h` degrade | Moved (`haus/degrade.h`) | Shared enum, `metrics.h` includes it                      |
-| Everything else     | C11 in `firmware/nano`   | Next: `wifi_recovery`, `automation`/`rules`, `state_sync` |
+| Component           | Status                   | Evidence                                            |
+| ------------------- | ------------------------ | --------------------------------------------------- |
+| `scheduler.c/.h`    | C++23 (`src/scheduler`)  | Differential vs C11, three capacity sets; see below |
+| `wifi_recovery.c/h` | C++23 (`src/recovery`)   | Differential vs C11 plus directed boundary script   |
+| `metrics.h` degrade | Moved (`haus/degrade.h`) | Shared enum, `metrics.h` includes it                |
+| Everything else     | C11 in `firmware/nano`   | Next: `automation`/`rules`, `state_sync`, `pool`    |
 
 ### Scheduler evidence
 
@@ -50,9 +51,26 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
 - ESP GCC 14.2, `-Os`, object text: xtensa 1,892 B vs 1,977 B (C11); riscv 2,087 B vs 2,114 B.
   No new runtime symbols (`memcpy`, `memset`, `__udivdi3` as before; no `__cxa_*`, typeinfo or
   static initialisers). `main-esp32` image: 706,336 B vs 706,368 B with the C11 scheduler.
-- Firmware consumes it through `firmware/nano/components/scheduler.h`, which includes
-  `haus/scheduler.h`. `build.sh` and the Matter experiment copy the native sources into the IDF
+
+### Recovery evidence
+
+- `tests/recovery.cpp` drives the C ABI build, the host profile and the C11 reference from one
+  event stream (400 seeds × 2,000 events; half the seeds are outages that reach L3/L4, 540
+  controlled reboots in total). It also runs a directed script that hits the exact uptime,
+  one-hour reboot window, OTA and authentication boundaries. Queue capacity runs at 32 and 4.
+- Eight mutations (window length, inclusive window edge, uptime edge, reboot count, OTA guard,
+  history slot, auth threshold, stage ranking) all fail the test.
+- Object text: xtensa 1,447 B vs 1,503 B; riscv 1,612 B vs 1,672 B. `main-esp32` with both
+  components in C++23: 706,352 B (all-C11 baseline 706,368 B).
+
+### Consumption
+
+- Firmware consumes the scheduler through `firmware/nano/components/scheduler.h`, which includes
+  `haus/scheduler.h`, and recovery through `components/net/wifi_recovery.h`, which includes
+  `haus/recovery.h`. `build.sh` and the Matter experiment copy the native sources into the IDF
   project.
+- Native host tests run with ASan, and UBSan set to abort on its first report
+  (`-fno-sanitize-recover=undefined`).
 
 ## Rules
 

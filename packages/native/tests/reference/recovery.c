@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-#include "wifi_recovery.h"
+/* C11 reference kept for the differential test of the C++23 Wi-Fi recovery (Phase 78 §5.2). */
+#include "haus/recovery.h"
 #include <string.h>
 
 static const uint32_t HAUS_BACKOFF_LADDER_MS[8] = {

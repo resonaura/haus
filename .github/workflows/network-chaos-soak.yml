@@ -36,14 +36,14 @@ jobs:
           packages/core/test/hub/network-recovery-torture.test.ts
       - name: Run ASan/UBSan C++23 scheduler, delta fuzzer & 168h recovery torture
         run: |
-          c++ -std=c++23 -fno-exceptions -fno-rtti -Wall -Wextra -Werror -fsanitize=address,undefined -O2 \
-            -I packages/native/include -c packages/native/src/scheduler/scheduler.cpp -o /tmp/scheduler.o
-          for unit in components/net/wifi_recovery fixtures/scheduler_recovery_chaos; do
-            cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -O2 \
-              -I firmware/nano/components -I packages/native/include \
-              -c "firmware/nano/$unit.c" -o "/tmp/$(basename "$unit").o"
+          for unit in scheduler recovery; do
+            c++ -std=c++23 -fno-exceptions -fno-rtti -Wall -Wextra -Werror -fsanitize=address,undefined -O2 \
+              -I packages/native/include -c "packages/native/src/$unit/$unit.cpp" -o "/tmp/$unit.o"
           done
-          c++ -fsanitize=address,undefined /tmp/scheduler.o /tmp/wifi_recovery.o /tmp/scheduler_recovery_chaos.o \
+          cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -O2 \
+            -I firmware/nano/components -I packages/native/include \
+            -c firmware/nano/fixtures/scheduler_recovery_chaos.c -o /tmp/scheduler_recovery_chaos.o
+          c++ -fsanitize=address,undefined /tmp/scheduler.o /tmp/recovery.o /tmp/scheduler_recovery_chaos.o \
             -o /tmp/c11_chaos
           /tmp/c11_chaos
       - name: Run accelerated 24h / 72h / 168h virtual soak matrix

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-/* Gives the C11 reference scheduler its own symbols so the differential test links both. */
+/* Gives the C11 reference implementations their own symbols so differential tests link both. */
 
 #pragma once
 
@@ -15,3 +15,15 @@
 #define haus_poll_set_push_health ref_poll_set_push_health
 #define haus_poll_record_result ref_poll_record_result
 #define haus_poll_collect_due ref_poll_collect_due
+#define haus_wifi_rec_init ref_wifi_rec_init
+#define haus_wifi_rec_set_ota ref_wifi_rec_set_ota
+#define haus_wifi_rec_set_provisioned ref_wifi_rec_set_provisioned
+#define haus_wifi_rec_begin_connect ref_wifi_rec_begin_connect
+#define haus_wifi_rec_on_associated ref_wifi_rec_on_associated
+#define haus_wifi_rec_on_got_ip ref_wifi_rec_on_got_ip
+#define haus_wifi_rec_on_wan_probe ref_wifi_rec_on_wan_probe
+#define haus_wifi_rec_on_failure ref_wifi_rec_on_failure
+#define haus_wifi_rec_lan_ready ref_wifi_rec_lan_ready
+#define haus_wifi_rec_enqueue_post ref_wifi_rec_enqueue_post
+#define haus_wifi_rec_drain_batch ref_wifi_rec_drain_batch
+#define haus_wifi_rec_state_name ref_wifi_rec_state_name

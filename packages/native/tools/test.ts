@@ -16,7 +16,9 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const cc = process.env.CC ?? 'cc';
 const cxx = process.env.CXX ?? 'c++';
 const sanitize = process.env.HAUS_NATIVE_SANITIZE !== '0';
-const sanitizers = sanitize ? ['-fsanitize=address,undefined', '-fno-omit-frame-pointer'] : [];
+const sanitizers = sanitize
+  ? ['-fsanitize=address,undefined', '-fno-sanitize-recover=undefined', '-fno-omit-frame-pointer']
+  : [];
 const includes = [`-I${join(root, 'include')}`, `-I${join(root, 'generated')}`];
 const warnings = ['-Wall', '-Wextra', '-Werror', '-pedantic'];
 
@@ -39,21 +41,26 @@ interface Case {
 const embedded = ['-std=c++23', '-fno-exceptions', '-fno-rtti', '-Os'];
 
 /**
- * The C++23 scheduler against the C11 implementation it replaced, at the shipped capacities and
- * at small ones that force eviction and full tables.
+ * A migrated C++23 component against the C11 implementation it replaced
+ * (`tests/reference/<subsystem>.c`, renamed to `ref_*`), with optional capacity overrides so
+ * small tables force eviction and full queues.
  */
-function schedulerCase(name: string, caps: readonly string[]): Case {
+function differential(subsystem: string, suffix: string, caps: readonly string[]): Case {
   return {
-    name,
+    name: `${subsystem}-differential${suffix}`,
     compiler: cxx,
     flags: ['-std=c++23', ...caps],
-    sources: ['tests/scheduler.cpp'],
+    sources: [`tests/${subsystem}.cpp`],
     units: [
-      { compiler: cxx, flags: [...embedded, ...caps], source: 'src/scheduler/scheduler.cpp' },
+      {
+        compiler: cxx,
+        flags: [...embedded, ...caps],
+        source: `src/${subsystem}/${subsystem}.cpp`,
+      },
       {
         compiler: cc,
         flags: ['-std=c11', ...caps, '-include', join(root, 'tests/reference/rename.h')],
-        source: 'tests/reference/scheduler.c',
+        source: `tests/reference/${subsystem}.c`,
       },
     ],
   };
@@ -69,15 +76,11 @@ const cases: Case[] = [
     flags: ['-std=c++23', '-x', 'c++'],
     sources: ['tests/camera.c'],
   },
-  schedulerCase('scheduler-differential', []),
-  schedulerCase('scheduler-differential-small', [
-    '-DHAUS_SCHED_TASK_CAP=8U',
-    '-DHAUS_POLL_TARGET_CAP=6U',
-  ]),
-  schedulerCase('scheduler-differential-large', [
-    '-DHAUS_SCHED_TASK_CAP=96U',
-    '-DHAUS_POLL_TARGET_CAP=80U',
-  ]),
+  differential('scheduler', '', []),
+  differential('scheduler', '-small', ['-DHAUS_SCHED_TASK_CAP=8U', '-DHAUS_POLL_TARGET_CAP=6U']),
+  differential('scheduler', '-large', ['-DHAUS_SCHED_TASK_CAP=96U', '-DHAUS_POLL_TARGET_CAP=80U']),
+  differential('recovery', '', []),
+  differential('recovery', '-small', ['-DHAUS_REC_QUEUE_CAP=4U']),
 ];
 
 const out = mkdtempSync(join(tmpdir(), 'haus-native-'));
