@@ -44,3 +44,17 @@
 #define haus_clock_local_time ref_clock_local_time
 #define haus_schedule_time_valid ref_schedule_time_valid
 #define haus_is_dst_spring_gap ref_is_dst_spring_gap
+#define haus_diag_init ref_diag_init
+#define haus_diag_record ref_diag_record
+#define haus_diag_get_oldest ref_diag_get_oldest
+#define haus_auto_init ref_auto_init
+#define haus_auto_register_scene ref_auto_register_scene
+#define haus_auto_register_rule ref_auto_register_rule
+#define haus_auto_unregister_rule ref_auto_unregister_rule
+#define haus_auto_cancel_rule ref_auto_cancel_rule
+#define haus_auto_dispatch_state ref_auto_dispatch_state
+#define haus_auto_dispatch_event ref_auto_dispatch_event
+#define haus_auto_tick ref_auto_tick
+#define haus_auto_active_rule_count ref_auto_active_rule_count
+#define haus_auto_arena_usage ref_auto_arena_usage
+#define haus_auto_history_latest ref_auto_history_latest

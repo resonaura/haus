@@ -53,7 +53,7 @@ if [ "$combined" = 1 ]; then
      "$nano/components/partition.h" "$nano/components/metrics.h" "$nano/components/capabilities.h" \
      "$nano/components/pool.h" "$nano/components/hbus.h" "$nano/components/protocols.h" \
      "$nano/components/scheduler.h" "$nano/components/state_sync.h" \
-     "$nano/components/automation.h" "$nano/components/rules.h" "$nano/components/automation.c" main/
+     "$nano/components/automation.h" main/
   cp "$nano/components/net/policy.h" "$nano/components/net/mdns.h" "$nano/components/net/http.h" \
      "$nano/components/net/http.c" "$nano/components/net/mqtt.h" "$nano/components/net/mqtt.c" \
      "$nano/components/net/ed25519.h" "$nano/components/net/hap_crypto.h" \
@@ -66,7 +66,7 @@ if [ "$combined" = 1 ]; then
   cat > main/CMakeLists.txt <<'EOF'
 file(GLOB haus_native "${CMAKE_CURRENT_LIST_DIR}/native/*.cpp")
 idf_component_register(
-  SRCS "main.cpp" "automation.c" ${haus_native} "net/http.c" "net/mqtt.c" "net/hap_crypto_esp.c" "net/hap.c"
+  SRCS "main.cpp" ${haus_native} "net/http.c" "net/mqtt.c" "net/hap_crypto_esp.c" "net/hap.c"
        "net/govee.c" "net/tuya_lan.c" "net/lan_drivers.c" "kitsune/driver.c"
   INCLUDE_DIRS "." "net" "kitsune"
 )

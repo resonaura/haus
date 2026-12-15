@@ -40,32 +40,37 @@ interface Case {
 /** C++23 embedded profile of the native core: no exceptions, no RTTI, size-optimised. */
 const embedded = ['-std=c++23', '-fno-exceptions', '-fno-rtti', '-Os'];
 
-/** A migrated C++23 component: its test, C ABI unit and the retired C11 oracle. */
+/** A migrated C++23 component: its test, C ABI units and the retired C11 oracles they need. */
 interface Migrated {
   readonly test: string;
-  readonly unit: string;
-  readonly reference: string;
+  readonly units: readonly string[];
+  readonly references: readonly string[];
 }
 
 const scheduler: Migrated = {
   test: 'tests/scheduler.cpp',
-  unit: 'src/scheduler/scheduler.cpp',
-  reference: 'tests/reference/scheduler.c',
+  units: ['src/scheduler/scheduler.cpp'],
+  references: ['tests/reference/scheduler.c'],
 };
 const recovery: Migrated = {
   test: 'tests/recovery.cpp',
-  unit: 'src/recovery/recovery.cpp',
-  reference: 'tests/reference/recovery.c',
+  units: ['src/recovery/recovery.cpp'],
+  references: ['tests/reference/recovery.c'],
 };
 const clock: Migrated = {
   test: 'tests/clock.cpp',
-  unit: 'src/clock/clock.cpp',
-  reference: 'tests/reference/clock.c',
+  units: ['src/clock/clock.cpp'],
+  references: ['tests/reference/clock.c'],
+};
+const automation: Migrated = {
+  test: 'tests/automation.cpp',
+  units: ['src/automation/automation.cpp', 'src/clock/clock.cpp', 'src/diag/diag.cpp'],
+  references: ['tests/reference/automation.c', 'tests/reference/clock.c', 'tests/reference/diag.c'],
 };
 const state: Migrated = {
   test: 'tests/state.cpp',
-  unit: 'src/state/state.cpp',
-  reference: 'tests/reference/state.c',
+  units: ['src/state/state.cpp'],
+  references: ['tests/reference/state.c'],
 };
 
 /**
@@ -79,12 +84,12 @@ function differential(name: string, m: Migrated, caps: readonly string[]): Case 
     flags: ['-std=c++23', ...caps],
     sources: [m.test],
     units: [
-      { compiler: cxx, flags: [...embedded, ...caps], source: m.unit },
-      {
+      ...m.units.map((source) => ({ compiler: cxx, flags: [...embedded, ...caps], source })),
+      ...m.references.map((source) => ({
         compiler: cc,
         flags: ['-std=c11', ...caps, '-include', join(root, 'tests/reference/rename.h')],
-        source: m.reference,
-      },
+        source,
+      })),
     ],
   };
 }
@@ -113,6 +118,8 @@ const cases: Case[] = [
   differential('state', state, []),
   differential('state-esp32', state, ['-DCONFIG_IDF_TARGET_ESP32']),
   differential('clock', clock, []),
+  differential('automation', automation, []),
+  differential('automation-compact', automation, ['-DHAUS_EMBEDDED_COMPACT']),
 ];
 
 const out = mkdtempSync(join(tmpdir(), 'haus-native-'));

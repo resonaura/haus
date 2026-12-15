@@ -323,18 +323,20 @@ jobs:
           node firmware/nano/tools/catalog-gen.ts
           node packages/native/tools/caps.ts --check
           node packages/native/tools/test.ts
-          # The C ABI units of the native core, plain and under ASan/UBSan, linked by the fixtures.
+          # The C ABI units of the native core (plain, ASan/UBSan, compact layout) for the fixtures.
           node packages/native/tools/lib.ts /tmp/native/libhaus.a
           node packages/native/tools/lib.ts /tmp/native-san/libhaus.a --sanitize
+          node packages/native/tools/lib.ts /tmp/native-compact/libhaus.a -DHAUS_EMBEDDED_COMPACT
           cc -Wall -Wextra -Werror -std=c11 -Ifirmware/nano/components -Ifirmware/nano/generated firmware/nano/fixtures/health.c -o /tmp/health
           /tmp/health
-          cc -Wall -Wextra -Werror -std=c11 -Ifirmware/nano/components -Ifirmware/nano/generated firmware/nano/fixtures/storage.c -o /tmp/storage
+          cc -Wall -Wextra -Werror -std=c11 -Ifirmware/nano/components -Ifirmware/nano/generated -Ipackages/native/include \
+            firmware/nano/fixtures/storage.c /tmp/native/libhaus.a -o /tmp/storage
           /tmp/storage
           cc -Wall -Wextra -Werror -std=c11 -Ifirmware/nano/components -Ifirmware/nano/generated -Ipackages/native/include \
-            firmware/nano/components/automation.c firmware/nano/fixtures/automation.c /tmp/native/libhaus.a -o /tmp/automation
+            firmware/nano/fixtures/automation.c /tmp/native/libhaus.a -o /tmp/automation
           /tmp/automation
           cc -Wall -Wextra -Werror -std=c11 -DHAUS_EMBEDDED_COMPACT -Ifirmware/nano/components -Ifirmware/nano/generated -Ipackages/native/include \
-            firmware/nano/components/automation.c firmware/nano/fixtures/automation.c /tmp/native/libhaus.a -o /tmp/automation-compact
+            firmware/nano/fixtures/automation.c /tmp/native-compact/libhaus.a -o /tmp/automation-compact
           /tmp/automation-compact
           cc -Wall -Wextra -Werror -std=c11 -Ifirmware/nano/components -Ifirmware/nano/generated -Ipackages/native/include -Ipackages/native/generated firmware/nano/fixtures/embedded.c -o /tmp/embedded
           /tmp/embedded
@@ -351,15 +353,15 @@ jobs:
           /tmp/hap_matter_e2e
           cc -Wall -Wextra -Werror -std=c11 -pthread -Ifirmware/nano/components -Ifirmware/nano/generated \
             -Ipackages/native/include \
-            firmware/nano/components/automation.c firmware/nano/components/net/http.c \
+            firmware/nano/components/net/http.c \
             firmware/nano/components/kitsune/driver.c firmware/nano/fixtures/reliability_security.c \
             /tmp/native/libhaus.a -o /tmp/reliability_security
           /tmp/reliability_security
           cc -Wall -Wextra -Werror -std=c11 -pthread -DHAUS_EMBEDDED_COMPACT -Ifirmware/nano/components -Ifirmware/nano/generated \
             -Ipackages/native/include \
-            firmware/nano/components/automation.c firmware/nano/components/net/http.c \
+            firmware/nano/components/net/http.c \
             firmware/nano/components/kitsune/driver.c firmware/nano/fixtures/reliability_security.c \
-            /tmp/native/libhaus.a -o /tmp/reliability_security_compact
+            /tmp/native-compact/libhaus.a -o /tmp/reliability_security_compact
           /tmp/reliability_security_compact
           cc -Wall -Wextra -Werror -std=c11 -pthread -DHAUS_DRV_ALL=1 -Ifirmware/nano/components -Ifirmware/nano/generated \
             -Ipackages/native/generated \

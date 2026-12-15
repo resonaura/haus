@@ -31,14 +31,16 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
 
 ## Migration status (§5.2)
 
-| Component           | Status                   | Evidence                                            |
-| ------------------- | ------------------------ | --------------------------------------------------- |
-| `scheduler.c/.h`    | C++23 (`src/scheduler`)  | Differential vs C11, three capacity sets; see below |
-| `wifi_recovery.c/h` | C++23 (`src/recovery`)   | Differential vs C11 plus directed boundary script   |
-| `state_sync.h`      | C++23 (`src/state`)      | Differential vs C11, golden vectors; one bug fixed  |
-| `clock.h`           | C++23 (`src/clock`)      | Differential vs C11, compile-time calendar checks   |
-| `metrics.h` degrade | Moved (`haus/degrade.h`) | Shared enum, `metrics.h` includes it                |
-| Everything else     | C11 in `firmware/nano`   | Next: `automation`/`rules`, `pool`, `protocols`     |
+| Component            | Status                   | Evidence                                            |
+| -------------------- | ------------------------ | --------------------------------------------------- |
+| `scheduler.c/.h`     | C++23 (`src/scheduler`)  | Differential vs C11, three capacity sets; see below |
+| `wifi_recovery.c/h`  | C++23 (`src/recovery`)   | Differential vs C11 plus directed boundary script   |
+| `state_sync.h`       | C++23 (`src/state`)      | Differential vs C11, golden vectors; one bug fixed  |
+| `clock.h`            | C++23 (`src/clock`)      | Differential vs C11, compile-time calendar checks   |
+| `automation`/`rules` | C++23 (`src/automation`) | Differential vs C11 with re-entrant callbacks       |
+| `storage.h` diag     | C++23 (`src/diag`)       | Covered by the automation differential              |
+| `metrics.h` degrade  | Moved (`haus/degrade.h`) | Shared enum, `metrics.h` includes it                |
+| Everything else      | C11 in `firmware/nano`   | Next: `pool`, `protocols`, `hbus`, `storage`        |
 
 ### Scheduler evidence
 
@@ -106,15 +108,45 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
   header-inline functions were inlined into `app_main` and `haus_auto_tick`. Now three small
   predicates with two callers each (`wallTrusted`, `wallUtc`, `tzValid`) stay out of line.
 
+### Rule engine evidence
+
+- `haus/rules.hpp` (validation, arena pools, conditions, dedup, history, queue) and
+  `haus/automation.hpp` (runs, modes, cascades, triggers, time tick) form one engine. It works
+  on the fixed C struct and on `haus::automation::Host`, whose tables are sized at runtime
+  (rule slots and pool offsets stay 16-bit, so indexed tables cap at 65,535). The diagnostics
+  ring moved with it (`haus/diag.hpp`, `src/diag`); `storage.h` includes `haus/diag.h`.
+- Commands may call back into the engine, so the port keeps the C engine's order of table reads
+  around every callback. `tests/automation.cpp` runs the C ABI build, the host profile and the
+  C11 engine on 200 seeds × 2,000 operations at both layouts. Rules are random, about one in
+  twelve invalid, and up to 120 ids overflow the pools. Command results vary, commands cascade
+  into state changes, and rules are sometimes registered, cancelled or unregistered from inside
+  a command. Clocks start near both 2026 DST changes. After every operation each table entry,
+  the diagnostics ring, the commands sent and the device state must match.
+- Directed scenarios cover the exact dedup window end, cascade depth 8, `max_parallel` equal
+  to the run table and replacement in an exactly full pool. A 3,000-rule host fills its pools,
+  compacts them and runs 64 parallel runs.
+- 25 of 28 mutations fail the test. The other three cannot be reached: the step budget (a rule
+  runs at most 481 steps, the budget is 512), the `>=` at a spring-forward gap (a nonexistent
+  minute is never the current one), and the active-run check before dequeueing (a queued rule
+  has no other run at that point).
+- Found while porting, reproduced against the C engine: in queued mode a dequeue frees a slot
+  that a later trigger can take, so triggers run out of order (1, 3, 6, 5). A dequeued trigger
+  whose conditions fail also leaves the rest of that rule's queue waiting.
+- `main-esp32`: 706,464 B, 176 B below the clock slice and 96 B above the all-C11 image. Engine
+  text shrank, and the clock's C entry points that only the engine used are now dropped by the
+  linker.
+
 ### Consumption
 
 - Firmware consumes the scheduler through `firmware/nano/components/scheduler.h`, which includes
   `haus/scheduler.h`; recovery through `components/net/wifi_recovery.h` (`haus/recovery.h`);
   the state cache through `components/state_sync.h` (`haus/state.h`); the clock through
-  `components/clock.h` (`haus/clock.h`).
+  `components/clock.h` (`haus/clock.h`); the rule engine through `components/automation.h`
+  (`haus/automation.h`).
 - `build.sh` and the Matter experiment copy every native header and every `src/<unit>/<unit>.cpp`
   into the IDF project; `main/CMakeLists.txt` globs the units, so a new unit needs no script edit.
-- Host C fixtures link `libhaus.a` from `tools/lib.ts` (plain, or `--sanitize` for ASan/UBSan).
+- Host C fixtures link `libhaus.a` from `tools/lib.ts` (plain, `--sanitize` for ASan/UBSan, or
+  `-DHAUS_EMBEDDED_COMPACT` for the compact rule-engine layout).
   The units reference nothing from the C++ runtime, so `cc` links them.
 - Native host tests run with ASan, and UBSan set to abort on its first report
   (`-fno-sanitize-recover=undefined`).

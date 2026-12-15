@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+/* C11 reference for the C++23 rule engine: the former firmware/nano/components/automation.c. */
+
 #include "rules.h"
 #include <string.h>
 

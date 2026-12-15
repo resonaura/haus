@@ -2,14 +2,15 @@
 
 #pragma once
 
-#include "automation.h"
+/*
+ * C11 reference kept for the differential test of the C++23 rule engine (Phase 78 §5.2): the
+ * former firmware/nano/components/rules.h, unchanged except for its includes (the diagnostic
+ * codes now live in haus/automation.h).
+ */
 
-#define HAUS_DIAG_SUBSYS_AUTO 2U
-#define HAUS_DIAG_QUEUE_OVERFLOW 1U
-#define HAUS_DIAG_LOOP_LIMIT 2U
-#define HAUS_DIAG_UNCERTAIN_ACK 3U
-#define HAUS_DIAG_DEDUP_DROP 4U
-#define HAUS_DIAG_UNTRUSTED_WALL 5U
+#include "haus/automation.h"
+
+#include <string.h>
 
 static inline uint64_t haus_fnv64_mix(uint64_t h, uint64_t v) {
     for (unsigned i = 0; i < 8U; ++i) {

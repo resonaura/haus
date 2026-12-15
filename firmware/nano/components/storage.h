@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "haus/diag.h"
 #include "sha256.h"
 
 #define HAUS_SNAPSHOT_MAGIC 0x48534E50U  // "HSNP"
@@ -15,7 +16,6 @@
 #define HAUS_SNAPSHOT_MAX_PAYLOAD 4096U
 #define HAUS_SNAPSHOT_SLOT_SIZE 4608U
 #define HAUS_SNAPSHOT_CHUNK_BYTES 128U
-#define HAUS_DIAG_RING_CAP 64U
 #define HAUS_WEAR_WINDOW_MS (3600ULL * 1000ULL)
 #define HAUS_WEAR_RING_MAX 64U
 #define HAUS_TRUST_KEY_BYTES 32U
@@ -52,47 +52,6 @@ static inline haus_nvs_posture_t haus_nvs_posture(void) {
     p.dev_only_plaintext = true;
 #endif
     return p;
-}
-
-typedef struct {
-    uint64_t mono_ms;
-    uint16_t code;
-    uint16_t subsystem;
-    int32_t detail;
-} haus_diag_entry_t;
-
-typedef struct {
-    haus_diag_entry_t entries[HAUS_DIAG_RING_CAP];
-    uint32_t head;
-    uint32_t count;
-    uint64_t total_logged;
-    uint64_t dropped_overwritten;
-} haus_diag_ring_t;
-
-static inline void haus_diag_init(haus_diag_ring_t *ring) {
-    if (!ring) return;
-    memset(ring, 0, sizeof(*ring));
-}
-
-static inline void haus_diag_record(haus_diag_ring_t *ring, uint64_t mono_ms, uint16_t subsystem,
-                                    uint16_t code, int32_t detail) {
-    if (!ring) return;
-    ring->entries[ring->head].mono_ms = mono_ms;
-    ring->entries[ring->head].subsystem = subsystem;
-    ring->entries[ring->head].code = code;
-    ring->entries[ring->head].detail = detail;
-    ring->head = (ring->head + 1U) % HAUS_DIAG_RING_CAP;
-    if (ring->count < HAUS_DIAG_RING_CAP) ring->count++;
-    else ring->dropped_overwritten++;
-    ring->total_logged++;
-}
-
-static inline bool haus_diag_get_oldest(const haus_diag_ring_t *ring, uint32_t index,
-                                        haus_diag_entry_t *out) {
-    if (!ring || !out || index >= ring->count) return false;
-    uint32_t start = (ring->head + HAUS_DIAG_RING_CAP - ring->count) % HAUS_DIAG_RING_CAP;
-    *out = ring->entries[(start + index) % HAUS_DIAG_RING_CAP];
-    return true;
 }
 
 typedef struct {
