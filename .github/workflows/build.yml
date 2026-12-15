@@ -299,7 +299,12 @@ jobs:
     steps:
       - name: Install build prerequisites
         run: |
-          apt-get update
+          # A mirror that is syncing fails the index download for a while: retry after a pause.
+          for attempt in 1 2 3 4; do
+            apt-get update -o Acquire::Retries=3 && break
+            [ "$attempt" = 4 ] && exit 1
+            sleep $((attempt * 20))
+          done
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             ca-certificates git curl build-essential cmake ninja-build python3.12 python3.12-venv \
             python3-pip libusb-1.0-0 libffi-dev libssl-dev xz-utils unzip
