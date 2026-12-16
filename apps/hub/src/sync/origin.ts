@@ -44,12 +44,27 @@ export class ServedWatermark {
       throw error;
     });
     if (text === undefined) return (this.mark = undefined);
-    const value: unknown = JSON.parse(text);
+    let value: unknown;
+    try {
+      value = JSON.parse(text);
+    } catch {
+      // Corrupted watermark file: force callers to treat the journal as lagging by signaling a fresh epoch.
+      this.corrupted = true;
+      this.mark = undefined;
+      return undefined;
+    }
     this.mark =
       isRecord(value) && counter(value.epoch) && counter(value.seq)
         ? { epoch: value.epoch, seq: value.seq }
         : undefined;
+    if (this.mark === undefined) this.corrupted = true;
     return this.mark;
+  }
+
+  private corrupted = false;
+
+  get wasCorrupted(): boolean {
+    return this.corrupted;
   }
 
   get current(): ServedMark | undefined {

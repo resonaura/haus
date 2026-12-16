@@ -234,6 +234,7 @@ export function buildCases(root: string, cc: string, cxx: string): Case[] {
 
   const hubUnits = [
     'src/hub/hub.cpp',
+    'src/cluster/cluster.cpp',
     'src/api/api.cpp',
     'src/auth/auth.cpp',
     'src/domain/domain.cpp',
@@ -318,6 +319,26 @@ export function buildCases(root: string, cc: string, cxx: string): Case[] {
     diff('tuya', migrated.tuya, ['-pthread', '-DHAUS_DRV_ALL'], openssl),
     diff('pairing', migrated.pairing, [], openssl),
     diff('hap', migrated.hap, ['-pthread'], openssl),
+    {
+      name: 'cluster',
+      compiler: cxx,
+      flags: ['-std=c++23', ...openssl.cflags],
+      sources: ['tests/cluster/cluster.cpp'],
+      units: [
+        { compiler: cxx, flags: embedded, source: 'src/cluster/cluster.cpp' },
+        { compiler: cxx, flags: embedded, source: 'src/admission/admission.cpp' },
+        { compiler: cxx, flags: embedded, source: 'src/camera/camera.cpp' },
+        { compiler: cxx, flags: embedded, source: 'src/protocols/protocols.cpp' },
+        { compiler: cxx, flags: embedded, source: 'src/policy/policy.cpp' },
+        { compiler: cxx, flags: embedded, source: 'src/domain/domain.cpp' },
+        { compiler: cxx, flags: embedded, source: 'src/sha256/sha256.cpp' },
+        { compiler: cxx, flags: embedded, source: 'src/snapshot/snapshot.cpp' },
+        { compiler: cxx, flags: embedded, source: 'src/pairing/pairing.cpp' },
+        { compiler: cxx, flags: embedded, source: 'platform/posix/entropy.cpp' },
+        { compiler: cxx, flags: [...embedded, ...openssl.cflags], source: 'platform/openssl/crypto.cpp' },
+      ],
+      libs: openssl.libs,
+    },
     {
       name: 'esphome',
       compiler: cxx,

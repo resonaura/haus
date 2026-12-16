@@ -153,6 +153,9 @@ bool haus_hub_boot(haus_hub_t *hub, const haus_hub_config_t *cfg, uint64_t now_m
     if (!haus_auto_init(&hub->automations, &hub->clock, &hub->diag, ports)) return false;
 
     loadPersistedDomain(*hub, now_ms);
+    (void)haus_cluster_init(&hub->cluster, hub->store.mounted ? &hub->store : nullptr,
+                            hub->auth.identity.hub_id, hub->caps.product, hub->caps.design_mask,
+                            hub->caps.flash_mib, 128U);
     hub->booted = true;
     return true;
 }
@@ -173,6 +176,7 @@ uint32_t haus_hub_tick(haus_hub_t *hub, uint64_t now_ms, size_t max_polls) {
     if (hub == nullptr || !hub->booted) return 0U;
     (void)haus_clock_advance_mono(&hub->clock, now_ms);
     haus_auth_tick(&hub->auth, now_ms);
+    (void)haus_cluster_tick(&hub->cluster, now_ms);
     const std::uint32_t autoRuns = haus_auto_tick(&hub->automations);
     (void)haus_net_scheduler_pump(&hub->sched, now_ms, 8U);
     if (haus_wifi_rec_lan_ready(&hub->wifi_rec)) {

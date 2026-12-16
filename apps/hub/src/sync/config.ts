@@ -62,8 +62,9 @@ export class ConfigJournal {
   async open(): Promise<SyncJournalHead> {
     const mark = await this.watermark.load();
     const journal = await this.head();
-    if (mark && mark.epoch === journal.epoch && mark.seq <= journal.head) return journal;
-    if (!mark && journal.head === 0) return journal;
+    if (!this.watermark.wasCorrupted && mark && mark.epoch === journal.epoch && mark.seq <= journal.head)
+      return journal;
+    if (!this.watermark.wasCorrupted && !mark && journal.head === 0) return journal;
     const epoch = randomInt(1, 2 ** 47);
     await this.transactions.run((manager) =>
       manager.update(SyncStateEntity, { stream: STREAM }, { epoch }),

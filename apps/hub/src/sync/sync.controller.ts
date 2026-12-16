@@ -7,10 +7,13 @@
 
 import {
   BadRequestException,
+  Body,
+  ConflictException,
   Controller,
   Get,
   Inject,
   NotFoundException,
+  Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -19,6 +22,7 @@ import {
   SYNC_PROTOCOL_VERSION,
   parseSyncChangesQuery,
   parseSyncSnapshotQuery,
+  type SyncAck,
 } from '@haus/core/sync';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { ServesCapability } from '../capabilities/guard.js';
@@ -65,5 +69,29 @@ export class SyncController {
   @ApiOperation({ summary: 'Current journal heads of the served streams' })
   async heads() {
     return { protocol: SYNC_PROTOCOL_VERSION, streams: await this.sync.heads() };
+  }
+
+  @Post('ack')
+  @ApiOperation({ summary: 'Durable storage provider acknowledgement for history stream eviction' })
+  ack(@Body() body: Partial<SyncAck>) {
+    if (
+      !body ||
+      typeof body.stream !== 'string' ||
+      typeof body.cursor !== 'string' ||
+      typeof body.providerId !== 'string' ||
+      typeof body.generation !== 'number'
+    ) {
+      throw new BadRequestException({ error: 'invalid_sync_ack' });
+    }
+    const result = this.sync.ack({
+      stream: body.stream,
+      cursor: body.cursor,
+      providerId: body.providerId,
+      generation: body.generation,
+    });
+    if (!result.accepted) {
+      throw new ConflictException({ error: result.reason ?? 'ack_rejected', ...result });
+    }
+    return result;
   }
 }

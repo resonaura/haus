@@ -98,7 +98,7 @@ describe('Hub sync endpoints (Phase 78 §25.2)', () => {
     });
 
     const heads = (await hub.get('/api/sync/heads')) as { streams: Array<{ stream: string }> };
-    expect(heads.streams.map((head) => head.stream)).toEqual(['config', 'state']);
+    expect(heads.streams.map((head) => head.stream)).toEqual(['config', 'state', 'history']);
   });
 
   it('serves the live-state stream with full endpoint state', async () => {
@@ -149,10 +149,28 @@ describe('Hub sync endpoints (Phase 78 §25.2)', () => {
     expect(await bad.json()).toMatchObject({ error: 'invalid_sync_query', field: 'limit' });
     const unknown = await fetch(`${hub.base}/api/sync/changes?stream=nope`, { headers: hub.headers });
     expect(unknown.status).toBe(400);
-    const history = await fetch(`${hub.base}/api/sync/changes?stream=history`, {
+    const history = parseSyncChangesResponse(await hub.get('/api/sync/changes?stream=history'));
+    expect(history).toMatchObject({ status: 'resync_required', stream: 'history', reason: 'cursor_missing' });
+    const badAck = await fetch(`${hub.base}/api/sync/ack`, {
+      method: 'POST',
       headers: hub.headers,
+      body: JSON.stringify({ stream: 'history' }),
     });
-    expect(history.status).toBe(404);
-    expect(await history.json()).toMatchObject({ error: 'sync_stream_unavailable' });
+    expect(badAck.status).toBe(400);
+    const histSnap = parseSyncSnapshotPage(await hub.get('/api/sync/snapshot?stream=history'));
+    expect(histSnap?.stream).toBe('history');
+    if (histSnap) {
+      const okAck = await fetch(`${hub.base}/api/sync/ack`, {
+        method: 'POST',
+        headers: hub.headers,
+        body: JSON.stringify({
+          stream: 'history',
+          cursor: histSnap.cursor,
+          providerId: 'air-storage-1',
+          generation: 1,
+        }),
+      });
+      expect(okAck.status).toBe(201);
+    }
   });
 });

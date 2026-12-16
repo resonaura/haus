@@ -391,6 +391,34 @@ inline bool handleCommissioning(haus_hub_t &hub, std::string_view method, std::s
         res.body_len = w.finish();
         return true;
     }
+    if (method == "GET" && path == "/api/cluster/nodes") {
+        w.text("{\"selfId\":");
+        json::string(w, hub.cluster.self_id);
+        w.text(",\"epoch\":");
+        w.decimal(hub.cluster.epoch);
+        w.text(",\"quorum\":");
+        w.text(haus_cluster_has_quorum(&hub.cluster) ? "true" : "false");
+        w.text(",\"storageProvider\":");
+        json::string(w, hub.cluster.storage_provider_id);
+        w.text(",\"peers\":[");
+        bool first = true;
+        for (const auto &p : hub.cluster.peers) {
+            if (!p.in_use) continue;
+            if (!first) w.put(',');
+            first = false;
+            w.put('{');
+            bool f = true;
+            kvStr(w, f, "nodeId", p.node_id);
+            kvStr(w, f, "product", p.product);
+            kvBool(w, f, "healthy", p.healthy);
+            kvU64(w, f, "storageFreeMib", p.storage_free_mib);
+            w.put('}');
+        }
+        w.text("]}");
+        res.status = 200U;
+        res.body_len = w.finish();
+        return true;
+    }
     return false;
 }
 

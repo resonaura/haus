@@ -15,6 +15,7 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import type {
+  SyncAck,
   SyncChangesQuery,
   SyncChangesResponse,
   SyncSnapshotPage,
@@ -28,6 +29,7 @@ import { HUB_DATA_DIRECTORY } from '../platform/data.js';
 import { CATALOG_TRANSACTIONS } from '../storage/storage.module.js';
 import type { Transactions } from '../storage/transactions.js';
 import { ConfigJournal } from './config.js';
+import { HistoryJournal, type HistoryAckResult, type HistoryEventInput } from './history.js';
 import { ServedWatermark, syncNodeId } from './origin.js';
 import { LiveStateJournal } from './state.js';
 
@@ -54,6 +56,7 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger('SyncService');
   private readonly config: ConfigJournal;
   private readonly state?: LiveStateJournal;
+  private readonly history: HistoryJournal;
   private pruneTimer?: NodeJS.Timeout;
   private headsTimer?: NodeJS.Timeout;
   private stopCommits?: () => void;
@@ -69,6 +72,7 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
     const nodeId = syncNodeId(identity.getIdentity().hubId);
     const mark = new ServedWatermark(dataDir ? join(dataDir, 'sync-origin.json') : undefined);
     this.config = new ConfigJournal(transactions, nodeId, mark);
+    this.history = new HistoryJournal(nodeId);
     if (home)
       this.state = new LiveStateJournal(
         {
@@ -100,6 +104,7 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
   changes(query: SyncChangesQuery): Promise<SyncChangesResponse> | SyncChangesResponse {
     if (query.stream === 'config') return this.config.changes(query);
     if (query.stream === 'state' && this.state) return this.state.changes(query);
+    if (query.stream === 'history') return this.history.changes(query);
     throw new SyncStreamUnavailable(query.stream);
   }
 
@@ -108,7 +113,17 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
       return this.config.snapshot(query.after, query.limit, query.kinds);
     if (query.stream === 'state' && this.state)
       return this.state.snapshot(query.after, query.limit);
+    if (query.stream === 'history')
+      return this.history.snapshot(query.after, query.limit, query.kinds);
     throw new SyncStreamUnavailable(query.stream);
+  }
+
+  recordHistoryEvent(event: HistoryEventInput): void {
+    this.history.append(event);
+  }
+
+  ack(ack: SyncAck): HistoryAckResult {
+    return this.history.ack(ack);
   }
 
   async heads(): Promise<LiveSyncHead[]> {
@@ -118,6 +133,8 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
       const { floor: _stateFloor, ...state } = this.state.head();
       heads.push(state);
     }
+    const hist = this.history.head();
+    heads.push({ stream: hist.stream, nodeId: hist.nodeId, epoch: hist.epoch, head: hist.head });
     return heads;
   }
 

@@ -18,6 +18,7 @@
 #include "haus/automation.h"
 #include "haus/camera.h"
 #include "haus/clock.h"
+#include "haus/cluster/cluster.h"
 #include "haus/diag.h"
 #include "haus/net/hap.h"
 #include "haus/net/mqtt.h"
@@ -124,6 +125,7 @@ typedef struct {
     bool nvs_encrypted;
     bool allow_loopback; /* false in production; true only in isolated host loopback tests */
     haus_matter_port_t matter;
+    haus_cluster_t cluster;
     haus_hub_live_fn on_live;
     void *live_ctx;
 } haus_hub_config_t;
@@ -181,6 +183,7 @@ typedef struct {
     bool hap_id_ready;
     haus_hub_hap_slot_t hap_peers[HAUS_HUB_MAX_HAP_PEERS];
     haus_matter_port_t matter;
+    haus_cluster_t cluster;
     haus_hub_live_fn on_live;
     void *live_ctx;
 } haus_hub_t;
