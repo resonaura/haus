@@ -10,6 +10,7 @@
 #include "haus/crypto/secure.hpp"
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <span>
 #include <string_view>
@@ -269,6 +270,128 @@ inline void handleSync(haus_hub_t &hub, std::string_view method, std::string_vie
         return;
     }
     writeError(res, 404U, "not_found");
+}
+
+inline bool handleCommissioning(haus_hub_t &hub, std::string_view method, std::string_view path, const FlatJson &body,
+                                std::uint64_t nowMs, haus_api_response_t &res) {
+    wire::Text w{std::span<char>(res.body, sizeof res.body)};
+    if (method == "POST" && path == "/api/commissioning/matter") {
+        if (hub.matter.commission_on_network == nullptr || hub.matter.is_ready == nullptr ||
+            !hub.matter.is_ready(hub.matter.ctx)) {
+            writeError(res, 503U, "matter_controller_unavailable");
+            return true;
+        }
+        std::int64_t nodeId = 0, pin = 0, disc = 0;
+        if (!body.hasInt("nodeId", nodeId) || !body.hasInt("setupPin", pin) || !body.hasInt("discriminator", disc) ||
+            nodeId <= 0 || pin <= 0 || disc < 0 || disc > 4095) {
+            writeError(res, 400U, "invalid_matter_commissioning");
+            return true;
+        }
+        haus_camera_evidence_t ev{};
+        ev.homekit_category = -1;
+        if (!hub.matter.commission_on_network(hub.matter.ctx, static_cast<std::uint64_t>(nodeId),
+                                              static_cast<std::uint32_t>(pin), static_cast<std::uint16_t>(disc), &ev)) {
+            writeError(res, 502U, "matter_commissioning_failed");
+            return true;
+        }
+        haus_hub_device_spec_t spec{};
+        spec.proto = HAUS_PROTO_MATTER_WIFI;
+        spec.addr = haus_addr_ipv4(127, 0, 0, 1, 5540U);
+        spec.name = body.str("name") != nullptr ? body.str("name") : "Matter Device";
+        char sid[24];
+        std::snprintf(sid, sizeof sid, "matter-%llu", static_cast<unsigned long long>(nodeId));
+        spec.stable_id = sid;
+        spec.matter_node_id = static_cast<std::uint64_t>(nodeId);
+        spec.camera_evidence = &ev;
+        std::uint32_t assigned = 0U, signals = 0U;
+        const haus_admit_result_t adm = haus_hub_device_add(&hub, &spec, nowMs, &assigned, &signals);
+        if (adm == HAUS_ADMIT_CAMERA_REFUSED) {
+            if (hub.matter.remove_node != nullptr)
+                (void)hub.matter.remove_node(hub.matter.ctx, static_cast<std::uint64_t>(nodeId));
+            writeError(res, 409U, "capability_unavailable", "capability", "camera.live");
+            return true;
+        }
+        if (adm != HAUS_ADMIT_OK) {
+            writeError(res, 400U, "matter_admission_failed");
+            return true;
+        }
+        w.text("{\"id\":");
+        w.decimal(assigned);
+        w.text(",\"commissioned\":true}");
+        res.status = 201U;
+        res.body_len = w.finish();
+        return true;
+    }
+    if (method == "POST" && path == "/api/commissioning/hap") {
+        const char *host = body.str("host"), *code = body.str("setupCode");
+        std::int64_t port = 0, aid = 1, iid = 10, hkCat = -1;
+        (void)body.hasInt("port", port);
+        (void)body.hasInt("hapAid", aid);
+        (void)body.hasInt("hapIid", iid);
+        (void)body.hasInt("homekitCategory", hkCat);
+        haus_net_addr_t addr{};
+        if (!hub.hap_id_ready || host == nullptr || code == nullptr || port <= 0 || port > 65535 ||
+            !parseIpv4(host, static_cast<std::uint16_t>(port), addr)) {
+            writeError(res, 400U, "invalid_hap_commissioning");
+            return true;
+        }
+        haus_camera_evidence_t ev{};
+        ev.homekit_category = static_cast<std::int32_t>(hkCat);
+        if (haus_camera_refusal(hub.caps.design_mask, &ev) != 0U) {
+            writeError(res, 409U, "capability_unavailable", "capability", "camera.live");
+            return true;
+        }
+        auto *work = static_cast<std::uint8_t *>(std::calloc(1U, HAUS_HAP_WORK_BYTES));
+        haus_hap_peer_t peer{};
+        haus_hap_error_t err{};
+        const bool ok = work != nullptr && haus_hap_pair_setup(&hub.policy, &addr, &hub.hap_id, code, nullptr, work,
+                                                               HAUS_HAP_WORK_BYTES, &peer, &err);
+        if (work != nullptr) {
+            crypto::zeroize(std::span<std::uint8_t>(work, HAUS_HAP_WORK_BYTES));
+            std::free(work);
+        }
+        if (!ok) {
+            writeError(res, 502U, "hap_pair_setup_failed");
+            return true;
+        }
+        haus_hub_device_spec_t spec{};
+        spec.proto = HAUS_PROTO_HAP_IP;
+        spec.addr = addr;
+        spec.name = body.str("name") != nullptr ? body.str("name") : "HomeKit Accessory";
+        spec.stable_id = peer.id;
+        spec.hap_aid = static_cast<std::uint64_t>(aid);
+        spec.hap_iid = static_cast<std::uint64_t>(iid);
+        std::uint32_t assigned = 0U;
+        if (haus_hub_device_add(&hub, &spec, nowMs, &assigned, nullptr) != HAUS_ADMIT_OK ||
+            !haus_hub_hap_store_peer(&hub, assigned, &peer)) {
+            writeError(res, 500U, "hap_store_failed");
+            return true;
+        }
+        w.text("{\"id\":");
+        w.decimal(assigned);
+        w.text(",\"paired\":true,\"accessoryId\":");
+        json::string(w, peer.id);
+        w.put('}');
+        res.status = 201U;
+        res.body_len = w.finish();
+        return true;
+    }
+    if (method == "POST" && path == "/api/integrations/mqtt") {
+        const char *host = body.str("host");
+        std::int64_t port = 1883;
+        (void)body.hasInt("port", port);
+        haus_net_addr_t broker{};
+        if (host == nullptr || port <= 0 || port > 65535 || !parseIpv4(host, static_cast<std::uint16_t>(port), broker) ||
+            !haus_hub_mqtt_configure(&hub, &broker, body.str("username"), body.str("password"), body.str("prefix"))) {
+            writeError(res, 400U, "invalid_mqtt_config");
+            return true;
+        }
+        w.text("{\"configured\":true}");
+        res.status = 200U;
+        res.body_len = w.finish();
+        return true;
+    }
+    return false;
 }
 
 } // namespace haus::api_detail

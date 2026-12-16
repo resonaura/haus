@@ -10,6 +10,7 @@
 #include "haus/runtime/hub.h"
 
 #include "haus/crypto/secure.hpp"
+#include "haus/net/esphome.h"
 #include "haus/net/http.h"
 #include "haus/net/lan.h"
 #include "haus/net/tuya.h"
@@ -313,6 +314,20 @@ inline bool execProtoCommand(haus_hub_t &hub, const haus_local_device_t &dev, co
     case HAUS_PROTO_ECHONET: {
         const std::uint8_t ac[3] = {0x01U, 0x30U, 0x01U};
         return haus_echonet_set_power(&hub.policy, &dev.addr, ac, on, 1500U);
+    }
+    case HAUS_PROTO_ESPHOME: {
+        std::array<std::uint8_t, 32> psk{};
+        std::size_t plen = 0U;
+        const bool hasPsk = loadCredential(hub, dev.device_id, psk.data(), psk.size(), plen) && plen == 32U;
+        haus_esphome_client_t cli{};
+        haus_esphome_init(&cli);
+        bool ok = false;
+        if (haus_esphome_connect(&cli, &hub.policy, &dev.addr, "haus-hub", hasPsk ? psk.data() : nullptr, 1500U)) {
+            ok = haus_esphome_switch_cmd(&cli, static_cast<std::uint32_t>(meta.channel), on);
+            haus_esphome_close(&cli);
+        }
+        crypto::zeroize(psk);
+        return ok;
     }
     default: return false;
     }

@@ -28,7 +28,7 @@ cd "$out"
 cp "$nano/targets/CMakeLists.txt" "$nano/targets/sodium.cmake" .
 node "$root/packages/native/tools/health.ts" --check
 cp "$src/main.c" main/
-for hdr in "$src"/*.h; do [ -f "$hdr" ] && cp "$hdr" main/; done
+for extra_src in "$src"/*.h "$src"/*.cpp; do [ -f "$extra_src" ] && cp "$extra_src" main/; done
 if [ "$role" = main ] || [ "$role" = net ]; then
   # Native core headers. main builds every C ABI unit (main/CMakeLists.txt globs native/); the
   # network coprocessor builds only the health frames it answers.
@@ -112,8 +112,22 @@ CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024
 EOF
   cat > main/CMakeLists.txt <<'EOF'
 file(GLOB haus_native "${CMAKE_CURRENT_LIST_DIR}/native/*.cpp")
-idf_component_register(SRCS "main.c" ${haus_native} INCLUDE_DIRS "." "net" "kitsune")
+idf_component_register(SRCS "main.c" "matter.cpp" ${haus_native} INCLUDE_DIRS "." "net" "kitsune")
 EOF
+  if [ "${HAUS_ENABLE_MATTER:-0}" = 1 ]; then
+    cat >> sdkconfig.defaults <<'EOF'
+CONFIG_ESP_MATTER_ENABLE_MATTER_SERVER=n
+CONFIG_ESP_MATTER_CONTROLLER_ENABLE=y
+CONFIG_ESP_MATTER_COMMISSIONER_ENABLE=y
+CONFIG_ENABLE_CHIP_CONTROLLER_BUILD=y
+CONFIG_ENABLE_CHIP_SHELL=n
+CONFIG_WIFI_NETWORK_COMMISSIONING_DRIVER=n
+CONFIG_ENABLE_CHIPOBLE=n
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+CONFIG_CHIP_TASK_STACK_SIZE=10240
+EOF
+    printf 'target_compile_definitions(${COMPONENT_LIB} PRIVATE HAUS_ENABLE_MATTER=1 CHIP_HAVE_CONFIG_H)\n' >> main/CMakeLists.txt
+  fi
   if [ -n "$drv_defs" ]; then
     printf 'target_compile_definitions(${COMPONENT_LIB} PRIVATE %s)\n' "$drv_defs" >> main/CMakeLists.txt
   fi
@@ -140,6 +154,9 @@ if [[ "$role" == net || "$role" == main ]]; then
   # X25519 and Ed25519 for HomeKit pairing (platform/sodium); the lock pins its hash.
   if [ "$role" = main ]; then
     printf '  espressif/libsodium: "==1.0.22~1"\n' >> main/idf_component.yml
+    if [ "${HAUS_ENABLE_MATTER:-0}" = 1 ]; then
+      printf '  espressif/esp_matter: "==1.6.1"\n' >> main/idf_component.yml
+    fi
   fi
 fi
 lock="$nano/targets/$role-$chip.lock"

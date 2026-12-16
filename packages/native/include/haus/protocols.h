@@ -46,6 +46,7 @@ typedef enum {
     HAUS_PROTO_BLEBOX = 17,
     HAUS_PROTO_ECHONET = 18,
     HAUS_PROTO_XIAOMI_MIOT = 19,
+    HAUS_PROTO_ESPHOME = 20,
 } haus_local_proto_t;
 
 #define HAUS_STABLE_ID_BYTES 24U

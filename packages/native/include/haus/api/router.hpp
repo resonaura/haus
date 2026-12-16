@@ -202,6 +202,7 @@ inline haus_local_proto_t parseProtoName(std::string_view s) {
     if (s == "lifx") return HAUS_PROTO_LIFX;
     if (s == "homewizard") return HAUS_PROTO_HOMEWIZARD;
     if (s == "blebox") return HAUS_PROTO_BLEBOX;
+    if (s == "esphome" || s == "foxyir") return HAUS_PROTO_ESPHOME;
     return HAUS_PROTO_NONE;
 }
 
@@ -223,6 +224,7 @@ inline const char *protoName(std::uint8_t p) {
     case HAUS_PROTO_LIFX: return "lifx";
     case HAUS_PROTO_HOMEWIZARD: return "homewizard";
     case HAUS_PROTO_BLEBOX: return "blebox";
+    case HAUS_PROTO_ESPHOME: return "esphome";
     default: return "unknown";
     }
 }

@@ -358,6 +358,7 @@ void haus_api_handle(haus_hub_t *hub, const haus_api_request_t *req, haus_api_re
         return;
     }
     if (handleRoomsAndDiag(*hub, method, path, body, *res)) return;
+    if (handleCommissioning(*hub, method, path, body, now_ms, *res)) return;
     if (method == "POST" && pathPrefixId(path, "/api/scenes/", "/activate", id)) {
         if (!haus_hub_scene_activate(hub, id, now_ms)) {
             writeError(*res, 404U, "scene_not_found");

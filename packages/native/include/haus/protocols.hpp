@@ -46,6 +46,7 @@ constexpr std::uint32_t requiredCap(haus_local_proto_t proto) {
     case HAUS_PROTO_BLEBOX:
     case HAUS_PROTO_ECHONET:
     case HAUS_PROTO_XIAOMI_MIOT:
+    case HAUS_PROTO_ESPHOME:
         return HAUS_NET_CAP_HTTP;
     case HAUS_PROTO_HAP_IP:
         return HAUS_NET_CAP_HAP;

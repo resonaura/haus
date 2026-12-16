@@ -169,10 +169,8 @@ static haus_cmd_result_t combined_dispatch_cmd(void *ctx, uint64_t key,
             ok = haus_govee_lan_set_power(&g_net_policy, &dev->addr, on);
             break;
         case HAUS_PROTO_TUYA_LAN: {
-            static const uint8_t zero_key[16] = {0};
-            ok = haus_tuya_lan_send_dps(&g_net_policy, &dev->addr, dev->stable_id, zero_key,
-                                        HAUS_TUYA_V33, on ? "{\"1\":true}" : "{\"1\":false}",
-                                        1500U);
+            // Security invariant (§12): never transmit with a hardcoded all-zero key.
+            ok = false;
             break;
         }
         case HAUS_PROTO_TPLINK_KASA: {

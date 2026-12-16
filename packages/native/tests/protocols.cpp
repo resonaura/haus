@@ -58,8 +58,10 @@ void registry(uint64_t seed) {
     const uint32_t ids = rng.chance(2) ? 16U : HAUS_LOCAL_MAX_DEVICES + 16U; // overflow the table
     for (gStep = 0; gStep < 2000; ++gStep, ++gOps) {
         const uint32_t id = rng.chance(30) ? 0U : 1U + rng.below(ids);
-        // Unknown protocols stay within the enum's value range (0..31), which C++ requires.
-        const auto kind = static_cast<haus_local_proto_t>(rng.chance(10) ? rng.below(32) : rng.below(20));
+        // Unknown protocols stay within the enum's value range (0..31); skip HAUS_PROTO_ESPHOME (post-oracle extension).
+        auto rawKind = static_cast<unsigned>(rng.chance(10) ? rng.below(32) : rng.below(20));
+        if (rawKind == static_cast<unsigned>(HAUS_PROTO_ESPHOME)) rawKind = static_cast<unsigned>(HAUS_PROTO_WLED_HTTP);
+        const auto kind = static_cast<haus_local_proto_t>(rawKind);
         const haus_net_addr_t addr = address(rng, p.ext_prefix_count > 0U ? p.ext_prefixes[0] : nullptr);
         std::string stable(rng.chance(4) ? rng.below(40) : rng.below(12), 'x');
         for (char &c : stable) c = static_cast<char>('0' + rng.below(40));

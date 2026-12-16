@@ -24,6 +24,7 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "haus/runtime/hub.h"
+#include "matter.h"
 #include "mdns.h"
 #include "metrics.h"
 #include "nvs.h"
@@ -253,6 +254,11 @@ void app_main(void) {
     (void)load_or_create_storage_key(hcfg.storage_key);
     hcfg.on_live = haus_nano_live_broadcast;
     hcfg.live_ctx = &g_http;
+#if defined(HAUS_ENABLE_MATTER)
+    if (haus_esp_matter_init(&hcfg.matter, 1ULL, 112233ULL)) {
+        printf("haus matter controller ready (NO-BT on-network commissioner)\n");
+    }
+#endif
 
     if (!haus_hub_boot(g_hub, &hcfg, now_ms)) abort();
     haus_zeroize(hcfg.storage_key, sizeof(hcfg.storage_key));
