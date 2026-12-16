@@ -215,3 +215,16 @@
 #define haus_tuya_lan_decode_frame ref_tuya_lan_decode_frame
 #define haus_tuya_lan_send_dps ref_tuya_lan_send_dps
 #define haus_tuya_lan_query_dps ref_tuya_lan_query_dps
+#define haus_hap_random ref_hap_random
+#define haus_hap_sha512 ref_hap_sha512
+#define haus_hap_hkdf_sha512 ref_hap_hkdf_sha512
+#define haus_hap_aead_encrypt ref_hap_aead_encrypt
+#define haus_hap_aead_decrypt ref_hap_aead_decrypt
+#define haus_hap_x25519_keygen ref_hap_x25519_keygen
+#define haus_hap_x25519_shared ref_hap_x25519_shared
+#define haus_hap_ed25519_keygen ref_hap_ed25519_keygen
+#define haus_hap_ed25519_sign ref_hap_ed25519_sign
+#define haus_hap_ed25519_verify ref_hap_ed25519_verify
+#define haus_hap_srp_client_step ref_hap_srp_client_step
+#define haus_hap_srp_server_start ref_hap_srp_server_start
+#define haus_hap_srp_server_verify ref_hap_srp_server_verify

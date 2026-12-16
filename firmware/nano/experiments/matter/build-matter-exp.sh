@@ -39,7 +39,9 @@ cat > CMakeLists.txt <<'EOF'
 cmake_minimum_required(VERSION 3.16)
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(haus-matter-exp)
+include(${CMAKE_CURRENT_LIST_DIR}/sodium.cmake)
 EOF
+cp "$root/firmware/nano/targets/sodium.cmake" .
 if [ "$combined" = 1 ]; then
   nano=$root/firmware/nano
   mkdir -p main/net main/kitsune main/haus
@@ -53,7 +55,7 @@ if [ "$combined" = 1 ]; then
     case "$(basename "$dir")" in host) ;; *) cp -R "${dir%/}" main/haus/ ;; esac
   done
   cp "$root"/packages/native/src/*/*.cpp "$root"/packages/native/platform/posix/*.cpp \
-     "$root"/packages/native/platform/mbedtls/*.cpp main/native/
+     "$root"/packages/native/platform/mbedtls/*.cpp "$root"/packages/native/platform/sodium/*.cpp main/native/
   cp "$nano/components/sha256.h" "$nano/components/clock.h" "$nano/components/storage.h" \
      "$nano/components/partition.h" "$nano/components/metrics.h" "$nano/components/capabilities.h" \
      "$nano/components/pool.h" "$nano/components/hbus.h" "$nano/components/protocols.h" \
@@ -61,8 +63,7 @@ if [ "$combined" = 1 ]; then
      "$nano/components/automation.h" main/
   cp "$nano/components/net/policy.h" "$nano/components/net/mdns.h" "$nano/components/net/http.h" \
      "$nano/components/net/mqtt.h" \
-     "$nano/components/net/ed25519.h" "$nano/components/net/hap_crypto.h" \
-     "$nano/components/net/hap_crypto_esp.c" "$nano/components/net/hap.h" \
+     "$nano/components/net/hap_crypto.h" "$nano/components/net/hap.h" \
      "$nano/components/net/hap.c" "$nano/components/net/govee.h" \
      "$nano/components/net/tuya_lan.h" \
      "$nano/components/net/lan_drivers.h" "$nano/components/net/wifi_recovery.h" main/net/
@@ -70,7 +71,7 @@ if [ "$combined" = 1 ]; then
   cat > main/CMakeLists.txt <<'EOF'
 file(GLOB haus_native "${CMAKE_CURRENT_LIST_DIR}/native/*.cpp")
 idf_component_register(
-  SRCS "main.cpp" ${haus_native} "net/hap_crypto_esp.c" "net/hap.c"
+  SRCS "main.cpp" ${haus_native} "net/hap.c"
   INCLUDE_DIRS "." "net" "kitsune"
 )
 target_compile_definitions(${COMPONENT_LIB} PRIVATE HAUS_DRV_ALL=1)
@@ -87,6 +88,10 @@ cat > main/idf_component.yml <<'EOF'
 dependencies:
   espressif/esp_matter: "==1.6.1"
 EOF
+if [ "$combined" = 1 ]; then
+  # HomeKit pairing's curves (packages/native platform/sodium), as in the Nano main images.
+  printf '  espressif/libsodium: "==1.0.22~1"\n' >> main/idf_component.yml
+fi
 
 if [ "$chip" = esp32 ]; then
   if [ "$combined" = 1 ]; then

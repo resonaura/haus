@@ -16,8 +16,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../sha256.h"
-#include "hap_crypto.h"
+#include "haus/crypto/sha256.h"
+#include "haus/crypto/pairing.h"
 
 typedef int64_t haus_fe_t[16];
 

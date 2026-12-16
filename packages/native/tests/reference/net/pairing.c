@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-#include "hap_crypto.h"
-#include "../sha256.h"
+#include "haus/crypto/pairing.h"
+#include "haus/crypto/sha256.h"
 
 #include <string.h>
 

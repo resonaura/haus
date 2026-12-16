@@ -197,7 +197,8 @@ static haus_cmd_result_t combined_dispatch_cmd(void *ctx, uint64_t key,
     return ok ? HAUS_CMD_OK : HAUS_CMD_FAILED;
 }
 
-// Executes real ESP-IDF mbedTLS + RFC 7748/8032 HAP crypto primitives on-chip during boot.
+// Runs HomeKit pairing's cryptography on-chip during boot (packages/native over mbedTLS and
+// libsodium).
 static bool run_hap_crypto_selftest(void) {
     uint8_t a_sk[32], a_pk[32], b_sk[32], b_pk[32], sh_a[32], sh_b[32];
     if (!haus_hap_x25519_keygen(a_sk, a_pk) || !haus_hap_x25519_keygen(b_sk, b_pk) ||

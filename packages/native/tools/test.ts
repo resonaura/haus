@@ -12,7 +12,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { libcrypto, type Library, mbedcrypto } from './crypto.ts';
+import { libcrypto, type Library, mbedcrypto, sodium } from './crypto.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const cc = process.env.CC ?? 'cc';
@@ -28,6 +28,8 @@ interface Unit {
   readonly compiler: string;
   readonly flags: readonly string[];
   readonly source: string;
+  /** Library calls the object must make (`needs`) and must not (`avoids`), checked with nm. */
+  readonly calls?: { readonly needs: readonly string[]; readonly avoids: readonly string[] };
 }
 
 interface Case {
@@ -191,6 +193,12 @@ const tuya: Migrated = {
   ],
 };
 
+const pairing: Migrated = {
+  test: 'tests/pairing.cpp',
+  units: ['src/pairing/pairing.cpp', 'platform/posix/entropy.cpp', 'platform/openssl/crypto.cpp'],
+  references: ['tests/reference/net/pairing.c', 'tests/reference/sha256.c', 'tests/reference/net/curve.c'],
+};
+
 const admission: Migrated = {
   test: 'tests/admission.cpp',
   units: [
@@ -258,28 +266,37 @@ function differential(
   };
 }
 
-/** The AES adapters side by side: mbedTLS's under another name, so both link into one test. */
+/**
+ * OpenSSL's adapter is the hosts' production one: its exponentiation must reach OpenSSL's
+ * constant-time ladder and never the word-base path that ignores secret exponents (audit C4).
+ */
+const opensslAdapter = (flags: readonly string[]): Unit => ({
+  compiler: cxx,
+  flags,
+  source: 'platform/openssl/crypto.cpp',
+  calls: {
+    needs: ['BN_mod_exp_mont_consttime'],
+    avoids: ['BN_mod_exp', 'BN_mod_exp_mont', 'BN_mod_exp_mont_word', 'BN_mod_exp_simple'],
+  },
+});
+
+/** The adapters side by side: the ESP ones (mbedTLS, libsodium) renamed haus_esp_* beside OpenSSL's. */
 function adapters(): Case {
   const openssl = libcrypto();
   const mbed = mbedcrypto();
+  const na = sodium();
+  const esp = ['-include', join(root, 'tests/crypto/esp.h')];
   return {
     name: 'crypto',
     compiler: cxx,
-    flags: ['-std=c++23'],
+    flags: ['-std=c++23', ...openssl.cflags],
     sources: ['tests/crypto.cpp'],
     units: [
-      {
-        compiler: cxx,
-        flags: [...embedded, ...openssl.cflags],
-        source: 'platform/openssl/crypto.cpp',
-      },
-      {
-        compiler: cxx,
-        flags: [...embedded, ...mbed.cflags, '-Dhaus_platform_aes128_ecb=haus_mbedtls_aes128_ecb'],
-        source: 'platform/mbedtls/crypto.cpp',
-      },
+      opensslAdapter([...embedded, ...openssl.cflags]),
+      { compiler: cxx, flags: [...embedded, ...mbed.cflags, ...esp], source: 'platform/mbedtls/crypto.cpp' },
+      { compiler: cxx, flags: [...embedded, ...na.cflags, ...esp], source: 'platform/sodium/curve.cpp' },
     ],
-    libs: [...openssl.libs, ...mbed.libs],
+    libs: [...openssl.libs, ...mbed.libs, ...na.libs],
   };
 }
 
@@ -340,6 +357,7 @@ const cases: Case[] = [
   differential('lan', lan, ['-pthread', '-DHAUS_DRV_ALL']),
   adapters(),
   differential('tuya', tuya, ['-pthread', '-DHAUS_DRV_ALL'], libcrypto()),
+  differential('pairing', pairing, [], libcrypto()),
   differential('runtime', runtime, []),
   differential('runtime-esp32', runtime, ['-DCONFIG_IDF_TARGET_ESP32']),
   differential('runtime-esp32s3', runtime, ['-DCONFIG_IDF_TARGET_ESP32S3']),
@@ -349,6 +367,29 @@ const cases: Case[] = [
     '-DCONFIG_ESP_HOSTED_CP_TARGET_ESP32C5',
   ]),
 ];
+
+/** The library functions an object calls: its undefined symbols, without Mach-O's underscore. */
+function calls(object: string): Set<string> {
+  const listed = spawnSync('nm', ['-u', object], { encoding: 'utf8' });
+  if (listed.status !== 0) return new Set();
+  const prefix = process.platform === 'darwin' ? /^_/ : /^/;
+  return new Set(
+    listed.stdout
+      .split('\n')
+      .map((line) => line.trim().split(/\s+/).at(-1) ?? '')
+      .filter((name) => name.length > 0)
+      .map((name) => name.replace(prefix, '')),
+  );
+}
+
+function callsAsExpected(object: string, expected: NonNullable<Unit['calls']>): boolean {
+  const found = calls(object);
+  const missing = expected.needs.filter((name) => !found.has(name));
+  const forbidden = expected.avoids.filter((name) => found.has(name));
+  if (missing.length > 0) console.error(`${object}: does not call ${missing.join(', ')}`);
+  if (forbidden.length > 0) console.error(`${object}: calls ${forbidden.join(', ')}`);
+  return missing.length === 0 && forbidden.length === 0;
+}
 
 const names = process.argv.slice(2);
 const unknownNames = names.filter((name) => !cases.some((test) => test.name === name));
@@ -382,6 +423,7 @@ try {
         { stdio: 'inherit' },
       );
       if (compiled.status !== 0) unitsBuilt = false;
+      else if (unit.calls !== undefined && !callsAsExpected(object, unit.calls)) unitsBuilt = false;
       objects.push(object);
     }
     if (!unitsBuilt) {

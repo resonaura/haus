@@ -2,8 +2,9 @@
 
 /**
  * Compiler and linker flags for the host's vetted cryptography libraries, which the platform
- * adapters call: OpenSSL's libcrypto (`platform/openssl`) and mbedTLS's libmbedcrypto
- * (`platform/mbedtls`, the ESP-IDF adapter, checked on hosts against OpenSSL). pkg-config finds
+ * adapters call: OpenSSL's libcrypto (`platform/openssl`), and mbedTLS's libmbedcrypto and
+ * libsodium (`platform/mbedtls` and `platform/sodium`, the ESP-IDF adapters, checked on hosts
+ * against OpenSSL). pkg-config finds
  * them where it knows them; otherwise the system paths are assumed. Include directories become
  * `-isystem`, so the core's `-pedantic -Werror` does not judge the libraries' headers.
  */
@@ -38,3 +39,4 @@ function library(module: string, fallback: string): Library {
 
 export const libcrypto = (): Library => library('libcrypto', '-lcrypto');
 export const mbedcrypto = (): Library => library('mbedcrypto', '-lmbedcrypto');
+export const sodium = (): Library => library('libsodium', '-lsodium');

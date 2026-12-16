@@ -1,8 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+/* Retired C11 HAP controller: the differential oracle for haus/net/hap (tests/hap.cpp). */
+
 #include "hap.h"
-#include "http.h"
-#include "../sha256.h"
+#include "haus/crypto/sha256.h"
+#include "haus/net/http.h"
 
 #include <stdio.h>
 #include <stdlib.h>

@@ -231,3 +231,37 @@ the migration status are in [core.md](core.md).
   - No valid frame is 1,021 to 1,024 bytes long, so a 1,023-byte cap changes nothing.
   - A frame too short for its return code is refused by the ciphertext checks anyway.
   - The zeroized scratch cannot be seen from the test.
+
+## HomeKit pairing evidence
+
+- One implementation replaces three: the host backend over OpenSSL (`hap_crypto.c`), the ESP
+  backend over mbedTLS (`hap_crypto_esp.c`) and the first-party curves it used (`ed25519.h`).
+  `haus/crypto/pairing.h` keeps their C ABI; `src/pairing` runs it over the platform's
+  cryptography (`haus/platform/crypto.h`, see [core.md](core.md)) and entropy. The core keeps
+  SRP-6a (`haus/crypto/srp.hpp`) and the Ed25519 encoding checks (`haus/crypto/ed25519.hpp`);
+  hashing, key derivation, the AEAD, the curves and the modular arithmetic come from OpenSSL,
+  mbedTLS and libsodium. `firmware/nano/components/net/hap_crypto.h` now includes the native
+  header, so `hap.c` builds unchanged.
+- Fixes, each counted against the old code by the test:
+  - HKDF-SHA512 refused outputs over 128 bytes on hosts while the ESP backend served them. Both
+    serve RFC 5869's 255 blocks now, and an empty key, which OpenSSL refuses, is refused on
+    every platform.
+  - Ed25519 took small-order public keys: the identity, and on ESP also its non-canonical
+    encoding, verified a forged signature (R = identity, S = 0) on any message. They are
+    refused, as are keys with y ≥ p, an S of L or more and an R of small order (audit C5).
+  - SRP reduced a public value of N or more and carried on. The client refuses such a B and the
+    accessory such an A; 0 and N were already refused by both.
+  - The accessory wrote K and M2 before it checked the client's proof, so a refused proof left
+    them in its state. They are written only after the proof matches, and cleared otherwise.
+- Unchanged: the C ABI and its struct layouts, the 3072-bit group, the 52-byte limit on a setup
+  code, and the output of every exchange both versions accept.
+- `tests/pairing.cpp` runs the C ABI against the retired host backend in both SRP roles and
+  against the retired ESP curve code (`tests/reference/net`, under other names). SRP also meets
+  known answers from fast-srp-hap 2.0.4, HAP-NodeJS's implementation, for three codes and fixed
+  secrets. Exchanges mix wrong codes and forged proofs; public values sit at 0, N and above N,
+  and an A ≡ 0 (mod N) comes with the proof an attacker would compute for S = 0. Hashes, HKDF
+  and the AEAD agree on random inputs, tampered tags are refused, and X25519 and Ed25519 agree
+  with both old backends, forgeries included. `tests/crypto.cpp` holds the adapters to the
+  published vectors and to each other.
+- In a run: TBD-RUN
+- TBD-MUT

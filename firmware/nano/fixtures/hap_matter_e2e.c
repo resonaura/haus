@@ -9,7 +9,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-#include "net/ed25519.h"
+#include "haus/platform/crypto.h"
 #include "net/hap.h"
 #include "net/matter.h"
 #include "net/policy.h"
@@ -402,8 +402,8 @@ int main(void) {
            msess.subscribed && msess.subscription_id == 777U && mval == 0U);
     pthread_join(mat_thr, NULL);
 
-    // Cross-verify pure C11 RFC 7748 X25519 + RFC 8032 Ed25519 (used on ESP-IDF) against official
-    // RFC vectors AND OpenSSL EVP_PKEY_X25519 / EVP_PKEY_ED25519!
+    // RFC 7748 and RFC 8032 vectors through the pairing ABI and its platform (OpenSSL here; the
+    // ESP adapters, mbedTLS and libsodium, meet the same vectors in packages/native's crypto test).
     {
         // RFC 7748 §6.1 X25519 test vector:
         const uint8_t alice_sk[32] = {0x77, 0x07, 0x6d, 0x0a, 0x73, 0x18, 0xa5, 0x7d,
@@ -415,14 +415,14 @@ int main(void) {
                                           0x0d, 0xbf, 0x3a, 0x0d, 0x26, 0x38, 0x1a, 0xf4,
                                           0xeb, 0xa4, 0xa9, 0x8e, 0xaa, 0x9b, 0x4e, 0x6a};
         uint8_t got_pk[32];
-        assert(haus_x25519_base(got_pk, alice_sk));
+        assert(haus_platform_x25519_public(got_pk, alice_sk));
         assert(memcmp(got_pk, exp_alice_pk, 32U) == 0);
 
-        uint8_t oss_sk[32], oss_pk[32], s_pure[32], s_oss[32];
-        assert(haus_hap_x25519_keygen(oss_sk, oss_pk));
-        assert(haus_x25519_scalarmult(s_pure, alice_sk, oss_pk));
-        assert(haus_hap_x25519_shared(oss_sk, got_pk, s_oss));
-        assert(memcmp(s_pure, s_oss, 32U) == 0);
+        uint8_t peer_sk[32], peer_pk[32], s_a[32], s_b[32];
+        assert(haus_hap_x25519_keygen(peer_sk, peer_pk));
+        assert(haus_hap_x25519_shared(alice_sk, peer_pk, s_a));
+        assert(haus_hap_x25519_shared(peer_sk, got_pk, s_b));
+        assert(memcmp(s_a, s_b, 32U) == 0);
 
         // RFC 8032 §7.1 TEST 1 (empty message):
         const uint8_t rfc_seed[32] = {0x9d, 0x61, 0xb1, 0x9d, 0xef, 0xfd, 0x5a, 0x60,
@@ -440,24 +440,20 @@ int main(void) {
             0xac, 0xc6, 0x1e, 0x39, 0x70, 0x1c, 0xf9, 0xb4, 0x6b, 0xd2, 0x5b, 0xf5, 0xf0,
             0x59, 0x5b, 0xbe, 0x24, 0x65, 0x51, 0x41, 0x43, 0x8e, 0x7a, 0x10, 0x0b};
         uint8_t ed_pk[32], ed_sig[64];
-        assert(haus_ed25519_pk_from_seed(rfc_seed, ed_pk));
+        assert(haus_platform_ed25519_public(ed_pk, rfc_seed));
         assert(memcmp(ed_pk, rfc_pk, 32U) == 0);
-        assert(haus_ed25519_sign_pure(rfc_seed, (const uint8_t *)"", 0U, ed_sig));
+        assert(haus_hap_ed25519_sign(rfc_seed, (const uint8_t *)"", 0U, ed_sig));
         assert(memcmp(ed_sig, rfc_sig, 64U) == 0);
-        assert(haus_ed25519_verify_pure(ed_pk, (const uint8_t *)"", 0U, ed_sig));
         assert(haus_hap_ed25519_verify(ed_pk, (const uint8_t *)"", 0U, ed_sig));
 
-        // Cross-verify OpenSSL -> pure and pure -> OpenSSL on a HAP-sized message + tamper rejection:
+        // A HAP-sized message, then a tampered signature.
         const char *msg = "Pair-Verify-Cross-Interop-Haus-ESP32";
-        uint8_t k_seed[32], k_pk[32], sig_oss[64], sig_pure[64];
+        uint8_t k_seed[32], k_pk[32], sig[64];
         assert(haus_hap_ed25519_keygen(k_seed, k_pk));
-        assert(haus_hap_ed25519_sign(k_seed, (const uint8_t *)msg, strlen(msg), sig_oss));
-        assert(haus_ed25519_verify_pure(k_pk, (const uint8_t *)msg, strlen(msg), sig_oss));
-        assert(haus_ed25519_sign_pure(k_seed, (const uint8_t *)msg, strlen(msg), sig_pure));
-        assert(memcmp(sig_oss, sig_pure, 64U) == 0);
-        assert(haus_hap_ed25519_verify(k_pk, (const uint8_t *)msg, strlen(msg), sig_pure));
-        sig_pure[0] ^= 0x01U;
-        assert(!haus_ed25519_verify_pure(k_pk, (const uint8_t *)msg, strlen(msg), sig_pure));
+        assert(haus_hap_ed25519_sign(k_seed, (const uint8_t *)msg, strlen(msg), sig));
+        assert(haus_hap_ed25519_verify(k_pk, (const uint8_t *)msg, strlen(msg), sig));
+        sig[0] ^= 0x01U;
+        assert(!haus_hap_ed25519_verify(k_pk, (const uint8_t *)msg, strlen(msg), sig));
     }
 
     printf("E2E HAP+Matter passed: HAP IP (SRP-6a + PV + R/W/EVENT + Reconnect), RFC7748/8032 X25519+Ed25519, Matter IPv6\n");

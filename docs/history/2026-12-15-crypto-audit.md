@@ -127,3 +127,80 @@ timing with respect to the exponent.
 - C4: set `BN_FLG_CONSTTIME` on `a`, `b` and `x` (or use `BN_mod_exp_mont_consttime`) when the
   HAP code moves into the native core, with a test that the flag is set.
 - C7: measure on hardware when HIL is available; record the result here.
+
+## Status after the HAP crypto slice
+
+HAP pairing cryptography moved into the native core (`haus/crypto/pairing.h`, `src/pairing`).
+`ed25519.h`, `hap_crypto.c` and `hap_crypto_esp.c` left the firmware; the C files are the
+differential oracles in `packages/native/tests/reference/net`. X25519 and Ed25519 now come from
+libsodium 1.0.22 on ESP-IDF (Espressif's `espressif/libsodium` 1.0.22~1, hash-pinned in
+`firmware/nano/targets/main-*.lock`) and from OpenSSL on hosts; SHA-512, HKDF,
+ChaCha20-Poly1305 and the SRP arithmetic from mbedTLS and OpenSSL. One SRP-6a
+(`haus/crypto/srp.hpp`) runs over either.
+
+| ID  | Status                                | Evidence                                                                                              |
+| --- | ------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| C1  | Open on Xtensa; branch-free on RISC-V | Machine code of each main image, checked by `firmware/nano/tools/timing.ts`                           |
+| C2  | Closed                                | libsodium's `sc25519_reduce` and `sc25519_muladd`: no conditional branch on RISC-V; Xtensa only as C1 |
+| C3  | Partly closed                         | Seeds, clamped keys and nonces are zeroized; ladder temporaries are not (below)                       |
+| C4  | Closed                                | `BN_mod_exp_mont_consttime` with `BN_FLG_CONSTTIME`; the test checks the symbols                      |
+| C5  | Closed                                | `haus/crypto/ed25519.hpp` refuses y ≥ p, S ≥ L and small-order keys and R first                       |
+| C6  | Closed                                | libsodium streams the message into SHA-512; no copy, no heap                                          |
+| C7  | Not verified                          | Unchanged: SRP still exponentiates on the chips' MPI accelerators                                     |
+
+**C1, re-audited on libsodium.** Choosing a vetted library did not settle C1, so the shipped
+images were disassembled again (GCC 14.2, `-Os`), function by function:
+
+- On ESP32 and ESP32-S3 libsodium's `fe25519_cswap` and `fe25519_cmov` compile to `movnez` and
+  `moveqz` without branches, but every 64-bit addition and subtraction in its field and scalar
+  arithmetic becomes the same carry branch the audit found in `ed25519.h`: 1,030 across the 22
+  secret-path functions (`fe25519_mul` 114 per copy, `sc25519_muladd` 398). Any portable C with
+  64-bit intermediates compiles this way on these cores; no GCC option changes the expansion.
+  It stays open until a branch-free formulation exists in a vetted library or the timing is
+  measured on the boards and found flat.
+- On ESP32-P4 (RISC-V) the carries are `sltu`, without branches. But GCC's interprocedural
+  constant propagation learned that `fe25519_cswap`'s swap bit is 0 or 1 and replaced the mask
+  with 20 `beqz` branches on it: a branch on each bit of the X25519 secret in every ladder step.
+  `firmware/nano/targets/sodium.cmake` compiles the libsodium component with `-fno-ipa-cp`
+  (+80 B), after which none of the 22 functions has a conditional branch.
+- `timing.ts` runs after every main image build. It fails on any conditional branch in those
+  functions except the Xtensa carry and borrow idiom, which it counts, and it fails if one of the
+  seven core functions is missing. It reported the P4 swap before the flag. No branch is a
+  necessary condition only: instruction timing, caches and the accelerators are not measured.
+
+**C3, for libsodium.** Its signing zeroizes the expanded key and the nonce, and its ladder its
+copy of the scalar; the adapter zeroizes the 64-byte secret key it expands. The ladder's field
+temporaries, the projective coordinates of R and the hash state are left on the stack.
+
+**Behaviour corrections** (counted by `packages/native/tests/pairing.cpp` against the old code):
+HKDF serves outputs up to 255 × 64 bytes (the host code refused more than 128) and refuses an
+empty key; Ed25519 refuses small-order and non-canonical keys the old code accepted (the ESP
+backend took the identity and a non-canonical encoding of it with R = identity, S = 0; OpenSSL
+took the identity); SRP refuses A or B at least N, which the old code reduced and accepted; and
+a refused client proof leaves the accessory's K and M2 cleared, where the old code had already
+written them.
+
+**Cost.** libsodium adds about 69 KB to every main image (69,318 B on ESP32-P4: 30,720 B is
+Ed25519's fixed-base table, about 4.4 KB the field multiplication and squaring it compiles twice,
+once per unit). `main-esp32` grows from 711,056 to 778,944 B (50.5 % OTA headroom, budget 49 %),
+`main-esp32s3` to 777,664 B, and `main-esp32p4` from 601,744 to 668,784 B, 8,784 B over its
+660,000 B budget (`main-c6-esp32p4` is the same image). The budget was not raised (§37.2); what
+the P4 map shows:
+
+- Source: libsodium's `ed25519_ref10` (60,376 B) and `x25519_ref10` (7,838 B). The fixed-base
+  table serves Ed25519 signing, which the controller needs for Pair Setup and Pair Verify, and
+  the library has no smaller variant. The field arithmetic compiled into both units is the only
+  duplicate, and removing it means patching the library.
+- Flags: `-Oz` instead of `-Os` made no difference to the two curve units; `-fno-ipa-cp` costs
+  80 B.
+- The other large contributors are fixed by their components: esp_hosted's protobuf
+  descriptors (81,030 B) and its always-built raw-throughput, OTA and virtual-serial code. The
+  only unused option the image can drop is esp_hosted's Wi-Fi iTWT (804 B).
+- Cold metadata: 64,767 B of merged string literals, of which about 13 KB are assertion
+  expressions and 6.7 KB file names. Silent assertions would fit the budget but remove the
+  failure messages from every P4 image; that trades diagnostics for size, so it is not done
+  here.
+
+The image fits the P4's OTA slot with wide margin (the hardware gate of `budget.ts` passes); only
+the CI regression budget is exceeded. The owner decides between raising that budget and the
+trade-offs above.

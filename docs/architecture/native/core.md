@@ -12,8 +12,8 @@
 | `include/haus/*.hpp`      | C++23 algorithm headers, embedded-safe (no heap, no RTTI)                                  |
 | `include/haus/<area>/*`   | Newer components by area (`crypto`, `bus`, `net`, `storage`, `runtime`, `wire`, `kitsune`) |
 | `include/haus/host/*.hpp` | Host-profile storage (runtime capacities) for the same code                                |
-| `include/haus/platform/*` | Platform interfaces the portable core calls (§6.1): network I/O (TCP, UDP) and AES so far  |
-| `platform/<name>/*.cpp`   | Platform adapters: `posix` (BSD sockets, also ESP-IDF's lwIP), `openssl`, `mbedtls`        |
+| `include/haus/platform/*` | Platform interfaces the portable core calls (§6.1): network I/O, entropy, cryptography     |
+| `platform/<name>/*.cpp`   | Platform adapters: `posix` (sockets, also lwIP; entropy), `openssl`, `mbedtls`, `sodium`   |
 | `src/<subsystem>/*.cpp`   | C ABI implementations over the C++ algorithms                                              |
 | `generated/haus/*`        | Headers generated from the TypeScript contracts                                            |
 | `tests/*.c(pp)`           | Host tests, built with ASan+UBSan by `tools/test.ts`                                       |
@@ -60,11 +60,13 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
 | `kitsune/driver`               | C++23 (`src/driver`)     | Differential vs C11 over loopback HTTP; four fixes               |
 | `net/govee`, `net/lan_drivers` | C++23 (`src/lan`)        | Differential vs C11 over loopback UDP, TCP and HTTP; three fixes |
 | `net/tuya_lan.c/.h`            | C++23 (`src/tuya`)       | Differential vs C11 over loopback TCP; four fixes                |
+| `net/hap_crypto*`, `ed25519.h` | C++23 (`src/pairing`)    | Differential vs both C11 backends, SRP KATs; five corrections    |
 | `partition.h`                  | Stays in `firmware/nano` | ESP-IDF adapter for the snapshot flash and NVS (§6.1)            |
-| Everything else                | C11 in `firmware/nano`   | Next: `hap` (with the §7.2 findings), `matter`                   |
+| Everything else                | C11 in `firmware/nano`   | Next: the `hap` protocol, `matter`                               |
 
 Evidence for each unit: [runtime.md](runtime.md) (scheduler through health frames) and
-[network.md](network.md) (mDNS, HTTP, MQTT, the declarative driver runtime, the LAN drivers and Tuya).
+[network.md](network.md) (mDNS, HTTP, MQTT, the declarative driver runtime, the LAN drivers, Tuya
+and HomeKit pairing).
 
 ### Target configuration
 
@@ -86,16 +88,27 @@ Evidence for each unit: [runtime.md](runtime.md) (scheduler through health frame
 ### Cryptography adapters
 
 - `haus/platform/crypto.h` declares what the core takes from a vetted library instead of
-  implementing it (§6.1, §7.2). It holds AES-128-ECB for Tuya so far; HAP's curve and SRP
-  operations are to join it with the §7.2 remediation.
-- `platform/openssl` implements it over libcrypto's EVP API for hosts, `platform/mbedtls` over
-  mbedTLS for ESP-IDF. In the `main-esp32` image the adapter calls `esp_aes_*`: the IDF port maps
-  mbedTLS's AES onto the chip's accelerator.
-- `tests/crypto.cpp` links both on the host (mbedTLS under another name). It checks the FIPS-197
-  C.1 and SP 800-38A F.1.1 vectors, compares the two on 3,000 random keys and lengths, also in
-  place, and checks that partial blocks and missing arguments are refused. `tools/crypto.ts`
-  finds the libraries through pkg-config, else in the system paths; CI installs
-  `libmbedtls-dev`.
+  implementing it (§6.1, §7.2): AES-128-ECB, SHA-512, HKDF-SHA512, ChaCha20-Poly1305, X25519,
+  Ed25519 and modular arithmetic for SRP. `haus/platform/entropy.h` supplies random bytes
+  (`getentropy`, which ESP-IDF routes to its hardware RNG).
+- Hosts use `platform/openssl` (EVP, and `BN_mod_exp_mont_consttime` for secret exponents).
+  ESP-IDF images use `platform/mbedtls` (AES, SHA-512, HKDF, ChaCha20-Poly1305 and the MPI on
+  the chip's accelerators) and `platform/sodium` (X25519 and Ed25519 from Espressif's libsodium
+  1.0.22 component, hash-pinned in `firmware/nano/targets/main-*.lock`).
+- The core keeps only what no library provides in that form: one SRP-6a (`haus/crypto/srp.hpp`,
+  HAP's 3072-bit group) over the platform's modular operations, and the canonical-encoding
+  checks of `haus/crypto/ed25519.hpp`, proven at compile time.
+- `tests/crypto.cpp` links OpenSSL and mbedTLS with libsodium on the host (the latter under
+  other names). Both meet the FIPS-197, SP 800-38A, FIPS 180-2, RFC 8439, RFC 7748 and RFC 8032
+  vectors and HKDF-SHA512 values computed independently in Python, and agree on random inputs;
+  tampered tags and small-order points are refused. The test also reads the OpenSSL adapter's
+  symbols: it must call the constant-time exponentiation and none of the variable-time ones
+  (audit finding C4). `tools/crypto.ts` finds
+  the libraries through pkg-config; CI installs `libmbedtls-dev` and `libsodium-dev`.
+- No target is called constant-time. `firmware/nano/tools/timing.ts` disassembles every main
+  image and fails if a conditional branch appears in libsodium's secret-path helpers, apart
+  from the carry and borrow branches GCC emits for 64-bit arithmetic on Xtensa, which it counts
+  ([audit](../../history/2026-12-15-crypto-audit.md), C1).
 
 ### Compiler portability
 
@@ -130,16 +143,18 @@ Evidence for each unit: [runtime.md](runtime.md) (scheduler through health frame
   (`haus/net/mqtt.h`); the haus.driver.v1 runtime through `components/kitsune/driver.h`
   (`haus/kitsune/driver.h`); Govee and the regional LAN drivers through `components/net/govee.h`
   and `components/net/lan_drivers.h` (`haus/net/lan.h`); Tuya through `components/net/tuya_lan.h`
-  (`haus/net/tuya.h`). Little-endian helpers shared by the
+  (`haus/net/tuya.h`); pairing cryptography through `components/net/hap_crypto.h`
+  (`haus/crypto/pairing.h`). Little-endian helpers shared by the
   formats are in `haus/wire/le.hpp`, text helpers (a writer, search, strtol's number) in
   `haus/wire/text.hpp`.
 - `build.sh` and the Matter experiment copy every native header, every `src/<unit>/<unit>.cpp`
-  and the `platform/posix` and `platform/mbedtls` adapters into the IDF project;
+  and the `platform/posix`, `platform/mbedtls` and `platform/sodium` adapters into the IDF
+  project;
   `main/CMakeLists.txt` globs the units, so a new unit needs no script edit.
 - Host C fixtures link `libhaus.a` from `tools/lib.ts`, units with the POSIX and OpenSSL adapters
   (plain, `--sanitize` for ASan/UBSan, or `-DHAUS_EMBEDDED_COMPACT` for the compact rule-engine
   layout). The units reference nothing from the C++ runtime, so `cc` links them; a fixture that
-  calls Tuya also links `-lcrypto`.
+  calls Tuya or HAP also links `-lcrypto`.
 - Native host tests run with ASan, and UBSan set to abort on its first report
   (`-fno-sanitize-recover=undefined`).
 

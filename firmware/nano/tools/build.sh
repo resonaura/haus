@@ -25,7 +25,7 @@ out=$cache/nano-$variant-$chip${region:+-$region}
 src=$nano/targets/$image
 mkdir -p "$out/main"
 cd "$out"
-cp "$nano/targets/CMakeLists.txt" .
+cp "$nano/targets/CMakeLists.txt" "$nano/targets/sodium.cmake" .
 node "$root/packages/native/tools/health.ts" --check
 cp "$src/main.c" main/
 if [ "$role" = main ] || [ "$role" = net ]; then
@@ -46,8 +46,9 @@ fi
 if [ "$role" = main ]; then
   mkdir -p main/net main/kitsune
   cp "$nano/generated/drivers.h" main/
+  # Platform adapters for ESP-IDF: POSIX sockets and entropy, mbedTLS, libsodium's curves.
   cp "$root"/packages/native/src/*/*.cpp "$root"/packages/native/platform/posix/*.cpp \
-     "$root"/packages/native/platform/mbedtls/*.cpp main/native/
+     "$root"/packages/native/platform/mbedtls/*.cpp "$root"/packages/native/platform/sodium/*.cpp main/native/
   cp "$nano/components/sha256.h" "$nano/components/clock.h" "$nano/components/storage.h" \
      "$nano/components/partition.h" "$nano/components/metrics.h" "$nano/components/capabilities.h" \
      "$nano/components/pool.h" "$nano/components/hbus.h" "$nano/components/protocols.h" \
@@ -56,8 +57,7 @@ if [ "$role" = main ]; then
      "$nano/components/automation.h" main/
   cp "$nano/components/net/policy.h" "$nano/components/net/mdns.h" "$nano/components/net/http.h" \
      "$nano/components/net/mqtt.h" \
-     "$nano/components/net/ed25519.h" "$nano/components/net/hap_crypto.h" \
-     "$nano/components/net/hap_crypto_esp.c" "$nano/components/net/hap.h" \
+     "$nano/components/net/hap_crypto.h" "$nano/components/net/hap.h" \
      "$nano/components/net/hap.c" "$nano/components/net/matter.h" \
      "$nano/components/net/matter.c" "$nano/components/net/govee.h" \
      "$nano/components/net/tuya_lan.h" \
@@ -109,7 +109,7 @@ CONFIG_MBEDTLS_HKDF_C=y
 EOF
   cat > main/CMakeLists.txt <<'EOF'
 file(GLOB haus_native "${CMAKE_CURRENT_LIST_DIR}/native/*.cpp")
-idf_component_register(SRCS "main.c" ${haus_native} "net/hap_crypto_esp.c" "net/hap.c" "net/matter.c" INCLUDE_DIRS "." "net" "kitsune")
+idf_component_register(SRCS "main.c" ${haus_native} "net/hap.c" "net/matter.c" INCLUDE_DIRS "." "net" "kitsune")
 EOF
   if [ -n "$drv_defs" ]; then
     printf 'target_compile_definitions(${COMPONENT_LIB} PRIVATE %s)\n' "$drv_defs" >> main/CMakeLists.txt
@@ -126,10 +126,17 @@ EOF
 else
   printf 'idf_component_register(SRCS "main.c" INCLUDE_DIRS ".")\n' > main/CMakeLists.txt
 fi
-if [[ "$role" == net || "$role-$chip" == main-esp32p4 ]]; then
-  printf 'dependencies:\n  espressif/esp_hosted:\n    override_path: "../../espressif__esp_hosted"\n' > main/idf_component.yml
-  if [ "$role" = main ]; then
+if [[ "$role" == net || "$role" == main ]]; then
+  printf 'dependencies:\n' > main/idf_component.yml
+  if [[ "$role" == net || "$role-$chip" == main-esp32p4 ]]; then
+    printf '  espressif/esp_hosted:\n    override_path: "../../espressif__esp_hosted"\n' >> main/idf_component.yml
+  fi
+  if [ "$role-$chip" = main-esp32p4 ]; then
     printf '  espressif/esp_wifi_remote: ">=1.3.1"\n' >> main/idf_component.yml
+  fi
+  # X25519 and Ed25519 for HomeKit pairing (platform/sodium); the lock pins its hash.
+  if [ "$role" = main ]; then
+    printf '  espressif/libsodium: "==1.0.22~1"\n' >> main/idf_component.yml
   fi
 fi
 lock="$nano/targets/$role-$chip.lock"
@@ -145,6 +152,9 @@ if [ "$chip" = esp32s3 ]; then prefix=xtensa-esp32s3-elf; fi
 cmake -DCMAKE_OBJDUMP="$(command -v "$prefix-objdump")" -DCMAKE_AR="$(command -v "$prefix-ar")" -DCMAKE_RANLIB="$(command -v "$prefix-ranlib")" -S . -B build -G Ninja -DHAUS_IMAGE="$image" -DIDF_TARGET="$chip" -DPYTHON="$IDF_PYTHON_ENV_PATH/bin/python"
 if [ -f "$lock" ]; then diff -u expected.lock dependencies.lock; fi
 cmake --build build --parallel 3
+if [ "$role" = main ]; then
+  node "$root/firmware/nano/tools/timing.ts" "build/$image.elf" "$(command -v "$prefix-objdump")"
+fi
 if [ "$role" = net ]; then
   "$prefix-nm" build/"$image.elf" > build/"$image.syms"
   if grep -Eq ' [Tt] (esp_ota_begin|esp_ota_write|esp_ota_end|esp_ota_set_boot_partition)$' build/"$image.syms"; then
