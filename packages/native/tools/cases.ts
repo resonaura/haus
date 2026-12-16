@@ -320,6 +320,20 @@ export function buildCases(root: string, cc: string, cxx: string): Case[] {
     diff('pairing', migrated.pairing, [], openssl),
     diff('hap', migrated.hap, ['-pthread'], openssl),
     {
+      name: 'ota',
+      compiler: cxx,
+      flags: ['-std=c++23', ...openssl.cflags],
+      sources: ['tests/ota/ota.cpp'],
+      units: [
+        { compiler: cxx, flags: embedded, source: 'src/ota/ota.cpp' },
+        { compiler: cxx, flags: embedded, source: 'src/pairing/pairing.cpp' },
+        { compiler: cxx, flags: embedded, source: 'src/sha256/sha256.cpp' },
+        { compiler: cxx, flags: embedded, source: 'platform/posix/entropy.cpp' },
+        { compiler: cxx, flags: [...embedded, ...openssl.cflags], source: 'platform/openssl/crypto.cpp' },
+      ],
+      libs: openssl.libs,
+    },
+    {
       name: 'cluster',
       compiler: cxx,
       flags: ['-std=c++23', ...openssl.cflags],
