@@ -126,40 +126,63 @@ export interface NativeCoreSnapshot {
 let cachedAddon: NativeCoreAddon | null | undefined;
 let cachedPath: string | null = null;
 
-function resolveAddonCandidates(): string[] {
-  const archTag = `${process.platform}-${process.arch}`;
+export function resolveHubNativeAddonCandidates(
+  fromUrl: string = import.meta.url,
+  archTag: string = `${process.platform}-${process.arch}`,
+): string[] {
   const out: string[] = [];
-  const req = createRequire(import.meta.url);
+  const pushUnique = (candidate: string): void => {
+    if (!out.includes(candidate)) out.push(candidate);
+  };
+  const req = createRequire(fromUrl);
   try {
     const pkgDir = dirname(req.resolve('@haus/native/package.json'));
-    out.push(join(pkgDir, 'bindings/node/build', archTag, 'haus_native.node'));
-    out.push(join(pkgDir, 'bindings/node/build/haus_native.node'));
+    pushUnique(join(pkgDir, 'bindings/node/build', archTag, 'haus_native.node'));
+    pushUnique(join(pkgDir, 'bindings/node/build/haus_native.node'));
+  } catch {
+    // Fall back to main package entry resolution when ./package.json is unavailable.
+  }
+  try {
+    const bindingDir = dirname(req.resolve('@haus/native'));
+    pushUnique(join(bindingDir, 'build', archTag, 'haus_native.node'));
+    pushUnique(join(bindingDir, 'build/haus_native.node'));
   } catch {
     // Workspace fallback when @haus/native is not linked into node_modules.
   }
-  const here = dirname(fileURLToPath(import.meta.url));
-  out.push(
+  const here = dirname(fileURLToPath(fromUrl));
+  pushUnique(
     resolve(here, '../../../../packages/native/bindings/node/build', archTag, 'haus_native.node'),
   );
-  out.push(resolve(here, '../../../../packages/native/bindings/node/build/haus_native.node'));
+  pushUnique(resolve(here, '../../../../packages/native/bindings/node/build/haus_native.node'));
   return out;
 }
 
-export function loadHubNativeAddon(): NativeCoreAddon | null {
-  if (cachedAddon !== undefined) return cachedAddon;
-  const req = createRequire(import.meta.url);
-  for (const candidate of resolveAddonCandidates()) {
+export function loadHubNativeAddonFrom(
+  fromUrl: string = import.meta.url,
+  archTag: string = `${process.platform}-${process.arch}`,
+): { readonly addon: NativeCoreAddon; readonly addonPath: string } | null {
+  const req = createRequire(fromUrl);
+  for (const candidate of resolveHubNativeAddonCandidates(fromUrl, archTag)) {
     if (!existsSync(candidate)) continue;
     try {
       const mod = req(candidate) as NativeCoreAddon;
       if (typeof mod?.abiVersion === 'number' && mod.abiVersion === 1) {
-        cachedAddon = mod;
-        cachedPath = candidate;
-        return mod;
+        return { addon: mod, addonPath: candidate };
       }
     } catch {
       // Try next arch/path candidate.
     }
+  }
+  return null;
+}
+
+export function loadHubNativeAddon(): NativeCoreAddon | null {
+  if (cachedAddon !== undefined) return cachedAddon;
+  const loaded = loadHubNativeAddonFrom(import.meta.url);
+  if (loaded) {
+    cachedAddon = loaded.addon;
+    cachedPath = loaded.addonPath;
+    return loaded.addon;
   }
   cachedAddon = null;
   cachedPath = null;

@@ -82,7 +82,7 @@ for (const entry of readdirSync('/prod/hub/node_modules/.pnpm')) { \
   for (const rel of ['dist', 'data', 'vision', 'native', 'install', 'bindings/node', 'src/vendors/native/tuya/cpp']) syncDir(join(srcPkg, rel), join(dstPkg, rel)); \
 } \
 " \
-    && node --input-type=module -e "import { loadHubNativeAddon } from '/prod/hub/dist/platform/native.js'; const mod = loadHubNativeAddon(); if (!mod || mod.abiVersion !== 1) throw new Error('haus_native.node missing from /prod/hub');" \
+    && node --input-type=module -e "import { NativeCoreBridge } from '/prod/hub/dist/platform/native.js'; const snap = new NativeCoreBridge().snapshot(); if (!snap.loaded || snap.abiVersion !== 1 || !snap.addonPath?.startsWith('/prod/hub/')) throw new Error('haus_native.node missing from /prod/hub: ' + JSON.stringify(snap));" \
     && node --input-type=module -e "import { openCatalog, openVault } from '/prod/hub/dist/storage/index.js'; const source = await openCatalog(':memory:'); const vault = await openVault(':memory:'); await vault.destroy(); await source.destroy();"
 
 FROM node:26-bookworm-slim AS camera-media-builder
@@ -203,7 +203,8 @@ COPY --from=camera-media-builder /src/build/haus-media-output /usr/local/bin/hau
 COPY --from=camera-media-builder /src/build-vision/haus-vision-worker /usr/local/bin/haus-vision-worker
 COPY --from=camera-media-builder /src/build-icons/haus-icon-worker /usr/local/bin/haus-icon-worker
 RUN ldconfig && chmod 755 /usr/local/bin/haus-camera-media /usr/local/bin/haus-media-output /usr/local/bin/haus-vision-worker /usr/local/bin/haus-icon-worker /usr/local/bin/uv
-RUN node dist/cli/catalog.js seed --out-dir /opt/ha-catalog-seed \
+RUN node --input-type=module -e "import { NativeCoreBridge } from './dist/platform/native.js'; const snap = new NativeCoreBridge().snapshot(); if (!snap.loaded || snap.abiVersion !== 1 || !snap.addonPath?.startsWith('/app/')) throw new Error('haus_native.node missing from /app: ' + JSON.stringify(snap));" \
+    && node dist/cli/catalog.js seed --out-dir /opt/ha-catalog-seed \
     && mkdir -p /data \
     && ln -sfn /data/ha-flow/config /config \
     && chown -R node:node /data /opt/ha-catalog-seed

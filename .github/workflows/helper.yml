@@ -22,6 +22,7 @@ on:
       - 'packages/servers/**'
       - 'packages/mqtt/**'
       - 'packages/matter/**'
+      - 'packages/native/**'
       - 'packages/zigbee/**'
       - 'packages/thread/**'
       - 'pnpm-lock.yaml'
@@ -47,6 +48,7 @@ on:
       - 'packages/servers/**'
       - 'packages/mqtt/**'
       - 'packages/matter/**'
+      - 'packages/native/**'
       - 'packages/zigbee/**'
       - 'packages/thread/**'
       - 'pnpm-lock.yaml'
@@ -98,6 +100,8 @@ jobs:
           cmake -S packages/media/native -B .cache/media-audio/linux-x64 -DCMAKE_BUILD_TYPE=Release -DHAUS_BUILD_CAMERA_ENGINE=OFF
           cmake --build .cache/media-audio/linux-x64 --parallel
       - run: pnpm build:services
+      - name: Verify @haus/native Node-API bindings
+        run: node packages/native/bindings/node/native.test.ts
       - run: pnpm --filter @haus/homekit test
       - run: PATH="$GITHUB_WORKSPACE/.venv/bin:$PATH" pnpm --filter @haus/hub check
   image:

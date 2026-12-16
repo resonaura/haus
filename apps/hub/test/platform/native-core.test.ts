@@ -1,9 +1,18 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { buildCapabilityManifest } from '@haus/core/capabilities';
 import { cameraDiscoveryRefusal } from '../../src/commissioning/admission.js';
-import { loadHubNativeAddon, NativeCoreBridge } from '../../src/platform/native.js';
+import {
+  loadHubNativeAddon,
+  loadHubNativeAddonFrom,
+  NativeCoreBridge,
+  resolveHubNativeAddonCandidates,
+} from '../../src/platform/native.js';
 
 describe('Hub NativeCoreBridge (Node-API, zero shadow mirroring)', () => {
   it('loads the compiled C++23 native addon via package-relative resolution without shadow state', () => {
@@ -94,6 +103,51 @@ describe('Hub NativeCoreBridge (Node-API, zero shadow mirroring)', () => {
     } finally {
       engine?.close();
       bridge.dispose();
+    }
+  });
+
+  it('resolves and loads haus_native.node from a standalone deployed tree outside the monorepo', () => {
+    const snap = new NativeCoreBridge().snapshot();
+    expect(snap.loaded).toBe(true);
+    expect(snap.addonPath).not.toBeNull();
+
+    const archTag = `${process.platform}-${process.arch}`;
+    const standalone = realpathSync(mkdtempSync(join(tmpdir(), 'haus-standalone-hub-')));
+    try {
+      const fakeModule = join(standalone, 'dist/platform/native.js');
+      const fakeNativePkg = join(standalone, 'node_modules/@haus/native');
+      const fakeArchDir = join(fakeNativePkg, 'bindings/node/build', archTag);
+      mkdirSync(join(standalone, 'dist/platform'), { recursive: true });
+      mkdirSync(fakeArchDir, { recursive: true });
+      writeFileSync(fakeModule, '// standalone probe\n');
+      writeFileSync(
+        join(fakeNativePkg, 'package.json'),
+        JSON.stringify({
+          name: '@haus/native',
+          type: 'module',
+          exports: {
+            '.': './bindings/node/index.ts',
+            './node': './bindings/node/index.ts',
+            './package.json': './package.json',
+          },
+        }),
+      );
+      copyFileSync(snap.addonPath!, join(fakeArchDir, 'haus_native.node'));
+
+      const standaloneUrl = pathToFileURL(fakeModule).href;
+      const candidates = resolveHubNativeAddonCandidates(standaloneUrl, archTag);
+      expect(candidates[0]).toBe(join(fakeArchDir, 'haus_native.node'));
+
+      const loaded = loadHubNativeAddonFrom(standaloneUrl, archTag);
+      expect(loaded).not.toBeNull();
+      expect(loaded?.addon.abiVersion).toBe(1);
+      expect(loaded?.addonPath).toBe(join(fakeArchDir, 'haus_native.node'));
+
+      // Wrong arch with no generic fallback returns null cleanly instead of throwing.
+      const missing = loadHubNativeAddonFrom(standaloneUrl, 'nonexistent-arch');
+      expect(missing).toBeNull();
+    } finally {
+      rmSync(standalone, { recursive: true, force: true });
     }
   });
 });
