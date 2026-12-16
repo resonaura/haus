@@ -133,7 +133,7 @@ template <Blocks P> constexpr bool endCommissioning(haus_lifetime_mgr_t &m, P *p
 template <Connections C> constexpr void reset(C &c) {
     for (haus_conn_slot_t &slot : c.slots) {
         slot = haus_conn_slot_t{};
-        slot.fd = -1;
+        slot.fd = HAUS_INVALID_SOCKET;
     }
     c.evictions = 0U;
     c.rejected = 0U;
@@ -141,7 +141,7 @@ template <Connections C> constexpr void reset(C &c) {
 
 struct Acquired {
     haus_conn_slot_t *slot = nullptr;
-    int evictedFd = -1; // for the caller to close
+    haus_socket_t evictedFd = HAUS_INVALID_SOCKET; // for the caller to close
 };
 
 /**
@@ -160,7 +160,7 @@ constexpr Acquired acquire(C &c, std::uint32_t device, std::uint8_t proto, bool 
         if (slot.in_use != 0U && slot.device_id == device && slot.proto_tag == proto) {
             slot.last_used_mono_ms = now;
             if (critical) slot.critical_automation = 1U;
-            return {&slot, -1};
+            return {&slot, HAUS_INVALID_SOCKET};
         }
         if (slot.in_use == 0U && free == slots) free = i;
         if (slot.in_use != 0U && slot.critical_automation == 0U && slot.last_used_mono_ms < oldest) {
@@ -185,7 +185,7 @@ constexpr Acquired acquire(C &c, std::uint32_t device, std::uint8_t proto, bool 
     slot.critical_automation = critical ? 1U : 0U;
     slot.proto_tag = proto;
     slot.device_id = device;
-    slot.fd = -1;
+    slot.fd = HAUS_INVALID_SOCKET;
     slot.last_used_mono_ms = now;
     out.slot = &slot;
     return out;

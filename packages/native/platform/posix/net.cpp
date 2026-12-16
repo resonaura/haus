@@ -53,10 +53,10 @@ int socketFor(const haus_net_addr_t &addr, int type, uint32_t timeout_ms) {
 
 extern "C" {
 
-int haus_platform_tcp_open(const haus_net_addr_t *addr, uint32_t timeout_ms) {
-    if (addr == nullptr) return -1;
+haus_socket_t haus_platform_tcp_open(const haus_net_addr_t *addr, uint32_t timeout_ms) {
+    if (addr == nullptr) return HAUS_INVALID_SOCKET;
     const int fd = socketFor(*addr, SOCK_STREAM, timeout_ms);
-    if (fd < 0) return -1;
+    if (fd < 0) return HAUS_INVALID_SOCKET;
 #ifdef SO_NOSIGPIPE
     const int on = 1; // a send to a closed peer fails instead of raising SIGPIPE (Darwin)
     (void)setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
@@ -65,17 +65,17 @@ int haus_platform_tcp_open(const haus_net_addr_t *addr, uint32_t timeout_ms) {
     const socklen_t len = address(*addr, to);
     if (connect(fd, reinterpret_cast<const sockaddr *>(&to), len) != 0) {
         close(fd);
-        return -1;
+        return HAUS_INVALID_SOCKET;
     }
     return fd;
 }
 
-int haus_platform_udp_open(const haus_net_addr_t *addr, uint32_t timeout_ms) {
-    return addr != nullptr ? socketFor(*addr, SOCK_DGRAM, timeout_ms) : -1;
+haus_socket_t haus_platform_udp_open(const haus_net_addr_t *addr, uint32_t timeout_ms) {
+    return addr != nullptr ? socketFor(*addr, SOCK_DGRAM, timeout_ms) : HAUS_INVALID_SOCKET;
 }
 
-int haus_platform_udp_send(int fd, const haus_net_addr_t *addr, const uint8_t *buf, size_t len) {
-    if (addr == nullptr) return -1;
+int haus_platform_udp_send(haus_socket_t fd, const haus_net_addr_t *addr, const uint8_t *buf, size_t len) {
+    if (!haus_socket_valid(fd) || addr == nullptr) return -1;
     sockaddr_storage to;
     const socklen_t size = address(*addr, to);
     for (;;) {
@@ -85,7 +85,8 @@ int haus_platform_udp_send(int fd, const haus_net_addr_t *addr, const uint8_t *b
     }
 }
 
-int haus_platform_udp_recv(int fd, uint8_t *buf, size_t cap) {
+int haus_platform_udp_recv(haus_socket_t fd, uint8_t *buf, size_t cap) {
+    if (!haus_socket_valid(fd)) return -1;
     for (;;) {
         const auto n = recvfrom(fd, buf, cap, 0, nullptr, nullptr);
         if (n < 0 && errno == EINTR) continue;
@@ -99,7 +100,8 @@ constexpr int kSendFlags = MSG_NOSIGNAL; // Linux and lwIP: no SIGPIPE from a cl
 constexpr int kSendFlags = 0;
 #endif
 
-int haus_platform_send(int fd, const uint8_t *buf, size_t len) {
+int haus_platform_send(haus_socket_t fd, const uint8_t *buf, size_t len) {
+    if (!haus_socket_valid(fd)) return -1;
     for (;;) {
         const auto n = send(fd, buf, len, kSendFlags);
         if (n < 0 && errno == EINTR) continue;
@@ -107,7 +109,8 @@ int haus_platform_send(int fd, const uint8_t *buf, size_t len) {
     }
 }
 
-int haus_platform_recv(int fd, uint8_t *buf, size_t cap) {
+int haus_platform_recv(haus_socket_t fd, uint8_t *buf, size_t cap) {
+    if (!haus_socket_valid(fd)) return -1;
     for (;;) {
         const auto n = recv(fd, buf, cap, 0);
         if (n < 0 && errno == EINTR) continue;
@@ -115,8 +118,8 @@ int haus_platform_recv(int fd, uint8_t *buf, size_t cap) {
     }
 }
 
-int haus_platform_wait_readable(int fd, uint32_t timeout_ms) {
-    if (fd < 0) return -1;
+int haus_platform_wait_readable(haus_socket_t fd, uint32_t timeout_ms) {
+    if (!haus_socket_valid(fd)) return -1;
     pollfd pfd{};
     pfd.fd = fd;
     pfd.events = POLLIN;
@@ -131,6 +134,8 @@ int haus_platform_wait_readable(int fd, uint32_t timeout_ms) {
     }
 }
 
-void haus_platform_close(int fd) { close(fd); }
+void haus_platform_close(haus_socket_t fd) {
+    if (haus_socket_valid(fd)) close(fd);
+}
 
 } // extern "C"

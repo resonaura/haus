@@ -9,12 +9,19 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <winsock2.h>
 #include <ws2tcpip.h>
 
 #include <climits>
 #include <cstring>
 #include <mutex>
+
+static_assert(sizeof(haus_socket_t) == sizeof(SOCKET), "haus_socket_t width must match Winsock SOCKET");
+static_assert(HAUS_INVALID_SOCKET == static_cast<haus_socket_t>(INVALID_SOCKET),
+              "HAUS_INVALID_SOCKET must match Winsock INVALID_SOCKET");
 
 namespace {
 
@@ -26,14 +33,6 @@ bool ensureWinsock() {
         ok = WSAStartup(MAKEWORD(2, 2), &data) == 0;
     });
     return ok;
-}
-
-int toFd(SOCKET s) {
-    if (s == INVALID_SOCKET || s > static_cast<SOCKET>(INT_MAX)) {
-        if (s != INVALID_SOCKET) closesocket(s);
-        return -1;
-    }
-    return static_cast<int>(s);
 }
 
 int address(const haus_net_addr_t &addr, sockaddr_storage &out) {
@@ -68,49 +67,51 @@ SOCKET socketFor(const haus_net_addr_t &addr, int type, uint32_t timeout_ms) {
 
 extern "C" {
 
-int haus_platform_tcp_open(const haus_net_addr_t *addr, uint32_t timeout_ms) {
-    if (addr == nullptr) return -1;
+haus_socket_t haus_platform_tcp_open(const haus_net_addr_t *addr, uint32_t timeout_ms) {
+    if (addr == nullptr) return HAUS_INVALID_SOCKET;
     const SOCKET s = socketFor(*addr, SOCK_STREAM, timeout_ms);
-    if (s == INVALID_SOCKET) return -1;
+    if (s == INVALID_SOCKET) return HAUS_INVALID_SOCKET;
     sockaddr_storage to;
     const int len = address(*addr, to);
     if (connect(s, reinterpret_cast<const sockaddr *>(&to), len) != 0) {
         closesocket(s);
-        return -1;
+        return HAUS_INVALID_SOCKET;
     }
-    return toFd(s);
+    return static_cast<haus_socket_t>(s);
 }
 
-int haus_platform_udp_open(const haus_net_addr_t *addr, uint32_t timeout_ms) {
-    if (addr == nullptr) return -1;
-    return toFd(socketFor(*addr, SOCK_DGRAM, timeout_ms));
+haus_socket_t haus_platform_udp_open(const haus_net_addr_t *addr, uint32_t timeout_ms) {
+    if (addr == nullptr) return HAUS_INVALID_SOCKET;
+    const SOCKET s = socketFor(*addr, SOCK_DGRAM, timeout_ms);
+    return s == INVALID_SOCKET ? HAUS_INVALID_SOCKET : static_cast<haus_socket_t>(s);
 }
 
-int haus_platform_udp_send(int fd, const haus_net_addr_t *addr, const uint8_t *buf, size_t len) {
-    if (fd < 0 || addr == nullptr || (len > 0U && buf == nullptr) || len > static_cast<size_t>(INT_MAX)) return -1;
+int haus_platform_udp_send(haus_socket_t fd, const haus_net_addr_t *addr, const uint8_t *buf, size_t len) {
+    if (!haus_socket_valid(fd) || addr == nullptr || (len > 0U && buf == nullptr) || len > static_cast<size_t>(INT_MAX))
+        return -1;
     sockaddr_storage to;
     const int size = address(*addr, to);
     return sendto(static_cast<SOCKET>(fd), reinterpret_cast<const char *>(buf), static_cast<int>(len), 0,
                   reinterpret_cast<const sockaddr *>(&to), size);
 }
 
-int haus_platform_udp_recv(int fd, uint8_t *buf, size_t cap) {
-    if (fd < 0 || (cap > 0U && buf == nullptr) || cap > static_cast<size_t>(INT_MAX)) return -1;
+int haus_platform_udp_recv(haus_socket_t fd, uint8_t *buf, size_t cap) {
+    if (!haus_socket_valid(fd) || (cap > 0U && buf == nullptr) || cap > static_cast<size_t>(INT_MAX)) return -1;
     return recvfrom(static_cast<SOCKET>(fd), reinterpret_cast<char *>(buf), static_cast<int>(cap), 0, nullptr, nullptr);
 }
 
-int haus_platform_send(int fd, const uint8_t *buf, size_t len) {
-    if (fd < 0 || (len > 0U && buf == nullptr) || len > static_cast<size_t>(INT_MAX)) return -1;
+int haus_platform_send(haus_socket_t fd, const uint8_t *buf, size_t len) {
+    if (!haus_socket_valid(fd) || (len > 0U && buf == nullptr) || len > static_cast<size_t>(INT_MAX)) return -1;
     return send(static_cast<SOCKET>(fd), reinterpret_cast<const char *>(buf), static_cast<int>(len), 0);
 }
 
-int haus_platform_recv(int fd, uint8_t *buf, size_t cap) {
-    if (fd < 0 || (cap > 0U && buf == nullptr) || cap > static_cast<size_t>(INT_MAX)) return -1;
+int haus_platform_recv(haus_socket_t fd, uint8_t *buf, size_t cap) {
+    if (!haus_socket_valid(fd) || (cap > 0U && buf == nullptr) || cap > static_cast<size_t>(INT_MAX)) return -1;
     return recv(static_cast<SOCKET>(fd), reinterpret_cast<char *>(buf), static_cast<int>(cap), 0);
 }
 
-int haus_platform_wait_readable(int fd, uint32_t timeout_ms) {
-    if (fd < 0) return -1;
+int haus_platform_wait_readable(haus_socket_t fd, uint32_t timeout_ms) {
+    if (!haus_socket_valid(fd)) return -1;
     WSAPOLLFD pfd{};
     pfd.fd = static_cast<SOCKET>(fd);
     pfd.events = POLLRDNORM;
@@ -121,8 +122,8 @@ int haus_platform_wait_readable(int fd, uint32_t timeout_ms) {
     return 1;
 }
 
-void haus_platform_close(int fd) {
-    if (fd >= 0) closesocket(static_cast<SOCKET>(fd));
+void haus_platform_close(haus_socket_t fd) {
+    if (haus_socket_valid(fd)) closesocket(static_cast<SOCKET>(fd));
 }
 
 } // extern "C"

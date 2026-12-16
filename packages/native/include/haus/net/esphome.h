@@ -12,6 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "haus/platform/net.h"
 #include "haus/policy.h"
 
 #ifdef __cplusplus
@@ -52,7 +53,7 @@ typedef struct {
 } haus_esphome_event_t;
 
 typedef struct {
-    int fd;
+    haus_socket_t fd;
     bool connected;
     bool encrypted;
     uint8_t tx_key[32];

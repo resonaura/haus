@@ -186,8 +186,8 @@ std::optional<std::size_t> exchange(const haus_net_policy_t *policy, const haus_
     if (policy == nullptr || addr == nullptr || tx.empty() || addr->family != HAUS_ADDR_IPV4 || addr->port == 0U ||
         !haus_net_policy_check(policy, addr, HAUS_NET_CAP_HTTP))
         return std::nullopt;
-    const int fd = haus_platform_udp_open(addr, timeoutMs);
-    if (fd < 0) return std::nullopt;
+    const haus_socket_t fd = haus_platform_udp_open(addr, timeoutMs);
+    if (!haus_socket_valid(fd)) return std::nullopt;
     std::optional<std::size_t> got;
     if (haus_platform_udp_send(fd, addr, tx.data(), tx.size()) == static_cast<int>(tx.size())) {
         if (rx.empty()) {
@@ -215,8 +215,8 @@ bool goveeSend(const haus_net_policy_t *policy, const haus_net_addr_t *addr, std
 /** One request over TCP and the first bytes back, as a C string in `rx`; their length. */
 std::optional<std::size_t> once(const haus_net_policy_t *policy, const haus_net_addr_t *addr, std::string_view tx,
                                 uint32_t timeoutMs, std::span<char> rx) {
-    const int fd = haus_net_tcp_connect(policy, addr, HAUS_NET_CAP_HTTP, timeoutMs);
-    if (fd < 0) return std::nullopt;
+    const haus_socket_t fd = haus_net_tcp_connect(policy, addr, HAUS_NET_CAP_HTTP, timeoutMs);
+    if (!haus_socket_valid(fd)) return std::nullopt;
     std::optional<std::size_t> got;
     if (haus_net_send_all(fd, nullptr, reinterpret_cast<const std::uint8_t *>(tx.data()), tx.size())) {
         const int n = haus_net_recv_some(fd, nullptr, reinterpret_cast<std::uint8_t *>(rx.data()), rx.size() - 1U);
@@ -314,8 +314,8 @@ bool haus_tplink_kasa_cmd(const haus_net_policy_t *policy, const haus_net_addr_t
     std::array<std::uint8_t, 504> tx{};
     const std::size_t len = cmd.size() <= 500U ? lan::kasaFrame(cmd, tx) : 0U;
     if (len == 0U) return false;
-    const int fd = haus_net_tcp_connect(policy, addr, HAUS_NET_CAP_HTTP, timeout_ms);
-    if (fd < 0) return false;
+    const haus_socket_t fd = haus_net_tcp_connect(policy, addr, HAUS_NET_CAP_HTTP, timeout_ms);
+    if (!haus_socket_valid(fd)) return false;
     bool ok = false;
     if (haus_net_send_all(fd, nullptr, tx.data(), len)) {
         std::array<std::uint8_t, 516> rx{};

@@ -22,7 +22,7 @@ namespace {
 
 using namespace haus::esphome;
 
-bool recvExact(int fd, std::uint8_t *dst, std::size_t len) {
+bool recvExact(haus_socket_t fd, std::uint8_t *dst, std::size_t len) {
     std::size_t got = 0U;
     while (got < len) {
         const int n = haus_net_recv_some(fd, nullptr, dst + got, len - got);
@@ -32,7 +32,7 @@ bool recvExact(int fd, std::uint8_t *dst, std::size_t len) {
     return true;
 }
 
-bool sendNoiseFrame(int fd, std::span<const std::uint8_t> payload) {
+bool sendNoiseFrame(haus_socket_t fd, std::span<const std::uint8_t> payload) {
     if (payload.size() > 0xffffU) return false;
     std::uint8_t hdr[3] = {0x01U, static_cast<std::uint8_t>(payload.size() >> 8U),
                            static_cast<std::uint8_t>(payload.size() & 0xffU)};
@@ -40,7 +40,7 @@ bool sendNoiseFrame(int fd, std::span<const std::uint8_t> payload) {
            (payload.empty() || haus_net_send_all(fd, nullptr, payload.data(), payload.size()));
 }
 
-bool recvNoiseFrame(int fd, std::uint8_t *buf, std::size_t cap, std::size_t &outLen) {
+bool recvNoiseFrame(haus_socket_t fd, std::uint8_t *buf, std::size_t cap, std::size_t &outLen) {
     std::uint8_t hdr[3]{};
     if (!recvExact(fd, hdr, sizeof hdr) || hdr[0] != 0x01U) return false;
     const std::size_t len = (static_cast<std::size_t>(hdr[1]) << 8U) | hdr[2];
@@ -215,7 +215,7 @@ extern "C" {
 void haus_esphome_init(haus_esphome_client_t *c) {
     if (c == nullptr) return;
     std::memset(c, 0, sizeof *c);
-    c->fd = -1;
+    c->fd = HAUS_INVALID_SOCKET;
 }
 
 bool haus_esphome_connect(haus_esphome_client_t *c, const haus_net_policy_t *policy, const haus_net_addr_t *addr,
@@ -223,7 +223,7 @@ bool haus_esphome_connect(haus_esphome_client_t *c, const haus_net_policy_t *pol
     if (c == nullptr || policy == nullptr || addr == nullptr) return false;
     haus_esphome_close(c);
     c->fd = haus_net_tcp_connect(policy, addr, HAUS_NET_CAP_HTTP, timeout_ms == 0U ? 2000U : timeout_ms);
-    if (c->fd < 0) return false;
+    if (!haus_socket_valid(c->fd)) return false;
     c->connected = true;
     if (psk32 != nullptr && !noiseHandshake(*c, psk32)) {
         haus_esphome_close(c);
@@ -342,9 +342,9 @@ bool haus_esphome_poll_event(haus_esphome_client_t *c, uint32_t timeout_ms, haus
 
 void haus_esphome_close(haus_esphome_client_t *c) {
     if (c == nullptr) return;
-    if (c->fd >= 0) {
+    if (haus_socket_valid(c->fd)) {
         haus_platform_close(c->fd);
-        c->fd = -1;
+        c->fd = HAUS_INVALID_SOCKET;
     }
     c->connected = false;
     c->encrypted = false;

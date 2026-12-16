@@ -53,8 +53,8 @@ bool roundtrip(const haus_net_policy_t *policy, const haus_net_addr_t *addr, tuy
     std::array<std::uint8_t, kFrameMax> frame{};
     const std::size_t len = tuya::encode(v, 1U, cmd, bytes(body), k, frame, Aes{});
     if (len == 0U) return false;
-    const int fd = haus_net_tcp_connect(policy, addr, HAUS_NET_CAP_HTTP, timeoutMs);
-    if (fd < 0) return false;
+    const haus_socket_t fd = haus_net_tcp_connect(policy, addr, HAUS_NET_CAP_HTTP, timeoutMs);
+    if (!haus_socket_valid(fd)) return false;
     bool ok = false;
     if (haus_net_send_all(fd, nullptr, frame.data(), len)) {
         std::size_t got = 0U;

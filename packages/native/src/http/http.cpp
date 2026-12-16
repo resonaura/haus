@@ -180,7 +180,7 @@ static_assert([] {
 
 /** A connected socket, through TLS when given. */
 struct Socket {
-    int fd;
+    haus_socket_t fd;
     const haus_tls_ops_t *tls;
     bool sendAll(std::span<const char> b) const {
         return haus_net_send_all(fd, tls, reinterpret_cast<const std::uint8_t *>(b.data()), b.size());
@@ -226,14 +226,14 @@ bool post(const haus_net_policy_t *policy, const haus_net_addr_t *addr, const ch
 
 extern "C" {
 
-int haus_net_tcp_connect(const haus_net_policy_t *policy, const haus_net_addr_t *addr, uint32_t required_cap,
-                         uint32_t timeout_ms) {
+haus_socket_t haus_net_tcp_connect(const haus_net_policy_t *policy, const haus_net_addr_t *addr, uint32_t required_cap,
+                                   uint32_t timeout_ms) {
     if (policy == nullptr || addr == nullptr || !net::allowed(*policy, *addr, required_cap) || addr->port == 0U)
-        return -1;
+        return HAUS_INVALID_SOCKET;
     return haus_platform_tcp_open(addr, timeout_ms != 0U ? timeout_ms : HAUS_HTTP_DEFAULT_TIMEOUT_MS);
 }
 
-bool haus_net_send_all(int fd, const haus_tls_ops_t *tls, const uint8_t *buf, size_t len) {
+bool haus_net_send_all(haus_socket_t fd, const haus_tls_ops_t *tls, const uint8_t *buf, size_t len) {
     if (buf == nullptr) return len == 0U;
     size_t sent = 0U;
     while (sent < len) {
@@ -245,7 +245,7 @@ bool haus_net_send_all(int fd, const haus_tls_ops_t *tls, const uint8_t *buf, si
     return true;
 }
 
-int haus_net_recv_some(int fd, const haus_tls_ops_t *tls, uint8_t *buf, size_t cap) {
+int haus_net_recv_some(haus_socket_t fd, const haus_tls_ops_t *tls, uint8_t *buf, size_t cap) {
     if (buf == nullptr && cap > 0U) return -1;
     return tls != nullptr ? tls->recv_tls(tls->tls_ctx, buf, cap) : haus_platform_recv(fd, buf, cap);
 }
@@ -293,9 +293,9 @@ bool haus_http_request(const haus_net_policy_t *policy, const haus_net_addr_t *a
     *out = haus_http_response_t{};
     Request r;
     if (!prepare(*addr, method, path, content_type, body, body_len, r)) return false;
-    const int fd = haus_net_tcp_connect(policy, addr, tls != nullptr ? HAUS_NET_CAP_HTTPS : HAUS_NET_CAP_HTTP,
-                                        timeout_ms);
-    if (fd < 0) return false;
+    const haus_socket_t fd =
+        haus_net_tcp_connect(policy, addr, tls != nullptr ? HAUS_NET_CAP_HTTPS : HAUS_NET_CAP_HTTP, timeout_ms);
+    if (!haus_socket_valid(fd)) return false;
     std::array<char, 64> host{};
     (void)net::format(*addr, host); // the head has it, so it fits
     if (tls != nullptr && tls->connect_tls(tls->tls_ctx, fd, host.data()) != 0) {

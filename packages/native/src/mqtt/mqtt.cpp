@@ -318,7 +318,7 @@ static_assert([] {
 
 /** A connected socket, through TLS when given. */
 struct Socket {
-    int fd;
+    haus_socket_t fd;
     const haus_tls_ops_t *tls;
     bool sendAll(mqtt::Bytes b) const { return haus_net_send_all(fd, tls, b.data(), b.size()); }
     int recvSome(std::span<std::uint8_t> b) const { return haus_net_recv_some(fd, tls, b.data(), b.size()); }
@@ -352,9 +352,9 @@ struct Record {
 
 /** Closes the connection without DISCONNECT: it is out of step, or the broker broke the protocol. */
 void end(haus_mqtt_client_t &c) {
-    if (c.tls != nullptr && c.fd >= 0) c.tls->close_tls(c.tls->tls_ctx);
-    if (c.fd >= 0) haus_platform_close(c.fd);
-    c.fd = -1;
+    if (c.tls != nullptr && haus_socket_valid(c.fd)) c.tls->close_tls(c.tls->tls_ctx);
+    if (haus_socket_valid(c.fd)) haus_platform_close(c.fd);
+    c.fd = HAUS_INVALID_SOCKET;
     c.tls = nullptr;
     c.connected = false;
 }
@@ -379,7 +379,7 @@ extern "C" {
 void haus_mqtt_init(haus_mqtt_client_t *c, uint16_t keepalive_s) {
     if (c == nullptr) return;
     std::memset(c, 0, sizeof *c);
-    c->fd = -1;
+    c->fd = HAUS_INVALID_SOCKET;
     c->next_pkt_id = 1U;
     c->keepalive_s = keepalive_s != 0U ? keepalive_s : 30U;
     pool::init(c->backoff, 1000U, 60000U);
@@ -392,8 +392,9 @@ bool haus_mqtt_connect(haus_mqtt_client_t *c, const haus_net_policy_t *policy, c
     haus_mqtt_disconnect(c);
     const std::size_t n = mqtt::connect(c->tx_buf, mqtt::Limits{}, client_id, text(username), text(password), c->keepalive_s);
     if (n == 0U) return false;
-    const int fd = haus_net_tcp_connect(policy, addr, tls != nullptr ? HAUS_NET_CAP_MQTTS : HAUS_NET_CAP_MQTT, timeout_ms);
-    if (fd < 0) return false;
+    const haus_socket_t fd =
+        haus_net_tcp_connect(policy, addr, tls != nullptr ? HAUS_NET_CAP_MQTTS : HAUS_NET_CAP_MQTT, timeout_ms);
+    if (!haus_socket_valid(fd)) return false;
     std::array<char, 64> host{};
     if (net::format(*addr, host) <= 0 || (tls != nullptr && tls->connect_tls(tls->tls_ctx, fd, host.data()) != 0)) {
         haus_platform_close(fd);

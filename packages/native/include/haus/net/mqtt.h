@@ -34,7 +34,7 @@ typedef struct {
 } haus_mqtt_message_t;
 
 typedef struct {
-    int fd;
+    haus_socket_t fd;
     const haus_tls_ops_t *tls;
     bool connected;
     uint16_t next_pkt_id;

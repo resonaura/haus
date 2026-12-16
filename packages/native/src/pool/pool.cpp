@@ -43,12 +43,13 @@ static_assert([] {
     pool::reset(c);
     for (std::uint32_t d = 1; d <= HAUS_CONN_POOL_CAP; ++d) {
         const auto got = pool::acquire(c, d, 1U, d == 1U, 100U + d);
-        if (got.slot == nullptr || got.evictedFd != -1) return false;
-        got.slot->fd = static_cast<int>(10U + d);
+        if (got.slot == nullptr || got.evictedFd != HAUS_INVALID_SOCKET) return false;
+        got.slot->fd = static_cast<haus_socket_t>(10U + d);
     }
     if (pool::acquire(c, 3U, 1U, false, 500U).slot != &c.slots[2]) return false; // reuse refreshes LRU
     const auto evicted = pool::acquire(c, 99U, 2U, false, 600U); // device 1 is critical: evict 2
-    if (evicted.slot != &c.slots[1] || evicted.evictedFd != 12 || c.evictions != 1U) return false;
+    if (evicted.slot != &c.slots[1] || evicted.evictedFd != static_cast<haus_socket_t>(12U) || c.evictions != 1U)
+        return false;
     // Five critical devices take the remaining non-critical slots; then every slot is critical.
     for (std::uint32_t d = 200; d < 200U + HAUS_CONN_POOL_CAP - 1U; ++d) pool::acquire(c, d, 1U, true, 700U);
     return pool::acquire(c, 300U, 1U, false, 800U).slot == nullptr && c.rejected == 1U &&
@@ -113,8 +114,8 @@ extern "C" void haus_conn_pool_init(haus_conn_pool_t *cp) {
 }
 
 extern "C" haus_conn_slot_t *haus_conn_pool_acquire(haus_conn_pool_t *cp, uint32_t device_id, uint8_t proto_tag,
-                                                    bool critical, uint64_t now_mono_ms, int *evicted_fd) {
-    if (evicted_fd != nullptr) *evicted_fd = -1;
+                                                    bool critical, uint64_t now_mono_ms, haus_socket_t *evicted_fd) {
+    if (evicted_fd != nullptr) *evicted_fd = HAUS_INVALID_SOCKET;
     if (cp == nullptr) return nullptr;
     const pool::Acquired got = pool::acquire(*cp, device_id, proto_tag, critical, now_mono_ms);
     if (evicted_fd != nullptr) *evicted_fd = got.evictedFd;

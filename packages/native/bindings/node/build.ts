@@ -8,7 +8,8 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -20,17 +21,31 @@ const outFile = join(outDir, 'haus_native.node');
 const legacyFile = join(bindingDir, 'build', 'haus_native.node');
 
 function findNodeInclude(): string {
+  const ver = process.version.replace(/^v/, '');
+  const localAppData = process.env.LOCALAPPDATA;
   const candidates = [
     process.env.NODE_INCLUDE,
     resolve(process.execPath, '../../include/node'),
     resolve(process.execPath, '../include/node'),
     resolve(process.execPath, '../../include'),
+    localAppData ? join(localAppData, 'node-gyp/Cache', ver, 'include/node') : undefined,
   ].filter((p): p is string => Boolean(p));
   for (const dir of candidates) {
     if (existsSync(join(dir, 'node_api.h'))) return dir;
   }
   console.error(`build: node_api.h not found (checked ${candidates.join(', ')})`);
   process.exit(1);
+}
+
+function findNodeLib(): string | undefined {
+  const ver = process.version.replace(/^v/, '');
+  const localAppData = process.env.LOCALAPPDATA;
+  const candidates = [
+    process.env.NODE_LIB,
+    resolve(process.execPath, '../node.lib'),
+    localAppData ? join(localAppData, 'node-gyp/Cache', ver, process.arch, 'node.lib') : undefined,
+  ].filter((p): p is string => Boolean(p));
+  return candidates.find((p) => existsSync(p));
 }
 
 const nodeInclude = findNodeInclude();
@@ -56,23 +71,28 @@ const cxx = process.env.CXX ?? (isWin ? 'cl.exe' : 'c++');
 const isMsvc = isWin && /(^|[\\/])cl(\.exe)?$/i.test(cxx);
 
 let argv: string[];
+let objDir: string | undefined;
 if (isMsvc) {
-  const nodeLib = resolve(process.execPath, '../node.lib');
+  const nodeLib = findNodeLib();
+  objDir = mkdtempSync(join(tmpdir(), 'haus-native-obj-'));
   argv = [
     '/nologo',
     '/std:c++latest',
+    '/Zc:__cplusplus',
     '/O2',
     '/LD',
     '/EHsc',
     '/W4',
     '/DNAPI_VERSION=8',
+    '/DNOMINMAX',
+    `/Fo${objDir}\\`,
     `/I${nodeInclude}`,
     `/I${join(nativeRoot, 'include')}`,
     `/I${join(nativeRoot, 'generated')}`,
     ...sources,
     `/Fe:${outFile}`,
     '/link',
-    ...(existsSync(nodeLib) ? [nodeLib] : []),
+    ...(nodeLib ? [nodeLib] : []),
     'ws2_32.lib',
   ];
 } else {
@@ -100,10 +120,14 @@ if (isMsvc) {
   ];
 }
 
-const res = spawnSync(cxx, argv, { stdio: 'inherit' });
-if (res.status !== 0) {
-  console.error(`build: ${cxx} failed (${res.status ?? res.signal})`);
-  process.exit(res.status ?? 1);
+try {
+  const res = spawnSync(cxx, argv, { stdio: 'inherit' });
+  if (res.status !== 0) {
+    console.error(`build: ${cxx} failed (${res.status ?? res.signal})`);
+    process.exit(res.status ?? 1);
+  }
+} finally {
+  if (objDir) rmSync(objDir, { recursive: true, force: true });
 }
 copyFileSync(outFile, legacyFile);
 console.log(`built ${outFile} (${archTag}, Node ${process.version})`);

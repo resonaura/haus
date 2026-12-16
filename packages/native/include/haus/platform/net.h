@@ -11,6 +11,7 @@
 #ifndef HAUS_PLATFORM_NET_H
 #define HAUS_PLATFORM_NET_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -20,25 +21,35 @@
 extern "C" {
 #endif
 
-/** Opens a TCP connection with send and receive timeouts; returns a descriptor, or -1. */
-int haus_platform_tcp_open(const haus_net_addr_t *addr, uint32_t timeout_ms);
+#ifdef _WIN32
+typedef uintptr_t haus_socket_t;
+#define HAUS_INVALID_SOCKET (~(haus_socket_t)0U)
+static inline bool haus_socket_valid(haus_socket_t s) { return s != HAUS_INVALID_SOCKET; }
+#else
+typedef int haus_socket_t;
+#define HAUS_INVALID_SOCKET (-1)
+static inline bool haus_socket_valid(haus_socket_t s) { return s >= 0; }
+#endif
+
+/** Opens a TCP connection with send and receive timeouts; returns a handle, or HAUS_INVALID_SOCKET. */
+haus_socket_t haus_platform_tcp_open(const haus_net_addr_t *addr, uint32_t timeout_ms);
 /** Sends up to `len` bytes; returns how many, or a value <= 0 on failure. Retries interruptions. */
-int haus_platform_send(int fd, const uint8_t *buf, size_t len);
+int haus_platform_send(haus_socket_t fd, const uint8_t *buf, size_t len);
 /** Receives up to `cap` bytes; returns how many, 0 at the end of the stream, < 0 on failure. */
-int haus_platform_recv(int fd, uint8_t *buf, size_t cap);
+int haus_platform_recv(haus_socket_t fd, uint8_t *buf, size_t cap);
 /** Waits up to `timeout_ms` for `fd` to become readable: 1 readable, 0 timed out, -1 on error. */
-int haus_platform_wait_readable(int fd, uint32_t timeout_ms);
-/** Opens a UDP socket for `addr`'s family, with a receive timeout (0: none); -1 on failure. */
-int haus_platform_udp_open(const haus_net_addr_t *addr, uint32_t timeout_ms);
+int haus_platform_wait_readable(haus_socket_t fd, uint32_t timeout_ms);
+/** Opens a UDP socket for `addr`'s family, with a receive timeout (0: none); HAUS_INVALID_SOCKET on failure. */
+haus_socket_t haus_platform_udp_open(const haus_net_addr_t *addr, uint32_t timeout_ms);
 /** Sends one datagram to `addr`; returns its length, or a value <= 0 on failure. */
-int haus_platform_udp_send(int fd, const haus_net_addr_t *addr, const uint8_t *buf, size_t len);
+int haus_platform_udp_send(haus_socket_t fd, const haus_net_addr_t *addr, const uint8_t *buf, size_t len);
 /**
  * Receives one datagram from any sender; a longer one is cut to `cap`. Returns its length, which
  * is 0 for an empty one, or < 0 on failure or timeout.
  */
-int haus_platform_udp_recv(int fd, uint8_t *buf, size_t cap);
-/** Closes a TCP or UDP descriptor. */
-void haus_platform_close(int fd);
+int haus_platform_udp_recv(haus_socket_t fd, uint8_t *buf, size_t cap);
+/** Closes a TCP or UDP socket handle. */
+void haus_platform_close(haus_socket_t fd);
 
 #ifdef __cplusplus
 }

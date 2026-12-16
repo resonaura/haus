@@ -56,6 +56,42 @@ jobs:
         run: PATH="$GITHUB_WORKSPACE/.venv/bin:$PATH" pnpm check
       - name: Check Dev release and deployment boundaries
         run: node --test scripts/deploy/config.test.ts scripts/updates/release.test.ts scripts/supervisor/native.test.ts scripts/supervisor/docker-cluster.test.ts
+  native-windows:
+    name: native addon (windows ${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            arch: x64
+            vs_arch: amd64
+          - os: windows-11-arm
+            arch: arm64
+            vs_arch: arm64
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '26'
+      - name: Build and test @haus/native Node-API addon with MSVC + Winsock2
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vsPath) { $vsPath = & $vswhere -latest -products * -property installationPath }
+          & "$vsPath\Common7\Tools\Launch-VsDevShell.ps1" -Arch ${{ matrix.vs_arch }} -SkipAutomaticLocation
+          $ver = (node -v).Trim()
+          $devDir = Join-Path $env:RUNNER_TEMP "node-dev-$ver-${{ matrix.arch }}"
+          New-Item -ItemType Directory -Force -Path $devDir | Out-Null
+          curl.exe -fsSL "https://nodejs.org/dist/$ver/node-$ver-headers.tar.gz" -o "$devDir\headers.tar.gz"
+          tar.exe -xzf "$devDir\headers.tar.gz" -C $devDir
+          curl.exe -fsSL "https://nodejs.org/dist/$ver/win-${{ matrix.arch }}/node.lib" -o "$devDir\node.lib"
+          $env:NODE_INCLUDE = "$devDir\node-$ver\include\node"
+          $env:NODE_LIB = "$devDir\node.lib"
+          node packages/native/bindings/node/build.ts
+          node packages/native/bindings/node/native.test.ts
   mobile:
     name: mobile JS (${{ matrix.platform }})
     runs-on: ubuntu-24.04

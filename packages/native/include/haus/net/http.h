@@ -36,7 +36,7 @@ typedef struct {
 
 typedef struct {
     void *tls_ctx;
-    int (*connect_tls)(void *ctx, int fd, const char *sni_host);
+    int (*connect_tls)(void *ctx, haus_socket_t fd, const char *sni_host);
     int (*send_tls)(void *ctx, const uint8_t *buf, size_t len);
     int (*recv_tls)(void *ctx, uint8_t *buf, size_t len);
     void (*close_tls)(void *ctx);
@@ -49,11 +49,11 @@ typedef struct {
     int (*recv_some)(void *ctx, uint8_t *buf, size_t cap);
 } haus_http_stream_t;
 
-/** Checks the policy (and a non-zero port), then opens a TCP connection; -1 when refused. */
-int haus_net_tcp_connect(const haus_net_policy_t *policy, const haus_net_addr_t *addr,
-                         uint32_t required_cap, uint32_t timeout_ms);
-bool haus_net_send_all(int fd, const haus_tls_ops_t *tls, const uint8_t *buf, size_t len);
-int haus_net_recv_some(int fd, const haus_tls_ops_t *tls, uint8_t *buf, size_t cap);
+/** Checks the policy (and a non-zero port), then opens a TCP connection; HAUS_INVALID_SOCKET when refused. */
+haus_socket_t haus_net_tcp_connect(const haus_net_policy_t *policy, const haus_net_addr_t *addr,
+                                   uint32_t required_cap, uint32_t timeout_ms);
+bool haus_net_send_all(haus_socket_t fd, const haus_tls_ops_t *tls, const uint8_t *buf, size_t len);
+int haus_net_recv_some(haus_socket_t fd, const haus_tls_ops_t *tls, uint8_t *buf, size_t cap);
 
 /**
  * Writes a request head for `addr` with a terminator; returns its length, or 0 when it does not

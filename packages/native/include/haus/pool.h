@@ -11,6 +11,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "haus/platform/net.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -64,7 +66,7 @@ typedef struct {
     uint8_t critical_automation;
     uint8_t proto_tag; // 1=HTTP, 2=HTTPS, 3=MQTT, 4=HAP, 5=MATTER
     uint32_t device_id;
-    int fd;
+    haus_socket_t fd;
     uint64_t last_used_mono_ms;
 } haus_conn_slot_t;
 
@@ -81,7 +83,7 @@ void haus_conn_pool_init(haus_conn_pool_t *cp);
  * NULL when every slot is critical.
  */
 haus_conn_slot_t *haus_conn_pool_acquire(haus_conn_pool_t *cp, uint32_t device_id, uint8_t proto_tag,
-                                         bool critical, uint64_t now_mono_ms, int *evicted_fd);
+                                         bool critical, uint64_t now_mono_ms, haus_socket_t *evicted_fd);
 
 // Capped exponential reconnect backoff (1 s, 2 s, 4 s ... capped at max_ms).
 typedef struct {

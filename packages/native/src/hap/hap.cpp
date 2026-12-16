@@ -58,12 +58,12 @@ static_assert([] {
 }());
 
 struct TcpStream {
-    int fd = -1;
+    haus_socket_t fd = HAUS_INVALID_SOCKET;
     bool sendAll(std::span<const std::uint8_t> data) {
-        return data.empty() || (fd >= 0 && haus_net_send_all(fd, nullptr, data.data(), data.size()));
+        return data.empty() || (haus_socket_valid(fd) && haus_net_send_all(fd, nullptr, data.data(), data.size()));
     }
     int recvSome(std::span<std::uint8_t> out) {
-        return (fd < 0 || out.empty()) ? -1 : haus_net_recv_some(fd, nullptr, out.data(), out.size());
+        return (!haus_socket_valid(fd) || out.empty()) ? -1 : haus_net_recv_some(fd, nullptr, out.data(), out.size());
     }
 };
 
@@ -77,7 +77,7 @@ struct SessionState {
     haus_hap_item_fn onEvent = nullptr;
     void *eventCtx = nullptr;
 
-    SessionState(int fd, const Keys &keys, const abi::Host &h, haus_hap_item_fn fn, void *ctx)
+    SessionState(haus_socket_t fd, const Keys &keys, const abi::Host &h, haus_hap_item_fn fn, void *ctx)
         : tcp{fd}, session(tcp, keys), reader(buf), host(h), onEvent(fn), eventCtx(ctx) {}
 };
 
@@ -98,13 +98,13 @@ struct IdentGuard {
 };
 
 struct FdGuard {
-    int fd = -1;
+    haus_socket_t fd = HAUS_INVALID_SOCKET;
     ~FdGuard() {
-        if (fd >= 0) haus_platform_close(fd);
+        if (haus_socket_valid(fd)) haus_platform_close(fd);
     }
-    int release() {
-        const int out = fd;
-        fd = -1;
+    haus_socket_t release() {
+        const haus_socket_t out = fd;
+        fd = HAUS_INVALID_SOCKET;
         return out;
     }
 };
@@ -141,9 +141,9 @@ SessionState *active(haus_hap_session_t *s, haus_hap_error_t *err) {
 
 void drop(SessionState &st) {
     st.session.end();
-    if (st.tcp.fd >= 0) {
+    if (haus_socket_valid(st.tcp.fd)) {
         haus_platform_close(st.tcp.fd);
-        st.tcp.fd = -1;
+        st.tcp.fd = HAUS_INVALID_SOCKET;
     }
 }
 
@@ -175,13 +175,13 @@ bool isCameraAdvert(const haus_hap_advert_t &ad) {
     return false;
 }
 
-int openHapSocket(const haus_net_policy_t *policy, const haus_net_addr_t *addr, haus_hap_error_t *err) {
+haus_socket_t openHapSocket(const haus_net_policy_t *policy, const haus_net_addr_t *addr, haus_hap_error_t *err) {
     if (!haus_net_policy_check(policy, addr, HAUS_NET_CAP_HAP)) {
         abi::report(err, HAUS_HAP_POLICY);
-        return -1;
+        return HAUS_INVALID_SOCKET;
     }
-    const int fd = haus_net_tcp_connect(policy, addr, HAUS_NET_CAP_HAP, kHapTimeoutMs);
-    if (fd < 0) abi::report(err, HAUS_HAP_TRANSPORT);
+    const haus_socket_t fd = haus_net_tcp_connect(policy, addr, HAUS_NET_CAP_HAP, kHapTimeoutMs);
+    if (!haus_socket_valid(fd)) abi::report(err, HAUS_HAP_TRANSPORT);
     return fd;
 }
 
@@ -320,7 +320,7 @@ bool haus_hap_pair_setup(const haus_net_policy_t *policy, const haus_net_addr_t 
         opt.withAuth = advert->hardware_auth;
     }
     FdGuard sock{openHapSocket(policy, addr, err)};
-    if (sock.fd < 0) return false;
+    if (!haus_socket_valid(sock.fd)) return false;
     auto *raw = static_cast<std::uint8_t *>(work);
     std::memset(raw, 0, sizeof(PairingWork));
     WorkGuard workGuard{raw, sizeof(PairingWork)};
@@ -352,7 +352,7 @@ bool haus_hap_pair_verify(const haus_net_policy_t *policy, const haus_net_addr_t
     }
     IdentGuard identGuard{*ident};
     FdGuard sock{openHapSocket(policy, addr, err)};
-    if (sock.fd < 0) return false;
+    if (!haus_socket_valid(sock.fd)) return false;
     auto *raw = static_cast<std::uint8_t *>(work);
     std::memset(raw, 0, sizeof(PairingWork));
     WorkGuard workGuard{raw, sizeof(PairingWork)};
