@@ -10,7 +10,16 @@ export IDF_PYTHON_ENV_PATH="$IDF_TOOLS_PATH/python_env/idf5.5_py3.12_env"
 export PATH="$IDF_PYTHON_ENV_PATH/bin:$IDF_PATH/tools:$PATH"
 for dir in "$IDF_TOOLS_PATH"/tools/*/*/*/bin; do export PATH="$dir:$PATH"; done
 export ESP_ROM_ELF_DIR="$IDF_TOOLS_PATH/tools/esp-rom-elfs/20241011"
-export SOURCE_DATE_EPOCH=$(git -C "$root" log -1 --format=%ct)
+if [ -z "${SOURCE_DATE_EPOCH:-}" ]; then
+  source_date_epoch="$(git -c safe.directory="$root" -C "$root" log -1 --format=%ct)"
+else
+  source_date_epoch="$SOURCE_DATE_EPOCH"
+fi
+if [[ ! "$source_date_epoch" =~ ^[0-9]+$ ]] || [ "$source_date_epoch" -gt 253402300799 ]; then
+  echo "REPRODUCIBILITY FAILURE: invalid SOURCE_DATE_EPOCH='${source_date_epoch}' (expected integer 0..253402300799)" >&2
+  exit 1
+fi
+export SOURCE_DATE_EPOCH="$source_date_epoch"
 role=$1
 chip=$2
 case "$role-$chip" in
