@@ -4,6 +4,8 @@ fctry,data,nvs,,64K
 nvs,data,nvs,,384K
 ota_0,app,ota_0,0x100000,4M
 ota_1,app,ota_1,,4M
-staging,data,0x40,,5M
+staging,data,0x40,,4M
 state,data,0x41,,1M
+domain,data,0x43,,512K
+journal,data,0x44,,512K
 kitsune,data,0x42,,1M

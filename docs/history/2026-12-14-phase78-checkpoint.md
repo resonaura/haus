@@ -152,7 +152,8 @@ PASS; Hub api/capabilities/foundation/cluster-servers 11 files / 48 PASS; mobile
 | `b5aaa947` | §5.2 Tuya LAN 3.3/3.4 in C++23; §6.1 AES interface with OpenSSL and mbedTLS adapters; four fixes                                                 | DIFFERENTIAL_VERIFIED over loopback TCP, 79/84 mutations; adapters vs FIPS-197/SP 800-38A and each other   |
 | `67540c0d` | CI: vision worker objects no longer tracked (stale Mach-O objects broke the Linux build)                                                         | CI_FIX (clean make PASS locally; CI `check` PASS)                                                          |
 | `45f012a0` | Stage A WIP remote backup on `wip/phase78-hap-checkpoint` preserving interrupted pairing + HAP-IP migration (66 files)                           | REMOTE_BACKUP_VERIFIED (`origin/wip/phase78-hap-checkpoint`)                                               |
-| _next_     | Stage B: completed §5.2/§6.1/§7.2 HomeKit pairing crypto + HAP-IP C++23 controller (`src/hap/hap.cpp`, bounded `slice`, `wait_readable`, callers) | DIFFERENTIAL_VERIFIED (`crypto`, `pairing`, `hap` ASan+UBSan PASS), `hap_matter_e2e` PASS, `main-esp32` BUILD_VERIFIED (795,456 B, .bss 41,160 B, timing PASS) |
+| `f439bae6` | Stage B: completed §5.2/§6.1/§7.2 HomeKit pairing crypto + HAP-IP C++23 controller (`src/hap/hap.cpp`, bounded `slice`, `wait_readable`, callers) | DIFFERENTIAL_VERIFIED (`crypto`, `pairing`, `hap` ASan+UBSan PASS), `hap_matter_e2e` PASS, `main-esp32` BUILD_VERIFIED (795,456 B, .bss 41,160 B, timing PASS) |
+| _next_     | Stages C–E: embedded domain store (`src/domain`), compact history journal (`src/journal`), SoftAP/NO-BT auth & sessions (`src/auth`), autonomous `haus_hub_t` (`src/hub`), unified `HUB_ROUTES` API + `/api/live` WS (`src/api`), `nano-main` production wiring + mDNS + `domain`/`journal` partitions | HOST_VERIFIED (`domain`, `hub` 12/12 vertical slice ASan+UBSan PASS), BUILD_VERIFIED (`main-esp32`: 889,936 B, 43% OTA free, static DRAM 34,252 B, .bss 17,336 B [-23.8 KB], 0 BT symbols, timing PASS) |
 
 Live audit (read-only, `docs/history/2026-12-14-phase78-live-audit.md`): the busy "MainThread" is
 the Hub itself (≈770 MB RSS); two identical idle Kitsune Python workers held ≈408 MB PSS — the
@@ -165,15 +166,14 @@ sequentially on `main` (8 GiB RAM, usage limits).
 
 ## Next actions
 
-1. Stage C — Embedded domain storage (`packages/native/include/haus/storage/domain.hpp`, `src/domain/domain.cpp`) and Nano/Mini production runtime composition (`packages/native/include/haus/runtime/hub.hpp`, `src/hub/hub.cpp`).
-2. Stage D & E — Secure local provisioning (SoftAP/NO-BT), unique Hub identity, authentication/sessions, mDNS advertisement, HTTP/HTTPS+WS local API reusing `HUB_ROUTES`, and first genuine autonomous Nano vertical slice (Shelly/WLED E2E + reboot/network recovery).
-3. Stage F — Real `esp_matter@1.6.1` integration in production Nano/Mini runtime, HomeKit persistent pairings, MQTT lifecycle, registry-driven native drivers (removing hardcoded zero Tuya key), ESPHome Native API, FoxyIR.
-4. Stage G — Node-API bindings (`packages/native/bindings/node/`) and NestJS Full Hub native consumption (scheduler, state cache, automation, recovery, command coalescing, protocols).
-5. Stage H — Embedded heterogeneous cluster participation (membership, leases, fencing, placement, transfer) + distributed history stream & `/api/sync/ack` storage delegation.
-6. Stage I — Capability-aware Mobile/Desktop/Web clients (`HubCapabilitiesService` cluster delegation + `CapabilityGuard` fail-closed fix) + persistent client replicas & background sync.
-7. Stage J & K — Hybrid PQ pairing (X25519 + ML-KEM-768 + ML-DSA), signed OTA distribution catalog, client-assisted scoped jobs, continuous CVE/supply-chain CI, NVR ARM64/CI fixes, fair HAUS vs HA benchmark framework & Virtual Device Lab.
-8. Stage L — Comprehensive final verification (`pnpm check`, native tests, firmware matrix, budgets, emulators, chaos/soak, final report `docs/history/2026-12-14-phase78-unified-native-hub.md`).
+1. Stage F — Real `esp_matter@1.6.1` integration in production Nano/Mini runtime, HomeKit persistent pairings, MQTT lifecycle, registry-driven native drivers (removing hardcoded zero Tuya key), ESPHome Native API, FoxyIR.
+2. Stage G — Node-API bindings (`packages/native/bindings/node/`) and NestJS Full Hub native consumption (scheduler, state cache, automation, recovery, command coalescing, protocols).
+3. Stage H — Embedded heterogeneous cluster participation (membership, leases, fencing, placement, transfer) + distributed history stream & `/api/sync/ack` storage delegation.
+4. Stage I — Capability-aware Mobile/Desktop/Web clients (`HubCapabilitiesService` cluster delegation + `CapabilityGuard` fail-closed fix) + persistent client replicas & background sync.
+5. Stage J & K — Hybrid PQ pairing (X25519 + ML-KEM-768 + ML-DSA), signed OTA distribution catalog, client-assisted scoped jobs, continuous CVE/supply-chain CI, NVR ARM64/CI fixes, fair HAUS vs HA benchmark framework & Virtual Device Lab.
+6. Stage L — Comprehensive final verification (`pnpm check`, native tests, firmware matrix, budgets, emulators, chaos/soak, final report `docs/history/2026-12-14-phase78-unified-native-hub.md`).
 
 Open blockers / owner decisions preserved:
+- `main-esp32` production binary budget: wiring real SoftAP/STA provisioning, `esp_http_server` + WebSocket, domain store, journal, auth, hub runtime, API router, and mDNS moved `main-esp32` from 795,456 B (skeleton) to 889,936 B (43% of 1.5 MiB OTA slot still free; static DRAM dropped 23.8 KB to 34,252 B and `.bss` dropped 23.8 KB to 17,336 B). Proposed budget update to 950,000 B (minOtaHeadroomPct 38%) documented pending owner approval; `budgets.json` untouched.
 - `main-esp32p4` / `main-c6-esp32p4`: libsodium (+69 KB) pushed the binary to 668,784 B (+8,784 B over the 660,000 B CI budget, while 89% of the 6 MiB OTA slot remains free); budget untouched pending owner decision.
 - KazumiGX external pin: macOS GPUIX screenshot check requires a `test-support` build of `@kgx/native` and legacy Linux host shader path fixes live in newer KGX commits outside HAUS scope.

@@ -28,6 +28,7 @@ cd "$out"
 cp "$nano/targets/CMakeLists.txt" "$nano/targets/sodium.cmake" .
 node "$root/packages/native/tools/health.ts" --check
 cp "$src/main.c" main/
+for hdr in "$src"/*.h; do [ -f "$hdr" ] && cp "$hdr" main/; done
 if [ "$role" = main ] || [ "$role" = net ]; then
   # Native core headers. main builds every C ABI unit (main/CMakeLists.txt globs native/); the
   # network coprocessor builds only the health frames it answers.
@@ -106,10 +107,12 @@ CONFIG_MBEDTLS_CHACHA20_C=y
 CONFIG_MBEDTLS_POLY1305_C=y
 CONFIG_MBEDTLS_CHACHAPOLY_C=y
 CONFIG_MBEDTLS_HKDF_C=y
+CONFIG_HTTPD_WS_SUPPORT=y
+CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024
 EOF
   cat > main/CMakeLists.txt <<'EOF'
 file(GLOB haus_native "${CMAKE_CURRENT_LIST_DIR}/native/*.cpp")
-idf_component_register(SRCS "main.c" ${haus_native} "net/matter.c" INCLUDE_DIRS "." "net" "kitsune")
+idf_component_register(SRCS "main.c" ${haus_native} INCLUDE_DIRS "." "net" "kitsune")
 EOF
   if [ -n "$drv_defs" ]; then
     printf 'target_compile_definitions(${COMPONENT_LIB} PRIVATE %s)\n' "$drv_defs" >> main/CMakeLists.txt

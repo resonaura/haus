@@ -7,5 +7,7 @@ coredump,data,coredump,,256K
 ota_0,app,ota_0,0x100000,6M
 ota_1,app,ota_1,,6M
 staging,data,0x40,,12M
-state,data,0x41,,4M
+state,data,0x41,,1M
+domain,data,0x43,,2M
+journal,data,0x44,,1M
 kitsune,data,0x42,,3M

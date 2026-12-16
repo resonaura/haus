@@ -1,0 +1,241 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
+
+/*
+ * Autonomous embedded Hub runtime composition (C ABI).
+ * Unites the Native Core subsystems—domain storage, history journal, local auth/provisioning,
+ * device admission & registry, state cache, adaptive network scheduler, automation engine,
+ * Wi-Fi recovery FSM (CSPRNG-seeded), MQTT client, persisted HomeKit pairings, pluggable
+ * Matter controller port, and live event dispatch—into a single operational Hub lifecycle.
+ */
+
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "haus/auth/auth.h"
+#include "haus/automation.h"
+#include "haus/camera.h"
+#include "haus/clock.h"
+#include "haus/diag.h"
+#include "haus/net/hap.h"
+#include "haus/net/mqtt.h"
+#include "haus/policy.h"
+#include "haus/protocols.h"
+#include "haus/recovery.h"
+#include "haus/runtime/admission.h"
+#include "haus/runtime/capabilities.h"
+#include "haus/scheduler.h"
+#include "haus/state.h"
+#include "haus/storage/domain.h"
+#include "haus/storage/journal.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#if defined(CONFIG_IDF_TARGET_ESP32) || defined(HAUS_EMBEDDED_COMPACT)
+#define HAUS_HUB_MAX_HAP_PEERS 4U
+#define HAUS_HUB_MAX_ROOMS 16U
+#else
+#define HAUS_HUB_MAX_HAP_PEERS 16U
+#define HAUS_HUB_MAX_ROOMS 32U
+#endif
+
+#define HAUS_HUB_NAME_MAX 32U
+#define HAUS_HUB_ROOM_ID_MAX 24U
+#define HAUS_HUB_TOPIC_MAX 48U
+#define HAUS_HUB_CRED_MAX 32U
+
+/* Standard endpoint property IDs in state cache and history journal. */
+#define HAUS_PROP_ON_OFF 0U
+#define HAUS_PROP_LEVEL 1U
+#define HAUS_PROP_POWER_W 2U
+#define HAUS_PROP_COLOR_K 3U
+
+/* Standard command IDs for haus_hub_device_command and automation steps. */
+#define HAUS_CMD_SET_ON_OFF 1U
+#define HAUS_CMD_SET_LEVEL 2U
+#define HAUS_CMD_TOGGLE 3U
+
+typedef enum {
+    HAUS_LIVE_STATE_DELTA = 1,
+    HAUS_LIVE_DEVICE_CHANGE = 2,
+    HAUS_LIVE_CAPS_CHANGE = 3,
+    HAUS_LIVE_PAIRING_REQ = 4,
+    HAUS_LIVE_AUTOMATION_RUN = 5,
+} haus_live_event_kind_t;
+
+typedef void (*haus_hub_live_fn)(void *ctx, haus_live_event_kind_t kind, uint32_t entity_id,
+                                 const char *detail);
+
+/** Pluggable real Matter controller port (wired to esp_matter@1.6.1 on firmware, or mock on host). */
+typedef struct {
+    void *ctx;
+    bool (*is_ready)(void *ctx);
+    bool (*commission_on_network)(void *ctx, uint64_t node_id, uint32_t setup_pin,
+                                  uint16_t discriminator, haus_camera_evidence_t *out_evidence);
+    bool (*write_on_off)(void *ctx, uint64_t node_id, uint16_t endpoint_id, bool on);
+    bool (*read_on_off)(void *ctx, uint64_t node_id, uint16_t endpoint_id, bool *out_on);
+    bool (*remove_node)(void *ctx, uint64_t node_id);
+} haus_matter_port_t;
+
+typedef struct {
+    bool in_use;
+    uint32_t device_id;
+    char name[HAUS_HUB_NAME_MAX];
+    char room_id[HAUS_HUB_ROOM_ID_MAX];
+    uint8_t channel;   /* relay/switch index or Tuya DP / Matter endpoint */
+    uint8_t proto_ver; /* e.g., 33 or 34 for Tuya */
+    uint64_t hap_aid;
+    uint64_t hap_iid;
+    uint64_t matter_node_id;
+    char mqtt_cmd_topic[HAUS_HUB_TOPIC_MAX];
+    char mqtt_state_topic[HAUS_HUB_TOPIC_MAX];
+    bool has_credential;
+} haus_hub_device_meta_t;
+
+typedef struct {
+    bool in_use;
+    uint32_t device_id;
+    haus_hap_peer_t peer;
+} haus_hub_hap_slot_t;
+
+typedef struct {
+    bool in_use;
+    char room_id[HAUS_HUB_ROOM_ID_MAX];
+    char name[HAUS_HUB_NAME_MAX];
+} haus_hub_room_t;
+
+typedef struct {
+    bool configured;
+    haus_net_addr_t broker;
+    char username[32];
+    char topic_prefix[32];
+    uint64_t next_reconnect_ms;
+} haus_hub_mqtt_cfg_t;
+
+typedef struct {
+    haus_block_flash_ops_t domain_flash;
+    haus_block_flash_ops_t journal_flash;
+    haus_trust_domain_t trust_domain;
+    uint8_t storage_key[HAUS_TRUST_KEY_BYTES];
+    bool nvs_encrypted;
+    bool allow_loopback; /* false in production; true only in isolated host loopback tests */
+    haus_matter_port_t matter;
+    haus_hub_live_fn on_live;
+    void *live_ctx;
+} haus_hub_config_t;
+
+typedef struct {
+    uint32_t device_id; /* 0 = auto-assign */
+    haus_local_proto_t proto;
+    haus_net_addr_t addr;
+    const char *name;
+    const char *stable_id;
+    const char *room_id;
+    uint8_t channel;
+    uint8_t proto_ver;
+    uint64_t hap_aid;
+    uint64_t hap_iid;
+    uint64_t matter_node_id;
+    const char *mqtt_cmd_topic;
+    const char *mqtt_state_topic;
+    const uint8_t *credential; /* e.g., real 16-byte Tuya local key; stored encrypted */
+    size_t credential_len;
+    const haus_camera_evidence_t *camera_evidence;
+} haus_hub_device_spec_t;
+
+typedef struct {
+    bool booted;
+    bool nvs_encrypted;
+    haus_trust_domain_t trust_domain;
+    uint64_t boot_mono_ms;
+    uint64_t next_trigger_seq;
+    uint32_t next_device_id;
+    uint32_t boot_count;
+    uint32_t caps_rev;
+    uint32_t poll_ok_count;
+    uint32_t poll_err_count;
+    uint32_t cmd_ok_count;
+    uint32_t cmd_err_count;
+
+    haus_capabilities_t caps;
+    haus_domain_store_t store;
+    haus_journal_t journal;
+    haus_hub_auth_t auth;
+    haus_clock_t clock;
+    haus_diag_ring_t diag;
+    haus_net_policy_t policy;
+    haus_local_registry_t devices;
+    haus_hub_device_meta_t device_meta[HAUS_LOCAL_MAX_DEVICES];
+    haus_hub_room_t rooms[HAUS_HUB_MAX_ROOMS];
+    haus_state_cache_t state;
+    haus_net_scheduler_t sched;
+    haus_auto_engine_t automations;
+    haus_wifi_recovery_t wifi_rec;
+    haus_mqtt_client_t mqtt;
+    haus_hub_mqtt_cfg_t mqtt_cfg;
+    haus_hap_identity_t hap_id;
+    bool hap_id_ready;
+    haus_hub_hap_slot_t hap_peers[HAUS_HUB_MAX_HAP_PEERS];
+    haus_matter_port_t matter;
+    haus_hub_live_fn on_live;
+    void *live_ctx;
+} haus_hub_t;
+
+/** Boots the autonomous Hub: mounts storage & journal, initializes auth, restores all state. */
+bool haus_hub_boot(haus_hub_t *hub, const haus_hub_config_t *cfg, uint64_t now_ms);
+
+/** Cleanly shuts down active network sessions and zeroizes in-RAM secrets. */
+void haus_hub_shutdown(haus_hub_t *hub);
+
+/** Periodic runtime tick: clock, auth window, automations, scheduler, due polls, recovery, MQTT. */
+uint32_t haus_hub_tick(haus_hub_t *hub, uint64_t now_ms, size_t max_polls);
+
+/** Admits (with mandatory camera gate), persists, and schedules a device for polling/control. */
+haus_admit_result_t haus_hub_device_add(haus_hub_t *hub, const haus_hub_device_spec_t *spec,
+                                        uint64_t now_ms, uint32_t *out_device_id,
+                                        uint32_t *out_camera_signals);
+
+/** Removes a device, its credentials, HAP pairing slot, and persists deletion tombstones. */
+bool haus_hub_device_remove(haus_hub_t *hub, uint32_t device_id);
+
+/** Finds device metadata by ID (or NULL). */
+const haus_hub_device_meta_t *haus_hub_device_meta(const haus_hub_t *hub, uint32_t device_id);
+
+/** Executes a real protocol command on `device_id`, updates state & journal, triggers automations. */
+haus_cmd_result_t haus_hub_device_command(haus_hub_t *hub, uint32_t device_id, uint16_t command_id,
+                                          int32_t arg_i32, uint64_t now_ms);
+
+/** Polls live device state over its protocol, updates state cache, journal & automations. */
+bool haus_hub_poll_device(haus_hub_t *hub, uint32_t device_id, uint64_t now_ms);
+
+/** Persists a room record and updates in-RAM index. */
+bool haus_hub_room_upsert(haus_hub_t *hub, const char *room_id, const char *name);
+bool haus_hub_room_delete(haus_hub_t *hub, const char *room_id);
+
+/** Persists and registers a scene; `haus_hub_scene_activate` executes its actions. */
+bool haus_hub_scene_upsert(haus_hub_t *hub, const haus_scene_t *scene);
+bool haus_hub_scene_activate(haus_hub_t *hub, uint32_t scene_id, uint64_t now_ms);
+
+/** Persists and registers/removes an autonomous automation rule. */
+bool haus_hub_rule_upsert(haus_hub_t *hub, const haus_rule_t *rule);
+bool haus_hub_rule_delete(haus_hub_t *hub, uint32_t rule_id);
+
+/** Configures and persists MQTT broker connection (password stored encrypted). */
+bool haus_hub_mqtt_configure(haus_hub_t *hub, const haus_net_addr_t *broker, const char *username,
+                             const char *password, const char *topic_prefix);
+
+/** Persists a paired HomeKit accessory for `device_id` so pairings survive reboots. */
+bool haus_hub_hap_store_peer(haus_hub_t *hub, uint32_t device_id, const haus_hap_peer_t *peer);
+
+/** Wi-Fi lifecycle notifications integrated with recovery FSM and post-reconnect reconciliation. */
+void haus_hub_on_wifi_got_ip(haus_hub_t *hub, uint64_t now_ms, bool wan_reachable);
+haus_wifi_rec_decision_t haus_hub_on_wifi_lost(haus_hub_t *hub, haus_rec_reason_t reason,
+                                               uint64_t now_ms);
+
+#ifdef __cplusplus
+}
+#endif

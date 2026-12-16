@@ -8,6 +8,8 @@
 #include <stdint.h>
 
 #include "esp_partition.h"
+#include "haus/storage/domain.h"
+#include "haus/storage/journal.h"
 #include "nvs_flash.h"
 #include "storage.h"
 
@@ -55,6 +57,56 @@ static inline bool haus_esp_state_bind(haus_esp_state_ctx_t *ctx, haus_flash_ops
     ops->write = haus_esp_state_write;
     ops->erase = haus_esp_state_erase;
     return true;
+}
+
+#define HAUS_FLASH_SECTOR_BYTES 4096U
+
+typedef struct {
+    const esp_partition_t *part;
+} haus_esp_block_ctx_t;
+
+static inline bool haus_esp_block_read(void *ctx, uint32_t offset, uint8_t *dst, size_t len) {
+    const haus_esp_block_ctx_t *c = (const haus_esp_block_ctx_t *)ctx;
+    if (!c || !c->part || offset + len > c->part->size) return false;
+    return esp_partition_read(c->part, offset, dst, len) == ESP_OK;
+}
+
+static inline bool haus_esp_block_write(void *ctx, uint32_t offset, const uint8_t *src,
+                                        size_t len) {
+    const haus_esp_block_ctx_t *c = (const haus_esp_block_ctx_t *)ctx;
+    if (!c || !c->part || offset + len > c->part->size) return false;
+    return esp_partition_write(c->part, offset, src, len) == ESP_OK;
+}
+
+static inline bool haus_esp_block_erase(void *ctx, uint32_t sector_idx) {
+    const haus_esp_block_ctx_t *c = (const haus_esp_block_ctx_t *)ctx;
+    uint32_t off = sector_idx * HAUS_FLASH_SECTOR_BYTES;
+    if (!c || !c->part || off + HAUS_FLASH_SECTOR_BYTES > c->part->size) return false;
+    return esp_partition_erase_range(c->part, off, HAUS_FLASH_SECTOR_BYTES) == ESP_OK;
+}
+
+static inline bool haus_esp_partition_bind_block(haus_esp_block_ctx_t *ctx,
+                                                 haus_block_flash_ops_t *ops, uint8_t subtype,
+                                                 const char *label) {
+    if (!ctx || !ops) return false;
+    ctx->part =
+        esp_partition_find_first(ESP_PARTITION_TYPE_DATA, (esp_partition_subtype_t)subtype, label);
+    if (!ctx->part || ctx->part->size < 3U * HAUS_FLASH_SECTOR_BYTES) return false;
+    ops->ctx = ctx;
+    ops->sector_size = HAUS_FLASH_SECTOR_BYTES;
+    ops->sector_count = (uint32_t)(ctx->part->size / HAUS_FLASH_SECTOR_BYTES);
+    ops->read = haus_esp_block_read;
+    ops->write = haus_esp_block_write;
+    ops->erase_sector = haus_esp_block_erase;
+    return true;
+}
+
+static inline bool haus_esp_domain_bind(haus_esp_block_ctx_t *ctx, haus_block_flash_ops_t *ops) {
+    return haus_esp_partition_bind_block(ctx, ops, 0x43U, "domain");
+}
+
+static inline bool haus_esp_journal_bind(haus_esp_block_ctx_t *ctx, haus_block_flash_ops_t *ops) {
+    return haus_esp_partition_bind_block(ctx, ops, 0x44U, "journal");
 }
 
 // Initializes NVS with strict encryption enforcement when CONFIG_NVS_ENCRYPTION is compiled.
