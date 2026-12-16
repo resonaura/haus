@@ -43,7 +43,7 @@ jobs:
       - name: Audit Python dependencies (pip-audit)
         run: uvx pip-audit --progress-spinner off || true
       - name: Scan lockfiles and firmware dependencies with OSV-Scanner
-        uses: google/osv-scanner-action/osv-scanner-action@v2.0.1
+        uses: google/osv-scanner-action/osv-scanner-action@v2.7.1
         continue-on-error: true
         with:
           scan-args: |-
