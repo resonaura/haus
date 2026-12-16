@@ -34,19 +34,19 @@ inline const char *findClusterProvider(const haus_hub_t &hub, std::uint16_t cap)
 }
 
 /** Writes one canonical capability entry with keys sorted alphabetically (`id`, `provider`, `reason`, `state`). */
-inline void writeCapEntry(wire::Text &w, bool &first, std::string_view id, std::string_view state,
-                          std::string_view reason = {}, std::string_view clusterProviderId = {}) {
+HAUS_API_NOINLINE inline void writeCapEntry(wire::Text &w, bool &first, const char *id, const char *state,
+                                            const char *reason = nullptr, const char *clusterProviderId = nullptr) {
     if (!first) w.put(',');
     first = false;
     w.put('{');
     bool f = true;
     kvStr(w, f, "id", id);
-    if (!clusterProviderId.empty()) {
+    if (clusterProviderId != nullptr && clusterProviderId[0] != '\0') {
         w.text(",\"provider\":{\"id\":");
         json::string(w, clusterProviderId);
         w.text(",\"kind\":\"cluster\"}");
     }
-    if (!reason.empty()) kvStr(w, f, "reason", reason);
+    if (reason != nullptr && reason[0] != '\0') kvStr(w, f, "reason", reason);
     kvStr(w, f, "state", state);
     w.put('}');
 }
@@ -61,58 +61,60 @@ inline void writeCanonicalCapsAndLimits(const haus_hub_t &hub, wire::Text &capsO
     const char *camPeer = findClusterProvider(hub, HAUS_CAP_CAMERA_LIVE);
     const char *storagePeer =
         hub.cluster.storage_provider_id[0] != '\0' ? hub.cluster.storage_provider_id : nullptr;
+    const char *storeState = hasStore ? "available" : "unavailable";
+    const char *storeReason = hasStore ? nullptr : "storage_unmounted";
+    const char *camState = camPeer != nullptr ? "delegated" : "unsupported";
+    const char *camReason = camPeer != nullptr ? nullptr : "hardware_policy";
 
+    struct CapRow {
+        const char *id;
+        const char *state;
+        const char *reason;
+        const char *provider;
+    };
+    const CapRow rows[] = {
+        {"hub.core", "available", nullptr, nullptr},
+        {"hub.storage", storeState, storeReason, nullptr},
+        {"hub.history", hasJournal ? "available" : "unavailable", hasJournal ? nullptr : "journal_unmounted", nullptr},
+        {"hub.backup", storeState, storeReason, nullptr},
+        {"hub.cluster", "available", nullptr, nullptr},
+        {"hub.cluster.storageProvider", storagePeer != nullptr ? "delegated" : "unsupported",
+         storagePeer != nullptr ? nullptr : "hardware_policy", storagePeer},
+        {"hub.live", "available", nullptr, nullptr},
+        {"hub.preferences", storeState, nullptr, nullptr},
+        {"home.rooms", storeState, nullptr, nullptr},
+        {"home.groups", storeState, nullptr, nullptr},
+        {"home.scenes", storeState, nullptr, nullptr},
+        {"automation.execute", "available", nullptr, nullptr},
+        {"automation.schedule", "available", nullptr, nullptr},
+        {"device.discovery", "available", nullptr, nullptr},
+        {"device.commissioning", "available", nullptr, nullptr},
+        {"protocol.matter.controller", matterReady ? "available" : "unavailable",
+         matterReady ? nullptr : "matter_not_initialized", nullptr},
+        {"protocol.homekit.ip", hub.hap_id_ready ? "available" : "unavailable", nullptr, nullptr},
+        {"protocol.homekit.ble", hasBle ? "available" : "hardware-missing", hasBle ? nullptr : "no_bluetooth_radio",
+         nullptr},
+        {"protocol.zigbee", hasZigbee ? "available" : "hardware-missing", hasZigbee ? nullptr : "no_zigbee_radio",
+         nullptr},
+        {"protocol.thread", hasThread ? "available" : "hardware-missing", hasThread ? nullptr : "no_thread_radio",
+         nullptr},
+        {"protocol.mqtt.client", hub.mqtt_cfg.configured ? "available" : "unconfigured", nullptr, nullptr},
+        {"integration.esphome", "available", nullptr, nullptr},
+        {"integration.native", "available", nullptr, nullptr},
+        {"radio.wifi", "available", nullptr, nullptr},
+        {"radio.bluetooth", hasBle ? "available" : "hardware-missing", hasBle ? nullptr : "no_bluetooth_radio",
+         nullptr},
+        {"camera.discovery", camState, camReason, camPeer},
+        {"camera.live", camState, camReason, camPeer},
+        {"camera.nvr", camState, camReason, camPeer},
+        {"system.ota", "available", nullptr, nullptr},
+        {"system.diagnostics", "available", nullptr, nullptr},
+        {"security.clientPairing", "available", nullptr, nullptr},
+        {"security.pqPairing", "not-compiled", "classical_pairing_only", nullptr},
+    };
     capsOut.put('[');
     bool first = true;
-    writeCapEntry(capsOut, first, "hub.core", "available");
-    writeCapEntry(capsOut, first, "hub.storage", hasStore ? "available" : "unavailable",
-                  hasStore ? "" : "storage_unmounted");
-    writeCapEntry(capsOut, first, "hub.history", hasJournal ? "available" : "unavailable",
-                  hasJournal ? "" : "journal_unmounted");
-    writeCapEntry(capsOut, first, "hub.backup", hasStore ? "available" : "unavailable",
-                  hasStore ? "" : "storage_unmounted");
-    writeCapEntry(capsOut, first, "hub.cluster", "available");
-    if (storagePeer != nullptr)
-        writeCapEntry(capsOut, first, "hub.cluster.storageProvider", "delegated", "", storagePeer);
-    else
-        writeCapEntry(capsOut, first, "hub.cluster.storageProvider", "unsupported", "hardware_policy");
-    writeCapEntry(capsOut, first, "hub.live", "available");
-    writeCapEntry(capsOut, first, "hub.preferences", hasStore ? "available" : "unavailable");
-    writeCapEntry(capsOut, first, "home.rooms", hasStore ? "available" : "unavailable");
-    writeCapEntry(capsOut, first, "home.groups", hasStore ? "available" : "unavailable");
-    writeCapEntry(capsOut, first, "home.scenes", hasStore ? "available" : "unavailable");
-    writeCapEntry(capsOut, first, "automation.execute", "available");
-    writeCapEntry(capsOut, first, "automation.schedule", "available");
-    writeCapEntry(capsOut, first, "device.discovery", "available");
-    writeCapEntry(capsOut, first, "device.commissioning", "available");
-    writeCapEntry(capsOut, first, "protocol.matter.controller", matterReady ? "available" : "unavailable",
-                  matterReady ? "" : "matter_not_initialized");
-    writeCapEntry(capsOut, first, "protocol.homekit.ip", hub.hap_id_ready ? "available" : "unavailable");
-    writeCapEntry(capsOut, first, "protocol.homekit.ble", hasBle ? "available" : "hardware-missing",
-                  hasBle ? "" : "no_bluetooth_radio");
-    writeCapEntry(capsOut, first, "protocol.zigbee", hasZigbee ? "available" : "hardware-missing",
-                  hasZigbee ? "" : "no_zigbee_radio");
-    writeCapEntry(capsOut, first, "protocol.thread", hasThread ? "available" : "hardware-missing",
-                  hasThread ? "" : "no_thread_radio");
-    writeCapEntry(capsOut, first, "protocol.mqtt.client", hub.mqtt_cfg.configured ? "available" : "unconfigured");
-    writeCapEntry(capsOut, first, "integration.esphome", "available");
-    writeCapEntry(capsOut, first, "integration.native", "available");
-    writeCapEntry(capsOut, first, "radio.wifi", "available");
-    writeCapEntry(capsOut, first, "radio.bluetooth", hasBle ? "available" : "hardware-missing",
-                  hasBle ? "" : "no_bluetooth_radio");
-    if (camPeer != nullptr) {
-        writeCapEntry(capsOut, first, "camera.discovery", "delegated", "", camPeer);
-        writeCapEntry(capsOut, first, "camera.live", "delegated", "", camPeer);
-        writeCapEntry(capsOut, first, "camera.nvr", "delegated", "", camPeer);
-    } else {
-        writeCapEntry(capsOut, first, "camera.discovery", "unsupported", "hardware_policy");
-        writeCapEntry(capsOut, first, "camera.live", "unsupported", "hardware_policy");
-        writeCapEntry(capsOut, first, "camera.nvr", "unsupported", "hardware_policy");
-    }
-    writeCapEntry(capsOut, first, "system.ota", "available");
-    writeCapEntry(capsOut, first, "system.diagnostics", "available");
-    writeCapEntry(capsOut, first, "security.clientPairing", "available");
-    writeCapEntry(capsOut, first, "security.pqPairing", "not-compiled", "classical_pairing_only");
+    for (const auto &r : rows) writeCapEntry(capsOut, first, r.id, r.state, r.reason, r.provider);
     capsOut.put(']');
 
     // Limits keys sorted alphabetically to match canonical() in TypeScript manifestRevision().

@@ -152,21 +152,38 @@ template <class T> bool finishSession(SessionState &st, const Result<T> &r, haus
     return abi::done(r, err);
 }
 
-auto eventSink(SessionState &st) {
-    return [&](const Item &item) {
-        if (st.onEvent != nullptr) st.onEvent(st.eventCtx, &item);
-    };
-}
+struct ItemSink {
+    haus_hap_item_fn fn = nullptr;
+    void *ctx = nullptr;
+    void operator()(const Item &item) const { if (fn != nullptr) fn(ctx, &item); }
+};
+
+ItemSink eventSink(SessionState &st) { return ItemSink{st.onEvent, st.eventCtx}; }
 
 /** Parses an EVENT/1.0 JSON body interleaved before a /pairings answer. */
 bool dispatchEventBody(SessionState &st, std::span<const std::uint8_t> body) {
-    auto sink = eventSink(st);
-    Items<decltype(sink)> items(sink);
+    ItemSink sink = eventSink(st);
+    Items<ItemSink> items(sink);
     haus::json::Reader<> jr;
     const auto fed = jr.feed(body, items);
     if (fed == haus::json::Status::Malformed || fed == haus::json::Status::TooDeep) return false;
     return jr.finish(items) == haus::json::Status::Done && items.ok();
 }
+
+struct PairingEventSink {
+    SessionState *st;
+    bool operator()(std::span<const std::uint8_t> body) const { return dispatchEventBody(*st, body); }
+};
+
+struct PutCapture {
+    std::uint64_t aid, iid;
+    bool seen = false;
+    std::int32_t itemStatus = status::kMissing;
+    static void onItem(void *ctx, const haus_hap_item_t *it) {
+        auto *cap = static_cast<PutCapture *>(ctx);
+        if (it->aid == cap->aid && it->iid == cap->iid) { cap->seen = true; cap->itemStatus = it->status; }
+    }
+};
 
 bool isCameraAdvert(const haus_hap_advert_t &ad) {
     if (ad.camera) return true;
@@ -192,27 +209,20 @@ bool putOne(haus_hap_session_t *s, uint64_t aid, uint64_t iid, const haus_hap_va
     std::array<char, 1024> body{};
     const std::size_t n = writeBody(aid, iid, value, ev, body);
     if (n == 0U) return failFault(err, HAUS_HAP_INPUT);
-    bool seen = false;
-    std::int32_t itemStatus = status::kMissing;
-    const auto onItem = [&](const Item &it) {
-        if (it.aid == aid && it.iid == iid) {
-            seen = true;
-            itemStatus = it.status;
-        }
-    };
+    PutCapture cap{aid, iid, false, status::kMissing};
     const auto r = exchange(st->session, st->reader, "PUT", "/characteristics", st->host.view(),
-                            std::span<const char>(body.data(), n), onItem, eventSink(*st));
+                            std::span<const char>(body.data(), n), ItemSink{PutCapture::onItem, &cap}, eventSink(*st));
     if (!r) return finishSession(*st, r, err);
     if (*r == 204U) {
         abi::report(err, HAUS_HAP_OK);
         return true;
     }
-    if (!seen) {
+    if (!cap.seen) {
         abi::report(err, Error{Fault::Malformed, 0U, *r, 0U, status::kMissing});
         return false;
     }
-    if (itemStatus != status::kSuccess) {
-        abi::report(err, Error{Fault::Accessory, 0U, *r, 0U, itemStatus});
+    if (cap.itemStatus != status::kSuccess) {
+        abi::report(err, Error{Fault::Accessory, 0U, *r, 0U, cap.itemStatus});
         return false;
     }
     abi::report(err, HAUS_HAP_OK);
@@ -409,9 +419,8 @@ bool haus_hap_read(haus_hap_session_t *s, const uint64_t (*ids)[2], size_t count
         count, [&](std::size_t i) -> std::pair<std::uint64_t, std::uint64_t> { return {ids[i][0], ids[i][1]}; },
         path);
     if (pathLen == 0U) return failFault(err, HAUS_HAP_INPUT);
-    const auto onItem = [&](const Item &it) { fn(ctx, &it); };
     const auto r = exchange(st->session, st->reader, "GET", std::string_view(path.data(), pathLen), st->host.view(), {},
-                            onItem, eventSink(*st));
+                            ItemSink{fn, ctx}, eventSink(*st));
     if (!r) return finishSession(*st, r, err);
     if (*r == 204U) {
         drop(*st);
@@ -451,8 +460,7 @@ bool haus_hap_pairing_add(haus_hap_session_t *s, const haus_hap_peer_t *peer, ha
     const auto p = peer != nullptr ? abi::peerOf(*peer) : std::nullopt;
     if (!p) return failFault(err, HAUS_HAP_INPUT);
     std::array<std::uint8_t, 192> req{};
-    const auto onEv = [&](std::span<const std::uint8_t> body) { return dispatchEventBody(*st, body); };
-    return finishSession(*st, addPairing(st->session, st->reader, *p, st->host.view(), req, onEv), err);
+    return finishSession(*st, addPairing(st->session, st->reader, *p, st->host.view(), req, PairingEventSink{st}), err);
 }
 
 bool haus_hap_pairing_remove(haus_hap_session_t *s, const char *id, haus_hap_error_t *err) {
@@ -462,8 +470,8 @@ bool haus_hap_pairing_remove(haus_hap_session_t *s, const char *id, haus_hap_err
     const auto parsed = len <= HAUS_HAP_ID_MAX ? Id::from(std::string_view(id, len)) : std::nullopt;
     if (!parsed) return failFault(err, HAUS_HAP_INPUT);
     std::array<std::uint8_t, 128> req{};
-    const auto onEv = [&](std::span<const std::uint8_t> body) { return dispatchEventBody(*st, body); };
-    return finishSession(*st, removePairing(st->session, st->reader, *parsed, st->host.view(), req, onEv), err);
+    return finishSession(*st, removePairing(st->session, st->reader, *parsed, st->host.view(), req, PairingEventSink{st}),
+                         err);
 }
 
 bool haus_hap_pairing_list(haus_hap_session_t *s, haus_hap_peer_t *out, size_t cap, size_t *count,
@@ -480,8 +488,7 @@ bool haus_hap_pairing_list(haus_hap_session_t *s, haus_hap_peer_t *out, size_t c
         ++written;
     };
     std::array<std::uint8_t, 32> req{};
-    const auto onEv = [&](std::span<const std::uint8_t> body) { return dispatchEventBody(*st, body); };
-    const auto r = listPairings(st->session, st->reader, st->host.view(), req, onPeer, onEv);
+    const auto r = listPairings(st->session, st->reader, st->host.view(), req, onPeer, PairingEventSink{st});
     if (!finishSession(*st, r, err)) return false;
     if (count != nullptr) *count = *r;
     return overflow ? failFault(err, HAUS_HAP_INPUT) : true;

@@ -86,7 +86,13 @@ inline bool parseFlatJson(const char *body, std::size_t len, FlatJson &out) {
     return r.finish(out) == json::Status::Done;
 }
 
-inline void kvStr(wire::Text &w, bool &first, std::string_view k, std::string_view v) {
+#if defined(__GNUC__) || defined(__clang__)
+#define HAUS_API_NOINLINE __attribute__((noinline))
+#else
+#define HAUS_API_NOINLINE
+#endif
+
+HAUS_API_NOINLINE inline void kvStr(wire::Text &w, bool &first, std::string_view k, std::string_view v) {
     if (!first) w.put(',');
     first = false;
     json::string(w, k);
@@ -94,7 +100,7 @@ inline void kvStr(wire::Text &w, bool &first, std::string_view k, std::string_vi
     json::string(w, v);
 }
 
-inline void kvU64(wire::Text &w, bool &first, std::string_view k, std::uint64_t v) {
+HAUS_API_NOINLINE inline void kvU64(wire::Text &w, bool &first, std::string_view k, std::uint64_t v) {
     if (!first) w.put(',');
     first = false;
     json::string(w, k);
@@ -102,7 +108,7 @@ inline void kvU64(wire::Text &w, bool &first, std::string_view k, std::uint64_t 
     w.decimal(v);
 }
 
-inline void kvI64(wire::Text &w, bool &first, std::string_view k, std::int64_t v) {
+HAUS_API_NOINLINE inline void kvI64(wire::Text &w, bool &first, std::string_view k, std::int64_t v) {
     if (!first) w.put(',');
     first = false;
     json::string(w, k);
@@ -115,7 +121,7 @@ inline void kvI64(wire::Text &w, bool &first, std::string_view k, std::int64_t v
     }
 }
 
-inline void kvBool(wire::Text &w, bool &first, std::string_view k, bool v) {
+HAUS_API_NOINLINE inline void kvBool(wire::Text &w, bool &first, std::string_view k, bool v) {
     if (!first) w.put(',');
     first = false;
     json::string(w, k);
@@ -123,8 +129,8 @@ inline void kvBool(wire::Text &w, bool &first, std::string_view k, bool v) {
     w.text(v ? "true" : "false");
 }
 
-inline void writeError(haus_api_response_t &res, std::uint16_t status, std::string_view code,
-                       std::string_view extraKey = {}, std::string_view extraVal = {}) {
+HAUS_API_NOINLINE inline void writeError(haus_api_response_t &res, std::uint16_t status, std::string_view code,
+                                         std::string_view extraKey = {}, std::string_view extraVal = {}) {
     res.status = status;
     wire::Text w{std::span<char>(res.body, sizeof res.body)};
     w.put('{');
