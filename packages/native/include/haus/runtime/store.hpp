@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "haus/runtime/codec.hpp"
 #include "haus/runtime/hub.hpp"
 
 #include <array>
@@ -82,9 +83,9 @@ inline void loadPersistedDomain(haus_hub_t &h, std::uint64_t nowMs) {
     (void)haus_domain_scan(
         &h.store, HAUS_REC_SCENE,
         [](void *ctx, haus_record_kind_t, const char *, uint64_t, bool tomb, const uint8_t *val, size_t len) -> bool {
-            if (tomb || len != sizeof(haus_scene_t)) return true;
+            if (tomb) return true;
             haus_scene_t sc{};
-            std::memcpy(&sc, val, sizeof sc);
+            if (!haus::hub_codec::decodeScene(std::span<const std::uint8_t>(val, len), sc)) return true;
             (void)haus_auto_register_scene(&static_cast<haus_hub_t *>(ctx)->automations, &sc);
             return true;
         },
@@ -92,9 +93,9 @@ inline void loadPersistedDomain(haus_hub_t &h, std::uint64_t nowMs) {
     (void)haus_domain_scan(
         &h.store, HAUS_REC_AUTOMATION,
         [](void *ctx, haus_record_kind_t, const char *, uint64_t, bool tomb, const uint8_t *val, size_t len) -> bool {
-            if (tomb || len != sizeof(haus_rule_t)) return true;
+            if (tomb) return true;
             haus_rule_t rule{};
-            std::memcpy(&rule, val, sizeof rule);
+            if (!haus::hub_codec::decodeRule(std::span<const std::uint8_t>(val, len), rule)) return true;
             (void)haus_auto_register_rule(&static_cast<haus_hub_t *>(ctx)->automations, &rule);
             return true;
         },
@@ -147,6 +148,65 @@ inline void loadPersistedDomain(haus_hub_t &h, std::uint64_t nowMs) {
         h.mqtt_cfg.configured = h.mqtt_cfg.broker.port != 0U;
         h.mqtt_cfg.next_reconnect_ms = nowMs;
     }
+    std::array<std::uint8_t, 44> ackBuf{};
+    std::size_t alen = 0U;
+    if (haus_domain_get(&h.store, HAUS_REC_SYNC_CURSOR, "hist_ack", ackBuf.data(), ackBuf.size(), &alen, nullptr) ==
+            HAUS_STORE_OK &&
+        alen == ackBuf.size() && ackBuf[0] == 'H' && ackBuf[1] == 'A' && ackBuf[2] == 1U) {
+        const std::uint64_t acked = wire::get64(ackBuf, 4U);
+        h.history_ack_gen = wire::get32(ackBuf, 12U);
+        std::memcpy(h.history_ack_provider, ackBuf.data() + 16U, sizeof h.history_ack_provider - 1U);
+        h.history_ack_provider[sizeof h.history_ack_provider - 1U] = '\0';
+        if (h.journal.mounted && acked <= h.journal.stats.head_seq) {
+            (void)haus_journal_ack(&h.journal, acked);
+        }
+    }
+}
+
+inline bool persistHistoryAck(haus_hub_t &h, std::uint64_t ackedSeq, const char *providerId, std::uint32_t gen) {
+    if (!h.journal.mounted || providerId == nullptr || providerId[0] == '\0') return false;
+    if (gen < h.history_ack_gen) return false;
+    if (gen == h.history_ack_gen && ackedSeq < h.journal.stats.acked_seq) return false;
+    if (haus_journal_ack(&h.journal, ackedSeq) != HAUS_STORE_OK) return false;
+    h.history_ack_gen = gen;
+    copyStr(h.history_ack_provider, sizeof h.history_ack_provider, providerId);
+    if (!h.store.mounted) return true;
+    std::array<std::uint8_t, 44> rec{};
+    rec[0] = 'H';
+    rec[1] = 'A';
+    rec[2] = 1U;
+    wire::put64(rec, 4U, h.journal.stats.acked_seq);
+    wire::put32(rec, 12U, gen);
+    std::memcpy(rec.data() + 16U, h.history_ack_provider, sizeof h.history_ack_provider);
+    return haus_domain_put(&h.store, HAUS_REC_SYNC_CURSOR, "hist_ack", rec.data(), rec.size(), false, nullptr) ==
+           HAUS_STORE_OK;
+}
+
+inline bool persistMqttConfig(haus_hub_t &h, const haus_net_addr_t &broker, const char *username, const char *password,
+                              const char *topicPrefix) {
+    if (h.mqtt.connected) haus_mqtt_disconnect(&h.mqtt);
+    h.mqtt_cfg.broker = broker;
+    copyStr(h.mqtt_cfg.username, sizeof h.mqtt_cfg.username, username);
+    copyStr(h.mqtt_cfg.topic_prefix, sizeof h.mqtt_cfg.topic_prefix, topicPrefix);
+    h.mqtt_cfg.configured = true;
+    h.mqtt_cfg.next_reconnect_ms = h.clock.mono_ms;
+    if (!h.store.mounted) return true;
+    std::array<std::uint8_t, 92> buf{};
+    buf[0] = broker.family;
+    wire::put16(buf, 2U, broker.port);
+    std::memcpy(buf.data() + 4U, broker.bytes, 16U);
+    wire::put32(buf, 20U, broker.scope_id);
+    std::memcpy(buf.data() + 24U, h.mqtt_cfg.username, 32U);
+    std::memcpy(buf.data() + 56U, h.mqtt_cfg.topic_prefix, 32U);
+    if (haus_domain_put(&h.store, HAUS_REC_INTEGRATION, "mqtt", buf.data(), buf.size(), false, nullptr) !=
+        HAUS_STORE_OK)
+        return false;
+    if (password != nullptr && password[0] != '\0') {
+        return haus_domain_put(&h.store, HAUS_REC_CREDENTIAL, "mqtt",
+                               reinterpret_cast<const std::uint8_t *>(password), std::strlen(password), true,
+                               nullptr) == HAUS_STORE_OK;
+    }
+    return true;
 }
 
 template <typename ApplyFn> inline void pumpMqtt(haus_hub_t &h, std::uint64_t nowMs, ApplyFn apply) {

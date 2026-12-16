@@ -356,9 +356,17 @@ int main() {
     auto changes = callApi(*hub, "GET", "/api/sync/changes", nullptr, bearer.c_str(), "stream=history&since=0&limit=10");
     assert(changes.status == 200U);
     assert(std::string_view(changes.body, changes.body_len).find("\"endpointId\":2") != std::string_view::npos);
-    auto ack = callApi(*hub, "POST", "/api/sync/ack", "{\"ackedSeq\":2}", bearer.c_str());
+    auto ack = callApi(*hub, "POST", "/api/sync/ack",
+                       "{\"ackedSeq\":2,\"providerId\":\"air-hub-01\",\"generation\":2}", bearer.c_str());
     assert(ack.status == 200U);
     assert(hub->journal.stats.acked_seq == 2U);
+    // Stale generation and regressive ack are rejected.
+    assert(callApi(*hub, "POST", "/api/sync/ack",
+                   "{\"ackedSeq\":3,\"providerId\":\"old-hub\",\"generation\":1}", bearer.c_str())
+               .status == 409U);
+    assert(callApi(*hub, "POST", "/api/sync/ack",
+                   "{\"ackedSeq\":1,\"providerId\":\"air-hub-01\",\"generation\":2}", bearer.c_str())
+               .status == 409U);
 
     // 9. Simulated HARD REBOOT from NOR flash: shutdown & fresh haus_hub_t mounted on same flash!
     haus_hub_shutdown(hub);
@@ -371,6 +379,10 @@ int main() {
     assert(hub->auth.wifi.configured && std::strcmp(hub->auth.wifi.ssid, "HomeNet") == 0);
     assert(hub->devices.count == 3U);
     assert(haus_auto_active_rule_count(&hub->automations) == 1U);
+    // Persisted history ack cursor & provider generation survive hard reboot!
+    assert(hub->journal.stats.acked_seq == 2U);
+    assert(hub->history_ack_gen == 2U);
+    assert(std::strcmp(hub->history_ack_provider, "air-hub-01") == 0);
     // Persisted bearer session STILL authenticates after reboot!
     assert(callApi(*hub, "GET", "/api/devices", nullptr, bearer.c_str(), nullptr, nullptr, false, 2000ULL).status ==
            200U);

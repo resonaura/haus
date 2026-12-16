@@ -127,8 +127,13 @@ static inline esp_err_t haus_nvs_init_safe(haus_nvs_posture_t *out_posture) {
         err = nvs_flash_erase();
         if (err == ESP_OK) err = nvs_flash_secure_init(&sec_cfg);
     }
+    haus_zeroize(&sec_cfg, sizeof(sec_cfg));
     return err;
 #else
+#if defined(HAUS_PROD_BUILD) && HAUS_PROD_BUILD
+    /* Production builds fail closed when CONFIG_NVS_ENCRYPTION is not compiled in. */
+    return ESP_ERR_NVS_KEYS_NOT_INITIALIZED;
+#endif
     esp_err_t err = nvs_flash_init();
     if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
         err = nvs_flash_erase();

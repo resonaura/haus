@@ -3,11 +3,13 @@
 /*
  * Log-structured authenticated & encrypted embedded domain record store (C++23).
  *
- * Every record on flash is serialized in explicit little-endian format with an HMAC-SHA256
- * bound to the trust domain and record metadata, followed by a commit trailer written last.
- * Sensitive records (credentials, Wi-Fi secrets, sessions, HAP keys) are additionally encrypted
- * with ChaCha20-Poly1305 using a key derived from the store master key via HKDF-SHA256 and a
- * per-record nonce derived from (seq, kind) so nonces never repeat across monotonic sequences.
+ * Crash-safe AEAD design (Wave 1 §5.1):
+ * Every encrypted record draws a fresh 128-bit CSPRNG salt (`haus_platform_entropy`), stored in
+ * the record payload, and derives a unique per-record ChaCha20-Poly1305 (key, nonce) pair via
+ * HKDF-SHA256 bound to `(enc_key, trust_domain, kind, seq, salt)`. Both the 24-byte record
+ * header and key bytes are bound into Poly1305 AAD. Consequently, interrupted flash writes,
+ * reboots, compactions, rollbacks, restores, or delete/recreate cycles never reuse a (key, nonce)
+ * pair.
  */
 
 #pragma once
@@ -15,6 +17,7 @@
 #include "haus/crypto/pairing.h"
 #include "haus/crypto/secure.hpp"
 #include "haus/crypto/sha256.hpp"
+#include "haus/platform/entropy.h"
 #include "haus/storage/domain.h"
 #include "haus/wire/le.hpp"
 
@@ -48,6 +51,8 @@ struct ScratchBuf {
 inline constexpr std::uint8_t kFlagTombstone = 1U << 0;
 inline constexpr std::uint8_t kFlagEncrypted = 1U << 1;
 inline constexpr std::uint8_t kFlagProd = 1U << 2;
+inline constexpr std::size_t kBackupHeaderBytes = 11U;
+inline constexpr std::size_t kBackupOverhead = kBackupHeaderBytes + HAUS_DOMAIN_SALT_BYTES + 16U;
 
 struct Header {
     std::uint32_t magic = HAUS_DOMAIN_MAGIC;
@@ -61,7 +66,8 @@ struct Header {
 };
 
 constexpr std::uint32_t fnv1a(std::uint8_t kind, std::string_view key) {
-    std::uint32_t h = 2166136261U ^ kind;
+    std::uint32_t h = 2166136261U ^ static_cast<std::uint32_t>(kind);
+    h *= 16777619U;
     for (const char c : key) {
         h ^= static_cast<std::uint8_t>(c);
         h *= 16777619U;
@@ -110,12 +116,46 @@ constexpr bool validKey(std::string_view key) {
 inline void deriveKeys(haus_trust_domain_t domain, const std::uint8_t master[HAUS_TRUST_KEY_BYTES],
                        std::uint8_t authOut[HAUS_TRUST_KEY_BYTES], std::uint8_t encOut[HAUS_TRUST_KEY_BYTES]) {
     const std::uint8_t dom[1] = {static_cast<std::uint8_t>(domain)};
-    constexpr char kAuthInfo[] = "haus.domain.auth.v1";
-    constexpr char kEncInfo[] = "haus.domain.enc.v1";
+    constexpr char kAuthInfo[] = "haus.domain.auth.v2";
+    constexpr char kEncInfo[] = "haus.domain.enc.v2";
     haus_hkdf_sha256(dom, 1U, master, HAUS_TRUST_KEY_BYTES, reinterpret_cast<const std::uint8_t *>(kAuthInfo),
                      sizeof(kAuthInfo) - 1U, authOut, HAUS_TRUST_KEY_BYTES);
     haus_hkdf_sha256(dom, 1U, master, HAUS_TRUST_KEY_BYTES, reinterpret_cast<const std::uint8_t *>(kEncInfo),
                      sizeof(kEncInfo) - 1U, encOut, HAUS_TRUST_KEY_BYTES);
+}
+
+/** Derives a unique per-record (32B key, 12B nonce) from a 16B CSPRNG salt + header context. */
+inline void deriveRecordCipher(const std::uint8_t encKey[HAUS_TRUST_KEY_BYTES], haus_trust_domain_t domain,
+                               std::uint8_t kind, std::uint64_t seq, const std::uint8_t salt[HAUS_DOMAIN_SALT_BYTES],
+                               std::uint8_t recKeyOut[32], std::uint8_t recNonceOut[12]) {
+    std::array<std::uint8_t, 28> info{};
+    constexpr char kTag[] = "haus.domain.rec.v2";
+    std::memcpy(info.data(), kTag, 18U);
+    info[18] = static_cast<std::uint8_t>(domain);
+    info[19] = kind;
+    wire::put64(info, 20U, seq);
+    std::array<std::uint8_t, 44> okm{};
+    haus_hkdf_sha256(salt, HAUS_DOMAIN_SALT_BYTES, encKey, HAUS_TRUST_KEY_BYTES, info.data(), info.size(), okm.data(),
+                     okm.size());
+    std::memcpy(recKeyOut, okm.data(), 32U);
+    std::memcpy(recNonceOut, okm.data() + 32U, 12U);
+    haus::crypto::zeroize(okm);
+}
+
+/** Derives a unique per-backup (32B key, 12B nonce) from a 16B CSPRNG salt + trust domain. */
+inline void deriveBackupCipher(const std::uint8_t encKey[HAUS_TRUST_KEY_BYTES], haus_trust_domain_t domain,
+                               const std::uint8_t salt[HAUS_DOMAIN_SALT_BYTES], std::uint8_t keyOut[32],
+                               std::uint8_t nonceOut[12]) {
+    std::array<std::uint8_t, 22> info{};
+    constexpr char kTag[] = "haus.domain.backup.v2";
+    std::memcpy(info.data(), kTag, 21U);
+    info[21] = static_cast<std::uint8_t>(domain);
+    std::array<std::uint8_t, 44> okm{};
+    haus_hkdf_sha256(salt, HAUS_DOMAIN_SALT_BYTES, encKey, HAUS_TRUST_KEY_BYTES, info.data(), info.size(), okm.data(),
+                     okm.size());
+    std::memcpy(keyOut, okm.data(), 32U);
+    std::memcpy(nonceOut, okm.data() + 32U, 12U);
+    haus::crypto::zeroize(okm);
 }
 
 inline void computeMac(const std::uint8_t authKey[HAUS_TRUST_KEY_BYTES], haus_trust_domain_t domain,
@@ -132,28 +172,12 @@ inline void computeMac(const std::uint8_t authKey[HAUS_TRUST_KEY_BYTES], haus_tr
     haus::crypto::finish(ctx, out);
 }
 
-inline void recordNonce(std::uint64_t seq, std::uint8_t kind, haus_trust_domain_t domain,
-                        std::uint8_t nonce[12]) {
-    nonce[0] = static_cast<std::uint8_t>(domain);
-    nonce[1] = kind;
-    nonce[2] = 0x44U;
-    nonce[3] = 0x53U;
-    for (std::size_t i = 0U; i < 8U; ++i) nonce[4U + i] = static_cast<std::uint8_t>(seq >> (i * 8U));
-}
-
-inline void backupMac(const std::uint8_t authKey[HAUS_TRUST_KEY_BYTES], std::span<const std::uint8_t> body,
-                      std::span<std::uint8_t, HAUS_SHA256_BYTES> out) {
-    haus_hmac_sha256_ctx_t ctx{};
-    haus::crypto::init(ctx, std::span<const std::uint8_t>(authKey, HAUS_TRUST_KEY_BYTES));
-    haus::crypto::update(ctx, body);
-    haus::crypto::finish(ctx, out);
-}
-
 /** Reads and authenticates one flash record at `offset`; returns aligned wire size or 0 on fault/blank. */
 inline std::size_t readAndVerify(const haus_domain_store_t &s, std::uint32_t offset, Header &hdr,
                                  char keyOut[HAUS_DOMAIN_MAX_KEY + 1U], std::uint8_t *valOut, std::size_t valCap,
-                                 std::size_t *valLenOut, bool *wasErased) {
+                                 std::size_t *valLenOut, bool *wasErased, std::uint64_t *tornSeqOut = nullptr) {
     if (wasErased != nullptr) *wasErased = false;
+    if (tornSeqOut != nullptr) *tornSeqOut = 0U;
     if (offset + HAUS_DOMAIN_HEADER_BYTES > s.flash.sector_count * s.flash.sector_size) return 0U;
     std::array<std::uint8_t, HAUS_DOMAIN_HEADER_BYTES> rawHdr{};
     if (!s.flash.read(s.flash.ctx, offset, rawHdr.data(), rawHdr.size())) return 0U;
@@ -164,6 +188,7 @@ inline std::size_t readAndVerify(const haus_domain_store_t &s, std::uint32_t off
         return 0U;
     }
     if (!unpackHeader(rawHdr, hdr)) return 0U;
+    if (tornSeqOut != nullptr) *tornSeqOut = hdr.seq;
     const std::size_t need = recordWireSize(hdr.keyLen, hdr.wireLen);
     const std::uint32_t secEnd = ((offset / s.flash.sector_size) + 1U) * s.flash.sector_size;
     if (offset + need > secEnd) return 0U;
@@ -199,10 +224,18 @@ inline std::size_t readAndVerify(const haus_domain_store_t &s, std::uint32_t off
         if (hdr.wireLen < HAUS_DOMAIN_AEAD_OVERHEAD) return 0U;
         plainLen = hdr.wireLen - HAUS_DOMAIN_AEAD_OVERHEAD;
         if (valOut != nullptr) {
+            std::array<std::uint8_t, HAUS_DOMAIN_HEADER_BYTES + HAUS_DOMAIN_MAX_KEY> aad{};
+            std::memcpy(aad.data(), rawHdr.data(), rawHdr.size());
+            std::memcpy(aad.data() + rawHdr.size(), keyBuf.data(), hdr.keyLen);
+            std::array<std::uint8_t, 32> recKey{};
+            std::array<std::uint8_t, 12> recNonce{};
+            deriveRecordCipher(s.enc_key, s.domain, hdr.kind, hdr.seq, wireBuf.data(), recKey.data(), recNonce.data());
             const bool ok = plainLen <= valCap &&
-                            haus_hap_aead_decrypt(s.enc_key, wireBuf.data(), rawHdr.data(), rawHdr.size(),
-                                                  wireBuf.data() + 12U, plainLen, wireBuf.data() + 12U + plainLen,
-                                                  valOut);
+                            haus_hap_aead_decrypt(recKey.data(), recNonce.data(), aad.data(),
+                                                  rawHdr.size() + hdr.keyLen, wireBuf.data() + HAUS_DOMAIN_SALT_BYTES,
+                                                  plainLen, wireBuf.data() + HAUS_DOMAIN_SALT_BYTES + plainLen, valOut);
+            haus::crypto::zeroize(recKey);
+            haus::crypto::zeroize(recNonce);
             if (!ok) {
                 haus::crypto::zeroize(std::span<std::uint8_t>(valOut, valCap));
                 return 0U;

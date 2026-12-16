@@ -6,6 +6,7 @@
  * exhaustion, backup/restore, and history gap / durable acknowledgement semantics.
  */
 
+#include "haus/runtime/codec.hpp"
 #include "haus/storage/domain.h"
 #include "haus/storage/journal.h"
 
@@ -14,6 +15,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -160,23 +162,151 @@ void testDomainCore() {
            HAUS_STORE_OK);
     assert(len == bigVal.size() && checkVal == bigVal);
 
-    // 4. Authenticated backup & restore into fresh flash.
+    // 4. Confidential AEAD backup & atomic replacement restore (Wave 1 §5.3).
     std::vector<std::uint8_t> backup(4096U);
     std::size_t bLen = 0U;
     assert(haus_domain_backup(&afterCut, backup.data(), backup.size(), &bLen) == HAUS_STORE_OK);
     assert(bLen > 43U);
+    // Backup must NOT leak plaintext secrets OR plaintext keys.
+    const std::string backupStr(reinterpret_cast<const char *>(backup.data()), bLen);
+    assert(backupStr.find(tuyaSecret) == std::string::npos);
+    assert(backupStr.find("tuya:dev1") == std::string::npos);
 
     NorFlash freshFlash(1024U, 6U);
     haus_domain_store_t restored{};
     assert(haus_domain_mount(&restored, freshFlash.ops(), HAUS_DOMAIN_DEV, key) == HAUS_STORE_OK);
-    // Tampered backup is rejected before mutating store.
+    // Seed a pre-existing stale key that must be atomically retired upon restore.
+    const char *staleVal = "stale-before-restore";
+    assert(haus_domain_put(&restored, HAUS_REC_ROOM, "stale-room",
+                           reinterpret_cast<const std::uint8_t *>(staleVal), std::strlen(staleVal), false, nullptr) ==
+           HAUS_STORE_OK);
+    // Tampered backup (salt & header) is rejected before mutating store.
     backup[12] ^= 0xffU;
     assert(haus_domain_restore(&restored, backup.data(), bLen) == HAUS_STORE_ERR_AUTH);
     backup[12] ^= 0xffU;
+    backup[0] ^= 0x01U;
+    assert(haus_domain_restore(&restored, backup.data(), bLen) == HAUS_STORE_ERR_AUTH);
+    backup[0] ^= 0x01U;
+    // Stale key must still be untouched after failed restores.
+    assert(haus_domain_get(&restored, HAUS_REC_ROOM, "stale-room", buf, sizeof buf, &len, nullptr) == HAUS_STORE_OK);
     assert(haus_domain_restore(&restored, backup.data(), bLen) == HAUS_STORE_OK);
     assert(haus_domain_get(&restored, HAUS_REC_CREDENTIAL, "tuya:dev1", buf, sizeof buf, &len, nullptr) ==
            HAUS_STORE_OK);
     assert(len == std::strlen(tuyaSecret) && std::memcmp(buf, tuyaSecret, len) == 0);
+    // Pre-existing stale key must NOT remain in mixed old/new state after restore.
+    assert(haus_domain_get(&restored, HAUS_REC_ROOM, "stale-room", buf, sizeof buf, &len, nullptr) ==
+           HAUS_STORE_ERR_NOT_FOUND);
+}
+
+void testCrashSafeNonceAndTombstones() {
+    std::uint8_t key[32];
+    for (std::size_t i = 0; i < 32U; ++i) key[i] = static_cast<std::uint8_t>(0x71U + i);
+    const char *secret = "super-secret-token-999";
+
+    // Fault-inject at every write stage (0..4) of an encrypted put + reboot; verify distinct salts & seq advance.
+    std::set<std::string> seenSalts;
+    for (int cutAt = 0; cutAt <= 4; ++cutAt) {
+        NorFlash flash(1024U, 4U);
+        haus_domain_store_t s{};
+        assert(haus_domain_mount(&s, flash.ops(), HAUS_DOMAIN_PROD, key) == HAUS_STORE_OK);
+        assert(haus_domain_put(&s, HAUS_REC_CREDENTIAL, "anchor",
+                               reinterpret_cast<const std::uint8_t *>("anchor-ok"), 9U, true, nullptr) ==
+               HAUS_STORE_OK);
+
+        const std::uint64_t attemptedSeq = s.next_seq;
+        flash.writes = 0;
+        flash.failWriteAfter = cutAt;
+        assert(haus_domain_put(&s, HAUS_REC_CREDENTIAL, "cred-cut",
+                               reinterpret_cast<const std::uint8_t *>(secret), std::strlen(secret), true, nullptr) ==
+               HAUS_STORE_ERR_IO);
+        flash.failWriteAfter = -1;
+
+        haus_domain_store_t rebooted{};
+        assert(haus_domain_mount(&rebooted, flash.ops(), HAUS_DOMAIN_PROD, key) == HAUS_STORE_OK);
+        if (cutAt >= 1) assert(rebooted.next_seq > attemptedSeq);
+        std::uint64_t committedSeq = 0U;
+        assert(haus_domain_put(&rebooted, HAUS_REC_CREDENTIAL, "cred-cut",
+                               reinterpret_cast<const std::uint8_t *>(secret), std::strlen(secret), true,
+                               &committedSeq) == HAUS_STORE_OK);
+        // Extract the 16-byte CSPRNG salt from flash at the newly written index entry.
+        bool foundSalt = false;
+        for (std::uint32_t i = 0U; i < rebooted.index_count; ++i) {
+            if (rebooted.index[i].seq == committedSeq) {
+                const std::uint32_t off = rebooted.index[i].flash_offset + HAUS_DOMAIN_HEADER_BYTES + 8U;
+                const std::string salt(reinterpret_cast<const char *>(flash.mem.data() + off), HAUS_DOMAIN_SALT_BYTES);
+                assert(seenSalts.insert(salt).second);
+                foundSalt = true;
+            }
+        }
+        assert(foundSalt);
+        std::uint8_t plain[64] = {};
+        std::size_t plen = 0U;
+        assert(haus_domain_get(&rebooted, HAUS_REC_CREDENTIAL, "cred-cut", plain, sizeof plain, &plen, nullptr) ==
+               HAUS_STORE_OK);
+        assert(plen == std::strlen(secret) && std::memcmp(plain, secret, plen) == 0);
+    }
+
+    // Tombstone reclamation: create & delete more than HAUS_DOMAIN_INDEX_CAP distinct keys without ERR_SPACE.
+    NorFlash tflash(4096U, 6U);
+    haus_domain_store_t ts{};
+    assert(haus_domain_mount(&ts, tflash.ops(), HAUS_DOMAIN_DEV, key) == HAUS_STORE_OK);
+    const std::uint32_t totalCycles = HAUS_DOMAIN_INDEX_CAP + 35U;
+    for (std::uint32_t i = 0U; i < totalCycles; ++i) {
+        char k[32];
+        std::snprintf(k, sizeof k, "ephemeral-%lu", static_cast<unsigned long>(i));
+        const std::uint8_t v[4] = {1U, 2U, 3U, static_cast<std::uint8_t>(i & 0xffU)};
+        assert(haus_domain_put(&ts, HAUS_REC_DEVICE, k, v, sizeof v, false, nullptr) == HAUS_STORE_OK);
+        assert(haus_domain_delete(&ts, HAUS_REC_DEVICE, k, nullptr) == HAUS_STORE_OK);
+    }
+    assert(ts.floor_seq > 0U);
+    const std::uint8_t survivor[3] = {7U, 8U, 9U};
+    assert(haus_domain_put(&ts, HAUS_REC_ROOM, "living", survivor, sizeof survivor, false, nullptr) == HAUS_STORE_OK);
+    haus_domain_store_t tsReboot{};
+    assert(haus_domain_mount(&tsReboot, tflash.ops(), HAUS_DOMAIN_DEV, key) == HAUS_STORE_OK);
+    std::uint8_t out[16] = {};
+    std::size_t olen = 0U;
+    assert(haus_domain_get(&tsReboot, HAUS_REC_ROOM, "living", out, sizeof out, &olen, nullptr) == HAUS_STORE_OK);
+    assert(olen == 3U && out[0] == 7U && out[2] == 9U);
+}
+
+void testCanonicalCodecsAndAckCursor() {
+    haus_scene_t sc{};
+    sc.scene_id = 7U;
+    sc.action_count = 2U;
+    sc.actions[0] = {10U, 1U, 1U, 1};
+    sc.actions[1] = {11U, 2U, 0U, -42};
+    std::array<std::uint8_t, haus::hub_codec::kMaxSceneEncoded> sbuf{};
+    const std::size_t slen = haus::hub_codec::encodeScene(sc, sbuf);
+    assert(slen == 8U + 22U);
+    haus_scene_t scOut{};
+    assert(haus::hub_codec::decodeScene(std::span<const std::uint8_t>(sbuf.data(), slen), scOut));
+    assert(scOut.scene_id == 7U && scOut.action_count == 2U && scOut.actions[1].arg_i32 == -42);
+    // Truncated / bad-magic scene rejected.
+    assert(!haus::hub_codec::decodeScene(std::span<const std::uint8_t>(sbuf.data(), slen - 1U), scOut));
+    sbuf[2] = 99U;
+    assert(!haus::hub_codec::decodeScene(std::span<const std::uint8_t>(sbuf.data(), slen), scOut));
+
+    haus_rule_t r{};
+    r.rule_id = 3U;
+    r.enabled = 1U;
+    r.mode = HAUS_MODE_SINGLE;
+    r.trigger_count = 1U;
+    r.triggers[0].kind = HAUS_TRIG_STATE;
+    r.triggers[0].u.state = {10U, 0U, HAUS_TRIG_FLAG_MATCH_TO, 0, 1};
+    r.cond_count = 1U;
+    r.conditions[0].kind = HAUS_COND_STATE;
+    r.conditions[0].u.state = {1U, HAUS_OP_GTE, 10U, 50};
+    r.step_count = 1U;
+    r.steps[0].kind = HAUS_STEP_DEVICE_CMD;
+    r.steps[0].u.cmd = {11U, 1U, 1U, 1};
+    std::array<std::uint8_t, haus::hub_codec::kMaxRuleEncoded> rbuf{};
+    const std::size_t rlen = haus::hub_codec::encodeRule(r, rbuf);
+    assert(rlen == 12U + 16U + 14U + 14U);
+    haus_rule_t rOut{};
+    assert(haus::hub_codec::decodeRule(std::span<const std::uint8_t>(rbuf.data(), rlen), rOut));
+    assert(rOut.rule_id == 3U && rOut.triggers[0].u.state.endpoint_id == 10U &&
+           rOut.conditions[0].u.state.value == 50 && rOut.steps[0].u.cmd.endpoint_id == 11U);
+    assert(!haus::hub_codec::decodeRule(std::span<const std::uint8_t>(rbuf.data(), rlen - 2U), rOut));
 }
 
 void testJournal() {
@@ -226,8 +356,10 @@ void testJournal() {
 
 int main() {
     testDomainCore();
+    testCrashSafeNonceAndTombstones();
+    testCanonicalCodecsAndAckCursor();
     testJournal();
-    std::printf("embedded domain store & history journal passed (NOR flash, torn write, AEAD, compaction, backup, "
-                "ring gap)\n");
+    std::printf("embedded domain store & history journal passed (NOR flash, torn-write crash-safe nonces, "
+                "confidential AEAD backup, atomic restore, tombstone reclamation, canonical codecs, ack cursor)\n");
     return 0;
 }

@@ -162,6 +162,8 @@ typedef struct {
     uint32_t poll_err_count;
     uint32_t cmd_ok_count;
     uint32_t cmd_err_count;
+    uint32_t history_ack_gen;
+    char history_ack_provider[28];
 
     haus_capabilities_t caps;
     haus_domain_store_t store;
@@ -219,9 +221,14 @@ bool haus_hub_poll_device(haus_hub_t *hub, uint32_t device_id, uint64_t now_ms);
 bool haus_hub_room_upsert(haus_hub_t *hub, const char *room_id, const char *name);
 bool haus_hub_room_delete(haus_hub_t *hub, const char *room_id);
 
-/** Persists and registers a scene; `haus_hub_scene_activate` executes its actions. */
+/** Persists and registers/deletes a scene; `haus_hub_scene_activate` executes its actions. */
 bool haus_hub_scene_upsert(haus_hub_t *hub, const haus_scene_t *scene);
+bool haus_hub_scene_delete(haus_hub_t *hub, uint32_t scene_id);
 bool haus_hub_scene_activate(haus_hub_t *hub, uint32_t scene_id, uint64_t now_ms);
+
+/** Persists a durable storage-provider history acknowledgement cursor with generation fencing. */
+bool haus_hub_journal_ack(haus_hub_t *hub, uint64_t acked_seq, const char *provider_id,
+                          uint32_t generation);
 
 /** Persists and registers/removes an autonomous automation rule. */
 bool haus_hub_rule_upsert(haus_hub_t *hub, const haus_rule_t *rule);

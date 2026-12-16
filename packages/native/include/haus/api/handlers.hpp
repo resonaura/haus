@@ -254,16 +254,27 @@ inline void handleSync(haus_hub_t &hub, std::string_view method, std::string_vie
     }
     if (method == "POST" && path == "/api/sync/ack") {
         std::int64_t ackSeq = 0;
+        std::int64_t gen = hub.history_ack_gen > 0U ? static_cast<std::int64_t>(hub.history_ack_gen) : 1;
         if (!body.hasInt("ackedSeq", ackSeq) || ackSeq < 0) {
             writeError(res, 400U, "invalid_request_payload");
             return;
         }
-        if (haus_journal_ack(&hub.journal, static_cast<std::uint64_t>(ackSeq)) != HAUS_STORE_OK) {
+        (void)body.hasInt("generation", gen);
+        if (gen <= 0) {
+            writeError(res, 400U, "invalid_generation");
+            return;
+        }
+        const char *prov = body.str("providerId");
+        if (prov == nullptr || prov[0] == '\0') prov = "cluster";
+        if (!haus_hub_journal_ack(&hub, static_cast<std::uint64_t>(ackSeq), prov,
+                                  static_cast<std::uint32_t>(gen))) {
             writeError(res, 409U, "ack_rejected");
             return;
         }
         w.text("{\"ackedSeq\":");
         w.decimal(hub.journal.stats.acked_seq);
+        w.text(",\"generation\":");
+        w.decimal(hub.history_ack_gen);
         w.put('}');
         res.status = 200U;
         res.body_len = w.finish();

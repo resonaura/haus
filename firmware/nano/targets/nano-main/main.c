@@ -75,18 +75,27 @@ static TaskHandle_t g_main_task;
 static uint32_t g_boot_ready_ms;
 static bool g_sta_started;
 
-static bool load_or_create_storage_key(uint8_t out_key[HAUS_TRUST_KEY_BYTES]) {
-    nvs_handle_t h = 0;
-    if (nvs_open("haus_sec", NVS_READWRITE, &h) != ESP_OK) {
-        esp_fill_random(out_key, HAUS_TRUST_KEY_BYTES);
+static bool load_or_create_storage_key(uint8_t out_key[HAUS_TRUST_KEY_BYTES], bool nvs_encrypted,
+                                       haus_trust_domain_t domain) {
+    /* Production profiles must never silently persist the master storage key in plaintext NVS. */
+    if (domain == HAUS_DOMAIN_PROD && !nvs_encrypted) {
+        printf("haus security FATAL: PROD profile requires CONFIG_NVS_ENCRYPTION + nvs_keys\n");
         return false;
     }
+    if (!nvs_encrypted) {
+        printf("haus security WARN: DEV profile using unencrypted NVS key store (not for PROD)\n");
+    }
+    nvs_handle_t h = 0;
+    if (nvs_open("haus_sec", NVS_READWRITE, &h) != ESP_OK) return false;
     size_t len = HAUS_TRUST_KEY_BYTES;
     esp_err_t err = nvs_get_blob(h, "store_key", out_key, &len);
     if (err != ESP_OK || len != HAUS_TRUST_KEY_BYTES) {
         esp_fill_random(out_key, HAUS_TRUST_KEY_BYTES);
-        (void)nvs_set_blob(h, "store_key", out_key, HAUS_TRUST_KEY_BYTES);
-        (void)nvs_commit(h);
+        if (nvs_set_blob(h, "store_key", out_key, HAUS_TRUST_KEY_BYTES) != ESP_OK ||
+            nvs_commit(h) != ESP_OK) {
+            nvs_close(h);
+            return false;
+        }
     }
     nvs_close(h);
     return true;
@@ -252,7 +261,7 @@ void app_main(void) {
     (void)haus_esp_journal_bind(&g_journal_ctx, &hcfg.journal_flash);
     hcfg.trust_domain = nvs.nvs_encryption_compiled ? HAUS_DOMAIN_PROD : HAUS_DOMAIN_DEV;
     hcfg.nvs_encrypted = nvs.nvs_encryption_compiled;
-    (void)load_or_create_storage_key(hcfg.storage_key);
+    if (!load_or_create_storage_key(hcfg.storage_key, hcfg.nvs_encrypted, hcfg.trust_domain)) abort();
     hcfg.on_live = haus_nano_live_broadcast;
     hcfg.live_ctx = &g_http;
 #if defined(HAUS_ENABLE_MATTER)

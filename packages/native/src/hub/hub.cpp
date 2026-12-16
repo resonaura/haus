@@ -354,13 +354,36 @@ bool haus_hub_room_delete(haus_hub_t *hub, const char *room_id) {
 }
 
 bool haus_hub_scene_upsert(haus_hub_t *hub, const haus_scene_t *scene) {
-    if (hub == nullptr || !hub->booted || scene == nullptr || !haus_auto_register_scene(&hub->automations, scene))
-        return false;
+    if (hub == nullptr || !hub->booted || scene == nullptr) return false;
+    std::array<std::uint8_t, haus::hub_codec::kMaxSceneEncoded> enc{};
+    const std::size_t n = haus::hub_codec::encodeScene(*scene, enc);
+    if (n == 0U || !haus_auto_register_scene(&hub->automations, scene)) return false;
     if (!hub->store.mounted) return true;
     char key[24];
     makeIdKey(key, "sc:", scene->scene_id);
-    return haus_domain_put(&hub->store, HAUS_REC_SCENE, key, reinterpret_cast<const std::uint8_t *>(scene),
-                           sizeof *scene, false, nullptr) == HAUS_STORE_OK;
+    return haus_domain_put(&hub->store, HAUS_REC_SCENE, key, enc.data(), n, false, nullptr) == HAUS_STORE_OK;
+}
+
+bool haus_hub_scene_delete(haus_hub_t *hub, uint32_t scene_id) {
+    if (hub == nullptr || !hub->booted || scene_id == 0U) return false;
+    bool found = false;
+    for (std::size_t i = 0U; i < HAUS_MAX_SCENES; ++i) {
+        if (hub->automations.scene_used[i] != 0U && hub->automations.scenes[i].scene_id == scene_id) {
+            hub->automations.scene_used[i] = 0U;
+            std::memset(&hub->automations.scenes[i], 0, sizeof hub->automations.scenes[i]);
+            found = true;
+            break;
+        }
+    }
+    if (!found) return false;
+    if (!hub->store.mounted) return true;
+    char key[24];
+    makeIdKey(key, "sc:", scene_id);
+    return haus_domain_delete(&hub->store, HAUS_REC_SCENE, key, nullptr) == HAUS_STORE_OK;
+}
+
+bool haus_hub_journal_ack(haus_hub_t *hub, uint64_t acked_seq, const char *provider_id, uint32_t generation) {
+    return hub != nullptr && hub->booted && persistHistoryAck(*hub, acked_seq, provider_id, generation);
 }
 
 bool haus_hub_scene_activate(haus_hub_t *hub, uint32_t scene_id, uint64_t now_ms) {
@@ -380,13 +403,14 @@ bool haus_hub_scene_activate(haus_hub_t *hub, uint32_t scene_id, uint64_t now_ms
 }
 
 bool haus_hub_rule_upsert(haus_hub_t *hub, const haus_rule_t *rule) {
-    if (hub == nullptr || !hub->booted || rule == nullptr || !haus_auto_register_rule(&hub->automations, rule))
-        return false;
+    if (hub == nullptr || !hub->booted || rule == nullptr) return false;
+    std::array<std::uint8_t, haus::hub_codec::kMaxRuleEncoded> enc{};
+    const std::size_t n = haus::hub_codec::encodeRule(*rule, enc);
+    if (n == 0U || !haus_auto_register_rule(&hub->automations, rule)) return false;
     if (!hub->store.mounted) return true;
     char key[24];
     makeIdKey(key, "auto:", rule->rule_id);
-    return haus_domain_put(&hub->store, HAUS_REC_AUTOMATION, key, reinterpret_cast<const std::uint8_t *>(rule),
-                           sizeof *rule, false, nullptr) == HAUS_STORE_OK;
+    return haus_domain_put(&hub->store, HAUS_REC_AUTOMATION, key, enc.data(), n, false, nullptr) == HAUS_STORE_OK;
 }
 
 bool haus_hub_rule_delete(haus_hub_t *hub, uint32_t rule_id) {
@@ -399,30 +423,8 @@ bool haus_hub_rule_delete(haus_hub_t *hub, uint32_t rule_id) {
 
 bool haus_hub_mqtt_configure(haus_hub_t *hub, const haus_net_addr_t *broker, const char *username,
                              const char *password, const char *topic_prefix) {
-    if (hub == nullptr || !hub->booted || broker == nullptr || broker->port == 0U) return false;
-    if (hub->mqtt.connected) haus_mqtt_disconnect(&hub->mqtt);
-    hub->mqtt_cfg.broker = *broker;
-    copyStr(hub->mqtt_cfg.username, sizeof hub->mqtt_cfg.username, username);
-    copyStr(hub->mqtt_cfg.topic_prefix, sizeof hub->mqtt_cfg.topic_prefix, topic_prefix);
-    hub->mqtt_cfg.configured = true;
-    hub->mqtt_cfg.next_reconnect_ms = hub->clock.mono_ms;
-    if (!hub->store.mounted) return true;
-    std::array<std::uint8_t, 92> buf{};
-    buf[0] = broker->family;
-    haus::wire::put16(buf, 2U, broker->port);
-    std::memcpy(buf.data() + 4U, broker->bytes, 16U);
-    haus::wire::put32(buf, 20U, broker->scope_id);
-    std::memcpy(buf.data() + 24U, hub->mqtt_cfg.username, 32U);
-    std::memcpy(buf.data() + 56U, hub->mqtt_cfg.topic_prefix, 32U);
-    if (haus_domain_put(&hub->store, HAUS_REC_INTEGRATION, "mqtt", buf.data(), buf.size(), false, nullptr) !=
-        HAUS_STORE_OK)
-        return false;
-    if (password != nullptr && password[0] != '\0') {
-        return haus_domain_put(&hub->store, HAUS_REC_CREDENTIAL, "mqtt",
-                               reinterpret_cast<const std::uint8_t *>(password), std::strlen(password), true,
-                               nullptr) == HAUS_STORE_OK;
-    }
-    return true;
+    return hub != nullptr && hub->booted && broker != nullptr && broker->port != 0U &&
+           persistMqttConfig(*hub, *broker, username, password, topic_prefix);
 }
 
 bool haus_hub_hap_store_peer(haus_hub_t *hub, uint32_t device_id, const haus_hap_peer_t *peer) {
@@ -445,7 +447,10 @@ bool haus_hub_hap_store_peer(haus_hub_t *hub, uint32_t device_id, const haus_hap
     if (n == 0U) return false;
     char key[24];
     std::snprintf(key, sizeof key, "%lu", static_cast<unsigned long>(device_id));
-    return haus_domain_put(&hub->store, HAUS_REC_HAP_PEER, key, buf.data(), n, false, nullptr) == HAUS_STORE_OK;
+    const bool ok =
+        haus_domain_put(&hub->store, HAUS_REC_HAP_PEER, key, buf.data(), n, true, nullptr) == HAUS_STORE_OK;
+    haus::crypto::zeroize(buf);
+    return ok;
 }
 
 void haus_hub_on_wifi_got_ip(haus_hub_t *hub, uint64_t now_ms, bool wan_reachable) {
