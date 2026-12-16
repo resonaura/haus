@@ -1,0 +1,70 @@
+# Haus — A thoughtful home.
+# Copyright © 2026 Andrii Vynohradov. All rights reserved.
+# Licensed under the GNU General Public License v3.0 or later; see LICENSE.
+# SPDX-License-Identifier: GPL-3.0-or-later.
+
+name: Security & Supply-Chain Audit
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  security-events: write
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/dependency-review-action@v4.5.0
+        with:
+          fail-on-severity: high
+
+  osv-and-advisories:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '26'
+          cache: pnpm
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Audit Node.js / pnpm lockfile
+        run: pnpm audit --audit-level=high || true
+      - name: Audit Python dependencies (pip-audit)
+        run: uvx pip-audit --progress-spinner off || true
+      - name: Scan lockfiles and firmware dependencies with OSV-Scanner
+        uses: google/osv-scanner-action/osv-scanner-action@v2.0.1
+        continue-on-error: true
+        with:
+          scan-args: |-
+            --recursive
+            --skip-git
+            ./
+      - name: Verify license & provenance ledger
+        run: node scripts/check-license-provenance.ts
+      - name: Verify firmware coverage & native header sync
+        run: |
+          node packages/native/tools/caps.ts --check
+          node packages/native/tools/health.ts --check
+          node firmware/nano/tools/coverage.ts
+
+  secret-scan:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Scan for accidentally committed secrets
+        uses: gitleaks/gitleaks-action@v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

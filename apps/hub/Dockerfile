@@ -4,7 +4,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later.
 
 FROM node:26-bookworm-slim AS shared-packages
-RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ ffmpeg \
+RUN for attempt in 1 2 3 4; do apt-get -o Acquire::Retries=3 update && break; [ "$attempt" = 4 ] && exit 1; sleep $((attempt * 10)); done \
+    && apt-get install -y --no-install-recommends python3 make g++ ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 RUN npm install --global pnpm@11.22.0 --ignore-scripts --no-audit --no-fund \
     && pnpm config set store-dir /pnpm-store --location=global \
@@ -29,6 +30,7 @@ COPY packages/matter/package.json ./packages/matter/
 COPY packages/zigbee/package.json ./packages/zigbee/
 COPY packages/thread/package.json ./packages/thread/
 COPY packages/host/package.json ./packages/host/
+COPY packages/native/package.json ./packages/native/
 COPY apps/hub/package.json ./apps/hub/
 # Populate /prod/hub third-party node_modules and native bindings in the manifest layer so code edits skip pnpm deploy.
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm-store \
@@ -55,12 +57,14 @@ COPY packages/matter ./packages/matter
 COPY packages/zigbee ./packages/zigbee
 COPY packages/thread ./packages/thread
 COPY packages/host ./packages/host
+COPY packages/native ./packages/native
 COPY apps/hub/tsconfig*.json apps/hub/.swcrc ./apps/hub/
 COPY apps/hub/src ./apps/hub/src
 COPY apps/hub/web ./apps/hub/web
 COPY apps/hub/test/support/setup.ts ./apps/hub/test/support/setup.ts
 COPY vitest.config.ts ./
 RUN make -C packages/ai/native clean
+RUN node packages/native/bindings/node/build.ts
 RUN pnpm -r --filter @haus/hub... build
 RUN --mount=type=bind,source=packages/media/test,target=/workspace/packages/media/test,readonly pnpm exec vitest run --testTimeout=30000 packages/media/test/pipeline/playback.test.ts
 # Sync compiled workspace outputs and runtime assets into the cached /prod/hub tree offline.
@@ -83,7 +87,8 @@ for (const entry of readdirSync('/prod/hub/node_modules/.pnpm')) { \
 FROM node:26-bookworm-slim AS camera-media-builder
 ARG TARGETARCH
 ARG ORT_VERSION=1.32.0
-RUN apt-get update && apt-get install -y --no-install-recommends build-essential cmake git ca-certificates curl libssl-dev pkg-config \
+RUN for attempt in 1 2 3 4; do apt-get -o Acquire::Retries=3 update && break; [ "$attempt" = 4 ] && exit 1; sleep $((attempt * 10)); done \
+    && apt-get install -y --no-install-recommends build-essential cmake git ca-certificates curl libssl-dev pkg-config \
     && rm -rf /var/lib/apt/lists/*
 RUN ORT_ARCH="$(case "${TARGETARCH:-amd64}" in arm64|aarch64) echo linux-aarch64 ;; *) echo linux-x64 ;; esac)" \
     && curl -fsSL "https://github.com/microsoft/onnxruntime/releases/download/v${ORT_VERSION}/onnxruntime-${ORT_ARCH}-${ORT_VERSION}.tgz" -o /tmp/ort.tgz \

@@ -82,11 +82,17 @@ jobs:
       - name: Install native build and media test tools
         timeout-minutes: 8
         run: |
-          if test -f /etc/apt/apt-mirrors.txt; then
+          if test -f /etc/apt/apt-mirrors.txt && [ "$(dpkg --print-architecture)" = "amd64" ]; then
             sudo sed -i -E 's|https?://azure.archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' /etc/apt/apt-mirrors.txt
           fi
-          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
-          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y --no-install-recommends ffmpeg cmake g++ libasound2-dev
+          for attempt in 1 2 3 4; do
+            sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update && break
+            [ "$attempt" = 4 ] && exit 1
+            sleep $((attempt * 15))
+          done
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y --no-install-recommends ffmpeg cmake g++ libasound2-dev
+      - name: Build @haus/native Node-API bindings
+        run: node packages/native/bindings/node/build.ts && node packages/native/bindings/node/native.test.ts
       - name: Install Python HA runtime dependencies
         run: |
           uv sync --frozen

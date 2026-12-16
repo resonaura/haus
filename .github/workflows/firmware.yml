@@ -39,6 +39,30 @@ jobs:
       - name: Every firmware artifact has CI coverage
         run: node firmware/nano/tools/coverage.ts >> "$GITHUB_STEP_SUMMARY"
 
+  native-and-emulator:
+    needs: inventory
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '26'
+      - name: Install native test dependencies
+        run: |
+          for attempt in 1 2 3 4; do
+            sudo apt-get -o Acquire::Retries=3 update && break
+            [ "$attempt" = 4 ] && exit 1
+            sleep $((attempt * 15))
+          done
+          sudo apt-get install -y --no-install-recommends build-essential libssl-dev libmbedtls-dev libsodium-dev pkg-config
+      - name: Run full native C++23 & differential test suite (ASan+UBSan)
+        run: node packages/native/tools/test.ts
+      - name: Build and verify Node-API host bindings
+        run: node packages/native/bindings/node/build.ts && node packages/native/bindings/node/native.test.ts
+      - name: Verify cross-host portability probes
+        run: node scripts/check-portability.ts
+
   # The esp-matter builds pull ~1 GiB of connectedhomeip; keep them off pull requests.
   matter:
     needs: inventory
