@@ -11,6 +11,7 @@ import { ModuleRef } from '@nestjs/core';
 import { UnknownElementException } from '@nestjs/core/errors/exceptions/unknown-element.exception.js';
 import {
   buildCapabilityManifest,
+  CAPABILITY_REGISTRY,
   type CapabilityId,
   type CapabilityManifest,
   type CapabilityProvider,
@@ -19,7 +20,7 @@ import {
 } from '@haus/core/capabilities';
 import type { HubIdentity } from '@haus/core/pairing';
 import { HUB_AUTH_SERVICE } from '../auth/tokens.js';
-import { CLUSTER_SERVICE } from '../cluster/cluster.controller.js';
+import { CLUSTER_SERVICE, type IClusterService } from '../cluster/cluster.controller.js';
 import { LIVE_SERVICE } from '../live/tokens.js';
 import type { LiveService } from '../live/types.js';
 import { STATUS_SERVICE, type IStatusService } from '../status/status.controller.js';
@@ -29,19 +30,23 @@ import type { HubCapabilitySource } from '../capabilities/tokens.js';
 
 export const HUB_CAPABILITY_OPTIONS = Symbol('HUB_CAPABILITY_OPTIONS');
 
-interface ClusterPeerLike {
-  readonly id?: string;
-  readonly nodeId?: string;
-  readonly status?: string;
-  readonly online?: boolean;
-  readonly capabilities?: readonly string[];
-  readonly isLocal?: boolean;
-}
+const KNOWN_CAPABILITY_IDS = new Set<string>(CAPABILITY_REGISTRY.map((c) => c.id));
 
-interface ClusterDirectoryLike {
-  listNodes?: () => readonly ClusterPeerLike[];
-  getNodes?: () => readonly ClusterPeerLike[];
-}
+/** Maps `VALID_CLUSTER_ROLES` from `IClusterService.status().nodes` to canonical CapabilityIds. */
+const CLUSTER_ROLE_CAPABILITIES: Readonly<Record<string, readonly CapabilityId[]>> = {
+  stream: ['camera.discovery', 'camera.live', 'camera.talkback', 'camera.ai'],
+  storage: ['camera.recording', 'camera.nvr', 'hub.cluster.storageProvider', 'hub.history'],
+  radio: [
+    'radio.bluetooth',
+    'radio.zigbee',
+    'radio.thread',
+    'protocol.zigbee',
+    'protocol.thread',
+    'protocol.thread.borderRouter',
+    'protocol.homekit.ble',
+  ],
+  bridge: ['protocol.homekit.bridge', 'protocol.matter.bridge', 'integration.kitsune.full'],
+};
 
 export interface HubCapabilityOptions {
   readonly hardware?: HubHardware;
@@ -150,16 +155,35 @@ export class HubCapabilitiesService
     selfHubId: string | undefined,
   ): Partial<Record<CapabilityId, CapabilityProvider>> {
     if (this.delegatedProvider) return this.delegatedProvider();
-    const cluster = context.get<ClusterDirectoryLike>(CLUSTER_SERVICE);
-    const nodes = cluster?.listNodes?.() ?? cluster?.getNodes?.() ?? [];
+    const cluster = context.get<IClusterService>(CLUSTER_SERVICE);
+    if (!cluster || typeof cluster.status !== 'function') return {};
+    const status = cluster.status();
+    const localIds = new Set<string>();
+    if (selfHubId) localIds.add(selfHubId);
+    if (status.selfHubId) localIds.add(status.selfHubId);
+
     const delegated: Partial<Record<CapabilityId, CapabilityProvider>> = {};
-    for (const node of nodes) {
-      const peerId = node.nodeId ?? node.id;
-      const healthy = node.online === true || node.status === 'online' || node.status === 'healthy';
-      if (!peerId || node.isLocal === true || peerId === selfHubId || !healthy) continue;
-      for (const cap of node.capabilities ?? []) {
-        const capId = cap as CapabilityId;
-        if (!delegated[capId]) delegated[capId] = { kind: 'cluster', id: peerId };
+    for (const node of status.nodes ?? []) {
+      const peerId = node.pairedNodeId ?? node.id;
+      if (
+        !peerId ||
+        !node.enabled ||
+        !node.online ||
+        localIds.has(node.id) ||
+        localIds.has(peerId)
+      ) {
+        continue;
+      }
+      for (const role of node.roles ?? []) {
+        const mapped = CLUSTER_ROLE_CAPABILITIES[role.toLowerCase()];
+        if (mapped) {
+          for (const capId of mapped) {
+            if (!delegated[capId]) delegated[capId] = { kind: 'cluster', id: peerId };
+          }
+        } else if (KNOWN_CAPABILITY_IDS.has(role)) {
+          const capId = role as CapabilityId;
+          if (!delegated[capId]) delegated[capId] = { kind: 'cluster', id: peerId };
+        }
       }
     }
     return delegated;

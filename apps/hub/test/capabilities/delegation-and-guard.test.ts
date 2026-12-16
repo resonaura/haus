@@ -6,18 +6,38 @@ import { Reflector } from '@nestjs/core';
 import { ModuleRef } from '@nestjs/core';
 import { CapabilityGuard } from '../../src/capabilities/guard.js';
 import { HubCapabilitiesService } from '../../src/manifest/service.js';
-import { CLUSTER_SERVICE } from '../../src/cluster/cluster.controller.js';
+import { CLUSTER_SERVICE, type IClusterService } from '../../src/cluster/cluster.controller.js';
+import { DefaultClusterService } from '../../src/cluster/cluster.service.js';
 
 describe('HubCapabilitiesService cluster delegation & CapabilityGuard fail-closed (§17)', () => {
-  it('wires authenticated healthy cluster peers into delegated capability manifest entries', () => {
-    const fakeCluster = {
-      listNodes: () => [
-        { nodeId: 'air-1', status: 'online', isLocal: false, capabilities: ['camera.live', 'camera.nvr'] },
-        { nodeId: 'offline-peer', status: 'offline', isLocal: false, capabilities: ['camera.ai'] },
-      ],
-    };
+  it('wires online enabled peers from real DefaultClusterService.status().nodes into delegated capabilities', async () => {
+    const cluster: DefaultClusterService = new DefaultClusterService();
+    const peerAir = await cluster.add({
+      url: 'http://192.168.5.10:8790',
+      name: 'Air NVR',
+      roles: ['stream', 'storage'],
+      nodeId: 'air-1',
+    });
+    peerAir.online = true;
+    const peerOffline = await cluster.add({
+      url: 'http://192.168.5.11:8790',
+      name: 'Offline Bridge',
+      roles: ['bridge'],
+      nodeId: 'offline-peer',
+    });
+    const liveOffline = cluster.status().nodes.find((n) => n.id === peerOffline.id);
+    if (liveOffline) liveOffline.online = false;
+    const peerDisabled = await cluster.add({
+      url: 'http://192.168.5.12:8790',
+      name: 'Disabled Radio',
+      roles: ['radio'],
+      nodeId: 'disabled-peer',
+    });
+    await cluster.update(peerDisabled.id, { enabled: false });
+
+    const clusterIface: IClusterService = cluster;
     const modules = Object.assign(Object.create(ModuleRef.prototype) as ModuleRef, {
-      get: (token: unknown) => (token === CLUSTER_SERVICE ? fakeCluster : undefined),
+      get: (token: unknown) => (token === CLUSTER_SERVICE ? clusterIface : undefined),
     });
     const svc = new HubCapabilitiesService(modules, undefined, {
       productModel: 'nano',
@@ -31,10 +51,15 @@ describe('HubCapabilitiesService cluster delegation & CapabilityGuard fail-close
     const manifest = svc.manifest();
     const camLive = manifest.capabilities.find((c) => c.id === 'camera.live');
     expect(camLive?.state).toBe('delegated');
-    expect(camLive?.provider).toEqual({ kind: 'cluster', id: 'air-1' });
-    // Offline peer must NOT be advertised as delegated!
-    const camAi = manifest.capabilities.find((c) => c.id === 'camera.ai');
-    expect(camAi?.state).not.toBe('delegated');
+    expect(camLive?.provider).toEqual({ kind: 'cluster', id: peerAir.id });
+    const camNvr = manifest.capabilities.find((c) => c.id === 'camera.nvr');
+    expect(camNvr?.state).toBe('delegated');
+    expect(camNvr?.provider).toEqual({ kind: 'cluster', id: peerAir.id });
+    // Offline or disabled peers must NOT be advertised as delegated.
+    const kitsuneFull = manifest.capabilities.find((c) => c.id === 'integration.kitsune.full');
+    expect(kitsuneFull?.state).not.toBe('delegated');
+    const zigbee = manifest.capabilities.find((c) => c.id === 'protocol.zigbee');
+    expect(zigbee?.state).not.toBe('delegated');
   });
 
   it('fails closed (503) in production when CapabilityGuard has no mounted capability source', () => {

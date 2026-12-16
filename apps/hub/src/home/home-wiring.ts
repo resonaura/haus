@@ -86,7 +86,6 @@ export function createHomeIoPipeline(deps: {
     fullState: Record<string, unknown>,
     patch: Record<string, unknown>,
   ) => {
-    nativeBridge.recordStatePatch(endpointId, patch);
     statsTracker.recordUpdate(endpointId, fullState, patch);
     deps.clusterCoordinator.scheduleCacheSync(`endpoint:${endpointId}`);
   };

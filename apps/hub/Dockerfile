@@ -79,9 +79,10 @@ for (const entry of readdirSync('/prod/hub/node_modules/.pnpm')) { \
   if (!m) continue; \
   const srcPkg = join('/workspace/packages', m[2]); \
   const dstPkg = join('/prod/hub/node_modules/.pnpm', entry, 'node_modules/@haus', m[1]); \
-  for (const rel of ['dist', 'data', 'vision', 'native', 'install', 'src/vendors/native/tuya/cpp']) syncDir(join(srcPkg, rel), join(dstPkg, rel)); \
+  for (const rel of ['dist', 'data', 'vision', 'native', 'install', 'bindings/node', 'src/vendors/native/tuya/cpp']) syncDir(join(srcPkg, rel), join(dstPkg, rel)); \
 } \
 " \
+    && node --input-type=module -e "import { loadHubNativeAddon } from '/prod/hub/dist/platform/native.js'; const mod = loadHubNativeAddon(); if (!mod || mod.abiVersion !== 1) throw new Error('haus_native.node missing from /prod/hub');" \
     && node --input-type=module -e "import { openCatalog, openVault } from '/prod/hub/dist/storage/index.js'; const source = await openCatalog(':memory:'); const vault = await openVault(':memory:'); await vault.destroy(); await source.destroy();"
 
 FROM node:26-bookworm-slim AS camera-media-builder

@@ -11,15 +11,18 @@
 #include <node_api.h>
 
 #include "haus/camera.h"
-#include "haus/host/recovery.hpp"
 #include "haus/host/state.hpp"
 #include "haus/net/http.h"
 #include "haus/net/mdns.h"
+#include "automation.hpp"
+#include "recovery.hpp"
 #include "scheduler.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -29,11 +32,34 @@ using namespace haus;
 using namespace haus::node_bindings;
 
 constexpr std::uint32_t kAbiVersion = 1U;
+constexpr std::size_t kMaxBatchLen = 65536U;
+constexpr std::size_t kMaxDecodeEndpoints = 4096U;
+
+bool readTypedArray(napi_env env, napi_value val, napi_typedarray_type expected, const void *&ptrOut,
+                    size_t &lenOut, const char *name) {
+    bool isTa = false;
+    if (napi_is_typedarray(env, val, &isTa) != napi_ok || !isTa) {
+        napi_throw_type_error(env, nullptr, name);
+        return false;
+    }
+    napi_typedarray_type actual{};
+    void *data = nullptr;
+    size_t len = 0U;
+    if (napi_get_typedarray_info(env, val, &actual, &len, &data, nullptr, nullptr) != napi_ok || actual != expected ||
+        (len > 0U && data == nullptr)) {
+        napi_throw_type_error(env, nullptr, name);
+        return false;
+    }
+    ptrOut = data;
+    lenOut = len;
+    return true;
+}
 
 /* ---- State Cache + Delta Codec (haus::state::Host) ---- */
 
 struct StateHandle {
     state::Host host;
+    std::vector<std::uint8_t> scratch;
     bool closed = false;
     explicit StateHandle(std::size_t endpoints) : host(endpoints) {}
 };
@@ -78,6 +104,8 @@ napi_value stateClose(napi_env env, napi_callback_info info) {
         auto *h = static_cast<StateHandle *>(ptr);
         if (!h->closed) {
             h->host.slots.clear();
+            h->scratch.clear();
+            h->scratch.shrink_to_fit();
             h->closed = true;
         }
     }
@@ -90,25 +118,35 @@ napi_value stateApplyBatch(napi_env env, napi_callback_info info) {
     size_t argc = 6U;
     napi_value argv[6]{};
     napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-    if (argc < 6U) return nullptr;
+    if (argc < 6U) {
+        napi_throw_type_error(env, nullptr, "stateApplyBatch expects 6 arguments");
+        return nullptr;
+    }
     auto *h = unwrapState(env, argv[0]);
     if (h == nullptr) return nullptr;
-    napi_typedarray_type t1{}, t2{}, t3{}, t4{};
+    const void *p1 = nullptr, *p2 = nullptr, *p3 = nullptr, *p4 = nullptr;
     size_t l1 = 0U, l2 = 0U, l3 = 0U, l4 = 0U;
-    void *p1 = nullptr, *p2 = nullptr, *p3 = nullptr, *p4 = nullptr;
-    napi_get_typedarray_info(env, argv[1], &t1, &l1, &p1, nullptr, nullptr);
-    napi_get_typedarray_info(env, argv[2], &t2, &l2, &p2, nullptr, nullptr);
-    napi_get_typedarray_info(env, argv[3], &t3, &l3, &p3, nullptr, nullptr);
-    napi_get_typedarray_info(env, argv[4], &t4, &l4, &p4, nullptr, nullptr);
+    if (!readTypedArray(env, argv[1], napi_uint32_array, p1, l1, "endpointIds must be Uint32Array") ||
+        !readTypedArray(env, argv[2], napi_uint8_array, p2, l2, "fields must be Uint8Array") ||
+        !readTypedArray(env, argv[3], napi_int32_array, p3, l3, "values must be Int32Array") ||
+        !readTypedArray(env, argv[4], napi_uint8_array, p4, l4, "edges must be Uint8Array")) {
+        return nullptr;
+    }
+    if (l1 != l2 || l1 != l3 || l1 != l4 || l1 > kMaxBatchLen) {
+        napi_throw_range_error(env, nullptr, "batch TypedArray lengths must match and stay within bounds");
+        return nullptr;
+    }
     double nowMs = 0.0;
-    napi_get_value_double(env, argv[5], &nowMs);
-    const size_t n = std::min({l1, l2, l3, l4});
+    if (napi_get_value_double(env, argv[5], &nowMs) != napi_ok || !std::isfinite(nowMs) || nowMs < 0.0) {
+        napi_throw_type_error(env, nullptr, "nowMs must be a finite non-negative number");
+        return nullptr;
+    }
     const auto *eps = static_cast<const std::uint32_t *>(p1);
     const auto *fields = static_cast<const std::uint8_t *>(p2);
     const auto *vals = static_cast<const std::int32_t *>(p3);
     const auto *edges = static_cast<const std::uint8_t *>(p4);
     std::uint32_t applied = 0U;
-    for (size_t i = 0U; i < n; ++i) {
+    for (size_t i = 0U; i < l1; ++i) {
         if (state::apply(h->host, eps[i], fields[i], vals[i], edges[i] != 0U,
                          static_cast<std::uint64_t>(nowMs))) {
             ++applied;
@@ -123,15 +161,29 @@ napi_value stateEncodeDelta(napi_env env, napi_callback_info info) {
     size_t argc = 1U;
     napi_value argv[1]{};
     napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-    if (argc < 1U) return nullptr;
+    if (argc < 1U) {
+        napi_throw_type_error(env, nullptr, "stateEncodeDelta expects handle");
+        return nullptr;
+    }
     auto *h = unwrapState(env, argv[0]);
     if (h == nullptr) return nullptr;
-    std::vector<std::uint8_t> scratch(std::max<std::size_t>(4096U, h->host.slots.size() * 48U));
-    const std::size_t written = state::encode(h->host, scratch);
+    std::size_t dirty = 0U;
+    for (const auto &slot : h->host.slots)
+        if (slot.in_use != 0U && slot.dirty_mask != 0U) ++dirty;
+    if (dirty == 0U) {
+        napi_value ab = nullptr, ta = nullptr;
+        void *unused = nullptr;
+        napi_create_arraybuffer(env, 0U, &unused, &ab);
+        napi_create_typedarray(env, napi_uint8_array, 0U, ab, 0U, &ta);
+        return ta;
+    }
+    const std::size_t need = dirty * 48U + 64U;
+    if (h->scratch.size() < need) h->scratch.resize(need);
+    const std::size_t written = state::encode(h->host, std::span<std::uint8_t>(h->scratch.data(), need));
     void *data = nullptr;
     napi_value ab = nullptr, ta = nullptr;
-    napi_create_arraybuffer(env, written, &data, &ab);
-    if (written > 0U && data != nullptr) std::memcpy(data, scratch.data(), written);
+    if (napi_create_arraybuffer(env, written, &data, &ab) != napi_ok) return nullptr;
+    if (written > 0U && data != nullptr) std::memcpy(data, h->scratch.data(), written);
     napi_create_typedarray(env, napi_uint8_array, written, ab, 0U, &ta);
     return ta;
 }
@@ -140,13 +192,20 @@ napi_value stateDecodeDelta(napi_env env, napi_callback_info info) {
     size_t argc = 1U;
     napi_value argv[1]{};
     napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-    if (argc < 1U) return nullptr;
-    void *ptr = nullptr;
-    size_t len = 0U;
-    napi_typedarray_type tt{};
-    if (napi_get_typedarray_info(env, argv[0], &tt, &len, &ptr, nullptr, nullptr) != napi_ok || ptr == nullptr)
+    if (argc < 1U) {
+        napi_throw_type_error(env, nullptr, "stateDecodeDelta expects Uint8Array");
         return nullptr;
-    std::vector<haus_decoded_delta_ep_t> eps(512U);
+    }
+    const void *ptr = nullptr;
+    size_t len = 0U;
+    if (!readTypedArray(env, argv[0], napi_uint8_array, ptr, len, "frame must be Uint8Array")) return nullptr;
+    if (len == 0U) {
+        napi_value n = nullptr;
+        napi_get_null(env, &n);
+        return n;
+    }
+    const std::size_t estCap = std::clamp<std::size_t>(len / 4U + 16U, 32U, kMaxDecodeEndpoints);
+    std::vector<haus_decoded_delta_ep_t> eps(estCap);
     auto decoded = state::decode(std::span<const std::uint8_t>(static_cast<const std::uint8_t *>(ptr), len), eps);
     if (!decoded.has_value()) {
         napi_value n = nullptr;
@@ -198,97 +257,6 @@ napi_value stateStats(napi_env env, napi_callback_info info) {
     setU32("rejectedStale", h->host.rejected_stale);
     setU32("edgeEventsPreserved", h->host.edge_events_preserved);
     return obj;
-}
-
-/* ---- Wi-Fi / Network Recovery FSM (haus::recovery::Host) ---- */
-
-struct RecHandle {
-    recovery::Host host;
-    bool closed = false;
-    RecHandle(std::size_t q, std::uint64_t now, std::uint32_t seed, bool prov)
-        : host(q, recovery::Clock{now}, seed, prov) {}
-};
-
-void recFinalize(napi_env, void *data, void *) { delete static_cast<RecHandle *>(data); }
-
-RecHandle *unwrapRec(napi_env env, napi_value val) {
-    void *ptr = nullptr;
-    if (napi_get_value_external(env, val, &ptr) != napi_ok || ptr == nullptr) return nullptr;
-    auto *h = static_cast<RecHandle *>(ptr);
-    return h->closed ? nullptr : h;
-}
-
-napi_value recCreate(napi_env env, napi_callback_info info) {
-    size_t argc = 4U;
-    napi_value argv[4]{};
-    napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-    uint32_t q = 64U, seed = 1U;
-    double nowMs = 0.0;
-    bool prov = true;
-    if (argc >= 1U) napi_get_value_uint32(env, argv[0], &q);
-    if (argc >= 2U) napi_get_value_double(env, argv[1], &nowMs);
-    if (argc >= 3U) napi_get_value_uint32(env, argv[2], &seed);
-    if (argc >= 4U) napi_get_value_bool(env, argv[3], &prov);
-    auto *h = new RecHandle(std::clamp<std::size_t>(q, 4U, 4096U), static_cast<std::uint64_t>(nowMs), seed, prov);
-    napi_value ext = nullptr;
-    napi_create_external(env, h, recFinalize, nullptr, &ext);
-    return ext;
-}
-
-napi_value recClose(napi_env env, napi_callback_info info) {
-    size_t argc = 1U;
-    napi_value argv[1]{};
-    napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-    void *ptr = nullptr;
-    if (argc >= 1U && napi_get_value_external(env, argv[0], &ptr) == napi_ok && ptr != nullptr) {
-        auto *h = static_cast<RecHandle *>(ptr);
-        h->host.queue.clear();
-        h->closed = true;
-    }
-    napi_value u = nullptr;
-    napi_get_undefined(env, &u);
-    return u;
-}
-
-napi_value recOnFailure(napi_env env, napi_callback_info info) {
-    size_t argc = 3U;
-    napi_value argv[3]{};
-    napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-    auto *h = argc >= 3U ? unwrapRec(env, argv[0]) : nullptr;
-    if (h == nullptr) return nullptr;
-    uint32_t reason = 0U;
-    double nowMs = 0.0;
-    napi_get_value_uint32(env, argv[1], &reason);
-    napi_get_value_double(env, argv[2], &nowMs);
-    const auto d = recovery::onFailure(h->host, static_cast<haus_rec_reason_t>(reason),
-                                       recovery::Clock{static_cast<std::uint64_t>(nowMs)});
-    napi_value obj = nullptr, v = nullptr;
-    napi_create_object(env, &obj);
-    napi_create_string_utf8(env, haus_wifi_rec_state_name(d.state), NAPI_AUTO_LENGTH, &v);
-    napi_set_named_property(env, obj, "state", v);
-    napi_create_uint32(env, static_cast<uint32_t>(d.escalation), &v);
-    napi_set_named_property(env, obj, "escalation", v);
-    napi_create_uint32(env, d.next_retry_delay_ms, &v);
-    napi_set_named_property(env, obj, "nextRetryDelayMs", v);
-    napi_get_boolean(env, d.credentials_preserved, &v);
-    napi_set_named_property(env, obj, "credentialsPreserved", v);
-    return obj;
-}
-
-napi_value recOnGotIp(napi_env env, napi_callback_info info) {
-    size_t argc = 3U;
-    napi_value argv[3]{};
-    napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-    auto *h = argc >= 3U ? unwrapRec(env, argv[0]) : nullptr;
-    if (h == nullptr) return nullptr;
-    double nowMs = 0.0;
-    bool wan = true;
-    napi_get_value_double(env, argv[1], &nowMs);
-    napi_get_value_bool(env, argv[2], &wan);
-    const auto st = recovery::onGotIp(h->host, wan);
-    napi_value out = nullptr;
-    napi_create_string_utf8(env, haus_wifi_rec_state_name(st), NAPI_AUTO_LENGTH, &out);
-    return out;
 }
 
 /* ---- Camera Classifier & mDNS Codec ---- */
@@ -381,17 +349,35 @@ napi_value probeHttpAsync(napi_env env, napi_callback_info info) {
     size_t argc = 5U;
     napi_value argv[5]{};
     napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-    if (argc < 3U) return nullptr;
+    if (argc < 3U) {
+        napi_throw_type_error(env, nullptr, "probeHttpAsync expects (host, port, path, timeoutMs?, allowLoopback?)");
+        return nullptr;
+    }
     const std::string ip = getStr(env, argv[0]);
-    uint32_t port = 80U, timeoutMs = 2000U;
+    uint32_t port = 0U, timeoutMs = 2000U;
     bool allowLoopback = false;
-    napi_get_value_uint32(env, argv[1], &port);
+    if (napi_get_value_uint32(env, argv[1], &port) != napi_ok || port == 0U || port > 65535U) {
+        napi_throw_range_error(env, nullptr, "port must be in 1..65535");
+        return nullptr;
+    }
     const std::string path = getStr(env, argv[2]);
-    if (argc >= 4U) napi_get_value_uint32(env, argv[3], &timeoutMs);
-    if (argc >= 5U) napi_get_value_bool(env, argv[4], &allowLoopback);
+    if (path.empty() || path[0] != '/') {
+        napi_throw_type_error(env, nullptr, "path must start with '/'");
+        return nullptr;
+    }
+    if (argc >= 4U && (napi_get_value_uint32(env, argv[3], &timeoutMs) != napi_ok || timeoutMs == 0U || timeoutMs > 60000U)) {
+        napi_throw_range_error(env, nullptr, "timeoutMs must be in 1..60000");
+        return nullptr;
+    }
+    if (argc >= 5U && napi_get_value_bool(env, argv[4], &allowLoopback) != napi_ok) {
+        napi_throw_type_error(env, nullptr, "allowLoopback must be boolean");
+        return nullptr;
+    }
 
     unsigned a = 0U, b = 0U, c = 0U, d = 0U;
-    if (std::sscanf(ip.c_str(), "%u.%u.%u.%u", &a, &b, &c, &d) != 4 || a > 255 || b > 255 || c > 255 || d > 255) {
+    char extra = '\0';
+    if (std::sscanf(ip.c_str(), "%u.%u.%u.%u%c", &a, &b, &c, &d, &extra) != 4 || a > 255 || b > 255 || c > 255 ||
+        d > 255) {
         napi_throw_type_error(env, nullptr, "invalid IPv4 address");
         return nullptr;
     }
@@ -403,10 +389,14 @@ napi_value probeHttpAsync(napi_env env, napi_callback_info info) {
     w->allowLoopback = allowLoopback;
 
     napi_value promise = nullptr, name = nullptr;
-    napi_create_promise(env, &w->deferred, &promise);
-    napi_create_string_utf8(env, "haus_probe_http", NAPI_AUTO_LENGTH, &name);
-    napi_create_async_work(env, nullptr, name, probeExecute, probeComplete, w, &w->work);
-    napi_queue_async_work(env, w->work);
+    if (napi_create_promise(env, &w->deferred, &promise) != napi_ok ||
+        napi_create_string_utf8(env, "haus_probe_http", NAPI_AUTO_LENGTH, &name) != napi_ok ||
+        napi_create_async_work(env, nullptr, name, probeExecute, probeComplete, w, &w->work) != napi_ok ||
+        napi_queue_async_work(env, w->work) != napi_ok) {
+        if (w->work != nullptr) napi_delete_async_work(env, w->work);
+        delete w;
+        return nullptr;
+    }
     return promise;
 }
 
@@ -434,13 +424,19 @@ NAPI_MODULE_INIT() {
         {"schedulerRecordResult", nullptr, napiSchedulerRecordResult, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"schedulerCollectDue", nullptr, napiSchedulerCollectDue, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"schedulerStats", nullptr, napiSchedulerStats, nullptr, nullptr, nullptr, napi_default, nullptr},
-        {"recoveryCreate", nullptr, recCreate, nullptr, nullptr, nullptr, napi_default, nullptr},
-        {"recoveryClose", nullptr, recClose, nullptr, nullptr, nullptr, napi_default, nullptr},
-        {"recoveryOnFailure", nullptr, recOnFailure, nullptr, nullptr, nullptr, napi_default, nullptr},
-        {"recoveryOnGotIp", nullptr, recOnGotIp, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"recoveryCreate", nullptr, napiRecCreate, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"recoveryClose", nullptr, napiRecClose, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"recoveryOnFailure", nullptr, napiRecOnFailure, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"recoveryOnGotIp", nullptr, napiRecOnGotIp, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"cameraClassifyAdvert", nullptr, cameraClassifyAdvert, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"mdnsBuildQuery", nullptr, mdnsBuildQuery, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"probeHttpAsync", nullptr, probeHttpAsync, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"autoCreate", nullptr, napiAutoCreate, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"autoClose", nullptr, napiAutoClose, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"autoRegisterStateRule", nullptr, napiAutoRegisterStateRule, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"autoUnregisterRule", nullptr, napiAutoUnregisterRule, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"autoDispatchState", nullptr, napiAutoDispatchState, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"autoActiveRules", nullptr, napiAutoActiveRules, nullptr, nullptr, nullptr, napi_default, nullptr},
     };
     napi_define_properties(env, exports, sizeof props / sizeof props[0], props);
     return exports;

@@ -1,0 +1,247 @@
+{
+  "schema": "haus.security.audit-exceptions.v1",
+  "reviewedAt": "2026-12-16",
+  "pnpm": {
+    "criticalAllowed": false,
+    "exceptions": [
+      {
+        "id": "GHSA-25mm-r35j-6hgm",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "expiresOn": "2027-02-15",
+        "reason": "tar@8 removes ParserOptions.onReadEntry used by @haus/kitsune and breaks upstream electron-builder/node-gyp; Kitsune rejects symlinks/hardlinks/unsafe paths and enforces strict size limits on tar@7.5.24."
+      },
+      {
+        "id": "GHSA-mhqm-9wj8-w7r4",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "expiresOn": "2027-02-15",
+        "reason": "Blocked by tar@8 major breaking change across @haus/kitsune and electron-builder/node-gyp."
+      },
+      {
+        "id": "GHSA-jmj2-9c5q-vw73",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "expiresOn": "2027-02-15",
+        "reason": "Blocked by tar@8 major breaking change across @haus/kitsune and electron-builder/node-gyp."
+      },
+      {
+        "id": "GHSA-hqgx-p3r3-2cfg",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "expiresOn": "2027-02-15",
+        "reason": "Blocked by tar@8 major breaking change across @haus/kitsune and electron-builder/node-gyp."
+      },
+      {
+        "id": "GHSA-gvrf-jx37-rjv5",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "expiresOn": "2027-02-15",
+        "reason": "Blocked by tar@8 major breaking change across @haus/kitsune and electron-builder/node-gyp."
+      },
+      {
+        "id": "GHSA-6wwr-g865-f46r",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "expiresOn": "2027-02-15",
+        "reason": "Blocked by tar@8 major breaking change across @haus/kitsune and electron-builder/node-gyp."
+      },
+      {
+        "id": "GHSA-4pf9-5fpx-xmr6",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "expiresOn": "2027-02-15",
+        "reason": "Blocked by tar@8 major breaking change across @haus/kitsune and electron-builder/node-gyp."
+      },
+      {
+        "id": "GHSA-3wwj-8j6r-q339",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "expiresOn": "2027-02-15",
+        "reason": "Blocked by tar@8 major breaking change across @haus/kitsune and electron-builder/node-gyp."
+      },
+      {
+        "id": "GHSA-98v3-7xjr-fg83",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "expiresOn": "2027-02-15",
+        "reason": "Blocked by tar@8 major breaking change across @haus/kitsune and electron-builder/node-gyp."
+      },
+      {
+        "id": "GHSA-wpwg-r92p-fjjh",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "expiresOn": "2027-02-15",
+        "reason": "Blocked by tar@8 major breaking change across @haus/kitsune and electron-builder/node-gyp."
+      },
+      {
+        "id": "GHSA-rgjp-p5j7-w36x",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "expiresOn": "2027-02-15",
+        "reason": "Blocked by tar@8 major breaking change across @haus/kitsune and electron-builder/node-gyp."
+      },
+      {
+        "id": "GHSA-qv2w-fc3h-pm27",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "expiresOn": "2027-02-15",
+        "reason": "Blocked by tar@8 major breaking change across @haus/kitsune and electron-builder/node-gyp."
+      },
+      {
+        "id": "GHSA-mpg7-vg3p-wc3m",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "expiresOn": "2027-02-15",
+        "reason": "Blocked by tar@8 major breaking change across @haus/kitsune and electron-builder/node-gyp."
+      },
+      {
+        "id": "GHSA-ffhw-4r4q-5cwv",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "expiresOn": "2027-02-15",
+        "reason": "Blocked by tar@8 major breaking change across @haus/kitsune and electron-builder/node-gyp."
+      },
+      {
+        "id": "GHSA-7c32-79xj-j3jp",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.2",
+        "expiresOn": "2027-02-15",
+        "reason": "Blocked by tar@8 major breaking change across @haus/kitsune and electron-builder/node-gyp."
+      },
+      {
+        "id": "GHSA-72fp-85cc-g945",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "expiresOn": "2027-02-15",
+        "reason": "Blocked by tar@8 major breaking change across @haus/kitsune and electron-builder/node-gyp."
+      },
+      {
+        "id": "GHSA-xm6h-2993-3ch9",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "expiresOn": "2027-02-15",
+        "reason": "Blocked by tar@8 major breaking change across @haus/kitsune and electron-builder/node-gyp."
+      },
+      {
+        "id": "GHSA-9hmx-4f52-v64x",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "expiresOn": "2027-02-15",
+        "reason": "Blocked by tar@8 major breaking change across @haus/kitsune and electron-builder/node-gyp."
+      },
+      {
+        "id": "GHSA-9239-v992-p74f",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "expiresOn": "2027-02-15",
+        "reason": "Blocked by tar@8 major breaking change across @haus/kitsune and electron-builder/node-gyp."
+      },
+      {
+        "id": "GHSA-5qxq-cgm8-6j7r",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "expiresOn": "2027-02-15",
+        "reason": "Blocked by tar@8 major breaking change across @haus/kitsune and electron-builder/node-gyp."
+      },
+      {
+        "id": "GHSA-343g-5v7x-x325",
+        "package": "tar",
+        "severity": "high",
+        "patched": ">=8.0.0",
+        "expiresOn": "2027-02-15",
+        "reason": "Blocked by tar@8 major breaking change across @haus/kitsune and electron-builder/node-gyp."
+      }
+    ]
+  },
+  "pythonDevLock": {
+    "allowedLegacyHaPinPackages": [
+      {
+        "package": "homeassistant",
+        "pinnedVersion": "2024.12.5",
+        "expiresOn": "2027-02-15",
+        "reason": "Dev-only unit-test pin in pyproject.toml (tests/ha/); production Docker runtime uses HA_VERSION=2026.11.2 on Python 3.14."
+      },
+      {
+        "package": "aiohttp",
+        "pinnedVersion": "3.11.11",
+        "expiresOn": "2027-02-15",
+        "reason": "Transitive constraint of dev-only homeassistant==2024.12.5 pin."
+      },
+      {
+        "package": "cryptography",
+        "pinnedVersion": "43.0.1",
+        "expiresOn": "2027-02-15",
+        "reason": "Transitive constraint of dev-only homeassistant==2024.12.5 pin."
+      },
+      {
+        "package": "jinja2",
+        "pinnedVersion": "3.1.4",
+        "expiresOn": "2027-02-15",
+        "reason": "Transitive constraint of dev-only homeassistant==2024.12.5 pin."
+      },
+      {
+        "package": "orjson",
+        "pinnedVersion": "3.10.12",
+        "expiresOn": "2027-02-15",
+        "reason": "Transitive constraint of dev-only homeassistant==2024.12.5 pin."
+      },
+      {
+        "package": "pillow",
+        "pinnedVersion": "11.0.0",
+        "expiresOn": "2027-02-15",
+        "reason": "Transitive constraint of dev-only homeassistant==2024.12.5 pin."
+      },
+      {
+        "package": "pyjwt",
+        "pinnedVersion": "2.10.1",
+        "expiresOn": "2027-02-15",
+        "reason": "Transitive constraint of dev-only homeassistant==2024.12.5 pin."
+      },
+      {
+        "package": "pyopenssl",
+        "pinnedVersion": "24.2.1",
+        "expiresOn": "2027-02-15",
+        "reason": "Transitive constraint of dev-only homeassistant==2024.12.5 pin."
+      },
+      {
+        "package": "requests",
+        "pinnedVersion": "2.32.3",
+        "expiresOn": "2027-02-15",
+        "reason": "Transitive constraint of dev-only homeassistant==2024.12.5 pin."
+      },
+      {
+        "package": "urllib3",
+        "pinnedVersion": "1.26.20",
+        "expiresOn": "2027-02-15",
+        "reason": "Transitive constraint of dev-only homeassistant==2024.12.5 pin."
+      },
+      {
+        "package": "uv",
+        "pinnedVersion": "0.5.4",
+        "expiresOn": "2027-02-15",
+        "reason": "Transitive constraint of dev-only homeassistant==2024.12.5 pin."
+      }
+    ]
+  }
+}

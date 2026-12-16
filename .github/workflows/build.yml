@@ -46,6 +46,8 @@ jobs:
             bluetooth bluetooth_adapters dhcp homekit_controller local_calendar mqtt ssdp tuya usb xiaomi_ble zeroconf \
             > /tmp/ha-flow-requirements.txt
           uv pip install --python .venv/bin/python -c "$constraints" -r /tmp/ha-flow-requirements.txt
+      - name: Build and verify @haus/native Node-API addon
+        run: pnpm --filter @haus/native test:node
       - name: Build native C++ audio runtime for Linux tests
         run: |
           cmake -S packages/media/native -B .cache/media-audio/linux-x64 -DCMAKE_BUILD_TYPE=Release -DHAUS_BUILD_CAMERA_ENGINE=OFF

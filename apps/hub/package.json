@@ -163,6 +163,7 @@
     "@haus/matter": "workspace:*",
     "@haus/media": "workspace:*",
     "@haus/mqtt": "workspace:*",
+    "@haus/native": "workspace:*",
     "@haus/servers": "workspace:*",
     "@haus/thread": "workspace:*",
     "@haus/zigbee": "workspace:*",
@@ -181,7 +182,7 @@
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
     "typeorm": "1.1.2",
-    "ws": "8.22.0"
+    "ws": "8.23.0"
   },
   "devDependencies": {
     "@haus/host": "workspace:*",

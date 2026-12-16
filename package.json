@@ -52,7 +52,7 @@
     "icons:build": "pnpm --filter @haus/desktop icons:build",
     "desktop:build": "pnpm build:desktop-deps && pnpm --filter @haus/desktop build",
     "build:desktop-deps": "turbo run build --filter=@haus/desktop^...",
-    "build:services": "turbo run build --filter=@haus/ai --filter=@haus/servers --filter=@haus/ui --filter=@haus/client --filter=@haus/host --filter=@haus/homekit --filter=@haus/ipc --filter=@haus/media --filter=@haus/kitsune --filter=@haus/bridge --filter=@haus/ha --filter=@haus/hub --filter=@haus/mqtt --filter=@haus/matter --filter=@haus/zigbee --filter=@haus/thread",
+    "build:services": "pnpm --filter @haus/native build && turbo run build --filter=@haus/ai --filter=@haus/servers --filter=@haus/ui --filter=@haus/client --filter=@haus/host --filter=@haus/homekit --filter=@haus/ipc --filter=@haus/media --filter=@haus/kitsune --filter=@haus/bridge --filter=@haus/ha --filter=@haus/hub --filter=@haus/mqtt --filter=@haus/matter --filter=@haus/zigbee --filter=@haus/thread",
     "build:adapters": "turbo run build --filter=@haus/ha"
   },
   "devDependencies": {

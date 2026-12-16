@@ -38,18 +38,43 @@ jobs:
           node-version: '26'
           cache: pnpm
       - uses: astral-sh/setup-uv@v10.4.2
-      - name: Audit Node.js / pnpm lockfile
-        run: pnpm audit --audit-level=high || true
-      - name: Audit Python dependencies (pip-audit)
-        run: uvx pip-audit --progress-spinner off || true
-      - name: Scan lockfiles and firmware dependencies with OSV-Scanner
-        uses: google/osv-scanner-action/osv-scanner-action@v2.0.1
-        continue-on-error: true
-        with:
-          scan-args: |-
-            --recursive
-            --skip-git
-            ./
+      - name: Gated Node.js / pnpm lockfile audit (zero unexempted high/critical)
+        run: node scripts/check-security-audit.ts --pnpm
+      - name: Gated Python uv.lock audit (pip-audit against locked project inventory)
+        run: node scripts/check-security-audit.ts --python
+      - name: Scan lockfiles with pinned OSV-Scanner (no error suppression)
+        run: |
+          OSV_VER="2.0.1"
+          curl -fsSL "https://github.com/google/osv-scanner/releases/download/v${OSV_VER}/osv-scanner_linux_amd64" -o /tmp/osv-scanner
+          chmod +x /tmp/osv-scanner
+          set +e
+          /tmp/osv-scanner scan source --config security/osv-scanner.toml --format json --lockfile pnpm-lock.yaml > /tmp/osv-report.json
+          rc=$?
+          set -e
+          if [ "$rc" -gt 1 ]; then
+            echo "OSV-Scanner EXECUTION ERROR (exit $rc)" >&2
+            exit "$rc"
+          fi
+          node --input-type=module -e "
+            import { readFileSync } from 'node:fs';
+            const report = JSON.parse(readFileSync('/tmp/osv-report.json', 'utf8'));
+            const highCrit = [];
+            let other = 0;
+            for (const r of report.results ?? []) {
+              for (const p of r.packages ?? []) {
+                for (const g of p.groups ?? []) {
+                  const score = Number.parseFloat(g.max_severity ?? '0');
+                  if (score >= 7.0) highCrit.push(g.ids.join('/') + ' (' + p.package.name + '@' + p.package.version + ', CVSS ' + score + ')');
+                  else other += 1;
+                }
+              }
+            }
+            if (highCrit.length > 0) {
+              console.error('OSV-Scanner FAIL: unexempted HIGH/CRITICAL findings:\n' + highCrit.join('\n'));
+              process.exit(1);
+            }
+            console.log('OSV-Scanner PASS: 0 unexempted HIGH/CRITICAL findings (' + other + ' moderate/low reported)');
+          "
       - name: Verify license & provenance ledger
         run: node scripts/check-license-provenance.ts
       - name: Verify firmware coverage & native header sync

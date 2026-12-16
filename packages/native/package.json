@@ -10,6 +10,7 @@
     "./node": "./bindings/node/index.ts"
   },
   "scripts": {
+    "build": "node bindings/node/build.ts",
     "generate": "node tools/caps.ts && node tools/health.ts",
     "check": "node tools/caps.ts --check && node tools/health.ts --check",
     "build:node": "node bindings/node/build.ts",

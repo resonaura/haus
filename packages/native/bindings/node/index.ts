@@ -53,6 +53,19 @@ export interface NativeHttpProbeResult {
   readonly body: string;
 }
 
+export interface NativeAutoCommand {
+  readonly dedupKey: number;
+  readonly endpointId: number;
+  readonly actionId: number;
+  readonly value: number;
+  readonly idempotent: boolean;
+}
+
+export interface NativeAutoDispatchResult {
+  readonly triggered: number;
+  readonly commands: readonly NativeAutoCommand[];
+}
+
 interface RawNativeAddon {
   readonly abiVersion: number;
   stateCreate(endpoints?: number): unknown;
@@ -104,14 +117,50 @@ interface RawNativeAddon {
     timeoutMs?: number,
     allowLoopback?: boolean,
   ): Promise<NativeHttpProbeResult>;
+  autoCreate(rulesCap?: number): unknown;
+  autoClose(handle: unknown): void;
+  autoRegisterStateRule(
+    handle: unknown,
+    ruleId: number,
+    trigEp: number,
+    trigProp: number,
+    op: number,
+    threshold: number,
+    targetEp: number,
+    actionId: number,
+    value: number,
+  ): boolean;
+  autoUnregisterRule(handle: unknown, ruleId: number): boolean;
+  autoDispatchState(
+    handle: unknown,
+    endpointId: number,
+    propertyId: number,
+    prev: number,
+    next: number,
+    seq: number,
+    nowMs: number,
+  ): NativeAutoDispatchResult;
+  autoActiveRules(handle: unknown): number;
 }
 
 let cachedAddon: RawNativeAddon | null | undefined;
 
+export function resolveNativeAddonPath(): string | null {
+  const base = dirname(fileURLToPath(import.meta.url));
+  const candidates = [
+    join(base, 'build', `${process.platform}-${process.arch}`, 'haus_native.node'),
+    join(base, 'build', 'haus_native.node'),
+  ];
+  for (const p of candidates) {
+    if (existsSync(p)) return p;
+  }
+  return null;
+}
+
 export function loadNativeCore(): RawNativeAddon | null {
   if (cachedAddon !== undefined) return cachedAddon;
-  const addonPath = join(dirname(fileURLToPath(import.meta.url)), 'build', 'haus_native.node');
-  if (!existsSync(addonPath)) {
+  const addonPath = resolveNativeAddonPath();
+  if (!addonPath) {
     cachedAddon = null;
     return null;
   }
@@ -261,6 +310,75 @@ export class NativeRecoveryFsm {
   close(): void {
     if (this.handle !== null) {
       this.addon.recoveryClose(this.handle);
+      this.handle = null;
+    }
+  }
+}
+
+export class NativeAutomationEngine {
+  private readonly addon: RawNativeAddon;
+  private handle: unknown;
+
+  constructor(rulesCap = 256) {
+    const addon = loadNativeCore();
+    if (!addon) throw new Error('haus_native_addon_unavailable');
+    this.addon = addon;
+    this.handle = addon.autoCreate(rulesCap);
+  }
+
+  registerStateRule(
+    ruleId: number,
+    trigEp: number,
+    trigProp: number,
+    op: number,
+    threshold: number,
+    targetEp: number,
+    actionId: number,
+    value: number,
+  ): boolean {
+    return this.addon.autoRegisterStateRule(
+      this.handle,
+      ruleId,
+      trigEp,
+      trigProp,
+      op,
+      threshold,
+      targetEp,
+      actionId,
+      value,
+    );
+  }
+
+  unregisterRule(ruleId: number): boolean {
+    return this.addon.autoUnregisterRule(this.handle, ruleId);
+  }
+
+  dispatchState(
+    endpointId: number,
+    propertyId: number,
+    prev: number,
+    next: number,
+    seq: number,
+    nowMs = Date.now(),
+  ): NativeAutoDispatchResult {
+    return this.addon.autoDispatchState(
+      this.handle,
+      endpointId,
+      propertyId,
+      prev,
+      next,
+      seq,
+      nowMs,
+    );
+  }
+
+  activeRules(): number {
+    return this.addon.autoActiveRules(this.handle);
+  }
+
+  close(): void {
+    if (this.handle !== null) {
+      this.addon.autoClose(this.handle);
       this.handle = null;
     }
   }

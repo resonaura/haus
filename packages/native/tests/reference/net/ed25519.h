@@ -204,7 +204,9 @@ static bool haus_x25519_base(uint8_t pk[32], const uint8_t sk[32]) {
 }
 
 // Extended twisted Edwards coordinates (X:Y:Z:T), x=X/Z, y=Y/Z, xy=T/Z.
-typedef haus_fe_t haus_ge_t[4];
+typedef struct {
+    haus_fe_t f[4];
+} haus_ge_t;
 
 static const haus_fe_t HAUS_ED_D = {0x78a3, 0x1359, 0x4dca, 0x75eb, 0xd8ab, 0x4141, 0x0a4d, 0x0070,
                                     0xe898, 0x7779, 0x4079, 0x8cc7, 0xfe73, 0x2b6f, 0x6cee, 0x5203};
@@ -224,74 +226,73 @@ static const uint8_t HAUS_ED_L[32] = {0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 
                                       0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
                                       0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10};
 
-static void haus_ge_cswap(haus_ge_t p, haus_ge_t q, uint8_t b) {
-    for (int i = 0; i < 4; ++i) haus_fe_cswap(p[i], q[i], b);
+static void haus_ge_cswap(haus_ge_t *p, haus_ge_t *q, uint8_t b) {
+    for (int i = 0; i < 4; ++i) haus_fe_cswap(p->f[i], q->f[i], b);
 }
 
-static void haus_ge_add(haus_ge_t p, const haus_ge_t q) {
+static void haus_ge_add(haus_ge_t *p, const haus_ge_t *q) {
     haus_fe_t a, b, c, d, t, e, f, g, h;
-    haus_fe_sub(a, p[1], p[0]);
-    haus_fe_sub(t, q[1], q[0]);
+    haus_fe_sub(a, p->f[1], p->f[0]);
+    haus_fe_sub(t, q->f[1], q->f[0]);
     haus_fe_mul(a, a, t);
-    haus_fe_add(b, p[0], p[1]);
-    haus_fe_add(t, q[0], q[1]);
+    haus_fe_add(b, p->f[0], p->f[1]);
+    haus_fe_add(t, q->f[0], q->f[1]);
     haus_fe_mul(b, b, t);
-    haus_fe_mul(c, p[3], q[3]);
+    haus_fe_mul(c, p->f[3], q->f[3]);
     haus_fe_mul(c, c, HAUS_ED_D2);
-    haus_fe_mul(d, p[2], q[2]);
+    haus_fe_mul(d, p->f[2], q->f[2]);
     haus_fe_add(d, d, d);
     haus_fe_sub(e, b, a);
     haus_fe_sub(f, d, c);
     haus_fe_add(g, d, c);
     haus_fe_add(h, b, a);
-    haus_fe_mul(p[0], e, f);
-    haus_fe_mul(p[1], h, g);
-    haus_fe_mul(p[2], g, f);
-    haus_fe_mul(p[3], e, h);
+    haus_fe_mul(p->f[0], e, f);
+    haus_fe_mul(p->f[1], h, g);
+    haus_fe_mul(p->f[2], g, f);
+    haus_fe_mul(p->f[3], e, h);
 }
 
-static void haus_ge_scalarmult(haus_ge_t p, const haus_ge_t q, const uint8_t s[32]) {
-    haus_ge_t qcur;
-    memcpy(qcur, q, sizeof(haus_ge_t));
-    haus_fe_zero(p[0]);
-    haus_fe_one(p[1]);
-    haus_fe_one(p[2]);
-    haus_fe_zero(p[3]);
+static void haus_ge_scalarmult(haus_ge_t *p, const haus_ge_t *q, const uint8_t s[32]) {
+    haus_ge_t qcur = *q;
+    haus_fe_zero(p->f[0]);
+    haus_fe_one(p->f[1]);
+    haus_fe_one(p->f[2]);
+    haus_fe_zero(p->f[3]);
     for (int i = 255; i >= 0; --i) {
         uint8_t b = (uint8_t)((s[i >> 3] >> (i & 7)) & 1U);
-        haus_ge_cswap(p, qcur, b);
-        haus_ge_add(qcur, p);
+        haus_ge_cswap(p, &qcur, b);
+        haus_ge_add(&qcur, p);
         haus_ge_add(p, p);
-        haus_ge_cswap(p, qcur, b);
+        haus_ge_cswap(p, &qcur, b);
     }
 }
 
-static void haus_ge_scalarbase(haus_ge_t p, const uint8_t s[32]) {
+static void haus_ge_scalarbase(haus_ge_t *p, const uint8_t s[32]) {
     haus_ge_t base;
-    haus_fe_copy(base[0], HAUS_ED_BX);
-    haus_fe_copy(base[1], HAUS_ED_BY);
-    haus_fe_one(base[2]);
-    haus_fe_mul(base[3], HAUS_ED_BX, HAUS_ED_BY);
-    haus_ge_scalarmult(p, base, s);
+    haus_fe_copy(base.f[0], HAUS_ED_BX);
+    haus_fe_copy(base.f[1], HAUS_ED_BY);
+    haus_fe_one(base.f[2]);
+    haus_fe_mul(base.f[3], HAUS_ED_BX, HAUS_ED_BY);
+    haus_ge_scalarmult(p, &base, s);
 }
 
-static void haus_ge_pack(uint8_t r[32], const haus_ge_t p) {
+static void haus_ge_pack(uint8_t r[32], const haus_ge_t *p) {
     haus_fe_t zi, tx, ty;
-    haus_fe_inv(zi, p[2]);
-    haus_fe_mul(tx, p[0], zi);
-    haus_fe_mul(ty, p[1], zi);
+    haus_fe_inv(zi, p->f[2]);
+    haus_fe_mul(tx, p->f[0], zi);
+    haus_fe_mul(ty, p->f[1], zi);
     haus_fe_pack(r, ty);
     r[31] ^= (uint8_t)(haus_fe_parity(tx) << 7);
 }
 
-static bool haus_ge_unpack_neg(haus_ge_t r, const uint8_t p[32]) {
+static bool haus_ge_unpack_neg(haus_ge_t *r, const uint8_t p[32]) {
     haus_fe_t t, chk, num, den, den2, den4, den6;
-    haus_fe_one(r[2]);
-    haus_fe_unpack(r[1], p);
-    haus_fe_sq(num, r[1]);
+    haus_fe_one(r->f[2]);
+    haus_fe_unpack(r->f[1], p);
+    haus_fe_sq(num, r->f[1]);
     haus_fe_mul(den, num, HAUS_ED_D);
-    haus_fe_sub(num, num, r[2]);
-    haus_fe_add(den, r[2], den);
+    haus_fe_sub(num, num, r->f[2]);
+    haus_fe_add(den, r->f[2], den);
     haus_fe_sq(den2, den);
     haus_fe_sq(den4, den2);
     haus_fe_mul(den6, den4, den2);
@@ -301,21 +302,21 @@ static bool haus_ge_unpack_neg(haus_ge_t r, const uint8_t p[32]) {
     haus_fe_mul(t, t, num);
     haus_fe_mul(t, t, den);
     haus_fe_mul(t, t, den);
-    haus_fe_mul(r[0], t, den);
+    haus_fe_mul(r->f[0], t, den);
 
-    haus_fe_sq(chk, r[0]);
+    haus_fe_sq(chk, r->f[0]);
     haus_fe_mul(chk, chk, den);
-    if (haus_fe_neq(chk, num)) haus_fe_mul(r[0], r[0], HAUS_ED_I);
-    haus_fe_sq(chk, r[0]);
+    if (haus_fe_neq(chk, num)) haus_fe_mul(r->f[0], r->f[0], HAUS_ED_I);
+    haus_fe_sq(chk, r->f[0]);
     haus_fe_mul(chk, chk, den);
     if (haus_fe_neq(chk, num)) return false;
 
-    if (haus_fe_parity(r[0]) == (uint8_t)(p[31] >> 7)) {
+    if (haus_fe_parity(r->f[0]) == (uint8_t)(p[31] >> 7)) {
         haus_fe_t zero;
         haus_fe_zero(zero);
-        haus_fe_sub(r[0], zero, r[0]);
+        haus_fe_sub(r->f[0], zero, r->f[0]);
     }
-    haus_fe_mul(r[3], r[0], r[1]);
+    haus_fe_mul(r->f[3], r->f[0], r->f[1]);
     return true;
 }
 
@@ -379,8 +380,8 @@ static bool haus_ed25519_pk_from_seed(const uint8_t seed[32], uint8_t pk[32]) {
     az[0] &= 248U;
     az[31] = (uint8_t)((az[31] & 63U) | 64U);
     haus_ge_t p;
-    haus_ge_scalarbase(p, az);
-    haus_ge_pack(pk, p);
+    haus_ge_scalarbase(&p, az);
+    haus_ge_pack(pk, &p);
     haus_zeroize(az, sizeof(az));
     return true;
 }
@@ -392,16 +393,16 @@ static bool haus_ed25519_sign_pure(const uint8_t seed[32], const uint8_t *msg, s
     az[0] &= 248U;
     az[31] = (uint8_t)((az[31] & 63U) | 64U);
     haus_ge_t p;
-    haus_ge_scalarbase(p, az);
-    haus_ge_pack(pk, p);
+    haus_ge_scalarbase(&p, az);
+    haus_ge_pack(pk, &p);
 
     if (!haus_ed25519_sha512_cat(az + 32, 32U, msg, msg_len, NULL, 0U, r_hash)) {
         haus_zeroize(az, sizeof(az));
         return false;
     }
     haus_sc_reduce64(r_sc, r_hash);
-    haus_ge_scalarbase(p, r_sc);
-    haus_ge_pack(sig, p);
+    haus_ge_scalarbase(&p, r_sc);
+    haus_ge_pack(sig, &p);
 
     bool ok = haus_ed25519_sha512_cat(sig, 32U, pk, 32U, msg, msg_len, h_hash);
     if (ok) {
@@ -424,13 +425,13 @@ static bool haus_ed25519_verify_pure(const uint8_t pk[32], const uint8_t *msg, s
                                      const uint8_t sig[64]) {
     if (!haus_sc_is_canonical(sig + 32)) return false;
     haus_ge_t a_neg, sb, ha;
-    if (!haus_ge_unpack_neg(a_neg, pk)) return false;
+    if (!haus_ge_unpack_neg(&a_neg, pk)) return false;
     uint8_t h_hash[64], h_sc[32], r_check[32];
     if (!haus_ed25519_sha512_cat(sig, 32U, pk, 32U, msg, msg_len, h_hash)) return false;
     haus_sc_reduce64(h_sc, h_hash);
-    haus_ge_scalarmult(ha, a_neg, h_sc);
-    haus_ge_scalarbase(sb, sig + 32);
-    haus_ge_add(sb, ha);
-    haus_ge_pack(r_check, sb);
+    haus_ge_scalarmult(&ha, &a_neg, h_sc);
+    haus_ge_scalarbase(&sb, sig + 32);
+    haus_ge_add(&sb, &ha);
+    haus_ge_pack(r_check, &sb);
     return haus_ct_eq(r_check, sig, 32U) != 0;
 }

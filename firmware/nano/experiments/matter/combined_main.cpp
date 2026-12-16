@@ -148,7 +148,7 @@ static haus_cmd_result_t combined_dispatch_cmd(void *ctx, uint64_t key,
                                          &herr);
                 if (ok) g_hap_paired[slot] = true;
             } else {
-                auto *sess = static_cast<haus_hap_session_t *>(calloc(1U, sizeof(*sess)));
+                auto *sess = static_cast<haus_hap_session_t *>(calloc(1U, sizeof(haus_hap_session_t)));
                 if (sess &&
                     haus_hap_pair_verify(&g_net_policy, &dev->addr, &g_hap_id, &g_hap_peers[slot],
                                          work, HAUS_HAP_WORK_BYTES, nullptr, nullptr, sess,
