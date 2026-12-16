@@ -140,6 +140,7 @@ bool haus_hub_boot(haus_hub_t *hub, const haus_hub_config_t *cfg, uint64_t now_m
         return false;
 
     if (!haus_auth_init(&hub->auth, hub->store.mounted ? &hub->store : nullptr, now_ms)) return false;
+    haus_auth_attach_clock(&hub->auth, &hub->clock, hub->boot_count, now_ms);
     hub->auth.on_pairing_notify = onAuthPairingNotify;
     hub->auth.notify_ctx = hub;
 
@@ -162,6 +163,7 @@ bool haus_hub_boot(haus_hub_t *hub, const haus_hub_config_t *cfg, uint64_t now_m
 
 void haus_hub_shutdown(haus_hub_t *hub) {
     if (hub == nullptr) return;
+    haus_auth_checkpoint_sessions(&hub->auth, hub->clock.mono_ms);
     if (hub->mqtt.connected) haus_mqtt_disconnect(&hub->mqtt);
     haus::crypto::zeroize(std::span<std::uint8_t>(hub->store.auth_key, sizeof hub->store.auth_key));
     haus::crypto::zeroize(std::span<std::uint8_t>(hub->store.enc_key, sizeof hub->store.enc_key));

@@ -468,6 +468,14 @@ export function buildCases(root: string, cc: string, cxx: string): Case[] {
       libs: openssl.libs,
     },
     {
+      name: 'auth-security',
+      compiler: cxx,
+      flags: ['-std=c++23', '-pthread', '-DHAUS_DRV_ALL', ...openssl.cflags],
+      sources: ['tests/auth/security.cpp'],
+      units: hubUnits,
+      libs: openssl.libs,
+    },
+    {
       name: 'hub',
       compiler: cxx,
       flags: ['-std=c++23', '-pthread', '-DHAUS_DRV_ALL', ...openssl.cflags],

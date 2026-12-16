@@ -271,6 +271,12 @@ void haus_api_handle(haus_hub_t *hub, const haus_api_request_t *req, haus_api_re
         writeError(*res, 401U, "authentication_required");
         return;
     }
+    // Centralized fail-closed route-level authorization policy (Wave 1 §7.6).
+    const AuthLevel required = classifyRoute(method, path);
+    if (!roleSatisfies(caller->role, required)) {
+        writeError(*res, 403U, required == AuthLevel::Admin ? "admin_required" : "insufficient_role");
+        return;
+    }
     // Server-side capability enforcement (§17/§18): cameras & NVR are never served on Nano/Mini.
     if (path.size() >= 12U && std::string_view(path.data(), 12U) == "/api/cameras" &&
         !haus_design_serves(hub->caps.design_mask, HAUS_CAP_CAMERA_LIVE)) {
@@ -294,17 +300,64 @@ void haus_api_handle(haus_hub_t *hub, const haus_api_request_t *req, haus_api_re
         res->body_len = w.finish();
         return;
     }
-    if (method == "POST" && (path == "/api/auth/pairing-requests/approve" || path == "/api/auth/pairing-requests/dismiss")) {
-        if (caller->role != HAUS_ROLE_ADMIN) {
+    if (method == "POST" && path == "/api/auth/logout") {
+        const char *targetSid = body.str("sessionId");
+        if (targetSid == nullptr || targetSid[0] == '\0') targetSid = caller->session_id;
+        if (std::strcmp(targetSid, caller->session_id) != 0 && caller->role != HAUS_ROLE_ADMIN) {
             writeError(*res, 403U, "admin_required");
             return;
         }
+        if (!haus_auth_logout(&hub->auth, targetSid)) {
+            writeError(*res, 404U, "session_not_found");
+            return;
+        }
+        w.text("{\"status\":\"logged_out\"}");
+        res->status = 200U;
+        res->body_len = w.finish();
+        return;
+    }
+    if (method == "GET" && path == "/api/auth/pairing-requests") {
+        w.text("{\"requests\":[");
+        if (hub->auth.challenge.active && now_ms < hub->auth.challenge.expires_ms) {
+            w.put('{');
+            bool f = true;
+            kvStr(w, f, "sessionId", hub->auth.challenge.session_id);
+            kvStr(w, f, "requesterName", hub->auth.challenge.requester_name);
+            kvStr(w, f, "challengeCode", hub->auth.challenge.code);
+            kvStr(w, f, "role", roleName(hub->auth.challenge.assigned_role));
+            kvBool(w, f, "approved", hub->auth.challenge.approved);
+            kvU64(w, f, "expiresAt", hub->auth.challenge.expires_ms);
+            w.put('}');
+        }
+        w.text("]}");
+        res->status = 200U;
+        res->body_len = w.finish();
+        return;
+    }
+    if (method == "POST" &&
+        (path == "/api/auth/pairing-requests/approve" || path == "/api/auth/pairing-requests/dismiss")) {
         const bool approve = path == "/api/auth/pairing-requests/approve";
-        if (!haus_auth_decide_challenge(&hub->auth, body.str("sessionId"), approve)) {
+        haus_client_role_t role = HAUS_ROLE_MEMBER;
+        if (approve && body.str("role") != nullptr) {
+            role = parseExplicitRole(body.str("role"));
+            if (role == HAUS_ROLE_NONE) {
+                writeError(*res, 400U, "invalid_role");
+                return;
+            }
+        }
+        if (!haus_auth_decide_challenge(&hub->auth, body.str("sessionId"), approve, role)) {
             writeError(*res, 404U, "pairing_not_found");
             return;
         }
-        w.text(approve ? "{\"approved\":true}" : "{\"dismissed\":true}");
+        w.put('{');
+        bool f = true;
+        kvBool(w, f, approve ? "approved" : "dismissed", true);
+        if (approve) {
+            kvStr(w, f, "sessionId", hub->auth.challenge.session_id);
+            kvStr(w, f, "role", roleName(hub->auth.challenge.assigned_role));
+            kvStr(w, f, "challengeCode", hub->auth.challenge.code);
+        }
+        w.put('}');
         res->status = 200U;
         res->body_len = w.finish();
         return;

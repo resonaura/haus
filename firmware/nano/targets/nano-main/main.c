@@ -30,6 +30,7 @@
 #include "nvs.h"
 #include "partition.h"
 #include "pool.h"
+#include "prov.h"
 #include "server.h"
 
 #if CONFIG_IDF_TARGET_ESP32P4
@@ -72,6 +73,7 @@ static haus_snapshot_store_t *g_legacy_store;
 static haus_mem_profile_t g_mem_profile;
 static esp_timer_handle_t g_wifi_retry_timer;
 static TaskHandle_t g_main_task;
+static esp_netif_t *g_ap_netif;
 static uint32_t g_boot_ready_ms;
 static bool g_sta_started;
 
@@ -119,14 +121,24 @@ static void start_wifi_sta_with_creds(void) {
     }
 }
 
+static void on_wifi_provisioned_cb(void);
+
 static void start_softap_provisioning(uint64_t now_ms) {
     if (!g_hub) return;
+    char ap_ssid[32];
+    size_t id_len = strlen(g_hub->auth.identity.hub_id);
+    const char *tail = id_len >= 4U ? g_hub->auth.identity.hub_id + id_len - 4U : "0000";
+    snprintf(ap_ssid, sizeof(ap_ssid), "Haus-Nano-%s", tail);
+    if (haus_nano_prov_start(g_hub, g_hub_lock, g_http.server, ap_ssid,
+                             g_hub->auth.identity.setup_pop, now_ms, on_wifi_provisioned_cb)) {
+        g_sta_started = true;
+        return;
+    }
+    /* Fallback: SoftAP WPA2 + AP-bound HTTPS /api/provisioning/wifi with PoP + rate limit (NO BT). */
     (void)haus_auth_begin_softap(&g_hub->auth, now_ms, 900000ULL, false);
     wifi_config_t ap;
     memset(&ap, 0, sizeof(ap));
-    size_t id_len = strlen(g_hub->auth.identity.hub_id);
-    const char *tail = id_len >= 4U ? g_hub->auth.identity.hub_id + id_len - 4U : "0000";
-    snprintf((char *)ap.ap.ssid, sizeof(ap.ap.ssid), "Haus-Nano-%s", tail);
+    strncpy((char *)ap.ap.ssid, ap_ssid, sizeof(ap.ap.ssid) - 1U);
     ap.ap.ssid_len = (uint8_t)strlen((const char *)ap.ap.ssid);
     snprintf((char *)ap.ap.password, sizeof(ap.ap.password), "%s", g_hub->auth.identity.setup_pop);
     ap.ap.max_connection = 2U;
@@ -137,11 +149,12 @@ static void start_softap_provisioning(uint64_t now_ms) {
         ESP_ERROR_CHECK(esp_wifi_start());
         g_sta_started = true;
     }
-    printf("haus provisioning softap=%s (NO Bluetooth)\n", (const char *)ap.ap.ssid);
+    printf("haus provisioning softap-https=%s (NO Bluetooth)\n", (const char *)ap.ap.ssid);
 }
 
 static void on_wifi_provisioned_cb(void) {
     printf("haus wifi provisioned; switching to STA mode\n");
+    haus_nano_prov_stop();
     start_wifi_sta_with_creds();
 }
 
@@ -190,7 +203,7 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
         if (g_wifi_retry_timer) (void)esp_timer_stop(g_wifi_retry_timer);
         if (ip) {
             haus_nano_mdns_announce(g_hub->auth.identity.hub_id, g_hub->caps.product,
-                                    g_hub->caps_rev, ip->ip_info.ip.addr, 80U);
+                                    g_hub->caps_rev, ip->ip_info.ip.addr, HAUS_NANO_HTTPS_PORT);
         }
     } else if (base == IP_EVENT && id == IP_EVENT_STA_LOST_IP) {
         (void)haus_hub_on_wifi_lost(g_hub, HAUS_REC_REASON_IP_LOST, now_ms);
@@ -297,7 +310,7 @@ void app_main(void) {
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
     if (!esp_netif_create_default_wifi_sta()) abort();
-    (void)esp_netif_create_default_wifi_ap();
+    g_ap_netif = esp_netif_create_default_wifi_ap();
     ESP_ERROR_CHECK(
         esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_wifi_event, NULL));
     ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_wifi_event, NULL));
@@ -315,12 +328,12 @@ void app_main(void) {
     g_boot_ready_ms = (uint32_t)(esp_timer_get_time() / 1000LL);
     report_metrics("boot", (int)HAUS_MEM_STAGE_BOOT);
 
+    (void)haus_nano_http_start(&g_http, g_hub, g_hub_lock, g_ap_netif, on_wifi_provisioned_cb);
     if (g_hub->auth.wifi.configured) {
         start_wifi_sta_with_creds();
     } else {
         start_softap_provisioning(now_ms);
     }
-    (void)haus_nano_http_start(&g_http, g_hub, g_hub_lock, on_wifi_provisioned_cb);
 
 #if CONFIG_IDF_TARGET_ESP32P4
     haus_cp_sup_init(&cp_sup, 1U, 30000U, 3U);
@@ -343,7 +356,11 @@ void app_main(void) {
         uint64_t t_ms = (uint64_t)(esp_timer_get_time() / 1000LL);
         if (g_hub_lock) xSemaphoreTake(g_hub_lock, portMAX_DELAY);
         (void)haus_hub_tick(g_hub, t_ms, 4U);
+        bool prov_expired = g_nano_prov.active &&
+                            g_hub->auth.prov_state != HAUS_PROV_SOFTAP_ACTIVE &&
+                            g_hub->auth.prov_state != HAUS_PROV_RECOVERY_SOFTAP;
         if (g_hub_lock) xSemaphoreGive(g_hub_lock);
+        if (prov_expired) haus_nano_prov_stop();
         ticks++;
         if ((ticks % 30U) == 0U) {
 #if CONFIG_IDF_TARGET_ESP32P4

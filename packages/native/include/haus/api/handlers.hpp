@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "haus/api/policy.hpp"
 #include "haus/api/router.hpp"
 #include "haus/crypto/secure.hpp"
 
@@ -27,14 +28,6 @@ inline const char *roleName(haus_client_role_t r) {
     }
 }
 
-inline haus_client_role_t parseRole(const char *s) {
-    if (s == nullptr) return HAUS_ROLE_ADMIN;
-    if (std::strcmp(s, "member") == 0) return HAUS_ROLE_MEMBER;
-    if (std::strcmp(s, "guest") == 0) return HAUS_ROLE_GUEST;
-    if (std::strcmp(s, "node") == 0) return HAUS_ROLE_NODE;
-    return HAUS_ROLE_ADMIN;
-}
-
 inline bool handlePublicAuth(haus_hub_t &hub, std::string_view method, std::string_view path,
                              const haus_api_request_t &req, const FlatJson &body, const haus_client_session_t *caller,
                              std::uint64_t nowMs, haus_api_response_t &res) {
@@ -45,9 +38,12 @@ inline bool handlePublicAuth(haus_hub_t &hub, std::string_view method, std::stri
         kvStr(w, f, "hubId", hub.auth.identity.hub_id);
         kvStr(w, f, "homeId", hub.auth.identity.home_id);
         kvStr(w, f, "fingerprint", hub.auth.identity.fingerprint);
+        if (hub.auth.identity.tls_fingerprint[0] != '\0')
+            kvStr(w, f, "tlsFingerprint", hub.auth.identity.tls_fingerprint);
         kvStr(w, f, "product", hub.caps.product != nullptr ? hub.caps.product : "nano");
         kvStr(w, f, "chip", hub.caps.chip != nullptr ? hub.caps.chip : "esp32");
         kvBool(w, f, "provisioned", hub.auth.wifi.configured);
+        kvBool(w, f, "claimed", haus_auth_active_sessions(&hub.auth, nowMs) > 0U);
         kvBool(w, f, "softapActive", hub.auth.prov_state == HAUS_PROV_SOFTAP_ACTIVE ||
                                          hub.auth.prov_state == HAUS_PROV_RECOVERY_SOFTAP);
         w.text("},\"capabilities\":{\"schema\":\"haus.capabilities.v1\",\"schemaVersion\":1,\"revision\":");
@@ -64,12 +60,15 @@ inline bool handlePublicAuth(haus_hub_t &hub, std::string_view method, std::stri
             writeError(res, 400U, "invalid_request_payload");
             return true;
         }
-        if (!admin && !req.from_softap && hub.auth.wifi.configured) {
-            writeError(res, 403U, "already_provisioned");
+        if (!admin && !req.from_softap) {
+            writeError(res, 403U, hub.auth.wifi.configured ? "already_provisioned" : "softap_required");
             return true;
         }
-        if (!haus_auth_provision_wifi(&hub.auth, ssid, pass, pop, admin, nowMs)) {
-            writeError(res, 403U, "provisioning_denied");
+        const char *err = nullptr;
+        if (!haus_auth_provision_wifi(&hub.auth, ssid, pass, pop, admin, nowMs, &err)) {
+            const bool limited =
+                err != nullptr && (std::strcmp(err, "rate_limited") == 0 || std::strcmp(err, "provisioning_locked") == 0);
+            writeError(res, limited ? 429U : 403U, err != nullptr ? err : "provisioning_denied");
             return true;
         }
         haus_wifi_rec_set_provisioned(&hub.wifi_rec, true);
@@ -81,16 +80,27 @@ inline bool handlePublicAuth(haus_hub_t &hub, std::string_view method, std::stri
         return true;
     }
     if (method == "POST" && path == "/api/auth/challenge") {
-        char sid[HAUS_AUTH_ID_MAX]{}, code[HAUS_AUTH_CODE_LEN + 1U]{};
+        char sid[HAUS_AUTH_ID_MAX]{}, code[HAUS_AUTH_CODE_LEN + 1U]{}, nonce[HAUS_AUTH_NONCE_HEX + 1U]{};
         const bool admin = caller != nullptr && caller->role == HAUS_ROLE_ADMIN;
-        if (!haus_auth_open_challenge(&hub.auth, nowMs, body.str("clientName"), admin, sid, code)) {
+        haus_client_role_t adminRole = HAUS_ROLE_MEMBER;
+        if (admin && body.str("role") != nullptr) {
+            adminRole = parseExplicitRole(body.str("role"));
+            if (adminRole == HAUS_ROLE_NONE) {
+                writeError(res, 400U, "invalid_role");
+                return true;
+            }
+        }
+        if (!haus_auth_open_challenge(&hub.auth, nowMs, body.str("clientName"), admin, adminRole, sid, code, nonce)) {
             writeError(res, 429U, "challenge_unavailable");
             return true;
         }
         w.put('{');
         bool f = true;
         kvStr(w, f, "sessionId", sid);
-        if (code[0] != '\0') kvStr(w, f, "challengeCode", code);
+        kvStr(w, f, "nonce", nonce);
+        // Never expose challengeCode to an unauthenticated requester (Wave 1 §7.2).
+        if (admin && code[0] != '\0') kvStr(w, f, "challengeCode", code);
+        kvBool(w, f, "requiresPop", hub.auth.challenge.unclaimed_claim);
         kvBool(w, f, "requiresApproval", hub.auth.challenge.requires_approval);
         kvU64(w, f, "expiresAt", hub.auth.challenge.expires_ms);
         w.put('}');
@@ -101,13 +111,18 @@ inline bool handlePublicAuth(haus_hub_t &hub, std::string_view method, std::stri
     if (method == "POST" && path == "/api/auth/confirm") {
         char grantId[HAUS_AUTH_ID_MAX]{};
         const char *err = nullptr;
-        if (!haus_auth_confirm_challenge(&hub.auth, nowMs, body.str("sessionId"), body.str("challengeCode"),
-                                         body.str("clientId"), body.str("clientName"), parseRole(body.str("role")),
+        const char *pop = body.str("setupPop") != nullptr ? body.str("setupPop") : body.str("pop");
+        if (!haus_auth_confirm_challenge(&hub.auth, nowMs, body.str("sessionId"), body.str("challengeCode"), pop,
+                                         body.str("nonce"), body.str("clientId"), body.str("clientName"),
                                          body.str("expectedHomeId"), body.str("expectedHubId"), grantId, &err)) {
-            const std::uint16_t st = (err != nullptr && (std::strcmp(err, "wrong_home") == 0 ||
-                                                         std::strcmp(err, "spoofed_hub") == 0))
-                                         ? 403U
-                                         : (err != nullptr && std::strcmp(err, "rate_limited") == 0 ? 429U : 401U);
+            std::uint16_t st = 401U;
+            if (err != nullptr) {
+                if (std::strcmp(err, "wrong_home") == 0 || std::strcmp(err, "spoofed_hub") == 0 ||
+                    std::strcmp(err, "approval_required") == 0)
+                    st = 403U;
+                else if (std::strcmp(err, "rate_limited") == 0) st = 429U;
+                else if (std::strcmp(err, "replay_detected") == 0) st = 409U;
+            }
             writeError(res, st, err != nullptr ? err : "pairing_rejected");
             return true;
         }
@@ -122,7 +137,8 @@ inline bool handlePublicAuth(haus_hub_t &hub, std::string_view method, std::stri
         haus_session_creds_t creds{};
         const char *err = nullptr;
         if (!haus_auth_pair(&hub.auth, nowMs, body.str("grantId"), &creds, &err)) {
-            writeError(res, 401U, err != nullptr ? err : "invalid_grant");
+            const std::uint16_t st = (err != nullptr && std::strcmp(err, "replay_detected") == 0) ? 409U : 401U;
+            writeError(res, st, err != nullptr ? err : "invalid_grant");
             return true;
         }
         w.text("{\"credentials\":{");
@@ -132,6 +148,7 @@ inline bool handlePublicAuth(haus_hub_t &hub, std::string_view method, std::stri
         kvStr(w, f, "refreshToken", creds.refresh_token);
         kvStr(w, f, "role", roleName(creds.role));
         kvU64(w, f, "expiresAt", creds.expires_ms);
+        if (creds.expires_wall_s > 0U) kvU64(w, f, "expiresAtWall", creds.expires_wall_s);
         w.text("}}");
         crypto::zeroize(creds);
         res.status = 200U;
@@ -166,17 +183,9 @@ inline bool handlePublicAuth(haus_hub_t &hub, std::string_view method, std::stri
         kvStr(w, f, "sessionToken", creds.session_token);
         kvStr(w, f, "refreshToken", creds.refresh_token);
         kvU64(w, f, "expiresAt", creds.expires_ms);
+        if (creds.expires_wall_s > 0U) kvU64(w, f, "expiresAtWall", creds.expires_wall_s);
         w.text("}}");
         crypto::zeroize(creds);
-        res.status = 200U;
-        res.body_len = w.finish();
-        return true;
-    }
-    if (method == "POST" && path == "/api/auth/logout") {
-        const char *sid = body.str("sessionId");
-        if (sid == nullptr && caller != nullptr) sid = caller->session_id;
-        if (sid != nullptr) (void)haus_auth_logout(&hub.auth, sid);
-        w.text("{\"status\":\"logged_out\"}");
         res.status = 200U;
         res.body_len = w.finish();
         return true;

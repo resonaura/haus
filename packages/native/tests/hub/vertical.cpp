@@ -236,7 +236,7 @@ int main() {
     assert(std::string_view(idRes.body, idRes.body_len).find(hub->auth.identity.setup_pop) == std::string_view::npos);
     assert(callApi(*hub, "GET", "/api/capabilities").status == 401U);
 
-    // 2. SoftAP Wi-Fi provisioning (NO Bluetooth) with PoP check.
+    // 2. SoftAP Wi-Fi provisioning (NO Bluetooth) with PoP check & rate limiting.
     assert(haus_auth_begin_softap(&hub->auth, 2000ULL, 60000ULL, false));
     assert(callApi(*hub, "POST", "/api/provisioning/wifi",
                    "{\"ssid\":\"HomeNet\",\"password\":\"supersecret123\",\"pop\":\"00000000\"}", nullptr, nullptr,
@@ -244,26 +244,31 @@ int main() {
                .status == 403U);
     std::string provBody = std::string("{\"ssid\":\"HomeNet\",\"password\":\"supersecret123\",\"pop\":\"") +
                            hub->auth.identity.setup_pop + "\"}";
+    // Immediate retry within backoff window is rate-limited (429).
     assert(callApi(*hub, "POST", "/api/provisioning/wifi", provBody.c_str(), nullptr, nullptr, nullptr, true, 3000ULL)
+               .status == 429U);
+    // After 2s backoff expires, valid PoP succeeds on SoftAP!
+    assert(callApi(*hub, "POST", "/api/provisioning/wifi", provBody.c_str(), nullptr, nullptr, nullptr, true, 5000ULL)
                .status == 200U);
     assert(hub->auth.wifi.configured);
     assert(std::strcmp(hub->auth.wifi.ssid, "HomeNet") == 0);
     // Refuses unauthenticated re-provisioning once provisioned!
-    assert(callApi(*hub, "POST", "/api/provisioning/wifi", provBody.c_str(), nullptr, nullptr, nullptr, false, 3500ULL)
+    assert(callApi(*hub, "POST", "/api/provisioning/wifi", provBody.c_str(), nullptr, nullptr, nullptr, false, 5500ULL)
                .status == 403U);
 
-    // 3. Initial admin pairing flow (challenge -> confirm -> pair -> refresh).
+    // 3. Initial admin pairing flow (requires setup_pop + nonce; NEVER leaks challengeCode unauthenticated!).
     auto ch = callApi(*hub, "POST", "/api/auth/challenge", "{\"clientName\":\"Owner Phone\"}", nullptr, nullptr, nullptr,
                       false, 4000ULL);
     assert(ch.status == 201U);
     const std::string chSid = jsonField(ch, "sessionId");
-    const std::string chCode = jsonField(ch, "challengeCode");
-    assert(!chSid.empty() && chCode.size() == 6U);
+    const std::string chNonce = jsonField(ch, "nonce");
+    assert(!chSid.empty() && chNonce.size() == 32U);
+    assert(jsonField(ch, "challengeCode").empty());
 
-    std::string confBody = "{\"sessionId\":\"" + chSid + "\",\"challengeCode\":\"" + chCode +
-                           "\",\"clientId\":\"phone-1\",\"clientName\":\"Owner Phone\",\"role\":\"admin\","
-                           "\"expectedHubId\":\"" +
-                           hubId + "\",\"expectedHomeId\":\"" + homeId + "\"}";
+    std::string confBody = "{\"sessionId\":\"" + chSid + "\",\"setupPop\":\"" + hub->auth.identity.setup_pop +
+                           "\",\"nonce\":\"" + chNonce +
+                           "\",\"clientId\":\"phone-1\",\"clientName\":\"Owner Phone\",\"expectedHubId\":\"" + hubId +
+                           "\",\"expectedHomeId\":\"" + homeId + "\"}";
     auto conf = callApi(*hub, "POST", "/api/auth/confirm", confBody.c_str(), nullptr, nullptr, nullptr, false, 4100ULL);
     assert(conf.status == 201U);
     const std::string grantId = jsonField(conf, "grantId");
@@ -277,17 +282,18 @@ int main() {
     std::string refresh = jsonField(paired, "refreshToken");
     assert(bearer.size() == 64U && refresh.size() == 64U);
 
-    // Second client triggers existing-admin notification and requires approval before confirming!
+    // Second client triggers existing-admin notification and requires explicit approval + admin-assigned role!
     auto ch2 = callApi(*hub, "POST", "/api/auth/challenge", "{\"clientName\":\"Tablet\"}", nullptr, nullptr, nullptr,
                        false, 4300ULL);
     assert(ch2.status == 201U);
     assert(jsonField(ch2, "challengeCode").empty()); // NOT leaked to unauthenticated second client!
     assert(liveCounts[1] == 1);                      // Admin notified!
     std::string ch2Sid = jsonField(ch2, "sessionId");
-    std::string approveBody = "{\"sessionId\":\"" + ch2Sid + "\"}";
-    assert(callApi(*hub, "POST", "/api/auth/pairing-requests/approve", approveBody.c_str(), bearer.c_str(), nullptr,
-                   nullptr, false, 4400ULL)
-               .status == 200U);
+    std::string approveBody = "{\"sessionId\":\"" + ch2Sid + "\",\"role\":\"member\"}";
+    auto appRes = callApi(*hub, "POST", "/api/auth/pairing-requests/approve", approveBody.c_str(), bearer.c_str(),
+                          nullptr, nullptr, false, 4400ULL);
+    assert(appRes.status == 200U);
+    assert(jsonField(appRes, "challengeCode").size() == 6U);
 
     // Token refresh rotates bearer & refresh tokens.
     std::string refBody = "{\"sessionId\":\"" + sessionId + "\",\"refreshToken\":\"" + refresh + "\"}";
