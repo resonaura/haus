@@ -175,6 +175,16 @@ CONFIG_NUM_UDP_ENDPOINTS=16
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
 CONFIG_CHIP_TASK_STACK_SIZE=10240
 EOF
+    if [ "$chip" = esp32 ] || [ "$chip" = esp32s3 ]; then
+      # Wi-Fi-only Nano targets carry no local Thread radio or Ethernet MAC; keep IPv6 + ND6
+      # route hooks enabled so Matter-over-Thread devices remain reachable via external TBRs.
+      cat >> sdkconfig.defaults <<'EOF'
+CONFIG_ESP_MATTER_ENABLE_OPENTHREAD=n
+CONFIG_OPENTHREAD_ENABLED=n
+CONFIG_ENABLE_MATTER_OVER_THREAD=n
+CONFIG_MDNS_PREDEF_NETIF_ETH=n
+EOF
+    fi
     if [ "$chip" = esp32 ]; then
       cat >> sdkconfig.defaults <<'EOF'
 CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=4
