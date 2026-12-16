@@ -46,7 +46,11 @@ export class CloudSyncReferenceService {
     return added;
   }
 
-  pull(nodeId: string, stream: SyncStream, sinceSeq = 0): {
+  pull(
+    nodeId: string,
+    stream: SyncStream,
+    sinceSeq = 0,
+  ): {
     readonly epoch: number;
     readonly changes: readonly SyncChange[];
   } {
@@ -54,9 +58,7 @@ export class CloudSyncReferenceService {
     const epoch = this.epochs.get(key) ?? 0;
     const log = this.logs.get(key);
     if (!log) return { epoch, changes: [] };
-    const changes = [...log.values()]
-      .filter((c) => c.seq > sinceSeq)
-      .sort((a, b) => a.seq - b.seq);
+    const changes = [...log.values()].filter((c) => c.seq > sinceSeq).sort((a, b) => a.seq - b.seq);
     return { epoch, changes };
   }
 }

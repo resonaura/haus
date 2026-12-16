@@ -39,7 +39,7 @@ struct FlatJson {
     void scalar(std::string_view key, json::Scalar kind, std::string_view text, bool) {
         if (key.empty() || count >= entries.size()) return;
         auto &e = entries[count++];
-        std::memset(&e, 0, sizeof e);
+        e = Entry{};
         const std::size_t kn = key.size() < sizeof e.key - 1U ? key.size() : sizeof e.key - 1U;
         const std::size_t vn = text.size() < sizeof e.val - 1U ? text.size() : sizeof e.val - 1U;
         std::memcpy(e.key, key.data(), kn);

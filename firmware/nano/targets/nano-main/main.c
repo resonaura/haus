@@ -218,16 +218,17 @@ static void report_metrics(const char *phase, int stage_idx) {
         haus_mem_profile_record(&g_mem_profile, (haus_mem_stage_t)stage_idx, &m,
                                 (uint64_t)(esp_timer_get_time() / 1000LL));
     }
+    uint64_t state_gen = g_legacy_store ? g_legacy_store->active_generation : (uint64_t)g_hub->boot_count;
     printf(
         "haus metrics phase=%s free=%lu min=%lu largest=%lu frag=%u psram=%lu hwm=%lu boot_ms=%lu "
-        "degrade=%u boots=%lu devs=%lu rules=%lu wifi=%s journal=%llu\n",
+        "degrade=%u boots=%lu devs=%lu rules=%lu wifi=%s journal=%lu state_gen=%lu\n",
         phase, (unsigned long)m.free_internal_bytes, (unsigned long)m.min_free_internal_bytes,
         (unsigned long)m.largest_free_block_bytes, (unsigned)m.fragmentation_pct,
         (unsigned long)m.free_psram_bytes, (unsigned long)m.main_stack_hwm_bytes,
         (unsigned long)m.boot_time_ms, (unsigned)m.degrade_level,
         (unsigned long)g_hub->boot_count, (unsigned long)m.active_devices,
         (unsigned long)m.active_rules, haus_wifi_rec_state_name(g_hub->wifi_rec.state),
-        (unsigned long long)g_hub->journal.stats.head_seq);
+        (unsigned long)g_hub->journal.stats.head_seq, (unsigned long)state_gen);
 }
 
 void app_main(void) {
@@ -274,13 +275,15 @@ void app_main(void) {
         (void)haus_snapshot_commit(g_legacy_store, now_ms, 1U, marker, sizeof(marker));
     }
 
-    char caps_json[HAUS_CAPS_JSON_MAX];
-    if (haus_capabilities_format_json(&g_hub->caps, caps_json, sizeof(caps_json)) > 0) {
-        printf("Haus %s %s slot=%s hub=%s nvs_enc=%u drivers=0x%lx caps=%s\n", g_hub->caps.product,
-               CONFIG_IDF_TARGET, running ? running->label : "none", g_hub->auth.identity.hub_id,
+    char *caps_json = (char *)malloc(HAUS_CAPS_JSON_MAX);
+    if (caps_json && haus_capabilities_format_json(&g_hub->caps, caps_json, HAUS_CAPS_JSON_MAX) > 0) {
+        printf("Haus %s %s %s slot=%s hub=%s nvs_enc=%u drivers=0x%lx caps=%s\n", g_hub->caps.product,
+               hcfg.trust_domain == HAUS_DOMAIN_PROD ? "prod" : "dev", CONFIG_IDF_TARGET,
+               running ? running->label : "none", g_hub->auth.identity.hub_id,
                (unsigned)nvs.nvs_encryption_compiled, (unsigned long)HAUS_COMPILED_DRIVER_MASK,
                caps_json);
     }
+    free(caps_json);
 
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());

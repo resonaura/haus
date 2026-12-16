@@ -298,8 +298,18 @@ inline bool handleCommissioning(haus_hub_t &hub, std::string_view method, std::s
         spec.proto = HAUS_PROTO_MATTER_WIFI;
         spec.addr = haus_addr_ipv4(127, 0, 0, 1, 5540U);
         spec.name = body.str("name") != nullptr ? body.str("name") : "Matter Device";
-        char sid[24];
-        std::snprintf(sid, sizeof sid, "matter-%llu", static_cast<unsigned long long>(nodeId));
+        char sid[32] = "matter-";
+        {
+            char tmp[24];
+            std::size_t n = 0U;
+            std::uint64_t v = static_cast<std::uint64_t>(nodeId);
+            do {
+                tmp[n++] = static_cast<char>('0' + (v % 10U));
+                v /= 10U;
+            } while (v > 0U && n < sizeof tmp);
+            for (std::size_t i = 0U; i < n; ++i) sid[7U + i] = tmp[n - 1U - i];
+            sid[7U + n] = '\0';
+        }
         spec.stable_id = sid;
         spec.matter_node_id = static_cast<std::uint64_t>(nodeId);
         spec.camera_evidence = &ev;

@@ -42,10 +42,24 @@ describe('HubCapabilitiesService cluster delegation & CapabilityGuard fail-close
     vi.spyOn(reflector, 'getAllAndOverride').mockReturnValue(['camera.live']);
     const guard = new CapabilityGuard(reflector, undefined);
     const noop = () => ({});
-    const ctx = {
-      getClass: () => Object,
+    const ctx: ExecutionContext = {
+      getClass: () => Object as never,
       getHandler: () => noop,
-    } as ExecutionContext;
+      getArgs: () => [] as never,
+      getArgByIndex: () => undefined as never,
+      switchToRpc: () => ({ getData: () => undefined as never, getContext: () => undefined as never }),
+      switchToHttp: () => ({
+        getRequest: () => undefined as never,
+        getResponse: () => undefined as never,
+        getNext: () => undefined as never,
+      }),
+      switchToWs: () => ({
+        getData: () => undefined as never,
+        getClient: () => undefined as never,
+        getPattern: () => '',
+      }),
+      getType: () => 'http' as never,
+    };
 
     // Under VITEST test env, isolated unit test bypass still works:
     expect(guard.canActivate(ctx)).toBe(true);

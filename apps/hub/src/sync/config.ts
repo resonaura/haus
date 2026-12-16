@@ -62,7 +62,12 @@ export class ConfigJournal {
   async open(): Promise<SyncJournalHead> {
     const mark = await this.watermark.load();
     const journal = await this.head();
-    if (!this.watermark.wasCorrupted && mark && mark.epoch === journal.epoch && mark.seq <= journal.head)
+    if (
+      !this.watermark.wasCorrupted &&
+      mark &&
+      mark.epoch === journal.epoch &&
+      mark.seq <= journal.head
+    )
       return journal;
     if (!this.watermark.wasCorrupted && !mark && journal.head === 0) return journal;
     const epoch = randomInt(1, 2 ** 47);

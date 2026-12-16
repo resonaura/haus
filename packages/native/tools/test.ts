@@ -66,7 +66,16 @@ try {
       const object = join(out, `${test.name}-${index}.o`);
       const compiled = spawnSync(
         unit.compiler,
-        [...unit.flags, ...warnings, ...sanitizers, ...includes, '-c', join(root, unit.source), '-o', object],
+        [
+          ...unit.flags,
+          ...warnings,
+          ...sanitizers,
+          ...includes,
+          '-c',
+          join(root, unit.source),
+          '-o',
+          object,
+        ],
         { stdio: 'inherit' },
       );
       if (compiled.status !== 0) unitsBuilt = false;

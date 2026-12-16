@@ -36,9 +36,12 @@ export interface OtaSelectionResult {
   readonly applyOrder?: readonly string[];
 }
 
-const GITHUB_RELEASE_PREFIX = /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/releases\/download\//;
+const GITHUB_RELEASE_PREFIX =
+  /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/releases\/download\//;
 
-export function catalogCanonicalDigest(catalog: Omit<SignedOtaCatalog, 'bodySha256' | 'signatureB64'>): string {
+export function catalogCanonicalDigest(
+  catalog: Omit<SignedOtaCatalog, 'bodySha256' | 'signatureB64'>,
+): string {
   return sha256(canonical(catalog));
 }
 
@@ -58,9 +61,12 @@ export function evaluateOtaCatalog(
     readonly verifySignature: (digestHex: string, signatureB64: string) => boolean;
   },
 ): OtaSelectionResult {
-  if (catalog.schema !== 'haus.ota.catalog.v1') return { eligible: false, reason: 'invalid_schema' };
-  if (catalog.domain !== options.expectedDomain) return { eligible: false, reason: 'trust_domain_mismatch' };
-  if (catalog.catalogVersion < options.minCatalogVersion) return { eligible: false, reason: 'catalog_rollback' };
+  if (catalog.schema !== 'haus.ota.catalog.v1')
+    return { eligible: false, reason: 'invalid_schema' };
+  if (catalog.domain !== options.expectedDomain)
+    return { eligible: false, reason: 'trust_domain_mismatch' };
+  if (catalog.catalogVersion < options.minCatalogVersion)
+    return { eligible: false, reason: 'catalog_rollback' };
   if (options.nowMs > catalog.expiresAtMs) return { eligible: false, reason: 'catalog_expired' };
 
   const expectedDigest = catalogCanonicalDigest({
@@ -83,9 +89,12 @@ export function evaluateOtaCatalog(
       entry.manifest.target.board === options.board,
   );
   if (!match) return { eligible: false, reason: 'no_compatible_artifact' };
-  if (!isAuthorizedReleaseOrigin(match.downloadUrl)) return { eligible: false, reason: 'untrusted_origin' };
-  if (match.manifest.sequence <= options.currentSequence) return { eligible: false, reason: 'up_to_date_or_rollback' };
-  if (options.nowMs > match.manifest.expires * 1000) return { eligible: false, reason: 'manifest_expired' };
+  if (!isAuthorizedReleaseOrigin(match.downloadUrl))
+    return { eligible: false, reason: 'untrusted_origin' };
+  if (match.manifest.sequence <= options.currentSequence)
+    return { eligible: false, reason: 'up_to_date_or_rollback' };
+  if (options.nowMs > match.manifest.expires * 1000)
+    return { eligible: false, reason: 'manifest_expired' };
 
   const applyOrder = match.multiMcuOrder ?? match.manifest.artifacts.map((part) => part.role);
   return { eligible: true, entry: match, applyOrder };

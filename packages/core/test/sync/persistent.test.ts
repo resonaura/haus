@@ -23,7 +23,6 @@ describe('Persistent client sync replica & Cloud reference relay (Stage I)', () 
     };
 
     const cursor1 = formatSyncCursor({
-      v: SYNC_PROTOCOL_VERSION,
       stream: 'config',
       nodeId: 'nano-1',
       epoch: 1,
@@ -38,7 +37,9 @@ describe('Persistent client sync replica & Cloud reference relay (Stage I)', () 
           nodeId: 'nano-1',
           epoch: 1,
           cursor: cursor1,
-          records: [{ id: 'room:living', kind: 'room', seq: 2, value: { id: 'living', name: 'Living' } }],
+          records: [
+            { id: 'room:living', kind: 'room', seq: 2, value: { id: 'living', name: 'Living' } },
+          ],
         };
       }
       return {
@@ -77,14 +78,28 @@ describe('Persistent client sync replica & Cloud reference relay (Stage I)', () 
   it('converges multi-origin Cloud reference relay without allowing stale epochs to overwrite', () => {
     const cloud = new CloudSyncReferenceService();
     const added = cloud.ingest({ nodeId: 'nano-1', epoch: 2 }, 'config', [
-      { seq: 1, id: 'room:kitchen', kind: 'room', op: 'upsert', at: 1000, value: { name: 'Kitchen' } },
+      {
+        seq: 1,
+        id: 'room:kitchen',
+        kind: 'room',
+        op: 'upsert',
+        at: 1000,
+        value: { name: 'Kitchen' },
+      },
       { seq: 2, id: 'room:bath', kind: 'room', op: 'upsert', at: 1001, value: { name: 'Bath' } },
     ]);
     expect(added).toBe(2);
     // Duplicate delivery is idempotent.
     expect(
       cloud.ingest({ nodeId: 'nano-1', epoch: 2 }, 'config', [
-        { seq: 1, id: 'room:kitchen', kind: 'room', op: 'upsert', at: 1000, value: { name: 'Kitchen' } },
+        {
+          seq: 1,
+          id: 'room:kitchen',
+          kind: 'room',
+          op: 'upsert',
+          at: 1000,
+          value: { name: 'Kitchen' },
+        },
       ]),
     ).toBe(0);
     // Older epoch from stale replica cannot overwrite newer authoritative epoch!

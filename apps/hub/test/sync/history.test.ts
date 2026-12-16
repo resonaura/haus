@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { describe, expect, it } from 'vitest';
-import { formatSyncCursor, SYNC_PROTOCOL_VERSION } from '@haus/core/sync';
+import { formatSyncCursor } from '@haus/core/sync';
 import { HistoryJournal, selectHistoryStorageProvider } from '../../src/sync/history.js';
 
 describe('HistoryJournal & distributed storage delegation (§16)', () => {
@@ -20,7 +20,6 @@ describe('HistoryJournal & distributed storage delegation (§16)', () => {
 
     // Cursor from before floor gets an explicit SyncGap instead of silent loss!
     const oldCursor = formatSyncCursor({
-      v: SYNC_PROTOCOL_VERSION,
       stream: 'history',
       nodeId: 'nano-1',
       epoch: 2,
@@ -35,7 +34,6 @@ describe('HistoryJournal & distributed storage delegation (§16)', () => {
 
     // Durable provider ack at generation 2 safely evicts acknowledged history.
     const ackCursor = formatSyncCursor({
-      v: SYNC_PROTOCOL_VERSION,
       stream: 'history',
       nodeId: 'nano-1',
       epoch: 2,

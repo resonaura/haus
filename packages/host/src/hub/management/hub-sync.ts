@@ -1,7 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { CapabilityNegotiator } from '@haus/core/capabilities';
-import { parseSyncCursor, SyncEngine, type SyncReplica, type SyncReplicaStore } from '@haus/core/sync';
+import {
+  parseSyncCursor,
+  SyncEngine,
+  type SyncReplica,
+  type SyncReplicaStore,
+} from '@haus/core/sync';
 import { isRecord } from '../types.js';
 
 /** GET a Hub path and return parsed JSON; transport errors carry the HTTP `status` when known. */

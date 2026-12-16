@@ -67,7 +67,9 @@ function scoreCandidate(c: HistoryStorageCandidate): number {
  */
 export function selectHistoryStorageProvider(
   candidates: readonly HistoryStorageCandidate[],
-  current: { readonly providerId: string; readonly generation: number; readonly selectedAtMs: number } | undefined,
+  current:
+    | { readonly providerId: string; readonly generation: number; readonly selectedAtMs: number }
+    | undefined,
   nowMs: number,
   cooldownMs = DEFAULT_COOLDOWN_MS,
 ): HistoryStorageSelection | undefined {
@@ -192,16 +194,18 @@ export class HistoryJournal {
 
   changes(query: SyncChangesQuery): SyncChangesResponse {
     const limit = Math.min(query.limit ?? SYNC_PAGE_DEFAULT, SYNC_PAGE_MAX);
-    const resync = (reason: 'cursor_missing' | 'cursor_invalid' | 'epoch_changed' | 'node_changed' | 'cursor_ahead') => ({
-      status: 'resync_required' as const,
+    const resync = (
+      reason:
+        'cursor_missing' | 'cursor_invalid' | 'epoch_changed' | 'node_changed' | 'cursor_ahead',
+    ): SyncChangesResponse => ({
+      status: 'resync_required',
       protocol: SYNC_PROTOCOL_VERSION,
-      stream: 'history' as const,
+      stream: 'history',
       nodeId: this.nodeId,
       epoch: this.epoch,
       reason,
       head: this.headSeq,
       cursor: formatSyncCursor({
-        v: SYNC_PROTOCOL_VERSION,
         stream: 'history',
         nodeId: this.nodeId,
         epoch: this.epoch,
@@ -226,7 +230,8 @@ export class HistoryJournal {
     );
     const page = filtered.slice(0, limit);
     const hasMore = filtered.length > page.length;
-    const nextSeq = page.length > 0 ? page[page.length - 1]!.seq : Math.max(parsed.seq, this.floorSeq);
+    const nextSeq =
+      page.length > 0 ? page[page.length - 1]!.seq : Math.max(parsed.seq, this.floorSeq);
     return {
       status: 'ok',
       protocol: SYNC_PROTOCOL_VERSION,
@@ -235,7 +240,6 @@ export class HistoryJournal {
       epoch: this.epoch,
       changes: page,
       next: formatSyncCursor({
-        v: SYNC_PROTOCOL_VERSION,
         stream: 'history',
         nodeId: this.nodeId,
         epoch: this.epoch,
@@ -262,7 +266,6 @@ export class HistoryJournal {
       nodeId: this.nodeId,
       epoch: this.epoch,
       cursor: formatSyncCursor({
-        v: SYNC_PROTOCOL_VERSION,
         stream: 'history',
         nodeId: this.nodeId,
         epoch: this.epoch,
@@ -288,14 +291,24 @@ export class HistoryJournal {
     });
     if (ack.stream !== 'history') return reject('unsupported_stream');
     if (!ack.providerId || ack.providerId.trim().length === 0) return reject('invalid_provider');
-    if (!Number.isSafeInteger(ack.generation) || ack.generation < 1) return reject('invalid_generation');
+    if (!Number.isSafeInteger(ack.generation) || ack.generation < 1)
+      return reject('invalid_generation');
     const parsed = parseSyncCursor(ack.cursor);
-    if (!parsed || parsed.stream !== 'history' || parsed.nodeId !== this.nodeId || parsed.epoch !== this.epoch) {
+    if (
+      !parsed ||
+      parsed.stream !== 'history' ||
+      parsed.nodeId !== this.nodeId ||
+      parsed.epoch !== this.epoch
+    ) {
       return reject('cursor_mismatch');
     }
     if (parsed.seq > this.headSeq) return reject('cursor_ahead');
     if (ack.generation < this.ackedGeneration) return reject('stale_generation');
-    if (ack.generation === this.ackedGeneration && this.ackedProviderId && ack.providerId !== this.ackedProviderId) {
+    if (
+      ack.generation === this.ackedGeneration &&
+      this.ackedProviderId &&
+      ack.providerId !== this.ackedProviderId
+    ) {
       return reject('provider_conflict');
     }
 

@@ -123,7 +123,9 @@ function deriveHybridKey(x25519Shared: Buffer, mlkemShared: Buffer, transcript: 
   // salted with the full handshake transcript (prevents downgrade, MitM, and cross-session replay).
   const ikm = Buffer.concat([x25519Shared, mlkemShared]);
   try {
-    return Buffer.from(hkdfSync('sha256', ikm, transcript, Buffer.from(HAUS_PQ_SUITE_ID, 'utf8'), 32));
+    return Buffer.from(
+      hkdfSync('sha256', ikm, transcript, Buffer.from(HAUS_PQ_SUITE_ID, 'utf8'), 32),
+    );
   } finally {
     ikm.fill(0);
   }
@@ -180,20 +182,35 @@ export class HybridPqPairingInitiator {
 
     const clientEdPub = createPublicKey(response.clientEd25519PublicPem);
     const clientDsaPub = createPublicKey(response.clientMldsaPublicPem);
-    const edOk = verify(null, transcript, clientEdPub, Buffer.from(response.ed25519SignatureB64, 'base64'));
-    const dsaOk = verify(null, transcript, clientDsaPub, Buffer.from(response.mldsaSignatureB64, 'base64'));
+    const edOk = verify(
+      null,
+      transcript,
+      clientEdPub,
+      Buffer.from(response.ed25519SignatureB64, 'base64'),
+    );
+    const dsaOk = verify(
+      null,
+      transcript,
+      clientDsaPub,
+      Buffer.from(response.mldsaSignatureB64, 'base64'),
+    );
     if (!edOk || !dsaOk) throw new Error('pq_client_authentication_failed');
 
     const clientXPub = createPublicKey(response.x25519PublicPem);
     const xShared = diffieHellman({ privateKey: this.x25519.privateKey, publicKey: clientXPub });
-    const kemShared = decapsulate(this.mlkem.privateKey, Buffer.from(response.mlkemCiphertextB64, 'base64'));
+    const kemShared = decapsulate(
+      this.mlkem.privateKey,
+      Buffer.from(response.mlkemCiphertextB64, 'base64'),
+    );
     const sessionKey = deriveHybridKey(xShared, kemShared, transcript);
     xShared.fill(0);
     kemShared.fill(0);
     this.consumed = true;
 
     const hubConfirm = Buffer.concat([Buffer.from('HUB-CONFIRM:', 'utf8'), transcript]);
-    const hubEd25519SigB64 = sign(null, hubConfirm, this.identity.ed25519PrivateKey).toString('base64');
+    const hubEd25519SigB64 = sign(null, hubConfirm, this.identity.ed25519PrivateKey).toString(
+      'base64',
+    );
     const hubMldsaSigB64 = sign(null, hubConfirm, this.identity.mldsaPrivateKey).toString('base64');
     return {
       posture: 'hybrid-pq',
@@ -241,8 +258,12 @@ export function respondToHybridOffer(
     mlkemCiphertextB64,
   });
 
-  const ed25519SignatureB64 = sign(null, transcript, clientIdentity.ed25519PrivateKey).toString('base64');
-  const mldsaSignatureB64 = sign(null, transcript, clientIdentity.mldsaPrivateKey).toString('base64');
+  const ed25519SignatureB64 = sign(null, transcript, clientIdentity.ed25519PrivateKey).toString(
+    'base64',
+  );
+  const mldsaSignatureB64 = sign(null, transcript, clientIdentity.mldsaPrivateKey).toString(
+    'base64',
+  );
   const sessionKey = deriveHybridKey(xShared, kemShared, transcript);
   xShared.fill(0);
   kemShared.fill(0);

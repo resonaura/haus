@@ -51,9 +51,15 @@ sched.notifyCommand(42, 1050);
 const dueNow = sched.collectDue(1600, 300);
 assert.ok(dueNow.includes(42), 'post-command fast poll must trigger for ep 42');
 const fastInterval = sched.recordResult(42, 1600, true, false);
-assert.ok(fastInterval > 0 && fastInterval <= 2000, `expected fast post-cmd interval, got ${fastInterval}`);
+assert.ok(
+  fastInterval > 0 && fastInterval <= 2000,
+  `expected fast post-cmd interval, got ${fastInterval}`,
+);
 const idleInterval = sched.recordResult(42, 120_000, true, false);
-assert.ok(idleInterval > fastInterval, `expected idle backoff (${idleInterval}) > fast (${fastInterval})`);
+assert.ok(
+  idleInterval > fastInterval,
+  `expected idle backoff (${idleInterval}) > fast (${fastInterval})`,
+);
 sched.setWan(false);
 assert.ok(sched.stats().suppressedWanPolls >= 0);
 
@@ -77,7 +83,10 @@ let loopTicks = 0;
 const server = createServer((_req, res) => {
   setTimeout(() => {
     const body = '{"ok":true}';
-    res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': String(body.length) });
+    res.writeHead(200, {
+      'Content-Type': 'application/json',
+      'Content-Length': String(body.length),
+    });
     res.end(body);
   }, 40);
 });

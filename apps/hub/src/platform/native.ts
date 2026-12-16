@@ -123,7 +123,10 @@ export class NativeCoreBridge {
     this.addon = loadHubNativeAddon();
     if (this.addon) {
       this.stateHandle = this.addon.stateCreate(options?.maxEndpoints ?? 2048);
-      this.schedHandle = this.addon.schedulerCreate(options?.maxPolls ?? 1024, options?.maxPolls ?? 1024);
+      this.schedHandle = this.addon.schedulerCreate(
+        options?.maxPolls ?? 1024,
+        options?.maxPolls ?? 1024,
+      );
     }
   }
 
@@ -143,12 +146,21 @@ export class NativeCoreBridge {
     return id;
   }
 
-  recordStatePatch(endpointId: string, patch: Readonly<Record<string, unknown>>, nowMs = Date.now()): Uint8Array | null {
+  recordStatePatch(
+    endpointId: string,
+    patch: Readonly<Record<string, unknown>>,
+    nowMs = Date.now(),
+  ): Uint8Array | null {
     if (!this.addon || this.stateHandle === null || this.disposed) return null;
     const ep = this.numericId(endpointId);
     const fields: number[] = [];
     const values: number[] = [];
-    if (typeof patch.on === 'boolean' || typeof patch.on_off === 'boolean' || patch.state === 'on' || patch.state === 'off') {
+    if (
+      typeof patch.on === 'boolean' ||
+      typeof patch.on_off === 'boolean' ||
+      patch.state === 'on' ||
+      patch.state === 'off'
+    ) {
       const on = patch.on === true || patch.on_off === true || patch.state === 'on';
       fields.push(0);
       values.push(on ? 1 : 0);

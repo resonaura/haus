@@ -8,10 +8,11 @@
 
 #include "matter.h"
 
+#include <cstring>
+
 #if defined(HAUS_ENABLE_MATTER)
 
 #include <cstdio>
-#include <cstring>
 
 #include <esp_matter.h>
 #include <esp_matter_controller_client.h>

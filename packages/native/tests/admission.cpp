@@ -284,7 +284,10 @@ void admissionPart(Random &rng) {
         const auto d = design(rng);
         const uint8_t *mask = rng.chance(25) ? nullptr : d.data();
         const uint32_t id = rng.chance(30) ? 0U : 1U + rng.below(HAUS_LOCAL_MAX_DEVICES + 8U);
-        const auto kind = static_cast<haus_local_proto_t>(rng.chance(10) ? rng.below(32) : rng.below(20));
+        // Skip post-oracle HAUS_PROTO_ESPHOME extension when comparing against retired C11 reference.
+        auto rawKind = static_cast<unsigned>(rng.chance(10) ? rng.below(32) : rng.below(20));
+        if (rawKind == static_cast<unsigned>(HAUS_PROTO_ESPHOME)) rawKind = static_cast<unsigned>(HAUS_PROTO_WLED_HTTP);
+        const auto kind = static_cast<haus_local_proto_t>(rawKind);
         const haus_net_addr_t addr = prototest::address(rng, p.ext_prefix_count > 0U ? p.ext_prefixes[0] : nullptr);
         std::string stable(rng.chance(4) ? rng.below(40) : 1U + rng.below(12), 'x');
         for (char &c : stable) c = static_cast<char>('0' + rng.below(40));
@@ -309,6 +312,17 @@ void admissionPart(Random &rng) {
     check(haus_local_registry_admit(nullptr, &p, nullptr, 1U, HAUS_PROTO_MQTT, nullptr, "x", nullptr, nullptr) ==
               HAUS_ADMIT_INVALID,
           "null registry");
+    // Verify post-oracle HAUS_PROTO_ESPHOME admission directly on C ABI + C++ host registry.
+    haus_local_registry_t espReg{};
+    haus_local_registry_init(&espReg);
+    haus_net_policy_t espPol = haus::net::defaultPolicy();
+    const haus_net_addr_t espAddr = haus::net::ipv4(192U, 168U, 1U, 77U, 6053U);
+    const std::array<uint8_t, HAUS_CAP_MASK_BYTES> nanoMask = HAUS_CAP_DESIGN_NANO_WROOM;
+    uint32_t espSig = 0U;
+    check(haus_local_registry_admit(&espReg, &espPol, nanoMask.data(), 1U, HAUS_PROTO_ESPHOME, &espAddr, "foxyir-1",
+                                    nullptr, &espSig) == HAUS_ADMIT_OK &&
+              espSig == 0U && espReg.count == 1U,
+          "ESPHOME admission");
 }
 
 } // namespace

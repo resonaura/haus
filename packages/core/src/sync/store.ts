@@ -51,7 +51,12 @@ export class KvSyncReplicaStore implements SyncReplicaStore {
       }
       const records = new Map<string, SyncReplicaRecord>();
       for (const entry of parsed.records) {
-        if (Array.isArray(entry) && typeof entry[0] === 'string' && entry[1] && typeof entry[1] === 'object') {
+        if (
+          Array.isArray(entry) &&
+          typeof entry[0] === 'string' &&
+          entry[1] &&
+          typeof entry[1] === 'object'
+        ) {
           records.set(entry[0], entry[1]);
         }
       }

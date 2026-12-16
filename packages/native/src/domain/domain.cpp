@@ -126,14 +126,14 @@ haus_store_err_t writeRawRecord(haus_domain_store_t &s, std::uint8_t kind, std::
     std::array<std::uint8_t, HAUS_DOMAIN_HEADER_BYTES> rawHdr{};
     packHeader(hdr, rawHdr);
 
-    std::array<std::uint8_t, HAUS_DOMAIN_MAX_VAL + HAUS_DOMAIN_AEAD_OVERHEAD> wireBuf{};
+    ScratchBuf wireBuf(HAUS_DOMAIN_MAX_VAL + HAUS_DOMAIN_AEAD_OVERHEAD);
+    if (!wireBuf) return HAUS_STORE_ERR_IO;
     if (doEnc) {
         std::uint8_t nonce[12];
         recordNonce(seq, kind, s.domain, nonce);
         std::memcpy(wireBuf.data(), nonce, 12U);
         if (!haus_hap_aead_encrypt(s.enc_key, nonce, rawHdr.data(), rawHdr.size(), val, valLen, wireBuf.data() + 12U,
                                    wireBuf.data() + 12U + valLen)) {
-            haus::crypto::zeroize(wireBuf);
             return HAUS_STORE_ERR_IO;
         }
     } else if (!tombstone && valLen > 0U) {
@@ -156,7 +156,6 @@ haus_store_err_t writeRawRecord(haus_domain_store_t &s, std::uint8_t kind, std::
                     (wireLen == 0U || s.flash.write(s.flash.ctx, vOff, wireBuf.data(), wireLen)) &&
                     s.flash.write(s.flash.ctx, tOff, trailer.data(), 32U) &&
                     s.flash.write(s.flash.ctx, tOff + 32U, trailer.data() + 32U, 4U);
-    haus::crypto::zeroize(wireBuf);
     if (!ok) return HAUS_STORE_ERR_IO;
 
     s.write_offset += static_cast<std::uint32_t>(total);
@@ -169,7 +168,8 @@ haus_store_err_t writeRawRecord(haus_domain_store_t &s, std::uint8_t kind, std::
 
 haus_store_err_t evacuateSector(haus_domain_store_t &s, std::uint32_t victim) {
     const std::uint32_t start = victim * s.flash.sector_size, end = start + s.flash.sector_size;
-    std::array<std::uint8_t, HAUS_DOMAIN_MAX_VAL> plain{};
+    ScratchBuf plain(HAUS_DOMAIN_MAX_VAL);
+    if (!plain) return HAUS_STORE_ERR_IO;
     char key[HAUS_DOMAIN_MAX_KEY + 1U] = {};
     for (std::uint32_t i = 0U; i < s.index_count; ++i) {
         auto &e = s.index[i];
@@ -182,15 +182,13 @@ haus_store_err_t evacuateSector(haus_domain_store_t &s, std::uint32_t victim) {
         }
         Header hdr{};
         std::size_t plen = 0U;
-        if (readAndVerify(s, e.flash_offset, hdr, key, plain.data(), plain.size(), &plen, nullptr) == 0U) {
-            haus::crypto::zeroize(plain);
+        if (readAndVerify(s, e.flash_offset, hdr, key, plain.data(), plain.size(), &plen, nullptr) == 0U)
             return HAUS_STORE_ERR_CORRUPT;
-        }
         std::uint32_t newOff = 0U;
         const std::uint64_t newSeq = s.next_seq++;
         const haus_store_err_t werr = writeRawRecord(s, hdr.kind, std::string_view(key, hdr.keyLen), plain.data(),
                                                      plen, false, (hdr.flags & kFlagEncrypted) != 0U, newSeq, newOff);
-        haus::crypto::zeroize(plain);
+        haus::crypto::zeroize(std::span<std::uint8_t>(plain.data(), plain.size()));
         if (werr != HAUS_STORE_OK) return werr;
         e.flash_offset = newOff;
         e.seq = newSeq;
@@ -323,7 +321,8 @@ haus_store_err_t haus_domain_get(const haus_domain_store_t *store, haus_record_k
 haus_store_err_t haus_domain_scan(const haus_domain_store_t *store, haus_record_kind_t kind,
                                   haus_domain_scan_fn fn, void *ctx) {
     if (store == nullptr || !store->mounted || fn == nullptr) return HAUS_STORE_ERR_ARG;
-    std::array<std::uint8_t, HAUS_DOMAIN_MAX_VAL> plain{};
+    ScratchBuf plain(HAUS_DOMAIN_MAX_VAL);
+    if (!plain) return HAUS_STORE_ERR_IO;
     char key[HAUS_DOMAIN_MAX_KEY + 1U] = {};
     for (std::uint32_t i = 0U; i < store->index_count; ++i) {
         const auto &e = store->index[i];
@@ -331,12 +330,10 @@ haus_store_err_t haus_domain_scan(const haus_domain_store_t *store, haus_record_
             continue;
         Header hdr{};
         std::size_t plen = 0U;
-        if (readAndVerify(*store, e.flash_offset, hdr, key, plain.data(), plain.size(), &plen, nullptr) == 0U) {
-            haus::crypto::zeroize(plain);
+        if (readAndVerify(*store, e.flash_offset, hdr, key, plain.data(), plain.size(), &plen, nullptr) == 0U)
             return HAUS_STORE_ERR_CORRUPT;
-        }
         const bool cont = fn(ctx, static_cast<haus_record_kind_t>(e.kind), key, e.seq, false, plain.data(), plen);
-        haus::crypto::zeroize(plain);
+        haus::crypto::zeroize(std::span<std::uint8_t>(plain.data(), plain.size()));
         if (!cont) break;
     }
     return HAUS_STORE_OK;
@@ -346,7 +343,8 @@ haus_store_err_t haus_domain_changes(const haus_domain_store_t *store, uint64_t 
                                      haus_domain_scan_fn fn, void *ctx) {
     if (store == nullptr || !store->mounted || fn == nullptr) return HAUS_STORE_ERR_ARG;
     if (since_seq < store->floor_seq) return HAUS_STORE_ERR_SCHEMA;
-    std::array<std::uint8_t, HAUS_DOMAIN_MAX_VAL> plain{};
+    ScratchBuf plain(HAUS_DOMAIN_MAX_VAL);
+    if (!plain) return HAUS_STORE_ERR_IO;
     char key[HAUS_DOMAIN_MAX_KEY + 1U] = {};
     for (std::uint32_t i = 0U; i < store->index_count; ++i) {
         const auto &e = store->index[i];
@@ -355,13 +353,11 @@ haus_store_err_t haus_domain_changes(const haus_domain_store_t *store, uint64_t 
         Header hdr{};
         std::size_t plen = 0U;
         if (readAndVerify(*store, e.flash_offset, hdr, key, tomb ? nullptr : plain.data(),
-                          tomb ? 0U : plain.size(), &plen, nullptr) == 0U) {
-            haus::crypto::zeroize(plain);
+                          tomb ? 0U : plain.size(), &plen, nullptr) == 0U)
             return HAUS_STORE_ERR_CORRUPT;
-        }
         const bool cont = fn(ctx, static_cast<haus_record_kind_t>(e.kind), key, e.seq, tomb,
                              tomb ? nullptr : plain.data(), tomb ? 0U : plen);
-        haus::crypto::zeroize(plain);
+        haus::crypto::zeroize(std::span<std::uint8_t>(plain.data(), plain.size()));
         if (!cont) break;
     }
     return HAUS_STORE_OK;
@@ -399,21 +395,17 @@ haus_store_err_t haus_domain_backup(const haus_domain_store_t *store, uint8_t *o
     if (out_cap < kHdr + HAUS_SHA256_BYTES) return HAUS_STORE_ERR_SPACE;
     std::size_t pos = kHdr;
     std::uint32_t count = 0U;
-    std::array<std::uint8_t, HAUS_DOMAIN_MAX_VAL> plain{};
+    ScratchBuf plain(HAUS_DOMAIN_MAX_VAL);
+    if (!plain) return HAUS_STORE_ERR_IO;
     char key[HAUS_DOMAIN_MAX_KEY + 1U] = {};
     for (std::uint32_t i = 0U; i < store->index_count; ++i) {
         const auto &e = store->index[i];
         if ((e.flags & kFlagTombstone) != 0U) continue;
         Header hdr{};
         std::size_t plen = 0U;
-        if (readAndVerify(*store, e.flash_offset, hdr, key, plain.data(), plain.size(), &plen, nullptr) == 0U) {
-            haus::crypto::zeroize(plain);
+        if (readAndVerify(*store, e.flash_offset, hdr, key, plain.data(), plain.size(), &plen, nullptr) == 0U)
             return HAUS_STORE_ERR_CORRUPT;
-        }
-        if (pos + 5U + hdr.keyLen + plen + HAUS_SHA256_BYTES > out_cap) {
-            haus::crypto::zeroize(plain);
-            return HAUS_STORE_ERR_SPACE;
-        }
+        if (pos + 5U + hdr.keyLen + plen + HAUS_SHA256_BYTES > out_cap) return HAUS_STORE_ERR_SPACE;
         out_buf[pos++] = e.kind;
         out_buf[pos++] = static_cast<std::uint8_t>((e.flags & kFlagEncrypted) != 0U ? 1U : 0U);
         out_buf[pos++] = hdr.keyLen;
@@ -424,7 +416,7 @@ haus_store_err_t haus_domain_backup(const haus_domain_store_t *store, uint8_t *o
         if (plen > 0U) std::memcpy(out_buf + pos, plain.data(), plen);
         pos += plen;
         ++count;
-        haus::crypto::zeroize(plain);
+        haus::crypto::zeroize(std::span<std::uint8_t>(plain.data(), plain.size()));
     }
     const std::span<std::uint8_t> out(out_buf, out_cap);
     haus::wire::put32(out, 0U, HAUS_DOMAIN_BACKUP_MAGIC);

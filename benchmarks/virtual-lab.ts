@@ -13,7 +13,11 @@
 
 import { createSocket, type Socket as UdpSocket } from 'node:dgram';
 import { createServer as createHttpServer, type Server as HttpServer } from 'node:http';
-import { createServer as createTcpServer, type AddressInfo, type Server as TcpServer } from 'node:net';
+import {
+  createServer as createTcpServer,
+  type AddressInfo,
+  type Server as TcpServer,
+} from 'node:net';
 
 export type VirtualDeviceKind = 'shelly_gen2' | 'wled' | 'govee';
 
@@ -40,7 +44,11 @@ export class VirtualDeviceLab {
   public readonly descriptors: VirtualDeviceDescriptor[] = [];
   public readonly states = new Map<string, VirtualDeviceState>();
 
-  async start(counts: { readonly shelly: number; readonly wled: number; readonly govee: number }): Promise<void> {
+  async start(counts: {
+    readonly shelly: number;
+    readonly wled: number;
+    readonly govee: number;
+  }): Promise<void> {
     // Share multiplexed HTTP server per device kind using URL path segments or dedicated sockets
     // (dedicated ephemeral sockets for small counts; multiplexed HTTP server for large populations to stay within ulimit).
     const httpSrv = createHttpServer((req, res) => {
@@ -89,12 +97,24 @@ export class VirtualDeviceLab {
     for (let i = 0; i < counts.shelly; i += 1) {
       const id = `shelly-${i}`;
       this.states.set(id, { on: false, brightness: 100, commandsReceived: 0, pollsReceived: 0 });
-      this.descriptors.push({ id, kind: 'shelly_gen2', host: '127.0.0.1', port: httpPort, path: `?dev=${id}` });
+      this.descriptors.push({
+        id,
+        kind: 'shelly_gen2',
+        host: '127.0.0.1',
+        port: httpPort,
+        path: `?dev=${id}`,
+      });
     }
     for (let i = 0; i < counts.wled; i += 1) {
       const id = `wled-${i}`;
       this.states.set(id, { on: false, brightness: 128, commandsReceived: 0, pollsReceived: 0 });
-      this.descriptors.push({ id, kind: 'wled', host: '127.0.0.1', port: httpPort, path: `?dev=${id}` });
+      this.descriptors.push({
+        id,
+        kind: 'wled',
+        host: '127.0.0.1',
+        port: httpPort,
+        path: `?dev=${id}`,
+      });
     }
 
     if (counts.govee > 0) {
@@ -106,7 +126,15 @@ export class VirtualDeviceLab {
         if (text.includes('"devStatus"')) {
           st.pollsReceived += 1;
           const resp = JSON.stringify({
-            msg: { cmd: 'devStatus', data: { onOff: st.on ? 1 : 0, brightness: st.brightness, color: { r: 255, g: 255, b: 255 }, colorTemInKelvin: 4000 } },
+            msg: {
+              cmd: 'devStatus',
+              data: {
+                onOff: st.on ? 1 : 0,
+                brightness: st.brightness,
+                color: { r: 255, g: 255, b: 255 },
+                colorTemInKelvin: 4000,
+              },
+            },
           });
           udp.send(resp, rinfo.port, rinfo.address);
         } else if (text.includes('"turn"')) {
@@ -129,8 +157,10 @@ export class VirtualDeviceLab {
       sock.on('data', (buf) => {
         if (buf.length < 2) return;
         const type = buf[0]! >> 4;
-        if (type === 1) sock.write(Buffer.from([0x20, 0x02, 0x00, 0x00])); // CONNACK
-        else if (type === 8 && buf.length >= 4) sock.write(Buffer.from([0x90, 0x03, buf[2]!, buf[3]!, 0x00])); // SUBACK
+        if (type === 1)
+          sock.write(Buffer.from([0x20, 0x02, 0x00, 0x00])); // CONNACK
+        else if (type === 8 && buf.length >= 4)
+          sock.write(Buffer.from([0x90, 0x03, buf[2]!, buf[3]!, 0x00])); // SUBACK
         else if (type === 12) sock.write(Buffer.from([0xd0, 0x00])); // PINGRESP
       });
     });
@@ -146,7 +176,9 @@ export class VirtualDeviceLab {
     await Promise.all([
       ...this.httpServers.map((s) => new Promise<void>((r) => s.close(() => r()))),
       ...this.udpSockets.map((s) => new Promise<void>((r) => s.close(() => r()))),
-      this.mqttBroker ? new Promise<void>((r) => this.mqttBroker!.close(() => r())) : Promise.resolve(),
+      this.mqttBroker
+        ? new Promise<void>((r) => this.mqttBroker!.close(() => r()))
+        : Promise.resolve(),
     ]);
   }
 }

@@ -2,7 +2,11 @@
 
 import { describe, expect, it } from 'vitest';
 import { AssistedJobCoordinator } from '../../src/hub/assisted-jobs.js';
-import { catalogCanonicalDigest, evaluateOtaCatalog, type SignedOtaCatalog } from '../../src/protocol/ota-catalog.js';
+import {
+  catalogCanonicalDigest,
+  evaluateOtaCatalog,
+  type SignedOtaCatalog,
+} from '../../src/protocol/ota-catalog.js';
 
 describe('Client-Assisted Scoped Jobs & Signed OTA Catalog (Stage J)', () => {
   it('enforces single-executor ownership, scopes, expiry, and Hub-side result validation', () => {
@@ -27,10 +31,14 @@ describe('Client-Assisted Scoped Jobs & Signed OTA Catalog (Stage J)', () => {
     expect(coord.claim('job-1', 'phone-2', ['commissioning:lan'])).toBeUndefined();
 
     // Hub rejects camera discovery injection on Nano!
-    const rejected = coord.complete('job-1', 'phone-owner', { deviceType: 'camera' }, (_job, res) =>
-      (res as { deviceType?: string }).deviceType === 'camera'
-        ? { ok: false, reason: 'camera_refused_on_nano' }
-        : { ok: true },
+    const rejected = coord.complete(
+      'job-1',
+      'phone-owner',
+      { deviceType: 'camera' },
+      (_job, res) =>
+        (res as { deviceType?: string }).deviceType === 'camera'
+          ? { ok: false, reason: 'camera_refused_on_nano' }
+          : { ok: true },
     );
     expect(rejected.status).toBe('rejected');
     expect(rejected.rejectionReason).toBe('camera_refused_on_nano');
@@ -73,7 +81,13 @@ describe('Client-Assisted Scoped Jobs & Signed OTA Catalog (Stage J)', () => {
             timestamp: 1_800_000_000,
             expires: 1_900_000_000,
             keyGeneration: 1,
-            target: { board: 'mini-p4-c5-h2', os: 'esp-idf', arch: 'riscv32', runtime: 'idf5.5', protocol: 1 },
+            target: {
+              board: 'mini-p4-c5-h2',
+              os: 'esp-idf',
+              arch: 'riscv32',
+              runtime: 'idf5.5',
+              protocol: 1,
+            },
             minimumSequence: 10,
             epoch: 1,
             data: { min: 1, max: 1, next: 1, reversible: true },

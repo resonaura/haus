@@ -21,11 +21,29 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <span>
 #include <string_view>
 
 namespace haus::storage::domain {
+
+struct ScratchBuf {
+    std::uint8_t *ptr = nullptr;
+    std::size_t len = 0U;
+    explicit ScratchBuf(std::size_t n) : ptr(static_cast<std::uint8_t *>(std::calloc(1U, n))), len(ptr ? n : 0U) {}
+    ~ScratchBuf() {
+        if (ptr != nullptr) {
+            haus::crypto::zeroize(std::span<std::uint8_t>(ptr, len));
+            std::free(ptr);
+        }
+    }
+    ScratchBuf(const ScratchBuf &) = delete;
+    ScratchBuf &operator=(const ScratchBuf &) = delete;
+    std::uint8_t *data() const { return ptr; }
+    std::size_t size() const { return len; }
+    explicit operator bool() const { return ptr != nullptr; }
+};
 
 inline constexpr std::uint8_t kFlagTombstone = 1U << 0;
 inline constexpr std::uint8_t kFlagEncrypted = 1U << 1;
@@ -151,7 +169,8 @@ inline std::size_t readAndVerify(const haus_domain_store_t &s, std::uint32_t off
     if (offset + need > secEnd) return 0U;
 
     std::array<std::uint8_t, HAUS_DOMAIN_MAX_KEY> keyBuf{};
-    std::array<std::uint8_t, HAUS_DOMAIN_MAX_VAL + HAUS_DOMAIN_AEAD_OVERHEAD> wireBuf{};
+    ScratchBuf wireBuf(HAUS_DOMAIN_MAX_VAL + HAUS_DOMAIN_AEAD_OVERHEAD);
+    if (!wireBuf) return 0U;
     std::array<std::uint8_t, HAUS_DOMAIN_TRAILER_BYTES> trailer{};
     const std::uint32_t keyOff = offset + HAUS_DOMAIN_HEADER_BYTES;
     const std::uint32_t valOff = keyOff + hdr.keyLen;
@@ -159,7 +178,6 @@ inline std::size_t readAndVerify(const haus_domain_store_t &s, std::uint32_t off
     if (!s.flash.read(s.flash.ctx, keyOff, keyBuf.data(), hdr.keyLen) ||
         (hdr.wireLen > 0U && !s.flash.read(s.flash.ctx, valOff, wireBuf.data(), hdr.wireLen)) ||
         !s.flash.read(s.flash.ctx, trOff, trailer.data(), trailer.size())) {
-        haus::crypto::zeroize(wireBuf);
         return 0U;
     }
     std::array<std::uint8_t, HAUS_SHA256_BYTES> expected{};
@@ -168,7 +186,6 @@ inline std::size_t readAndVerify(const haus_domain_store_t &s, std::uint32_t off
     if (haus::wire::get32(trailer, 32U) != HAUS_DOMAIN_COMMIT ||
         !haus::crypto::equal(expected, std::span<const std::uint8_t>(trailer.data(), HAUS_SHA256_BYTES)) ||
         !validKey(std::string_view(reinterpret_cast<const char *>(keyBuf.data()), hdr.keyLen))) {
-        haus::crypto::zeroize(wireBuf);
         return 0U;
     }
     if (keyOut != nullptr) {
@@ -179,10 +196,7 @@ inline std::size_t readAndVerify(const haus_domain_store_t &s, std::uint32_t off
     const bool tomb = (hdr.flags & kFlagTombstone) != 0U;
     std::size_t plainLen = hdr.wireLen;
     if (!tomb && enc) {
-        if (hdr.wireLen < HAUS_DOMAIN_AEAD_OVERHEAD) {
-            haus::crypto::zeroize(wireBuf);
-            return 0U;
-        }
+        if (hdr.wireLen < HAUS_DOMAIN_AEAD_OVERHEAD) return 0U;
         plainLen = hdr.wireLen - HAUS_DOMAIN_AEAD_OVERHEAD;
         if (valOut != nullptr) {
             const bool ok = plainLen <= valCap &&
@@ -191,19 +205,14 @@ inline std::size_t readAndVerify(const haus_domain_store_t &s, std::uint32_t off
                                                   valOut);
             if (!ok) {
                 haus::crypto::zeroize(std::span<std::uint8_t>(valOut, valCap));
-                haus::crypto::zeroize(wireBuf);
                 return 0U;
             }
         }
     } else if (!tomb && valOut != nullptr) {
-        if (plainLen > valCap) {
-            haus::crypto::zeroize(wireBuf);
-            return 0U;
-        }
+        if (plainLen > valCap) return 0U;
         if (plainLen > 0U) std::memcpy(valOut, wireBuf.data(), plainLen);
     }
     if (valLenOut != nullptr) *valLenOut = tomb ? 0U : plainLen;
-    haus::crypto::zeroize(wireBuf);
     return need;
 }
 

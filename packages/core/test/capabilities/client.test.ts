@@ -41,7 +41,8 @@ describe('CapabilityNegotiator (Stage I)', () => {
       return { status: 200, etag, body: manifest };
     });
     const cache = {
-      load: async () => (saved.manifest ? { manifest: saved.manifest, etag: saved.etag } : undefined),
+      load: async () =>
+        saved.manifest ? { manifest: saved.manifest, etag: saved.etag } : undefined,
       save: async (entry: { readonly manifest: CapabilityManifest; readonly etag?: string }) => {
         saved.manifest = entry.manifest;
         saved.etag = entry.etag;

@@ -82,7 +82,9 @@ export class CapabilityNegotiator {
   }
 
   /** Refreshes only if an identity handshake or live notice announced a different revision. */
-  async syncRevision(announcedRevision: string | undefined): Promise<CapabilityManifest | undefined> {
+  async syncRevision(
+    announcedRevision: string | undefined,
+  ): Promise<CapabilityManifest | undefined> {
     if (announcedRevision && this.current?.revision === announcedRevision) return this.current;
     return this.refresh(true);
   }

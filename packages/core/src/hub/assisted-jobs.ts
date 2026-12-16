@@ -11,19 +11,10 @@
 import type { CapabilityId } from '../capabilities/registry.js';
 
 export type AssistedJobKind =
-  | 'discovery'
-  | 'oauth_flow'
-  | 'commissioning_assist'
-  | 'metadata_normalize'
-  | 'protocol_assist';
+  'discovery' | 'oauth_flow' | 'commissioning_assist' | 'metadata_normalize' | 'protocol_assist';
 
 export type AssistedJobStatus =
-  | 'pending'
-  | 'claimed'
-  | 'completed'
-  | 'cancelled'
-  | 'expired'
-  | 'rejected';
+  'pending' | 'claimed' | 'completed' | 'cancelled' | 'expired' | 'rejected';
 
 export interface AssistedJob {
   readonly jobId: string;
@@ -49,7 +40,10 @@ export interface CreateAssistedJobInput {
   readonly ttlMs: number;
 }
 
-export type JobResultValidator = (job: AssistedJob, result: unknown) => { readonly ok: true } | { readonly ok: false; readonly reason: string };
+export type JobResultValidator = (
+  job: AssistedJob,
+  result: unknown,
+) => { readonly ok: true } | { readonly ok: false; readonly reason: string };
 
 const MAX_TTL_MS = 15 * 60 * 1000;
 
@@ -82,7 +76,11 @@ export class AssistedJobCoordinator {
     return job;
   }
 
-  claim(jobId: string, clientId: string, authorizedScopes: readonly string[]): AssistedJob | undefined {
+  claim(
+    jobId: string,
+    clientId: string,
+    authorizedScopes: readonly string[],
+  ): AssistedJob | undefined {
     this.pruneExpired();
     const job = this.jobs.get(jobId);
     if (!job || job.status !== 'pending') return undefined;
@@ -97,7 +95,12 @@ export class AssistedJobCoordinator {
     return claimed;
   }
 
-  complete(jobId: string, clientId: string, result: unknown, validate: JobResultValidator): AssistedJob {
+  complete(
+    jobId: string,
+    clientId: string,
+    result: unknown,
+    validate: JobResultValidator,
+  ): AssistedJob {
     this.pruneExpired();
     const job = this.jobs.get(jobId);
     if (!job) throw new Error('job_not_found');

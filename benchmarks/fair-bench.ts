@@ -104,7 +104,8 @@ export async function runFairBenchmark(profileName = 'small-25'): Promise<Benchm
     // 1. Measure real wire-protocol command/poll round-trip latencies against independent VirtualDeviceLab.
     for (let i = 0; i < profile.burstCommands; i += 1) {
       const dev = httpDevs[i % httpDevs.length]!;
-      const path = dev.kind === 'shelly_gen2' ? `/rpc/Switch.GetStatus${dev.path}` : `/json/state${dev.path}`;
+      const path =
+        dev.kind === 'shelly_gen2' ? `/rpc/Switch.GetStatus${dev.path}` : `/json/state${dev.path}`;
       const t0 = performance.now();
       if (nativeLoaded) {
         const res = await nativeProbeHttpAsync(dev.host, dev.port, path, 2000, true);
@@ -122,7 +123,10 @@ export async function runFairBenchmark(profileName = 'small-25'): Promise<Benchm
     if (nativeLoaded) {
       const totalDevs = profile.shelly + profile.wled + profile.govee;
       const cache = new NativeStateCache(Math.max(256, totalDevs * 2));
-      const sched = new NativeNetworkScheduler(Math.max(256, totalDevs * 2), Math.max(256, totalDevs * 2));
+      const sched = new NativeNetworkScheduler(
+        Math.max(256, totalDevs * 2),
+        Math.max(256, totalDevs * 2),
+      );
       const eps = new Uint32Array(totalDevs);
       const fields = new Uint8Array(totalDevs);
       const vals = new Int32Array(totalDevs);
