@@ -19,7 +19,7 @@ extern "C" {
 #endif
 
 #define HAUS_API_MAX_REQ_BODY 2048U
-#define HAUS_API_MAX_RESP_BODY 4096U
+#define HAUS_API_MAX_RESP_BODY 8192U
 
 typedef struct {
     const char *method;        /* GET, POST, PATCH, DELETE */

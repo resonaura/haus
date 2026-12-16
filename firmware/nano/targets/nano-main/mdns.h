@@ -1,13 +1,18 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 /*
- * Lightweight RFC 6762 / 6763 mDNS announcement for `_haus._tcp.local` on IPv4 multicast
- * 224.0.0.251:5353. Publishes ONLY non-sensitive discovery metadata (hubId, product, capsRev,
- * api=1) — never credentials, tokens, or pairing setup codes.
+ * Genuine RFC 6762 / 6763 mDNS/DNS-SD responder for Haus Nano/Mini (Wave 1 §8.1).
+ * Advertises the canonical `_haus-hub._tcp.local` service with PTR/SRV/TXT/A records,
+ * joins multicast 224.0.0.251:5353 to answer live DNS-SD queries (supporting both multicast
+ * and QU unicast responses), refreshes before TTL expiry, handles IP address changes cleanly,
+ * and sends TTL=0 goodbye packets on IP loss or shutdown.
  */
 
 #pragma once
 
+#include <errno.h>
+#include <fcntl.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -15,11 +20,39 @@
 #include "lwip/inet.h"
 #include "lwip/sockets.h"
 
+#define HAUS_MDNS_TTL_SEC 120U
+#define HAUS_MDNS_REFRESH_MS 60000ULL
+
+typedef struct {
+    int sock;
+    bool active;
+    char hub_id[48];
+    char home_id[48];
+    char product[16];
+    char tls_fp[65];
+    char inst[40];
+    char host[40];
+    uint32_t caps_rev;
+    uint32_t ipv4_be;
+    uint16_t port;
+    uint64_t last_announce_ms;
+} haus_nano_mdns_t;
+
+static haus_nano_mdns_t g_nano_mdns = {.sock = -1};
+
 static size_t haus_mdns_put_label(uint8_t *buf, size_t cap, size_t pos, const char *label) {
     size_t len = strlen(label);
     if (len == 0U || len > 63U || pos + 1U + len >= cap) return 0U;
     buf[pos++] = (uint8_t)len;
     memcpy(buf + pos, label, len);
+    return pos + len;
+}
+
+static size_t haus_mdns_put_txt(uint8_t *buf, size_t cap, size_t pos, const char *txt) {
+    size_t len = strlen(txt);
+    if (len == 0U || len > 255U || pos + 1U + len >= cap) return 0U;
+    buf[pos++] = (uint8_t)len;
+    memcpy(buf + pos, txt, len);
     return pos + len;
 }
 
@@ -46,92 +79,234 @@ static void haus_mdns_put_u32(uint8_t *p, uint32_t v) {
     p[3] = (uint8_t)(v & 0xffU);
 }
 
-static void haus_nano_mdns_announce(const char *hub_id, const char *product, uint32_t caps_rev,
-                                    uint32_t ipv4_be, uint16_t port) {
-    if (!hub_id || !product || ipv4_be == 0U) return;
-    uint8_t pkt[512];
-    memset(pkt, 0, sizeof(pkt));
-    /* Header: ID=0, Flags=0x8400 (QR+AA), ANCOUNT=3 (PTR + SRV + TXT + A => 4 records). */
+static size_t haus_mdns_build_response(const haus_nano_mdns_t *m, uint32_t ttl, uint8_t *pkt,
+                                       size_t cap) {
+    if (!m || !m->active || m->ipv4_be == 0U || cap < 512U) return 0U;
+    memset(pkt, 0, cap);
+    /* Header: ID=0, Flags=0x8400 (QR+AA), ANCOUNT=5 (meta-PTR + PTR + SRV + TXT + A). */
     haus_mdns_put_u16(pkt + 2U, 0x8400U);
-    haus_mdns_put_u16(pkt + 6U, 4U);
+    haus_mdns_put_u16(pkt + 6U, 5U);
     size_t pos = 12U;
 
-    char inst[40];
-    char host[40];
-    size_t idlen = strlen(hub_id);
-    const char *tail = idlen >= 8U ? hub_id + idlen - 8U : hub_id;
-    snprintf(inst, sizeof(inst), "haus-%s", tail);
-    snprintf(host, sizeof(host), "haus-%s", tail);
+    const char *meta_labels[4] = {"_services", "_dns-sd", "_udp", "local"};
+    const char *svc_labels[3] = {"_haus-hub", "_tcp", "local"};
+    const char *inst_labels[4] = {m->inst, "_haus-hub", "_tcp", "local"};
+    const char *host_labels[2] = {m->host, "local"};
 
-    const char *svc_labels[3] = {"_haus", "_tcp", "local"};
-    const char *inst_labels[4] = {inst, "_haus", "_tcp", "local"};
-    const char *host_labels[2] = {host, "local"};
-
-    /* 1. PTR _haus._tcp.local -> <inst>._haus._tcp.local */
-    pos = haus_mdns_put_name(pkt, sizeof(pkt), pos, svc_labels, 3U);
-    if (pos == 0U || pos + 10U >= sizeof(pkt)) return;
+    /* 1. PTR _services._dns-sd._udp.local -> _haus-hub._tcp.local */
+    pos = haus_mdns_put_name(pkt, cap, pos, meta_labels, 4U);
+    if (pos == 0U || pos + 10U >= cap) return 0U;
     haus_mdns_put_u16(pkt + pos, 12U);
     haus_mdns_put_u16(pkt + pos + 2U, 1U);
-    haus_mdns_put_u32(pkt + pos + 4U, 120U);
+    haus_mdns_put_u32(pkt + pos + 4U, ttl);
     size_t rdlen_pos = pos + 8U;
     pos += 10U;
-    size_t end = haus_mdns_put_name(pkt, sizeof(pkt), pos, inst_labels, 4U);
-    if (end == 0U) return;
+    size_t end = haus_mdns_put_name(pkt, cap, pos, svc_labels, 3U);
+    if (end == 0U) return 0U;
     haus_mdns_put_u16(pkt + rdlen_pos, (uint16_t)(end - pos));
     pos = end;
 
-    /* 2. SRV <inst>._haus._tcp.local -> <host>.local:<port> */
-    pos = haus_mdns_put_name(pkt, sizeof(pkt), pos, inst_labels, 4U);
-    if (pos == 0U || pos + 16U >= sizeof(pkt)) return;
+    /* 2. PTR _haus-hub._tcp.local -> <inst>._haus-hub._tcp.local */
+    pos = haus_mdns_put_name(pkt, cap, pos, svc_labels, 3U);
+    if (pos == 0U || pos + 10U >= cap) return 0U;
+    haus_mdns_put_u16(pkt + pos, 12U);
+    haus_mdns_put_u16(pkt + pos + 2U, 1U);
+    haus_mdns_put_u32(pkt + pos + 4U, ttl);
+    rdlen_pos = pos + 8U;
+    pos += 10U;
+    end = haus_mdns_put_name(pkt, cap, pos, inst_labels, 4U);
+    if (end == 0U) return 0U;
+    haus_mdns_put_u16(pkt + rdlen_pos, (uint16_t)(end - pos));
+    pos = end;
+
+    /* 3. SRV <inst>._haus-hub._tcp.local -> <host>.local:<port> */
+    pos = haus_mdns_put_name(pkt, cap, pos, inst_labels, 4U);
+    if (pos == 0U || pos + 16U >= cap) return 0U;
     haus_mdns_put_u16(pkt + pos, 33U);
     haus_mdns_put_u16(pkt + pos + 2U, 0x8001U);
-    haus_mdns_put_u32(pkt + pos + 4U, 120U);
+    haus_mdns_put_u32(pkt + pos + 4U, ttl);
     rdlen_pos = pos + 8U;
     pos += 10U;
-    haus_mdns_put_u16(pkt + pos + 4U, port);
-    end = haus_mdns_put_name(pkt, sizeof(pkt), pos + 6U, host_labels, 2U);
-    if (end == 0U) return;
+    haus_mdns_put_u16(pkt + pos + 4U, m->port);
+    end = haus_mdns_put_name(pkt, cap, pos + 6U, host_labels, 2U);
+    if (end == 0U) return 0U;
     haus_mdns_put_u16(pkt + rdlen_pos, (uint16_t)(end - pos));
     pos = end;
 
-    /* 3. TXT <inst>._haus._tcp.local -> id=...,product=...,capsRev=...,api=1 */
-    pos = haus_mdns_put_name(pkt, sizeof(pkt), pos, inst_labels, 4U);
-    if (pos == 0U || pos + 10U >= sizeof(pkt)) return;
+    /* 4. TXT <inst>._haus-hub._tcp.local -> canonical Haus TXT keys */
+    pos = haus_mdns_put_name(pkt, cap, pos, inst_labels, 4U);
+    if (pos == 0U || pos + 10U >= cap) return 0U;
     haus_mdns_put_u16(pkt + pos, 16U);
     haus_mdns_put_u16(pkt + pos + 2U, 0x8001U);
-    haus_mdns_put_u32(pkt + pos + 4U, 120U);
+    haus_mdns_put_u32(pkt + pos + 4U, ttl);
     rdlen_pos = pos + 8U;
     pos += 10U;
-    char kv[4][64];
-    snprintf(kv[0], sizeof(kv[0]), "id=%s", hub_id);
-    snprintf(kv[1], sizeof(kv[1]), "product=%s", product);
-    snprintf(kv[2], sizeof(kv[2]), "capsRev=%lu", (unsigned long)caps_rev);
-    snprintf(kv[3], sizeof(kv[3]), "api=1");
+    char kv[7][96];
+    snprintf(kv[0], sizeof(kv[0]), "protocol=1");
+    snprintf(kv[1], sizeof(kv[1]), "hubId=%s", m->hub_id);
+    snprintf(kv[2], sizeof(kv[2]), "homeId=%s", m->home_id);
+    snprintf(kv[3], sizeof(kv[3]), "product=%s", m->product);
+    snprintf(kv[4], sizeof(kv[4]), "capsRev=%lu", (unsigned long)m->caps_rev);
+    snprintf(kv[5], sizeof(kv[5]), "tls=1");
+    size_t kv_count = 6U;
+    if (m->tls_fp[0] != '\0') {
+        snprintf(kv[6], sizeof(kv[6]), "fingerprint=%s", m->tls_fp);
+        kv_count = 7U;
+    }
     end = pos;
-    for (size_t i = 0U; i < 4U; ++i) {
-        end = haus_mdns_put_label(pkt, sizeof(pkt), end, kv[i]);
-        if (end == 0U) return;
+    for (size_t i = 0U; i < kv_count; ++i) {
+        end = haus_mdns_put_txt(pkt, cap, end, kv[i]);
+        if (end == 0U) return 0U;
     }
     haus_mdns_put_u16(pkt + rdlen_pos, (uint16_t)(end - pos));
     pos = end;
 
-    /* 4. A <host>.local -> ipv4_be */
-    pos = haus_mdns_put_name(pkt, sizeof(pkt), pos, host_labels, 2U);
-    if (pos == 0U || pos + 14U > sizeof(pkt)) return;
+    /* 5. A <host>.local -> ipv4_be */
+    pos = haus_mdns_put_name(pkt, cap, pos, host_labels, 2U);
+    if (pos == 0U || pos + 14U > cap) return 0U;
     haus_mdns_put_u16(pkt + pos, 1U);
     haus_mdns_put_u16(pkt + pos + 2U, 0x8001U);
-    haus_mdns_put_u32(pkt + pos + 4U, 120U);
+    haus_mdns_put_u32(pkt + pos + 4U, ttl);
     haus_mdns_put_u16(pkt + pos + 8U, 4U);
-    memcpy(pkt + pos + 10U, &ipv4_be, 4U);
-    pos += 14U;
+    memcpy(pkt + pos + 10U, &m->ipv4_be, 4U);
+    return pos + 14U;
+}
 
+static void haus_mdns_send_packet(const haus_nano_mdns_t *m, uint32_t ttl,
+                                  const struct sockaddr_in *unicast_dst) {
+    if (!m || m->sock < 0) return;
+    uint8_t pkt[768];
+    size_t len = haus_mdns_build_response(m, ttl, pkt, sizeof(pkt));
+    if (len == 0U) return;
+    struct sockaddr_in mcast;
+    memset(&mcast, 0, sizeof(mcast));
+    mcast.sin_family = AF_INET;
+    mcast.sin_port = htons(5353U);
+    mcast.sin_addr.s_addr = inet_addr("224.0.0.251");
+    const struct sockaddr_in *dst = unicast_dst ? unicast_dst : &mcast;
+    (void)sendto(m->sock, pkt, len, 0, (const struct sockaddr *)dst, sizeof(*dst));
+}
+
+static bool haus_mdns_open_socket(haus_nano_mdns_t *m) {
+    if (m->sock >= 0) return true;
     int fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-    if (fd < 0) return;
-    struct sockaddr_in dst;
-    memset(&dst, 0, sizeof(dst));
-    dst.sin_family = AF_INET;
-    dst.sin_port = htons(5353U);
-    dst.sin_addr.s_addr = inet_addr("224.0.0.251");
-    (void)sendto(fd, pkt, pos, 0, (const struct sockaddr *)&dst, sizeof(dst));
-    close(fd);
+    if (fd < 0) return false;
+    int yes = 1;
+    (void)setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
+    struct sockaddr_in bind_addr;
+    memset(&bind_addr, 0, sizeof(bind_addr));
+    bind_addr.sin_family = AF_INET;
+    bind_addr.sin_port = htons(5353U);
+    bind_addr.sin_addr.s_addr = htonl(INADDR_ANY);
+    if (bind(fd, (const struct sockaddr *)&bind_addr, sizeof(bind_addr)) < 0) {
+        close(fd);
+        return false;
+    }
+    struct ip_mreq mreq;
+    memset(&mreq, 0, sizeof(mreq));
+    mreq.imr_multiaddr.s_addr = inet_addr("224.0.0.251");
+    mreq.imr_interface.s_addr = htonl(INADDR_ANY);
+    (void)setsockopt(fd, IPPROTO_IP, IP_ADD_MEMBERSHIP, &mreq, sizeof(mreq));
+    uint8_t ttl = 255U;
+    (void)setsockopt(fd, IPPROTO_IP, IP_MULTICAST_TTL, &ttl, sizeof(ttl));
+    int flags = fcntl(fd, F_GETFL, 0);
+    if (flags >= 0) (void)fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+    m->sock = fd;
+    return true;
+}
+
+static bool haus_mdns_query_matches(const uint8_t *buf, size_t len, const haus_nano_mdns_t *m,
+                                    bool *out_unicast) {
+    if (len < 12U || (buf[2] & 0x80U) != 0U) return false; /* Must be a DNS query (QR=0). */
+    uint16_t qdcount = (uint16_t)((buf[4] << 8U) | buf[5]);
+    if (qdcount == 0U || qdcount > 16U) return false;
+    size_t pos = 12U;
+    for (uint16_t q = 0U; q < qdcount && pos < len; ++q) {
+        char qname[128];
+        size_t qlen = 0U;
+        while (pos < len) {
+            uint8_t lab = buf[pos++];
+            if (lab == 0U) break;
+            if ((lab & 0xc0U) != 0U || pos + lab > len) return false;
+            if (qlen > 0U && qlen < sizeof(qname) - 1U) qname[qlen++] = '.';
+            for (uint8_t i = 0U; i < lab && qlen < sizeof(qname) - 1U; ++i) {
+                char c = (char)buf[pos + i];
+                if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+                qname[qlen++] = c;
+            }
+            pos += lab;
+        }
+        qname[qlen] = '\0';
+        if (pos + 4U > len) return false;
+        uint16_t qclass = (uint16_t)((buf[pos + 2U] << 8U) | buf[pos + 3U]);
+        pos += 4U;
+        char full_inst[96], full_host[64];
+        snprintf(full_inst, sizeof(full_inst), "%s._haus-hub._tcp.local", m->inst);
+        snprintf(full_host, sizeof(full_host), "%s.local", m->host);
+        if (strcmp(qname, "_haus-hub._tcp.local") == 0 ||
+            strcmp(qname, "_services._dns-sd._udp.local") == 0 ||
+            strcmp(qname, full_inst) == 0 || strcmp(qname, full_host) == 0) {
+            if (out_unicast) *out_unicast = (qclass & 0x8000U) != 0U;
+            return true;
+        }
+    }
+    return false;
+}
+
+static void haus_nano_mdns_goodbye(void) {
+    if (!g_nano_mdns.active) return;
+    haus_mdns_send_packet(&g_nano_mdns, 0U, NULL);
+    g_nano_mdns.active = false;
+    if (g_nano_mdns.sock >= 0) {
+        close(g_nano_mdns.sock);
+        g_nano_mdns.sock = -1;
+    }
+}
+
+static void haus_nano_mdns_start(const char *hub_id, const char *home_id, const char *product,
+                                 const char *tls_fp, uint32_t caps_rev, uint32_t ipv4_be,
+                                 uint16_t port, uint64_t now_ms) {
+    if (!hub_id || !product || ipv4_be == 0U) return;
+    if (g_nano_mdns.active && g_nano_mdns.ipv4_be != ipv4_be) {
+        haus_mdns_send_packet(&g_nano_mdns, 0U, NULL); /* Goodbye old IP on address change. */
+    }
+    if (!haus_mdns_open_socket(&g_nano_mdns)) return;
+    strncpy(g_nano_mdns.hub_id, hub_id, sizeof(g_nano_mdns.hub_id) - 1U);
+    strncpy(g_nano_mdns.home_id, home_id ? home_id : "", sizeof(g_nano_mdns.home_id) - 1U);
+    strncpy(g_nano_mdns.product, product, sizeof(g_nano_mdns.product) - 1U);
+    if (tls_fp && tls_fp[0] != '\0') {
+        strncpy(g_nano_mdns.tls_fp, tls_fp, sizeof(g_nano_mdns.tls_fp) - 1U);
+        g_nano_mdns.tls_fp[sizeof(g_nano_mdns.tls_fp) - 1U] = '\0';
+    }
+    size_t idlen = strlen(hub_id);
+    const char *tail = idlen >= 8U ? hub_id + idlen - 8U : hub_id;
+    snprintf(g_nano_mdns.inst, sizeof(g_nano_mdns.inst), "haus-%s", tail);
+    snprintf(g_nano_mdns.host, sizeof(g_nano_mdns.host), "haus-%s", tail);
+    g_nano_mdns.caps_rev = caps_rev;
+    g_nano_mdns.ipv4_be = ipv4_be;
+    g_nano_mdns.port = port;
+    g_nano_mdns.active = true;
+    g_nano_mdns.last_announce_ms = now_ms;
+    /* RFC 6762 §8.3: announce twice on startup/IP change for reliable discovery. */
+    haus_mdns_send_packet(&g_nano_mdns, HAUS_MDNS_TTL_SEC, NULL);
+    haus_mdns_send_packet(&g_nano_mdns, HAUS_MDNS_TTL_SEC, NULL);
+}
+
+static void haus_nano_mdns_poll(uint64_t now_ms) {
+    if (!g_nano_mdns.active || g_nano_mdns.sock < 0) return;
+    uint8_t rx[512];
+    for (int i = 0; i < 8; ++i) {
+        struct sockaddr_in src;
+        socklen_t slen = sizeof(src);
+        ssize_t n = recvfrom(g_nano_mdns.sock, rx, sizeof(rx), 0, (struct sockaddr *)&src, &slen);
+        if (n <= 0) break;
+        bool unicast = false;
+        if (haus_mdns_query_matches(rx, (size_t)n, &g_nano_mdns, &unicast)) {
+            haus_mdns_send_packet(&g_nano_mdns, HAUS_MDNS_TTL_SEC, unicast ? &src : NULL);
+        }
+    }
+    if (now_ms >= g_nano_mdns.last_announce_ms + HAUS_MDNS_REFRESH_MS) {
+        g_nano_mdns.last_announce_ms = now_ms;
+        haus_mdns_send_packet(&g_nano_mdns, HAUS_MDNS_TTL_SEC, NULL);
+    }
 }

@@ -5,6 +5,7 @@
  * Zero libstdc++/exceptions/RTTI; stack-safe for ESP32 4 KB main task.
  */
 
+#include "haus/runtime/crud.hpp"
 #include "haus/runtime/store.hpp"
 
 #include "haus/crypto/secure.hpp"
@@ -38,6 +39,9 @@ bool applyState(haus_hub_t &h, std::uint32_t devId, std::uint16_t propId, std::i
     const bool had = slot->rev != 0U;
     const std::int32_t prev = slot->reported[propId];
     slot->available = 1U;
+    if (auto *meta = findMeta(h, devId)) {
+        if (propId < 4U) meta->optimistic_mask &= static_cast<std::uint8_t>(~(1U << propId));
+    }
     if (auto *dev = findDevice(h, devId)) {
         dev->online = 1U;
         if (propId == HAUS_PROP_ON_OFF) dev->last_on_off = val != 0 ? 1U : 0U;
@@ -224,7 +228,7 @@ haus_admit_result_t haus_hub_device_add(haus_hub_t *hub, const haus_hub_device_s
         makeIdKey(key, "dev:", id);
         std::array<std::uint8_t, kDevRecBytes> enc{};
         encodeDevice(*dev, *meta, enc);
-        (void)haus_domain_put(&hub->store, HAUS_REC_DEVICE, key, enc.data(), enc.size(), false, nullptr);
+        (void)haus_domain_put(&hub->store, HAUS_REC_DEVICE, key, enc.data(), enc.size(), false, &meta->config_seq);
         if (meta->has_credential) {
             (void)haus_domain_put(&hub->store, HAUS_REC_CREDENTIAL, key, spec->credential, spec->credential_len, true,
                                   nullptr);
@@ -279,7 +283,7 @@ haus_cmd_result_t haus_hub_device_command(haus_hub_t *hub, uint32_t device_id, u
                                           uint64_t now_ms) {
     if (hub == nullptr || !hub->booted) return HAUS_CMD_FAILED;
     const auto *dev = findDevice(*hub, device_id);
-    const auto *meta = findMeta(*hub, device_id);
+    auto *meta = findMeta(*hub, device_id);
     if (dev == nullptr || meta == nullptr) return HAUS_CMD_FAILED;
     const bool ok = execProtoCommand(*hub, *dev, *meta, command_id, arg_i32);
     if (!ok) {
@@ -288,14 +292,36 @@ haus_cmd_result_t haus_hub_device_command(haus_hub_t *hub, uint32_t device_id, u
     }
     ++hub->cmd_ok_count;
     haus_poll_notify_command(&hub->sched, device_id, now_ms);
+    // Wave 1 §9: record desired & optimistic state ONLY; never overwrite reported state until device confirms!
     const std::int32_t nextOn =
         command_id == HAUS_CMD_TOGGLE ? (dev->last_on_off == 0U ? 1 : 0) : (arg_i32 != 0 ? 1 : 0);
+    auto *slot = haus_state_find_or_alloc(&hub->state, device_id);
     if (command_id == HAUS_CMD_SET_LEVEL) {
-        (void)applyState(*hub, device_id, HAUS_PROP_LEVEL, arg_i32, 2U, now_ms);
-        (void)applyState(*hub, device_id, HAUS_PROP_ON_OFF, arg_i32 > 0 ? 1 : 0, 2U, now_ms);
+        meta->desired_val[HAUS_PROP_LEVEL] = arg_i32;
+        meta->desired_val[HAUS_PROP_ON_OFF] = arg_i32 > 0 ? 1 : 0;
+        meta->desired_mask |= (1U << HAUS_PROP_LEVEL) | (1U << HAUS_PROP_ON_OFF);
+        meta->optimistic_mask |= (1U << HAUS_PROP_LEVEL) | (1U << HAUS_PROP_ON_OFF);
+        if (slot != nullptr) {
+            slot->desired[HAUS_PROP_LEVEL] = arg_i32;
+            slot->desired[HAUS_PROP_ON_OFF] = arg_i32 > 0 ? 1 : 0;
+        }
     } else {
-        (void)applyState(*hub, device_id, HAUS_PROP_ON_OFF, nextOn, 2U, now_ms);
+        meta->desired_val[HAUS_PROP_ON_OFF] = nextOn;
+        meta->desired_mask |= (1U << HAUS_PROP_ON_OFF);
+        meta->optimistic_mask |= (1U << HAUS_PROP_ON_OFF);
+        if (slot != nullptr) slot->desired[HAUS_PROP_ON_OFF] = nextOn;
     }
+    ++hub->state.home_revision;
+    if (slot != nullptr) slot->rev = hub->state.home_revision;
+    if (hub->journal.mounted) {
+        std::int64_t wallS = 0;
+        (void)haus_clock_wall_utc(&hub->clock, &wallS);
+        (void)haus_journal_append(&hub->journal, now_ms, wallS > 0 ? static_cast<std::uint32_t>(wallS) : 0U, device_id,
+                                  command_id == HAUS_CMD_SET_LEVEL ? HAUS_PROP_LEVEL : HAUS_PROP_ON_OFF,
+                                  command_id == HAUS_CMD_SET_LEVEL ? 2U : 1U, 2U,
+                                  command_id == HAUS_CMD_SET_LEVEL ? arg_i32 : nextOn, nullptr);
+    }
+    emitLive(*hub, HAUS_LIVE_STATE_DELTA, device_id, "optimistic");
     return HAUS_CMD_OK;
 }
 
@@ -324,64 +350,48 @@ bool haus_hub_poll_device(haus_hub_t *hub, uint32_t device_id, uint64_t now_ms) 
 }
 
 bool haus_hub_room_upsert(haus_hub_t *hub, const char *room_id, const char *name) {
-    if (hub == nullptr || !hub->booted || room_id == nullptr || room_id[0] == '\0' || name == nullptr) return false;
-    haus_hub_room_t *slot = nullptr;
-    for (auto &r : hub->rooms) {
-        if (r.in_use && std::strcmp(r.room_id, room_id) == 0) {
-            slot = &r;
-            break;
-        }
-        if (!r.in_use && slot == nullptr) slot = &r;
-    }
-    if (slot == nullptr) return false;
-    slot->in_use = true;
-    copyStr(slot->room_id, sizeof slot->room_id, room_id);
-    copyStr(slot->name, sizeof slot->name, name);
-    return !hub->store.mounted ||
-           haus_domain_put(&hub->store, HAUS_REC_ROOM, slot->room_id,
-                           reinterpret_cast<const std::uint8_t *>(slot->name), std::strlen(slot->name), false,
-                           nullptr) == HAUS_STORE_OK;
+    return hub != nullptr && hub->booted && roomUpsertImpl(*hub, room_id, name);
 }
 
 bool haus_hub_room_delete(haus_hub_t *hub, const char *room_id) {
-    if (hub == nullptr || !hub->booted || room_id == nullptr) return false;
-    for (auto &r : hub->rooms) {
-        if (r.in_use && std::strcmp(r.room_id, room_id) == 0) {
-            std::memset(&r, 0, sizeof r);
-            if (hub->store.mounted) (void)haus_domain_delete(&hub->store, HAUS_REC_ROOM, room_id, nullptr);
-            return true;
+    return hub != nullptr && hub->booted && roomDeleteImpl(*hub, room_id);
+}
+
+bool haus_hub_group_upsert(haus_hub_t *hub, const haus_hub_group_t *group) {
+    return hub != nullptr && hub->booted && group != nullptr && upsertGroupImpl(*hub, *group);
+}
+
+bool haus_hub_group_delete(haus_hub_t *hub, const char *group_id) {
+    return hub != nullptr && hub->booted && groupDeleteImpl(*hub, group_id);
+}
+
+bool haus_hub_schedule_upsert(haus_hub_t *hub, const haus_hub_schedule_t *sched) {
+    return hub != nullptr && hub->booted && sched != nullptr && upsertScheduleImpl(*hub, *sched);
+}
+
+bool haus_hub_schedule_delete(haus_hub_t *hub, uint32_t schedule_id) {
+    return hub != nullptr && hub->booted && scheduleDeleteImpl(*hub, schedule_id);
+}
+
+bool haus_hub_device_update(haus_hub_t *hub, uint32_t device_id, const char *name, const char *room_id) {
+    return hub != nullptr && hub->booted && deviceUpdateImpl(*hub, device_id, name, room_id);
+}
+
+void haus_hub_scene_set_name(haus_hub_t *hub, uint32_t scene_id, const char *name) {
+    if (hub == nullptr || name == nullptr || scene_id == 0U) return;
+    for (std::size_t i = 0U; i < HAUS_MAX_SCENES; ++i)
+        if (hub->automations.scene_used[i] != 0U && hub->automations.scenes[i].scene_id == scene_id) {
+            copyStr(hub->scene_names[i], sizeof hub->scene_names[i], name);
+            return;
         }
-    }
-    return false;
 }
 
 bool haus_hub_scene_upsert(haus_hub_t *hub, const haus_scene_t *scene) {
-    if (hub == nullptr || !hub->booted || scene == nullptr) return false;
-    std::array<std::uint8_t, haus::hub_codec::kMaxSceneEncoded> enc{};
-    const std::size_t n = haus::hub_codec::encodeScene(*scene, enc);
-    if (n == 0U || !haus_auto_register_scene(&hub->automations, scene)) return false;
-    if (!hub->store.mounted) return true;
-    char key[24];
-    makeIdKey(key, "sc:", scene->scene_id);
-    return haus_domain_put(&hub->store, HAUS_REC_SCENE, key, enc.data(), n, false, nullptr) == HAUS_STORE_OK;
+    return hub != nullptr && hub->booted && scene != nullptr && sceneUpsertImpl(*hub, *scene);
 }
 
 bool haus_hub_scene_delete(haus_hub_t *hub, uint32_t scene_id) {
-    if (hub == nullptr || !hub->booted || scene_id == 0U) return false;
-    bool found = false;
-    for (std::size_t i = 0U; i < HAUS_MAX_SCENES; ++i) {
-        if (hub->automations.scene_used[i] != 0U && hub->automations.scenes[i].scene_id == scene_id) {
-            hub->automations.scene_used[i] = 0U;
-            std::memset(&hub->automations.scenes[i], 0, sizeof hub->automations.scenes[i]);
-            found = true;
-            break;
-        }
-    }
-    if (!found) return false;
-    if (!hub->store.mounted) return true;
-    char key[24];
-    makeIdKey(key, "sc:", scene_id);
-    return haus_domain_delete(&hub->store, HAUS_REC_SCENE, key, nullptr) == HAUS_STORE_OK;
+    return hub != nullptr && hub->booted && sceneDeleteImpl(*hub, scene_id);
 }
 
 bool haus_hub_journal_ack(haus_hub_t *hub, uint64_t acked_seq, const char *provider_id, uint32_t generation) {
@@ -412,7 +422,16 @@ bool haus_hub_rule_upsert(haus_hub_t *hub, const haus_rule_t *rule) {
     if (!hub->store.mounted) return true;
     char key[24];
     makeIdKey(key, "auto:", rule->rule_id);
-    return haus_domain_put(&hub->store, HAUS_REC_AUTOMATION, key, enc.data(), n, false, nullptr) == HAUS_STORE_OK;
+    std::uint64_t seq = 0U;
+    const bool ok = haus_domain_put(&hub->store, HAUS_REC_AUTOMATION, key, enc.data(), n, false, &seq) == HAUS_STORE_OK;
+    if (ok) {
+        for (std::size_t i = 0U; i < HAUS_MAX_RULES; ++i)
+            if (hub->automations.rules[i].in_use != 0U && hub->automations.rules[i].rule_id == rule->rule_id) {
+                hub->rule_seqs[i] = seq;
+                break;
+            }
+    }
+    return ok;
 }
 
 bool haus_hub_rule_delete(haus_hub_t *hub, uint32_t rule_id) {

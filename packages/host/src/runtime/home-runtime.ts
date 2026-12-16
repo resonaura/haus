@@ -18,7 +18,7 @@ import {
 import type { HttpFetch } from '@haus/ipc/http';
 import { disposeSharedCameraSnapshotWorker } from '@haus/media/camera';
 import { createDiscoveryTask, type DiscoveryTask } from '../discovery.js';
-import type { HubSessionManagerDependencies } from '../hub-session.js';
+import type { HubConnectionStore } from '../hub/security/store.js';
 import { HubConnection } from '../hub/connection.js';
 import { observeDesktopOperation } from '../logging/logger.js';
 import type { NativeEvent, NativeSession } from '../types.js';
@@ -74,7 +74,7 @@ export class HostHomeRuntime<TBrandIcons = undefined> {
   private state: HostHomeState = createInitialHomeState();
 
   constructor(
-    store: HubSessionManagerDependencies['store'] & Partial<CredentialStore>,
+    store: HubConnectionStore & Partial<CredentialStore>,
     options: HostHomeRuntimeOptions<TBrandIcons>,
     fetchFn?: HttpFetch,
     private readonly discover: (options?: { explicitHa?: boolean }) => DiscoveryTask = (opts) =>

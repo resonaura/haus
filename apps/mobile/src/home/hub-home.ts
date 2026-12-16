@@ -1,5 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import {
+  CapabilityNegotiator,
+  parseCapabilityManifest,
+  type CapabilityCacheStore,
+} from '@haus/core/capabilities';
 import { HUB_ROUTES, hubRoutePath } from '@haus/core/hub';
 import { OptimisticState } from '@haus/core/optimistic';
 import { orderClusterCandidateUrls } from '@haus/core/pairing';
@@ -9,6 +14,7 @@ import {
   sharedPreferencePatch,
   type Preferences,
 } from '@haus/core/preferences';
+import { KvSyncReplicaStore, type KeyValuePersistence } from '@haus/core/sync';
 import type { HaTransport } from '@haus/ha/ha-transport';
 import { decodeHaSnapshot } from '@haus/ha/snapshot';
 import { createHausHomeStore } from '@haus/ha/store';
@@ -37,7 +43,12 @@ export type MobileHubFetch = (
     headers?: Record<string, string>;
     body?: string;
   },
-) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
+) => Promise<{
+  ok: boolean;
+  status: number;
+  headers?: { get(name: string): string | null };
+  json(): Promise<unknown>;
+}>;
 
 export interface MobileHubHomeOptions {
   readonly fetchFn?: MobileHubFetch;
@@ -45,6 +56,8 @@ export interface MobileHubHomeOptions {
   readonly pollIntervalMs?: number;
   /** Live socket factory; defaults to React Native's WebSocket. `null` disables live updates. */
   readonly openLiveSocket?: OpenLiveSocket | null;
+  /** Real persistent key-value store (encrypted MMKV in Mobile) for sync replicas & capabilities. */
+  readonly persistence?: KeyValuePersistence;
 }
 
 export async function openMobileHubHome(
@@ -261,6 +274,51 @@ export async function openMobileHubHome(
     }
   };
 
+  const replicaStore = options.persistence
+    ? new KvSyncReplicaStore(options.persistence, `haus.sync.v1:${homeId}`)
+    : undefined;
+  const capCache: CapabilityCacheStore | undefined = options.persistence
+    ? {
+        async load() {
+          const raw = await options.persistence!.getItem(`haus.caps.v1:${homeId}`);
+          if (!raw) return undefined;
+          try {
+            const parsed = JSON.parse(raw) as { manifest?: unknown; etag?: string };
+            const manifest = parseCapabilityManifest(parsed.manifest);
+            return manifest ? { manifest, etag: parsed.etag } : undefined;
+          } catch {
+            return undefined;
+          }
+        },
+        async save(entry) {
+          await options.persistence!.setItem(`haus.caps.v1:${homeId}`, JSON.stringify(entry));
+        },
+      }
+    : undefined;
+  const capabilities = new CapabilityNegotiator(async (path, extraHeaders) => {
+    const active = manager.bearer();
+    if (!active) throw new Error('offline');
+    const urls = orderClusterCandidateUrls(active.url, active.clusterUrls);
+    let lastErr: unknown;
+    for (const baseUrl of urls) {
+      try {
+        const res = await fetchImpl(`${baseUrl}${path}`, {
+          method: 'GET',
+          headers: { authorization: `Bearer ${active.token}`, ...extraHeaders },
+        });
+        const etag = res.headers?.get('etag') ?? undefined;
+        return {
+          status: res.status,
+          ...(etag ? { etag } : {}),
+          ...(res.status !== 304 && res.ok ? { body: await res.json() } : {}),
+        };
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    throw lastErr instanceof Error ? lastErr : new Error('offline');
+  }, capCache);
+
   const openLive =
     options.openLiveSocket === undefined ? openNativeLiveSocket : options.openLiveSocket;
   const feed = new HubHomeFeed({
@@ -274,6 +332,8 @@ export async function openMobileHubHome(
     onHint: (topic) => {
       if (topic === 'preferences' || topic === 'home' || topic === 'poll') void refreshMeta();
     },
+    ...(replicaStore ? { store: replicaStore } : {}),
+    capabilities,
     pollIntervalMs,
   });
 

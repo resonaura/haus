@@ -1,0 +1,370 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
+
+/*
+ * Complete core domain CRUD handlers for embedded Haus Hubs (Wave 1 §8.4):
+ * endpoints, rooms (CRUD), groups (CRUD), scenes (CRUD + activate), automations (CRUD),
+ * schedules (CRUD), and preferences.
+ */
+
+#pragma once
+
+#include "haus/api/router.hpp"
+
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <span>
+#include <string_view>
+
+namespace haus::api_detail {
+
+inline bool pathSuffixId(std::string_view path, std::string_view prefix, std::string_view &outId) {
+    if (path.size() <= prefix.size() || std::string_view(path.data(), prefix.size()) != prefix) return false;
+    const std::string_view tail(path.data() + prefix.size(), path.size() - prefix.size());
+    if (tail.empty() || tail.find('/') != std::string_view::npos) return false;
+    outId = tail;
+    return true;
+}
+
+inline bool handleDomainCrud(haus_hub_t &hub, std::string_view method, std::string_view path, const FlatJson &body,
+                             std::uint64_t nowMs, haus_api_response_t &res) {
+    wire::Text w{std::span<char>(res.body, sizeof res.body)};
+    std::uint32_t numId = 0U;
+    std::string_view strId;
+
+    // Endpoints view (GET /api/endpoints)
+    if (method == "GET" && path == "/api/endpoints") {
+        w.text("{\"endpoints\":[");
+        bool first = true;
+        for (const auto &d : hub.devices.slots) {
+            if (d.in_use == 0U) continue;
+            const auto *m = haus_hub_device_meta(&hub, d.device_id);
+            if (!first) w.put(',');
+            first = false;
+            w.put('{');
+            bool f = true;
+            kvU64(w, f, "id", d.device_id);
+            kvU64(w, f, "deviceId", d.device_id);
+            kvStr(w, f, "name", m != nullptr ? m->name : "Endpoint");
+            kvStr(w, f, "roomId", m != nullptr ? m->room_id : "");
+            kvBool(w, f, "online", d.online != 0U);
+            w.put('}');
+        }
+        w.text("]}");
+        res.status = 200U;
+        res.body_len = w.finish();
+        return true;
+    }
+
+    // Room update & delete (PATCH/DELETE /api/rooms/:id)
+    if ((method == "PATCH" || method == "DELETE") && pathSuffixId(path, "/api/rooms/", strId)) {
+        char idBuf[HAUS_HUB_ROOM_ID_MAX]{};
+        const std::size_t n = strId.size() < sizeof idBuf - 1U ? strId.size() : sizeof idBuf - 1U;
+        std::memcpy(idBuf, strId.data(), n);
+        if (method == "DELETE") {
+            if (!haus_hub_room_delete(&hub, idBuf)) {
+                writeError(res, 404U, "room_not_found");
+                return true;
+            }
+            w.text("{\"deleted\":true}");
+            res.status = 200U;
+            res.body_len = w.finish();
+            return true;
+        }
+        const char *name = body.str("name");
+        if (name == nullptr || !haus_hub_room_upsert(&hub, idBuf, name)) {
+            writeError(res, 400U, "invalid_room");
+            return true;
+        }
+        w.text("{\"saved\":true,\"id\":");
+        json::string(w, idBuf);
+        w.put('}');
+        res.status = 200U;
+        res.body_len = w.finish();
+        return true;
+    }
+
+    // Groups CRUD (/api/groups, /api/groups/:id)
+    if (method == "GET" && path == "/api/groups") {
+        w.text("{\"groups\":[");
+        bool first = true;
+        for (const auto &g : hub.groups) {
+            if (!g.in_use) continue;
+            if (!first) w.put(',');
+            first = false;
+            w.put('{');
+            bool f = true;
+            kvStr(w, f, "id", g.group_id);
+            kvStr(w, f, "name", g.name);
+            w.text(",\"members\":[");
+            for (std::uint8_t i = 0U; i < g.member_count; ++i) {
+                if (i > 0U) w.put(',');
+                w.decimal(g.member_ids[i]);
+            }
+            w.text("]}");
+        }
+        w.text("]}");
+        res.status = 200U;
+        res.body_len = w.finish();
+        return true;
+    }
+    if ((method == "POST" && path == "/api/groups") ||
+        ((method == "PATCH" || method == "DELETE") && pathSuffixId(path, "/api/groups/", strId))) {
+        char idBuf[HAUS_HUB_ROOM_ID_MAX]{};
+        if (method == "POST") {
+            const char *gid = body.str("id");
+            if (gid == nullptr || gid[0] == '\0') {
+                writeError(res, 400U, "invalid_group");
+                return true;
+            }
+            std::strncpy(idBuf, gid, sizeof idBuf - 1U);
+        } else {
+            const std::size_t n = strId.size() < sizeof idBuf - 1U ? strId.size() : sizeof idBuf - 1U;
+            std::memcpy(idBuf, strId.data(), n);
+        }
+        if (method == "DELETE") {
+            if (!haus_hub_group_delete(&hub, idBuf)) {
+                writeError(res, 404U, "group_not_found");
+                return true;
+            }
+            w.text("{\"deleted\":true}");
+            res.status = 200U;
+            res.body_len = w.finish();
+            return true;
+        }
+        haus_hub_group_t grp{};
+        std::strncpy(grp.group_id, idBuf, sizeof grp.group_id - 1U);
+        const char *name = body.str("name");
+        std::strncpy(grp.name, name != nullptr ? name : idBuf, sizeof grp.name - 1U);
+        std::int64_t m1 = 0, m2 = 0;
+        if (body.hasInt("deviceId", m1) && m1 > 0) grp.member_ids[grp.member_count++] = static_cast<std::uint32_t>(m1);
+        if (body.hasInt("deviceId2", m2) && m2 > 0) grp.member_ids[grp.member_count++] = static_cast<std::uint32_t>(m2);
+        if (!haus_hub_group_upsert(&hub, &grp)) {
+            writeError(res, 400U, "invalid_group");
+            return true;
+        }
+        w.text("{\"saved\":true,\"id\":");
+        json::string(w, grp.group_id);
+        w.put('}');
+        res.status = method == "POST" ? 201U : 200U;
+        res.body_len = w.finish();
+        return true;
+    }
+
+    // Scenes CRUD + activate (/api/scenes, /api/scenes/:id, /api/scenes/:id/activate)
+    if (method == "GET" && path == "/api/scenes") {
+        w.text("{\"scenes\":[");
+        bool first = true;
+        for (std::size_t i = 0U; i < HAUS_MAX_SCENES; ++i) {
+            if (hub.automations.scene_used[i] == 0U) continue;
+            const auto &sc = hub.automations.scenes[i];
+            if (!first) w.put(',');
+            first = false;
+            w.put('{');
+            bool f = true;
+            kvU64(w, f, "id", sc.scene_id);
+            kvStr(w, f, "name", hub.scene_names[i][0] != '\0' ? hub.scene_names[i] : "Scene");
+            kvU64(w, f, "actionCount", sc.action_count);
+            w.put('}');
+        }
+        w.text("]}");
+        res.status = 200U;
+        res.body_len = w.finish();
+        return true;
+    }
+    if (method == "POST" && pathPrefixId(path, "/api/scenes/", "/activate", numId)) {
+        if (!haus_hub_scene_activate(&hub, numId, nowMs)) {
+            writeError(res, 404U, "scene_not_found");
+            return true;
+        }
+        w.text("{\"activated\":true,\"sceneId\":");
+        w.decimal(numId);
+        w.put('}');
+        res.status = 200U;
+        res.body_len = w.finish();
+        return true;
+    }
+    if ((method == "POST" && path == "/api/scenes") ||
+        ((method == "PATCH" || method == "DELETE") && pathPrefixId(path, "/api/scenes/", "", numId))) {
+        if (method == "DELETE") {
+            if (!haus_hub_scene_delete(&hub, numId)) {
+                writeError(res, 404U, "scene_not_found");
+                return true;
+            }
+            w.text("{\"deleted\":true}");
+            res.status = 200U;
+            res.body_len = w.finish();
+            return true;
+        }
+        std::int64_t sid = numId, ep1 = 0, val1 = 1, ep2 = 0, val2 = 1;
+        if (method == "POST") (void)body.hasInt("id", sid);
+        if (!body.hasInt("endpointId", ep1) || sid <= 0 || ep1 <= 0) {
+            writeError(res, 400U, "invalid_scene");
+            return true;
+        }
+        (void)body.hasInt("value", val1);
+        const char *cmd1 = body.str("command");
+        std::uint16_t cmdId1 = HAUS_CMD_SET_ON_OFF;
+        if (cmd1 != nullptr && (std::strcmp(cmd1, "setLevel") == 0 || std::strcmp(cmd1, "set_brightness") == 0))
+            cmdId1 = HAUS_CMD_SET_LEVEL;
+        else if (cmd1 != nullptr && std::strcmp(cmd1, "toggle") == 0)
+            cmdId1 = HAUS_CMD_TOGGLE;
+        haus_scene_t sc{};
+        sc.scene_id = static_cast<std::uint32_t>(sid);
+        sc.action_count = 1U;
+        sc.actions[0] = {static_cast<std::uint32_t>(ep1), cmdId1, 1U, static_cast<std::int32_t>(val1)};
+        if (body.hasInt("endpointId2", ep2) && ep2 > 0) {
+            (void)body.hasInt("value2", val2);
+            sc.actions[sc.action_count++] = {static_cast<std::uint32_t>(ep2), HAUS_CMD_SET_ON_OFF, 1U,
+                                             static_cast<std::int32_t>(val2)};
+        }
+        if (!haus_hub_scene_upsert(&hub, &sc)) {
+            writeError(res, 500U, "scene_store_failed");
+            return true;
+        }
+        if (const char *name = body.str("name")) haus_hub_scene_set_name(&hub, sc.scene_id, name);
+        w.text("{\"id\":");
+        w.decimal(sc.scene_id);
+        w.text(",\"saved\":true}");
+        res.status = method == "POST" ? 201U : 200U;
+        res.body_len = w.finish();
+        return true;
+    }
+
+    // Automations CRUD (/api/automations, /api/automations/:id)
+    if (method == "GET" && path == "/api/automations") {
+        w.text("{\"automations\":[");
+        bool first = true;
+        for (const auto &r : hub.automations.rules) {
+            if (r.in_use == 0U || (r.rule_id & 0x40000000U) != 0U) continue;
+            if (!first) w.put(',');
+            first = false;
+            w.put('{');
+            bool f = true;
+            kvU64(w, f, "id", r.rule_id);
+            kvBool(w, f, "enabled", r.enabled != 0U);
+            kvU64(w, f, "triggers", r.trigger_count);
+            kvU64(w, f, "steps", r.step_count);
+            w.put('}');
+        }
+        w.text("]}");
+        res.status = 200U;
+        res.body_len = w.finish();
+        return true;
+    }
+    if ((method == "POST" && path == "/api/automations") ||
+        ((method == "PATCH" || method == "DELETE") && pathPrefixId(path, "/api/automations/", "", numId))) {
+        if (method == "DELETE") {
+            if (!haus_hub_rule_delete(&hub, numId)) {
+                writeError(res, 404U, "automation_not_found");
+                return true;
+            }
+            w.text("{\"deleted\":true}");
+            res.status = 200U;
+            res.body_len = w.finish();
+            return true;
+        }
+        std::int64_t rid = numId, trigEp = 0, toVal = 1, actEp = 0, actVal = 1;
+        if (method == "POST") (void)body.hasInt("id", rid);
+        if (!body.hasInt("triggerEndpointId", trigEp) || !body.hasInt("actionEndpointId", actEp) || rid <= 0 ||
+            trigEp <= 0 || actEp <= 0) {
+            writeError(res, 400U, "invalid_automation");
+            return true;
+        }
+        (void)body.hasInt("triggerTo", toVal);
+        (void)body.hasInt("actionValue", actVal);
+        haus_rule_t rule{};
+        rule.rule_id = static_cast<std::uint32_t>(rid);
+        rule.enabled = body.flag("enabled", true) ? 1U : 0U;
+        rule.mode = HAUS_MODE_SINGLE;
+        rule.trigger_count = 1U;
+        rule.triggers[0].kind = HAUS_TRIG_STATE;
+        rule.triggers[0].u.state = {static_cast<std::uint32_t>(trigEp), HAUS_PROP_ON_OFF, HAUS_TRIG_FLAG_MATCH_TO, 0,
+                                    static_cast<std::int32_t>(toVal)};
+        rule.step_count = 1U;
+        rule.steps[0].kind = HAUS_STEP_DEVICE_CMD;
+        rule.steps[0].u.cmd = {static_cast<std::uint32_t>(actEp), HAUS_CMD_SET_ON_OFF, 1U,
+                               static_cast<std::int32_t>(actVal)};
+        if (!haus_hub_rule_upsert(&hub, &rule)) {
+            writeError(res, 500U, "automation_store_failed");
+            return true;
+        }
+        w.text("{\"id\":");
+        w.decimal(rule.rule_id);
+        w.text(",\"saved\":true}");
+        res.status = method == "POST" ? 201U : 200U;
+        res.body_len = w.finish();
+        return true;
+    }
+
+    // Schedules CRUD (/api/schedules, /api/schedules/:id)
+    if (method == "GET" && path == "/api/schedules") {
+        w.text("{\"schedules\":[");
+        bool first = true;
+        for (const auto &sc : hub.schedules) {
+            if (!sc.in_use) continue;
+            if (!first) w.put(',');
+            first = false;
+            w.put('{');
+            bool f = true;
+            kvU64(w, f, "id", sc.schedule_id);
+            kvStr(w, f, "name", sc.name);
+            kvU64(w, f, "hour", sc.hour);
+            kvU64(w, f, "minute", sc.minute);
+            kvU64(w, f, "endpointId", sc.endpoint_id);
+            kvBool(w, f, "enabled", sc.enabled != 0U);
+            w.put('}');
+        }
+        w.text("]}");
+        res.status = 200U;
+        res.body_len = w.finish();
+        return true;
+    }
+    if ((method == "POST" && path == "/api/schedules") ||
+        ((method == "PATCH" || method == "DELETE") && pathPrefixId(path, "/api/schedules/", "", numId))) {
+        if (method == "DELETE") {
+            if (!haus_hub_schedule_delete(&hub, numId)) {
+                writeError(res, 404U, "schedule_not_found");
+                return true;
+            }
+            w.text("{\"deleted\":true}");
+            res.status = 200U;
+            res.body_len = w.finish();
+            return true;
+        }
+        std::int64_t sid = numId, hour = 0, min = 0, ep = 0, val = 1, mask = 0x7f;
+        if (method == "POST") (void)body.hasInt("id", sid);
+        if (!body.hasInt("hour", hour) || !body.hasInt("minute", min) || !body.hasInt("endpointId", ep) || sid <= 0 ||
+            hour < 0 || hour > 23 || min < 0 || min > 59 || ep <= 0) {
+            writeError(res, 400U, "invalid_schedule");
+            return true;
+        }
+        (void)body.hasInt("value", val);
+        (void)body.hasInt("weekdaysMask", mask);
+        haus_hub_schedule_t sc{};
+        sc.schedule_id = static_cast<std::uint32_t>(sid);
+        const char *name = body.str("name");
+        std::strncpy(sc.name, name != nullptr ? name : "Schedule", sizeof sc.name - 1U);
+        sc.hour = static_cast<std::uint8_t>(hour);
+        sc.minute = static_cast<std::uint8_t>(min);
+        sc.weekdays_mask = static_cast<std::uint8_t>(mask & 0x7f);
+        sc.enabled = body.flag("enabled", true) ? 1U : 0U;
+        sc.endpoint_id = static_cast<std::uint32_t>(ep);
+        sc.command_id = HAUS_CMD_SET_ON_OFF;
+        sc.arg_i32 = static_cast<std::int32_t>(val);
+        if (!haus_hub_schedule_upsert(&hub, &sc)) {
+            writeError(res, 500U, "schedule_store_failed");
+            return true;
+        }
+        w.text("{\"id\":");
+        w.decimal(sc.schedule_id);
+        w.text(",\"saved\":true}");
+        res.status = method == "POST" ? 201U : 200U;
+        res.body_len = w.finish();
+        return true;
+    }
+
+    return false;
+}
+
+} // namespace haus::api_detail

@@ -39,10 +39,15 @@ extern "C" {
 #if defined(CONFIG_IDF_TARGET_ESP32) || defined(HAUS_EMBEDDED_COMPACT)
 #define HAUS_HUB_MAX_HAP_PEERS 4U
 #define HAUS_HUB_MAX_ROOMS 16U
+#define HAUS_HUB_MAX_GROUPS 8U
+#define HAUS_HUB_MAX_SCHEDULES 8U
 #else
 #define HAUS_HUB_MAX_HAP_PEERS 16U
 #define HAUS_HUB_MAX_ROOMS 32U
+#define HAUS_HUB_MAX_GROUPS 16U
+#define HAUS_HUB_MAX_SCHEDULES 16U
 #endif
+#define HAUS_HUB_GROUP_MAX_MEMBERS 8U
 
 #define HAUS_HUB_NAME_MAX 32U
 #define HAUS_HUB_ROOM_ID_MAX 24U
@@ -95,7 +100,34 @@ typedef struct {
     char mqtt_cmd_topic[HAUS_HUB_TOPIC_MAX];
     char mqtt_state_topic[HAUS_HUB_TOPIC_MAX];
     bool has_credential;
+    uint8_t desired_mask;    /* bitmask of properties with a desired value */
+    uint8_t optimistic_mask; /* bitmask of properties awaiting reported confirmation */
+    int32_t desired_val[4];
+    uint64_t config_seq;
 } haus_hub_device_meta_t;
+
+typedef struct {
+    bool in_use;
+    char group_id[HAUS_HUB_ROOM_ID_MAX];
+    char name[HAUS_HUB_NAME_MAX];
+    uint8_t member_count;
+    uint32_t member_ids[HAUS_HUB_GROUP_MAX_MEMBERS];
+    uint64_t config_seq;
+} haus_hub_group_t;
+
+typedef struct {
+    bool in_use;
+    uint32_t schedule_id;
+    char name[HAUS_HUB_NAME_MAX];
+    uint8_t hour;
+    uint8_t minute;
+    uint8_t weekdays_mask;
+    uint8_t enabled;
+    uint32_t endpoint_id;
+    uint16_t command_id;
+    int32_t arg_i32;
+    uint64_t config_seq;
+} haus_hub_schedule_t;
 
 typedef struct {
     bool in_use;
@@ -107,6 +139,7 @@ typedef struct {
     bool in_use;
     char room_id[HAUS_HUB_ROOM_ID_MAX];
     char name[HAUS_HUB_NAME_MAX];
+    uint64_t config_seq;
 } haus_hub_room_t;
 
 typedef struct {
@@ -175,6 +208,11 @@ typedef struct {
     haus_local_registry_t devices;
     haus_hub_device_meta_t device_meta[HAUS_LOCAL_MAX_DEVICES];
     haus_hub_room_t rooms[HAUS_HUB_MAX_ROOMS];
+    haus_hub_group_t groups[HAUS_HUB_MAX_GROUPS];
+    haus_hub_schedule_t schedules[HAUS_HUB_MAX_SCHEDULES];
+    char scene_names[HAUS_MAX_SCENES][HAUS_HUB_NAME_MAX];
+    uint64_t scene_seqs[HAUS_MAX_SCENES];
+    uint64_t rule_seqs[HAUS_MAX_RULES];
     haus_state_cache_t state;
     haus_net_scheduler_t sched;
     haus_auto_engine_t automations;
@@ -217,9 +255,18 @@ haus_cmd_result_t haus_hub_device_command(haus_hub_t *hub, uint32_t device_id, u
 /** Polls live device state over its protocol, updates state cache, journal & automations. */
 bool haus_hub_poll_device(haus_hub_t *hub, uint32_t device_id, uint64_t now_ms);
 
-/** Persists a room record and updates in-RAM index. */
+/** Persists a room, group, or schedule record and updates in-RAM index. */
 bool haus_hub_room_upsert(haus_hub_t *hub, const char *room_id, const char *name);
 bool haus_hub_room_delete(haus_hub_t *hub, const char *room_id);
+bool haus_hub_group_upsert(haus_hub_t *hub, const haus_hub_group_t *group);
+bool haus_hub_group_delete(haus_hub_t *hub, const char *group_id);
+bool haus_hub_schedule_upsert(haus_hub_t *hub, const haus_hub_schedule_t *sched);
+bool haus_hub_schedule_delete(haus_hub_t *hub, uint32_t schedule_id);
+/** Updates device metadata (name/room) persistently. */
+bool haus_hub_device_update(haus_hub_t *hub, uint32_t device_id, const char *name,
+                            const char *room_id);
+/** Sets optional display name for a persisted scene. */
+void haus_hub_scene_set_name(haus_hub_t *hub, uint32_t scene_id, const char *name);
 
 /** Persists and registers/deletes a scene; `haus_hub_scene_activate` executes its actions. */
 bool haus_hub_scene_upsert(haus_hub_t *hub, const haus_scene_t *scene);

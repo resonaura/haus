@@ -15,6 +15,7 @@ export interface LocalHomeCandidate {
   hubId?: string;
   homeId?: string;
   homeName?: string;
+  tlsFingerprint?: string;
   onboarded?: boolean;
   clusterRole?: 'standalone' | 'coordinator' | 'node' | 'fenced';
   coordinatorHubId?: string;
@@ -94,12 +95,18 @@ export function parseLocalHausHubService(service: ScanResult): LocalHomeCandidat
   const authority = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host;
 
   try {
-    const url = normalizeHaBaseUrl(`http://${authority}:${port}`);
+    const txt =
+      'txt' in service && service.txt && typeof service.txt === 'object'
+        ? (service.txt as Record<string, unknown>)
+        : undefined;
+    const useTls = txt?.tls === '1' || txt?.tls === 'true' || port === 443;
+    const scheme = useTls ? 'https' : 'http';
+    const url = normalizeHaBaseUrl(`${scheme}://${authority}:${port}`);
     const parsed = new URL(url);
     if (
       parsed.username ||
       parsed.password ||
-      parsed.protocol !== 'http:' ||
+      (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') ||
       parsed.pathname !== '/' ||
       parsed.search ||
       parsed.hash
@@ -111,13 +118,17 @@ export function parseLocalHausHubService(service: ScanResult): LocalHomeCandidat
         ? safeServiceName(service.name)
         : 'Haus Hub';
     const name = rawName || 'Haus Hub';
-    const txt =
-      'txt' in service && service.txt && typeof service.txt === 'object'
-        ? (service.txt as Record<string, unknown>)
-        : undefined;
     const hubId = typeof txt?.hubId === 'string' && txt.hubId.trim() ? txt.hubId.trim() : undefined;
     const homeId =
       typeof txt?.homeId === 'string' && txt.homeId.trim() ? txt.homeId.trim() : undefined;
+    const rawFp =
+      typeof txt?.fingerprint === 'string' && txt.fingerprint.trim()
+        ? txt.fingerprint.trim()
+        : typeof txt?.fp === 'string' && txt.fp.trim()
+          ? txt.fp.trim()
+          : undefined;
+    const tlsFingerprint =
+      rawFp && /^[0-9a-f]{16,64}$/i.test(rawFp) ? rawFp.toLowerCase() : undefined;
     return {
       id: `haus-hub:${url}`,
       name,
@@ -127,6 +138,7 @@ export function parseLocalHausHubService(service: ScanResult): LocalHomeCandidat
       kind: 'haus-hub',
       ...(hubId ? { hubId } : {}),
       ...(homeId ? { homeId } : {}),
+      ...(tlsFingerprint ? { tlsFingerprint } : {}),
     };
   } catch {
     return undefined;

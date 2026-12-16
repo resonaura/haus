@@ -21,7 +21,7 @@ import {
 } from '../types.js';
 import type { HubRulesBridge } from './hub-automations.js';
 import { diffCompatStates } from './hub-registry.js';
-import { HubStateSync } from './hub-sync.js';
+import { HubStateSync, type HubStateSyncOptions } from './hub-sync.js';
 
 export interface HubStateDeltaInput {
   readonly devices: readonly HubDevice[];
@@ -315,8 +315,9 @@ export async function fetchHubRefreshPayloads(
   rules: Pick<HubRulesBridge, 'fetchIfStale'>,
   stale: boolean,
   state?: Pick<HubRefreshSnapshotState, 'sync'>,
+  syncOptions?: HubStateSyncOptions,
 ) {
-  const sync = state ? (state.sync ??= new HubStateSync(api)) : undefined;
+  const sync = state ? (state.sync ??= new HubStateSync(api, syncOptions)) : undefined;
   const tick = sync ? await sync.tick() : undefined;
   const registry = stale || tick?.configChanged === true;
   const payloads = await Promise.all([

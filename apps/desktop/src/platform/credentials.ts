@@ -1,11 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import type { FileHandle } from 'node:fs/promises';
+import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
+import { mkdir, readFile, rename, rm, writeFile, type FileHandle } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { validateSessionCredentials } from '@haus/core/auth';
 import { normalizeServerUrl } from '@haus/core/hub';
 import { isRecord } from '@haus/core/record';
+import type { KeyValuePersistence } from '@haus/core/sync';
 import type { CachedCameraSnapshot, CredentialStore, StoredSession } from '@haus/ha/native-types';
 import type { HubSessionManagerDependencies } from '@haus/host/hub-session';
 import { acquireProcessOwner } from '@kgx/platform-desktop';
@@ -30,6 +32,7 @@ export interface GpuiCredentialStoreOptions {
 
 export type GpuiCredentialStore = HubSessionManagerDependencies['store'] &
   CredentialStore & {
+    readonly syncKv: KeyValuePersistence;
     close(): Promise<void>;
   };
 
@@ -133,9 +136,110 @@ export async function openGpuiCredentialStore(
       if (closed || owner.fd < 0) throw new Error('The Hub session owner is unavailable.');
     };
 
+    const syncFile = join(directory, 'sync-replicas.enc');
+    let syncKeyPromise: Promise<Buffer> | undefined;
+    let syncWrite: Promise<void> = Promise.resolve();
+    const resolveSyncKey = (createIfMissing: boolean): Promise<Buffer | null> => {
+      if (syncKeyPromise) return syncKeyPromise;
+      const load = (async (): Promise<Buffer | null> => {
+        const entry = await createEntry(KEYRING_SERVICE, 'sync-cache-key');
+        const existing = await entry.getPassword();
+        if (existing && /^[0-9a-f]{64}$/i.test(existing)) return Buffer.from(existing, 'hex');
+        if (!createIfMissing) return null;
+        const fresh = randomBytes(32);
+        await entry.setPassword(fresh.toString('hex'));
+        return fresh;
+      })();
+      if (createIfMissing) {
+        syncKeyPromise = load.then((k) => {
+          if (!k) throw new Error('Sync cache key unavailable.');
+          return k;
+        });
+        syncKeyPromise.catch(() => {
+          syncKeyPromise = undefined;
+        });
+      }
+      return load;
+    };
+    const readSyncMap = async (): Promise<Record<string, string>> => {
+      try {
+        const raw = await readFile(syncFile);
+        if (raw.length < 28 || raw.length > 8_000_000) return {};
+        const key = await resolveSyncKey(false);
+        if (!key) return {};
+        const decipher = createDecipheriv('aes-256-gcm', key, raw.subarray(0, 12));
+        decipher.setAuthTag(raw.subarray(12, 28));
+        const text = Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString(
+          'utf8',
+        );
+        const parsed: unknown = JSON.parse(text);
+        if (!isRecord(parsed)) return {};
+        const out: Record<string, string> = {};
+        for (const [k, v] of Object.entries(parsed)) {
+          if (typeof v === 'string') out[k] = v;
+        }
+        return out;
+      } catch {
+        return {};
+      }
+    };
+    const writeSyncMap = async (map: Record<string, string>): Promise<void> => {
+      if (Object.keys(map).length === 0) {
+        await rm(syncFile, { force: true });
+        return;
+      }
+      const key = await resolveSyncKey(true);
+      if (!key) return;
+      const iv = randomBytes(12);
+      const cipher = createCipheriv('aes-256-gcm', key, iv);
+      const ct = Buffer.concat([cipher.update(JSON.stringify(map), 'utf8'), cipher.final()]);
+      const payload = Buffer.concat([iv, cipher.getAuthTag(), ct]);
+      await mkdir(directory, { recursive: true, mode: 0o700 });
+      const tmp = join(directory, `.sync-replicas.${randomUUID()}.tmp`);
+      try {
+        await writeFile(tmp, payload, { mode: 0o600, flag: 'wx' });
+        await rename(tmp, syncFile);
+      } finally {
+        await rm(tmp, { force: true });
+      }
+    };
+    const syncKv: KeyValuePersistence = {
+      async getItem(key) {
+        assertAvailable();
+        await syncWrite.catch(() => {});
+        return (await readSyncMap())[key] ?? null;
+      },
+      async setItem(key, value) {
+        assertAvailable();
+        const task = syncWrite
+          .catch(() => {})
+          .then(async () => {
+            const map = await readSyncMap();
+            map[key] = value;
+            await writeSyncMap(map);
+          });
+        syncWrite = task;
+        await task;
+      },
+      async removeItem(key) {
+        assertAvailable();
+        const task = syncWrite
+          .catch(() => {})
+          .then(async () => {
+            const map = await readSyncMap();
+            if (!(key in map)) return;
+            delete map[key];
+            await writeSyncMap(map);
+          });
+        syncWrite = task;
+        await task;
+      },
+    };
+
     return {
       assertAvailable,
       cameraSnapshots: createMemorySnapshotCache(),
+      syncKv,
       async loadHomeCache() {
         return null;
       },
@@ -165,6 +269,8 @@ export async function openGpuiCredentialStore(
       async clearHubSession() {
         assertAvailable();
         await hubEntry.deleteCredential();
+        await syncWrite.catch(() => {});
+        await rm(syncFile, { force: true });
       },
       async loadSession() {
         assertAvailable();

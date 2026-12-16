@@ -13,6 +13,7 @@ import {
 } from '@haus/core/snapshot-envelope';
 import { validateSessionCredentials, type ClientSessionCredentials } from '@haus/core/auth';
 import { sanitizePreferences, type Preferences } from '@haus/core/preferences';
+import type { KeyValuePersistence } from '@haus/core/sync';
 
 export interface HaSession {
   url: string;
@@ -355,6 +356,20 @@ export class MobilePersistence {
     const key = 'haus.mobile.wled.address.v1';
     if (ip) store.set(key, ip);
     return store.getString(key);
+  }
+
+  /** Real encrypted MMKV key-value adapter for KvSyncReplicaStore and CapabilityNegotiator cache. */
+  async openKeyValuePersistence(): Promise<KeyValuePersistence> {
+    const store = await this.openCache();
+    return {
+      getItem: (key) => store.getString(key) ?? null,
+      setItem: (key, value) => {
+        store.set(key, value);
+      },
+      removeItem: (key) => {
+        store.remove(key);
+      },
+    };
   }
 
   private openCache(): Promise<StringKeyValueStore> {

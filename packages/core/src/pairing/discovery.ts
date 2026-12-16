@@ -127,10 +127,14 @@ export function parseDiscoveredHub(service: DiscoveredService): DiscoveredHub | 
   const rawCount = txt.hubCount !== undefined ? Number(txt.hubCount) : NaN;
   const hubCount =
     Number.isSafeInteger(rawCount) && rawCount >= 1 && rawCount <= 64 ? rawCount : undefined;
-  const fingerprint =
+  const rawFp =
     typeof txt.fingerprint === 'string' && txt.fingerprint.trim()
       ? txt.fingerprint.trim()
-      : undefined;
+      : typeof txt.fp === 'string' && txt.fp.trim()
+        ? txt.fp.trim()
+        : undefined;
+  const fingerprint = rawFp;
+  const useTls = txt.tls === '1' || txt.tls === 'true' || txt.tls === true || port === 443;
 
   // Reject services advertising non-local or public addresses
   const addresses = Array.isArray(service.addresses) ? service.addresses : [];
@@ -146,7 +150,7 @@ export function parseDiscoveredHub(service: DiscoveredService): DiscoveredHub | 
   if (!host) return undefined;
 
   const authority = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host;
-  const url = `http://${authority}:${port}`;
+  const url = `${useTls ? 'https' : 'http'}://${authority}:${port}`;
 
   const name =
     typeof service.name === 'string' && service.name.trim()

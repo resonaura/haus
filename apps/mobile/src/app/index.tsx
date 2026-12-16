@@ -169,7 +169,14 @@ export default function Home() {
         const hubSession = await hubManager.resume();
         if (cancelled) return;
         if (hubSession) {
-          const runtime = await openMobileHubHome(hubManager);
+          const persistence = await mobilePersistence
+            .openKeyValuePersistence()
+            .catch(() => undefined);
+          const runtime = await openMobileHubHome(
+            hubManager,
+            undefined,
+            persistence ? { persistence } : undefined,
+          );
           if (cancelled) runtime.dispose();
           else bindRuntime(runtime);
           return;
@@ -268,7 +275,12 @@ export default function Home() {
       );
       setPairingUrl(null);
       setCode('');
-      const runtime = await openMobileHubHome(hubManager, selected?.name ?? paired.hubName);
+      const persistence = await mobilePersistence.openKeyValuePersistence().catch(() => undefined);
+      const runtime = await openMobileHubHome(
+        hubManager,
+        selected?.name ?? paired.hubName,
+        persistence ? { persistence } : undefined,
+      );
       bindRuntime(runtime);
     } catch (caught) {
       if (caught instanceof Error && caught.message === MOBILE_HUB_PAIRING_REQUIRED) {

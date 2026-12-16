@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { isRecord, normalizeServerUrl, validatePreferences } from '@haus/host/validation';
 import { validateSessionCredentials, type ClientSessionCredentials } from '@haus/core/auth';
+import type { KeyValuePersistence } from '@haus/core/sync';
 
 export interface StoredSession {
   url: string;
@@ -25,9 +26,16 @@ export class SecureStore {
   private preferenceWrite: Promise<void> = Promise.resolve();
   private cameraAccessWrite: Promise<void> = Promise.resolve();
   private homeWrite: Promise<void> = Promise.resolve();
+  private syncWrite: Promise<void> = Promise.resolve();
   readonly cameraSnapshots: CameraSnapshotCache;
+  readonly syncKv: KeyValuePersistence;
   constructor(private readonly directory: string) {
     this.cameraSnapshots = new CameraSnapshotCache(join(directory, 'camera-cache'));
+    this.syncKv = {
+      getItem: (key) => this.loadSyncKvItem(key),
+      setItem: (key, value) => this.saveSyncKvItem(key, value),
+      removeItem: (key) => this.removeSyncKvItem(key),
+    };
   }
 
   assertAvailable(): void {
@@ -87,6 +95,8 @@ export class SecureStore {
     await rm(join(this.directory, 'camera-access.enc'), { force: true });
     await this.homeWrite.catch(() => {});
     await rm(join(this.directory, 'home-cache.enc'), { force: true });
+    await this.syncWrite.catch(() => {});
+    await rm(join(this.directory, 'sync-replicas.enc'), { force: true });
   }
 
   async loadHubSession(): Promise<ClientSessionCredentials | null> {
@@ -121,6 +131,8 @@ export class SecureStore {
       .then(() => rm(join(this.directory, 'hub-session.enc'), { force: true }));
     this.sessionWrite = write;
     await write;
+    await this.syncWrite.catch(() => {});
+    await rm(join(this.directory, 'sync-replicas.enc'), { force: true });
   }
 
   async loadHomeCache(): Promise<unknown> {
@@ -139,6 +151,62 @@ export class SecureStore {
       .catch(() => {})
       .then(() => this.writeAtomic('home-cache.enc', encrypted));
     this.homeWrite = task;
+    await task;
+  }
+
+  private async loadSyncKvMap(): Promise<Record<string, string>> {
+    const bytes = await this.readOptional('sync-replicas.enc');
+    if (!bytes || bytes.length > 8_000_000) return {};
+    this.assertAvailable();
+    try {
+      const parsed: unknown = JSON.parse(safeStorage.decryptString(bytes));
+      if (!isRecord(parsed)) return {};
+      const out: Record<string, string> = {};
+      for (const [k, v] of Object.entries(parsed)) {
+        if (typeof v === 'string') out[k] = v;
+      }
+      return out;
+    } catch {
+      return {};
+    }
+  }
+
+  private async loadSyncKvItem(key: string): Promise<string | null> {
+    await this.syncWrite.catch(() => {});
+    const map = await this.loadSyncKvMap();
+    return map[key] ?? null;
+  }
+
+  private async saveSyncKvItem(key: string, value: string): Promise<void> {
+    this.assertAvailable();
+    const task = this.syncWrite
+      .catch(() => {})
+      .then(async () => {
+        const map = await this.loadSyncKvMap();
+        map[key] = value;
+        const text = JSON.stringify(map);
+        if (text.length > 6_000_000) throw new Error('Sync replica cache is too large.');
+        await this.writeAtomic('sync-replicas.enc', safeStorage.encryptString(text));
+      });
+    this.syncWrite = task;
+    await task;
+  }
+
+  private async removeSyncKvItem(key: string): Promise<void> {
+    const task = this.syncWrite
+      .catch(() => {})
+      .then(async () => {
+        const map = await this.loadSyncKvMap();
+        if (!(key in map)) return;
+        delete map[key];
+        if (Object.keys(map).length === 0) {
+          await rm(join(this.directory, 'sync-replicas.enc'), { force: true });
+          return;
+        }
+        this.assertAvailable();
+        await this.writeAtomic('sync-replicas.enc', safeStorage.encryptString(JSON.stringify(map)));
+      });
+    this.syncWrite = task;
     await task;
   }
 

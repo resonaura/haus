@@ -45,12 +45,13 @@ inline void loadPersistedDomain(haus_hub_t &h, std::uint64_t nowMs) {
     if (!h.store.mounted) return;
     (void)haus_domain_scan(
         &h.store, HAUS_REC_DEVICE,
-        [](void *ctx, haus_record_kind_t, const char *, uint64_t, bool tomb, const uint8_t *val, size_t len) -> bool {
+        [](void *ctx, haus_record_kind_t, const char *, uint64_t seq, bool tomb, const uint8_t *val, size_t len) -> bool {
             if (tomb) return true;
             auto &hub = *static_cast<haus_hub_t *>(ctx);
             haus_local_device_t dev{};
             haus_hub_device_meta_t meta{};
             if (!decodeDevice(std::span<const std::uint8_t>(val, len), dev, meta)) return true;
+            meta.config_seq = seq;
             if (haus_local_registry_admit(&hub.devices, &hub.policy, hub.caps.design_mask, dev.device_id,
                                           static_cast<haus_local_proto_t>(dev.proto), &dev.addr, dev.stable_id, nullptr,
                                           nullptr) == HAUS_ADMIT_OK) {
@@ -65,12 +66,13 @@ inline void loadPersistedDomain(haus_hub_t &h, std::uint64_t nowMs) {
         &h);
     (void)haus_domain_scan(
         &h.store, HAUS_REC_ROOM,
-        [](void *ctx, haus_record_kind_t, const char *key, uint64_t, bool tomb, const uint8_t *val, size_t len) -> bool {
+        [](void *ctx, haus_record_kind_t, const char *key, uint64_t seq, bool tomb, const uint8_t *val, size_t len) -> bool {
             if (tomb || len == 0U) return true;
             auto &hub = *static_cast<haus_hub_t *>(ctx);
             for (auto &r : hub.rooms) {
                 if (r.in_use) continue;
                 r.in_use = true;
+                r.config_seq = seq;
                 copyStr(r.room_id, sizeof r.room_id, key);
                 const std::size_t n = len < sizeof r.name - 1U ? len : sizeof r.name - 1U;
                 std::memcpy(r.name, val, n);
@@ -81,22 +83,86 @@ inline void loadPersistedDomain(haus_hub_t &h, std::uint64_t nowMs) {
         },
         &h);
     (void)haus_domain_scan(
+        &h.store, HAUS_REC_GROUP,
+        [](void *ctx, haus_record_kind_t, const char *key, uint64_t seq, bool tomb, const uint8_t *val, size_t len) -> bool {
+            if (tomb || len < 36U || val[0] != 'H' || val[1] != 'G' || val[2] != 1U) return true;
+            const std::uint8_t cnt = val[3];
+            if (cnt > HAUS_HUB_GROUP_MAX_MEMBERS || len != 36U + static_cast<std::size_t>(cnt) * 4U) return true;
+            auto &hub = *static_cast<haus_hub_t *>(ctx);
+            for (auto &g : hub.groups) {
+                if (g.in_use) continue;
+                g.in_use = true;
+                g.config_seq = seq;
+                copyStr(g.group_id, sizeof g.group_id, key);
+                std::memcpy(g.name, val + 4U, HAUS_HUB_NAME_MAX);
+                g.name[HAUS_HUB_NAME_MAX - 1U] = '\0';
+                g.member_count = cnt;
+                const std::span<const std::uint8_t> in(val, len);
+                for (std::uint8_t i = 0U; i < cnt; ++i) g.member_ids[i] = wire::get32(in, 36U + i * 4U);
+                break;
+            }
+            return true;
+        },
+        &h);
+    (void)haus_domain_scan(
         &h.store, HAUS_REC_SCENE,
-        [](void *ctx, haus_record_kind_t, const char *, uint64_t, bool tomb, const uint8_t *val, size_t len) -> bool {
+        [](void *ctx, haus_record_kind_t, const char *, uint64_t seq, bool tomb, const uint8_t *val, size_t len) -> bool {
             if (tomb) return true;
             haus_scene_t sc{};
             if (!haus::hub_codec::decodeScene(std::span<const std::uint8_t>(val, len), sc)) return true;
-            (void)haus_auto_register_scene(&static_cast<haus_hub_t *>(ctx)->automations, &sc);
+            auto &hub = *static_cast<haus_hub_t *>(ctx);
+            if (haus_auto_register_scene(&hub.automations, &sc)) {
+                for (std::size_t i = 0U; i < HAUS_MAX_SCENES; ++i)
+                    if (hub.automations.scene_used[i] != 0U && hub.automations.scenes[i].scene_id == sc.scene_id) {
+                        hub.scene_seqs[i] = seq;
+                        if (hub.scene_names[i][0] == '\0')
+                            std::snprintf(hub.scene_names[i], sizeof hub.scene_names[i], "Scene %lu",
+                                          static_cast<unsigned long>(sc.scene_id));
+                        break;
+                    }
+            }
             return true;
         },
         &h);
     (void)haus_domain_scan(
         &h.store, HAUS_REC_AUTOMATION,
-        [](void *ctx, haus_record_kind_t, const char *, uint64_t, bool tomb, const uint8_t *val, size_t len) -> bool {
+        [](void *ctx, haus_record_kind_t, const char *, uint64_t seq, bool tomb, const uint8_t *val, size_t len) -> bool {
             if (tomb) return true;
             haus_rule_t rule{};
             if (!haus::hub_codec::decodeRule(std::span<const std::uint8_t>(val, len), rule)) return true;
-            (void)haus_auto_register_rule(&static_cast<haus_hub_t *>(ctx)->automations, &rule);
+            auto &hub = *static_cast<haus_hub_t *>(ctx);
+            if (haus_auto_register_rule(&hub.automations, &rule)) {
+                for (std::size_t i = 0U; i < HAUS_MAX_RULES; ++i)
+                    if (hub.automations.rules[i].in_use != 0U && hub.automations.rules[i].rule_id == rule.rule_id) {
+                        hub.rule_seqs[i] = seq;
+                        break;
+                    }
+            }
+            return true;
+        },
+        &h);
+    (void)haus_domain_scan(
+        &h.store, HAUS_REC_SCHEDULE,
+        [](void *ctx, haus_record_kind_t, const char *, uint64_t seq, bool tomb, const uint8_t *val, size_t len) -> bool {
+            if (tomb || len != 52U || val[0] != 'H' || val[1] != 'T' || val[2] != 1U) return true;
+            auto &hub = *static_cast<haus_hub_t *>(ctx);
+            const std::span<const std::uint8_t> in(val, len);
+            for (auto &sc : hub.schedules) {
+                if (sc.in_use) continue;
+                sc.in_use = true;
+                sc.config_seq = seq;
+                sc.enabled = val[3] != 0U ? 1U : 0U;
+                sc.schedule_id = wire::get32(in, 4U);
+                sc.hour = val[8];
+                sc.minute = val[9];
+                sc.weekdays_mask = val[10];
+                sc.endpoint_id = wire::get32(in, 12U);
+                sc.command_id = wire::get16(in, 16U);
+                sc.arg_i32 = static_cast<std::int32_t>(wire::get32(in, 18U));
+                std::memcpy(sc.name, val + 22U, 30U);
+                sc.name[29] = '\0';
+                break;
+            }
             return true;
         },
         &h);
@@ -161,6 +227,80 @@ inline void loadPersistedDomain(haus_hub_t &h, std::uint64_t nowMs) {
             (void)haus_journal_ack(&h.journal, acked);
         }
     }
+}
+
+inline bool upsertGroupImpl(haus_hub_t &h, const haus_hub_group_t &grp) {
+    if (grp.group_id[0] == '\0' || grp.member_count > HAUS_HUB_GROUP_MAX_MEMBERS) return false;
+    haus_hub_group_t *slot = nullptr;
+    for (auto &g : h.groups) {
+        if (g.in_use && std::strcmp(g.group_id, grp.group_id) == 0) {
+            slot = &g;
+            break;
+        }
+        if (!g.in_use && slot == nullptr) slot = &g;
+    }
+    if (slot == nullptr) return false;
+    *slot = grp;
+    slot->in_use = true;
+    if (!h.store.mounted) return true;
+    std::array<std::uint8_t, 36U + HAUS_HUB_GROUP_MAX_MEMBERS * 4U> buf{};
+    buf[0] = 'H';
+    buf[1] = 'G';
+    buf[2] = 1U;
+    buf[3] = slot->member_count;
+    std::memcpy(buf.data() + 4U, slot->name, HAUS_HUB_NAME_MAX);
+    for (std::uint8_t i = 0U; i < slot->member_count; ++i)
+        wire::put32(buf, 36U + i * 4U, slot->member_ids[i]);
+    return haus_domain_put(&h.store, HAUS_REC_GROUP, slot->group_id, buf.data(),
+                           36U + static_cast<std::size_t>(slot->member_count) * 4U, false, &slot->config_seq) ==
+           HAUS_STORE_OK;
+}
+
+inline bool upsertScheduleImpl(haus_hub_t &h, const haus_hub_schedule_t &sc) {
+    if (sc.schedule_id == 0U || sc.hour > 23U || sc.minute > 59U || sc.endpoint_id == 0U) return false;
+    haus_hub_schedule_t *slot = nullptr;
+    for (auto &s : h.schedules) {
+        if (s.in_use && s.schedule_id == sc.schedule_id) {
+            slot = &s;
+            break;
+        }
+        if (!s.in_use && slot == nullptr) slot = &s;
+    }
+    if (slot == nullptr) return false;
+    *slot = sc;
+    slot->in_use = true;
+    // Register corresponding time-triggered rule in automation engine (high ID namespace 0x40000000+).
+    haus_rule_t r{};
+    r.rule_id = 0x40000000U | sc.schedule_id;
+    r.enabled = sc.enabled;
+    r.mode = HAUS_MODE_SINGLE;
+    r.trigger_count = 1U;
+    r.triggers[0].kind = HAUS_TRIG_TIME;
+    r.triggers[0].u.time = {sc.hour, sc.minute, static_cast<std::uint8_t>(sc.weekdays_mask != 0U ? sc.weekdays_mask : 0x7fU), 0U};
+    r.step_count = 1U;
+    r.steps[0].kind = HAUS_STEP_DEVICE_CMD;
+    r.steps[0].u.cmd = {sc.endpoint_id,
+                        static_cast<std::uint16_t>(sc.command_id != 0U ? sc.command_id : HAUS_CMD_SET_ON_OFF), 1U,
+                        sc.arg_i32};
+    (void)haus_auto_register_rule(&h.automations, &r);
+    if (!h.store.mounted) return true;
+    std::array<std::uint8_t, 52> buf{};
+    buf[0] = 'H';
+    buf[1] = 'T';
+    buf[2] = 1U;
+    buf[3] = slot->enabled;
+    wire::put32(buf, 4U, slot->schedule_id);
+    buf[8] = slot->hour;
+    buf[9] = slot->minute;
+    buf[10] = slot->weekdays_mask;
+    wire::put32(buf, 12U, slot->endpoint_id);
+    wire::put16(buf, 16U, slot->command_id);
+    wire::put32(buf, 18U, static_cast<std::uint32_t>(slot->arg_i32));
+    std::memcpy(buf.data() + 22U, slot->name, 30U);
+    char key[24];
+    makeIdKey(key, "sch:", slot->schedule_id);
+    return haus_domain_put(&h.store, HAUS_REC_SCHEDULE, key, buf.data(), buf.size(), false, &slot->config_seq) ==
+           HAUS_STORE_OK;
 }
 
 inline bool persistHistoryAck(haus_hub_t &h, std::uint64_t ackedSeq, const char *providerId, std::uint32_t gen) {

@@ -2,8 +2,8 @@
 import type { HttpFetch } from '@haus/ipc/http';
 import { randomUUID } from 'node:crypto';
 import type { NativeEvent, NativeSession } from '../types.js';
-import { DesktopHubSessionManager, type HubSessionEvent } from '../hub-session.js';
-import { createHubNativeSession } from './security/session.js';
+import { DesktopHubSessionManager } from '../hub-session.js';
+import { createHubNativeSession, emitHubSessionEvent } from './security/session.js';
 import type { HomeCache } from '@haus/core/hub';
 import {
   SERVICES,
@@ -34,6 +34,7 @@ import { HubApps } from './apps.js';
 import { HubCommissioningClient } from './commissioning.js';
 import { HubHomeKitPublishing } from './homekit-publishing.js';
 import { HubBrandIconsClient } from './management/hub-brand-icons.js';
+import { createHostHubSyncWiring, type HostHubSyncWiring } from './management/hub-sync-wiring.js';
 import { handleHubHueDiagnostics } from './management/hub-hue-diagnostics.js';
 import { forwardHubManagement } from './management/hub-forward.js';
 import { HubAppLogStreamManager } from './management/app-logs.js';
@@ -60,6 +61,7 @@ export class HubConnection {
   private readonly refresher: CoalescedHubRefresh;
   private readonly fetchFn: HttpFetch;
   private readonly pairing: HubPairingClient;
+  private readonly syncWiring: HostHubSyncWiring;
   private readonly snapshot: HubRefreshSnapshotState = createInitialHubRefreshState();
   private hubName = 'Haus Hub';
   private timer?: NodeJS.Timeout;
@@ -72,7 +74,11 @@ export class HubConnection {
     private readonly emit: (event: NativeEvent) => void,
     fetchFn: HttpFetch = globalThis.fetch.bind(globalThis),
   ) {
-    this.manager = new DesktopHubSessionManager({ store, fetchFn, emit: (e) => this.onSession(e) });
+    this.manager = new DesktopHubSessionManager({
+      store,
+      fetchFn,
+      emit: (e) => emitHubSessionEvent(e, this.emit),
+    });
     this.fetchFn = this.manager.request;
     this.pairing = new HubPairingClient(this.manager, this.fetchFn);
     this.snapshotClient = new HubSnapshot({
@@ -101,6 +107,15 @@ export class HubConnection {
       () => this.snapshot.cachedEntries,
     );
     this.homeCache = transport.createHubHomeCache(store, () => this.credentialScope);
+    this.syncWiring = createHostHubSyncWiring({
+      fetchFn: this.fetchFn,
+      manager: this.manager,
+      syncKv: store.syncKv,
+    });
+  }
+
+  get capabilities() {
+    return this.syncWiring.capabilities;
   }
 
   get connected(): boolean {
@@ -131,6 +146,7 @@ export class HubConnection {
       try {
         await this.loadIdentity(bearer.url);
         this.brandIcons.probeVersion();
+        this.syncWiring.sync(true);
       } catch (error) {
         if (error instanceof Error && error.message === 'That address is not a Haus Hub.')
           throw error;
@@ -156,6 +172,7 @@ export class HubConnection {
     if (name) this.hubName = name;
     this.brandIcons.clear();
     this.brandIcons.probeVersion();
+    this.syncWiring.sync(false, true);
     this.start();
     return {
       url: this.manager.bearer()?.url ?? url.replace(/\/+$/, ''),
@@ -172,6 +189,7 @@ export class HubConnection {
     this.stop();
     this.homeCache.reset();
     this.brandIcons.clear();
+    await this.syncWiring.clear().catch(() => undefined);
     await this.manager.logout();
     this.emit({ type: 'connection', status: 'disconnected' });
   }
@@ -205,26 +223,15 @@ export class HubConnection {
     );
   }
 
-  readPreferences(): Promise<unknown> {
-    return this.api('/api/preferences');
-  }
-
-  writePreferences(baseRevision: string, patch: Record<string, unknown>): Promise<unknown> {
-    return this.api('/api/preferences', { method: 'PATCH', body: { baseRevision, patch } });
-  }
-
-  cachedHome() {
-    return this.homeCache.load();
-  }
-  cameraLastSnapshot(entityId: unknown) {
-    return this.snapshotClient.last(entityId);
-  }
-  cameraSnapshot(entityId: unknown, cachedOnly = false) {
-    return this.snapshotClient.capture(entityId, cachedOnly);
-  }
-  async getSceneConfig(entityId?: unknown, sceneId?: unknown) {
-    return this.rules.getSceneConfig(entityId, sceneId);
-  }
+  readPreferences = (): Promise<unknown> => this.api('/api/preferences');
+  writePreferences = (baseRevision: string, patch: Record<string, unknown>): Promise<unknown> =>
+    this.api('/api/preferences', { method: 'PATCH', body: { baseRevision, patch } });
+  cachedHome = () => this.homeCache.load();
+  cameraLastSnapshot = (entityId: unknown) => this.snapshotClient.last(entityId);
+  cameraSnapshot = (entityId: unknown, cachedOnly = false) =>
+    this.snapshotClient.capture(entityId, cachedOnly);
+  getSceneConfig = (entityId?: unknown, sceneId?: unknown) =>
+    this.rules.getSceneConfig(entityId, sceneId);
   async management(input: unknown): Promise<unknown> {
     if (isRecord(input) && typeof input.path === 'string') {
       if (input.path === 'auth/pairing-requests') return this.api('/api/auth/pairing-requests');
@@ -402,22 +409,6 @@ export class HubConnection {
     if (result.hubName) this.hubName = result.hubName;
   }
 
-  private onSession(event: HubSessionEvent): void {
-    const security = {
-      ...(event.security ? { security: event.security } : {}),
-      ...(event.securityState ? { securityState: event.securityState } : {}),
-      ...(event.securityMigration ? { securityMigration: event.securityMigration } : {}),
-    };
-    if (event.status === 'connected')
-      this.emit({ type: 'connection', status: 'connected', ...security });
-    else if (event.status === 'connecting')
-      this.emit({ type: 'connection', status: 'connecting', ...security });
-    else if (event.status === 'disconnected' && event.error === 'hub_unreachable')
-      this.emit({ type: 'connection', status: 'reconnecting', ...security });
-    else if (event.error)
-      this.emit({ type: 'connection', status: 'disconnected', error: event.error, ...security });
-  }
-
   private start(): void {
     if (this.timer) return;
     this.timer = setInterval(() => void this.tick(), STATES_MS);
@@ -448,7 +439,10 @@ export class HubConnection {
       }
       if (this.manager.status !== 'connected') return;
       await this.refresh(false);
-      if (recovered) this.brandIcons.probeVersion();
+      if (recovered) {
+        this.brandIcons.probeVersion();
+        this.syncWiring.sync(false);
+      }
       if (this.failures >= 3) {
         hubConnLog.info(`Reconnected to ${this.hubName}`);
         this.emit({ type: 'connection', status: 'connected' });
@@ -479,7 +473,13 @@ export class HubConnection {
     const stale =
       force || Date.now() - this.snapshot.devicesAt > DEVICES_MS || !this.snapshot.devices.length;
     const [devicesBody, roomsBody, statesBody, integrationsBody, nextRules] =
-      await fetchHubRefreshPayloads((path) => this.api(path), this.rules, stale, this.snapshot);
+      await fetchHubRefreshPayloads(
+        (p) => this.api(p),
+        this.rules,
+        stale,
+        this.snapshot,
+        this.syncWiring.syncOptions,
+      );
     if (generation !== this.generation) return;
     applyHubRefreshPayloads({
       state: this.snapshot,

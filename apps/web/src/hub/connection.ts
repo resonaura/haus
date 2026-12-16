@@ -5,8 +5,10 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
+import { CapabilityNegotiator } from '@haus/core/capabilities';
 import { HomeCache } from '@haus/core/hub';
 import { handleHubMediaManagement } from '@haus/core/media';
+import { KvSyncReplicaStore, type KeyValuePersistence } from '@haus/core/sync';
 import type { Snapshot } from '@haus/ha/types';
 import { HubApps } from '@haus/host/hub/apps';
 import {
@@ -32,6 +34,8 @@ import {
   shouldRefreshAfterCommands,
   type HubRefreshSnapshotState,
 } from '@haus/host/hub/management/hub-live-state';
+import { createKvCapabilityCache } from '@haus/host/hub/management/hub-sync-wiring';
+import type { HubStateSyncOptions } from '@haus/host/hub/management/hub-sync';
 import { handleHubRegistryRpc } from '@haus/host/hub/management/hub-registry';
 import {
   handleHubIntegrationRpc,
@@ -49,6 +53,20 @@ function createContextId(): string {
   return `ctx-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+function openBrowserSyncKv(): KeyValuePersistence | undefined {
+  try {
+    const storage = globalThis.window?.localStorage;
+    if (!storage) return undefined;
+    return {
+      getItem: (key) => storage.getItem(key),
+      setItem: (key, value) => storage.setItem(key, value),
+      removeItem: (key) => storage.removeItem(key),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Browser-safe Haus Hub state, RPC, and management engine backed directly by same-origin
  * HttpOnly cookie + CSRF transport and shared `@haus/host/hub/*` projections.
@@ -60,9 +78,13 @@ export class WebHubConnection {
   private readonly commissioning: HubCommissioningClient;
   private readonly homekit: HubHomeKitPublishing;
   readonly brandIcons: HubBrandIconsClient;
+  readonly capabilities: CapabilityNegotiator;
   private readonly rules: HubRulesBridge;
   private readonly refresher: CoalescedHubRefresh;
   private readonly homeCache: HomeCache;
+  private readonly syncOptions: HubStateSyncOptions;
+  private readonly syncStore?: KvSyncReplicaStore;
+  private readonly syncKv?: KeyValuePersistence;
   private readonly snapshotState: HubRefreshSnapshotState = createInitialHubRefreshState();
   private hubName = 'Haus Hub';
   private isAdmin = false;
@@ -70,6 +92,7 @@ export class WebHubConnection {
   constructor(
     private readonly transport: WebHubTransport,
     private readonly emit: (event: NativeEvent) => void,
+    syncKv: KeyValuePersistence | undefined = openBrowserSyncKv(),
   ) {
     const api = (path: string, init?: { method?: string; body?: unknown }) =>
       this.transport.api(path, init);
@@ -78,6 +101,27 @@ export class WebHubConnection {
     this.commissioning = new HubCommissioningClient(api);
     this.homekit = new HubHomeKitPublishing(api);
     this.brandIcons = new HubBrandIconsClient(api, emit);
+    this.syncKv = syncKv;
+    this.syncStore = syncKv ? new KvSyncReplicaStore(syncKv, 'haus.web.sync.v1') : undefined;
+    const capCache = syncKv
+      ? createKvCapabilityCache(syncKv, 'haus.web.capabilities.v1')
+      : undefined;
+    this.capabilities = new CapabilityNegotiator(async (path, headers) => {
+      const response = await fetch(path, {
+        method: 'GET',
+        headers: { 'X-Haus-Client': '1', Accept: 'application/json', ...headers },
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
+      const etag = response.headers.get('etag') ?? undefined;
+      if (response.status === 304) return { status: 304, ...(etag ? { etag } : {}) };
+      const body = response.ok ? await response.json().catch(() => undefined) : undefined;
+      return { status: response.status, ...(etag ? { etag } : {}), ...(body ? { body } : {}) };
+    }, capCache);
+    this.syncOptions = {
+      ...(this.syncStore ? { store: this.syncStore } : {}),
+      capabilities: this.capabilities,
+    };
     this.rules = new HubRulesBridge({
       api,
       refresh: () => this.refresh(true),
@@ -96,12 +140,21 @@ export class WebHubConnection {
   configureSession(hubName: string, isAdmin: boolean): void {
     this.hubName = hubName || 'Haus Hub';
     this.isAdmin = isAdmin;
+    void this.capabilities
+      .restore()
+      .then(() => this.capabilities.refresh())
+      .catch(() => undefined);
   }
 
   reset(): void {
     this.refresher.reset();
     this.homeCache.reset();
     this.brandIcons.clear();
+    this.capabilities.invalidate();
+    void this.syncStore?.clear('config');
+    void this.syncStore?.clear('state');
+    void this.syncStore?.clear('history');
+    void this.syncKv?.removeItem('haus.web.capabilities.v1');
     const initial = createInitialHubRefreshState();
     this.snapshotState.devices = initial.devices;
     this.snapshotState.rooms = initial.rooms;
@@ -133,6 +186,7 @@ export class WebHubConnection {
         this.rules,
         stale,
         this.snapshotState,
+        this.syncOptions,
       );
     applyHubRefreshPayloads({
       state: this.snapshotState,

@@ -202,10 +202,13 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
         haus_hub_on_wifi_got_ip(g_hub, now_ms, true);
         if (g_wifi_retry_timer) (void)esp_timer_stop(g_wifi_retry_timer);
         if (ip) {
-            haus_nano_mdns_announce(g_hub->auth.identity.hub_id, g_hub->caps.product,
-                                    g_hub->caps_rev, ip->ip_info.ip.addr, HAUS_NANO_HTTPS_PORT);
+            haus_nano_mdns_start(g_hub->auth.identity.hub_id, g_hub->auth.identity.home_id,
+                                 g_hub->caps.product, g_hub->auth.identity.tls_fingerprint,
+                                 g_hub->caps_rev, ip->ip_info.ip.addr, HAUS_NANO_HTTPS_PORT,
+                                 now_ms);
         }
     } else if (base == IP_EVENT && id == IP_EVENT_STA_LOST_IP) {
+        haus_nano_mdns_goodbye();
         (void)haus_hub_on_wifi_lost(g_hub, HAUS_REC_REASON_IP_LOST, now_ms);
     }
     if (g_hub_lock) xSemaphoreGive(g_hub_lock);
@@ -361,6 +364,7 @@ void app_main(void) {
                             g_hub->auth.prov_state != HAUS_PROV_RECOVERY_SOFTAP;
         if (g_hub_lock) xSemaphoreGive(g_hub_lock);
         if (prov_expired) haus_nano_prov_stop();
+        haus_nano_mdns_poll(t_ms);
         ticks++;
         if ((ticks % 30U) == 0U) {
 #if CONFIG_IDF_TARGET_ESP32P4

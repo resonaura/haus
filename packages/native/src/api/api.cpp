@@ -5,7 +5,10 @@
  * Zero libstdc++/exceptions/RTTI; strict auth-first and server-side capability enforcement.
  */
 
+#include "haus/api/domain.hpp"
 #include "haus/api/handlers.hpp"
+#include "haus/api/manifest.hpp"
+#include "haus/api/sync.hpp"
 
 #include "haus/caps.h"
 #include "haus/crypto/secure.hpp"
@@ -23,36 +26,6 @@ using namespace haus::api_detail;
 namespace wire = haus::wire;
 namespace json = haus::json;
 
-void writeCapabilities(const haus_hub_t &hub, const haus_api_request_t &req, haus_api_response_t &res) {
-    std::snprintf(res.etag, sizeof res.etag, "\"caps-%lu\"", static_cast<unsigned long>(hub.caps_rev));
-    if (req.if_none_match != nullptr && std::strcmp(req.if_none_match, res.etag) == 0) {
-        res.status = 304U;
-        res.body_len = 0U;
-        res.body[0] = '\0';
-        return;
-    }
-    wire::Text w{std::span<char>(res.body, sizeof res.body)};
-    char hwJson[HAUS_CAPS_JSON_MAX]{};
-    const int hwLen = haus_capabilities_format_json(&hub.caps, hwJson, sizeof hwJson);
-    w.text("{\"schema\":\"haus.capabilities.v1\",\"schemaVersion\":1,\"revision\":");
-    w.decimal(hub.caps_rev);
-    w.text(",\"hubId\":");
-    json::string(w, hub.auth.identity.hub_id);
-    w.text(",\"hardware\":");
-    w.text(hwLen > 0 ? std::string_view(hwJson, static_cast<std::size_t>(hwLen)) : "{}");
-    w.text(",\"capabilities\":{\"local_control\":{\"status\":\"supported\",\"provider\":\"local\"},");
-    w.text("\"automations.local\":{\"status\":\"supported\",\"provider\":\"local\"},");
-    w.text("\"camera.live\":{\"status\":\"unsupported\",\"reason\":\"hardware_policy\"},");
-    w.text("\"nvr.recording\":{\"status\":\"unsupported\",\"reason\":\"hardware_policy\"},");
-    w.text("\"bluetooth\":{\"status\":");
-    w.text((hub.caps.radio_flags & HAUS_CAP_RADIO_BLE) != 0U ? "\"supported\"" : "\"unsupported\"");
-    w.text("},\"matter.controller\":{\"status\":");
-    w.text(hub.matter.is_ready != nullptr && hub.matter.is_ready(hub.matter.ctx) ? "\"supported\"" : "\"unavailable\"");
-    w.text("},\"homekit.controller\":{\"status\":\"supported\",\"provider\":\"local\"}}}");
-    res.status = 200U;
-    res.body_len = w.finish();
-}
-
 void handleDevices(haus_hub_t &hub, std::string_view method, std::string_view path, const FlatJson &body,
                    std::uint64_t nowMs, haus_api_response_t &res) {
     wire::Text w{std::span<char>(res.body, sizeof res.body)};
@@ -65,20 +38,43 @@ void handleDevices(haus_hub_t &hub, std::string_view method, std::string_view pa
             const auto *m = haus_hub_device_meta(&hub, d.device_id);
             if (!firstDev) w.put(',');
             firstDev = false;
+            char idStr[16]{};
+            std::snprintf(idStr, sizeof idStr, "%lu", static_cast<unsigned long>(d.device_id));
+            const char *name = m != nullptr ? m->name : "Device";
+            const char *proto = protoName(d.proto);
+            const char *avail = d.online != 0U ? "online" : "offline";
+            const bool isLight = d.proto == HAUS_PROTO_WLED_HTTP || d.proto == HAUS_PROTO_GOVEE_LAN;
             w.put('{');
             bool f = true;
-            kvU64(w, f, "id", d.device_id);
-            kvStr(w, f, "name", m != nullptr ? m->name : "Device");
-            kvStr(w, f, "protocol", protoName(d.proto));
+            kvStr(w, f, "id", idStr);
+            kvU64(w, f, "numericId", d.device_id);
+            kvStr(w, f, "name", name);
+            kvStr(w, f, "category", isLight ? "light" : "switch");
+            kvStr(w, f, "protocol", proto);
+            w.text(",\"connectivity\":{\"protocol\":");
+            json::string(w, proto);
+            w.put('}');
             kvStr(w, f, "stableId", d.stable_id);
-            kvStr(w, f, "roomId", m != nullptr ? m->room_id : "");
+            if (m != nullptr && m->room_id[0] != '\0') kvStr(w, f, "roomId", m->room_id);
             char ipBuf[48]{};
             (void)haus_net_addr_format(&d.addr, ipBuf, sizeof ipBuf);
-            kvStr(w, f, "address", ipBuf);
+            kvStr(w, f, "host", ipBuf);
             kvU64(w, f, "port", d.addr.port);
+            kvStr(w, f, "availability", avail);
             kvBool(w, f, "online", d.online != 0U);
             kvBool(w, f, "on", d.last_on_off != 0U);
-            w.put('}');
+            w.text(",\"endpoints\":[{\"id\":");
+            json::string(w, idStr);
+            w.text(",\"name\":");
+            json::string(w, name);
+            w.text(",\"availability\":");
+            json::string(w, avail);
+            w.text(",\"capabilities\":[{\"id\":\"on_off\",\"kind\":\"on_off\",\"operations\":[\"read\",\"write\"]}");
+            if (isLight) {
+                w.text(",{\"id\":\"brightness\",\"kind\":\"brightness\",\"operations\":[\"read\",\"write\"],"
+                       "\"minimum\":0,\"maximum\":255}");
+            }
+            w.text("]}]}");
         }
         w.text("]}");
         res.status = 200U;
@@ -175,9 +171,18 @@ void handleDevices(haus_hub_t &hub, std::string_view method, std::string_view pa
         const char *cmdStr = body.str("command");
         std::int64_t valInt = 0;
         if (cmdStr != nullptr && std::strcmp(cmdStr, "toggle") == 0) cmdId = HAUS_CMD_TOGGLE;
-        else if (cmdStr != nullptr && std::strcmp(cmdStr, "setLevel") == 0) {
+        else if (cmdStr != nullptr && (std::strcmp(cmdStr, "turn_on") == 0 || std::strcmp(cmdStr, "on") == 0)) {
+            cmdId = HAUS_CMD_SET_ON_OFF;
+            arg = 1;
+        } else if (cmdStr != nullptr && (std::strcmp(cmdStr, "turn_off") == 0 || std::strcmp(cmdStr, "off") == 0)) {
+            cmdId = HAUS_CMD_SET_ON_OFF;
+            arg = 0;
+        } else if (cmdStr != nullptr && (std::strcmp(cmdStr, "setLevel") == 0 ||
+                                         std::strcmp(cmdStr, "set_brightness") == 0 ||
+                                         std::strcmp(cmdStr, "set_level") == 0)) {
             cmdId = HAUS_CMD_SET_LEVEL;
-            if (body.hasInt("value", valInt)) arg = static_cast<std::int32_t>(valInt);
+            if (body.hasInt("value", valInt) || body.hasInt("brightness", valInt))
+                arg = static_cast<std::int32_t>(valInt);
         } else if (body.hasInt("value", valInt)) {
             arg = static_cast<std::int32_t>(valInt);
         }
@@ -190,6 +195,18 @@ void handleDevices(haus_hub_t &hub, std::string_view method, std::string_view pa
         w.decimal(devId);
         w.text(",\"homeRevision\":");
         w.decimal(hub.state.home_revision);
+        w.put('}');
+        res.status = 200U;
+        res.body_len = w.finish();
+        return;
+    }
+    if (method == "PATCH" && pathPrefixId(path, "/api/devices/", "", devId)) {
+        if (!haus_hub_device_update(&hub, devId, body.str("name"), body.str("roomId"))) {
+            writeError(res, 404U, "device_not_found");
+            return;
+        }
+        w.text("{\"saved\":true,\"id\":");
+        w.decimal(devId);
         w.put('}');
         res.status = 200U;
         res.body_len = w.finish();
@@ -240,8 +257,16 @@ size_t haus_api_format_live_event(haus_live_event_kind_t kind, uint32_t entity_i
                        : kind == HAUS_LIVE_PAIRING_REQ    ? "pairing.requested"
                        : kind == HAUS_LIVE_AUTOMATION_RUN ? "automation.run"
                                                           : "event";
+    const char *topic = kind == HAUS_LIVE_STATE_DELTA      ? "devices"
+                        : kind == HAUS_LIVE_DEVICE_CHANGE  ? "sync"
+                        : kind == HAUS_LIVE_CAPS_CHANGE    ? "capabilities"
+                        : kind == HAUS_LIVE_PAIRING_REQ    ? "pairing"
+                        : kind == HAUS_LIVE_AUTOMATION_RUN ? "automations"
+                                                           : "sync";
     w.put('{');
     bool f = true;
+    kvStr(w, f, "topic", topic);
+    kvBool(w, f, "registryChanged", kind == HAUS_LIVE_DEVICE_CHANGE);
     kvStr(w, f, "type", type);
     kvU64(w, f, "entityId", entity_id);
     kvStr(w, f, "detail", detail != nullptr ? detail : "");
@@ -284,9 +309,8 @@ void haus_api_handle(haus_hub_t *hub, const haus_api_request_t *req, haus_api_re
         return;
     }
     wire::Text w{std::span<char>(res->body, sizeof res->body)};
-    std::uint32_t id = 0U;
     if (method == "GET" && path == "/api/capabilities") {
-        writeCapabilities(*hub, *req, *res);
+        writeCapabilitiesManifest(*hub, *req, *res);
         return;
     }
     if (method == "GET" && path == "/api/auth/session") {
@@ -382,22 +406,34 @@ void haus_api_handle(haus_hub_t *hub, const haus_api_request_t *req, haus_api_re
     if (method == "GET" && path == "/api/states") {
         w.text("{\"homeRevision\":");
         w.decimal(hub->state.home_revision);
-        w.text(",\"states\":[");
+        w.text(",\"states\":{");
         bool first = true;
         for (const auto &s : hub->state.slots) {
             if (s.in_use == 0U) continue;
+            const auto *m = haus_hub_device_meta(hub, s.endpoint_id);
+            const bool repOn = s.reported[HAUS_PROP_ON_OFF] != 0;
+            const bool optOn = m != nullptr && (m->optimistic_mask & (1U << HAUS_PROP_ON_OFF)) != 0U;
+            const bool desOn = m != nullptr && (m->desired_mask & (1U << HAUS_PROP_ON_OFF)) != 0U
+                                   ? (m->desired_val[HAUS_PROP_ON_OFF] != 0)
+                                   : repOn;
             if (!first) w.put(',');
             first = false;
-            w.put('{');
+            char kbuf[24];
+            std::snprintf(kbuf, sizeof kbuf, "%lu", static_cast<unsigned long>(s.endpoint_id));
+            json::string(w, kbuf);
+            w.text(":{");
             bool f = true;
             kvU64(w, f, "endpointId", s.endpoint_id);
             kvU64(w, f, "rev", s.rev);
             kvBool(w, f, "available", s.available != 0U);
-            kvBool(w, f, "on", s.reported[HAUS_PROP_ON_OFF] != 0);
+            kvBool(w, f, "on", repOn);
+            kvBool(w, f, "reportedOn", repOn);
+            kvBool(w, f, "desiredOn", desOn);
+            kvBool(w, f, "optimistic", optOn);
             kvI64(w, f, "level", s.reported[HAUS_PROP_LEVEL]);
             w.put('}');
         }
-        w.text("]}");
+        w.text("}}");
         res->status = 200U;
         res->body_len = w.finish();
         return;
@@ -407,59 +443,12 @@ void haus_api_handle(haus_hub_t *hub, const haus_api_request_t *req, haus_api_re
         return;
     }
     if (path.size() >= 9U && std::string_view(path.data(), 9U) == "/api/sync") {
-        handleSync(*hub, method, path, *req, body, *res);
+        handleSyncCanonical(*hub, method, path, *req, body, *res);
         return;
     }
     if (handleRoomsAndDiag(*hub, method, path, body, *res)) return;
+    if (handleDomainCrud(*hub, method, path, body, now_ms, *res)) return;
     if (handleCommissioning(*hub, method, path, body, now_ms, *res)) return;
-    if (method == "POST" && pathPrefixId(path, "/api/scenes/", "/activate", id)) {
-        if (!haus_hub_scene_activate(hub, id, now_ms)) {
-            writeError(*res, 404U, "scene_not_found");
-            return;
-        }
-        w.text("{\"activated\":true,\"sceneId\":");
-        w.decimal(id);
-        w.put('}');
-        res->status = 200U;
-        res->body_len = w.finish();
-        return;
-    }
-    if (method == "POST" && path == "/api/automations") {
-        std::int64_t rid = 0, trigEp = 0, toVal = 1, actEp = 0, actVal = 1;
-        if (!body.hasInt("id", rid) || !body.hasInt("triggerEndpointId", trigEp) ||
-            !body.hasInt("actionEndpointId", actEp) || rid <= 0 || trigEp <= 0 || actEp <= 0) {
-            writeError(*res, 400U, "invalid_automation");
-            return;
-        }
-        (void)body.hasInt("triggerTo", toVal);
-        (void)body.hasInt("actionValue", actVal);
-        haus_rule_t rule{};
-        rule.rule_id = static_cast<std::uint32_t>(rid);
-        rule.enabled = 1U;
-        rule.mode = HAUS_MODE_SINGLE;
-        rule.trigger_count = 1U;
-        rule.triggers[0].kind = HAUS_TRIG_STATE;
-        rule.triggers[0].u.state.endpoint_id = static_cast<std::uint32_t>(trigEp);
-        rule.triggers[0].u.state.property_id = HAUS_PROP_ON_OFF;
-        rule.triggers[0].u.state.flags = HAUS_TRIG_FLAG_MATCH_TO;
-        rule.triggers[0].u.state.to_value = static_cast<std::int32_t>(toVal);
-        rule.step_count = 1U;
-        rule.steps[0].kind = HAUS_STEP_DEVICE_CMD;
-        rule.steps[0].u.cmd.endpoint_id = static_cast<std::uint32_t>(actEp);
-        rule.steps[0].u.cmd.command_id = HAUS_CMD_SET_ON_OFF;
-        rule.steps[0].u.cmd.idempotent = 1U;
-        rule.steps[0].u.cmd.arg_i32 = static_cast<std::int32_t>(actVal);
-        if (!haus_hub_rule_upsert(hub, &rule)) {
-            writeError(*res, 500U, "automation_store_failed");
-            return;
-        }
-        w.text("{\"id\":");
-        w.decimal(rule.rule_id);
-        w.text(",\"saved\":true}");
-        res->status = 201U;
-        res->body_len = w.finish();
-        return;
-    }
     if (method == "GET" && path == "/api/preferences") {
         std::size_t len = 0U;
         if (hub->store.mounted &&

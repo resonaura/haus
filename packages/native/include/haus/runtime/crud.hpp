@@ -1,0 +1,134 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
+
+/*
+ * Domain CRUD helpers (rooms, groups, schedules, scenes, device updates) for haus_hub_t.
+ */
+
+#pragma once
+
+#include "haus/runtime/codec.hpp"
+#include "haus/runtime/hub.hpp"
+#include "haus/runtime/store.hpp"
+
+#include <array>
+#include <cstdint>
+#include <cstring>
+
+namespace haus::hub_detail {
+
+inline bool roomUpsertImpl(haus_hub_t &h, const char *roomId, const char *name) {
+    if (roomId == nullptr || roomId[0] == '\0' || name == nullptr) return false;
+    haus_hub_room_t *slot = nullptr;
+    for (auto &r : h.rooms) {
+        if (r.in_use && std::strcmp(r.room_id, roomId) == 0) {
+            slot = &r;
+            break;
+        }
+        if (!r.in_use && slot == nullptr) slot = &r;
+    }
+    if (slot == nullptr) return false;
+    slot->in_use = true;
+    copyStr(slot->room_id, sizeof slot->room_id, roomId);
+    copyStr(slot->name, sizeof slot->name, name);
+    return !h.store.mounted ||
+           haus_domain_put(&h.store, HAUS_REC_ROOM, slot->room_id,
+                           reinterpret_cast<const std::uint8_t *>(slot->name), std::strlen(slot->name), false,
+                           &slot->config_seq) == HAUS_STORE_OK;
+}
+
+inline bool roomDeleteImpl(haus_hub_t &h, const char *roomId) {
+    if (roomId == nullptr) return false;
+    for (auto &r : h.rooms) {
+        if (r.in_use && std::strcmp(r.room_id, roomId) == 0) {
+            std::memset(&r, 0, sizeof r);
+            if (h.store.mounted) (void)haus_domain_delete(&h.store, HAUS_REC_ROOM, roomId, nullptr);
+            return true;
+        }
+    }
+    return false;
+}
+
+inline bool groupDeleteImpl(haus_hub_t &h, const char *groupId) {
+    if (groupId == nullptr) return false;
+    for (auto &g : h.groups) {
+        if (g.in_use && std::strcmp(g.group_id, groupId) == 0) {
+            std::memset(&g, 0, sizeof g);
+            if (h.store.mounted) (void)haus_domain_delete(&h.store, HAUS_REC_GROUP, groupId, nullptr);
+            return true;
+        }
+    }
+    return false;
+}
+
+inline bool scheduleDeleteImpl(haus_hub_t &h, std::uint32_t schedId) {
+    if (schedId == 0U) return false;
+    for (auto &s : h.schedules) {
+        if (s.in_use && s.schedule_id == schedId) {
+            std::memset(&s, 0, sizeof s);
+            (void)haus_auto_unregister_rule(&h.automations, 0x40000000U | schedId);
+            if (h.store.mounted) {
+                char key[24];
+                makeIdKey(key, "sch:", schedId);
+                (void)haus_domain_delete(&h.store, HAUS_REC_SCHEDULE, key, nullptr);
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
+inline bool deviceUpdateImpl(haus_hub_t &h, std::uint32_t devId, const char *name, const char *roomId) {
+    const auto *dev = findDevice(h, devId);
+    auto *meta = findMeta(h, devId);
+    if (dev == nullptr || meta == nullptr) return false;
+    if (name != nullptr && name[0] != '\0') copyStr(meta->name, sizeof meta->name, name);
+    if (roomId != nullptr) copyStr(meta->room_id, sizeof meta->room_id, roomId);
+    if (!h.store.mounted) return true;
+    char key[24];
+    makeIdKey(key, "dev:", devId);
+    std::array<std::uint8_t, kDevRecBytes> enc{};
+    encodeDevice(*dev, *meta, enc);
+    return haus_domain_put(&h.store, HAUS_REC_DEVICE, key, enc.data(), enc.size(), false, &meta->config_seq) ==
+           HAUS_STORE_OK;
+}
+
+inline bool sceneUpsertImpl(haus_hub_t &h, const haus_scene_t &sc) {
+    std::array<std::uint8_t, haus::hub_codec::kMaxSceneEncoded> enc{};
+    const std::size_t n = haus::hub_codec::encodeScene(sc, enc);
+    if (n == 0U || !haus_auto_register_scene(&h.automations, &sc)) return false;
+    if (!h.store.mounted) return true;
+    char key[24];
+    makeIdKey(key, "sc:", sc.scene_id);
+    std::uint64_t seq = 0U;
+    const bool ok = haus_domain_put(&h.store, HAUS_REC_SCENE, key, enc.data(), n, false, &seq) == HAUS_STORE_OK;
+    if (ok) {
+        for (std::size_t i = 0U; i < HAUS_MAX_SCENES; ++i)
+            if (h.automations.scene_used[i] != 0U && h.automations.scenes[i].scene_id == sc.scene_id) {
+                h.scene_seqs[i] = seq;
+                break;
+            }
+    }
+    return ok;
+}
+
+inline bool sceneDeleteImpl(haus_hub_t &h, std::uint32_t sceneId) {
+    if (sceneId == 0U) return false;
+    bool found = false;
+    for (std::size_t i = 0U; i < HAUS_MAX_SCENES; ++i) {
+        if (h.automations.scene_used[i] != 0U && h.automations.scenes[i].scene_id == sceneId) {
+            h.automations.scene_used[i] = 0U;
+            std::memset(&h.automations.scenes[i], 0, sizeof h.automations.scenes[i]);
+            std::memset(h.scene_names[i], 0, sizeof h.scene_names[i]);
+            h.scene_seqs[i] = 0U;
+            found = true;
+            break;
+        }
+    }
+    if (!found) return false;
+    if (!h.store.mounted) return true;
+    char key[24];
+    makeIdKey(key, "sc:", sceneId);
+    return haus_domain_delete(&h.store, HAUS_REC_SCENE, key, nullptr) == HAUS_STORE_OK;
+}
+
+} // namespace haus::hub_detail

@@ -1,0 +1,130 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
+
+/**
+ * Compiles the portable C++23 Haus Nano TLS/HTTPS host runner (`nano-tls-server.cpp`)
+ * against the real native core units and OpenSSL (`libssl` + `libcrypto`).
+ */
+
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const repoRoot = resolve(root, '../..');
+const outDir = join(repoRoot, '.cache', 'nano', 'host-tls');
+const outBin = join(outDir, 'nano-tls-server');
+
+const coreUnits = [
+  'src/hub/hub.cpp',
+  'src/cluster/cluster.cpp',
+  'src/api/api.cpp',
+  'src/auth/auth.cpp',
+  'src/domain/domain.cpp',
+  'src/journal/journal.cpp',
+  'src/sha256/sha256.cpp',
+  'src/snapshot/snapshot.cpp',
+  'src/pairing/pairing.cpp',
+  'src/hap/hap.cpp',
+  'src/esphome/esphome.cpp',
+  'src/http/http.cpp',
+  'src/lan/lan.cpp',
+  'src/tuya/tuya.cpp',
+  'src/mqtt/mqtt.cpp',
+  'src/mdns/mdns.cpp',
+  'src/policy/policy.cpp',
+  'src/pool/pool.cpp',
+  'src/protocols/protocols.cpp',
+  'src/admission/admission.cpp',
+  'src/camera/camera.cpp',
+  'src/runtime/runtime.cpp',
+  'src/state/state.cpp',
+  'src/scheduler/scheduler.cpp',
+  'src/recovery/recovery.cpp',
+  'src/automation/automation.cpp',
+  'src/clock/clock.cpp',
+  'src/diag/diag.cpp',
+  'platform/posix/net.cpp',
+  'platform/posix/entropy.cpp',
+  'platform/openssl/crypto.cpp',
+  'tools/nano-tls-server.cpp',
+];
+
+function pkgFlags(option: '--cflags' | '--libs'): string[] {
+  const res = spawnSync('pkg-config', [option, 'libssl', 'libcrypto'], { encoding: 'utf8' });
+  if (res.status !== 0) return option === '--libs' ? ['-lssl', '-lcrypto'] : [];
+  return res.stdout
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .flatMap((f) => (f.startsWith('-I') ? ['-isystem', f.slice(2)] : [f]));
+}
+
+function newestHeaderMtime(dir: string): number {
+  let latest = 0;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    const m = entry.isDirectory() ? newestHeaderMtime(full) : statSync(full).mtimeMs;
+    if (m > latest) latest = m;
+  }
+  return latest;
+}
+
+export function ensureNanoTlsServerBinary(): string {
+  mkdirSync(outDir, { recursive: true });
+  const cxx = process.env.CXX || 'c++';
+  const cflags = pkgFlags('--cflags');
+  const libs = pkgFlags('--libs');
+  const objs: string[] = [];
+  let needLink = !existsSync(outBin);
+  const binMtime = needLink ? 0 : statSync(outBin).mtimeMs;
+  const hdrMtime = Math.max(
+    newestHeaderMtime(join(root, 'include')),
+    newestHeaderMtime(join(root, 'generated')),
+    statSync(join(root, 'tools/nano-tls-identity.hpp')).mtimeMs,
+  );
+
+  for (const rel of coreUnits) {
+    const src = join(root, rel);
+    const obj = join(outDir, `${rel.replaceAll('/', '_')}.o`);
+    objs.push(obj);
+    const srcMtime = Math.max(statSync(src).mtimeMs, hdrMtime);
+    const objStale = !existsSync(obj) || statSync(obj).mtimeMs < srcMtime;
+    if (objStale || statSync(obj).mtimeMs > binMtime) {
+      if (objStale) {
+        const args = [
+          '-std=c++23',
+          '-O2',
+          '-pthread',
+          '-DHAUS_DRV_ALL',
+          `-I${join(root, 'include')}`,
+          `-I${join(root, 'generated')}`,
+          ...cflags,
+          '-c',
+          src,
+          '-o',
+          obj,
+        ];
+        const r = spawnSync(cxx, args, { encoding: 'utf8' });
+        if (r.status !== 0) {
+          throw new Error(`Failed compiling ${rel}:\n${r.stderr}`);
+        }
+      }
+      needLink = true;
+    }
+  }
+
+  if (needLink) {
+    const r = spawnSync(cxx, ['-std=c++23', '-pthread', ...objs, ...libs, '-o', outBin], {
+      encoding: 'utf8',
+    });
+    if (r.status !== 0) {
+      throw new Error(`Failed linking nano-tls-server:\n${r.stderr}`);
+    }
+  }
+  return outBin;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  console.log(ensureNanoTlsServerBinary());
+}

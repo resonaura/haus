@@ -339,15 +339,40 @@ int main() {
     assert(haus_hub_poll_device(hub, 2U, 5450ULL));
     assert(!mock.wledOn.load());
 
-    // 6. Execute command on Shelly (#1 -> ON): sends real HTTP RPC AND triggers automation -> turns WLED (#2) ON!
+    // 6. Execute command on Shelly (#1 -> ON): sets desired+optimistic WITHOUT overwriting reported state;
+    //    then genuine device poll confirms reported state AND triggers automation -> turns WLED (#2) ON!
     auto cmdRes = callApi(*hub, "POST", "/api/devices/1/command", "{\"on\":true}", bearer.c_str(), nullptr, nullptr,
                           false, 6000ULL);
     assert(cmdRes.status == 200U);
     assert(mock.shellyOn.load());
     assert(mock.shellyCmds.load() == 1);
-    assert(mock.wledOn.load()); // Fired autonomously by automation engine!
+    auto optStates = callApi(*hub, "GET", "/api/states", nullptr, bearer.c_str(), nullptr, nullptr, false, 6010ULL);
+    assert(optStates.status == 200U);
+    const std::string_view optSv(optStates.body, optStates.body_len);
+    assert(optSv.find("\"reportedOn\":false") != std::string_view::npos);
+    assert(optSv.find("\"desiredOn\":true") != std::string_view::npos);
+    assert(optSv.find("\"optimistic\":true") != std::string_view::npos);
+    assert(!mock.wledOn.load()); // Automation waits for genuine reported state, not optimistic write!
+
+    assert(haus_hub_poll_device(hub, 1U, 6050ULL));
+    assert(mock.wledOn.load()); // Fired autonomously by automation engine on confirmed reported state!
     assert(mock.wledCmds.load() == 1);
+    assert(haus_hub_poll_device(hub, 2U, 6060ULL));
     assert(liveCounts[0] >= 2 && liveCounts[2] >= 1);
+
+    // 6b. Verify full core domain CRUD (scenes create/list/activate, groups, schedules, endpoints).
+    assert(callApi(*hub, "POST", "/api/scenes", "{\"id\":1,\"name\":\"Evening\",\"endpointId\":1,\"value\":1}",
+                   bearer.c_str(), nullptr, nullptr, false, 6070ULL)
+               .status == 201U);
+    assert(callApi(*hub, "GET", "/api/scenes", nullptr, bearer.c_str()).status == 200U);
+    assert(callApi(*hub, "POST", "/api/groups", "{\"id\":\"g1\",\"name\":\"Lights\",\"deviceId\":1,\"deviceId2\":2}",
+                   bearer.c_str(), nullptr, nullptr, false, 6075ULL)
+               .status == 201U);
+    assert(callApi(*hub, "POST", "/api/schedules",
+                   "{\"id\":1,\"name\":\"Morning\",\"hour\":7,\"minute\":30,\"endpointId\":1,\"value\":1}",
+                   bearer.c_str(), nullptr, nullptr, false, 6080ULL)
+               .status == 201U);
+    assert(callApi(*hub, "GET", "/api/endpoints", nullptr, bearer.c_str()).status == 200U);
 
     // 7. Verify Tuya refuses commands when no real 16-byte key was persisted (no zero-key fallback!).
     std::string tuyaAdd = "{\"id\":3,\"name\":\"Bad Tuya\",\"protocol\":\"tuya\",\"host\":\"127.0.0.1\",\"port\":" +
