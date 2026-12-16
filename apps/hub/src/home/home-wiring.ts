@@ -13,6 +13,7 @@ import { HomeStatsTracker } from './home-stats.js';
 import type { StatsStore } from '../stats/stats.store.js';
 import type { StatsCollector } from '../stats/stats.collector.js';
 import type { LiveService } from '../live/types.js';
+import { NativeCoreBridge } from '../platform/native.js';
 import {
   AutonomousNetworkRecoveryManager,
   HausNetworkScheduler,
@@ -35,11 +36,13 @@ export interface HomeNetworkRuntime {
   readonly scheduler: HausNetworkScheduler;
   readonly recovery: AutonomousNetworkRecoveryManager;
   readonly discovery: UnifiedDiscoveryCoordinator;
+  readonly native: NativeCoreBridge;
   getSyncReplay(sinceRevision: number): LiveDeltaEnvelope;
   getSyncMetrics(): StateSyncMetrics;
   /** Live-state journal position for the Haus Sync Protocol `state` stream (Phase 78 §25). */
   getHomeRevision(): number;
   getStateChanges(sinceHomeRevision: number, limit: number): LiveStateChange[];
+  dispose(): void;
 }
 import type { InstalledAppEntry } from './app-driver.js';
 import {
@@ -77,11 +80,13 @@ export function createHomeIoPipeline(deps: {
     getCollector: () => deps.statsCollector,
     getStatsStore: () => deps.statsStore,
   });
+  const nativeBridge = new NativeCoreBridge();
   const onStateUpdated = (
     endpointId: string,
     fullState: Record<string, unknown>,
     patch: Record<string, unknown>,
   ) => {
+    nativeBridge.recordStatePatch(endpointId, patch);
     statsTracker.recordUpdate(endpointId, fullState, patch);
     deps.clusterCoordinator.scheduleCacheSync(`endpoint:${endpointId}`);
   };
@@ -110,10 +115,12 @@ export function createHomeIoPipeline(deps: {
     scheduler: new HausNetworkScheduler(),
     recovery: new AutonomousNetworkRecoveryManager(),
     discovery: new UnifiedDiscoveryCoordinator(),
+    native: nativeBridge,
     getSyncReplay: (sinceRevision) => livePublisher.getReplaySince(sinceRevision),
     getSyncMetrics: () => livePublisher.getSyncMetrics(),
     getHomeRevision: () => livePublisher.getHomeRevision(),
     getStateChanges: (since, limit) => livePublisher.getStateChanges(since, limit),
+    dispose: () => nativeBridge.dispose(),
   };
   return {
     statsTracker,

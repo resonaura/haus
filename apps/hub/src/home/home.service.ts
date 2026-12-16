@@ -209,6 +209,7 @@ export class StandaloneHomeService implements OnModuleInit, OnModuleDestroy {
   }
 
   async onModuleDestroy(): Promise<void> {
+    this.network.dispose();
     this.adaptiveLighting.dispose();
     this.clusterCoordinator.dispose();
     this.statsTracker.close();
