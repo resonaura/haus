@@ -115,7 +115,7 @@ COPY --from=camera-media-builder /src/build/haus-media-output /usr/local/bin/hau
 RUN --mount=type=bind,source=packages/media/test,target=/workspace/packages/media/test,readonly HAUS_CAMERA_MEDIA_BIN=/usr/local/bin/haus-camera-media HAUS_AUDIO_OUTPUT_BIN=/usr/local/bin/haus-media-output pnpm exec vitest run --maxWorkers=1 --exclude '**/._*' packages/media/test/native
 RUN --mount=type=bind,source=apps/hub/test,target=/workspace/apps/hub/test,readonly HAUS_HUB_TEST_ENTRYPOINT=/prod/hub/dist/main.js pnpm exec vitest run --exclude '**/._*' --testTimeout=90000 apps/hub/test/nvr/storage/workspace.test.ts apps/hub/test/runtime/workspace.test.ts apps/hub/test/runtime/monitoring.test.ts apps/hub/test/runtime/health.test.ts
 
-FROM ghcr.io/astral-sh/uv:0.11 AS uv-bin
+FROM ghcr.io/astral-sh/uv:0.13 AS uv-bin
 
 FROM node:26-bookworm-slim AS ha-venv-builder
 ARG HA_VERSION=2026.11.2
