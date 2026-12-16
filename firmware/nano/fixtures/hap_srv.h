@@ -8,6 +8,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
 
@@ -110,4 +111,25 @@ static int srv_recv(srv_sess_t *s, uint8_t *out, size_t cap) {
     srv_nonce(s->rx_ctr++, nonce);
     if (!haus_hap_aead_decrypt(s->rx_key, nonce, aad, 2U, buf, n, buf + n, out)) return -1;
     return (int)n;
+}
+
+static int srv_recv_http(srv_sess_t *s, uint8_t *out, size_t cap) {
+    size_t got = 0U, clen = 0U;
+    const uint8_t *body = NULL;
+    while (got + 1U < cap) {
+        int n = srv_recv(s, out + got, cap - 1U - got);
+        if (n <= 0) return -1;
+        got += (size_t)n;
+        out[got] = '\0';
+        if (!body) {
+            const char *sep = strstr((const char *)out, "\r\n\r\n");
+            if (sep) {
+                body = (const uint8_t *)(sep + 4U);
+                const char *cl = strstr((const char *)out, "Content-Length:");
+                if (cl && cl < sep) clen = (size_t)strtoul(cl + 15U, NULL, 10);
+            }
+        }
+        if (body && got >= (size_t)(body - out) + clen) return (int)got;
+    }
+    return -1;
 }

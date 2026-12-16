@@ -217,9 +217,8 @@ static void *hap_accessory_server(void *arg) {
         uint8_t hbuf[1024];
         int ops = conn == 0 ? 3 : 1;
         for (int op = 0; op < ops; ++op) {
-            int n = srv_recv(&srv_sess, hbuf, sizeof(hbuf) - 1U);
+            int n = srv_recv_http(&srv_sess, hbuf, sizeof(hbuf));
             assert(n > 0);
-            hbuf[n] = '\0';
             char reply[256], body[128];
             if (strstr((char *)hbuf, "GET /characteristics")) {
                 int blen = snprintf(body, sizeof(body),
@@ -233,6 +232,7 @@ static void *hap_accessory_server(void *arg) {
                 val = 1;
                 snprintf(reply, sizeof(reply), "HTTP/1.1 204 No Content\r\n\r\n");
             } else {
+                assert(strstr((char *)hbuf, "\"ev\":true") != NULL);
                 snprintf(reply, sizeof(reply), "HTTP/1.1 204 No Content\r\n\r\n");
             }
             assert(srv_send(&srv_sess, (const uint8_t *)reply, strlen(reply)));
@@ -246,6 +246,9 @@ static void *hap_accessory_server(void *arg) {
                      strlen(ebody), ebody);
             assert(srv_send(&srv_sess, (const uint8_t *)evt, strlen(evt)));
         }
+        shutdown(cfd, SHUT_WR);
+        uint8_t drain[16];
+        while (recv(cfd, drain, sizeof(drain), 0) > 0) {}
         close(cfd);
     }
     close(cfg->lfd);
