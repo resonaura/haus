@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import type { CapabilityNegotiator } from '@haus/core/capabilities';
 import { isRecord } from '@haus/core/record';
-import { SyncEngine, type SyncReplica } from '@haus/core/sync';
+import { SyncEngine, type SyncReplica, type SyncReplicaStore } from '@haus/core/sync';
 import { HubLiveChannel, type LiveNotice, type OpenLiveSocket } from './hub-live.js';
 import type { HubDevicePayload, HubRoomPayload, HubScenePayload } from './hub-projection.js';
 
@@ -68,8 +69,12 @@ export interface HubHomeFeedOptions {
   readonly open?: OpenLiveSocket;
   readonly endpoint: () => { readonly url: string; readonly token: string } | undefined;
   readonly onData: (data: HubHomeData) => void;
-  /** Topics other than data (`preferences`, `home`) and fallback polls, for metadata refresh. */
+  /** Topics other than data (`preferences`, `home`, `capabilities`) and fallback polls. */
   readonly onHint?: (topic: string) => void;
+  /** Durable replica store (persists cursors & records across app restarts for offline use). */
+  readonly store?: SyncReplicaStore;
+  /** Authenticated capability negotiator refreshed on startup, reconnect & `capabilities` notices. */
+  readonly capabilities?: CapabilityNegotiator;
   /** Fallback poll interval while no live channel is healthy; 0 disables polling. */
   readonly pollIntervalMs: number;
 }
@@ -87,11 +92,42 @@ export class HubHomeFeed {
   private foreground = false;
   private alive = true;
 
+  private restored = false;
+
   constructor(private readonly options: HubHomeFeedOptions) {
     this.engine = new SyncEngine({
       get: options.get,
-      kinds: { config: ['device', 'room', 'scene'] },
+      store: options.store,
+      kinds: { config: ['device', 'room', 'scene', 'preference', 'group', 'schedule'] },
     });
+  }
+
+  /** Restores cached offline replica & capability manifest immediately before network sync. */
+  async hydrate(): Promise<void> {
+    if (this.restored || !this.alive) return;
+    this.restored = true;
+    await Promise.all([
+      this.engine.restore(['config', 'state', 'history']),
+      this.options.capabilities?.restore(),
+    ]);
+    if (this.engine.replica('config').cursor || this.engine.replica('state').cursor) {
+      this.publish();
+    }
+  }
+
+  /**
+   * Opportunistic background sync entry point for OS background tasks (iOS BGTaskScheduler /
+   * Android WorkManager). Respects OS cancellation via `signal`; never assumes fixed intervals.
+   */
+  async runBackgroundSync(signal?: AbortSignal): Promise<boolean> {
+    if (!this.alive || signal?.aborted) return false;
+    await this.hydrate();
+    const [config, state] = await Promise.all([
+      this.engine.pull('config', signal),
+      this.engine.pull('state', signal),
+    ]);
+    if (config || state) this.publish();
+    return config || state;
   }
 
   get usesSync(): boolean {
@@ -101,6 +137,8 @@ export class HubHomeFeed {
   /** Pulls everything; keeps the last known data when the Hub is unreachable. */
   async refresh(): Promise<void> {
     if (!this.alive) return;
+    await this.hydrate();
+    void this.options.capabilities?.refresh().catch(() => undefined);
     if (this.mode !== 'legacy') {
       try {
         const [config, state] = await Promise.all([
@@ -154,6 +192,11 @@ export class HubHomeFeed {
   }
 
   private notice(notice: LiveNotice): void {
+    if (notice.topic === 'capabilities') {
+      void this.options.capabilities?.refresh(true).catch(() => undefined);
+      this.options.onHint?.('capabilities');
+      return;
+    }
     const pulls: Promise<boolean>[] = [];
     if (notice.topic === 'sync' || notice.registryChanged) pulls.push(this.engine.pull('config'));
     if (notice.topic === 'devices') pulls.push(this.engine.pull('state'));

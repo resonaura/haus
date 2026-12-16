@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { parseSyncCursor, SyncEngine, type SyncReplica } from '@haus/core/sync';
+import type { CapabilityNegotiator } from '@haus/core/capabilities';
+import { parseSyncCursor, SyncEngine, type SyncReplica, type SyncReplicaStore } from '@haus/core/sync';
 import { isRecord } from '../types.js';
 
 /** GET a Hub path and return parsed JSON; transport errors carry the HTTP `status` when known. */
@@ -63,13 +64,33 @@ function statesOf(replica: SyncReplica): Record<string, Record<string, unknown>>
  * caller keeps the REST reads. The device registry itself still comes from REST: its view adds
  * room-derived addresses that the journal does not carry.
  */
+export interface HubStateSyncOptions {
+  readonly store?: SyncReplicaStore;
+  readonly capabilities?: CapabilityNegotiator;
+}
+
 export class HubStateSync {
   private mode: 'unknown' | 'sync' | 'legacy' = 'unknown';
   private readonly engine: SyncEngine;
+  private readonly capabilities?: CapabilityNegotiator;
   private configKey?: string;
+  private restored = false;
 
-  constructor(private readonly get: HubSyncGet) {
-    this.engine = new SyncEngine({ get });
+  constructor(
+    private readonly get: HubSyncGet,
+    options?: HubStateSyncOptions,
+  ) {
+    this.engine = new SyncEngine({ get, store: options?.store });
+    this.capabilities = options?.capabilities;
+  }
+
+  async restore(): Promise<void> {
+    if (this.restored) return;
+    this.restored = true;
+    await Promise.all([
+      this.engine.restore(['config', 'state', 'history']),
+      this.capabilities?.restore(),
+    ]);
   }
 
   get active(): boolean {
@@ -79,6 +100,7 @@ export class HubStateSync {
   /** Undefined when this Hub (or this tick) has no state stream: use `/api/states`. */
   async tick(): Promise<HubSyncTick | undefined> {
     if (this.mode === 'legacy') return undefined;
+    await this.restore();
     let heads: StreamHead[];
     try {
       heads = parseHeads(await this.get('/api/sync/heads'));
@@ -93,9 +115,11 @@ export class HubStateSync {
     if (!this.holds(state)) await this.engine.pull('state');
     const config = heads.find((head) => head.stream === 'config');
     const key = config ? `${config.nodeId}.${config.epoch}.${config.head}` : 'none';
+    const configChanged = key !== this.configKey;
+    if (configChanged) void this.capabilities?.refresh().catch(() => undefined);
     return {
       states: { states: statesOf(this.engine.replica('state')) },
-      configChanged: key !== this.configKey,
+      configChanged,
       commit: () => {
         this.configKey = key;
       },

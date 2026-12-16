@@ -13,11 +13,13 @@ import {
   buildCapabilityManifest,
   type CapabilityId,
   type CapabilityManifest,
+  type CapabilityProvider,
   type CapabilityRuntimeReport,
   type HubHardware,
 } from '@haus/core/capabilities';
 import type { HubIdentity } from '@haus/core/pairing';
 import { HUB_AUTH_SERVICE } from '../auth/tokens.js';
+import { CLUSTER_SERVICE } from '../cluster/cluster.controller.js';
 import { LIVE_SERVICE } from '../live/tokens.js';
 import type { LiveService } from '../live/types.js';
 import { STATUS_SERVICE, type IStatusService } from '../status/status.controller.js';
@@ -26,6 +28,20 @@ import { HUB_CAPABILITY_PROBES, type ProbeContext, type ProbeToken } from './pro
 import type { HubCapabilitySource } from '../capabilities/tokens.js';
 
 export const HUB_CAPABILITY_OPTIONS = Symbol('HUB_CAPABILITY_OPTIONS');
+
+interface ClusterPeerLike {
+  readonly id?: string;
+  readonly nodeId?: string;
+  readonly status?: string;
+  readonly online?: boolean;
+  readonly capabilities?: readonly string[];
+  readonly isLocal?: boolean;
+}
+
+interface ClusterDirectoryLike {
+  listNodes?: () => readonly ClusterPeerLike[];
+  getNodes?: () => readonly ClusterPeerLike[];
+}
 
 export interface HubCapabilityOptions {
   readonly hardware?: HubHardware;
@@ -37,6 +53,8 @@ export interface HubCapabilityOptions {
    * reason `profile` even if a provider happens to be mounted, so the guard refuses them.
    */
   readonly disabled?: readonly CapabilityId[];
+  /** Explicit delegated providers for testing or custom cluster directory wiring. */
+  readonly delegatedProvider?: () => Partial<Record<CapabilityId, CapabilityProvider>>;
 }
 
 /** Wire protocol versions a client can negotiate against. */
@@ -56,6 +74,7 @@ export class HubCapabilitiesService
   private readonly productModel: string;
   private readonly refreshMs: number;
   private readonly disabled: readonly CapabilityId[];
+  private readonly delegatedProvider?: () => Partial<Record<CapabilityId, CapabilityProvider>>;
   private firmwareVersion = '0.0.0';
   private current?: CapabilityManifest;
   private timer?: NodeJS.Timeout;
@@ -69,6 +88,7 @@ export class HubCapabilitiesService
     this.productModel = options.productModel ?? (process.env.HAUS_PRODUCT_MODEL?.trim() || 'diy');
     this.refreshMs = options.refreshMs ?? DEFAULT_REFRESH_MS;
     this.disabled = options.disabled ?? [];
+    this.delegatedProvider = options.delegatedProvider;
   }
 
   async onApplicationBootstrap(): Promise<void> {
@@ -110,6 +130,7 @@ export class HubCapabilitiesService
     }
     for (const id of this.disabled) runtime[id] = { state: 'not-compiled', reason: 'profile' };
     const identity = context.get<IdentitySource>(HUB_AUTH_SERVICE)?.getIdentity();
+    const delegated = this.collectDelegatedProviders(context, identity?.hubId);
     return buildCapabilityManifest({
       hub: {
         hubId: identity?.hubId ?? 'unpaired',
@@ -120,7 +141,28 @@ export class HubCapabilitiesService
       },
       hardware: this.hardware,
       runtime,
+      ...(Object.keys(delegated).length > 0 ? { delegated } : {}),
     });
+  }
+
+  private collectDelegatedProviders(
+    context: ProbeContext,
+    selfHubId: string | undefined,
+  ): Partial<Record<CapabilityId, CapabilityProvider>> {
+    if (this.delegatedProvider) return this.delegatedProvider();
+    const cluster = context.get<ClusterDirectoryLike>(CLUSTER_SERVICE);
+    const nodes = cluster?.listNodes?.() ?? cluster?.getNodes?.() ?? [];
+    const delegated: Partial<Record<CapabilityId, CapabilityProvider>> = {};
+    for (const node of nodes) {
+      const peerId = node.nodeId ?? node.id;
+      const healthy = node.online === true || node.status === 'online' || node.status === 'healthy';
+      if (!peerId || node.isLocal === true || peerId === selfHubId || !healthy) continue;
+      for (const cap of node.capabilities ?? []) {
+        const capId = cap as CapabilityId;
+        if (!delegated[capId]) delegated[capId] = { kind: 'cluster', id: peerId };
+      }
+    }
+    return delegated;
   }
 
   private probeContext(): ProbeContext {

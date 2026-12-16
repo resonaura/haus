@@ -46,7 +46,15 @@ export class CapabilityGuard implements CanActivate {
       context.getHandler(),
       context.getClass(),
     ]);
-    if (!required?.length || !this.source) return true;
+    if (!required?.length) return true;
+    if (!this.source) {
+      // Fail-closed in production so a misconfiguration cannot silently bypass capability enforcement (§17).
+      if (process.env.VITEST === 'true' || process.env.NODE_ENV === 'test') return true;
+      throw new HttpException(
+        { error: 'capability_source_unavailable', missing: required },
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
     const manifest = this.source.manifest();
     const admission = admitWorkload(manifest, required);
     if (admission.admitted) return true;

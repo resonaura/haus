@@ -6,3 +6,5 @@ export * from './engine.js';
 export * from './parse.js';
 export * from './replica.js';
 export * from './serve.js';
+export * from './store.js';
+export * from './cloud-reference.js';
