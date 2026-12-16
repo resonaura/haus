@@ -6,9 +6,12 @@
 
 #pragma once
 
+#include "haus/crypto/secure.hpp"
+#include "haus/platform/entropy.h"
 #include "haus/runtime/codec.hpp"
 #include "haus/runtime/hub.hpp"
 #include "haus/runtime/store.hpp"
+#include "haus/wire/le.hpp"
 
 #include <array>
 #include <cstdint>
@@ -129,6 +132,60 @@ inline bool sceneDeleteImpl(haus_hub_t &h, std::uint32_t sceneId) {
     char key[24];
     makeIdKey(key, "sc:", sceneId);
     return haus_domain_delete(&h.store, HAUS_REC_SCENE, key, nullptr) == HAUS_STORE_OK;
+}
+
+inline bool hapStorePeerImpl(haus_hub_t &h, std::uint32_t devId, const haus_hap_peer_t &peer) {
+    haus_hub_hap_slot_t *slot = nullptr;
+    for (auto &p : h.hap_peers) {
+        if (p.in_use && p.device_id == devId) {
+            slot = &p;
+            break;
+        }
+        if (!p.in_use && slot == nullptr) slot = &p;
+    }
+    if (slot == nullptr) return false;
+    slot->in_use = true;
+    slot->device_id = devId;
+    slot->peer = peer;
+    if (!h.store.mounted) return true;
+    std::array<std::uint8_t, HAUS_HAP_RECORD_MAX> buf{};
+    const std::size_t n = haus_hap_peer_encode(&peer, buf.data(), buf.size());
+    if (n == 0U) return false;
+    char key[24];
+    std::snprintf(key, sizeof key, "%lu", static_cast<unsigned long>(devId));
+    const bool ok =
+        haus_domain_put(&h.store, HAUS_REC_HAP_PEER, key, buf.data(), n, true, nullptr) == HAUS_STORE_OK;
+    haus::crypto::zeroize(buf);
+    return ok;
+}
+
+inline bool matterFabricGetOrCreateImpl(haus_hub_t &h, std::uint64_t &outFabricId, std::uint64_t &outNodeId) {
+    std::array<std::uint8_t, 20> rec{};
+    std::size_t rlen = 0U;
+    if (h.store.mounted &&
+        haus_domain_get(&h.store, HAUS_REC_MATTER_FABRIC, "primary", rec.data(), rec.size(), &rlen, nullptr) ==
+            HAUS_STORE_OK &&
+        rlen == rec.size() && rec[0] == 'H' && rec[1] == 'M' && rec[2] == 1U) {
+        const std::span<const std::uint8_t> in(rec);
+        outFabricId = haus::wire::get64(in, 4U);
+        outNodeId = haus::wire::get64(in, 12U);
+        if (outFabricId != 0U && outNodeId != 0U) return true;
+    }
+    std::array<std::uint8_t, 16> rnd{};
+    if (!haus_platform_entropy(rnd.data(), rnd.size())) return false;
+    const std::span<const std::uint8_t> rspan(rnd);
+    outFabricId = (haus::wire::get64(rspan, 0U) & 0x7fffffffffffffffULL) | 1ULL;
+    // Matter operational NodeId range: [1, 0xFFFFFFEFFFFFFFFFULL].
+    outNodeId = (haus::wire::get64(rspan, 8U) & 0x0000ffffffffffffULL) | 1ULL;
+    rec[0] = 'H';
+    rec[1] = 'M';
+    rec[2] = 1U;
+    rec[3] = 0U;
+    haus::wire::put64(rec, 4U, outFabricId);
+    haus::wire::put64(rec, 12U, outNodeId);
+    if (!h.store.mounted) return true;
+    return haus_domain_put(&h.store, HAUS_REC_MATTER_FABRIC, "primary", rec.data(), rec.size(), true, nullptr) ==
+           HAUS_STORE_OK;
 }
 
 } // namespace haus::hub_detail

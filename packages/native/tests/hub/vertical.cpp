@@ -439,9 +439,58 @@ int main() {
     (void)livePairingNotifies;
     (void)liveAutoRuns;
 
+    // 11. Matter port contract (persistent fabric, camera 409 + unpair, no 127.0.0.1, subscriptions).
+    struct MockMatter {
+        uint64_t removed = 0U, subbed = 0U;
+        uint32_t camDt[1] = {HAUS_CAMERA_MATTER_DT_VIDEO_DOORBELL}, lDt[1] = {0x0101U}, lCls[1] = {0x0006U};
+        bool on = false;
+    } mm{};
+    hub->matter = {
+        &mm,
+        [](void *) { return true; },
+        [](void *c, uint64_t nid, uint32_t, uint16_t, haus_camera_evidence_t *ev, haus_net_addr_t *addr) {
+            auto &m = *static_cast<MockMatter *>(c);
+            if (nid == 9001ULL) {
+                ev->matter_device_types = m.camDt;
+                ev->matter_device_type_count = 1U;
+                *addr = haus_addr_ipv4(192U, 168U, 1U, 88U, 5540U);
+                return true;
+            }
+            if (nid == 9002ULL) return true; // Unresolved peer addr must fail closed (502, never fake 127.0.0.1).
+            ev->matter_device_types = m.lDt;
+            ev->matter_device_type_count = 1U;
+            ev->matter_clusters = m.lCls;
+            ev->matter_cluster_count = 1U;
+            *addr = haus_addr_ipv4(192U, 168U, 1U, 77U, 5540U);
+            return true;
+        },
+        [](void *c, uint64_t, uint16_t, bool on) { return (static_cast<MockMatter *>(c)->on = on, true); },
+        [](void *c, uint64_t, uint16_t, bool *out) { return (*out = static_cast<MockMatter *>(c)->on, true); },
+        [](void *c, uint64_t nid, uint16_t) { return (static_cast<MockMatter *>(c)->subbed = nid, true); },
+        nullptr,
+        [](void *c, uint64_t nid) { return (static_cast<MockMatter *>(c)->removed = nid, true); },
+    };
+    uint64_t fab1 = 0U, cnode1 = 0U, fab2 = 0U, cnode2 = 0U;
+    assert(haus_hub_matter_fabric_get_or_create(hub, &fab1, &cnode1) && fab1 != 0U && cnode1 != 0U);
+    assert(haus_hub_matter_fabric_get_or_create(hub, &fab2, &cnode2) && fab1 == fab2 && cnode1 == cnode2);
+    assert(callApi(*hub, "POST", "/api/commissioning/matter",
+                   "{\"nodeId\":9001,\"setupPin\":20202021,\"discriminator\":3840}", bearer.c_str())
+               .status == 409U &&
+           mm.removed == 9001ULL);
+    assert(callApi(*hub, "POST", "/api/commissioning/matter",
+                   "{\"nodeId\":9002,\"setupPin\":20202021,\"discriminator\":3840}", bearer.c_str())
+               .status == 502U &&
+           mm.removed == 9002ULL);
+    assert(callApi(*hub, "POST", "/api/commissioning/matter",
+                   "{\"nodeId\":9003,\"setupPin\":20202021,\"discriminator\":3840,\"name\":\"Matter Lamp\"}",
+                   bearer.c_str())
+               .status == 201U &&
+           mm.subbed == 9003ULL);
+    assert(haus_hub_report_matter_on_off(hub, 9003ULL, 1U, true, 4200ULL));
+
     haus_hub_shutdown(hub);
     delete hub;
     mock.shutdown();
-    std::printf("hub vertical slice: PASS (12/12 end-to-end checks)\n");
+    std::printf("hub vertical slice: PASS (13/13 end-to-end checks)\n");
     return 0;
 }

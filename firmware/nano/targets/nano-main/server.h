@@ -280,7 +280,7 @@ static esp_err_t haus_nano_ws_handler(httpd_req_t *r) {
 }
 #endif
 
-static bool haus_nano_http_start(haus_nano_http_t *s, haus_hub_t *hub, SemaphoreHandle_t lock,
+static __attribute__((noinline)) bool haus_nano_http_start(haus_nano_http_t *s, haus_hub_t *hub, SemaphoreHandle_t lock,
                                  esp_netif_t *ap_netif, void (*on_wifi_provisioned)(void)) {
     memset(s, 0, sizeof(*s));
     s->hub = hub;

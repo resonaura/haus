@@ -1,9 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 /*
- * Real ESP-Matter (esp_matter@1.6.1) controller + on-network commissioner adapter for Haus
- * Nano/Mini production firmware (NO Bluetooth on Nano). Implements haus_matter_port_t and
- * enforces camera admission before admitting commissioned nodes.
+ * Production ESP-Matter (esp_matter@1.6.1) controller + on-network commissioner adapter for
+ * Haus Nano/Mini firmware (NO Bluetooth on Nano). Calls the official CHIP/ESP-Matter
+ * Interaction Model APIs directly (avoiding the 410 KB CLI DataModelLogger bloat):
+ *   - Real async PASE/CASE commissioning with DeviceAttestationVerifier preserved
+ *   - Discriminator filtering and real operational peer IPv4/IPv6 capture (no 127.0.0.1)
+ *   - Descriptor cluster (0x001D) TLV inspection (DeviceTypeList & ServerList) for camera admission
+ *   - Direct async On/Off Invoke, Read, Subscribe (auto_resubscribe=true), and CurrentFabricRemover
  */
 
 #include "matter.h"
@@ -12,28 +16,34 @@
 
 #if defined(HAUS_ENABLE_MATTER)
 
-#include <cstdio>
-
-#include <esp_matter.h>
-#include <esp_matter_controller_client.h>
-#include <esp_matter_controller_cluster_command.h>
-#include <esp_matter_controller_pairing_command.h>
-#include <esp_matter_controller_read_command.h>
-#include <platform/CHIPDeviceLayer.h>
+#include "matter-ops.hpp"
 
 namespace {
 
-struct MatterState {
-    bool ready = false;
-    uint64_t fabricId = 1U;
-    uint64_t controllerNodeId = 112233U;
-};
-
-MatterState g_matter{};
+using namespace haus::matter_adapter;
 
 void onMatterEvent(const ChipDeviceEvent *event, intptr_t arg) {
     (void)event;
     (void)arg;
+}
+
+void probeDescriptorEvidence(uint64_t nodeId, haus_camera_evidence_t *outEv) {
+    g_matter.evDeviceTypeCount = 0U;
+    g_matter.evClusterIdCount = 0U;
+    const uint32_t seq = ++g_matter.ioSeq;
+    (void)xSemaphoreTake(g_matter.ioSem, 0);
+    esp_err_t err = ESP_FAIL;
+    {
+        esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
+        if (auto *op = chip::Platform::New<HausReadOp>(HausReadOp::Mode::Descriptor, 0U, seq)) err = op->start(nodeId);
+    }
+    if (err == ESP_OK) (void)xSemaphoreTake(g_matter.ioSem, pdMS_TO_TICKS(8000));
+    if (outEv) {
+        outEv->matter_device_types = g_matter.evDeviceTypes;
+        outEv->matter_device_type_count = g_matter.evDeviceTypeCount;
+        outEv->matter_clusters = g_matter.evClusterIds;
+        outEv->matter_cluster_count = g_matter.evClusterIdCount;
+    }
 }
 
 bool matterIsReady(void *ctx) {
@@ -42,52 +52,146 @@ bool matterIsReady(void *ctx) {
 }
 
 bool matterCommissionOnNetwork(void *ctx, uint64_t node_id, uint32_t setup_pin, uint16_t discriminator,
-                               haus_camera_evidence_t *out_evidence) {
+                               haus_camera_evidence_t *out_evidence, haus_net_addr_t *out_peer_addr) {
     auto *s = static_cast<MatterState *>(ctx);
-    if (s == nullptr || !s->ready || node_id == 0U || setup_pin == 0U) return false;
-    if (out_evidence != nullptr) {
+    if (!s || !s->ready || node_id == 0U || setup_pin == 0U) return false;
+    if (out_evidence) {
         std::memset(out_evidence, 0, sizeof *out_evidence);
         out_evidence->homekit_category = -1;
     }
-    esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
-    esp_err_t err = esp_matter::controller::pairing_on_network(node_id, setup_pin);
-    (void)discriminator;
-    return err == ESP_OK;
+    if (out_peer_addr) std::memset(out_peer_addr, 0, sizeof *out_peer_addr);
+    if (xSemaphoreTake(s->opMutex, pdMS_TO_TICKS(35000)) != pdTRUE) return false;
+
+    s->commNodeId = node_id;
+    s->commPin = setup_pin;
+    s->commDisc = discriminator;
+    s->commInFlight = true;
+    s->commSuccess = false;
+    std::memset(&s->commPeerAddr, 0, sizeof s->commPeerAddr);
+    (void)xSemaphoreTake(s->commSem, 0);
+
+    bool started = false;
+    {
+        esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
+        auto *comm = esp_matter::controller::matter_controller_client::get_instance().get_commissioner();
+        if (comm && comm->GetPairingDelegate() == nullptr) {
+            comm->RegisterDeviceDiscoveryDelegate(&g_commDelegate);
+            comm->RegisterPairingDelegate(&g_commDelegate);
+            chip::Dnssd::DiscoveryFilter filter =
+                discriminator != 0U
+                    ? chip::Dnssd::DiscoveryFilter(chip::Dnssd::DiscoveryFilterType::kLongDiscriminator, discriminator)
+                    : chip::Dnssd::DiscoveryFilter(chip::Dnssd::DiscoveryFilterType::kNone);
+            if (comm->DiscoverCommissionableNodes(filter) == CHIP_NO_ERROR) {
+                started = true;
+            } else {
+                comm->RegisterDeviceDiscoveryDelegate(nullptr);
+                comm->RegisterPairingDelegate(nullptr);
+            }
+        }
+    }
+
+    bool ok = false;
+    if (started && xSemaphoreTake(s->commSem, pdMS_TO_TICKS(30000)) == pdTRUE) {
+        ok = s->commSuccess;
+    } else if (started) {
+        esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
+        auto *comm = esp_matter::controller::matter_controller_client::get_instance().get_commissioner();
+        if (comm) {
+            comm->RegisterDeviceDiscoveryDelegate(nullptr);
+            comm->RegisterPairingDelegate(nullptr);
+        }
+        s->commInFlight = false;
+    }
+    if (ok) {
+        if (out_peer_addr) *out_peer_addr = s->commPeerAddr;
+        probeDescriptorEvidence(node_id, out_evidence);
+    }
+    xSemaphoreGive(s->opMutex);
+    return ok;
 }
 
 bool matterWriteOnOff(void *ctx, uint64_t node_id, uint16_t endpoint_id, bool on) {
     auto *s = static_cast<MatterState *>(ctx);
-    if (s == nullptr || !s->ready || node_id == 0U) return false;
-    esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
-    // Matter On/Off cluster = 0x0006; Off command = 0x0000, On command = 0x0001.
-    const uint32_t cmd_id = on ? 0x0001U : 0x0000U;
-    return esp_matter::controller::send_invoke_cluster_command(node_id, endpoint_id, 0x0006U, cmd_id, nullptr) ==
-           ESP_OK;
+    if (!s || !s->ready || node_id == 0U) return false;
+    if (xSemaphoreTake(s->opMutex, pdMS_TO_TICKS(10000)) != pdTRUE) return false;
+    const uint32_t seq = ++s->ioSeq;
+    s->ioOk = false;
+    (void)xSemaphoreTake(s->ioSem, 0);
+    esp_err_t err = ESP_FAIL;
+    {
+        esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
+        if (auto *op = chip::Platform::New<HausInvokeOp>(endpoint_id, on ? kCmdOn : kCmdOff, seq))
+            err = op->start(node_id);
+    }
+    const bool ok = (err == ESP_OK) && (xSemaphoreTake(s->ioSem, pdMS_TO_TICKS(8000)) == pdTRUE) && s->ioOk;
+    xSemaphoreGive(s->opMutex);
+    return ok;
 }
 
 bool matterReadOnOff(void *ctx, uint64_t node_id, uint16_t endpoint_id, bool *out_on) {
     auto *s = static_cast<MatterState *>(ctx);
-    if (s == nullptr || !s->ready || node_id == 0U || out_on == nullptr) return false;
+    if (!s || !s->ready || node_id == 0U || !out_on) return false;
+    if (xSemaphoreTake(s->opMutex, pdMS_TO_TICKS(10000)) != pdTRUE) return false;
+    const uint32_t seq = ++s->ioSeq;
+    s->readGotBool = false;
+    s->readBoolVal = false;
+    (void)xSemaphoreTake(s->ioSem, 0);
+    esp_err_t err = ESP_FAIL;
+    {
+        esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
+        if (auto *op = chip::Platform::New<HausReadOp>(HausReadOp::Mode::OnOff, endpoint_id, seq))
+            err = op->start(node_id);
+    }
+    const bool ok = (err == ESP_OK) && (xSemaphoreTake(s->ioSem, pdMS_TO_TICKS(8000)) == pdTRUE) && s->readGotBool;
+    if (ok) *out_on = s->readBoolVal;
+    xSemaphoreGive(s->opMutex);
+    return ok;
+}
+
+bool matterSubscribeOnOff(void *ctx, uint64_t node_id, uint16_t endpoint_id) {
+    auto *s = static_cast<MatterState *>(ctx);
+    if (!s || !s->ready || node_id == 0U) return false;
     esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
-    // Matter On/Off cluster = 0x0006, OnOff attribute = 0x0000.
-    return esp_matter::controller::send_read_attr_command(node_id, endpoint_id, 0x0006U, 0x0000U) == ESP_OK;
+    for (const auto &slot : s->subs) {
+        if (slot.client != nullptr && slot.nodeId == node_id && slot.endpointId == endpoint_id) return true;
+    }
+    auto *op = chip::Platform::New<HausSubscribeOp>(node_id, endpoint_id);
+    return op != nullptr && op->start() == ESP_OK;
+}
+
+void matterSetReportCallback(void *ctx, haus_matter_report_fn cb, void *hub_ctx) {
+    auto *s = static_cast<MatterState *>(ctx);
+    if (!s) return;
+    s->reportCb = cb;
+    s->reportCtx = hub_ctx;
 }
 
 bool matterRemoveNode(void *ctx, uint64_t node_id) {
     auto *s = static_cast<MatterState *>(ctx);
-    if (s == nullptr || !s->ready || node_id == 0U) return false;
+    if (!s || !s->ready || node_id == 0U) return false;
     esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
-    // Operational Credentials cluster = 0x003E, RemoveFabric command = 0x000A on root endpoint 0.
-    char arg[32];
-    std::snprintf(arg, sizeof arg, "{\"0\":%u}", 1U);
-    return esp_matter::controller::send_invoke_cluster_command(node_id, 0U, 0x003EU, 0x000AU, arg) == ESP_OK;
+    for (auto &slot : s->subs) {
+        if (slot.client != nullptr && slot.nodeId == node_id) {
+            auto *c = slot.client;
+            auto *op = slot.op;
+            slot = SubSlot{};
+            chip::Platform::Delete(c);
+            if (op != nullptr) chip::Platform::Delete(op);
+        }
+    }
+    return esp_matter::controller::matter_controller_client::get_instance().unpair(node_id) == ESP_OK;
 }
 
 } // namespace
 
 extern "C" bool haus_esp_matter_init(haus_matter_port_t *out_port, uint64_t fabric_id, uint64_t controller_node_id) {
-    if (out_port == nullptr) return false;
+    if (out_port == nullptr || fabric_id == 0U || controller_node_id == 0U) return false;
     std::memset(out_port, 0, sizeof *out_port);
+    if (!g_matter.opMutex) g_matter.opMutex = xSemaphoreCreateMutex();
+    if (!g_matter.commSem) g_matter.commSem = xSemaphoreCreateBinary();
+    if (!g_matter.ioSem) g_matter.ioSem = xSemaphoreCreateBinary();
+    if (!g_matter.opMutex || !g_matter.commSem || !g_matter.ioSem) return false;
+
     if (esp_matter::start(onMatterEvent) != ESP_OK) return false;
     esp_err_t ctrl_err = ESP_FAIL;
     esp_err_t comm_err = ESP_FAIL;
@@ -106,6 +210,8 @@ extern "C" bool haus_esp_matter_init(haus_matter_port_t *out_port, uint64_t fabr
     out_port->commission_on_network = matterCommissionOnNetwork;
     out_port->write_on_off = matterWriteOnOff;
     out_port->read_on_off = matterReadOnOff;
+    out_port->subscribe_on_off = matterSubscribeOnOff;
+    out_port->set_report_callback = matterSetReportCallback;
     out_port->remove_node = matterRemoveNode;
     return true;
 }

@@ -449,29 +449,24 @@ bool haus_hub_mqtt_configure(haus_hub_t *hub, const haus_net_addr_t *broker, con
 }
 
 bool haus_hub_hap_store_peer(haus_hub_t *hub, uint32_t device_id, const haus_hap_peer_t *peer) {
-    if (hub == nullptr || !hub->booted || peer == nullptr || device_id == 0U) return false;
-    haus_hub_hap_slot_t *slot = nullptr;
-    for (auto &p : hub->hap_peers) {
-        if (p.in_use && p.device_id == device_id) {
-            slot = &p;
-            break;
-        }
-        if (!p.in_use && slot == nullptr) slot = &p;
+    return hub != nullptr && hub->booted && peer != nullptr && device_id != 0U &&
+           hapStorePeerImpl(*hub, device_id, *peer);
+}
+
+bool haus_hub_matter_fabric_get_or_create(haus_hub_t *hub, uint64_t *out_fabric_id, uint64_t *out_controller_node_id) {
+    return hub != nullptr && hub->booted && out_fabric_id != nullptr && out_controller_node_id != nullptr &&
+           matterFabricGetOrCreateImpl(*hub, *out_fabric_id, *out_controller_node_id);
+}
+
+bool haus_hub_report_matter_on_off(haus_hub_t *hub, uint64_t node_id, uint16_t endpoint_id, bool on, uint64_t now_ms) {
+    if (hub == nullptr || !hub->booted || node_id == 0U) return false;
+    for (const auto &m : hub->device_meta) {
+        if (!m.in_use || m.matter_node_id != node_id) continue;
+        const std::uint16_t ep = m.channel == 0U ? 1U : m.channel;
+        if (endpoint_id != 0U && ep != endpoint_id) continue;
+        return applyState(*hub, m.device_id, HAUS_PROP_ON_OFF, on ? 1 : 0, 2U, now_ms);
     }
-    if (slot == nullptr) return false;
-    slot->in_use = true;
-    slot->device_id = device_id;
-    slot->peer = *peer;
-    if (!hub->store.mounted) return true;
-    std::array<std::uint8_t, HAUS_HAP_RECORD_MAX> buf{};
-    const std::size_t n = haus_hap_peer_encode(peer, buf.data(), buf.size());
-    if (n == 0U) return false;
-    char key[24];
-    std::snprintf(key, sizeof key, "%lu", static_cast<unsigned long>(device_id));
-    const bool ok =
-        haus_domain_put(&hub->store, HAUS_REC_HAP_PEER, key, buf.data(), n, true, nullptr) == HAUS_STORE_OK;
-    haus::crypto::zeroize(buf);
-    return ok;
+    return false;
 }
 
 void haus_hub_on_wifi_got_ip(haus_hub_t *hub, uint64_t now_ms, bool wan_reachable) {

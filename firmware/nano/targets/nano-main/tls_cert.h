@@ -62,7 +62,7 @@ static void haus_device_tls_free(haus_device_tls_t *tls) {
     memset(tls, 0, sizeof(*tls));
 }
 
-static bool haus_device_tls_generate(const char *hub_id, haus_device_tls_t *out) {
+static __attribute__((noinline)) bool haus_device_tls_generate(const char *hub_id, haus_device_tls_t *out) {
     mbedtls_pk_context key;
     mbedtls_x509write_cert crt;
     mbedtls_pk_init(&key);
@@ -118,7 +118,7 @@ static bool haus_device_tls_generate(const char *hub_id, haus_device_tls_t *out)
     return ok;
 }
 
-static bool haus_device_tls_load_or_create(haus_hub_t *hub, haus_device_tls_t *out) {
+static __attribute__((noinline)) bool haus_device_tls_load_or_create(haus_hub_t *hub, haus_device_tls_t *out) {
     if (!hub || !out) return false;
     memset(out, 0, sizeof(*out));
     uint8_t *cbuf = (uint8_t *)malloc(HAUS_TLS_CERT_MAX);

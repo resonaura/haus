@@ -16,16 +16,18 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "sdkconfig.h"
 #include "esp_event.h"
-#include "esp_srp.h"
 #include "esp_timer.h"
-#include "freertos/FreeRTOS.h"
-#include "freertos/semphr.h"
 #include "haus/crypto/sha256.h"
 #include "haus/runtime/hub.h"
+#if defined(CONFIG_ESP_WIFI_ENABLED) || defined(CONFIG_ESP_HOST_WIFI_ENABLED)
+#include "esp_srp.h"
 #include "wifi_provisioning/manager.h"
 #include "wifi_provisioning/scheme_softap.h"
+#endif
 
+#if defined(CONFIG_ESP_WIFI_ENABLED) || defined(CONFIG_ESP_HOST_WIFI_ENABLED)
 #define HAUS_PROV_SRP_USER "haus"
 #define HAUS_PROV_SRP_SALT_LEN 16
 
@@ -97,7 +99,8 @@ static void haus_nano_prov_event_cb(void *user_data, wifi_prov_cb_event_t event,
     }
 }
 
-static bool haus_nano_prov_start(haus_hub_t *hub, SemaphoreHandle_t lock, void *https_server_handle,
+/* https_server_handle MUST be `&httpd_handle_t` (pointer to httpd_handle_t), as required by protocomm_httpd. */
+static __attribute__((noinline)) bool haus_nano_prov_start(haus_hub_t *hub, SemaphoreHandle_t lock, void *https_server_handle_ptr,
                                  const char *ap_ssid, const char *ap_pass, uint64_t now_ms,
                                  void (*on_provisioned)(void)) {
     if (!hub || !ap_ssid || !ap_pass) return false;
@@ -123,8 +126,8 @@ static bool haus_nano_prov_start(haus_hub_t *hub, SemaphoreHandle_t lock, void *
     g_nano_prov.sec2.verifier = g_nano_prov.srp_verifier;
     g_nano_prov.sec2.verifier_len = (uint16_t)verifier_len;
 
-    if (https_server_handle != NULL) {
-        wifi_prov_scheme_softap_set_httpd_handle(https_server_handle);
+    if (https_server_handle_ptr != NULL) {
+        wifi_prov_scheme_softap_set_httpd_handle(https_server_handle_ptr);
     }
     wifi_prov_mgr_config_t mcfg = {
         .scheme = wifi_prov_scheme_softap,
@@ -146,3 +149,25 @@ static bool haus_nano_prov_start(haus_hub_t *hub, SemaphoreHandle_t lock, void *
     printf("haus provisioning protocomm-sec2 softap=%s (NO Bluetooth)\n", ap_ssid);
     return true;
 }
+#else
+typedef struct {
+    bool active;
+} haus_nano_prov_t;
+static haus_nano_prov_t g_nano_prov = {false};
+static void haus_nano_prov_stop(void) { g_nano_prov.active = false; }
+/* https_server_handle MUST be `&httpd_handle_t` (pointer to httpd_handle_t), as required by protocomm_httpd. */
+static __attribute__((noinline)) bool haus_nano_prov_start(haus_hub_t *hub, SemaphoreHandle_t lock, void *https_server_handle_ptr,
+                                 const char *ap_ssid, const char *ap_pass, uint64_t now_ms,
+                                 void (*on_provisioned)(void)) {
+    (void)hub;
+    (void)lock;
+    (void)https_server_handle_ptr;
+    (void)ap_ssid;
+    (void)ap_pass;
+    (void)now_ms;
+    (void)on_provisioned;
+    /* ESP-IDF v5.5.4 wifi_provisioning omits manager/softap on ESP_WIFI_REMOTE targets (P4);
+     * caller uses WPA2-PSK SoftAP + AP-bound HTTPS /api/provisioning/wifi with PoP + rate limit. */
+    return false;
+}
+#endif

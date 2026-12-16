@@ -172,19 +172,22 @@ static size_t haus_mdns_build_response(const haus_nano_mdns_t *m, uint32_t ttl, 
     return pos + 14U;
 }
 
-static void haus_mdns_send_packet(const haus_nano_mdns_t *m, uint32_t ttl,
+static __attribute__((noinline)) void haus_mdns_send_packet(const haus_nano_mdns_t *m, uint32_t ttl,
                                   const struct sockaddr_in *unicast_dst) {
     if (!m || m->sock < 0) return;
-    uint8_t pkt[768];
-    size_t len = haus_mdns_build_response(m, ttl, pkt, sizeof(pkt));
-    if (len == 0U) return;
-    struct sockaddr_in mcast;
-    memset(&mcast, 0, sizeof(mcast));
-    mcast.sin_family = AF_INET;
-    mcast.sin_port = htons(5353U);
-    mcast.sin_addr.s_addr = inet_addr("224.0.0.251");
-    const struct sockaddr_in *dst = unicast_dst ? unicast_dst : &mcast;
-    (void)sendto(m->sock, pkt, len, 0, (const struct sockaddr *)dst, sizeof(*dst));
+    uint8_t *pkt = (uint8_t *)malloc(768U);
+    if (!pkt) return;
+    size_t len = haus_mdns_build_response(m, ttl, pkt, 768U);
+    if (len > 0U) {
+        struct sockaddr_in mcast;
+        memset(&mcast, 0, sizeof(mcast));
+        mcast.sin_family = AF_INET;
+        mcast.sin_port = htons(5353U);
+        mcast.sin_addr.s_addr = inet_addr("224.0.0.251");
+        const struct sockaddr_in *dst = unicast_dst ? unicast_dst : &mcast;
+        (void)sendto(m->sock, pkt, len, 0, (const struct sockaddr *)dst, sizeof(*dst));
+    }
+    free(pkt);
 }
 
 static bool haus_mdns_open_socket(haus_nano_mdns_t *m) {
@@ -263,7 +266,7 @@ static void haus_nano_mdns_goodbye(void) {
     }
 }
 
-static void haus_nano_mdns_start(const char *hub_id, const char *home_id, const char *product,
+static __attribute__((noinline)) void haus_nano_mdns_start(const char *hub_id, const char *home_id, const char *product,
                                  const char *tls_fp, uint32_t caps_rev, uint32_t ipv4_be,
                                  uint16_t port, uint64_t now_ms) {
     if (!hub_id || !product || ipv4_be == 0U) return;
@@ -280,8 +283,8 @@ static void haus_nano_mdns_start(const char *hub_id, const char *home_id, const 
     }
     size_t idlen = strlen(hub_id);
     const char *tail = idlen >= 8U ? hub_id + idlen - 8U : hub_id;
-    snprintf(g_nano_mdns.inst, sizeof(g_nano_mdns.inst), "haus-%s", tail);
-    snprintf(g_nano_mdns.host, sizeof(g_nano_mdns.host), "haus-%s", tail);
+    snprintf(g_nano_mdns.inst, sizeof(g_nano_mdns.inst), "haus-%.8s", tail);
+    snprintf(g_nano_mdns.host, sizeof(g_nano_mdns.host), "haus-%.8s", tail);
     g_nano_mdns.caps_rev = caps_rev;
     g_nano_mdns.ipv4_be = ipv4_be;
     g_nano_mdns.port = port;
@@ -292,18 +295,21 @@ static void haus_nano_mdns_start(const char *hub_id, const char *home_id, const 
     haus_mdns_send_packet(&g_nano_mdns, HAUS_MDNS_TTL_SEC, NULL);
 }
 
-static void haus_nano_mdns_poll(uint64_t now_ms) {
+static __attribute__((noinline)) void haus_nano_mdns_poll(uint64_t now_ms) {
     if (!g_nano_mdns.active || g_nano_mdns.sock < 0) return;
-    uint8_t rx[512];
-    for (int i = 0; i < 8; ++i) {
-        struct sockaddr_in src;
-        socklen_t slen = sizeof(src);
-        ssize_t n = recvfrom(g_nano_mdns.sock, rx, sizeof(rx), 0, (struct sockaddr *)&src, &slen);
-        if (n <= 0) break;
-        bool unicast = false;
-        if (haus_mdns_query_matches(rx, (size_t)n, &g_nano_mdns, &unicast)) {
-            haus_mdns_send_packet(&g_nano_mdns, HAUS_MDNS_TTL_SEC, unicast ? &src : NULL);
+    uint8_t *rx = (uint8_t *)malloc(512U);
+    if (rx) {
+        for (int i = 0; i < 8; ++i) {
+            struct sockaddr_in src;
+            socklen_t slen = sizeof(src);
+            ssize_t n = recvfrom(g_nano_mdns.sock, rx, 512U, 0, (struct sockaddr *)&src, &slen);
+            if (n <= 0) break;
+            bool unicast = false;
+            if (haus_mdns_query_matches(rx, (size_t)n, &g_nano_mdns, &unicast)) {
+                haus_mdns_send_packet(&g_nano_mdns, HAUS_MDNS_TTL_SEC, unicast ? &src : NULL);
+            }
         }
+        free(rx);
     }
     if (now_ms >= g_nano_mdns.last_announce_ms + HAUS_MDNS_REFRESH_MS) {
         g_nano_mdns.last_announce_ms = now_ms;

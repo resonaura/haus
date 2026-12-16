@@ -84,6 +84,8 @@ jobs:
           - esp32s3-0m-combined
           - esp32s3-8m-combined
           - esp32s3-8m-ble
+          - prod-esp32-matter
+          - prod-esp32s3-matter
     steps:
       - name: Install build prerequisites
         run: |
@@ -123,12 +125,19 @@ jobs:
               overflow=$(grep -o "overflowed by [0-9]* bytes" matter-build.log | head -n 1)
               echo "### $PROFILE: expected dram0_0_seg overflow reproduced ($overflow)" >> "$GITHUB_STEP_SUMMARY"
               ;;
+            prod-esp32-matter)
+              HAUS_ENABLE_MATTER=1 bash firmware/nano/tools/build.sh main esp32
+              ;;
+            prod-esp32s3-matter)
+              HAUS_ENABLE_MATTER=1 bash firmware/nano/tools/build.sh main esp32s3
+              ;;
             *) bash firmware/nano/experiments/matter/build-matter-exp.sh "$PROFILE" ;;
           esac
       - name: Record image size
         if: matrix.profile != 'esp32-0m-onnet' && matrix.profile != 'esp32-0m-ble'
         run: |
-          for report in .cache/nano/experiments/matter-*/size.txt; do
+          for report in .cache/nano/experiments/matter-*/size.txt .cache/nano/nano-main-*-matter/size.txt; do
+            [ -f "$report" ] || continue
             echo "### ${{ matrix.profile }} ($report)" >> "$GITHUB_STEP_SUMMARY"
             head -n 16 "$report" >> "$GITHUB_STEP_SUMMARY"
           done

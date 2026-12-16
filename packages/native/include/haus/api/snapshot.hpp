@@ -168,7 +168,7 @@ inline void writeSyncSnapshot(haus_hub_t &hub, std::string_view stream, std::str
                 const auto &sc = hub.automations.scenes[i];
                 if (!first) w.put(',');
                 first = false;
-                char idBuf[24], recId[32];
+                char idBuf[16], recId[48];
                 std::snprintf(idBuf, sizeof idBuf, "%lu", static_cast<unsigned long>(sc.scene_id));
                 std::snprintf(recId, sizeof recId, "scene:%s", idBuf);
                 w.put('{');
@@ -188,7 +188,7 @@ inline void writeSyncSnapshot(haus_hub_t &hub, std::string_view stream, std::str
                 if (!sc.in_use || w.size + 180U >= w.out.size()) continue;
                 if (!first) w.put(',');
                 first = false;
-                char idBuf[24], recId[32];
+                char idBuf[16], recId[48];
                 std::snprintf(idBuf, sizeof idBuf, "%lu", static_cast<unsigned long>(sc.schedule_id));
                 std::snprintf(recId, sizeof recId, "schedule:%s", idBuf);
                 w.put('{');

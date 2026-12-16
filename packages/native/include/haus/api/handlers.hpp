@@ -210,14 +210,31 @@ inline bool handleCommissioning(haus_hub_t &hub, std::string_view method, std::s
         }
         haus_camera_evidence_t ev{};
         ev.homekit_category = -1;
+        haus_net_addr_t peerAddr{};
         if (!hub.matter.commission_on_network(hub.matter.ctx, static_cast<std::uint64_t>(nodeId),
-                                              static_cast<std::uint32_t>(pin), static_cast<std::uint16_t>(disc), &ev)) {
+                                              static_cast<std::uint32_t>(pin), static_cast<std::uint16_t>(disc), &ev,
+                                              &peerAddr)) {
             writeError(res, 502U, "matter_commissioning_failed");
             return true;
         }
+        if (peerAddr.family == HAUS_ADDR_NONE) {
+            const char *host = body.str("host");
+            std::int64_t mport = 5540;
+            (void)body.hasInt("port", mport);
+            if (host == nullptr || mport <= 0 || mport > 65535 ||
+                !parseIpv4(host, static_cast<std::uint16_t>(mport), peerAddr)) {
+                if (hub.matter.remove_node != nullptr)
+                    (void)hub.matter.remove_node(hub.matter.ctx, static_cast<std::uint64_t>(nodeId));
+                writeError(res, 502U, "matter_peer_address_unresolved");
+                return true;
+            }
+        }
+        std::int64_t matterEp = 1;
+        (void)body.hasInt("endpoint", matterEp);
         haus_hub_device_spec_t spec{};
         spec.proto = HAUS_PROTO_MATTER_WIFI;
-        spec.addr = haus_addr_ipv4(127, 0, 0, 1, 5540U);
+        spec.addr = peerAddr;
+        spec.channel = static_cast<std::uint8_t>(matterEp > 0 && matterEp <= 255 ? matterEp : 1);
         spec.name = body.str("name") != nullptr ? body.str("name") : "Matter Device";
         char sid[32] = "matter-";
         {
@@ -243,8 +260,13 @@ inline bool handleCommissioning(haus_hub_t &hub, std::string_view method, std::s
             return true;
         }
         if (adm != HAUS_ADMIT_OK) {
+            if (hub.matter.remove_node != nullptr)
+                (void)hub.matter.remove_node(hub.matter.ctx, static_cast<std::uint64_t>(nodeId));
             writeError(res, 400U, "matter_admission_failed");
             return true;
+        }
+        if (hub.matter.subscribe_on_off != nullptr) {
+            (void)hub.matter.subscribe_on_off(hub.matter.ctx, static_cast<std::uint64_t>(nodeId), spec.channel);
         }
         w.text("{\"id\":");
         w.decimal(assigned);

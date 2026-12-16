@@ -76,14 +76,19 @@ typedef enum {
 typedef void (*haus_hub_live_fn)(void *ctx, haus_live_event_kind_t kind, uint32_t entity_id,
                                  const char *detail);
 
+typedef void (*haus_matter_report_fn)(void *hub_ctx, uint64_t node_id, uint16_t endpoint_id, bool on);
+
 /** Pluggable real Matter controller port (wired to esp_matter@1.6.1 on firmware, or mock on host). */
 typedef struct {
     void *ctx;
     bool (*is_ready)(void *ctx);
     bool (*commission_on_network)(void *ctx, uint64_t node_id, uint32_t setup_pin,
-                                  uint16_t discriminator, haus_camera_evidence_t *out_evidence);
+                                  uint16_t discriminator, haus_camera_evidence_t *out_evidence,
+                                  haus_net_addr_t *out_peer_addr);
     bool (*write_on_off)(void *ctx, uint64_t node_id, uint16_t endpoint_id, bool on);
     bool (*read_on_off)(void *ctx, uint64_t node_id, uint16_t endpoint_id, bool *out_on);
+    bool (*subscribe_on_off)(void *ctx, uint64_t node_id, uint16_t endpoint_id);
+    void (*set_report_callback)(void *ctx, haus_matter_report_fn cb, void *hub_ctx);
     bool (*remove_node)(void *ctx, uint64_t node_id);
 } haus_matter_port_t;
 
@@ -158,7 +163,6 @@ typedef struct {
     bool nvs_encrypted;
     bool allow_loopback; /* false in production; true only in isolated host loopback tests */
     haus_matter_port_t matter;
-    haus_cluster_t cluster;
     haus_hub_live_fn on_live;
     void *live_ctx;
 } haus_hub_config_t;
@@ -287,6 +291,14 @@ bool haus_hub_mqtt_configure(haus_hub_t *hub, const haus_net_addr_t *broker, con
 
 /** Persists a paired HomeKit accessory for `device_id` so pairings survive reboots. */
 bool haus_hub_hap_store_peer(haus_hub_t *hub, uint32_t device_id, const haus_hap_peer_t *peer);
+
+/** Loads or generates persistent Matter controller fabric_id and controller_node_id in domain store. */
+bool haus_hub_matter_fabric_get_or_create(haus_hub_t *hub, uint64_t *out_fabric_id,
+                                          uint64_t *out_controller_node_id);
+
+/** Applies a Matter subscription/read reported On/Off state update into state cache and automations. */
+bool haus_hub_report_matter_on_off(haus_hub_t *hub, uint64_t node_id, uint16_t endpoint_id,
+                                   bool on, uint64_t now_ms);
 
 /** Wi-Fi lifecycle notifications integrated with recovery FSM and post-reconnect reconciliation. */
 void haus_hub_on_wifi_got_ip(haus_hub_t *hub, uint64_t now_ms, bool wan_reachable);

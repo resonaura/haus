@@ -77,8 +77,9 @@ static esp_netif_t *g_ap_netif;
 static uint32_t g_boot_ready_ms;
 static bool g_sta_started;
 
-static bool load_or_create_storage_key(uint8_t out_key[HAUS_TRUST_KEY_BYTES], bool nvs_encrypted,
-                                       haus_trust_domain_t domain) {
+static __attribute__((noinline)) bool load_or_create_storage_key(uint8_t out_key[HAUS_TRUST_KEY_BYTES],
+                                                               bool nvs_encrypted,
+                                                               haus_trust_domain_t domain) {
     /* Production profiles must never silently persist the master storage key in plaintext NVS. */
     if (domain == HAUS_DOMAIN_PROD && !nvs_encrypted) {
         printf("haus security FATAL: PROD profile requires CONFIG_NVS_ENCRYPTION + nvs_keys\n");
@@ -103,7 +104,7 @@ static bool load_or_create_storage_key(uint8_t out_key[HAUS_TRUST_KEY_BYTES], bo
     return true;
 }
 
-static void start_wifi_sta_with_creds(void) {
+static __attribute__((noinline)) void start_wifi_sta_with_creds(void) {
     if (!g_hub || !g_hub->auth.wifi.configured) return;
     wifi_config_t wcfg;
     memset(&wcfg, 0, sizeof(wcfg));
@@ -123,13 +124,13 @@ static void start_wifi_sta_with_creds(void) {
 
 static void on_wifi_provisioned_cb(void);
 
-static void start_softap_provisioning(uint64_t now_ms) {
+static __attribute__((noinline)) void start_softap_provisioning(uint64_t now_ms) {
     if (!g_hub) return;
     char ap_ssid[32];
     size_t id_len = strlen(g_hub->auth.identity.hub_id);
     const char *tail = id_len >= 4U ? g_hub->auth.identity.hub_id + id_len - 4U : "0000";
     snprintf(ap_ssid, sizeof(ap_ssid), "Haus-Nano-%s", tail);
-    if (haus_nano_prov_start(g_hub, g_hub_lock, g_http.server, ap_ssid,
+    if (haus_nano_prov_start(g_hub, g_hub_lock, &g_http.server, ap_ssid,
                              g_hub->auth.identity.setup_pop, now_ms, on_wifi_provisioned_cb)) {
         g_sta_started = true;
         return;
@@ -156,6 +157,46 @@ static void on_wifi_provisioned_cb(void) {
     printf("haus wifi provisioned; switching to STA mode\n");
     haus_nano_prov_stop();
     start_wifi_sta_with_creds();
+}
+
+#if defined(HAUS_ENABLE_MATTER)
+static void on_matter_reported_on_off(void *hub_ctx, uint64_t node_id, uint16_t endpoint_id,
+                                      bool on) {
+    (void)hub_ctx;
+    if (!g_hub) return;
+    uint64_t now_ms = (uint64_t)(esp_timer_get_time() / 1000LL);
+    if (g_hub_lock) xSemaphoreTake(g_hub_lock, portMAX_DELAY);
+    (void)haus_hub_report_matter_on_off(g_hub, node_id, endpoint_id, on, now_ms);
+    if (g_hub_lock) xSemaphoreGive(g_hub_lock);
+}
+#endif
+
+static void resubscribe_matter_devices(void) {
+    if (!g_hub) return;
+    uint64_t nodes[HAUS_LOCAL_MAX_DEVICES];
+    uint16_t eps[HAUS_LOCAL_MAX_DEVICES];
+    size_t count = 0U;
+    haus_matter_port_t mport;
+    if (g_hub_lock) xSemaphoreTake(g_hub_lock, portMAX_DELAY);
+    mport = g_hub->matter;
+    if (mport.subscribe_on_off && mport.is_ready && mport.is_ready(mport.ctx)) {
+        for (size_t i = 0U; i < HAUS_LOCAL_MAX_DEVICES; ++i) {
+            if (!g_hub->devices.slots[i].in_use) continue;
+            uint8_t pr = g_hub->devices.slots[i].proto;
+            if (pr != HAUS_PROTO_MATTER_WIFI && pr != HAUS_PROTO_MATTER_EXT_THREAD) continue;
+            const haus_hub_device_meta_t *m =
+                haus_hub_device_meta(g_hub, g_hub->devices.slots[i].device_id);
+            if (m && m->matter_node_id != 0U && count < HAUS_LOCAL_MAX_DEVICES) {
+                nodes[count] = m->matter_node_id;
+                eps[count] = m->channel == 0U ? 1U : m->channel;
+                count++;
+            }
+        }
+    }
+    if (g_hub_lock) xSemaphoreGive(g_hub_lock);
+    for (size_t i = 0U; i < count; ++i) {
+        (void)mport.subscribe_on_off(mport.ctx, nodes[i], eps[i]);
+    }
 }
 
 static void on_wifi_retry_timer(void *arg) {
@@ -207,6 +248,9 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
                                  g_hub->caps_rev, ip->ip_info.ip.addr, HAUS_NANO_HTTPS_PORT,
                                  now_ms);
         }
+        if (g_hub_lock) xSemaphoreGive(g_hub_lock);
+        resubscribe_matter_devices();
+        return;
     } else if (base == IP_EVENT && id == IP_EVENT_STA_LOST_IP) {
         haus_nano_mdns_goodbye();
         (void)haus_hub_on_wifi_lost(g_hub, HAUS_REC_REASON_IP_LOST, now_ms);
@@ -219,7 +263,7 @@ static void on_tick_timer(void *arg) {
     if (g_main_task) xTaskNotifyGive(g_main_task);
 }
 
-static void report_metrics(const char *phase, int stage_idx) {
+static __attribute__((noinline)) void report_metrics(const char *phase, int stage_idx) {
     if (!g_hub) return;
     haus_runtime_metrics_t m;
     memset(&m, 0, sizeof(m));
@@ -256,7 +300,7 @@ static void report_metrics(const char *phase, int stage_idx) {
         (unsigned long)g_hub->journal.stats.head_seq, (unsigned long)state_gen);
 }
 
-void app_main(void) {
+static __attribute__((noinline)) void nano_boot_hub_and_banner(uint64_t now_ms) {
     haus_nvs_posture_t nvs;
     ESP_ERROR_CHECK(haus_nvs_init_safe(&nvs));
     const esp_partition_t *running = esp_ota_get_running_partition();
@@ -270,7 +314,6 @@ void app_main(void) {
     if (!g_hub) abort();
     g_hub_lock = xSemaphoreCreateMutex();
 
-    uint64_t now_ms = (uint64_t)(esp_timer_get_time() / 1000LL);
     haus_hub_config_t hcfg;
     memset(&hcfg, 0, sizeof(hcfg));
     (void)haus_esp_domain_bind(&g_domain_ctx, &hcfg.domain_flash);
@@ -280,11 +323,6 @@ void app_main(void) {
     if (!load_or_create_storage_key(hcfg.storage_key, hcfg.nvs_encrypted, hcfg.trust_domain)) abort();
     hcfg.on_live = haus_nano_live_broadcast;
     hcfg.live_ctx = &g_http;
-#if defined(HAUS_ENABLE_MATTER)
-    if (haus_esp_matter_init(&hcfg.matter, 1ULL, 112233ULL)) {
-        printf("haus matter controller ready (NO-BT on-network commissioner)\n");
-    }
-#endif
 
     if (!haus_hub_boot(g_hub, &hcfg, now_ms)) abort();
     haus_zeroize(hcfg.storage_key, sizeof(hcfg.storage_key));
@@ -309,7 +347,9 @@ void app_main(void) {
                caps_json);
     }
     free(caps_json);
+}
 
+static __attribute__((noinline)) void nano_init_wifi_and_matter(void) {
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
     if (!esp_netif_create_default_wifi_sta()) abort();
@@ -327,6 +367,26 @@ void app_main(void) {
     winit.nvs_enable = false;
     ESP_ERROR_CHECK(esp_wifi_init(&winit));
     ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
+
+#if defined(HAUS_ENABLE_MATTER)
+    uint64_t matter_fabric_id = 0U;
+    uint64_t matter_node_id = 0U;
+    if (haus_hub_matter_fabric_get_or_create(g_hub, &matter_fabric_id, &matter_node_id) &&
+        haus_esp_matter_init(&g_hub->matter, matter_fabric_id, matter_node_id)) {
+        if (g_hub->matter.set_report_callback) {
+            g_hub->matter.set_report_callback(g_hub->matter.ctx, on_matter_reported_on_off, g_hub);
+        }
+        printf("haus matter controller ready fabric=%08lx%08lx node=%08lx%08lx (NO-BT on-network)\n",
+               (unsigned long)(matter_fabric_id >> 32), (unsigned long)(matter_fabric_id & 0xffffffffUL),
+               (unsigned long)(matter_node_id >> 32), (unsigned long)(matter_node_id & 0xffffffffUL));
+    }
+#endif
+}
+
+void app_main(void) {
+    uint64_t now_ms = (uint64_t)(esp_timer_get_time() / 1000LL);
+    nano_boot_hub_and_banner(now_ms);
+    nano_init_wifi_and_matter();
 
     g_boot_ready_ms = (uint32_t)(esp_timer_get_time() / 1000LL);
     report_metrics("boot", (int)HAUS_MEM_STAGE_BOOT);

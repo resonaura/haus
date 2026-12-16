@@ -21,14 +21,17 @@ variant=$role
 role=${role%-c6}
 image=nano-$role
 region=${HAUS_REGION:-}
-out=$cache/nano-$variant-$chip${region:+-$region}
+matter=${HAUS_ENABLE_MATTER:-0}
+matter_suffix=""
+if [ "$matter" = 1 ]; then matter_suffix="-matter"; fi
+out=$cache/nano-$variant-$chip${region:+-$region}${matter_suffix}
 src=$nano/targets/$image
 mkdir -p "$out/main"
 cd "$out"
 cp "$nano/targets/CMakeLists.txt" "$nano/targets/sodium.cmake" .
 node "$root/packages/native/tools/health.ts" --check
 cp "$src/main.c" main/
-for extra_src in "$src"/*.h "$src"/*.cpp; do [ -f "$extra_src" ] && cp "$extra_src" main/; done
+for extra_src in "$src"/*.h "$src"/*.hpp "$src"/*.cpp; do [ -f "$extra_src" ] && cp "$extra_src" main/; done
 if [ "$role" = main ] || [ "$role" = net ]; then
   # Native core headers. main builds every C ABI unit (main/CMakeLists.txt globs native/); the
   # network coprocessor builds only the health frames it answers.
@@ -107,8 +110,27 @@ CONFIG_MBEDTLS_CHACHA20_C=y
 CONFIG_MBEDTLS_POLY1305_C=y
 CONFIG_MBEDTLS_CHACHAPOLY_C=y
 CONFIG_MBEDTLS_HKDF_C=y
+CONFIG_MBEDTLS_DYNAMIC_BUFFER=y
 CONFIG_MBEDTLS_ECP_DP_SECP256R1_ENABLED=y
+CONFIG_MBEDTLS_ECP_DP_CURVE25519_ENABLED=y
+CONFIG_MBEDTLS_ECP_DP_SECP192R1_ENABLED=n
+CONFIG_MBEDTLS_ECP_DP_SECP224R1_ENABLED=n
+CONFIG_MBEDTLS_ECP_DP_SECP384R1_ENABLED=n
+CONFIG_MBEDTLS_ECP_DP_SECP521R1_ENABLED=n
+CONFIG_MBEDTLS_ECP_DP_SECP192K1_ENABLED=n
+CONFIG_MBEDTLS_ECP_DP_SECP224K1_ENABLED=n
+CONFIG_MBEDTLS_ECP_DP_SECP256K1_ENABLED=n
+CONFIG_MBEDTLS_ECP_DP_BP256R1_ENABLED=n
+CONFIG_MBEDTLS_ECP_DP_BP384R1_ENABLED=n
+CONFIG_MBEDTLS_ECP_DP_BP512R1_ENABLED=n
 CONFIG_MBEDTLS_ECDSA_C=y
+CONFIG_MBEDTLS_GCM_SUPPORT_NON_AES_CIPHER=n
+CONFIG_MBEDTLS_KEY_EXCHANGE_RSA=n
+CONFIG_MBEDTLS_KEY_EXCHANGE_ECDH_RSA=n
+CONFIG_MBEDTLS_KEY_EXCHANGE_ECDH_ECDSA=n
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_FULL=n
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_CMN=y
+CONFIG_ESP_WIFI_ENTERPRISE_SUPPORT=n
 CONFIG_ESP_HTTPS_SERVER_ENABLE=y
 CONFIG_ESP_PROTOCOMM_SUPPORT_SECURITY_VERSION_2=y
 CONFIG_ESP_PROTOCOMM_SUPPORT_SECURITY_VERSION_1=n
@@ -120,7 +142,7 @@ EOF
 file(GLOB haus_native "${CMAKE_CURRENT_LIST_DIR}/native/*.cpp")
 idf_component_register(SRCS "main.c" "matter.cpp" ${haus_native} INCLUDE_DIRS "." "net" "kitsune")
 EOF
-  if [ "${HAUS_ENABLE_MATTER:-0}" = 1 ]; then
+  if [ "$matter" = 1 ]; then
     cat >> sdkconfig.defaults <<'EOF'
 CONFIG_ESP_MATTER_ENABLE_MATTER_SERVER=n
 CONFIG_ESP_MATTER_CONTROLLER_ENABLE=y
@@ -129,9 +151,34 @@ CONFIG_ENABLE_CHIP_CONTROLLER_BUILD=y
 CONFIG_ENABLE_CHIP_SHELL=n
 CONFIG_WIFI_NETWORK_COMMISSIONING_DRIVER=n
 CONFIG_ENABLE_CHIPOBLE=n
+CONFIG_LWIP_IPV6=y
+CONFIG_LWIP_IPV6_AUTOCONFIG=y
+CONFIG_LWIP_IPV6_NUM_ADDRESSES=6
+CONFIG_LWIP_HOOK_IP6_ROUTE_DEFAULT=y
+CONFIG_LWIP_HOOK_ND6_GET_GW_DEFAULT=y
+CONFIG_NUM_UDP_ENDPOINTS=16
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
 CONFIG_CHIP_TASK_STACK_SIZE=10240
 EOF
+    if [ "$chip" = esp32 ]; then
+      cat >> sdkconfig.defaults <<'EOF'
+CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=4
+CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=12
+CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM=12
+CONFIG_ESP_WIFI_AMPDU_TX_ENABLED=n
+CONFIG_ESP_WIFI_AMPDU_RX_ENABLED=n
+CONFIG_LWIP_MAX_SOCKETS=10
+CONFIG_LWIP_TCP_RECVMBOX_SIZE=6
+CONFIG_LWIP_UDP_RECVMBOX_SIZE=6
+CONFIG_ESP_SYSTEM_EVENT_TASK_STACK_SIZE=2560
+CONFIG_LWIP_TCPIP_TASK_STACK_SIZE=2560
+EOF
+    else
+      cat >> sdkconfig.defaults <<'EOF'
+CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
+CONFIG_ESP_MATTER_MEM_ALLOC_MODE_EXTERNAL=y
+EOF
+    fi
     printf 'target_compile_definitions(${COMPONENT_LIB} PRIVATE HAUS_ENABLE_MATTER=1 CHIP_HAVE_CONFIG_H)\n' >> main/CMakeLists.txt
   fi
   if [ -n "$drv_defs" ]; then
@@ -165,8 +212,8 @@ if [[ "$role" == net || "$role" == main ]]; then
     fi
   fi
 fi
-lock="$nano/targets/$role-$chip.lock"
-if [ -f "$lock" ]; then
+lock="$nano/targets/$role-$chip${matter_suffix}.lock"
+if [ -f "$lock" ] && [ "${HAUS_UPDATE_LOCK:-0}" != 1 ]; then
   python -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).read_text().replace("@CACHE@",sys.argv[2]),end="")' "$lock" "$cache" > dependencies.lock
   cp dependencies.lock expected.lock
 fi
@@ -176,8 +223,39 @@ prefix=riscv32-esp-elf
 if [ "$chip" = esp32 ]; then prefix=xtensa-esp32-elf; fi
 if [ "$chip" = esp32s3 ]; then prefix=xtensa-esp32s3-elf; fi
 cmake -DCMAKE_OBJDUMP="$(command -v "$prefix-objdump")" -DCMAKE_AR="$(command -v "$prefix-ar")" -DCMAKE_RANLIB="$(command -v "$prefix-ranlib")" -S . -B build -G Ninja -DHAUS_IMAGE="$image" -DIDF_TARGET="$chip" -DPYTHON="$IDF_PYTHON_ENV_PATH/bin/python"
-if [ -f "$lock" ]; then diff -u expected.lock dependencies.lock; fi
+if [ "${HAUS_UPDATE_LOCK:-0}" = 1 ]; then
+  python -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).read_text().replace(sys.argv[2],"@CACHE@"),end="")' dependencies.lock "$cache" > "$lock"
+elif [ -f "$lock" ]; then
+  diff -u expected.lock dependencies.lock
+fi
+if [ "$matter" = 1 ]; then
+  # Work around upstream espressif/esp_matter@1.6.1 namespace ambiguity on PeerAddress when BLE is disabled.
+  pair_cpp="managed_components/espressif__esp_matter/components/esp_matter_controller/commands/esp_matter_controller_pairing_command.cpp"
+  if [ -f "$pair_cpp" ]; then
+    python -c 'from pathlib import Path; p=Path("'"$pair_cpp"'"); s=p.read_text(); n=s.replace("    PeerAddress peerAddress = PeerAddress::UDP", "    chip::Transport::PeerAddress peerAddress = chip::Transport::PeerAddress::UDP"); p.write_text(n) if n!=s else None'
+  fi
+  chip_cfg="managed_components/espressif__esp_matter/connectedhomeip/connectedhomeip/src/lib/core/CHIPConfig.h"
+  if [ -f "$chip_cfg" ]; then
+    python -c '
+from pathlib import Path
+import re
+p = Path("'"$chip_cfg"'")
+s = p.read_text()
+n = re.sub(r"(#define CHIP_CONFIG_CONTROLLER_MAX_ACTIVE_DEVICES )\d+", r"\g<1>8", s, count=1)
+n = re.sub(r"(#define CHIP_CONFIG_CONTROLLER_MAX_ACTIVE_CASE_CLIENTS )\d+", r"\g<1>4", n, count=1)
+if n != s:
+    p.write_text(n)
+'
+  fi
+fi
 cmake --build build --parallel 3
+if [ "$role" = main ] && [ "$matter" = 1 ]; then
+  "$prefix-nm" build/"$image.elf" > build/"$image.syms"
+  if ! grep -q 'matter_controller_client' build/"$image.syms"; then
+    echo "BUILD FAILURE: HAUS_ENABLE_MATTER=1 produced ELF with zero real esp_matter controller symbols" >&2
+    exit 1
+  fi
+fi
 if [ "$role" = main ]; then
   node "$root/firmware/nano/tools/timing.ts" "build/$image.elf" "$(command -v "$prefix-objdump")"
 fi
