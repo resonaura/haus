@@ -31,9 +31,17 @@ role=${role%-c6}
 image=nano-$role
 region=${HAUS_REGION:-}
 matter=${HAUS_ENABLE_MATTER:-0}
+diag_profile=${HAUS_DIAG_PROFILE:-dev}
 matter_suffix=""
 if [ "$matter" = 1 ]; then matter_suffix="-matter"; fi
-out=$cache/nano-$variant-$chip${region:+-$region}${matter_suffix}
+diag_suffix=""
+if [ "$diag_profile" = prod ]; then
+  diag_suffix="-prod-diag"
+elif [ "$diag_profile" != dev ]; then
+  echo "unknown HAUS_DIAG_PROFILE: $diag_profile (expected dev or prod)" >&2
+  exit 1
+fi
+out=$cache/nano-$variant-$chip${region:+-$region}${matter_suffix}${diag_suffix}
 src=$nano/targets/$image
 mkdir -p "$out/main"
 cd "$out"
@@ -78,6 +86,9 @@ if [ "$role" = main ]; then
   cp "$nano/components/kitsune/driver.h" main/kitsune/
 fi
 cp "$nano/profiles/sdkconfig.dev" sdkconfig.defaults
+if [ "$diag_profile" = prod ]; then
+  cat "$nano/profiles/sdkconfig.prod-diag" >> sdkconfig.defaults
+fi
 for extra in "$src/sdkconfig.defaults" "$src/sdkconfig.defaults.$chip"; do
   if [ -f "$extra" ]; then cat "$extra" >> sdkconfig.defaults; fi
 done
@@ -166,6 +177,8 @@ CONFIG_ENABLE_WIFI_TELEMETRY=n
 CONFIG_CHIP_ENABLE_GROUPCAST=n
 CONFIG_ENABLE_TEST_SETUP_PARAMS=n
 CONFIG_TEST_EVENT_TRIGGER_ENABLED=n
+CONFIG_CHIP_CONFIG_IM_PRETTY_PRINT=n
+CONFIG_MDNS_ENABLE_CONSOLE_CLI=n
 CONFIG_LWIP_IPV6=y
 CONFIG_LWIP_IPV6_AUTOCONFIG=y
 CONFIG_LWIP_IPV6_NUM_ADDRESSES=6

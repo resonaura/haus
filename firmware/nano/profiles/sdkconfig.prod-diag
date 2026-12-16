@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Production diagnostic profile (opt-in via HAUS_DIAG_PROFILE=prod).
+# Preserves ERROR logs, crash/watchdog diagnostics, and Haus audit/provisioning/commissioning
+# output while omitting SDK WARN strings. Does not enable Secure Boot or Flash Encryption.
+CONFIG_LOG_DEFAULT_LEVEL_WARN=n
+CONFIG_LOG_DEFAULT_LEVEL_ERROR=y
+CONFIG_LOG_BOOTLOADER_LEVEL_INFO=n
+CONFIG_LOG_BOOTLOADER_LEVEL_ERROR=y
