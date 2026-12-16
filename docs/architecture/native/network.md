@@ -263,5 +263,27 @@ the migration status are in [core.md](core.md).
   and the AEAD agree on random inputs, tampered tags are refused, and X25519 and Ed25519 agree
   with both old backends, forgeries included. `tests/crypto.cpp` holds the adapters to the
   published vectors and to each other.
-- In a run: TBD-RUN
-- TBD-MUT
+- In a run: 3 SRP known answers (fast-srp-hap); 24 exchanges with the old backend in both roles
+  (7 wrong codes, 9 forged proofs refused); 600 SHA-512, 600 HKDF, 600 AEAD (600 tampered) cases;
+  400 X25519 and 400 Ed25519 cases agreeing with both old backends (400 forgeries refused); 20 key
+  pairs. Corrections: 600 long HKDF outputs, 73 empty HKDF keys, 40 small-order keys, 6
+  out-of-range SRP values, 9 keys left after a refused proof.
+
+## HomeKit HAP-IP controller evidence
+
+- `haus/net/hap.h` and `haus/net/hap/*.hpp` replace `firmware/nano/components/net/hap.c` (retained
+  as `tests/reference/net/hap.c`) with one C++23 controller over `ByteStream` and caller buffers:
+  `_hap._tcp` TXT advertisement parsing with early camera refusal, TLV8 identity/peer persistence
+  records, Pair Setup (M1–M6, Method 0/1, short-B padding, expected-id check), Pair Verify
+  (M1–M4), ChaCha20-Poly1305 encrypted sessions, streaming `/accessories` parser (omitting camera
+  services), typed characteristic reads/writes/subscriptions, interleaved `EVENT/1.0`
+  notifications, idle-preserving `haus_hap_poll_event` via `haus_platform_wait_readable`, and
+  admin pairing add/remove/list.
+- `hap/message.hpp::parseHead` uses bounded `detail::slice` instead of `std::string_view::substr`,
+  so `src/hap/hap.cpp` links into pure C11 consumers with zero `libstdc++`/`__cxa_*` symbols.
+- `tests/hap.cpp` runs the native C ABI and retired C11 client against a concurrent loopback
+  accessory on real sockets: 6 shared outcomes agree; 7 core-only checks pass (60-accessory
+  streaming database, notifications, admin pairing management, records, advertisements, policy);
+  10 corrections verified (short B, Method 1 hardware auth, mismatched id, NUL in id, event before
+  answer, chunked transfer, multi-frame responses, 207 per-item status, JSON value injection, and
+  oversize >1024 B frame session termination). `hap_matter_e2e` passes over `libhaus.a`.

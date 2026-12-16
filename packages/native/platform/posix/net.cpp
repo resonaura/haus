@@ -5,8 +5,14 @@
 #include "haus/platform/net.h"
 
 #include <cerrno>
+#include <climits>
 #include <cstring>
 #include <netinet/in.h>
+#ifdef ESP_PLATFORM
+#include <sys/poll.h>
+#else
+#include <poll.h>
+#endif
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <unistd.h>
@@ -106,6 +112,22 @@ int haus_platform_recv(int fd, uint8_t *buf, size_t cap) {
         const auto n = recv(fd, buf, cap, 0);
         if (n < 0 && errno == EINTR) continue;
         return static_cast<int>(n);
+    }
+}
+
+int haus_platform_wait_readable(int fd, uint32_t timeout_ms) {
+    if (fd < 0) return -1;
+    pollfd pfd{};
+    pfd.fd = fd;
+    pfd.events = POLLIN;
+    const int ms = timeout_ms > static_cast<uint32_t>(INT_MAX) ? INT_MAX : static_cast<int>(timeout_ms);
+    for (;;) {
+        const int r = poll(&pfd, 1U, ms);
+        if (r < 0 && errno == EINTR) continue;
+        if (r < 0) return -1;
+        if (r == 0) return 0;
+        if ((pfd.revents & POLLNVAL) != 0) return -1;
+        return 1;
     }
 }
 

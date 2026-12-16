@@ -15,6 +15,7 @@
  */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "esp_event.h"
@@ -37,6 +38,7 @@ extern "C" {
 #include "metrics.h"
 #include "net/govee.h"
 #include "net/hap.h"
+#include "net/hap_crypto.h"
 #include "net/http.h"
 #include "net/lan_drivers.h"
 #include "net/mdns.h"
@@ -48,6 +50,7 @@ extern "C" {
 #include "pool.h"
 #include "protocols.h"
 #include "scheduler.h"
+#include "sha256.h"
 #include "state_sync.h"
 }
 
@@ -58,7 +61,10 @@ static haus_comm_pool_t g_comm_pool;
 static haus_conn_pool_t g_conn_pool;
 static haus_net_policy_t g_net_policy;
 static haus_local_registry_t g_devices;
-static haus_hap_pairing_t g_hap_pairings[2];
+static haus_hap_identity_t g_hap_id;
+static bool g_hap_id_ready;
+static haus_hap_peer_t g_hap_peers[2];
+static bool g_hap_paired[2];
 static haus_mqtt_client_t g_mqtt;
 static haus_esp_state_ctx_t g_state_ctx;
 static haus_snapshot_store_t g_store;
@@ -125,18 +131,38 @@ static haus_cmd_result_t combined_dispatch_cmd(void *ctx, uint64_t key,
                                    false);
             break;
         case HAUS_PROTO_HAP_IP: {
-            haus_hap_pairing_t *pair = &g_hap_pairings[dev->device_id & 1U];
-            if (!pair->paired) {
-                ok = (dev->stable_id[0] != '\0') &&
-                     haus_hap_pair_setup(&g_net_policy, &dev->addr, "haus-nano", dev->stable_id,
-                                         pair);
-            } else {
-                haus_hap_session_t sess;
-                if (haus_hap_pair_verify(&g_net_policy, &dev->addr, pair, &sess)) {
-                    ok = haus_hap_write_characteristic(&sess, 1U, 10U, on ? "true" : "false");
-                    haus_hap_session_close(&sess);
-                }
+            size_t slot = dev->device_id & 1U;
+            if (!g_hap_id_ready) {
+                g_hap_id_ready = haus_hap_identity_create("haus-nano", &g_hap_id);
             }
+            auto *work = static_cast<uint8_t *>(malloc(HAUS_HAP_WORK_BYTES));
+            if (!g_hap_id_ready || !work) {
+                free(work);
+                break;
+            }
+            haus_hap_error_t herr{};
+            if (!g_hap_paired[slot]) {
+                ok = (dev->stable_id[0] != '\0') &&
+                     haus_hap_pair_setup(&g_net_policy, &dev->addr, &g_hap_id, dev->stable_id,
+                                         nullptr, work, HAUS_HAP_WORK_BYTES, &g_hap_peers[slot],
+                                         &herr);
+                if (ok) g_hap_paired[slot] = true;
+            } else {
+                auto *sess = static_cast<haus_hap_session_t *>(calloc(1U, sizeof(*sess)));
+                if (sess &&
+                    haus_hap_pair_verify(&g_net_policy, &dev->addr, &g_hap_id, &g_hap_peers[slot],
+                                         work, HAUS_HAP_WORK_BYTES, nullptr, nullptr, sess,
+                                         &herr)) {
+                    haus_hap_value_t val{};
+                    val.kind = HAUS_HAP_VALUE_BOOL;
+                    val.flag = on;
+                    ok = haus_hap_write(sess, 1U, 10U, &val, &herr);
+                    haus_hap_session_close(sess);
+                }
+                free(sess);
+            }
+            haus_zeroize(work, HAUS_HAP_WORK_BYTES);
+            free(work);
             break;
         }
         case HAUS_PROTO_GOVEE_LAN:

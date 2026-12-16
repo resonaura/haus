@@ -151,7 +151,8 @@ PASS; Hub api/capabilities/foundation/cluster-servers 11 files / 48 PASS; mobile
 | `97c1cd70` | §7.2 audit of first-party cryptography; seven findings open for the HAP slice                                                                    | AUDITED from sources and generated code; timing NOT_VERIFIED (HIL)                                         |
 | `b5aaa947` | §5.2 Tuya LAN 3.3/3.4 in C++23; §6.1 AES interface with OpenSSL and mbedTLS adapters; four fixes                                                 | DIFFERENTIAL_VERIFIED over loopback TCP, 79/84 mutations; adapters vs FIPS-197/SP 800-38A and each other   |
 | `67540c0d` | CI: vision worker objects no longer tracked (stale Mach-O objects broke the Linux build)                                                         | CI_FIX (clean make PASS locally; CI `check` PASS)                                                          |
-| _next_     | §5.2/§6.1/§7.2 HomeKit pairing cryptography in C++23 over OpenSSL, mbedTLS and libsodium; first-party curves retired; four fixes                 | DIFFERENTIAL_VERIFIED vs both C11 backends and fast-srp-hap KATs, TBD-MUT; timing.ts on every main image   |
+| `45f012a0` | Stage A WIP remote backup on `wip/phase78-hap-checkpoint` preserving interrupted pairing + HAP-IP migration (66 files)                           | REMOTE_BACKUP_VERIFIED (`origin/wip/phase78-hap-checkpoint`)                                               |
+| _next_     | Stage B: completed §5.2/§6.1/§7.2 HomeKit pairing crypto + HAP-IP C++23 controller (`src/hap/hap.cpp`, bounded `slice`, `wait_readable`, callers) | DIFFERENTIAL_VERIFIED (`crypto`, `pairing`, `hap` ASan+UBSan PASS), `hap_matter_e2e` PASS, `main-esp32` BUILD_VERIFIED (795,456 B, .bss 41,160 B, timing PASS) |
 
 Live audit (read-only, `docs/history/2026-12-14-phase78-live-audit.md`): the busy "MainThread" is
 the Hub itself (≈770 MB RSS); two identical idle Kitsune Python workers held ≈408 MB PSS — the
@@ -164,23 +165,15 @@ sequentially on `main` (8 GiB RAM, usage limits).
 
 ## Next actions
 
-1. CI (observed on `0e9ad689`): `check`, `nano-dev`, mobile, firmware matrix and all six
-   desktop hosts PASS; only the two macOS GPUIX previews fail (below). Earlier, on `8427941a`:
-   firmware matrix, Hub and NVR images PASS. Fixed after it: the
-   engineering-rules check (`docs/architecture` over 25 files, a 501-line controller) and the
-   `nano-dev` LAN driver fixture missing the generated capability header path; legacy Windows
-   builds now get `HAUS_YY_THUNKS_DIR`. Open, KazumiGX side: macOS GPUIX screenshot check needs a
-   `test-support` build of `@kgx/native` (the published 0.1.0-alpha.1 binary has none); the
-   legacy Linux host tests fail on shader paths in the pinned KGX commit `bc6a06a`, fixed in KGX
-   `ee92cde`, which also renames the public `Haus*` exports, so moving the pin needs a new `@kgx`
-   release and a Haus migration.
-2. §25–§28 remaining: `history` stream and acks, preferences in `config`, Mobile replica
-   persistence and background sync, Desktop/Web replica persistence, versioned config mutations,
-   reference cloud (local only).
-3. §53–§54 storage delegation and delegated jobs; §23–§24 placement, ownership and fencing.
-4. §4.1 contract codegen beyond capabilities; §5.2 remaining C11 components (scheduler done),
-   §6.1 platform boundaries, §7 TS hot paths, §8 Node-API.
-5. §11–§21 embedded runtime (storage, HTTP/WS API, auth, SoftAP, real `esp_matter`, OTA).
-6. §56–§58 signed update catalog, hybrid PQ pairing, CVE scanning; §59 benchmarks.
-7. Final verification: full `pnpm check`, all firmware targets via `cli.ts`, budgets, final
-   report and feature matrix; then CI health on main.
+1. Stage C — Embedded domain storage (`packages/native/include/haus/storage/domain.hpp`, `src/domain/domain.cpp`) and Nano/Mini production runtime composition (`packages/native/include/haus/runtime/hub.hpp`, `src/hub/hub.cpp`).
+2. Stage D & E — Secure local provisioning (SoftAP/NO-BT), unique Hub identity, authentication/sessions, mDNS advertisement, HTTP/HTTPS+WS local API reusing `HUB_ROUTES`, and first genuine autonomous Nano vertical slice (Shelly/WLED E2E + reboot/network recovery).
+3. Stage F — Real `esp_matter@1.6.1` integration in production Nano/Mini runtime, HomeKit persistent pairings, MQTT lifecycle, registry-driven native drivers (removing hardcoded zero Tuya key), ESPHome Native API, FoxyIR.
+4. Stage G — Node-API bindings (`packages/native/bindings/node/`) and NestJS Full Hub native consumption (scheduler, state cache, automation, recovery, command coalescing, protocols).
+5. Stage H — Embedded heterogeneous cluster participation (membership, leases, fencing, placement, transfer) + distributed history stream & `/api/sync/ack` storage delegation.
+6. Stage I — Capability-aware Mobile/Desktop/Web clients (`HubCapabilitiesService` cluster delegation + `CapabilityGuard` fail-closed fix) + persistent client replicas & background sync.
+7. Stage J & K — Hybrid PQ pairing (X25519 + ML-KEM-768 + ML-DSA), signed OTA distribution catalog, client-assisted scoped jobs, continuous CVE/supply-chain CI, NVR ARM64/CI fixes, fair HAUS vs HA benchmark framework & Virtual Device Lab.
+8. Stage L — Comprehensive final verification (`pnpm check`, native tests, firmware matrix, budgets, emulators, chaos/soak, final report `docs/history/2026-12-14-phase78-unified-native-hub.md`).
+
+Open blockers / owner decisions preserved:
+- `main-esp32p4` / `main-c6-esp32p4`: libsodium (+69 KB) pushed the binary to 668,784 B (+8,784 B over the 660,000 B CI budget, while 89% of the 6 MiB OTA slot remains free); budget untouched pending owner decision.
+- KazumiGX external pin: macOS GPUIX screenshot check requires a `test-support` build of `@kgx/native` and legacy Linux host shader path fixes live in newer KGX commits outside HAUS scope.

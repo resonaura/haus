@@ -61,8 +61,9 @@ capacity is a property of the storage, not of a second implementation (§5.4, §
 | `net/govee`, `net/lan_drivers` | C++23 (`src/lan`)        | Differential vs C11 over loopback UDP, TCP and HTTP; three fixes |
 | `net/tuya_lan.c/.h`            | C++23 (`src/tuya`)       | Differential vs C11 over loopback TCP; four fixes                |
 | `net/hap_crypto*`, `ed25519.h` | C++23 (`src/pairing`)    | Differential vs both C11 backends, SRP KATs; five corrections    |
+| `net/hap.c/.h`                 | C++23 (`src/hap`)        | Differential vs C11 over loopback; ten corrections, streaming DB |
 | `partition.h`                  | Stays in `firmware/nano` | ESP-IDF adapter for the snapshot flash and NVS (§6.1)            |
-| Everything else                | C11 in `firmware/nano`   | Next: the `hap` protocol, `matter`                               |
+| Everything else                | C11 in `firmware/nano`   | Next: production runtime composition, storage, Matter (§11–§21)  |
 
 Evidence for each unit: [runtime.md](runtime.md) (scheduler through health frames) and
 [network.md](network.md) (mDNS, HTTP, MQTT, the declarative driver runtime, the LAN drivers, Tuya
@@ -144,7 +145,8 @@ and HomeKit pairing).
   (`haus/kitsune/driver.h`); Govee and the regional LAN drivers through `components/net/govee.h`
   and `components/net/lan_drivers.h` (`haus/net/lan.h`); Tuya through `components/net/tuya_lan.h`
   (`haus/net/tuya.h`); pairing cryptography through `components/net/hap_crypto.h`
-  (`haus/crypto/pairing.h`). Little-endian helpers shared by the
+  (`haus/crypto/pairing.h`); HomeKit HAP-IP controller through `components/net/hap.h`
+  (`haus/net/hap.h`). Little-endian helpers shared by the
   formats are in `haus/wire/le.hpp`, text helpers (a writer, search, strtol's number) in
   `haus/wire/text.hpp`.
 - `build.sh` and the Matter experiment copy every native header, every `src/<unit>/<unit>.cpp`

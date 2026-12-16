@@ -26,6 +26,8 @@ int haus_platform_tcp_open(const haus_net_addr_t *addr, uint32_t timeout_ms);
 int haus_platform_send(int fd, const uint8_t *buf, size_t len);
 /** Receives up to `cap` bytes; returns how many, 0 at the end of the stream, < 0 on failure. */
 int haus_platform_recv(int fd, uint8_t *buf, size_t cap);
+/** Waits up to `timeout_ms` for `fd` to become readable: 1 readable, 0 timed out, -1 on error. */
+int haus_platform_wait_readable(int fd, uint32_t timeout_ms);
 /** Opens a UDP socket for `addr`'s family, with a receive timeout (0: none); -1 on failure. */
 int haus_platform_udp_open(const haus_net_addr_t *addr, uint32_t timeout_ms);
 /** Sends one datagram to `addr`; returns its length, or a value <= 0 on failure. */

@@ -9,6 +9,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include "hap_srv.h"
 #include "haus/platform/crypto.h"
 #include "net/hap.h"
 #include "net/matter.h"
@@ -95,44 +96,45 @@ static void *hap_accessory_server(void *arg) {
         size_t rlen = hap_srv_read_tlv(cfd, req, sizeof(req));
         assert(rlen > 0U);
         uint8_t st = 0x02U;
-        size_t pos = haus_hap_tlv_append(resp, sizeof(resp), 0U, HAUS_HAP_TLV_STATE, &st, 1U);
-        pos = haus_hap_tlv_append(resp, sizeof(resp), pos, HAUS_HAP_TLV_SALT, srp.salt, 16U);
-        pos = haus_hap_tlv_append(resp, sizeof(resp), pos, HAUS_HAP_TLV_PUBLIC_KEY, srp.server_pub,
-                                  sizeof(srp.server_pub));
+        size_t pos = srv_tlv_append(resp, sizeof(resp), 0U, SRV_TLV_STATE, &st, 1U);
+        pos = srv_tlv_append(resp, sizeof(resp), pos, SRV_TLV_SALT, srp.salt, 16U);
+        pos = srv_tlv_append(resp, sizeof(resp), pos, SRV_TLV_PUBLIC_KEY, srp.server_pub,
+                             sizeof(srp.server_pub));
         hap_srv_reply_tlv(cfd, resp, pos);
 
         rlen = hap_srv_read_tlv(cfd, req, sizeof(req));
         uint8_t cpub[HAUS_HAP_SRP_BYTES], cproof[HAUS_HAP_SHA512_BYTES];
         size_t plen = 0U, mlen = 0U;
-        assert(haus_hap_tlv_read(req, rlen, HAUS_HAP_TLV_PUBLIC_KEY, cpub, sizeof(cpub), &plen));
-        assert(haus_hap_tlv_read(req, rlen, HAUS_HAP_TLV_PROOF, cproof, sizeof(cproof), &mlen));
+        assert(srv_tlv_read(req, rlen, SRV_TLV_PUBLIC_KEY, cpub, sizeof(cpub), &plen));
+        assert(srv_tlv_read(req, rlen, SRV_TLV_PROOF, cproof, sizeof(cproof), &mlen));
         if (!haus_hap_srp_server_verify(&srp, cpub, cproof)) {
             uint8_t err = 0x02U;
             st = 0x04U;
-            pos = haus_hap_tlv_append(resp, sizeof(resp), 0U, HAUS_HAP_TLV_STATE, &st, 1U);
-            pos = haus_hap_tlv_append(resp, sizeof(resp), pos, HAUS_HAP_TLV_ERROR, &err, 1U);
+            pos = srv_tlv_append(resp, sizeof(resp), 0U, SRV_TLV_STATE, &st, 1U);
+            pos = srv_tlv_append(resp, sizeof(resp), pos, SRV_TLV_ERROR, &err, 1U);
             hap_srv_reply_tlv(cfd, resp, pos);
             close(cfd);
             continue;
         }
         st = 0x04U;
-        pos = haus_hap_tlv_append(resp, sizeof(resp), 0U, HAUS_HAP_TLV_STATE, &st, 1U);
-        pos = haus_hap_tlv_append(resp, sizeof(resp), pos, HAUS_HAP_TLV_PROOF, srp.server_proof,
-                                  sizeof(srp.server_proof));
+        pos = srv_tlv_append(resp, sizeof(resp), 0U, SRV_TLV_STATE, &st, 1U);
+        pos = srv_tlv_append(resp, sizeof(resp), pos, SRV_TLV_PROOF, srp.server_proof,
+                             sizeof(srp.server_proof));
         hap_srv_reply_tlv(cfd, resp, pos);
 
         rlen = hap_srv_read_tlv(cfd, req, sizeof(req));
         uint8_t enc[512], pt[512], enc_key[32], nonce[12] = {0};
         size_t elen = 0U, cid_len = 0U;
-        assert(haus_hap_tlv_read(req, rlen, HAUS_HAP_TLV_ENCRYPTED_DATA, enc, sizeof(enc), &elen));
+        assert(srv_tlv_read(req, rlen, SRV_TLV_ENCRYPTED, enc, sizeof(enc), &elen));
         assert(haus_hap_hkdf_sha512((const uint8_t *)"Pair-Setup-Encrypt-Salt", 23U, srp.session_key,
                                     sizeof(srp.session_key),
                                     (const uint8_t *)"Pair-Setup-Encrypt-Info", 23U, enc_key, 32U));
         memcpy(nonce + 4, "PS-Msg05", 8U);
         assert(haus_hap_aead_decrypt(enc_key, nonce, NULL, 0U, enc, elen - 16U, enc + elen - 16U, pt));
-        assert(haus_hap_tlv_read(pt, elen - 16U, HAUS_HAP_TLV_IDENTIFIER, (uint8_t *)ctrl_id,
-                                 sizeof(ctrl_id) - 1U, &cid_len));
-        assert(haus_hap_tlv_read(pt, elen - 16U, HAUS_HAP_TLV_PUBLIC_KEY, ctrl_ltpk, 32U, &plen));
+        assert(srv_tlv_read(pt, elen - 16U, SRV_TLV_IDENTIFIER, (uint8_t *)ctrl_id,
+                            sizeof(ctrl_id) - 1U, &cid_len));
+        ctrl_id[cid_len] = '\0';
+        assert(srv_tlv_read(pt, elen - 16U, SRV_TLV_PUBLIC_KEY, ctrl_ltpk, 32U, &plen));
 
         uint8_t acc_x[32], acc_info[128], acc_sig[64], sub_pt[256], sub_ct[272];
         assert(haus_hap_hkdf_sha512((const uint8_t *)"Pair-Setup-Accessory-Sign-Salt", 30U,
@@ -144,18 +146,15 @@ static void *hap_accessory_server(void *arg) {
         memcpy(acc_info + 32U, acc_id, aid_len);
         memcpy(acc_info + 32U + aid_len, acc_ltpk, 32U);
         assert(haus_hap_ed25519_sign(acc_ltsk, acc_info, 64U + aid_len, acc_sig));
-        size_t slen = haus_hap_tlv_append(sub_pt, sizeof(sub_pt), 0U, HAUS_HAP_TLV_IDENTIFIER,
-                                          (const uint8_t *)acc_id, aid_len);
-        slen = haus_hap_tlv_append(sub_pt, sizeof(sub_pt), slen, HAUS_HAP_TLV_PUBLIC_KEY, acc_ltpk,
-                                   32U);
-        slen = haus_hap_tlv_append(sub_pt, sizeof(sub_pt), slen, HAUS_HAP_TLV_SIGNATURE, acc_sig,
-                                   64U);
+        size_t slen = srv_tlv_append(sub_pt, sizeof(sub_pt), 0U, SRV_TLV_IDENTIFIER,
+                                     (const uint8_t *)acc_id, aid_len);
+        slen = srv_tlv_append(sub_pt, sizeof(sub_pt), slen, SRV_TLV_PUBLIC_KEY, acc_ltpk, 32U);
+        slen = srv_tlv_append(sub_pt, sizeof(sub_pt), slen, SRV_TLV_SIGNATURE, acc_sig, 64U);
         memcpy(nonce + 4, "PS-Msg06", 8U);
         assert(haus_hap_aead_encrypt(enc_key, nonce, NULL, 0U, sub_pt, slen, sub_ct, sub_ct + slen));
         st = 0x06U;
-        pos = haus_hap_tlv_append(resp, sizeof(resp), 0U, HAUS_HAP_TLV_STATE, &st, 1U);
-        pos = haus_hap_tlv_append(resp, sizeof(resp), pos, HAUS_HAP_TLV_ENCRYPTED_DATA, sub_ct,
-                                  slen + 16U);
+        pos = srv_tlv_append(resp, sizeof(resp), 0U, SRV_TLV_STATE, &st, 1U);
+        pos = srv_tlv_append(resp, sizeof(resp), pos, SRV_TLV_ENCRYPTED, sub_ct, slen + 16U);
         hap_srv_reply_tlv(cfd, resp, pos);
         close(cfd);
     }
@@ -167,7 +166,7 @@ static void *hap_accessory_server(void *arg) {
         assert(cfd >= 0);
         uint8_t req[512], resp[512], c_eph[32], s_sk[32], s_pk[32], shared[32], skey[32], nonce[12] = {0};
         size_t rlen = hap_srv_read_tlv(cfd, req, sizeof(req)), plen = 0U;
-        assert(haus_hap_tlv_read(req, rlen, HAUS_HAP_TLV_PUBLIC_KEY, c_eph, 32U, &plen));
+        assert(srv_tlv_read(req, rlen, SRV_TLV_PUBLIC_KEY, c_eph, 32U, &plen));
         assert(haus_hap_x25519_keygen(s_sk, s_pk) && haus_hap_x25519_shared(s_sk, c_eph, shared));
         assert(haus_hap_hkdf_sha512((const uint8_t *)"Pair-Verify-Encrypt-Salt", 24U, shared, 32U,
                                     (const uint8_t *)"Pair-Verify-Encrypt-Info", 24U, skey, 32U));
@@ -177,74 +176,77 @@ static void *hap_accessory_server(void *arg) {
         memcpy(info + 32U, acc_id, aid_len);
         memcpy(info + 32U + aid_len, c_eph, 32U);
         assert(haus_hap_ed25519_sign(acc_ltsk, info, 64U + aid_len, sig));
-        size_t slen = haus_hap_tlv_append(sub_pt, sizeof(sub_pt), 0U, HAUS_HAP_TLV_IDENTIFIER,
-                                          (const uint8_t *)acc_id, aid_len);
-        slen = haus_hap_tlv_append(sub_pt, sizeof(sub_pt), slen, HAUS_HAP_TLV_SIGNATURE, sig, 64U);
+        size_t slen = srv_tlv_append(sub_pt, sizeof(sub_pt), 0U, SRV_TLV_IDENTIFIER,
+                                     (const uint8_t *)acc_id, aid_len);
+        slen = srv_tlv_append(sub_pt, sizeof(sub_pt), slen, SRV_TLV_SIGNATURE, sig, 64U);
         memcpy(nonce + 4, "PV-Msg02", 8U);
         assert(haus_hap_aead_encrypt(skey, nonce, NULL, 0U, sub_pt, slen, sub_ct, sub_ct + slen));
         uint8_t st = 0x02U;
-        size_t pos = haus_hap_tlv_append(resp, sizeof(resp), 0U, HAUS_HAP_TLV_STATE, &st, 1U);
-        pos = haus_hap_tlv_append(resp, sizeof(resp), pos, HAUS_HAP_TLV_PUBLIC_KEY, s_pk, 32U);
-        pos = haus_hap_tlv_append(resp, sizeof(resp), pos, HAUS_HAP_TLV_ENCRYPTED_DATA, sub_ct,
-                                  slen + 16U);
+        size_t pos = srv_tlv_append(resp, sizeof(resp), 0U, SRV_TLV_STATE, &st, 1U);
+        pos = srv_tlv_append(resp, sizeof(resp), pos, SRV_TLV_PUBLIC_KEY, s_pk, 32U);
+        pos = srv_tlv_append(resp, sizeof(resp), pos, SRV_TLV_ENCRYPTED, sub_ct, slen + 16U);
         hap_srv_reply_tlv(cfd, resp, pos);
 
         rlen = hap_srv_read_tlv(cfd, req, sizeof(req));
         uint8_t m3_enc[256], m3_pt[256], csig[64];
         size_t m3_len = 0U, csig_len = 0U;
-        assert(haus_hap_tlv_read(req, rlen, HAUS_HAP_TLV_ENCRYPTED_DATA, m3_enc, sizeof(m3_enc),
-                                 &m3_len));
+        assert(srv_tlv_read(req, rlen, SRV_TLV_ENCRYPTED, m3_enc, sizeof(m3_enc), &m3_len));
         memcpy(nonce + 4, "PV-Msg03", 8U);
         assert(haus_hap_aead_decrypt(skey, nonce, NULL, 0U, m3_enc, m3_len - 16U,
                                      m3_enc + m3_len - 16U, m3_pt));
-        assert(haus_hap_tlv_read(m3_pt, m3_len - 16U, HAUS_HAP_TLV_SIGNATURE, csig, 64U, &csig_len));
+        assert(srv_tlv_read(m3_pt, m3_len - 16U, SRV_TLV_SIGNATURE, csig, 64U, &csig_len));
         size_t cid_len = strlen(ctrl_id);
         memcpy(info, c_eph, 32U);
         memcpy(info + 32U, ctrl_id, cid_len);
         memcpy(info + 32U + cid_len, s_pk, 32U);
         assert(haus_hap_ed25519_verify(ctrl_ltpk, info, 64U + cid_len, csig));
         st = 0x04U;
-        pos = haus_hap_tlv_append(resp, sizeof(resp), 0U, HAUS_HAP_TLV_STATE, &st, 1U);
+        pos = srv_tlv_append(resp, sizeof(resp), 0U, SRV_TLV_STATE, &st, 1U);
         hap_srv_reply_tlv(cfd, resp, pos);
 
-        haus_hap_session_t srv_sess;
+        srv_sess_t srv_sess;
         memset(&srv_sess, 0, sizeof(srv_sess));
         srv_sess.fd = cfd;
-        srv_sess.verified = true;
         assert(haus_hap_hkdf_sha512((const uint8_t *)"Control-Salt", 12U, shared, 32U,
                                     (const uint8_t *)"Control-Read-Encryption-Key", 27U,
-                                    srv_sess.c2a_key, 32U));
+                                    srv_sess.tx_key, 32U));
         assert(haus_hap_hkdf_sha512((const uint8_t *)"Control-Salt", 12U, shared, 32U,
                                     (const uint8_t *)"Control-Write-Encryption-Key", 28U,
-                                    srv_sess.a2c_key, 32U));
+                                    srv_sess.rx_key, 32U));
 
         uint8_t hbuf[1024];
         int ops = conn == 0 ? 3 : 1;
         for (int op = 0; op < ops; ++op) {
-            int n = haus_hap_session_recv(&srv_sess, hbuf, sizeof(hbuf) - 1U);
+            int n = srv_recv(&srv_sess, hbuf, sizeof(hbuf) - 1U);
             assert(n > 0);
             hbuf[n] = '\0';
-            char reply[256];
+            char reply[256], body[128];
             if (strstr((char *)hbuf, "GET /characteristics")) {
+                int blen = snprintf(body, sizeof(body),
+                                    "{\"characteristics\":[{\"aid\":1,\"iid\":10,\"value\":%d}]}",
+                                    val);
                 snprintf(reply, sizeof(reply),
-                         "HTTP/1.1 200 OK\r\nContent-Type: application/hap+json\r\n\r\n"
-                         "{\"characteristics\":[{\"aid\":1,\"iid\":10,\"value\":%d}]}",
-                         val);
+                         "HTTP/1.1 200 OK\r\nContent-Type: application/hap+json\r\n"
+                         "Content-Length: %d\r\n\r\n%s",
+                         blen, body);
             } else if (strstr((char *)hbuf, "\"value\":true")) {
                 val = 1;
                 snprintf(reply, sizeof(reply), "HTTP/1.1 204 No Content\r\n\r\n");
             } else {
                 snprintf(reply, sizeof(reply), "HTTP/1.1 204 No Content\r\n\r\n");
             }
-            assert(haus_hap_session_send(&srv_sess, (const uint8_t *)reply, strlen(reply)));
+            assert(srv_send(&srv_sess, (const uint8_t *)reply, strlen(reply)));
         }
         if (conn == 0) {
-            const char *evt =
-                "EVENT/1.0 200 OK\r\nContent-Type: application/hap+json\r\n\r\n"
-                "{\"characteristics\":[{\"aid\":1,\"iid\":10,\"value\":0}]}";
-            assert(haus_hap_session_send(&srv_sess, (const uint8_t *)evt, strlen(evt)));
+            const char *ebody = "{\"characteristics\":[{\"aid\":1,\"iid\":10,\"value\":0}]}";
+            char evt[256];
+            snprintf(evt, sizeof(evt),
+                     "EVENT/1.0 200 OK\r\nContent-Type: application/hap+json\r\n"
+                     "Content-Length: %zu\r\n\r\n%s",
+                     strlen(ebody), ebody);
+            assert(srv_send(&srv_sess, (const uint8_t *)evt, strlen(evt)));
         }
-        haus_hap_session_close(&srv_sess);
+        close(cfd);
     }
     close(cfg->lfd);
     return NULL;
@@ -326,6 +328,20 @@ static void *matter_ipv6_device(void *arg) {
     return NULL;
 }
 
+typedef struct {
+    bool seen;
+    int64_t val;
+} hap_item_capture_t;
+
+static void hap_capture_item(void *ctx, const haus_hap_item_t *item) {
+    hap_item_capture_t *cap = (hap_item_capture_t *)ctx;
+    if (item->aid == 1U && item->iid == 10U && item->has_value &&
+        item->value.kind == HAUS_HAP_VALUE_INT) {
+        cap->seen = true;
+        cap->val = item->value.integer;
+    }
+}
+
 int main(void) {
     haus_net_policy_t lo_pol;
     haus_net_policy_default(&lo_pol);
@@ -337,28 +353,42 @@ int main(void) {
     pthread_t hap_thr;
     assert(pthread_create(&hap_thr, NULL, hap_accessory_server, &hcfg) == 0);
     haus_net_addr_t hap_addr = haus_addr_ipv4(127, 0, 0, 1, hap_port);
-    haus_hap_pairing_t bad_pair, pair, reloaded;
-    assert(!haus_hap_pair_setup(&lo_pol, &hap_addr, "haus-ctrl-1", "999-99-999", &bad_pair));
-    assert(haus_hap_pair_setup(&lo_pol, &hap_addr, "haus-ctrl-1", "031-45-154", &pair));
-    assert(pair.paired && strcmp(pair.accessory_id, "11:22:33:44:55:66") == 0);
-    uint8_t pblob[256];
-    size_t pblen = haus_hap_pairing_serialize(&pair, pblob, sizeof(pblob));
-    assert(pblen > 0U && haus_hap_pairing_deserialize(pblob, pblen, &reloaded));
+    haus_hap_identity_t me, me_reloaded;
+    haus_hap_peer_t bad_peer, peer, peer_reloaded;
+    haus_hap_error_t herr;
+    uint8_t work[HAUS_HAP_WORK_BYTES];
+    assert(haus_hap_identity_create("haus-ctrl-1", &me));
+    assert(!haus_hap_pair_setup(&lo_pol, &hap_addr, &me, "999-99-999", NULL, work, sizeof(work),
+                                &bad_peer, &herr) &&
+           herr.fault == HAUS_HAP_ACCESSORY);
+    assert(haus_hap_pair_setup(&lo_pol, &hap_addr, &me, "031-45-154", NULL, work, sizeof(work),
+                               &peer, &herr));
+    assert(strcmp(peer.id, "11:22:33:44:55:66") == 0);
+    uint8_t iblob[HAUS_HAP_RECORD_MAX], pblob[HAUS_HAP_RECORD_MAX];
+    size_t iblen = haus_hap_identity_encode(&me, iblob, sizeof(iblob));
+    size_t pblen = haus_hap_peer_encode(&peer, pblob, sizeof(pblob));
+    assert(iblen > 0U && haus_hap_identity_decode(iblob, iblen, &me_reloaded));
+    assert(pblen > 0U && haus_hap_peer_decode(pblob, pblen, &peer_reloaded));
 
     haus_hap_session_t hsess;
-    assert(haus_hap_pair_verify(&lo_pol, &hap_addr, &reloaded, &hsess));
-    char cbody[256];
-    assert(haus_hap_read_characteristic(&hsess, 1U, 10U, cbody, sizeof(cbody)) &&
-           strstr(cbody, "\"value\":0") != NULL);
-    assert(haus_hap_write_characteristic(&hsess, 1U, 10U, "true"));
-    assert(haus_hap_subscribe_events(&hsess, 1U, 10U, true));
-    assert(haus_hap_recv_event(&hsess, cbody, sizeof(cbody)) && strstr(cbody, "\"value\":0") != NULL);
+    hap_item_capture_t ev_cap = {0}, rd_cap = {0};
+    assert(haus_hap_pair_verify(&lo_pol, &hap_addr, &me_reloaded, &peer_reloaded, work,
+                                sizeof(work), hap_capture_item, &ev_cap, &hsess, &herr));
+    const uint64_t ids[1][2] = {{1U, 10U}};
+    assert(haus_hap_read(&hsess, ids, 1U, hap_capture_item, &rd_cap, &herr) && rd_cap.seen &&
+           rd_cap.val == 0);
+    haus_hap_value_t yes = {.kind = HAUS_HAP_VALUE_BOOL, .flag = true};
+    assert(haus_hap_write(&hsess, 1U, 10U, &yes, &herr));
+    assert(haus_hap_subscribe(&hsess, 1U, 10U, true, &herr));
+    assert(haus_hap_poll_event(&hsess, 2000U, &herr) && ev_cap.seen && ev_cap.val == 0);
     haus_hap_session_close(&hsess);
 
     // Reconnect recovery after disconnect using persisted credentials!
-    assert(haus_hap_pair_verify(&lo_pol, &hap_addr, &reloaded, &hsess));
-    assert(haus_hap_read_characteristic(&hsess, 1U, 10U, cbody, sizeof(cbody)) &&
-           strstr(cbody, "\"value\":1") != NULL);
+    rd_cap.seen = false;
+    assert(haus_hap_pair_verify(&lo_pol, &hap_addr, &me_reloaded, &peer_reloaded, work,
+                                sizeof(work), hap_capture_item, &ev_cap, &hsess, &herr));
+    assert(haus_hap_read(&hsess, ids, 1U, hap_capture_item, &rd_cap, &herr) && rd_cap.seen &&
+           rd_cap.val == 1);
     haus_hap_session_close(&hsess);
     pthread_join(hap_thr, NULL);
 

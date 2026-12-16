@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "admission.h"
 #include "automation.h"
@@ -73,7 +74,10 @@ static haus_mem_profile_t nano_mem_profile;
 static haus_net_policy_t nano_net_policy;
 static haus_local_registry_t nano_devices;
 static const uint8_t *nano_design_mask;
-static haus_hap_pairing_t nano_hap_pairings[2];
+static haus_hap_identity_t nano_hap_id;
+static bool nano_hap_id_ready;
+static haus_hap_peer_t nano_hap_peers[2];
+static bool nano_hap_paired[2];
 static haus_esp_state_ctx_t nano_state_ctx;
 static haus_snapshot_store_t nano_store;
 static haus_backoff_t wifi_backoff;
@@ -121,18 +125,36 @@ static haus_cmd_result_t nano_dispatch_cmd(void *ctx, uint64_t key, const haus_d
             ok = haus_shelly_gen2_set_switch(&nano_net_policy, &dev->addr, 0U, on, NULL);
             break;
         case HAUS_PROTO_HAP_IP: {
-            haus_hap_pairing_t *pair = &nano_hap_pairings[dev->device_id & 1U];
-            if (!pair->paired) {
-                ok = (dev->stable_id[0] != '\0') &&
-                     haus_hap_pair_setup(&nano_net_policy, &dev->addr, "haus-nano", dev->stable_id,
-                                         pair);
-            } else {
-                haus_hap_session_t sess;
-                if (haus_hap_pair_verify(&nano_net_policy, &dev->addr, pair, &sess)) {
-                    ok = haus_hap_write_characteristic(&sess, 1U, 10U, on ? "true" : "false");
-                    haus_hap_session_close(&sess);
-                }
+            size_t slot = dev->device_id & 1U;
+            if (!nano_hap_id_ready) {
+                nano_hap_id_ready = haus_hap_identity_create("haus-nano", &nano_hap_id);
             }
+            uint8_t *work = (uint8_t *)malloc(HAUS_HAP_WORK_BYTES);
+            if (!nano_hap_id_ready || !work) {
+                free(work);
+                break;
+            }
+            haus_hap_error_t herr;
+            if (!nano_hap_paired[slot]) {
+                ok = (dev->stable_id[0] != '\0') &&
+                     haus_hap_pair_setup(&nano_net_policy, &dev->addr, &nano_hap_id, dev->stable_id,
+                                         NULL, work, HAUS_HAP_WORK_BYTES, &nano_hap_peers[slot],
+                                         &herr);
+                if (ok) nano_hap_paired[slot] = true;
+            } else {
+                haus_hap_session_t *sess = (haus_hap_session_t *)calloc(1U, sizeof(*sess));
+                if (sess &&
+                    haus_hap_pair_verify(&nano_net_policy, &dev->addr, &nano_hap_id,
+                                         &nano_hap_peers[slot], work, HAUS_HAP_WORK_BYTES, NULL,
+                                         NULL, sess, &herr)) {
+                    haus_hap_value_t val = {.kind = HAUS_HAP_VALUE_BOOL, .flag = on};
+                    ok = haus_hap_write(sess, 1U, 10U, &val, &herr);
+                    haus_hap_session_close(sess);
+                }
+                free(sess);
+            }
+            haus_zeroize(work, HAUS_HAP_WORK_BYTES);
+            free(work);
             break;
         }
 #if defined(HAUS_DRV_GOVEE) || defined(HAUS_DRV_ALL)

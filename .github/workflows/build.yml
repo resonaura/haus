@@ -356,7 +356,7 @@ jobs:
           /tmp/protocols_e2e
           cc -Wall -Wextra -Werror -std=c11 -pthread -Ifirmware/nano/components -Ifirmware/nano/generated \
             -Ipackages/native/include \
-            firmware/nano/components/net/hap.c firmware/nano/components/net/matter.c \
+            firmware/nano/components/net/matter.c \
             firmware/nano/fixtures/hap_matter_e2e.c /tmp/native/libhaus.a -lcrypto -o /tmp/hap_matter_e2e
           /tmp/hap_matter_e2e
           cc -Wall -Wextra -Werror -std=c11 -pthread -Ifirmware/nano/components -Ifirmware/nano/generated \

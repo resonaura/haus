@@ -85,11 +85,18 @@ struct Head {
     std::size_t length = 0U;
 };
 
+/** Bounded substring without std::string_view::substr's libstdc++ exception helper. */
+constexpr std::string_view slice(std::string_view s, std::size_t pos, std::size_t len = std::string_view::npos) {
+    if (pos >= s.size()) return {};
+    const std::size_t avail = s.size() - pos;
+    return {s.data() + pos, len < avail ? len : avail};
+}
+
 /** The start line and headers (without the blank line). */
 constexpr bool parseHead(std::string_view head, std::size_t limit, Head &out) {
     std::size_t eol = head.find("\r\n");
-    const std::string_view start = head.substr(0U, eol);
-    std::string_view rest = eol == std::string_view::npos ? std::string_view{} : head.substr(eol + 2U);
+    const std::string_view start = slice(head, 0U, eol);
+    std::string_view rest = eol == std::string_view::npos ? std::string_view{} : slice(head, eol + 2U);
     std::size_t code = 0U;
     if (start.starts_with("HTTP/1.1 ") || start.starts_with("HTTP/1.0 ")) {
         out.kind = MessageKind::Response;
@@ -98,8 +105,10 @@ constexpr bool parseHead(std::string_view head, std::size_t limit, Head &out) {
     } else {
         return false;
     }
-    const std::string_view after = start.substr(start.find(' ') + 1U);
-    if (after.size() < 3U || (after.size() > 3U && after[3] != ' ') || !decimal(after.substr(0U, 3U), 599U, code) ||
+    const std::size_t sp = start.find(' ');
+    if (sp == std::string_view::npos) return false;
+    const std::string_view after = slice(start, sp + 1U);
+    if (after.size() < 3U || (after.size() > 3U && after[3] != ' ') || !decimal(slice(after, 0U, 3U), 599U, code) ||
         code < 100U)
         return false;
     out.status = static_cast<std::uint16_t>(code);
@@ -107,14 +116,14 @@ constexpr bool parseHead(std::string_view head, std::size_t limit, Head &out) {
         if (control(c)) return false;
     while (!rest.empty()) {
         eol = rest.find("\r\n");
-        const std::string_view line = rest.substr(0U, eol);
-        rest = eol == std::string_view::npos ? std::string_view{} : rest.substr(eol + 2U);
+        const std::string_view line = slice(rest, 0U, eol);
+        rest = eol == std::string_view::npos ? std::string_view{} : slice(rest, eol + 2U);
         if (line.empty() || line.front() == ' ' || line.front() == '\t') return false; // folding
         const std::size_t colon = line.find(':');
         if (colon == std::string_view::npos || colon == 0U) return false;
         for (const char c : line)
             if (c != '\t' && control(c)) return false;
-        const std::string_view name = line.substr(0U, colon), value = trim(line.substr(colon + 1U));
+        const std::string_view name = slice(line, 0U, colon), value = trim(slice(line, colon + 1U));
         if (same(name, "content-length")) {
             std::size_t n = 0U;
             if (!decimal(value, limit, n) || (out.sized && n != out.length)) return false;

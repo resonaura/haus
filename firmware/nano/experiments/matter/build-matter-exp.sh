@@ -64,14 +64,14 @@ if [ "$combined" = 1 ]; then
   cp "$nano/components/net/policy.h" "$nano/components/net/mdns.h" "$nano/components/net/http.h" \
      "$nano/components/net/mqtt.h" \
      "$nano/components/net/hap_crypto.h" "$nano/components/net/hap.h" \
-     "$nano/components/net/hap.c" "$nano/components/net/govee.h" \
+     "$nano/components/net/govee.h" \
      "$nano/components/net/tuya_lan.h" \
      "$nano/components/net/lan_drivers.h" "$nano/components/net/wifi_recovery.h" main/net/
   cp "$nano/components/kitsune/driver.h" main/kitsune/
   cat > main/CMakeLists.txt <<'EOF'
 file(GLOB haus_native "${CMAKE_CURRENT_LIST_DIR}/native/*.cpp")
 idf_component_register(
-  SRCS "main.cpp" ${haus_native} "net/hap.c"
+  SRCS "main.cpp" ${haus_native}
   INCLUDE_DIRS "." "net" "kitsune"
 )
 target_compile_definitions(${COMPONENT_LIB} PRIVATE HAUS_DRV_ALL=1)

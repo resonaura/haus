@@ -53,19 +53,57 @@ public:
 
     std::uint16_t port() const { return listener_.port; }
 
-    /** Serves up to `connections` connections, one after another, on a thread; 3 s idle ends it. */
+    /** Serves up to `connections` connections (concurrently via poll) on a thread; 3 s idle ends it. */
     void start(int connections) {
         thread_ = std::thread([this, connections] {
-            for (int i = 0; i < connections; ++i) {
-                pollfd p{listener_.fd, POLLIN, 0};
-                if (poll(&p, 1, 3000) <= 0) return;
-                const int fd = accept(listener_.fd, nullptr, nullptr);
-                need(fd >= 0, "accept");
-                Conn c(fd);
-                c.frameMax = opt.frameMax;
-                serve(c);
-                close(fd);
+            struct Slot {
+                Conn conn;
+                haus_hap_srp_server_t srp{};
+                Bytes key, shared, eph, peerEph;
+                std::string peerId;
+                explicit Slot(int fd, std::size_t frameMax) : conn(fd) { conn.frameMax = frameMax; }
+            };
+            std::vector<Slot> active;
+            int accepted = 0;
+            while (accepted < connections || !active.empty()) {
+                std::vector<pollfd> fds;
+                const bool listening = accepted < connections;
+                if (listening) fds.push_back({listener_.fd, POLLIN, 0});
+                for (const auto &s : active) fds.push_back({s.conn.fd, POLLIN, 0});
+                const int ready = poll(fds.data(), static_cast<nfds_t>(fds.size()), 3000);
+                if (ready <= 0) break;
+                std::size_t idx = 0U;
+                if (listening) {
+                    if ((fds[0].revents & POLLIN) != 0) {
+                        const int fd = accept(listener_.fd, nullptr, nullptr);
+                        need(fd >= 0, "accept");
+                        active.emplace_back(fd, opt.frameMax);
+                        ++accepted;
+                    }
+                    idx = 1U;
+                }
+                for (std::size_t i = 0U; i < active.size() && idx < fds.size(); ++idx) {
+                    if ((fds[idx].revents & (POLLIN | POLLHUP | POLLERR)) == 0) {
+                        ++i;
+                        continue;
+                    }
+                    auto &s = active[i];
+                    if (!s.conn.pull()) {
+                        close(s.conn.fd);
+                        active.erase(active.begin() + static_cast<std::ptrdiff_t>(i));
+                        continue;
+                    }
+                    while (auto r = takeRequest(s.conn.in)) {
+                        if (r->path == "/pair-setup") setup(s.conn, *r, s.srp, s.key);
+                        else if (r->path == "/pair-verify")
+                            verify(s.conn, *r, s.shared, s.eph, s.peerEph, s.peerId);
+                        else if (s.conn.secure) session(s.conn, *r, s.peerId);
+                        else die("a session request before Pair Verify");
+                    }
+                    ++i;
+                }
             }
+            for (const auto &s : active) close(s.conn.fd);
         });
     }
     void join() {
@@ -125,18 +163,6 @@ private:
         tlvByte(t, 7U, code);
         c.put(message(opt.with470 ? "HTTP/1.1 470 Connection Authorization Required" : "HTTP/1.1 200 OK",
                       "application/pairing+tlv8", t, false));
-    }
-
-    void serve(Conn &c) {
-        haus_hap_srp_server_t srp{};
-        Bytes key, shared, eph, peerEph;
-        std::string peerId;
-        while (auto r = c.request()) {
-            if (r->path == "/pair-setup") setup(c, *r, srp, key);
-            else if (r->path == "/pair-verify") verify(c, *r, shared, eph, peerEph, peerId);
-            else if (c.secure) session(c, *r, peerId);
-            else die("a session request before Pair Verify");
-        }
     }
 
     void setup(Conn &c, const Request &r, haus_hap_srp_server_t &srp, Bytes &key) {

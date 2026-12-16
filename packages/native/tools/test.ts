@@ -199,6 +199,30 @@ const pairing: Migrated = {
   references: ['tests/reference/net/pairing.c', 'tests/reference/sha256.c', 'tests/reference/net/curve.c'],
 };
 
+const hap: Migrated = {
+  test: 'tests/hap.cpp',
+  units: [
+    'src/hap/hap.cpp',
+    'src/pairing/pairing.cpp',
+    'src/http/http.cpp',
+    'src/mdns/mdns.cpp',
+    'src/policy/policy.cpp',
+    'src/pool/pool.cpp',
+    'src/camera/camera.cpp',
+    'platform/posix/net.cpp',
+    'platform/posix/entropy.cpp',
+    'platform/openssl/crypto.cpp',
+  ],
+  references: [
+    'tests/reference/net/hap.c',
+    'tests/reference/net/pairing.c',
+    'tests/reference/net/http.c',
+    'tests/reference/policy.c',
+    'tests/reference/pool.c',
+    'tests/reference/sha256.c',
+  ],
+};
+
 const admission: Migrated = {
   test: 'tests/admission.cpp',
   units: [
@@ -358,6 +382,7 @@ const cases: Case[] = [
   adapters(),
   differential('tuya', tuya, ['-pthread', '-DHAUS_DRV_ALL'], libcrypto()),
   differential('pairing', pairing, [], libcrypto()),
+  differential('hap', hap, ['-pthread'], libcrypto()),
   differential('runtime', runtime, []),
   differential('runtime-esp32', runtime, ['-DCONFIG_IDF_TARGET_ESP32']),
   differential('runtime-esp32s3', runtime, ['-DCONFIG_IDF_TARGET_ESP32S3']),
