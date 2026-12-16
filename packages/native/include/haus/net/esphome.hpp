@@ -51,7 +51,7 @@ struct PbWriter {
     void fieldBytes(std::uint32_t field, std::span<const std::uint8_t> data) {
         varint((static_cast<std::uint64_t>(field) << 3U) | 2U);
         varint(data.size());
-        if (pos + data.size() <= out.size()) {
+        if (pos <= out.size() && data.size() <= out.size() - pos) {
             if (!data.empty()) std::memcpy(out.data() + pos, data.data(), data.size());
             pos += data.size();
         } else {

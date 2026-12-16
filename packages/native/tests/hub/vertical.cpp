@@ -17,6 +17,7 @@
  *  12. Tuya security check: refuses commands without real persisted 16-byte key (never zero key).
  */
 
+#include "bounds.hpp"
 #include "haus/api/router.h"
 #include "haus/runtime/hub.h"
 #include "haus/wire/text.hpp"
@@ -373,6 +374,7 @@ int main() {
                    bearer.c_str(), nullptr, nullptr, false, 6080ULL)
                .status == 201U);
     assert(callApi(*hub, "GET", "/api/endpoints", nullptr, bearer.c_str()).status == 200U);
+    haus::test_bounds::verifyDomainCopyBounds(*hub, bearer.c_str());
 
     // 7. Verify Tuya refuses commands when no real 16-byte key was persisted (no zero-key fallback!).
     std::string tuyaAdd = "{\"id\":3,\"name\":\"Bad Tuya\",\"protocol\":\"tuya\",\"host\":\"127.0.0.1\",\"port\":" +

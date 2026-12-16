@@ -25,7 +25,7 @@ struct Text {
     std::size_t size = 0U;
 
     constexpr void put(char c) {
-        if (size + 1U < out.size()) out[size] = c;
+        if (out.size() > 1U && size < out.size() - 1U) out[size] = c;
         ++size;
     }
     constexpr void text(std::string_view s) {

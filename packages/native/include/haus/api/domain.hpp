@@ -18,6 +18,19 @@
 
 namespace haus::api_detail {
 
+inline void copyBounded(char *dst, std::size_t cap, const char *src) {
+    if (dst == nullptr || cap == 0U) return;
+    if (src == nullptr) {
+        dst[0] = '\0';
+        return;
+    }
+    const std::size_t maxLen = cap - 1U;
+    std::size_t len = 0U;
+    while (len < maxLen && src[len] != '\0') ++len;
+    if (len > 0U) std::memcpy(dst, src, len);
+    dst[len] = '\0';
+}
+
 inline bool pathSuffixId(std::string_view path, std::string_view prefix, std::string_view &outId) {
     if (path.size() <= prefix.size() || std::string_view(path.data(), prefix.size()) != prefix) return false;
     const std::string_view tail(path.data() + prefix.size(), path.size() - prefix.size());
@@ -117,7 +130,7 @@ inline bool handleDomainCrud(haus_hub_t &hub, std::string_view method, std::stri
                 writeError(res, 400U, "invalid_group");
                 return true;
             }
-            std::strncpy(idBuf, gid, sizeof idBuf - 1U);
+            copyBounded(idBuf, sizeof idBuf, gid);
         } else {
             const std::size_t n = strId.size() < sizeof idBuf - 1U ? strId.size() : sizeof idBuf - 1U;
             std::memcpy(idBuf, strId.data(), n);
@@ -133,9 +146,9 @@ inline bool handleDomainCrud(haus_hub_t &hub, std::string_view method, std::stri
             return true;
         }
         haus_hub_group_t grp{};
-        std::strncpy(grp.group_id, idBuf, sizeof grp.group_id - 1U);
+        copyBounded(grp.group_id, sizeof grp.group_id, idBuf);
         const char *name = body.str("name");
-        std::strncpy(grp.name, name != nullptr ? name : idBuf, sizeof grp.name - 1U);
+        copyBounded(grp.name, sizeof grp.name, name != nullptr ? name : idBuf);
         std::int64_t m1 = 0, m2 = 0;
         if (body.hasInt("deviceId", m1) && m1 > 0) grp.member_ids[grp.member_count++] = static_cast<std::uint32_t>(m1);
         if (body.hasInt("deviceId2", m2) && m2 > 0) grp.member_ids[grp.member_count++] = static_cast<std::uint32_t>(m2);
@@ -344,7 +357,7 @@ inline bool handleDomainCrud(haus_hub_t &hub, std::string_view method, std::stri
         haus_hub_schedule_t sc{};
         sc.schedule_id = static_cast<std::uint32_t>(sid);
         const char *name = body.str("name");
-        std::strncpy(sc.name, name != nullptr ? name : "Schedule", sizeof sc.name - 1U);
+        copyBounded(sc.name, sizeof sc.name, name != nullptr ? name : "Schedule");
         sc.hour = static_cast<std::uint8_t>(hour);
         sc.minute = static_cast<std::uint8_t>(min);
         sc.weekdays_mask = static_cast<std::uint8_t>(mask & 0x7f);
