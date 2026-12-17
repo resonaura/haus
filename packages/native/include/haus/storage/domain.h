@@ -35,7 +35,7 @@ extern "C" {
 #define HAUS_DOMAIN_AEAD_OVERHEAD 32U /* 16B CSPRNG salt + 16B Poly1305 tag */
 
 #if defined(CONFIG_IDF_TARGET_ESP32) || defined(HAUS_EMBEDDED_COMPACT)
-#define HAUS_DOMAIN_INDEX_CAP 128U
+#define HAUS_DOMAIN_INDEX_CAP 224U
 #else
 #define HAUS_DOMAIN_INDEX_CAP 512U
 #endif

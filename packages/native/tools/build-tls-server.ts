@@ -40,6 +40,7 @@ const coreUnits = [
   'src/runtime/runtime.cpp',
   'src/state/state.cpp',
   'src/scheduler/scheduler.cpp',
+  'src/sched/sched.cpp',
   'src/recovery/recovery.cpp',
   'src/automation/automation.cpp',
   'src/clock/clock.cpp',

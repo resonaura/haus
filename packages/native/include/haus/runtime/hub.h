@@ -27,6 +27,7 @@
 #include "haus/recovery.h"
 #include "haus/runtime/admission.h"
 #include "haus/runtime/capabilities.h"
+#include "haus/sched/exec.h"
 #include "haus/scheduler.h"
 #include "haus/state.h"
 #include "haus/storage/domain.h"
@@ -71,6 +72,7 @@ typedef enum {
     HAUS_LIVE_CAPS_CHANGE = 3,
     HAUS_LIVE_PAIRING_REQ = 4,
     HAUS_LIVE_AUTOMATION_RUN = 5,
+    HAUS_LIVE_ACTION_UPDATE = 6,
 } haus_live_event_kind_t;
 
 typedef void (*haus_hub_live_fn)(void *ctx, haus_live_event_kind_t kind, uint32_t entity_id,
@@ -175,7 +177,59 @@ typedef struct {
     haus_matter_port_t matter;
     haus_hub_live_fn on_live;
     void *live_ctx;
+    void (*on_exec_wake)(void *ctx);
+    void *exec_wake_ctx;
+    uint8_t exec_max_workers; /* 0 = profile default (HAUS_EXEC_DEFAULT_WORKERS) */
 } haus_hub_config_t;
+
+/** Immutable value snapshot of one device for unlocked worker I/O (zeroize after use). */
+typedef struct {
+    bool valid;
+    uint32_t device_id;
+    uint8_t proto;
+    uint8_t channel;
+    uint8_t proto_ver;
+    uint8_t last_on_off;
+    haus_net_policy_t policy;
+    haus_net_addr_t addr;
+    char stable_id[HAUS_STABLE_ID_BYTES];
+    uint64_t hap_aid;
+    uint64_t hap_iid;
+    uint64_t matter_node_id;
+    bool has_credential;
+    uint8_t credential[32];
+    size_t credential_len;
+    bool has_hap;
+    haus_hap_identity_t hap_id;
+    haus_hap_peer_t hap_peer;
+    haus_matter_port_t matter;
+    bool has_mqtt_topic;
+    char mqtt_cmd_topic[HAUS_HUB_TOPIC_MAX];
+} haus_hub_io_target_t;
+
+typedef struct {
+    haus_io_outcome_t outcome;
+    uint32_t rtt_ms;
+    bool on;
+    bool has_level;
+    int32_t level;
+    bool has_power;
+    int32_t power;
+} haus_hub_io_result_t;
+
+typedef struct {
+    uint32_t device_id;
+    uint16_t command_id;
+    int32_t arg_i32;
+    uint32_t actor_id;
+    uint32_t scene_id;
+    uint8_t priority; /* 0 = HAUS_PRIO_INTERACTIVE */
+    uint8_t flags;    /* HAUS_EXEC_FLAG_* */
+    uint32_t deadline_ms;
+    uint8_t max_retries;
+    bool override_idempotency;
+    haus_idempotency_t idempotency;
+} haus_hub_cmd_req_t;
 
 typedef struct {
     uint32_t device_id; /* 0 = auto-assign */
@@ -227,6 +281,7 @@ typedef struct {
     haus_hub_scene_meta_t *scene_meta;
     haus_state_cache_t state;
     haus_net_scheduler_t sched;
+    haus_exec_t *exec;
     haus_auto_engine_t automations;
     haus_wifi_recovery_t wifi_rec;
     haus_mqtt_client_t *mqtt;
@@ -238,6 +293,8 @@ typedef struct {
     haus_cluster_t *cluster;
     haus_hub_live_fn on_live;
     void *live_ctx;
+    void (*on_exec_wake)(void *ctx);
+    void *exec_wake_ctx;
 } haus_hub_t;
 
 /** Lazily initializes and returns the Hub's cluster state (preserves epoch persistence). */
@@ -251,6 +308,33 @@ void haus_hub_shutdown(haus_hub_t *hub);
 
 /** Periodic runtime tick: clock, auth window, automations, scheduler, due polls, recovery, MQTT. */
 uint32_t haus_hub_tick(haus_hub_t *hub, uint64_t now_ms, size_t max_polls);
+
+/** Non-blocking tick for async runtimes: enqueues due polls/recovery into hub->exec without doing I/O. */
+uint32_t haus_hub_tick_enqueue(haus_hub_t *hub, uint64_t now_ms, size_t max_polls);
+
+/** Admits a tracked command into hub->exec; wakes attached worker pool immediately. */
+haus_action_state_t haus_hub_action_submit(haus_hub_t *hub, const haus_hub_cmd_req_t *req,
+                                           uint64_t now_ms, uint64_t *out_action_id,
+                                           haus_action_reason_t *out_reason);
+
+/** Admits all member commands of `scene_id` into hub->exec for concurrent execution across devices. */
+size_t haus_hub_scene_enqueue(haus_hub_t *hub, uint32_t scene_id, uint32_t actor_id, uint64_t now_ms,
+                              uint64_t *out_action_ids, size_t max_ids);
+
+/** Phase 1 (brief lock): claims next eligible job and snapshots immutable I/O target. */
+bool haus_hub_exec_claim(haus_hub_t *hub, uint64_t now_ms, haus_exec_dispatch_t *out_job,
+                         haus_hub_io_target_t *out_target);
+
+/** Phase 2 (UNLOCKED): performs network I/O using only the immutable target snapshot. */
+void haus_hub_exec_run_unlocked(const haus_exec_dispatch_t *job, const haus_hub_io_target_t *target,
+                                haus_hub_io_result_t *out_res);
+
+/** Zeroizes credentials/keys from a claimed target snapshot immediately after unlocked I/O. */
+void haus_hub_exec_zeroize_target(haus_hub_io_target_t *target);
+
+/** Phase 3 (brief lock): commits worker completion, updates state/polls/journal, emits live events. */
+bool haus_hub_exec_commit(haus_hub_t *hub, const haus_exec_dispatch_t *job,
+                          const haus_hub_io_result_t *res, uint64_t now_ms);
 
 /** Admits (with mandatory camera gate), persists, and schedules a device for polling/control. */
 haus_admit_result_t haus_hub_device_add(haus_hub_t *hub, const haus_hub_device_spec_t *spec,

@@ -243,6 +243,10 @@ inline void releaseAllDynamic(haus_hub_t &h) {
         std::free(h.cluster);
         h.cluster = nullptr;
     }
+    if (h.exec != nullptr) {
+        std::free(h.exec);
+        h.exec = nullptr;
+    }
 }
 
 } // namespace haus::hub_detail

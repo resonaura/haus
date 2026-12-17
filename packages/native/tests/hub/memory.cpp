@@ -334,24 +334,28 @@ int main() {
     for (unsigned i = 0U; i < HAUS_MAX_SCENES; ++i) {
         haus_scene_t sc{};
         sc.scene_id = i + 1U;
-        sc.action_count = 1U;
-        sc.actions[0] = {1U, HAUS_CMD_SET_ON_OFF, 1U, 1};
+        sc.action_count = 4U;
+        for (uint8_t a = 0U; a < 4U; ++a)
+            sc.actions[a] = {static_cast<uint32_t>(1U + ((i + a) % 18U)), HAUS_CMD_SET_ON_OFF, 1U, 1};
         assert(haus_hub_scene_upsert(hub, &sc));
         haus_hub_scene_set_name(hub, i + 1U, ("Scene " + std::to_string(i + 1U)).c_str());
     }
-    for (unsigned i = 0U; i < 16U; ++i) {
+    // 8 schedules already occupy 8 slots in automations.rules[96]; populate all remaining 88 user rules = 96/96!
+    const unsigned userRules = HAUS_MAX_RULES - HAUS_HUB_MAX_SCHEDULES;
+    for (unsigned i = 0U; i < userRules; ++i) {
         haus_rule_t r{};
         r.rule_id = 100U + i;
         r.enabled = 1U;
         r.mode = HAUS_MODE_SINGLE;
         r.trigger_count = 1U;
         r.triggers[0].kind = HAUS_TRIG_STATE;
-        r.triggers[0].u.state = {1U, HAUS_PROP_ON_OFF, HAUS_TRIG_FLAG_MATCH_TO, 0, 1};
+        r.triggers[0].u.state = {1U + (i % 18U), HAUS_PROP_ON_OFF, HAUS_TRIG_FLAG_MATCH_TO, 0, 1};
         r.step_count = 1U;
         r.steps[0].kind = HAUS_STEP_DEVICE_CMD;
-        r.steps[0].u.cmd = {2U, HAUS_CMD_SET_ON_OFF, 1U, 1};
+        r.steps[0].u.cmd = {2U + (i % 17U), HAUS_CMD_SET_ON_OFF, 1U, 1};
         assert(haus_hub_rule_upsert(hub, &r));
     }
+    assert(haus_auto_active_rule_count(&hub->automations) == HAUS_MAX_RULES);
     logHeap("full_wroom_loaded");
 
     // 4. Churn & error-path resilience (50 cycles: API, commands, polls, MQTT fail release, add/remove churn).
@@ -401,6 +405,9 @@ int main() {
     for (unsigned i = 0U; i < HAUS_LOCAL_MAX_DEVICES; ++i) assert(haus_hub_device_remove(hub, i + 1U));
     for (const auto *m : hub->device_meta) assert(m == nullptr);
     assert(hub->hap_peers == nullptr);
+    for (unsigned i = 0U; i < userRules; ++i) assert(haus_hub_rule_delete(hub, 100U + i));
+    assert(haus_auto_active_rule_count(&hub->automations) == 0U);
+    assert(haus_exec_verify_accounting(hub->exec));
     logHeap("after_delete_all");
 
     // 6. Lazy cluster activation + reboot monotonic epoch persistence.
@@ -419,6 +426,7 @@ int main() {
     logHeap("after_shutdown");
 
     shelly.shutdown();
-    std::printf("hub loaded memory & churn (compact WROOM profile): PASS (24 devs, 8 sess, 50 churn cycles, 0 retained)\n");
+    std::printf("hub loaded memory & churn (compact WROOM profile): PASS "
+                "(24 devs, 16 rooms, 8 groups, 8 sched, 16 scenesx4, 96/96 rules, 4 HAP, 8 sess, 50 churn, 0 retained)\n");
     return 0;
 }
