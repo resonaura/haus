@@ -129,39 +129,30 @@ inline void writeCanonicalCapsAndLimits(const haus_hub_t &hub, wire::Text &capsO
 }
 
 inline void writeCapabilitiesManifest(const haus_hub_t &hub, const haus_api_request_t &req, haus_api_response_t &res) {
-    // Heap-allocate scratch buffers to stay safe on ESP32 8 KB task stack.
-    constexpr std::size_t kCapBuf = 3072U;
-    constexpr std::size_t kLimBuf = 256U;
-    constexpr std::size_t kCanBuf = 3584U;
-    auto *capsMem = static_cast<char *>(std::calloc(1U, kCapBuf));
-    auto *limMem = static_cast<char *>(std::calloc(1U, kLimBuf));
-    auto *canMem = static_cast<char *>(std::calloc(1U, kCanBuf));
-    if (capsMem == nullptr || limMem == nullptr || canMem == nullptr) {
-        std::free(capsMem);
-        std::free(limMem);
-        std::free(canMem);
-        writeError(res, 503U, "out_of_memory");
-        return;
-    }
-
-    wire::Text capsW{std::span<char>(capsMem, kCapBuf)};
-    wire::Text limW{std::span<char>(limMem, kLimBuf)};
+    // Format capabilities directly into res.body and stream SHA-256 over canonical parts
+    // (0 B extra heap vs 6,912 B previously; byte-for-byte identical JSON and revision hash).
+    char limBuf[160]{};
+    wire::Text capsW{std::span<char>(res.body, sizeof res.body)};
+    wire::Text limW{std::span<char>(limBuf, sizeof limBuf)};
     writeCanonicalCapsAndLimits(hub, capsW, limW);
     const std::size_t capsLen = capsW.finish();
     const std::size_t limLen = limW.finish();
 
     // Exact canonical payload matching manifestRevision(capabilities, limits):
     // {"capabilities":[...],"limits":{...},"schemaVersion":1}
-    wire::Text canW{std::span<char>(canMem, kCanBuf)};
-    canW.text("{\"capabilities\":");
-    canW.text(std::string_view(capsMem, capsLen));
-    canW.text(",\"limits\":");
-    canW.text(std::string_view(limMem, limLen));
-    canW.text(",\"schemaVersion\":1}");
-    const std::size_t canLen = canW.finish();
-
+    haus_sha256_ctx_t sha{};
+    haus_sha256_init(&sha);
+    auto hashStr = [&sha](std::string_view s) {
+        haus_sha256_update(&sha, reinterpret_cast<const std::uint8_t *>(s.data()), s.size());
+    };
+    hashStr("{\"capabilities\":");
+    hashStr(std::string_view(res.body, capsLen));
+    hashStr(",\"limits\":");
+    hashStr(std::string_view(limBuf, limLen));
+    hashStr(",\"schemaVersion\":1}");
     std::uint8_t digest[HAUS_SHA256_BYTES]{};
-    haus_sha256(reinterpret_cast<const std::uint8_t *>(canMem), canLen, digest);
+    haus_sha256_final(&sha, digest);
+
     static constexpr char kHex[] = "0123456789abcdef";
     char rev[33]{};
     for (std::size_t i = 0U; i < 16U; ++i) {
@@ -175,34 +166,41 @@ inline void writeCapabilitiesManifest(const haus_hub_t &hub, const haus_api_requ
         res.status = 304U;
         res.body_len = 0U;
         res.body[0] = '\0';
-        std::free(capsMem);
-        std::free(limMem);
-        std::free(canMem);
         return;
     }
 
     const bool isMini = hub.caps.product != nullptr && std::strcmp(hub.caps.product, "mini") == 0;
-    wire::Text w{std::span<char>(res.body, sizeof res.body)};
-    w.text("{\"schema\":\"haus.capabilities.v1\",\"schemaVersion\":1,\"revision\":");
-    json::string(w, rev);
-    w.text(",\"hub\":{");
+    char prefix[384]{};
+    wire::Text pw{std::span<char>(prefix, sizeof prefix)};
+    pw.text("{\"schema\":\"haus.capabilities.v1\",\"schemaVersion\":1,\"revision\":");
+    json::string(pw, rev);
+    pw.text(",\"hub\":{");
     bool hf = true;
-    kvStr(w, hf, "hubId", hub.auth.identity.hub_id);
-    kvStr(w, hf, "productModel", isMini ? "Haus Mini" : "Haus Nano");
-    kvStr(w, hf, "hardwareRevision", hub.caps.chip != nullptr ? hub.caps.chip : "esp32");
-    kvStr(w, hf, "firmwareVersion", "0.1.0-nano");
-    kvU64(w, hf, "apiVersion", 1U);
-    w.text(",\"protocols\":{\"live\":1,\"pairing\":1,\"sync\":1}},\"capabilities\":");
-    w.text(std::string_view(capsMem, capsLen));
-    w.text(",\"limits\":");
-    w.text(std::string_view(limMem, limLen));
-    w.put('}');
-    res.status = 200U;
-    res.body_len = w.finish();
+    kvStr(pw, hf, "hubId", hub.auth.identity.hub_id);
+    kvStr(pw, hf, "productModel", isMini ? "Haus Mini" : "Haus Nano");
+    kvStr(pw, hf, "hardwareRevision", hub.caps.chip != nullptr ? hub.caps.chip : "esp32");
+    kvStr(pw, hf, "firmwareVersion", "0.1.0-nano");
+    kvU64(pw, hf, "apiVersion", 1U);
+    pw.text(",\"protocols\":{\"live\":1,\"pairing\":1,\"sync\":1}},\"capabilities\":");
+    const std::size_t prefixLen = pw.finish();
 
-    std::free(capsMem);
-    std::free(limMem);
-    std::free(canMem);
+    static constexpr std::string_view kLimKey = ",\"limits\":";
+    const std::size_t total = prefixLen + capsLen + kLimKey.size() + limLen + 1U;
+    if (total >= sizeof res.body) {
+        writeError(res, 503U, "manifest_overflow");
+        return;
+    }
+    std::memmove(res.body + prefixLen, res.body, capsLen);
+    std::memcpy(res.body, prefix, prefixLen);
+    std::size_t off = prefixLen + capsLen;
+    std::memcpy(res.body + off, kLimKey.data(), kLimKey.size());
+    off += kLimKey.size();
+    std::memcpy(res.body + off, limBuf, limLen);
+    off += limLen;
+    res.body[off++] = '}';
+    res.body[off] = '\0';
+    res.status = 200U;
+    res.body_len = off;
 }
 
 } // namespace haus::api_detail

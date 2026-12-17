@@ -140,7 +140,7 @@ haus_store_err_t writeRawRecord(haus_domain_store_t &s, std::uint8_t kind, std::
     std::array<std::uint8_t, HAUS_DOMAIN_HEADER_BYTES> rawHdr{};
     packHeader(hdr, rawHdr);
 
-    ScratchBuf wireBuf(HAUS_DOMAIN_MAX_VAL + HAUS_DOMAIN_AEAD_OVERHEAD);
+    RecordScratch wireBuf(wireLen);
     if (!wireBuf) return HAUS_STORE_ERR_IO;
     if (doEnc) {
         if (!haus_platform_entropy(wireBuf.data(), HAUS_DOMAIN_SALT_BYTES)) return HAUS_STORE_ERR_IO;

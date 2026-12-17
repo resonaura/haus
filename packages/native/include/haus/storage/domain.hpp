@@ -48,6 +48,30 @@ struct ScratchBuf {
     explicit operator bool() const { return ptr != nullptr; }
 };
 
+/** Uses stack storage for <= 256 B records and exact-sized heap only for larger ones; always zeroizes. */
+struct RecordScratch {
+    static constexpr std::size_t kInlineMax = 256U;
+    std::array<std::uint8_t, kInlineMax> small{};
+    std::uint8_t *heap = nullptr;
+    std::size_t len = 0U;
+    explicit RecordScratch(std::size_t n) : len(n) {
+        if (n > kInlineMax) heap = static_cast<std::uint8_t *>(std::calloc(1U, n));
+    }
+    ~RecordScratch() {
+        if (heap != nullptr) {
+            haus::crypto::zeroize(std::span<std::uint8_t>(heap, len));
+            std::free(heap);
+        } else if (len > 0U) {
+            haus::crypto::zeroize(std::span<std::uint8_t>(small.data(), len));
+        }
+    }
+    RecordScratch(const RecordScratch &) = delete;
+    RecordScratch &operator=(const RecordScratch &) = delete;
+    std::uint8_t *data() { return heap != nullptr ? heap : small.data(); }
+    std::size_t size() const { return len; }
+    explicit operator bool() const { return len <= kInlineMax || heap != nullptr; }
+};
+
 inline constexpr std::uint8_t kFlagTombstone = 1U << 0;
 inline constexpr std::uint8_t kFlagEncrypted = 1U << 1;
 inline constexpr std::uint8_t kFlagProd = 1U << 2;
@@ -194,7 +218,7 @@ inline std::size_t readAndVerify(const haus_domain_store_t &s, std::uint32_t off
     if (offset + need > secEnd) return 0U;
 
     std::array<std::uint8_t, HAUS_DOMAIN_MAX_KEY> keyBuf{};
-    ScratchBuf wireBuf(HAUS_DOMAIN_MAX_VAL + HAUS_DOMAIN_AEAD_OVERHEAD);
+    RecordScratch wireBuf(hdr.wireLen);
     if (!wireBuf) return 0U;
     std::array<std::uint8_t, HAUS_DOMAIN_TRAILER_BYTES> trailer{};
     const std::uint32_t keyOff = offset + HAUS_DOMAIN_HEADER_BYTES;

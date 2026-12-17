@@ -38,6 +38,7 @@ inline haus_store_err_t exportBackup(const haus_domain_store_t &store, std::uint
     if (!store.mounted || outBuf == nullptr || outTotal == nullptr) return HAUS_STORE_ERR_ARG;
     if (outCap < kBackupOverhead) return HAUS_STORE_ERR_SPACE;
     std::size_t plainTotal = 0U;
+    std::size_t maxPlain = 0U;
     std::uint32_t count = 0U;
     std::array<std::uint8_t, HAUS_DOMAIN_HEADER_BYTES> rawHdr{};
     for (std::uint32_t i = 0U; i < store.index_count; ++i) {
@@ -48,12 +49,13 @@ inline haus_store_err_t exportBackup(const haus_domain_store_t &store, std::uint
             !unpackHeader(rawHdr, hdr))
             return HAUS_STORE_ERR_CORRUPT;
         plainTotal += 5U + hdr.keyLen + e.val_len;
+        if (e.val_len > maxPlain) maxPlain = e.val_len;
         ++count;
     }
     if (kBackupOverhead + plainTotal > outCap) return HAUS_STORE_ERR_SPACE;
 
     ScratchBuf body(plainTotal > 0U ? plainTotal : 1U);
-    ScratchBuf plain(HAUS_DOMAIN_MAX_VAL);
+    RecordScratch plain(maxPlain);
     if (!body || !plain) return HAUS_STORE_ERR_IO;
     char key[HAUS_DOMAIN_MAX_KEY + 1U] = {};
     std::size_t pos = 0U;

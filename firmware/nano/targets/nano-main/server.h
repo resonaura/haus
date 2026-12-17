@@ -153,17 +153,25 @@ static esp_err_t haus_nano_api_dispatch(httpd_req_t *r) {
         return httpd_resp_sendstr(r, "{\"error\":\"payload_too_large\"}");
     }
 
+    char small_body[257];
+    char *heap_body = NULL;
     char *body = NULL;
     size_t body_len = 0U;
     if (r->content_len > 0) {
-        body = (char *)calloc(1U, (size_t)r->content_len + 1U);
-        if (!body) return httpd_resp_send_500(r);
+        if ((size_t)r->content_len < sizeof(small_body)) {
+            memset(small_body, 0, (size_t)r->content_len + 1U);
+            body = small_body;
+        } else {
+            heap_body = (char *)calloc(1U, (size_t)r->content_len + 1U);
+            if (!heap_body) return httpd_resp_send_500(r);
+            body = heap_body;
+        }
         size_t got = 0U;
         while (got < (size_t)r->content_len) {
             int n = httpd_req_recv(r, body + got, (size_t)r->content_len - got);
             if (n <= 0) {
                 haus_zeroize(body, (size_t)r->content_len);
-                free(body);
+                free(heap_body);
                 return ESP_FAIL;
             }
             got += (size_t)n;
@@ -201,10 +209,8 @@ static esp_err_t haus_nano_api_dispatch(httpd_req_t *r) {
 
     haus_api_response_t *res = (haus_api_response_t *)calloc(1U, sizeof(*res));
     if (!res) {
-        if (body) {
-            haus_zeroize(body, body_len);
-            free(body);
-        }
+        if (body) haus_zeroize(body, body_len);
+        free(heap_body);
         haus_zeroize(bearer, sizeof(bearer));
         haus_zeroize(auth_hdr, sizeof(auth_hdr));
         return httpd_resp_send_500(r);
@@ -236,10 +242,8 @@ static esp_err_t haus_nano_api_dispatch(httpd_req_t *r) {
     esp_err_t err = httpd_resp_send(r, res->body, (ssize_t)res->body_len);
     haus_zeroize(res->body, sizeof(res->body));
     free(res);
-    if (body) {
-        haus_zeroize(body, body_len);
-        free(body);
-    }
+    if (body) haus_zeroize(body, body_len);
+    free(heap_body);
     haus_zeroize(bearer, sizeof(bearer));
     haus_zeroize(auth_hdr, sizeof(auth_hdr));
 
