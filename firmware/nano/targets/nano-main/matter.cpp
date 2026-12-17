@@ -28,17 +28,21 @@ void onMatterEvent(const ChipDeviceEvent *event, intptr_t arg) {
 }
 
 void probeDescriptorEvidence(uint64_t nodeId, haus_camera_evidence_t *outEv) {
-    g_matter.evDeviceTypeCount = 0U;
-    g_matter.evClusterIdCount = 0U;
-    const uint32_t seq = ++g_matter.ioSeq;
     (void)xSemaphoreTake(g_matter.ioSem, 0);
     esp_err_t err = ESP_FAIL;
     {
         esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
+        g_matter.evDeviceTypeCount = 0U;
+        g_matter.evClusterIdCount = 0U;
+        const uint32_t seq = ++g_matter.ioSeq;
         if (auto *op = chip::Platform::New<HausReadOp>(HausReadOp::Mode::Descriptor, 0U, seq)) err = op->start(nodeId);
     }
-    if (err == ESP_OK) (void)xSemaphoreTake(g_matter.ioSem, pdMS_TO_TICKS(8000));
+    if (err == ESP_OK && xSemaphoreTake(g_matter.ioSem, pdMS_TO_TICKS(8000)) != pdTRUE) {
+        esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
+        ++g_matter.ioSeq; // Fence any late callback before leaving probe scope.
+    }
     if (outEv) {
+        esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
         outEv->matter_device_types = g_matter.evDeviceTypes;
         outEv->matter_device_type_count = g_matter.evDeviceTypeCount;
         outEv->matter_clusters = g_matter.evClusterIds;
@@ -62,17 +66,17 @@ bool matterCommissionOnNetwork(void *ctx, uint64_t node_id, uint32_t setup_pin, 
     if (out_peer_addr) std::memset(out_peer_addr, 0, sizeof *out_peer_addr);
     if (xSemaphoreTake(s->opMutex, pdMS_TO_TICKS(35000)) != pdTRUE) return false;
 
-    s->commNodeId = node_id;
-    s->commPin = setup_pin;
-    s->commDisc = discriminator;
-    s->commInFlight = true;
-    s->commSuccess = false;
-    std::memset(&s->commPeerAddr, 0, sizeof s->commPeerAddr);
     (void)xSemaphoreTake(s->commSem, 0);
-
     bool started = false;
     {
         esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
+        ++s->commSeq;
+        s->commNodeId = node_id;
+        s->commPin = setup_pin;
+        s->commDisc = discriminator;
+        s->commInFlight = true;
+        s->commSuccess = false;
+        std::memset(&s->commPeerAddr, 0, sizeof s->commPeerAddr);
         auto *comm = esp_matter::controller::matter_controller_client::get_instance().get_commissioner();
         if (comm && comm->GetPairingDelegate() == nullptr) {
             comm->RegisterDeviceDiscoveryDelegate(&g_commDelegate);
@@ -86,13 +90,18 @@ bool matterCommissionOnNetwork(void *ctx, uint64_t node_id, uint32_t setup_pin, 
             } else {
                 comm->RegisterDeviceDiscoveryDelegate(nullptr);
                 comm->RegisterPairingDelegate(nullptr);
+                s->commInFlight = false;
             }
+        } else {
+            s->commInFlight = false;
         }
     }
 
     bool ok = false;
     if (started && xSemaphoreTake(s->commSem, pdMS_TO_TICKS(30000)) == pdTRUE) {
+        esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
         ok = s->commSuccess;
+        if (ok && out_peer_addr) *out_peer_addr = s->commPeerAddr;
     } else if (started) {
         esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
         auto *comm = esp_matter::controller::matter_controller_client::get_instance().get_commissioner();
@@ -101,11 +110,9 @@ bool matterCommissionOnNetwork(void *ctx, uint64_t node_id, uint32_t setup_pin, 
             comm->RegisterPairingDelegate(nullptr);
         }
         s->commInFlight = false;
+        ++s->commSeq;
     }
-    if (ok) {
-        if (out_peer_addr) *out_peer_addr = s->commPeerAddr;
-        probeDescriptorEvidence(node_id, out_evidence);
-    }
+    if (ok) probeDescriptorEvidence(node_id, out_evidence);
     xSemaphoreGive(s->opMutex);
     return ok;
 }
@@ -114,16 +121,23 @@ bool matterWriteOnOff(void *ctx, uint64_t node_id, uint16_t endpoint_id, bool on
     auto *s = static_cast<MatterState *>(ctx);
     if (!s || !s->ready || node_id == 0U) return false;
     if (xSemaphoreTake(s->opMutex, pdMS_TO_TICKS(10000)) != pdTRUE) return false;
-    const uint32_t seq = ++s->ioSeq;
-    s->ioOk = false;
     (void)xSemaphoreTake(s->ioSem, 0);
     esp_err_t err = ESP_FAIL;
     {
         esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
+        const uint32_t seq = ++s->ioSeq;
+        s->ioOk = false;
         if (auto *op = chip::Platform::New<HausInvokeOp>(endpoint_id, on ? kCmdOn : kCmdOff, seq))
             err = op->start(node_id);
     }
-    const bool ok = (err == ESP_OK) && (xSemaphoreTake(s->ioSem, pdMS_TO_TICKS(8000)) == pdTRUE) && s->ioOk;
+    bool ok = false;
+    if (err == ESP_OK && xSemaphoreTake(s->ioSem, pdMS_TO_TICKS(8000)) == pdTRUE) {
+        esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
+        ok = s->ioOk;
+    } else {
+        esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
+        ++s->ioSeq; // Invalidate late callback before releasing opMutex.
+    }
     xSemaphoreGive(s->opMutex);
     return ok;
 }
@@ -132,18 +146,25 @@ bool matterReadOnOff(void *ctx, uint64_t node_id, uint16_t endpoint_id, bool *ou
     auto *s = static_cast<MatterState *>(ctx);
     if (!s || !s->ready || node_id == 0U || !out_on) return false;
     if (xSemaphoreTake(s->opMutex, pdMS_TO_TICKS(10000)) != pdTRUE) return false;
-    const uint32_t seq = ++s->ioSeq;
-    s->readGotBool = false;
-    s->readBoolVal = false;
     (void)xSemaphoreTake(s->ioSem, 0);
     esp_err_t err = ESP_FAIL;
     {
         esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
+        const uint32_t seq = ++s->ioSeq;
+        s->readGotBool = false;
+        s->readBoolVal = false;
         if (auto *op = chip::Platform::New<HausReadOp>(HausReadOp::Mode::OnOff, endpoint_id, seq))
             err = op->start(node_id);
     }
-    const bool ok = (err == ESP_OK) && (xSemaphoreTake(s->ioSem, pdMS_TO_TICKS(8000)) == pdTRUE) && s->readGotBool;
-    if (ok) *out_on = s->readBoolVal;
+    bool ok = false;
+    if (err == ESP_OK && xSemaphoreTake(s->ioSem, pdMS_TO_TICKS(8000)) == pdTRUE) {
+        esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
+        ok = s->readGotBool;
+        if (ok) *out_on = s->readBoolVal;
+    } else {
+        esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
+        ++s->ioSeq; // Invalidate late callback before releasing opMutex.
+    }
     xSemaphoreGive(s->opMutex);
     return ok;
 }
@@ -152,16 +173,23 @@ bool matterSubscribeOnOff(void *ctx, uint64_t node_id, uint16_t endpoint_id) {
     auto *s = static_cast<MatterState *>(ctx);
     if (!s || !s->ready || node_id == 0U) return false;
     esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
-    for (const auto &slot : s->subs) {
-        if (slot.client != nullptr && slot.nodeId == node_id && slot.endpointId == endpoint_id) return true;
+    SubSlot *freeSlot = nullptr;
+    for (auto &slot : s->subs) {
+        if ((slot.client != nullptr || slot.pending) && slot.nodeId == node_id && slot.endpointId == endpoint_id)
+            return true;
+        if (slot.client == nullptr && !slot.pending && freeSlot == nullptr) freeSlot = &slot;
     }
+    if (freeSlot == nullptr) return false;
     auto *op = chip::Platform::New<HausSubscribeOp>(node_id, endpoint_id);
-    return op != nullptr && op->start() == ESP_OK;
+    if (op == nullptr) return false;
+    *freeSlot = {node_id, endpoint_id, true, nullptr, op};
+    return op->start() == ESP_OK;
 }
 
 void matterSetReportCallback(void *ctx, haus_matter_report_fn cb, void *hub_ctx) {
     auto *s = static_cast<MatterState *>(ctx);
     if (!s) return;
+    esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
     s->reportCb = cb;
     s->reportCtx = hub_ctx;
 }
@@ -171,11 +199,12 @@ bool matterRemoveNode(void *ctx, uint64_t node_id) {
     if (!s || !s->ready || node_id == 0U) return false;
     esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
     for (auto &slot : s->subs) {
-        if (slot.client != nullptr && slot.nodeId == node_id) {
+        if ((slot.client != nullptr || slot.pending) && slot.nodeId == node_id) {
             auto *c = slot.client;
             auto *op = slot.op;
             slot = SubSlot{};
-            chip::Platform::Delete(c);
+            if (op != nullptr) op->cancel();
+            if (c != nullptr) chip::Platform::Delete(c);
             if (op != nullptr) chip::Platform::Delete(op);
         }
     }

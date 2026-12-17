@@ -21,6 +21,7 @@
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "haus/runtime/hub.h"
@@ -32,6 +33,7 @@
 #include "pool.h"
 #include "prov.h"
 #include "server.h"
+#include "workers.h"
 
 #if CONFIG_IDF_TARGET_ESP32P4
 #include <stdatomic.h>
@@ -66,6 +68,7 @@ static void probe_coprocessor(void) {
 static haus_hub_t *g_hub;
 static SemaphoreHandle_t g_hub_lock;
 static haus_nano_http_t g_http;
+static haus_nano_workers_t g_workers;
 static haus_esp_block_ctx_t g_domain_ctx;
 static haus_esp_block_ctx_t g_journal_ctx;
 static uint64_t g_state_gen;
@@ -75,6 +78,16 @@ static TaskHandle_t g_main_task;
 static esp_netif_t *g_ap_netif;
 static uint32_t g_boot_ready_ms;
 static bool g_sta_started;
+
+#if defined(HAUS_ENABLE_MATTER)
+typedef struct {
+    uint64_t node_id;
+    uint16_t endpoint_id;
+    bool on;
+    uint64_t now_ms;
+} haus_matter_ev_t;
+static QueueHandle_t g_matter_ev_q;
+#endif
 
 static __attribute__((noinline)) bool load_or_create_storage_key(uint8_t out_key[HAUS_TRUST_KEY_BYTES],
                                                                bool nvs_encrypted,
@@ -159,14 +172,23 @@ static void on_wifi_provisioned_cb(void) {
 }
 
 #if defined(HAUS_ENABLE_MATTER)
+/* Runs on CHIP stack task (holding ChipStackLock): NEVER take g_hub_lock here (prevents AB-BA deadlock). */
 static void on_matter_reported_on_off(void *hub_ctx, uint64_t node_id, uint16_t endpoint_id,
                                       bool on) {
     (void)hub_ctx;
-    if (!g_hub) return;
-    uint64_t now_ms = (uint64_t)(esp_timer_get_time() / 1000LL);
-    if (g_hub_lock) xSemaphoreTake(g_hub_lock, portMAX_DELAY);
-    (void)haus_hub_report_matter_on_off(g_hub, node_id, endpoint_id, on, now_ms);
-    if (g_hub_lock) xSemaphoreGive(g_hub_lock);
+    if (!g_matter_ev_q) return;
+    haus_matter_ev_t ev = {node_id, endpoint_id, on, (uint64_t)(esp_timer_get_time() / 1000LL)};
+    if (xQueueSend(g_matter_ev_q, &ev, 0) == pdTRUE && g_main_task) {
+        xTaskNotifyGive(g_main_task);
+    }
+}
+
+static void drain_matter_events_locked(void) {
+    if (!g_matter_ev_q || !g_hub) return;
+    haus_matter_ev_t ev;
+    while (xQueueReceive(g_matter_ev_q, &ev, 0) == pdTRUE) {
+        (void)haus_hub_report_matter_on_off(g_hub, ev.node_id, ev.endpoint_id, ev.on, ev.now_ms);
+    }
 }
 #endif
 
@@ -375,6 +397,7 @@ static __attribute__((noinline)) void nano_init_wifi_and_matter(void) {
     ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
 
 #if defined(HAUS_ENABLE_MATTER)
+    g_matter_ev_q = xQueueCreate(16U, sizeof(haus_matter_ev_t));
     uint64_t matter_fabric_id = 0U;
     uint64_t matter_node_id = 0U;
     if (haus_hub_matter_fabric_get_or_create(g_hub, &matter_fabric_id, &matter_node_id) &&
@@ -397,6 +420,7 @@ void app_main(void) {
     g_boot_ready_ms = (uint32_t)(esp_timer_get_time() / 1000LL);
     report_metrics("boot", (int)HAUS_MEM_STAGE_BOOT);
 
+    (void)haus_nano_workers_start(&g_workers, g_hub, g_hub_lock);
     (void)haus_nano_http_start(&g_http, g_hub, g_hub_lock, g_ap_netif, on_wifi_provisioned_cb);
     if (g_hub->auth.wifi.configured) {
         start_wifi_sta_with_creds();
@@ -423,12 +447,19 @@ void app_main(void) {
     for (;;) {
         (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(1500));
         uint64_t t_ms = (uint64_t)(esp_timer_get_time() / 1000LL);
+        bool wake_workers = false;
         if (g_hub_lock) xSemaphoreTake(g_hub_lock, portMAX_DELAY);
-        (void)haus_hub_tick(g_hub, t_ms, 4U);
+#if defined(HAUS_ENABLE_MATTER)
+        drain_matter_events_locked();
+#endif
+        (void)haus_hub_tick_enqueue(g_hub, t_ms, 4U);
+        haus_nano_workers_update_resources_locked(&g_workers, t_ms);
+        wake_workers = g_hub->exec && g_hub->exec->stats.queued > 0U;
         bool prov_expired = g_nano_prov.active &&
                             g_hub->auth.prov_state != HAUS_PROV_SOFTAP_ACTIVE &&
                             g_hub->auth.prov_state != HAUS_PROV_RECOVERY_SOFTAP;
         if (g_hub_lock) xSemaphoreGive(g_hub_lock);
+        if (wake_workers) haus_nano_workers_wake(&g_workers);
         if (prov_expired) haus_nano_prov_stop();
         haus_nano_mdns_poll(t_ms);
         ticks++;

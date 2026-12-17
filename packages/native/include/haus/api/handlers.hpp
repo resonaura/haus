@@ -211,9 +211,17 @@ inline bool handleCommissioning(haus_hub_t &hub, std::string_view method, std::s
         haus_camera_evidence_t ev{};
         ev.homekit_category = -1;
         haus_net_addr_t peerAddr{};
-        if (!hub.matter.commission_on_network(hub.matter.ctx, static_cast<std::uint64_t>(nodeId),
-                                              static_cast<std::uint32_t>(pin), static_cast<std::uint16_t>(disc), &ev,
-                                              &peerAddr)) {
+        // Release hub lock across potentially 30-73s Matter PASE/CASE commissioning (§16).
+        const haus_matter_port_t mport = hub.matter;
+        void (*const unlockFn)(void *) = hub.io_unlock_fn;
+        void (*const lockFn)(void *) = hub.io_lock_fn;
+        void *const lockCtx = hub.io_lock_ctx;
+        if (unlockFn != nullptr) unlockFn(lockCtx);
+        const bool commOk = mport.commission_on_network(mport.ctx, static_cast<std::uint64_t>(nodeId),
+                                                        static_cast<std::uint32_t>(pin),
+                                                        static_cast<std::uint16_t>(disc), &ev, &peerAddr);
+        if (lockFn != nullptr) lockFn(lockCtx);
+        if (!hub.booted || !commOk) {
             writeError(res, 502U, "matter_commissioning_failed");
             return true;
         }
@@ -265,8 +273,10 @@ inline bool handleCommissioning(haus_hub_t &hub, std::string_view method, std::s
             writeError(res, 400U, "matter_admission_failed");
             return true;
         }
-        if (hub.matter.subscribe_on_off != nullptr) {
-            (void)hub.matter.subscribe_on_off(hub.matter.ctx, static_cast<std::uint64_t>(nodeId), spec.channel);
+        if (mport.subscribe_on_off != nullptr) {
+            if (unlockFn != nullptr) unlockFn(lockCtx);
+            (void)mport.subscribe_on_off(mport.ctx, static_cast<std::uint64_t>(nodeId), spec.channel);
+            if (lockFn != nullptr) lockFn(lockCtx);
         }
         w.text("{\"id\":");
         w.decimal(assigned);
@@ -297,13 +307,22 @@ inline bool handleCommissioning(haus_hub_t &hub, std::string_view method, std::s
         auto *work = static_cast<std::uint8_t *>(std::calloc(1U, HAUS_HAP_WORK_BYTES));
         haus_hap_peer_t peer{};
         haus_hap_error_t err{};
-        const bool ok = work != nullptr && haus_hap_pair_setup(&hub.policy, &addr, &hub.hap_id, code, nullptr, work,
+        // Snapshot policy & controller identity so multi-round SRP-6a HAP pairing runs unlocked.
+        const haus_net_policy_t polSnap = hub.policy;
+        haus_hap_identity_t idSnap = hub.hap_id;
+        void (*const unlockFn)(void *) = hub.io_unlock_fn;
+        void (*const lockFn)(void *) = hub.io_lock_fn;
+        void *const lockCtx = hub.io_lock_ctx;
+        if (unlockFn != nullptr) unlockFn(lockCtx);
+        const bool ok = work != nullptr && haus_hap_pair_setup(&polSnap, &addr, &idSnap, code, nullptr, work,
                                                                HAUS_HAP_WORK_BYTES, &peer, &err);
+        if (lockFn != nullptr) lockFn(lockCtx);
+        crypto::zeroize(std::span<std::uint8_t>(idSnap.seed, sizeof idSnap.seed));
         if (work != nullptr) {
             crypto::zeroize(std::span<std::uint8_t>(work, HAUS_HAP_WORK_BYTES));
             std::free(work);
         }
-        if (!ok) {
+        if (!hub.booted || !ok) {
             writeError(res, 502U, "hap_pair_setup_failed");
             return true;
         }

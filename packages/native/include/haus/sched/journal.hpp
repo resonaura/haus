@@ -38,8 +38,8 @@ struct PersistedAction {
     std::uint8_t attempts = 0U;
 };
 
-inline void makeActionKey(char out[24], std::uint64_t actionId) {
-    std::snprintf(out, 24U, "act:%llu", static_cast<unsigned long long>(actionId));
+inline void makeActionKey(char out[28], std::uint64_t actionId) {
+    std::snprintf(out, 28U, "act:%llu", static_cast<unsigned long long>(actionId));
 }
 
 inline void encode(const haus_action_t &a, std::uint32_t originBoot, std::array<std::uint8_t, kActionRecBytes> &out) {
@@ -88,7 +88,7 @@ inline bool decode(std::span<const std::uint8_t> in, PersistedAction &out) {
 
 inline haus_store_err_t persistDurable(haus_domain_store_t *store, const haus_action_t &a, std::uint32_t bootCount) {
     if (store == nullptr || !store->mounted) return HAUS_STORE_OK;
-    char key[24];
+    char key[28];
     makeActionKey(key, a.action_id);
     std::array<std::uint8_t, kActionRecBytes> enc{};
     encode(a, bootCount, enc);
@@ -97,7 +97,7 @@ inline haus_store_err_t persistDurable(haus_domain_store_t *store, const haus_ac
 
 inline void removeDurable(haus_domain_store_t *store, std::uint64_t actionId) {
     if (store == nullptr || !store->mounted || actionId == 0U) return;
-    char key[24];
+    char key[28];
     makeActionKey(key, actionId);
     (void)haus_domain_delete(store, HAUS_REC_ACTION, key, nullptr);
 }

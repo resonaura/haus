@@ -42,6 +42,7 @@ public:
 struct SubSlot {
     uint64_t nodeId = 0U;
     uint16_t endpointId = 0U;
+    bool pending = false;
     chip::app::ReadClient *client = nullptr;
     HausSubscribeOp *op = nullptr;
 };
@@ -55,6 +56,7 @@ struct MatterState {
     SemaphoreHandle_t commSem = nullptr;
     SemaphoreHandle_t ioSem = nullptr;
 
+    uint32_t commSeq = 0U;
     uint64_t commNodeId = 0U;
     uint32_t commPin = 0U;
     uint16_t commDisc = 0U;
@@ -325,9 +327,16 @@ public:
     HausSubscribeOp(uint64_t nodeId, uint16_t ep)
         : mNodeId(nodeId), mEp(ep), mBuffered(*this), mOnConn(onConn, this), mOnFail(onFail, this) {}
 
+    void cancel() {
+        mCancelled = true;
+        mOnConn.Cancel();
+        mOnFail.Cancel();
+    }
+
     esp_err_t start() {
         auto *comm = esp_matter::controller::matter_controller_client::get_instance().get_commissioner();
         if (!comm || comm->GetConnectedDevice(mNodeId, &mOnConn, &mOnFail) != CHIP_NO_ERROR) {
+            clearReservedSlot(this);
             chip::Platform::Delete(this);
             return ESP_FAIL;
         }
@@ -336,6 +345,7 @@ public:
 
     void OnAttributeData(const chip::app::ConcreteDataAttributePath &path, chip::TLV::TLVReader *data,
                          const chip::app::StatusIB &status) override {
+        if (mCancelled) return;
         bool v = false;
         if (status.IsSuccess() && path.mClusterId == kClusterOnOff && path.mAttributeId == kAttrOnOff && data &&
             data->Get(v) == CHIP_NO_ERROR && g_matter.reportCb != nullptr) {
@@ -344,24 +354,47 @@ public:
     }
 
     void OnDone(chip::app::ReadClient *client) override {
-        for (auto &slot : g_matter.subs) {
-            if (slot.client == client) slot = SubSlot{};
-        }
+        clearSlotByClientOrOp(client, this);
         if (client) chip::Platform::Delete(client);
-        chip::Platform::Delete(this);
+        if (!mCancelled) chip::Platform::Delete(this);
     }
 
 private:
+    static void clearReservedSlot(HausSubscribeOp *self) {
+        for (auto &slot : g_matter.subs) {
+            if (slot.op == self) slot = SubSlot{};
+        }
+    }
+
+    static void clearSlotByClientOrOp(chip::app::ReadClient *client, HausSubscribeOp *self) {
+        for (auto &slot : g_matter.subs) {
+            if ((client != nullptr && slot.client == client) || (self != nullptr && slot.op == self)) slot = SubSlot{};
+        }
+    }
+
     static void onConn(void *ctx, chip::Messaging::ExchangeManager &exMgr, const chip::SessionHandle &session) {
         auto *self = static_cast<HausSubscribeOp *>(ctx);
-        SubSlot *freeSlot = nullptr;
+        if (self->mCancelled) {
+            clearReservedSlot(self);
+            chip::Platform::Delete(self);
+            return;
+        }
+        SubSlot *targetSlot = nullptr;
         for (auto &slot : g_matter.subs) {
-            if (slot.client == nullptr) {
-                freeSlot = &slot;
+            if (slot.op == self) {
+                targetSlot = &slot;
                 break;
             }
         }
-        if (!freeSlot) {
+        if (!targetSlot) {
+            for (auto &slot : g_matter.subs) {
+                if (slot.client == nullptr && !slot.pending) {
+                    targetSlot = &slot;
+                    break;
+                }
+            }
+        }
+        if (!targetSlot) {
             chip::Platform::Delete(self);
             return;
         }
@@ -370,6 +403,7 @@ private:
             chip::app::InteractionModelEngine::GetInstance(), &exMgr, self->mBuffered,
             chip::app::ReadClient::InteractionType::Subscribe);
         if (!client) {
+            *targetSlot = SubSlot{};
             chip::Platform::Delete(self);
             return;
         }
@@ -380,19 +414,23 @@ private:
         params.mMaxIntervalCeilingSeconds = 60U;
         params.mKeepSubscriptions = true;
         if (client->SendAutoResubscribeRequest(std::move(params)) != CHIP_NO_ERROR) {
+            *targetSlot = SubSlot{};
             chip::Platform::Delete(client);
             chip::Platform::Delete(self);
             return;
         }
-        *freeSlot = {self->mNodeId, self->mEp, client, self};
+        *targetSlot = {self->mNodeId, self->mEp, false, client, self};
     }
 
     static void onFail(void *ctx, const chip::ScopedNodeId &, CHIP_ERROR) {
-        chip::Platform::Delete(static_cast<HausSubscribeOp *>(ctx));
+        auto *self = static_cast<HausSubscribeOp *>(ctx);
+        clearReservedSlot(self);
+        chip::Platform::Delete(self);
     }
 
     uint64_t mNodeId;
     uint16_t mEp;
+    bool mCancelled = false;
     chip::app::BufferedReadCallback mBuffered;
     chip::Callback::Callback<chip::OnDeviceConnected> mOnConn;
     chip::Callback::Callback<chip::OnDeviceConnectionFailure> mOnFail;

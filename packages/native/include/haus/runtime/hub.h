@@ -297,6 +297,9 @@ typedef struct {
     void *exec_wake_ctx;
     bool (*exec_wait_fn)(void *ctx, uint64_t action_id, uint32_t timeout_ms);
     void *exec_wait_ctx;
+    void (*io_unlock_fn)(void *ctx);
+    void (*io_lock_fn)(void *ctx);
+    void *io_lock_ctx;
 } haus_hub_t;
 
 /** Lazily initializes and returns the Hub's cluster state (preserves epoch persistence). */

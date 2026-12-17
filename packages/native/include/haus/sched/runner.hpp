@@ -46,6 +46,9 @@ public:
         mHub.exec_wake_ctx = this;
         mHub.exec_wait_fn = &HostRunner::onWaitStatic;
         mHub.exec_wait_ctx = this;
+        mHub.io_unlock_fn = &HostRunner::onUnlockStatic;
+        mHub.io_lock_fn = &HostRunner::onLockStatic;
+        mHub.io_lock_ctx = this;
         mWorkers.reserve(mWorkerCount);
         for (std::uint8_t i = 0U; i < mWorkerCount; ++i) {
             mWorkers.emplace_back([this] { workerLoop(); });
@@ -61,6 +64,9 @@ public:
             mHub.exec_wake_ctx = nullptr;
             mHub.exec_wait_fn = nullptr;
             mHub.exec_wait_ctx = nullptr;
+            mHub.io_unlock_fn = nullptr;
+            mHub.io_lock_fn = nullptr;
+            mHub.io_lock_ctx = nullptr;
             mRunning = false;
         }
         mWorkCv.notify_all();
@@ -156,6 +162,13 @@ private:
 
     static void onWakeStatic(void *ctx) {
         if (ctx != nullptr) static_cast<HostRunner *>(ctx)->mWorkCv.notify_all();
+    }
+
+    static void onUnlockStatic(void *ctx) {
+        if (ctx != nullptr) static_cast<HostRunner *>(ctx)->mMutex.unlock();
+    }
+    static void onLockStatic(void *ctx) {
+        if (ctx != nullptr) static_cast<HostRunner *>(ctx)->mMutex.lock();
     }
 
     static bool onWaitStatic(void *ctx, std::uint64_t actionId, std::uint32_t timeoutMs) {

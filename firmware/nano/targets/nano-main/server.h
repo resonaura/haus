@@ -32,6 +32,7 @@
 typedef struct {
     haus_hub_t *hub;
     SemaphoreHandle_t lock;
+    SemaphoreHandle_t ws_lock;
     httpd_handle_t server;
     esp_netif_t *ap_netif;
     haus_device_tls_t tls;
@@ -43,18 +44,22 @@ typedef struct {
 static haus_nano_http_t *g_nano_http;
 
 static void haus_nano_ws_drop(haus_nano_http_t *s, int fd) {
+    if (s->ws_lock) xSemaphoreTake(s->ws_lock, portMAX_DELAY);
     for (size_t i = 0U; i < HAUS_NANO_MAX_WS_CLIENTS; ++i) {
         if (s->ws_fds[i] == fd) {
             s->ws_fds[i] = -1;
             s->ws_roles[i] = HAUS_ROLE_NONE;
         }
     }
+    if (s->ws_lock) xSemaphoreGive(s->ws_lock);
 }
 
 static void haus_nano_ws_add(haus_nano_http_t *s, int fd, haus_client_role_t role) {
+    if (s->ws_lock) xSemaphoreTake(s->ws_lock, portMAX_DELAY);
     for (size_t i = 0U; i < HAUS_NANO_MAX_WS_CLIENTS; ++i) {
         if (s->ws_fds[i] == fd) {
             s->ws_roles[i] = role;
+            if (s->ws_lock) xSemaphoreGive(s->ws_lock);
             return;
         }
     }
@@ -62,9 +67,10 @@ static void haus_nano_ws_add(haus_nano_http_t *s, int fd, haus_client_role_t rol
         if (s->ws_fds[i] < 0) {
             s->ws_fds[i] = fd;
             s->ws_roles[i] = role;
-            return;
+            break;
         }
     }
+    if (s->ws_lock) xSemaphoreGive(s->ws_lock);
 }
 
 /* Genuine AP-interface binding: checks peer IPv4 address against SoftAP netif subnet mask. */
@@ -106,14 +112,20 @@ static void haus_nano_live_broadcast(void *ctx, haus_live_event_kind_t kind, uin
     frame.type = HTTPD_WS_TYPE_TEXT;
     frame.payload = (uint8_t *)payload;
     frame.len = len;
+    int targets[HAUS_NANO_MAX_WS_CLIENTS];
+    size_t target_count = 0U;
+    if (s->ws_lock) xSemaphoreTake(s->ws_lock, portMAX_DELAY);
     for (size_t i = 0U; i < HAUS_NANO_MAX_WS_CLIENTS; ++i) {
         int fd = s->ws_fds[i];
         if (fd < 0) continue;
         /* Security invariant (Wave 1 §7.4): pairing notifications go ONLY to authenticated admins. */
         if (kind == HAUS_LIVE_PAIRING_REQ && s->ws_roles[i] != HAUS_ROLE_ADMIN) continue;
-        if (httpd_ws_send_frame_async(s->server, fd, &frame) != ESP_OK) {
-            s->ws_fds[i] = -1;
-            s->ws_roles[i] = HAUS_ROLE_NONE;
+        targets[target_count++] = fd;
+    }
+    if (s->ws_lock) xSemaphoreGive(s->ws_lock);
+    for (size_t i = 0U; i < target_count; ++i) {
+        if (httpd_ws_send_frame_async(s->server, targets[i], &frame) != ESP_OK) {
+            haus_nano_ws_drop(s, targets[i]);
         }
     }
 }
@@ -132,6 +144,7 @@ static const char *haus_http_status_str(uint16_t code) {
     switch (code) {
         case 200: return "200 OK";
         case 201: return "201 Created";
+        case 202: return "202 Accepted";
         case 304: return "304 Not Modified";
         case 400: return "400 Bad Request";
         case 401: return "401 Unauthorized";
@@ -141,6 +154,7 @@ static const char *haus_http_status_str(uint16_t code) {
         case 429: return "429 Too Many Requests";
         case 502: return "502 Bad Gateway";
         case 503: return "503 Service Unavailable";
+        case 504: return "504 Gateway Timeout";
         default: return "500 Internal Server Error";
     }
 }
@@ -289,6 +303,7 @@ static __attribute__((noinline)) bool haus_nano_http_start(haus_nano_http_t *s, 
     memset(s, 0, sizeof(*s));
     s->hub = hub;
     s->lock = lock;
+    s->ws_lock = xSemaphoreCreateMutex();
     s->ap_netif = ap_netif;
     s->on_wifi_provisioned = on_wifi_provisioned;
     for (size_t i = 0U; i < HAUS_NANO_MAX_WS_CLIENTS; ++i) {
