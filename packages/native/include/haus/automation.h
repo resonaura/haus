@@ -343,6 +343,7 @@ bool haus_auto_history_latest(const haus_auto_engine_t *eng, uint32_t offset_fro
 #define HAUS_DIAG_UNCERTAIN_ACK 3U  // endpoint id: command outcome unknown, run stopped
 #define HAUS_DIAG_DEDUP_DROP 4U     // rule id: command already sent within the dedup window
 #define HAUS_DIAG_UNTRUSTED_WALL 5U // 0: time condition evaluated without trusted wall time
+#define HAUS_DIAG_EVENT_OVERFLOW 6U // dropped count: bounded state-event ingress queue overflowed
 
 #ifdef __cplusplus
 }

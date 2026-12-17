@@ -57,9 +57,13 @@ haus_cmd_result_t hubDispatchCmd(void *ctx, uint64_t, const haus_device_cmd_t *c
         req.priority = HAUS_PRIO_AUTOMATION;
         req.deadline_ms = 8000U;
         req.max_retries = 2U;
-        return haus_hub_action_submit(h, &req, h->clock.mono_ms, nullptr, nullptr) == HAUS_ACT_QUEUED
-                   ? HAUS_CMD_OK
-                   : HAUS_CMD_FAILED;
+        const haus_action_state_t st = haus_hub_action_submit(h, &req, h->clock.mono_ms, nullptr, nullptr);
+        if (st == HAUS_ACT_QUEUED) {
+            ++h->event_stats.actions_admitted;
+            return HAUS_CMD_OK;
+        }
+        ++h->event_stats.actions_rejected;
+        return HAUS_CMD_FAILED;
     }
     return haus_hub_device_command(h, cmd->endpoint_id, cmd->command_id, cmd->arg_i32, h->clock.mono_ms);
 }
@@ -77,16 +81,6 @@ bool onReconnectPoll(void *ctx, uint32_t endpointId) {
 bool deviceExistsCb(void *ctx, uint32_t devId) {
     auto *h = static_cast<haus_hub_t *>(ctx);
     return h != nullptr && findDevice(*h, devId) != nullptr;
-}
-
-bool runInlineOnce(haus_hub_t &h, std::uint64_t nowMs) {
-    haus_exec_dispatch_t job{};
-    haus_hub_io_target_t target{};
-    if (!haus_hub_exec_claim(&h, nowMs, &job, &target)) return false;
-    haus_hub_io_result_t res{};
-    haus_hub_exec_run_unlocked(&job, &target, &res);
-    haus_hub_exec_zeroize_target(&target);
-    return haus_hub_exec_commit(&h, &job, &res, nowMs);
 }
 
 } // namespace
@@ -161,6 +155,7 @@ bool haus_hub_boot(haus_hub_t *hub, const haus_hub_config_t *cfg, uint64_t now_m
     }
 
     loadPersistedDomain(*hub, now_ms);
+    hub->auto_index_dirty = true;
     (void)haus_exec_recover(hub->exec, now_ms, deviceExistsCb, hub);
     hub->booted = true;
     return true;
@@ -186,6 +181,7 @@ void haus_hub_shutdown(haus_hub_t *hub) {
 uint32_t haus_hub_tick_enqueue(haus_hub_t *hub, uint64_t now_ms, size_t max_polls) {
     if (hub == nullptr || !hub->booted) return 0U;
     (void)haus_clock_advance_mono(&hub->clock, now_ms);
+    (void)drainEventsImpl(*hub, now_ms);
     haus_auth_tick(&hub->auth, now_ms);
     if (hub->cluster != nullptr) (void)haus_cluster_tick(hub->cluster, now_ms);
     if (hub->exec != nullptr) (void)haus_exec_expire_sweep(hub->exec, now_ms);
@@ -201,7 +197,7 @@ uint32_t haus_hub_tick_enqueue(haus_hub_t *hub, uint64_t now_ms, size_t max_poll
             for (std::size_t i = 0U; i < n; ++i)
                 (void)enqueuePollOp(*hub, due[i], HAUS_PRIO_POLL, HAUS_EXEC_OP_POLL, HAUS_ACTOR_SYSTEM_POLL, now_ms);
         }
-        pumpMqtt(*hub, now_ms, applyState);
+        pumpMqtt(*hub, now_ms, applyStateCb);
     }
     return autoRuns;
 }
@@ -211,7 +207,7 @@ uint32_t haus_hub_tick(haus_hub_t *hub, uint64_t now_ms, size_t max_polls) {
     if (hub == nullptr || !hub->booted || hub->on_exec_wake != nullptr || hub->exec == nullptr) return autoRuns;
     const std::size_t budget = max_polls + 4U;
     for (std::size_t i = 0U; i < budget; ++i)
-        if (!runInlineOnce(*hub, now_ms)) break;
+        if (!runInlineOnceImpl(*hub, now_ms)) break;
     return autoRuns;
 }
 
@@ -246,30 +242,8 @@ haus_action_state_t haus_hub_action_submit(haus_hub_t *hub, const haus_hub_cmd_r
 
 size_t haus_hub_scene_enqueue(haus_hub_t *hub, uint32_t scene_id, uint32_t actor_id, uint64_t now_ms,
                               uint64_t *out_action_ids, size_t max_ids) {
-    if (hub == nullptr || !hub->booted || hub->exec == nullptr) return 0U;
-    for (std::size_t i = 0U; i < HAUS_MAX_SCENES; ++i) {
-        if (hub->automations.scene_used[i] == 0U || hub->automations.scenes[i].scene_id != scene_id) continue;
-        const auto &sc = hub->automations.scenes[i];
-        std::size_t queued = 0U;
-        for (std::uint8_t a = 0U; a < sc.action_count && a < HAUS_MAX_SCENE_ACTIONS; ++a) {
-            haus_hub_cmd_req_t req{};
-            req.device_id = sc.actions[a].endpoint_id;
-            req.command_id = sc.actions[a].command_id;
-            req.arg_i32 = sc.actions[a].arg_i32;
-            req.actor_id = actor_id != 0U ? actor_id : HAUS_ACTOR_SYSTEM_SCENE;
-            req.scene_id = scene_id;
-            req.priority = HAUS_PRIO_SCENE;
-            req.deadline_ms = 10000U;
-            req.max_retries = 1U;
-            std::uint64_t aid = 0U;
-            if (haus_hub_action_submit(hub, &req, now_ms, &aid, nullptr) == HAUS_ACT_QUEUED) {
-                if (out_action_ids != nullptr && queued < max_ids) out_action_ids[queued] = aid;
-                ++queued;
-            }
-        }
-        return queued;
-    }
-    return 0U;
+    return hub != nullptr && hub->booted ? sceneEnqueueImpl(*hub, scene_id, actor_id, now_ms, out_action_ids, max_ids)
+                                         : 0U;
 }
 
 bool haus_hub_exec_claim(haus_hub_t *hub, uint64_t now_ms, haus_exec_dispatch_t *out_job,
@@ -342,7 +316,7 @@ haus_cmd_result_t haus_hub_device_command(haus_hub_t *hub, uint32_t device_id, u
         if (haus_exec_find(hub->exec, aid, &snap) && snap.state != HAUS_ACT_QUEUED && snap.state != HAUS_ACT_EXECUTING)
             return (snap.state == HAUS_ACT_ACKNOWLEDGED || snap.state == HAUS_ACT_CONFIRMED) ? HAUS_CMD_OK
                                                                                               : HAUS_CMD_FAILED;
-        if (!runInlineOnce(*hub, now_ms)) break;
+        if (!runInlineOnceImpl(*hub, now_ms)) break;
     }
     haus_action_t snap{};
     return (haus_exec_find(hub->exec, aid, &snap) &&
@@ -397,19 +371,7 @@ bool haus_hub_journal_ack(haus_hub_t *hub, uint64_t acked_seq, const char *provi
 }
 
 bool haus_hub_scene_activate(haus_hub_t *hub, uint32_t scene_id, uint64_t now_ms) {
-    if (hub == nullptr || !hub->booted) return false;
-    for (std::size_t i = 0U; i < HAUS_MAX_SCENES; ++i) {
-        if (hub->automations.scene_used[i] == 0U || hub->automations.scenes[i].scene_id != scene_id) continue;
-        const auto &sc = hub->automations.scenes[i];
-        bool allOk = true;
-        for (std::uint8_t a = 0U; a < sc.action_count && a < HAUS_MAX_SCENE_ACTIONS; ++a) {
-            if (haus_hub_device_command(hub, sc.actions[a].endpoint_id, sc.actions[a].command_id,
-                                        sc.actions[a].arg_i32, now_ms) != HAUS_CMD_OK)
-                allOk = false;
-        }
-        return allOk;
-    }
-    return false;
+    return hub != nullptr && hub->booted && sceneActivateInlineImpl(*hub, scene_id, now_ms);
 }
 
 bool haus_hub_rule_upsert(haus_hub_t *hub, const haus_rule_t *rule) {
@@ -417,6 +379,7 @@ bool haus_hub_rule_upsert(haus_hub_t *hub, const haus_rule_t *rule) {
     std::array<std::uint8_t, haus::hub_codec::kMaxRuleEncoded> enc{};
     const std::size_t n = haus::hub_codec::encodeRule(*rule, enc);
     if (n == 0U || !haus_auto_register_rule(&hub->automations, rule)) return false;
+    hub->auto_index_dirty = true;
     if (!hub->store.mounted) return true;
     char key[24];
     makeIdKey(key, "auto:", rule->rule_id);
@@ -424,6 +387,8 @@ bool haus_hub_rule_upsert(haus_hub_t *hub, const haus_rule_t *rule) {
 }
 bool haus_hub_rule_delete(haus_hub_t *hub, uint32_t rule_id) {
     if (hub == nullptr || !hub->booted || !haus_auto_unregister_rule(&hub->automations, rule_id)) return false;
+    hub->auto_index_dirty = true;
+    maybeFreeAutoIndex(*hub);
     if (!hub->store.mounted) return true;
     char key[24];
     makeIdKey(key, "auto:", rule_id);
@@ -445,15 +410,35 @@ bool haus_hub_matter_fabric_get_or_create(haus_hub_t *hub, uint64_t *out_fabric_
 
 bool haus_hub_report_matter_on_off(haus_hub_t *hub, uint64_t node_id, uint16_t endpoint_id, bool on, uint64_t now_ms) {
     if (hub == nullptr || !hub->booted || node_id == 0U) return false;
-    for (const auto *m : hub->device_meta) {
-        if (m == nullptr || !m->in_use || m->matter_node_id != node_id) continue;
-        const auto *dev = findDevice(*hub, m->device_id);
-        if (dev == nullptr || !isMatterProto(dev->proto)) continue;
-        const std::uint16_t ep = m->channel == 0U ? 1U : m->channel;
-        if (endpoint_id != 0U && ep != endpoint_id) continue;
-        return applyState(*hub, m->device_id, HAUS_PROP_ON_OFF, on ? 1 : 0, 2U, now_ms);
+    if (hub->draining_events) {
+        ++hub->event_stats.recursion_deferred;
+        haus_state_event_t ev{HAUS_STATE_EV_MATTER_ON_OFF, 2U, endpoint_id, 0U, node_id, on ? 1 : 0, now_ms};
+        return enqueueStateEventImpl(*hub, ev);
     }
-    return false;
+    const bool ok = reportMatterOnOffDirect(*hub, node_id, endpoint_id, on, now_ms, now_ms);
+    if (hub->event_ring != nullptr && hub->event_ring->count > 0U) (void)drainEventsImpl(*hub, now_ms);
+    return ok;
+}
+bool haus_hub_report_state(haus_hub_t *hub, uint32_t device_id, uint16_t property_id, int32_t value,
+                           uint8_t origin_kind, uint64_t event_ts_ms, uint64_t now_ms) {
+    return hub != nullptr && hub->booted &&
+           applyState(*hub, device_id, property_id, value, origin_kind, now_ms,
+                      event_ts_ms != 0U ? event_ts_ms : now_ms);
+}
+bool haus_hub_enqueue_state_event(haus_hub_t *hub, const haus_state_event_t *ev) {
+    return hub != nullptr && hub->booted && ev != nullptr && enqueueStateEventImpl(*hub, *ev);
+}
+uint32_t haus_hub_drain_events(haus_hub_t *hub, uint64_t now_ms) {
+    return hub != nullptr && hub->booted ? drainEventsImpl(*hub, now_ms) : 0U;
+}
+void haus_hub_note_event_overflow(haus_hub_t *hub, uint32_t dropped_count, uint32_t device_id, bool reconcile_matter,
+                                  uint64_t now_ms) {
+    if (hub != nullptr && hub->booted) noteEventOverflowImpl(*hub, dropped_count, device_id, reconcile_matter, now_ms);
+}
+bool haus_hub_event_stats(const haus_hub_t *hub, haus_event_stats_t *out) {
+    if (hub == nullptr || out == nullptr) return false;
+    *out = hub->event_stats;
+    return true;
 }
 
 void haus_hub_on_wifi_got_ip(haus_hub_t *hub, uint64_t now_ms, bool wan_reachable) {

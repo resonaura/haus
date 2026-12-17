@@ -44,6 +44,8 @@ public:
         mRunning = true;
         mHub.on_exec_wake = &HostRunner::onWakeStatic;
         mHub.exec_wake_ctx = this;
+        mHub.on_event_wake = &HostRunner::onWakeStatic;
+        mHub.event_wake_ctx = this;
         mHub.exec_wait_fn = &HostRunner::onWaitStatic;
         mHub.exec_wait_ctx = this;
         mHub.io_unlock_fn = &HostRunner::onUnlockStatic;
@@ -62,6 +64,8 @@ public:
             mStop.store(true, std::memory_order_release);
             mHub.on_exec_wake = nullptr;
             mHub.exec_wake_ctx = nullptr;
+            mHub.on_event_wake = nullptr;
+            mHub.event_wake_ctx = nullptr;
             mHub.exec_wait_fn = nullptr;
             mHub.exec_wait_ctx = nullptr;
             mHub.io_unlock_fn = nullptr;
@@ -79,14 +83,23 @@ public:
 
     void wake() { mWorkCv.notify_all(); }
 
-    /** Waits unlocked until all currently outstanding actions finish or `timeoutMs` elapses. */
+    /** Enqueues a confirmed device-state event under brief lock and wakes immediate dispatch. */
+    bool pushStateEvent(const haus_state_event_t &ev) {
+        std::lock_guard<std::mutex> lk(mMutex);
+        return haus_hub_enqueue_state_event(&mHub, &ev);
+    }
+
+    /** Waits unlocked until all currently outstanding actions and queued events settle. */
     bool waitIdle(std::uint32_t timeoutMs) {
         std::unique_lock<std::mutex> lk(mMutex);
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
-        while (mHub.exec != nullptr && mHub.exec->stats.outstanding > 0U && !mStop.load(std::memory_order_acquire)) {
+        while (!mStop.load(std::memory_order_acquire) &&
+               ((mHub.exec != nullptr && mHub.exec->stats.outstanding > 0U) ||
+                (mHub.event_ring != nullptr && mHub.event_ring->count > 0U))) {
             if (mDoneCv.wait_until(lk, deadline) == std::cv_status::timeout) return false;
         }
-        return mHub.exec == nullptr || mHub.exec->stats.outstanding == 0U;
+        return (mHub.exec == nullptr || mHub.exec->stats.outstanding == 0U) &&
+               (mHub.event_ring == nullptr || mHub.event_ring->count == 0U);
     }
 
     /** Submits a command under brief lock and returns immediately (async mode). */
@@ -217,6 +230,12 @@ private:
                 for (;;) {
                     if (mStop.load(std::memory_order_acquire)) return;
                     const std::uint64_t now = mClock();
+                    if (mHub.event_ring != nullptr &&
+                        (mHub.event_ring->count > 0U || mHub.event_ring->overflow_dev_count > 0U ||
+                         mHub.event_ring->overflow_all_devices || mHub.event_ring->overflow_matter)) {
+                        (void)haus_hub_drain_events(&mHub, now);
+                        mDoneCv.notify_all();
+                    }
                     if (haus_hub_exec_claim(&mHub, now, &job, &target)) {
                         claimed = true;
                         break;

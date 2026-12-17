@@ -7,6 +7,7 @@
 #pragma once
 
 #include "haus/runtime/crud.hpp"
+#include "haus/runtime/events.hpp"
 #include "haus/runtime/io.hpp"
 #include "haus/runtime/store.hpp"
 
@@ -21,12 +22,21 @@ inline void emitLive(haus_hub_t &h, haus_live_event_kind_t kind, std::uint32_t i
     if (h.on_live != nullptr) h.on_live(h.live_ctx, kind, id, detail != nullptr ? detail : "");
 }
 
-inline bool applyState(haus_hub_t &h, std::uint32_t devId, std::uint16_t propId, std::int32_t val,
-                       std::uint8_t originKind, std::uint64_t nowMs) {
+inline bool applyStateDirect(haus_hub_t &h, std::uint32_t devId, std::uint16_t propId, std::int32_t val,
+                             std::uint8_t originKind, std::uint64_t eventTsMs, std::uint64_t nowMs) {
+    (void)haus_clock_advance_mono(&h.clock, nowMs);
     auto *slot = haus_state_find_or_alloc(&h.state, devId);
     if (slot == nullptr || propId >= HAUS_STATE_FIELDS_PER_EP) return false;
     const bool had = slot->rev != 0U;
     const std::int32_t prev = slot->reported[propId];
+    const std::uint32_t staleBefore = h.state.rejected_stale;
+    const bool changed =
+        haus_state_apply_field(&h.state, devId, static_cast<std::uint8_t>(propId), val, false, eventTsMs);
+    if (h.state.rejected_stale != staleBefore) {
+        ++h.event_stats.rejected_stale;
+        return false;
+    }
+
     slot->available = 1U;
     if (auto *meta = findMeta(h, devId)) {
         if (propId < 4U) meta->optimistic_mask &= static_cast<std::uint8_t>(~(1U << propId));
@@ -36,8 +46,10 @@ inline bool applyState(haus_hub_t &h, std::uint32_t devId, std::uint16_t propId,
         if (propId == HAUS_PROP_ON_OFF) dev->last_on_off = val != 0 ? 1U : 0U;
     }
     if (h.exec != nullptr) (void)haus_exec_confirm_device(h.exec, devId, nowMs);
-    const bool changed = haus_state_apply_field(&h.state, devId, static_cast<std::uint8_t>(propId), val, false, nowMs);
-    if (!changed && had) return false;
+    if (!changed && had) {
+        ++h.event_stats.skipped_unchanged;
+        return false;
+    }
 
     std::int64_t wallS = 0;
     (void)haus_clock_wall_utc(&h.clock, &wallS);
@@ -45,14 +57,103 @@ inline bool applyState(haus_hub_t &h, std::uint32_t devId, std::uint16_t propId,
         (void)haus_journal_append(&h.journal, nowMs, wallS > 0 ? static_cast<std::uint32_t>(wallS) : 0U, devId, propId,
                                   propId == HAUS_PROP_ON_OFF ? 1U : 2U, originKind, val, nullptr);
     }
+    const bool prevDraining = h.draining_events;
+    h.draining_events = true;
     emitLive(h, HAUS_LIVE_STATE_DELTA, devId, propId == HAUS_PROP_ON_OFF ? (val != 0 ? "on" : "off") : "val");
     if (had && prev != val) {
         ++h.next_trigger_seq;
-        const std::uint32_t fired =
-            haus_auto_dispatch_state(&h.automations, devId, propId, prev, val, h.next_trigger_seq);
+        const std::uint32_t fired = dispatchStateIndexed(h, devId, propId, prev, val, h.next_trigger_seq);
+        h.event_stats.triggers_fired += fired;
         if (fired > 0U) emitLive(h, HAUS_LIVE_AUTOMATION_RUN, devId, "triggered");
     }
+    h.draining_events = prevDraining;
     return true;
+}
+
+inline bool reportMatterOnOffDirect(haus_hub_t &h, std::uint64_t nodeId, std::uint16_t endpointId, bool on,
+                                    std::uint64_t eventTsMs, std::uint64_t nowMs) {
+    if (nodeId == 0U) return false;
+    for (const auto *m : h.device_meta) {
+        if (m == nullptr || !m->in_use || m->matter_node_id != nodeId) continue;
+        const auto *dev = findDevice(h, m->device_id);
+        if (dev == nullptr || !isMatterProto(dev->proto)) continue;
+        const std::uint16_t ep = m->channel == 0U ? 1U : m->channel;
+        if (endpointId != 0U && ep != endpointId) continue;
+        return applyStateDirect(h, m->device_id, HAUS_PROP_ON_OFF, on ? 1 : 0, 2U, eventTsMs, nowMs);
+    }
+    return false;
+}
+
+inline std::uint32_t drainEventsImpl(haus_hub_t &h, std::uint64_t nowMs) {
+    if (h.draining_events) {
+        ++h.event_stats.recursion_deferred;
+        return 0U;
+    }
+    auto *ring = h.event_ring;
+    if (ring == nullptr) return 0U;
+    (void)haus_clock_advance_mono(&h.clock, nowMs);
+    std::uint32_t processed = 0U;
+    while (ring->count > 0U && processed < kMaxDrainBatch) {
+        const haus_state_event_t ev = ring->items[ring->head];
+        ring->head = static_cast<std::uint16_t>((ring->head + 1U) % HAUS_EVENT_QUEUE_CAP);
+        --ring->count;
+        h.event_stats.depth = ring->count;
+        const std::uint64_t ts = ev.event_ts_ms != 0U ? ev.event_ts_ms : nowMs;
+        if (ev.kind == HAUS_STATE_EV_MATTER_ON_OFF) {
+            (void)reportMatterOnOffDirect(h, ev.matter_node_id, ev.property_id, ev.value != 0, ts, nowMs);
+        } else if (ev.kind == HAUS_STATE_EV_DEVICE) {
+            (void)applyStateDirect(h, ev.device_id, ev.property_id, ev.value, ev.origin_kind, ts, nowMs);
+        }
+        ++processed;
+        ++h.event_stats.processed;
+        ring = h.event_ring;
+        if (ring == nullptr) break;
+    }
+    if (ring != nullptr &&
+        (ring->overflow_dev_count > 0U || ring->overflow_all_devices || ring->overflow_matter)) {
+        const bool all = ring->overflow_all_devices;
+        const bool matter = ring->overflow_matter;
+        const std::uint8_t n = ring->overflow_dev_count;
+        std::array<std::uint32_t, HAUS_EVENT_OVERFLOW_DEVS> devs{};
+        for (std::uint8_t i = 0U; i < n; ++i) devs[i] = ring->overflow_dev_ids[i];
+        ring->overflow_all_devices = false;
+        ring->overflow_matter = false;
+        ring->overflow_dev_count = 0U;
+        if (all) {
+            scheduleOverflowReconcileImpl(h, h.event_stats.queue_overflows, 0U, false, true, nowMs);
+        } else {
+            if (matter) scheduleOverflowReconcileImpl(h, h.event_stats.queue_overflows, 0U, true, false, nowMs);
+            for (std::uint8_t i = 0U; i < n; ++i) {
+                scheduleOverflowReconcileImpl(h, i == 0U && !matter ? h.event_stats.queue_overflows : 0U, devs[i],
+                                              false, false, nowMs);
+            }
+        }
+    }
+    maybeFreeEventRing(h);
+    return processed;
+}
+
+inline bool applyState(haus_hub_t &h, std::uint32_t devId, std::uint16_t propId, std::int32_t val,
+                       std::uint8_t originKind, std::uint64_t nowMs, std::uint64_t eventTsMs) {
+    if (h.draining_events) {
+        ++h.event_stats.recursion_deferred;
+        haus_state_event_t ev{};
+        ev.kind = HAUS_STATE_EV_DEVICE;
+        ev.origin_kind = originKind;
+        ev.property_id = propId;
+        ev.device_id = devId;
+        ev.value = val;
+        ev.event_ts_ms = eventTsMs != 0U ? eventTsMs : nowMs;
+        return enqueueStateEventImpl(h, ev);
+    }
+    const bool applied = applyStateDirect(h, devId, propId, val, originKind, eventTsMs, nowMs);
+    if (h.event_ring != nullptr && h.event_ring->count > 0U) (void)drainEventsImpl(h, nowMs);
+    return applied;
+}
+
+inline bool applyState(haus_hub_t &h, std::uint32_t devId, std::uint16_t propId, std::int32_t val,
+                       std::uint8_t originKind, std::uint64_t nowMs) {
+    return applyState(h, devId, propId, val, originKind, nowMs, nowMs);
 }
 
 inline bool commitExecResultImpl(haus_hub_t &h, const haus_exec_dispatch_t &job, const haus_hub_io_result_t &res,
@@ -203,6 +304,64 @@ inline bool pollDeviceInlineImpl(haus_hub_t &h, std::uint32_t devId, std::uint64
     }
     (void)haus_poll_record_result(&h.sched, devId, nowMs, ok, changed);
     return ok;
+}
+
+inline bool applyStateCb(haus_hub_t &h, std::uint32_t devId, std::uint16_t propId, std::int32_t val,
+                         std::uint8_t originKind, std::uint64_t nowMs) {
+    return applyState(h, devId, propId, val, originKind, nowMs, nowMs);
+}
+
+inline bool runInlineOnceImpl(haus_hub_t &h, std::uint64_t nowMs) {
+    haus_exec_dispatch_t job{};
+    haus_hub_io_target_t target{};
+    if (!haus_hub_exec_claim(&h, nowMs, &job, &target)) return false;
+    haus_hub_io_result_t res{};
+    haus_hub_exec_run_unlocked(&job, &target, &res);
+    haus_hub_exec_zeroize_target(&target);
+    return haus_hub_exec_commit(&h, &job, &res, nowMs);
+}
+
+inline bool sceneActivateInlineImpl(haus_hub_t &h, std::uint32_t sceneId, std::uint64_t nowMs) {
+    for (std::size_t i = 0U; i < HAUS_MAX_SCENES; ++i) {
+        if (h.automations.scene_used[i] == 0U || h.automations.scenes[i].scene_id != sceneId) continue;
+        const auto &sc = h.automations.scenes[i];
+        bool allOk = true;
+        for (std::uint8_t a = 0U; a < sc.action_count && a < HAUS_MAX_SCENE_ACTIONS; ++a) {
+            if (haus_hub_device_command(&h, sc.actions[a].endpoint_id, sc.actions[a].command_id, sc.actions[a].arg_i32,
+                                        nowMs) != HAUS_CMD_OK)
+                allOk = false;
+        }
+        return allOk;
+    }
+    return false;
+}
+
+inline size_t sceneEnqueueImpl(haus_hub_t &h, std::uint32_t sceneId, std::uint32_t actorId, std::uint64_t nowMs,
+                               std::uint64_t *outIds, std::size_t maxIds) {
+    if (h.exec == nullptr) return 0U;
+    for (std::size_t i = 0U; i < HAUS_MAX_SCENES; ++i) {
+        if (h.automations.scene_used[i] == 0U || h.automations.scenes[i].scene_id != sceneId) continue;
+        const auto &sc = h.automations.scenes[i];
+        std::size_t queued = 0U;
+        for (std::uint8_t a = 0U; a < sc.action_count && a < HAUS_MAX_SCENE_ACTIONS; ++a) {
+            haus_hub_cmd_req_t req{};
+            req.device_id = sc.actions[a].endpoint_id;
+            req.command_id = sc.actions[a].command_id;
+            req.arg_i32 = sc.actions[a].arg_i32;
+            req.actor_id = actorId != 0U ? actorId : HAUS_ACTOR_SYSTEM_SCENE;
+            req.scene_id = sceneId;
+            req.priority = HAUS_PRIO_SCENE;
+            req.deadline_ms = 10000U;
+            req.max_retries = 1U;
+            std::uint64_t aid = 0U;
+            if (haus_hub_action_submit(&h, &req, nowMs, &aid, nullptr) == HAUS_ACT_QUEUED) {
+                if (outIds != nullptr && queued < maxIds) outIds[queued] = aid;
+                ++queued;
+            }
+        }
+        return queued;
+    }
+    return 0U;
 }
 
 } // namespace haus::hub_detail

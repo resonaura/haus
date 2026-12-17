@@ -7,6 +7,7 @@
  * (HUB_ROUTES), mDNS Hub advertisement, adaptive polling, and autonomous automations.
  */
 
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -36,7 +37,6 @@
 #include "workers.h"
 
 #if CONFIG_IDF_TARGET_ESP32P4
-#include <stdatomic.h>
 #include "diagnostics.h"
 #include "eh_host_feat_peer_data.h"
 #include "hbus.h"
@@ -79,6 +79,9 @@ static esp_netif_t *g_ap_netif;
 static uint32_t g_boot_ready_ms;
 static bool g_sta_started;
 
+#define HAUS_NOTIFY_TICK_BIT (1UL << 0)
+#define HAUS_NOTIFY_EVENT_BIT (1UL << 1)
+
 #if defined(HAUS_ENABLE_MATTER)
 typedef struct {
     uint64_t node_id;
@@ -87,6 +90,7 @@ typedef struct {
     uint64_t now_ms;
 } haus_matter_ev_t;
 static QueueHandle_t g_matter_ev_q;
+static atomic_uint g_matter_ev_overflows;
 #endif
 
 static __attribute__((noinline)) bool load_or_create_storage_key(uint8_t out_key[HAUS_TRUST_KEY_BYTES],
@@ -178,16 +182,23 @@ static void on_matter_reported_on_off(void *hub_ctx, uint64_t node_id, uint16_t 
     (void)hub_ctx;
     if (!g_matter_ev_q) return;
     haus_matter_ev_t ev = {node_id, endpoint_id, on, (uint64_t)(esp_timer_get_time() / 1000LL)};
-    if (xQueueSend(g_matter_ev_q, &ev, 0) == pdTRUE && g_main_task) {
-        xTaskNotifyGive(g_main_task);
+    if (xQueueSend(g_matter_ev_q, &ev, 0) != pdTRUE) {
+        (void)atomic_fetch_add(&g_matter_ev_overflows, 1U);
+    }
+    if (g_main_task) {
+        (void)xTaskNotify(g_main_task, HAUS_NOTIFY_EVENT_BIT, eSetBits);
     }
 }
 
-static void drain_matter_events_locked(void) {
+static void drain_matter_events_locked(uint64_t now_ms) {
     if (!g_matter_ev_q || !g_hub) return;
     haus_matter_ev_t ev;
     while (xQueueReceive(g_matter_ev_q, &ev, 0) == pdTRUE) {
         (void)haus_hub_report_matter_on_off(g_hub, ev.node_id, ev.endpoint_id, ev.on, ev.now_ms);
+    }
+    unsigned dropped = atomic_exchange(&g_matter_ev_overflows, 0U);
+    if (dropped > 0U) {
+        haus_hub_note_event_overflow(g_hub, (uint32_t)dropped, 0U, true, now_ms);
     }
 }
 #endif
@@ -279,10 +290,9 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
     if (g_hub_lock) xSemaphoreGive(g_hub_lock);
 }
 
-static void on_tick_timer(void *arg) {
-    (void)arg;
-    if (g_main_task) xTaskNotifyGive(g_main_task);
-}
+static void on_tick_timer(void *arg) { (void)arg; if (g_main_task) (void)xTaskNotify(g_main_task, HAUS_NOTIFY_TICK_BIT, eSetBits); }
+
+static void on_hub_event_wake(void *ctx) { (void)ctx; if (g_main_task) (void)xTaskNotify(g_main_task, HAUS_NOTIFY_EVENT_BIT, eSetBits); }
 
 static __attribute__((noinline)) void report_metrics(const char *phase, int stage_idx) {
     if (!g_hub) return;
@@ -300,7 +310,7 @@ static __attribute__((noinline)) void report_metrics(const char *phase, int stag
     m.boot_time_ms = g_boot_ready_ms;
     m.active_rules = haus_auto_active_rule_count(&g_hub->automations);
     m.active_devices = g_hub->devices.count;
-    m.queue_drops = g_hub->automations.queue_drops;
+    m.queue_drops = g_hub->automations.queue_drops + g_hub->event_stats.queue_overflows;
     haus_heap_thresholds_t thr = haus_default_heap_thresholds(m.free_psram_bytes > 0U);
     m.degrade_level = haus_eval_degradation(&m, &thr);
     haus_net_scheduler_set_degrade(&g_hub->sched, m.degrade_level);
@@ -413,8 +423,10 @@ static __attribute__((noinline)) void nano_init_wifi_and_matter(void) {
 }
 
 void app_main(void) {
+    g_main_task = xTaskGetCurrentTaskHandle();
     uint64_t now_ms = (uint64_t)(esp_timer_get_time() / 1000LL);
     nano_boot_hub_and_banner(now_ms);
+    g_hub->on_event_wake = on_hub_event_wake;
     nano_init_wifi_and_matter();
 
     g_boot_ready_ms = (uint32_t)(esp_timer_get_time() / 1000LL);
@@ -437,7 +449,6 @@ void app_main(void) {
     g_boot_ready_ms = (uint32_t)(esp_timer_get_time() / 1000LL);
     report_metrics("ready", (int)HAUS_MEM_STAGE_WIFI_UP);
 
-    g_main_task = xTaskGetCurrentTaskHandle();
     esp_timer_handle_t tick_timer = NULL;
     const esp_timer_create_args_t timer_args = {.callback = on_tick_timer, .name = "auto"};
     ESP_ERROR_CHECK(esp_timer_create(&timer_args, &tick_timer));
@@ -445,21 +456,29 @@ void app_main(void) {
 
     uint32_t ticks = 0;
     for (;;) {
-        (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(1500));
+        uint32_t notify_bits = 0U;
+        (void)xTaskNotifyWait(0U, HAUS_NOTIFY_TICK_BIT | HAUS_NOTIFY_EVENT_BIT, &notify_bits,
+                              pdMS_TO_TICKS(1500));
+        const bool is_tick = (notify_bits == 0U) || ((notify_bits & HAUS_NOTIFY_TICK_BIT) != 0U);
         uint64_t t_ms = (uint64_t)(esp_timer_get_time() / 1000LL);
         bool wake_workers = false;
+        bool prov_expired = false;
         if (g_hub_lock) xSemaphoreTake(g_hub_lock, portMAX_DELAY);
 #if defined(HAUS_ENABLE_MATTER)
-        drain_matter_events_locked();
+        drain_matter_events_locked(t_ms);
 #endif
-        (void)haus_hub_tick_enqueue(g_hub, t_ms, 4U);
-        haus_nano_workers_update_resources_locked(&g_workers, t_ms);
+        (void)haus_hub_drain_events(g_hub, t_ms);
+        if (is_tick) {
+            (void)haus_hub_tick_enqueue(g_hub, t_ms, 4U);
+            haus_nano_workers_update_resources_locked(&g_workers, t_ms);
+            prov_expired = g_nano_prov.active &&
+                           g_hub->auth.prov_state != HAUS_PROV_SOFTAP_ACTIVE &&
+                           g_hub->auth.prov_state != HAUS_PROV_RECOVERY_SOFTAP;
+        }
         wake_workers = g_hub->exec && g_hub->exec->stats.queued > 0U;
-        bool prov_expired = g_nano_prov.active &&
-                            g_hub->auth.prov_state != HAUS_PROV_SOFTAP_ACTIVE &&
-                            g_hub->auth.prov_state != HAUS_PROV_RECOVERY_SOFTAP;
         if (g_hub_lock) xSemaphoreGive(g_hub_lock);
         if (wake_workers) haus_nano_workers_wake(&g_workers);
+        if (!is_tick) continue;
         if (prov_expired) haus_nano_prov_stop();
         haus_nano_mdns_poll(t_ms);
         ticks++;

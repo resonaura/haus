@@ -327,6 +327,22 @@ template <Engine E> bool unregisterRule(E &e, std::uint32_t rule) {
     return false;
 }
 
+/** Evaluates a single rule slot for a state transition (used by indexed event dispatch). */
+template <Engine E>
+std::uint32_t dispatchStateSlot(E &e, std::uint16_t slotIndex, std::uint32_t endpoint, std::uint16_t property,
+                                std::int32_t prev, std::int32_t next, std::uint64_t seq) {
+    if (endpoint == 0U || slotIndex >= detail::cap(e.rules)) return 0U;
+    const haus_rule_slot_t &slot = e.rules[slotIndex];
+    if (slot.in_use == 0U || slot.enabled == 0U) return 0U;
+    for (std::uint8_t t = 0; t < slot.trigger_count; ++t) {
+        const haus_trigger_t &tr = e.trig_pool[slot.trig_off + t];
+        if (!detail::fires(tr, endpoint, property, prev, next)) continue;
+        const auto kind = static_cast<haus_trigger_kind_t>(tr.kind);
+        return detail::launch(e, slotIndex, kind, seq, e.current_cascade_depth) ? 1U : 0U;
+    }
+    return 0U;
+}
+
 /** A state change; each rule fires on its first matching trigger. Returns runs started/queued. */
 template <Engine E>
 std::uint32_t dispatchState(E &e, std::uint32_t endpoint, std::uint16_t property, std::int32_t prev,

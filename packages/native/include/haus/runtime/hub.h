@@ -66,6 +66,65 @@ extern "C" {
 #define HAUS_CMD_SET_LEVEL 2U
 #define HAUS_CMD_TOGGLE 3U
 
+/* Bounded device-state event ingress queue capacity (matches Matter queue size). */
+#define HAUS_EVENT_QUEUE_CAP 16U
+#define HAUS_EVENT_OVERFLOW_DEVS 8U
+
+typedef enum {
+    HAUS_STATE_EV_DEVICE = 1,
+    HAUS_STATE_EV_MATTER_ON_OFF = 2,
+} haus_state_ev_kind_t;
+
+typedef struct {
+    uint8_t kind;
+    uint8_t origin_kind;
+    uint16_t property_id; /* HAUS_PROP_* for DEVICE, or Matter endpoint_id for MATTER_ON_OFF */
+    uint32_t device_id;   /* 0 when kind == HAUS_STATE_EV_MATTER_ON_OFF */
+    uint64_t matter_node_id;
+    int32_t value;
+    uint64_t event_ts_ms;
+} haus_state_event_t;
+
+typedef struct {
+    uint32_t enqueued;
+    uint32_t processed;
+    uint32_t triggers_fired;
+    uint32_t actions_admitted;
+    uint32_t actions_rejected;
+    uint32_t skipped_unchanged;
+    uint32_t rejected_stale;
+    uint32_t queue_overflows;
+    uint32_t overflow_reconciles;
+    uint32_t recursion_deferred;
+    uint32_t indexed_lookups;
+    uint32_t rules_evaluated;
+    uint16_t high_water;
+    uint16_t depth;
+} haus_event_stats_t;
+
+typedef struct {
+    uint32_t endpoint_id;
+    uint16_t property_id;
+    uint16_t rule_slot;
+} haus_auto_trig_entry_t;
+
+typedef struct {
+    uint16_t count;
+    uint16_t trig_used_snap;
+    uint32_t active_rules_snap;
+    haus_auto_trig_entry_t entries[HAUS_POOL_TRIGGERS];
+} haus_auto_index_t;
+
+typedef struct {
+    haus_state_event_t items[HAUS_EVENT_QUEUE_CAP];
+    uint16_t head;
+    uint16_t count;
+    uint8_t overflow_dev_count;
+    bool overflow_all_devices;
+    bool overflow_matter;
+    uint32_t overflow_dev_ids[HAUS_EVENT_OVERFLOW_DEVS];
+} haus_event_ring_t;
+
 typedef enum {
     HAUS_LIVE_STATE_DELTA = 1,
     HAUS_LIVE_DEVICE_CHANGE = 2,
@@ -283,6 +342,11 @@ typedef struct {
     haus_net_scheduler_t sched;
     haus_exec_t *exec;
     haus_auto_engine_t automations;
+    haus_auto_index_t *auto_index;
+    haus_event_ring_t *event_ring;
+    haus_event_stats_t event_stats;
+    bool auto_index_dirty;
+    bool draining_events;
     haus_wifi_recovery_t wifi_rec;
     haus_mqtt_client_t *mqtt;
     haus_hub_mqtt_cfg_t mqtt_cfg;
@@ -295,6 +359,8 @@ typedef struct {
     void *live_ctx;
     void (*on_exec_wake)(void *ctx);
     void *exec_wake_ctx;
+    void (*on_event_wake)(void *ctx);
+    void *event_wake_ctx;
     bool (*exec_wait_fn)(void *ctx, uint64_t action_id, uint32_t timeout_ms);
     void *exec_wait_ctx;
     void (*io_unlock_fn)(void *ctx);
@@ -399,6 +465,23 @@ bool haus_hub_matter_fabric_get_or_create(haus_hub_t *hub, uint64_t *out_fabric_
 /** Applies a Matter subscription/read reported On/Off state update into state cache and automations. */
 bool haus_hub_report_matter_on_off(haus_hub_t *hub, uint64_t node_id, uint16_t endpoint_id,
                                    bool on, uint64_t now_ms);
+
+/** Applies a confirmed device-state event directly with stale-timestamp & indexed automation dispatch. */
+bool haus_hub_report_state(haus_hub_t *hub, uint32_t device_id, uint16_t property_id, int32_t value,
+                           uint8_t origin_kind, uint64_t event_ts_ms, uint64_t now_ms);
+
+/** Enqueues a confirmed device-state event into the bounded ingress ring and wakes event dispatch. */
+bool haus_hub_enqueue_state_event(haus_hub_t *hub, const haus_state_event_t *ev);
+
+/** Iteratively drains queued device-state events, evaluates indexed rules, and handles overflows. */
+uint32_t haus_hub_drain_events(haus_hub_t *hub, uint64_t now_ms);
+
+/** Accounts for external bounded-queue overflow (e.g., Matter FreeRTOS queue) and schedules reconcile. */
+void haus_hub_note_event_overflow(haus_hub_t *hub, uint32_t dropped_count, uint32_t device_id,
+                                  bool reconcile_matter, uint64_t now_ms);
+
+/** Copies event ingress, indexed evaluation, and overflow accounting counters. */
+bool haus_hub_event_stats(const haus_hub_t *hub, haus_event_stats_t *out);
 
 /** Wi-Fi lifecycle notifications integrated with recovery FSM and post-reconnect reconciliation. */
 void haus_hub_on_wifi_got_ip(haus_hub_t *hub, uint64_t now_ms, bool wan_reachable);
