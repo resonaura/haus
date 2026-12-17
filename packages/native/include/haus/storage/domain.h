@@ -62,6 +62,7 @@ typedef enum {
     HAUS_REC_SYNC_CURSOR = 18,
     HAUS_REC_PREFERENCES = 19,
     HAUS_REC_OTA_STATE = 20,
+    HAUS_REC_ACTION = 21,
 } haus_record_kind_t;
 
 typedef struct {

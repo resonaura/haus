@@ -130,7 +130,7 @@ inline haus_store_err_t restoreBackup(haus_domain_store_t &store, const std::uin
         const std::uint8_t encFlag = body.data()[pos + 1U];
         const std::uint8_t klen = body.data()[pos + 2U];
         const std::uint16_t vlen = haus::wire::get16(bspan, pos + 3U);
-        if (kind == HAUS_REC_NONE || kind > HAUS_REC_OTA_STATE || encFlag > 1U || klen == 0U ||
+        if (kind == HAUS_REC_NONE || kind > HAUS_REC_ACTION || encFlag > 1U || klen == 0U ||
             klen > HAUS_DOMAIN_MAX_KEY || vlen > HAUS_DOMAIN_MAX_VAL || pos + 5U + klen + vlen > plainLen)
             return HAUS_STORE_ERR_CORRUPT;
         const std::string_view kv(reinterpret_cast<const char *>(body.data() + pos + 5U), klen);

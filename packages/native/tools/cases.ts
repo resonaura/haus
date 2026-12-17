@@ -28,203 +28,110 @@ interface Migrated {
 export const embedded = ['-std=c++23', '-fno-exceptions', '-fno-rtti', '-Os'] as const;
 const none: Library = { cflags: [], libs: [] };
 
-const migrated: Record<string, Migrated> = {
-  scheduler: {
-    test: 'tests/scheduler.cpp',
-    units: ['src/scheduler/scheduler.cpp'],
-    references: ['tests/reference/scheduler.c'],
-  },
-  recovery: {
-    test: 'tests/recovery.cpp',
-    units: ['src/recovery/recovery.cpp'],
-    references: ['tests/reference/recovery.c'],
-  },
-  clock: {
-    test: 'tests/clock.cpp',
-    units: ['src/clock/clock.cpp'],
-    references: ['tests/reference/clock.c'],
-  },
-  automation: {
-    test: 'tests/automation.cpp',
-    units: ['src/automation/automation.cpp', 'src/clock/clock.cpp', 'src/diag/diag.cpp'],
-    references: [
-      'tests/reference/automation.c',
-      'tests/reference/clock.c',
-      'tests/reference/diag.c',
-    ],
-  },
-  pool: {
-    test: 'tests/pool.cpp',
-    units: ['src/pool/pool.cpp'],
-    references: ['tests/reference/pool.c'],
-  },
-  hbus: {
-    test: 'tests/hbus.cpp',
-    units: ['src/sha256/sha256.cpp', 'src/hbus/hbus.cpp'],
-    references: ['tests/reference/sha256.c', 'tests/reference/hbus.c'],
-  },
-  storage: {
-    test: 'tests/storage.cpp',
-    units: ['src/sha256/sha256.cpp', 'src/snapshot/snapshot.cpp'],
-    references: ['tests/reference/sha256.c', 'tests/reference/storage.c'],
-  },
-  runtime: {
-    test: 'tests/runtime.cpp',
-    units: ['src/runtime/runtime.cpp'],
-    references: ['tests/reference/capabilities.c', 'tests/reference/metrics.c'],
-  },
-  health: {
-    test: 'tests/health.cpp',
-    units: ['src/health/health.cpp'],
-    references: ['tests/reference/health.c'],
-  },
-  mdns: {
-    test: 'tests/mdns.cpp',
-    units: ['src/mdns/mdns.cpp', 'src/policy/policy.cpp'],
-    references: ['tests/reference/net/mdns.c', 'tests/reference/policy.c'],
-  },
-  http: {
-    test: 'tests/http.cpp',
-    units: [
-      'src/http/http.cpp',
-      'src/policy/policy.cpp',
-      'src/pool/pool.cpp',
-      'platform/posix/net.cpp',
-    ],
-    references: [
-      'tests/reference/net/http.c',
-      'tests/reference/policy.c',
-      'tests/reference/pool.c',
-    ],
-  },
-  mqtt: {
-    test: 'tests/mqtt.cpp',
-    units: [
-      'src/mqtt/mqtt.cpp',
-      'src/http/http.cpp',
-      'src/policy/policy.cpp',
-      'src/pool/pool.cpp',
-      'platform/posix/net.cpp',
-    ],
-    references: [
-      'tests/reference/net/mqtt.c',
-      'tests/reference/net/http.c',
-      'tests/reference/policy.c',
-      'tests/reference/pool.c',
-    ],
-  },
-  driver: {
-    test: 'tests/driver.cpp',
-    units: [
-      'src/driver/driver.cpp',
-      'src/http/http.cpp',
-      'src/mdns/mdns.cpp',
-      'src/policy/policy.cpp',
-      'src/pool/pool.cpp',
-      'platform/posix/net.cpp',
-    ],
-    references: [
-      'tests/reference/net/driver.c',
-      'tests/reference/net/http.c',
-      'tests/reference/net/mdns.c',
-      'tests/reference/policy.c',
-      'tests/reference/pool.c',
-    ],
-  },
-  lan: {
-    test: 'tests/lan.cpp',
-    units: [
-      'src/lan/lan.cpp',
-      'src/http/http.cpp',
-      'src/policy/policy.cpp',
-      'src/pool/pool.cpp',
-      'platform/posix/net.cpp',
-    ],
-    references: [
-      'tests/reference/net/govee.c',
-      'tests/reference/net/lan.c',
-      'tests/reference/net/http.c',
-      'tests/reference/policy.c',
-      'tests/reference/pool.c',
-    ],
-  },
-  tuya: {
-    test: 'tests/tuya.cpp',
-    units: [
-      'src/tuya/tuya.cpp',
-      'src/http/http.cpp',
-      'src/policy/policy.cpp',
-      'src/pool/pool.cpp',
-      'src/sha256/sha256.cpp',
-      'platform/posix/net.cpp',
-      'platform/openssl/crypto.cpp',
-    ],
-    references: [
-      'tests/reference/net/tuya.c',
-      'tests/reference/net/http.c',
-      'tests/reference/policy.c',
-      'tests/reference/pool.c',
-      'tests/reference/sha256.c',
-    ],
-  },
-  pairing: {
-    test: 'tests/pairing.cpp',
-    units: ['src/pairing/pairing.cpp', 'platform/posix/entropy.cpp', 'platform/openssl/crypto.cpp'],
-    references: [
-      'tests/reference/net/pairing.c',
-      'tests/reference/sha256.c',
-      'tests/reference/net/curve.c',
-    ],
-  },
-  hap: {
-    test: 'tests/hap.cpp',
-    units: [
-      'src/hap/hap.cpp',
-      'src/pairing/pairing.cpp',
-      'src/http/http.cpp',
-      'src/mdns/mdns.cpp',
-      'src/policy/policy.cpp',
-      'src/pool/pool.cpp',
-      'src/camera/camera.cpp',
-      'platform/posix/net.cpp',
-      'platform/posix/entropy.cpp',
-      'platform/openssl/crypto.cpp',
-    ],
-    references: [
-      'tests/reference/net/hap.c',
-      'tests/reference/net/pairing.c',
-      'tests/reference/net/http.c',
-      'tests/reference/policy.c',
-      'tests/reference/pool.c',
-      'tests/reference/sha256.c',
-    ],
-  },
-  admission: {
-    test: 'tests/admission.cpp',
-    units: [
-      'src/camera/camera.cpp',
-      'src/admission/admission.cpp',
-      'src/protocols/protocols.cpp',
-      'src/policy/policy.cpp',
-    ],
-    references: [
-      'tests/reference/camera.c',
-      'tests/reference/admission.c',
-      'tests/reference/protocols.c',
-      'tests/reference/policy.c',
-    ],
-  },
-  protocols: {
-    test: 'tests/protocols.cpp',
-    units: ['src/policy/policy.cpp', 'src/protocols/protocols.cpp'],
-    references: ['tests/reference/policy.c', 'tests/reference/protocols.c'],
-  },
-  state: {
-    test: 'tests/state.cpp',
-    units: ['src/state/state.cpp'],
-    references: ['tests/reference/state.c'],
-  },
+const migrated: Record<string, Migrated> = {};
+const addDiff = (k: string, test: string, units: string, refs: string) => {
+  migrated[k] = { test, units: units.split(','), references: refs.split(',') };
 };
+addDiff(
+  'scheduler',
+  'tests/scheduler.cpp',
+  'src/scheduler/scheduler.cpp',
+  'tests/reference/scheduler.c',
+);
+addDiff(
+  'recovery',
+  'tests/recovery.cpp',
+  'src/recovery/recovery.cpp',
+  'tests/reference/recovery.c',
+);
+addDiff('clock', 'tests/clock.cpp', 'src/clock/clock.cpp', 'tests/reference/clock.c');
+addDiff(
+  'automation',
+  'tests/automation.cpp',
+  'src/automation/automation.cpp,src/clock/clock.cpp,src/diag/diag.cpp',
+  'tests/reference/automation.c,tests/reference/clock.c,tests/reference/diag.c',
+);
+addDiff('pool', 'tests/pool.cpp', 'src/pool/pool.cpp', 'tests/reference/pool.c');
+addDiff(
+  'hbus',
+  'tests/hbus.cpp',
+  'src/sha256/sha256.cpp,src/hbus/hbus.cpp',
+  'tests/reference/sha256.c,tests/reference/hbus.c',
+);
+addDiff(
+  'storage',
+  'tests/storage.cpp',
+  'src/sha256/sha256.cpp,src/snapshot/snapshot.cpp',
+  'tests/reference/sha256.c,tests/reference/storage.c',
+);
+addDiff(
+  'runtime',
+  'tests/runtime.cpp',
+  'src/runtime/runtime.cpp',
+  'tests/reference/capabilities.c,tests/reference/metrics.c',
+);
+addDiff('health', 'tests/health.cpp', 'src/health/health.cpp', 'tests/reference/health.c');
+addDiff(
+  'mdns',
+  'tests/mdns.cpp',
+  'src/mdns/mdns.cpp,src/policy/policy.cpp',
+  'tests/reference/net/mdns.c,tests/reference/policy.c',
+);
+addDiff(
+  'http',
+  'tests/http.cpp',
+  'src/http/http.cpp,src/policy/policy.cpp,src/pool/pool.cpp,platform/posix/net.cpp',
+  'tests/reference/net/http.c,tests/reference/policy.c,tests/reference/pool.c',
+);
+addDiff(
+  'mqtt',
+  'tests/mqtt.cpp',
+  'src/mqtt/mqtt.cpp,src/http/http.cpp,src/policy/policy.cpp,src/pool/pool.cpp,platform/posix/net.cpp',
+  'tests/reference/net/mqtt.c,tests/reference/net/http.c,tests/reference/policy.c,tests/reference/pool.c',
+);
+addDiff(
+  'driver',
+  'tests/driver.cpp',
+  'src/driver/driver.cpp,src/http/http.cpp,src/mdns/mdns.cpp,src/policy/policy.cpp,src/pool/pool.cpp,platform/posix/net.cpp',
+  'tests/reference/net/driver.c,tests/reference/net/http.c,tests/reference/net/mdns.c,tests/reference/policy.c,tests/reference/pool.c',
+);
+addDiff(
+  'lan',
+  'tests/lan.cpp',
+  'src/lan/lan.cpp,src/http/http.cpp,src/policy/policy.cpp,src/pool/pool.cpp,platform/posix/net.cpp',
+  'tests/reference/net/govee.c,tests/reference/net/lan.c,tests/reference/net/http.c,tests/reference/policy.c,tests/reference/pool.c',
+);
+addDiff(
+  'tuya',
+  'tests/tuya.cpp',
+  'src/tuya/tuya.cpp,src/http/http.cpp,src/policy/policy.cpp,src/pool/pool.cpp,src/sha256/sha256.cpp,platform/posix/net.cpp,platform/openssl/crypto.cpp',
+  'tests/reference/net/tuya.c,tests/reference/net/http.c,tests/reference/policy.c,tests/reference/pool.c,tests/reference/sha256.c',
+);
+addDiff(
+  'pairing',
+  'tests/pairing.cpp',
+  'src/pairing/pairing.cpp,platform/posix/entropy.cpp,platform/openssl/crypto.cpp',
+  'tests/reference/net/pairing.c,tests/reference/sha256.c,tests/reference/net/curve.c',
+);
+addDiff(
+  'hap',
+  'tests/hap.cpp',
+  'src/hap/hap.cpp,src/pairing/pairing.cpp,src/http/http.cpp,src/mdns/mdns.cpp,src/policy/policy.cpp,src/pool/pool.cpp,src/camera/camera.cpp,platform/posix/net.cpp,platform/posix/entropy.cpp,platform/openssl/crypto.cpp',
+  'tests/reference/net/hap.c,tests/reference/net/pairing.c,tests/reference/net/http.c,tests/reference/policy.c,tests/reference/pool.c,tests/reference/sha256.c',
+);
+addDiff(
+  'admission',
+  'tests/admission.cpp',
+  'src/camera/camera.cpp,src/admission/admission.cpp,src/protocols/protocols.cpp,src/policy/policy.cpp',
+  'tests/reference/camera.c,tests/reference/admission.c,tests/reference/protocols.c,tests/reference/policy.c',
+);
+addDiff(
+  'protocols',
+  'tests/protocols.cpp',
+  'src/policy/policy.cpp,src/protocols/protocols.cpp',
+  'tests/reference/policy.c,tests/reference/protocols.c',
+);
+addDiff('state', 'tests/state.cpp', 'src/state/state.cpp', 'tests/reference/state.c');
 
 export function buildCases(root: string, cc: string, cxx: string): Case[] {
   const diff = (name: string, m: Migrated, caps: readonly string[], lib: Library = none): Case => ({
@@ -260,9 +167,11 @@ export function buildCases(root: string, cc: string, cxx: string): Case[] {
   const cameraUnit: Unit = { compiler: cxx, flags: embedded, source: 'src/camera/camera.cpp' };
 
   const hubMods =
-    'hub,cluster,api,auth,domain,journal,sha256,snapshot,pairing,hap,esphome,http,lan,tuya,mqtt,mdns,policy,pool,protocols,admission,camera,runtime,state,scheduler,recovery,automation,clock,diag'.split(
+    'hub,cluster,api,auth,domain,journal,sha256,snapshot,pairing,hap,esphome,http,lan,tuya,mqtt,mdns,policy,pool,protocols,admission,camera,runtime,state,scheduler,sched,recovery,automation,clock,diag'.split(
       ',',
     );
+  const makeUnits = (mods: readonly string[], extra: string[] = []): Unit[] =>
+    mods.map((source): Unit => ({ compiler: cxx, flags: [...embedded, ...extra], source }));
   const makeHubUnits = (extra: string[] = []): Unit[] =>
     [
       ...hubMods.map((m) => `src/${m}/${m}.cpp`),
@@ -282,6 +191,23 @@ export function buildCases(root: string, cc: string, cxx: string): Case[] {
         },
       ]);
   const hubUnits = makeHubUnits();
+  const schedExecMods = [
+    'src/sched/sched.cpp',
+    'src/scheduler/scheduler.cpp',
+    'src/domain/domain.cpp',
+    'src/sha256/sha256.cpp',
+    'src/snapshot/snapshot.cpp',
+    'src/pairing/pairing.cpp',
+    'platform/posix/entropy.cpp',
+  ];
+  const makeSchedExecUnits = (extra: string[] = []): Unit[] => [
+    ...makeUnits(schedExecMods, extra),
+    {
+      compiler: cxx,
+      flags: [...embedded, ...openssl.cflags, ...extra],
+      source: 'platform/openssl/crypto.cpp',
+    },
+  ];
 
   return [
     { name: 'caps-c11', compiler: cc, flags: ['-std=c11'], sources: ['tests/caps.c'] },
@@ -372,10 +298,12 @@ export function buildCases(root: string, cc: string, cxx: string): Case[] {
       flags: ['-std=c++23', ...openssl.cflags],
       sources: ['tests/ota/ota.cpp'],
       units: [
-        { compiler: cxx, flags: embedded, source: 'src/ota/ota.cpp' },
-        { compiler: cxx, flags: embedded, source: 'src/pairing/pairing.cpp' },
-        { compiler: cxx, flags: embedded, source: 'src/sha256/sha256.cpp' },
-        { compiler: cxx, flags: embedded, source: 'platform/posix/entropy.cpp' },
+        ...makeUnits([
+          'src/ota/ota.cpp',
+          'src/pairing/pairing.cpp',
+          'src/sha256/sha256.cpp',
+          'platform/posix/entropy.cpp',
+        ]),
         {
           compiler: cxx,
           flags: [...embedded, ...openssl.cflags],
@@ -390,16 +318,18 @@ export function buildCases(root: string, cc: string, cxx: string): Case[] {
       flags: ['-std=c++23', ...openssl.cflags],
       sources: ['tests/cluster/cluster.cpp'],
       units: [
-        { compiler: cxx, flags: embedded, source: 'src/cluster/cluster.cpp' },
-        { compiler: cxx, flags: embedded, source: 'src/admission/admission.cpp' },
-        { compiler: cxx, flags: embedded, source: 'src/camera/camera.cpp' },
-        { compiler: cxx, flags: embedded, source: 'src/protocols/protocols.cpp' },
-        { compiler: cxx, flags: embedded, source: 'src/policy/policy.cpp' },
-        { compiler: cxx, flags: embedded, source: 'src/domain/domain.cpp' },
-        { compiler: cxx, flags: embedded, source: 'src/sha256/sha256.cpp' },
-        { compiler: cxx, flags: embedded, source: 'src/snapshot/snapshot.cpp' },
-        { compiler: cxx, flags: embedded, source: 'src/pairing/pairing.cpp' },
-        { compiler: cxx, flags: embedded, source: 'platform/posix/entropy.cpp' },
+        ...makeUnits([
+          'src/cluster/cluster.cpp',
+          'src/admission/admission.cpp',
+          'src/camera/camera.cpp',
+          'src/protocols/protocols.cpp',
+          'src/policy/policy.cpp',
+          'src/domain/domain.cpp',
+          'src/sha256/sha256.cpp',
+          'src/snapshot/snapshot.cpp',
+          'src/pairing/pairing.cpp',
+          'platform/posix/entropy.cpp',
+        ]),
         {
           compiler: cxx,
           flags: [...embedded, ...openssl.cflags],
@@ -414,14 +344,16 @@ export function buildCases(root: string, cc: string, cxx: string): Case[] {
       flags: ['-std=c++23', '-pthread', ...openssl.cflags],
       sources: ['tests/net/esphome.cpp'],
       units: [
-        { compiler: cxx, flags: embedded, source: 'src/esphome/esphome.cpp' },
-        { compiler: cxx, flags: embedded, source: 'src/pairing/pairing.cpp' },
-        { compiler: cxx, flags: embedded, source: 'src/sha256/sha256.cpp' },
-        { compiler: cxx, flags: embedded, source: 'src/http/http.cpp' },
-        { compiler: cxx, flags: embedded, source: 'src/policy/policy.cpp' },
-        { compiler: cxx, flags: embedded, source: 'src/pool/pool.cpp' },
-        { compiler: cxx, flags: embedded, source: 'platform/posix/net.cpp' },
-        { compiler: cxx, flags: embedded, source: 'platform/posix/entropy.cpp' },
+        ...makeUnits([
+          'src/esphome/esphome.cpp',
+          'src/pairing/pairing.cpp',
+          'src/sha256/sha256.cpp',
+          'src/http/http.cpp',
+          'src/policy/policy.cpp',
+          'src/pool/pool.cpp',
+          'platform/posix/net.cpp',
+          'platform/posix/entropy.cpp',
+        ]),
         {
           compiler: cxx,
           flags: [...embedded, ...openssl.cflags],
@@ -436,18 +368,36 @@ export function buildCases(root: string, cc: string, cxx: string): Case[] {
       flags: ['-std=c++23', ...openssl.cflags],
       sources: ['tests/storage/domain.cpp'],
       units: [
-        { compiler: cxx, flags: embedded, source: 'src/domain/domain.cpp' },
-        { compiler: cxx, flags: embedded, source: 'src/journal/journal.cpp' },
-        { compiler: cxx, flags: embedded, source: 'src/sha256/sha256.cpp' },
-        { compiler: cxx, flags: embedded, source: 'src/snapshot/snapshot.cpp' },
-        { compiler: cxx, flags: embedded, source: 'src/pairing/pairing.cpp' },
-        { compiler: cxx, flags: embedded, source: 'platform/posix/entropy.cpp' },
+        ...makeUnits([
+          'src/domain/domain.cpp',
+          'src/journal/journal.cpp',
+          'src/sha256/sha256.cpp',
+          'src/snapshot/snapshot.cpp',
+          'src/pairing/pairing.cpp',
+          'platform/posix/entropy.cpp',
+        ]),
         {
           compiler: cxx,
           flags: [...embedded, ...openssl.cflags],
           source: 'platform/openssl/crypto.cpp',
         },
       ],
+      libs: openssl.libs,
+    },
+    {
+      name: 'sched-exec',
+      compiler: cxx,
+      flags: ['-std=c++23', ...openssl.cflags],
+      sources: ['tests/sched/exec.cpp'],
+      units: makeSchedExecUnits(),
+      libs: openssl.libs,
+    },
+    {
+      name: 'sched-exec-compact',
+      compiler: cxx,
+      flags: ['-std=c++23', '-DHAUS_EMBEDDED_COMPACT', ...openssl.cflags],
+      sources: ['tests/sched/exec.cpp'],
+      units: makeSchedExecUnits(['-DHAUS_EMBEDDED_COMPACT']),
       libs: openssl.libs,
     },
     {
