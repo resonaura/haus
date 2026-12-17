@@ -259,41 +259,28 @@ export function buildCases(root: string, cc: string, cxx: string): Case[] {
   const esp = ['-include', join(root, 'tests/crypto/esp.h')];
   const cameraUnit: Unit = { compiler: cxx, flags: embedded, source: 'src/camera/camera.cpp' };
 
+  const hubMods =
+    'hub,cluster,api,auth,domain,journal,sha256,snapshot,pairing,hap,esphome,http,lan,tuya,mqtt,mdns,policy,pool,protocols,admission,camera,runtime,state,scheduler,recovery,automation,clock,diag'.split(
+      ',',
+    );
   const makeHubUnits = (extra: string[] = []): Unit[] =>
     [
-      'src/hub/hub.cpp',
-      'src/cluster/cluster.cpp',
-      'src/api/api.cpp',
-      'src/auth/auth.cpp',
-      'src/domain/domain.cpp',
-      'src/journal/journal.cpp',
-      'src/sha256/sha256.cpp',
-      'src/snapshot/snapshot.cpp',
-      'src/pairing/pairing.cpp',
-      'src/hap/hap.cpp',
-      'src/esphome/esphome.cpp',
-      'src/http/http.cpp',
-      'src/lan/lan.cpp',
-      'src/tuya/tuya.cpp',
-      'src/mqtt/mqtt.cpp',
-      'src/mdns/mdns.cpp',
-      'src/policy/policy.cpp',
-      'src/pool/pool.cpp',
-      'src/protocols/protocols.cpp',
-      'src/admission/admission.cpp',
-      'src/camera/camera.cpp',
-      'src/runtime/runtime.cpp',
-      'src/state/state.cpp',
-      'src/scheduler/scheduler.cpp',
-      'src/recovery/recovery.cpp',
-      'src/automation/automation.cpp',
-      'src/clock/clock.cpp',
-      'src/diag/diag.cpp',
+      ...hubMods.map((m) => `src/${m}/${m}.cpp`),
       'platform/posix/net.cpp',
       'platform/posix/entropy.cpp',
     ]
-      .map((source): Unit => ({ compiler: cxx, flags: [...embedded, '-DHAUS_DRV_ALL', ...extra], source }))
-      .concat([{ compiler: cxx, flags: [...embedded, ...openssl.cflags, ...extra], source: 'platform/openssl/crypto.cpp' }]);
+      .map((source): Unit => ({
+        compiler: cxx,
+        flags: [...embedded, '-DHAUS_DRV_ALL', ...extra],
+        source,
+      }))
+      .concat([
+        {
+          compiler: cxx,
+          flags: [...embedded, ...openssl.cflags, ...extra],
+          source: 'platform/openssl/crypto.cpp',
+        },
+      ]);
   const hubUnits = makeHubUnits();
 
   return [
@@ -482,7 +469,13 @@ export function buildCases(root: string, cc: string, cxx: string): Case[] {
     {
       name: 'hub-memory',
       compiler: cxx,
-      flags: ['-std=c++23', '-pthread', '-DHAUS_DRV_ALL', '-DHAUS_EMBEDDED_COMPACT', ...openssl.cflags],
+      flags: [
+        '-std=c++23',
+        '-pthread',
+        '-DHAUS_DRV_ALL',
+        '-DHAUS_EMBEDDED_COMPACT',
+        ...openssl.cflags,
+      ],
       sources: ['tests/hub/memory.cpp'],
       units: makeHubUnits(['-DHAUS_EMBEDDED_COMPACT']),
       libs: openssl.libs,
