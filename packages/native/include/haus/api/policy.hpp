@@ -53,18 +53,20 @@ inline AuthLevel classifyRoute(std::string_view method, std::string_view path) {
     // Self-logout is allowed for any authenticated session (revoking another session requires Admin in handler).
     if (method == "POST" && path == "/api/auth/logout") return AuthLevel::Guest;
 
-    // Read-only authenticated domain/state/sync queries.
+    // Read-only authenticated domain/state/sync/action queries.
     if (method == "GET" &&
         (path == "/api/capabilities" || path == "/api/auth/session" || path == "/api/status" ||
          path == "/api/availability" || path == "/api/states" || path == "/api/devices" || path == "/api/endpoints" ||
          path == "/api/rooms" || path == "/api/groups" || path == "/api/scenes" || path == "/api/automations" ||
          path == "/api/schedules" || path == "/api/preferences" || path == "/api/sync/heads" ||
-         path == "/api/sync/changes" || path == "/api/sync/snapshot"))
+         path == "/api/sync/changes" || path == "/api/sync/snapshot" || path == "/api/actions" ||
+         startsWith(path, "/api/actions/")))
         return AuthLevel::Guest;
 
     // Operational controls: Member or Admin.
     if (method == "POST" && ((startsWith(path, "/api/devices/") && endsWith(path, "/command")) ||
-                             (startsWith(path, "/api/scenes/") && endsWith(path, "/activate"))))
+                             (startsWith(path, "/api/scenes/") && endsWith(path, "/activate")) ||
+                             (startsWith(path, "/api/actions/") && endsWith(path, "/cancel"))))
         return AuthLevel::Member;
 
     // Cluster & durable history acknowledgement: Node or Admin.

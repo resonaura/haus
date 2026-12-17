@@ -44,6 +44,8 @@ public:
         mRunning = true;
         mHub.on_exec_wake = &HostRunner::onWakeStatic;
         mHub.exec_wake_ctx = this;
+        mHub.exec_wait_fn = &HostRunner::onWaitStatic;
+        mHub.exec_wait_ctx = this;
         mWorkers.reserve(mWorkerCount);
         for (std::uint8_t i = 0U; i < mWorkerCount; ++i) {
             mWorkers.emplace_back([this] { workerLoop(); });
@@ -57,6 +59,8 @@ public:
             mStop.store(true, std::memory_order_release);
             mHub.on_exec_wake = nullptr;
             mHub.exec_wake_ctx = nullptr;
+            mHub.exec_wait_fn = nullptr;
+            mHub.exec_wait_ctx = nullptr;
             mRunning = false;
         }
         mWorkCv.notify_all();
@@ -68,6 +72,16 @@ public:
     }
 
     void wake() { mWorkCv.notify_all(); }
+
+    /** Waits unlocked until all currently outstanding actions finish or `timeoutMs` elapses. */
+    bool waitIdle(std::uint32_t timeoutMs) {
+        std::unique_lock<std::mutex> lk(mMutex);
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
+        while (mHub.exec != nullptr && mHub.exec->stats.outstanding > 0U && !mStop.load(std::memory_order_acquire)) {
+            if (mDoneCv.wait_until(lk, deadline) == std::cv_status::timeout) return false;
+        }
+        return mHub.exec == nullptr || mHub.exec->stats.outstanding == 0U;
+    }
 
     /** Submits a command under brief lock and returns immediately (async mode). */
     haus_action_state_t submitAsync(const haus_hub_cmd_req_t &req, std::uint64_t *outId,
@@ -142,6 +156,42 @@ private:
 
     static void onWakeStatic(void *ctx) {
         if (ctx != nullptr) static_cast<HostRunner *>(ctx)->mWorkCv.notify_all();
+    }
+
+    static bool onWaitStatic(void *ctx, std::uint64_t actionId, std::uint32_t timeoutMs) {
+        if (ctx == nullptr) return false;
+        return static_cast<HostRunner *>(ctx)->waitActionWhileHoldingLock(actionId, timeoutMs);
+    }
+
+    /** Caller holds mMutex on entry and still holds mMutex on return; mMutex is released while waiting. */
+    bool waitActionWhileHoldingLock(std::uint64_t actionId, std::uint32_t timeoutMs) {
+        std::unique_lock<std::mutex> lk(mMutex, std::adopt_lock);
+        const auto deadline =
+            std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs != 0U ? timeoutMs : 10000U);
+        bool done = false;
+        for (;;) {
+            haus_action_t snap{};
+            if (mHub.exec != nullptr && haus_exec_find(mHub.exec, actionId, &snap)) {
+                const auto st = static_cast<haus_action_state_t>(snap.state);
+                if (st != HAUS_ACT_QUEUED && st != HAUS_ACT_ACCEPTED && st != HAUS_ACT_EXECUTING) {
+                    done = true;
+                    break;
+                }
+            } else {
+                break;
+            }
+            if (mStop.load(std::memory_order_acquire)) break;
+            if (mDoneCv.wait_until(lk, deadline) == std::cv_status::timeout) {
+                (void)haus_exec_expire_sweep(mHub.exec, mClock());
+                if (haus_exec_find(mHub.exec, actionId, &snap)) {
+                    const auto st = static_cast<haus_action_state_t>(snap.state);
+                    done = (st != HAUS_ACT_QUEUED && st != HAUS_ACT_ACCEPTED && st != HAUS_ACT_EXECUTING);
+                }
+                break;
+            }
+        }
+        lk.release();
+        return done;
     }
 
     void workerLoop() {

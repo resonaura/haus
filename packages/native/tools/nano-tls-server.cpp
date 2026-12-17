@@ -9,21 +9,25 @@
 
 #include "haus/api/router.h"
 #include "haus/runtime/hub.h"
+#include "haus/sched/runner.hpp"
 #include "nano-tls-identity.hpp"
 
 #include <arpa/inet.h>
+#include <atomic>
 #include <chrono>
 #include <csignal>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <netinet/in.h>
 #include <openssl/ssl.h>
 #include <poll.h>
 #include <string>
 #include <string_view>
 #include <sys/socket.h>
+#include <thread>
 #include <unistd.h>
 
 namespace {
@@ -59,6 +63,7 @@ const char *statusText(std::uint16_t s) {
     switch (s) {
     case 200: return "OK";
     case 201: return "Created";
+    case 202: return "Accepted";
     case 304: return "Not Modified";
     case 400: return "Bad Request";
     case 401: return "Unauthorized";
@@ -68,6 +73,7 @@ const char *statusText(std::uint16_t s) {
     case 429: return "Too Many Requests";
     case 502: return "Bad Gateway";
     case 503: return "Service Unavailable";
+    case 504: return "Gateway Timeout";
     default: return "OK";
     }
 }
@@ -113,8 +119,9 @@ std::string findHeader(std::string_view hdrs, std::string_view keyLower) {
     return {};
 }
 
-void serveTlsClient(int cfd, SSL_CTX *ctx, haus_hub_t &hub, bool fromSoftAp, std::uint64_t nowMs) {
-    timeval tv{2, 0};
+void serveTlsClient(int cfd, SSL_CTX *ctx, haus_hub_t &hub, std::mutex &hubMu, bool fromSoftAp,
+                    std::uint64_t nowMs) {
+    timeval tv{12, 0};
     (void)::setsockopt(cfd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
     (void)::setsockopt(cfd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
     SSL *ssl = SSL_new(ctx);
@@ -178,7 +185,10 @@ void serveTlsClient(int cfd, SSL_CTX *ctx, haus_hub_t &hub, bool fromSoftAp, std
             req.from_softap = fromSoftAp;
 
             auto *res = new haus_api_response_t{};
-            haus_api_handle(&hub, &req, res, nowMs);
+            {
+                std::lock_guard<std::mutex> lk(hubMu);
+                haus_api_handle(&hub, &req, res, nowMs);
+            }
 
             std::string reply = "HTTP/1.1 " + std::to_string(res->status) + " " + statusText(res->status) + "\r\n";
             reply += "Content-Type: application/json\r\n";
@@ -238,8 +248,10 @@ int main(int argc, char **argv) {
     cfg.allow_loopback = true;
 
     const std::uint64_t bootWallSteady = steadyNowMs();
-    std::uint64_t simOffsetMs = 10000ULL;
-    auto currentMs = [&]() -> std::uint64_t { return simOffsetMs + (steadyNowMs() - bootWallSteady); };
+    std::atomic<std::uint64_t> simOffsetMs{10000ULL};
+    auto currentMs = [&]() -> std::uint64_t {
+        return simOffsetMs.load(std::memory_order_relaxed) + (steadyNowMs() - bootWallSteady);
+    };
 
     if (!haus_hub_boot(hub, &cfg, currentMs())) {
         std::fprintf(stderr, "haus_hub_boot failed\n");
@@ -251,6 +263,12 @@ int main(int argc, char **argv) {
         haus_wifi_rec_set_provisioned(&hub->wifi_rec, true);
         haus_hub_on_wifi_got_ip(hub, currentMs(), false);
     }
+
+    std::mutex hubMu;
+    haus::sched::HostRunner runner(*hub, hubMu, HAUS_EXEC_DEFAULT_WORKERS, currentMs);
+    runner.start();
+    std::atomic<int> activeClients{0};
+    constexpr int kMaxConcurrentTls = 8;
 
     TlsIdentity tlsId;
     if (!loadOrCreateTlsIdentity(hub->store, hub->auth.identity.hub_id, tlsId)) {
@@ -267,6 +285,17 @@ int main(int argc, char **argv) {
         std::fprintf(stderr, "SSL_CTX init failed\n");
         return 1;
     }
+    auto dispatchClient = [&](int cfd, bool fromSoftAp) {
+        if (activeClients.fetch_add(1) >= kMaxConcurrentTls) {
+            activeClients.fetch_sub(1);
+            ::close(cfd);
+            return;
+        }
+        std::thread([&, cfd, fromSoftAp]() {
+            serveTlsClient(cfd, ctx, *hub, hubMu, fromSoftAp, currentMs());
+            activeClients.fetch_sub(1);
+        }).detach();
+    };
 
     std::uint16_t staPort = 0U, apPort = 0U;
     const int staFd = bindLoopback(staPort);
@@ -288,11 +317,14 @@ int main(int argc, char **argv) {
 
     std::string stdinBuf;
     while (!gStop) {
-        if (apFd >= 0 && hub->auth.wifi.configured) {
-            ::close(apFd);
-            apFd = -1;
-            haus_wifi_rec_set_provisioned(&hub->wifi_rec, true);
-            haus_hub_on_wifi_got_ip(hub, currentMs(), false);
+        {
+            std::lock_guard<std::mutex> lk(hubMu);
+            if (apFd >= 0 && hub->auth.wifi.configured) {
+                ::close(apFd);
+                apFd = -1;
+                haus_wifi_rec_set_provisioned(&hub->wifi_rec, true);
+                haus_hub_on_wifi_got_ip(hub, currentMs(), false);
+            }
         }
         pollfd pfds[3]{};
         int nfds = 0;
@@ -306,11 +338,11 @@ int main(int argc, char **argv) {
 
         if ((pfds[0].revents & POLLIN) != 0) {
             const int cfd = ::accept(staFd, nullptr, nullptr);
-            if (cfd >= 0) serveTlsClient(cfd, ctx, *hub, false, currentMs());
+            if (cfd >= 0) dispatchClient(cfd, false);
         }
         if (apIdx >= 0 && (pfds[apIdx].revents & POLLIN) != 0) {
             const int cfd = ::accept(apFd, nullptr, nullptr);
-            if (cfd >= 0) serveTlsClient(cfd, ctx, *hub, true, currentMs());
+            if (cfd >= 0) dispatchClient(cfd, true);
         }
         if ((pfds[inIdx].revents & POLLIN) != 0) {
             char tmp[256];
@@ -323,26 +355,47 @@ int main(int argc, char **argv) {
                     const std::string line = stdinBuf.substr(0U, nl);
                     stdinBuf.erase(0U, nl + 1U);
                     if (line.rfind("tick ", 0U) == 0U) {
-                        simOffsetMs += std::strtoull(line.c_str() + 5U, nullptr, 10);
-                        const std::uint32_t runs = haus_hub_tick(hub, currentMs(), 4U);
+                        simOffsetMs.fetch_add(std::strtoull(line.c_str() + 5U, nullptr, 10));
+                        std::uint32_t runs = 0U;
+                        {
+                            std::lock_guard<std::mutex> lk(hubMu);
+                            runs = haus_hub_tick_enqueue(hub, currentMs(), 4U);
+                        }
+                        runner.wake();
                         std::printf("{\"event\":\"tick\",\"runs\":%u,\"nowMs\":%llu}\n", runs,
                                     static_cast<unsigned long long>(currentMs()));
                         std::fflush(stdout);
                     } else if (line.rfind("poll ", 0U) == 0U) {
                         const std::uint32_t id = static_cast<std::uint32_t>(std::strtoul(line.c_str() + 5U, nullptr, 10));
-                        const bool ok = haus_hub_poll_device(hub, id, currentMs());
+                        bool ok = false;
+                        {
+                            std::lock_guard<std::mutex> lk(hubMu);
+                            ok = haus_hub_poll_device(hub, id, currentMs());
+                        }
+                        runner.wake();
+                        (void)runner.waitIdle(500U);
                         std::printf("{\"event\":\"poll\",\"deviceId\":%u,\"ok\":%s}\n", id, ok ? "true" : "false");
                         std::fflush(stdout);
                     } else if (line == "wifi_down") {
-                        (void)haus_hub_on_wifi_lost(hub, HAUS_REC_REASON_AP_GONE, currentMs());
-                        std::printf("{\"event\":\"wifi_down\",\"lanReady\":%s}\n",
-                                    haus_wifi_rec_lan_ready(&hub->wifi_rec) ? "true" : "false");
+                        bool lanReady = false;
+                        {
+                            std::lock_guard<std::mutex> lk(hubMu);
+                            (void)haus_hub_on_wifi_lost(hub, HAUS_REC_REASON_AP_GONE, currentMs());
+                            lanReady = haus_wifi_rec_lan_ready(&hub->wifi_rec);
+                        }
+                        std::printf("{\"event\":\"wifi_down\",\"lanReady\":%s}\n", lanReady ? "true" : "false");
                         std::fflush(stdout);
                     } else if (line == "wifi_up") {
-                        haus_hub_on_wifi_got_ip(hub, currentMs(), false);
-                        (void)haus_hub_tick(hub, currentMs(), 4U);
-                        std::printf("{\"event\":\"wifi_up\",\"lanReady\":%s}\n",
-                                    haus_wifi_rec_lan_ready(&hub->wifi_rec) ? "true" : "false");
+                        bool lanReady = false;
+                        {
+                            std::lock_guard<std::mutex> lk(hubMu);
+                            haus_hub_on_wifi_got_ip(hub, currentMs(), false);
+                            (void)haus_hub_tick_enqueue(hub, currentMs(), 4U);
+                            lanReady = haus_wifi_rec_lan_ready(&hub->wifi_rec);
+                        }
+                        runner.wake();
+                        (void)runner.waitIdle(500U);
+                        std::printf("{\"event\":\"wifi_up\",\"lanReady\":%s}\n", lanReady ? "true" : "false");
                         std::fflush(stdout);
                     } else if (line == "shutdown") {
                         gStop = 1;
@@ -352,6 +405,10 @@ int main(int argc, char **argv) {
         }
     }
 
+    // Drain active detached TLS handlers cleanly before destroying hub & SSL_CTX.
+    for (int i = 0; i < 200 && activeClients.load() > 0; ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    runner.stop();
     haus_hub_shutdown(hub);
     delete hub;
     if (apFd >= 0) ::close(apFd);

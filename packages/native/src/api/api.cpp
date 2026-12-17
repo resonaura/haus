@@ -5,6 +5,7 @@
  * Zero libstdc++/exceptions/RTTI; strict auth-first and server-side capability enforcement.
  */
 
+#include "haus/api/actions.hpp"
 #include "haus/api/domain.hpp"
 #include "haus/api/handlers.hpp"
 #include "haus/api/manifest.hpp"
@@ -26,8 +27,9 @@ using namespace haus::api_detail;
 namespace wire = haus::wire;
 namespace json = haus::json;
 
-void handleDevices(haus_hub_t &hub, std::string_view method, std::string_view path, const FlatJson &body,
-                   std::uint64_t nowMs, haus_api_response_t &res) {
+void handleDevices(haus_hub_t &hub, std::string_view method, std::string_view path, const haus_api_request_t &req,
+                   const FlatJson &body, const haus_client_session_t *caller, std::uint64_t nowMs,
+                   haus_api_response_t &res) {
     wire::Text w{std::span<char>(res.body, sizeof res.body)};
     std::uint32_t devId = 0U;
     if (method == "GET" && path == "/api/devices") {
@@ -166,38 +168,7 @@ void handleDevices(haus_hub_t &hub, std::string_view method, std::string_view pa
         return;
     }
     if (method == "POST" && pathPrefixId(path, "/api/devices/", "/command", devId)) {
-        std::uint16_t cmdId = HAUS_CMD_SET_ON_OFF;
-        std::int32_t arg = body.flag("on", false) ? 1 : 0;
-        const char *cmdStr = body.str("command");
-        std::int64_t valInt = 0;
-        if (cmdStr != nullptr && std::strcmp(cmdStr, "toggle") == 0) cmdId = HAUS_CMD_TOGGLE;
-        else if (cmdStr != nullptr && (std::strcmp(cmdStr, "turn_on") == 0 || std::strcmp(cmdStr, "on") == 0)) {
-            cmdId = HAUS_CMD_SET_ON_OFF;
-            arg = 1;
-        } else if (cmdStr != nullptr && (std::strcmp(cmdStr, "turn_off") == 0 || std::strcmp(cmdStr, "off") == 0)) {
-            cmdId = HAUS_CMD_SET_ON_OFF;
-            arg = 0;
-        } else if (cmdStr != nullptr && (std::strcmp(cmdStr, "setLevel") == 0 ||
-                                         std::strcmp(cmdStr, "set_brightness") == 0 ||
-                                         std::strcmp(cmdStr, "set_level") == 0)) {
-            cmdId = HAUS_CMD_SET_LEVEL;
-            if (body.hasInt("value", valInt) || body.hasInt("brightness", valInt))
-                arg = static_cast<std::int32_t>(valInt);
-        } else if (body.hasInt("value", valInt)) {
-            arg = static_cast<std::int32_t>(valInt);
-        }
-        const haus_cmd_result_t rc = haus_hub_device_command(&hub, devId, cmdId, arg, nowMs);
-        if (rc != HAUS_CMD_OK) {
-            writeError(res, 502U, "command_failed");
-            return;
-        }
-        w.text("{\"ok\":true,\"deviceId\":");
-        w.decimal(devId);
-        w.text(",\"homeRevision\":");
-        w.decimal(hub.state.home_revision);
-        w.put('}');
-        res.status = 200U;
-        res.body_len = w.finish();
+        handleDeviceCommandEx(hub, devId, req, body, caller, nowMs, res);
         return;
     }
     if (method == "PATCH" && pathPrefixId(path, "/api/devices/", "", devId)) {
@@ -256,12 +227,14 @@ size_t haus_api_format_live_event(haus_live_event_kind_t kind, uint32_t entity_i
                        : kind == HAUS_LIVE_CAPS_CHANGE    ? "capabilities.changed"
                        : kind == HAUS_LIVE_PAIRING_REQ    ? "pairing.requested"
                        : kind == HAUS_LIVE_AUTOMATION_RUN ? "automation.run"
+                       : kind == HAUS_LIVE_ACTION_UPDATE  ? "action.updated"
                                                           : "event";
     const char *topic = kind == HAUS_LIVE_STATE_DELTA      ? "devices"
                         : kind == HAUS_LIVE_DEVICE_CHANGE  ? "sync"
                         : kind == HAUS_LIVE_CAPS_CHANGE    ? "capabilities"
                         : kind == HAUS_LIVE_PAIRING_REQ    ? "pairing"
                         : kind == HAUS_LIVE_AUTOMATION_RUN ? "automations"
+                        : kind == HAUS_LIVE_ACTION_UPDATE  ? "actions"
                                                            : "sync";
     w.put('{');
     bool f = true;
@@ -438,13 +411,23 @@ void haus_api_handle(haus_hub_t *hub, const haus_api_request_t *req, haus_api_re
         res->body_len = w.finish();
         return;
     }
+    if (path.size() >= 12U && std::string_view(path.data(), 12U) == "/api/actions") {
+        if (handleActions(*hub, method, path, now_ms, *res)) return;
+    }
     if (path.size() >= 12U && std::string_view(path.data(), 12U) == "/api/devices") {
-        handleDevices(*hub, method, path, body, now_ms, *res);
+        handleDevices(*hub, method, path, *req, body, caller, now_ms, *res);
         return;
     }
     if (path.size() >= 9U && std::string_view(path.data(), 9U) == "/api/sync") {
         handleSyncCanonical(*hub, method, path, *req, body, *res);
         return;
+    }
+    if (method == "POST") {
+        std::uint32_t sceneId = 0U;
+        if (pathPrefixId(path, "/api/scenes/", "/activate", sceneId)) {
+            (void)handleSceneActivateEx(*hub, sceneId, caller, now_ms, *res);
+            return;
+        }
     }
     if (handleRoomsAndDiag(*hub, method, path, body, *res)) return;
     if (handleDomainCrud(*hub, method, path, body, now_ms, *res)) return;
