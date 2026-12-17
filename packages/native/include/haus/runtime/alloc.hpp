@@ -1,0 +1,248 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
+
+/*
+ * Lazy resident-state allocators and zeroizing release helpers for haus_hub_t (Wave 2C §7).
+ * Keeps idle and non-MQTT/standalone embedded footprints compact without reducing any capacity
+ * limit or adding flash I/O to hot command/automation paths.
+ */
+
+#pragma once
+
+#include "haus/crypto/secure.hpp"
+#include "haus/runtime/hub.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <span>
+
+namespace haus::hub_detail {
+
+inline haus_hub_device_meta_t *findMeta(haus_hub_t &h, std::uint32_t id) {
+    for (auto *m : h.device_meta)
+        if (m != nullptr && m->in_use && m->device_id == id) return m;
+    return nullptr;
+}
+
+inline const haus_hub_device_meta_t *findMetaConst(const haus_hub_t &h, std::uint32_t id) {
+    for (const auto *m : h.device_meta)
+        if (m != nullptr && m->in_use && m->device_id == id) return m;
+    return nullptr;
+}
+
+inline haus_hub_device_meta_t *allocMeta(haus_hub_t &h, std::uint32_t id) {
+    if (auto *existing = findMeta(h, id)) return existing;
+    for (auto *&slot : h.device_meta) {
+        if (slot == nullptr) {
+            slot = static_cast<haus_hub_device_meta_t *>(std::calloc(1U, sizeof(haus_hub_device_meta_t)));
+            if (slot == nullptr) return nullptr;
+            slot->in_use = true;
+            slot->device_id = id;
+            return slot;
+        }
+        if (!slot->in_use) {
+            if (slot->mqtt_topics != nullptr) {
+                std::free(slot->mqtt_topics);
+                slot->mqtt_topics = nullptr;
+            }
+            std::memset(slot, 0, sizeof *slot);
+            slot->in_use = true;
+            slot->device_id = id;
+            return slot;
+        }
+    }
+    return nullptr;
+}
+
+inline void freeMetaSlot(haus_hub_device_meta_t *&slot) {
+    if (slot == nullptr) return;
+    if (slot->mqtt_topics != nullptr) {
+        std::free(slot->mqtt_topics);
+        slot->mqtt_topics = nullptr;
+    }
+    std::free(slot);
+    slot = nullptr;
+}
+
+inline void freeMetaById(haus_hub_t &h, std::uint32_t id) {
+    for (auto *&slot : h.device_meta) {
+        if (slot != nullptr && slot->in_use && slot->device_id == id) {
+            freeMetaSlot(slot);
+            return;
+        }
+    }
+}
+
+inline bool setMqttTopics(haus_hub_device_meta_t &m, const char *cmd, const char *state) {
+    const bool hasCmd = cmd != nullptr && cmd[0] != '\0';
+    const bool hasState = state != nullptr && state[0] != '\0';
+    if (!hasCmd && !hasState) {
+        if (m.mqtt_topics != nullptr) {
+            std::free(m.mqtt_topics);
+            m.mqtt_topics = nullptr;
+        }
+        return true;
+    }
+    if (m.mqtt_topics == nullptr) {
+        m.mqtt_topics = static_cast<haus_hub_mqtt_topics_t *>(std::calloc(1U, sizeof(haus_hub_mqtt_topics_t)));
+        if (m.mqtt_topics == nullptr) return false;
+    }
+    copyStr(m.mqtt_topics->cmd_topic, sizeof m.mqtt_topics->cmd_topic, cmd);
+    copyStr(m.mqtt_topics->state_topic, sizeof m.mqtt_topics->state_topic, state);
+    return true;
+}
+
+inline haus_hub_room_t *ensureRooms(haus_hub_t &h) {
+    if (h.rooms == nullptr)
+        h.rooms = static_cast<haus_hub_room_t *>(std::calloc(HAUS_HUB_MAX_ROOMS, sizeof(haus_hub_room_t)));
+    return h.rooms;
+}
+
+inline void maybeFreeRooms(haus_hub_t &h) {
+    if (h.rooms == nullptr) return;
+    for (std::size_t i = 0U; i < HAUS_HUB_MAX_ROOMS; ++i)
+        if (h.rooms[i].in_use) return;
+    std::free(h.rooms);
+    h.rooms = nullptr;
+}
+
+inline haus_hub_group_t *ensureGroups(haus_hub_t &h) {
+    if (h.groups == nullptr)
+        h.groups = static_cast<haus_hub_group_t *>(std::calloc(HAUS_HUB_MAX_GROUPS, sizeof(haus_hub_group_t)));
+    return h.groups;
+}
+
+inline void maybeFreeGroups(haus_hub_t &h) {
+    if (h.groups == nullptr) return;
+    for (std::size_t i = 0U; i < HAUS_HUB_MAX_GROUPS; ++i)
+        if (h.groups[i].in_use) return;
+    std::free(h.groups);
+    h.groups = nullptr;
+}
+
+inline haus_hub_schedule_t *ensureSchedules(haus_hub_t &h) {
+    if (h.schedules == nullptr)
+        h.schedules =
+            static_cast<haus_hub_schedule_t *>(std::calloc(HAUS_HUB_MAX_SCHEDULES, sizeof(haus_hub_schedule_t)));
+    return h.schedules;
+}
+
+inline void maybeFreeSchedules(haus_hub_t &h) {
+    if (h.schedules == nullptr) return;
+    for (std::size_t i = 0U; i < HAUS_HUB_MAX_SCHEDULES; ++i)
+        if (h.schedules[i].in_use) return;
+    std::free(h.schedules);
+    h.schedules = nullptr;
+}
+
+inline haus_hub_scene_meta_t *ensureSceneMeta(haus_hub_t &h) {
+    if (h.scene_meta == nullptr)
+        h.scene_meta =
+            static_cast<haus_hub_scene_meta_t *>(std::calloc(HAUS_MAX_SCENES, sizeof(haus_hub_scene_meta_t)));
+    return h.scene_meta;
+}
+
+inline void maybeFreeSceneMeta(haus_hub_t &h) {
+    if (h.scene_meta == nullptr) return;
+    for (std::size_t i = 0U; i < HAUS_MAX_SCENES; ++i)
+        if (h.automations.scene_used[i] != 0U) return;
+    std::free(h.scene_meta);
+    h.scene_meta = nullptr;
+}
+
+inline haus_hub_hap_slot_t *ensureHapPeers(haus_hub_t &h) {
+    if (h.hap_peers == nullptr)
+        h.hap_peers =
+            static_cast<haus_hub_hap_slot_t *>(std::calloc(HAUS_HUB_MAX_HAP_PEERS, sizeof(haus_hub_hap_slot_t)));
+    return h.hap_peers;
+}
+
+inline void maybeFreeHapPeers(haus_hub_t &h) {
+    if (h.hap_peers == nullptr) return;
+    for (std::size_t i = 0U; i < HAUS_HUB_MAX_HAP_PEERS; ++i)
+        if (h.hap_peers[i].in_use) return;
+    crypto::zeroize(std::span<std::uint8_t>(reinterpret_cast<std::uint8_t *>(h.hap_peers),
+                                            HAUS_HUB_MAX_HAP_PEERS * sizeof(haus_hub_hap_slot_t)));
+    std::free(h.hap_peers);
+    h.hap_peers = nullptr;
+}
+
+inline haus_mqtt_client_t *ensureMqtt(haus_hub_t &h) {
+    if (h.mqtt == nullptr) {
+        h.mqtt = static_cast<haus_mqtt_client_t *>(std::calloc(1U, sizeof(haus_mqtt_client_t)));
+        if (h.mqtt != nullptr) haus_mqtt_init(h.mqtt, 60U);
+    }
+    return h.mqtt;
+}
+
+inline void releaseMqtt(haus_hub_t &h) {
+    if (h.mqtt == nullptr) return;
+    if (h.mqtt->connected) haus_mqtt_disconnect(h.mqtt);
+    crypto::zeroize(std::span<std::uint8_t>(reinterpret_cast<std::uint8_t *>(h.mqtt), sizeof(haus_mqtt_client_t)));
+    std::free(h.mqtt);
+    h.mqtt = nullptr;
+}
+
+inline haus_cluster_t *ensureClusterImpl(haus_hub_t &h) {
+    if (h.cluster == nullptr) {
+        h.cluster = static_cast<haus_cluster_t *>(std::calloc(1U, sizeof(haus_cluster_t)));
+        if (h.cluster == nullptr) return nullptr;
+        if (!haus_cluster_init(h.cluster, h.store.mounted ? &h.store : nullptr, h.auth.identity.hub_id,
+                               h.caps.product, h.caps.design_mask, h.caps.flash_mib, 128U)) {
+            std::free(h.cluster);
+            h.cluster = nullptr;
+            return nullptr;
+        }
+    }
+    return h.cluster;
+}
+
+inline void removeDeviceStateAndPeers(haus_hub_t &h, std::uint32_t devId) {
+    freeMetaById(h, devId);
+    if (h.hap_peers != nullptr) {
+        for (std::size_t i = 0U; i < HAUS_HUB_MAX_HAP_PEERS; ++i)
+            if (h.hap_peers[i].in_use && h.hap_peers[i].device_id == devId) {
+                crypto::zeroize(std::span<std::uint8_t>(reinterpret_cast<std::uint8_t *>(&h.hap_peers[i]),
+                                                        sizeof h.hap_peers[i]));
+            }
+        maybeFreeHapPeers(h);
+    }
+    for (auto &s : h.state.slots)
+        if (s.in_use != 0U && s.endpoint_id == devId) std::memset(&s, 0, sizeof s);
+    for (auto &p : h.sched.polls)
+        if (p.in_use != 0U && p.endpoint_id == devId) std::memset(&p, 0, sizeof p);
+}
+
+inline void releaseAllDynamic(haus_hub_t &h) {
+    releaseMqtt(h);
+    for (auto *&slot : h.device_meta) freeMetaSlot(slot);
+    if (h.rooms != nullptr) {
+        std::free(h.rooms);
+        h.rooms = nullptr;
+    }
+    if (h.groups != nullptr) {
+        std::free(h.groups);
+        h.groups = nullptr;
+    }
+    if (h.schedules != nullptr) {
+        std::free(h.schedules);
+        h.schedules = nullptr;
+    }
+    if (h.scene_meta != nullptr) {
+        std::free(h.scene_meta);
+        h.scene_meta = nullptr;
+    }
+    if (h.hap_peers != nullptr) {
+        crypto::zeroize(std::span<std::uint8_t>(reinterpret_cast<std::uint8_t *>(h.hap_peers),
+                                                HAUS_HUB_MAX_HAP_PEERS * sizeof(haus_hub_hap_slot_t)));
+        std::free(h.hap_peers);
+        h.hap_peers = nullptr;
+    }
+    if (h.cluster != nullptr) {
+        std::free(h.cluster);
+        h.cluster = nullptr;
+    }
+}
+
+} // namespace haus::hub_detail

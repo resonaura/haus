@@ -61,6 +61,10 @@ inline bool loadCredential(const haus_hub_t &hub, std::uint32_t devId, std::uint
 /* Compact binary encoding for a persisted device record (224 bytes). */
 inline constexpr std::size_t kDevRecBytes = 224U;
 
+inline bool isMatterProto(std::uint8_t proto) {
+    return proto == HAUS_PROTO_MATTER_WIFI || proto == HAUS_PROTO_MATTER_EXT_THREAD;
+}
+
 inline void encodeDevice(const haus_local_device_t &d, const haus_hub_device_meta_t &m,
                          std::array<std::uint8_t, kDevRecBytes> &buf) {
     buf.fill(0U);
@@ -76,11 +80,16 @@ inline void encodeDevice(const haus_local_device_t &d, const haus_hub_device_met
     buf[108] = m.channel;
     buf[109] = m.proto_ver;
     buf[110] = m.has_credential ? 1U : 0U;
-    wire::put64(buf, 112U, m.hap_aid);
-    wire::put64(buf, 120U, m.hap_iid);
-    wire::put64(buf, 128U, m.matter_node_id);
-    std::memcpy(buf.data() + 136U, m.mqtt_cmd_topic, 44U);
-    std::memcpy(buf.data() + 180U, m.mqtt_state_topic, 44U);
+    if (isMatterProto(d.proto)) {
+        wire::put64(buf, 128U, m.matter_node_id);
+    } else {
+        wire::put64(buf, 112U, m.hap_aid);
+        wire::put64(buf, 120U, m.hap_iid);
+    }
+    if (m.mqtt_topics != nullptr) {
+        std::memcpy(buf.data() + 136U, m.mqtt_topics->cmd_topic, 44U);
+        std::memcpy(buf.data() + 180U, m.mqtt_topics->state_topic, 44U);
+    }
 }
 
 inline bool decodeDevice(std::span<const std::uint8_t> in, haus_local_device_t &d, haus_hub_device_meta_t &m) {
@@ -105,14 +114,26 @@ inline bool decodeDevice(std::span<const std::uint8_t> in, haus_local_device_t &
     m.channel = in[108];
     m.proto_ver = in[109];
     m.has_credential = in[110] != 0U;
-    m.hap_aid = wire::get64(in, 112U);
-    m.hap_iid = wire::get64(in, 120U);
-    m.matter_node_id = wire::get64(in, 128U);
-    std::memcpy(m.mqtt_cmd_topic, in.data() + 136U, 44U);
-    m.mqtt_cmd_topic[44] = '\0';
-    std::memcpy(m.mqtt_state_topic, in.data() + 180U, 44U);
-    m.mqtt_state_topic[44] = '\0';
-    return d.device_id != 0U;
+    if (isMatterProto(d.proto)) {
+        m.matter_node_id = wire::get64(in, 128U);
+    } else {
+        m.hap_aid = wire::get64(in, 112U);
+        m.hap_iid = wire::get64(in, 120U);
+    }
+    if (in[136] != 0U || in[180] != 0U) {
+        m.mqtt_topics = static_cast<haus_hub_mqtt_topics_t *>(std::calloc(1U, sizeof(haus_hub_mqtt_topics_t)));
+        if (m.mqtt_topics == nullptr) return false;
+        std::memcpy(m.mqtt_topics->cmd_topic, in.data() + 136U, 44U);
+        m.mqtt_topics->cmd_topic[44] = '\0';
+        std::memcpy(m.mqtt_topics->state_topic, in.data() + 180U, 44U);
+        m.mqtt_topics->state_topic[44] = '\0';
+    }
+    if (d.device_id == 0U) {
+        std::free(m.mqtt_topics);
+        m.mqtt_topics = nullptr;
+        return false;
+    }
+    return true;
 }
 
 inline bool parseBoolField(std::string_view body, std::string_view key, bool &out) {
@@ -184,8 +205,10 @@ inline bool pollHttpOnOff(const haus_net_policy_t &policy, const haus_net_addr_t
 inline bool pollHapOnOff(const haus_hub_t &hub, const haus_local_device_t &dev, const haus_hub_device_meta_t &meta,
                          bool &outOn) {
     const haus_hap_peer_t *peer = nullptr;
-    for (const auto &slot : hub.hap_peers)
-        if (slot.in_use && slot.device_id == dev.device_id) peer = &slot.peer;
+    if (hub.hap_peers != nullptr) {
+        for (std::size_t i = 0U; i < HAUS_HUB_MAX_HAP_PEERS; ++i)
+            if (hub.hap_peers[i].in_use && hub.hap_peers[i].device_id == dev.device_id) peer = &hub.hap_peers[i].peer;
+    }
     if (!hub.hap_id_ready || peer == nullptr) return false;
     auto *work = static_cast<std::uint8_t *>(std::calloc(1U, HAUS_HAP_WORK_BYTES));
     auto *sess = static_cast<haus_hap_session_t *>(std::calloc(1U, sizeof(haus_hap_session_t)));
@@ -248,15 +271,20 @@ inline bool execProtoCommand(haus_hub_t &hub, const haus_local_device_t &dev, co
                hub.matter.write_on_off(hub.matter.ctx, meta.matter_node_id,
                                        meta.channel == 0U ? 1U : meta.channel, on);
     case HAUS_PROTO_MQTT: {
-        if (!hub.mqtt.connected || meta.mqtt_cmd_topic[0] == '\0') return false;
+        if (hub.mqtt == nullptr || !hub.mqtt->connected || meta.mqtt_topics == nullptr ||
+            meta.mqtt_topics->cmd_topic[0] == '\0')
+            return false;
         const char *pl = on ? "ON" : "OFF";
-        return haus_mqtt_publish(&hub.mqtt, meta.mqtt_cmd_topic, reinterpret_cast<const std::uint8_t *>(pl),
+        return haus_mqtt_publish(hub.mqtt, meta.mqtt_topics->cmd_topic, reinterpret_cast<const std::uint8_t *>(pl),
                                  on ? 2U : 3U, 1U, false);
     }
     case HAUS_PROTO_HAP_IP: {
         const haus_hap_peer_t *peer = nullptr;
-        for (const auto &slot : hub.hap_peers)
-            if (slot.in_use && slot.device_id == dev.device_id) peer = &slot.peer;
+        if (hub.hap_peers != nullptr) {
+            for (std::size_t i = 0U; i < HAUS_HUB_MAX_HAP_PEERS; ++i)
+                if (hub.hap_peers[i].in_use && hub.hap_peers[i].device_id == dev.device_id)
+                    peer = &hub.hap_peers[i].peer;
+        }
         if (!hub.hap_id_ready || peer == nullptr) return false;
         auto *work = static_cast<std::uint8_t *>(std::calloc(1U, HAUS_HAP_WORK_BYTES));
         auto *sess = static_cast<haus_hap_session_t *>(std::calloc(1U, sizeof(haus_hap_session_t)));

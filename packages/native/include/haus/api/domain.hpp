@@ -101,20 +101,23 @@ inline bool handleDomainCrud(haus_hub_t &hub, std::string_view method, std::stri
     if (method == "GET" && path == "/api/groups") {
         w.text("{\"groups\":[");
         bool first = true;
-        for (const auto &g : hub.groups) {
-            if (!g.in_use) continue;
-            if (!first) w.put(',');
-            first = false;
-            w.put('{');
-            bool f = true;
-            kvStr(w, f, "id", g.group_id);
-            kvStr(w, f, "name", g.name);
-            w.text(",\"members\":[");
-            for (std::uint8_t i = 0U; i < g.member_count; ++i) {
-                if (i > 0U) w.put(',');
-                w.decimal(g.member_ids[i]);
+        if (hub.groups != nullptr) {
+            for (std::size_t idx = 0U; idx < HAUS_HUB_MAX_GROUPS; ++idx) {
+                const auto &g = hub.groups[idx];
+                if (!g.in_use) continue;
+                if (!first) w.put(',');
+                first = false;
+                w.put('{');
+                bool f = true;
+                kvStr(w, f, "id", g.group_id);
+                kvStr(w, f, "name", g.name);
+                w.text(",\"members\":[");
+                for (std::uint8_t i = 0U; i < g.member_count; ++i) {
+                    if (i > 0U) w.put(',');
+                    w.decimal(g.member_ids[i]);
+                }
+                w.text("]}");
             }
-            w.text("]}");
         }
         w.text("]}");
         res.status = 200U;
@@ -176,7 +179,8 @@ inline bool handleDomainCrud(haus_hub_t &hub, std::string_view method, std::stri
             w.put('{');
             bool f = true;
             kvU64(w, f, "id", sc.scene_id);
-            kvStr(w, f, "name", hub.scene_names[i][0] != '\0' ? hub.scene_names[i] : "Scene");
+            kvStr(w, f, "name",
+                  (hub.scene_meta != nullptr && hub.scene_meta[i].name[0] != '\0') ? hub.scene_meta[i].name : "Scene");
             kvU64(w, f, "actionCount", sc.action_count);
             w.put('}');
         }
@@ -314,19 +318,22 @@ inline bool handleDomainCrud(haus_hub_t &hub, std::string_view method, std::stri
     if (method == "GET" && path == "/api/schedules") {
         w.text("{\"schedules\":[");
         bool first = true;
-        for (const auto &sc : hub.schedules) {
-            if (!sc.in_use) continue;
-            if (!first) w.put(',');
-            first = false;
-            w.put('{');
-            bool f = true;
-            kvU64(w, f, "id", sc.schedule_id);
-            kvStr(w, f, "name", sc.name);
-            kvU64(w, f, "hour", sc.hour);
-            kvU64(w, f, "minute", sc.minute);
-            kvU64(w, f, "endpointId", sc.endpoint_id);
-            kvBool(w, f, "enabled", sc.enabled != 0U);
-            w.put('}');
+        if (hub.schedules != nullptr) {
+            for (std::size_t idx = 0U; idx < HAUS_HUB_MAX_SCHEDULES; ++idx) {
+                const auto &sc = hub.schedules[idx];
+                if (!sc.in_use) continue;
+                if (!first) w.put(',');
+                first = false;
+                w.put('{');
+                bool f = true;
+                kvU64(w, f, "id", sc.schedule_id);
+                kvStr(w, f, "name", sc.name);
+                kvU64(w, f, "hour", sc.hour);
+                kvU64(w, f, "minute", sc.minute);
+                kvU64(w, f, "endpointId", sc.endpoint_id);
+                kvBool(w, f, "enabled", sc.enabled != 0U);
+                w.put('}');
+            }
         }
         w.text("]}");
         res.status = 200U;

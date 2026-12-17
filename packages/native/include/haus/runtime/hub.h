@@ -93,22 +93,32 @@ typedef struct {
 } haus_matter_port_t;
 
 typedef struct {
-    bool in_use;
+    char cmd_topic[HAUS_HUB_TOPIC_MAX];
+    char state_topic[HAUS_HUB_TOPIC_MAX];
+} haus_hub_mqtt_topics_t;
+
+typedef struct {
+    char name[HAUS_HUB_NAME_MAX];
+    uint64_t seq;
+} haus_hub_scene_meta_t;
+
+typedef struct {
+    uint64_t config_seq;
+    union {
+        uint64_t hap_aid;
+        uint64_t matter_node_id;
+    };
+    uint64_t hap_iid;
     uint32_t device_id;
+    haus_hub_mqtt_topics_t *mqtt_topics; /* allocated only for MQTT devices */
     char name[HAUS_HUB_NAME_MAX];
     char room_id[HAUS_HUB_ROOM_ID_MAX];
-    uint8_t channel;   /* relay/switch index or Tuya DP / Matter endpoint */
-    uint8_t proto_ver; /* e.g., 33 or 34 for Tuya */
-    uint64_t hap_aid;
-    uint64_t hap_iid;
-    uint64_t matter_node_id;
-    char mqtt_cmd_topic[HAUS_HUB_TOPIC_MAX];
-    char mqtt_state_topic[HAUS_HUB_TOPIC_MAX];
-    bool has_credential;
-    uint8_t desired_mask;    /* bitmask of properties with a desired value */
+    uint8_t channel;         /* relay/switch index or Tuya DP / Matter endpoint */
+    uint8_t proto_ver;       /* e.g., 33 or 34 for Tuya */
+    uint8_t desired_mask;    /* bitmask of properties with a desired value in state.slots */
     uint8_t optimistic_mask; /* bitmask of properties awaiting reported confirmation */
-    int32_t desired_val[4];
-    uint64_t config_seq;
+    bool has_credential;
+    bool in_use;
 } haus_hub_device_meta_t;
 
 typedef struct {
@@ -210,27 +220,28 @@ typedef struct {
     haus_diag_ring_t diag;
     haus_net_policy_t policy;
     haus_local_registry_t devices;
-    haus_hub_device_meta_t device_meta[HAUS_LOCAL_MAX_DEVICES];
-    haus_hub_room_t rooms[HAUS_HUB_MAX_ROOMS];
-    haus_hub_group_t groups[HAUS_HUB_MAX_GROUPS];
-    haus_hub_schedule_t schedules[HAUS_HUB_MAX_SCHEDULES];
-    char scene_names[HAUS_MAX_SCENES][HAUS_HUB_NAME_MAX];
-    uint64_t scene_seqs[HAUS_MAX_SCENES];
-    uint64_t rule_seqs[HAUS_MAX_RULES];
+    haus_hub_device_meta_t *device_meta[HAUS_LOCAL_MAX_DEVICES];
+    haus_hub_room_t *rooms;
+    haus_hub_group_t *groups;
+    haus_hub_schedule_t *schedules;
+    haus_hub_scene_meta_t *scene_meta;
     haus_state_cache_t state;
     haus_net_scheduler_t sched;
     haus_auto_engine_t automations;
     haus_wifi_recovery_t wifi_rec;
-    haus_mqtt_client_t mqtt;
+    haus_mqtt_client_t *mqtt;
     haus_hub_mqtt_cfg_t mqtt_cfg;
     haus_hap_identity_t hap_id;
     bool hap_id_ready;
-    haus_hub_hap_slot_t hap_peers[HAUS_HUB_MAX_HAP_PEERS];
+    haus_hub_hap_slot_t *hap_peers;
     haus_matter_port_t matter;
-    haus_cluster_t cluster;
+    haus_cluster_t *cluster;
     haus_hub_live_fn on_live;
     void *live_ctx;
 } haus_hub_t;
+
+/** Lazily initializes and returns the Hub's cluster state (preserves epoch persistence). */
+haus_cluster_t *haus_hub_cluster_ensure(haus_hub_t *hub);
 
 /** Boots the autonomous Hub: mounts storage & journal, initializes auth, restores all state. */
 bool haus_hub_boot(haus_hub_t *hub, const haus_hub_config_t *cfg, uint64_t now_ms);

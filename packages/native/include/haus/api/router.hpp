@@ -253,15 +253,18 @@ inline bool handleRoomsAndDiag(haus_hub_t &hub, std::string_view method, std::st
     if (method == "GET" && path == "/api/rooms") {
         w.text("{\"rooms\":[");
         bool first = true;
-        for (const auto &r : hub.rooms) {
-            if (!r.in_use) continue;
-            if (!first) w.put(',');
-            first = false;
-            w.put('{');
-            bool f = true;
-            kvStr(w, f, "id", r.room_id);
-            kvStr(w, f, "name", r.name);
-            w.put('}');
+        if (hub.rooms != nullptr) {
+            for (std::size_t idx = 0U; idx < HAUS_HUB_MAX_ROOMS; ++idx) {
+                const auto &r = hub.rooms[idx];
+                if (!r.in_use) continue;
+                if (!first) w.put(',');
+                first = false;
+                w.put('{');
+                bool f = true;
+                kvStr(w, f, "id", r.room_id);
+                kvStr(w, f, "name", r.name);
+                w.put('}');
+            }
         }
         w.text("]}");
         res.status = 200U;

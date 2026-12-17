@@ -38,7 +38,7 @@ inline void writeEndpointStateObj(wire::Text &w, const haus_hub_t &hub, const ha
     const bool repOn = s.reported[HAUS_PROP_ON_OFF] != 0;
     const bool optOn = meta != nullptr && (meta->optimistic_mask & (1U << HAUS_PROP_ON_OFF)) != 0U;
     const bool desOn = meta != nullptr && (meta->desired_mask & (1U << HAUS_PROP_ON_OFF)) != 0U
-                           ? (meta->desired_val[HAUS_PROP_ON_OFF] != 0)
+                           ? (s.desired[HAUS_PROP_ON_OFF] != 0)
                            : repOn;
     w.text("{\"endpointId\":\"");
     w.decimal(s.endpoint_id);
@@ -124,8 +124,9 @@ inline void writeSyncSnapshot(haus_hub_t &hub, std::string_view stream, std::str
                 w.text(",\"capabilities\":[\"on_off\"]}]}}");
             }
         }
-        if (kindAllowed(kindsFilter, "room")) {
-            for (const auto &r : hub.rooms) {
+        if (kindAllowed(kindsFilter, "room") && hub.rooms != nullptr) {
+            for (std::size_t idx = 0U; idx < HAUS_HUB_MAX_ROOMS; ++idx) {
+                const auto &r = hub.rooms[idx];
                 if (!r.in_use || w.size + 160U >= w.out.size()) continue;
                 if (!first) w.put(',');
                 first = false;
@@ -143,8 +144,9 @@ inline void writeSyncSnapshot(haus_hub_t &hub, std::string_view stream, std::str
                 w.text("}}");
             }
         }
-        if (kindAllowed(kindsFilter, "group")) {
-            for (const auto &g : hub.groups) {
+        if (kindAllowed(kindsFilter, "group") && hub.groups != nullptr) {
+            for (std::size_t idx = 0U; idx < HAUS_HUB_MAX_GROUPS; ++idx) {
+                const auto &g = hub.groups[idx];
                 if (!g.in_use || w.size + 180U >= w.out.size()) continue;
                 if (!first) w.put(',');
                 first = false;
@@ -175,16 +177,18 @@ inline void writeSyncSnapshot(haus_hub_t &hub, std::string_view stream, std::str
                 bool f = true;
                 kvStr(w, f, "id", recId);
                 kvStr(w, f, "kind", "scene");
-                kvU64(w, f, "seq", hub.scene_seqs[i]);
+                kvU64(w, f, "seq", hub.scene_meta != nullptr ? hub.scene_meta[i].seq : 0U);
                 w.text(",\"value\":{");
                 bool vf = true;
                 kvStr(w, vf, "id", idBuf);
-                kvStr(w, vf, "name", hub.scene_names[i][0] != '\0' ? hub.scene_names[i] : idBuf);
+                kvStr(w, vf, "name",
+                      (hub.scene_meta != nullptr && hub.scene_meta[i].name[0] != '\0') ? hub.scene_meta[i].name : idBuf);
                 w.text("}}");
             }
         }
-        if (kindAllowed(kindsFilter, "schedule")) {
-            for (const auto &sc : hub.schedules) {
+        if (kindAllowed(kindsFilter, "schedule") && hub.schedules != nullptr) {
+            for (std::size_t idx = 0U; idx < HAUS_HUB_MAX_SCHEDULES; ++idx) {
+                const auto &sc = hub.schedules[idx];
                 if (!sc.in_use || w.size + 180U >= w.out.size()) continue;
                 if (!first) w.put(',');
                 first = false;

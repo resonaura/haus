@@ -25,8 +25,8 @@
 namespace haus::api_detail {
 
 inline const char *findClusterProvider(const haus_hub_t &hub, std::uint16_t cap) {
-    if (cap >= HAUS_CAP_MASK_BYTES * 8U) return nullptr;
-    for (const auto &p : hub.cluster.peers) {
+    if (hub.cluster == nullptr || cap >= HAUS_CAP_MASK_BYTES * 8U) return nullptr;
+    for (const auto &p : hub.cluster->peers) {
         if (p.in_use && p.healthy && (p.cap_mask[cap >> 3U] & static_cast<std::uint8_t>(1U << (cap & 7U))) != 0U)
             return p.node_id;
     }
@@ -60,7 +60,8 @@ inline void writeCanonicalCapsAndLimits(const haus_hub_t &hub, wire::Text &capsO
     const bool matterReady = hub.matter.is_ready != nullptr && hub.matter.is_ready(hub.matter.ctx);
     const char *camPeer = findClusterProvider(hub, HAUS_CAP_CAMERA_LIVE);
     const char *storagePeer =
-        hub.cluster.storage_provider_id[0] != '\0' ? hub.cluster.storage_provider_id : nullptr;
+        (hub.cluster != nullptr && hub.cluster->storage_provider_id[0] != '\0') ? hub.cluster->storage_provider_id
+                                                                                : nullptr;
     const char *storeState = hasStore ? "available" : "unavailable";
     const char *storeReason = hasStore ? nullptr : "storage_unmounted";
     const char *camState = camPeer != nullptr ? "delegated" : "unsupported";

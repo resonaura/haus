@@ -118,7 +118,6 @@ bool haus_hub_boot(haus_hub_t *hub, const haus_hub_config_t *cfg, uint64_t now_m
     haus_local_registry_init(&hub->devices);
     haus_state_cache_init(&hub->state);
     haus_net_scheduler_init(&hub->sched);
-    haus_mqtt_init(&hub->mqtt, 60U);
 
     if (cfg->domain_flash.read != nullptr &&
         haus_domain_mount(&hub->store, cfg->domain_flash, cfg->trust_domain, cfg->storage_key) != HAUS_STORE_OK)
@@ -158,17 +157,18 @@ bool haus_hub_boot(haus_hub_t *hub, const haus_hub_config_t *cfg, uint64_t now_m
     if (!haus_auto_init(&hub->automations, &hub->clock, &hub->diag, ports)) return false;
 
     loadPersistedDomain(*hub, now_ms);
-    (void)haus_cluster_init(&hub->cluster, hub->store.mounted ? &hub->store : nullptr,
-                            hub->auth.identity.hub_id, hub->caps.product, hub->caps.design_mask,
-                            hub->caps.flash_mib, 128U);
     hub->booted = true;
     return true;
+}
+
+haus_cluster_t *haus_hub_cluster_ensure(haus_hub_t *hub) {
+    return hub != nullptr ? ensureClusterImpl(*hub) : nullptr;
 }
 
 void haus_hub_shutdown(haus_hub_t *hub) {
     if (hub == nullptr) return;
     haus_auth_checkpoint_sessions(&hub->auth, hub->clock.mono_ms);
-    if (hub->mqtt.connected) haus_mqtt_disconnect(&hub->mqtt);
+    releaseAllDynamic(*hub);
     haus::crypto::zeroize(std::span<std::uint8_t>(hub->store.auth_key, sizeof hub->store.auth_key));
     haus::crypto::zeroize(std::span<std::uint8_t>(hub->store.enc_key, sizeof hub->store.enc_key));
     haus::crypto::zeroize(std::span<std::uint8_t>(hub->auth.identity.ed_seed, sizeof hub->auth.identity.ed_seed));
@@ -182,7 +182,7 @@ uint32_t haus_hub_tick(haus_hub_t *hub, uint64_t now_ms, size_t max_polls) {
     if (hub == nullptr || !hub->booted) return 0U;
     (void)haus_clock_advance_mono(&hub->clock, now_ms);
     haus_auth_tick(&hub->auth, now_ms);
-    (void)haus_cluster_tick(&hub->cluster, now_ms);
+    if (hub->cluster != nullptr) (void)haus_cluster_tick(hub->cluster, now_ms);
     const std::uint32_t autoRuns = haus_auto_tick(&hub->automations);
     (void)haus_net_scheduler_pump(&hub->sched, now_ms, 8U);
     if (haus_wifi_rec_lan_ready(&hub->wifi_rec)) {
@@ -215,11 +215,18 @@ haus_admit_result_t haus_hub_device_add(haus_hub_t *hub, const haus_hub_device_s
     copyStr(meta->room_id, sizeof meta->room_id, spec->room_id);
     meta->channel = spec->channel;
     meta->proto_ver = spec->proto_ver;
-    meta->hap_aid = spec->hap_aid;
-    meta->hap_iid = spec->hap_iid;
-    meta->matter_node_id = spec->matter_node_id;
-    copyStr(meta->mqtt_cmd_topic, sizeof meta->mqtt_cmd_topic, spec->mqtt_cmd_topic);
-    copyStr(meta->mqtt_state_topic, sizeof meta->mqtt_state_topic, spec->mqtt_state_topic);
+    if (isMatterProto(static_cast<std::uint8_t>(spec->proto))) {
+        meta->matter_node_id = spec->matter_node_id;
+    } else {
+        meta->hap_aid = spec->hap_aid;
+        meta->hap_iid = spec->hap_iid;
+    }
+    if (!setMqttTopics(*meta, spec->mqtt_cmd_topic, spec->mqtt_state_topic)) {
+        freeMetaById(*hub, id);
+        std::memset(dev, 0, sizeof *dev);
+        if (hub->devices.count > 0U) --hub->devices.count;
+        return HAUS_ADMIT_INVALID;
+    }
     meta->has_credential = spec->credential != nullptr && spec->credential_len > 0U;
 
     if (id >= hub->next_device_id) hub->next_device_id = id + 1U;
@@ -236,8 +243,9 @@ haus_admit_result_t haus_hub_device_add(haus_hub_t *hub, const haus_hub_device_s
     }
     (void)haus_poll_register(&hub->sched, id, laneForProto(spec->proto), false,
                              spec->proto == HAUS_PROTO_MQTT, now_ms);
-    if (spec->proto == HAUS_PROTO_MQTT && hub->mqtt.connected && meta->mqtt_state_topic[0] != '\0')
-        (void)haus_mqtt_subscribe(&hub->mqtt, meta->mqtt_state_topic, 1U);
+    if (spec->proto == HAUS_PROTO_MQTT && hub->mqtt != nullptr && hub->mqtt->connected &&
+        meta->mqtt_topics != nullptr && meta->mqtt_topics->state_topic[0] != '\0')
+        (void)haus_mqtt_subscribe(hub->mqtt, meta->mqtt_topics->state_topic, 1U);
     if (out_device_id != nullptr) *out_device_id = id;
     emitLive(*hub, HAUS_LIVE_DEVICE_CHANGE, id, "added");
     return HAUS_ADMIT_OK;
@@ -248,17 +256,13 @@ bool haus_hub_device_remove(haus_hub_t *hub, uint32_t device_id) {
     auto *dev = findDevice(*hub, device_id);
     if (dev == nullptr) return false;
     const auto *meta = findMeta(*hub, device_id);
-    if (meta != nullptr && (dev->proto == HAUS_PROTO_MATTER_WIFI || dev->proto == HAUS_PROTO_MATTER_EXT_THREAD) &&
-        hub->matter.remove_node != nullptr && meta->matter_node_id != 0U) {
+    if (meta != nullptr && isMatterProto(dev->proto) && hub->matter.remove_node != nullptr &&
+        meta->matter_node_id != 0U) {
         (void)hub->matter.remove_node(hub->matter.ctx, meta->matter_node_id);
     }
     std::memset(dev, 0, sizeof *dev);
     if (hub->devices.count > 0U) --hub->devices.count;
-    if (auto *m = findMeta(*hub, device_id)) std::memset(m, 0, sizeof *m);
-    for (auto &p : hub->hap_peers)
-        if (p.in_use && p.device_id == device_id) std::memset(&p, 0, sizeof p);
-    for (auto &p : hub->sched.polls)
-        if (p.in_use != 0U && p.endpoint_id == device_id) std::memset(&p, 0, sizeof p);
+    removeDeviceStateAndPeers(*hub, device_id);
     if (hub->store.mounted) {
         char key[24];
         makeIdKey(key, "dev:", device_id);
@@ -273,10 +277,7 @@ bool haus_hub_device_remove(haus_hub_t *hub, uint32_t device_id) {
 }
 
 const haus_hub_device_meta_t *haus_hub_device_meta(const haus_hub_t *hub, uint32_t device_id) {
-    if (hub == nullptr) return nullptr;
-    for (const auto &m : hub->device_meta)
-        if (m.in_use && m.device_id == device_id) return &m;
-    return nullptr;
+    return hub != nullptr ? findMetaConst(*hub, device_id) : nullptr;
 }
 
 haus_cmd_result_t haus_hub_device_command(haus_hub_t *hub, uint32_t device_id, uint16_t command_id, int32_t arg_i32,
@@ -297,8 +298,6 @@ haus_cmd_result_t haus_hub_device_command(haus_hub_t *hub, uint32_t device_id, u
         command_id == HAUS_CMD_TOGGLE ? (dev->last_on_off == 0U ? 1 : 0) : (arg_i32 != 0 ? 1 : 0);
     auto *slot = haus_state_find_or_alloc(&hub->state, device_id);
     if (command_id == HAUS_CMD_SET_LEVEL) {
-        meta->desired_val[HAUS_PROP_LEVEL] = arg_i32;
-        meta->desired_val[HAUS_PROP_ON_OFF] = arg_i32 > 0 ? 1 : 0;
         meta->desired_mask |= (1U << HAUS_PROP_LEVEL) | (1U << HAUS_PROP_ON_OFF);
         meta->optimistic_mask |= (1U << HAUS_PROP_LEVEL) | (1U << HAUS_PROP_ON_OFF);
         if (slot != nullptr) {
@@ -306,7 +305,6 @@ haus_cmd_result_t haus_hub_device_command(haus_hub_t *hub, uint32_t device_id, u
             slot->desired[HAUS_PROP_ON_OFF] = arg_i32 > 0 ? 1 : 0;
         }
     } else {
-        meta->desired_val[HAUS_PROP_ON_OFF] = nextOn;
         meta->desired_mask |= (1U << HAUS_PROP_ON_OFF);
         meta->optimistic_mask |= (1U << HAUS_PROP_ON_OFF);
         if (slot != nullptr) slot->desired[HAUS_PROP_ON_OFF] = nextOn;
@@ -379,9 +377,11 @@ bool haus_hub_device_update(haus_hub_t *hub, uint32_t device_id, const char *nam
 
 void haus_hub_scene_set_name(haus_hub_t *hub, uint32_t scene_id, const char *name) {
     if (hub == nullptr || name == nullptr || scene_id == 0U) return;
+    auto *smeta = ensureSceneMeta(*hub);
+    if (smeta == nullptr) return;
     for (std::size_t i = 0U; i < HAUS_MAX_SCENES; ++i)
         if (hub->automations.scene_used[i] != 0U && hub->automations.scenes[i].scene_id == scene_id) {
-            copyStr(hub->scene_names[i], sizeof hub->scene_names[i], name);
+            copyStr(smeta[i].name, sizeof smeta[i].name, name);
             return;
         }
 }
@@ -422,16 +422,7 @@ bool haus_hub_rule_upsert(haus_hub_t *hub, const haus_rule_t *rule) {
     if (!hub->store.mounted) return true;
     char key[24];
     makeIdKey(key, "auto:", rule->rule_id);
-    std::uint64_t seq = 0U;
-    const bool ok = haus_domain_put(&hub->store, HAUS_REC_AUTOMATION, key, enc.data(), n, false, &seq) == HAUS_STORE_OK;
-    if (ok) {
-        for (std::size_t i = 0U; i < HAUS_MAX_RULES; ++i)
-            if (hub->automations.rules[i].in_use != 0U && hub->automations.rules[i].rule_id == rule->rule_id) {
-                hub->rule_seqs[i] = seq;
-                break;
-            }
-    }
-    return ok;
+    return haus_domain_put(&hub->store, HAUS_REC_AUTOMATION, key, enc.data(), n, false, nullptr) == HAUS_STORE_OK;
 }
 
 bool haus_hub_rule_delete(haus_hub_t *hub, uint32_t rule_id) {
@@ -460,11 +451,13 @@ bool haus_hub_matter_fabric_get_or_create(haus_hub_t *hub, uint64_t *out_fabric_
 
 bool haus_hub_report_matter_on_off(haus_hub_t *hub, uint64_t node_id, uint16_t endpoint_id, bool on, uint64_t now_ms) {
     if (hub == nullptr || !hub->booted || node_id == 0U) return false;
-    for (const auto &m : hub->device_meta) {
-        if (!m.in_use || m.matter_node_id != node_id) continue;
-        const std::uint16_t ep = m.channel == 0U ? 1U : m.channel;
+    for (const auto *m : hub->device_meta) {
+        if (m == nullptr || !m->in_use || m->matter_node_id != node_id) continue;
+        const auto *dev = findDevice(*hub, m->device_id);
+        if (dev == nullptr || !isMatterProto(dev->proto)) continue;
+        const std::uint16_t ep = m->channel == 0U ? 1U : m->channel;
         if (endpoint_id != 0U && ep != endpoint_id) continue;
-        return applyState(*hub, m.device_id, HAUS_PROP_ON_OFF, on ? 1 : 0, 2U, now_ms);
+        return applyState(*hub, m->device_id, HAUS_PROP_ON_OFF, on ? 1 : 0, 2U, now_ms);
     }
     return false;
 }
@@ -484,7 +477,7 @@ void haus_hub_on_wifi_got_ip(haus_hub_t *hub, uint64_t now_ms, bool wan_reachabl
 haus_wifi_rec_decision_t haus_hub_on_wifi_lost(haus_hub_t *hub, haus_rec_reason_t reason, uint64_t now_ms) {
     haus_wifi_rec_decision_t empty{};
     if (hub == nullptr || !hub->booted) return empty;
-    if (hub->mqtt.connected) haus_mqtt_disconnect(&hub->mqtt);
+    releaseMqtt(*hub);
     haus_net_scheduler_set_wan(&hub->sched, false);
     const haus_wifi_rec_decision_t dec = haus_wifi_rec_on_failure(&hub->wifi_rec, reason, now_ms);
     haus_diag_record(&hub->diag, now_ms, 1U, static_cast<std::uint16_t>(dec.escalation),

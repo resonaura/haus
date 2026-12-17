@@ -414,7 +414,7 @@ void haus_api_handle(haus_hub_t *hub, const haus_api_request_t *req, haus_api_re
             const bool repOn = s.reported[HAUS_PROP_ON_OFF] != 0;
             const bool optOn = m != nullptr && (m->optimistic_mask & (1U << HAUS_PROP_ON_OFF)) != 0U;
             const bool desOn = m != nullptr && (m->desired_mask & (1U << HAUS_PROP_ON_OFF)) != 0U
-                                   ? (m->desired_val[HAUS_PROP_ON_OFF] != 0)
+                                   ? (s.desired[HAUS_PROP_ON_OFF] != 0)
                                    : repOn;
             if (!first) w.put(',');
             first = false;

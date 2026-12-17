@@ -68,8 +68,7 @@ static SemaphoreHandle_t g_hub_lock;
 static haus_nano_http_t g_http;
 static haus_esp_block_ctx_t g_domain_ctx;
 static haus_esp_block_ctx_t g_journal_ctx;
-static haus_esp_state_ctx_t g_state_ctx;
-static haus_snapshot_store_t *g_legacy_store;
+static uint64_t g_state_gen;
 static haus_mem_profile_t g_mem_profile;
 static esp_timer_handle_t g_wifi_retry_timer;
 static TaskHandle_t g_main_task;
@@ -287,7 +286,7 @@ static __attribute__((noinline)) void report_metrics(const char *phase, int stag
         haus_mem_profile_record(&g_mem_profile, (haus_mem_stage_t)stage_idx, &m,
                                 (uint64_t)(esp_timer_get_time() / 1000LL));
     }
-    uint64_t state_gen = g_legacy_store ? g_legacy_store->active_generation : (uint64_t)g_hub->boot_count;
+    uint64_t state_gen = g_state_gen ? g_state_gen : (uint64_t)g_hub->boot_count;
     printf(
         "haus metrics phase=%s free=%lu min=%lu largest=%lu frag=%u psram=%lu hwm=%lu boot_ms=%lu "
         "degrade=%u boots=%lu devs=%lu rules=%lu wifi=%s journal=%lu state_gen=%lu\n",
@@ -327,15 +326,22 @@ static __attribute__((noinline)) void nano_boot_hub_and_banner(uint64_t now_ms) 
     if (!haus_hub_boot(g_hub, &hcfg, now_ms)) abort();
     haus_zeroize(hcfg.storage_key, sizeof(hcfg.storage_key));
 
-    // Preserve legacy A/B snapshot boot counter compatibility on `state` partition.
+    // Preserve legacy A/B snapshot boot counter compatibility on `state` partition, then release
+    // the temporary snapshot store (~688 B heap) immediately after committing the boot marker.
+    haus_esp_state_ctx_t state_ctx;
+    memset(&state_ctx, 0, sizeof(state_ctx));
     haus_flash_ops_t state_ops;
-    g_legacy_store = (haus_snapshot_store_t *)calloc(1U, sizeof(*g_legacy_store));
-    if (g_legacy_store && haus_esp_state_bind(&g_state_ctx, &state_ops) &&
-        haus_snapshot_init(g_legacy_store, state_ops, 1U, 1U, 5000ULL, 12U) == HAUS_STORE_OK) {
-        uint8_t marker[8];
-        uint64_t next_boot = g_legacy_store->active_generation + 1ULL;
-        memcpy(marker, &next_boot, sizeof(marker));
-        (void)haus_snapshot_commit(g_legacy_store, now_ms, 1U, marker, sizeof(marker));
+    haus_snapshot_store_t *legacy_store = (haus_snapshot_store_t *)calloc(1U, sizeof(*legacy_store));
+    if (legacy_store) {
+        if (haus_esp_state_bind(&state_ctx, &state_ops) &&
+            haus_snapshot_init(legacy_store, state_ops, 1U, 1U, 5000ULL, 12U) == HAUS_STORE_OK) {
+            uint8_t marker[8];
+            uint64_t next_boot = legacy_store->active_generation + 1ULL;
+            memcpy(marker, &next_boot, sizeof(marker));
+            (void)haus_snapshot_commit(legacy_store, now_ms, 1U, marker, sizeof(marker));
+            g_state_gen = legacy_store->active_generation;
+        }
+        free(legacy_store);
     }
 
     char *caps_json = (char *)malloc(HAUS_CAPS_JSON_MAX);

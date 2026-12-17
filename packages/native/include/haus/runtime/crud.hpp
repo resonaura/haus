@@ -21,8 +21,11 @@ namespace haus::hub_detail {
 
 inline bool roomUpsertImpl(haus_hub_t &h, const char *roomId, const char *name) {
     if (roomId == nullptr || roomId[0] == '\0' || name == nullptr) return false;
+    auto *rooms = ensureRooms(h);
+    if (rooms == nullptr) return false;
     haus_hub_room_t *slot = nullptr;
-    for (auto &r : h.rooms) {
+    for (std::size_t i = 0U; i < HAUS_HUB_MAX_ROOMS; ++i) {
+        auto &r = rooms[i];
         if (r.in_use && std::strcmp(r.room_id, roomId) == 0) {
             slot = &r;
             break;
@@ -40,10 +43,12 @@ inline bool roomUpsertImpl(haus_hub_t &h, const char *roomId, const char *name) 
 }
 
 inline bool roomDeleteImpl(haus_hub_t &h, const char *roomId) {
-    if (roomId == nullptr) return false;
-    for (auto &r : h.rooms) {
+    if (roomId == nullptr || h.rooms == nullptr) return false;
+    for (std::size_t i = 0U; i < HAUS_HUB_MAX_ROOMS; ++i) {
+        auto &r = h.rooms[i];
         if (r.in_use && std::strcmp(r.room_id, roomId) == 0) {
             std::memset(&r, 0, sizeof r);
+            maybeFreeRooms(h);
             if (h.store.mounted) (void)haus_domain_delete(&h.store, HAUS_REC_ROOM, roomId, nullptr);
             return true;
         }
@@ -52,10 +57,12 @@ inline bool roomDeleteImpl(haus_hub_t &h, const char *roomId) {
 }
 
 inline bool groupDeleteImpl(haus_hub_t &h, const char *groupId) {
-    if (groupId == nullptr) return false;
-    for (auto &g : h.groups) {
+    if (groupId == nullptr || h.groups == nullptr) return false;
+    for (std::size_t i = 0U; i < HAUS_HUB_MAX_GROUPS; ++i) {
+        auto &g = h.groups[i];
         if (g.in_use && std::strcmp(g.group_id, groupId) == 0) {
             std::memset(&g, 0, sizeof g);
+            maybeFreeGroups(h);
             if (h.store.mounted) (void)haus_domain_delete(&h.store, HAUS_REC_GROUP, groupId, nullptr);
             return true;
         }
@@ -64,10 +71,12 @@ inline bool groupDeleteImpl(haus_hub_t &h, const char *groupId) {
 }
 
 inline bool scheduleDeleteImpl(haus_hub_t &h, std::uint32_t schedId) {
-    if (schedId == 0U) return false;
-    for (auto &s : h.schedules) {
+    if (schedId == 0U || h.schedules == nullptr) return false;
+    for (std::size_t i = 0U; i < HAUS_HUB_MAX_SCHEDULES; ++i) {
+        auto &s = h.schedules[i];
         if (s.in_use && s.schedule_id == schedId) {
             std::memset(&s, 0, sizeof s);
+            maybeFreeSchedules(h);
             (void)haus_auto_unregister_rule(&h.automations, 0x40000000U | schedId);
             if (h.store.mounted) {
                 char key[24];
@@ -105,11 +114,13 @@ inline bool sceneUpsertImpl(haus_hub_t &h, const haus_scene_t &sc) {
     std::uint64_t seq = 0U;
     const bool ok = haus_domain_put(&h.store, HAUS_REC_SCENE, key, enc.data(), n, false, &seq) == HAUS_STORE_OK;
     if (ok) {
-        for (std::size_t i = 0U; i < HAUS_MAX_SCENES; ++i)
-            if (h.automations.scene_used[i] != 0U && h.automations.scenes[i].scene_id == sc.scene_id) {
-                h.scene_seqs[i] = seq;
-                break;
-            }
+        if (auto *smeta = ensureSceneMeta(h)) {
+            for (std::size_t i = 0U; i < HAUS_MAX_SCENES; ++i)
+                if (h.automations.scene_used[i] != 0U && h.automations.scenes[i].scene_id == sc.scene_id) {
+                    smeta[i].seq = seq;
+                    break;
+                }
+        }
     }
     return ok;
 }
@@ -121,8 +132,8 @@ inline bool sceneDeleteImpl(haus_hub_t &h, std::uint32_t sceneId) {
         if (h.automations.scene_used[i] != 0U && h.automations.scenes[i].scene_id == sceneId) {
             h.automations.scene_used[i] = 0U;
             std::memset(&h.automations.scenes[i], 0, sizeof h.automations.scenes[i]);
-            std::memset(h.scene_names[i], 0, sizeof h.scene_names[i]);
-            h.scene_seqs[i] = 0U;
+            if (h.scene_meta != nullptr) std::memset(&h.scene_meta[i], 0, sizeof h.scene_meta[i]);
+            maybeFreeSceneMeta(h);
             found = true;
             break;
         }
@@ -135,8 +146,11 @@ inline bool sceneDeleteImpl(haus_hub_t &h, std::uint32_t sceneId) {
 }
 
 inline bool hapStorePeerImpl(haus_hub_t &h, std::uint32_t devId, const haus_hap_peer_t &peer) {
+    auto *peers = ensureHapPeers(h);
+    if (peers == nullptr) return false;
     haus_hub_hap_slot_t *slot = nullptr;
-    for (auto &p : h.hap_peers) {
+    for (std::size_t i = 0U; i < HAUS_HUB_MAX_HAP_PEERS; ++i) {
+        auto &p = peers[i];
         if (p.in_use && p.device_id == devId) {
             slot = &p;
             break;
