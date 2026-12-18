@@ -25,6 +25,7 @@ export interface BrandIconTileResult {
 
 /** The only native capability surface exposed to the renderer. OAuth credentials stay in main. */
 export interface DiscoveredServer {
+  requiresPin?: boolean;
   id: string;
   name: string;
   url: string;
@@ -51,6 +52,7 @@ export interface DiscoveredHausNvr {
 }
 
 export interface NativeSession {
+  embedded?: boolean;
   url: string;
   name: string;
   kind?: 'haus-hub' | 'home-assistant';
@@ -102,6 +104,7 @@ export type NativeEvent =
       status: 'connecting' | 'connected' | 'disconnected' | 'reconnecting';
       error?: string;
       security?: ConnectionSecurity;
+      embedded?: boolean;
       securityState?: HubSecurityState;
       securityMigration?: HubSecurityMigration;
     }

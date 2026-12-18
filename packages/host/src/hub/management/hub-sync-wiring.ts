@@ -2,8 +2,7 @@
 
 import {
   CapabilityNegotiator,
-  parseCapabilityManifest,
-  type CapabilityCacheStore,
+  createKvCapabilityCache,
   type CapabilityFetchResponse,
 } from '@haus/core/capabilities';
 import { KvSyncReplicaStore, type KeyValuePersistence } from '@haus/core/sync';
@@ -11,35 +10,10 @@ import type { HttpFetch } from '@haus/ipc/http';
 import type { DesktopHubSessionManager } from '../../hub-session.js';
 import type { HubStateSyncOptions } from './hub-sync.js';
 
+export { createKvCapabilityCache };
+
 const CAPABILITY_CACHE_KEY = 'haus.capabilities.v1';
 const SYNC_PREFIX = 'haus.sync.v1';
-
-/** Durable CapabilityCacheStore backed by any KeyValuePersistence adapter. */
-export function createKvCapabilityCache(
-  kv: KeyValuePersistence,
-  key = CAPABILITY_CACHE_KEY,
-): CapabilityCacheStore {
-  return {
-    async load() {
-      const raw = await kv.getItem(key);
-      if (!raw) return undefined;
-      try {
-        const parsed = JSON.parse(raw) as { manifest?: unknown; etag?: unknown };
-        const manifest = parseCapabilityManifest(parsed.manifest);
-        if (!manifest) return undefined;
-        return {
-          manifest,
-          ...(typeof parsed.etag === 'string' && parsed.etag ? { etag: parsed.etag } : {}),
-        };
-      } catch {
-        return undefined;
-      }
-    },
-    async save(entry) {
-      await kv.setItem(key, JSON.stringify({ manifest: entry.manifest, etag: entry.etag }));
-    },
-  };
-}
 
 export interface HostHubSyncWiring {
   readonly syncOptions: HubStateSyncOptions;
@@ -54,8 +28,18 @@ export function createHostHubSyncWiring(deps: {
   readonly manager: DesktopHubSessionManager;
   readonly syncKv?: KeyValuePersistence;
 }): HostHubSyncWiring {
-  const store = deps.syncKv ? new KvSyncReplicaStore(deps.syncKv, SYNC_PREFIX) : undefined;
-  const capCache = deps.syncKv ? createKvCapabilityCache(deps.syncKv) : undefined;
+  const scoped = (key: string) => {
+    const scope = deps.manager.embeddedScope;
+    return scope ? key + ':' + scope : key;
+  };
+  const storage = deps.syncKv;
+  const kv: KeyValuePersistence | undefined = storage && {
+    getItem: (key) => storage.getItem(scoped(key)),
+    setItem: (key, value) => storage.setItem(scoped(key), value),
+    removeItem: (key) => storage.removeItem(scoped(key)),
+  };
+  const store = kv ? new KvSyncReplicaStore(kv, SYNC_PREFIX) : undefined;
+  const capCache = kv ? createKvCapabilityCache(kv, CAPABILITY_CACHE_KEY) : undefined;
 
   const fetchCapabilities = async (
     path: string,
@@ -94,12 +78,12 @@ export function createHostHubSyncWiring(deps: {
       void run.catch(() => undefined);
     },
     async clear() {
-      capabilities.invalidate();
+      capabilities.reset();
       await Promise.all([
         store?.clear('config'),
         store?.clear('state'),
         store?.clear('history'),
-        deps.syncKv?.removeItem(CAPABILITY_CACHE_KEY),
+        kv?.removeItem(CAPABILITY_CACHE_KEY),
       ]);
     },
   };

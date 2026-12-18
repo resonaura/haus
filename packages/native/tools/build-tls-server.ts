@@ -12,7 +12,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = resolve(root, '../..');
-const outDir = join(repoRoot, '.cache', 'nano', 'host-tls');
+const compact = process.argv.includes('--compact');
+const outDir = join(repoRoot, '.cache', 'nano', compact ? 'host-tls-compact' : 'host-tls');
 const outBin = join(outDir, 'nano-tls-server');
 
 const coreUnits = [
@@ -98,6 +99,7 @@ export function ensureNanoTlsServerBinary(): string {
           '-O2',
           '-pthread',
           '-DHAUS_DRV_ALL',
+          ...(compact ? ['-DHAUS_EMBEDDED_COMPACT'] : []),
           `-I${join(root, 'include')}`,
           `-I${join(root, 'generated')}`,
           ...cflags,

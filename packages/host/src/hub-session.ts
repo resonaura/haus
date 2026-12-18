@@ -1,13 +1,21 @@
-import { extractClusterUrls, type AuthenticatedClusterPayload } from './hub/security/cluster.js';
+/* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
+import { sessionBearer } from './hub/security/session.js';
+import {
+  clusterUpdate,
+  probeSessionOnPeer,
+  extractClusterUrls,
+  type AuthenticatedClusterPayload,
+} from './hub/security/cluster.js';
 import type { HttpFetch } from '@haus/ipc/http';
 import { HubSessionChannel, type HubPairingRoute } from './hub/security/channel.js';
 import {
   isLoopbackHttpUrl,
+  embeddedRequest,
+  resumeEmbedded,
   resolveHubSecurityState,
   type HubSecuritySnapshot,
 } from '@haus/core/hub';
 import type { HubTransportTrust } from '@haus/core/protocol';
-/* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import type { ClientSessionCredentials, ClientSessionView } from '@haus/core/auth';
 import {
   isSessionExpired,
@@ -66,16 +74,64 @@ export class DesktopHubSessionManager {
   get status(): HubSessionStatus {
     return this.currentStatus;
   }
-  readonly request: HttpFetch = (input, init) => this.fetch(input, init);
+  readonly request: HttpFetch = (input, init) => {
+    if (this.credentials?.nanoPin && this.credentials.nanoPin !== this.embedded?.pin)
+      return Promise.reject(new Error('embedded_pin_mismatch'));
+    return this.fetch(input, init);
+  };
   closeTransport(): void {
     this.channel.close();
   }
   preparePairing(baseUrl: string): Promise<HubPairingRoute> {
     return this.channel.preparePairing(baseUrl);
   }
+  get embeddedScope() {
+    const c = this.credentials;
+    return c?.nanoPin ? c.hubId + '.' + c.sessionId : undefined;
+  }
+  async relocate(origin: string, pin: string) {
+    const saved = this.credentials ?? (await this.store.loadHubSession());
+    if (saved?.transportTrust) throw new Error('hub_security_downgrade_rejected');
+    if (saved?.nanoPin && saved.nanoPin !== pin) throw new Error('embedded_pin_mismatch');
+    if (!saved?.nanoPin) return false;
+    await this.pinEmbedded(origin, pin);
+    const next = await resumeEmbedded(
+      embeddedRequest(this.request, origin),
+      { ...saved, hubUrl: origin },
+      this.now(),
+    );
+    await this.acceptEmbedded(next);
+    return true;
+  }
+  get embedded() {
+    return this.channel.embedded;
+  }
+  pinEmbedded(origin: string, pin: string) {
+    return this.channel.pinEmbedded(origin, pin);
+  }
+  acceptEmbedded(next: ClientSessionCredentials) {
+    return this.enqueue(async () => {
+      if (
+        !next.nanoPin ||
+        this.embedded?.pin !== next.nanoPin ||
+        this.embedded.origin !== next.hubUrl
+      )
+        throw new Error('embedded_pin_mismatch');
+      try {
+        this.store.assertAvailable();
+        await this.store.saveHubSession(next);
+      } catch (error) {
+        await this.revokeSession(next);
+        throw error;
+      }
+      this.credentials = next;
+      this.setStatus('connected', undefined, this.getSession());
+    });
+  }
   get securitySnapshot(): HubSecuritySnapshot {
     const security = this.channel.security;
     return {
+      ...(this.credentials?.nanoPin ? { embedded: true } : {}),
       ...(security ? { security } : {}),
       securityState: resolveHubSecurityState(
         Boolean(this.credentials),
@@ -87,24 +143,8 @@ export class DesktopHubSessionManager {
   }
 
   /** Main-process only: the Hub origin and bearer for REST calls. Never crosses IPC. */
-  bearer(): {
-    url: string;
-    token: string;
-    clusterUrls?: readonly string[];
-    tls?: { expectedFingerprint256: string };
-  } | null {
-    return this.credentials
-      ? {
-          url: this.credentials.hubUrl.replace(/\/+$/, ''),
-          token: this.credentials.sessionToken,
-          ...(this.credentials.transportTrust
-            ? {
-                tls: { expectedFingerprint256: this.credentials.transportTrust.peerFingerprint256 },
-              }
-            : {}),
-          ...(this.credentials.clusterUrls ? { clusterUrls: this.credentials.clusterUrls } : {}),
-        }
-      : null;
+  bearer() {
+    return sessionBearer(this.credentials);
   }
 
   getSession(): ClientSessionView | null {
@@ -118,55 +158,11 @@ export class DesktopHubSessionManager {
     preferredCoordinatorUrl?: string,
   ): Promise<void> {
     const current = this.credentials;
-    if (!current) return;
-    const ordered = orderClusterCandidateUrls(
-      current.hubUrl,
-      [...(current.clusterUrls ?? []), ...memberUrls],
-      preferredCoordinatorUrl,
-    );
-    if (ordered.length === 0) return;
-    const targetPrimary = ordered[0]!;
-    let nextHubUrl = current.hubUrl;
-    if (targetPrimary !== current.hubUrl && preferredCoordinatorUrl) {
-      const reachable = await this.probeSessionOnPeer(current, targetPrimary);
-      if (reachable) nextHubUrl = targetPrimary;
-    }
-    const nextClusterUrls = ordered.length > 1 ? ordered : undefined;
-    const prevKey = JSON.stringify([current.hubUrl, current.clusterUrls ?? []]);
-    const nextKey = JSON.stringify([nextHubUrl, nextClusterUrls ?? []]);
-    if (prevKey === nextKey) return;
-    const updated: ClientSessionCredentials = {
-      ...current,
-      hubUrl: nextHubUrl,
-      ...(nextClusterUrls ? { clusterUrls: nextClusterUrls } : {}),
-    };
-    this.credentials = updated;
-    await this.store.saveHubSession(updated).catch(() => undefined);
-  }
-
-  private async probeSessionOnPeer(
-    creds: ClientSessionCredentials,
-    candidateUrl: string,
-  ): Promise<boolean> {
-    try {
-      const res = await this.fetch(`${candidateUrl.replace(/\/+$/, '')}/api/auth/resume`, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          authorization: `Bearer ${creds.sessionToken}`,
-        },
-        body: JSON.stringify({ sessionId: creds.sessionId }),
-      });
-      if (!res.ok) return false;
-      const data = (await res.json()) as { status?: string; session?: ClientSessionView };
-      return Boolean(
-        data.status === 'active' &&
-        data.session?.sessionId === creds.sessionId &&
-        data.session.homeId === creds.homeId &&
-        data.session.clientId === creds.clientId,
-      );
-    } catch {
-      return false;
+    if (!current || current.nanoPin) return;
+    const next = await clusterUpdate(this.fetch, current, memberUrls, preferredCoordinatorUrl);
+    if (next && current === this.credentials) {
+      this.credentials = next;
+      await this.store.saveHubSession(next);
     }
   }
 
@@ -235,6 +231,28 @@ export class DesktopHubSessionManager {
 
     this.credentials = creds;
     this.setStatus('connecting');
+    if (creds.nanoPin) {
+      try {
+        await this.pinEmbedded(creds.hubUrl, creds.nanoPin);
+        const next = await resumeEmbedded(
+          embeddedRequest(this.request, creds.hubUrl),
+          creds,
+          this.now(),
+        );
+        await this.store.saveHubSession(next);
+        this.credentials = next;
+        const view = this.getSession();
+        this.setStatus('connected', undefined, view);
+        return view;
+      } catch (error) {
+        if (error instanceof Error && Reflect.get(error, 'status') === 401) {
+          this.credentials = null;
+          this.setStatus('reauth-required', 'session_invalid');
+          await this.store.clearHubSession();
+        } else this.setStatus('disconnected', 'embedded_unreachable');
+        return null;
+      }
+    }
     if (!creds.transportTrust && !isLoopbackHttpUrl(creds.hubUrl)) {
       const migration = await this.channel.upgrade(creds, (next) =>
         this.store.saveHubSession(next),
@@ -308,7 +326,7 @@ export class DesktopHubSessionManager {
               preferredCoord &&
               preferredCoord !== targetUrl &&
               !preferredCoord.includes('://127.0.0.1') &&
-              (await this.probeSessionOnPeer(creds, preferredCoord))
+              (await probeSessionOnPeer(this.fetch, creds, preferredCoord))
             ) {
               nextUrl = preferredCoord;
             }
@@ -382,6 +400,8 @@ export class DesktopHubSessionManager {
   }
 
   private async revokeSession(creds: ClientSessionCredentials): Promise<void> {
+    if (creds.nanoPin && this.embedded?.pin !== creds.nanoPin)
+      throw new Error('embedded_pin_mismatch');
     const response = await this.fetch(`${creds.hubUrl}/api/auth/logout`, {
       method: 'POST',
       headers: {

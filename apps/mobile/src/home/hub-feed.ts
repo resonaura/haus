@@ -68,7 +68,7 @@ export interface HubHomeFeedOptions {
   readonly get: HubGet;
   readonly open?: OpenLiveSocket;
   readonly endpoint: () => { readonly url: string; readonly token: string } | undefined;
-  readonly onData: (data: HubHomeData) => void;
+  readonly onData: (data: HubHomeData, cached?: boolean) => void;
   /** Topics other than data (`preferences`, `home`, `capabilities`) and fallback polls. */
   readonly onHint?: (topic: string) => void;
   /** Durable replica store (persists cursors & records across app restarts for offline use). */
@@ -76,6 +76,7 @@ export interface HubHomeFeedOptions {
   /** Authenticated capability negotiator refreshed on startup, reconnect & `capabilities` notices. */
   readonly capabilities?: CapabilityNegotiator;
   /** Fallback poll interval while no live channel is healthy; 0 disables polling. */
+  readonly compact?: boolean;
   readonly pollIntervalMs: number;
 }
 
@@ -93,12 +94,15 @@ export class HubHomeFeed {
   private alive = true;
 
   private restored = false;
+  private offline = false;
 
   constructor(private readonly options: HubHomeFeedOptions) {
     this.engine = new SyncEngine({
       get: options.get,
       store: options.store,
-      kinds: { config: ['device', 'room', 'scene', 'preference', 'group', 'schedule'] },
+      kinds: options.compact
+        ? undefined
+        : { config: ['device', 'room', 'scene', 'preference', 'group', 'schedule'] },
     });
   }
 
@@ -111,7 +115,7 @@ export class HubHomeFeed {
       this.options.capabilities?.restore(),
     ]);
     if (this.engine.replica('config').cursor || this.engine.replica('state').cursor) {
-      this.publish();
+      this.publish(true);
     }
   }
 
@@ -147,9 +151,15 @@ export class HubHomeFeed {
         ]);
         const first = this.mode === 'unknown';
         this.mode = 'sync';
-        if (first || config || state) this.publish();
+        if (first || this.offline || config || state) this.publish();
+        if (this.foreground && this.options.open) this.liveChannel().start();
         return;
       } catch (error) {
+        if (this.options.compact) {
+          if (this.mode === 'sync' && !this.offline) this.publish(true);
+          if (this.live?.isConnected) this.live.stop();
+          throw error;
+        }
         if (!(this.mode === 'unknown' && error instanceof Error && error.message === 'HTTP 404'))
           throw error;
         this.mode = 'legacy';
@@ -180,11 +190,13 @@ export class HubHomeFeed {
     if (!open) throw new Error('live_unavailable');
     this.live ??= new HubLiveChannel({
       open,
+      compact: this.options.compact,
       endpoint: this.options.endpoint,
       onNotice: (notice) => this.notice(notice),
       onConnection: (connected) => {
-        if (!connected) return this.startPolling();
         this.stopPolling();
+        if (!connected) return this.startPolling();
+        if (this.options.compact) this.startPolling(30_000);
         void this.refresh().catch(() => undefined);
       },
     });
@@ -199,7 +211,12 @@ export class HubHomeFeed {
     }
     const pulls: Promise<boolean>[] = [];
     if (notice.topic === 'sync' || notice.registryChanged) pulls.push(this.engine.pull('config'));
-    if (notice.topic === 'devices') pulls.push(this.engine.pull('state'));
+    if (notice.topic === 'sync') {
+      this.options.onHint?.('preferences');
+      this.options.onHint?.('sync');
+    }
+    if (notice.topic === 'devices' || notice.topic === 'sync' || notice.registryChanged)
+      pulls.push(this.engine.pull('state'));
     if (pulls.length === 0) return this.options.onHint?.(notice.topic);
     void Promise.all(pulls)
       .then((changed) => {
@@ -208,19 +225,21 @@ export class HubHomeFeed {
       .catch(() => undefined);
   }
 
-  private publish(): void {
+  private publish(cached = false): void {
     if (!this.alive) return;
+    this.offline = cached;
     this.options.onData(
       homeDataFromReplicas(this.engine.replica('config'), this.engine.replica('state')),
+      cached,
     );
   }
 
-  private startPolling(): void {
+  private startPolling(interval = this.options.pollIntervalMs): void {
     if (this.poll || !this.foreground || this.options.pollIntervalMs <= 0) return;
     this.poll = setInterval(() => {
       void this.refresh().catch(() => undefined);
       this.options.onHint?.('poll');
-    }, this.options.pollIntervalMs);
+    }, interval);
   }
 
   private stopPolling(): void {

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import type { DiscoveredHomeTargetType } from '@haus/core/pairing';
+import { promptsForPin, type DiscoveredHomeTargetType } from '@haus/core/pairing';
 import type { ScanResult } from '@dawidzawada/bonjour-zeroconf';
 import { normalizeHaBaseUrl } from '../storage/mobile-persistence.js';
 
@@ -16,6 +16,7 @@ export interface LocalHomeCandidate {
   homeId?: string;
   homeName?: string;
   tlsFingerprint?: string;
+  requiresPin?: boolean;
   onboarded?: boolean;
   clusterRole?: 'standalone' | 'coordinator' | 'node' | 'fenced';
   coordinatorHubId?: string;
@@ -136,6 +137,7 @@ export function parseLocalHausHubService(service: ScanResult): LocalHomeCandidat
       host,
       port,
       kind: 'haus-hub',
+      ...(promptsForPin(txt?.product, useTls) ? { requiresPin: true } : {}),
       ...(hubId ? { hubId } : {}),
       ...(homeId ? { homeId } : {}),
       ...(tlsFingerprint ? { tlsFingerprint } : {}),

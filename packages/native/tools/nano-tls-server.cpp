@@ -8,6 +8,9 @@
  */
 
 #include "haus/api/router.h"
+#ifdef __APPLE__
+#include <malloc/malloc.h>
+#endif
 #include "haus/runtime/hub.h"
 #include "haus/sched/runner.hpp"
 #include "nano-tls-identity.hpp"
@@ -268,7 +271,12 @@ int main(int argc, char **argv) {
     haus::sched::HostRunner runner(*hub, hubMu, HAUS_EXEC_DEFAULT_WORKERS, currentMs);
     runner.start();
     std::atomic<int> activeClients{0};
+    int rejected = 0, peak = 0;
+#if defined(HAUS_EMBEDDED_COMPACT)
+    constexpr int kMaxConcurrentTls = 4;
+#else
     constexpr int kMaxConcurrentTls = 8;
+#endif
 
     TlsIdentity tlsId;
     if (!loadOrCreateTlsIdentity(hub->store, hub->auth.identity.hub_id, tlsId)) {
@@ -286,11 +294,14 @@ int main(int argc, char **argv) {
         return 1;
     }
     auto dispatchClient = [&](int cfd, bool fromSoftAp) {
-        if (activeClients.fetch_add(1) >= kMaxConcurrentTls) {
+        const int previous = activeClients.fetch_add(1);
+        if (previous >= kMaxConcurrentTls) {
+            ++rejected;
             activeClients.fetch_sub(1);
             ::close(cfd);
             return;
         }
+        if (previous + 1 > peak) peak = previous + 1;
         std::thread([&, cfd, fromSoftAp]() {
             serveTlsClient(cfd, ctx, *hub, hubMu, fromSoftAp, currentMs());
             activeClients.fetch_sub(1);
@@ -354,7 +365,19 @@ int main(int argc, char **argv) {
                 while ((nl = stdinBuf.find('\n')) != std::string::npos) {
                     const std::string line = stdinBuf.substr(0U, nl);
                     stdinBuf.erase(0U, nl + 1U);
-                    if (line.rfind("tick ", 0U) == 0U) {
+                    if (line == "stats") {
+                        std::size_t bytes = 0;
+#ifdef __APPLE__
+                        malloc_statistics_t stats{};
+                        malloc_zone_statistics(nullptr, &stats);
+                        bytes = stats.size_in_use;
+#endif
+                        std::printf("{\"event\":\"stats\",\"active\":%d,\"peak\":%d,\"rejected\":%d,"
+                                    "\"heapBytes\":%zu,\"responseBytes\":%zu,\"sessionBytes\":%zu}\n",
+                                    activeClients.load(), peak, rejected, bytes, sizeof(haus_api_response_t),
+                                    sizeof(haus_client_session_t));
+                        std::fflush(stdout);
+                    } else if (line.rfind("tick ", 0U) == 0U) {
                         simOffsetMs.fetch_add(std::strtoull(line.c_str() + 5U, nullptr, 10));
                         std::uint32_t runs = 0U;
                         {
@@ -406,7 +429,7 @@ int main(int argc, char **argv) {
     }
 
     // Drain active detached TLS handlers cleanly before destroying hub & SSL_CTX.
-    for (int i = 0; i < 200 && activeClients.load() > 0; ++i)
+    while (activeClients.load() > 0)
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     runner.stop();
     haus_hub_shutdown(hub);

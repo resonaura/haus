@@ -21,6 +21,7 @@ import { ConnectHomePanel, type DiscoveredHomeServer } from '@haus/ui/components
 import { REACT_NATIVE_CONTENT_HOST } from '@kgx/renderer-mobile';
 import { KgxSpinner, KgxUiProvider } from '@kgx/ui';
 import { discoverHaOAuth, signInToHomeAssistant } from '../auth/home-assistant-oauth';
+import { mobileTransport } from '../auth/transport';
 import { MOBILE_HUB_PAIRING_REQUIRED, MobileHubSessionManager } from '../auth/hub-session';
 import { openMobileHubHome } from '../home/hub-home';
 import { openMobileHome, type MobileHomeRuntime } from '../home/mobile-home';
@@ -36,6 +37,8 @@ import {
 import { localLights } from '../home/local';
 import { HomeHeaderActions } from '../home/header';
 import { HomeDeviceRow } from '../home/device';
+import { NetworkSetup } from '../home/provision';
+import { HubPrompts } from '../home/hub-prompts';
 import { MobileDeviceSheet } from '../home/device-sheet';
 import { homeScreenStyles as styles } from '../home/screen-styles';
 import {
@@ -109,7 +112,10 @@ export default function Home() {
   const palette = dark ? styles.dark : styles.light;
 
   const getHubManager = () => {
-    hubManagerRef.current ??= new MobileHubSessionManager({ storage: mobilePersistence });
+    hubManagerRef.current ??= new MobileHubSessionManager({
+      storage: mobilePersistence,
+      pinned: mobileTransport,
+    });
     return hubManagerRef.current;
   };
 
@@ -121,7 +127,7 @@ export default function Home() {
     const update = () => {
       const state = runtime.store.getState();
       setSnapshot(state.snapshot);
-      setConnection(state.connection);
+      setConnection(state.snapshotFreshness === 'cached' ? 'disconnected' : state.connection);
       if (state.commandNotice) setError(state.commandNotice);
     };
     const updatePreferences = () => setPreferences(runtime.preferences);
@@ -168,7 +174,7 @@ export default function Home() {
         const hubManager = getHubManager();
         const hubSession = await hubManager.resume();
         if (cancelled) return;
-        if (hubSession) {
+        if (hubSession || (hubManager.pinned && hubManager.status === 'disconnected')) {
           const persistence = await mobilePersistence
             .openKeyValuePersistence()
             .catch(() => undefined);
@@ -378,6 +384,9 @@ export default function Home() {
               onSignOut={() => void signOut()}
             />
           </View>
+          {runtimeRef.current?.subscribePairing && connection === 'connected' && (
+            <HubPrompts runtime={runtimeRef.current} dark={dark} />
+          )}
           <SectionList
             key={`${destination}:${roomId ?? ''}`}
             sections={sections}
@@ -491,6 +500,9 @@ export default function Home() {
             />
           </View>
           <KgxUiProvider contentHost={REACT_NATIVE_CONTENT_HOST} mode={dark ? 'dark' : 'light'}>
+            {!explicitHa && !pairingUrl && !busy && (
+              <NetworkSetup key={url} address={url} manager={getHubManager} />
+            )}
             <ConnectHomePanel
               localLights={localLights}
               servers={discoveredHomes}

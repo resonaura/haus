@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 /*
- * Autonomous Nano Vertical Slice end-to-end test (Stage C/D/E):
  * Exercises real loopback Shelly Gen2 + WLED HTTP devices over haus_hub_t + haus_api_handle:
  *   1. Unique Hub identity & auth-first identity endpoint (no secret leakage).
  *   2. SoftAP Wi-Fi provisioning (NO Bluetooth) with PoP enforcement + encrypted persistence.
@@ -190,6 +189,7 @@ std::string jsonField(const haus_api_response_t &r, std::string_view key) {
     return std::string(body.data() + pos, end - pos);
 }
 
+#include "commission.hpp"
 } // namespace
 
 int main() {
@@ -489,6 +489,7 @@ int main() {
                .status == 201U &&
            mm.subbed == 9003ULL);
     assert(haus_hub_report_matter_on_off(hub, 9003ULL, 1U, true, 4200ULL));
+    checkPrompt(*hub, bearer.c_str());
 
     haus_hub_shutdown(hub);
     delete hub;

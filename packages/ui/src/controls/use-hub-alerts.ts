@@ -51,6 +51,7 @@ export function useHubAlerts({
     error: state.error,
     activePairing: demo ? null : state.activePairing,
     dismissNotice,
+    approvePairing: (sessionId: string) => monitor.approvePairing(sessionId),
     dismissPairing,
     refresh,
   };

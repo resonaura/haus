@@ -7,7 +7,7 @@
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { request as httpsRequest } from 'node:https';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import type { TLSSocket } from 'node:tls';
 import { fileURLToPath } from 'node:url';
@@ -32,10 +32,13 @@ export interface TlsResponse {
   readonly body: unknown;
 }
 
-export function ensureNanoTlsServerBinary(): string {
+export function ensureNanoTlsServerBinary(compact = false): string {
   const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
   const script = join(repoRoot, 'packages/native/tools/build-tls-server.ts');
-  const res = spawnSync(process.execPath, [script], { cwd: repoRoot, encoding: 'utf8' });
+  const res = spawnSync(process.execPath, compact ? [script, '--compact'] : [script], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+  });
   if (res.status !== 0) {
     throw new Error(`Failed building nano-tls-server:\n${res.stderr || res.stdout}`);
   }
@@ -191,19 +194,35 @@ export function openFileKv(filePath: string): KeyValuePersistence {
       return {};
     }
   };
+  let tail = Promise.resolve();
+  const update = (mutate: (map: Record<string, string>) => void) => {
+    const result = tail.then(async () => {
+      const map = await loadMap();
+      mutate(map);
+      const temp = filePath + '.next';
+      await writeFile(temp, JSON.stringify(map), { mode: 0o600 });
+      await rename(temp, filePath);
+    });
+    tail = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  };
   return {
     async getItem(key) {
+      await tail;
       return (await loadMap())[key] ?? null;
     },
-    async setItem(key, value) {
-      const map = await loadMap();
-      map[key] = value;
-      await writeFile(filePath, JSON.stringify(map), 'utf8');
+    setItem(key, value) {
+      return update((map) => {
+        map[key] = value;
+      });
     },
-    async removeItem(key) {
-      const map = await loadMap();
-      delete map[key];
-      await writeFile(filePath, JSON.stringify(map), 'utf8');
+    removeItem(key) {
+      return update((map) => {
+        delete map[key];
+      });
     },
   };
 }

@@ -416,6 +416,7 @@ export function ClientHomeWorkspace(props: ClientHomeWorkspaceProps) {
           onCloseMenu={() => setFallbackMenu(null)}
           activePairing={alerts.activePairing}
           onCopyPairingCode={copyPairingCode}
+          onApprovePairing={(sessionId) => void alerts.approvePairing(sessionId)}
           onDismissPairing={(sessionId) => void alerts.dismissPairing(sessionId)}
           deviceModal={
             activeDevice
@@ -481,6 +482,7 @@ export function ClientHomeWorkspace(props: ClientHomeWorkspaceProps) {
                   requestRpc,
                   openExternal: boundOpenExternal,
                   onCopyText: copyText,
+                  embedded: sessionMeta?.embedded,
                   initialRequest: addDevice,
                   onOpenApps: openAppsFromAddDevice,
                   onClose: closeAddDevice,

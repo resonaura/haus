@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
+import { embeddedAddress } from '@haus/core/hub';
+import { EmbeddedSession, type TransportFactory } from './embedded.js';
 import type { ClientSessionCredentials, ClientSessionView } from '@haus/core/auth';
 import { isSessionExpired, sanitizeSessionForRenderer } from '@haus/core/auth';
 import { orderClusterCandidateUrls, type PairingGrant } from '@haus/core/pairing';
@@ -22,6 +24,7 @@ export interface MobileHubSessionDependencies {
     'loadHubSession' | 'saveHubSession' | 'clearHubSession'
   >;
   readonly emit?: (event: MobileHubSessionEvent) => void;
+  readonly pinned?: TransportFactory;
   readonly fetchFn?: typeof fetch;
   readonly now?: () => number;
 }
@@ -66,9 +69,15 @@ export class MobileHubSessionManager {
   private readonly storage: MobileHubSessionDependencies['storage'];
   private readonly emit: (event: MobileHubSessionEvent) => void;
   private readonly fetch: typeof fetch;
+  private resuming?: Promise<ClientSessionView | null>;
+  private readonly embedded: EmbeddedSession;
+  get pinned() {
+    return this.credentials?.nanoPin ? this.embedded.active : undefined;
+  }
   private readonly now: () => number;
 
   constructor(dependencies: MobileHubSessionDependencies) {
+    this.embedded = new EmbeddedSession(dependencies.pinned);
     this.storage = dependencies.storage;
     this.emit = dependencies.emit ?? (() => {});
     this.fetch = dependencies.fetchFn ?? globalThis.fetch.bind(globalThis);
@@ -94,7 +103,13 @@ export class MobileHubSessionManager {
     return sanitizeSessionForRenderer(this.credentials, this.now());
   }
 
+  async provisionWifi(url: string, ssid: string, password: string, pop: string) {
+    if (this.credentials) throw new Error('invalid_provisioning_target');
+    return this.embedded.provision(url, ssid, password, pop);
+  }
+
   cancelPairing(): void {
+    this.embedded.cancel();
     this.pendingChallenge = undefined;
   }
 
@@ -103,17 +118,54 @@ export class MobileHubSessionManager {
     code?: string,
     hintClusterUrls?: readonly string[],
   ): Promise<{ session: ClientSessionView; hubName?: string }> {
+    const address = embeddedAddress(hubUrl);
+    if (address) {
+      const saved = this.credentials ?? (await this.storage.loadHubSession());
+      if (saved?.nanoPin && saved.nanoPin !== address.pin) throw new Error('embedded_pin_mismatch');
+      if (saved?.transportTrust) throw new Error('hub_security_downgrade_rejected');
+      const credentials =
+        !code && saved?.nanoPin === address.pin
+          ? await this.embedded.restore({ ...saved, hubUrl: address.origin }, this.now())
+          : await this.embedded.pair(address, code, this.now());
+      try {
+        await this.storage.saveHubSession(credentials);
+      } catch (error) {
+        const channel = this.embedded.active;
+        if (channel)
+          await channel.fetch(credentials.hubUrl + '/api/auth/logout', {
+            method: 'POST',
+            headers: { authorization: 'Bearer ' + credentials.sessionToken },
+          });
+        this.embedded.clear();
+        throw error;
+      }
+      this.credentials = credentials;
+      const session = sanitizeSessionForRenderer(credentials, this.now());
+      this.setStatus('connected', undefined, session);
+      return { session, hubName: 'Haus Nano' };
+    }
     const base = hubUrl.trim().replace(/\/+$/, '');
+    const saved = this.credentials ?? (await this.storage.loadHubSession());
+    if (saved?.nanoPin && new URL(base).origin === saved.hubUrl)
+      throw new Error('embedded_pin_required');
     let effectiveCode = code?.replace(/[\s-]+/g, '').toUpperCase();
     if (!effectiveCode || !this.pendingChallenge || this.pendingChallenge.url !== base) {
       const idRes = await this.fetch(`${base}/api/auth/identity`);
       const idBody = (await idRes.json().catch(() => ({}))) as {
-        hub?: { hubId?: string; homeId?: string; name?: string; homeName?: string };
+        hub?: {
+          product?: string;
+          hubId?: string;
+          homeId?: string;
+          name?: string;
+          homeName?: string;
+        };
       };
       const hub = idBody?.hub;
       if (!idRes.ok || !hub?.hubId || !hub?.homeId) {
         throw new Error('That address is not a Haus Hub.');
       }
+      if (hub.product && /^(nano|mini)(-|$)/.test(hub.product))
+        throw new Error('embedded_pin_required');
       const chRes = await this.fetch(`${base}/api/auth/challenge`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -217,7 +269,14 @@ export class MobileHubSessionManager {
     return view;
   }
 
-  async resume(): Promise<ClientSessionView | null> {
+  resume(): Promise<ClientSessionView | null> {
+    this.resuming ??= this.resumeOnce().finally(() => {
+      this.resuming = undefined;
+    });
+    return this.resuming;
+  }
+
+  private async resumeOnce(): Promise<ClientSessionView | null> {
     let creds: ClientSessionCredentials | null = null;
 
     try {
@@ -234,6 +293,25 @@ export class MobileHubSessionManager {
 
     this.credentials = creds;
 
+    if (creds.nanoPin) {
+      try {
+        const next = await this.embedded.restore(creds, this.now());
+        if (this.credentials !== creds) return null;
+        await this.storage.saveHubSession(next);
+        this.credentials = next;
+        const session = this.getSession();
+        this.setStatus('connected', undefined, session);
+        return session;
+      } catch (error) {
+        if (error instanceof Error && Reflect.get(error, 'status') === 401) {
+          this.credentials = null;
+          this.embedded.clear();
+          this.setStatus('reauth-required', 'session_invalid');
+          await this.storage.clearHubSession();
+        } else this.setStatus('disconnected', 'hub_unreachable');
+        return null;
+      }
+    }
     if (isSessionExpired(creds, this.now())) {
       if (creds.refreshToken) {
         return this.reauth(creds);
@@ -317,7 +395,9 @@ export class MobileHubSessionManager {
     const creds = this.credentials;
     if (creds) {
       try {
-        await this.fetch(`${creds.hubUrl}/api/auth/logout`, {
+        const send = creds.nanoPin ? this.pinned?.fetch : this.fetch;
+        if (!send) throw new Error('embedded_pin_unavailable');
+        await send(`${creds.hubUrl}/api/auth/logout`, {
           method: 'POST',
           headers: {
             authorization: `Bearer ${creds.sessionToken}`,
@@ -328,7 +408,8 @@ export class MobileHubSessionManager {
       }
     }
 
-    await this.storage.clearHubSession().catch(() => {});
+    this.embedded.clear();
+    await this.storage.clearHubSession();
     this.credentials = null;
     this.setStatus('disconnected');
   }

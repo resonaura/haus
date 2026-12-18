@@ -75,6 +75,11 @@ const SENSITIVE_TXT_KEYS = new Set([
   'credential',
 ]);
 
+// This selects a UI prompt only. Neither a TXT record nor a discovery URL grants trust.
+export function promptsForPin(product: unknown, secure: boolean): boolean {
+  return secure && typeof product === 'string' && /^(?:nano|mini)(?:-|$)/.test(product);
+}
+
 export function parseDiscoveredHub(service: DiscoveredService): DiscoveredHub | undefined {
   const normalizedType = normalizeServiceType(service.type);
   if (!ACCEPTED_TYPES.has(normalizedType)) return undefined;
@@ -172,6 +177,7 @@ export function parseDiscoveredHub(service: DiscoveredService): DiscoveredHub | 
     port,
     protocol: '1',
     fingerprint,
+    ...(promptsForPin(txt.product, useTls) ? { requiresPin: true } : {}),
     source: 'discovery',
   };
 }

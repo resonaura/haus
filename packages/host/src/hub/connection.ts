@@ -2,17 +2,20 @@
 import type { HttpFetch } from '@haus/ipc/http';
 import { randomUUID } from 'node:crypto';
 import type { NativeEvent, NativeSession } from '../types.js';
+import { embeddedOperation, embeddedAddress } from '@haus/core/hub';
 import { DesktopHubSessionManager } from '../hub-session.js';
 import { createHubNativeSession, emitHubSessionEvent } from './security/session.js';
 import type { HomeCache } from '@haus/core/hub';
 import {
   SERVICES,
   mapPairingNotifications,
+  commissioningNotifications,
+  activateEmbeddedScenes,
   pairingDismissSessionId,
   translateService,
 } from './commands.js';
 import { HubIntegrationFlowManager } from './flows.js';
-import { handleHubIntegrationRpc, handleHubMqttExports } from './management/hub-requests.js';
+import { handleHubIntegrationRpc } from './management/hub-requests.js';
 import { handleHubRegistryRpc } from './management/hub-registry.js';
 import { HubRulesBridge } from './management/hub-automations.js';
 import {
@@ -26,7 +29,6 @@ import {
   shouldRefreshAfterCommands,
   type HubRefreshSnapshotState,
 } from './management/hub-live-state.js';
-import { isRecord } from './types.js';
 import { HubPairingClient } from './pairing/client.js';
 import { HubSnapshot } from './snapshot.js';
 import { HubProviders } from './providers.js';
@@ -35,14 +37,12 @@ import { HubCommissioningClient } from './commissioning.js';
 import { HubHomeKitPublishing } from './homekit-publishing.js';
 import { HubBrandIconsClient } from './management/hub-brand-icons.js';
 import { createHostHubSyncWiring, type HostHubSyncWiring } from './management/hub-sync-wiring.js';
-import { handleHubHueDiagnostics } from './management/hub-hue-diagnostics.js';
-import { forwardHubManagement } from './management/hub-forward.js';
+import { routeManagement } from './management/hub-forward.js';
 import { HubAppLogStreamManager } from './management/app-logs.js';
 import * as transport from './transport.js';
 import type { HubConnectionStore } from './security/store.js';
-import { hubConnLog } from '../logging/logger.js';
+import { HubMonitor } from './management/monitor.js';
 
-const STATES_MS = 2000;
 const DEVICES_MS = 30000;
 
 /** A Haus Hub session that presents Hub devices through the HA-shaped view the renderer consumes. */
@@ -64,9 +64,7 @@ export class HubConnection {
   private readonly syncWiring: HostHubSyncWiring;
   private readonly snapshot: HubRefreshSnapshotState = createInitialHubRefreshState();
   private hubName = 'Haus Hub';
-  private timer?: NodeJS.Timeout;
-  private failures = 0;
-  private polling = false;
+  private readonly monitor: HubMonitor;
   private generation = 0;
 
   constructor(
@@ -79,6 +77,21 @@ export class HubConnection {
       fetchFn,
       emit: (e) => emitHubSessionEvent(e, this.emit),
     });
+    this.monitor = new HubMonitor(
+      this.manager,
+      this.emit,
+      () => this.refresh(false),
+      async () => {
+        const bearer = this.manager.bearer();
+        if (bearer) await this.loadIdentity(bearer.url);
+        if (this.manager.embedded) await this.capabilities.refresh();
+        else {
+          this.brandIcons.probeVersion();
+          this.syncWiring.sync(false);
+        }
+      },
+      () => this.hubName,
+    );
     this.fetchFn = this.manager.request;
     this.pairing = new HubPairingClient(this.manager, this.fetchFn);
     this.snapshotClient = new HubSnapshot({
@@ -128,11 +141,11 @@ export class HubConnection {
     return this.manager.bearer()?.url;
   }
   get credentialScope(): string | undefined {
-    return this.serverUrl;
+    return this.manager.embeddedScope ?? this.serverUrl;
   }
-  getTerminalAccess = () => this.manager.bearer();
+  getTerminalAccess = () => (this.manager.embeddedScope ? null : this.manager.bearer());
   getBearerToken(): string | undefined {
-    return this.manager.bearer()?.token;
+    return this.manager.embeddedScope ? undefined : this.manager.bearer()?.token;
   }
 
   /** True when the address answers like a Haus Hub (and not Home Assistant). */
@@ -145,18 +158,21 @@ export class HubConnection {
     if (this.manager.status === 'connected') {
       try {
         await this.loadIdentity(bearer.url);
-        this.brandIcons.probeVersion();
-        this.syncWiring.sync(true);
+        if (this.manager.embedded) await this.capabilities.refresh(true);
+        else {
+          this.brandIcons.probeVersion();
+          this.syncWiring.sync(true);
+        }
       } catch (error) {
         if (error instanceof Error && error.message === 'That address is not a Haus Hub.')
           throw error;
-        this.failures = 3;
+        this.monitor.failures = 3;
         this.emit({ type: 'connection', status: 'reconnecting' });
       }
     } else if (this.manager.status === 'disconnected') {
       this.emit({ type: 'connection', status: 'reconnecting' });
     }
-    this.start();
+    this.monitor.start();
     return createHubNativeSession(bearer.url, this.hubName, this.manager.securitySnapshot);
   }
 
@@ -168,18 +184,24 @@ export class HubConnection {
   }
 
   async connect(url: string, code?: string): Promise<NativeSession> {
-    const name = await this.pairing.connect(url, code);
+    const address = embeddedAddress(url);
+    const moved = !code && address && (await this.manager.relocate(address.origin, address.pin));
+    if (moved) this.monitor.stop();
+    const name = moved ? 'Haus Nano' : await this.pairing.connect(url, code);
     if (name) this.hubName = name;
     this.brandIcons.clear();
-    this.brandIcons.probeVersion();
-    this.syncWiring.sync(false, true);
-    this.start();
-    return {
-      url: this.manager.bearer()?.url ?? url.replace(/\/+$/, ''),
-      name: this.hubName,
-      kind: 'haus-hub',
-    };
+    if (this.manager.embedded) await this.capabilities.refresh(true);
+    else {
+      this.brandIcons.probeVersion();
+      this.syncWiring.sync(false, true);
+    }
+    this.monitor.start();
+    const origin = this.manager.bearer()?.url ?? url.replace(/\/+$/, '');
+    return createHubNativeSession(origin, this.hubName, this.manager.securitySnapshot);
   }
+
+  provisionWifi = (...args: Parameters<HubPairingClient['provisionWifi']>) =>
+    this.pairing.provisionWifi(...args);
 
   cancelPairing(): void {
     this.pairing.cancel();
@@ -207,6 +229,8 @@ export class HubConnection {
     return (await this.handle(message)) as T;
   }
   async subscribe(message?: Record<string, unknown>): Promise<string> {
+    if (this.manager.embeddedScope && message?.type === 'apps/logs')
+      throw new Error('capability_unsupported');
     if (message?.type === 'apps/logs')
       return this.appLogs.subscribe(message, this.manager.bearer(), this.emit);
     return randomUUID();
@@ -232,33 +256,20 @@ export class HubConnection {
     this.snapshotClient.capture(entityId, cachedOnly);
   getSceneConfig = (entityId?: unknown, sceneId?: unknown) =>
     this.rules.getSceneConfig(entityId, sceneId);
-  async management(input: unknown): Promise<unknown> {
-    if (isRecord(input) && typeof input.path === 'string') {
-      if (input.path === 'auth/pairing-requests') return this.api('/api/auth/pairing-requests');
-      if (input.path === 'auth/pairing-requests/dismiss')
-        return this.api('/api/auth/pairing-requests/dismiss', { method: 'POST', body: input.data });
-      if (/^apps(?:\/|$)/.test(input.path)) return this.appClient.request(input);
-      if (/^homekit(?:\/|$)/.test(input.path)) return this.homekitClient.request(input);
-      const hueDiagnostics = await handleHubHueDiagnostics(input.method, input.path, (path) =>
-        this.api(path),
-      );
-      if (hueDiagnostics.handled) return hueDiagnostics.result;
-      const mqttExports = await handleHubMqttExports(input.method, input.path, input.data, (p, i) =>
-        this.api(p, i),
-      );
-      if (mqttExports.handled) return mqttExports.result;
-      if (/^commissioning(?:\/|$)/.test(input.path)) return this.commissioningClient.request(input);
-      const hub = await forwardHubManagement(input.method, input.path, input.data, (p, i) =>
-        this.api(p, i),
-      );
-      if (hub.handled) return hub.result;
-      const ruleMgmt = await this.rules.management(input);
-      if (ruleMgmt.handled) return ruleMgmt.result;
-    }
-    return this.flows.handleManagement(input);
+  management(input: unknown) {
+    return routeManagement(input, {
+      embedded: !!this.manager.embedded,
+      api: (p, i) => this.api(p, i),
+      appClient: this.appClient,
+      homekitClient: this.homekitClient,
+      commissioningClient: this.commissioningClient,
+      flows: this.flows,
+      rules: this.rules,
+    });
   }
   nativeProviders = (input: unknown): Promise<unknown> => this.providerClient.request(input);
   async addonSurface(): Promise<{ url: string; token?: string; cookie?: string; title: string }> {
+    if (this.manager.embeddedScope) throw new Error('capability_unsupported');
     const bearer = this.manager.bearer();
     if (!bearer) throw new Error('Connect to your Haus Hub first.');
     return { url: `${bearer.url.replace(/\/+$/, '')}/`, token: bearer.token, title: this.hubName };
@@ -305,6 +316,10 @@ export class HubConnection {
         this.homeCache.record('get_states', this.snapshot.view.states);
         return this.snapshot.view.states;
       case 'get_services':
+        if (this.manager.embedded)
+          return this.manager.getSession()?.clientRole === 'guest'
+            ? {}
+            : { switch: SERVICES.switch, light: SERVICES.light, scene: { turn_on: {} } };
         this.homeCache.record('get_services', SERVICES);
         return SERVICES;
       case 'get_config': {
@@ -329,6 +344,10 @@ export class HubConnection {
         return user;
       }
       case 'persistent_notification/get':
+        if (this.manager.embedded)
+          return this.manager.getSession()?.clientRole === 'admin'
+            ? commissioningNotifications(await this.api('/api/commissioning/requests'))
+            : [];
         return mapPairingNotifications(
           await this.api('/api/auth/pairing-requests').catch(() => null),
         );
@@ -357,6 +376,14 @@ export class HubConnection {
   }
 
   private async callService(message: Record<string, unknown>): Promise<unknown> {
+    if (this.manager.embedded && message.domain === 'scene' && message.service === 'turn_on') {
+      const executions = await activateEmbeddedScenes(
+        message,
+        (id) => this.rules.getSceneConfig(id)?.id,
+        (id) => this.api('/api/scenes/' + id + '/activate', { method: 'POST', body: {} }),
+      );
+      return { context: { id: randomUUID() }, executions };
+    }
     if (await this.rules.callService(message)) return { context: { id: randomUUID() } };
     const commands = translateService(this.snapshot.view.bindings, message, (id) =>
       this.snapshot.view.states.some((state) => state.entity_id === id && state.state === 'on'),
@@ -397,7 +424,16 @@ export class HubConnection {
   }
 
   private api(path: string, init: { method?: string; body?: unknown } = {}): Promise<unknown> {
-    return transport.requestHubApi(this.fetchFn, this.manager, path, init);
+    const api = (p: string, i?: { method?: string; body?: unknown }) =>
+      transport.requestHubApi(this.fetchFn, this.manager, p, i);
+    if (!this.manager.embedded) return api(path, init);
+    return embeddedOperation(
+      api,
+      this.capabilities,
+      this.manager.getSession()?.clientRole,
+      path,
+      init,
+    );
   }
 
   private async loadIdentity(base: string): Promise<void> {
@@ -409,58 +445,14 @@ export class HubConnection {
     if (result.hubName) this.hubName = result.hubName;
   }
 
-  private start(): void {
-    if (this.timer) return;
-    this.timer = setInterval(() => void this.tick(), STATES_MS);
-    this.timer.unref();
-  }
-
   private stop(): void {
     this.generation++;
     this.pairing.cancel();
-    clearInterval(this.timer);
-    this.timer = undefined;
+    this.monitor.stop();
     this.appLogs.dispose();
     Object.assign(this.snapshot, createInitialHubRefreshState());
     this.refresher.reset();
     this.rules.reset();
-    this.failures = 0;
-  }
-
-  private async tick(): Promise<void> {
-    if (this.polling || !this.manager.bearer()) return;
-    this.polling = true;
-    try {
-      const recovered = this.manager.status === 'disconnected' || this.failures > 0;
-      if (this.manager.status === 'disconnected') {
-        if (!(await this.manager.reconnect())) return;
-        const bearer = this.manager.bearer();
-        if (bearer) await this.loadIdentity(bearer.url);
-      }
-      if (this.manager.status !== 'connected') return;
-      await this.refresh(false);
-      if (recovered) {
-        this.brandIcons.probeVersion();
-        this.syncWiring.sync(false);
-      }
-      if (this.failures >= 3) {
-        hubConnLog.info(`Reconnected to ${this.hubName}`);
-        this.emit({ type: 'connection', status: 'connected' });
-      }
-      this.failures = 0;
-    } catch (err) {
-      if (++this.failures === 3) {
-        hubConnLog.warnThrottled(
-          'hub-reconnecting',
-          `Lost connection to ${this.hubName}`,
-          15_000,
-          err,
-        );
-        this.emit({ type: 'connection', status: 'reconnecting' });
-      }
-    } finally {
-      this.polling = false;
-    }
   }
 
   /** Re-reads states (and, periodically or on demand, devices) and publishes changes. */
@@ -471,7 +463,10 @@ export class HubConnection {
   private async performRefresh(force: boolean): Promise<void> {
     const generation = this.generation;
     const stale =
-      force || Date.now() - this.snapshot.devicesAt > DEVICES_MS || !this.snapshot.devices.length;
+      force ||
+      !this.snapshot.devicesAt ||
+      (!this.manager.embedded &&
+        (Date.now() - this.snapshot.devicesAt > DEVICES_MS || !this.snapshot.devices.length));
     const [devicesBody, roomsBody, statesBody, integrationsBody, nextRules] =
       await fetchHubRefreshPayloads(
         (p) => this.api(p),

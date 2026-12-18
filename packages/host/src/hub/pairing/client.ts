@@ -1,5 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import {
+  embeddedAddress,
+  embeddedRequest,
+  provisionEmbedded,
+  finishEmbeddedPairing,
+  startEmbeddedPairing,
+  type EmbeddedChallenge,
+} from '@haus/core/hub';
 import type { HttpFetch } from '@haus/ipc/http';
 import { randomUUID } from 'node:crypto';
 import type { HubTransportTrust } from '@haus/core/protocol';
@@ -20,11 +28,21 @@ export class HubPairingClient {
     transportTrust?: HubTransportTrust;
   };
   private generation = 0;
+  private challenge?: EmbeddedChallenge;
 
   constructor(
-    private readonly manager: Pick<DesktopHubSessionManager, 'onboard' | 'preparePairing'>,
+    private readonly manager: Pick<DesktopHubSessionManager, 'onboard' | 'preparePairing'> &
+      Partial<Pick<DesktopHubSessionManager, 'pinEmbedded' | 'acceptEmbedded' | 'bearer'>>,
     private readonly fetchFn: HttpFetch,
   ) {}
+
+  async provisionWifi(url: string, ssid: string, password: string, pop: string) {
+    const target = embeddedAddress(url);
+    if (!target || this.manager.bearer?.() || !this.manager.pinEmbedded)
+      throw new Error('invalid_provisioning_target');
+    const hub = await this.manager.pinEmbedded(target.origin, target.pin);
+    return provisionEmbedded(embeddedRequest(this.fetchFn, hub.hubUrl), hub, ssid, password, pop);
+  }
 
   async begin(
     url: string,
@@ -32,6 +50,20 @@ export class HubPairingClient {
     this.cancel();
     const generation = this.generation;
     const base = url.replace(/\/+$/, '');
+    const target = embeddedAddress(base);
+    if (target) {
+      if (!this.manager.pinEmbedded) throw new Error('embedded_pin_required');
+      const hub = await this.manager.pinEmbedded(target.origin, target.pin);
+      if (generation !== this.generation) throw new Error('pairing_cancelled');
+      const challenge = await startEmbeddedPairing(
+        embeddedRequest(this.fetchFn, hub.hubUrl),
+        hub,
+        'Haus Desktop',
+      );
+      if (generation !== this.generation) throw new Error('pairing_cancelled');
+      this.challenge = challenge;
+      return { firstOnboarding: false, name: 'Haus Nano' };
+    }
     const route = await this.manager.preparePairing(base);
     if (generation !== this.generation) throw new Error('Pairing was superseded. Start again.');
     const offer = await postHubJson(this.fetchFn, `${route.baseUrl}/api/auth/challenge`, {});
@@ -68,6 +100,35 @@ export class HubPairingClient {
       if (!effectiveCode) throw new Error(HUB_PAIRING_REQUIRED);
     }
 
+    const target = embeddedAddress(base);
+    if (target) {
+      const challenge = this.challenge;
+      this.challenge = undefined;
+      if (
+        !challenge ||
+        !this.manager.acceptEmbedded ||
+        challenge.hubUrl !== target.origin ||
+        challenge.nanoPin !== target.pin
+      )
+        throw new Error('Start pairing again.');
+      const generation = this.generation;
+      const next = await finishEmbeddedPairing(
+        embeddedRequest(this.fetchFn, target.origin),
+        challenge,
+        'desktop-' + randomUUID(),
+        effectiveCode,
+      );
+      if (generation !== this.generation) {
+        await embeddedRequest(this.fetchFn, target.origin)(
+          '/api/auth/logout',
+          {},
+          next.sessionToken,
+        );
+        throw new Error('pairing_cancelled');
+      }
+      await this.manager.acceptEmbedded(next);
+      return 'Haus Nano';
+    }
     const pending = this.pending;
     if (!pending || pending.requestUrl !== base) throw new Error('Start pairing again.');
     this.pending = undefined;
@@ -98,6 +159,7 @@ export class HubPairingClient {
 
   cancel(): void {
     this.pending = undefined;
+    this.challenge = undefined;
     this.generation++;
   }
 }

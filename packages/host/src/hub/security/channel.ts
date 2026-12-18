@@ -7,6 +7,7 @@ import {
   type HubTransportTrust,
 } from '@haus/core/protocol';
 import { SecureHttpClient, type HttpFetch, type SecureHttpTrust } from '@haus/ipc/http';
+import { openEmbedded, EmbeddedTransport } from './embedded.js';
 import { isLoopbackHttpUrl } from '@haus/core/hub';
 
 export interface HubPairingRoute {
@@ -131,12 +132,30 @@ export class HubSessionChannel {
       new SecureHttpClient(trust),
   ) {}
 
+  get embedded() {
+    return this.client instanceof EmbeddedTransport ? this.client : undefined;
+  }
+
+  async pinEmbedded(origin: string, pin: string) {
+    if (this.trust) throw new Error('hub_security_downgrade_rejected');
+    const previous = this.client;
+    const { transport, hub } = await openEmbedded(origin, pin);
+    if (this.client !== previous || this.trust) {
+      transport.close();
+      throw new Error('hub_security_state_changed');
+    }
+    this.useTrust(undefined);
+    this.client = transport;
+    return hub;
+  }
+
   get security(): ConnectionSecurity | undefined {
     return this.client?.security;
   }
 
   useTrust(trust?: HubTransportTrust): void {
-    if (this.client && JSON.stringify(this.trust) === JSON.stringify(trust)) return;
+    if (this.client && !this.embedded && JSON.stringify(this.trust) === JSON.stringify(trust))
+      return;
     this.client?.close();
     this.client = undefined;
     for (const client of this.initialClients.values()) client.close();
@@ -276,6 +295,7 @@ export class HubSessionChannel {
       !isUnauthenticatedIdentityHint(input, init, url)
     )
       return Promise.reject(new Error('hub_cleartext_credentials_rejected'));
+    if (this.embedded) return this.embedded.fetch(input, init);
     if (this.trust) {
       if (url.origin !== this.trust.origin || !this.client)
         return Promise.reject(new Error('hub_security_downgrade_rejected'));

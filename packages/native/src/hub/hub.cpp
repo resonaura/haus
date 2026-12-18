@@ -354,13 +354,7 @@ bool haus_hub_device_update(haus_hub_t *hub, uint32_t device_id, const char *nam
 }
 void haus_hub_scene_set_name(haus_hub_t *hub, uint32_t scene_id, const char *name) {
     if (hub == nullptr || name == nullptr || scene_id == 0U) return;
-    auto *smeta = ensureSceneMeta(*hub);
-    if (smeta == nullptr) return;
-    for (std::size_t i = 0U; i < HAUS_MAX_SCENES; ++i)
-        if (hub->automations.scene_used[i] != 0U && hub->automations.scenes[i].scene_id == scene_id) {
-            copyStr(smeta[i].name, sizeof smeta[i].name, name);
-            return;
-        }
+    (void)nameScene(*hub, scene_id, name);
 }
 bool haus_hub_scene_upsert(haus_hub_t *hub, const haus_scene_t *scene) {
     return hub != nullptr && hub->booted && scene != nullptr && sceneUpsertImpl(*hub, *scene);

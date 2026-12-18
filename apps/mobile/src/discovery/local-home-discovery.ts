@@ -103,11 +103,18 @@ export function createLocalHomeDiscovery(options?: { explicitHa?: boolean }): Lo
         resolve({ status, servers: raw.sort((a, b) => a.name.localeCompare(b.name)) });
         return;
       }
-      const enriched = await Promise.all(raw.map(enrichCandidateIdentity));
+      const enriched = await Promise.all(
+        raw.map((item) => (item.requiresPin ? item : enrichCandidateIdentity(item))),
+      );
       const grouped = groupDiscoveredHomeTargets(enriched).map((target) => ({
         id: target.id,
         name: target.name,
         url: target.url,
+        ...(enriched.some(
+          (item) => item.requiresPin && new URL(item.url).origin === new URL(target.url).origin,
+        )
+          ? { requiresPin: true }
+          : {}),
         host: target.host ?? new URL(target.url).hostname,
         port: target.port ?? Number(new URL(target.url).port || 80),
         kind: target.kind ?? 'haus-hub',

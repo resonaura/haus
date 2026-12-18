@@ -104,7 +104,8 @@ export function ConnectedSettingsView({
   onNavigate?: (destination: SettingsDestination) => void;
 }) {
   const effectiveKind = sessionKind ?? sessionMeta?.kind;
-  const shouldLoadBridges = demo || (effectiveKind === 'haus-hub' && Boolean(management));
+  const shouldLoadBridges =
+    demo || (!sessionMeta?.embedded && effectiveKind === 'haus-hub' && Boolean(management));
   const [bridgeAttempt, setBridgeAttempt] = useState(0);
   const [demoBridges, setDemoBridges] = useState<readonly HomeKitBridgeSummary[]>([]);
   const [bridgeBusy, setBridgeBusy] = useState(false);
@@ -123,7 +124,7 @@ export function ConnectedSettingsView({
       setBridgeState({ status: 'loaded', workspace: buildDemoBridgesWorkspace(demoBridges) });
       return;
     }
-    if (effectiveKind !== 'haus-hub' || !management) {
+    if (!shouldLoadBridges || effectiveKind !== 'haus-hub' || !management) {
       return;
     }
     let active = true;
@@ -146,7 +147,15 @@ export function ConnectedSettingsView({
     return () => {
       active = false;
     };
-  }, [bridgeAttempt, demo, demoBridges, effectiveKind, management, sessionMeta?.url]);
+  }, [
+    bridgeAttempt,
+    demo,
+    demoBridges,
+    effectiveKind,
+    management,
+    sessionMeta?.url,
+    shouldLoadBridges,
+  ]);
 
   const reloadLiveWorkspace = async () => {
     if (!management) return;

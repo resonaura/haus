@@ -81,3 +81,25 @@ describe('CapabilityNegotiator (Stage I)', () => {
     expect(restarted.view('camera.live').presentation).toBe('cluster');
   });
 });
+
+it('ignores stale restores and completions after a session reset', async () => {
+  const old = sampleManifest('camera-hub');
+  const fresh = sampleManifest();
+  const load = Promise.withResolvers<{ manifest: CapabilityManifest }>();
+  const fetch = Promise.withResolvers<{ status: number; body: CapabilityManifest }>();
+  const client = new CapabilityNegotiator(() => fetch.promise, {
+    load: () => load.promise,
+    save: async () => {},
+  });
+  const pending = client.restore();
+  const active = client.refresh(true);
+  fetch.resolve({ status: 200, body: fresh });
+  await active;
+  load.resolve({ manifest: old });
+  await pending;
+  expect(client.revision).toBe(fresh.revision);
+  const late = client.refresh();
+  client.reset();
+  await late;
+  expect(client.manifest).toBeUndefined();
+});

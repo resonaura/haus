@@ -18,6 +18,28 @@
 
 namespace haus::hub_detail {
 
+// Keep the v1 scene encoding readable on OTA rollback. The optional label is
+// bound to that exact scene revision, including across delete and ID reuse.
+inline bool sceneLabel(haus_hub_t &hub, std::uint32_t id, haus_hub_scene_meta_t &meta, const char *name) {
+    char key[24];
+    makeIdKey(key, "label:", id);
+    std::array<std::uint8_t, 8U + sizeof meta.name> record{};
+    if (name) {
+        const auto n = std::strlen(name);
+        if (n >= sizeof meta.name) return false;
+        wire::put64(record, 0, meta.seq);
+        std::memcpy(record.data() + 8U, name, n);
+        if (hub.store.mounted && haus_domain_put(&hub.store, HAUS_REC_PREFERENCES, key, record.data(), n + 8U,
+                                                false, nullptr) != HAUS_STORE_OK) return false;
+    } else {
+        std::size_t n{};
+        if (haus_domain_get(&hub.store, HAUS_REC_PREFERENCES, key, record.data(), record.size(), &n, nullptr) !=
+                HAUS_STORE_OK || n <= 8U || n >= record.size() || wire::get64(record, 0) != meta.seq) return false;
+    }
+    std::memcpy(meta.name, record.data() + 8U, sizeof meta.name);
+    return true;
+}
+
 inline haus_local_device_t *findDevice(haus_hub_t &h, std::uint32_t id) {
     for (auto &d : h.devices.slots)
         if (d.in_use != 0U && d.device_id == id) return &d;
@@ -111,7 +133,7 @@ inline void loadPersistedDomain(haus_hub_t &h, std::uint64_t nowMs) {
                     for (std::size_t i = 0U; i < HAUS_MAX_SCENES; ++i)
                         if (hub.automations.scene_used[i] != 0U && hub.automations.scenes[i].scene_id == sc.scene_id) {
                             smeta[i].seq = seq;
-                            if (smeta[i].name[0] == '\0')
+                            if (!sceneLabel(hub, sc.scene_id, smeta[i], nullptr))
                                 std::snprintf(smeta[i].name, sizeof smeta[i].name, "Scene %lu",
                                               static_cast<unsigned long>(sc.scene_id));
                             break;

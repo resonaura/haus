@@ -58,7 +58,7 @@ inline void writeCanonicalCapsAndLimits(const haus_hub_t &hub, wire::Text &capsO
     const bool hasZigbee = (hub.caps.radio_flags & HAUS_CAP_RADIO_ZIGBEE) != 0U;
     const bool hasThread = (hub.caps.radio_flags & HAUS_CAP_RADIO_THREAD) != 0U;
     const bool matterReady = hub.matter.is_ready != nullptr && hub.matter.is_ready(hub.matter.ctx);
-    const char *camPeer = findClusterProvider(hub, HAUS_CAP_CAMERA_LIVE);
+    const char *camPeer = nullptr; // This target cannot proxy a peer camera stream.
     const char *storagePeer =
         (hub.cluster != nullptr && hub.cluster->storage_provider_id[0] != '\0') ? hub.cluster->storage_provider_id
                                                                                 : nullptr;
@@ -77,7 +77,7 @@ inline void writeCanonicalCapsAndLimits(const haus_hub_t &hub, wire::Text &capsO
         {"hub.core", "available", nullptr, nullptr},
         {"hub.storage", storeState, storeReason, nullptr},
         {"hub.history", hasJournal ? "available" : "unavailable", hasJournal ? nullptr : "journal_unmounted", nullptr},
-        {"hub.backup", storeState, storeReason, nullptr},
+        {"hub.backup", "unavailable", "no_export_endpoint", nullptr},
         {"hub.cluster", "available", nullptr, nullptr},
         {"hub.cluster.storageProvider", storagePeer != nullptr ? "delegated" : "unsupported",
          storagePeer != nullptr ? nullptr : "hardware_policy", storagePeer},
@@ -88,10 +88,10 @@ inline void writeCanonicalCapsAndLimits(const haus_hub_t &hub, wire::Text &capsO
         {"home.scenes", storeState, nullptr, nullptr},
         {"automation.execute", "available", nullptr, nullptr},
         {"automation.schedule", "available", nullptr, nullptr},
-        {"device.discovery", "available", nullptr, nullptr},
+        {"device.discovery", "unavailable", "manual_admission_only", nullptr},
         {"device.commissioning", "available", nullptr, nullptr},
-        {"protocol.matter.controller", matterReady ? "available" : "unavailable",
-         matterReady ? nullptr : "matter_not_initialized", nullptr},
+        {"protocol.matter.controller", matterReady ? "available" : hub.matter.is_ready ? "unavailable" : "not-compiled",
+         matterReady ? nullptr : hub.matter.is_ready ? "matter_not_initialized" : "controller_not_linked", nullptr},
         {"protocol.homekit.ip", hub.hap_id_ready ? "available" : "unavailable", nullptr, nullptr},
         {"protocol.homekit.ble", hasBle ? "available" : "hardware-missing", hasBle ? nullptr : "no_bluetooth_radio",
          nullptr},
@@ -108,7 +108,7 @@ inline void writeCanonicalCapsAndLimits(const haus_hub_t &hub, wire::Text &capsO
         {"camera.discovery", camState, camReason, camPeer},
         {"camera.live", camState, camReason, camPeer},
         {"camera.nvr", camState, camReason, camPeer},
-        {"system.ota", "available", nullptr, nullptr},
+        {"system.ota", "unavailable", "no_update_endpoint", nullptr},
         {"system.diagnostics", "available", nullptr, nullptr},
         {"security.clientPairing", "available", nullptr, nullptr},
         {"security.pqPairing", "not-compiled", "classical_pairing_only", nullptr},

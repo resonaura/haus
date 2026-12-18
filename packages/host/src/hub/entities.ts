@@ -54,7 +54,9 @@ export function stateFor(
     if (device.bridgeId) attributes.haus_bridge_id = device.bridgeId;
     if (device.authExpired) attributes.haus_auth_expired = true;
   }
-  if (device.availability === 'offline') return { state: 'unavailable', attributes };
+  const reported = endpointState?.reportedOn !== undefined ? endpointState.available : undefined;
+  if (reported === false || (reported !== true && device.availability === 'offline'))
+    return { state: 'unavailable', attributes };
 
   const raw = endpointState
     ? (endpointState[cap.id] ?? endpointState.state ?? endpointState.value)

@@ -32,6 +32,7 @@ export function routeHostHubEvent(params: {
   if (event.type === 'connection') {
     params.onSecurityUpdate({
       ...(event.security ? { security: event.security } : {}),
+      ...(event.embedded ? { embedded: true } : {}),
       ...(event.securityState ? { securityState: event.securityState } : {}),
       ...(event.securityMigration ? { securityMigration: event.securityMigration } : {}),
     });

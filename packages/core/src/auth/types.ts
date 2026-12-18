@@ -31,6 +31,8 @@ export interface ClientSessionView {
 }
 
 export interface ClientSessionCredentials {
+  /** Explicit, independently authenticated embedded TLS leaf pin. Never substitute for hybrid trust. */
+  readonly nanoPin?: string;
   readonly transportTrust?: HubTransportTrust;
   readonly hubUrl: string;
   readonly clusterUrls?: readonly string[];

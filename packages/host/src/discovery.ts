@@ -52,6 +52,7 @@ export function parseDiscoveredHausHub(service: DiscoveryService): DiscoveredSer
     id: hub.id,
     name: hub.name,
     url: hub.url,
+    ...(hub.requiresPin ? { requiresPin: true } : {}),
     host: hub.host,
     port: hub.port,
     kind: 'haus-hub',
@@ -75,6 +76,7 @@ function parseDiscoveredHausHubExtended(
     id: hub.id,
     name: hub.name,
     url: hub.url,
+    ...(hub.requiresPin ? { requiresPin: true } : {}),
     host: hub.host,
     port: hub.port,
     kind: 'haus-hub',
@@ -93,6 +95,7 @@ async function enrichHubIdentity(
   fetchFn: typeof fetch = globalThis.fetch,
 ): Promise<DiscoveredServer & DiscoveredHubEndpointInput> {
   try {
+    if (candidate.requiresPin) return candidate;
     const res = await fetchFn(`${candidate.url.replace(/\/+$/, '')}/api/auth/identity`, {
       redirect: 'error',
       signal: AbortSignal.timeout(1_200),
@@ -177,6 +180,7 @@ export function createHausHubDiscoveryTask(
               id: item.id,
               name: item.name,
               url: item.url,
+              ...(item.requiresPin ? { requiresPin: true } : {}),
               host: item.host,
               port: item.port,
               kind: 'haus-hub' as const,
@@ -195,6 +199,11 @@ export function createHausHubDiscoveryTask(
           id: target.id,
           name: target.name,
           url: target.url,
+          ...(filtered.some(
+            (item) => item.requiresPin && new URL(item.url).origin === new URL(target.url).origin,
+          )
+            ? { requiresPin: true }
+            : {}),
           host: target.host ?? new URL(target.url).hostname,
           port: target.port ?? Number(new URL(target.url).port || 80),
           kind: target.kind ?? 'haus-hub',

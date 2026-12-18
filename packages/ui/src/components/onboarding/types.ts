@@ -8,6 +8,7 @@ import type { DesktopWindowControlsMode, SafeAreaInsets } from '@kgx/ui';
 export type OnboardingConnectionMode = 'haus-hub' | 'home-assistant';
 
 export interface DiscoveredHomeServer {
+  readonly requiresPin?: boolean;
   readonly id: string;
   readonly name: string;
   readonly url: string;

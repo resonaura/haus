@@ -137,7 +137,7 @@ export class HubStateSync {
       cursor !== undefined &&
       cursor.nodeId === head.nodeId &&
       cursor.epoch === head.epoch &&
-      cursor.seq >= head.head
+      cursor.seq === head.head
     );
   }
 }

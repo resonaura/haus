@@ -117,6 +117,7 @@ export async function loadHubIdentity(
 
 function hubRequestTimeoutMs(path: string): number {
   const pathname = path.split('?')[0] ?? path;
+  if (/^\/api\/commissioning\/(hap|matter)$/.test(pathname)) return 95000;
   // Native and repair flows can connect to hardware and install requirements (120s worker + 60s cold start).
   if (
     /^\/api\/commissioning\/flows(?:\/[^/]+(?:\/step)?)?$/.test(pathname) ||

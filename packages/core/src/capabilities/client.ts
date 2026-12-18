@@ -8,6 +8,7 @@ import {
 } from './evaluate.js';
 import type { CapabilityManifest } from './manifest.js';
 import { parseCapabilityManifest } from './parse.js';
+import type { KeyValuePersistence } from '../sync/store.js';
 import type { CapabilityId } from './registry.js';
 
 export interface CapabilityFetchResponse {
@@ -33,6 +34,7 @@ export interface CapabilityCacheStore {
  * ensures clients never poll or issue requests to unsupported endpoints.
  */
 export class CapabilityNegotiator {
+  private generation = 0;
   private current?: CapabilityManifest;
   private etag?: string;
   private readonly listeners = new Set<(manifest: CapabilityManifest) => void>();
@@ -51,9 +53,10 @@ export class CapabilityNegotiator {
   }
 
   async restore(): Promise<CapabilityManifest | undefined> {
-    if (!this.cache) return this.current;
+    const generation = this.generation;
+    if (!this.cache || this.current) return this.current;
     const cached = await this.cache.load();
-    if (cached) {
+    if (cached && generation === this.generation && !this.current) {
       this.current = cached.manifest;
       this.etag = cached.etag;
     }
@@ -62,10 +65,11 @@ export class CapabilityNegotiator {
 
   /** Fetches the authenticated manifest; uses ETag so unchanged revisions return 304. */
   async refresh(force = false): Promise<CapabilityManifest | undefined> {
+    const generation = ++this.generation;
     const headers: Record<string, string> = {};
     if (!force && this.etag) headers['If-None-Match'] = this.etag;
     const response = await this.fetchManifest('/api/capabilities', headers);
-    if (response.status === 304) return this.current;
+    if (generation !== this.generation || response.status === 304) return this.current;
     if (response.status < 200 || response.status >= 300) {
       throw new Error(`capabilities_http_${response.status}`);
     }
@@ -75,7 +79,7 @@ export class CapabilityNegotiator {
     this.current = parsed;
     this.etag = response.etag ?? `"${parsed.revision}"`;
     await this.cache?.save({ manifest: parsed, etag: this.etag });
-    if (changed) {
+    if (changed && generation === this.generation) {
       for (const listener of this.listeners) listener(parsed);
     }
     return parsed;
@@ -87,6 +91,12 @@ export class CapabilityNegotiator {
   ): Promise<CapabilityManifest | undefined> {
     if (announcedRevision && this.current?.revision === announcedRevision) return this.current;
     return this.refresh(true);
+  }
+
+  reset(): void {
+    ++this.generation;
+    this.current = undefined;
+    this.invalidate();
   }
 
   invalidate(): void {
@@ -109,4 +119,31 @@ export class CapabilityNegotiator {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
+}
+
+/** Durable CapabilityCacheStore backed by any KeyValuePersistence adapter. */
+export function createKvCapabilityCache(
+  kv: KeyValuePersistence,
+  key = 'haus.capabilities.v1',
+): CapabilityCacheStore {
+  return {
+    async load() {
+      const raw = await kv.getItem(key);
+      if (!raw) return undefined;
+      try {
+        const parsed = JSON.parse(raw) as { manifest?: unknown; etag?: unknown };
+        const manifest = parseCapabilityManifest(parsed.manifest);
+        if (!manifest) return undefined;
+        return {
+          manifest,
+          ...(typeof parsed.etag === 'string' && parsed.etag ? { etag: parsed.etag } : {}),
+        };
+      } catch {
+        return undefined;
+      }
+    },
+    async save(entry) {
+      await kv.setItem(key, JSON.stringify({ manifest: entry.manifest, etag: entry.etag }));
+    },
+  };
 }

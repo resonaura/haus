@@ -117,7 +117,7 @@ inline void handleSyncCanonical(haus_hub_t &hub, std::string_view method, std::s
             writeError(res, 400U, "unsupported_stream");
             return;
         }
-        writeSyncSnapshot(hub, stream, kindsStr, res);
+        writeSyncSnapshot(hub, stream, kindsStr, res, q, limit);
         return;
     }
 
@@ -148,7 +148,8 @@ inline void handleSyncCanonical(haus_hub_t &hub, std::string_view method, std::s
                 writeResync(w, stream, nodeId, epoch, "cursor_ahead", head, res);
                 return;
             }
-            if (stream == "config" && pc.seq < hub.store.floor_seq) {
+            if ((stream == "config" && pc.seq < hub.store.floor_seq) ||
+                (stream == "state" && pc.seq < hub.state_delete_revision)) {
                 writeResync(w, stream, nodeId, epoch, "cursor_too_old", head, res);
                 return;
             }
@@ -191,7 +192,7 @@ inline void handleSyncCanonical(haus_hub_t &hub, std::string_view method, std::s
             bool first = true;
             std::uint64_t lastEmitted = since;
             for (std::size_t i = 0U; i < cnt; ++i) {
-                if (i >= limit || w.size + 280U >= w.out.size()) {
+                if (i >= limit || w.size + 512U >= w.out.size()) {
                     hasMore = true;
                     break;
                 }
@@ -215,14 +216,11 @@ inline void handleSyncCanonical(haus_hub_t &hub, std::string_view method, std::s
             }
             nextSeq = hasMore ? lastEmitted : head;
         } else if (stream == "config") {
-            // Config changes: on any update since cursor, emit upserts in ascending seq order or trigger snapshot.
-            if (since < head) {
-                // Config journal is small on embedded targets; signal clean resync when config moved so client
-                // fetches complete consistent snapshot (devices, rooms, groups, scenes, schedules, deletions).
+            if (!writeConfigChanges(hub, kindsStr, w, since, head, limit, nextSeq, hasMore)) {
+                w.size = 0U;
                 writeResync(w, stream, nodeId, epoch, "cursor_too_old", head, res);
                 return;
             }
-            nextSeq = head;
         } else if (stream == "history") {
             struct HCtx {
                 wire::Text *w;

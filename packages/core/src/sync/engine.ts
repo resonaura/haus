@@ -56,7 +56,7 @@ export class SyncEngine {
   async restore(streams: readonly SyncStream[]): Promise<void> {
     for (const stream of streams) {
       const saved = await this.options.store?.load(stream);
-      if (saved) this.replicas.set(stream, saved);
+      if (saved && !this.replicas.has(stream)) this.replicas.set(stream, saved);
     }
   }
 
@@ -93,9 +93,11 @@ export class SyncEngine {
     const maxPages = this.options.maxPages ?? 1_000;
     let changed = false;
     let snapshots = 0;
+    let rebuild = false;
     for (let pages = 0; pages < maxPages && !signal?.aborted; pages += 1) {
       const replica = this.replica(stream);
-      if (replica.cursor === undefined) {
+      if (rebuild || replica.cursor === undefined) {
+        rebuild = false;
         if ((snapshots += 1) > 2) throw new SyncProtocolError(stream);
         await this.snapshot(stream, signal);
         changed = true;
@@ -108,12 +110,12 @@ export class SyncEngine {
       );
       if (!page || page.stream !== stream) throw new SyncProtocolError(stream);
       if (page.status === 'resync_required') {
-        await this.commit(stream, emptySyncReplica());
+        rebuild = true;
         continue;
       }
       const applied = applySyncPage(replica, page);
       if (!applied.ok) {
-        await this.commit(stream, emptySyncReplica());
+        rebuild = true;
         continue;
       }
       if (applied.applied > 0) changed = true;
@@ -127,6 +129,7 @@ export class SyncEngine {
   private async snapshot(stream: SyncStream, signal?: AbortSignal): Promise<void> {
     const pages: SyncSnapshotPage[] = [];
     let after: string | undefined;
+    const seen = new Set<string>();
     do {
       if (signal?.aborted) return;
       const page = parseSyncSnapshotPage(
@@ -137,7 +140,13 @@ export class SyncEngine {
       if (!page || page.stream !== stream) throw new SyncProtocolError(stream);
       pages.push(page);
       after = page.after;
+      if (after !== undefined) {
+        if (!after || seen.has(after)) throw new SyncProtocolError(stream);
+        seen.add(after);
+      }
     } while (after !== undefined && pages.length < (this.options.maxPages ?? 1_000));
+    if (signal?.aborted) return;
+    if (after !== undefined) throw new SyncProtocolError(stream);
     const replica = replicaFromSnapshot(pages);
     if (!replica) throw new SyncProtocolError(stream);
     await this.commit(stream, replica);

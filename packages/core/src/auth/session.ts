@@ -107,6 +107,22 @@ export function validateSessionCredentials(value: unknown): ClientSessionCredent
     return null;
   }
 
+  const pin = candidate.nanoPin;
+  if (pin !== undefined) {
+    if (
+      typeof pin !== 'string' ||
+      !/^[0-9a-f]{64}$/.test(pin) ||
+      candidate.clusterUrls !== undefined ||
+      candidate.transportTrust !== undefined
+    )
+      return null;
+    try {
+      const url = new URL(candidate.hubUrl);
+      if (url.origin !== candidate.hubUrl || url.protocol !== 'https:') return null;
+    } catch {
+      return null;
+    }
+  }
   const role = candidate.clientRole;
   if (role !== 'admin' && role !== 'member' && role !== 'guest' && role !== 'node') {
     return null;
@@ -128,6 +144,7 @@ export function validateSessionCredentials(value: unknown): ClientSessionCredent
 
   return {
     hubUrl: candidate.hubUrl,
+    ...(pin === undefined ? {} : { nanoPin: pin }),
     ...(candidate.transportTrust === undefined ? {} : { transportTrust: candidate.transportTrust }),
     ...(clusterUrls && clusterUrls.length > 0 ? { clusterUrls } : {}),
     sessionId: candidate.sessionId,

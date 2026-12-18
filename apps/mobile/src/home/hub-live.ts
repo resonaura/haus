@@ -66,6 +66,8 @@ export interface HubLiveOptions {
   readonly onConnection: (connected: boolean) => void;
   /** The Hub sends a heartbeat at least every 30 s; silence longer than this means a dead link. */
   readonly silenceMs?: number;
+  /** A pinned Nano upgrades only authenticated sockets and sends no idle notices. */
+  readonly compact?: boolean;
   readonly random?: () => number;
 }
 
@@ -116,16 +118,22 @@ export class HubLiveChannel {
     }
     this.socket = socket;
     this.touch();
-    socket.onmessage = (event) => {
+    const ready = () => {
       if (this.socket !== socket) return;
-      const notice = parseLiveNotice(event.data);
-      if (!notice) return;
-      this.touch();
+      if (this.options.compact) clearTimeout(this.watchdog);
+      else this.touch();
       if (!this.connected) {
         this.connected = true;
         this.failures = 0;
         this.options.onConnection(true);
       }
+    };
+    if (this.options.compact) socket.onopen = ready;
+    socket.onmessage = (event) => {
+      if (this.socket !== socket) return;
+      const notice = parseLiveNotice(event.data);
+      if (!notice) return;
+      ready();
       this.options.onNotice(notice);
     };
     const lost = () => {

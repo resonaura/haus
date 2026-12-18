@@ -16,11 +16,21 @@
 
 #include "haus/camera.h"
 #include "haus/caps.h"
+#include "haus/policy.h"
 #include "haus/protocols.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+/* Single outstanding code request bound to a peer. No setup secrets retained. */
+typedef struct {
+    uint64_t expires, node;
+    uint32_t id;
+    uint16_t discriminator;
+    haus_net_addr_t addr;
+    int32_t category;
+} haus_commission_prompt_t;
 
 typedef enum {
     HAUS_ADMIT_OK = 0,

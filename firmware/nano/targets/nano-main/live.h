@@ -76,7 +76,7 @@ static void haus_live_retry(haus_nano_http_t *s) {
     xSemaphoreGive(s->ws_lock);
 }
 
-static esp_err_t haus_nano_ws_handler(httpd_req_t *r) {
+static esp_err_t haus_nano_ws_authorize(httpd_req_t *r) {
     haus_nano_http_t *s = r->user_ctx;
     if (r->method != HTTP_GET) return ESP_FAIL; // server-push only, IDF handles control frames
     char hdr[128], token[HAUS_AUTH_TOKEN_HEX + 8U];
@@ -105,4 +105,8 @@ static esp_err_t haus_nano_ws_handler(httpd_req_t *r) {
     haus_zeroize(hdr, sizeof(hdr));
     haus_zeroize(token, sizeof(token));
     return result;
+}
+
+static esp_err_t haus_nano_ws_handler(httpd_req_t *r) {
+    return r->method == HTTP_GET && r->sess_ctx ? ESP_OK : ESP_FAIL;
 }

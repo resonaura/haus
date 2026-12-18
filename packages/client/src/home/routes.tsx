@@ -176,6 +176,13 @@ export function HomeRouteContent({
       />
     );
   }
+  if (
+    sessionMeta?.embedded &&
+    ['audio', 'cameras', 'media', 'apps', 'servers', 'remotes', 'scripts', 'statistics'].includes(
+      route,
+    )
+  )
+    return <Text tone="muted">This feature is unavailable on this Hub.</Text>;
   switch (route) {
     case 'audio':
       return renderAudioWorkspace();

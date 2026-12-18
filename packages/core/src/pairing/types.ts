@@ -19,6 +19,7 @@ export interface HubIdentityClusterInfo {
 }
 
 export interface DiscoveredHub {
+  readonly requiresPin?: boolean;
   readonly id: string;
   readonly hubId: string;
   readonly homeId?: string;

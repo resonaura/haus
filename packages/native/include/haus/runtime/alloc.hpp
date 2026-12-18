@@ -217,7 +217,10 @@ inline void removeDeviceStateAndPeers(haus_hub_t &h, std::uint32_t devId) {
         maybeFreeHapPeers(h);
     }
     for (auto &s : h.state.slots)
-        if (s.in_use != 0U && s.endpoint_id == devId) std::memset(&s, 0, sizeof s);
+        if (s.in_use != 0U && s.endpoint_id == devId) {
+            std::memset(&s, 0, sizeof s);
+            h.state_delete_revision = ++h.state.home_revision;
+        }
     for (auto &p : h.sched.polls)
         if (p.in_use != 0U && p.endpoint_id == devId) std::memset(&p, 0, sizeof p);
 }

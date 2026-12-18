@@ -6,6 +6,7 @@ export {
   isPrivateIpv4,
   isUniqueLocalIpv6,
   parseDiscoveredHub,
+  promptsForPin,
   parseManualHubAddress,
   sanitizeServiceName,
 } from './discovery.js';

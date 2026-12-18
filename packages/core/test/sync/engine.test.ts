@@ -161,3 +161,29 @@ describe('SyncEngine (Phase 78 §26)', () => {
     expect(origin.requests.every((path) => path.includes('/changes'))).toBe(true);
   });
 });
+
+it('keeps the last complete cut through a broken or cyclic recovery snapshot', async () => {
+  const origin = new Origin();
+  origin.put('room:a', { name: 'First' });
+  let broken = false;
+  const engine = new SyncEngine({
+    pageSize: 1,
+    get: async (path) => {
+      const page = await origin.get(path);
+      if (broken && path.includes('/snapshot') && page && typeof page === 'object')
+        return { ...page, after: 'repeated' };
+      return page;
+    },
+  });
+  await engine.pull('config');
+  const saved = engine.replica('config');
+  origin.restart();
+  origin.drop('room:a');
+  origin.put('room:b', { name: 'Second' });
+  broken = true;
+  await expect(engine.pull('config')).rejects.toThrow('sync_protocol_error');
+  expect(engine.replica('config')).toBe(saved);
+  broken = false;
+  await engine.pull('config');
+  expect([...engine.replica('config').records.keys()]).toEqual(['room:b']);
+});

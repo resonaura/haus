@@ -28,7 +28,7 @@
 #include "lwip/sockets.h"
 #include "tls_cert.h"
 
-#define HAUS_NANO_MAX_WS_CLIENTS 4U
+#define HAUS_NANO_MAX_WS_CLIENTS 3U // reserve one of four sockets for HTTPS
 #define HAUS_NANO_HTTPS_PORT 443U
 
 #define HAUS_REQUEST_CAP HAUS_EXEC_DEFAULT_WORKERS
@@ -269,7 +269,8 @@ static __attribute__((noinline)) bool haus_nano_http_start(haus_nano_http_t *s, 
                                 .method = HTTP_GET,
                                 .handler = haus_nano_ws_handler,
                                 .user_ctx = s,
-                                .is_websocket = true};
+                                .is_websocket = true,
+                                .ws_pre_handshake_cb = haus_nano_ws_authorize};
     (void)httpd_register_uri_handler(s->server, &ws_uri);
 #endif
     static const httpd_method_t methods[4] = {HTTP_GET, HTTP_POST, HTTP_PATCH, HTTP_DELETE};

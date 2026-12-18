@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { HomeAssistantConnection } from '@haus/ha/native/connection';
+import { embeddedAddress } from '@haus/core/hub';
 import { HUB_PAIRING_REQUIRED, type HubConnection } from '../hub/connection.js';
 import { HubCredentialSaveError } from '../hub-session.js';
 import type { NativeSession } from '../types.js';
@@ -36,7 +37,9 @@ export async function connectHome(
   if (current.session?.url === address && current.sessionKind === kind) return;
   let url: string;
   try {
-    url = normalizeServerUrl(address, explicitHa ? 'Home Assistant' : 'Haus Hub');
+    url =
+      (!explicitHa ? embeddedAddress(address)?.address : undefined) ??
+      normalizeServerUrl(address, explicitHa ? 'Home Assistant' : 'Haus Hub');
   } catch {
     update({
       error: explicitHa

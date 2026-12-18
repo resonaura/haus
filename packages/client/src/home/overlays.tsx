@@ -15,6 +15,7 @@ import {
   ActionMenuDialog,
   HausComponentStoryboard,
   PortablePairingRequestDialog,
+  EmbeddedDeviceDialog,
   SpotlightDialog,
   type SpotlightResultItem,
   type StatisticsRequest,
@@ -66,6 +67,7 @@ export interface ConfigEditorOverlayProps {
 }
 
 export interface AddDeviceOverlayProps {
+  readonly embedded?: boolean;
   readonly snapshot: Snapshot;
   readonly demo?: boolean;
   readonly sessionKind?: 'haus-hub' | 'home-assistant';
@@ -90,6 +92,7 @@ export function WorkspaceOverlays({
   onCloseMenu,
   activePairing,
   onCopyPairingCode,
+  onApprovePairing,
   onDismissPairing,
   deviceModal,
   cameraModal,
@@ -109,6 +112,7 @@ export function WorkspaceOverlays({
   readonly onCloseMenu: () => void;
   readonly activePairing: PendingPairingRequest | null;
   readonly onCopyPairingCode?: (code: string) => Promise<boolean>;
+  readonly onApprovePairing?: (sessionId: string) => void;
   readonly onDismissPairing: (sessionId: string) => void;
   readonly deviceModal?: DeviceModalOverlayProps;
   readonly cameraModal?: ReactNode;
@@ -127,7 +131,19 @@ export function WorkspaceOverlays({
       {cameraModal}
       {scenePreview && <ScenePreviewModal {...scenePreview} />}
       {configEditor && <ConnectedConfigEditor {...configEditor} />}
-      {addDevice && <ConnectedAddDeviceModal {...addDevice} />}
+      {addDevice &&
+        (addDevice.embedded ? (
+          <EmbeddedDeviceDialog
+            request={async (method, path, data) => {
+              if (!addDevice.management) throw new Error('offline');
+              return addDevice.management.management({ method, path, data });
+            }}
+            onClose={addDevice.onClose}
+            onSaved={addDevice.onSaved}
+          />
+        ) : (
+          <ConnectedAddDeviceModal {...addDevice} />
+        ))}
       {search && (
         <SpotlightDialog
           query={query}
@@ -148,6 +164,7 @@ export function WorkspaceOverlays({
         <PortablePairingRequestDialog
           request={activePairing}
           onCopy={onCopyPairingCode}
+          onApprove={onApprovePairing}
           onDismiss={onDismissPairing}
         />
       )}

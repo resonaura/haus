@@ -78,6 +78,7 @@ inline void handleDeviceCommandEx(haus_hub_t &hub, std::uint32_t devId, const ha
     std::int32_t arg = body.flag("on", false) ? 1 : 0;
     const char *cmdStr = body.str("command");
     std::int64_t valInt = 0;
+    if (cmdStr && std::strcmp(cmdStr, "turn_on") == 0 && body.find("brightness")) cmdStr = "setLevel";
     if (cmdStr != nullptr && std::strcmp(cmdStr, "toggle") == 0) cmdId = HAUS_CMD_TOGGLE;
     else if (cmdStr != nullptr && (std::strcmp(cmdStr, "turn_on") == 0 || std::strcmp(cmdStr, "on") == 0)) {
         cmdId = HAUS_CMD_SET_ON_OFF;
@@ -89,7 +90,14 @@ inline void handleDeviceCommandEx(haus_hub_t &hub, std::uint32_t devId, const ha
                                      std::strcmp(cmdStr, "set_brightness") == 0 ||
                                      std::strcmp(cmdStr, "set_level") == 0)) {
         cmdId = HAUS_CMD_SET_LEVEL;
-        if (body.hasInt("value", valInt) || body.hasInt("brightness", valInt)) arg = static_cast<std::int32_t>(valInt);
+        if ((!body.hasInt("value", valInt) && !body.hasInt("brightness", valInt)) || valInt < 0 || valInt > 255) {
+            writeError(res, 400U, "invalid_brightness");
+            return;
+        }
+        arg = static_cast<std::int32_t>(valInt);
+    } else if (cmdStr && std::strcmp(cmdStr, "on_off") && std::strcmp(cmdStr, "setOnOff") && std::strcmp(cmdStr, "set_on_off")) {
+        writeError(res, 400U, "unsupported_command");
+        return;
     } else if (body.hasInt("value", valInt)) {
         arg = static_cast<std::int32_t>(valInt);
     }

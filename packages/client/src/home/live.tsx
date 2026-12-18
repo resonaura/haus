@@ -37,6 +37,7 @@ import type { SidebarBackdropPort } from './shell.js';
 import type { ClientHomeWorkspaceProps } from './workspace-types.js';
 
 export interface ClientLiveSession {
+  readonly embedded?: boolean;
   readonly url: string;
   readonly name: string;
   readonly securityTier?: 'local-only' | 'trusted-lan' | 'public';
@@ -172,7 +173,8 @@ export function ClientLiveHome({
     if (!showingWorkspace) sidebar?.update(0, dark);
   }, [dark, showingWorkspace, sidebar]);
 
-  const hubCameraUrl = state.sessionKind === 'haus-hub' ? state.session?.url : undefined;
+  const hubCameraUrl =
+    state.sessionKind === 'haus-hub' && !state.session?.embedded ? state.session?.url : undefined;
   const streaming = useMemo<CameraStreamingContext | undefined>(
     () => (streams && hubCameraUrl && !state.offline ? { streams, hub: hubCameraUrl } : undefined),
     [streams, hubCameraUrl, state.offline],
@@ -276,6 +278,7 @@ export function ClientLiveHome({
           : 'Connected',
       syncStatus: state.preferenceStatus,
       ...(state.hubSecurity ?? state.session),
+      ...(state.session.embedded ? { embedded: true } : {}),
     };
 
     if (demoOverride) {

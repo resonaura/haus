@@ -94,6 +94,11 @@ export function ConnectHomePanel({
   }, [activeMode]);
 
   const submitDisabled = pending || (pairingUrl ? !code.trim() : !url.trim());
+  const selectServer = (server: ConnectHomePanelProps['servers'][number]) => {
+    if (!explicitHa && server.requiresPin)
+      onUrlChange(new URL(server.url).origin + '/#nano-sha256=');
+    else onSubmit(server.url, server);
+  };
   const primaryHomes = explicitHa
     ? servers
     : servers.filter((server) => server.targetType !== 'standalone-hub');
@@ -193,7 +198,11 @@ export function ConnectHomePanel({
           mono
           value={code}
           placeholder="XXXX - XXXX"
-          hint="Open Haus on an already-connected device in your Home and enter the 8-character code shown there. Spaces and dashes are optional."
+          hint={
+            pairingUrl.includes('#nano-sha256=')
+              ? 'Enter the 8-digit setup code for the first client or the 6-digit code approved by your administrator.'
+              : 'Open Haus on an already-connected device in your Home and enter the 8-character code shown there. Spaces and dashes are optional.'
+          }
           maxLength={32}
           disabled={pending}
           autoFocus
@@ -373,7 +382,7 @@ export function ConnectHomePanel({
                   index={idx}
                   isCurrent={isCurrentServer(server.url)}
                   disabled={pending}
-                  onSelect={() => onSubmit(server.url, server)}
+                  onSelect={() => selectServer(server)}
                 />
               ))}
 
@@ -405,7 +414,7 @@ export function ConnectHomePanel({
                       index={primaryHomes.length + idx}
                       isCurrent={isCurrentServer(server.url)}
                       disabled={pending}
-                      onSelect={() => onSubmit(server.url, server)}
+                      onSelect={() => selectServer(server)}
                     />
                   ))}
                   {primaryHomes.length > 0 && (
@@ -440,7 +449,7 @@ export function ConnectHomePanel({
             hint={
               explicitHa
                 ? 'You’ll sign in securely in your browser. No API token needed.'
-                : 'Connecting to any Hub in a Home automatically links you to the full Hub network.'
+                : 'For Nano, enter https://address/#nano-sha256= followed by the full 64-digit certificate fingerprint verified on the Hub.'
             }
             maxLength={2048}
             disabled={pending}

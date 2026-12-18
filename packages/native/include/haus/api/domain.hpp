@@ -9,6 +9,8 @@
 #pragma once
 
 #include "haus/api/scenes.hpp"
+#include "haus/runtime/crud.hpp"
+#include "haus/api/snapshot.hpp"
 
 #include <cstdint>
 #include <cstdio>
@@ -168,11 +170,18 @@ inline bool handleDomainCrud(haus_hub_t &hub, std::string_view method, std::stri
     }
 
     // Scenes CRUD + activate (/api/scenes, /api/scenes/:id, /api/scenes/:id/activate)
+    const auto configHead = hub.store.next_seq ? hub.store.next_seq - 1U : 0U;
+    Page page{};
+    if (method == "GET" && (path == "/api/scenes" || path == "/api/automations") &&
+        !page.begin(req.query ? req.query : "", configHead, 500U)) {
+        writeError(res, 409U, "snapshot_changed");
+        return true;
+    }
     if (method == "GET" && path == "/api/scenes") {
         w.text("{\"scenes\":[");
         bool first = true;
         for (std::size_t i = 0U; i < HAUS_MAX_SCENES; ++i) {
-            if (hub.automations.scene_used[i] == 0U) continue;
+            if (hub.automations.scene_used[i] == 0U || !page.include(w)) continue;
             const auto &sc = hub.automations.scenes[i];
             if (!first) w.put(',');
             first = false;
@@ -182,11 +191,22 @@ inline bool handleDomainCrud(haus_hub_t &hub, std::string_view method, std::stri
             kvStr(w, f, "name",
                   (hub.scene_meta != nullptr && hub.scene_meta[i].name[0] != '\0') ? hub.scene_meta[i].name : "Scene");
             kvU64(w, f, "actionCount", sc.action_count);
-            w.put('}');
+            w.text(",\"members\":[");
+            for (unsigned j = 0; j < sc.action_count; ++j) {
+                const auto &cmd = sc.actions[j];
+                if (j) w.put(',');
+                w.text("{\"endpointId\":\"");
+                w.decimal(cmd.endpoint_id);
+                w.text("\",\"targetState\":{");
+                bool start = true;
+                if (cmd.command_id == HAUS_CMD_SET_LEVEL) kvI64(w, start, "brightness", cmd.arg_i32);
+                else if (cmd.command_id == HAUS_CMD_SET_ON_OFF) kvBool(w, start, "on_off", cmd.arg_i32 != 0);
+                else kvBool(w, start, "toggle", true);
+                w.text("}}");
+            }
+            w.text("]}");
         }
-        w.text("]}");
-        res.status = 200U;
-        res.body_len = w.finish();
+        page.finish(w, configHead, res);
         return true;
     }
     if ((method == "POST" && path == "/api/scenes") ||
@@ -227,15 +247,48 @@ inline bool handleDomainCrud(haus_hub_t &hub, std::string_view method, std::stri
             if (ep2) sc.actions[sc.action_count++] = {static_cast<std::uint32_t>(ep2), HAUS_CMD_SET_ON_OFF, 1U,
                                                      static_cast<std::int32_t>(val2)};
         }
+        const char *label = body.str("name");
+        if (label && (!*label || std::strlen(label) >= HAUS_HUB_NAME_MAX)) {
+            writeError(res, 400U, "invalid_scene_name");
+            return true;
+        }
         if (!haus_hub_scene_upsert(&hub, &sc)) {
             writeError(res, 500U, "scene_store_failed");
             return true;
         }
-        if (const char *name = body.str("name")) haus_hub_scene_set_name(&hub, sc.scene_id, name);
+        if (!hub_detail::nameScene(hub, sc.scene_id, label)) {
+            writeError(res, 500U, "scene_saved_label_failed");
+            return true;
+        }
         w.text("{\"id\":");
         w.decimal(sc.scene_id);
         w.text(",\"saved\":true}");
         res.status = method == "POST" ? 201U : 200U;
+        res.body_len = w.finish();
+        return true;
+    }
+
+    if (method == "GET" && path == "/api/commissioning/integrations") {
+        w.text("{\"entries\":[");
+        bool first = true;
+        for (const auto &d : hub.devices.slots) {
+            if (!d.in_use) continue;
+            bool seen = false;
+            for (const auto &prev : hub.devices.slots) {
+                if (&prev == &d) break;
+                if (prev.in_use && prev.proto == d.proto) { seen = true; break; }
+            }
+            if (seen) continue;
+            if (!first) w.put(',');
+            first = false;
+            w.put('{');
+            bool f = true;
+            kvStr(w, f, "entry_id", protoName(d.proto));
+            kvStr(w, f, "domain", protoName(d.proto));
+            w.put('}');
+        }
+        w.text("]}");
+        res.status = 200U;
         res.body_len = w.finish();
         return true;
     }
@@ -245,7 +298,7 @@ inline bool handleDomainCrud(haus_hub_t &hub, std::string_view method, std::stri
         w.text("{\"automations\":[");
         bool first = true;
         for (const auto &r : hub.automations.rules) {
-            if (r.in_use == 0U || (r.rule_id & 0x40000000U) != 0U) continue;
+            if (r.in_use == 0U || (r.rule_id & 0x40000000U) != 0U || !page.include(w)) continue;
             if (!first) w.put(',');
             first = false;
             w.put('{');
@@ -254,13 +307,21 @@ inline bool handleDomainCrud(haus_hub_t &hub, std::string_view method, std::stri
             kvBool(w, f, "enabled", r.enabled != 0U);
             kvU64(w, f, "triggers", r.trigger_count);
             kvU64(w, f, "steps", r.step_count);
+            if (r.trigger_count == 1U && hub.automations.trig_pool[r.trig_off].kind == HAUS_TRIG_STATE) {
+                const auto &trig = hub.automations.trig_pool[r.trig_off].u.state;
+                kvU64(w, f, "triggerEndpointId", trig.endpoint_id);
+                kvI64(w, f, "triggerTo", trig.to_value);
+            }
             if (r.step_count && hub.automations.step_pool[r.step_off].kind == HAUS_STEP_SCENE)
                 kvU64(w, f, "sceneId", hub.automations.step_pool[r.step_off].u.scene_id);
+            else if (r.step_count == 1U && hub.automations.step_pool[r.step_off].kind == HAUS_STEP_DEVICE_CMD) {
+                const auto &cmd = hub.automations.step_pool[r.step_off].u.cmd;
+                kvU64(w, f, "actionEndpointId", cmd.endpoint_id);
+                kvI64(w, f, "actionValue", cmd.arg_i32);
+            }
             w.put('}');
         }
-        w.text("]}");
-        res.status = 200U;
-        res.body_len = w.finish();
+        page.finish(w, configHead, res);
         return true;
     }
     if ((method == "POST" && path == "/api/automations") ||

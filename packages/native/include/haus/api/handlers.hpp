@@ -7,6 +7,7 @@
 #pragma once
 
 #include "haus/api/policy.hpp"
+#include "haus/crypto/pairing.h"
 #include "haus/api/router.hpp"
 #include "haus/crypto/secure.hpp"
 
@@ -148,6 +149,7 @@ inline bool handlePublicAuth(haus_hub_t &hub, std::string_view method, std::stri
         kvStr(w, f, "refreshToken", creds.refresh_token);
         kvStr(w, f, "role", roleName(creds.role));
         kvU64(w, f, "expiresAt", creds.expires_ms);
+        kvU64(w, f, "expiresInMs", creds.expires_ms - nowMs);
         if (creds.expires_wall_s > 0U) kvU64(w, f, "expiresAtWall", creds.expires_wall_s);
         w.text("}}");
         crypto::zeroize(creds);
@@ -166,6 +168,7 @@ inline bool handlePublicAuth(haus_hub_t &hub, std::string_view method, std::stri
         kvStr(w, f, "sessionId", s->session_id);
         kvStr(w, f, "clientId", s->client_id);
         kvStr(w, f, "role", roleName(s->role));
+        kvU64(w, f, "expiresInMs", s->expires_ms - nowMs);
         w.text("}}");
         res.status = 200U;
         res.body_len = w.finish();
@@ -182,7 +185,9 @@ inline bool handlePublicAuth(haus_hub_t &hub, std::string_view method, std::stri
         kvStr(w, f, "sessionId", creds.session_id);
         kvStr(w, f, "sessionToken", creds.session_token);
         kvStr(w, f, "refreshToken", creds.refresh_token);
+        kvStr(w, f, "role", roleName(creds.role));
         kvU64(w, f, "expiresAt", creds.expires_ms);
+        kvU64(w, f, "expiresInMs", creds.expires_ms - nowMs);
         if (creds.expires_wall_s > 0U) kvU64(w, f, "expiresAtWall", creds.expires_wall_s);
         w.text("}}");
         crypto::zeroize(creds);
@@ -193,9 +198,79 @@ inline bool handlePublicAuth(haus_hub_t &hub, std::string_view method, std::stri
     return false;
 }
 
+// A single, expiring prompt. Do not retain setup codes or put them on the live socket.
+inline bool claimPairing(haus_hub_t &hub, const FlatJson &body, std::uint64_t now, haus_api_response_t &res,
+                         bool supplied, const haus_net_addr_t &addr, std::int32_t category,
+                         std::uint64_t node = 0, std::uint16_t discriminator = 0) {
+    auto &p = hub.pairing;
+    std::int64_t id = 0;
+    if (p.expires <= now) p = {};
+    if (body.find("requestId")) {
+        if (!supplied || !body.hasInt("requestId", id) || !p.id || id != p.id || node != p.node ||
+            discriminator != p.discriminator || category != p.category || addr.port != p.addr.port ||
+            addr.family != p.addr.family || std::memcmp(addr.bytes, p.addr.bytes, sizeof addr.bytes)) {
+            writeError(res, 409U, "pairing_request_stale");
+            return false;
+        }
+        p = {};
+    } else if (p.id) {
+        writeError(res, 409U, "pairing_pending");
+        return false;
+    } else if (!supplied) {
+        std::uint32_t nonce{};
+        if (!haus_hap_random(reinterpret_cast<std::uint8_t *>(&nonce), sizeof nonce) || !nonce) {
+            writeError(res, 503U, "entropy_unavailable");
+            return false;
+        }
+        p = {now + 120000U, node, nonce, discriminator, addr, category};
+        if (hub.on_live) hub.on_live(hub.live_ctx, HAUS_LIVE_PAIRING_REQ, nonce, node ? "matter" : "hap");
+        res.body_len = std::snprintf(res.body, sizeof res.body,
+            "{\"status\":\"code_required\",\"requestId\":%lu}", static_cast<unsigned long>(nonce));
+        res.status = 202U;
+        return false;
+    }
+    return true;
+}
+
+struct CommissionLease {
+    haus_hub_t &hub;
+    explicit CommissionLease(haus_hub_t &h) : hub(h) { hub.commissioning_busy = true; }
+    ~CommissionLease() { hub.commissioning_busy = false; }
+};
+
 inline bool handleCommissioning(haus_hub_t &hub, std::string_view method, std::string_view path, const FlatJson &body,
                                 std::uint64_t nowMs, haus_api_response_t &res) {
     wire::Text w{std::span<char>(res.body, sizeof res.body)};
+    if (method == "GET" && path == "/api/commissioning/requests") {
+        const auto &p = hub.pairing;
+        w.text("{\"requests\":[");
+        if (p.id && p.expires > nowMs) {
+            w.put('{');
+            bool first = true;
+            kvU64(w, first, "requestId", p.id);
+            kvStr(w, first, "protocol", p.node ? "matter" : "hap");
+            if (p.node) {
+                kvU64(w, first, "nodeId", p.node);
+                kvU64(w, first, "discriminator", p.discriminator);
+            } else {
+                char ip[48]{};
+                (void)haus_net_addr_format(&p.addr, ip, sizeof ip);
+                kvStr(w, first, "host", ip);
+                kvU64(w, first, "port", p.addr.port);
+                kvI64(w, first, "homekitCategory", p.category);
+            }
+            w.put('}');
+        }
+        w.text("]}");
+        res.body_len = w.finish();
+        res.status = 200U;
+        return true;
+    }
+    if (method == "POST" && (path == "/api/commissioning/hap" || path == "/api/commissioning/matter") &&
+        hub.commissioning_busy) {
+        writeError(res, 409U, "commissioning_busy");
+        return true;
+    }
     if (method == "POST" && path == "/api/commissioning/matter") {
         if (hub.matter.commission_on_network == nullptr || hub.matter.is_ready == nullptr ||
             !hub.matter.is_ready(hub.matter.ctx)) {
@@ -203,14 +278,22 @@ inline bool handleCommissioning(haus_hub_t &hub, std::string_view method, std::s
             return true;
         }
         std::int64_t nodeId = 0, pin = 0, disc = 0;
-        if (!body.hasInt("nodeId", nodeId) || !body.hasInt("setupPin", pin) || !body.hasInt("discriminator", disc) ||
-            nodeId <= 0 || pin <= 0 || disc < 0 || disc > 4095) {
+        if (!body.hasInt("nodeId", nodeId) || !body.hasInt("discriminator", disc) ||
+            (body.find("setupPin") && (!body.hasInt("setupPin", pin) || pin <= 0 || pin > 99999998)) ||
+            nodeId <= 0 || nodeId > 9007199254740991LL || disc < 0 || disc > 4095) {
             writeError(res, 400U, "invalid_matter_commissioning");
             return true;
         }
         haus_camera_evidence_t ev{};
         ev.homekit_category = -1;
         haus_net_addr_t peerAddr{};
+        for (const auto *meta : hub.device_meta)
+            if (meta && meta->matter_node_id == static_cast<std::uint64_t>(nodeId)) {
+                writeError(res, 409U, "already_commissioned");
+                return true;
+            }
+        if (!claimPairing(hub, body, nowMs, res, pin != 0, peerAddr, -1, nodeId, disc)) return true;
+        CommissionLease lease(hub);
         // Release hub lock across potentially 30-73s Matter PASE/CASE commissioning (§16).
         const haus_matter_port_t mport = hub.matter;
         void (*const unlockFn)(void *) = hub.io_unlock_fn;
@@ -225,14 +308,19 @@ inline bool handleCommissioning(haus_hub_t &hub, std::string_view method, std::s
             writeError(res, 502U, "matter_commissioning_failed");
             return true;
         }
+        const auto rollback = [&]() {
+            if (!mport.remove_node) return;
+            if (unlockFn) unlockFn(lockCtx);
+            (void)mport.remove_node(mport.ctx, static_cast<std::uint64_t>(nodeId));
+            if (lockFn) lockFn(lockCtx);
+        };
         if (peerAddr.family == HAUS_ADDR_NONE) {
             const char *host = body.str("host");
             std::int64_t mport = 5540;
             (void)body.hasInt("port", mport);
             if (host == nullptr || mport <= 0 || mport > 65535 ||
                 !parseIpv4(host, static_cast<std::uint16_t>(mport), peerAddr)) {
-                if (hub.matter.remove_node != nullptr)
-                    (void)hub.matter.remove_node(hub.matter.ctx, static_cast<std::uint64_t>(nodeId));
+                rollback();
                 writeError(res, 502U, "matter_peer_address_unresolved");
                 return true;
             }
@@ -262,14 +350,12 @@ inline bool handleCommissioning(haus_hub_t &hub, std::string_view method, std::s
         std::uint32_t assigned = 0U, signals = 0U;
         const haus_admit_result_t adm = haus_hub_device_add(&hub, &spec, nowMs, &assigned, &signals);
         if (adm == HAUS_ADMIT_CAMERA_REFUSED) {
-            if (hub.matter.remove_node != nullptr)
-                (void)hub.matter.remove_node(hub.matter.ctx, static_cast<std::uint64_t>(nodeId));
+            rollback();
             writeError(res, 409U, "capability_unavailable", "capability", "camera.live");
             return true;
         }
         if (adm != HAUS_ADMIT_OK) {
-            if (hub.matter.remove_node != nullptr)
-                (void)hub.matter.remove_node(hub.matter.ctx, static_cast<std::uint64_t>(nodeId));
+            rollback();
             writeError(res, 400U, "matter_admission_failed");
             return true;
         }
@@ -293,7 +379,7 @@ inline bool handleCommissioning(haus_hub_t &hub, std::string_view method, std::s
         (void)body.hasInt("hapIid", iid);
         (void)body.hasInt("homekitCategory", hkCat);
         haus_net_addr_t addr{};
-        if (!hub.hap_id_ready || host == nullptr || code == nullptr || port <= 0 || port > 65535 ||
+        if (!hub.hap_id_ready || host == nullptr || (body.find("setupCode") && !code) || port <= 0 || port > 65535 ||
             !parseIpv4(host, static_cast<std::uint16_t>(port), addr)) {
             writeError(res, 400U, "invalid_hap_commissioning");
             return true;
@@ -304,6 +390,14 @@ inline bool handleCommissioning(haus_hub_t &hub, std::string_view method, std::s
             writeError(res, 409U, "capability_unavailable", "capability", "camera.live");
             return true;
         }
+        for (const auto &d : hub.devices.slots)
+            if (d.in_use && d.proto == HAUS_PROTO_HAP_IP && d.addr.port == addr.port &&
+                d.addr.family == addr.family && !std::memcmp(d.addr.bytes, addr.bytes, sizeof addr.bytes)) {
+                writeError(res, 409U, "already_commissioned");
+                return true;
+            }
+        if (!claimPairing(hub, body, nowMs, res, code != nullptr, addr, ev.homekit_category)) return true;
+        CommissionLease lease(hub);
         auto *work = static_cast<std::uint8_t *>(std::calloc(1U, HAUS_HAP_WORK_BYTES));
         haus_hap_peer_t peer{};
         haus_hap_error_t err{};

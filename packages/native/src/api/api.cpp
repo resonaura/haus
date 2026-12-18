@@ -33,10 +33,16 @@ void handleDevices(haus_hub_t &hub, std::string_view method, std::string_view pa
     wire::Text w{std::span<char>(res.body, sizeof res.body)};
     std::uint32_t devId = 0U;
     if (method == "GET" && path == "/api/devices") {
+        Page page{};
+        const auto head = hub.store.next_seq ? hub.store.next_seq - 1U : 0U;
+        if (!page.begin(req.query ? req.query : "", head, 500U)) {
+            writeError(res, 409U, "snapshot_changed");
+            return;
+        }
         w.text("{\"devices\":[");
         bool firstDev = true;
         for (const auto &d : hub.devices.slots) {
-            if (d.in_use == 0U) continue;
+            if (d.in_use == 0U || !page.include(w)) continue;
             const auto *m = haus_hub_device_meta(&hub, d.device_id);
             if (!firstDev) w.put(',');
             firstDev = false;
@@ -72,15 +78,13 @@ void handleDevices(haus_hub_t &hub, std::string_view method, std::string_view pa
             w.text(",\"availability\":");
             json::string(w, avail);
             w.text(",\"capabilities\":[{\"id\":\"on_off\",\"kind\":\"on_off\",\"operations\":[\"read\",\"write\"]}");
-            if (isLight) {
+            if (d.proto == HAUS_PROTO_WLED_HTTP) {
                 w.text(",{\"id\":\"brightness\",\"kind\":\"brightness\",\"operations\":[\"read\",\"write\"],"
                        "\"minimum\":0,\"maximum\":255}");
             }
             w.text("]}]}");
         }
-        w.text("]}");
-        res.status = 200U;
-        res.body_len = w.finish();
+        page.finish(w, head, res);
         return;
     }
     if (method == "POST" && path == "/api/devices") {
@@ -276,12 +280,30 @@ void haus_api_handle(haus_hub_t *hub, const haus_api_request_t *req, haus_api_re
         return;
     }
     // Server-side capability enforcement (§17/§18): cameras & NVR are never served on Nano/Mini.
+    // Optional compare-and-set for existing CRUD routes. Never trust client clocks.
+    std::string_view expected;
+    if (method != "GET" && req->query && queryParam(req->query, "ifConfig", expected)) {
+        const auto seq = wire::integer(expected);
+        const auto head = hub->store.next_seq ? hub->store.next_seq - 1U : 0U;
+        if (!seq || *seq < 0 || static_cast<std::uint64_t>(*seq) != head) {
+            writeError(*res, 409U, "config_revision_conflict");
+            return;
+        }
+    }
     if (path.size() >= 12U && std::string_view(path.data(), 12U) == "/api/cameras" &&
         !haus_design_serves(hub->caps.design_mask, HAUS_CAP_CAMERA_LIVE)) {
         writeError(*res, 409U, "capability_unavailable", "capability", "camera.live");
         return;
     }
     wire::Text w{std::span<char>(res->body, sizeof res->body)};
+    struct NotifyConfig {
+        haus_hub_t &hub;
+        std::uint64_t before;
+        ~NotifyConfig() {
+            if (hub.store.next_seq != before && hub.on_live)
+                hub.on_live(hub.live_ctx, HAUS_LIVE_DEVICE_CHANGE, 0U, "config");
+        }
+    } config{*hub, hub->store.next_seq};
     if (method == "GET" && path == "/api/capabilities") {
         writeCapabilitiesManifest(*hub, *req, *res);
         return;
@@ -436,21 +458,32 @@ void haus_api_handle(haus_hub_t *hub, const haus_api_request_t *req, haus_api_re
         std::size_t len = 0U;
         if (hub->store.mounted &&
             haus_domain_get(&hub->store, HAUS_REC_PREFERENCES, "hub", reinterpret_cast<std::uint8_t *>(res->body),
-                            sizeof res->body - 1U, &len, nullptr) == HAUS_STORE_OK) {
+                            HAUS_DOMAIN_MAX_VAL, &len, nullptr) == HAUS_STORE_OK) {
             res->body[len] = '\0';
             res->body_len = len;
         } else {
             w.text("{}");
             res->body_len = w.finish();
         }
+        if (queryHasTrue(req->query, "envelope")) {
+            char prefix[96];
+            const auto n = std::snprintf(prefix, sizeof prefix, "{\"revision\":\"%llu\",\"value\":",
+                static_cast<unsigned long long>(hub->store.next_seq ? hub->store.next_seq - 1U : 0U));
+            std::memmove(res->body + n, res->body, res->body_len);
+            std::memcpy(res->body, prefix, n);
+            res->body_len += n;
+            res->body[res->body_len++] = '}';
+            res->body[res->body_len] = '\0';
+        }
         res->status = 200U;
         return;
     }
     if (method == "PATCH" && path == "/api/preferences" && req->body != nullptr && req->body_len > 0U &&
         req->body_len <= HAUS_DOMAIN_MAX_VAL) {
-        if (hub->store.mounted) {
-            (void)haus_domain_put(&hub->store, HAUS_REC_PREFERENCES, "hub",
-                                  reinterpret_cast<const std::uint8_t *>(req->body), req->body_len, false, nullptr);
+        if (!hub->store.mounted || haus_domain_put(&hub->store, HAUS_REC_PREFERENCES, "hub",
+                reinterpret_cast<const std::uint8_t *>(req->body), req->body_len, false, nullptr) != HAUS_STORE_OK) {
+            writeError(*res, 503U, "preferences_store_failed");
+            return;
         }
         std::memcpy(res->body, req->body, req->body_len);
         res->body[req->body_len] = '\0';

@@ -5,6 +5,7 @@ import type { TransportEntityState } from './contract.js';
 export interface PendingPairingRequest {
   readonly sessionId: string;
   readonly challengeCode: string;
+  readonly approved?: boolean;
   readonly createdAt?: number;
   readonly expiresAt?: string;
 }
@@ -344,6 +345,34 @@ export class AlertsMonitor {
     );
     this.setState({ ...this.snapshot, persistent });
     await this.refresh();
+  }
+
+  async approvePairing(sessionId: string): Promise<void> {
+    const transport = this.transport;
+    const pending = this.snapshot.activePairing;
+    if (
+      !transport?.connected ||
+      !transport.management ||
+      !pending ||
+      pending.sessionId !== sessionId ||
+      pending.approved !== false
+    )
+      return;
+    try {
+      await transport.management({
+        method: 'POST',
+        path: 'auth/pairing-requests/approve',
+        data: { sessionId, role: 'member' },
+      });
+    } catch {
+      if (transport === this.transport)
+        this.setState({
+          ...this.snapshot,
+          error: 'Could not approve pairing. Check the request again.',
+        });
+      return;
+    }
+    if (transport === this.transport) await this.refresh();
   }
 
   async dismissPairing(sessionId: string): Promise<void> {

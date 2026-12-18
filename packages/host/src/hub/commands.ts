@@ -439,3 +439,27 @@ export function pairingDismissSessionId(message: Record<string, unknown>): strin
   }
   return /^pairing-(.+)$/.exec(message.service_data.notification_id)?.[1];
 }
+
+export function commissioningNotifications(prompts: unknown) {
+  if (!isRecord(prompts) || !Array.isArray(prompts.requests)) return [];
+  return prompts.requests.filter(isRecord).map((p) => ({
+    notification_id: 'commission-' + p.requestId,
+    title: 'Accessory pairing',
+    message:
+      (p.protocol === 'matter' ? 'Matter' : 'HomeKit') +
+      ' setup code required. Open device commissioning to continue.',
+  }));
+}
+
+export async function activateEmbeddedScenes(
+  message: Record<string, unknown>,
+  resolve: (id: unknown) => unknown,
+  activate: (id: string) => Promise<unknown>,
+) {
+  const target = isRecord(message.target) ? message.target.entity_id : undefined;
+  const scenes = (Array.isArray(target) ? target : [target]).map((id) => resolve(id));
+  if (!scenes.length || scenes.some((id) => !id)) throw new Error('missing_scene');
+  const executions = [];
+  for (const id of scenes) executions.push(await activate(String(id)));
+  return executions;
+}

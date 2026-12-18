@@ -357,6 +357,31 @@ int main() {
     }
     assert(haus_auto_active_rule_count(&hub->automations) == HAUS_MAX_RULES);
     logHeap("full_wroom_loaded");
+    for (const auto &path : {"/api/devices", "/api/sync/snapshot"}) {
+        std::string after, query = "stream=config&limit=7";
+        unsigned count = 0, pages = 0;
+        do {
+            auto response = callApi(*hub, "GET", path, nullptr, adminTok.c_str(), query.c_str(), nullptr);
+            assert(response.status == 200U && response.body_len && response.body[response.body_len - 1U] == '}');
+            const std::string_view data(response.body, response.body_len);
+            const auto key = path[5] == 'd' ? "\"numericId\":" : "\"kind\":\"device\"";
+            for (auto i = data.find(key); i != std::string_view::npos; i = data.find(key, i + 1)) ++count;
+            after = jsonField(response, "after");
+            query = "stream=config&limit=7&after=" + after;
+            assert(++pages < 32);
+        } while (!after.empty());
+        assert(pages > 1 && count == hub->devices.count);
+        assert(callApi(*hub, "GET", path, nullptr, adminTok.c_str(), "stream=config&after=0.1", nullptr).status == 409U);
+    }
+
+    // Device B's first report after activity on A must advance the shared cursor.
+    for (unsigned i = 0; i < 4; ++i)
+        (void)haus_hub_report_state(hub, 1U, HAUS_PROP_LEVEL, 91 + i, 1U, 9000 + i, 9000 + i);
+    const auto snap = callApi(*hub, "GET", "/api/sync/snapshot", nullptr, adminTok.c_str(), "stream=state", nullptr);
+    const auto since = "stream=state&cursor=" + jsonField(snap, "cursor");
+    assert(haus_hub_report_state(hub, 2U, HAUS_PROP_LEVEL, 123, 1U, 9500, 9500));
+    const auto delta = callApi(*hub, "GET", "/api/sync/changes", nullptr, adminTok.c_str(), since.c_str(), nullptr);
+    assert(delta.status == 200 && std::strstr(delta.body, "\"endpointId\":\"2\"") && std::strstr(delta.body, "\"level\":123"));
 
     // 4. Churn & error-path resilience (50 cycles: API, commands, polls, MQTT fail release, add/remove churn).
     const haus_net_addr_t badBroker = haus_addr_ipv4(127U, 0U, 0U, 1U, 1U);

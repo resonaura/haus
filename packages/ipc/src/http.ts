@@ -55,16 +55,24 @@ export class SecureHttpClient {
     if (url.protocol !== 'https:' || url.origin !== trust.origin || url.username || url.password)
       throw new Error('invalid_secure_http_origin');
     this.agent = new VerifiedAgent(trust);
+    this.fetch = agentFetch(trust.origin, this.agent);
   }
 
   get security(): ConnectionSecurity | undefined {
     return this.agent.security;
   }
 
-  readonly fetch: HttpFetch = async (input, init) => {
+  readonly fetch: HttpFetch;
+  close(): void {
+    this.agent.destroy();
+  }
+}
+
+export function agentFetch(origin: string, agent: Agent): HttpFetch {
+  return async (input, init) => {
     const source = new Request(input, init);
     const url = new URL(source.url);
-    if (url.origin !== this.trust.origin || url.username || url.password)
+    if (url.origin !== origin || url.username || url.password)
       throw new Error('secure_http_origin_changed');
     source.signal.throwIfAborted();
     return new Promise<Response>((resolve, reject) => {
@@ -72,10 +80,12 @@ export class SecureHttpClient {
       source.headers.forEach((value, name) => {
         headers[name] = value;
       });
+      if (typeof init?.body === 'string')
+        headers['content-length'] = String(Buffer.byteLength(init.body));
       headers['accept-encoding'] ??= 'identity';
       const outgoing = request(
         url,
-        { method: source.method, headers, agent: this.agent, signal: source.signal },
+        { method: source.method, headers, agent, signal: source.signal },
         (incoming) => {
           const responseHeaders = new Headers();
           for (const [name, value] of Object.entries(incoming.headers)) {
@@ -137,8 +147,4 @@ export class SecureHttpClient {
       } else outgoing.end();
     });
   };
-
-  close(): void {
-    this.agent.destroy();
-  }
 }

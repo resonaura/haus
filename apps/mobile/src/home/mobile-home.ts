@@ -6,18 +6,15 @@
  */
 
 import { OptimisticState } from '@haus/core/optimistic';
-import {
-  defaults,
-  sanitizePreferences,
-  sharedPreferencePatch,
-  type Preferences,
-} from '@haus/core/preferences';
+import { defaults, sanitizePreferences, sharedPreferencePatch } from '@haus/core/preferences';
 import { Auth, openHaTransport, type AuthData, type HaTransport } from '@haus/ha/ha-transport';
 import { HaIngressHelperPort } from '@haus/ha/helper-ingress';
-import { createHausHomeStore, type HausHomeStore } from '@haus/ha/store';
+import { createHausHomeStore } from '@haus/ha/store';
 import { fetch as nativeFetch } from 'expo/fetch';
 import { mobilePersistence } from '../storage/native-persistence';
 import type { HaSession } from '../storage/mobile-persistence';
+import type { MobileHomeRuntime } from './runtime.js';
+export type { MobileHomeRuntime } from './runtime.js';
 
 import {
   decodeHaSnapshot as decodeMobileSnapshot,
@@ -36,23 +33,6 @@ function authData(session: HaSession): AuthData {
     access_token: '',
     expires_in: 0,
   };
-}
-
-export interface MobileHomeRuntime {
-  store: HausHomeStore;
-  session: HaSession;
-  readonly preferences: Preferences;
-  subscribePreferences(listener: () => void): () => void;
-  patchPreferences?: (patch: Partial<Preferences>) => Promise<void>;
-  requestHub?: (
-    method: 'GET' | 'POST' | 'PATCH',
-    path: string,
-    body?: Record<string, unknown>,
-  ) => Promise<unknown>;
-  setActive(active: boolean): void;
-  reconnect(): Promise<void>;
-  logout(): Promise<void>;
-  dispose(): void;
 }
 
 export async function openMobileHome(

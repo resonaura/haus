@@ -1,5 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import type { HubIntegrationFlowManager } from '../flows.js';
+import { handleHubMqttExports } from './hub-requests.js';
+import type { HubRulesBridge } from './hub-automations.js';
+import { isRecord } from '../types.js';
+import type { HubApps } from '../apps.js';
+import type { HubCommissioningClient } from '../commissioning.js';
+import type { HubHomeKitPublishing } from '../homekit-publishing.js';
+import { handleHubHueDiagnostics } from './hub-hue-diagnostics.js';
 import { handleHubMediaManagement } from '@haus/core/media';
 
 type Api = (path: string, init?: { method?: string; body?: unknown }) => Promise<unknown>;
@@ -31,4 +39,46 @@ export async function forwardHubManagement(
   if (Object.keys(body).length === 0) throw new Error('Invalid cluster node update.');
   const target = `/api/cluster/nodes/${encodeURIComponent(node[1]!)}`;
   return { handled: true, result: await api(target, { method: 'PATCH', body }) };
+}
+
+export async function routeManagement(
+  input: unknown,
+  ctx: {
+    embedded: boolean;
+    api: Api;
+    appClient: HubApps;
+    homekitClient: HubHomeKitPublishing;
+    commissioningClient: HubCommissioningClient;
+    flows: HubIntegrationFlowManager;
+    rules: HubRulesBridge;
+  },
+): Promise<unknown> {
+  if (isRecord(input) && typeof input.path === 'string') {
+    if (ctx.embedded && !input.path.startsWith('config/'))
+      return ctx.api('/api/' + input.path, {
+        method: typeof input.method === 'string' ? input.method : 'GET',
+        body: input.data,
+      });
+    if (input.path === 'auth/pairing-requests') return ctx.api('/api/auth/pairing-requests');
+    if (input.path === 'auth/pairing-requests/dismiss')
+      return ctx.api('/api/auth/pairing-requests/dismiss', { method: 'POST', body: input.data });
+    if (/^apps(?:\/|$)/.test(input.path)) return ctx.appClient.request(input);
+    if (/^homekit(?:\/|$)/.test(input.path)) return ctx.homekitClient.request(input);
+    const hueDiagnostics = await handleHubHueDiagnostics(input.method, input.path, (path) =>
+      ctx.api(path),
+    );
+    if (hueDiagnostics.handled) return hueDiagnostics.result;
+    const mqttExports = await handleHubMqttExports(input.method, input.path, input.data, (p, i) =>
+      ctx.api(p, i),
+    );
+    if (mqttExports.handled) return mqttExports.result;
+    if (/^commissioning(?:\/|$)/.test(input.path)) return ctx.commissioningClient.request(input);
+    const hub = await forwardHubManagement(input.method, input.path, input.data, (p, i) =>
+      ctx.api(p, i),
+    );
+    if (hub.handled) return hub.result;
+    const ruleMgmt = await ctx.rules.management(input);
+    if (ruleMgmt.handled) return ruleMgmt.result;
+  }
+  return ctx.flows.handleManagement(input);
 }

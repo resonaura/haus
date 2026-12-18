@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 /*
- * Autonomous embedded Hub runtime composition (C ABI).
  * Unites the Native Core subsystems—domain storage, history journal, local auth/provisioning,
  * device admission & registry, state cache, adaptive network scheduler, automation engine,
  * Wi-Fi recovery FSM (CSPRNG-seeded), MQTT client, persisted HomeKit pairings, pluggable
@@ -318,6 +317,9 @@ typedef struct {
     uint64_t next_trigger_seq;
     uint32_t next_device_id;
     uint32_t boot_count;
+    uint32_t state_delete_revision;
+    bool commissioning_busy;
+    haus_commission_prompt_t pairing;
     uint32_t caps_rev;
     uint32_t poll_ok_count;
     uint32_t poll_err_count;

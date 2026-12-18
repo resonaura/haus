@@ -125,6 +125,19 @@ inline bool sceneUpsertImpl(haus_hub_t &h, const haus_scene_t &sc) {
     return ok;
 }
 
+inline bool nameScene(haus_hub_t &hub, std::uint32_t id, const char *name) {
+    auto *meta = ensureSceneMeta(hub);
+    if (!meta) return false;
+    for (std::size_t i = 0; i < HAUS_MAX_SCENES; ++i)
+        if (hub.automations.scene_used[i] && hub.automations.scenes[i].scene_id == id) {
+            const auto *label = name ? name : meta[i].name;
+            if (!*label || sceneLabel(hub, id, meta[i], label)) return true;
+            meta[i].name[0] = '\0';
+            return false;
+        }
+    return false;
+}
+
 inline bool sceneDeleteImpl(haus_hub_t &h, std::uint32_t sceneId) {
     if (sceneId == 0U) return false;
     bool found = false;
@@ -142,7 +155,10 @@ inline bool sceneDeleteImpl(haus_hub_t &h, std::uint32_t sceneId) {
     if (!h.store.mounted) return true;
     char key[24];
     makeIdKey(key, "sc:", sceneId);
-    return haus_domain_delete(&h.store, HAUS_REC_SCENE, key, nullptr) == HAUS_STORE_OK;
+    if (haus_domain_delete(&h.store, HAUS_REC_SCENE, key, nullptr) != HAUS_STORE_OK) return false;
+    makeIdKey(key, "label:", sceneId);
+    (void)haus_domain_delete(&h.store, HAUS_REC_PREFERENCES, key, nullptr);
+    return true;
 }
 
 inline bool hapStorePeerImpl(haus_hub_t &h, std::uint32_t devId, const haus_hap_peer_t &peer) {

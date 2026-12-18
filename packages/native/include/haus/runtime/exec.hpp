@@ -38,8 +38,12 @@ inline bool applyStateDirect(haus_hub_t &h, std::uint32_t devId, std::uint16_t p
         return false;
     }
 
+    // The state codec counts individual endpoint changes. Sync cursors advance
+    // on the Hub sequence, including reachability and optimistic reconciliation.
+    bool notify = !slot->available;
     slot->available = 1U;
     if (auto *meta = findMeta(h, devId)) {
+        notify = notify || (propId < 4U && (meta->optimistic_mask & (1U << propId)));
         if (propId < 4U) meta->optimistic_mask &= static_cast<std::uint8_t>(~(1U << propId));
     }
     if (auto *dev = findDevice(h, devId)) {
@@ -47,7 +51,12 @@ inline bool applyStateDirect(haus_hub_t &h, std::uint32_t devId, std::uint16_t p
         if (propId == HAUS_PROP_ON_OFF) dev->last_on_off = val != 0 ? 1U : 0U;
     }
     const auto trace = matchReport(h, devId, propId, val, eventTsMs, nowMs);
+    if (changed) slot->rev = h.state.home_revision;
     if (!changed && had) {
+        if (notify) {
+            slot->rev = ++h.state.home_revision;
+            emitLive(h, HAUS_LIVE_STATE_DELTA, devId, "availability");
+        }
         ++h.event_stats.skipped_unchanged;
         return false;
     }
@@ -202,7 +211,16 @@ inline bool commitExecResultImpl(haus_hub_t &h, const haus_exec_dispatch_t &job,
             }
         } else {
             ++h.poll_err_count;
-            if (dev != nullptr) dev->online = 0U;
+            if (dev != nullptr) {
+                dev->online = 0U;
+                for (auto &s : h.state.slots)
+                    if (s.in_use && s.endpoint_id == job.device_id && s.available) {
+                        s.available = 0U;
+                        s.rev = ++h.state.home_revision;
+                        emitLive(h, HAUS_LIVE_STATE_DELTA, job.device_id, "offline");
+                        break;
+                    }
+            }
         }
         (void)haus_poll_record_result(&h.sched, job.device_id, nowMs, ok, changed);
     }
@@ -224,7 +242,14 @@ inline haus_admit_result_t deviceAddImpl(haus_hub_t &h, const haus_hub_device_sp
 
     auto *dev = findDevice(h, id);
     auto *meta = allocMeta(h, id);
-    if (dev == nullptr || meta == nullptr) return HAUS_ADMIT_INVALID;
+    if (dev == nullptr) return HAUS_ADMIT_INVALID;
+    const auto rollback = [&]() {
+        freeMetaById(h, id);
+        *dev = {};
+        if (h.devices.count) --h.devices.count;
+        return HAUS_ADMIT_INVALID;
+    };
+    if (meta == nullptr) return rollback();
     copyStr(meta->name, sizeof meta->name, spec.name != nullptr ? spec.name : "Device");
     copyStr(meta->room_id, sizeof meta->room_id, spec.room_id);
     meta->channel = spec.channel;
@@ -248,10 +273,12 @@ inline haus_admit_result_t deviceAddImpl(haus_hub_t &h, const haus_hub_device_sp
         makeIdKey(key, "dev:", id);
         std::array<std::uint8_t, kDevRecBytes> enc{};
         encodeDevice(*dev, *meta, enc);
-        (void)haus_domain_put(&h.store, HAUS_REC_DEVICE, key, enc.data(), enc.size(), false, &meta->config_seq);
-        if (meta->has_credential) {
-            (void)haus_domain_put(&h.store, HAUS_REC_CREDENTIAL, key, spec.credential, spec.credential_len, true,
-                                  nullptr);
+        if (meta->has_credential &&
+            haus_domain_put(&h.store, HAUS_REC_CREDENTIAL, key, spec.credential, spec.credential_len, true, nullptr) != HAUS_STORE_OK)
+            return rollback();
+        if (haus_domain_put(&h.store, HAUS_REC_DEVICE, key, enc.data(), enc.size(), false, &meta->config_seq) != HAUS_STORE_OK) {
+            if (meta->has_credential) (void)haus_domain_delete(&h.store, HAUS_REC_CREDENTIAL, key, nullptr);
+            return rollback();
         }
     }
     (void)haus_poll_register(&h.sched, id, laneForProto(spec.proto), false, spec.proto == HAUS_PROTO_MQTT, nowMs);

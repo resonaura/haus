@@ -6,6 +6,7 @@ export type HubSecurityState = 'hybrid-verified' | 'legacy-restricted' | 'unknow
 export type HubSecurityMigration = 'upgraded' | 'unavailable' | 'deferred' | 'already-secure';
 
 export interface HubSecuritySnapshot {
+  readonly embedded?: boolean;
   readonly security?: ConnectionSecurity;
   readonly securityState?: HubSecurityState;
   readonly securityMigration?: HubSecurityMigration;
@@ -55,6 +56,16 @@ export function describeHubSecurity(snapshot: HubSecuritySnapshot | undefined): 
       detail: `${snapshot.security.protocol} · ${snapshot.security.negotiatedGroup}${groupEvidence} · ${authentication}`,
     };
   }
+  if (
+    snapshot?.embedded &&
+    snapshot.security?.certificateAuthenticated &&
+    snapshot.security.keyEstablishment === 'classical' &&
+    snapshot.security.peerFingerprint256
+  )
+    return {
+      title: 'Encrypted · classical TLS',
+      detail: 'Certificate pinned. Post-quantum pairing unavailable.',
+    };
   if (snapshot?.securityState === 'legacy-restricted') {
     const detail =
       snapshot.securityMigration === 'deferred'
