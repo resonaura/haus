@@ -176,9 +176,17 @@ inline haus_mqtt_client_t *ensureMqtt(haus_hub_t &h) {
     return h.mqtt;
 }
 
-inline void releaseMqtt(haus_hub_t &h) {
+inline void releaseMqtt(haus_hub_t &h, bool shutdown = false) {
+    if (h.mqtt_busy) { h.mqtt_reset = true; return; }
+    h.mqtt_reset = false;
     if (h.mqtt == nullptr) return;
-    if (h.mqtt->connected) haus_mqtt_disconnect(h.mqtt);
+    if (h.mqtt->connected) {
+        h.mqtt_busy = true;
+        if (!shutdown && h.io_unlock_fn) h.io_unlock_fn(h.io_lock_ctx);
+        haus_mqtt_disconnect(h.mqtt);
+        if (!shutdown && h.io_lock_fn) h.io_lock_fn(h.io_lock_ctx);
+        h.mqtt_busy = h.mqtt_reset = false;
+    }
     crypto::zeroize(std::span<std::uint8_t>(reinterpret_cast<std::uint8_t *>(h.mqtt), sizeof(haus_mqtt_client_t)));
     std::free(h.mqtt);
     h.mqtt = nullptr;
@@ -215,7 +223,7 @@ inline void removeDeviceStateAndPeers(haus_hub_t &h, std::uint32_t devId) {
 }
 
 inline void releaseAllDynamic(haus_hub_t &h) {
-    releaseMqtt(h);
+    releaseMqtt(h, true);
     for (auto *&slot : h.device_meta) freeMetaSlot(slot);
     if (h.rooms != nullptr) {
         std::free(h.rooms);
@@ -229,6 +237,8 @@ inline void releaseAllDynamic(haus_hub_t &h) {
         std::free(h.schedules);
         h.schedules = nullptr;
     }
+    std::free(h.scene_runtime);
+    h.scene_runtime = nullptr;
     if (h.scene_meta != nullptr) {
         std::free(h.scene_meta);
         h.scene_meta = nullptr;

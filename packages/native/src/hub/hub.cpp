@@ -48,23 +48,6 @@ bool hubReadState(void *ctx, uint32_t ep, uint16_t prop, int32_t *out) {
 haus_cmd_result_t hubDispatchCmd(void *ctx, uint64_t, const haus_device_cmd_t *cmd) {
     auto *h = static_cast<haus_hub_t *>(ctx);
     if (h == nullptr || cmd == nullptr) return HAUS_CMD_FAILED;
-    if (h->on_exec_wake != nullptr && h->exec != nullptr) {
-        haus_hub_cmd_req_t req{};
-        req.device_id = cmd->endpoint_id;
-        req.command_id = cmd->command_id;
-        req.arg_i32 = cmd->arg_i32;
-        req.actor_id = HAUS_ACTOR_SYSTEM_AUTO;
-        req.priority = HAUS_PRIO_AUTOMATION;
-        req.deadline_ms = 8000U;
-        req.max_retries = 2U;
-        const haus_action_state_t st = haus_hub_action_submit(h, &req, h->clock.mono_ms, nullptr, nullptr);
-        if (st == HAUS_ACT_QUEUED) {
-            ++h->event_stats.actions_admitted;
-            return HAUS_CMD_OK;
-        }
-        ++h->event_stats.actions_rejected;
-        return HAUS_CMD_FAILED;
-    }
     return haus_hub_device_command(h, cmd->endpoint_id, cmd->command_id, cmd->arg_i32, h->clock.mono_ms);
 }
 
@@ -154,6 +137,10 @@ bool haus_hub_boot(haus_hub_t *hub, const haus_hub_config_t *cfg, uint64_t now_m
         return false;
     }
 
+    hub->automations.admit_step = admitStep;
+    hub->exec->observer_ctx = hub;
+    hub->exec->on_settle = observeAction;
+    hub->exec->session_ready = sessionReady;
     loadPersistedDomain(*hub, now_ms);
     hub->auto_index_dirty = true;
     (void)haus_exec_recover(hub->exec, now_ms, deviceExistsCb, hub);
@@ -235,7 +222,10 @@ haus_action_state_t haus_hub_action_submit(haus_hub_t *hub, const haus_hub_cmd_r
     s.scene_id = req->scene_id;
     s.deadline_ms = req->deadline_ms != 0U ? req->deadline_ms : 10000U;
     s.max_retries = req->max_retries;
-    const haus_action_state_t st = haus_exec_submit(hub->exec, &s, now_ms, out_action_id, out_reason);
+    std::uint64_t id = 0;
+    const haus_action_state_t st = haus_exec_submit(hub->exec, &s, now_ms, &id, out_reason);
+    if (out_action_id) *out_action_id = id;
+    if (st == HAUS_ACT_QUEUED) setTrace(*hub, id, nullptr);
     if (st == HAUS_ACT_QUEUED && hub->on_exec_wake != nullptr) hub->on_exec_wake(hub->exec_wake_ctx);
     return st;
 }
@@ -255,6 +245,15 @@ bool haus_hub_exec_claim(haus_hub_t *hub, uint64_t now_ms, haus_exec_dispatch_t 
         (void)haus_exec_complete(hub->exec, out_job->action_id, out_job->attempt_token, HAUS_IO_FAIL_PERMANENT, 0U,
                                  now_ms);
         return false;
+    }
+    if (out_job->op_kind == HAUS_EXEC_OP_COMMAND && out_job->lane == HAUS_LANE_MQTT) {
+        hub->mqtt_busy = true;
+        out_target->mqtt_session = hub->mqtt;
+    }
+    if (out_job->command_id == HAUS_CMD_TOGGLE) {
+        out_job->arg_i32 = out_target->last_on_off ? 0 : 1;
+        for (auto &a : hub->exec->actions)
+            if (a.action_id == out_job->action_id) a.arg_i32 = out_job->arg_i32;
     }
     return true;
 }
@@ -326,7 +325,10 @@ haus_cmd_result_t haus_hub_device_command(haus_hub_t *hub, uint32_t device_id, u
 }
 
 bool haus_hub_poll_device(haus_hub_t *hub, uint32_t device_id, uint64_t now_ms) {
-    return hub != nullptr && hub->booted && pollDeviceInlineImpl(*hub, device_id, now_ms);
+    if (!hub || !hub->booted) return false;
+    const bool ok = pollDeviceInlineImpl(*hub, device_id, now_ms);
+    drainInline(*hub, now_ms);
+    return ok;
 }
 
 bool haus_hub_room_upsert(haus_hub_t *hub, const char *room_id, const char *name) {
@@ -371,7 +373,7 @@ bool haus_hub_journal_ack(haus_hub_t *hub, uint64_t acked_seq, const char *provi
 }
 
 bool haus_hub_scene_activate(haus_hub_t *hub, uint32_t scene_id, uint64_t now_ms) {
-    return hub != nullptr && hub->booted && sceneActivateInlineImpl(*hub, scene_id, now_ms);
+    return hub != nullptr && hub->booted && sceneActivateImpl(*hub, scene_id, now_ms);
 }
 
 bool haus_hub_rule_upsert(haus_hub_t *hub, const haus_rule_t *rule) {

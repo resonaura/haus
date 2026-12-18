@@ -75,6 +75,7 @@ inline void settleAction(haus_exec_t &ex, haus_action_t &a, haus_action_state_t 
     default: ++ex.stats.failed; break;
     }
 
+    if (ex.on_settle != nullptr) ex.on_settle(ex.observer_ctx, &a);
     if ((a.flags & HAUS_EXEC_FLAG_PERSISTED) != 0U) {
         sched_journal::removeDurable(ex.store, a.action_id);
         a.flags = static_cast<std::uint8_t>(a.flags & ~HAUS_EXEC_FLAG_PERSISTED);
@@ -98,6 +99,7 @@ inline bool hasEarlierQueuedOnDevice(const haus_exec_t &ex, const haus_action_t 
     for (const auto &other : ex.actions) {
         if (other.in_use == 0U || other.state != HAUS_ACT_QUEUED || other.device_id != cand.device_id) continue;
         if (other.action_id < cand.action_id) {
+            if (cand.op_kind == HAUS_EXEC_OP_COMMAND && other.op_kind != HAUS_EXEC_OP_COMMAND) continue;
             if (other.op_kind == HAUS_EXEC_OP_COMMAND || cand.op_kind == HAUS_EXEC_OP_COMMAND ||
                 (other.flags & HAUS_EXEC_FLAG_BARRIER) != 0U || (cand.flags & HAUS_EXEC_FLAG_BARRIER) != 0U)
                 return true;

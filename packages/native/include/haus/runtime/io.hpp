@@ -41,6 +41,9 @@ inline bool snapshotIoTarget(const haus_hub_t &hub, std::uint32_t devId, haus_hu
     out.channel = meta->channel;
     out.proto_ver = meta->proto_ver;
     out.last_on_off = dev->last_on_off;
+    if (meta->optimistic_mask & (1U << HAUS_PROP_ON_OFF))
+        for (const auto &slot : hub.state.slots)
+            if (slot.in_use && slot.endpoint_id == devId) out.last_on_off = slot.desired[HAUS_PROP_ON_OFF] != 0;
     out.policy = hub.policy;
     out.addr = dev->addr;
     std::memcpy(out.stable_id, dev->stable_id, sizeof out.stable_id);
@@ -84,7 +87,9 @@ inline void zeroizeIoTarget(haus_hub_io_target_t &t) {
 
 inline haus_io_outcome_t execTargetCommandUnlocked(const haus_hub_io_target_t &t, std::uint16_t cmdId,
                                                    std::int32_t arg, std::uint32_t timeoutMs) {
-    if (!t.valid) return HAUS_IO_FAIL_PERMANENT;
+    if (!t.valid || (cmdId == HAUS_CMD_SET_LEVEL && t.proto != HAUS_PROTO_WLED_HTTP) ||
+        (cmdId != HAUS_CMD_SET_LEVEL && cmdId != HAUS_CMD_SET_ON_OFF && cmdId != HAUS_CMD_TOGGLE))
+        return HAUS_IO_FAIL_PERMANENT;
     const bool on = cmdId == HAUS_CMD_TOGGLE ? (t.last_on_off == 0U) : (arg != 0);
     const auto level = static_cast<std::uint8_t>(arg < 0 ? 0 : (arg > 255 ? 255 : arg));
     const std::uint32_t ioMs = timeoutMs > 0U && timeoutMs < 1500U ? timeoutMs : 1500U;
@@ -104,7 +109,7 @@ inline haus_io_outcome_t execTargetCommandUnlocked(const haus_hub_io_target_t &t
         std::free(resp);
         if (ok && code >= 200 && code < 300) return HAUS_IO_ACK;
         if (ok && code >= 400 && code < 500) return HAUS_IO_FAIL_PERMANENT;
-        return ok ? HAUS_IO_FAIL_BEFORE_SEND : HAUS_IO_TIMEOUT_AMBIGUOUS;
+        return HAUS_IO_TIMEOUT_AMBIGUOUS;
     }
     case HAUS_PROTO_SHELLY_GEN1: {
         char path[64];
@@ -116,7 +121,7 @@ inline haus_io_outcome_t execTargetCommandUnlocked(const haus_hub_io_target_t &t
         std::free(resp);
         if (ok && code >= 200 && code < 300) return HAUS_IO_ACK;
         if (ok && code >= 400 && code < 500) return HAUS_IO_FAIL_PERMANENT;
-        return ok ? HAUS_IO_FAIL_BEFORE_SEND : HAUS_IO_TIMEOUT_AMBIGUOUS;
+        return HAUS_IO_TIMEOUT_AMBIGUOUS;
     }
     case HAUS_PROTO_SHELLY_GEN2: {
         char body[64];
@@ -131,7 +136,7 @@ inline haus_io_outcome_t execTargetCommandUnlocked(const haus_hub_io_target_t &t
         std::free(resp);
         if (ok && code >= 200 && code < 300) return HAUS_IO_ACK;
         if (ok && code >= 400 && code < 500) return HAUS_IO_FAIL_PERMANENT;
-        return ok ? HAUS_IO_FAIL_BEFORE_SEND : HAUS_IO_TIMEOUT_AMBIGUOUS;
+        return HAUS_IO_TIMEOUT_AMBIGUOUS;
     }
     case HAUS_PROTO_MATTER_WIFI:
     case HAUS_PROTO_MATTER_EXT_THREAD:
@@ -208,9 +213,13 @@ inline haus_io_outcome_t execTargetCommandUnlocked(const haus_hub_io_target_t &t
         haus_esphome_close(&cli);
         return ok ? HAUS_IO_ACK : HAUS_IO_TIMEOUT_AMBIGUOUS;
     }
-    case HAUS_PROTO_MQTT:
-        // MQTT shares the hub's broker socket; executed under short lock during commit phase.
-        return t.has_mqtt_topic ? HAUS_IO_ACK : HAUS_IO_FAIL_PERMANENT;
+    case HAUS_PROTO_MQTT: {
+        if (!t.has_mqtt_topic) return HAUS_IO_FAIL_PERMANENT;
+        if (!t.mqtt_session || !t.mqtt_session->connected) return HAUS_IO_FAIL_BEFORE_SEND;
+        const auto *data = reinterpret_cast<const std::uint8_t *>(on ? "ON" : "OFF");
+        return haus_mqtt_publish(t.mqtt_session, t.mqtt_cmd_topic, data, on ? 2U : 3U, 1U, false)
+                   ? HAUS_IO_ACK : HAUS_IO_TIMEOUT_AMBIGUOUS;
+    }
     default: return HAUS_IO_FAIL_PERMANENT;
     }
 }
@@ -364,17 +373,6 @@ inline void recordDesiredOptimistic(haus_hub_t &h, const haus_local_device_t &de
                                   cmdId == HAUS_CMD_SET_LEVEL ? 2U : 1U, 2U,
                                   cmdId == HAUS_CMD_SET_LEVEL ? arg : nextOn, nullptr);
     }
-}
-
-inline bool publishMqttCommandLocked(haus_hub_t &h, const haus_local_device_t &dev, const haus_hub_device_meta_t &meta,
-                                     std::uint16_t cmdId, std::int32_t arg) {
-    if (h.mqtt == nullptr || !h.mqtt->connected || meta.mqtt_topics == nullptr ||
-        meta.mqtt_topics->cmd_topic[0] == '\0')
-        return false;
-    const bool on = cmdId == HAUS_CMD_TOGGLE ? (dev.last_on_off == 0U) : (arg != 0);
-    const char *pl = on ? "ON" : "OFF";
-    return haus_mqtt_publish(h.mqtt, meta.mqtt_topics->cmd_topic, reinterpret_cast<const std::uint8_t *>(pl),
-                             on ? 2U : 3U, 1U, false);
 }
 
 } // namespace haus::hub_detail

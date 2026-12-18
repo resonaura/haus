@@ -262,6 +262,7 @@ typedef struct {
     haus_hap_identity_t hap_id;
     haus_hap_peer_t hap_peer;
     haus_matter_port_t matter;
+    haus_mqtt_client_t *mqtt_session;
     bool has_mqtt_topic;
     char mqtt_cmd_topic[HAUS_HUB_TOPIC_MAX];
 } haus_hub_io_target_t;
@@ -345,6 +346,9 @@ typedef struct {
     haus_auto_index_t *auto_index;
     haus_event_ring_t *event_ring;
     haus_event_stats_t event_stats;
+    struct haus_scene_runtime *scene_runtime;
+    bool mqtt_busy;
+    bool mqtt_reset;
     bool auto_index_dirty;
     bool draining_events;
     haus_wifi_recovery_t wifi_rec;

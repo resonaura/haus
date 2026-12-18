@@ -364,12 +364,20 @@ const haus_client_session_t *haus_auth_authenticate(const haus_hub_auth_t *auth,
     if (auth == nullptr || bearer_token == nullptr || bearer_token[0] == '\0') return nullptr;
     std::array<std::uint8_t, HAUS_SHA256_BYTES> h{};
     hashToken(bearer_token, h.data());
+    const auto *found = haus_auth_live_session(auth, now_ms, h.data());
+    haus::crypto::zeroize(h);
+    return found;
+}
+
+const haus_client_session_t *haus_auth_live_session(const haus_hub_auth_t *auth, uint64_t now_ms,
+                                                    const uint8_t *token_hash) {
+    if (!auth || !token_hash) return nullptr;
+    const auto h = std::span<const std::uint8_t>(token_hash, HAUS_SHA256_BYTES);
     const haus_client_session_t *found = nullptr;
     for (const auto &s : auth->sessions) {
         if (sessionExpired(*auth, s, now_ms)) continue;
         if (haus::crypto::equal(h, std::span<const std::uint8_t>(s.token_hash, HAUS_SHA256_BYTES))) found = &s;
     }
-    haus::crypto::zeroize(h);
     return found;
 }
 

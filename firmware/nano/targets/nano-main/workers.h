@@ -194,7 +194,13 @@ static __attribute__((noinline)) bool haus_nano_workers_start(haus_nano_workers_
         snprintf(name, sizeof(name), "hwrk%u", (unsigned)i);
         BaseType_t ok =
             xTaskCreate(haus_nano_worker_task, name, HAUS_NANO_WORKER_STACK, w, 4, &w->tasks[i]);
-        if (ok != pdPASS) return false;
+        if (ok != pdPASS) {
+            xSemaphoreTake(hub_lock, portMAX_DELAY);
+            hub->exec->max_concurrency = (uint8_t)i;
+            hub->exec->current_concurrency = (uint8_t)i;
+            xSemaphoreGive(hub_lock);
+            return false;
+        }
     }
     return true;
 }

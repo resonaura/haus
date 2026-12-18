@@ -109,6 +109,21 @@ template <Engine E> void step(E &e, haus_active_run_t &run) {
         }
         const haus_step_t &s = e.step_pool[slot.step_off + run.step_index];
         ++run.steps_executed;
+        if constexpr (requires { e.admit_step; }) {
+            if (e.admit_step != nullptr && (s.kind == HAUS_STEP_SCENE || s.kind == HAUS_STEP_DEVICE_CMD)) {
+                // Deduplicate the whole invocation before handing it to the scheduler, including toggles.
+                const auto cmd = s.kind == HAUS_STEP_SCENE ? haus_device_cmd_t{s.u.scene_id, 0U, 0U, 0} : s.u.cmd;
+                const auto key = dedupKey(run.rule_id, run.trigger_seq, run.step_index, 0U, run.steps_executed, cmd);
+                if (seenOrAdd(e, key)) {
+                    ++run.commands_deduped;
+                    note(e, HAUS_DIAG_DEDUP_DROP, static_cast<std::int32_t>(run.rule_id));
+                } else if (!e.admit_step(e.ports.ctx, &run, &s)) {
+                    return finish(e, run, HAUS_RUN_FAILED);
+                }
+                ++run.step_index;
+                continue;
+            }
+        }
         switch (s.kind) {
         case HAUS_STEP_DEVICE_CMD:
             if (!sent(send(e, run, run.step_index, 0U, s.u.cmd), stop)) return finish(e, run, stop);

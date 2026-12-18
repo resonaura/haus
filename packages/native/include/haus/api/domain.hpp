@@ -8,7 +8,7 @@
 
 #pragma once
 
-#include "haus/api/router.hpp"
+#include "haus/api/scenes.hpp"
 
 #include <cstdint>
 #include <cstdio>
@@ -40,7 +40,7 @@ inline bool pathSuffixId(std::string_view path, std::string_view prefix, std::st
 }
 
 inline bool handleDomainCrud(haus_hub_t &hub, std::string_view method, std::string_view path, const FlatJson &body,
-                             std::uint64_t nowMs, haus_api_response_t &res) {
+                             const haus_api_request_t &req, haus_api_response_t &res) {
     wire::Text w{std::span<char>(res.body, sizeof res.body)};
     std::uint32_t numId = 0U;
     std::string_view strId;
@@ -189,18 +189,6 @@ inline bool handleDomainCrud(haus_hub_t &hub, std::string_view method, std::stri
         res.body_len = w.finish();
         return true;
     }
-    if (method == "POST" && pathPrefixId(path, "/api/scenes/", "/activate", numId)) {
-        if (!haus_hub_scene_activate(&hub, numId, nowMs)) {
-            writeError(res, 404U, "scene_not_found");
-            return true;
-        }
-        w.text("{\"activated\":true,\"sceneId\":");
-        w.decimal(numId);
-        w.put('}');
-        res.status = 200U;
-        res.body_len = w.finish();
-        return true;
-    }
     if ((method == "POST" && path == "/api/scenes") ||
         ((method == "PATCH" || method == "DELETE") && pathPrefixId(path, "/api/scenes/", "", numId))) {
         if (method == "DELETE") {
@@ -215,25 +203,29 @@ inline bool handleDomainCrud(haus_hub_t &hub, std::string_view method, std::stri
         }
         std::int64_t sid = numId, ep1 = 0, val1 = 1, ep2 = 0, val2 = 1;
         if (method == "POST") (void)body.hasInt("id", sid);
-        if (!body.hasInt("endpointId", ep1) || sid <= 0 || ep1 <= 0) {
-            writeError(res, 400U, "invalid_scene");
-            return true;
-        }
-        (void)body.hasInt("value", val1);
-        const char *cmd1 = body.str("command");
-        std::uint16_t cmdId1 = HAUS_CMD_SET_ON_OFF;
-        if (cmd1 != nullptr && (std::strcmp(cmd1, "setLevel") == 0 || std::strcmp(cmd1, "set_brightness") == 0))
-            cmdId1 = HAUS_CMD_SET_LEVEL;
-        else if (cmd1 != nullptr && std::strcmp(cmd1, "toggle") == 0)
-            cmdId1 = HAUS_CMD_TOGGLE;
         haus_scene_t sc{};
+        if (sid <= 0 || sid > UINT32_MAX) { writeError(res, 400U, "invalid_scene_id"); return true; }
         sc.scene_id = static_cast<std::uint32_t>(sid);
-        sc.action_count = 1U;
-        sc.actions[0] = {static_cast<std::uint32_t>(ep1), cmdId1, 1U, static_cast<std::int32_t>(val1)};
-        if (body.hasInt("endpointId2", ep2) && ep2 > 0) {
+        if (body.hasMembers) {
+            if (!readMembers(req, sc)) { writeError(res, 400U, "invalid_scene_members"); return true; }
+        } else {
+            (void)body.hasInt("value", val1);
             (void)body.hasInt("value2", val2);
-            sc.actions[sc.action_count++] = {static_cast<std::uint32_t>(ep2), HAUS_CMD_SET_ON_OFF, 1U,
-                                             static_cast<std::int32_t>(val2)};
+            const std::string_view cmd = body.str("command") ? body.str("command") : "on_off";
+            const bool level = cmd == "setLevel" || cmd == "set_brightness";
+            if ((!level && cmd != "on_off" && cmd != "toggle" && cmd != "turn_on" && cmd != "turn_off") ||
+                !body.hasInt("endpointId", ep1) || ep1 <= 0 || ep1 > UINT32_MAX ||
+                (body.find("endpointId2") && (!body.hasInt("endpointId2", ep2) || ep2 <= 0 || ep2 > UINT32_MAX)) ||
+                val1 < 0 || val1 > (level ? 255 : 1) || val2 < 0 || val2 > 1) {
+                writeError(res, 400U, "invalid_scene");
+                return true;
+            }
+            if (cmd == "turn_on" || cmd == "turn_off") val1 = cmd == "turn_on" ? 1 : 0;
+            const std::uint16_t id = level ? HAUS_CMD_SET_LEVEL : cmd == "toggle" ? HAUS_CMD_TOGGLE : HAUS_CMD_SET_ON_OFF;
+            sc.actions[sc.action_count++] = {static_cast<std::uint32_t>(ep1), id,
+                static_cast<std::uint8_t>(id != HAUS_CMD_TOGGLE), static_cast<std::int32_t>(val1)};
+            if (ep2) sc.actions[sc.action_count++] = {static_cast<std::uint32_t>(ep2), HAUS_CMD_SET_ON_OFF, 1U,
+                                                     static_cast<std::int32_t>(val2)};
         }
         if (!haus_hub_scene_upsert(&hub, &sc)) {
             writeError(res, 500U, "scene_store_failed");
@@ -262,6 +254,8 @@ inline bool handleDomainCrud(haus_hub_t &hub, std::string_view method, std::stri
             kvBool(w, f, "enabled", r.enabled != 0U);
             kvU64(w, f, "triggers", r.trigger_count);
             kvU64(w, f, "steps", r.step_count);
+            if (r.step_count && hub.automations.step_pool[r.step_off].kind == HAUS_STEP_SCENE)
+                kvU64(w, f, "sceneId", hub.automations.step_pool[r.step_off].u.scene_id);
             w.put('}');
         }
         w.text("]}");
@@ -283,8 +277,12 @@ inline bool handleDomainCrud(haus_hub_t &hub, std::string_view method, std::stri
         }
         std::int64_t rid = numId, trigEp = 0, toVal = 1, actEp = 0, actVal = 1;
         if (method == "POST") (void)body.hasInt("id", rid);
-        if (!body.hasInt("triggerEndpointId", trigEp) || !body.hasInt("actionEndpointId", actEp) || rid <= 0 ||
-            trigEp <= 0 || actEp <= 0) {
+        std::int64_t scene = 0;
+        const bool sceneStep = body.hasInt("sceneId", scene);
+        if (!body.hasInt("triggerEndpointId", trigEp) || trigEp <= 0 || trigEp > UINT32_MAX ||
+            rid <= 0 || rid > UINT32_MAX || (rid & 0x40000000U) ||
+            (sceneStep ? (scene <= 0 || scene > UINT32_MAX || body.find("actionEndpointId"))
+                       : (!body.hasInt("actionEndpointId", actEp) || actEp <= 0 || actEp > UINT32_MAX))) {
             writeError(res, 400U, "invalid_automation");
             return true;
         }
@@ -302,6 +300,10 @@ inline bool handleDomainCrud(haus_hub_t &hub, std::string_view method, std::stri
         rule.steps[0].kind = HAUS_STEP_DEVICE_CMD;
         rule.steps[0].u.cmd = {static_cast<std::uint32_t>(actEp), HAUS_CMD_SET_ON_OFF, 1U,
                                static_cast<std::int32_t>(actVal)};
+        if (sceneStep) {
+            rule.steps[0].kind = HAUS_STEP_SCENE;
+            rule.steps[0].u.scene_id = static_cast<std::uint32_t>(scene);
+        }
         if (!haus_hub_rule_upsert(&hub, &rule)) {
             writeError(res, 500U, "automation_store_failed");
             return true;

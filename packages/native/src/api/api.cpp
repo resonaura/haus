@@ -425,12 +425,12 @@ void haus_api_handle(haus_hub_t *hub, const haus_api_request_t *req, haus_api_re
     if (method == "POST") {
         std::uint32_t sceneId = 0U;
         if (pathPrefixId(path, "/api/scenes/", "/activate", sceneId)) {
-            (void)handleSceneActivateEx(*hub, sceneId, caller, now_ms, *res);
+            (void)handleSceneActivateEx(*hub, sceneId, caller, now_ms, queryHasTrue(req->query, "async") || body.flag("async"), *res);
             return;
         }
     }
     if (handleRoomsAndDiag(*hub, method, path, body, *res)) return;
-    if (handleDomainCrud(*hub, method, path, body, now_ms, *res)) return;
+    if (handleDomainCrud(*hub, method, path, body, *req, *res)) return;
     if (handleCommissioning(*hub, method, path, body, now_ms, *res)) return;
     if (method == "GET" && path == "/api/preferences") {
         std::size_t len = 0U;

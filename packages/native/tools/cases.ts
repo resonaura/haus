@@ -474,6 +474,17 @@ export function buildCases(root: string, cc: string, cxx: string): Case[] {
       units: makeHubUnits(['-DHAUS_EMBEDDED_COMPACT']),
       libs: openssl.libs,
     },
+    ...[false, true].map((compact) => {
+      const profile = compact ? ['-DHAUS_EMBEDDED_COMPACT'] : [];
+      return {
+        name: compact ? 'hub-scenes-compact' : 'hub-scenes',
+        compiler: cxx,
+        flags: ['-std=c++23', '-pthread', '-DHAUS_DRV_ALL', ...profile, ...openssl.cflags],
+        sources: ['tests/sched/scenes.cpp'],
+        units: makeHubUnits(profile),
+        libs: openssl.libs,
+      };
+    }),
     diff('runtime', migrated.runtime, []),
     diff('runtime-esp32', migrated.runtime, ['-DCONFIG_IDF_TARGET_ESP32']),
     diff('runtime-esp32s3', migrated.runtime, ['-DCONFIG_IDF_TARGET_ESP32S3']),

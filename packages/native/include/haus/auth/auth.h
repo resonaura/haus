@@ -182,6 +182,10 @@ bool haus_auth_confirm_challenge(haus_hub_auth_t *auth, uint64_t now_ms, const c
 /** Exchanges an unrevoked one-time grant for a persisted session and fresh bearer + refresh tokens. */
 bool haus_auth_pair(haus_hub_auth_t *auth, uint64_t now_ms, const char *grant_id,
                     haus_session_creds_t *out_creds, const char **out_error);
+/** Recheck an already authenticated live socket after expiration, revocation or refresh. */
+const haus_client_session_t *haus_auth_live_session(const haus_hub_auth_t *auth, uint64_t now_ms,
+                                                    const uint8_t *token_hash);
+
 /** Constant-time bearer token check with reboot-safe expiry; returns active session pointer or NULL. */
 const haus_client_session_t *haus_auth_authenticate(const haus_hub_auth_t *auth, uint64_t now_ms,
                                                     const char *bearer_token);

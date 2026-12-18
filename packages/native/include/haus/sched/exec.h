@@ -257,6 +257,9 @@ typedef struct {
     haus_action_t actions[HAUS_EXEC_QUEUE_CAP];
     haus_exec_device_t devices[HAUS_LOCAL_MAX_DEVICES];
     haus_exec_actor_t actors[HAUS_EXEC_MAX_ACTORS];
+    void *observer_ctx;
+    void (*on_settle)(void *ctx, const haus_action_t *action);
+    bool (*session_ready)(void *ctx, const haus_action_t *action);
 } haus_exec_t;
 
 /** Classifies a standard command ID's retry and supersession safety. */

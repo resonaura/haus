@@ -334,6 +334,7 @@ inline bool persistHistoryAck(haus_hub_t &h, std::uint64_t ackedSeq, const char 
 
 inline bool persistMqttConfig(haus_hub_t &h, const haus_net_addr_t &broker, const char *username, const char *password,
                               const char *topicPrefix) {
+    if (h.mqtt_busy) return false;
     releaseMqtt(h);
     h.mqtt_cfg.broker = broker;
     copyStr(h.mqtt_cfg.username, sizeof h.mqtt_cfg.username, username);
@@ -360,7 +361,7 @@ inline bool persistMqttConfig(haus_hub_t &h, const haus_net_addr_t &broker, cons
 }
 
 template <typename ApplyFn> inline void pumpMqtt(haus_hub_t &h, std::uint64_t nowMs, ApplyFn apply) {
-    if (!h.mqtt_cfg.configured || !haus_wifi_rec_lan_ready(&h.wifi_rec)) return;
+    if (h.mqtt_busy || !h.mqtt_cfg.configured || !haus_wifi_rec_lan_ready(&h.wifi_rec)) return;
     if (h.mqtt == nullptr || !h.mqtt->connected) {
         if (nowMs < h.mqtt_cfg.next_reconnect_ms) return;
         auto *cli = ensureMqtt(h);
@@ -371,22 +372,40 @@ template <typename ApplyFn> inline void pumpMqtt(haus_hub_t &h, std::uint64_t no
                                              reinterpret_cast<std::uint8_t *>(pass.data()), pass.size() - 1U, &plen,
                                              nullptr) == HAUS_STORE_OK;
         pass[plen] = '\0';
+        h.mqtt_busy = true;
+        if (h.io_unlock_fn) h.io_unlock_fn(h.io_lock_ctx);
         const bool ok = haus_mqtt_connect(cli, &h.policy, &h.mqtt_cfg.broker, h.auth.identity.hub_id,
                                           h.mqtt_cfg.username[0] != '\0' ? h.mqtt_cfg.username : nullptr,
                                           hasPass ? pass.data() : nullptr, nullptr, 1000U);
         crypto::zeroize(pass);
+        if (h.io_lock_fn) h.io_lock_fn(h.io_lock_ctx);
         if (ok) {
-            for (const auto *m : h.device_meta)
-                if (m != nullptr && m->in_use && m->mqtt_topics != nullptr && m->mqtt_topics->state_topic[0] != '\0')
-                    (void)haus_mqtt_subscribe(cli, m->mqtt_topics->state_topic, 1U);
-        } else {
+            for (const auto *m : h.device_meta) {
+                if (h.mqtt_reset) break;
+                if (!m || !m->mqtt_topics || !m->mqtt_topics->state_topic[0]) continue;
+                char topic[HAUS_HUB_TOPIC_MAX]{};
+                copyStr(topic, sizeof topic, m->mqtt_topics->state_topic);
+                if (h.io_unlock_fn) h.io_unlock_fn(h.io_lock_ctx);
+                const bool subscribed = haus_mqtt_subscribe(cli, topic, 1U);
+                if (h.io_lock_fn) h.io_lock_fn(h.io_lock_ctx);
+                if (!subscribed) h.mqtt_reset = true;
+            }
+        }
+        h.mqtt_busy = false;
+        if (!ok || h.mqtt_reset) {
             releaseMqtt(h);
             h.mqtt_cfg.next_reconnect_ms = nowMs + 5000ULL;
         }
         return;
     }
     haus_mqtt_message_t msg{};
-    if (!haus_mqtt_poll(h.mqtt, &msg)) return;
+    h.mqtt_busy = true;
+    if (h.io_unlock_fn) h.io_unlock_fn(h.io_lock_ctx);
+    const bool received = haus_mqtt_poll(h.mqtt, &msg);
+    if (h.io_lock_fn) h.io_lock_fn(h.io_lock_ctx);
+    h.mqtt_busy = false;
+    if (h.mqtt_reset) { releaseMqtt(h); return; }
+    if (!received) return;
     const std::string_view pl(reinterpret_cast<const char *>(msg.payload), msg.payload_len);
     for (const auto *m : h.device_meta) {
         if (m == nullptr || !m->in_use || m->mqtt_topics == nullptr || m->mqtt_topics->state_topic[0] == '\0' ||

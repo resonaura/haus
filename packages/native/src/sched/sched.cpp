@@ -118,7 +118,9 @@ haus_action_state_t haus_exec_submit(haus_exec_t *ex, const haus_action_submit_t
     const std::uint32_t freeActive =
         HAUS_EXEC_QUEUE_CAP > ex->stats.outstanding ? HAUS_EXEC_QUEUE_CAP - ex->stats.outstanding : 0U;
     if (freeActive == 0U) return reject(HAUS_ACT_REASON_QUEUE_FULL);
-    if (prio > HAUS_PRIO_EVENT && !critical && freeActive <= kReservedQueueSlots)
+    // Keep a profile-scaled admission margin for polls in addition to interactive slots.
+    const auto reserve = kReservedQueueSlots + (prio == HAUS_PRIO_SCENE ? kReservedQueueSlots / 4U : 0U);
+    if (prio > HAUS_PRIO_EVENT && !critical && freeActive <= reserve)
         return reject(HAUS_ACT_REASON_BACKPRESSURE);
 
     if (!critical && prio >= HAUS_PRIO_INTERACTIVE && ex->stats.outstanding >= HAUS_EXEC_QUEUE_CAP / 2U) {
@@ -171,14 +173,15 @@ haus_action_state_t haus_exec_submit(haus_exec_t *ex, const haus_action_submit_t
         (req->flags & HAUS_EXEC_FLAG_BARRIER) == 0U && req->device_id != 0U) {
         for (auto &old : ex->actions) {
             if (&old == slot || old.in_use == 0U || old.state != HAUS_ACT_QUEUED) continue;
-            if (old.device_id != req->device_id || (old.flags & HAUS_EXEC_FLAG_BARRIER) != 0U) continue;
+            if (old.device_id != req->device_id || old.actor_id != actorId ||
+                (old.flags & HAUS_EXEC_FLAG_ALLOW_SUPERSEDE) == 0U || (old.flags & HAUS_EXEC_FLAG_BARRIER) != 0U) continue;
             if (old.op_kind != next.op_kind || old.command_id != next.command_id ||
                 old.idempotency != HAUS_IDEMP_SAFE_REPEAT)
                 continue;
             bool blockedByBarrier = false;
             for (const auto &b : ex->actions) {
                 if (b.in_use != 0U && b.state == HAUS_ACT_QUEUED && b.device_id == req->device_id &&
-                    (b.flags & HAUS_EXEC_FLAG_BARRIER) != 0U && b.action_id > old.action_id) {
+                    ((b.flags & HAUS_EXEC_FLAG_BARRIER) != 0U || b.idempotency != HAUS_IDEMP_SAFE_REPEAT) && b.action_id > old.action_id) {
                     blockedByBarrier = true;
                     break;
                 }
@@ -250,6 +253,7 @@ bool haus_exec_dispatch_next(haus_exec_t *ex, uint64_t now_ms, haus_exec_dispatc
                 continue;
         }
         if (hasEarlierQueuedOnDevice(*ex, a)) continue;
+        if (ex->session_ready != nullptr && !ex->session_ready(ex->observer_ctx, &a)) continue;
 
         const std::uint64_t sc = computeScore(*ex, a, now_ms);
         if (sc < bestScore) {
@@ -365,7 +369,7 @@ bool haus_exec_complete(haus_exec_t *ex, uint64_t action_id, uint32_t attempt_to
         }
     }
 
-    if (outcome == HAUS_IO_TIMEOUT_AMBIGUOUS && a->idempotency != HAUS_IDEMP_SAFE_REPEAT) {
+    if (outcome == HAUS_IO_TIMEOUT_AMBIGUOUS && (a->scene_id != 0U || a->idempotency != HAUS_IDEMP_SAFE_REPEAT)) {
         settleAction(*ex, *a, HAUS_ACT_UNKNOWN, HAUS_ACT_REASON_TIMEOUT_AMBIGUOUS, now_ms);
         return true;
     }

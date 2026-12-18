@@ -295,6 +295,66 @@ describe('Nano Wave 2D concurrent TLS API, slow-device isolation & action tracki
     expect(fast1.isOn()).toBe(false);
     expect(fast2.isOn()).toBe(true);
 
+    const request = (path: string, body?: object, bearer = adminTok) =>
+      pinnedHttps(boot.staPort, boot.certPem, {
+        path,
+        bearer,
+        ...(body ? { method: 'POST', body } : {}),
+      });
+    const members = [3, 99, 1].map((endpointId) => ({
+      endpointId: String(endpointId),
+      targetState: { on_off: true },
+    }));
+    expect((await request('/api/scenes', { id: 8, members })).status).toBe(201);
+    expect(
+      (await request('/api/scenes', { id: 8, members: [...members, ...members, ...members] }))
+        .status,
+    ).toBe(400);
+    expect((await request('/api/scenes/8/activate', {}, guestTok)).status).toBe(403);
+    const partial = await request('/api/scenes/8/activate?async=1', {}, memberTok);
+    expect(partial.status).toBe(202);
+    expect(partial.body).toMatchObject({
+      status: 'running',
+      pending: 2,
+      failed: 1,
+      stepResults: [
+        { deviceId: 3 },
+        { deviceId: 99, status: 'rejected', reason: 'device_not_found' },
+        { deviceId: 1 },
+      ],
+    });
+    const run =
+      '/api/actions/scenes/' + String((partial.body as { executionId: number }).executionId);
+    expect((await request(run + '/cancel', {}, guestTok)).status).toBe(403);
+    await expect.poll(() => fast1.isOn()).toBe(true);
+    await expect.poll(async () => (await request(run)).status).toBe(200);
+    expect((await request(run)).body).toMatchObject({ status: 'partial', succeeded: 2, failed: 1 });
+    expect(
+      (await request('/api/automations', { id: 4, triggerEndpointId: 2, triggerTo: 0, sceneId: 8 }))
+        .status,
+    ).toBe(201);
+    expect((await request('/api/automations')).body).toMatchObject({
+      automations: [{ id: 4, sceneId: 8 }],
+    });
+
+    // Cancel overlapping writes to the same device after the first reached the wire.
+    const repeated = [true, false].map((on_off) => ({ endpointId: '3', targetState: { on_off } }));
+    expect((await request('/api/scenes', { id: 9, members: repeated })).status).toBe(201);
+    const before = slow.hits();
+    const queued = await request('/api/scenes/9/activate', { async: true }, memberTok);
+    expect(queued.status).toBe(202);
+    const cancelPath =
+      '/api/actions/scenes/' + String((queued.body as { executionId: number }).executionId);
+    await expect.poll(() => slow.hits()).toBe(before + 1);
+    await request(cancelPath + '/cancel', {}, memberTok);
+    await expect.poll(async () => (await request(cancelPath)).status).toBe(200);
+    expect((await request(cancelPath)).body).toMatchObject({
+      cancelled: 1,
+      uncertain: 1,
+      succeeded: 0,
+    });
+    expect(slow.hits()).toBe(before + 1);
+
     // 4. Verify exact accounting reconciliation via GET /api/actions!
     const allActions = await pinnedHttps(boot.staPort, boot.certPem, {
       path: '/api/actions',

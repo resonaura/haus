@@ -122,6 +122,20 @@ async function main(): Promise<void> {
     throw new Error(`esp-emu v1.5.0 not found at ${espEmu}; run pnpm nano emulator`);
   }
 
+  if (process.argv.includes('--wroom-matter')) {
+    const target = 'nano-main-esp32-matter';
+    const flash = mergeFlash(join(cache, target, 'build'), 'esp32');
+    const { log } = await runEmu('esp32', flash, ['--net', 'user'], (s) =>
+      /phase=ready[^\n]+state_gen=\d+/.test(s),
+    );
+    const ready = log.split('\n').find((line) => line.includes('phase=ready'));
+    if (!ready || !ready.includes('psram=0') || !log.includes('Haus nano')) {
+      throw new Error('WROOM Matter image did not reach ready without PSRAM');
+    }
+    console.log(target, ready);
+    return;
+  }
+
   const results: Array<Record<string, unknown>> = [];
 
   // 1. WROOM 4MB Dual-OTA main

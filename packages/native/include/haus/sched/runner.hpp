@@ -9,7 +9,7 @@
 
 #pragma once
 
-#include "haus/runtime/hub.h"
+#include "haus/runtime/scenes.hpp"
 #include "haus/sched/exec.h"
 
 #include <atomic>
@@ -151,11 +151,18 @@ public:
         std::size_t count = 0U;
         {
             std::lock_guard<std::mutex> lk(mMutex);
-            count = haus_hub_scene_enqueue(&mHub, sceneId, actorId, mClock(), ids, HAUS_MAX_SCENE_ACTIONS);
+            haus_action_reason_t error{};
+            auto *r = hub_detail::startScene(mHub, sceneId, actorId, mClock(), nullptr, error);
+            if (!r) return 0;
+            outFailed = r->count - r->admitted;
+            for (unsigned i = 0; i < r->count; ++i)
+                if (r->members[i].id) ids[count++] = r->members[i].id;
         }
+        const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(waitMs);
         for (std::size_t i = 0U; i < count; ++i) {
             haus_action_t snap{};
-            if (waitAction(ids[i], waitMs, snap) &&
+            const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(end - std::chrono::steady_clock::now());
+            if (waitAction(ids[i], left.count() > 0 ? static_cast<std::uint32_t>(left.count()) : 0U, snap) &&
                 (snap.state == HAUS_ACT_ACKNOWLEDGED || snap.state == HAUS_ACT_CONFIRMED)) {
                 ++outSucceeded;
             } else {

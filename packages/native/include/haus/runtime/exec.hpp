@@ -10,6 +10,7 @@
 #include "haus/runtime/events.hpp"
 #include "haus/runtime/io.hpp"
 #include "haus/runtime/store.hpp"
+#include "haus/runtime/scenes.hpp"
 
 #include <array>
 #include <cstdint>
@@ -45,7 +46,7 @@ inline bool applyStateDirect(haus_hub_t &h, std::uint32_t devId, std::uint16_t p
         dev->online = 1U;
         if (propId == HAUS_PROP_ON_OFF) dev->last_on_off = val != 0 ? 1U : 0U;
     }
-    if (h.exec != nullptr) (void)haus_exec_confirm_device(h.exec, devId, nowMs);
+    const auto trace = matchReport(h, devId, propId, val, eventTsMs, nowMs);
     if (!changed && had) {
         ++h.event_stats.skipped_unchanged;
         return false;
@@ -61,8 +62,11 @@ inline bool applyStateDirect(haus_hub_t &h, std::uint32_t devId, std::uint16_t p
     h.draining_events = true;
     emitLive(h, HAUS_LIVE_STATE_DELTA, devId, propId == HAUS_PROP_ON_OFF ? (val != 0 ? "on" : "off") : "val");
     if (had && prev != val) {
-        ++h.next_trigger_seq;
-        const std::uint32_t fired = dispatchStateIndexed(h, devId, propId, prev, val, h.next_trigger_seq);
+        const auto saved = h.automations.current_cascade_depth;
+        h.automations.current_cascade_depth = trace.depth;
+        const auto seq = trace.depth ? trace.cause : ++h.next_trigger_seq;
+        const std::uint32_t fired = dispatchStateIndexed(h, devId, propId, prev, val, seq);
+        h.automations.current_cascade_depth = saved;
         h.event_stats.triggers_fired += fired;
         if (fired > 0U) emitLive(h, HAUS_LIVE_AUTOMATION_RUN, devId, "triggered");
     }
@@ -161,22 +165,17 @@ inline bool commitExecResultImpl(haus_hub_t &h, const haus_exec_dispatch_t &job,
     haus_io_outcome_t outcome = res.outcome;
     auto *dev = findDevice(h, job.device_id);
     auto *meta = findMeta(h, job.device_id);
-    if (job.op_kind == HAUS_EXEC_OP_COMMAND && dev != nullptr && meta != nullptr && dev->proto == HAUS_PROTO_MQTT &&
-        outcome == HAUS_IO_ACK) {
-        if (!publishMqttCommandLocked(h, *dev, *meta, job.command_id, job.arg_i32))
-            outcome = HAUS_IO_FAIL_BEFORE_SEND;
-    }
     const bool accepted = haus_exec_complete(h.exec, job.action_id, job.attempt_token, outcome, res.rtt_ms, nowMs);
     if (!accepted) return false;
 
     haus_action_t snap{};
     const bool found = haus_exec_find(h.exec, job.action_id, &snap);
     if (job.op_kind == HAUS_EXEC_OP_COMMAND) {
-        if (outcome == HAUS_IO_ACK || outcome == HAUS_IO_CONFIRMED) {
+        if (found && (snap.state == HAUS_ACT_ACKNOWLEDGED || snap.state == HAUS_ACT_CONFIRMED)) {
             ++h.cmd_ok_count;
             haus_poll_notify_command(&h.sched, job.device_id, nowMs);
             if (dev != nullptr && meta != nullptr) {
-                recordDesiredOptimistic(h, *dev, *meta, job.command_id, job.arg_i32, nowMs);
+                recordDesiredOptimistic(h, *dev, *meta, job.command_id == HAUS_CMD_TOGGLE ? HAUS_CMD_SET_ON_OFF : job.command_id, job.arg_i32, nowMs);
                 emitLive(h, HAUS_LIVE_STATE_DELTA, job.device_id, "optimistic");
             }
         } else if (found && snap.state != HAUS_ACT_QUEUED) {
@@ -190,6 +189,7 @@ inline bool commitExecResultImpl(haus_hub_t &h, const haus_exec_dispatch_t &job,
             emitLive(h, HAUS_LIVE_ACTION_UPDATE, job.device_id,
                      haus_exec_state_name(static_cast<haus_action_state_t>(snap.state)));
     } else {
+        if (found && snap.state == HAUS_ACT_CANCELLED) return true;
         const bool ok = outcome == HAUS_IO_CONFIRMED || outcome == HAUS_IO_ACK;
         bool changed = false;
         if (ok) {
@@ -205,6 +205,11 @@ inline bool commitExecResultImpl(haus_hub_t &h, const haus_exec_dispatch_t &job,
             if (dev != nullptr) dev->online = 0U;
         }
         (void)haus_poll_record_result(&h.sched, job.device_id, nowMs, ok, changed);
+    }
+    // A reset can unlock for disconnect. Finish using device metadata first.
+    if (job.lane == HAUS_LANE_MQTT && job.op_kind == HAUS_EXEC_OP_COMMAND) {
+        h.mqtt_busy = false;
+        if (h.mqtt_reset) releaseMqtt(h);
     }
     return true;
 }
@@ -250,9 +255,19 @@ inline haus_admit_result_t deviceAddImpl(haus_hub_t &h, const haus_hub_device_sp
         }
     }
     (void)haus_poll_register(&h.sched, id, laneForProto(spec.proto), false, spec.proto == HAUS_PROTO_MQTT, nowMs);
-    if (spec.proto == HAUS_PROTO_MQTT && h.mqtt != nullptr && h.mqtt->connected && meta->mqtt_topics != nullptr &&
-        meta->mqtt_topics->state_topic[0] != '\0')
-        (void)haus_mqtt_subscribe(h.mqtt, meta->mqtt_topics->state_topic, 1U);
+    if (spec.proto == HAUS_PROTO_MQTT && h.mqtt && meta->mqtt_topics && meta->mqtt_topics->state_topic[0]) {
+        if (h.mqtt_busy) h.mqtt_reset = true; // broker owner reconnects with all topics
+        else if (h.mqtt->connected) {
+            char topic[HAUS_HUB_TOPIC_MAX]{};
+            copyStr(topic, sizeof topic, meta->mqtt_topics->state_topic);
+            h.mqtt_busy = true;
+            if (h.io_unlock_fn) h.io_unlock_fn(h.io_lock_ctx);
+            const bool subscribed = haus_mqtt_subscribe(h.mqtt, topic, 1U);
+            if (h.io_lock_fn) h.io_lock_fn(h.io_lock_ctx);
+            h.mqtt_busy = false;
+            if (!subscribed || h.mqtt_reset) releaseMqtt(h);
+        }
+    }
     if (outId != nullptr) *outId = id;
     emitLive(h, HAUS_LIVE_DEVICE_CHANGE, id, "added");
     return HAUS_ADMIT_OK;
@@ -311,57 +326,27 @@ inline bool applyStateCb(haus_hub_t &h, std::uint32_t devId, std::uint16_t propI
     return applyState(h, devId, propId, val, originKind, nowMs, nowMs);
 }
 
-inline bool runInlineOnceImpl(haus_hub_t &h, std::uint64_t nowMs) {
-    haus_exec_dispatch_t job{};
-    haus_hub_io_target_t target{};
-    if (!haus_hub_exec_claim(&h, nowMs, &job, &target)) return false;
-    haus_hub_io_result_t res{};
-    haus_hub_exec_run_unlocked(&job, &target, &res);
-    haus_hub_exec_zeroize_target(&target);
-    return haus_hub_exec_commit(&h, &job, &res, nowMs);
-}
-
-inline bool sceneActivateInlineImpl(haus_hub_t &h, std::uint32_t sceneId, std::uint64_t nowMs) {
-    for (std::size_t i = 0U; i < HAUS_MAX_SCENES; ++i) {
-        if (h.automations.scene_used[i] == 0U || h.automations.scenes[i].scene_id != sceneId) continue;
-        const auto &sc = h.automations.scenes[i];
-        bool allOk = true;
-        for (std::uint8_t a = 0U; a < sc.action_count && a < HAUS_MAX_SCENE_ACTIONS; ++a) {
-            if (haus_hub_device_command(&h, sc.actions[a].endpoint_id, sc.actions[a].command_id, sc.actions[a].arg_i32,
-                                        nowMs) != HAUS_CMD_OK)
-                allOk = false;
-        }
-        return allOk;
-    }
-    return false;
+inline bool sceneActivateImpl(haus_hub_t &h, std::uint32_t scene, std::uint64_t now) {
+    haus_action_reason_t error{};
+    auto *r = startScene(h, scene, HAUS_ACTOR_SYSTEM_SCENE, now, nullptr, error);
+    if (!r) return false;
+    if (h.on_exec_wake) return r->admitted == r->count;
+    drainInline(h, now);
+    for (unsigned i = 0; i < r->count; ++i)
+        if (r->members[i].state != HAUS_ACT_ACKNOWLEDGED && r->members[i].state != HAUS_ACT_CONFIRMED)
+            return false;
+    return true;
 }
 
 inline size_t sceneEnqueueImpl(haus_hub_t &h, std::uint32_t sceneId, std::uint32_t actorId, std::uint64_t nowMs,
                                std::uint64_t *outIds, std::size_t maxIds) {
-    if (h.exec == nullptr) return 0U;
-    for (std::size_t i = 0U; i < HAUS_MAX_SCENES; ++i) {
-        if (h.automations.scene_used[i] == 0U || h.automations.scenes[i].scene_id != sceneId) continue;
-        const auto &sc = h.automations.scenes[i];
-        std::size_t queued = 0U;
-        for (std::uint8_t a = 0U; a < sc.action_count && a < HAUS_MAX_SCENE_ACTIONS; ++a) {
-            haus_hub_cmd_req_t req{};
-            req.device_id = sc.actions[a].endpoint_id;
-            req.command_id = sc.actions[a].command_id;
-            req.arg_i32 = sc.actions[a].arg_i32;
-            req.actor_id = actorId != 0U ? actorId : HAUS_ACTOR_SYSTEM_SCENE;
-            req.scene_id = sceneId;
-            req.priority = HAUS_PRIO_SCENE;
-            req.deadline_ms = 10000U;
-            req.max_retries = 1U;
-            std::uint64_t aid = 0U;
-            if (haus_hub_action_submit(&h, &req, nowMs, &aid, nullptr) == HAUS_ACT_QUEUED) {
-                if (outIds != nullptr && queued < maxIds) outIds[queued] = aid;
-                ++queued;
-            }
-        }
-        return queued;
-    }
-    return 0U;
+    haus_action_reason_t error{};
+    auto *r = startScene(h, sceneId, actorId ? actorId : HAUS_ACTOR_SYSTEM_SCENE, nowMs, nullptr, error);
+    if (!r) return 0U;
+    std::size_t n = 0;
+    for (unsigned i = 0; outIds && i < r->count && n < maxIds; ++i)
+        if (r->members[i].id) outIds[n++] = r->members[i].id;
+    return r->admitted;
 }
 
 } // namespace haus::hub_detail

@@ -432,7 +432,8 @@ void app_main(void) {
     g_boot_ready_ms = (uint32_t)(esp_timer_get_time() / 1000LL);
     report_metrics("boot", (int)HAUS_MEM_STAGE_BOOT);
 
-    (void)haus_nano_workers_start(&g_workers, g_hub, g_hub_lock);
+    if (!haus_nano_workers_start(&g_workers, g_hub, g_hub_lock))
+        printf("haus execution workers degraded\n");
     (void)haus_nano_http_start(&g_http, g_hub, g_hub_lock, g_ap_netif, on_wifi_provisioned_cb);
     if (g_hub->auth.wifi.configured) {
         start_wifi_sta_with_creds();
@@ -470,6 +471,7 @@ void app_main(void) {
         (void)haus_hub_drain_events(g_hub, t_ms);
         if (is_tick) {
             (void)haus_hub_tick_enqueue(g_hub, t_ms, 4U);
+            haus_live_retry(&g_http);
             haus_nano_workers_update_resources_locked(&g_workers, t_ms);
             prov_expired = g_nano_prov.active &&
                            g_hub->auth.prov_state != HAUS_PROV_SOFTAP_ACTIVE &&

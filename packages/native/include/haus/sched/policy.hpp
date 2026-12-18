@@ -167,6 +167,8 @@ inline std::uint64_t computeScore(const haus_exec_t &ex, const haus_action_t &a,
     std::uint8_t boost = static_cast<std::uint8_t>(std::min<std::uint64_t>(waited / kAgeStepMs, 3U));
     if (a.priority >= HAUS_PRIO_RECOVERY && waited >= kMaintStarveMs) boost = 5U;
     std::uint8_t effPrio = a.priority > boost ? static_cast<std::uint8_t>(a.priority - boost) : 1U;
+    if (a.priority == HAUS_PRIO_POLL && waited >= 250U && effPrio > HAUS_PRIO_EVENT)
+        effPrio = HAUS_PRIO_EVENT;
     if ((a.flags & HAUS_EXEC_FLAG_CRITICAL) != 0U) effPrio = HAUS_PRIO_PROTECTIVE;
 
     std::uint32_t vDelta = 0U;

@@ -383,6 +383,19 @@ describe('Secure Nano vertical slice over real TLS + real HAUS client contracts'
     expect(lan.state.wledOn).toBe(true);
     expect(lan.state.wledBri).toBe(210);
 
+    const multi = await post('/api/scenes', {
+      id: 5,
+      name: 'Reading',
+      members: [
+        { endpointId: '2', targetState: { brightness: 152, on_off: true } },
+        { endpointId: '1', targetState: { on_off: true } },
+      ],
+    });
+    expect(multi.status).toBe(201);
+    const reading = await post('/api/scenes/5/activate', {});
+    expect(reading.body).toMatchObject({ succeeded: 2, failed: 0, uncertain: 0 });
+    expect(lan.state.wledBri).toBe(152);
+
     // 10 & 11. Persistent automation creation & autonomous execution on external reported-state flip.
     expect(
       (

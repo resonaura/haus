@@ -317,6 +317,8 @@ typedef struct {
     haus_dedup_entry_t dedup[HAUS_MAX_DEDUP_ENTRIES];
     uint32_t dedup_head;
     uint64_t queue_drops;
+    /* Optional bounded asynchronous admission port. Null preserves the standalone engine. */
+    bool (*admit_step)(void *ctx, haus_active_run_t *run, const haus_step_t *step);
 } haus_auto_engine_t;
 
 bool haus_auto_init(haus_auto_engine_t *eng, haus_clock_t *clock, haus_diag_ring_t *diag,
@@ -343,6 +345,7 @@ bool haus_auto_history_latest(const haus_auto_engine_t *eng, uint32_t offset_fro
 #define HAUS_DIAG_UNCERTAIN_ACK 3U  // endpoint id: command outcome unknown, run stopped
 #define HAUS_DIAG_DEDUP_DROP 4U     // rule id: command already sent within the dedup window
 #define HAUS_DIAG_UNTRUSTED_WALL 5U // 0: time condition evaluated without trusted wall time
+#define HAUS_DIAG_ACTION_REJECTED 7U // scheduler rejection reason
 #define HAUS_DIAG_EVENT_OVERFLOW 6U // dropped count: bounded state-event ingress queue overflowed
 
 #ifdef __cplusplus

@@ -32,7 +32,11 @@ struct FlatJson {
     std::size_t count = 0U;
     std::size_t depth = 0U;
 
-    void open(std::string_view, bool) { ++depth; }
+    bool hasMembers = false;
+    void open(std::string_view key, bool) {
+        if (depth == 1U && key == "members") hasMembers = true;
+        ++depth;
+    }
     void close(bool) {
         if (depth > 0U) --depth;
     }

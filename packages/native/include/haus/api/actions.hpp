@@ -8,7 +8,7 @@
 
 #pragma once
 
-#include "haus/api/router.hpp"
+#include "haus/api/scenes.hpp"
 
 #include <cstdint>
 #include <cstring>
@@ -48,12 +48,17 @@ inline bool parseU64Id(std::string_view s, std::uint64_t &out) {
     return true;
 }
 
-inline void writeActionObj(wire::Text &w, const haus_action_t &a) {
+inline void writeActionObj(wire::Text &w, const haus_action_t &a, const haus_hub_t &hub) {
     w.put('{');
     bool f = true;
     kvU64(w, f, "actionId", a.action_id);
     kvU64(w, f, "deviceId", a.device_id);
     kvU64(w, f, "commandId", a.command_id);
+    if (a.scene_id) kvU64(w, f, "sceneId", a.scene_id);
+    if (a.scene_id && hub.scene_runtime)
+        for (const auto &r : hub.scene_runtime->runs)
+            for (unsigned i = 0; i < r.count; ++i)
+                if (r.members[i].id == a.action_id) kvU64(w, f, "executionId", r.id);
     kvStr(w, f, "status", haus_exec_state_name(static_cast<haus_action_state_t>(a.state)));
     kvStr(w, f, "reason", haus_exec_reason_name(static_cast<haus_action_reason_t>(a.reason)));
     kvU64(w, f, "priority", a.priority);
@@ -186,49 +191,6 @@ inline void handleDeviceCommandEx(haus_hub_t &hub, std::uint32_t devId, const ha
     res.body_len = w.finish();
 }
 
-inline bool handleSceneActivateEx(haus_hub_t &hub, std::uint32_t sceneId, const haus_client_session_t *caller,
-                                  std::uint64_t nowMs, haus_api_response_t &res) {
-    wire::Text w{std::span<char>(res.body, sizeof res.body)};
-    if (hub.exec_wait_fn != nullptr && hub.exec != nullptr) {
-        std::uint64_t ids[HAUS_MAX_SCENE_ACTIONS]{};
-        const std::uint32_t actor = caller != nullptr ? haus_exec_actor_hash(caller->session_id) : HAUS_ACTOR_SYSTEM_SCENE;
-        const std::size_t n = haus_hub_scene_enqueue(&hub, sceneId, actor, nowMs, ids, HAUS_MAX_SCENE_ACTIONS);
-        if (n == 0U) {
-            writeError(res, 404U, "scene_not_found");
-            return true;
-        }
-        std::size_t okCount = 0U, failCount = 0U;
-        for (std::size_t i = 0U; i < n; ++i) {
-            (void)hub.exec_wait_fn(hub.exec_wait_ctx, ids[i], 10000U);
-            haus_action_t sn{};
-            if (haus_exec_find(hub.exec, ids[i], &sn) &&
-                (sn.state == HAUS_ACT_ACKNOWLEDGED || sn.state == HAUS_ACT_CONFIRMED))
-                ++okCount;
-            else ++failCount;
-        }
-        w.put('{');
-        bool f = true;
-        kvBool(w, f, "activated", okCount > 0U);
-        kvU64(w, f, "sceneId", sceneId);
-        kvU64(w, f, "succeeded", okCount);
-        kvU64(w, f, "failed", failCount);
-        w.put('}');
-        res.status = 200U;
-        res.body_len = w.finish();
-        return true;
-    }
-    if (!haus_hub_scene_activate(&hub, sceneId, nowMs)) {
-        writeError(res, 404U, "scene_not_found");
-        return true;
-    }
-    w.text("{\"activated\":true,\"sceneId\":");
-    w.decimal(sceneId);
-    w.put('}');
-    res.status = 200U;
-    res.body_len = w.finish();
-    return true;
-}
-
 inline bool handleActions(haus_hub_t &hub, std::string_view method, std::string_view path, std::uint64_t nowMs,
                           haus_api_response_t &res) {
     if (hub.exec == nullptr) return false;
@@ -238,14 +200,17 @@ inline bool handleActions(haus_hub_t &hub, std::string_view method, std::string_
         const auto &s = hub.exec->stats;
         w.text("{\"actions\":[");
         bool first = true;
+        bool truncated = false;
         for (const auto &a : hub.exec->actions) {
             if (a.in_use == 0U) continue;
+            if (w.size + 1024U > w.out.size()) { truncated = true; break; }
             if (!first) w.put(',');
             first = false;
-            writeActionObj(w, a);
+            writeActionObj(w, a, hub);
         }
         w.text("],\"stats\":{");
         bool f = true;
+        kvBool(w, f, "truncated", truncated);
         kvU64(w, f, "received", s.received);
         kvU64(w, f, "accepted", s.accepted);
         kvU64(w, f, "rejected", s.rejected);
@@ -264,6 +229,25 @@ inline bool handleActions(haus_hub_t &hub, std::string_view method, std::string_
         w.text("}}");
         res.status = 200U;
         res.body_len = w.finish();
+        return true;
+    }
+    constexpr std::string_view runs = "/api/actions/scenes/";
+    if (path.starts_with(runs)) {
+        auto tail = path.substr(runs.size());
+        const bool cancel = method == "POST" && tail.ends_with("/cancel");
+        if (cancel) tail.remove_suffix(7U);
+        std::uint64_t id{};
+        if ((!cancel && method != "GET") || !parseU64Id(tail, id)) {
+            writeError(res, 400U, "invalid_execution_id");
+            return true;
+        }
+        auto *run = hub_detail::findRun(hub, id);
+        if (!run) { writeError(res, 404U, "execution_not_found"); return true; }
+        (void)haus_exec_expire_sweep(hub.exec, nowMs);
+        if (cancel)
+            for (unsigned i = 0; i < run->count; ++i)
+                (void)haus_exec_cancel(hub.exec, run->members[i].id, nowMs, nullptr);
+        writeRun(hub, *run, res);
         return true;
     }
     constexpr std::string_view kPrefix = "/api/actions/";
@@ -305,7 +289,7 @@ inline bool handleActions(haus_hub_t &hub, std::string_view method, std::string_
                 writeError(res, 404U, "action_not_found");
                 return true;
             }
-            writeActionObj(w, a);
+            writeActionObj(w, a, hub);
             res.status = 200U;
             res.body_len = w.finish();
             return true;

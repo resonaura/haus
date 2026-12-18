@@ -16,6 +16,8 @@
 #include <string.h>
 
 #include "esp_https_server.h"
+#include "esp_heap_caps.h"
+#include <stdatomic.h>
 #include "esp_netif.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -29,6 +31,22 @@
 #define HAUS_NANO_MAX_WS_CLIENTS 4U
 #define HAUS_NANO_HTTPS_PORT 443U
 
+#define HAUS_REQUEST_CAP HAUS_EXEC_DEFAULT_WORKERS
+typedef struct {
+    TaskHandle_t task;
+    httpd_req_t *req;
+    uint32_t stack_free;
+} haus_http_slot_t;
+
+typedef struct {
+    int fd;
+    uint8_t token_hash[HAUS_SHA256_BYTES];
+    uint32_t id;
+    haus_live_event_kind_t kind;
+    bool admin, scheduled, dirty, resync;
+    char detail[HAUS_AUTH_ID_MAX];
+} haus_live_slot_t;
+
 typedef struct {
     haus_hub_t *hub;
     SemaphoreHandle_t lock;
@@ -36,42 +54,16 @@ typedef struct {
     httpd_handle_t server;
     esp_netif_t *ap_netif;
     haus_device_tls_t tls;
-    int ws_fds[HAUS_NANO_MAX_WS_CLIENTS];
-    haus_client_role_t ws_roles[HAUS_NANO_MAX_WS_CLIENTS];
+    haus_http_slot_t requests[HAUS_REQUEST_CAP];
+    haus_live_slot_t clients[HAUS_NANO_MAX_WS_CLIENTS];
+    uint32_t rejected;
+    atomic_uint completion_errors;
     void (*on_wifi_provisioned)(void);
 } haus_nano_http_t;
 
 static haus_nano_http_t *g_nano_http;
 
-static void haus_nano_ws_drop(haus_nano_http_t *s, int fd) {
-    if (s->ws_lock) xSemaphoreTake(s->ws_lock, portMAX_DELAY);
-    for (size_t i = 0U; i < HAUS_NANO_MAX_WS_CLIENTS; ++i) {
-        if (s->ws_fds[i] == fd) {
-            s->ws_fds[i] = -1;
-            s->ws_roles[i] = HAUS_ROLE_NONE;
-        }
-    }
-    if (s->ws_lock) xSemaphoreGive(s->ws_lock);
-}
-
-static void haus_nano_ws_add(haus_nano_http_t *s, int fd, haus_client_role_t role) {
-    if (s->ws_lock) xSemaphoreTake(s->ws_lock, portMAX_DELAY);
-    for (size_t i = 0U; i < HAUS_NANO_MAX_WS_CLIENTS; ++i) {
-        if (s->ws_fds[i] == fd) {
-            s->ws_roles[i] = role;
-            if (s->ws_lock) xSemaphoreGive(s->ws_lock);
-            return;
-        }
-    }
-    for (size_t i = 0U; i < HAUS_NANO_MAX_WS_CLIENTS; ++i) {
-        if (s->ws_fds[i] < 0) {
-            s->ws_fds[i] = fd;
-            s->ws_roles[i] = role;
-            break;
-        }
-    }
-    if (s->ws_lock) xSemaphoreGive(s->ws_lock);
-}
+#include "live.h"
 
 /* Genuine AP-interface binding: checks peer IPv4 address against SoftAP netif subnet mask. */
 static bool haus_nano_peer_is_softap(const haus_nano_http_t *s, httpd_req_t *r) {
@@ -97,37 +89,6 @@ static bool haus_nano_peer_is_softap(const haus_nano_http_t *s, httpd_req_t *r) 
         return false;
     }
     return (peer_v4 & ap_ip.netmask.addr) == (ap_ip.ip.addr & ap_ip.netmask.addr);
-}
-
-static void haus_nano_live_broadcast(void *ctx, haus_live_event_kind_t kind, uint32_t entity_id,
-                                     const char *detail) {
-    haus_nano_http_t *s = (haus_nano_http_t *)ctx;
-    if (!s || !s->server || !s->hub) return;
-    char payload[256];
-    size_t len = haus_api_format_live_event(kind, entity_id, detail, s->hub->state.home_revision,
-                                            s->hub->caps_rev, payload, sizeof(payload));
-    if (len == 0U) return;
-    httpd_ws_frame_t frame;
-    memset(&frame, 0, sizeof(frame));
-    frame.type = HTTPD_WS_TYPE_TEXT;
-    frame.payload = (uint8_t *)payload;
-    frame.len = len;
-    int targets[HAUS_NANO_MAX_WS_CLIENTS];
-    size_t target_count = 0U;
-    if (s->ws_lock) xSemaphoreTake(s->ws_lock, portMAX_DELAY);
-    for (size_t i = 0U; i < HAUS_NANO_MAX_WS_CLIENTS; ++i) {
-        int fd = s->ws_fds[i];
-        if (fd < 0) continue;
-        /* Security invariant (Wave 1 §7.4): pairing notifications go ONLY to authenticated admins. */
-        if (kind == HAUS_LIVE_PAIRING_REQ && s->ws_roles[i] != HAUS_ROLE_ADMIN) continue;
-        targets[target_count++] = fd;
-    }
-    if (s->ws_lock) xSemaphoreGive(s->ws_lock);
-    for (size_t i = 0U; i < target_count; ++i) {
-        if (httpd_ws_send_frame_async(s->server, targets[i], &frame) != ESP_OK) {
-            haus_nano_ws_drop(s, targets[i]);
-        }
-    }
 }
 
 static const char *haus_http_method_str(httpd_method_t m) {
@@ -265,38 +226,7 @@ static esp_err_t haus_nano_api_dispatch(httpd_req_t *r) {
     return err;
 }
 
-#if defined(CONFIG_HTTPD_WS_SUPPORT) && CONFIG_HTTPD_WS_SUPPORT
-static esp_err_t haus_nano_ws_handler(httpd_req_t *r) {
-    haus_nano_http_t *s = (haus_nano_http_t *)r->user_ctx;
-    if (!s || !s->hub) return ESP_FAIL;
-    if (r->method == HTTP_GET) {
-        char auth_hdr[128];
-        char bearer[HAUS_AUTH_TOKEN_HEX + 8U];
-        haus_client_role_t role = HAUS_ROLE_NONE;
-        uint64_t now_ms = (uint64_t)(esp_timer_get_time() / 1000LL);
-        if (httpd_req_get_hdr_value_str(r, "Authorization", auth_hdr, sizeof(auth_hdr)) == ESP_OK &&
-            haus_api_extract_bearer(auth_hdr, bearer, sizeof(bearer))) {
-            if (s->lock) xSemaphoreTake(s->lock, portMAX_DELAY);
-            const haus_client_session_t *sess = haus_auth_authenticate(&s->hub->auth, now_ms, bearer);
-            if (sess) role = sess->role;
-            if (s->lock) xSemaphoreGive(s->lock);
-        }
-        haus_zeroize(bearer, sizeof(bearer));
-        haus_zeroize(auth_hdr, sizeof(auth_hdr));
-        if (role == HAUS_ROLE_NONE) return ESP_ERR_HTTPD_INVALID_REQ;
-        haus_nano_ws_add(s, httpd_req_to_sockfd(r), role);
-        return ESP_OK;
-    }
-    httpd_ws_frame_t pkt;
-    memset(&pkt, 0, sizeof(pkt));
-    if (httpd_ws_recv_frame(r, &pkt, 0) != ESP_OK) {
-        haus_nano_ws_drop(s, httpd_req_to_sockfd(r));
-        return ESP_FAIL;
-    }
-    if (pkt.type == HTTPD_WS_TYPE_CLOSE) haus_nano_ws_drop(s, httpd_req_to_sockfd(r));
-    return ESP_OK;
-}
-#endif
+#include "requests.h"
 
 static __attribute__((noinline)) bool haus_nano_http_start(haus_nano_http_t *s, haus_hub_t *hub, SemaphoreHandle_t lock,
                                  esp_netif_t *ap_netif, void (*on_wifi_provisioned)(void)) {
@@ -304,11 +234,11 @@ static __attribute__((noinline)) bool haus_nano_http_start(haus_nano_http_t *s, 
     s->hub = hub;
     s->lock = lock;
     s->ws_lock = xSemaphoreCreateMutex();
+    if (!s->ws_lock || !lock) return false;
     s->ap_netif = ap_netif;
     s->on_wifi_provisioned = on_wifi_provisioned;
     for (size_t i = 0U; i < HAUS_NANO_MAX_WS_CLIENTS; ++i) {
-        s->ws_fds[i] = -1;
-        s->ws_roles[i] = HAUS_ROLE_NONE;
+        s->clients[i].fd = -1;
     }
     g_nano_http = s;
 
@@ -318,6 +248,8 @@ static __attribute__((noinline)) bool haus_nano_http_start(haus_nano_http_t *s, 
     cfg.httpd.uri_match_fn = httpd_uri_match_wildcard;
     cfg.httpd.stack_size = 8192U;
     cfg.httpd.max_open_sockets = 4U;
+    cfg.httpd.send_wait_timeout = 1U;
+    cfg.httpd.recv_wait_timeout = 3U;
     cfg.httpd.max_uri_handlers = 12U;
     cfg.httpd.lru_purge_enable = true;
     cfg.servercert = s->tls.cert_der;
@@ -346,7 +278,7 @@ static __attribute__((noinline)) bool haus_nano_http_start(haus_nano_http_t *s, 
         memset(&u, 0, sizeof(u));
         u.uri = "/api/*";
         u.method = methods[i];
-        u.handler = haus_nano_api_dispatch;
+        u.handler = haus_nano_request;
         u.user_ctx = s;
         (void)httpd_register_uri_handler(s->server, &u);
     }
