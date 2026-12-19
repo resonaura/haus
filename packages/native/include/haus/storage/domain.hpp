@@ -54,21 +54,21 @@ struct RecordScratch {
     std::array<std::uint8_t, kInlineMax> small{};
     std::uint8_t *heap = nullptr;
     std::size_t len = 0U;
-    explicit RecordScratch(std::size_t n) : len(n) {
-        if (n > kInlineMax) heap = static_cast<std::uint8_t *>(std::calloc(1U, n));
+    explicit RecordScratch(std::size_t n, decltype(&std::calloc) allocate = &std::calloc) : len(n) {
+        if (n > kInlineMax) heap = static_cast<std::uint8_t *>(allocate(1U, n));
     }
     ~RecordScratch() {
         if (heap != nullptr) {
             haus::crypto::zeroize(std::span<std::uint8_t>(heap, len));
             std::free(heap);
-        } else if (len > 0U) {
+        } else if (len > 0U && len <= kInlineMax) {
             haus::crypto::zeroize(std::span<std::uint8_t>(small.data(), len));
         }
     }
     RecordScratch(const RecordScratch &) = delete;
     RecordScratch &operator=(const RecordScratch &) = delete;
-    std::uint8_t *data() { return heap != nullptr ? heap : small.data(); }
-    std::size_t size() const { return len; }
+    std::uint8_t *data() { return len > kInlineMax ? heap : small.data(); }
+    std::size_t size() const { return *this ? len : 0U; }
     explicit operator bool() const { return len <= kInlineMax || heap != nullptr; }
 };
 
@@ -199,12 +199,17 @@ inline void computeMac(const std::uint8_t authKey[HAUS_TRUST_KEY_BYTES], haus_tr
 /** Reads and authenticates one flash record at `offset`; returns aligned wire size or 0 on fault/blank. */
 inline std::size_t readAndVerify(const haus_domain_store_t &s, std::uint32_t offset, Header &hdr,
                                  char keyOut[HAUS_DOMAIN_MAX_KEY + 1U], std::uint8_t *valOut, std::size_t valCap,
-                                 std::size_t *valLenOut, bool *wasErased, std::uint64_t *tornSeqOut = nullptr) {
+                                 std::size_t *valLenOut, bool *wasErased, std::uint64_t *tornSeqOut = nullptr,
+                                 bool *ioFailure = nullptr) {
+    const auto failed = [&]() -> std::size_t {
+        if (ioFailure) *ioFailure = true;
+        return 0U;
+    };
     if (wasErased != nullptr) *wasErased = false;
     if (tornSeqOut != nullptr) *tornSeqOut = 0U;
     if (offset + HAUS_DOMAIN_HEADER_BYTES > s.flash.sector_count * s.flash.sector_size) return 0U;
     std::array<std::uint8_t, HAUS_DOMAIN_HEADER_BYTES> rawHdr{};
-    if (!s.flash.read(s.flash.ctx, offset, rawHdr.data(), rawHdr.size())) return 0U;
+    if (!s.flash.read(s.flash.ctx, offset, rawHdr.data(), rawHdr.size())) return failed();
     bool allFf = true;
     for (const std::uint8_t b : rawHdr) allFf = allFf && (b == 0xffU);
     if (allFf) {
@@ -219,7 +224,7 @@ inline std::size_t readAndVerify(const haus_domain_store_t &s, std::uint32_t off
 
     std::array<std::uint8_t, HAUS_DOMAIN_MAX_KEY> keyBuf{};
     RecordScratch wireBuf(hdr.wireLen);
-    if (!wireBuf) return 0U;
+    if (!wireBuf) return failed();
     std::array<std::uint8_t, HAUS_DOMAIN_TRAILER_BYTES> trailer{};
     const std::uint32_t keyOff = offset + HAUS_DOMAIN_HEADER_BYTES;
     const std::uint32_t valOff = keyOff + hdr.keyLen;
@@ -227,7 +232,7 @@ inline std::size_t readAndVerify(const haus_domain_store_t &s, std::uint32_t off
     if (!s.flash.read(s.flash.ctx, keyOff, keyBuf.data(), hdr.keyLen) ||
         (hdr.wireLen > 0U && !s.flash.read(s.flash.ctx, valOff, wireBuf.data(), hdr.wireLen)) ||
         !s.flash.read(s.flash.ctx, trOff, trailer.data(), trailer.size())) {
-        return 0U;
+        return failed();
     }
     std::array<std::uint8_t, HAUS_SHA256_BYTES> expected{};
     computeMac(s.auth_key, s.domain, rawHdr, std::span<const std::uint8_t>(keyBuf.data(), hdr.keyLen),

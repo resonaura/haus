@@ -7,7 +7,7 @@
  */
 
 #include "haus/runtime/codec.hpp"
-#include "haus/storage/domain.h"
+#include "haus/storage/domain.hpp"
 #include "haus/storage/journal.h"
 
 #include <array>
@@ -93,6 +93,15 @@ void testDomainCore() {
     assert(haus_domain_get(&rebooted, HAUS_REC_CREDENTIAL, "tuya:dev1", buf, sizeof buf, &len, nullptr) ==
            HAUS_STORE_OK);
     assert(len == std::strlen(tuyaSecret) && std::memcmp(buf, tuyaSecret, len) == 0);
+
+    auto failed = flash.ops();
+    failed.read = [](void *, std::uint32_t, std::uint8_t *, std::size_t) { return false; };
+    haus_domain_store_t badRead{};
+    assert(haus_domain_mount(&badRead, failed, HAUS_DOMAIN_DEV, key) == HAUS_STORE_ERR_IO);
+    rebooted.flash = failed;
+    assert(haus_domain_get(&rebooted, HAUS_REC_HUB_IDENTITY, "self", buf, sizeof buf, &len, nullptr) == HAUS_STORE_ERR_IO);
+    assert(haus_domain_delete(&rebooted, HAUS_REC_HUB_IDENTITY, "self", nullptr) == HAUS_STORE_ERR_IO);
+    rebooted.flash = flash.ops();
 
     // Wrong key / wrong trust domain must not mount records.
     std::uint8_t wrongKey[32];
@@ -269,6 +278,43 @@ void testCrashSafeNonceAndTombstones() {
     assert(olen == 3U && out[0] == 7U && out[2] == 9U);
 }
 
+void testCompactionKeepsDeletedCredentials() {
+    for (bool interrupted : {false, true}) {
+        NorFlash flash(512U, 6U);
+        std::array<std::uint8_t, 32> key{};
+        key.fill(0x51U);
+        haus_domain_store_t store{};
+        assert(haus_domain_mount(&store, flash.ops(), HAUS_DOMAIN_PROD, key.data()) == HAUS_STORE_OK);
+        std::array<std::uint8_t, 380> big{};
+        big.fill(14U);
+        assert(haus_domain_put(&store, HAUS_REC_CREDENTIAL, "revoked", big.data(), big.size(), true, nullptr) ==
+               HAUS_STORE_OK);
+        assert(store.write_sector == 0U);
+        assert(haus_domain_delete(&store, HAUS_REC_CREDENTIAL, "revoked", nullptr) == HAUS_STORE_OK);
+        assert(store.write_sector == 1U);
+        const std::uint8_t value = 9U;
+        std::uint64_t anchorSeq = 0U;
+        assert(haus_domain_put(&store, HAUS_REC_ROOM, "anchor", &value, 1U, false, &anchorSeq) == HAUS_STORE_OK);
+
+        if (interrupted) {
+            flash.writes = 0;
+            flash.failWriteAfter = 2;
+        }
+        assert(haus_domain_compact(&store) == (interrupted ? HAUS_STORE_ERR_IO : HAUS_STORE_OK));
+        flash.failWriteAfter = -1;
+        haus_domain_store_t reopened{};
+        assert(haus_domain_mount(&reopened, flash.ops(), HAUS_DOMAIN_PROD, key.data()) == HAUS_STORE_OK);
+        std::size_t len = 0U;
+        assert(haus_domain_get(&reopened, HAUS_REC_CREDENTIAL, "revoked", big.data(), big.size(), &len, nullptr) ==
+               HAUS_STORE_ERR_NOT_FOUND);
+        std::uint8_t restored = 0U;
+        std::uint64_t recoveredSeq = 0U;
+        assert(haus_domain_get(&reopened, HAUS_REC_ROOM, "anchor", &restored, 1U, &len, &recoveredSeq) ==
+               HAUS_STORE_OK);
+        assert(restored == value && recoveredSeq == anchorSeq && reopened.next_seq > anchorSeq);
+    }
+}
+
 void testCanonicalCodecsAndAckCursor() {
     haus_scene_t sc{};
     sc.scene_id = 7U;
@@ -355,8 +401,15 @@ void testJournal() {
 } // namespace
 
 int main() {
+    {
+        // No heap storage exists. Destruction must not wipe 1 KiB through the inline 256-byte array.
+        haus::storage::domain::RecordScratch failed(HAUS_DOMAIN_MAX_VAL,
+            [](std::size_t, std::size_t) noexcept -> void * { return nullptr; });
+        assert(!failed && failed.size() == 0 && failed.data() == nullptr);
+    }
     testDomainCore();
     testCrashSafeNonceAndTombstones();
+    testCompactionKeepsDeletedCredentials();
     testCanonicalCodecsAndAckCursor();
     testJournal();
     std::printf("embedded domain store & history journal passed (NOR flash, torn-write crash-safe nonces, "

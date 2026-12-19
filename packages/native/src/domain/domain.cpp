@@ -8,7 +8,7 @@
  */
 
 #include "haus/storage/backup.hpp"
-#include "haus/storage/domain.hpp"
+#include "haus/storage/compaction.hpp"
 
 #include <array>
 #include <cstddef>
@@ -47,23 +47,26 @@ bool sectorBlank(const haus_domain_store_t &s, std::uint32_t sector) {
     return true;
 }
 
-bool keyMatchesAt(const haus_domain_store_t &s, const haus_domain_index_entry_t &e, std::string_view key) {
+int keyMatchesAt(const haus_domain_store_t &s, const haus_domain_index_entry_t &e, std::string_view key) {
     std::array<std::uint8_t, HAUS_DOMAIN_HEADER_BYTES> rawHdr{};
     Header hdr{};
-    if (!s.flash.read(s.flash.ctx, e.flash_offset, rawHdr.data(), rawHdr.size()) || !unpackHeader(rawHdr, hdr) ||
-        hdr.keyLen != key.size())
-        return false;
+    if (!s.flash.read(s.flash.ctx, e.flash_offset, rawHdr.data(), rawHdr.size()) || !unpackHeader(rawHdr, hdr))
+        return -1;
+    if (hdr.keyLen != key.size()) return 0;
     std::array<char, HAUS_DOMAIN_MAX_KEY> kbuf{};
-    return s.flash.read(s.flash.ctx, e.flash_offset + HAUS_DOMAIN_HEADER_BYTES,
-                        reinterpret_cast<std::uint8_t *>(kbuf.data()), hdr.keyLen) &&
-           std::string_view(kbuf.data(), hdr.keyLen) == key;
+    if (!s.flash.read(s.flash.ctx, e.flash_offset + HAUS_DOMAIN_HEADER_BYTES,
+                      reinterpret_cast<std::uint8_t *>(kbuf.data()), hdr.keyLen)) return -1;
+    return std::string_view(kbuf.data(), hdr.keyLen) == key;
 }
 
 int findIndex(const haus_domain_store_t &s, std::uint8_t kind, std::string_view key) {
     const std::uint32_t h = fnv1a(kind, key);
     for (std::uint32_t i = 0U; i < s.index_count; ++i)
-        if (s.index[i].kind == kind && s.index[i].key_hash == h && keyMatchesAt(s, s.index[i], key))
-            return static_cast<int>(i);
+        if (s.index[i].kind == kind && s.index[i].key_hash == h) {
+            const auto match = keyMatchesAt(s, s.index[i], key);
+            if (match < 0) return -2; // read failure is never a missing identity or tombstone
+            if (match) return static_cast<int>(i);
+        }
     return -1;
 }
 
@@ -76,8 +79,8 @@ void recountStats(haus_domain_store_t &s) {
 }
 
 bool upsertIndex(haus_domain_store_t &s, std::uint8_t kind, std::string_view key, std::uint8_t flags,
-                 std::uint16_t plainLen, std::uint32_t offset, std::uint64_t seq) {
-    const int pos = findIndex(s, kind, key);
+                 std::uint16_t plainLen, std::uint32_t offset, std::uint64_t seq, int pos) {
+    if (pos == -2) return false;
     if (pos >= 0) {
         if (seq < s.index[pos].seq) return true;
         s.index[pos] = {kind, flags, plainLen, s.index[pos].key_hash, offset, seq};
@@ -177,7 +180,11 @@ haus_store_err_t writeRawRecord(haus_domain_store_t &s, std::uint8_t kind, std::
                     (wireLen == 0U || s.flash.write(s.flash.ctx, vOff, wireBuf.data(), wireLen)) &&
                     s.flash.write(s.flash.ctx, tOff, trailer.data(), 32U) &&
                     s.flash.write(s.flash.ctx, tOff + 32U, trailer.data() + 32U, 4U);
-    if (!ok) return HAUS_STORE_ERR_IO;
+    if (!ok) {
+        // A failed SPI program may have cleared some bits. Never retry on top of that record.
+        s.write_offset = s.flash.sector_size;
+        return HAUS_STORE_ERR_IO;
+    }
 
     s.write_offset += static_cast<std::uint32_t>(total);
     s.stats.flash_writes += 4U + (wireLen > 0U ? 1U : 0U);
@@ -187,34 +194,34 @@ haus_store_err_t writeRawRecord(haus_domain_store_t &s, std::uint8_t kind, std::
     return HAUS_STORE_OK;
 }
 
-haus_store_err_t evacuateSector(haus_domain_store_t &s, std::uint32_t victim) {
-    const std::uint32_t start = victim * s.flash.sector_size, end = start + s.flash.sector_size;
-    ScratchBuf plain(HAUS_DOMAIN_MAX_VAL);
-    if (!plain) return HAUS_STORE_ERR_IO;
-    char key[HAUS_DOMAIN_MAX_KEY + 1U] = {};
+haus_store_err_t evacuateSector(haus_domain_store_t &s, std::uint32_t victim, const Tombstones &keep) {
+    const auto size = s.flash.sector_size;
     for (std::uint32_t i = 0U; i < s.index_count; ++i) {
         auto &e = s.index[i];
-        if (e.flash_offset < start || e.flash_offset >= end) continue;
-        if ((e.flags & kFlagTombstone) != 0U) {
-            if (e.seq > s.floor_seq) s.floor_seq = e.seq;
-            s.index[i] = s.index[--s.index_count];
-            --i;
-            continue;
-        }
+        if (e.flash_offset / size != victim) continue;
+        const bool tomb = (e.flags & kFlagTombstone) != 0U;
+        if (tomb && !keep.test(i)) continue;
+        ScratchBuf plain(tomb ? 0U : (e.val_len ? e.val_len : 1U));
+        if (!tomb && !plain) return HAUS_STORE_ERR_IO;
         Header hdr{};
+        char key[HAUS_DOMAIN_MAX_KEY + 1U] = {};
         std::size_t plen = 0U;
         if (readAndVerify(s, e.flash_offset, hdr, key, plain.data(), plain.size(), &plen, nullptr) == 0U)
             return HAUS_STORE_ERR_CORRUPT;
         std::uint32_t newOff = 0U;
-        const std::uint64_t newSeq = s.next_seq++;
-        const haus_store_err_t werr = writeRawRecord(s, hdr.kind, std::string_view(key, hdr.keyLen), plain.data(),
-                                                     plen, false, (hdr.flags & kFlagEncrypted) != 0U, newSeq, newOff);
+        const auto werr = writeRawRecord(s, hdr.kind, std::string_view(key, hdr.keyLen), plain.data(),
+                                         plen, tomb, (hdr.flags & kFlagEncrypted) != 0U, e.seq, newOff);
         haus::crypto::zeroize(std::span<std::uint8_t>(plain.data(), plain.size()));
         if (werr != HAUS_STORE_OK) return werr;
         e.flash_offset = newOff;
-        e.seq = newSeq;
     }
     if (!s.flash.erase_sector(s.flash.ctx, victim)) return HAUS_STORE_ERR_IO;
+    // Drop a tombstone only after erase succeeds and only if no older record could survive.
+    for (std::uint32_t i = 0U; i < s.index_count;) {
+        if (s.index[i].flash_offset / size != victim) { ++i; continue; }
+        if (s.index[i].seq > s.floor_seq) s.floor_seq = s.index[i].seq;
+        s.index[i] = s.index[--s.index_count];
+    }
     if (victim == s.write_sector) s.write_offset = 0U;
     ++s.stats.flash_erases;
     ++s.stats.compactions;
@@ -235,11 +242,15 @@ haus_store_err_t appendWithCompact(haus_domain_store_t &s, std::uint8_t kind, st
                                    const std::uint8_t *val, std::size_t valLen, bool tomb, bool enc,
                                    std::uint64_t *outSeq) {
     std::uint32_t off = 0U;
+    int pos = findIndex(s, kind, kv);
+    if (pos == -2) return HAUS_STORE_ERR_IO;
     std::uint64_t seq = s.next_seq;
     haus_store_err_t err = writeRawRecord(s, kind, kv, val, valLen, tomb, enc, seq, off);
     if (err == HAUS_STORE_ERR_SPACE) {
         err = haus_domain_compact(&s);
         if (err != HAUS_STORE_OK) return err;
+        pos = findIndex(s, kind, kv);
+        if (pos == -2) return HAUS_STORE_ERR_IO;
         seq = s.next_seq;
         err = writeRawRecord(s, kind, kv, val, valLen, tomb, enc, seq, off);
     }
@@ -248,7 +259,8 @@ haus_store_err_t appendWithCompact(haus_domain_store_t &s, std::uint8_t kind, st
     const std::uint8_t flags = static_cast<std::uint8_t>((tomb ? kFlagTombstone : 0U) |
                                                          (!tomb && enc ? kFlagEncrypted : 0U) |
                                                          (s.domain == HAUS_DOMAIN_PROD ? kFlagProd : 0U));
-    (void)upsertIndex(s, kind, kv, flags, tomb ? 0U : static_cast<std::uint16_t>(valLen), off, seq);
+    if (!upsertIndex(s, kind, kv, flags, tomb ? 0U : static_cast<std::uint16_t>(valLen), off, seq, pos))
+        return HAUS_STORE_ERR_SPACE;
     if (outSeq != nullptr) *outSeq = seq;
     return HAUS_STORE_OK;
 }
@@ -281,7 +293,9 @@ haus_store_err_t haus_domain_mount(haus_domain_store_t *store, haus_block_flash_
             bool erased = false;
             std::uint64_t tornSeq = 0U;
             const std::uint32_t absOff = sec * flash.sector_size + off;
-            const std::size_t used = readAndVerify(*store, absOff, hdr, key, nullptr, 0U, &plen, &erased, &tornSeq);
+            bool ioFailure = false;
+            const std::size_t used = readAndVerify(*store, absOff, hdr, key, nullptr, 0U, &plen, &erased, &tornSeq, &ioFailure);
+            if (ioFailure) return HAUS_STORE_ERR_IO;
             if (tornSeq > maxSeenSeq) maxSeenSeq = tornSeq;
             if (erased) break;
             if (used == 0U) {
@@ -290,9 +304,10 @@ haus_store_err_t haus_domain_mount(haus_domain_store_t *store, haus_block_flash_
                 off += 4U;
                 continue;
             }
-            (void)upsertIndex(*store, hdr.kind, std::string_view(key, hdr.keyLen),
+            const std::string_view storedKey(key, hdr.keyLen);
+            if (!upsertIndex(*store, hdr.kind, storedKey,
                               static_cast<std::uint8_t>(hdr.flags & 0xffU), static_cast<std::uint16_t>(plen), absOff,
-                              hdr.seq);
+                              hdr.seq, findIndex(*store, hdr.kind, storedKey))) return HAUS_STORE_ERR_SPACE;
             if (hdr.seq > maxSeenSeq) maxSeenSeq = hdr.seq;
             if (!foundAny || hdr.seq >= maxSeq) {
                 foundAny = true;
@@ -306,6 +321,9 @@ haus_store_err_t haus_domain_mount(haus_domain_store_t *store, haus_block_flash_
         if (foundAny && sec == tailSec && secDirty) tailDirty = true;
     }
     store->next_seq = maxSeenSeq + 1ULL;
+    // A previous boot may have physically retired tombstones. A pre-boot cursor cannot
+    // distinguish a compacted deletion from a missing record and must take a fresh snapshot.
+    store->floor_seq = maxSeenSeq;
     store->write_sector = foundAny ? tailSec : 0U;
     // Never append over torn/dirty NOR-flash bytes left by a power cut: force next write to a clean sector.
     store->write_offset = foundAny ? (tailDirty ? flash.sector_size : tailOff) : 0U;
@@ -322,7 +340,9 @@ haus_store_err_t haus_domain_put(haus_domain_store_t *store, haus_record_kind_t 
         return HAUS_STORE_ERR_ARG;
     const std::string_view kv(key, strnlen(key, HAUS_DOMAIN_MAX_KEY + 1U));
     if (!validKey(kv)) return HAUS_STORE_ERR_ARG;
-    if (findIndex(*store, static_cast<std::uint8_t>(kind), kv) < 0 && store->index_count >= HAUS_DOMAIN_INDEX_CAP) {
+    const int idx = findIndex(*store, static_cast<std::uint8_t>(kind), kv);
+    if (idx == -2) return HAUS_STORE_ERR_IO;
+    if (idx < 0 && store->index_count >= HAUS_DOMAIN_INDEX_CAP) {
         if (store->stats.tombstones == 0U || reclaimTombstones(*store) != HAUS_STORE_OK) return HAUS_STORE_ERR_SPACE;
     }
     return appendWithCompact(*store, static_cast<std::uint8_t>(kind), kv, val, val_len, false, encrypt, out_seq);
@@ -334,6 +354,7 @@ haus_store_err_t haus_domain_delete(haus_domain_store_t *store, haus_record_kind
     const std::string_view kv(key, strnlen(key, HAUS_DOMAIN_MAX_KEY + 1U));
     if (!validKey(kv)) return HAUS_STORE_ERR_ARG;
     const int idx = findIndex(*store, static_cast<std::uint8_t>(kind), kv);
+    if (idx == -2) return HAUS_STORE_ERR_IO;
     if (idx < 0 || (store->index[idx].flags & kFlagTombstone) != 0U) return HAUS_STORE_ERR_NOT_FOUND;
     return appendWithCompact(*store, static_cast<std::uint8_t>(kind), kv, nullptr, 0U, true, false, out_seq);
 }
@@ -344,6 +365,7 @@ haus_store_err_t haus_domain_get(const haus_domain_store_t *store, haus_record_k
     const std::string_view kv(key, strnlen(key, HAUS_DOMAIN_MAX_KEY + 1U));
     if (!validKey(kv)) return HAUS_STORE_ERR_ARG;
     const int idx = findIndex(*store, static_cast<std::uint8_t>(kind), kv);
+    if (idx == -2) return HAUS_STORE_ERR_IO;
     if (idx < 0 || (store->index[idx].flags & kFlagTombstone) != 0U) return HAUS_STORE_ERR_NOT_FOUND;
     Header hdr{};
     std::size_t plen = 0U;
@@ -401,13 +423,6 @@ haus_store_err_t haus_domain_changes(const haus_domain_store_t *store, uint64_t 
 
 haus_store_err_t haus_domain_compact(haus_domain_store_t *store) {
     if (store == nullptr || !store->mounted) return HAUS_STORE_ERR_ARG;
-    // Fast path: any sector holding only tombstones can be reclaimed in-place without needing a spare.
-    for (std::uint32_t step = 1U; step <= store->flash.sector_count; ++step) {
-        const std::uint32_t sec = (store->write_sector + step) % store->flash.sector_count;
-        std::uint32_t live = 0U, tombs = 0U;
-        sectorCounts(*store, sec, live, tombs);
-        if (live == 0U && tombs > 0U) return evacuateSector(*store, sec);
-    }
     std::uint32_t bestTombSec = store->flash.sector_count, bestTombs = 0U;
     std::uint32_t oldestRef = store->flash.sector_count;
     for (std::uint32_t step = 1U; step <= store->flash.sector_count; ++step) {
@@ -421,7 +436,15 @@ haus_store_err_t haus_domain_compact(haus_domain_store_t *store) {
         }
     }
     if (oldestRef == store->flash.sector_count) return HAUS_STORE_OK;
-    const std::uint32_t victim = bestTombs > 0U ? bestTombSec : oldestRef;
+    std::uint32_t victim = bestTombs > 0U ? bestTombSec : oldestRef;
+    Tombstones keep = bestTombs ? retainedTombstones(*store, victim) : Tombstones{};
+    if (bestTombs > 0U && keep.count() == bestTombs && oldestRef != victim) {
+        victim = oldestRef;
+        keep = retainedTombstones(*store, victim);
+    }
+    std::uint32_t live = 0U, tombs = 0U;
+    sectorCounts(*store, victim, live, tombs);
+    if (live == 0U && keep.none()) return evacuateSector(*store, victim, keep);
     for (std::uint32_t step = 1U; step < store->flash.sector_count; ++step) {
         const std::uint32_t cand = (store->write_sector + step) % store->flash.sector_count;
         if (cand == victim || sectorReferenced(*store, cand)) continue;
@@ -431,7 +454,7 @@ haus_store_err_t haus_domain_compact(haus_domain_store_t *store) {
         }
         store->write_sector = cand;
         store->write_offset = 0U;
-        return evacuateSector(*store, victim);
+        return evacuateSector(*store, victim, keep);
     }
     return HAUS_STORE_ERR_SPACE;
 }
