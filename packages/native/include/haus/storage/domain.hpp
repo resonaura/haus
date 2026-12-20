@@ -110,7 +110,7 @@ constexpr void packHeader(const Header &h, std::span<std::uint8_t, HAUS_DOMAIN_H
     wire::put32(out, 20U, h.reserved);
 }
 
-constexpr bool unpackHeader(std::span<const std::uint8_t, HAUS_DOMAIN_HEADER_BYTES> in, Header &out) {
+constexpr bool unpackHeaderAnySchema(std::span<const std::uint8_t, HAUS_DOMAIN_HEADER_BYTES> in, Header &out) {
     out.magic = wire::get32(in, 0U);
     out.schema = wire::get16(in, 4U);
     out.flags = wire::get16(in, 6U);
@@ -119,9 +119,13 @@ constexpr bool unpackHeader(std::span<const std::uint8_t, HAUS_DOMAIN_HEADER_BYT
     out.keyLen = in[17];
     out.wireLen = wire::get16(in, 18U);
     out.reserved = wire::get32(in, 20U);
-    return out.magic == HAUS_DOMAIN_MAGIC && out.schema == HAUS_DOMAIN_SCHEMA_VERSION && out.keyLen >= 1U &&
+    return out.magic == HAUS_DOMAIN_MAGIC && out.schema >= 1U && out.keyLen >= 1U &&
            out.keyLen <= HAUS_DOMAIN_MAX_KEY && out.wireLen <= HAUS_DOMAIN_MAX_VAL + HAUS_DOMAIN_AEAD_OVERHEAD &&
            out.seq >= 1U;
+}
+
+constexpr bool unpackHeader(std::span<const std::uint8_t, HAUS_DOMAIN_HEADER_BYTES> in, Header &out) {
+    return unpackHeaderAnySchema(in, out) && out.schema == HAUS_DOMAIN_SCHEMA_VERSION;
 }
 
 constexpr std::size_t align4(std::size_t n) { return (n + 3U) & ~std::size_t{3U}; }
@@ -200,13 +204,14 @@ inline void computeMac(const std::uint8_t authKey[HAUS_TRUST_KEY_BYTES], haus_tr
 inline std::size_t readAndVerify(const haus_domain_store_t &s, std::uint32_t offset, Header &hdr,
                                  char keyOut[HAUS_DOMAIN_MAX_KEY + 1U], std::uint8_t *valOut, std::size_t valCap,
                                  std::size_t *valLenOut, bool *wasErased, std::uint64_t *tornSeqOut = nullptr,
-                                 bool *ioFailure = nullptr) {
+                                 bool *ioFailure = nullptr, bool *schemaMismatch = nullptr) {
     const auto failed = [&]() -> std::size_t {
         if (ioFailure) *ioFailure = true;
         return 0U;
     };
     if (wasErased != nullptr) *wasErased = false;
     if (tornSeqOut != nullptr) *tornSeqOut = 0U;
+    if (schemaMismatch != nullptr) *schemaMismatch = false;
     if (offset + HAUS_DOMAIN_HEADER_BYTES > s.flash.sector_count * s.flash.sector_size) return 0U;
     std::array<std::uint8_t, HAUS_DOMAIN_HEADER_BYTES> rawHdr{};
     if (!s.flash.read(s.flash.ctx, offset, rawHdr.data(), rawHdr.size())) return failed();
@@ -216,7 +221,7 @@ inline std::size_t readAndVerify(const haus_domain_store_t &s, std::uint32_t off
         if (wasErased != nullptr) *wasErased = true;
         return 0U;
     }
-    if (!unpackHeader(rawHdr, hdr)) return 0U;
+    if (!unpackHeaderAnySchema(rawHdr, hdr)) return 0U;
     if (tornSeqOut != nullptr) *tornSeqOut = hdr.seq;
     const std::size_t need = recordWireSize(hdr.keyLen, hdr.wireLen);
     const std::uint32_t secEnd = ((offset / s.flash.sector_size) + 1U) * s.flash.sector_size;
@@ -240,6 +245,12 @@ inline std::size_t readAndVerify(const haus_domain_store_t &s, std::uint32_t off
     if (haus::wire::get32(trailer, 32U) != HAUS_DOMAIN_COMMIT ||
         !haus::crypto::equal(expected, std::span<const std::uint8_t>(trailer.data(), HAUS_SHA256_BYTES)) ||
         !validKey(std::string_view(reinterpret_cast<const char *>(keyBuf.data()), hdr.keyLen))) {
+        return 0U;
+    }
+    // An authenticated record from an incompatible (newer or unsupported) schema must never be
+    // silently skipped as corruption; fail closed with HAUS_STORE_ERR_SCHEMA to protect user data.
+    if (hdr.schema != HAUS_DOMAIN_SCHEMA_VERSION) {
+        if (schemaMismatch != nullptr) *schemaMismatch = true;
         return 0U;
     }
     if (keyOut != nullptr) {

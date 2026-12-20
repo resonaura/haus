@@ -264,16 +264,20 @@ static __attribute__((noinline)) bool haus_nano_http_start(haus_nano_http_t *s, 
     cfg.httpd.stack_size = 8192U;
     cfg.httpd.max_open_sockets = 4U;
     cfg.httpd.send_wait_timeout = 1U;
-    cfg.httpd.recv_wait_timeout = 3U;
+    cfg.httpd.recv_wait_timeout = 2U;
     cfg.httpd.max_uri_handlers = 12U;
     cfg.httpd.lru_purge_enable = true;
+    cfg.httpd.keep_alive_enable = true;
+    cfg.httpd.keep_alive_idle = 15;
+    cfg.httpd.keep_alive_interval = 5;
+    cfg.httpd.keep_alive_count = 3;
     cfg.servercert = s->tls.cert_der;
     cfg.servercert_len = s->tls.cert_len;
     cfg.prvtkey_pem = s->tls.key_der;
     cfg.prvtkey_len = s->tls.key_len;
     cfg.transport_mode = HTTPD_SSL_TRANSPORT_SECURE;
     cfg.port_secure = HAUS_NANO_HTTPS_PORT;
-    cfg.tls_handshake_timeout_ms = 8000U;
+    cfg.tls_handshake_timeout_ms = 4000U;
     if (httpd_ssl_start(&s->server, &cfg) != ESP_OK) {
         haus_device_tls_free(&s->tls);
         return false;

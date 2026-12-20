@@ -87,4 +87,25 @@ haus_ota_err_t haus_ota_stream_finish(haus_ota_stream_t *s) {
     return match ? HAUS_OTA_OK : HAUS_OTA_ERR_HASH_MISMATCH;
 }
 
+haus_ota_err_t haus_ota_check_storage_compat(uint16_t current_schema, uint16_t target_min_schema,
+                                             uint16_t target_max_schema) {
+    if (current_schema == 0U || target_min_schema == 0U || target_min_schema > target_max_schema)
+        return HAUS_OTA_ERR_INVALID;
+    if (current_schema < target_min_schema || current_schema > target_max_schema)
+        return HAUS_OTA_ERR_STORAGE_INCOMPAT;
+    return HAUS_OTA_OK;
+}
+
+haus_ota_err_t haus_ota_verify_with_storage(const haus_ota_manifest_t *m, const uint8_t trusted_pub[32],
+                                            haus_trust_domain_t expected_domain, uint8_t expected_profile,
+                                            uint32_t current_security_version, uint64_t now_utc_s,
+                                            uint16_t current_storage_schema, uint16_t target_min_schema,
+                                            uint16_t target_max_schema) {
+    const haus_ota_err_t compat =
+        haus_ota_check_storage_compat(current_storage_schema, target_min_schema, target_max_schema);
+    if (compat != HAUS_OTA_OK) return compat;
+    return haus_ota_verify_manifest(m, trusted_pub, expected_domain, expected_profile, current_security_version,
+                                    now_utc_s);
+}
+
 } // extern "C"

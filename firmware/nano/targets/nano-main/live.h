@@ -70,10 +70,33 @@ static void haus_nano_live_broadcast(void *ctx, haus_live_event_kind_t kind, uin
     xSemaphoreGive(s->ws_lock);
 }
 
+static void haus_live_keepalive(void *ctx) {
+    haus_live_slot_t *c = ctx;
+    haus_nano_http_t *s = g_nano_http;
+    xSemaphoreTake(s->lock, portMAX_DELAY);
+    xSemaphoreTake(s->ws_lock, portMAX_DELAY);
+    int fd = c->fd;
+    bool valid = false;
+    if (fd >= 0 && httpd_sess_get_ctx(s->server, fd) == c) {
+        uint64_t now = (uint64_t)(esp_timer_get_time() / 1000LL);
+        valid = haus_auth_live_session(&s->hub->auth, now, c->token_hash) != NULL;
+    } else fd = -1;
+    xSemaphoreGive(s->ws_lock);
+    xSemaphoreGive(s->lock);
+    if (fd < 0) return;
+    // Keep authenticated WSS sockets freshest so unauthenticated HTTP sockets are evicted first.
+    if (valid) (void)httpd_sess_update_lru_counter(s->server, fd);
+    else (void)httpd_sess_trigger_close(s->server, fd);
+}
+
 static void haus_live_retry(haus_nano_http_t *s) {
     if (!s->server) return;
     xSemaphoreTake(s->ws_lock, portMAX_DELAY);
-    for (unsigned i = 0; i < HAUS_NANO_MAX_WS_CLIENTS; ++i) haus_live_schedule(s, &s->clients[i]);
+    for (unsigned i = 0; i < HAUS_NANO_MAX_WS_CLIENTS; ++i) {
+        haus_live_slot_t *c = &s->clients[i];
+        haus_live_schedule(s, c);
+        if (c->fd >= 0 && !c->scheduled) (void)httpd_queue_work(s->server, haus_live_keepalive, c);
+    }
     xSemaphoreGive(s->ws_lock);
 }
 

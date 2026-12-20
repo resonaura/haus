@@ -68,6 +68,17 @@ int main() {
     assert(haus_ota_stream_feed(&st, 0U, badFw, fwLen) == HAUS_OTA_OK);
     assert(haus_ota_stream_finish(&st) == HAUS_OTA_ERR_HASH_MISMATCH);
 
-    std::printf("native signed OTA verifier: PASS (Ed25519, DEV/PROD, anti-rollback, streaming SHA-256)\n");
+    // Storage schema compatibility gate coordinated with OTA verification (§4):
+    assert(haus_ota_check_storage_compat(2U, 2U, 2U) == HAUS_OTA_OK);
+    assert(haus_ota_check_storage_compat(2U, 1U, 3U) == HAUS_OTA_OK);
+    assert(haus_ota_check_storage_compat(2U, 3U, 4U) == HAUS_OTA_ERR_STORAGE_INCOMPAT); // unmigratable forward jump
+    assert(haus_ota_check_storage_compat(2U, 1U, 1U) == HAUS_OTA_ERR_STORAGE_INCOMPAT); // unsafe downgrade
+    assert(haus_ota_check_storage_compat(0U, 1U, 2U) == HAUS_OTA_ERR_INVALID);
+    assert(haus_ota_verify_with_storage(&m, prodPub, HAUS_DOMAIN_PROD, HAUS_PROFILE_NANO_S3, 4U, 1800000000ULL,
+                                        2U, 2U, 2U) == HAUS_OTA_OK);
+    assert(haus_ota_verify_with_storage(&m, prodPub, HAUS_DOMAIN_PROD, HAUS_PROFILE_NANO_S3, 4U, 1800000000ULL,
+                                        2U, 1U, 1U) == HAUS_OTA_ERR_STORAGE_INCOMPAT);
+
+    std::printf("native signed OTA verifier: PASS (Ed25519, DEV/PROD, anti-rollback, storage compat, streaming SHA-256)\n");
     return 0;
 }

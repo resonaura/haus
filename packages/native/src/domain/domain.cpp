@@ -294,8 +294,11 @@ haus_store_err_t haus_domain_mount(haus_domain_store_t *store, haus_block_flash_
             std::uint64_t tornSeq = 0U;
             const std::uint32_t absOff = sec * flash.sector_size + off;
             bool ioFailure = false;
-            const std::size_t used = readAndVerify(*store, absOff, hdr, key, nullptr, 0U, &plen, &erased, &tornSeq, &ioFailure);
+            bool schemaMismatch = false;
+            const std::size_t used = readAndVerify(*store, absOff, hdr, key, nullptr, 0U, &plen, &erased, &tornSeq,
+                                                   &ioFailure, &schemaMismatch);
             if (ioFailure) return HAUS_STORE_ERR_IO;
+            if (schemaMismatch) return HAUS_STORE_ERR_SCHEMA;
             if (tornSeq > maxSeenSeq) maxSeenSeq = tornSeq;
             if (erased) break;
             if (used == 0U) {

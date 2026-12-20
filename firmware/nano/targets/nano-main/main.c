@@ -338,7 +338,11 @@ static __attribute__((noinline)) void nano_boot_hub_and_banner(uint64_t now_ms) 
     hcfg.on_live = haus_nano_live_broadcast;
     hcfg.live_ctx = &g_http;
 
-    if (!haus_hub_boot(g_hub, &hcfg, now_ms)) abort();
+    if (!haus_hub_boot(g_hub, &hcfg, now_ms)) {
+        haus_zeroize(hcfg.storage_key, sizeof(hcfg.storage_key));
+        haus_ota_boot_confirm(false);
+        abort();
+    }
     haus_zeroize(hcfg.storage_key, sizeof(hcfg.storage_key));
 
     // Preserve legacy A/B snapshot boot counter compatibility on `state` partition, then release

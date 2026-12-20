@@ -27,6 +27,8 @@ struct NorFlash {
     std::vector<std::uint8_t> mem;
     int failWriteAfter = -1; // >= 0: simulate power cut after N write calls (torn write)
     int writes = 0;
+    int failEraseAfter = -1; // >= 0: simulate power cut on N-th sector erase
+    int erases = 0;
 
     explicit NorFlash(std::uint32_t secSize = 1024U, std::uint32_t secCount = 6U)
         : sectorSize(secSize), sectorCount(secCount), mem(secSize * secCount, 0xffU) {}
@@ -54,11 +56,14 @@ struct NorFlash {
                 [](void *c, std::uint32_t sec) -> bool {
                     auto &f = *static_cast<NorFlash *>(c);
                     if (sec >= f.sectorCount) return false;
+                    if (f.failEraseAfter >= 0 && f.erases++ >= f.failEraseAfter) return false;
                     std::memset(f.mem.data() + sec * f.sectorSize, 0xffU, f.sectorSize);
                     return true;
                 }};
     }
 };
+
+#include "migration.hpp"
 
 void testDomainCore() {
     NorFlash flash(1024U, 6U);
@@ -411,6 +416,7 @@ int main() {
     testCrashSafeNonceAndTombstones();
     testCompactionKeepsDeletedCredentials();
     testCanonicalCodecsAndAckCursor();
+    testSchemaRollbackAndPowerLossMigration();
     testJournal();
     std::printf("embedded domain store & history journal passed (NOR flash, torn-write crash-safe nonces, "
                 "confidential AEAD backup, atomic restore, tombstone reclamation, canonical codecs, ack cursor)\n");
