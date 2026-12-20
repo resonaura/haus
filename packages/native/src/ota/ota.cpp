@@ -101,11 +101,11 @@ haus_ota_err_t haus_ota_verify_with_storage(const haus_ota_manifest_t *m, const 
                                             uint32_t current_security_version, uint64_t now_utc_s,
                                             uint16_t current_storage_schema, uint16_t target_min_schema,
                                             uint16_t target_max_schema) {
-    const haus_ota_err_t compat =
-        haus_ota_check_storage_compat(current_storage_schema, target_min_schema, target_max_schema);
-    if (compat != HAUS_OTA_OK) return compat;
-    return haus_ota_verify_manifest(m, trusted_pub, expected_domain, expected_profile, current_security_version,
-                                    now_utc_s);
+    const haus_ota_err_t verified =
+        haus_ota_verify_manifest(m, trusted_pub, expected_domain, expected_profile, current_security_version,
+                                 now_utc_s);
+    if (verified != HAUS_OTA_OK) return verified;
+    return haus_ota_check_storage_compat(current_storage_schema, target_min_schema, target_max_schema);
 }
 
 } // extern "C"

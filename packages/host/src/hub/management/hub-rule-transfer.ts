@@ -134,17 +134,74 @@ export function validateCompactDraft(body: Record<string, unknown>, id: string) 
     }
   }
 
+  const checkHm = (value: unknown): number => {
+    const m = typeof value === 'string' ? /^(\d{2}):(\d{2})(?::00)?$/.exec(value) : null;
+    if (!m) throw new Error('unsupported_automation');
+    const h = Number(m[1]);
+    const min = Number(m[2]);
+    if (h > 23 || min > 59) throw new Error('unsupported_automation');
+    return h * 60 + min;
+  };
+  const checkDelay = (value: unknown): void => {
+    if (typeof value === 'number') {
+      if (!Number.isInteger(value) || value <= 0) throw new Error('unsupported_automation');
+      return;
+    }
+    if (typeof value === 'string') {
+      if (!/^\d{1,2}:\d{2}(?::\d{2})?$/.test(value)) throw new Error('unsupported_automation');
+      return;
+    }
+    if (isRecord(value)) {
+      if (
+        !only(value, ['hours', 'minutes', 'seconds', 'milliseconds']) ||
+        Object.keys(value).length === 0 ||
+        Object.values(value).some((v) => typeof v !== 'number' || !Number.isInteger(v) || v < 0)
+      )
+        throw new Error('unsupported_automation');
+      return;
+    }
+    throw new Error('unsupported_automation');
+  };
   const checkCond = (c: unknown): void => {
     if (!isRecord(c)) throw new Error('unsupported_automation');
     const kind = c.condition;
     if (kind === 'state') {
-      if (!only(c, ['condition', 'entity_id', 'state', 'attribute']) || !entity(c.entity_id))
+      if (
+        !only(c, ['condition', 'entity_id', 'state', 'attribute']) ||
+        typeof c.entity_id !== 'string' ||
+        !c.entity_id.trim() ||
+        (c.attribute !== undefined && c.attribute !== 'state') ||
+        (c.state !== 'on' && c.state !== 'off')
+      )
         throw new Error('unsupported_automation');
     } else if (kind === 'time') {
-      if (!only(c, ['condition', 'after', 'before', 'weekday']))
+      if (
+        !only(c, ['condition', 'after', 'before', 'weekday']) ||
+        (c.after === undefined && c.before === undefined && c.weekday === undefined)
+      )
+        throw new Error('unsupported_automation');
+      const afterMin = c.after !== undefined ? checkHm(c.after) : 0;
+      const beforeMin = c.before !== undefined ? checkHm(c.before) : 0;
+      if (c.before !== undefined && beforeMin === 0) throw new Error('unsupported_automation');
+      if (beforeMin !== 0 && beforeMin <= afterMin) throw new Error('unsupported_automation');
+      let hasWeekdays = false;
+      if (c.weekday !== undefined) {
+        if (
+          !Array.isArray(c.weekday) ||
+          c.weekday.length === 0 ||
+          c.weekday.some((d) => typeof d !== 'number' || !Number.isInteger(d) || d < 0 || d > 6)
+        )
+          throw new Error('unsupported_automation');
+        hasWeekdays = true;
+      }
+      if (afterMin === 0 && beforeMin === 0 && !hasWeekdays)
         throw new Error('unsupported_automation');
     } else if (kind === 'and' || kind === 'or' || kind === 'not') {
-      if (!only(c, ['condition', 'conditions']) || !Array.isArray(c.conditions))
+      if (
+        !only(c, ['condition', 'conditions']) ||
+        !Array.isArray(c.conditions) ||
+        c.conditions.length === 0
+      )
         throw new Error('unsupported_automation');
       for (const child of c.conditions) checkCond(child);
     } else {
@@ -160,9 +217,12 @@ export function validateCompactDraft(body: Record<string, unknown>, id: string) 
     if (!isRecord(step)) throw new Error('unsupported_automation');
     const isLast = i === steps.length - 1;
     if (!isLast) {
-      if ('delay' in step && only(step, ['delay'])) continue;
-      if ('condition' in step) {
-        checkCond(step);
+      if ('delay' in step && only(step, ['delay'])) {
+        checkDelay(step.delay);
+        continue;
+      }
+      if ('condition' in step && only(step, ['condition']) && isRecord(step.condition)) {
+        checkCond(step.condition);
         continue;
       }
       throw new Error('unsupported_automation');
@@ -171,14 +231,18 @@ export function validateCompactDraft(body: Record<string, unknown>, id: string) 
       !only(step, ['action', 'service', 'entity_id', 'target', 'data']) ||
       ('action' in step && 'service' in step) ||
       typeof (step.action ?? step.service) !== 'string' ||
-      !/^(scene\.turn_on|(light|switch)\.(turn_on|turn_off|toggle))$/.test(
+      !/^(scene\.turn_on|(light|switch)\.(turn_on|turn_off))$/.test(
         String(step.action ?? step.service),
       ) ||
       (step.data !== undefined &&
         (!isRecord(step.data) ||
           Object.keys(step.data).some((k) => k !== 'brightness') ||
           ('brightness' in step.data &&
-            String(step.action ?? step.service) !== 'light.turn_on'))) ||
+            (String(step.action ?? step.service) !== 'light.turn_on' ||
+              typeof step.data.brightness !== 'number' ||
+              !Number.isInteger(step.data.brightness) ||
+              step.data.brightness < 0 ||
+              step.data.brightness > 255)))) ||
       (step.target !== undefined
         ? !isRecord(step.target) ||
           'entity_id' in step ||

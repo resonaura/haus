@@ -19,7 +19,8 @@ struct RuleKey {
     bool resolve(const haus_hub_t &hub, std::uint32_t numeric, std::string_view alias = {}) {
         if (numeric) makeIdKey(key, "auto:", numeric);
         else {
-            if (!hub.store.mounted || alias.empty() || alias.size() > HAUS_DOMAIN_MAX_KEY - 4U) return false;
+            if (!hub.store.mounted || alias.empty() || alias.size() > HAUS_DOMAIN_MAX_KEY - 4U ||
+                alias == "history" || alias == "events" || alias == "cancel") return false;
             bool distinct = false;
             for (const char c : alias) {
                 if (c >= '0' && c <= '9') continue;

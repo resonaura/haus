@@ -8,7 +8,11 @@ static void haus_live_close(void *ctx) {
     haus_nano_http_t *s = g_nano_http;
     xSemaphoreTake(s->ws_lock, portMAX_DELAY);
     c->fd = -1;
-    c->dirty = false;
+    c->admin = c->dirty = c->resync = c->keepalive_queued = false;
+    c->keepalive_tick = 0U;
+    c->kind = (haus_live_event_kind_t)0;
+    c->id = 0U;
+    memset(c->detail, 0, sizeof(c->detail));
     haus_zeroize(c->token_hash, sizeof(c->token_hash));
     xSemaphoreGive(s->ws_lock);
 }
@@ -75,6 +79,7 @@ static void haus_live_keepalive(void *ctx) {
     haus_nano_http_t *s = g_nano_http;
     xSemaphoreTake(s->lock, portMAX_DELAY);
     xSemaphoreTake(s->ws_lock, portMAX_DELAY);
+    c->keepalive_queued = false;
     int fd = c->fd;
     bool valid = false;
     if (fd >= 0 && httpd_sess_get_ctx(s->server, fd) == c) {
@@ -95,7 +100,12 @@ static void haus_live_retry(haus_nano_http_t *s) {
     for (unsigned i = 0; i < HAUS_NANO_MAX_WS_CLIENTS; ++i) {
         haus_live_slot_t *c = &s->clients[i];
         haus_live_schedule(s, c);
-        if (c->fd >= 0 && !c->scheduled) (void)httpd_queue_work(s->server, haus_live_keepalive, c);
+        if (c->fd >= 0 && !c->scheduled && !c->keepalive_queued) {
+            if (++c->keepalive_tick >= 10U) {
+                c->keepalive_tick = 0U;
+                c->keepalive_queued = httpd_queue_work(s->server, haus_live_keepalive, c) == ESP_OK;
+            }
+        }
     }
     xSemaphoreGive(s->ws_lock);
 }
@@ -113,9 +123,14 @@ static esp_err_t haus_nano_ws_authorize(httpd_req_t *r) {
             xSemaphoreTake(s->ws_lock, portMAX_DELAY);
             for (unsigned i = 0; i < HAUS_NANO_MAX_WS_CLIENTS; ++i) {
                 haus_live_slot_t *c = &s->clients[i];
-                if (c->fd >= 0 || c->scheduled) continue;
+                if (c->fd >= 0 || c->scheduled || c->keepalive_queued) continue;
                 c->fd = httpd_req_to_sockfd(r);
                 c->admin = auth->role == HAUS_ROLE_ADMIN;
+                c->dirty = c->resync = c->keepalive_queued = false;
+                c->keepalive_tick = 0U;
+                c->kind = (haus_live_event_kind_t)0;
+                c->id = 0U;
+                memset(c->detail, 0, sizeof(c->detail));
                 memcpy(c->token_hash, auth->token_hash, sizeof(c->token_hash));
                 r->sess_ctx = c;
                 r->free_ctx = haus_live_close;

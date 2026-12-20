@@ -52,7 +52,13 @@ function numericId(value: unknown) {
 }
 function ruleId(value: unknown) {
   if (typeof value === 'string' && !/^\d+$/.test(value)) {
-    if (!/^[a-zA-Z0-9_-]{1,44}$/.test(value)) throw new Error('invalid_automation_id');
+    if (
+      !/^[a-zA-Z0-9_-]{1,44}$/.test(value) ||
+      value === 'history' ||
+      value === 'events' ||
+      value === 'cancel'
+    )
+      throw new Error('invalid_automation_id');
     return value;
   }
   return numericId(value);
@@ -116,9 +122,11 @@ export async function embeddedOperation(
   )
     throw new Error('unsupported_embedded_route');
   const operational =
-    /\/(command|activate|cancel)$/.test(base) || base === '/api/automations/events';
+    method === 'POST' &&
+    (/\/(command|activate|cancel)$/.test(base) || base === '/api/automations/events');
   const privileged =
     base === '/api/diagnostics' ||
+    base === '/api/integrations/mqtt' ||
     base.startsWith('/api/auth/pairing-requests') ||
     base.startsWith('/api/commissioning/');
   if (
@@ -183,9 +191,19 @@ export async function embeddedOperation(
     if (query && !/^(?:ifConfig=\d+|async=1)$/.test(query))
       throw new Error('invalid_embedded_query');
     const data = init.body;
-    if ((base === '/api/scenes' || base === '/api/automations') && isRecord(data)) {
-      const id = base === '/api/automations' ? ruleId(data.id) : numericId(data.id);
-      if (base === '/api/automations' && ('triggers' in data || 'actions' in data))
+    const isAutomationWrite =
+      base === '/api/automations' ||
+      (method === 'PATCH' &&
+        base.startsWith('/api/automations/') &&
+        !base.endsWith('/cancel') &&
+        base !== '/api/automations/events');
+    if ((base === '/api/scenes' || isAutomationWrite) && isRecord(data)) {
+      const rawId =
+        isAutomationWrite && base !== '/api/automations'
+          ? (data.id ?? base.slice('/api/automations/'.length))
+          : data.id;
+      const id = isAutomationWrite ? ruleId(rawId) : numericId(data.id);
+      if (isAutomationWrite && ('triggers' in data || 'actions' in data))
         return api(path, { method, body: encodeRule(id, data) });
       if (base === '/api/scenes' && Array.isArray(data.members)) {
         if (isRecord(data.metadata) && data.metadata.haEntityId)

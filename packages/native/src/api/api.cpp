@@ -197,6 +197,240 @@ void handleDevices(haus_hub_t &hub, std::string_view method, std::string_view pa
     writeError(res, 404U, "not_found");
 }
 
+HAUS_API_NOINLINE void handleJsonApi(haus_hub_t &hub, std::string_view method, std::string_view path,
+                                     const haus_api_request_t &req, haus_api_response_t &res, uint64_t now_ms) {
+    FlatJson body{};
+    struct BodyScrub {
+        FlatJson &b;
+        ~BodyScrub() { haus::crypto::zeroize(b); }
+    } scrub{body};
+    if (!parseFlatJson(req.body, req.body_len, body) ||
+        (path != "/api/preferences" && (body.invalid || body.nested ||
+         (body.hasMembers && path != "/api/scenes" && !startsWith(path, "/api/scenes/"))))) {
+        writeError(res, 400U, "malformed_json");
+        return;
+    }
+    const haus_client_session_t *caller = haus_auth_authenticate(&hub.auth, now_ms, req.bearer_token);
+    if (handlePublicAuth(hub, method, path, req, body, caller, now_ms, res)) return;
+
+    if (caller == nullptr) {
+        writeError(res, 401U, "authentication_required");
+        return;
+    }
+    const AuthLevel required = classifyRoute(method, path);
+    if (!roleSatisfies(caller->role, required)) {
+        writeError(res, 403U, required == AuthLevel::Admin ? "admin_required" : "insufficient_role");
+        return;
+    }
+    std::string_view expected;
+    const bool provided = req.query && queryParam(req.query, "ifConfig", expected);
+    if (!provided && configMutation(method, path)) {
+        writeError(res, 428U, "config_revision_required");
+        return;
+    }
+    if (method != "GET" && provided) {
+        const auto seq = wire::integer(expected);
+        const auto head = hub.store.next_seq ? hub.store.next_seq - 1U : 0U;
+        if (!seq || *seq < 0 || static_cast<std::uint64_t>(*seq) != head) {
+            writeError(res, 409U, "config_revision_conflict");
+            return;
+        }
+    }
+    if (path.size() >= 12U && std::string_view(path.data(), 12U) == "/api/cameras" &&
+        !haus_design_serves(hub.caps.design_mask, HAUS_CAP_CAMERA_LIVE)) {
+        writeError(res, 409U, "capability_unavailable", "capability", "camera.live");
+        return;
+    }
+    wire::Text w{std::span<char>(res.body, sizeof res.body)};
+    struct NotifyConfig {
+        haus_hub_t &hub;
+        std::uint64_t before;
+        ~NotifyConfig() {
+            if (hub.booted && hub.store.next_seq != before && hub.on_live)
+                hub.on_live(hub.live_ctx, HAUS_LIVE_DEVICE_CHANGE, 0U, "config");
+        }
+    } config{hub, hub.store.next_seq};
+    if (method == "GET" && path == "/api/capabilities") { writeCapabilitiesManifest(hub, req, res); return; }
+    if (method == "GET" && path == "/api/auth/session") {
+        w.text("{\"session\":{");
+        bool f = true;
+        kvStr(w, f, "sessionId", caller->session_id);
+        kvStr(w, f, "clientId", caller->client_id);
+        kvStr(w, f, "role", roleName(caller->role));
+        w.text("}}");
+        res.status = 200U;
+        res.body_len = w.finish();
+        return;
+    }
+    if (method == "POST" && path == "/api/auth/logout") {
+        const char *targetSid = body.str("sessionId");
+        if (targetSid == nullptr || targetSid[0] == '\0') targetSid = caller->session_id;
+        if (std::strcmp(targetSid, caller->session_id) != 0 && caller->role != HAUS_ROLE_ADMIN) {
+            writeError(res, 403U, "admin_required"); return;
+        }
+        if (!haus_auth_logout(&hub.auth, targetSid)) { writeError(res, 404U, "session_not_found"); return; }
+        w.text("{\"status\":\"logged_out\"}");
+        res.status = 200U;
+        res.body_len = w.finish();
+        return;
+    }
+    if (method == "GET" && path == "/api/auth/pairing-requests") {
+        w.text("{\"requests\":[");
+        if (hub.auth.challenge.active && now_ms < hub.auth.challenge.expires_ms) {
+            w.put('{');
+            bool f = true;
+            kvStr(w, f, "sessionId", hub.auth.challenge.session_id);
+            kvStr(w, f, "requesterName", hub.auth.challenge.requester_name);
+            kvStr(w, f, "challengeCode", hub.auth.challenge.code);
+            kvStr(w, f, "role", roleName(hub.auth.challenge.assigned_role));
+            kvBool(w, f, "approved", hub.auth.challenge.approved);
+            kvU64(w, f, "expiresAt", hub.auth.challenge.expires_ms);
+            w.put('}');
+        }
+        w.text("]}");
+        res.status = 200U;
+        res.body_len = w.finish();
+        return;
+    }
+    if (method == "POST" &&
+        (path == "/api/auth/pairing-requests/approve" || path == "/api/auth/pairing-requests/dismiss")) {
+        const bool approve = path == "/api/auth/pairing-requests/approve";
+        haus_client_role_t role = HAUS_ROLE_MEMBER;
+        if (approve && body.str("role") != nullptr) {
+            role = parseExplicitRole(body.str("role"));
+            if (role == HAUS_ROLE_NONE) {
+                writeError(res, 400U, "invalid_role");
+                return;
+            }
+        }
+        if (!haus_auth_decide_challenge(&hub.auth, body.str("sessionId"), approve, role)) {
+            writeError(res, 404U, "pairing_not_found");
+            return;
+        }
+        w.put('{');
+        bool f = true;
+        kvBool(w, f, approve ? "approved" : "dismissed", true);
+        if (approve) {
+            kvStr(w, f, "sessionId", hub.auth.challenge.session_id);
+            kvStr(w, f, "role", roleName(hub.auth.challenge.assigned_role));
+            kvStr(w, f, "challengeCode", hub.auth.challenge.code);
+        }
+        w.put('}');
+        res.status = 200U;
+        res.body_len = w.finish();
+        return;
+    }
+    if (method == "GET" && (path == "/api/status" || path == "/api/availability")) {
+        w.put('{');
+        bool f = true;
+        kvStr(w, f, "hubId", hub.auth.identity.hub_id);
+        kvStr(w, f, "product", hub.caps.product != nullptr ? hub.caps.product : "nano");
+        kvStr(w, f, "wifiState", haus_wifi_rec_state_name(hub.wifi_rec.state));
+        kvU64(w, f, "bootCount", hub.boot_count);
+        kvU64(w, f, "uptimeMs", now_ms >= hub.boot_mono_ms ? now_ms - hub.boot_mono_ms : 0U);
+        kvU64(w, f, "devices", hub.devices.count);
+        kvU64(w, f, "automations", haus_auto_active_rule_count(&hub.automations));
+        kvU64(w, f, "homeRevision", hub.state.home_revision);
+        kvU64(w, f, "journalHead", hub.journal.stats.head_seq);
+        w.put('}');
+        res.status = 200U;
+        res.body_len = w.finish();
+        return;
+    }
+    if (method == "GET" && path == "/api/states") {
+        w.text("{\"homeRevision\":");
+        w.decimal(hub.state.home_revision);
+        w.text(",\"states\":{");
+        bool first = true;
+        for (const auto &s : hub.state.slots) {
+            if (s.in_use == 0U) continue;
+            const auto *m = haus_hub_device_meta(&hub, s.endpoint_id);
+            const bool repOn = s.reported[HAUS_PROP_ON_OFF] != 0;
+            const bool optOn = m != nullptr && (m->optimistic_mask & (1U << HAUS_PROP_ON_OFF)) != 0U;
+            const bool desOn = m != nullptr && (m->desired_mask & (1U << HAUS_PROP_ON_OFF)) != 0U
+                                   ? (s.desired[HAUS_PROP_ON_OFF] != 0)
+                                   : repOn;
+            if (!first) w.put(',');
+            first = false;
+            char kbuf[24];
+            std::snprintf(kbuf, sizeof kbuf, "%lu", static_cast<unsigned long>(s.endpoint_id));
+            json::string(w, kbuf);
+            w.text(":{");
+            bool f = true;
+            kvU64(w, f, "endpointId", s.endpoint_id);
+            kvU64(w, f, "rev", s.rev);
+            kvBool(w, f, "available", s.available != 0U);
+            kvBool(w, f, "on", repOn);
+            kvBool(w, f, "reportedOn", repOn);
+            kvBool(w, f, "desiredOn", desOn);
+            kvBool(w, f, "optimistic", optOn);
+            kvI64(w, f, "level", s.reported[HAUS_PROP_LEVEL]);
+            w.put('}');
+        }
+        w.text("}}");
+        res.status = 200U;
+        res.body_len = w.finish();
+        return;
+    }
+    if (path.size() >= 12U && std::string_view(path.data(), 12U) == "/api/actions" &&
+        handleActions(hub, method, path, now_ms, res)) return;
+    if (path.size() >= 12U && std::string_view(path.data(), 12U) == "/api/devices") {
+        handleDevices(hub, method, path, req, body, caller, now_ms, res); return;
+    }
+    if (path.size() >= 9U && std::string_view(path.data(), 9U) == "/api/sync") {
+        handleSyncCanonical(hub, method, path, req, body, res); return;
+    }
+    if (method == "POST") {
+        std::uint32_t sceneId = 0U;
+        if (pathPrefixId(path, "/api/scenes/", "/activate", sceneId)) {
+            (void)handleSceneActivateEx(hub, sceneId, caller, now_ms,
+                                        queryHasTrue(req.query, "async") || body.flag("async"), res);
+            return;
+        }
+    }
+    if (handleRoomsAndDiag(hub, method, path, body, res)) return;
+    if (handleDomainCrud(hub, method, path, body, req, res)) return;
+    if (handleCommissioning(hub, method, path, body, now_ms, res)) return;
+    if (method == "GET" && path == "/api/preferences") {
+        std::size_t len = 0U;
+        if (hub.store.mounted &&
+            haus_domain_get(&hub.store, HAUS_REC_PREFERENCES, "hub", reinterpret_cast<std::uint8_t *>(res.body),
+                            HAUS_DOMAIN_MAX_VAL, &len, nullptr) == HAUS_STORE_OK) {
+            res.body[len] = '\0';
+            res.body_len = len;
+        } else {
+            w.text("{}");
+            res.body_len = w.finish();
+        }
+        if (queryHasTrue(req.query, "envelope")) {
+            char prefix[96];
+            const auto n = std::snprintf(prefix, sizeof prefix, "{\"revision\":\"%llu\",\"value\":",
+                static_cast<unsigned long long>(hub.store.next_seq ? hub.store.next_seq - 1U : 0U));
+            std::memmove(res.body + n, res.body, res.body_len);
+            std::memcpy(res.body, prefix, n);
+            res.body_len += n;
+            res.body[res.body_len++] = '}';
+            res.body[res.body_len] = '\0';
+        }
+        res.status = 200U;
+        return;
+    }
+    if (method == "PATCH" && path == "/api/preferences" && req.body != nullptr && req.body_len > 0U &&
+        req.body_len <= HAUS_DOMAIN_MAX_VAL) {
+        if (!hub.store.mounted || haus_domain_put(&hub.store, HAUS_REC_PREFERENCES, "hub",
+                reinterpret_cast<const std::uint8_t *>(req.body), req.body_len, false, nullptr) != HAUS_STORE_OK) {
+            writeError(res, 503U, "preferences_store_failed");
+            return;
+        }
+        std::memcpy(res.body, req.body, req.body_len);
+        res.body[req.body_len] = '\0';
+        res.body_len = req.body_len;
+        res.status = 200U;
+        return;
+    }
+    writeError(res, 404U, "not_found");
+}
+
 } // namespace
 
 extern "C" {
@@ -259,241 +493,7 @@ void haus_api_handle(haus_hub_t *hub, const haus_api_request_t *req, haus_api_re
     }
     const std::string_view method(req->method), path(req->path);
     if (handlePqPairing(*hub, method, path, *req, now_ms, *res)) return;
-    FlatJson body{};
-    if (!parseFlatJson(req->body, req->body_len, body) ||
-        (path != "/api/preferences" && (body.invalid || body.nested ||
-         (body.hasMembers && path != "/api/scenes" && !startsWith(path, "/api/scenes/"))))) {
-        writeError(*res, 400U, "malformed_json");
-        return;
-    }
-    const haus_client_session_t *caller = haus_auth_authenticate(&hub->auth, now_ms, req->bearer_token);
-    if (handlePublicAuth(*hub, method, path, *req, body, caller, now_ms, *res)) return;
-
-    if (caller == nullptr) {
-        writeError(*res, 401U, "authentication_required");
-        return;
-    }
-    const AuthLevel required = classifyRoute(method, path);
-    if (!roleSatisfies(caller->role, required)) {
-        writeError(*res, 403U, required == AuthLevel::Admin ? "admin_required" : "insufficient_role");
-        return;
-    }
-    std::string_view expected;
-    const bool provided = req->query && queryParam(req->query, "ifConfig", expected);
-    if (!provided && configMutation(method, path)) {
-        writeError(*res, 428U, "config_revision_required");
-        return;
-    }
-    if (method != "GET" && provided) {
-        const auto seq = wire::integer(expected);
-        const auto head = hub->store.next_seq ? hub->store.next_seq - 1U : 0U;
-        if (!seq || *seq < 0 || static_cast<std::uint64_t>(*seq) != head) {
-            writeError(*res, 409U, "config_revision_conflict");
-            return;
-        }
-    }
-    if (path.size() >= 12U && std::string_view(path.data(), 12U) == "/api/cameras" &&
-        !haus_design_serves(hub->caps.design_mask, HAUS_CAP_CAMERA_LIVE)) {
-        writeError(*res, 409U, "capability_unavailable", "capability", "camera.live");
-        return;
-    }
-    wire::Text w{std::span<char>(res->body, sizeof res->body)};
-    struct NotifyConfig {
-        haus_hub_t &hub;
-        std::uint64_t before;
-        ~NotifyConfig() {
-            if (hub.store.next_seq != before && hub.on_live)
-                hub.on_live(hub.live_ctx, HAUS_LIVE_DEVICE_CHANGE, 0U, "config");
-        }
-    } config{*hub, hub->store.next_seq};
-    if (method == "GET" && path == "/api/capabilities") {
-        writeCapabilitiesManifest(*hub, *req, *res);
-        return;
-    }
-    if (method == "GET" && path == "/api/auth/session") {
-        w.text("{\"session\":{");
-        bool f = true;
-        kvStr(w, f, "sessionId", caller->session_id);
-        kvStr(w, f, "clientId", caller->client_id);
-        kvStr(w, f, "role", roleName(caller->role));
-        w.text("}}");
-        res->status = 200U;
-        res->body_len = w.finish();
-        return;
-    }
-    if (method == "POST" && path == "/api/auth/logout") {
-        const char *targetSid = body.str("sessionId");
-        if (targetSid == nullptr || targetSid[0] == '\0') targetSid = caller->session_id;
-        if (std::strcmp(targetSid, caller->session_id) != 0 && caller->role != HAUS_ROLE_ADMIN) {
-            writeError(*res, 403U, "admin_required");
-            return;
-        }
-        if (!haus_auth_logout(&hub->auth, targetSid)) {
-            writeError(*res, 404U, "session_not_found");
-            return;
-        }
-        w.text("{\"status\":\"logged_out\"}");
-        res->status = 200U;
-        res->body_len = w.finish();
-        return;
-    }
-    if (method == "GET" && path == "/api/auth/pairing-requests") {
-        w.text("{\"requests\":[");
-        if (hub->auth.challenge.active && now_ms < hub->auth.challenge.expires_ms) {
-            w.put('{');
-            bool f = true;
-            kvStr(w, f, "sessionId", hub->auth.challenge.session_id);
-            kvStr(w, f, "requesterName", hub->auth.challenge.requester_name);
-            kvStr(w, f, "challengeCode", hub->auth.challenge.code);
-            kvStr(w, f, "role", roleName(hub->auth.challenge.assigned_role));
-            kvBool(w, f, "approved", hub->auth.challenge.approved);
-            kvU64(w, f, "expiresAt", hub->auth.challenge.expires_ms);
-            w.put('}');
-        }
-        w.text("]}");
-        res->status = 200U;
-        res->body_len = w.finish();
-        return;
-    }
-    if (method == "POST" &&
-        (path == "/api/auth/pairing-requests/approve" || path == "/api/auth/pairing-requests/dismiss")) {
-        const bool approve = path == "/api/auth/pairing-requests/approve";
-        haus_client_role_t role = HAUS_ROLE_MEMBER;
-        if (approve && body.str("role") != nullptr) {
-            role = parseExplicitRole(body.str("role"));
-            if (role == HAUS_ROLE_NONE) {
-                writeError(*res, 400U, "invalid_role");
-                return;
-            }
-        }
-        if (!haus_auth_decide_challenge(&hub->auth, body.str("sessionId"), approve, role)) {
-            writeError(*res, 404U, "pairing_not_found");
-            return;
-        }
-        w.put('{');
-        bool f = true;
-        kvBool(w, f, approve ? "approved" : "dismissed", true);
-        if (approve) {
-            kvStr(w, f, "sessionId", hub->auth.challenge.session_id);
-            kvStr(w, f, "role", roleName(hub->auth.challenge.assigned_role));
-            kvStr(w, f, "challengeCode", hub->auth.challenge.code);
-        }
-        w.put('}');
-        res->status = 200U;
-        res->body_len = w.finish();
-        return;
-    }
-    if (method == "GET" && (path == "/api/status" || path == "/api/availability")) {
-        w.put('{');
-        bool f = true;
-        kvStr(w, f, "hubId", hub->auth.identity.hub_id);
-        kvStr(w, f, "product", hub->caps.product != nullptr ? hub->caps.product : "nano");
-        kvStr(w, f, "wifiState", haus_wifi_rec_state_name(hub->wifi_rec.state));
-        kvU64(w, f, "bootCount", hub->boot_count);
-        kvU64(w, f, "uptimeMs", now_ms >= hub->boot_mono_ms ? now_ms - hub->boot_mono_ms : 0U);
-        kvU64(w, f, "devices", hub->devices.count);
-        kvU64(w, f, "automations", haus_auto_active_rule_count(&hub->automations));
-        kvU64(w, f, "homeRevision", hub->state.home_revision);
-        kvU64(w, f, "journalHead", hub->journal.stats.head_seq);
-        w.put('}');
-        res->status = 200U;
-        res->body_len = w.finish();
-        return;
-    }
-    if (method == "GET" && path == "/api/states") {
-        w.text("{\"homeRevision\":");
-        w.decimal(hub->state.home_revision);
-        w.text(",\"states\":{");
-        bool first = true;
-        for (const auto &s : hub->state.slots) {
-            if (s.in_use == 0U) continue;
-            const auto *m = haus_hub_device_meta(hub, s.endpoint_id);
-            const bool repOn = s.reported[HAUS_PROP_ON_OFF] != 0;
-            const bool optOn = m != nullptr && (m->optimistic_mask & (1U << HAUS_PROP_ON_OFF)) != 0U;
-            const bool desOn = m != nullptr && (m->desired_mask & (1U << HAUS_PROP_ON_OFF)) != 0U
-                                   ? (s.desired[HAUS_PROP_ON_OFF] != 0)
-                                   : repOn;
-            if (!first) w.put(',');
-            first = false;
-            char kbuf[24];
-            std::snprintf(kbuf, sizeof kbuf, "%lu", static_cast<unsigned long>(s.endpoint_id));
-            json::string(w, kbuf);
-            w.text(":{");
-            bool f = true;
-            kvU64(w, f, "endpointId", s.endpoint_id);
-            kvU64(w, f, "rev", s.rev);
-            kvBool(w, f, "available", s.available != 0U);
-            kvBool(w, f, "on", repOn);
-            kvBool(w, f, "reportedOn", repOn);
-            kvBool(w, f, "desiredOn", desOn);
-            kvBool(w, f, "optimistic", optOn);
-            kvI64(w, f, "level", s.reported[HAUS_PROP_LEVEL]);
-            w.put('}');
-        }
-        w.text("}}");
-        res->status = 200U;
-        res->body_len = w.finish();
-        return;
-    }
-    if (path.size() >= 12U && std::string_view(path.data(), 12U) == "/api/actions") {
-        if (handleActions(*hub, method, path, now_ms, *res)) return;
-    }
-    if (path.size() >= 12U && std::string_view(path.data(), 12U) == "/api/devices") {
-        handleDevices(*hub, method, path, *req, body, caller, now_ms, *res);
-        return;
-    }
-    if (path.size() >= 9U && std::string_view(path.data(), 9U) == "/api/sync") {
-        handleSyncCanonical(*hub, method, path, *req, body, *res);
-        return;
-    }
-    if (method == "POST") {
-        std::uint32_t sceneId = 0U;
-        if (pathPrefixId(path, "/api/scenes/", "/activate", sceneId)) {
-            (void)handleSceneActivateEx(*hub, sceneId, caller, now_ms, queryHasTrue(req->query, "async") || body.flag("async"), *res);
-            return;
-        }
-    }
-    if (handleRoomsAndDiag(*hub, method, path, body, *res)) return;
-    if (handleDomainCrud(*hub, method, path, body, *req, *res)) return;
-    if (handleCommissioning(*hub, method, path, body, now_ms, *res)) return;
-    if (method == "GET" && path == "/api/preferences") {
-        std::size_t len = 0U;
-        if (hub->store.mounted &&
-            haus_domain_get(&hub->store, HAUS_REC_PREFERENCES, "hub", reinterpret_cast<std::uint8_t *>(res->body),
-                            HAUS_DOMAIN_MAX_VAL, &len, nullptr) == HAUS_STORE_OK) {
-            res->body[len] = '\0';
-            res->body_len = len;
-        } else {
-            w.text("{}");
-            res->body_len = w.finish();
-        }
-        if (queryHasTrue(req->query, "envelope")) {
-            char prefix[96];
-            const auto n = std::snprintf(prefix, sizeof prefix, "{\"revision\":\"%llu\",\"value\":",
-                static_cast<unsigned long long>(hub->store.next_seq ? hub->store.next_seq - 1U : 0U));
-            std::memmove(res->body + n, res->body, res->body_len);
-            std::memcpy(res->body, prefix, n);
-            res->body_len += n;
-            res->body[res->body_len++] = '}';
-            res->body[res->body_len] = '\0';
-        }
-        res->status = 200U;
-        return;
-    }
-    if (method == "PATCH" && path == "/api/preferences" && req->body != nullptr && req->body_len > 0U &&
-        req->body_len <= HAUS_DOMAIN_MAX_VAL) {
-        if (!hub->store.mounted || haus_domain_put(&hub->store, HAUS_REC_PREFERENCES, "hub",
-                reinterpret_cast<const std::uint8_t *>(req->body), req->body_len, false, nullptr) != HAUS_STORE_OK) {
-            writeError(*res, 503U, "preferences_store_failed");
-            return;
-        }
-        std::memcpy(res->body, req->body, req->body_len);
-        res->body[req->body_len] = '\0';
-        res->body_len = req->body_len;
-        res->status = 200U;
-        return;
-    }
-    writeError(*res, 404U, "not_found");
+    handleJsonApi(*hub, method, path, *req, *res, now_ms);
 }
 
 } // extern "C"

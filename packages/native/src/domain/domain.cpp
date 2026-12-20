@@ -36,7 +36,7 @@ static_assert([] {
 
 bool flashReady(const haus_block_flash_ops_t &f) {
     return f.read != nullptr && f.write != nullptr && f.erase_sector != nullptr && f.sector_size >= 256U &&
-           (f.sector_size % 4U) == 0U && f.sector_count >= 3U;
+           (f.sector_size % 4U) == 0U && f.sector_count >= 3U && f.sector_count <= UINT32_MAX / f.sector_size;
 }
 
 bool sectorBlank(const haus_domain_store_t &s, std::uint32_t sector) {
@@ -201,15 +201,16 @@ haus_store_err_t evacuateSector(haus_domain_store_t &s, std::uint32_t victim, co
         if (e.flash_offset / size != victim) continue;
         const bool tomb = (e.flags & kFlagTombstone) != 0U;
         if (tomb && !keep.test(i)) continue;
-        ScratchBuf plain(tomb ? 0U : (e.val_len ? e.val_len : 1U));
-        if (!tomb && !plain) return HAUS_STORE_ERR_IO;
+        ScratchBuf plain(tomb ? 1U : (e.val_len ? e.val_len : 1U));
+        if (!plain) return HAUS_STORE_ERR_IO;
         Header hdr{};
         char key[HAUS_DOMAIN_MAX_KEY + 1U] = {};
         std::size_t plen = 0U;
-        if (readAndVerify(s, e.flash_offset, hdr, key, plain.data(), plain.size(), &plen, nullptr) == 0U)
+        if (readAndVerify(s, e.flash_offset, hdr, key, tomb ? nullptr : plain.data(), tomb ? 0U : plain.size(), &plen,
+                          nullptr) == 0U)
             return HAUS_STORE_ERR_CORRUPT;
         std::uint32_t newOff = 0U;
-        const auto werr = writeRawRecord(s, hdr.kind, std::string_view(key, hdr.keyLen), plain.data(),
+        const auto werr = writeRawRecord(s, hdr.kind, std::string_view(key, hdr.keyLen), tomb ? nullptr : plain.data(),
                                          plen, tomb, (hdr.flags & kFlagEncrypted) != 0U, e.seq, newOff);
         haus::crypto::zeroize(std::span<std::uint8_t>(plain.data(), plain.size()));
         if (werr != HAUS_STORE_OK) return werr;
@@ -284,6 +285,11 @@ haus_store_err_t haus_domain_mount(haus_domain_store_t *store, haus_block_flash_
     std::uint64_t maxSeenSeq = 0U;
     std::uint32_t tailSec = 0U, tailOff = 0U;
     bool foundAny = false, tailDirty = false;
+    const auto mountFail = [&](haus_store_err_t err) {
+        haus::crypto::zeroize(std::span<std::uint8_t>(store->auth_key, sizeof store->auth_key));
+        haus::crypto::zeroize(std::span<std::uint8_t>(store->enc_key, sizeof store->enc_key));
+        return err;
+    };
     for (std::uint32_t sec = 0U; sec < flash.sector_count; ++sec) {
         bool secDirty = false;
         for (std::uint32_t off = 0U; off + HAUS_DOMAIN_HEADER_BYTES <= flash.sector_size;) {
@@ -297,8 +303,8 @@ haus_store_err_t haus_domain_mount(haus_domain_store_t *store, haus_block_flash_
             bool schemaMismatch = false;
             const std::size_t used = readAndVerify(*store, absOff, hdr, key, nullptr, 0U, &plen, &erased, &tornSeq,
                                                    &ioFailure, &schemaMismatch);
-            if (ioFailure) return HAUS_STORE_ERR_IO;
-            if (schemaMismatch) return HAUS_STORE_ERR_SCHEMA;
+            if (ioFailure) return mountFail(HAUS_STORE_ERR_IO);
+            if (schemaMismatch) return mountFail(HAUS_STORE_ERR_SCHEMA);
             if (tornSeq > maxSeenSeq) maxSeenSeq = tornSeq;
             if (erased) break;
             if (used == 0U) {
@@ -308,9 +314,11 @@ haus_store_err_t haus_domain_mount(haus_domain_store_t *store, haus_block_flash_
                 continue;
             }
             const std::string_view storedKey(key, hdr.keyLen);
+            const int idx = findIndex(*store, hdr.kind, storedKey);
+            if (idx == -2) return mountFail(HAUS_STORE_ERR_IO);
             if (!upsertIndex(*store, hdr.kind, storedKey,
-                              static_cast<std::uint8_t>(hdr.flags & 0xffU), static_cast<std::uint16_t>(plen), absOff,
-                              hdr.seq, findIndex(*store, hdr.kind, storedKey))) return HAUS_STORE_ERR_SPACE;
+                             static_cast<std::uint8_t>(hdr.flags & 0xffU), static_cast<std::uint16_t>(plen), absOff,
+                             hdr.seq, idx)) return mountFail(HAUS_STORE_ERR_SPACE);
             if (hdr.seq > maxSeenSeq) maxSeenSeq = hdr.seq;
             if (!foundAny || hdr.seq >= maxSeq) {
                 foundAny = true;

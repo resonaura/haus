@@ -43,6 +43,7 @@ inline int b64Val(char c) {
 }
 
 inline bool b64Encode(std::span<const std::uint8_t> in, char *out, std::size_t cap, std::size_t &outLen, bool wrap64) {
+    if (out == nullptr || cap == 0U) return false;
     std::size_t w = 0U, col = 0U;
     auto emit = [&](char ch) -> bool {
         if (w + 1U >= cap) return false;
@@ -75,8 +76,10 @@ inline bool b64Encode(std::span<const std::uint8_t> in, char *out, std::size_t c
 inline bool b64Decode(std::string_view in, std::uint8_t *out, std::size_t cap, std::size_t &outLen, bool allowWs) {
     std::size_t w = 0U;
     int vals[4]{}, count = 0, pad = 0;
+    bool done = false;
     for (const char c : in) {
         if (allowWs && (c == '\n' || c == '\r' || c == ' ' || c == '\t')) continue;
+        if (done) return false;
         if (c == '=') {
             if (count < 2) return false;
             vals[count++] = 0;
@@ -88,6 +91,7 @@ inline bool b64Decode(std::string_view in, std::uint8_t *out, std::size_t cap, s
             vals[count++] = v;
         }
         if (count == 4) {
+            if ((pad == 1 && (vals[2] & 3) != 0) || (pad == 2 && (vals[1] & 15) != 0)) return false;
             const std::uint32_t t = (static_cast<std::uint32_t>(vals[0]) << 18U) |
                                     (static_cast<std::uint32_t>(vals[1]) << 12U) |
                                     (static_cast<std::uint32_t>(vals[2]) << 6U) | static_cast<std::uint32_t>(vals[3]);
@@ -102,7 +106,7 @@ inline bool b64Decode(std::string_view in, std::uint8_t *out, std::size_t cap, s
                 out[w++] = static_cast<std::uint8_t>(t & 0xffU);
             }
             count = 0;
-            if (pad != 0) break;
+            if (pad != 0) done = true;
         }
     }
     if (count != 0) return false;
@@ -140,14 +144,19 @@ inline bool decodeSpkiPem(std::string_view pem, std::span<const std::uint8_t> ex
                           std::span<std::uint8_t> rawOut) {
     constexpr std::string_view kHead = "-----BEGIN PUBLIC KEY-----";
     constexpr std::string_view kFoot = "-----END PUBLIC KEY-----";
-    const std::size_t h = pem.find(kHead), f = pem.rfind(kFoot);
-    if (h == std::string_view::npos || f == std::string_view::npos || f <= h + kHead.size()) return false;
+    const auto isWs = [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
+    while (!pem.empty() && isWs(pem.front())) pem.remove_prefix(1U);
+    while (!pem.empty() && isWs(pem.back())) pem.remove_suffix(1U);
+    if (pem.size() <= kHead.size() + kFoot.size() || pem.substr(0U, kHead.size()) != kHead ||
+        pem.substr(pem.size() - kFoot.size()) != kFoot)
+        return false;
+    const std::string_view inner = pem.substr(kHead.size(), pem.size() - kHead.size() - kFoot.size());
     const std::size_t derLen = expectedPrefix.size() + rawOut.size();
     auto *der = static_cast<std::uint8_t *>(std::malloc(derLen + 4U));
     if (der == nullptr) return false;
     std::size_t got = 0U;
-    const bool ok = b64Decode(pem.substr(h + kHead.size(), f - (h + kHead.size())), der, derLen + 4U, got, true) &&
-                    got == derLen && std::memcmp(der, expectedPrefix.data(), expectedPrefix.size()) == 0;
+    const bool ok = b64Decode(inner, der, derLen + 4U, got, true) && got == derLen &&
+                    std::memcmp(der, expectedPrefix.data(), expectedPrefix.size()) == 0;
     if (ok) std::memcpy(rawOut.data(), der + expectedPrefix.size(), rawOut.size());
     haus::crypto::zeroize(std::span<std::uint8_t>(der, derLen + 4U));
     std::free(der);
@@ -175,7 +184,7 @@ inline void bytesToHex(std::span<const std::uint8_t> in, char *out) {
 inline bool isHex64(std::string_view s) {
     if (s.size() != 64U) return false;
     for (const char c : s)
-        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) return false;
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
     return true;
 }
 
@@ -184,6 +193,7 @@ inline bool scanJsonString(std::string_view body, std::string_view targetKey, ch
                            std::size_t &outLen, bool &found) {
     found = false;
     outLen = 0U;
+    if (out == nullptr || cap == 0U) return false;
     std::size_t i = 0U;
     const auto skipWs = [&]() {
         while (i < body.size() && (body[i] == ' ' || body[i] == '\t' || body[i] == '\r' || body[i] == '\n')) ++i;
@@ -229,7 +239,7 @@ inline bool scanJsonString(std::string_view body, std::string_view targetKey, ch
                         };
                         const int d0 = hval(body[i]), d1 = hval(body[i + 1U]), d2 = hval(body[i + 2U]),
                                   d3 = hval(body[i + 3U]);
-                        if (d0 != 0 || d1 != 0 || d2 < 0 || d3 < 0) return false;
+                        if (d0 != 0 || d1 != 0 || d2 < 0 || d3 < 0 || (d2 == 0 && d3 == 0)) return false;
                         c = static_cast<char>((d2 << 4) | d3);
                         i += 4U;
                     } else return false;

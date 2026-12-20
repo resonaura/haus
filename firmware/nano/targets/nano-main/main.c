@@ -83,6 +83,7 @@ static TaskHandle_t g_main_task;
 static esp_netif_t *g_ap_netif;
 static uint32_t g_boot_ready_ms;
 static bool g_sta_started;
+static atomic_bool g_prov_notified;
 
 #define HAUS_NOTIFY_TICK_BIT (1UL << 0)
 #define HAUS_NOTIFY_EVENT_BIT (1UL << 1)
@@ -99,21 +100,24 @@ static atomic_uint g_matter_ev_overflows;
 #endif
 
 static __attribute__((noinline)) void start_wifi_sta_with_creds(void) {
-    if (!g_hub || !g_hub->auth.wifi.configured) return;
+    if (!g_hub) return;
     wifi_config_t wcfg;
     memset(&wcfg, 0, sizeof(wcfg));
-    strncpy((char *)wcfg.sta.ssid, g_hub->auth.wifi.ssid, sizeof(wcfg.sta.ssid) - 1U);
-    strncpy((char *)wcfg.sta.password, g_hub->auth.wifi.password, sizeof(wcfg.sta.password) - 1U);
-    wcfg.sta.threshold.authmode =
-        wcfg.sta.password[0] != '\0' ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
+    bool configured = false;
+    if (g_hub_lock) xSemaphoreTake(g_hub_lock, portMAX_DELAY);
+    configured = g_hub->auth.wifi.configured;
+    if (configured) {
+        strncpy((char *)wcfg.sta.ssid, g_hub->auth.wifi.ssid, sizeof(wcfg.sta.ssid) - 1U);
+        strncpy((char *)wcfg.sta.password, g_hub->auth.wifi.password, sizeof(wcfg.sta.password) - 1U);
+    }
+    if (g_hub_lock) xSemaphoreGive(g_hub_lock);
+    if (!configured) return;
+    wcfg.sta.threshold.authmode = wcfg.sta.password[0] != '\0' ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wcfg));
-    if (!g_sta_started) {
-        ESP_ERROR_CHECK(esp_wifi_start());
-        g_sta_started = true;
-    } else {
-        (void)esp_wifi_connect();
-    }
+    haus_zeroize(&wcfg, sizeof(wcfg));
+    if (!g_sta_started) { ESP_ERROR_CHECK(esp_wifi_start()); g_sta_started = true; }
+    else (void)esp_wifi_connect();
 }
 
 static void on_wifi_provisioned_cb(void);
@@ -140,14 +144,12 @@ static __attribute__((noinline)) void start_softap_provisioning(uint64_t now_ms)
     ap.ap.authmode = WIFI_AUTH_WPA2_PSK;
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_APSTA));
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_AP, &ap));
-    if (!g_sta_started) {
-        ESP_ERROR_CHECK(esp_wifi_start());
-        g_sta_started = true;
-    }
+    if (!g_sta_started) { ESP_ERROR_CHECK(esp_wifi_start()); g_sta_started = true; }
     printf("haus provisioning softap-https=%s (NO Bluetooth)\n", (const char *)ap.ap.ssid);
 }
 
 static void on_wifi_provisioned_cb(void) {
+    if (atomic_exchange(&g_prov_notified, true)) return;
     printf("haus wifi provisioned; switching to STA mode\n");
     haus_nano_prov_stop();
     start_wifi_sta_with_creds();
@@ -160,24 +162,17 @@ static void on_matter_reported_on_off(void *hub_ctx, uint64_t node_id, uint16_t 
     (void)hub_ctx;
     if (!g_matter_ev_q) return;
     haus_matter_ev_t ev = {node_id, endpoint_id, on, (uint64_t)(esp_timer_get_time() / 1000LL)};
-    if (xQueueSend(g_matter_ev_q, &ev, 0) != pdTRUE) {
-        (void)atomic_fetch_add(&g_matter_ev_overflows, 1U);
-    }
-    if (g_main_task) {
-        (void)xTaskNotify(g_main_task, HAUS_NOTIFY_EVENT_BIT, eSetBits);
-    }
+    if (xQueueSend(g_matter_ev_q, &ev, 0) != pdTRUE) (void)atomic_fetch_add(&g_matter_ev_overflows, 1U);
+    if (g_main_task) (void)xTaskNotify(g_main_task, HAUS_NOTIFY_EVENT_BIT, eSetBits);
 }
 
 static void drain_matter_events_locked(uint64_t now_ms) {
     if (!g_matter_ev_q || !g_hub) return;
     haus_matter_ev_t ev;
-    while (xQueueReceive(g_matter_ev_q, &ev, 0) == pdTRUE) {
+    while (xQueueReceive(g_matter_ev_q, &ev, 0) == pdTRUE)
         (void)haus_hub_report_matter_on_off(g_hub, ev.node_id, ev.endpoint_id, ev.on, ev.now_ms);
-    }
     unsigned dropped = atomic_exchange(&g_matter_ev_overflows, 0U);
-    if (dropped > 0U) {
-        haus_hub_note_event_overflow(g_hub, (uint32_t)dropped, 0U, true, now_ms);
-    }
+    if (dropped > 0U) haus_hub_note_event_overflow(g_hub, (uint32_t)dropped, 0U, true, now_ms);
 }
 #endif
 
@@ -204,9 +199,7 @@ static void resubscribe_matter_devices(void) {
         }
     }
     if (g_hub_lock) xSemaphoreGive(g_hub_lock);
-    for (size_t i = 0U; i < count; ++i) {
-        (void)mport.subscribe_on_off(mport.ctx, nodes[i], eps[i]);
-    }
+    for (size_t i = 0U; i < count; ++i) (void)mport.subscribe_on_off(mport.ctx, nodes[i], eps[i]);
 }
 
 static void on_wifi_retry_timer(void *arg) {
@@ -286,17 +279,25 @@ static __attribute__((noinline)) void report_metrics(const char *phase, int stag
     m.free_psram_bytes = (uint32_t)heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
     m.main_stack_hwm_bytes = (uint32_t)uxTaskGetStackHighWaterMark(NULL) * sizeof(StackType_t);
     m.boot_time_ms = g_boot_ready_ms;
+    haus_heap_thresholds_t thr = haus_default_heap_thresholds(m.free_psram_bytes > 0U);
+    uint32_t boot_count = 0U;
+    uint64_t journal_head = 0U;
+    const char *wifi_name = "UNKNOWN";
+    if (g_hub_lock) xSemaphoreTake(g_hub_lock, portMAX_DELAY);
     m.active_rules = haus_auto_active_rule_count(&g_hub->automations);
     m.active_devices = g_hub->devices.count;
     m.queue_drops = g_hub->automations.queue_drops + g_hub->event_stats.queue_overflows;
-    haus_heap_thresholds_t thr = haus_default_heap_thresholds(m.free_psram_bytes > 0U);
     m.degrade_level = haus_eval_degradation(&m, &thr);
     haus_net_scheduler_set_degrade(&g_hub->sched, m.degrade_level);
+    boot_count = g_hub->boot_count;
+    wifi_name = haus_wifi_rec_state_name(g_hub->wifi_rec.state);
+    journal_head = g_hub->journal.stats.head_seq;
+    if (g_hub_lock) xSemaphoreGive(g_hub_lock);
     if (stage_idx >= 0 && stage_idx < (int)HAUS_MEM_STAGE_COUNT) {
         haus_mem_profile_record(&g_mem_profile, (haus_mem_stage_t)stage_idx, &m,
                                 (uint64_t)(esp_timer_get_time() / 1000LL));
     }
-    uint64_t state_gen = g_state_gen ? g_state_gen : (uint64_t)g_hub->boot_count;
+    uint64_t state_gen = g_state_gen ? g_state_gen : (uint64_t)boot_count;
     printf(
         "haus metrics phase=%s free=%lu min=%lu largest=%lu frag=%u psram=%lu hwm=%lu boot_ms=%lu "
         "degrade=%u boots=%lu devs=%lu rules=%lu wifi=%s journal=%lu state_gen=%lu\n",
@@ -304,9 +305,9 @@ static __attribute__((noinline)) void report_metrics(const char *phase, int stag
         (unsigned long)m.largest_free_block_bytes, (unsigned)m.fragmentation_pct,
         (unsigned long)m.free_psram_bytes, (unsigned long)m.main_stack_hwm_bytes,
         (unsigned long)m.boot_time_ms, (unsigned)m.degrade_level,
-        (unsigned long)g_hub->boot_count, (unsigned long)m.active_devices,
-        (unsigned long)m.active_rules, haus_wifi_rec_state_name(g_hub->wifi_rec.state),
-        (unsigned long)g_hub->journal.stats.head_seq, (unsigned long)state_gen);
+        (unsigned long)boot_count, (unsigned long)m.active_devices,
+        (unsigned long)m.active_rules, wifi_name,
+        (unsigned long)journal_head, (unsigned long)state_gen);
 }
 
 static __attribute__((noinline)) void nano_boot_hub_and_banner(uint64_t now_ms) {
@@ -379,11 +380,9 @@ static __attribute__((noinline)) void nano_init_wifi_and_matter(void) {
     ESP_ERROR_CHECK(esp_event_loop_create_default());
     if (!esp_netif_create_default_wifi_sta()) abort();
     g_ap_netif = esp_netif_create_default_wifi_ap();
-    ESP_ERROR_CHECK(
-        esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_wifi_event, NULL));
+    ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_wifi_event, NULL));
     ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_wifi_event, NULL));
-    ESP_ERROR_CHECK(
-        esp_event_handler_register(IP_EVENT, IP_EVENT_STA_LOST_IP, on_wifi_event, NULL));
+    ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_LOST_IP, on_wifi_event, NULL));
 
     const esp_timer_create_args_t retry_args = {.callback = on_wifi_retry_timer, .name = "wrec"};
     (void)esp_timer_create(&retry_args, &g_wifi_retry_timer);
@@ -435,11 +434,8 @@ void app_main(void) {
     haus_device_tls_free(&tls);
     if (!http_ok) printf("haus security: HTTPS unavailable\n");
     haus_ota_boot_confirm(http_ok && workers_ok);
-    if (g_hub->auth.wifi.configured) {
-        start_wifi_sta_with_creds();
-    } else {
-        start_softap_provisioning(now_ms);
-    }
+    if (g_hub->auth.wifi.configured) start_wifi_sta_with_creds();
+    else start_softap_provisioning(now_ms);
 
 #if CONFIG_IDF_TARGET_ESP32P4
     haus_cp_sup_init(&cp_sup, 1U, 30000U, 3U);

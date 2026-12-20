@@ -18,17 +18,24 @@
 
 namespace {
 
-constexpr std::size_t kMaxSinglePqAlloc = 65536U;
+constexpr std::size_t kMaxTotalPqAlloc = 65536U;
+constexpr std::size_t kPqAlign = 32U;
 std::atomic<std::size_t> g_active{0U};
 std::atomic<std::size_t> g_peak{0U};
 std::atomic<std::size_t> g_allocs{0U};
 std::atomic<std::size_t> g_failures{0U};
 
-void recordAlloc(std::size_t bytes) {
+bool reserveAlloc(std::size_t bytes) {
+    std::size_t cur = g_active.load(std::memory_order_relaxed);
+    for (;;) {
+        if (bytes > kMaxTotalPqAlloc || cur > kMaxTotalPqAlloc - bytes) return false;
+        if (g_active.compare_exchange_weak(cur, cur + bytes, std::memory_order_relaxed)) break;
+    }
+    const std::size_t next = cur + bytes;
     g_allocs.fetch_add(1U, std::memory_order_relaxed);
-    const std::size_t cur = g_active.fetch_add(bytes, std::memory_order_relaxed) + bytes;
     std::size_t peak = g_peak.load(std::memory_order_relaxed);
-    while (cur > peak && !g_peak.compare_exchange_weak(peak, cur, std::memory_order_relaxed)) {}
+    while (next > peak && !g_peak.compare_exchange_weak(peak, next, std::memory_order_relaxed)) {}
+    return true;
 }
 
 } // namespace
@@ -36,23 +43,29 @@ void recordAlloc(std::size_t bytes) {
 extern "C" {
 
 void *haus_pq_alloc(size_t bytes) {
-    if (bytes == 0U || bytes > kMaxSinglePqAlloc) {
+    if (bytes == 0U || !reserveAlloc(bytes)) {
         g_failures.fetch_add(1U, std::memory_order_relaxed);
         return nullptr;
     }
-    void *ptr = std::calloc(1U, bytes);
-    if (ptr == nullptr) {
+    auto *raw = static_cast<std::uint8_t *>(std::calloc(1U, bytes + kPqAlign));
+    if (raw == nullptr) {
+        g_active.fetch_sub(bytes, std::memory_order_relaxed);
         g_failures.fetch_add(1U, std::memory_order_relaxed);
         return nullptr;
     }
-    recordAlloc(bytes);
-    return ptr;
+    const std::uintptr_t base = reinterpret_cast<std::uintptr_t>(raw);
+    const std::size_t offset = kPqAlign - (base & (kPqAlign - 1U));
+    std::uint8_t *aligned = raw + offset;
+    aligned[-1] = static_cast<std::uint8_t>(offset);
+    return aligned;
 }
 
 void haus_pq_free(void *ptr, size_t bytes) {
     if (ptr == nullptr) return;
-    haus::crypto::zeroize(std::span<std::uint8_t>(static_cast<std::uint8_t *>(ptr), bytes));
-    std::free(ptr);
+    auto *aligned = static_cast<std::uint8_t *>(ptr);
+    const std::size_t offset = aligned[-1];
+    haus::crypto::zeroize(std::span<std::uint8_t>(aligned, bytes));
+    std::free(aligned - offset);
     g_active.fetch_sub(bytes, std::memory_order_relaxed);
 }
 

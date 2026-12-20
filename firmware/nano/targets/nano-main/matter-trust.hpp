@@ -13,6 +13,7 @@
 #if defined(HAUS_ENABLE_MATTER) && \
     (defined(CONFIG_CUSTOM_ATTESTATION_TRUST_STORE) || defined(CONFIG_CUSTOM_OPERATIONAL_CREDS_ISSUER))
 
+#include "haus/crypto/secure.hpp"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -97,6 +98,10 @@ public:
 
         // Load or generate unique per-device P-256 Root CA keypair in encrypted CHIP persistent storage.
         chip::Crypto::P256SerializedKeypair ser{};
+        struct SerScrub {
+            chip::Crypto::P256SerializedKeypair &s;
+            ~SerScrub() { haus::crypto::zeroize(std::span<uint8_t>(s.Bytes(), s.Capacity())); }
+        } serScrub{ser};
         uint16_t len = static_cast<uint16_t>(ser.Capacity());
         CHIP_ERROR err = storage.SyncGetKeyValue(kKeyRcacKey, ser.Bytes(), len);
         if (err == CHIP_NO_ERROR) {
@@ -120,9 +125,11 @@ public:
         } else if (err == CHIP_ERROR_PERSISTED_STORAGE_VALUE_NOT_FOUND) {
             if (chip::Crypto::DRBG_get_bytes(mIpk, sizeof(mIpk)) != CHIP_NO_ERROR ||
                 storage.SyncSetKeyValue(kKeyIpk, mIpk, sizeof(mIpk)) != CHIP_NO_ERROR) {
+                haus::crypto::zeroize(std::span<uint8_t>(mIpk, sizeof(mIpk)));
                 return ESP_FAIL;
             }
         } else {
+            haus::crypto::zeroize(std::span<uint8_t>(mIpk, sizeof(mIpk)));
             return ESP_FAIL;
         }
 
@@ -134,11 +141,16 @@ public:
         } else if (err == CHIP_ERROR_PERSISTED_STORAGE_VALUE_NOT_FOUND) {
             if (chip::Crypto::DRBG_get_bytes(reinterpret_cast<uint8_t *>(&mRootId), sizeof(mRootId)) !=
                 CHIP_NO_ERROR) {
+                haus::crypto::zeroize(std::span<uint8_t>(mIpk, sizeof(mIpk)));
                 return ESP_FAIL;
             }
             mRootId = (mRootId & 0x7fffffffffffffffULL) | 1ULL;
-            if (storage.SyncSetKeyValue(kKeyRcacId, &mRootId, sizeof(mRootId)) != CHIP_NO_ERROR) return ESP_FAIL;
+            if (storage.SyncSetKeyValue(kKeyRcacId, &mRootId, sizeof(mRootId)) != CHIP_NO_ERROR) {
+                haus::crypto::zeroize(std::span<uint8_t>(mIpk, sizeof(mIpk)));
+                return ESP_FAIL;
+            }
         } else {
+            haus::crypto::zeroize(std::span<uint8_t>(mIpk, sizeof(mIpk)));
             return ESP_FAIL;
         }
 
@@ -287,6 +299,9 @@ inline esp_err_t installFabricIpk(chip::Controller::DeviceCommissioner &comm) {
     if (comm.GetCompressedFabricIdBytes(cfidSpan) != CHIP_NO_ERROR) return ESP_FAIL;
     auto *gdp = chip::Credentials::GetGroupDataProvider();
     if (gdp == nullptr) return ESP_FAIL;
+    // Purge all upstream esp_matter GroupTesting::InitData test group keysets (0x01a1-0x01a3),
+    // test groups (0x0101-0x0103), and DefaultIpkValue before installing our per-fabric CSPRNG IPK.
+    if (gdp->RemoveFabric(fabricIndex) != CHIP_NO_ERROR) return ESP_FAIL;
     return chip::Credentials::SetSingleIpkEpochKey(gdp, fabricIndex, g_credsIssuer.ipkSpan(), cfidSpan) ==
                    CHIP_NO_ERROR
                ? ESP_OK

@@ -246,6 +246,28 @@ describe('embedded contract and compact rule-graph parity (A17)', () => {
       { ...base, triggers: [{ type: 'state', endpointId: '1', to: 'on', forDurationSeconds: 10 }] },
       // Sun / cron time trigger unsupported
       { ...base, triggers: [{ type: 'time', sun: 'sunset' }] },
+      // Explicit before: "00:00" and empty after: "00:00" time semantics
+      { ...base, conditions: [{ type: 'time', before: '00:00' }] },
+      { ...base, conditions: [{ type: 'time', after: '00:00' }] },
+      // Nested empty OR must not silently flip to always-true
+      { ...base, conditions: [{ type: 'or', conditions: [{ type: 'or', conditions: [] }] }] },
+      // Extra ignored parameters on set_brightness must be rejected
+      {
+        ...base,
+        actions: [
+          {
+            type: 'action',
+            action: {
+              kind: 'device_command',
+              payload: {
+                endpointId: '1',
+                command: 'set_brightness',
+                parameters: { brightness: 100, transition: 5 },
+              },
+            },
+          },
+        ],
+      },
       // Notification action unsupported on compact
       {
         ...base,
@@ -261,5 +283,12 @@ describe('embedded contract and compact rule-graph parity (A17)', () => {
     for (const c of unsupportedCases) {
       expect(() => encodeCompactRuleGraph(10, c)).toThrow(/unsupported_automation/);
     }
+    // Discontiguous or non-hex graph chunks must be rejected on decode
+    expect(() => decodeCompactRuleGraph({ id: '1', g0: '48520101', g2: '01000000' })).toThrow(
+      /invalid_embedded_rule/,
+    );
+    expect(() => decodeCompactRuleGraph({ id: '1', g0: '4852ZZ01' })).toThrow(
+      /invalid_embedded_rule/,
+    );
   });
 });

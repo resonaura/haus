@@ -66,14 +66,8 @@ inline void clearPqPending(haus_pq_pending_t &p) {
 }
 
 HAUS_API_NOINLINE inline bool handlePqOffer(haus_hub_t &hub, std::uint64_t nowMs, haus_api_response_t &res) {
-    if (hub.auth.pq.busy) {
-        writeError(res, 503U, "pq_handshake_busy");
-        return true;
-    }
-    if (!ensurePqIdentitySeed(hub)) {
-        writeError(res, 503U, "pq_identity_unavailable");
-        return true;
-    }
+    if (hub.auth.pq.busy) { writeError(res, 503U, "pq_handshake_busy"); return true; }
+    if (!ensurePqIdentitySeed(hub)) { writeError(res, 503U, "pq_identity_unavailable"); return true; }
     std::uint8_t nonce[32]{}, xPriv[32]{}, xPub[32]{}, kemCoins[HAUS_PQ_MLKEM768_COINS_BYTES]{};
     if (!haus_platform_entropy(nonce, sizeof nonce) || !haus_hap_x25519_keygen(xPriv, xPub) ||
         !haus_platform_entropy(kemCoins, sizeof kemCoins)) {
@@ -98,14 +92,8 @@ HAUS_API_NOINLINE inline bool handlePqOffer(haus_hub_t &hub, std::uint64_t nowMs
 
     struct OfferWork {
         union {
-            struct {
-                std::uint8_t pk[HAUS_PQ_MLKEM768_PK_BYTES];
-                std::uint8_t sk[HAUS_PQ_MLKEM768_SK_BYTES];
-            } kem;
-            struct {
-                std::uint8_t pk[HAUS_PQ_MLDSA65_PK_BYTES];
-                std::uint8_t sk[HAUS_PQ_MLDSA65_SK_BYTES];
-            } dsa;
+            struct { std::uint8_t pk[HAUS_PQ_MLKEM768_PK_BYTES], sk[HAUS_PQ_MLKEM768_SK_BYTES]; } kem;
+            struct { std::uint8_t pk[HAUS_PQ_MLDSA65_PK_BYTES], sk[HAUS_PQ_MLDSA65_SK_BYTES]; } dsa;
         } u;
         char pemBuf[2800];
     };
@@ -141,16 +129,13 @@ HAUS_API_NOINLINE inline bool handlePqOffer(haus_hub_t &hub, std::uint64_t nowMs
         ok = ok && (w.size < w.out.size());
     }
     haus_zeroize(mldsaSeed, sizeof mldsaSeed);
-    if (work != nullptr) {
-        haus_zeroize(work, sizeof(*work));
-        std::free(work);
-    }
+    if (work != nullptr) { haus_zeroize(work, sizeof(*work)); std::free(work); }
 
     if (lockFn != nullptr) lockFn(lockCtx);
     if (!hub.booted || !ok) {
         haus_zeroize(xPriv, sizeof xPriv);
         haus_zeroize(kemCoins, sizeof kemCoins);
-        writeError(res, 503U, "pq_offer_failed");
+        writeError(res, 503U, !hub.booted ? "hub_unavailable" : "pq_offer_failed");
         return true;
     }
     auto &p = hub.auth.pq;
@@ -171,8 +156,7 @@ HAUS_API_NOINLINE inline bool handlePqOffer(haus_hub_t &hub, std::uint64_t nowMs
 HAUS_API_NOINLINE inline bool handlePqComplete(haus_hub_t &hub, const haus_api_request_t &req, std::uint64_t nowMs,
                                                haus_api_response_t &res) {
     if (req.body == nullptr || req.body_len == 0U || req.body_len > HAUS_API_MAX_PQ_REQ_BODY) {
-        writeError(res, 400U, "pq_invalid_client_payload");
-        return true;
+        writeError(res, 400U, "pq_invalid_client_payload"); return true;
     }
     if (hub.auth.pq.busy) { writeError(res, 503U, "pq_handshake_busy"); return true; }
     if (!hub.auth.pq.active) { writeError(res, 409U, "pq_pairing_replay"); return true; }
@@ -185,10 +169,7 @@ HAUS_API_NOINLINE inline bool handlePqComplete(haus_hub_t &hub, const haus_api_r
     std::size_t n = 0U;
     bool hasSuite = false, hasCid = false, hasCname = false, hasCnonce = false, hasGrant = false, hasPop = false;
     if (!pq_codec::scanJsonString(body, "suite", suite, sizeof suite, n, hasSuite) || !hasSuite ||
-        std::string_view(suite, n) != pq_codec::kSuiteId) {
-        writeError(res, 400U, "pq_downgrade_rejected");
-        return true;
-    }
+        std::string_view(suite, n) != pq_codec::kSuiteId) { writeError(res, 400U, "pq_downgrade_rejected"); return true; }
     if (!pq_codec::scanJsonString(body, "clientId", clientId, sizeof clientId, n, hasCid) || !hasCid || n == 0U ||
         !pq_codec::scanJsonString(body, "clientNonceHex", clientNonceHex, sizeof clientNonceHex, n, hasCnonce) ||
         !hasCnonce || !pq_codec::isHex64(std::string_view(clientNonceHex, n)) ||
@@ -196,54 +177,55 @@ HAUS_API_NOINLINE inline bool handlePqComplete(haus_hub_t &hub, const haus_api_r
         !pq_codec::scanJsonString(body, "setupPop", setupPop, sizeof setupPop, n, hasPop) ||
         !pq_codec::scanJsonString(body, "clientName", clientName, sizeof clientName, n, hasCname)) {
         haus_zeroize(setupPop, sizeof setupPop);
+        haus_zeroize(grantId, sizeof grantId);
         writeError(res, 400U, "pq_invalid_client_payload");
         return true;
     }
 
+    const auto wipeInputSecrets = [&]() { haus_zeroize(setupPop, sizeof setupPop); haus_zeroize(grantId, sizeof grantId); };
+    const auto ctStrEq = [](const char *a, const char *b) {
+        const std::size_t len = std::strlen(a);
+        return std::strlen(b) == len &&
+               haus::crypto::equal(std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t *>(a), len),
+                                   std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t *>(b), len));
+    };
+    const auto rejectAuth = [&](std::uint16_t st, const char *code, bool throttle) {
+        if (throttle) {
+            ++hub.auth.prov_failed_attempts;
+            const std::uint32_t shift = hub.auth.prov_failed_attempts > 6U ? 6U : hub.auth.prov_failed_attempts;
+            hub.auth.prov_lockout_until_ms = nowMs + (1000ULL << shift);
+            if (hub.auth.prov_failed_attempts >= HAUS_AUTH_PROV_MAX_ATTEMPTS) {
+                hub.auth.prov_lockout_until_ms = nowMs + HAUS_AUTH_PROV_LOCKOUT_MS;
+                hub.auth.prov_failed_attempts = 0U;
+                if (hub.auth.prov_state == HAUS_PROV_SOFTAP_ACTIVE || hub.auth.prov_state == HAUS_PROV_RECOVERY_SOFTAP) {
+                    hub.auth.prov_state = hub.auth.wifi.configured ? HAUS_PROV_PROVISIONED_STA : HAUS_PROV_UNPROVISIONED;
+                    hub.auth.softap_until_ms = 0U;
+                }
+            }
+        }
+        wipeInputSecrets();
+        writeError(res, st, code);
+        return true;
+    };
+
     bool authorizedGrant = false, authorizedPop = false;
     if (hasGrant && grantId[0] != '\0') {
-        for (const auto &g : hub.auth.grants)
-            if (g.in_use && !g.revoked && nowMs < g.expires_ms && std::strcmp(g.grant_id, grantId) == 0) {
+        if (nowMs < hub.auth.prov_lockout_until_ms) return rejectAuth(429U, "rate_limited", false);
+        for (const auto &g : hub.auth.grants) {
+            if (g.in_use && !g.revoked && nowMs < g.expires_ms && ctStrEq(g.grant_id, grantId) &&
+                std::strcmp(g.client_id, clientId) == 0) {
                 authorizedGrant = true;
                 break;
             }
-        if (!authorizedGrant) {
-            haus_zeroize(setupPop, sizeof setupPop);
-            writeError(res, 401U, "invalid_grant");
-            return true;
         }
+        if (!authorizedGrant) return rejectAuth(401U, "invalid_grant", true);
     } else if (hasPop && setupPop[0] != '\0') {
-        if (haus_auth_active_sessions(&hub.auth, nowMs) > 0U) {
-            haus_zeroize(setupPop, sizeof setupPop);
-            writeError(res, 403U, "approval_required");
-            return true;
-        }
-        if (nowMs < hub.auth.prov_lockout_until_ms) {
-            haus_zeroize(setupPop, sizeof setupPop);
-            writeError(res, 429U, "rate_limited");
-            return true;
-        }
-        const std::size_t popLen = std::strlen(hub.auth.identity.setup_pop);
-        const bool match = std::strlen(setupPop) == popLen &&
-                           haus::crypto::equal(std::span<const std::uint8_t>(
-                                                   reinterpret_cast<const std::uint8_t *>(setupPop), popLen),
-                                               std::span<const std::uint8_t>(
-                                                   reinterpret_cast<const std::uint8_t *>(hub.auth.identity.setup_pop),
-                                                   popLen));
-        if (!match) {
-            haus_zeroize(setupPop, sizeof setupPop);
-            if (++hub.auth.prov_failed_attempts >= HAUS_AUTH_PROV_MAX_ATTEMPTS) {
-                hub.auth.prov_lockout_until_ms = nowMs + HAUS_AUTH_PROV_LOCKOUT_MS;
-                hub.auth.prov_failed_attempts = 0U;
-            }
-            writeError(res, 401U, "invalid_setup_pop");
-            return true;
-        }
+        if (haus_auth_active_sessions(&hub.auth, nowMs) > 0U) return rejectAuth(403U, "approval_required", false);
+        if (nowMs < hub.auth.prov_lockout_until_ms) return rejectAuth(429U, "rate_limited", false);
+        if (!ctStrEq(setupPop, hub.auth.identity.setup_pop)) return rejectAuth(401U, "invalid_setup_pop", true);
         authorizedPop = true;
     } else {
-        haus_zeroize(setupPop, sizeof setupPop);
-        writeError(res, 401U, "pq_authorization_required");
-        return true;
+        return rejectAuth(401U, "pq_authorization_required", false);
     }
 
     std::uint8_t hubNonce[32]{}, xPriv[32]{}, xPub[32]{}, kemCoins[HAUS_PQ_MLKEM768_COINS_BYTES]{};
@@ -263,7 +245,7 @@ HAUS_API_NOINLINE inline bool handlePqComplete(haus_hub_t &hub, const haus_api_r
     void *const lockCtx = hub.io_lock_ctx;
     if (unlockFn != nullptr) unlockFn(lockCtx);
 
-    // Unioned non-overlapping phase workspace (~11.2 KB vs ~25.6 KB flat).
+    // Unioned non-overlapping phase workspace (~13.4 KiB vs ~25.6 KiB flat).
     struct CompleteWork {
         union {
             struct {
@@ -298,7 +280,7 @@ HAUS_API_NOINLINE inline bool handlePqComplete(haus_hub_t &hub, const haus_api_r
     bool ok = false;
     const auto fail = [&](std::uint16_t st, const char *code) {
         if (work != nullptr) { haus_zeroize(work, sizeof(*work)); std::free(work); }
-        haus_zeroize(setupPop, sizeof setupPop);
+        wipeInputSecrets();
         writeError(res, st, code);
         return true;
     };
@@ -404,33 +386,49 @@ HAUS_API_NOINLINE inline bool handlePqComplete(haus_hub_t &hub, const haus_api_r
     haus_zeroize(dsaSeed, sizeof dsaSeed);
 
     if (lockFn != nullptr) lockFn(lockCtx);
-    if (!hub.booted || !ok) {
+    if (!hub.booted) return fail(503U, "hub_unavailable");
+    if (!ok) {
         if (errStatus == 401U && ++hub.auth.pq.failed_attempts >= kPqMaxBadAttempts) clearPqPending(hub.auth.pq);
         return fail(errStatus, errCode);
     }
-    if (!hub.auth.pq.active || std::memcmp(hub.auth.pq.hub_nonce, hubNonce, sizeof hubNonce) != 0 ||
-        nowMs >= hub.auth.pq.expires_ms)
+    const std::uint64_t commitNow = hub.clock.mono_ms > nowMs ? hub.clock.mono_ms : nowMs;
+    if (!hub.auth.pq.active || std::memcmp(hub.auth.pq.hub_nonce, hubNonce, sizeof hubNonce) != 0)
         return fail(409U, "pq_pairing_replay");
+    if (commitNow >= hub.auth.pq.expires_ms) {
+        clearPqPending(hub.auth.pq);
+        return fail(409U, "pq_pairing_expired");
+    }
 
     char effectiveGrant[HAUS_AUTH_ID_MAX]{};
     const char *pairErr = "pair_failed";
+    std::uint16_t pairStatus = 401U;
     bool paired = false;
     haus_session_creds_t creds{};
     if (authorizedGrant) {
-        paired = haus_auth_pair(&hub.auth, nowMs, grantId, &creds, &pairErr);
+        paired = haus_auth_pair(&hub.auth, commitNow, grantId, &creds, &pairErr);
     } else if (authorizedPop) {
-        char sid[HAUS_AUTH_ID_MAX]{}, code[HAUS_AUTH_CODE_LEN + 1U]{}, cnonce[HAUS_AUTH_NONCE_HEX + 1U]{};
-        const char *cname = (hasCname && clientName[0] != '\0') ? clientName : clientId;
-        if (haus_auth_open_challenge(&hub.auth, nowMs, cname, false, HAUS_ROLE_ADMIN, sid, code, cnonce) &&
-            haus_auth_confirm_challenge(&hub.auth, nowMs, sid, nullptr, setupPop, cnonce, clientId, cname,
-                                        hub.auth.identity.home_id, hub.auth.identity.hub_id, effectiveGrant, &pairErr))
-            paired = haus_auth_pair(&hub.auth, nowMs, effectiveGrant, &creds, &pairErr);
+        if (haus_auth_active_sessions(&hub.auth, commitNow) > 0U) {
+            pairStatus = 403U;
+            pairErr = "approval_required";
+        } else {
+            char sid[HAUS_AUTH_ID_MAX]{}, code[HAUS_AUTH_CODE_LEN + 1U]{}, cnonce[HAUS_AUTH_NONCE_HEX + 1U]{};
+            const char *cname = (hasCname && clientName[0] != '\0') ? clientName : clientId;
+            if (haus_auth_open_challenge(&hub.auth, commitNow, cname, false, HAUS_ROLE_ADMIN, sid, code, cnonce) &&
+                haus_auth_confirm_challenge(&hub.auth, commitNow, sid, nullptr, setupPop, cnonce, clientId, cname,
+                                            hub.auth.identity.home_id, hub.auth.identity.hub_id, effectiveGrant,
+                                            &pairErr))
+                paired = haus_auth_pair(&hub.auth, commitNow, effectiveGrant, &creds, &pairErr);
+            haus_zeroize(code, sizeof code);
+            haus_zeroize(cnonce, sizeof cnonce);
+            haus_zeroize(sid, sizeof sid);
+        }
     }
+    haus_zeroize(effectiveGrant, sizeof effectiveGrant);
     if (!paired) {
         haus_zeroize(&creds, sizeof creds);
-        return fail(401U, pairErr != nullptr ? pairErr : "pair_failed");
+        return fail(pairStatus, pairErr != nullptr ? pairErr : "pair_failed");
     }
-    haus_zeroize(setupPop, sizeof setupPop);
+    wipeInputSecrets();
 
     std::memcpy(hub.auth.pq.last_consumed_nonce, hubNonce, sizeof hubNonce);
     hub.auth.pq.has_consumed = true;
@@ -473,6 +471,7 @@ HAUS_API_NOINLINE inline bool handlePqComplete(haus_hub_t &hub, const haus_api_r
     std::free(work);
     haus_zeroize(&creds, sizeof creds);
     if (!encOk || w.size >= w.out.size()) {
+        haus_zeroize(res.body, sizeof res.body);
         writeError(res, 500U, "pq_response_overflow");
         return true;
     }

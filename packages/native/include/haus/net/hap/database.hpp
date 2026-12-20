@@ -148,6 +148,7 @@ public:
             svc_.id = number ? detail::positive(text) : std::nullopt;
             ok_ = ok_ && svc_.id.has_value();
         } else if (ctx == Ctx::Service && key == "type") {
+            if (svc_.typed) ok_ = false;
             svc_.typed = string;
             if (string) svc_.type = camera::hapServiceCode(text);
             ok_ = ok_ && string;

@@ -36,6 +36,7 @@ typedef struct {
     TaskHandle_t task;
     httpd_req_t *req;
     uint32_t stack_free;
+    bool unauth;
 } haus_http_slot_t;
 
 typedef struct {
@@ -43,7 +44,8 @@ typedef struct {
     uint8_t token_hash[HAUS_SHA256_BYTES];
     uint32_t id;
     haus_live_event_kind_t kind;
-    bool admin, scheduled, dirty, resync;
+    uint8_t keepalive_tick;
+    bool admin, scheduled, dirty, resync, keepalive_queued;
     char detail[HAUS_AUTH_ID_MAX];
 } haus_live_slot_t;
 
@@ -58,6 +60,7 @@ typedef struct {
     haus_live_slot_t clients[HAUS_NANO_MAX_WS_CLIENTS];
     uint32_t rejected;
     atomic_uint completion_errors;
+    uint8_t unauth_workers;
     bool pq_busy;
     void (*on_wifi_provisioned)(void);
 } haus_nano_http_t;
@@ -66,30 +69,39 @@ static haus_nano_http_t *g_nano_http;
 
 #include "live.h"
 
-/* Genuine AP-interface binding: checks peer IPv4 address against SoftAP netif subnet mask. */
+static bool haus_sockaddr_ipv4(const struct sockaddr_storage *addr, uint32_t *out_v4) {
+    if (addr->ss_family == AF_INET) {
+        *out_v4 = ((const struct sockaddr_in *)addr)->sin_addr.s_addr;
+        return true;
+    }
+    if (addr->ss_family == AF_INET6) {
+        const uint8_t *b = ((const struct sockaddr_in6 *)addr)->sin6_addr.s6_addr;
+        static const uint8_t v4mapped[12] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff};
+        if (memcmp(b, v4mapped, sizeof(v4mapped)) != 0) return false;
+        memcpy(out_v4, b + 12U, 4U);
+        return true;
+    }
+    return false;
+}
+
+/* Genuine AP-interface binding: requires SoftAP netif up, local socket bound to AP IP, and peer in AP subnet. */
 static bool haus_nano_peer_is_softap(const haus_nano_http_t *s, httpd_req_t *r) {
-    if (!s || !s->ap_netif || !r) return false;
+    if (!s || !s->ap_netif || !r || !esp_netif_is_netif_up(s->ap_netif)) return false;
     esp_netif_ip_info_t ap_ip;
     memset(&ap_ip, 0, sizeof(ap_ip));
     if (esp_netif_get_ip_info(s->ap_netif, &ap_ip) != ESP_OK || ap_ip.ip.addr == 0U ||
         ap_ip.netmask.addr == 0U)
         return false;
-    struct sockaddr_storage addr;
-    socklen_t addr_len = sizeof(addr);
     int fd = httpd_req_to_sockfd(r);
-    if (fd < 0 || lwip_getpeername(fd, (struct sockaddr *)&addr, &addr_len) != 0) return false;
-    uint32_t peer_v4 = 0U;
-    if (addr.ss_family == AF_INET) {
-        peer_v4 = ((const struct sockaddr_in *)&addr)->sin_addr.s_addr;
-    } else if (addr.ss_family == AF_INET6) {
-        const uint8_t *b = ((const struct sockaddr_in6 *)&addr)->sin6_addr.s6_addr;
-        static const uint8_t v4mapped[12] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff};
-        if (memcmp(b, v4mapped, sizeof(v4mapped)) != 0) return false;
-        memcpy(&peer_v4, b + 12U, 4U);
-    } else {
+    struct sockaddr_storage local_addr, peer_addr;
+    socklen_t local_len = sizeof(local_addr), peer_len = sizeof(peer_addr);
+    uint32_t local_v4 = 0U, peer_v4 = 0U;
+    if (fd < 0 || lwip_getsockname(fd, (struct sockaddr *)&local_addr, &local_len) != 0 ||
+        lwip_getpeername(fd, (struct sockaddr *)&peer_addr, &peer_len) != 0 ||
+        !haus_sockaddr_ipv4(&local_addr, &local_v4) || !haus_sockaddr_ipv4(&peer_addr, &peer_v4))
         return false;
-    }
-    return (peer_v4 & ap_ip.netmask.addr) == (ap_ip.ip.addr & ap_ip.netmask.addr);
+    return local_v4 == ap_ip.ip.addr &&
+           (peer_v4 & ap_ip.netmask.addr) == (ap_ip.ip.addr & ap_ip.netmask.addr);
 }
 
 static const char *haus_http_method_str(httpd_method_t m) {
@@ -122,21 +134,23 @@ static const char *haus_http_status_str(uint16_t code) {
     }
 }
 
-static bool haus_uri_is_pq_complete(const char *uri) {
-    return uri && strcmp(uri, "/api/auth/pq/complete") == 0;
+static bool haus_req_is_pq_complete(const httpd_req_t *r) {
+    return r && r->method == HTTP_POST && strcmp(r->uri, "/api/auth/pq/complete") == 0;
 }
 
-static bool haus_uri_is_pq(const char *uri) {
-    return uri && strncmp(uri, "/api/auth/pq/", 13U) == 0;
+static bool haus_req_is_pq(const httpd_req_t *r) {
+    return r && r->method == HTTP_POST &&
+           (strcmp(r->uri, "/api/auth/pq/offer") == 0 || strcmp(r->uri, "/api/auth/pq/complete") == 0);
 }
 
 static esp_err_t haus_nano_api_dispatch(httpd_req_t *r) {
     haus_nano_http_t *s = (haus_nano_http_t *)r->user_ctx;
-    if (!s || !s->hub) return httpd_resp_send_500(r);
-    const size_t max_body = haus_uri_is_pq_complete(r->uri) ? HAUS_API_MAX_PQ_REQ_BODY : HAUS_API_MAX_REQ_BODY;
+    if (!s || !s->hub) { (void)httpd_resp_send_500(r); return ESP_FAIL; }
+    const size_t max_body = haus_req_is_pq_complete(r) ? HAUS_API_MAX_PQ_REQ_BODY : HAUS_API_MAX_REQ_BODY;
     if (r->content_len > max_body) {
         httpd_resp_set_status(r, "413 Payload Too Large");
-        return httpd_resp_sendstr(r, "{\"error\":\"payload_too_large\"}");
+        (void)httpd_resp_sendstr(r, "{\"error\":\"payload_too_large\"}");
+        return ESP_FAIL;
     }
 
     char small_body[257];
@@ -149,7 +163,10 @@ static esp_err_t haus_nano_api_dispatch(httpd_req_t *r) {
             body = small_body;
         } else {
             heap_body = (char *)calloc(1U, (size_t)r->content_len + 1U);
-            if (!heap_body) return httpd_resp_send_500(r);
+            if (!heap_body) {
+                (void)httpd_resp_send_500(r);
+                return ESP_FAIL; // Close socket so unread body cannot desync keep-alive framing.
+            }
             body = heap_body;
         }
         size_t got = 0U;
@@ -215,15 +232,12 @@ static esp_err_t haus_nano_api_dispatch(httpd_req_t *r) {
     req.body_len = body_len;
     req.from_softap = haus_nano_peer_is_softap(s, r);
 
-    bool was_prov = false;
-    bool now_prov = false;
     if (s->lock) xSemaphoreTake(s->lock, portMAX_DELAY);
     uint64_t now_ms = (uint64_t)(esp_timer_get_time() / 1000LL);
-    was_prov = s->hub->auth.wifi.configured;
     haus_api_handle(s->hub, &req, res, now_ms);
-    now_prov = s->hub->auth.wifi.configured;
     if (s->lock) xSemaphoreGive(s->lock);
 
+    const bool did_wifi_prov = r->method == HTTP_POST && strcmp(path, "/api/provisioning/wifi") == 0 && res->status == 200U;
     httpd_resp_set_status(r, haus_http_status_str(res->status));
     httpd_resp_set_type(r, "application/json");
     if (res->etag[0] != '\0') httpd_resp_set_hdr(r, "ETag", res->etag);
@@ -235,7 +249,7 @@ static esp_err_t haus_nano_api_dispatch(httpd_req_t *r) {
     haus_zeroize(bearer, sizeof(bearer));
     haus_zeroize(auth_hdr, sizeof(auth_hdr));
 
-    if (!was_prov && now_prov && s->on_wifi_provisioned) s->on_wifi_provisioned();
+    if (did_wifi_prov && s->on_wifi_provisioned) s->on_wifi_provisioned();
     return err;
 }
 

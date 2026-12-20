@@ -161,6 +161,11 @@ void haus_hub_shutdown(haus_hub_t *hub) {
     haus::crypto::zeroize(std::span<std::uint8_t>(hub->store.auth_key, sizeof hub->store.auth_key));
     haus::crypto::zeroize(std::span<std::uint8_t>(hub->store.enc_key, sizeof hub->store.enc_key));
     haus::crypto::zeroize(std::span<std::uint8_t>(hub->auth.identity.ed_seed, sizeof hub->auth.identity.ed_seed));
+    haus::crypto::zeroize(std::span<std::uint8_t>(hub->auth.identity.mldsa_seed, sizeof hub->auth.identity.mldsa_seed));
+    haus::crypto::zeroize(std::span<std::uint8_t>(reinterpret_cast<std::uint8_t *>(hub->auth.identity.setup_pop),
+                                                  sizeof hub->auth.identity.setup_pop));
+    haus::crypto::zeroize(std::span<std::uint8_t>(hub->auth.pq.x25519_priv, sizeof hub->auth.pq.x25519_priv));
+    haus::crypto::zeroize(std::span<std::uint8_t>(hub->auth.pq.mlkem_coins, sizeof hub->auth.pq.mlkem_coins));
     haus::crypto::zeroize(std::span<std::uint8_t>(reinterpret_cast<std::uint8_t *>(hub->auth.wifi.password),
                                                   sizeof hub->auth.wifi.password));
     haus::crypto::zeroize(std::span<std::uint8_t>(hub->hap_id.seed, sizeof hub->hap_id.seed));

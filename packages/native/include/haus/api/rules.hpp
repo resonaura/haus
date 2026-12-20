@@ -25,8 +25,9 @@ inline bool editableRule(const haus_auto_engine_t &engine, const haus_rule_slot_
            step.u.cmd.arg_i32 >= 0 && step.u.cmd.arg_i32 <= 1;
 }
 
-inline bool handleRules(haus_hub_t &hub, std::string_view method, std::string_view path, const FlatJson &body,
-                        haus_api_response_t &res, Page &page, std::uint64_t configHead, wire::Text &w) {
+HAUS_API_NOINLINE inline bool handleRules(haus_hub_t &hub, std::string_view method, std::string_view path,
+                                          const FlatJson &body, haus_api_response_t &res, Page &page,
+                                          std::uint64_t configHead, wire::Text &w) {
     constexpr std::string_view base = "/api/automations";
     if (method == "GET" && path == "/api/automations/history") {
         w.text(R"({"history":[)");
@@ -161,7 +162,7 @@ inline bool handleRules(haus_hub_t &hub, std::string_view method, std::string_vi
         return true;
     }
     constexpr std::string_view prefix = "/api/automations/";
-    if (method == "POST" && startsWith(path, prefix) && endsWith(path, "/cancel")) {
+    if (method == "POST" && path.size() > prefix.size() + 7U && startsWith(path, prefix) && endsWith(path, "/cancel")) {
         std::string_view alias = path.substr(prefix.size(), path.size() - prefix.size() - 7U);
         std::int64_t rid = 0;
         if (!alias.empty() && alias.find_first_not_of("0123456789") == alias.npos) {
@@ -219,9 +220,16 @@ inline bool handleRules(haus_hub_t &hub, std::string_view method, std::string_vi
             res.body_len = w.finish();
             return true;
         }
-        if (method == "PATCH" && hub.store.mounted && !address.seq) {
-            writeError(res, 404U, "automation_not_found");
-            return true;
+        if (method == "PATCH") {
+            bool found = hub.store.mounted && address.seq != 0U;
+            if (!hub.store.mounted) {
+                for (const auto &r : hub.automations.rules)
+                    if (r.in_use && r.rule_id == address.id) { found = true; break; }
+            }
+            if (!found) {
+                writeError(res, 404U, "automation_not_found");
+                return true;
+            }
         }
         const bool isGraph = body.find("g0");
         for (const auto &r : hub.automations.rules) {

@@ -169,6 +169,7 @@ export function encodeLeafCondition(raw: unknown, negate: boolean): EncodedCond 
     const before = raw.before !== undefined ? parseHm(raw.before) : { hour: 0, minute: 0 };
     const afterMin = after.hour * 60 + after.minute;
     const beforeMin = before.hour * 60 + before.minute;
+    if (raw.before !== undefined && beforeMin === 0) throw new Error('unsupported_automation');
     if (beforeMin !== 0 && beforeMin <= afterMin) throw new Error('unsupported_automation');
     let mask = 0;
     if (raw.weekdays !== undefined) {
@@ -180,6 +181,7 @@ export function encodeLeafCondition(raw: unknown, negate: boolean): EncodedCond 
         mask |= 1 << d;
       }
     }
+    if (afterMin === 0 && beforeMin === 0 && mask === 0) throw new Error('unsupported_automation');
     return {
       kind: COND_TIME,
       negate: negate ? 1 : 0,
@@ -204,12 +206,19 @@ export function flattenConditions(rawList: unknown): { combine: number; items: E
       const flat: unknown[] = [];
       const unwrap = (arr: unknown[]) => {
         for (const x of arr) {
-          if (isRecord(x) && x.type === 'or' && Array.isArray(x.conditions)) unwrap(x.conditions);
+          if (
+            isRecord(x) &&
+            x.type === 'or' &&
+            Array.isArray(x.conditions) &&
+            Object.keys(x).every((k) => k === 'type' || k === 'conditions')
+          )
+            unwrap(x.conditions);
           else flat.push(x);
         }
       };
       unwrap(only.conditions);
-      if (flat.length > COMPACT_RULE_MAX_CONDITIONS) throw new Error('unsupported_automation');
+      if (flat.length === 0 || flat.length > COMPACT_RULE_MAX_CONDITIONS)
+        throw new Error('unsupported_automation');
       return { combine: 1, items: flat.map((c) => encodeLeafCondition(c, false)) };
     }
     if (only.type === 'not' && Array.isArray(only.conditions) && only.conditions.length > 1) {
@@ -260,6 +269,8 @@ export function decodeLeafCondition(
       value: isOnOff ? (val ? 'on' : 'off') : val,
     };
   } else if (kind === COND_TIME) {
+    if (propOrAfter === 0 && epOrBefore === 0 && opOrMask === 0)
+      throw new Error('invalid_embedded_rule');
     leaf = { type: 'time' };
     if (propOrAfter > 0) leaf.after = formatHm(propOrAfter);
     if (epOrBefore > 0) leaf.before = formatHm(epOrBefore);

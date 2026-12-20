@@ -131,8 +131,12 @@ function writeFinalAction(buf: Uint8Array, pos: number, step: Record<string, unk
     payload.command === 'set_level' ||
     payload.command === 'setLevel'
   ) {
-    const bri = isRecord(params) ? (params.brightness ?? params.level ?? params.value) : undefined;
+    const validParamKey =
+      paramKeys.length === 1 &&
+      (paramKeys[0] === 'brightness' || paramKeys[0] === 'level' || paramKeys[0] === 'value');
+    const bri = validParamKey && isRecord(params) ? params[paramKeys[0]!] : undefined;
     if (
+      !validParamKey ||
       (payload.capability !== undefined &&
         payload.capability !== 'on_off' &&
         payload.capability !== 'brightness') ||
@@ -267,10 +271,21 @@ export function decodeCompactRuleGraph(
 ): Record<string, unknown> | undefined {
   if (typeof row.g0 !== 'string') return undefined;
   let hex = '';
+  let ended = false;
   for (let i = 0; i < 8; ++i) {
     const chunk = row[`g${i}`];
-    if (chunk === undefined) break;
-    if (typeof chunk !== 'string' || chunk.length === 0 || chunk.length % 2 !== 0)
+    if (chunk === undefined) {
+      ended = true;
+      continue;
+    }
+    if (
+      ended ||
+      typeof chunk !== 'string' ||
+      chunk.length === 0 ||
+      chunk.length % 2 !== 0 ||
+      chunk.length > COMPACT_RULE_CHUNK_BYTES * 2 ||
+      !/^[0-9a-f]+$/.test(chunk)
+    )
       throw new Error('invalid_embedded_rule');
     hex += chunk;
   }

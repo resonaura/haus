@@ -123,8 +123,12 @@ static inline esp_err_t haus_nvs_init_safe(haus_nvs_posture_t *out_posture) {
     if (!keys_part->encrypted) return ESP_ERR_NVS_KEYS_NOT_INITIALIZED;
 #endif
     nvs_sec_cfg_t sec_cfg;
+    memset(&sec_cfg, 0, sizeof(sec_cfg));
     esp_err_t err = nvs_flash_read_security_cfg(keys_part, &sec_cfg);
-    if (err != ESP_OK) return err;
+    if (err != ESP_OK) {
+        haus_zeroize(&sec_cfg, sizeof(sec_cfg));
+        return err;
+    }
     err = nvs_flash_secure_init(&sec_cfg);
 #if !defined(HAUS_PROD_BUILD) || !HAUS_PROD_BUILD
     if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
@@ -132,6 +136,10 @@ static inline esp_err_t haus_nvs_init_safe(haus_nvs_posture_t *out_posture) {
         if (err == ESP_OK) err = nvs_flash_secure_init(&sec_cfg);
     }
 #endif
+    if (err == ESP_OK &&
+        esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_NVS, "fctry") != NULL) {
+        err = nvs_flash_secure_init_partition("fctry", &sec_cfg);
+    }
     haus_zeroize(&sec_cfg, sizeof(sec_cfg));
     return err;
 #else

@@ -22,6 +22,11 @@
 #include <string_view>
 #include <vector>
 
+extern "C" {
+void *haus_pq_alloc(size_t bytes);
+void haus_pq_free(void *ptr, size_t bytes);
+}
+
 namespace {
 
 using namespace haus::pq_codec;
@@ -368,6 +373,20 @@ void testPqPairingProtocolAndAttacks() {
     auto *rReplay = call("POST", "/api/auth/pq/complete", goodBody, 2600ULL);
     assert(rReplay->status == 409U && std::strstr(rReplay->body, "pq_pairing_replay") != nullptr);
     delete rReplay;
+
+    // 9. Hardening checks from independent review: strict Base64/PEM/hex/\u0000, 32-byte alignment.
+    std::uint8_t decTmp[16]{};
+    std::size_t decTmpLen = 0U;
+    assert(!b64Decode("QQ==AAAA", decTmp, sizeof decTmp, decTmpLen, false)); // trailing after padding
+    assert(!b64Decode("QR==", decTmp, sizeof decTmp, decTmpLen, false));     // non-zero pad bits
+    assert(!isHex64("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")); // uppercase hex
+    char nulOut[16]{};
+    std::size_t nulLen = 0U;
+    bool nulFound = false;
+    assert(!scanJsonString("{\"a\":\"x\\u0000y\"}", "a", nulOut, sizeof nulOut, nulLen, nulFound));
+    void *alignedPtr = haus_pq_alloc(128U);
+    assert(alignedPtr != nullptr && (reinterpret_cast<std::uintptr_t>(alignedPtr) % 32U) == 0U);
+    haus_pq_free(alignedPtr, 128U);
 
     haus_hub_shutdown(hub);
     delete hub;

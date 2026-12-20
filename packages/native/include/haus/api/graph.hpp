@@ -33,6 +33,7 @@ inline bool supportedCondition(const haus_condition_t &c) {
         // Minute granularity. Midnight as exclusive upper bound is end-of-day.
         // Do not reinterpret crossing windows as NestJS AND.
         return t.after_min < 1440U && t.before_min < 1440U && t.weekdays_mask <= 127U &&
+               (t.after_min || t.before_min || t.weekdays_mask) &&
                (!t.before_min || t.before_min > t.after_min);
     }
     return false;
@@ -56,6 +57,7 @@ inline bool supportedGraph(std::uint8_t mode, std::uint8_t maxParallel, std::uin
                            std::span<const haus_trigger_t> triggers, std::span<const haus_condition_t> conditions,
                            std::span<const haus_step_t> steps) {
     if (mode > HAUS_MODE_QUEUED || maxParallel || condCombine > HAUS_COND_COMBINE_OR ||
+        (conditions.empty() && condCombine != HAUS_COND_COMBINE_AND) ||
         triggers.empty() || steps.empty()) return false;
     for (const auto &t : triggers) {
         if (t.kind == HAUS_TRIG_STATE) {
@@ -88,8 +90,8 @@ inline bool editableGraph(const haus_auto_engine_t &e, const haus_rule_slot_t &r
                           {e.step_pool + r.step_off, r.step_count});
 }
 
-inline std::size_t encodeSlotGraph(const haus_auto_engine_t &e, const haus_rule_slot_t &r,
-                                   std::span<std::uint8_t> out) {
+HAUS_API_NOINLINE inline std::size_t encodeSlotGraph(const haus_auto_engine_t &e, const haus_rule_slot_t &r,
+                                                     std::span<std::uint8_t> out) {
     haus_rule_t rule{};
     rule.rule_id = 1U;
     rule.enabled = r.enabled ? 1U : 0U;

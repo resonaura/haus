@@ -55,8 +55,8 @@ struct CommissionLease {
     ~CommissionLease() { hub.commissioning_busy = false; }
 };
 
-inline bool commissionPeer(haus_hub_t &hub, std::string_view method, std::string_view path, const FlatJson &body,
-                                std::uint64_t nowMs, haus_api_response_t &res) {
+HAUS_API_NOINLINE inline bool commissionPeer(haus_hub_t &hub, std::string_view method, std::string_view path,
+                                             const FlatJson &body, std::uint64_t nowMs, haus_api_response_t &res) {
     wire::Text w{std::span<char>(res.body, sizeof res.body)};
     if (method == "GET" && path == "/api/commissioning/requests") {
         const auto &p = hub.pairing;
@@ -121,16 +121,21 @@ inline bool commissionPeer(haus_hub_t &hub, std::string_view method, std::string
                                                         static_cast<std::uint32_t>(pin),
                                                         static_cast<std::uint16_t>(disc), &ev, &peerAddr);
         if (lockFn != nullptr) lockFn(lockCtx);
-        if (!hub.booted || !commOk) {
-            writeError(res, 502U, "matter_commissioning_failed");
-            return true;
-        }
         const auto rollback = [&]() {
             if (!mport.remove_node) return;
             if (unlockFn) unlockFn(lockCtx);
             (void)mport.remove_node(mport.ctx, static_cast<std::uint64_t>(nodeId));
             if (lockFn) lockFn(lockCtx);
         };
+        if (!hub.booted) {
+            if (commOk) rollback();
+            writeError(res, 503U, "hub_unavailable");
+            return true;
+        }
+        if (!commOk) {
+            writeError(res, 502U, "matter_commissioning_failed");
+            return true;
+        }
         if (peerAddr.family == HAUS_ADDR_NONE) {
             const char *host = body.str("host");
             std::int64_t mport = 5540;
@@ -236,6 +241,15 @@ inline bool commissionPeer(haus_hub_t &hub, std::string_view method, std::string
         void (*const lockFn)(void *) = hub.io_lock_fn;
         void *const lockCtx = hub.io_lock_ctx;
         if (unlockFn != nullptr) unlockFn(lockCtx);
+        const auto unpairUnlocked = [&]() {
+            if (work == nullptr || session == nullptr) return;
+            haus_hap_error_t uerr{};
+            if (haus_hap_pair_verify(&polSnap, &addr, &idSnap, &peer, work, HAUS_HAP_WORK_BYTES,
+                                     nullptr, nullptr, session, &uerr)) {
+                (void)haus_hap_pairing_remove(session, idSnap.id, &uerr);
+                haus_hap_session_close(session);
+            }
+        };
         const bool setupOk = work != nullptr && session != nullptr &&
                              haus_hap_pair_setup(&polSnap, &addr, &idSnap, code, nullptr, work,
                                                  HAUS_HAP_WORK_BYTES, &peer, &err);
@@ -245,27 +259,50 @@ inline bool commissionPeer(haus_hub_t &hub, std::string_view method, std::string
                                             nullptr, nullptr, session, &err);
             if (verifyOk) {
                 accOk = haus_hap_accessories(session, nullptr, 0U, &charCount, &census, &err);
-                if (!accOk || census.accessories == 0U || (cameraDenied && census.camera_services > 0U)) {
-                    (void)haus_hap_pairing_remove(session, idSnap.id, &err);
+                const bool rejectNow =
+                    !accOk || census.accessories == 0U || census.services == 0U ||
+                    (cameraDenied && census.camera_services > 0U);
+                if (rejectNow) {
+                    const bool removed = haus_hap_pairing_remove(session, idSnap.id, &err);
+                    haus_hap_session_close(session);
+                    if (!removed) unpairUnlocked();
+                } else {
+                    haus_hap_session_close(session);
                 }
-                haus_hap_session_close(session);
             }
         }
         if (lockFn != nullptr) lockFn(lockCtx);
-        crypto::zeroize(std::span<std::uint8_t>(idSnap.seed, sizeof idSnap.seed));
-        if (session != nullptr) {
-            crypto::zeroize(std::span<std::uint8_t>(session->opaque, sizeof session->opaque));
-            std::free(session);
+        const auto hapCleanup = [&]() {
+            crypto::zeroize(std::span<std::uint8_t>(idSnap.seed, sizeof idSnap.seed));
+            if (session != nullptr) {
+                crypto::zeroize(std::span<std::uint8_t>(session->opaque, sizeof session->opaque));
+                std::free(session);
+                session = nullptr;
+            }
+            if (work != nullptr) {
+                crypto::zeroize(std::span<std::uint8_t>(work, HAUS_HAP_WORK_BYTES));
+                std::free(work);
+                work = nullptr;
+            }
+        };
+        const auto hapRollback = [&]() {
+            if (unlockFn != nullptr) unlockFn(lockCtx);
+            unpairUnlocked();
+            if (lockFn != nullptr) lockFn(lockCtx);
+        };
+        if (!hub.booted) {
+            if (setupOk) hapRollback();
+            hapCleanup();
+            writeError(res, 503U, "hub_unavailable");
+            return true;
         }
-        if (work != nullptr) {
-            crypto::zeroize(std::span<std::uint8_t>(work, HAUS_HAP_WORK_BYTES));
-            std::free(work);
-        }
-        if (!hub.booted || !setupOk) {
+        if (!setupOk) {
+            hapCleanup();
             writeError(res, 502U, "hap_pair_setup_failed");
             return true;
         }
-        if (!verifyOk || !accOk || census.accessories == 0U) {
+        if (!verifyOk || !accOk || census.accessories == 0U || census.services == 0U) {
+            hapCleanup();
             writeError(res, 502U, "hap_descriptor_unavailable");
             return true;
         }
@@ -275,9 +312,18 @@ inline bool commissionPeer(haus_hub_t &hub, std::string_view method, std::string
             ev.hap_service_count = 1U;
         }
         if (haus_camera_refusal(hub.caps.design_mask, &ev) != 0U) {
+            hapCleanup();
             writeError(res, 409U, "capability_unavailable", "capability", "camera.live");
             return true;
         }
+        for (const auto &d : hub.devices.slots)
+            if (d.in_use && d.proto == HAUS_PROTO_HAP_IP && d.addr.port == addr.port &&
+                d.addr.family == addr.family && !std::memcmp(d.addr.bytes, addr.bytes, sizeof addr.bytes)) {
+                hapRollback();
+                hapCleanup();
+                writeError(res, 409U, "already_commissioned");
+                return true;
+            }
         haus_hub_device_spec_t spec{};
         spec.proto = HAUS_PROTO_HAP_IP;
         spec.addr = addr;
@@ -289,14 +335,19 @@ inline bool commissionPeer(haus_hub_t &hub, std::string_view method, std::string
         std::uint32_t assigned = 0U;
         const haus_admit_result_t adm = haus_hub_device_add(&hub, &spec, nowMs, &assigned, nullptr);
         if (adm == HAUS_ADMIT_CAMERA_REFUSED) {
+            hapRollback();
+            hapCleanup();
             writeError(res, 409U, "capability_unavailable", "capability", "camera.live");
             return true;
         }
         if (adm != HAUS_ADMIT_OK || !haus_hub_hap_store_peer(&hub, assigned, &peer)) {
             if (assigned) (void)haus_hub_device_remove(&hub, assigned);
+            hapRollback();
+            hapCleanup();
             writeError(res, 500U, "hap_store_failed");
             return true;
         }
+        hapCleanup();
         w.text("{\"id\":");
         w.decimal(assigned);
         w.text(",\"paired\":true,\"accessoryId\":");

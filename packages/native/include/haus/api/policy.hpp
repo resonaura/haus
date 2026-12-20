@@ -69,7 +69,7 @@ inline AuthLevel classifyRoute(std::string_view method, std::string_view path) {
     if (method == "POST" && ((startsWith(path, "/api/devices/") && endsWith(path, "/command")) ||
                              (startsWith(path, "/api/scenes/") && endsWith(path, "/activate")) ||
                              (startsWith(path, "/api/actions/") && endsWith(path, "/cancel")) ||
-                             (startsWith(path, "/api/automations/") && endsWith(path, "/cancel")) ||
+                             (path.size() > 24U && startsWith(path, "/api/automations/") && endsWith(path, "/cancel")) ||
                              path == "/api/automations/events"))
         return AuthLevel::Member;
 

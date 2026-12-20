@@ -42,8 +42,9 @@ inline bool pathSuffixId(std::string_view path, std::string_view prefix, std::st
     return true;
 }
 
-inline bool handleDomainCrud(haus_hub_t &hub, std::string_view method, std::string_view path, const FlatJson &body,
-                             const haus_api_request_t &req, haus_api_response_t &res) {
+HAUS_API_NOINLINE inline bool handleDomainCrud(haus_hub_t &hub, std::string_view method, std::string_view path,
+                                               const FlatJson &body, const haus_api_request_t &req,
+                                               haus_api_response_t &res) {
     wire::Text w{std::span<char>(res.body, sizeof res.body)};
     std::uint32_t numId = 0U;
     std::string_view strId;

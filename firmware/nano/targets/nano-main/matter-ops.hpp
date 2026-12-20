@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 #pragma once
 
+#include "haus/camera.hpp"
 #include "matter.h"
 
 #include <cstdio>
@@ -55,6 +56,7 @@ struct MatterState {
     SemaphoreHandle_t opMutex = nullptr;
     SemaphoreHandle_t commSem = nullptr;
     SemaphoreHandle_t ioSem = nullptr;
+    SemaphoreHandle_t removeSem = nullptr;
 
     uint32_t commSeq = 0U;
     uint64_t commNodeId = 0U;
@@ -68,11 +70,16 @@ struct MatterState {
     bool ioOk = false;
     bool readGotBool = false;
     bool readBoolVal = false;
+    bool removeInFlight = false;
+    bool removeOk = false;
+    uint64_t removeNodeId = 0U;
 
     uint32_t evDeviceTypes[16]{};
     size_t evDeviceTypeCount = 0U;
     uint32_t evClusterIds[32]{};
     size_t evClusterIdCount = 0U;
+    bool evCameraDetected = false;
+    bool evTruncated = false;
 
     SubSlot subs[kMaxActiveSubs]{};
     haus_matter_report_fn reportCb = nullptr;
@@ -102,7 +109,7 @@ class HausCommissioningDelegate final : public chip::Controller::DevicePairingDe
 public:
     void OnDiscoveredDevice(const chip::Dnssd::CommissionNodeData &nodeData) override {
         if (!g_matter.commInFlight || nodeData.commissioningMode == 0U || nodeData.numIPs == 0U) return;
-        if (g_matter.commDisc != 0U && nodeData.longDiscriminator != g_matter.commDisc) return;
+        if (nodeData.longDiscriminator != g_matter.commDisc) return;
         auto *comm = esp_matter::controller::matter_controller_client::get_instance().get_commissioner();
         if (!comm) return;
         comm->RegisterDeviceDiscoveryDelegate(nullptr);
@@ -171,8 +178,12 @@ inline void decodeDescriptorAttr(const chip::app::ConcreteDataAttributePath &pat
             while (data->Next() == CHIP_NO_ERROR) {
                 if (data->GetTag() == chip::TLV::ContextTag(0U)) {
                     uint32_t dt = 0U;
-                    if (data->Get(dt) == CHIP_NO_ERROR && g_matter.evDeviceTypeCount < 16U)
-                        g_matter.evDeviceTypes[g_matter.evDeviceTypeCount++] = dt;
+                    if (data->Get(dt) == CHIP_NO_ERROR) {
+                        for (const uint32_t camDt : haus::camera::kDeviceTypes)
+                            if (camDt == dt) g_matter.evCameraDetected = true;
+                        if (g_matter.evDeviceTypeCount < 16U) g_matter.evDeviceTypes[g_matter.evDeviceTypeCount++] = dt;
+                        else g_matter.evTruncated = true;
+                    }
                 }
             }
             (void)data->ExitContainer(elem);
@@ -183,8 +194,12 @@ inline void decodeDescriptorAttr(const chip::app::ConcreteDataAttributePath &pat
         if (data->EnterContainer(outer) != CHIP_NO_ERROR) return;
         while (data->Next() == CHIP_NO_ERROR) {
             uint32_t cid = 0U;
-            if (data->Get(cid) == CHIP_NO_ERROR && g_matter.evClusterIdCount < 32U)
-                g_matter.evClusterIds[g_matter.evClusterIdCount++] = cid;
+            if (data->Get(cid) == CHIP_NO_ERROR) {
+                for (const uint32_t camCid : haus::camera::kClusters)
+                    if (camCid == cid) g_matter.evCameraDetected = true;
+                if (g_matter.evClusterIdCount < 32U) g_matter.evClusterIds[g_matter.evClusterIdCount++] = cid;
+                else g_matter.evTruncated = true;
+            }
         }
         (void)data->ExitContainer(outer);
     }
