@@ -75,7 +75,9 @@ inline void handleSyncCanonical(haus_hub_t &hub, std::string_view method, std::s
     const std::uint64_t histEpoch = hub.journal.epoch > 0U ? hub.journal.epoch : 1U;
 
     if (method == "GET" && path == "/api/sync/heads") {
-        w.text("{\"protocol\":1,\"streams\":[");
+        w.text("{\"protocol\":1,\"configRevision\":\"");
+        w.decimal(cfgHead);
+        w.text("\",\"streams\":[");
         w.text("{\"stream\":\"config\",\"nodeId\":");
         json::string(w, nodeId);
         w.text(",\"epoch\":1,\"head\":");
@@ -306,13 +308,12 @@ inline void handleSyncCanonical(haus_hub_t &hub, std::string_view method, std::s
             ackSeq = static_cast<std::uint64_t>(rawSeq);
         }
         std::int64_t gen = hub.history_ack_gen > 0U ? static_cast<std::int64_t>(hub.history_ack_gen) : 1;
-        (void)body.hasInt("generation", gen);
-        if (gen <= 0) {
+        if ((body.find("generation") && !body.hasInt("generation", gen)) || gen <= 0 || gen > UINT32_MAX) {
             writeError(res, 400U, "invalid_generation");
             return;
         }
         const char *prov = body.str("providerId");
-        if (prov == nullptr || prov[0] == '\0') prov = "cluster";
+        if (prov == nullptr || prov[0] == '\0') prov = hub.history_ack_gen ? hub.history_ack_provider : "cluster";
         if (!haus_hub_journal_ack(&hub, ackSeq, prov, static_cast<std::uint32_t>(gen))) {
             writeError(res, 409U, "ack_rejected");
             return;

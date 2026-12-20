@@ -12,9 +12,10 @@ static void haus_request_worker(void *arg) {
         int fd = httpd_req_to_sockfd(req);
         esp_err_t result = haus_nano_api_dispatch(req);
         if (result != ESP_OK) lwip_shutdown(fd, SHUT_RDWR);
-        if (httpd_req_async_handler_complete(req) != ESP_OK) ++s->completion_errors;
+        const bool completion_failed = httpd_req_async_handler_complete(req) != ESP_OK;
 
         xSemaphoreTake(s->ws_lock, portMAX_DELAY);
+        if (completion_failed) ++s->completion_errors;
         slot->req = NULL;
         slot->stack_free = uxTaskGetStackHighWaterMark(NULL);
         xSemaphoreGive(s->ws_lock);

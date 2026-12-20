@@ -19,6 +19,14 @@
 
 namespace haus::hub_detail {
 
+inline void maybeFreeAutoIndex(haus_hub_t &h) {
+    if (h.auto_index != nullptr && h.automations.trig_used == 0U) {
+        std::free(h.auto_index);
+        h.auto_index = nullptr;
+        h.auto_index_dirty = false;
+    }
+}
+
 inline haus_hub_device_meta_t *findMeta(haus_hub_t &h, std::uint32_t id) {
     for (auto *m : h.device_meta)
         if (m != nullptr && m->in_use && m->device_id == id) return m;

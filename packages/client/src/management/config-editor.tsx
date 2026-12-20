@@ -37,6 +37,11 @@ export function ConnectedConfigEditor({
   return (
     <UnifiedConfigEditorModal
       kind={kind}
+      configRevision={
+        typeof snapshot.config.hausConfigRevision === 'string'
+          ? snapshot.config.hausConfigRevision
+          : undefined
+      }
       asScreen={asScreen}
       columns={columns}
       entity={seed}

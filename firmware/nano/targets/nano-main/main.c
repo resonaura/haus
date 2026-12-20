@@ -12,6 +12,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "sdkconfig.h"
+#if CONFIG_IDF_TARGET_ESP32 || CONFIG_IDF_TARGET_ESP32S3
+#include "bootloader_random.h"
+#endif
 #include "capabilities.h"
 #include "drivers.h"
 #include "esp_event.h"
@@ -29,7 +33,7 @@
 #include "matter.h"
 #include "mdns.h"
 #include "metrics.h"
-#include "nvs.h"
+#include "storage_key.h"
 #include "partition.h"
 #include "pool.h"
 #include "prov.h"
@@ -92,33 +96,6 @@ typedef struct {
 static QueueHandle_t g_matter_ev_q;
 static atomic_uint g_matter_ev_overflows;
 #endif
-
-static __attribute__((noinline)) bool load_or_create_storage_key(uint8_t out_key[HAUS_TRUST_KEY_BYTES],
-                                                               bool nvs_encrypted,
-                                                               haus_trust_domain_t domain) {
-    /* Production profiles must never silently persist the master storage key in plaintext NVS. */
-    if (domain == HAUS_DOMAIN_PROD && !nvs_encrypted) {
-        printf("haus security FATAL: PROD profile requires CONFIG_NVS_ENCRYPTION + nvs_keys\n");
-        return false;
-    }
-    if (!nvs_encrypted) {
-        printf("haus security WARN: DEV profile using unencrypted NVS key store (not for PROD)\n");
-    }
-    nvs_handle_t h = 0;
-    if (nvs_open("haus_sec", NVS_READWRITE, &h) != ESP_OK) return false;
-    size_t len = HAUS_TRUST_KEY_BYTES;
-    esp_err_t err = nvs_get_blob(h, "store_key", out_key, &len);
-    if (err != ESP_OK || len != HAUS_TRUST_KEY_BYTES) {
-        esp_fill_random(out_key, HAUS_TRUST_KEY_BYTES);
-        if (nvs_set_blob(h, "store_key", out_key, HAUS_TRUST_KEY_BYTES) != ESP_OK ||
-            nvs_commit(h) != ESP_OK) {
-            nvs_close(h);
-            return false;
-        }
-    }
-    nvs_close(h);
-    return true;
-}
 
 static __attribute__((noinline)) void start_wifi_sta_with_creds(void) {
     if (!g_hub || !g_hub->auth.wifi.configured) return;
@@ -425,7 +402,17 @@ static __attribute__((noinline)) void nano_init_wifi_and_matter(void) {
 void app_main(void) {
     g_main_task = xTaskGetCurrentTaskHandle();
     uint64_t now_ms = (uint64_t)(esp_timer_get_time() / 1000LL);
+    haus_device_tls_t tls = {0};
+    // ESP-IDF disables its bootloader entropy source before handing off to the application.
+    // Keep SAR active while creating identities, then release it before RF initialization.
+#if CONFIG_IDF_TARGET_ESP32 || CONFIG_IDF_TARGET_ESP32S3
+    bootloader_random_enable();
+#endif
     nano_boot_hub_and_banner(now_ms);
+    const bool tls_ready = haus_device_tls_load_or_create(g_hub, &tls);
+#if CONFIG_IDF_TARGET_ESP32 || CONFIG_IDF_TARGET_ESP32S3
+    bootloader_random_disable();
+#endif
     g_hub->on_event_wake = on_hub_event_wake;
     nano_init_wifi_and_matter();
 
@@ -434,7 +421,9 @@ void app_main(void) {
 
     if (!haus_nano_workers_start(&g_workers, g_hub, g_hub_lock))
         printf("haus execution workers degraded\n");
-    (void)haus_nano_http_start(&g_http, g_hub, g_hub_lock, g_ap_netif, on_wifi_provisioned_cb);
+    if (!tls_ready || !haus_nano_http_start(&g_http, g_hub, g_hub_lock, g_ap_netif, on_wifi_provisioned_cb, &tls))
+        printf("haus security: HTTPS unavailable\n");
+    haus_device_tls_free(&tls);
     if (g_hub->auth.wifi.configured) {
         start_wifi_sta_with_creds();
     } else {

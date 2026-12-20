@@ -129,7 +129,8 @@ haus_action_state_t haus_exec_submit(haus_exec_t *ex, const haus_action_submit_t
             return reject(HAUS_ACT_REASON_BACKPRESSURE);
     }
 
-    if (durable && ex->stats.durable_active >= HAUS_EXEC_MAX_DURABLE) return reject(HAUS_ACT_REASON_STORAGE_FULL);
+    if (durable && (ex->store == nullptr || !ex->store->mounted || ex->stats.durable_active >= HAUS_EXEC_MAX_DURABLE))
+        return reject(HAUS_ACT_REASON_STORAGE_FULL);
 
     haus_action_t *slot = allocActionSlot(*ex);
     if (slot == nullptr) return reject(HAUS_ACT_REASON_QUEUE_FULL);
@@ -160,7 +161,7 @@ haus_action_state_t haus_exec_submit(haus_exec_t *ex, const haus_action_submit_t
                            ? std::min<std::uint8_t>(req->max_retries, 3U)
                            : (req->idempotency == HAUS_IDEMP_NON_IDEMPOTENT ? std::min<std::uint8_t>(req->max_retries, 1U) : 0U);
 
-    if (durable && ex->store != nullptr && ex->store->mounted) {
+    if (durable) {
         if (journal::persistDurable(ex->store, next, ex->boot_count) != HAUS_STORE_OK) {
             *slot = haus_action_t{};
             return reject(HAUS_ACT_REASON_STORAGE_FULL);
@@ -186,7 +187,7 @@ haus_action_state_t haus_exec_submit(haus_exec_t *ex, const haus_action_submit_t
                     break;
                 }
             }
-            if (blockedByBarrier) continue;
+            if (blockedByBarrier || !retireDurable(*ex, old)) continue;
             old.superseded_by = newId;
             settleAction(*ex, old, HAUS_ACT_SUPERSEDED, HAUS_ACT_REASON_SUPERSEDED_BY_NEWER, now_ms);
         }
@@ -261,18 +262,13 @@ bool haus_exec_dispatch_next(haus_exec_t *ex, uint64_t now_ms, haus_exec_dispatc
             best = &a;
         }
     }
-    if (best == nullptr) return false;
+    if (best == nullptr || !markBeforeDispatch(*ex, *best, now_ms)) return false;
 
     const std::uint32_t token = ++ex->next_token != 0U ? ex->next_token : ++ex->next_token;
     best->state = HAUS_ACT_EXECUTING;
     best->attempt_token = token;
     best->started_rel_ms = clampRelMs(now_ms, best->created_ms);
     ++best->attempts;
-
-    if ((best->flags & HAUS_EXEC_FLAG_PERSISTED) != 0U && best->idempotency != HAUS_IDEMP_SAFE_REPEAT &&
-        ex->store != nullptr && ex->store->mounted) {
-        (void)journal::persistDurable(ex->store, *best, ex->boot_count);
-    }
 
     if (ex->stats.queued > 0U) --ex->stats.queued;
     ++ex->stats.executing;
@@ -405,6 +401,10 @@ bool haus_exec_cancel(haus_exec_t *ex, uint64_t action_id, uint64_t now_ms, haus
     for (auto &a : ex->actions) {
         if (a.in_use == 0U || a.action_id != action_id) continue;
         if (a.state == HAUS_ACT_QUEUED || a.state == HAUS_ACT_ACCEPTED) {
+            if (!retireDurable(*ex, a)) {
+                if (out_reason != nullptr) *out_reason = HAUS_ACT_REASON_STORAGE_FULL;
+                return false;
+            }
             settleAction(*ex, a, HAUS_ACT_CANCELLED, HAUS_ACT_REASON_CANCELLED_QUEUED, now_ms);
             if (out_reason != nullptr) *out_reason = HAUS_ACT_REASON_CANCELLED_QUEUED;
             return true;
@@ -445,8 +445,14 @@ size_t haus_exec_on_device_removed(haus_exec_t *ex, uint32_t device_id, uint64_t
 size_t haus_exec_expire_sweep(haus_exec_t *ex, uint64_t now_ms) {
     if (ex == nullptr) return 0U;
     std::size_t expired = 0U;
+    bool retried = false;
     for (auto &a : ex->actions) {
         if (a.in_use == 0U) continue;
+        if (!retried && isTerminal(a.state) && (a.flags & HAUS_EXEC_FLAG_PERSISTED) != 0U &&
+            now_ms >= notBeforeAbs(a)) {
+            retireTerminalRecord(*ex, a, now_ms);
+            retried = true;
+        }
         if (a.state == HAUS_ACT_QUEUED && now_ms >= deadlineAbs(a)) {
             settleAction(*ex, a, HAUS_ACT_EXPIRED, HAUS_ACT_REASON_DEADLINE_EXPIRED, now_ms);
             ++expired;

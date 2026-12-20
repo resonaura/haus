@@ -124,6 +124,7 @@ export function toHubTrigger(
 export function automationToHaConfig(
   rule: HubAutomationRecord,
   view: CompatView,
+  sceneByEntity?: ReadonlyMap<string, string>,
 ): Record<string, unknown> {
   const saved = isRecord(rule.metadata?.haConfig) ? rule.metadata.haConfig : undefined;
   if (saved) {
@@ -191,6 +192,12 @@ export function automationToHaConfig(
         return { delay: { seconds: Math.round(Number(step.durationMs ?? 1000) / 1000) } };
       }
       const action = isRecord(step.action) ? step.action : undefined;
+      if (sceneByEntity && action?.kind === 'activate_scene' && isRecord(action.payload)) {
+        const id = action.payload.sceneId;
+        const target = Array.from(sceneByEntity).find(([, scene]) => scene === id);
+        if (!target) throw new Error('automation_scene_unavailable');
+        return { action: 'scene.turn_on', target: { entity_id: target[0] } };
+      }
       if (action?.kind === 'device_command' && isRecord(action.payload)) {
         const epId = String(action.payload.endpointId ?? '');
         const bound = epMap.get(epId);

@@ -18,6 +18,8 @@ inline haus_api_response_t apiCall(haus_hub_t &hub, const char *method, const ch
     haus_api_request_t req{};
     req.method = method;
     req.path = path;
+    const auto revision = "ifConfig=" + std::to_string(hub.store.next_seq - 1U);
+    req.query = std::string_view(method) == "GET" ? nullptr : revision.c_str();
     req.bearer_token = bearer;
     req.body = body;
     req.body_len = body != nullptr ? std::strlen(body) : 0U;
@@ -27,6 +29,23 @@ inline haus_api_response_t apiCall(haus_hub_t &hub, const char *method, const ch
 }
 
 inline void verifyDomainCopyBounds(haus_hub_t &hub, const char *bearer) {
+    // A single non-binary trigger must not be rewritten as an on/off rule by an older editor.
+    haus_rule_t rich{};
+    rich.rule_id = 42U;
+    rich.mode = HAUS_MODE_SINGLE;
+    rich.trigger_count = rich.step_count = 1U;
+    rich.triggers[0].kind = HAUS_TRIG_STATE;
+    rich.triggers[0].u.state = {1U, HAUS_PROP_LEVEL, HAUS_TRIG_FLAG_MATCH_TO, 0, 1};
+    rich.steps[0].kind = HAUS_STEP_SCENE;
+    rich.steps[0].u.scene_id = 1U;
+    assert(haus_hub_rule_upsert(&hub, &rich));
+    const auto list = apiCall(hub, "GET", "/api/automations", nullptr, bearer, 6081ULL);
+    assert(list.status == 200U && std::strstr(list.body, R"("readOnly":true)"));
+    const auto before = hub.store.next_seq;
+    const auto edit = apiCall(hub, "POST", "/api/automations",
+                              R"({"id":42,"triggerEndpointId":1,"sceneId":1})", bearer, 6081ULL);
+    assert(edit.status == 409U && std::strstr(edit.body, "automation_read_only") && hub.store.next_seq == before);
+    assert(haus_hub_rule_delete(&hub, rich.rule_id));
     // Oversized group id (32 chars -> 23 + NUL) and name (44 chars -> 31 + NUL).
     const char *longId = "grp-0123456789abcdef0123456789ab";
     const char *longName = "0123456789abcdef0123456789abcdef0123456789ab";

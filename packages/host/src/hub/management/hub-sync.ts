@@ -25,9 +25,12 @@ export interface HubSyncTick {
   readonly states: { readonly states: Record<string, Record<string, unknown>> };
   /** The config journal moved since the last committed tick (always true on the first). */
   readonly configChanged: boolean;
+  readonly configRevision?: string;
   /** Records the config head as seen; call only after the registry refresh it triggered applied. */
   commit(): void;
 }
+
+import { readEmbeddedConfigRevision } from '@haus/core/hub';
 
 const isMissing = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && Reflect.get(error, 'status') === 404;
@@ -107,8 +110,11 @@ export class HubStateSync {
     if (this.mode === 'legacy') return undefined;
     await this.restore();
     let heads: StreamHead[];
+    let configRevision: string | undefined;
     try {
-      heads = parseHeads(await this.get('/api/sync/heads'));
+      const payload = await this.get('/api/sync/heads');
+      heads = parseHeads(payload);
+      configRevision = readEmbeddedConfigRevision(payload);
     } catch (error) {
       if (this.mode !== 'unknown' || !isMissing(error)) throw error;
       this.mode = 'legacy';
@@ -125,6 +131,7 @@ export class HubStateSync {
     return {
       states: { states: statesOf(this.engine.replica('state')) },
       configChanged,
+      configRevision,
       commit: () => {
         this.configKey = key;
       },

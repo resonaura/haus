@@ -22,6 +22,7 @@ struct NorFlash {
     std::uint32_t sectorSize = 4096U;
     std::uint32_t sectorCount = 6U;
     std::vector<std::uint8_t> mem;
+    bool failWrites = false;
     explicit NorFlash(std::uint32_t ss = 4096U, std::uint32_t sc = 6U)
         : sectorSize(ss), sectorCount(sc), mem(ss * sc, 0xffU) {}
     haus_block_flash_ops_t ops() {
@@ -34,13 +35,13 @@ struct NorFlash {
                 },
                 [](void *c, std::uint32_t off, const std::uint8_t *src, std::size_t len) -> bool {
                     auto &f = *static_cast<NorFlash *>(c);
-                    if (off + len > f.mem.size()) return false;
+                    if (f.failWrites || off + len > f.mem.size()) return false;
                     for (std::size_t i = 0; i < len; ++i) f.mem[off + i] &= src[i];
                     return true;
                 },
                 [](void *c, std::uint32_t sec) -> bool {
                     auto &f = *static_cast<NorFlash *>(c);
-                    if (sec >= f.sectorCount) return false;
+                    if (f.failWrites || sec >= f.sectorCount) return false;
                     std::memset(f.mem.data() + sec * f.sectorSize, 0xffU, f.sectorSize);
                     return true;
                 }};
@@ -326,11 +327,82 @@ void testRebootSafeSessionExpiry() {
     delete hub;
 }
 
+void testAuthFlashFailures() {
+    NorFlash dom(4096U, 6U), jnl(512U, 4U);
+    const auto cfg = makeCfg(dom, jnl);
+    auto *hub = new haus_hub_t{};
+    const auto restart = [&] {
+        haus_hub_shutdown(hub);
+        delete hub;
+        dom.failWrites = false;
+        hub = new haus_hub_t{};
+        assert(haus_hub_boot(hub, &cfg, 1000ULL));
+    };
+    assert(haus_hub_boot(hub, &cfg, 1000ULL));
+    assert(haus_auth_begin_softap(&hub->auth, 1000ULL, 60000ULL, false));
+    const auto provision = std::string("{\"ssid\":\"Fixture\",\"password\":\"fixture-password\",\"pop\":\"") +
+                           hub->auth.identity.setup_pop + "\"}";
+    dom.failWrites = true;
+    const auto rejected = callApi(*hub, "POST", "/api/provisioning/wifi", provision.c_str(), nullptr, true);
+    assert(jsonField(rejected, "error") == "storage_failed");
+    assert(!hub->auth.wifi.configured);
+    assert(hub->auth.prov_state == HAUS_PROV_SOFTAP_ACTIVE);
+    restart();
+    assert(!hub->auth.wifi.configured);
+    assert(haus_auth_begin_softap(&hub->auth, 1000ULL, 60000ULL, false));
+    assert(callApi(*hub, "POST", "/api/provisioning/wifi", provision.c_str(), nullptr, true).status == 200U);
+    restart();
+    assert(hub->auth.wifi.configured && std::string_view(hub->auth.wifi.ssid) == "Fixture");
+
+    const auto ch = callApi(*hub, "POST", "/api/auth/challenge");
+    const auto confirmation = "{\"sessionId\":\"" + jsonField(ch, "sessionId") + "\",\"setupPop\":\"" +
+                              hub->auth.identity.setup_pop + "\",\"nonce\":\"" + jsonField(ch, "nonce") +
+                              "\",\"clientId\":\"fixture\",\"expectedHubId\":\"" + hub->auth.identity.hub_id +
+                              "\",\"expectedHomeId\":\"" + hub->auth.identity.home_id + "\"}";
+    const auto grant = callApi(*hub, "POST", "/api/auth/confirm", confirmation.c_str());
+    const auto paired = callApi(*hub, "POST", "/api/auth/pair",
+                                ("{\"grantId\":\"" + jsonField(grant, "grantId") + "\"}").c_str());
+    assert(paired.status == 200U);
+    const auto sid = jsonField(paired, "sessionId");
+    const auto token = jsonField(paired, "sessionToken");
+    const auto refresh = jsonField(paired, "refreshToken");
+    const auto refreshBody = "{\"sessionId\":\"" + sid + "\",\"refreshToken\":\"" + refresh + "\"}";
+    const auto canAuthenticate = [&](const std::string &bearer) {
+        return callApi(*hub, "GET", "/api/auth/session", nullptr, bearer.c_str()).status == 200U;
+    };
+
+    dom.failWrites = true;
+    assert(callApi(*hub, "POST", "/api/auth/refresh", refreshBody.c_str()).status != 200U);
+    assert(canAuthenticate(token));
+    assert(callApi(*hub, "POST", "/api/auth/logout", nullptr, token.c_str()).status != 200U);
+    assert(canAuthenticate(token));
+    restart();
+    assert(canAuthenticate(token));
+    const auto rotated = callApi(*hub, "POST", "/api/auth/refresh", refreshBody.c_str());
+    assert(rotated.status == 200U);
+    const auto rotatedToken = jsonField(rotated, "sessionToken");
+    assert(!canAuthenticate(token) && canAuthenticate(rotatedToken));
+
+    // Even if the revocation marker fails, replay immediately blocks this session in RAM.
+    dom.failWrites = true;
+    assert(callApi(*hub, "POST", "/api/auth/refresh", refreshBody.c_str()).status == 401U);
+    assert(!canAuthenticate(rotatedToken));
+    dom.failWrites = false;
+    haus_auth_tick(&hub->auth, 11000ULL);
+    assert(haus_domain_get(&hub->store, HAUS_REC_SESSION, sid.c_str(), nullptr, 0U, nullptr, nullptr) ==
+           HAUS_STORE_ERR_NOT_FOUND);
+    restart();
+    assert(!canAuthenticate(rotatedToken));
+    haus_hub_shutdown(hub);
+    delete hub;
+}
+
 } // namespace
 
 int main() {
     testAllNineAuthDefects();
     testRebootSafeSessionExpiry();
-    std::printf("auth negative security suite: PASS (all 9 Wave 1 §7 invariants verified)\n");
+    testAuthFlashFailures();
+    std::printf("auth security: PASS (Wave 1 invariants, uptime expiry, and flash fault recovery)\n");
     return 0;
 }

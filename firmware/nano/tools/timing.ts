@@ -15,8 +15,9 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { basename } from 'node:path';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
 
 /** Leaves on the secret path of X25519 and Ed25519 signing; the first group must be present. */
 const required = [
@@ -74,24 +75,40 @@ function functions(
   objdump: string,
   names: readonly string[],
 ): Map<string, Instruction[][]> {
-  const args = ['-d', '--no-show-raw-insn', elf];
+  // Xtensa may place anonymous literal pools between adjacent STT_FUNC
+  // symbols. Use the linked extent, not the next printed disassembly label.
+  // Scan through local labels inside each extent and account for every copy.
+  const args = ['-t', '-d', '--no-show-raw-insn', elf];
   const text = execFileSync(objdump, args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
   const wanted = new Set(names);
   const found = new Map<string, Instruction[][]>();
-  let current: Instruction[] | undefined;
+  const ranges = new Map<number, { end: number; code: Instruction[] }>();
+  let current: { end: number; code: Instruction[] } | undefined;
   for (const line of text.split('\n')) {
-    const head = /^[0-9a-f]+ <([^>]+)>:$/.exec(line);
-    if (head?.[1] !== undefined) {
-      const name = head[1].replace(/[.$](part|isra|constprop|cold)[.$]\d+$/, '');
-      current = wanted.has(name) ? [] : undefined;
-      if (current !== undefined) found.set(name, [...(found.get(name) ?? []), current]);
+    const symbol = /^([\da-f]+)\s+[^\t]*?\bF\s+\S+\s+([\da-f]+)\s+(\S+)$/.exec(line);
+    if (symbol) {
+      const name = symbol[3].replace(/[.$](part|isra|constprop|cold)[.$]\d+$/, '');
+      if (!wanted.has(name)) continue;
+      const start = Number.parseInt(symbol[1], 16);
+      const size = Number.parseInt(symbol[2], 16);
+      if (!size || ranges.has(start)) throw new Error('Ambiguous function extent for ' + name);
+      const code: Instruction[] = [];
+      ranges.set(start, { end: start + size, code });
+      found.set(name, [...(found.get(name) ?? []), code]);
       continue;
     }
     const insn = /^\s*([0-9a-f]+):\t(\S+)\s*(.*)$/.exec(line);
-    if (insn?.[1] !== undefined && insn[2] !== undefined && current !== undefined) {
-      current.push({ address: Number.parseInt(insn[1], 16), op: insn[2], args: insn[3] ?? '' });
+    if (!insn) continue;
+    const address = Number.parseInt(insn[1], 16);
+    if (current && address >= current.end) current = undefined;
+    if (ranges.has(address)) {
+      if (current) throw new Error('Overlapping function extents');
+      current = ranges.get(address);
     }
+    current?.code.push({ address, op: insn[2], args: insn[3] ?? '' });
   }
+  for (const [start, range] of ranges)
+    if (!range.code.length) throw new Error('No instructions at ' + start.toString(16));
   return found;
 }
 
@@ -115,13 +132,40 @@ function carry(code: readonly Instruction[], at: number): boolean {
   return increments.length === 1 && increments.length + moves.length === skipped.length;
 }
 
+// Some Xtensa links classify entire functions as data in .xt.prop. In that
+// case objdump emits addresses without opcodes, previously counted as a pass.
+// Decode a scratch ELF without the non-loaded hints, verify identical code bytes
+// and keep the original ELF, symbols and all acceptance rules intact.
+function linkedCode(elf: string, objdump: string, machine: Arch) {
+  const names = [...required, ...optional];
+  if (machine !== 'xtensa') return functions(elf, objdump, names);
+  const objcopy = objdump.replace(/objdump(\.exe)?$/, 'objcopy$1');
+  if (objcopy === objdump) throw new Error('Expected the matching toolchain objdump');
+  const dir = mkdtempSync(join(tmpdir(), 'haus-code-'));
+  try {
+    const scratch = join(dir, 'decode.elf');
+    execFileSync(objcopy, ['-R', '.xt.prop', '-R', '.xt.lit', elf, scratch]);
+    const image = (path: string, name: string) => {
+      const binary = join(dir, name);
+      execFileSync(objcopy, ['-O', 'binary', '--only-section=.flash.text', path, binary]);
+      return readFileSync(binary);
+    };
+    const before = image(elf, 'original');
+    if (!before.length || !before.equals(image(scratch, 'checked')))
+      throw new Error('ELF code changed during disassembly preparation');
+    return functions(scratch, objdump, names);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 function main(): void {
   const [elf, objdump] = process.argv.slice(2);
   if (elf === undefined || objdump === undefined) {
     throw new Error('usage: timing.ts <image.elf> <objdump>');
   }
   const machine = arch(elf);
-  const code = functions(elf, objdump, [...required, ...optional]);
+  const code = linkedCode(elf, objdump, machine);
   const missing = required.filter((name) => !code.has(name));
   if (missing.length > 0) {
     throw new Error(`${basename(elf)}: secret-path functions not found (${missing.join(', ')})`);

@@ -169,11 +169,11 @@ inline bool loadIdentity(haus_hub_auth_t &a) {
     return true;
 }
 
-inline bool persistWifi(haus_hub_auth_t &a) {
+inline bool persistWifi(haus_hub_auth_t &a, const haus_wifi_creds_t &wifi) {
     if (a.store == nullptr || !a.store->mounted) return true;
     std::array<std::uint8_t, HAUS_AUTH_SSID_MAX + 1U + HAUS_AUTH_PASS_MAX + 1U> buf{};
-    std::memcpy(buf.data(), a.wifi.ssid, HAUS_AUTH_SSID_MAX + 1U);
-    std::memcpy(buf.data() + HAUS_AUTH_SSID_MAX + 1U, a.wifi.password, HAUS_AUTH_PASS_MAX + 1U);
+    std::memcpy(buf.data(), wifi.ssid, HAUS_AUTH_SSID_MAX + 1U);
+    std::memcpy(buf.data() + HAUS_AUTH_SSID_MAX + 1U, wifi.password, HAUS_AUTH_PASS_MAX + 1U);
     const haus_store_err_t rc =
         haus_domain_put(a.store, HAUS_REC_WIFI_CONFIG, "sta", buf.data(), buf.size(), true, nullptr);
     crypto::zeroize(buf);

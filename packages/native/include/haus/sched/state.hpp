@@ -17,6 +17,18 @@
 
 namespace haus::sched_detail {
 
+inline bool retireDurable(haus_exec_t &ex, haus_action_t &a) {
+    if ((a.flags & HAUS_EXEC_FLAG_PERSISTED) == 0U) return true;
+    if (!sched_journal::removeDurable(ex.store, a.action_id)) return false;
+    a.flags = static_cast<std::uint8_t>(a.flags & ~HAUS_EXEC_FLAG_PERSISTED);
+    if (ex.stats.durable_active > 0U) --ex.stats.durable_active;
+    return true;
+}
+
+inline void retireTerminalRecord(haus_exec_t &ex, haus_action_t &a, std::uint64_t nowMs) {
+    if (!retireDurable(ex, a)) a.not_before_rel_ms = clampRelMs(nowMs + 2000U, a.created_ms);
+}
+
 inline void decActorQueued(haus_exec_t &ex, std::uint32_t actorId) {
     if (auto *ac = findActorSlot(ex, actorId)) {
         if (ac->queued_count > 0U) --ac->queued_count;
@@ -75,12 +87,21 @@ inline void settleAction(haus_exec_t &ex, haus_action_t &a, haus_action_state_t 
     default: ++ex.stats.failed; break;
     }
 
+    retireTerminalRecord(ex, a, nowMs);
     if (ex.on_settle != nullptr) ex.on_settle(ex.observer_ctx, &a);
-    if ((a.flags & HAUS_EXEC_FLAG_PERSISTED) != 0U) {
-        sched_journal::removeDurable(ex.store, a.action_id);
-        a.flags = static_cast<std::uint8_t>(a.flags & ~HAUS_EXEC_FLAG_PERSISTED);
-        if (ex.stats.durable_active > 0U) --ex.stats.durable_active;
+}
+
+inline bool markBeforeDispatch(haus_exec_t &ex, haus_action_t &a, std::uint64_t nowMs) {
+    if ((a.flags & HAUS_EXEC_FLAG_PERSISTED) == 0U || a.idempotency == HAUS_IDEMP_SAFE_REPEAT) return true;
+    if (ex.store != nullptr && ex.store->mounted) {
+        auto marker = a;
+        marker.state = HAUS_ACT_EXECUTING;
+        ++marker.attempts;
+        if (sched_journal::persistDurable(ex.store, marker, ex.boot_count) == HAUS_STORE_OK) return true;
     }
+    // An accepted durable action must never leave the hub without a committed write-ahead marker.
+    settleAction(ex, a, HAUS_ACT_FAILED, HAUS_ACT_REASON_STORAGE_FULL, nowMs);
+    return false;
 }
 
 inline haus_action_t *allocActionSlot(haus_exec_t &ex) {
@@ -88,7 +109,8 @@ inline haus_action_t *allocActionSlot(haus_exec_t &ex) {
         if (a.in_use == 0U) return &a;
     haus_action_t *oldest = nullptr;
     for (auto &a : ex.actions) {
-        if (isTerminal(a.state) && (oldest == nullptr || a.action_id < oldest->action_id)) oldest = &a;
+        if (isTerminal(a.state) && (a.flags & HAUS_EXEC_FLAG_PERSISTED) == 0U &&
+            (oldest == nullptr || a.action_id < oldest->action_id)) oldest = &a;
     }
     if (oldest != nullptr) *oldest = haus_action_t{};
     return oldest;
@@ -133,9 +155,7 @@ inline std::size_t recoverDurableActions(haus_exec_t &ex, std::uint64_t nowMs,
         bool (*exists)(void *, uint32_t);
         void *userCtx;
         std::size_t recovered = 0U;
-        std::uint64_t removeIds[HAUS_EXEC_QUEUE_CAP]{};
-        std::size_t removeCount = 0U;
-    } rctx{&ex, nowMs, deviceExists, ctx, 0U, {}, 0U};
+    } rctx{&ex, nowMs, deviceExists, ctx};
 
     (void)haus_domain_scan(
         ex.store, HAUS_REC_ACTION,
@@ -163,12 +183,13 @@ inline std::size_t recoverDurableActions(haus_exec_t &ex, std::uint64_t nowMs,
             slot->idempotency = pa.idempotency;
             slot->flags = static_cast<std::uint8_t>(
                 (pa.flags & ~(HAUS_EXEC_FLAG_CANCEL_REQ | HAUS_EXEC_FLAG_PERSISTED | HAUS_EXEC_FLAG_SLOW_SLOT)) |
-                HAUS_EXEC_FLAG_DURABLE);
+                HAUS_EXEC_FLAG_DURABLE | HAUS_EXEC_FLAG_PERSISTED);
             slot->attempts = pa.attempts;
             slot->max_retries = pa.idempotency == HAUS_IDEMP_SAFE_REPEAT ? 2U : 0U;
 
             ++rc.ex->stats.received;
             ++rc.ex->stats.accepted;
+            ++rc.ex->stats.durable_active;
             ++rc.recovered;
 
             const bool devOk = rc.exists == nullptr || rc.exists(rc.userCtx, pa.deviceId);
@@ -176,37 +197,35 @@ inline std::size_t recoverDurableActions(haus_exec_t &ex, std::uint64_t nowMs,
                 slot->state = HAUS_ACT_CANCELLED;
                 slot->reason = HAUS_ACT_REASON_DEVICE_REMOVED;
                 ++rc.ex->stats.cancelled;
-                if (rc.removeCount < HAUS_EXEC_QUEUE_CAP) rc.removeIds[rc.removeCount++] = pa.actionId;
                 return true;
             }
-            if (pa.state == HAUS_ACT_EXECUTING && pa.idempotency != HAUS_IDEMP_SAFE_REPEAT) {
+            // A retained QUEUED marker can be an older version after a failed commit.
+            // Reconcile the physical device before issuing another non-idempotent command.
+            if (pa.idempotency != HAUS_IDEMP_SAFE_REPEAT) {
                 slot->state = HAUS_ACT_UNKNOWN;
                 slot->reason = HAUS_ACT_REASON_REBOOT_INTERRUPTED;
                 ++rc.ex->stats.unknown;
-                if (rc.removeCount < HAUS_EXEC_QUEUE_CAP) rc.removeIds[rc.removeCount++] = pa.actionId;
                 return true;
             }
             if (pa.deadlineRelMs == 0U) {
                 slot->state = HAUS_ACT_EXPIRED;
                 slot->reason = HAUS_ACT_REASON_DEADLINE_EXPIRED;
                 ++rc.ex->stats.expired;
-                if (rc.removeCount < HAUS_EXEC_QUEUE_CAP) rc.removeIds[rc.removeCount++] = pa.actionId;
                 return true;
             }
             auto *dev = ensureDeviceSlot(*rc.ex, pa.deviceId);
             slot->device_gen = dev != nullptr ? dev->generation : 1U;
             if (auto *ac = ensureActorSlot(*rc.ex, slot->actor_id)) ++ac->queued_count;
             slot->state = HAUS_ACT_QUEUED;
-            slot->flags |= HAUS_EXEC_FLAG_PERSISTED;
             ++rc.ex->stats.queued;
             ++rc.ex->stats.outstanding;
-            ++rc.ex->stats.durable_active;
             if (rc.ex->stats.queued > rc.ex->stats.peak_queue_depth) rc.ex->stats.peak_queue_depth = rc.ex->stats.queued;
             return true;
         },
         &rctx);
 
-    for (std::size_t i = 0U; i < rctx.removeCount; ++i) sched_journal::removeDurable(ex.store, rctx.removeIds[i]);
+    for (auto &a : ex.actions)
+        if (a.in_use != 0U && isTerminal(a.state)) retireTerminalRecord(ex, a, nowMs);
     return rctx.recovered;
 }
 

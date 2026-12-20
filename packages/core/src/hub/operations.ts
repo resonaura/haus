@@ -5,9 +5,24 @@ import type { ClientSessionView } from '../auth/index.js';
 
 type Api = (path: string, init?: { method?: string; body?: unknown }) => Promise<unknown>;
 
+export function readEmbeddedConfigRevision(value: unknown): string | undefined {
+  if (!isRecord(value)) return;
+  return asConfigRevision(value.configRevision);
+}
+
+export function asConfigRevision(value: unknown): string | undefined {
+  return typeof value === 'string' && /^\d{1,19}$/.test(value) ? value : undefined;
+}
+
+export function withEmbeddedConfigRevision(path: string, baseRevision: unknown): string {
+  const revision = asConfigRevision(baseRevision);
+  if (!revision) throw new Error('config_revision_required');
+  return path + (path.includes('?') ? '&' : '?') + 'ifConfig=' + revision;
+}
+
 /** Match only compact Hub API operations. Never forward a path or credentials to another origin. */
 const route =
-  /^\/api\/(?:status|availability|diagnostics|preferences|capabilities|states|auth\/(?:identity|session|pairing-requests(?:\/(?:approve|dismiss))?)|sync\/(?:heads|changes|snapshot)|devices(?:\/\d+(?:\/command)?)?|endpoints|rooms(?:\/[a-zA-Z0-9_-]+)?|groups(?:\/[a-zA-Z0-9_-]+)?|scenes(?:\/\d+(?:\/activate)?)?|automations(?:\/\d+)?|schedules(?:\/\d+)?|actions(?:\/(?:scenes\/)?\d+(?:\/cancel)?)?|integrations\/mqtt|commissioning\/(?:hap|matter|requests|integrations))$/;
+  /^\/api\/(?:status|availability|diagnostics|preferences|capabilities|states|auth\/(?:identity|session|pairing-requests(?:\/(?:approve|dismiss))?)|sync\/(?:heads|changes|snapshot)|devices(?:\/\d+(?:\/command)?)?|endpoints|rooms(?:\/[a-zA-Z0-9_-]+)?|groups(?:\/[a-zA-Z0-9_-]+)?|scenes(?:\/\d+(?:\/activate)?)?|automations(?:\/[a-zA-Z0-9_-]{1,44})?|schedules(?:\/\d+)?|actions(?:\/(?:scenes\/)?\d+(?:\/cancel)?)?|integrations\/mqtt|commissioning\/(?:hap|matter|requests|integrations))$/;
 
 function feature(path: string): CapabilityId {
   if (path.startsWith('/api/rooms')) return 'home.rooms';
@@ -34,6 +49,13 @@ function numericId(value: unknown) {
     throw new Error('numeric_hub_id_required');
   return Number(value);
 }
+function ruleId(value: unknown) {
+  if (typeof value === 'string' && !/^\d+$/.test(value)) {
+    if (!/^[a-zA-Z0-9_-]{1,44}$/.test(value)) throw new Error('invalid_automation_id');
+    return value;
+  }
+  return numericId(value);
+}
 function binary(value: unknown) {
   if (value === 'on' || value === 1 || value === true) return 1;
   if (value === 'off' || value === 0 || value === false) return 0;
@@ -41,7 +63,7 @@ function binary(value: unknown) {
 }
 // The embedded wire schema has exactly one trigger and one step. Never drop
 // conditions, durations or extra targets on the way to a smaller controller.
-function encodeRule(id: number, rule: Record<string, unknown>) {
+function encodeRule(id: number | string, rule: Record<string, unknown>) {
   const { triggers, conditions, actions, enabled, mode } = rule;
   if (
     !Array.isArray(triggers) ||
@@ -65,7 +87,10 @@ function encodeRule(id: number, rule: Record<string, unknown>) {
     (conditions !== undefined && (!Array.isArray(conditions) || conditions.length)) ||
     (mode !== undefined && mode !== 'single') ||
     typeof enabled !== 'boolean' ||
-    id & 0x40000000 ||
+    (typeof id === 'number' && id & 0x40000000) ||
+    rule.readOnly === true ||
+    Object.keys(actions[0]).some((key) => key !== 'action' && key !== 'type') ||
+    Object.keys(actions[0].action).some((key) => key !== 'kind' && key !== 'payload') ||
     (isRecord(rule.metadata) && rule.metadata.migration)
   )
     throw new Error('unsupported_automation');
@@ -73,12 +98,18 @@ function encodeRule(id: number, rule: Record<string, unknown>) {
   const base = {
     id,
     enabled,
+    ...(typeof rule.name === 'string' ? { name: rule.name } : {}),
     triggerEndpointId: numericId(triggers[0].endpointId),
     triggerTo: binary(triggers[0].to),
   };
-  if (kind === 'activate_scene') return { ...base, sceneId: numericId(payload.sceneId) };
+  if (kind === 'activate_scene' && Object.keys(payload).length === 1)
+    return { ...base, sceneId: numericId(payload.sceneId) };
   if (
     kind !== 'device_command' ||
+    Object.keys(payload).some(
+      (key) => !['endpointId', 'command', 'capability', 'parameters'].includes(key),
+    ) ||
+    (payload.capability !== undefined && payload.capability !== 'on_off') ||
     (payload.command !== 'turn_on' && payload.command !== 'turn_off') ||
     (payload.parameters !== undefined &&
       (!isRecord(payload.parameters) || Object.keys(payload.parameters).length))
@@ -104,7 +135,8 @@ function decodeRule(row: Record<string, unknown>) {
         };
   return {
     id: String(row.id),
-    name: 'Automation ' + row.id,
+    name: typeof row.name === 'string' ? row.name : 'Automation ' + row.id,
+    ...(row.readOnly ? { readOnly: true } : {}),
     enabled: row.enabled,
     mode: 'single',
     conditions: [],
@@ -136,6 +168,7 @@ export async function embeddedOperation(
   const [base, query = ''] = path.split('?');
   if (
     !route.test(base) ||
+    path.split('?').length > 2 ||
     !['GET', 'POST', 'PATCH', 'DELETE'].includes(method) ||
     path.includes('#') ||
     path.includes('\\')
@@ -188,7 +221,8 @@ export async function embeddedOperation(
     return api(base + '?async=1', init);
   }
   if (method === 'POST' && base.endsWith('/command') && isRecord(init.body)) {
-    const params = init.body.parameters;
+    const { parameters: params, ...command } = init.body;
+    if (params !== undefined && !isRecord(params)) throw new Error('unsupported_device_parameters');
     if (isRecord(params) && Object.keys(params).length) {
       if (
         Object.keys(params).some((key) => key !== 'brightness') ||
@@ -196,15 +230,19 @@ export async function embeddedOperation(
         init.body.command !== 'turn_on'
       )
         throw new Error('unsupported_device_parameters');
-      return api(path, { method, body: { command: 'setLevel', value: params.brightness } });
+      return api(path, {
+        method,
+        body: { ...command, command: 'setLevel', value: params.brightness },
+      });
     }
+    if (params) init = { ...init, body: command };
   }
   if (method !== 'GET') {
     if (query && !/^(?:ifConfig=\d+|async=1)$/.test(query))
       throw new Error('invalid_embedded_query');
     const data = init.body;
     if ((base === '/api/scenes' || base === '/api/automations') && isRecord(data)) {
-      const id = numericId(data.id);
+      const id = base === '/api/automations' ? ruleId(data.id) : numericId(data.id);
       if (base === '/api/automations' && ('triggers' in data || 'actions' in data))
         return api(path, { method, body: encodeRule(id, data) });
       if (base === '/api/scenes' && Array.isArray(data.members)) {

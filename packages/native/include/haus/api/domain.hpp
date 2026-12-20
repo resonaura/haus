@@ -11,6 +11,7 @@
 #include "haus/api/scenes.hpp"
 #include "haus/runtime/crud.hpp"
 #include "haus/api/snapshot.hpp"
+#include "haus/api/rules.hpp"
 
 #include <cstdint>
 #include <cstdio>
@@ -74,14 +75,18 @@ inline bool handleDomainCrud(haus_hub_t &hub, std::string_view method, std::stri
     // Room update & delete (PATCH/DELETE /api/rooms/:id)
     if ((method == "PATCH" || method == "DELETE") && pathSuffixId(path, "/api/rooms/", strId)) {
         char idBuf[HAUS_HUB_ROOM_ID_MAX]{};
-        const std::size_t n = strId.size() < sizeof idBuf - 1U ? strId.size() : sizeof idBuf - 1U;
-        std::memcpy(idBuf, strId.data(), n);
+        bool exists = false;
+        if (hub.rooms) for (std::size_t i = 0; i < HAUS_HUB_MAX_ROOMS; ++i)
+            if (hub.rooms[i].in_use && strId == hub.rooms[i].room_id) exists = true;
+        if (!exists) { writeError(res, 404U, "room_not_found"); return true; }
+        std::memcpy(idBuf, strId.data(), strId.size());
         if (method == "DELETE") {
             if (!haus_hub_room_delete(&hub, idBuf)) {
                 writeError(res, 404U, "room_not_found");
                 return true;
             }
-            w.text("{\"deleted\":true}");
+            w.text("{\"deleted\":true");
+            finishRegistryMutation(w, hub);
             res.status = 200U;
             res.body_len = w.finish();
             return true;
@@ -93,7 +98,7 @@ inline bool handleDomainCrud(haus_hub_t &hub, std::string_view method, std::stri
         }
         w.text("{\"saved\":true,\"id\":");
         json::string(w, idBuf);
-        w.put('}');
+        finishRegistryMutation(w, hub);
         res.status = 200U;
         res.body_len = w.finish();
         return true;
@@ -137,8 +142,11 @@ inline bool handleDomainCrud(haus_hub_t &hub, std::string_view method, std::stri
             }
             copyBounded(idBuf, sizeof idBuf, gid);
         } else {
-            const std::size_t n = strId.size() < sizeof idBuf - 1U ? strId.size() : sizeof idBuf - 1U;
-            std::memcpy(idBuf, strId.data(), n);
+            bool exists = false;
+            if (hub.groups) for (std::size_t i = 0; i < HAUS_HUB_MAX_GROUPS; ++i)
+                if (hub.groups[i].in_use && strId == hub.groups[i].group_id) exists = true;
+            if (!exists) { writeError(res, 404U, "group_not_found"); return true; }
+            std::memcpy(idBuf, strId.data(), strId.size());
         }
         if (method == "DELETE") {
             if (!haus_hub_group_delete(&hub, idBuf)) {
@@ -221,6 +229,12 @@ inline bool handleDomainCrud(haus_hub_t &hub, std::string_view method, std::stri
             res.body_len = w.finish();
             return true;
         }
+        if (method == "PATCH") {
+            bool exists = false;
+            for (unsigned i = 0; i < HAUS_MAX_SCENES; ++i)
+                if (hub.automations.scene_used[i] && hub.automations.scenes[i].scene_id == numId) exists = true;
+            if (!exists) { writeError(res, 404U, "scene_not_found"); return true; }
+        }
         std::int64_t sid = numId, ep1 = 0, val1 = 1, ep2 = 0, val2 = 1;
         if (method == "POST") (void)body.hasInt("id", sid);
         haus_scene_t sc{};
@@ -293,89 +307,7 @@ inline bool handleDomainCrud(haus_hub_t &hub, std::string_view method, std::stri
         return true;
     }
 
-    // Automations CRUD (/api/automations, /api/automations/:id)
-    if (method == "GET" && path == "/api/automations") {
-        w.text("{\"automations\":[");
-        bool first = true;
-        for (const auto &r : hub.automations.rules) {
-            if (r.in_use == 0U || (r.rule_id & 0x40000000U) != 0U || !page.include(w)) continue;
-            if (!first) w.put(',');
-            first = false;
-            w.put('{');
-            bool f = true;
-            kvU64(w, f, "id", r.rule_id);
-            kvBool(w, f, "enabled", r.enabled != 0U);
-            kvU64(w, f, "triggers", r.trigger_count);
-            kvU64(w, f, "steps", r.step_count);
-            if (r.trigger_count == 1U && hub.automations.trig_pool[r.trig_off].kind == HAUS_TRIG_STATE) {
-                const auto &trig = hub.automations.trig_pool[r.trig_off].u.state;
-                kvU64(w, f, "triggerEndpointId", trig.endpoint_id);
-                kvI64(w, f, "triggerTo", trig.to_value);
-            }
-            if (r.step_count && hub.automations.step_pool[r.step_off].kind == HAUS_STEP_SCENE)
-                kvU64(w, f, "sceneId", hub.automations.step_pool[r.step_off].u.scene_id);
-            else if (r.step_count == 1U && hub.automations.step_pool[r.step_off].kind == HAUS_STEP_DEVICE_CMD) {
-                const auto &cmd = hub.automations.step_pool[r.step_off].u.cmd;
-                kvU64(w, f, "actionEndpointId", cmd.endpoint_id);
-                kvI64(w, f, "actionValue", cmd.arg_i32);
-            }
-            w.put('}');
-        }
-        page.finish(w, configHead, res);
-        return true;
-    }
-    if ((method == "POST" && path == "/api/automations") ||
-        ((method == "PATCH" || method == "DELETE") && pathPrefixId(path, "/api/automations/", "", numId))) {
-        if (method == "DELETE") {
-            if (!haus_hub_rule_delete(&hub, numId)) {
-                writeError(res, 404U, "automation_not_found");
-                return true;
-            }
-            w.text("{\"deleted\":true}");
-            res.status = 200U;
-            res.body_len = w.finish();
-            return true;
-        }
-        std::int64_t rid = numId, trigEp = 0, toVal = 1, actEp = 0, actVal = 1;
-        if (method == "POST") (void)body.hasInt("id", rid);
-        std::int64_t scene = 0;
-        const bool sceneStep = body.hasInt("sceneId", scene);
-        if (!body.hasInt("triggerEndpointId", trigEp) || trigEp <= 0 || trigEp > UINT32_MAX ||
-            rid <= 0 || rid > UINT32_MAX || (rid & 0x40000000U) ||
-            (sceneStep ? (scene <= 0 || scene > UINT32_MAX || body.find("actionEndpointId"))
-                       : (!body.hasInt("actionEndpointId", actEp) || actEp <= 0 || actEp > UINT32_MAX))) {
-            writeError(res, 400U, "invalid_automation");
-            return true;
-        }
-        (void)body.hasInt("triggerTo", toVal);
-        (void)body.hasInt("actionValue", actVal);
-        haus_rule_t rule{};
-        rule.rule_id = static_cast<std::uint32_t>(rid);
-        rule.enabled = body.flag("enabled", true) ? 1U : 0U;
-        rule.mode = HAUS_MODE_SINGLE;
-        rule.trigger_count = 1U;
-        rule.triggers[0].kind = HAUS_TRIG_STATE;
-        rule.triggers[0].u.state = {static_cast<std::uint32_t>(trigEp), HAUS_PROP_ON_OFF, HAUS_TRIG_FLAG_MATCH_TO, 0,
-                                    static_cast<std::int32_t>(toVal)};
-        rule.step_count = 1U;
-        rule.steps[0].kind = HAUS_STEP_DEVICE_CMD;
-        rule.steps[0].u.cmd = {static_cast<std::uint32_t>(actEp), HAUS_CMD_SET_ON_OFF, 1U,
-                               static_cast<std::int32_t>(actVal)};
-        if (sceneStep) {
-            rule.steps[0].kind = HAUS_STEP_SCENE;
-            rule.steps[0].u.scene_id = static_cast<std::uint32_t>(scene);
-        }
-        if (!haus_hub_rule_upsert(&hub, &rule)) {
-            writeError(res, 500U, "automation_store_failed");
-            return true;
-        }
-        w.text("{\"id\":");
-        w.decimal(rule.rule_id);
-        w.text(",\"saved\":true}");
-        res.status = method == "POST" ? 201U : 200U;
-        res.body_len = w.finish();
-        return true;
-    }
+    if (handleRules(hub, method, path, body, res, page, configHead, w)) return true;
 
     // Schedules CRUD (/api/schedules, /api/schedules/:id)
     if (method == "GET" && path == "/api/schedules") {
@@ -415,15 +347,23 @@ inline bool handleDomainCrud(haus_hub_t &hub, std::string_view method, std::stri
             res.body_len = w.finish();
             return true;
         }
+        if (method == "PATCH") {
+            bool exists = false;
+            if (hub.schedules) for (unsigned i = 0; i < HAUS_HUB_MAX_SCHEDULES; ++i)
+                if (hub.schedules[i].in_use && hub.schedules[i].schedule_id == numId) exists = true;
+            if (!exists) { writeError(res, 404U, "schedule_not_found"); return true; }
+        }
         std::int64_t sid = numId, hour = 0, min = 0, ep = 0, val = 1, mask = 0x7f;
         if (method == "POST") (void)body.hasInt("id", sid);
         if (!body.hasInt("hour", hour) || !body.hasInt("minute", min) || !body.hasInt("endpointId", ep) || sid <= 0 ||
-            hour < 0 || hour > 23 || min < 0 || min > 59 || ep <= 0) {
+            hour < 0 || hour > 23 || min < 0 || min > 59 || ep <= 0 || ep > UINT32_MAX ||
+            sid > UINT32_MAX || (sid & hub_detail::kScheduleRuleBit) ||
+            (body.find("enabled") && !body.isBool("enabled")) ||
+            (body.find("value") && (!body.hasInt("value", val) || val < 0 || val > 1)) ||
+            (body.find("weekdaysMask") && (!body.hasInt("weekdaysMask", mask) || mask < 0 || mask > 127))) {
             writeError(res, 400U, "invalid_schedule");
             return true;
         }
-        (void)body.hasInt("value", val);
-        (void)body.hasInt("weekdaysMask", mask);
         haus_hub_schedule_t sc{};
         sc.schedule_id = static_cast<std::uint32_t>(sid);
         const char *name = body.str("name");

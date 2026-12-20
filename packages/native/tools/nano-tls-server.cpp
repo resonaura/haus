@@ -73,6 +73,7 @@ const char *statusText(std::uint16_t s) {
     case 403: return "Forbidden";
     case 404: return "Not Found";
     case 409: return "Conflict";
+    case 428: return "Precondition Required";
     case 429: return "Too Many Requests";
     case 502: return "Bad Gateway";
     case 503: return "Service Unavailable";

@@ -9,7 +9,7 @@ import { roomNameInput, removeRoom, planDeviceMoves, type DeviceMove } from '../
 import type { Area, Device, EntityRegistryEntry, Snapshot } from '../types.js';
 import { deviceTelemetryRegistry } from '../view/device-telemetry.js';
 
-type Context = { mode: 'demo' | 'live'; generation: number; status: string };
+type Context = { mode: 'demo' | 'live'; generation: number; status: string; baseRevision?: string };
 type Adapter = {
   snapshot: () => Snapshot;
   context: () => Context;
@@ -26,7 +26,8 @@ export class RegistryController {
       throw new Error('An administrator can manage rooms and devices.');
     if (context.mode === 'live' && context.status !== 'connected')
       throw new Error('Reconnect your home before making changes.');
-    return context;
+    const revision = this.adapter.snapshot().config.hausConfigRevision;
+    return typeof revision === 'string' ? { ...context, baseRevision: revision } : context;
   }
   private current(scope: Context) {
     const current = this.adapter.context();
@@ -35,9 +36,31 @@ export class RegistryController {
   private async request<T>(scope: Context, input: Record<string, unknown>): Promise<T> {
     if (!this.current(scope))
       throw new Error('The connected home changed. Review your changes again.');
-    const result = await this.adapter.request<T>(input);
+    const result = await this.adapter.request<T>({
+      ...input,
+      ...(scope.baseRevision ? { baseRevision: scope.baseRevision } : {}),
+    });
     if (!this.current(scope))
       throw new Error('The connected home changed. Review your changes again.');
+    // Advance a batch only to this exact write receipt. Reading the current head here
+    // would silently accept any intervening changes from other clients.
+    if (
+      scope.baseRevision &&
+      result &&
+      typeof result === 'object' &&
+      '_hausConfigRevision' in result &&
+      typeof result._hausConfigRevision === 'string'
+    ) {
+      const previous = scope.baseRevision;
+      const next = result._hausConfigRevision;
+      this.adapter.commit((snapshot) =>
+        snapshot.config.hausConfigRevision === previous
+          ? { ...snapshot, config: { ...snapshot.config, hausConfigRevision: next } }
+          : snapshot,
+      );
+      scope.baseRevision = next;
+      Reflect.deleteProperty(result, '_hausConfigRevision');
+    }
     return result;
   }
   private async locked<T>(key: string, action: () => Promise<T>) {

@@ -98,8 +98,11 @@ inline void handleDeviceCommandEx(haus_hub_t &hub, std::uint32_t devId, const ha
     } else if (cmdStr && std::strcmp(cmdStr, "on_off") && std::strcmp(cmdStr, "setOnOff") && std::strcmp(cmdStr, "set_on_off")) {
         writeError(res, 400U, "unsupported_command");
         return;
-    } else if (body.hasInt("value", valInt)) {
+    } else if (body.hasInt("value", valInt) && (valInt == 0 || valInt == 1)) {
         arg = static_cast<std::int32_t>(valInt);
+    } else if (!body.isBool("on") || body.find("value")) {
+        writeError(res, 400U, "invalid_on_off");
+        return;
     }
 
     const bool asyncMode = body.flag("async", false) || queryHasTrue(req.query, "async");
@@ -271,9 +274,13 @@ inline bool handleActions(haus_hub_t &hub, std::string_view method, std::string_
             }
             haus_action_reason_t reason = HAUS_ACT_REASON_NONE;
             if (!haus_exec_cancel(hub.exec, aid, nowMs, &reason)) {
+                if (reason == HAUS_ACT_REASON_STORAGE_FULL) {
+                    writeError(res, 503U, "action_storage_unavailable");
+                    return true;
+                }
                 haus_action_t tmp{};
-                writeError(res, haus_exec_find(hub.exec, aid, &tmp) ? 409U : 404U,
-                           haus_exec_find(hub.exec, aid, &tmp) ? "action_not_cancellable" : "action_not_found");
+                const bool exists = haus_exec_find(hub.exec, aid, &tmp);
+                writeError(res, exists ? 409U : 404U, exists ? "action_not_cancellable" : "action_not_found");
                 return true;
             }
             w.put('{');

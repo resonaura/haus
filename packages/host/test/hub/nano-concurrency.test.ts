@@ -11,7 +11,12 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { NanoProcess, ensureNanoTlsServerBinary, pinnedHttps } from './nano-slice-harness.js';
+import {
+  NanoProcess,
+  ensureNanoTlsServerBinary,
+  pinnedHttps,
+  versionedPath,
+} from './nano-slice-harness.js';
 
 interface MockHttpDevice {
   readonly port: number;
@@ -274,9 +279,14 @@ describe('Nano Wave 2D concurrent TLS API, slow-device isolation & action tracki
     expect((actDetail.body as { status: string }).status).toBe('cancelled');
 
     // 3. Parallel scene activation over TLS across fast1 + fast2.
+    const heads = await pinnedHttps(boot.staPort, boot.certPem, {
+      path: '/api/sync/heads',
+      bearer: adminTok,
+    });
+    const configRevision = (heads.body as { configRevision: string }).configRevision;
     const scCreate = await pinnedHttps(boot.staPort, boot.certPem, {
       method: 'POST',
-      path: '/api/scenes',
+      path: '/api/scenes?ifConfig=' + configRevision,
       bearer: adminTok,
       body: { id: 7, name: 'Evening', endpointId: 1, value: 0, endpointId2: 2, value2: 1 },
     });
@@ -295,9 +305,12 @@ describe('Nano Wave 2D concurrent TLS API, slow-device isolation & action tracki
     expect(fast1.isOn()).toBe(false);
     expect(fast2.isOn()).toBe(true);
 
-    const request = (path: string, body?: object, bearer = adminTok) =>
+    const request = async (path: string, body?: object, bearer = adminTok) =>
       pinnedHttps(boot.staPort, boot.certPem, {
-        path,
+        path:
+          body && ['/api/scenes', '/api/automations'].includes(path)
+            ? await versionedPath(boot, path, bearer)
+            : path,
         bearer,
         ...(body ? { method: 'POST', body } : {}),
       });

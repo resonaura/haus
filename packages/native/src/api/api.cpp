@@ -1,10 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-/*
- * Unified local HTTP & WebSocket API router for embedded Haus Hubs (haus/api/router.h).
- * Zero libstdc++/exceptions/RTTI; strict auth-first and server-side capability enforcement.
- */
-
 #include "haus/api/actions.hpp"
 #include "haus/api/domain.hpp"
 #include "haus/api/handlers.hpp"
@@ -98,7 +93,8 @@ void handleDevices(haus_hub_t &hub, std::string_view method, std::string_view pa
         (void)body.hasInt("matterNodeId", mnode);
         (void)body.hasInt("id", devIdIn);
         haus_hub_device_spec_t spec{};
-        spec.device_id = devIdIn > 0 ? static_cast<std::uint32_t>(devIdIn) : 0U;
+        if (devIdIn < 0 || devIdIn >= UINT32_MAX) { writeError(res, 400U, "invalid_device_id"); return; }
+        spec.device_id = static_cast<std::uint32_t>(devIdIn);
         spec.proto = protoStr != nullptr ? parseProtoName(protoStr) : HAUS_PROTO_NONE;
         if (hostStr == nullptr || port <= 0 || port > 65535 ||
             !parseIpv4(hostStr, static_cast<std::uint16_t>(port), spec.addr)) {
@@ -176,13 +172,14 @@ void handleDevices(haus_hub_t &hub, std::string_view method, std::string_view pa
         return;
     }
     if (method == "PATCH" && pathPrefixId(path, "/api/devices/", "", devId)) {
-        if (!haus_hub_device_update(&hub, devId, body.str("name"), body.str("roomId"))) {
+        const auto *room = body.find("roomId");
+        if (!haus_hub_device_update(&hub, devId, body.str("name"), room && room->kind == json::Scalar::Null ? "" : body.str("roomId"))) {
             writeError(res, 404U, "device_not_found");
             return;
         }
         w.text("{\"saved\":true,\"id\":");
         w.decimal(devId);
-        w.put('}');
+        finishRegistryMutation(w, hub);
         res.status = 200U;
         res.body_len = w.finish();
         return;
@@ -260,12 +257,14 @@ void haus_api_handle(haus_hub_t *hub, const haus_api_request_t *req, haus_api_re
         writeError(*res, 503U, "hub_unavailable");
         return;
     }
+    const std::string_view method(req->method), path(req->path);
     FlatJson body{};
-    if (!parseFlatJson(req->body, req->body_len, body)) {
+    if (!parseFlatJson(req->body, req->body_len, body) ||
+        (path != "/api/preferences" && (body.invalid || body.nested ||
+         (body.hasMembers && path != "/api/scenes" && !startsWith(path, "/api/scenes/"))))) {
         writeError(*res, 400U, "malformed_json");
         return;
     }
-    const std::string_view method(req->method), path(req->path);
     const haus_client_session_t *caller = haus_auth_authenticate(&hub->auth, now_ms, req->bearer_token);
     if (handlePublicAuth(*hub, method, path, *req, body, caller, now_ms, *res)) return;
 
@@ -273,16 +272,18 @@ void haus_api_handle(haus_hub_t *hub, const haus_api_request_t *req, haus_api_re
         writeError(*res, 401U, "authentication_required");
         return;
     }
-    // Centralized fail-closed route-level authorization policy (Wave 1 §7.6).
     const AuthLevel required = classifyRoute(method, path);
     if (!roleSatisfies(caller->role, required)) {
         writeError(*res, 403U, required == AuthLevel::Admin ? "admin_required" : "insufficient_role");
         return;
     }
-    // Server-side capability enforcement (§17/§18): cameras & NVR are never served on Nano/Mini.
-    // Optional compare-and-set for existing CRUD routes. Never trust client clocks.
     std::string_view expected;
-    if (method != "GET" && req->query && queryParam(req->query, "ifConfig", expected)) {
+    const bool provided = req->query && queryParam(req->query, "ifConfig", expected);
+    if (!provided && configMutation(method, path)) {
+        writeError(*res, 428U, "config_revision_required");
+        return;
+    }
+    if (method != "GET" && provided) {
         const auto seq = wire::integer(expected);
         const auto head = hub->store.next_seq ? hub->store.next_seq - 1U : 0U;
         if (!seq || *seq < 0 || static_cast<std::uint64_t>(*seq) != head) {

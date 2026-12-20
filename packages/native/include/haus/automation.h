@@ -340,6 +340,7 @@ bool haus_auto_history_latest(const haus_auto_engine_t *eng, uint32_t offset_fro
 
 // Diagnostics the engine records under HAUS_DIAG_SUBSYS_AUTO; the entry detail is noted.
 #define HAUS_DIAG_SUBSYS_AUTO 2U
+#define HAUS_DIAG_DEVICE_CLEANUP_FAILED 8U // device id after durable removal
 #define HAUS_DIAG_QUEUE_OVERFLOW 1U // rule id: queued trigger dropped
 #define HAUS_DIAG_LOOP_LIMIT 2U     // rule id: step budget, repeat count or cascade depth hit
 #define HAUS_DIAG_UNCERTAIN_ACK 3U  // endpoint id: command outcome unknown, run stopped

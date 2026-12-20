@@ -17,6 +17,7 @@
  */
 
 #include "bounds.hpp"
+#include "persistence.hpp"
 #include "haus/api/router.h"
 #include "haus/runtime/hub.h"
 #include "haus/wire/text.hpp"
@@ -178,17 +179,6 @@ haus_api_response_t callApi(haus_hub_t &hub, const char *method, const char *pat
     return res;
 }
 
-std::string jsonField(const haus_api_response_t &r, std::string_view key) {
-    std::string pat = "\"" + std::string(key) + "\":\"";
-    std::string_view body(r.body, r.body_len);
-    std::size_t pos = body.find(pat);
-    if (pos == std::string_view::npos) return {};
-    pos += pat.size();
-    std::size_t end = body.find('"', pos);
-    if (end == std::string_view::npos) return {};
-    return std::string(body.data() + pos, end - pos);
-}
-
 #include "commission.hpp"
 } // namespace
 
@@ -296,7 +286,6 @@ int main() {
     assert(appRes.status == 200U);
     assert(jsonField(appRes, "challengeCode").size() == 6U);
 
-    // Token refresh rotates bearer & refresh tokens.
     std::string refBody = "{\"sessionId\":\"" + sessionId + "\",\"refreshToken\":\"" + refresh + "\"}";
     auto refRes = callApi(*hub, "POST", "/api/auth/refresh", refBody.c_str(), nullptr, nullptr, nullptr, false, 4500ULL);
     assert(refRes.status == 200U);
@@ -316,8 +305,9 @@ int main() {
 
     // 5. Bring Wi-Fi LAN up, create room, add Shelly Gen2 (#1) & WLED (#2), plus autonomous automation (#10).
     haus_hub_on_wifi_got_ip(hub, 5000ULL, true);
-    assert(callApi(*hub, "POST", "/api/rooms", "{\"id\":\"living\",\"name\":\"Living Room\"}", bearer.c_str()).status ==
-           201U);
+    const char *room = "{\"id\":\"living\",\"name\":\"Living Room\"}";
+    assert(callApi(*hub, "POST", "/api/rooms", room, bearer.c_str()).status == 428U);
+    assert(versionedWrite(*hub, "/api/rooms", room, bearer.c_str(), 5001ULL).status == 201U);
 
     std::string shellyAdd = "{\"id\":1,\"name\":\"Hallway Switch\",\"protocol\":\"shelly_gen2\",\"host\":\"127.0.0.1\","
                             "\"port\":" +
@@ -330,9 +320,9 @@ int main() {
                .status == 201U);
 
     // Automation: when Shelly (#1) transitions to ON -> turn WLED (#2) ON autonomously!
-    assert(callApi(*hub, "POST", "/api/automations",
+    assert(versionedWrite(*hub, "/api/automations",
                    "{\"id\":10,\"triggerEndpointId\":1,\"triggerTo\":1,\"actionEndpointId\":2,\"actionValue\":1}",
-                   bearer.c_str(), nullptr, nullptr, false, 5300ULL)
+                   bearer.c_str(), 5300ULL)
                .status == 201U);
 
     // Initial poll establishes Shelly=OFF, WLED=OFF in state cache.
@@ -362,21 +352,21 @@ int main() {
     assert(liveCounts[0] >= 2 && liveCounts[2] >= 1);
 
     // 6b. Verify full core domain CRUD (scenes create/list/activate, groups, schedules, endpoints).
-    assert(callApi(*hub, "POST", "/api/scenes", "{\"id\":1,\"name\":\"Evening\",\"endpointId\":1,\"value\":1}",
-                   bearer.c_str(), nullptr, nullptr, false, 6070ULL)
+    assert(versionedWrite(*hub, "/api/scenes", "{\"id\":1,\"name\":\"Evening\",\"endpointId\":1,\"value\":1}",
+                   bearer.c_str(), 6070ULL)
                .status == 201U);
     assert(callApi(*hub, "GET", "/api/scenes", nullptr, bearer.c_str()).status == 200U);
-    assert(callApi(*hub, "POST", "/api/groups", "{\"id\":\"g1\",\"name\":\"Lights\",\"deviceId\":1,\"deviceId2\":2}",
-                   bearer.c_str(), nullptr, nullptr, false, 6075ULL)
+    assert(versionedWrite(*hub, "/api/groups", "{\"id\":\"g1\",\"name\":\"Lights\",\"deviceId\":1,\"deviceId2\":2}",
+                   bearer.c_str(), 6075ULL)
                .status == 201U);
-    assert(callApi(*hub, "POST", "/api/schedules",
+    assert(versionedWrite(*hub, "/api/schedules",
                    "{\"id\":1,\"name\":\"Morning\",\"hour\":7,\"minute\":30,\"endpointId\":1,\"value\":1}",
-                   bearer.c_str(), nullptr, nullptr, false, 6080ULL)
+                   bearer.c_str(), 6080ULL)
                .status == 201U);
     assert(callApi(*hub, "GET", "/api/endpoints", nullptr, bearer.c_str()).status == 200U);
     haus::test_bounds::verifyDomainCopyBounds(*hub, bearer.c_str());
 
-    // 7. Verify Tuya refuses commands when no real 16-byte key was persisted (no zero-key fallback!).
+    haus::test_persistence::verifyConfigFlashFailure(*hub);
     std::string tuyaAdd = "{\"id\":3,\"name\":\"Bad Tuya\",\"protocol\":\"tuya\",\"host\":\"127.0.0.1\",\"port\":" +
                           std::to_string(mock.port) + ",\"stableId\":\"ty-03\"}";
     assert(callApi(*hub, "POST", "/api/devices", tuyaAdd.c_str(), bearer.c_str(), nullptr, nullptr, false, 6100ULL)
@@ -393,7 +383,6 @@ int main() {
                        "{\"ackedSeq\":2,\"providerId\":\"air-hub-01\",\"generation\":2}", bearer.c_str());
     assert(ack.status == 200U);
     assert(hub->journal.stats.acked_seq == 2U);
-    // Stale generation and regressive ack are rejected.
     assert(callApi(*hub, "POST", "/api/sync/ack",
                    "{\"ackedSeq\":3,\"providerId\":\"old-hub\",\"generation\":1}", bearer.c_str())
                .status == 409U);
@@ -401,6 +390,11 @@ int main() {
                    "{\"ackedSeq\":1,\"providerId\":\"air-hub-01\",\"generation\":2}", bearer.c_str())
                .status == 409U);
 
+    assert(!haus_hub_journal_ack(hub, 2U, "different-provider", 2U));
+    const auto nextSeq = hub->store.next_seq;
+    assert(haus_hub_journal_ack(hub, 2U, "air-hub-01", 2U) && nextSeq == hub->store.next_seq);
+    assert(callApi(*hub, "POST", "/api/sync/ack", "{\"ackedSeq\":2,\"generation\":4294967298}", bearer.c_str())
+               .status == 400U);
     // 9. Simulated HARD REBOOT from NOR flash: shutdown & fresh haus_hub_t mounted on same flash!
     haus_hub_shutdown(hub);
     delete hub;
@@ -411,7 +405,7 @@ int main() {
     assert(std::strcmp(hub->auth.identity.hub_id, hubId.c_str()) == 0);
     assert(hub->auth.wifi.configured && std::strcmp(hub->auth.wifi.ssid, "HomeNet") == 0);
     assert(hub->devices.count == 3U);
-    assert(haus_auto_active_rule_count(&hub->automations) == 1U);
+    assert(haus_auto_active_rule_count(&hub->automations) == 2U);
     // Persisted history ack cursor & provider generation survive hard reboot!
     assert(hub->journal.stats.acked_seq == 2U);
     assert(hub->history_ack_gen == 2U);
@@ -490,6 +484,7 @@ int main() {
            mm.subbed == 9003ULL);
     assert(haus_hub_report_matter_on_off(hub, 9003ULL, 1U, true, 4200ULL));
     checkPrompt(*hub, bearer.c_str());
+    haus::test_persistence::verifyRecoveredSchedule(*hub);
 
     haus_hub_shutdown(hub);
     delete hub;

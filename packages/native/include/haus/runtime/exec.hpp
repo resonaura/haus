@@ -302,26 +302,42 @@ inline haus_admit_result_t deviceAddImpl(haus_hub_t &h, const haus_hub_device_sp
 
 inline bool deviceRemoveImpl(haus_hub_t &h, std::uint32_t devId) {
     auto *dev = findDevice(h, devId);
-    if (dev == nullptr) return false;
+    if (!dev || (h.commissioning_busy && isMatterProto(dev->proto))) return false;
+    char key[24];
+    makeIdKey(key, "dev:", devId);
+    if (h.store.mounted && haus_domain_delete(&h.store, HAUS_REC_DEVICE, key, nullptr) != HAUS_STORE_OK)
+        return false;
     if (h.exec != nullptr) (void)haus_exec_on_device_removed(h.exec, devId, h.clock.mono_ms);
     const auto *meta = findMeta(h, devId);
-    if (meta != nullptr && isMatterProto(dev->proto) && h.matter.remove_node != nullptr &&
-        meta->matter_node_id != 0U) {
-        (void)h.matter.remove_node(h.matter.ctx, meta->matter_node_id);
-    }
+    const auto node = meta && isMatterProto(dev->proto) ? meta->matter_node_id : 0U;
+    const bool peer = dev->proto == HAUS_PROTO_HAP_IP;
+    const bool credential = meta && meta->has_credential;
     std::memset(dev, 0, sizeof *dev);
     if (h.devices.count > 0U) --h.devices.count;
     removeDeviceStateAndPeers(h, devId);
+    bool clean = true;
     if (h.store.mounted) {
-        char key[24];
-        makeIdKey(key, "dev:", devId);
-        (void)haus_domain_delete(&h.store, HAUS_REC_DEVICE, key, nullptr);
-        (void)haus_domain_delete(&h.store, HAUS_REC_CREDENTIAL, key, nullptr);
-        char hkey[24];
-        std::snprintf(hkey, sizeof hkey, "%lu", static_cast<unsigned long>(devId));
-        (void)haus_domain_delete(&h.store, HAUS_REC_HAP_PEER, hkey, nullptr);
+        if (credential && haus_domain_delete(&h.store, HAUS_REC_CREDENTIAL, key, nullptr) != HAUS_STORE_OK)
+            clean = false;
+        std::snprintf(key, sizeof key, "%lu", static_cast<unsigned long>(devId));
+        if (peer && haus_domain_delete(&h.store, HAUS_REC_HAP_PEER, key, nullptr) != HAUS_STORE_OK)
+            clean = false;
     }
     emitLive(h, HAUS_LIVE_DEVICE_CHANGE, devId, "removed");
+    const auto port = h.matter;
+    if (node && port.remove_node) {
+        const auto lock = h.io_lock_fn;
+        auto *ctx = h.io_lock_ctx;
+        const bool busy = h.commissioning_busy;
+        h.commissioning_busy = true;
+        if (h.io_unlock_fn) h.io_unlock_fn(ctx);
+        const bool removed = port.remove_node(port.ctx, node);
+        if (lock) lock(ctx);
+        h.commissioning_busy = busy;
+        if (!removed) clean = false;
+    }
+    if (!clean) haus_diag_record(&h.diag, h.clock.mono_ms, HAUS_DIAG_SUBSYS_AUTO,
+                                 HAUS_DIAG_DEVICE_CLEANUP_FAILED, static_cast<std::int32_t>(devId));
     return true;
 }
 

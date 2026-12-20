@@ -220,6 +220,7 @@ export interface HubRefreshSnapshotState {
   latestStates: Record<string, Record<string, unknown>>;
   devicesAt: number;
   view: CompatView;
+  configRevision?: string;
   /** Sync follower for the current session; created on the first refresh, cleared on reset. */
   sync: HubStateSync | undefined;
 }
@@ -292,14 +293,23 @@ export function createInitialHubRefreshState(): HubRefreshSnapshotState {
     devicesAt: 0,
     view: { states: [], devices: [], entities: [], areas: [], bindings: new Map() },
     sync: undefined,
+    configRevision: undefined,
   };
 }
 
 /** Decode the cached projection using the current home identity and role. */
-export function readCachedHubHome(view: CompatView, homeName: string, isAdmin: boolean) {
+export function readCachedHubHome(
+  view: CompatView,
+  homeName: string,
+  isAdmin: boolean,
+  configRevision?: string,
+) {
   return decodeHaSnapshot({
     ...view,
-    config: { location_name: homeName },
+    config: {
+      location_name: homeName,
+      ...(configRevision ? { hausConfigRevision: configRevision } : {}),
+    },
     user: { name: 'Haus Desktop', is_admin: isAdmin },
     services: SERVICES,
   });
@@ -322,7 +332,11 @@ export async function fetchHubRefreshPayloads(
   const registry = stale || tick?.configChanged === true;
   const payloads = await Promise.all([
     registry ? api('/api/devices') : Promise.resolve(undefined),
-    registry ? api('/api/rooms').catch(() => undefined) : Promise.resolve(undefined),
+    registry
+      ? tick?.configRevision
+        ? api('/api/rooms')
+        : api('/api/rooms').catch(() => undefined)
+      : Promise.resolve(undefined),
     tick ? Promise.resolve(tick.states) : api('/api/states'),
     registry
       ? api('/api/commissioning/integrations').catch(() => undefined)
@@ -330,5 +344,5 @@ export async function fetchHubRefreshPayloads(
     rules.fetchIfStale(registry),
   ]);
   if (registry) tick?.commit();
-  return payloads;
+  return [...payloads, tick?.configRevision] as const;
 }

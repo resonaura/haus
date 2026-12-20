@@ -111,6 +111,8 @@ export class HubConnection {
       api,
       refresh: () => this.refresh(true),
       getView: () => this.snapshot.view,
+      embeddedRevision: () => (this.manager.embedded ? this.snapshot.configRevision : undefined),
+      isEmbedded: () => !!this.manager.embedded,
     });
     this.refresher = new CoalescedHubRefresh((force) => this.performRefresh(force));
     this.flows = new HubIntegrationFlowManager(
@@ -148,7 +150,6 @@ export class HubConnection {
     return this.manager.embeddedScope ? undefined : this.manager.bearer()?.token;
   }
 
-  /** True when the address answers like a Haus Hub (and not Home Assistant). */
   probe = (url: string): Promise<boolean> => transport.probeHubAddress(this.fetchFn, url);
 
   async getSession(): Promise<NativeSession | null> {
@@ -176,7 +177,6 @@ export class HubConnection {
     return createHubNativeSession(bearer.url, this.hubName, this.manager.securitySnapshot);
   }
 
-  /** Asks the Hub to start pairing. Returns firstOnboarding info if available. */
   async startPairing(url: string): Promise<{ firstOnboarding?: boolean; challengeCode?: string }> {
     const offer = await this.pairing.begin(url);
     if (offer.name) this.hubName = offer.name;
@@ -244,6 +244,7 @@ export class HubConnection {
       this.snapshot.view,
       this.hubName,
       this.manager.getSession()?.clientRole === 'admin',
+      this.snapshot.configRevision,
     );
   }
 
@@ -301,6 +302,7 @@ export class HubConnection {
       ensureLoaded: () => this.refresher.ensureLoaded(() => this.snapshot.devicesAt > 0),
       getView: () => this.snapshot.view,
       getDevices: () => this.snapshot.devices,
+      embedded: !!this.manager.embedded,
       recordCache: (type, value) => this.homeCache.record(type, value),
       emitRegistryUpdated: (eventType) =>
         this.emit({ type: 'ha-event', event: { event_type: eventType, data: {} } }),
@@ -323,9 +325,14 @@ export class HubConnection {
         this.homeCache.record('get_services', SERVICES);
         return SERVICES;
       case 'get_config': {
+        if (this.manager.embedded)
+          await this.refresher.ensureLoaded(() => !!this.snapshot.configRevision);
         const config = {
           location_name: this.hubName,
           version: 'haus-hub',
+          ...(this.snapshot.configRevision
+            ? { hausConfigRevision: this.snapshot.configRevision }
+            : {}),
           unit_system: { temperature: '°C' },
           time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         };
@@ -396,7 +403,6 @@ export class HubConnection {
     return { context: { id: randomUUID() } };
   }
 
-  /** Applies live pushed endpoint state deltas immediately without HTTP round-trips. */
   applyLiveStateChanges(changes: Record<string, Record<string, unknown>>): void {
     const applied = this.applyStateDeltaInternal(changes);
     if (applied === 'refresh') void this.refresh(true).catch(() => undefined);
@@ -455,7 +461,6 @@ export class HubConnection {
     this.rules.reset();
   }
 
-  /** Re-reads states (and, periodically or on demand, devices) and publishes changes. */
   refresh(force: boolean): Promise<void> {
     return this.refresher.run(force);
   }
@@ -467,7 +472,7 @@ export class HubConnection {
       !this.snapshot.devicesAt ||
       (!this.manager.embedded &&
         (Date.now() - this.snapshot.devicesAt > DEVICES_MS || !this.snapshot.devices.length));
-    const [devicesBody, roomsBody, statesBody, integrationsBody, nextRules] =
+    const [devicesBody, roomsBody, statesBody, integrationsBody, nextRules, configRevision] =
       await fetchHubRefreshPayloads(
         (p) => this.api(p),
         this.rules,
@@ -476,6 +481,7 @@ export class HubConnection {
         this.syncWiring.syncOptions,
       );
     if (generation !== this.generation) return;
+    this.snapshot.configRevision = configRevision;
     applyHubRefreshPayloads({
       state: this.snapshot,
       devicesBody,

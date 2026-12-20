@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import { randomUUID } from 'node:crypto';
+import { withEmbeddedConfigRevision, readEmbeddedConfigRevision } from '@haus/core/hub';
 import type { CompatView, HubDevice, HubRoom } from '../types.js';
 import { isRecord } from '../types.js';
 import {
@@ -9,6 +11,7 @@ import {
 } from './hub-stats.js';
 
 export interface HubRegistryContext {
+  readonly embedded?: boolean;
   readonly api: (
     path: string,
     init?: { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown },
@@ -147,6 +150,12 @@ export async function handleHubRegistryCommand(
   message: Record<string, unknown>,
   ctx: HubRegistryContext,
 ): Promise<unknown> {
+  const version = (response: unknown) => {
+    const revision = ctx.embedded && readEmbeddedConfigRevision(response);
+    return revision ? { _hausConfigRevision: revision } : {};
+  };
+  const writePath = (path: string) =>
+    ctx.embedded ? withEmbeddedConfigRevision(path, message.baseRevision) : path;
   try {
     switch (message.type) {
       case 'config/area_registry/list': {
@@ -176,14 +185,18 @@ export async function handleHubRegistryCommand(
       case 'config/area_registry/create': {
         const name = typeof message.name === 'string' ? message.name.trim() : '';
         const icon = typeof message.icon === 'string' && message.icon ? message.icon : undefined;
-        const body = await ctx.api('/api/rooms', {
+        const body = await ctx.api(writePath('/api/rooms'), {
           method: 'POST',
-          body: { name, ...(icon ? { icon } : {}) },
+          body: {
+            name,
+            ...(ctx.embedded ? { id: randomUUID().slice(0, 18) } : {}),
+            ...(icon ? { icon } : {}),
+          },
         });
         await ctx.refresh();
         ctx.recordCache('config/area_registry/list', ctx.getView().areas);
         ctx.emitRegistryUpdated('area_registry_updated');
-        return parseHubRoomResponse(body, undefined, name);
+        return { ...parseHubRoomResponse(body, undefined, name), ...version(body) };
       }
       case 'config/area_registry/update': {
         const areaId = typeof message.area_id === 'string' ? message.area_id : '';
@@ -191,24 +204,33 @@ export async function handleHubRegistryCommand(
         const patch: Record<string, unknown> = {};
         if (typeof message.name === 'string') patch.name = message.name;
         if ('icon' in message) patch.icon = typeof message.icon === 'string' ? message.icon : null;
-        const body = await ctx.api(`/api/rooms/${encodeURIComponent(areaId)}`, {
+        const body = await ctx.api(writePath(`/api/rooms/${encodeURIComponent(areaId)}`), {
           method: 'PATCH',
           body: patch,
         });
         await ctx.refresh();
         ctx.recordCache('config/area_registry/list', ctx.getView().areas);
         ctx.emitRegistryUpdated('area_registry_updated');
-        return parseHubRoomResponse(body, areaId);
+        return {
+          ...parseHubRoomResponse(
+            body,
+            areaId,
+            ctx.embedded ? String(message.name ?? areaId) : undefined,
+          ),
+          ...version(body),
+        };
       }
       case 'config/area_registry/delete': {
         const areaId = typeof message.area_id === 'string' ? message.area_id : '';
         if (!areaId) throw new Error('This room no longer exists.');
-        await ctx.api(`/api/rooms/${encodeURIComponent(areaId)}`, { method: 'DELETE' });
+        const body = await ctx.api(writePath(`/api/rooms/${encodeURIComponent(areaId)}`), {
+          method: 'DELETE',
+        });
         await ctx.refresh();
         ctx.recordCache('config/area_registry/list', ctx.getView().areas);
         ctx.emitRegistryUpdated('area_registry_updated');
         ctx.emitRegistryUpdated('device_registry_updated');
-        return { deleted: true };
+        return { deleted: true, ...version(body) };
       }
       case 'config/device_registry/update': {
         const deviceId = typeof message.device_id === 'string' ? message.device_id : '';
@@ -221,20 +243,20 @@ export async function handleHubRegistryCommand(
         if (typeof message.name_by_user === 'string' && message.name_by_user.trim()) {
           patch.name = message.name_by_user.trim();
         }
+        let response: unknown;
         if (Object.keys(patch).length > 0) {
-          await ctx.api(`/api/devices/${encodeURIComponent(deviceId)}`, {
+          response = await ctx.api(writePath(`/api/devices/${encodeURIComponent(deviceId)}`), {
             method: 'PATCH',
             body: patch,
           });
           await ctx.refresh();
           ctx.emitRegistryUpdated('device_registry_updated');
         }
-        return (
-          ctx.getView().devices.find((d) => d.id === deviceId) ?? {
-            id: deviceId,
-            area_id: typeof message.area_id === 'string' ? message.area_id : null,
-          }
-        );
+        const updated = ctx.getView().devices.find((d) => d.id === deviceId) ?? {
+          id: deviceId,
+          area_id: typeof message.area_id === 'string' ? message.area_id : null,
+        };
+        return { ...updated, ...version(response) };
       }
       case 'config/entity_registry/update': {
         const entityId = typeof message.entity_id === 'string' ? message.entity_id : '';

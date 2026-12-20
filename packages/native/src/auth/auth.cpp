@@ -20,6 +20,17 @@ namespace {
 
 using namespace haus::auth_detail;
 
+// Leave the live entry intact until the tombstone is committed. A missing persisted record
+// is already revoked on disk.
+bool commitRevocation(haus_hub_auth_t &auth, haus_client_session_t &session) {
+    if (auth.store != nullptr && auth.store->mounted) {
+        const auto result = haus_domain_delete(auth.store, HAUS_REC_SESSION, session.session_id, nullptr);
+        if (result != HAUS_STORE_OK && result != HAUS_STORE_ERR_NOT_FOUND) return false;
+    }
+    haus::crypto::zeroize(session);
+    return true;
+}
+
 bool validAssignableRole(haus_client_role_t r) {
     return r == HAUS_ROLE_GUEST || r == HAUS_ROLE_MEMBER || r == HAUS_ROLE_ADMIN || r == HAUS_ROLE_NODE;
 }
@@ -99,7 +110,11 @@ void haus_auth_attach_clock(haus_hub_auth_t *auth, const haus_clock_t *clock, ui
 void haus_auth_checkpoint_sessions(haus_hub_auth_t *auth, uint64_t now_ms) {
     if (auth == nullptr) return;
     for (auto &s : auth->sessions) {
-        if (!s.in_use || s.revoked) continue;
+        if (!s.in_use) continue;
+        if (s.revoked) {
+            (void)commitRevocation(*auth, s);
+            continue;
+        }
         const std::uint64_t elapsed = now_ms > s.last_checkpoint_ms ? (now_ms - s.last_checkpoint_ms) : 0U;
         s.remaining_ttl_ms = elapsed >= s.remaining_ttl_ms ? 0U : (s.remaining_ttl_ms - elapsed);
         s.last_checkpoint_ms = now_ms;
@@ -127,6 +142,15 @@ void haus_auth_tick(haus_hub_auth_t *auth, uint64_t now_ms) {
     if (auth->challenge.active && now_ms >= auth->challenge.expires_ms) {
         haus::crypto::zeroize(auth->challenge);
     }
+    // One retry per tick, at most once per five seconds per pending revocation.
+    for (auto &s : auth->sessions) {
+        if (!s.in_use || !s.revoked || now_ms < s.last_checkpoint_ms ||
+            now_ms - s.last_checkpoint_ms < 5000ULL)
+            continue;
+        s.last_checkpoint_ms = now_ms;
+        (void)commitRevocation(*auth, s);
+        break;
+    }
 }
 
 bool haus_auth_provision_wifi(haus_hub_auth_t *auth, const char *ssid, const char *password, const char *pop_code,
@@ -153,14 +177,19 @@ bool haus_auth_provision_wifi(haus_hub_auth_t *auth, const char *ssid, const cha
                             : "invalid_setup_pop");
         }
     }
+    haus_wifi_creds_t wifi{};
+    copyStr(wifi.ssid, sizeof wifi.ssid, ssid);
+    copyStr(wifi.password, sizeof wifi.password, password);
+    wifi.configured = true;
+    const bool saved = persistWifi(*auth, wifi);
+    if (saved) auth->wifi = wifi;
+    haus::crypto::zeroize(wifi);
+    if (!saved) return fail("storage_failed");
     auth->prov_failed_attempts = 0U;
     auth->prov_lockout_until_ms = 0U;
-    copyStr(auth->wifi.ssid, sizeof auth->wifi.ssid, ssid);
-    copyStr(auth->wifi.password, sizeof auth->wifi.password, password);
-    auth->wifi.configured = true;
     auth->prov_state = HAUS_PROV_PROVISIONED_STA;
     auth->softap_until_ms = 0U;
-    return persistWifi(*auth) ? true : fail("storage_failed");
+    return true;
 }
 
 uint32_t haus_auth_active_sessions(const haus_hub_auth_t *auth, uint64_t now_ms) {
@@ -329,7 +358,7 @@ bool haus_auth_pair(haus_hub_auth_t *auth, uint64_t now_ms, const char *grant_id
 
     haus_client_session_t *slot = nullptr;
     for (auto &s : auth->sessions) {
-        if (sessionExpired(*auth, s, now_ms)) {
+        if (!(s.in_use && s.revoked) && sessionExpired(*auth, s, now_ms)) {
             slot = &s;
             break;
         }
@@ -400,7 +429,11 @@ bool haus_auth_refresh(haus_hub_auth_t *auth, uint64_t now_ms, const char *sessi
         if (s.has_prev_refresh &&
             haus::crypto::equal(h, std::span<const std::uint8_t>(s.prev_refresh_hash, HAUS_SHA256_BYTES))) {
             haus::crypto::zeroize(h);
-            (void)haus_auth_logout(auth, session_id);
+            if (!commitRevocation(*auth, s)) {
+                // Preserve fail-closed replay handling in RAM while a durable retry is pending.
+                s.revoked = true;
+                s.last_checkpoint_ms = now_ms;
+            }
             return false;
         }
         if (sessionExpired(*auth, s, now_ms)) continue;
@@ -413,32 +446,34 @@ bool haus_auth_refresh(haus_hub_auth_t *auth, uint64_t now_ms, const char *sessi
     if (slot == nullptr) return false;
 
     std::memset(out_creds, 0, sizeof *out_creds);
-    if (!randomHex(32U, out_creds->session_token) || !randomHex(32U, out_creds->refresh_token)) return false;
-    std::memcpy(slot->prev_refresh_hash, slot->refresh_hash, sizeof slot->prev_refresh_hash);
-    slot->has_prev_refresh = true;
-    hashToken(out_creds->session_token, slot->token_hash);
-    hashToken(out_creds->refresh_token, slot->refresh_hash);
-    initSessionDeadlines(*auth, *slot, now_ms);
+    if (!randomHex(32U, out_creds->session_token) || !randomHex(32U, out_creds->refresh_token)) {
+        haus::crypto::zeroize(*out_creds);
+        return false;
+    }
+    haus_client_session_t next = *slot;
+    std::memcpy(next.prev_refresh_hash, next.refresh_hash, sizeof next.prev_refresh_hash);
+    next.has_prev_refresh = true;
+    hashToken(out_creds->session_token, next.token_hash);
+    hashToken(out_creds->refresh_token, next.refresh_hash);
+    initSessionDeadlines(*auth, next, now_ms);
+    const bool saved = persistSession(*auth, next);
+    if (saved) *slot = next;
+    haus::crypto::zeroize(next);
+    if (!saved) {
+        haus::crypto::zeroize(*out_creds);
+        return false;
+    }
     copyStr(out_creds->session_id, sizeof out_creds->session_id, slot->session_id);
     out_creds->expires_ms = slot->expires_ms;
     out_creds->expires_wall_s = slot->expires_wall_s;
     out_creds->role = slot->role;
-    return persistSession(*auth, *slot);
+    return true;
 }
 
 bool haus_auth_logout(haus_hub_auth_t *auth, const char *session_id) {
     if (auth == nullptr || session_id == nullptr) return false;
     for (auto &s : auth->sessions) {
-        if (s.in_use && ctStrEq(s.session_id, session_id)) {
-            s.revoked = true;
-            s.in_use = false;
-            haus::crypto::zeroize(std::span<std::uint8_t>(s.token_hash, sizeof s.token_hash));
-            haus::crypto::zeroize(std::span<std::uint8_t>(s.refresh_hash, sizeof s.refresh_hash));
-            haus::crypto::zeroize(std::span<std::uint8_t>(s.prev_refresh_hash, sizeof s.prev_refresh_hash));
-            if (auth->store != nullptr && auth->store->mounted)
-                (void)haus_domain_delete(auth->store, HAUS_REC_SESSION, session_id, nullptr);
-            return true;
-        }
+        if (s.in_use && ctStrEq(s.session_id, session_id)) return commitRevocation(*auth, s);
     }
     return false;
 }

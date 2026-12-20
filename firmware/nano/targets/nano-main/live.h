@@ -43,6 +43,7 @@ static void haus_live_flush(void *ctx) {
     httpd_ws_frame_t frame = {.type = HTTPD_WS_TYPE_TEXT, .payload = (uint8_t *)data, .len = n};
     if (!n || httpd_ws_send_frame_async(s->server, fd, &frame) != ESP_OK)
         (void)httpd_sess_trigger_close(s->server, fd);
+    else (void)httpd_sess_update_lru_counter(s->server, fd);
 }
 
 static void haus_live_schedule(haus_nano_http_t *s, haus_live_slot_t *c) {

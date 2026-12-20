@@ -1,9 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-/*
- * Internal auth, capability, and sync route handlers for haus_api_handle.
- */
-
 #pragma once
 
 #include "haus/api/policy.hpp"
@@ -325,6 +321,11 @@ inline bool handleCommissioning(haus_hub_t &hub, std::string_view method, std::s
                 return true;
             }
         }
+        if (!ev.matter_device_types || !ev.matter_device_type_count) {
+            rollback();
+            writeError(res, 502U, "matter_descriptor_unavailable");
+            return true;
+        }
         std::int64_t matterEp = 1;
         (void)body.hasInt("endpoint", matterEp);
         haus_hub_device_spec_t spec{};
@@ -379,7 +380,8 @@ inline bool handleCommissioning(haus_hub_t &hub, std::string_view method, std::s
         (void)body.hasInt("hapIid", iid);
         (void)body.hasInt("homekitCategory", hkCat);
         haus_net_addr_t addr{};
-        if (!hub.hap_id_ready || host == nullptr || (body.find("setupCode") && !code) || port <= 0 || port > 65535 ||
+        if (aid <= 0 || iid <= 0 || hkCat <= 0 || hkCat > UINT16_MAX ||
+            !hub.hap_id_ready || host == nullptr || (body.find("setupCode") && !code) || port <= 0 || port > 65535 ||
             !parseIpv4(host, static_cast<std::uint16_t>(port), addr)) {
             writeError(res, 400U, "invalid_hap_commissioning");
             return true;
@@ -430,6 +432,7 @@ inline bool handleCommissioning(haus_hub_t &hub, std::string_view method, std::s
         std::uint32_t assigned = 0U;
         if (haus_hub_device_add(&hub, &spec, nowMs, &assigned, nullptr) != HAUS_ADMIT_OK ||
             !haus_hub_hap_store_peer(&hub, assigned, &peer)) {
+            if (assigned) (void)haus_hub_device_remove(&hub, assigned);
             writeError(res, 500U, "hap_store_failed");
             return true;
         }
@@ -445,9 +448,10 @@ inline bool handleCommissioning(haus_hub_t &hub, std::string_view method, std::s
     if (method == "POST" && path == "/api/integrations/mqtt") {
         const char *host = body.str("host");
         std::int64_t port = 1883;
-        (void)body.hasInt("port", port);
         haus_net_addr_t broker{};
-        if (host == nullptr || port <= 0 || port > 65535 || !parseIpv4(host, static_cast<std::uint16_t>(port), broker) ||
+        if ((body.find("port") && !body.hasInt("port", port)) || !host || port <= 0 || port > 65535 ||
+            (body.find("username") && !body.str("username")) || (body.find("password") && !body.str("password")) ||
+            (body.find("prefix") && !body.str("prefix")) || !parseIpv4(host, static_cast<std::uint16_t>(port), broker) ||
             !haus_hub_mqtt_configure(&hub, &broker, body.str("username"), body.str("password"), body.str("prefix"))) {
             writeError(res, 400U, "invalid_mqtt_config");
             return true;

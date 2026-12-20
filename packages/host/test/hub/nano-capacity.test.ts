@@ -59,6 +59,10 @@ it('bounds compact TLS, snapshot and reconnect bursts during autonomous control'
     const owner = await finishEmbeddedPairing(request, claim, 'owner', boot.setupPop);
     const admin = (path: string, body?: Record<string, unknown>) =>
       request('/api/' + path, body, owner.sessionToken);
+    const writeConfig = async (path: string, body: Record<string, unknown>) => {
+      const heads = (await admin('sync/heads')) as { configRevision: string };
+      return admin(path + '?ifConfig=' + heads.configRevision, body);
+    };
     const tokens = [owner.sessionToken];
     for (let i = 1; i < 8; i++) {
       const challenge = await startEmbeddedPairing(request, hub, 'Peer ' + i);
@@ -77,20 +81,22 @@ it('bounds compact TLS, snapshot and reconnect bursts during autonomous control'
       stableId: 'led',
       name: 'LED',
     });
-    await admin('scenes', {
+    await writeConfig('scenes', {
       id: 1,
       name: 'Evening',
       members: [{ endpointId: '1', targetState: { on_off: true } }],
     });
-    await admin('automations', { id: 1, triggerEndpointId: 1, triggerTo: 0, sceneId: 1 });
+    await writeConfig('automations', { id: 1, triggerEndpointId: 1, triggerTo: 0, sceneId: 1 });
     const snap = '/api/sync/snapshot?stream=config&limit=20';
     const cursor = ((await admin('sync/snapshot?stream=config&limit=20')) as { cursor: string })
       .cursor;
     expect(cursor).toBeTruthy();
-    await admin('rooms', { id: 'new', name: 'Study' });
+    await writeConfig('rooms', { id: 'new', name: 'Study' });
     const delta = '/api/sync/changes?stream=config&cursor=' + encodeURIComponent(cursor);
     const report = [];
-    for (const width of [1, 2, 4, 8]) {
+    // Width 16 models two concurrent requests from each of the eight identities.
+    for (const width of [1, 2, 4, 8, 16]) {
+      const rejectedBefore = Number((await stats()).rejected);
       const times: number[] = [];
       const sizes = new Set<number>();
       let errors = 0;
@@ -105,7 +111,7 @@ it('bounds compact TLS, snapshot and reconnect bursts during autonomous control'
             const start = performance.now();
             const result = await pinnedHttps(boot.staPort, boot.certPem, {
               path: wave % 2 ? snap : delta,
-              bearer: tokens[i],
+              bearer: tokens[i % tokens.length],
             }).catch(() => null);
             if (!result) {
               errors++;
@@ -123,8 +129,12 @@ it('bounds compact TLS, snapshot and reconnect bursts during autonomous control'
         Number(times[Math.ceil((times.length * p) / 100) - 1]?.toFixed(2)),
       );
       report.push({ width, ok: times.length, errors, ms, bytes: [...sizes] });
+      expect(times.length).toBeGreaterThan(0);
       if (width <= 4) expect(errors).toBe(0);
+      // A network or authentication failure must never be counted as load shedding.
+      expect(Number((await stats()).rejected) - rejectedBefore).toBe(errors);
     }
+    await expect.poll(async () => (await stats()).active).toBe(0);
     const final = await stats();
     expect(final.peak).toBe(4);
     expect(await admin('status')).toBeTruthy();

@@ -20,9 +20,10 @@ namespace haus::hub_detail {
 
 // Keep the v1 scene encoding readable on OTA rollback. The optional label is
 // bound to that exact scene revision, including across delete and ID reuse.
-inline bool sceneLabel(haus_hub_t &hub, std::uint32_t id, haus_hub_scene_meta_t &meta, const char *name) {
+inline bool recordLabel(haus_hub_t &hub, std::uint32_t id, haus_hub_scene_meta_t &meta, const char *name,
+                        const char *prefix = "label:") {
     char key[24];
-    makeIdKey(key, "label:", id);
+    makeIdKey(key, prefix, id);
     std::array<std::uint8_t, 8U + sizeof meta.name> record{};
     if (name) {
         const auto n = std::strlen(name);
@@ -46,13 +47,70 @@ inline haus_local_device_t *findDevice(haus_hub_t &h, std::uint32_t id) {
     return nullptr;
 }
 
-inline void loadPersistedDomain(haus_hub_t &h, std::uint64_t nowMs) {
-    if (!h.store.mounted) return;
-    (void)haus_domain_scan(
+inline constexpr std::uint32_t kScheduleRuleBit = 0x40000000U;
+
+inline void makeScheduleRule(const haus_hub_schedule_t &sc, haus_rule_t &r) {
+    r.rule_id = kScheduleRuleBit | sc.schedule_id;
+    r.enabled = sc.enabled;
+    r.mode = HAUS_MODE_SINGLE;
+    r.trigger_count = 1U;
+    r.triggers[0].kind = HAUS_TRIG_TIME;
+    const auto weekdays = static_cast<std::uint8_t>(sc.weekdays_mask ? sc.weekdays_mask : 0x7fU);
+    r.triggers[0].u.time = {sc.hour, sc.minute, weekdays, 0U};
+    r.step_count = 1U;
+    r.steps[0].kind = HAUS_STEP_DEVICE_CMD;
+    r.steps[0].u.cmd = {sc.endpoint_id,
+                      static_cast<std::uint16_t>(sc.command_id ? sc.command_id : HAUS_CMD_SET_ON_OFF), 1U,
+                      sc.arg_i32};
+}
+
+// One encrypted revision binds the credential to the exact broker and user.
+// Legacy 92-byte configurations refer to a separate credential. Read it only
+// while restoring or connecting that legacy destination, never on a redirect.
+struct MqttRecord {
+    static constexpr std::size_t legacy = 92U;
+    std::array<std::uint8_t, legacy + 64U> data{};
+    ~MqttRecord() { crypto::zeroize(data); }
+    char *password() { return reinterpret_cast<char *>(data.data() + legacy); }
+
+    haus_store_err_t read(haus_hub_t &h) {
+        std::size_t n{};
+        const auto err = haus_domain_get(&h.store, HAUS_REC_INTEGRATION, "mqtt", data.data(), data.size(), &n, nullptr);
+        if (err != HAUS_STORE_OK) return err;
+        if (n == data.size() && data[1] == 1U && data.back() == 0) return HAUS_STORE_OK;
+        if (n != legacy) return HAUS_STORE_ERR_CORRUPT;
+        const auto status = haus_domain_get(&h.store, HAUS_REC_CREDENTIAL, "mqtt", data.data() + legacy,
+                                            63U, &n, nullptr);
+        return status == HAUS_STORE_ERR_NOT_FOUND ? HAUS_STORE_OK : status;
+    }
+
+    void publish(haus_hub_t &h, std::uint64_t now) const {
+        h.mqtt_cfg.broker.family = data[0];
+        h.mqtt_cfg.broker.port = wire::get16(data, 2U);
+        std::memcpy(h.mqtt_cfg.broker.bytes, data.data() + 4U, 16U);
+        h.mqtt_cfg.broker.scope_id = wire::get32(data, 20U);
+        std::memcpy(h.mqtt_cfg.username, data.data() + 24U, 32U);
+        h.mqtt_cfg.username[31] = 0;
+        std::memcpy(h.mqtt_cfg.topic_prefix, data.data() + 56U, 32U);
+        h.mqtt_cfg.topic_prefix[31] = 0;
+        h.mqtt_cfg.configured = h.mqtt_cfg.broker.port != 0U;
+        h.mqtt_cfg.next_reconnect_ms = now;
+    }
+};
+
+inline bool loadPersistedDomain(haus_hub_t &h, std::uint64_t nowMs) {
+    if (!h.store.mounted) return true;
+    struct Restore {
+        haus_hub_t &hub;
+        bool complete{true};
+        bool failed() { complete = false; return false; }
+    } restore{h};
+    if (haus_domain_scan(
         &h.store, HAUS_REC_DEVICE,
         [](void *ctx, haus_record_kind_t, const char *, uint64_t seq, bool tomb, const uint8_t *val, size_t len) -> bool {
             if (tomb) return true;
-            auto &hub = *static_cast<haus_hub_t *>(ctx);
+            auto &boot = *static_cast<Restore *>(ctx);
+            auto &hub = boot.hub;
             haus_local_device_t dev{};
             haus_hub_device_meta_t meta{};
             if (!decodeDevice(std::span<const std::uint8_t>(val, len), dev, meta)) return true;
@@ -64,6 +122,9 @@ inline void loadPersistedDomain(haus_hub_t &h, std::uint64_t nowMs) {
                     if (m->mqtt_topics != nullptr) std::free(m->mqtt_topics);
                     *m = meta;
                     meta.mqtt_topics = nullptr;
+                } else {
+                    std::free(meta.mqtt_topics);
+                    return boot.failed();
                 }
                 if (dev.device_id >= hub.next_device_id) hub.next_device_id = dev.device_id + 1U;
                 (void)haus_poll_register(&hub.sched, dev.device_id,
@@ -73,14 +134,15 @@ inline void loadPersistedDomain(haus_hub_t &h, std::uint64_t nowMs) {
             if (meta.mqtt_topics != nullptr) std::free(meta.mqtt_topics);
             return true;
         },
-        &h);
-    (void)haus_domain_scan(
+        &restore) != HAUS_STORE_OK || !restore.complete) return false;
+    if (haus_domain_scan(
         &h.store, HAUS_REC_ROOM,
         [](void *ctx, haus_record_kind_t, const char *key, uint64_t seq, bool tomb, const uint8_t *val, size_t len) -> bool {
             if (tomb || len == 0U) return true;
-            auto &hub = *static_cast<haus_hub_t *>(ctx);
+            auto &boot = *static_cast<Restore *>(ctx);
+            auto &hub = boot.hub;
             auto *rooms = ensureRooms(hub);
-            if (rooms == nullptr) return true;
+            if (rooms == nullptr) return boot.failed();
             for (std::size_t i = 0U; i < HAUS_HUB_MAX_ROOMS; ++i) {
                 auto &r = rooms[i];
                 if (r.in_use) continue;
@@ -94,16 +156,17 @@ inline void loadPersistedDomain(haus_hub_t &h, std::uint64_t nowMs) {
             }
             return true;
         },
-        &h);
-    (void)haus_domain_scan(
+        &restore) != HAUS_STORE_OK || !restore.complete) return false;
+    if (haus_domain_scan(
         &h.store, HAUS_REC_GROUP,
         [](void *ctx, haus_record_kind_t, const char *key, uint64_t seq, bool tomb, const uint8_t *val, size_t len) -> bool {
             if (tomb || len < 36U || val[0] != 'H' || val[1] != 'G' || val[2] != 1U) return true;
             const std::uint8_t cnt = val[3];
             if (cnt > HAUS_HUB_GROUP_MAX_MEMBERS || len != 36U + static_cast<std::size_t>(cnt) * 4U) return true;
-            auto &hub = *static_cast<haus_hub_t *>(ctx);
+            auto &boot = *static_cast<Restore *>(ctx);
+            auto &hub = boot.hub;
             auto *groups = ensureGroups(hub);
-            if (groups == nullptr) return true;
+            if (groups == nullptr) return boot.failed();
             for (std::size_t idx = 0U; idx < HAUS_HUB_MAX_GROUPS; ++idx) {
                 auto &g = groups[idx];
                 if (g.in_use) continue;
@@ -119,21 +182,23 @@ inline void loadPersistedDomain(haus_hub_t &h, std::uint64_t nowMs) {
             }
             return true;
         },
-        &h);
-    (void)haus_domain_scan(
+        &restore) != HAUS_STORE_OK || !restore.complete) return false;
+    if (haus_domain_scan(
         &h.store, HAUS_REC_SCENE,
         [](void *ctx, haus_record_kind_t, const char *, uint64_t seq, bool tomb, const uint8_t *val, size_t len) -> bool {
             if (tomb) return true;
             haus_scene_t sc{};
             if (!haus::hub_codec::decodeScene(std::span<const std::uint8_t>(val, len), sc)) return true;
-            auto &hub = *static_cast<haus_hub_t *>(ctx);
+            auto &boot = *static_cast<Restore *>(ctx);
+            auto &hub = boot.hub;
             if (haus_auto_register_scene(&hub.automations, &sc)) {
                 auto *smeta = ensureSceneMeta(hub);
-                if (smeta != nullptr) {
+                if (!smeta) return boot.failed();
+                {
                     for (std::size_t i = 0U; i < HAUS_MAX_SCENES; ++i)
                         if (hub.automations.scene_used[i] != 0U && hub.automations.scenes[i].scene_id == sc.scene_id) {
                             smeta[i].seq = seq;
-                            if (!sceneLabel(hub, sc.scene_id, smeta[i], nullptr))
+                            if (!recordLabel(hub, sc.scene_id, smeta[i], nullptr))
                                 std::snprintf(smeta[i].name, sizeof smeta[i].name, "Scene %lu",
                                               static_cast<unsigned long>(sc.scene_id));
                             break;
@@ -142,25 +207,27 @@ inline void loadPersistedDomain(haus_hub_t &h, std::uint64_t nowMs) {
             }
             return true;
         },
-        &h);
-    (void)haus_domain_scan(
+        &restore) != HAUS_STORE_OK || !restore.complete) return false;
+    if (haus_domain_scan(
         &h.store, HAUS_REC_AUTOMATION,
         [](void *ctx, haus_record_kind_t, const char *, uint64_t, bool tomb, const uint8_t *val, size_t len) -> bool {
             if (tomb) return true;
             haus_rule_t rule{};
             if (!haus::hub_codec::decodeRule(std::span<const std::uint8_t>(val, len), rule)) return true;
-            auto &hub = *static_cast<haus_hub_t *>(ctx);
-            (void)haus_auto_register_rule(&hub.automations, &rule);
+            auto &boot = *static_cast<Restore *>(ctx);
+            auto &hub = boot.hub;
+            if (!haus_auto_register_rule(&hub.automations, &rule)) return boot.failed();
             return true;
         },
-        &h);
-    (void)haus_domain_scan(
+        &restore) != HAUS_STORE_OK || !restore.complete) return false;
+    if (haus_domain_scan(
         &h.store, HAUS_REC_SCHEDULE,
         [](void *ctx, haus_record_kind_t, const char *, uint64_t seq, bool tomb, const uint8_t *val, size_t len) -> bool {
             if (tomb || len != 52U || val[0] != 'H' || val[1] != 'T' || val[2] != 1U) return true;
-            auto &hub = *static_cast<haus_hub_t *>(ctx);
+            auto &boot = *static_cast<Restore *>(ctx);
+            auto &hub = boot.hub;
             auto *scheds = ensureSchedules(hub);
-            if (scheds == nullptr) return true;
+            if (scheds == nullptr) return boot.failed();
             const std::span<const std::uint8_t> in(val, len);
             for (std::size_t i = 0U; i < HAUS_HUB_MAX_SCHEDULES; ++i) {
                 auto &sc = scheds[i];
@@ -177,38 +244,47 @@ inline void loadPersistedDomain(haus_hub_t &h, std::uint64_t nowMs) {
                 sc.arg_i32 = static_cast<std::int32_t>(wire::get32(in, 18U));
                 std::memcpy(sc.name, val + 22U, 30U);
                 sc.name[29] = '\0';
+                haus_rule_t rule{};
+                makeScheduleRule(sc, rule);
+                if (!haus_auto_register_rule(&hub.automations, &rule)) {
+                    sc.enabled = 0U;
+                    haus_diag_record(&hub.diag, hub.clock.mono_ms, HAUS_DIAG_SUBSYS_AUTO,
+                                     HAUS_DIAG_ACTION_REJECTED, HAUS_ACT_REASON_BACKPRESSURE);
+                }
                 break;
             }
             return true;
         },
-        &h);
+        &restore) != HAUS_STORE_OK || !restore.complete) return false;
     std::array<std::uint8_t, HAUS_HAP_RECORD_MAX> hapBuf{};
     std::size_t hapLen = 0U;
-    if (haus_domain_get(&h.store, HAUS_REC_HAP_IDENTITY, "ctrl", hapBuf.data(), hapBuf.size(), &hapLen, nullptr) ==
-            HAUS_STORE_OK &&
+    const auto identity = haus_domain_get(&h.store, HAUS_REC_HAP_IDENTITY, "ctrl", hapBuf.data(), hapBuf.size(), &hapLen, nullptr);
+    if (identity == HAUS_STORE_OK &&
         haus_hap_identity_decode(hapBuf.data(), hapLen, &h.hap_id)) {
         h.hap_id_ready = true;
-    } else if (haus_hap_identity_create(h.auth.identity.hub_id, &h.hap_id)) {
+    } else if (identity == HAUS_STORE_ERR_NOT_FOUND && haus_hap_identity_create(h.auth.identity.hub_id, &h.hap_id)) {
         const std::size_t enc = haus_hap_identity_encode(&h.hap_id, hapBuf.data(), hapBuf.size());
-        if (enc > 0U) {
-            (void)haus_domain_put(&h.store, HAUS_REC_HAP_IDENTITY, "ctrl", hapBuf.data(), enc, true, nullptr);
-            h.hap_id_ready = true;
-        }
+        h.hap_id_ready = enc && haus_domain_put(&h.store, HAUS_REC_HAP_IDENTITY, "ctrl", hapBuf.data(), enc,
+                                                  true, nullptr) == HAUS_STORE_OK;
     }
     crypto::zeroize(hapBuf);
-    (void)haus_domain_scan(
+    if (haus_domain_scan(
         &h.store, HAUS_REC_HAP_PEER,
         [](void *ctx, haus_record_kind_t, const char *key, uint64_t, bool tomb, const uint8_t *val, size_t len) -> bool {
             if (tomb) return true;
-            auto &hub = *static_cast<haus_hub_t *>(ctx);
+            auto &boot = *static_cast<Restore *>(ctx);
+            auto &hub = boot.hub;
             const auto devId = wire::integer(key);
             if (!devId.has_value() || *devId <= 0) return true;
+            if (*devId > UINT32_MAX) return true;
+            const auto *device = findDevice(hub, static_cast<std::uint32_t>(*devId));
+            if (!device || device->proto != HAUS_PROTO_HAP_IP) return true;
             auto *peers = ensureHapPeers(hub);
-            if (peers == nullptr) return true;
+            if (peers == nullptr) return boot.failed();
             for (std::size_t i = 0U; i < HAUS_HUB_MAX_HAP_PEERS; ++i) {
                 auto &slot = peers[i];
                 if (slot.in_use) continue;
-                if (haus_hap_peer_decode(val, len, &slot.peer)) {
+                if (haus_hap_peer_decode(val, len, &slot.peer) && std::strcmp(device->stable_id, slot.peer.id) == 0) {
                     slot.in_use = true;
                     slot.device_id = static_cast<std::uint32_t>(*devId);
                 }
@@ -216,22 +292,12 @@ inline void loadPersistedDomain(haus_hub_t &h, std::uint64_t nowMs) {
             }
             return true;
         },
-        &h);
-    std::array<std::uint8_t, 92> mqttBuf{};
-    std::size_t mlen = 0U;
-    if (haus_domain_get(&h.store, HAUS_REC_INTEGRATION, "mqtt", mqttBuf.data(), mqttBuf.size(), &mlen, nullptr) ==
-            HAUS_STORE_OK &&
-        mlen == mqttBuf.size()) {
-        h.mqtt_cfg.broker.family = mqttBuf[0];
-        h.mqtt_cfg.broker.port = wire::get16(mqttBuf, 2U);
-        std::memcpy(h.mqtt_cfg.broker.bytes, mqttBuf.data() + 4U, 16U);
-        h.mqtt_cfg.broker.scope_id = wire::get32(mqttBuf, 20U);
-        std::memcpy(h.mqtt_cfg.username, mqttBuf.data() + 24U, 32U);
-        h.mqtt_cfg.username[31] = '\0';
-        std::memcpy(h.mqtt_cfg.topic_prefix, mqttBuf.data() + 56U, 32U);
-        h.mqtt_cfg.topic_prefix[31] = '\0';
-        h.mqtt_cfg.configured = h.mqtt_cfg.broker.port != 0U;
-        h.mqtt_cfg.next_reconnect_ms = nowMs;
+        &restore) != HAUS_STORE_OK || !restore.complete) return false;
+    {
+        MqttRecord record;
+        const auto status = record.read(h);
+        if (status == HAUS_STORE_OK) record.publish(h, nowMs);
+        else if (status != HAUS_STORE_ERR_NOT_FOUND) return false;
     }
     std::array<std::uint8_t, 44> ackBuf{};
     std::size_t alen = 0U;
@@ -253,132 +319,57 @@ inline void loadPersistedDomain(haus_hub_t &h, std::uint64_t nowMs) {
         clen == clusterMeta.size()) {
         (void)haus_hub_cluster_ensure(&h);
     }
-}
-
-inline bool upsertGroupImpl(haus_hub_t &h, const haus_hub_group_t &grp) {
-    if (grp.group_id[0] == '\0' || grp.member_count > HAUS_HUB_GROUP_MAX_MEMBERS) return false;
-    auto *groups = ensureGroups(h);
-    if (groups == nullptr) return false;
-    haus_hub_group_t *slot = nullptr;
-    for (std::size_t i = 0U; i < HAUS_HUB_MAX_GROUPS; ++i) {
-        auto &g = groups[i];
-        if (g.in_use && std::strcmp(g.group_id, grp.group_id) == 0) {
-            slot = &g;
-            break;
-        }
-        if (!g.in_use && slot == nullptr) slot = &g;
-    }
-    if (slot == nullptr) return false;
-    *slot = grp;
-    slot->in_use = true;
-    if (!h.store.mounted) return true;
-    std::array<std::uint8_t, 36U + HAUS_HUB_GROUP_MAX_MEMBERS * 4U> buf{};
-    buf[0] = 'H';
-    buf[1] = 'G';
-    buf[2] = 1U;
-    buf[3] = slot->member_count;
-    std::memcpy(buf.data() + 4U, slot->name, HAUS_HUB_NAME_MAX);
-    for (std::uint8_t i = 0U; i < slot->member_count; ++i)
-        wire::put32(buf, 36U + i * 4U, slot->member_ids[i]);
-    return haus_domain_put(&h.store, HAUS_REC_GROUP, slot->group_id, buf.data(),
-                           36U + static_cast<std::size_t>(slot->member_count) * 4U, false, &slot->config_seq) ==
-           HAUS_STORE_OK;
-}
-
-inline bool upsertScheduleImpl(haus_hub_t &h, const haus_hub_schedule_t &sc) {
-    if (sc.schedule_id == 0U || sc.hour > 23U || sc.minute > 59U || sc.endpoint_id == 0U) return false;
-    auto *scheds = ensureSchedules(h);
-    if (scheds == nullptr) return false;
-    haus_hub_schedule_t *slot = nullptr;
-    for (std::size_t i = 0U; i < HAUS_HUB_MAX_SCHEDULES; ++i) {
-        auto &s = scheds[i];
-        if (s.in_use && s.schedule_id == sc.schedule_id) {
-            slot = &s;
-            break;
-        }
-        if (!s.in_use && slot == nullptr) slot = &s;
-    }
-    if (slot == nullptr) return false;
-    *slot = sc;
-    slot->in_use = true;
-    // Register corresponding time-triggered rule in automation engine (high ID namespace 0x40000000+).
-    haus_rule_t r{};
-    r.rule_id = 0x40000000U | sc.schedule_id;
-    r.enabled = sc.enabled;
-    r.mode = HAUS_MODE_SINGLE;
-    r.trigger_count = 1U;
-    r.triggers[0].kind = HAUS_TRIG_TIME;
-    r.triggers[0].u.time = {sc.hour, sc.minute, static_cast<std::uint8_t>(sc.weekdays_mask != 0U ? sc.weekdays_mask : 0x7fU), 0U};
-    r.step_count = 1U;
-    r.steps[0].kind = HAUS_STEP_DEVICE_CMD;
-    r.steps[0].u.cmd = {sc.endpoint_id,
-                        static_cast<std::uint16_t>(sc.command_id != 0U ? sc.command_id : HAUS_CMD_SET_ON_OFF), 1U,
-                        sc.arg_i32};
-    (void)haus_auto_register_rule(&h.automations, &r);
-    if (!h.store.mounted) return true;
-    std::array<std::uint8_t, 52> buf{};
-    buf[0] = 'H';
-    buf[1] = 'T';
-    buf[2] = 1U;
-    buf[3] = slot->enabled;
-    wire::put32(buf, 4U, slot->schedule_id);
-    buf[8] = slot->hour;
-    buf[9] = slot->minute;
-    buf[10] = slot->weekdays_mask;
-    wire::put32(buf, 12U, slot->endpoint_id);
-    wire::put16(buf, 16U, slot->command_id);
-    wire::put32(buf, 18U, static_cast<std::uint32_t>(slot->arg_i32));
-    std::memcpy(buf.data() + 22U, slot->name, 30U);
-    char key[24];
-    makeIdKey(key, "sch:", slot->schedule_id);
-    return haus_domain_put(&h.store, HAUS_REC_SCHEDULE, key, buf.data(), buf.size(), false, &slot->config_seq) ==
-           HAUS_STORE_OK;
+    return true;
 }
 
 inline bool persistHistoryAck(haus_hub_t &h, std::uint64_t ackedSeq, const char *providerId, std::uint32_t gen) {
     if (!h.journal.mounted || providerId == nullptr || providerId[0] == '\0') return false;
-    if (gen < h.history_ack_gen) return false;
-    if (gen == h.history_ack_gen && ackedSeq < h.journal.stats.acked_seq) return false;
-    if (haus_journal_ack(&h.journal, ackedSeq) != HAUS_STORE_OK) return false;
-    h.history_ack_gen = gen;
-    copyStr(h.history_ack_provider, sizeof h.history_ack_provider, providerId);
-    if (!h.store.mounted) return true;
+    if (!gen || gen < h.history_ack_gen || ackedSeq > h.journal.stats.head_seq ||
+        (gen == h.history_ack_gen && std::strcmp(providerId, h.history_ack_provider) != 0) ||
+        ackedSeq < h.journal.stats.acked_seq || boundedLen(providerId, sizeof h.history_ack_provider) >=
+        sizeof h.history_ack_provider) return false;
+    if (gen == h.history_ack_gen && ackedSeq == h.journal.stats.acked_seq) return true;
     std::array<std::uint8_t, 44> rec{};
     rec[0] = 'H';
     rec[1] = 'A';
     rec[2] = 1U;
-    wire::put64(rec, 4U, h.journal.stats.acked_seq);
+    wire::put64(rec, 4U, ackedSeq);
     wire::put32(rec, 12U, gen);
-    std::memcpy(rec.data() + 16U, h.history_ack_provider, sizeof h.history_ack_provider);
-    return haus_domain_put(&h.store, HAUS_REC_SYNC_CURSOR, "hist_ack", rec.data(), rec.size(), false, nullptr) ==
-           HAUS_STORE_OK;
+    copyStr(reinterpret_cast<char *>(rec.data() + 16U), sizeof h.history_ack_provider, providerId);
+    if (h.store.mounted &&
+        haus_domain_put(&h.store, HAUS_REC_SYNC_CURSOR, "hist_ack", rec.data(), rec.size(), false, nullptr) !=
+        HAUS_STORE_OK) return false;
+    if (haus_journal_ack(&h.journal, ackedSeq) != HAUS_STORE_OK) return false;
+    h.history_ack_gen = gen;
+    std::memcpy(h.history_ack_provider, rec.data() + 16U, sizeof h.history_ack_provider);
+    return true;
 }
 
 inline bool persistMqttConfig(haus_hub_t &h, const haus_net_addr_t &broker, const char *username, const char *password,
                               const char *topicPrefix) {
-    if (h.mqtt_busy) return false;
-    releaseMqtt(h);
-    h.mqtt_cfg.broker = broker;
-    copyStr(h.mqtt_cfg.username, sizeof h.mqtt_cfg.username, username);
-    copyStr(h.mqtt_cfg.topic_prefix, sizeof h.mqtt_cfg.topic_prefix, topicPrefix);
-    h.mqtt_cfg.configured = true;
-    h.mqtt_cfg.next_reconnect_ms = h.clock.mono_ms;
-    if (!h.store.mounted) return true;
-    std::array<std::uint8_t, 92> buf{};
+    if (h.mqtt_busy || broker.port == 0U || boundedLen(username, 32U) >= 32U ||
+        boundedLen(topicPrefix, 32U) >= 32U || boundedLen(password, 64U) >= 64U ||
+        (!h.store.mounted && password && *password)) return false;
+    MqttRecord next;
+    auto &buf = next.data;
     buf[0] = broker.family;
+    buf[1] = 1U;
     wire::put16(buf, 2U, broker.port);
     std::memcpy(buf.data() + 4U, broker.bytes, 16U);
     wire::put32(buf, 20U, broker.scope_id);
-    std::memcpy(buf.data() + 24U, h.mqtt_cfg.username, 32U);
-    std::memcpy(buf.data() + 56U, h.mqtt_cfg.topic_prefix, 32U);
-    if (haus_domain_put(&h.store, HAUS_REC_INTEGRATION, "mqtt", buf.data(), buf.size(), false, nullptr) !=
-        HAUS_STORE_OK)
+    copyStr(reinterpret_cast<char *>(buf.data() + 24U), 32U, username);
+    copyStr(reinterpret_cast<char *>(buf.data() + 56U), 32U, topicPrefix);
+    if (!password && h.mqtt_cfg.configured && h.store.mounted) {
+        MqttRecord prev;
+        if (prev.read(h) != HAUS_STORE_OK) return false;
+        if (buf[0] == prev.data[0] && !std::memcmp(buf.data() + 2U, prev.data.data() + 2U, 54U))
+            copyStr(next.password(), 64U, prev.password());
+    } else copyStr(next.password(), 64U, password);
+    if (h.store.mounted &&
+        haus_domain_put(&h.store, HAUS_REC_INTEGRATION, "mqtt", buf.data(), buf.size(), true, nullptr) != HAUS_STORE_OK)
         return false;
-    if (password != nullptr && password[0] != '\0') {
-        return haus_domain_put(&h.store, HAUS_REC_CREDENTIAL, "mqtt",
-                               reinterpret_cast<const std::uint8_t *>(password), std::strlen(password), true,
-                               nullptr) == HAUS_STORE_OK;
-    }
+    releaseMqtt(h);
+    next.publish(h, h.clock.mono_ms);
     return true;
 }
 
@@ -388,18 +379,17 @@ template <typename ApplyFn> inline void pumpMqtt(haus_hub_t &h, std::uint64_t no
         if (nowMs < h.mqtt_cfg.next_reconnect_ms) return;
         auto *cli = ensureMqtt(h);
         if (cli == nullptr) return;
-        std::array<char, 64> pass{};
-        std::size_t plen = 0U;
-        const bool hasPass = haus_domain_get(&h.store, HAUS_REC_CREDENTIAL, "mqtt",
-                                             reinterpret_cast<std::uint8_t *>(pass.data()), pass.size() - 1U, &plen,
-                                             nullptr) == HAUS_STORE_OK;
-        pass[plen] = '\0';
+        MqttRecord config;
+        if (h.store.mounted && config.read(h) != HAUS_STORE_OK) {
+            h.mqtt_cfg.next_reconnect_ms = nowMs + 5000ULL;
+            return;
+        }
         h.mqtt_busy = true;
         if (h.io_unlock_fn) h.io_unlock_fn(h.io_lock_ctx);
         const bool ok = haus_mqtt_connect(cli, &h.policy, &h.mqtt_cfg.broker, h.auth.identity.hub_id,
                                           h.mqtt_cfg.username[0] != '\0' ? h.mqtt_cfg.username : nullptr,
-                                          hasPass ? pass.data() : nullptr, nullptr, 1000U);
-        crypto::zeroize(pass);
+                                          *config.password() ? config.password() : nullptr, nullptr, 1000U);
+        crypto::zeroize(config.data);
         if (h.io_lock_fn) h.io_lock_fn(h.io_lock_ctx);
         if (ok) {
             for (const auto *m : h.device_meta) {

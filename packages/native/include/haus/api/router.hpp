@@ -20,7 +20,7 @@
 
 namespace haus::api_detail {
 
-/* Captures up to 16 flat/nested scalar fields from a bounded JSON object body. */
+/* Captures up to 16 top-level scalar fields from a bounded JSON object body. */
 struct FlatJson {
     struct Entry {
         char key[32];
@@ -32,24 +32,32 @@ struct FlatJson {
     std::size_t count = 0U;
     std::size_t depth = 0U;
 
-    bool hasMembers = false;
-    void open(std::string_view key, bool) {
-        if (depth == 1U && key == "members") hasMembers = true;
+    bool hasMembers = false, invalid = false, nested = false;
+    void open(std::string_view key, bool object) {
+        if (!depth && !object) invalid = true;
+        if (depth == 1U) {
+            if (key == "members" && !object && !hasMembers) hasMembers = true;
+            else nested = true;
+        }
         ++depth;
     }
     void close(bool) {
         if (depth > 0U) --depth;
     }
-    void scalar(std::string_view key, json::Scalar kind, std::string_view text, bool) {
-        if (key.empty() || count >= entries.size()) return;
+    void scalar(std::string_view key, json::Scalar kind, std::string_view text, bool cut) {
+        if (depth > 1U) return;
+        if (!depth || key.empty() || cut || count >= entries.size() || find(key) ||
+            key.size() >= sizeof(Entry::key) || text.size() >= sizeof(Entry::val) ||
+            key.find('\0') != key.npos || text.find('\0') != text.npos) {
+            invalid = true;
+            return;
+        }
         auto &e = entries[count++];
         e = Entry{};
-        const std::size_t kn = key.size() < sizeof e.key - 1U ? key.size() : sizeof e.key - 1U;
-        const std::size_t vn = text.size() < sizeof e.val - 1U ? text.size() : sizeof e.val - 1U;
-        std::memcpy(e.key, key.data(), kn);
+        std::memcpy(e.key, key.data(), key.size());
         if (kind == json::Scalar::True) std::memcpy(e.val, "true", 4U);
         else if (kind == json::Scalar::False) std::memcpy(e.val, "false", 5U);
-        else std::memcpy(e.val, text.data(), vn);
+        else std::memcpy(e.val, text.data(), text.size());
         e.kind = kind;
         e.set = true;
     }
@@ -62,6 +70,10 @@ struct FlatJson {
     const char *str(std::string_view k) const {
         const auto *e = find(k);
         return (e != nullptr && e->kind == json::Scalar::String) ? e->val : nullptr;
+    }
+    bool isBool(std::string_view k) const {
+        const auto *e = find(k);
+        return e && (e->kind == json::Scalar::True || e->kind == json::Scalar::False);
     }
     bool flag(std::string_view k, bool def = false) const {
         const auto *e = find(k);
@@ -246,9 +258,15 @@ inline bool pathPrefixId(std::string_view path, std::string_view prefix, std::st
         return false;
     const std::string_view mid(path.data() + prefix.size(), path.size() - prefix.size() - suffix.size());
     const auto v = wire::integer(mid);
-    if (!v.has_value() || *v <= 0 || *v > 0x7fffffffLL) return false;
+    if (!v.has_value() || *v <= 0 || *v > UINT32_MAX) return false;
     outId = static_cast<std::uint32_t>(*v);
     return true;
+}
+
+inline void finishRegistryMutation(wire::Text &w, const haus_hub_t &hub) {
+    w.text(R"(,"configRevision":")");
+    w.decimal(hub.store.next_seq ? hub.store.next_seq - 1U : 0U);
+    w.text("\"}");
 }
 
 inline bool handleRoomsAndDiag(haus_hub_t &hub, std::string_view method, std::string_view path, const FlatJson &body,
@@ -277,13 +295,13 @@ inline bool handleRoomsAndDiag(haus_hub_t &hub, std::string_view method, std::st
     }
     if (method == "POST" && path == "/api/rooms") {
         const char *rid = body.str("id"), *name = body.str("name");
-        if (rid == nullptr || name == nullptr || !haus_hub_room_upsert(&hub, rid, name)) {
+        if (!rid || !name || std::strlen(rid) >= HAUS_HUB_ROOM_ID_MAX || !haus_hub_room_upsert(&hub, rid, name)) {
             writeError(res, 400U, "invalid_room");
             return true;
         }
         w.text("{\"saved\":true,\"id\":");
         json::string(w, rid);
-        w.put('}');
+        finishRegistryMutation(w, hub);
         res.status = 201U;
         res.body_len = w.finish();
         return true;

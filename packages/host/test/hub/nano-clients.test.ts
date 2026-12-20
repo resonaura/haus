@@ -49,8 +49,20 @@ it('uses the shipping Hub connection and scoped secure session store for Nano', 
   const restored = new HubConnection(state, () => {});
   const url = 'https://127.0.0.1:' + boot.staPort + '/#nano-sha256=';
   const target = url + boot.tlsFingerprint;
-  const api = (path: string, data?: Record<string, unknown>, method = data ? 'POST' : 'GET') =>
-    hub.management({ path, data, method });
+  const api = async (
+    path: string,
+    data?: Record<string, unknown>,
+    method = data ? 'POST' : 'GET',
+  ) => {
+    if (
+      method !== 'GET' &&
+      /^(?:rooms|scenes|automations|preferences)(?:\/[^/]+)?$|^devices\/\d+$/.test(path)
+    ) {
+      const heads = (await hub.management({ path: 'sync/heads' })) as { configRevision: string };
+      path += '?ifConfig=' + heads.configRevision;
+    }
+    return hub.management({ path, data, method });
+  };
   try {
     await expect(
       hub.provisionWifi(target, 'test-network', randomUUID(), boot.setupPop),
@@ -133,11 +145,123 @@ it('uses the shipping Hub connection and scoped secure session store for Nano', 
       automations: expect.arrayContaining([expect.objectContaining(ruleConfig)]),
     });
     await api('automations/3', undefined, 'DELETE');
+    const external = { ...ruleConfig, id: 'haus_night-001', name: 'Night' };
+    expect(await api('automations', external)).toMatchObject({ id: external.id, saved: true });
+    expect(await api('automations')).toMatchObject({
+      automations: expect.arrayContaining([expect.objectContaining(external)]),
+    });
+    await expect(api('automations', { ...ruleConfig, id: 'x'.repeat(45) })).rejects.toThrow(
+      'invalid_automation_id',
+    );
+    await expect(api('automations', { ...ruleConfig, id: '1073741823' })).rejects.toThrow(
+      'invalid_automation_id',
+    );
+    await expect(
+      api('automations', { ...external, actions: [...external.actions, ...external.actions] }),
+    ).rejects.toThrow('unsupported_automation');
+    await api('automations/haus_night-001', undefined, 'DELETE');
+    await expect(
+      api('automations/haus_night-001', { triggerEndpointId: 1, sceneId: 1 }, 'PATCH'),
+    ).rejects.toThrow('automation_not_found');
+    await expect(api('rooms/missing', { name: 'Moved' }, 'PATCH')).rejects.toThrow(
+      'room_not_found',
+    );
+    await hub.refresh(true);
+    const base = await hub.request<{ hausConfigRevision: string }>({ type: 'get_config' });
+    const created = await hub.request<{ area_id: string; _hausConfigRevision: string }>({
+      type: 'config/area_registry/create',
+      name: 'Temporary',
+      baseRevision: base.hausConfigRevision,
+    });
+    expect(created.area_id).toBeTruthy();
+    expect(created._hausConfigRevision).toMatch(/^\d+$/);
+    await expect(
+      hub.request({
+        type: 'config/area_registry/delete',
+        area_id: created.area_id,
+        baseRevision: base.hausConfigRevision,
+      }),
+    ).rejects.toThrow('config_revision_conflict');
+    await hub.request({
+      type: 'config/area_registry/delete',
+      area_id: created.area_id,
+      baseRevision: created._hausConfigRevision,
+    });
+    const editor = 'config/automation/config/haus_test-01';
+    const form = {
+      alias: 'Read at night',
+      mode: 'single',
+      initial_state: true,
+      triggers: [{ trigger: 'state', entity_id: light?.entity_id, to: 'on' }],
+      conditions: [],
+      actions: [{ action: 'scene.turn_on', target: { entity_id: 'scene.read' } }],
+    };
+    const baseRevision = (await hub.request<{ hausConfigRevision: string }>({ type: 'get_config' }))
+      .hausConfigRevision;
+    const create = { method: 'POST', path: editor, data: form, createOnly: true, baseRevision };
+    for (const actions of [
+      [{ ...form.actions[0], data: { transition: 3 } }],
+      [{ ...form.actions[0], target: { entity_id: 'scene.read', area_id: 'office' } }],
+      [{ ...form.actions[0], enabled: false }],
+    ]) {
+      await expect(hub.management({ ...create, data: { ...form, actions } })).rejects.toThrow(
+        'unsupported_automation',
+      );
+    }
+    await hub.management(create);
+    const readRule = async () =>
+      (await hub.management({ method: 'GET', path: editor })) as Record<string, unknown> & {
+        _hausConfigRevision: string;
+      };
+    const { _hausConfigRevision, ...ruleDraft } = await readRule();
+    expect(ruleDraft).toMatchObject(form);
+    await expect(hub.management({ ...create, baseRevision: _hausConfigRevision })).rejects.toThrow(
+      'config_revision_conflict',
+    );
+    await hub.management({
+      method: 'POST',
+      path: editor,
+      data: { ...ruleDraft, alias: 'Updated' },
+      baseRevision: _hausConfigRevision,
+    });
+    const changed = await readRule();
+    expect(changed.alias).toBe('Updated');
+    await expect(
+      hub.management({ method: 'DELETE', path: editor, baseRevision: _hausConfigRevision }),
+    ).rejects.toThrow('config_revision_conflict');
+    await hub.management({
+      method: 'DELETE',
+      path: editor,
+      baseRevision: changed._hausConfigRevision,
+    });
     const config = 'config/scene/config/1';
-    await api(config, {
+    // A renderer's edit is bound to its displayed configuration, even after the
+    // host has pulled newer data. Another writer must succeed and leave this draft stale.
+    await hub.refresh(true);
+    const draft = (await hub.management({ method: 'GET', path: config })) as {
+      _hausConfigRevision: string;
+    };
+    const sceneData = {
       name: 'Read',
       entities: { [String(light?.entity_id)]: { state: 'on', brightness: 129 } },
+    };
+    await expect(hub.management({ method: 'POST', path: config, data: sceneData })).rejects.toThrow(
+      'config_revision_required',
+    );
+    await hub.management({
+      method: 'POST',
+      path: config,
+      data: sceneData,
+      baseRevision: draft._hausConfigRevision,
     });
+    await expect(
+      hub.management({
+        method: 'POST',
+        path: config,
+        data: sceneData,
+        baseRevision: draft._hausConfigRevision,
+      }),
+    ).rejects.toThrow('config_revision_conflict');
     const sceneRun = await hub.request<{ executions: { executionId: number }[] }>({
       type: 'call_service',
       domain: 'scene',
@@ -237,6 +361,9 @@ it('uses the shipping Hub connection and scoped secure session store for Nano', 
     expect(cached).toBe(false);
     expect(latest?.rooms).toHaveLength(2);
     const savedConfig = (await hub.readPreferences()) as { revision: string };
+    await expect(hub.management({ method: 'DELETE', path: 'rooms/guest' })).rejects.toThrow(
+      'config_revision_required',
+    );
     await api('rooms/guest', undefined, 'DELETE');
     await expect(
       api('rooms?ifConfig=' + savedConfig.revision, { id: 'guest', name: 'Stale' }),

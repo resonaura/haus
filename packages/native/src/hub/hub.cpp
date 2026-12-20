@@ -99,17 +99,16 @@ bool haus_hub_boot(haus_hub_t *hub, const haus_hub_config_t *cfg, uint64_t now_m
 
     std::uint8_t bootBuf[4]{};
     std::size_t blen = 0U;
-    if (hub->store.mounted &&
-        haus_domain_get(&hub->store, HAUS_REC_OTA_STATE, "boot", bootBuf, sizeof bootBuf, &blen, nullptr) ==
-            HAUS_STORE_OK &&
-        blen == 4U) {
-        hub->boot_count = haus::wire::get32(bootBuf, 0U) + 1U;
-    } else {
-        hub->boot_count = 1U;
-    }
+    hub->boot_count = 1U;
     if (hub->store.mounted) {
+        const auto read = haus_domain_get(&hub->store, HAUS_REC_OTA_STATE, "boot", bootBuf, sizeof bootBuf, &blen, nullptr);
+        if (read == HAUS_STORE_OK && blen == sizeof bootBuf)
+            hub->boot_count = haus::wire::get32(bootBuf, 0U) + 1U;
+        else if (read != HAUS_STORE_ERR_NOT_FOUND) return false;
+        if (!hub->boot_count) return false;
         haus::wire::put32(bootBuf, 0U, hub->boot_count);
-        (void)haus_domain_put(&hub->store, HAUS_REC_OTA_STATE, "boot", bootBuf, sizeof bootBuf, false, nullptr);
+        if (haus_domain_put(&hub->store, HAUS_REC_OTA_STATE, "boot", bootBuf, sizeof bootBuf, false, nullptr) !=
+            HAUS_STORE_OK) return false;
     }
 
     if (cfg->journal_flash.read != nullptr &&
@@ -141,7 +140,10 @@ bool haus_hub_boot(haus_hub_t *hub, const haus_hub_config_t *cfg, uint64_t now_m
     hub->exec->observer_ctx = hub;
     hub->exec->on_settle = observeAction;
     hub->exec->session_ready = sessionReady;
-    loadPersistedDomain(*hub, now_ms);
+    if (!loadPersistedDomain(*hub, now_ms)) {
+        releaseAllDynamic(*hub);
+        return false;
+    }
     hub->auto_index_dirty = true;
     (void)haus_exec_recover(hub->exec, now_ms, deviceExistsCb, hub);
     hub->booted = true;
@@ -372,23 +374,12 @@ bool haus_hub_scene_activate(haus_hub_t *hub, uint32_t scene_id, uint64_t now_ms
 
 bool haus_hub_rule_upsert(haus_hub_t *hub, const haus_rule_t *rule) {
     if (hub == nullptr || !hub->booted || rule == nullptr) return false;
-    std::array<std::uint8_t, haus::hub_codec::kMaxRuleEncoded> enc{};
-    const std::size_t n = haus::hub_codec::encodeRule(*rule, enc);
-    if (n == 0U || !haus_auto_register_rule(&hub->automations, rule)) return false;
-    hub->auto_index_dirty = true;
-    if (!hub->store.mounted) return true;
-    char key[24];
-    makeIdKey(key, "auto:", rule->rule_id);
-    return haus_domain_put(&hub->store, HAUS_REC_AUTOMATION, key, enc.data(), n, false, nullptr) == HAUS_STORE_OK;
+    RuleKey key;
+    return key.resolve(*hub, rule->rule_id) && saveRule(*hub, *rule, key);
 }
 bool haus_hub_rule_delete(haus_hub_t *hub, uint32_t rule_id) {
-    if (hub == nullptr || !hub->booted || !haus_auto_unregister_rule(&hub->automations, rule_id)) return false;
-    hub->auto_index_dirty = true;
-    maybeFreeAutoIndex(*hub);
-    if (!hub->store.mounted) return true;
-    char key[24];
-    makeIdKey(key, "auto:", rule_id);
-    return haus_domain_delete(&hub->store, HAUS_REC_AUTOMATION, key, nullptr) == HAUS_STORE_OK;
+    RuleKey key;
+    return hub && hub->booted && key.resolve(*hub, rule_id) && removeRule(*hub, key);
 }
 bool haus_hub_mqtt_configure(haus_hub_t *hub, const haus_net_addr_t *broker, const char *username,
                              const char *password, const char *topic_prefix) {

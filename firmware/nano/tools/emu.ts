@@ -123,7 +123,8 @@ async function main(): Promise<void> {
   }
 
   if (process.argv.includes('--wroom-matter')) {
-    const target = 'nano-main-esp32-matter';
+    const target =
+      'nano-main-esp32-matter' + (process.argv.includes('--prod-diag') ? '-prod-diag' : '');
     const flash = mergeFlash(join(cache, target, 'build'), 'esp32');
     const { log } = await runEmu('esp32', flash, ['--net', 'user'], (s) =>
       /phase=ready[^\n]+state_gen=\d+/.test(s),
@@ -132,7 +133,12 @@ async function main(): Promise<void> {
     if (!ready || !ready.includes('psram=0') || !log.includes('Haus nano')) {
       throw new Error('WROOM Matter image did not reach ready without PSRAM');
     }
-    console.log(target, ready);
+    console.log(
+      target,
+      /Haus nano (dev|prod) [^\s]+/.exec(log)?.[0],
+      /nvs_enc=\d/.exec(log)?.[0],
+      ready,
+    );
     return;
   }
 

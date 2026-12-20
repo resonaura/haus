@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { execFileSync, spawn } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkImage } from '../boards/profiles.ts';
+import { espEmuBinary } from './host.ts';
 import { cache, python, sdk } from './sdk.ts';
 
 sdk();
@@ -37,14 +38,15 @@ function defaultEfuse(chip: 'esp32' | 'esp32s3'): Buffer {
   return buf;
 }
 
-function runQemu(
+function runUntil(
+  binary: string,
   cwd: string,
   args: string[],
   stopWhen: (log: string) => boolean,
   timeoutMs = 15000,
 ): Promise<string> {
   return new Promise((accept, reject) => {
-    const child = spawn(qemu, args, {
+    const child = spawn(binary, args, {
       cwd,
       stdio: ['ignore', 'pipe', 'pipe'],
       timeout: timeoutMs,
@@ -60,6 +62,15 @@ function runQemu(
     child.once('error', reject);
     child.once('close', () => accept(log));
   });
+}
+
+function runQemu(
+  cwd: string,
+  args: string[],
+  stopWhen: (log: string) => boolean,
+  timeoutMs?: number,
+): Promise<string> {
+  return runUntil(qemu, cwd, args, stopWhen, timeoutMs);
 }
 
 async function runEsp32WroomSuite() {
@@ -220,20 +231,21 @@ async function runEsp32WroomSuite() {
 
 async function runEsp32S3Suite() {
   const cwd = join(cache, 'nano-recovery-esp32s3/build');
+  const mainCwd = join(cache, 'nano-main-esp32s3/build');
   const efuse = defaultEfuse('esp32s3');
-  const image = readFileSync(join(cache, 'nano-main-esp32s3/build/nano-main.bin'));
+  const image = readFileSync(join(mainCwd, 'nano-main.bin'));
   checkImage('main-esp32s3', image);
   const recovery = readFileSync(join(cwd, 'nano-recovery.bin'));
   checkImage('recovery-esp32s3', recovery);
   if (
     !readFileSync(join(cwd, 'partition_table/partition-table.bin')).equals(
-      readFileSync(join(cache, 'nano-main-esp32s3/build/partition_table/partition-table.bin')),
+      readFileSync(join(mainCwd, 'partition_table/partition-table.bin')),
     )
   )
     throw new Error('S3 partition table mismatch');
 
-  for (const name of ['intact', 'changed', 'boot', 'fallback'] as const) {
-    const primary = name === 'boot' || name === 'fallback';
+  for (const name of ['intact', 'changed', 'fallback'] as const) {
+    const primary = name === 'fallback';
     const corrupted = name === 'changed' || name === 'fallback';
     const main = Buffer.from(image);
     if (corrupted) main[1024] ^= 1;
@@ -271,7 +283,6 @@ async function runEsp32S3Suite() {
         'esp32s3',
         '-m',
         '32M',
-        ...(name === 'boot' ? ['-global', 'driver=ssi_psram,property=is_octal,value=true'] : []),
         '-drive',
         'file=qemu-revision.bin,if=none,format=raw,id=efuse',
         '-global',
@@ -285,25 +296,13 @@ async function runEsp32S3Suite() {
         'none',
         '-no-reboot',
       ],
-      (log) =>
-        /ota_1 running=[01] image=.* bytes=\d+\r?\n/.test(log) ||
-        (name === 'boot' && log.includes('Haus nano dev esp32s3 slot=ota_0')),
-      12000,
+      (log) => /ota_1 running=[01] image=.* bytes=\d+\r?\n/.test(log),
     );
     writeFileSync(join(cache, 'qemu-s3-' + name + '.log'), output);
     const slots = output.split(/\r?\n/).filter((line) => /^ota_[01] running=/.test(line));
     const expectedBoot = name === 'fallback' ? '0x500000' : '0x100000';
     if (!output.includes('Loaded app from partition at offset ' + expectedBoot))
       throw new Error('Unexpected S3 bootloader decision');
-    if (name === 'boot') {
-      const reached = output.includes('Haus nano dev esp32s3 slot=ota_0');
-      console.log(
-        's3 ' + name,
-        'bootloader selected ota_0;',
-        reached ? 'main reached' : 'main not reached',
-      );
-      continue;
-    }
     if (name === 'fallback' && !output.includes('OTA app partition slot 0 is not bootable'))
       throw new Error('Missing S3 bootloader rejection');
     const active = 'running=1 image=ESP_OK bytes=' + recovery.length;
@@ -318,6 +317,82 @@ async function runEsp32S3Suite() {
     )
       throw new Error('S3 QEMU did not confirm both partition results');
   }
+  await runEsp32S3App(mainCwd, efuse);
+}
+
+async function runEsp32S3App(cwd: string, efuse: Buffer) {
+  // Use the main build's own bootloader and partition inputs for the application check.
+  const firmware = 'emu-s3-app.bin';
+  writeFileSync(join(cwd, 'qemu-efuse.bin'), efuse);
+  execFileSync(
+    python,
+    [
+      '-m',
+      'esptool',
+      '--chip',
+      'esp32s3',
+      'merge_bin',
+      '--fill-flash-size',
+      '16MB',
+      '-o',
+      firmware,
+      '@flash_args',
+    ],
+    { cwd },
+  );
+  const reachedMain = (log: string) => /Haus nano (?:dev|prod) esp32s3 slot=ota_0/.test(log);
+  const log = await runQemu(
+    cwd,
+    [
+      '-machine',
+      'esp32s3',
+      '-m',
+      '32M',
+      '-global',
+      'driver=ssi_psram,property=is_octal,value=true',
+      '-drive',
+      'file=qemu-efuse.bin,if=none,format=raw,id=efuse',
+      '-global',
+      'driver=nvram.esp32s3.efuse,property=drive,value=efuse',
+      '-global',
+      'driver=timer.esp32s3.timg,property=wdt_disable,value=true',
+      '-nographic',
+      '-drive',
+      `file=${firmware},if=mtd,format=raw,snapshot=on`,
+      '-nic',
+      'none',
+      '-no-reboot',
+    ],
+    reachedMain,
+    12000,
+  );
+  writeFileSync(join(cache, 'qemu-s3-boot.log'), log);
+  if (!log.includes('Loaded app from partition at offset 0x100000'))
+    throw new Error('Unexpected S3 bootloader decision');
+  if (reachedMain(log)) {
+    console.log('s3 QEMU application boot PASS');
+    return;
+  }
+
+  // The pinned QEMU has stalled in the ROM SPI page program path after image load.
+  // Keep the QEMU OTA verdict separate and boot the same image with the pinned alternate emulator.
+  console.log('s3 QEMU OTA checks PASS. S3 QEMU application boot BLOCKED after image load.');
+  const emu = espEmuBinary(cache);
+  if (!existsSync(emu))
+    throw new Error('S3 application boot requires the pinned esp-emu. Run pnpm nano emulator.');
+  const ready = /(haus metrics phase=ready .*\bpsram=[1-9]\d* .*state_gen=\d+)\r?\n/;
+  const alternate = await runUntil(
+    emu,
+    cwd,
+    ['--chip', 'esp32s3', '--firmware', firmware, '--net', 'user', '--timeout', '15s'],
+    (log) => ready.test(log),
+    17000,
+  );
+  writeFileSync(join(cache, 'esp-emu-s3-boot.log'), alternate);
+  const metric = ready.exec(alternate)?.[1];
+  if (!reachedMain(alternate) || !metric)
+    throw new Error('S3 application did not reach ready in the pinned esp-emu');
+  console.log('s3 esp-emu application boot PASS', metric);
 }
 
 await runEsp32WroomSuite();

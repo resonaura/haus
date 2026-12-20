@@ -112,6 +112,7 @@ static const char *haus_http_status_str(uint16_t code) {
         case 403: return "403 Forbidden";
         case 404: return "404 Not Found";
         case 409: return "409 Conflict";
+        case 428: return "428 Precondition Required";
         case 429: return "429 Too Many Requests";
         case 502: return "502 Bad Gateway";
         case 503: return "503 Service Unavailable";
@@ -142,9 +143,11 @@ static esp_err_t haus_nano_api_dispatch(httpd_req_t *r) {
             body = heap_body;
         }
         size_t got = 0U;
+        const int64_t deadline_us = esp_timer_get_time() + 3000000LL;
         while (got < (size_t)r->content_len) {
             int n = httpd_req_recv(r, body + got, (size_t)r->content_len - got);
-            if (n <= 0) {
+            // Per-read socket timeouts alone allow an indefinite trickle to retain a worker.
+            if (n <= 0 || esp_timer_get_time() >= deadline_us) {
                 haus_zeroize(body, (size_t)r->content_len);
                 free(heap_body);
                 return ESP_FAIL;
@@ -204,8 +207,8 @@ static esp_err_t haus_nano_api_dispatch(httpd_req_t *r) {
 
     bool was_prov = false;
     bool now_prov = false;
-    uint64_t now_ms = (uint64_t)(esp_timer_get_time() / 1000LL);
     if (s->lock) xSemaphoreTake(s->lock, portMAX_DELAY);
+    uint64_t now_ms = (uint64_t)(esp_timer_get_time() / 1000LL);
     was_prov = s->hub->auth.wifi.configured;
     haus_api_handle(s->hub, &req, res, now_ms);
     now_prov = s->hub->auth.wifi.configured;
@@ -229,7 +232,8 @@ static esp_err_t haus_nano_api_dispatch(httpd_req_t *r) {
 #include "requests.h"
 
 static __attribute__((noinline)) bool haus_nano_http_start(haus_nano_http_t *s, haus_hub_t *hub, SemaphoreHandle_t lock,
-                                 esp_netif_t *ap_netif, void (*on_wifi_provisioned)(void)) {
+                                 esp_netif_t *ap_netif, void (*on_wifi_provisioned)(void),
+                                 haus_device_tls_t *tls) {
     memset(s, 0, sizeof(*s));
     s->hub = hub;
     s->lock = lock;
@@ -242,7 +246,8 @@ static __attribute__((noinline)) bool haus_nano_http_start(haus_nano_http_t *s, 
     }
     g_nano_http = s;
 
-    if (!haus_device_tls_load_or_create(hub, &s->tls)) return false;
+    s->tls = *tls;
+    memset(tls, 0, sizeof(*tls));
 
     httpd_ssl_config_t cfg = HTTPD_SSL_CONFIG_DEFAULT();
     cfg.httpd.uri_match_fn = httpd_uri_match_wildcard;

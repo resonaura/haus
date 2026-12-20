@@ -1,13 +1,21 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import { withEmbeddedConfigRevision } from '@haus/core/hub';
 import { translateService } from '../commands.js';
 import { isRecord, type CompatView } from '../types.js';
 import { handleHaRuleManagement } from './hub-ha-rule-management.js';
 import { automationToHaConfig, scriptToHaConfig, toHubTriggerList } from './hub-rule-configs.js';
 import { toHubCondition, toHubStep, toHubTriggers } from './hub-ha-rule-import.js';
 import { handleRuleRpc, searchHubRelated } from './hub-related.js';
-import { haMigration, ruleRecordArray, ruleStepArray } from './hub-rule-transfer.js';
 import {
+  haMigration,
+  ruleRecordArray,
+  ruleStepArray,
+  validateCompactDraft,
+} from './hub-rule-transfer.js';
+import {
+  targetRuleExists,
+  targetEntityIds,
   emptyProjectedRules,
   fetchHubRuleLists,
   haTargetToHub,
@@ -30,20 +38,6 @@ export {
   type ProjectedRules,
 } from './hub-rules-projection.js';
 
-async function targetRuleExists(
-  ctx: HubAutomationsContext,
-  kind: 'automation' | 'script',
-  id: string,
-): Promise<boolean> {
-  const listKey = kind === 'automation' ? 'automations' : 'scripts';
-  const response: unknown = await ctx.api(`/api/${listKey}`);
-  const body = isRecord(response) ? response[listKey] : undefined;
-  if (!Array.isArray(body))
-    throw new Error(`Haus could not verify current ${kind}s before import.`);
-  return body.some((item) => isRecord(item) && item.id === id);
-}
-
-/** Encapsulates Hub scenes, scripts, and automations compat projection and RPC/service routing. */
 export class HubRulesBridge {
   private lists: {
     scenes: HubSceneRecord[];
@@ -57,6 +51,8 @@ export class HubRulesBridge {
       api: (path: string, init?: { method?: string; body?: unknown }) => Promise<unknown>;
       refresh: () => Promise<void>;
       getView: () => CompatView;
+      embeddedRevision?: () => string | undefined;
+      isEmbedded?: () => boolean;
     },
   ) {}
 
@@ -66,7 +62,7 @@ export class HubRulesBridge {
   }
 
   async fetchIfStale(stale: boolean) {
-    return stale ? fetchHubRuleLists(this.deps.api) : undefined;
+    return stale ? fetchHubRuleLists(this.deps.api, this.deps.isEmbedded?.()) : undefined;
   }
 
   applyView(deviceView: CompatView, fetched?: typeof this.lists): CompatView {
@@ -91,7 +87,13 @@ export class HubRulesBridge {
     return mappedId ? (this.projected.sceneConfigs.get(mappedId) ?? null) : null;
   }
 
-  management(input: { method?: unknown; path?: unknown; data?: unknown }) {
+  management(input: {
+    method?: unknown;
+    path?: unknown;
+    data?: unknown;
+    baseRevision?: unknown;
+    createOnly?: unknown;
+  }) {
     return handleRuleManagement(input, this.ctx());
   }
 
@@ -110,7 +112,13 @@ export class HubRulesBridge {
 
 /** Handles HA management REST paths for scenes, automations, and scripts against Hub. */
 export async function handleRuleManagement(
-  input: { method?: unknown; path?: unknown; data?: unknown },
+  input: {
+    method?: unknown;
+    path?: unknown;
+    data?: unknown;
+    baseRevision?: unknown;
+    createOnly?: unknown;
+  },
   ctx: HubAutomationsContext,
 ): Promise<{ handled: true; result: unknown } | { handled: false }> {
   const path = typeof input.path === 'string' ? input.path : '';
@@ -134,15 +142,28 @@ export async function handleRuleManagement(
   const id = decodeURIComponent(rawId);
   const projected = ctx.getProjected();
   const view = ctx.getView();
+  const writePath = (path: string) =>
+    ctx.isEmbedded?.() ? withEmbeddedConfigRevision(path, input.baseRevision) : path;
+  const revision = ctx.embeddedRevision?.();
+  const embedded = ctx.isEmbedded?.() === true;
+  if (
+    embedded &&
+    method === 'POST' &&
+    input.createOnly === true &&
+    (kind === 'scene' ? projected.scenesById.has(id) : projected.automationsById.has(id))
+  )
+    throw new Error('config_revision_conflict');
+  const envelope = (config: Record<string, unknown>) =>
+    revision ? { ...config, _hausConfigRevision: revision } : config;
 
   if (kind === 'scene') {
     if (method === 'GET') {
       const cfg = projected.sceneConfigs.get(id);
       if (!cfg) throw new Error('Scene configuration was not found on this Hub.');
-      return { handled: true, result: cfg };
+      return { handled: true, result: envelope(cfg) };
     }
     if (method === 'DELETE') {
-      await ctx.api(`/api/scenes/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      await ctx.api(writePath(`/api/scenes/${encodeURIComponent(id)}`), { method: 'DELETE' });
       await ctx.refresh();
       return { handled: true, result: { result: 'ok' } };
     }
@@ -151,7 +172,7 @@ export async function handleRuleManagement(
       const entities = isRecord(body.entities) ? body.entities : {};
       const members: HubSceneMember[] = Object.entries(entities).map(([entityId, value]) => ({
         endpointId: view.bindings.get(entityId)?.endpointId ?? entityId,
-        targetState: haTargetToHub(value),
+        targetState: haTargetToHub(value, embedded),
       }));
       const roomIds = new Set(
         Object.keys(entities)
@@ -174,7 +195,7 @@ export async function handleRuleManagement(
       ) {
         throw new Error('The source scene entity ID is invalid.');
       }
-      await ctx.api('/api/scenes', {
+      await ctx.api(writePath('/api/scenes'), {
         method: 'POST',
         body: {
           id,
@@ -197,17 +218,27 @@ export async function handleRuleManagement(
     if (method === 'GET') {
       const rule = projected.automationsById.get(id);
       if (!rule) throw new Error('Automation configuration was not found on this Hub.');
-      return { handled: true, result: automationToHaConfig(rule, view) };
+      if (embedded && rule.readOnly) throw new Error('automation_read_only');
+      return {
+        handled: true,
+        result: envelope(
+          automationToHaConfig(rule, view, embedded ? projected.sceneByEntity : undefined),
+        ),
+      };
     }
     if (method === 'DELETE') {
-      await ctx.api(`/api/automations/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      await ctx.api(writePath(`/api/automations/${encodeURIComponent(id)}`), { method: 'DELETE' });
       await ctx.refresh();
       return { handled: true, result: { result: 'ok' } };
     }
     if (method === 'POST') {
       const body = isRecord(input.data) ? input.data : {};
       const migration = haMigration(body, 'automation');
-      const strict = migration !== undefined;
+      if (embedded) {
+        if (projected.automationsById.get(id)?.readOnly) throw new Error('unsupported_automation');
+        validateCompactDraft(body, id);
+      }
+      const strict = migration !== undefined || embedded;
       const triggerInput = body.triggers ?? body.trigger;
       const triggerBlocks = ruleRecordArray(triggerInput, strict, 'automation_trigger_required');
       const triggers = strict
@@ -228,7 +259,7 @@ export async function handleRuleManagement(
         .map((block) => toHubStep(block, ctx, strict))
         .filter((item): item is Record<string, unknown> => item !== null);
       const existing = projected.automationsById.get(id);
-      if (strict && (existing || (await targetRuleExists(ctx, 'automation', id))))
+      if (migration && (existing || (await targetRuleExists(ctx, 'automation', id))))
         throw new Error('automation_import_target_exists');
       if (strict && actions.length === 0) throw new Error('automation_action_required');
       const existingMigration = isRecord(existing?.metadata?.migration)
@@ -242,14 +273,14 @@ export async function handleRuleManagement(
       ) {
         throw new Error('automation_import_not_cut_over');
       }
-      const enabled = strict
+      const enabled = migration
         ? false
         : typeof body.initial_state === 'boolean'
           ? body.initial_state
           : (existing?.enabled ?? false);
       const haConfig = { ...body };
       delete haConfig._hausMigration;
-      await ctx.api('/api/automations', {
+      await ctx.api(writePath('/api/automations'), {
         method: 'POST',
         body: {
           id,
@@ -338,14 +369,6 @@ export async function handleRuleManagement(
 }
 
 export { handleRuleRpc, searchHubRelated };
-
-function targetEntityIds(target: unknown): string[] {
-  if (!isRecord(target)) return [];
-  if (typeof target.entity_id === 'string') return [target.entity_id];
-  return Array.isArray(target.entity_id)
-    ? target.entity_id.filter((item): item is string => typeof item === 'string')
-    : [];
-}
 
 /** Executes `scene`, `script`, and `automation` service calls against Hub APIs. */
 export async function handleRuleService(
@@ -456,10 +479,16 @@ export async function handleRuleService(
           body: {},
         });
       } else if (service === 'toggle' || service === 'turn_on' || service === 'turn_off') {
-        await ctx.api('/api/automations', {
-          method: 'POST',
-          body: { ...rule, enabled: nextEnabled },
-        });
+        if (ctx.isEmbedded?.() && hubIds.length !== 1) throw new Error('unsupported_automation');
+        await ctx.api(
+          ctx.isEmbedded?.()
+            ? withEmbeddedConfigRevision('/api/automations', message.baseRevision)
+            : '/api/automations',
+          {
+            method: 'POST',
+            body: { ...rule, enabled: nextEnabled },
+          },
+        );
       }
     }
     await ctx.refresh();

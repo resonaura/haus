@@ -95,11 +95,12 @@ inline haus_store_err_t persistDurable(haus_domain_store_t *store, const haus_ac
     return haus_domain_put(store, HAUS_REC_ACTION, key, enc.data(), enc.size(), false, nullptr);
 }
 
-inline void removeDurable(haus_domain_store_t *store, std::uint64_t actionId) {
-    if (store == nullptr || !store->mounted || actionId == 0U) return;
+inline bool removeDurable(haus_domain_store_t *store, std::uint64_t actionId) {
+    if (store == nullptr || !store->mounted || actionId == 0U) return false;
     char key[28];
     makeActionKey(key, actionId);
-    (void)haus_domain_delete(store, HAUS_REC_ACTION, key, nullptr);
+    const auto result = haus_domain_delete(store, HAUS_REC_ACTION, key, nullptr);
+    return result == HAUS_STORE_OK || result == HAUS_STORE_ERR_NOT_FOUND;
 }
 
 } // namespace haus::sched_journal

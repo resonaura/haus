@@ -78,6 +78,19 @@ inline AuthLevel classifyRoute(std::string_view method, std::string_view path) {
     return AuthLevel::Admin;
 }
 
+// Configuration writes participate in optimistic concurrency. Operational commands, pairing,
+// commissioning and history acknowledgement have their own admission and replay rules.
+inline bool configMutation(std::string_view method, std::string_view path) {
+    if (method == "POST")
+        return path == "/api/rooms" || path == "/api/groups" || path == "/api/scenes" ||
+               path == "/api/automations" || path == "/api/schedules" || path == "/api/integrations/mqtt";
+    if (method != "PATCH" && method != "DELETE") return false;
+    return (method == "PATCH" && path == "/api/preferences") ||
+           startsWith(path, "/api/devices/") || startsWith(path, "/api/rooms/") ||
+           startsWith(path, "/api/groups/") || startsWith(path, "/api/scenes/") ||
+           startsWith(path, "/api/automations/") || startsWith(path, "/api/schedules/");
+}
+
 inline bool roleSatisfies(haus_client_role_t role, AuthLevel required) {
     switch (required) {
     case AuthLevel::Public: return true;

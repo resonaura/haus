@@ -18,9 +18,12 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const cc = process.env.CC ?? 'cc';
 const cxx = process.env.CXX ?? 'c++';
 const sanitize = process.env.HAUS_NATIVE_SANITIZE !== '0';
-const sanitizers = sanitize
-  ? ['-fsanitize=address,undefined', '-fno-sanitize-recover=undefined', '-fno-omit-frame-pointer']
-  : [];
+const threadSanitizer = process.env.HAUS_NATIVE_SANITIZE === 'thread';
+const sanitizers = threadSanitizer
+  ? ['-fsanitize=thread', '-fno-omit-frame-pointer']
+  : sanitize
+    ? ['-fsanitize=address,undefined', '-fno-sanitize-recover=undefined', '-fno-omit-frame-pointer']
+    : [];
 const includes = [`-I${join(root, 'include')}`, `-I${join(root, 'generated')}`];
 const warnings = ['-Wall', '-Wextra', '-Werror', '-pedantic'];
 const cases = buildCases(root, cc, cxx);
@@ -117,6 +120,6 @@ try {
   rmSync(out, { recursive: true, force: true });
 }
 console.log(
-  `${selected.length - failed}/${selected.length} native host tests passed${sanitize ? ' (ASan+UBSan)' : ' (no sanitizers)'}`,
+  `${selected.length - failed}/${selected.length} native host tests passed${threadSanitizer ? ' (TSan)' : sanitize ? ' (ASan+UBSan)' : ' (no sanitizers)'}`,
 );
 process.exit(failed === 0 ? 0 : 1);

@@ -7,6 +7,8 @@ export interface ManagementRequest {
   readonly method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   readonly path: string;
   readonly data?: unknown;
+  readonly baseRevision?: string;
+  readonly createOnly?: boolean;
 }
 
 export interface ManagementPort {
@@ -59,12 +61,23 @@ export function validateEditableConfig(kind: EditableKind, config: EditableConfi
   return name;
 }
 
-export function readEditableConfig(
+export async function readEditableDraft(port: ManagementPort, kind: EditableKind, id: string) {
+  const { _hausConfigRevision, ...config } = await port.management<EditableConfig>({
+    method: 'GET',
+    path: editableConfigPath(kind, id),
+  });
+  return {
+    config,
+    baseRevision: typeof _hausConfigRevision === 'string' ? _hausConfigRevision : undefined,
+  };
+}
+
+export async function readEditableConfig(
   port: ManagementPort,
   kind: EditableKind,
   id: string,
 ): Promise<EditableConfig> {
-  return port.management<EditableConfig>({ method: 'GET', path: editableConfigPath(kind, id) });
+  return (await readEditableDraft(port, kind, id)).config;
 }
 
 export async function saveEditableConfig(
@@ -73,10 +86,11 @@ export async function saveEditableConfig(
   id: string,
   config: EditableConfig,
   original?: EditableConfig,
+  baseRevision?: string,
 ): Promise<void> {
   const name = validateEditableConfig(kind, config);
   const path = editableConfigPath(kind, id);
-  if (original) {
+  if (original && !baseRevision) {
     const current = await readEditableConfig(port, kind, id);
     if (canonicalConfigJson(current) !== canonicalConfigJson(original)) {
       throw new Error(
@@ -87,6 +101,7 @@ export async function saveEditableConfig(
   await port.management({
     method: 'POST',
     path,
+    ...(baseRevision ? { baseRevision, ...(!original ? { createOnly: true } : {}) } : {}),
     data: { ...config, [kind === 'scene' ? 'name' : 'alias']: name },
   });
 }
@@ -95,8 +110,13 @@ export async function deleteEditableConfig(
   port: ManagementPort,
   kind: EditableKind,
   id: string,
+  baseRevision?: string,
 ): Promise<void> {
-  await port.management({ method: 'DELETE', path: editableConfigPath(kind, id) });
+  await port.management({
+    method: 'DELETE',
+    path: editableConfigPath(kind, id),
+    ...(baseRevision ? { baseRevision } : {}),
+  });
 }
 
 export async function cutoverHaAutomation(

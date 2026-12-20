@@ -23,6 +23,7 @@ struct NorFlash {
     std::uint32_t sectorSize = 4096U;
     std::uint32_t sectorCount = 16U;
     std::vector<std::uint8_t> mem;
+    bool rejectWrites = false;
     explicit NorFlash(std::uint32_t secs = 16U) : sectorCount(secs), mem(secs * 4096U, 0xffU) {}
 
     haus_block_flash_ops_t ops() {
@@ -35,7 +36,7 @@ struct NorFlash {
                 },
                 [](void *c, uint32_t off, const uint8_t *src, size_t len) -> bool {
                     auto &f = *static_cast<NorFlash *>(c);
-                    if (off + len > f.mem.size()) return false;
+                    if (f.rejectWrites || off + len > f.mem.size()) return false;
                     for (size_t i = 0U; i < len; ++i) f.mem[off + i] &= src[i];
                     return true;
                 },
@@ -382,6 +383,50 @@ void testDurablePersistenceAndRebootRecovery() {
     assert(haus_domain_restore(&store3, bak.data(), bakLen) == HAUS_STORE_OK);
 }
 
+void testDurableFlashFailureAtDispatchAndCancel() {
+    NorFlash flash;
+    std::uint8_t key[HAUS_TRUST_KEY_BYTES]{1U};
+    haus_domain_store_t store{};
+    assert(haus_domain_mount(&store, flash.ops(), HAUS_DOMAIN_PROD, key) == HAUS_STORE_OK);
+    haus_exec_t ex{};
+    haus_exec_init(&ex, nullptr, nullptr, 1U, 2U, 5U);
+    auto toggle = makeCmd(1U, 3U, 0, HAUS_PRIO_INTERACTIVE, 1U, HAUS_EXEC_FLAG_DURABLE);
+    haus_action_reason_t reason = HAUS_ACT_REASON_NONE;
+    std::uint64_t id = 0U;
+    assert(haus_exec_submit(&ex, &toggle, 100U, &id, &reason) == HAUS_ACT_REJECTED);
+    assert(reason == HAUS_ACT_REASON_STORAGE_FULL && id == 0U);
+    haus_exec_init(&ex, nullptr, &store, 1U, 2U, 5U);
+    assert(haus_exec_submit(&ex, &toggle, 100U, &id, nullptr) == HAUS_ACT_QUEUED);
+
+    flash.rejectWrites = true;
+    assert(!haus_exec_cancel(&ex, id, 101U, &reason) && reason == HAUS_ACT_REASON_STORAGE_FULL);
+    haus_action_t snap{};
+    assert(haus_exec_find(&ex, id, &snap) && snap.state == HAUS_ACT_QUEUED);
+    haus_exec_dispatch_t job{};
+    assert(!haus_exec_dispatch_next(&ex, 102U, &job));
+    assert(haus_exec_find(&ex, id, &snap) && snap.state == HAUS_ACT_FAILED &&
+           snap.reason == HAUS_ACT_REASON_STORAGE_FULL && snap.attempts == 0U);
+    assert(ex.stats.durable_active == 1U && haus_exec_verify_accounting(&ex));
+
+    // The old record is still queued in flash. A reboot must never replay it.
+    NorFlash interrupted = flash;
+    haus_domain_store_t rebootStore{};
+    assert(haus_domain_mount(&rebootStore, interrupted.ops(), HAUS_DOMAIN_PROD, key) == HAUS_STORE_OK);
+    haus_exec_t reboot{};
+    haus_exec_init(&reboot, nullptr, &rebootStore, 2U, 2U, 6U);
+    assert(haus_exec_recover(&reboot, 0U, nullptr, nullptr) == 1U);
+    assert(haus_exec_find(&reboot, id, &snap) && snap.state == HAUS_ACT_UNKNOWN &&
+           snap.reason == HAUS_ACT_REASON_REBOOT_INTERRUPTED);
+    assert(!haus_exec_dispatch_next(&reboot, 1U, &job) && haus_exec_verify_accounting(&reboot));
+
+    flash.rejectWrites = false;
+    assert(haus_exec_expire_sweep(&ex, 2102U) == 0U);
+    assert(ex.stats.durable_active == 0U && haus_exec_verify_accounting(&ex));
+    assert(haus_domain_mount(&rebootStore, flash.ops(), HAUS_DOMAIN_PROD, key) == HAUS_STORE_OK);
+    haus_exec_init(&reboot, nullptr, &rebootStore, 2U, 2U, 6U);
+    assert(haus_exec_recover(&reboot, 0U, nullptr, nullptr) == 0U);
+}
+
 void testSaturationAndZeroLossAccounting() {
     haus_net_scheduler_t net{};
     haus_net_scheduler_init(&net);
@@ -430,6 +475,7 @@ int main() {
     testPerDeviceOrderingSlowIsolationAndAdaptiveConcurrency();
     testSupersessionIdempotencyCancelRemovalAndLateCallbacks();
     testDurablePersistenceAndRebootRecovery();
+    testDurableFlashFailureAtDispatchAndCancel();
     testSaturationAndZeroLossAccounting();
     std::printf("sched-exec PASS (sizeof(haus_action_t)=%zu sizeof(haus_exec_t)=%zu cap=%u durable=%u)\n",
                 sizeof(haus_action_t), sizeof(haus_exec_t), static_cast<unsigned>(HAUS_EXEC_QUEUE_CAP),

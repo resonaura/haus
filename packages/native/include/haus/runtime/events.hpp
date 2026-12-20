@@ -27,14 +27,6 @@ namespace haus::hub_detail {
 
 inline constexpr std::uint32_t kMaxDrainBatch = HAUS_EVENT_QUEUE_CAP * 2U;
 
-inline void maybeFreeAutoIndex(haus_hub_t &h) {
-    if (h.auto_index != nullptr && h.automations.trig_used == 0U) {
-        std::free(h.auto_index);
-        h.auto_index = nullptr;
-        h.auto_index_dirty = false;
-    }
-}
-
 inline void maybeFreeEventRing(haus_hub_t &h) {
     if (h.event_ring == nullptr) return;
     if (h.event_ring->count == 0U && h.event_ring->overflow_dev_count == 0U && !h.event_ring->overflow_all_devices &&
@@ -153,11 +145,19 @@ inline void recordOverflowDevice(haus_event_ring_t &ring, std::uint32_t devId, b
     }
 }
 
+// A failed recovery enqueue must not leave polling at its normal (possibly hours long) interval.
+inline void retryPoll(haus_hub_t &h, std::uint32_t id, std::uint64_t now) {
+    for (auto &p : h.sched.polls)
+        if (p.in_use && (!id || p.endpoint_id == id) && p.next_due_ms > now) p.next_due_ms = now;
+}
+
 inline bool enqueueStateEventImpl(haus_hub_t &h, const haus_state_event_t &ev) {
     if (ev.kind != HAUS_STATE_EV_DEVICE && ev.kind != HAUS_STATE_EV_MATTER_ON_OFF) return false;
     auto *ring = ensureEventRing(h);
     if (ring == nullptr) {
         ++h.event_stats.queue_overflows;
+        retryPoll(h, ev.kind == HAUS_STATE_EV_DEVICE ? ev.device_id : 0U, h.clock.mono_ms);
+        haus_diag_record(&h.diag, h.clock.mono_ms, HAUS_DIAG_SUBSYS_AUTO, HAUS_DIAG_EVENT_OVERFLOW, 1);
         return false;
     }
     if (ring->count >= HAUS_EVENT_QUEUE_CAP) {
@@ -186,6 +186,7 @@ inline void scheduleOverflowReconcileImpl(haus_hub_t &h, std::uint32_t droppedCo
     if (deviceId != 0U && !reconcileAll) {
         if (enqueuePollOp(h, deviceId, HAUS_PRIO_EVENT, HAUS_EXEC_OP_RECONCILE, HAUS_ACTOR_SYSTEM_RECOVERY, nowMs))
             ++h.event_stats.overflow_reconciles;
+        else retryPoll(h, deviceId, nowMs);
         return;
     }
     for (const auto &d : h.devices.slots) {
@@ -193,6 +194,7 @@ inline void scheduleOverflowReconcileImpl(haus_hub_t &h, std::uint32_t droppedCo
         if (reconcileMatter && !reconcileAll && !isMatterProto(d.proto)) continue;
         if (enqueuePollOp(h, d.device_id, HAUS_PRIO_EVENT, HAUS_EXEC_OP_RECONCILE, HAUS_ACTOR_SYSTEM_RECOVERY, nowMs))
             ++h.event_stats.overflow_reconciles;
+        else retryPoll(h, d.device_id, nowMs);
     }
 }
 

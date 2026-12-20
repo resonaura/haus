@@ -1,17 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-/**
- * Genuine Cross-Language Secure Nano Vertical Slice (Wave 1 §8 & §9).
- *
- * Spawns the real C++23 Haus Nano runtime (`nano-tls-server`) over real file-backed NOR flash
- * and OpenSSL TLS 1.2/1.3 sockets, runs real loopback Shelly Gen2 & WLED HTTP mock devices,
- * and drives all 14 Wave 1 §9 stages using real TypeScript client production modules:
- *   - `parseDiscoveredHub()` (`@haus/core/pairing`)
- *   - `parseCapabilityManifest()` & `CapabilityNegotiator` (`@haus/core/capabilities`)
- *   - `parseDevices()` (`@haus/host/hub/types`)
- *   - `HubStateSync` (`@haus/host/hub/management/hub-sync`)
- *   - `KvSyncReplicaStore` & `createKvCapabilityCache` (file-backed persistent KV store)
- */
+// Wave 1 §9 cross-language journeys use the real C++ runtime, file-backed flash,
+// pinned TLS, loopback Shelly/WLED peers and production sync and pairing modules.
 
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -29,6 +19,7 @@ import {
   makePinnedApiGet,
   openFileKv,
   pinnedHttps,
+  versionedPath,
   startMockLanDevices,
 } from './nano-slice-harness.js';
 
@@ -346,8 +337,15 @@ describe('Secure Nano vertical slice over real TLS + real HAUS client contracts'
     expect(st1After?.optimistic).toBe(false);
     expect(st1After?.on).toBe(true);
 
-    const post = (path: string, body: unknown, bearer = adminToken) =>
-      pinnedHttps(boot.staPort, boot.certPem, { method: 'POST', path, bearer, body });
+    const post = async (path: string, body: unknown, bearer = adminToken) =>
+      pinnedHttps(boot.staPort, boot.certPem, {
+        method: 'POST',
+        path: /^\/api\/(rooms|groups|schedules|scenes|automations)$/.test(path)
+          ? await versionedPath(boot, path, bearer)
+          : path,
+        bearer,
+        body,
+      });
     const get = (path: string, bearer = adminToken) =>
       pinnedHttps(boot.staPort, boot.certPem, { path, bearer });
 
@@ -414,6 +412,17 @@ describe('Secure Nano vertical slice over real TLS + real HAUS client contracts'
     expect((await proc.command('poll 1')).ok).toBe(true);
     expect(lan.state.wledOn).toBe(false);
 
+    const alias = {
+      id: 'rule-office_2026',
+      name: 'Office',
+      enabled: false,
+      triggerEndpointId: 1,
+      sceneId: 1,
+    };
+    expect((await post('/api/automations', alias)).status).toBe(201);
+    expect((await post('/api/automations', { ...alias, triggerTo: 2 })).status).toBe(400);
+    expect((await post('/api/automations', { ...alias, enabled: 'no' })).status).toBe(400);
+    expect((await post('/api/automations', { ...alias, conditions: [{}] })).status).toBe(400);
     // 14a. Real HubStateSync + KvSyncReplicaStore + /api/sync/ack before reboot.
     const syncStore = new KvSyncReplicaStore(kv);
     const sync1 = new HubStateSync(makePinnedApiGet(boot.staPort, boot.certPem, adminToken), {
@@ -460,9 +469,11 @@ describe('Secure Nano vertical slice over real TLS + real HAUS client contracts'
     expect(postRebootDevs.status).toBe(200);
     expect(parseDevices(postRebootDevs.body)).toHaveLength(2);
     expect(((await get('/api/rooms')).body as { rooms: unknown[] }).rooms).toHaveLength(1);
-    expect(
-      ((await get('/api/automations')).body as { automations: unknown[] }).automations,
-    ).toHaveLength(1);
+    const recovered = ((await get('/api/automations')).body as { automations: unknown[] })
+      .automations;
+    expect(recovered).toHaveLength(2);
+    expect(recovered).toContainEqual(expect.objectContaining(alias));
+    expect(recovered).toContainEqual(expect.objectContaining({ id: 10, actionEndpointId: 2 }));
 
     // 13. Network outage & reconnect reconciliation.
     expect((await proc.command('wifi_down')).lanReady).toBe(false);

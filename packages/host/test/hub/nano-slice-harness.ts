@@ -284,3 +284,9 @@ export function startMockLanDevices() {
     },
   );
 }
+
+export async function versionedPath(boot: BootInfo, path: string, bearer: string) {
+  const heads = await pinnedHttps(boot.staPort, boot.certPem, { path: '/api/sync/heads', bearer });
+  if (heads.status !== 200) throw new Error('Cannot read revision');
+  return path + '?ifConfig=' + (heads.body as { configRevision: string }).configRevision;
+}

@@ -276,7 +276,7 @@ template <Engine E> bool init(E &e, haus_clock_t *clock, haus_diag_ring_t *diag,
     return true;
 }
 
-template <Engine E> bool registerScene(E &e, const haus_scene_t &scene) {
+template <Engine E, typename Persist> bool registerScene(E &e, const haus_scene_t &scene, Persist persist) {
     if (scene.scene_id == 0U || scene.action_count == 0U || scene.action_count > HAUS_MAX_SCENE_ACTIONS)
         return false;
     for (std::uint8_t i = 0; i < scene.action_count; ++i)
@@ -285,15 +285,19 @@ template <Engine E> bool registerScene(E &e, const haus_scene_t &scene) {
     std::uint32_t free = scenes;
     for (std::uint32_t i = 0; i < scenes; ++i) {
         if (e.scene_used[i] != 0U && e.scenes[i].scene_id == scene.scene_id) {
-            e.scenes[i] = scene;
-            return true;
+            free = i;
+            break;
         }
         if (e.scene_used[i] == 0U && free == scenes) free = i;
     }
-    if (free == scenes) return false;
+    if (free == scenes || !persist(free)) return false;
     e.scene_used[free] = 1U;
     e.scenes[free] = scene;
     return true;
+}
+
+template <Engine E> bool registerScene(E &e, const haus_scene_t &scene) {
+    return registerScene(e, scene, [](std::uint32_t) { return true; });
 }
 
 /** Cancels the rule's queued triggers and active runs; returns how many. */
@@ -310,25 +314,39 @@ template <Engine E> std::uint32_t cancelRule(E &e, std::uint32_t rule) {
 }
 
 /** Adds or replaces a rule (replacing cancels its runs first); false when invalid or full. */
-template <Engine E> bool registerRule(E &e, const haus_rule_t &rule) {
+template <Engine E, typename Persist = std::nullptr_t>
+bool registerRule(E &e, const haus_rule_t &rule, Persist persist = nullptr) {
     if (!detail::validRule(rule, detail::cap(e.runs))) return false;
     const std::uint32_t rules = detail::cap(e.rules);
     std::uint32_t free = rules;
     for (std::uint32_t i = 0; i < rules; ++i) {
-        haus_rule_slot_t &slot = e.rules[i];
+        const haus_rule_slot_t &slot = e.rules[i];
         if (slot.in_use != 0U && slot.rule_id == rule.rule_id) {
-            cancelRule(e, rule.rule_id);
-            const auto triggers = static_cast<std::uint16_t>(detail::cap(e.trig_pool) - e.trig_used + slot.trigger_count);
-            const auto conditions = static_cast<std::uint16_t>(detail::cap(e.cond_pool) - e.cond_used + slot.cond_count);
-            const auto steps = static_cast<std::uint16_t>(detail::cap(e.step_pool) - e.step_used + slot.step_count);
-            if (rule.trigger_count > triggers || rule.cond_count > conditions || rule.step_count > steps) return false;
-            detail::release(e, static_cast<std::uint16_t>(i));
-            return detail::store(e, static_cast<std::uint16_t>(i), rule);
+            free = i;
+            break;
         }
         if (slot.in_use == 0U && free == rules) free = i;
     }
     if (free == rules) return false;
-    return detail::store(e, static_cast<std::uint16_t>(free), rule);
+    const auto index = static_cast<std::uint16_t>(free);
+    const auto &old = e.rules[index];
+    const bool replacing = old.in_use != 0U;
+    // The standalone C ABI cancels on a valid replacement attempt, even at capacity.
+    // A transactional Hub edit cancels only when the new definition has committed.
+    if constexpr (std::is_null_pointer_v<Persist>) {
+        if (replacing) cancelRule(e, rule.rule_id);
+    }
+    if (rule.trigger_count > detail::cap(e.trig_pool) - e.trig_used + (replacing ? old.trigger_count : 0U) ||
+        rule.cond_count > detail::cap(e.cond_pool) - e.cond_used + (replacing ? old.cond_count : 0U) ||
+        rule.step_count > detail::cap(e.step_pool) - e.step_used + (replacing ? old.step_count : 0U)) return false;
+    if constexpr (!std::is_null_pointer_v<Persist>) {
+        if (!persist()) return false;
+        if (replacing) cancelRule(e, rule.rule_id);
+    }
+    if (replacing) {
+        detail::release(e, index);
+    }
+    return detail::store(e, index, rule);
 }
 
 template <Engine E> bool unregisterRule(E &e, std::uint32_t rule) {

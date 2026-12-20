@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import {
   deleteEditableConfig,
   instantiateAutomationTemplate,
-  readEditableConfig,
+  readEditableDraft,
   saveEditableConfig,
   type AutomationTemplateContext,
   type EditableConfig,
@@ -35,6 +35,7 @@ export interface EditableEntitySeed {
 
 export interface UnifiedConfigEditorProps {
   readonly kind: EditableKind;
+  readonly configRevision?: string;
   readonly asScreen?: boolean;
   readonly columns?: number;
   readonly entity?: EditableEntitySeed;
@@ -58,6 +59,7 @@ export interface UnifiedConfigEditorProps {
 
 export function UnifiedConfigEditorModal({
   kind,
+  configRevision,
   asScreen = false,
   columns = 3,
   entity,
@@ -79,7 +81,12 @@ export function UnifiedConfigEditorModal({
   onSaved,
 }: UnifiedConfigEditorProps) {
   const [id] = useState(() =>
-    String(entity?.configId || `haus_${Date.now()}_${crypto.randomUUID().slice(0, 8)}`),
+    String(
+      entity?.configId ||
+        (configRevision && kind === 'scene'
+          ? Number.parseInt(crypto.randomUUID().slice(0, 8), 16) || 1
+          : `haus_${Date.now()}_${crypto.randomUUID().slice(0, 8)}`),
+    ),
   );
   const [config, setConfig] = useState<EditableConfig>(() => {
     if (kind === 'scene') {
@@ -99,6 +106,9 @@ export function UnifiedConfigEditorModal({
     };
   });
   const [original, setOriginal] = useState<EditableConfig>();
+  const [baseRevision, setBaseRevision] = useState<string | undefined>(
+    entity ? undefined : configRevision,
+  );
   const [loading, setLoading] = useState(Boolean(entity));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -135,11 +145,12 @@ export function UnifiedConfigEditorModal({
       setLoading(false);
       return;
     }
-    void readEditableConfig(management, kind, id)
-      .then((loaded) => {
+    void readEditableDraft(management, kind, id)
+      .then(({ config: loaded, baseRevision: revision }) => {
         if (!active) return;
         setConfig(loaded);
         setOriginal(loaded);
+        setBaseRevision(revision);
         setJsonText(JSON.stringify(loaded, null, 2));
         if (loaded.use_blueprint) setAdvanced(true);
       })
@@ -196,7 +207,7 @@ export function UnifiedConfigEditorModal({
     }
     setBusy(true);
     try {
-      await saveEditableConfig(management, kind, id, config, original);
+      await saveEditableConfig(management, kind, id, config, original, baseRevision);
       onSaved();
       onClose();
     } catch (reason) {
@@ -209,7 +220,7 @@ export function UnifiedConfigEditorModal({
   const handleDelete = () => {
     if (!management) return;
     setBusy(true);
-    void deleteEditableConfig(management, kind, id)
+    void deleteEditableConfig(management, kind, id, baseRevision)
       .then(() => {
         onSaved();
         onClose();

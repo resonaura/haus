@@ -30,6 +30,7 @@ export interface HubScriptRecord {
 }
 
 export interface HubAutomationRecord {
+  readonly readOnly?: boolean;
   id: string;
   name: string;
   description?: string;
@@ -58,6 +59,8 @@ export interface HubAutomationsContext {
   refresh: () => Promise<void>;
   getView: () => CompatView;
   getProjected: () => ProjectedRules;
+  embeddedRevision?: () => string | undefined;
+  isEmbedded?: () => boolean;
 }
 
 const DOMAIN_PRIORITY = new Map(
@@ -146,7 +149,17 @@ export function hubTargetToHa(
   return out;
 }
 
-export function haTargetToHub(target: unknown): Record<string, unknown> {
+export function haTargetToHub(target: unknown, compact = false): Record<string, unknown> {
+  if (
+    compact &&
+    target !== 'on' &&
+    target !== 'off' &&
+    (!isRecord(target) ||
+      Object.keys(target).some((k) => k !== 'state' && k !== 'brightness') ||
+      ('state' in target && target.state !== 'on' && target.state !== 'off') ||
+      ('brightness' in target && !Number.isInteger(target.brightness)))
+  )
+    throw new Error('unsupported_scene_target');
   if (typeof target === 'string') return { on_off: target === 'on' || target === 'open' };
   if (!isRecord(target)) return {};
   const out: Record<string, unknown> = {};
@@ -311,6 +324,7 @@ export function projectHubRules(input: {
       attributes: {
         id: rule.id,
         friendly_name: rule.name,
+        ...(rule.readOnly ? { read_only: true } : {}),
         mode: rule.mode ?? 'single',
         ...(rule.description ? { description: rule.description } : {}),
         ...(migration?.source === 'home_assistant'
@@ -344,15 +358,18 @@ export function projectHubRules(input: {
   return out;
 }
 
-export async function fetchHubRuleLists(api: HubAutomationsContext['api']): Promise<{
+export async function fetchHubRuleLists(
+  api: HubAutomationsContext['api'],
+  embedded = false,
+): Promise<{
   scenes: HubSceneRecord[];
   scripts: HubScriptRecord[];
   automations: HubAutomationRecord[];
 }> {
   const [scenesBody, scriptsBody, automationsBody] = await Promise.all([
-    api('/api/scenes').catch(() => undefined),
-    api('/api/scripts').catch(() => undefined),
-    api('/api/automations').catch(() => undefined),
+    embedded ? api('/api/scenes') : api('/api/scenes').catch(() => undefined),
+    embedded ? undefined : api('/api/scripts').catch(() => undefined),
+    embedded ? api('/api/automations') : api('/api/automations').catch(() => undefined),
   ]);
   return {
     scenes:
@@ -368,4 +385,25 @@ export async function fetchHubRuleLists(api: HubAutomationsContext['api']): Prom
         ? (automationsBody.automations as HubAutomationRecord[])
         : [],
   };
+}
+
+export async function targetRuleExists(
+  ctx: HubAutomationsContext,
+  kind: 'automation' | 'script',
+  id: string,
+): Promise<boolean> {
+  const listKey = kind === 'automation' ? 'automations' : 'scripts';
+  const response: unknown = await ctx.api(`/api/${listKey}`);
+  const body = isRecord(response) ? response[listKey] : undefined;
+  if (!Array.isArray(body))
+    throw new Error(`Haus could not verify current ${kind}s before import.`);
+  return body.some((item) => isRecord(item) && item.id === id);
+}
+
+export function targetEntityIds(target: unknown): string[] {
+  if (!isRecord(target)) return [];
+  if (typeof target.entity_id === 'string') return [target.entity_id];
+  return Array.isArray(target.entity_id)
+    ? target.entity_id.filter((item): item is string => typeof item === 'string')
+    : [];
 }
