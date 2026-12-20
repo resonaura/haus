@@ -47,7 +47,8 @@ inline AuthLevel classifyRoute(std::string_view method, std::string_view path) {
     if (method == "GET" && path == "/api/auth/identity") return AuthLevel::Public;
     if (method == "POST" &&
         (path == "/api/provisioning/wifi" || path == "/api/auth/challenge" || path == "/api/auth/confirm" ||
-         path == "/api/auth/pair" || path == "/api/auth/resume" || path == "/api/auth/refresh"))
+         path == "/api/auth/pair" || path == "/api/auth/resume" || path == "/api/auth/refresh" ||
+         path == "/api/auth/pq/offer" || path == "/api/auth/pq/complete"))
         return AuthLevel::Public;
 
     // Self-logout is allowed for any authenticated session (revoking another session requires Admin in handler).
@@ -58,6 +59,7 @@ inline AuthLevel classifyRoute(std::string_view method, std::string_view path) {
         (path == "/api/capabilities" || path == "/api/auth/session" || path == "/api/status" ||
          path == "/api/availability" || path == "/api/states" || path == "/api/devices" || path == "/api/endpoints" ||
          path == "/api/rooms" || path == "/api/groups" || path == "/api/scenes" || path == "/api/automations" ||
+         path == "/api/automations/history" ||
          path == "/api/schedules" || path == "/api/preferences" || path == "/api/sync/heads" ||
          path == "/api/sync/changes" || path == "/api/sync/snapshot" || path == "/api/actions" ||
          startsWith(path, "/api/actions/")))
@@ -66,7 +68,9 @@ inline AuthLevel classifyRoute(std::string_view method, std::string_view path) {
     // Operational controls: Member or Admin.
     if (method == "POST" && ((startsWith(path, "/api/devices/") && endsWith(path, "/command")) ||
                              (startsWith(path, "/api/scenes/") && endsWith(path, "/activate")) ||
-                             (startsWith(path, "/api/actions/") && endsWith(path, "/cancel"))))
+                             (startsWith(path, "/api/actions/") && endsWith(path, "/cancel")) ||
+                             (startsWith(path, "/api/automations/") && endsWith(path, "/cancel")) ||
+                             path == "/api/automations/events"))
         return AuthLevel::Member;
 
     // Cluster & durable history acknowledgement: Node or Admin.

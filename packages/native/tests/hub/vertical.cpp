@@ -18,6 +18,7 @@
 
 #include "bounds.hpp"
 #include "persistence.hpp"
+#include "../hap/accessory.hpp"
 #include "haus/api/router.h"
 #include "haus/runtime/hub.h"
 #include "haus/wire/text.hpp"

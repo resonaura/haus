@@ -2,6 +2,7 @@
 import { isRecord } from '../record.js';
 import type { CapabilityId, CapabilityNegotiator } from '../capabilities/index.js';
 import type { ClientSessionView } from '../auth/index.js';
+import { decodeCompactRuleGraph, encodeCompactRuleGraph } from './rule-graph.js';
 
 type Api = (path: string, init?: { method?: string; body?: unknown }) => Promise<unknown>;
 
@@ -22,7 +23,7 @@ export function withEmbeddedConfigRevision(path: string, baseRevision: unknown):
 
 /** Match only compact Hub API operations. Never forward a path or credentials to another origin. */
 const route =
-  /^\/api\/(?:status|availability|diagnostics|preferences|capabilities|states|auth\/(?:identity|session|pairing-requests(?:\/(?:approve|dismiss))?)|sync\/(?:heads|changes|snapshot)|devices(?:\/\d+(?:\/command)?)?|endpoints|rooms(?:\/[a-zA-Z0-9_-]+)?|groups(?:\/[a-zA-Z0-9_-]+)?|scenes(?:\/\d+(?:\/activate)?)?|automations(?:\/[a-zA-Z0-9_-]{1,44})?|schedules(?:\/\d+)?|actions(?:\/(?:scenes\/)?\d+(?:\/cancel)?)?|integrations\/mqtt|commissioning\/(?:hap|matter|requests|integrations))$/;
+  /^\/api\/(?:status|availability|diagnostics|preferences|capabilities|states|auth\/(?:identity|session|pairing-requests(?:\/(?:approve|dismiss))?)|sync\/(?:heads|changes|snapshot)|devices(?:\/\d+(?:\/command)?)?|endpoints|rooms(?:\/[a-zA-Z0-9_-]+)?|groups(?:\/[a-zA-Z0-9_-]+)?|scenes(?:\/\d+(?:\/activate)?)?|automations(?:\/(?:history|events|[a-zA-Z0-9_-]{1,44}(?:\/cancel)?))?|schedules(?:\/\d+)?|actions(?:\/(?:scenes\/)?\d+(?:\/cancel)?)?|integrations\/mqtt|commissioning\/(?:hap|matter|requests|integrations))$/;
 
 function feature(path: string): CapabilityId {
   if (path.startsWith('/api/rooms')) return 'home.rooms';
@@ -56,72 +57,12 @@ function ruleId(value: unknown) {
   }
   return numericId(value);
 }
-function binary(value: unknown) {
-  if (value === 'on' || value === 1 || value === true) return 1;
-  if (value === 'off' || value === 0 || value === false) return 0;
-  throw new Error('unsupported_binary_value');
-}
-// The embedded wire schema has exactly one trigger and one step. Never drop
-// conditions, durations or extra targets on the way to a smaller controller.
 function encodeRule(id: number | string, rule: Record<string, unknown>) {
-  const { triggers, conditions, actions, enabled, mode } = rule;
-  if (
-    !Array.isArray(triggers) ||
-    triggers.length !== 1 ||
-    !isRecord(triggers[0]) ||
-    triggers[0].type !== 'state' ||
-    Object.keys(triggers[0]).some(
-      (key) => !['type', 'endpointId', 'to', 'property'].includes(key),
-    ) ||
-    !(
-      triggers[0].property === undefined ||
-      triggers[0].property === 'state' ||
-      triggers[0].property === 'on_off'
-    ) ||
-    !Array.isArray(actions) ||
-    actions.length !== 1 ||
-    !isRecord(actions[0]) ||
-    actions[0].type !== 'action' ||
-    !isRecord(actions[0].action) ||
-    !isRecord(actions[0].action.payload) ||
-    (conditions !== undefined && (!Array.isArray(conditions) || conditions.length)) ||
-    (mode !== undefined && mode !== 'single') ||
-    typeof enabled !== 'boolean' ||
-    (typeof id === 'number' && id & 0x40000000) ||
-    rule.readOnly === true ||
-    Object.keys(actions[0]).some((key) => key !== 'action' && key !== 'type') ||
-    Object.keys(actions[0].action).some((key) => key !== 'kind' && key !== 'payload') ||
-    (isRecord(rule.metadata) && rule.metadata.migration)
-  )
-    throw new Error('unsupported_automation');
-  const { kind, payload } = actions[0].action;
-  const base = {
-    id,
-    enabled,
-    ...(typeof rule.name === 'string' ? { name: rule.name } : {}),
-    triggerEndpointId: numericId(triggers[0].endpointId),
-    triggerTo: binary(triggers[0].to),
-  };
-  if (kind === 'activate_scene' && Object.keys(payload).length === 1)
-    return { ...base, sceneId: numericId(payload.sceneId) };
-  if (
-    kind !== 'device_command' ||
-    Object.keys(payload).some(
-      (key) => !['endpointId', 'command', 'capability', 'parameters'].includes(key),
-    ) ||
-    (payload.capability !== undefined && payload.capability !== 'on_off') ||
-    (payload.command !== 'turn_on' && payload.command !== 'turn_off') ||
-    (payload.parameters !== undefined &&
-      (!isRecord(payload.parameters) || Object.keys(payload.parameters).length))
-  )
-    throw new Error('unsupported_automation_action');
-  return {
-    ...base,
-    actionEndpointId: numericId(payload.endpointId),
-    actionValue: payload.command === 'turn_on' ? 1 : 0,
-  };
+  return encodeCompactRuleGraph(id, rule);
 }
 function decodeRule(row: Record<string, unknown>) {
+  const graph = decodeCompactRuleGraph(row);
+  if (graph) return graph;
   const action =
     row.sceneId !== undefined
       ? { kind: 'activate_scene', payload: { sceneId: String(row.sceneId) } }
@@ -174,7 +115,8 @@ export async function embeddedOperation(
     path.includes('\\')
   )
     throw new Error('unsupported_embedded_route');
-  const operational = /\/(command|activate|cancel)$/.test(base);
+  const operational =
+    /\/(command|activate|cancel)$/.test(base) || base === '/api/automations/events';
   const privileged =
     base === '/api/diagnostics' ||
     base.startsWith('/api/auth/pairing-requests') ||

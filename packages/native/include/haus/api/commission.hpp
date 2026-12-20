@@ -222,25 +222,60 @@ inline bool commissionPeer(haus_hub_t &hub, std::string_view method, std::string
         if (!claimPairing(hub, body, nowMs, res, code != nullptr, addr, ev.homekit_category)) return true;
         CommissionLease lease(hub);
         auto *work = static_cast<std::uint8_t *>(std::calloc(1U, HAUS_HAP_WORK_BYTES));
+        auto *session = static_cast<haus_hap_session_t *>(std::calloc(1U, sizeof(haus_hap_session_t)));
         haus_hap_peer_t peer{};
+        haus_hap_census_t census{};
+        std::size_t charCount = 0U;
         haus_hap_error_t err{};
-        // Snapshot policy & controller identity so multi-round SRP-6a HAP pairing runs unlocked.
+        // Snapshot policy & controller identity so multi-round SRP-6a HAP pairing and
+        // physical /accessories camera inspection run unlocked.
         const haus_net_policy_t polSnap = hub.policy;
+        const bool cameraDenied = !haus_design_serves(hub.caps.design_mask, HAUS_CAP_CAMERA_LIVE);
         haus_hap_identity_t idSnap = hub.hap_id;
         void (*const unlockFn)(void *) = hub.io_unlock_fn;
         void (*const lockFn)(void *) = hub.io_lock_fn;
         void *const lockCtx = hub.io_lock_ctx;
         if (unlockFn != nullptr) unlockFn(lockCtx);
-        const bool ok = work != nullptr && haus_hap_pair_setup(&polSnap, &addr, &idSnap, code, nullptr, work,
-                                                               HAUS_HAP_WORK_BYTES, &peer, &err);
+        const bool setupOk = work != nullptr && session != nullptr &&
+                             haus_hap_pair_setup(&polSnap, &addr, &idSnap, code, nullptr, work,
+                                                 HAUS_HAP_WORK_BYTES, &peer, &err);
+        bool verifyOk = false, accOk = false;
+        if (setupOk) {
+            verifyOk = haus_hap_pair_verify(&polSnap, &addr, &idSnap, &peer, work, HAUS_HAP_WORK_BYTES,
+                                            nullptr, nullptr, session, &err);
+            if (verifyOk) {
+                accOk = haus_hap_accessories(session, nullptr, 0U, &charCount, &census, &err);
+                if (!accOk || census.accessories == 0U || (cameraDenied && census.camera_services > 0U)) {
+                    (void)haus_hap_pairing_remove(session, idSnap.id, &err);
+                }
+                haus_hap_session_close(session);
+            }
+        }
         if (lockFn != nullptr) lockFn(lockCtx);
         crypto::zeroize(std::span<std::uint8_t>(idSnap.seed, sizeof idSnap.seed));
+        if (session != nullptr) {
+            crypto::zeroize(std::span<std::uint8_t>(session->opaque, sizeof session->opaque));
+            std::free(session);
+        }
         if (work != nullptr) {
             crypto::zeroize(std::span<std::uint8_t>(work, HAUS_HAP_WORK_BYTES));
             std::free(work);
         }
-        if (!hub.booted || !ok) {
+        if (!hub.booted || !setupOk) {
             writeError(res, 502U, "hap_pair_setup_failed");
+            return true;
+        }
+        if (!verifyOk || !accOk || census.accessories == 0U) {
+            writeError(res, 502U, "hap_descriptor_unavailable");
+            return true;
+        }
+        static constexpr const char *kCamSvc[] = {"110"};
+        if (census.camera_services > 0U) {
+            ev.hap_services = kCamSvc;
+            ev.hap_service_count = 1U;
+        }
+        if (haus_camera_refusal(hub.caps.design_mask, &ev) != 0U) {
+            writeError(res, 409U, "capability_unavailable", "capability", "camera.live");
             return true;
         }
         haus_hub_device_spec_t spec{};
@@ -250,9 +285,14 @@ inline bool commissionPeer(haus_hub_t &hub, std::string_view method, std::string
         spec.stable_id = peer.id;
         spec.hap_aid = static_cast<std::uint64_t>(aid);
         spec.hap_iid = static_cast<std::uint64_t>(iid);
+        spec.camera_evidence = &ev;
         std::uint32_t assigned = 0U;
-        if (haus_hub_device_add(&hub, &spec, nowMs, &assigned, nullptr) != HAUS_ADMIT_OK ||
-            !haus_hub_hap_store_peer(&hub, assigned, &peer)) {
+        const haus_admit_result_t adm = haus_hub_device_add(&hub, &spec, nowMs, &assigned, nullptr);
+        if (adm == HAUS_ADMIT_CAMERA_REFUSED) {
+            writeError(res, 409U, "capability_unavailable", "capability", "camera.live");
+            return true;
+        }
+        if (adm != HAUS_ADMIT_OK || !haus_hub_hap_store_peer(&hub, assigned, &peer)) {
             if (assigned) (void)haus_hub_device_remove(&hub, assigned);
             writeError(res, 500U, "hap_store_failed");
             return true;

@@ -31,6 +31,7 @@ struct Options {
     bool oversize = false;       // the answer to a read comes in a frame claiming 1025 bytes
     bool status207 = false;      // writes refused per item with -70402
     std::size_t bridged = 1U;    // accessories in the database
+    bool includeCamera = true;   // include HAP service 0x110 (Camera RTP Stream Management)
 };
 
 struct Pairing {

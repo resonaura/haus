@@ -72,7 +72,7 @@ inline std::string Accessory::database() const {
                "{\"iid\":11,\"type\":\"8\",\"perms\":[\"pr\",\"pw\",\"ev\"],\"format\":\"int\",\"value\":50,"
                "\"minValue\":0,\"maxValue\":100,\"unit\":\"percentage\",\"valid-values\":[0,50,100]},"
                "{\"iid\":12,\"type\":\"23\",\"perms\":[\"pr\"],\"format\":\"string\",\"value\":\"Lamp\"}]}";
-        if (a == 1U) // a camera's stream management, which no table here should hold
+        if (a == 1U && opt.includeCamera) // a camera's stream management, which no table here should hold
             out += ",{\"iid\":20,\"type\":\"110\",\"characteristics\":["
                    "{\"iid\":21,\"type\":\"114\",\"perms\":[\"pr\"],\"format\":\"tlv8\",\"value\":\"AQ==\"}]}";
         out += "]}";

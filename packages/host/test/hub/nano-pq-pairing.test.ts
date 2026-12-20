@@ -19,8 +19,8 @@ import {
   HAUS_PQ_SUITE_ID,
   respondToHybridOffer,
   type HybridPairingOffer,
-} from '../../../../apps/hub/src/auth/pq-pairing.ts';
-import { ensureNanoTlsServerBinary, NanoProcess, pinnedHttps } from './nano-slice-harness.ts';
+} from '../../../../apps/hub/src/auth/pq-pairing.js';
+import { ensureNanoTlsServerBinary, NanoProcess, pinnedHttps } from './nano-slice-harness.js';
 
 describe('Nano hybrid post-quantum pairing interoperability (haus-pq-v1)', () => {
   const workDir = mkdtempSync(join(tmpdir(), 'haus-nano-pq-'));

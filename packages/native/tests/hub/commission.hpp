@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 // Include beside callApi in the isolated Hub vertical test.
+
 haus_api_response_t versionedWrite(haus_hub_t &hub, const char *path, const char *body,
                                    const char *bearer, std::uint64_t nowMs) {
     const auto query = "ifConfig=" + std::to_string(hub.store.next_seq - 1U);
@@ -41,4 +42,38 @@ void checkPrompt(haus_hub_t &hub, const char *token) {
     assert(respond(9005U) == 409U && hub.pairing.id == id);
     assert(respond(9004U) == 201U && !hub.pairing.id);
     assert(respond(9004U) == 409U && !hub.commissioning_busy);
+
+    // A09 physical HAP camera evidence: caller spoofs homekitCategory=5 (lightbulb),
+    // but physical /accessories exposes service 0x110 -> Nano must unpair and return 409.
+    {
+        hapt::Options camOpt{};
+        camOpt.id = "AA:BB:CC:DD:EE:01";
+        camOpt.code = "031-45-154";
+        camOpt.includeCamera = true;
+        hapt::Accessory cam(camOpt);
+        cam.start(2); // 1: Pair Setup, 2: Pair Verify + GET /accessories + remove pairing
+        const std::string body = R"({"host":"127.0.0.1","port":)" + std::to_string(cam.port()) +
+                                 R"(,"setupCode":"031-45-154","homekitCategory":5,"hapAid":1,"hapIid":10})";
+        const auto rCam = callApi(hub, "POST", "/api/commissioning/hap", body.c_str(), token);
+        cam.join();
+        assert(rCam.status == 409U);
+        assert(std::string_view(rCam.body, rCam.body_len).find("camera.live") != std::string_view::npos);
+        assert(cam.verified == 1 && cam.pairings.empty());
+    }
+    // Non-camera physical HAP accessory passes Pair Setup + Pair Verify + /accessories inspection.
+    {
+        hapt::Options lampOpt{};
+        lampOpt.id = "AA:BB:CC:DD:EE:02";
+        lampOpt.code = "031-45-154";
+        lampOpt.includeCamera = false;
+        hapt::Accessory lamp(lampOpt);
+        lamp.start(2);
+        const std::string body = R"({"host":"127.0.0.1","port":)" + std::to_string(lamp.port()) +
+                                 R"(,"setupCode":"031-45-154","homekitCategory":5,"hapAid":1,"hapIid":10,"name":"HAP Lamp"})";
+        const auto rLamp = callApi(hub, "POST", "/api/commissioning/hap", body.c_str(), token);
+        lamp.join();
+        assert(rLamp.status == 201U);
+        assert(std::string_view(rLamp.body, rLamp.body_len).find("\"paired\":true") != std::string_view::npos);
+        assert(lamp.verified == 1 && lamp.pairings.size() == 1U);
+    }
 }
