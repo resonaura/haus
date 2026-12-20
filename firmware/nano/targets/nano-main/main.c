@@ -13,6 +13,7 @@
 #include <string.h>
 
 #include "sdkconfig.h"
+#include "prod_guards.h"
 #if CONFIG_IDF_TARGET_ESP32 || CONFIG_IDF_TARGET_ESP32S3
 #include "bootloader_random.h"
 #endif
@@ -326,8 +327,13 @@ static __attribute__((noinline)) void nano_boot_hub_and_banner(uint64_t now_ms) 
     memset(&hcfg, 0, sizeof(hcfg));
     (void)haus_esp_domain_bind(&g_domain_ctx, &hcfg.domain_flash);
     (void)haus_esp_journal_bind(&g_journal_ctx, &hcfg.journal_flash);
+#if defined(HAUS_PROD_BUILD) && HAUS_PROD_BUILD
+    hcfg.trust_domain = HAUS_DOMAIN_PROD;
+    hcfg.nvs_encrypted = nvs.nvs_encryption_compiled;
+#else
     hcfg.trust_domain = nvs.nvs_encryption_compiled ? HAUS_DOMAIN_PROD : HAUS_DOMAIN_DEV;
     hcfg.nvs_encrypted = nvs.nvs_encryption_compiled;
+#endif
     if (!load_or_create_storage_key(hcfg.storage_key, hcfg.nvs_encrypted, hcfg.trust_domain)) abort();
     hcfg.on_live = haus_nano_live_broadcast;
     hcfg.live_ctx = &g_http;
@@ -419,11 +425,12 @@ void app_main(void) {
     g_boot_ready_ms = (uint32_t)(esp_timer_get_time() / 1000LL);
     report_metrics("boot", (int)HAUS_MEM_STAGE_BOOT);
 
-    if (!haus_nano_workers_start(&g_workers, g_hub, g_hub_lock))
-        printf("haus execution workers degraded\n");
-    if (!tls_ready || !haus_nano_http_start(&g_http, g_hub, g_hub_lock, g_ap_netif, on_wifi_provisioned_cb, &tls))
-        printf("haus security: HTTPS unavailable\n");
+    const bool workers_ok = haus_nano_workers_start(&g_workers, g_hub, g_hub_lock);
+    if (!workers_ok) printf("haus execution workers degraded\n");
+    const bool http_ok = tls_ready && haus_nano_http_start(&g_http, g_hub, g_hub_lock, g_ap_netif, on_wifi_provisioned_cb, &tls);
     haus_device_tls_free(&tls);
+    if (!http_ok) printf("haus security: HTTPS unavailable\n");
+    haus_ota_boot_confirm(http_ok && workers_ok);
     if (g_hub->auth.wifi.configured) {
         start_wifi_sta_with_creds();
     } else {

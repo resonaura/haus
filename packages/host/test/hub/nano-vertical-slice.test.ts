@@ -235,7 +235,7 @@ describe('Secure Nano vertical slice over real TLS + real HAUS client contracts'
       'hardware-missing',
     );
     expect(parsedManifest?.capabilities.find((c) => c.id === 'security.pqPairing')?.state).toBe(
-      'not-compiled',
+      'available',
     );
     expect(capNegotiator.view('camera.live').presentation).toBe('hidden');
     expect(capNegotiator.view('radio.bluetooth').presentation).toBe('hidden');

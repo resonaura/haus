@@ -58,6 +58,7 @@ typedef struct {
     haus_live_slot_t clients[HAUS_NANO_MAX_WS_CLIENTS];
     uint32_t rejected;
     atomic_uint completion_errors;
+    bool pq_busy;
     void (*on_wifi_provisioned)(void);
 } haus_nano_http_t;
 
@@ -121,10 +122,19 @@ static const char *haus_http_status_str(uint16_t code) {
     }
 }
 
+static bool haus_uri_is_pq_complete(const char *uri) {
+    return uri && strcmp(uri, "/api/auth/pq/complete") == 0;
+}
+
+static bool haus_uri_is_pq(const char *uri) {
+    return uri && strncmp(uri, "/api/auth/pq/", 13U) == 0;
+}
+
 static esp_err_t haus_nano_api_dispatch(httpd_req_t *r) {
     haus_nano_http_t *s = (haus_nano_http_t *)r->user_ctx;
     if (!s || !s->hub) return httpd_resp_send_500(r);
-    if (r->content_len > HAUS_API_MAX_REQ_BODY) {
+    const size_t max_body = haus_uri_is_pq_complete(r->uri) ? HAUS_API_MAX_PQ_REQ_BODY : HAUS_API_MAX_REQ_BODY;
+    if (r->content_len > max_body) {
         httpd_resp_set_status(r, "413 Payload Too Large");
         return httpd_resp_sendstr(r, "{\"error\":\"payload_too_large\"}");
     }

@@ -167,28 +167,26 @@ export function buildCases(root: string, cc: string, cxx: string): Case[] {
   const cameraUnit: Unit = { compiler: cxx, flags: embedded, source: 'src/camera/camera.cpp' };
 
   const hubMods =
-    'hub,cluster,api,auth,domain,journal,sha256,snapshot,pairing,hap,esphome,http,lan,tuya,mqtt,mdns,policy,pool,protocols,admission,camera,runtime,state,scheduler,sched,recovery,automation,clock,diag'.split(
+    'hub,cluster,api,auth,domain,journal,sha256,snapshot,pairing,hap,esphome,http,lan,tuya,mqtt,mdns,policy,pool,protocols,admission,camera,runtime,state,scheduler,sched,recovery,automation,clock,diag,pq'.split(
       ',',
     );
+  const pqInc = ['-isystem', join(root, 'vendor'), '-isystem', join(root, 'vendor/pqca')];
+  const pqCUnits: Unit[] = ['src/pq/pq_mlkem.c', 'src/pq/pq_mldsa.c'].map((source) => ({
+    compiler: cc,
+    flags: ['-std=c99', '-Os', ...pqInc],
+    source,
+  }));
   const makeUnits = (mods: readonly string[], extra: string[] = []): Unit[] =>
     mods.map((source): Unit => ({ compiler: cxx, flags: [...embedded, ...extra], source }));
   const makeHubUnits = (extra: string[] = []): Unit[] =>
-    [
-      ...hubMods.map((m) => `src/${m}/${m}.cpp`),
-      'platform/posix/net.cpp',
-      'platform/posix/entropy.cpp',
-    ]
+    [...hubMods.map((m) => `src/${m}/${m}.cpp`), 'platform/posix/net.cpp', 'platform/posix/entropy.cpp']
       .map((source): Unit => ({
         compiler: cxx,
-        flags: [...embedded, '-DHAUS_DRV_ALL', ...extra],
+        flags: [...embedded, '-DHAUS_DRV_ALL', ...(source === 'src/pq/pq.cpp' ? pqInc : []), ...extra],
         source,
       }))
-      .concat([
-        {
-          compiler: cxx,
-          flags: [...embedded, ...openssl.cflags, ...extra],
-          source: 'platform/openssl/crypto.cpp',
-        },
+      .concat(pqCUnits, [
+        { compiler: cxx, flags: [...embedded, ...openssl.cflags, ...extra], source: 'platform/openssl/crypto.cpp' },
       ]);
   const hubUnits = makeHubUnits();
   const schedExecMods = [
@@ -202,36 +200,15 @@ export function buildCases(root: string, cc: string, cxx: string): Case[] {
   ];
   const makeSchedExecUnits = (extra: string[] = []): Unit[] => [
     ...makeUnits(schedExecMods, extra),
-    {
-      compiler: cxx,
-      flags: [...embedded, ...openssl.cflags, ...extra],
-      source: 'platform/openssl/crypto.cpp',
-    },
+    { compiler: cxx, flags: [...embedded, ...openssl.cflags, ...extra], source: 'platform/openssl/crypto.cpp' },
   ];
 
   return [
     { name: 'caps-c11', compiler: cc, flags: ['-std=c11'], sources: ['tests/caps.c'] },
     { name: 'caps-cxx23', compiler: cxx, flags: ['-std=c++23'], sources: ['tests/caps.cpp'] },
-    {
-      name: 'camera-c11',
-      compiler: cc,
-      flags: ['-std=c11'],
-      sources: ['tests/camera.c'],
-      units: [cameraUnit],
-    },
-    {
-      name: 'camera-cxx23',
-      compiler: cxx,
-      flags: ['-std=c++23', '-x', 'c++'],
-      sources: ['tests/camera.c'],
-      units: [cameraUnit],
-    },
-    {
-      name: 'target-esp32',
-      compiler: cc,
-      flags: ['-std=c11', '-DESP_PLATFORM', `-I${join(root, 'tests/target')}`],
-      sources: ['tests/target.c'],
-    },
+    { name: 'camera-c11', compiler: cc, flags: ['-std=c11'], sources: ['tests/camera.c'], units: [cameraUnit] },
+    { name: 'camera-cxx23', compiler: cxx, flags: ['-std=c++23', '-x', 'c++'], sources: ['tests/camera.c'], units: [cameraUnit] },
+    { name: 'target-esp32', compiler: cc, flags: ['-std=c11', '-DESP_PLATFORM', `-I${join(root, 'tests/target')}`], sources: ['tests/target.c'] },
     diff('scheduler', migrated.scheduler, []),
     diff('scheduler-small', migrated.scheduler, [
       '-DHAUS_SCHED_TASK_CAP=8U',
@@ -398,6 +375,14 @@ export function buildCases(root: string, cc: string, cxx: string): Case[] {
       flags: ['-std=c++23', '-DHAUS_EMBEDDED_COMPACT', ...openssl.cflags],
       sources: ['tests/sched/exec.cpp'],
       units: makeSchedExecUnits(['-DHAUS_EMBEDDED_COMPACT']),
+      libs: openssl.libs,
+    },
+    {
+      name: 'pq',
+      compiler: cxx,
+      flags: ['-std=c++23', '-pthread', '-DHAUS_DRV_ALL', ...openssl.cflags],
+      sources: ['tests/crypto/pq.cpp'],
+      units: hubUnits,
       libs: openssl.libs,
     },
     {

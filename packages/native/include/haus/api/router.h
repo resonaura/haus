@@ -19,6 +19,7 @@ extern "C" {
 #endif
 
 #define HAUS_API_MAX_REQ_BODY 2048U
+#define HAUS_API_MAX_PQ_REQ_BODY 12288U
 #define HAUS_API_MAX_RESP_BODY 8192U
 
 typedef struct {

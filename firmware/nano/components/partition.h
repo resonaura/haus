@@ -119,14 +119,19 @@ static inline esp_err_t haus_nvs_init_safe(haus_nvs_posture_t *out_posture) {
         esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_NVS_KEYS,
                                  NULL);
     if (!keys_part) return ESP_ERR_NVS_KEYS_NOT_INITIALIZED;
+#if defined(HAUS_PROD_BUILD) && HAUS_PROD_BUILD
+    if (!keys_part->encrypted) return ESP_ERR_NVS_KEYS_NOT_INITIALIZED;
+#endif
     nvs_sec_cfg_t sec_cfg;
     esp_err_t err = nvs_flash_read_security_cfg(keys_part, &sec_cfg);
     if (err != ESP_OK) return err;
     err = nvs_flash_secure_init(&sec_cfg);
+#if !defined(HAUS_PROD_BUILD) || !HAUS_PROD_BUILD
     if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
         err = nvs_flash_erase();
         if (err == ESP_OK) err = nvs_flash_secure_init(&sec_cfg);
     }
+#endif
     haus_zeroize(&sec_cfg, sizeof(sec_cfg));
     return err;
 #else

@@ -4,8 +4,8 @@
 #include "haus/api/domain.hpp"
 #include "haus/api/handlers.hpp"
 #include "haus/api/manifest.hpp"
+#include "haus/api/pq.hpp"
 #include "haus/api/sync.hpp"
-
 #include "haus/caps.h"
 #include "haus/crypto/secure.hpp"
 
@@ -84,71 +84,71 @@ void handleDevices(haus_hub_t &hub, std::string_view method, std::string_view pa
     }
     if (method == "POST" && path == "/api/devices") {
         const char *protoStr = body.str("protocol"), *hostStr = body.str("host");
-        std::int64_t port = 80, ch = 0, pver = 33, aid = 0, iid = 0, mnode = 0, devIdIn = 0;
-        (void)body.hasInt("port", port);
-        (void)body.hasInt("channel", ch);
-        (void)body.hasInt("protoVer", pver);
-        (void)body.hasInt("hapAid", aid);
-        (void)body.hasInt("hapIid", iid);
-        (void)body.hasInt("matterNodeId", mnode);
-        (void)body.hasInt("id", devIdIn);
+        std::int64_t port = 80, ch = 0, pver = 33, devIdIn = 0, hkCat = -1, mDt = 0;
         haus_hub_device_spec_t spec{};
-        if (devIdIn < 0 || devIdIn >= UINT32_MAX) { writeError(res, 400U, "invalid_device_id"); return; }
+        if (!body.optionalInt("id", devIdIn) || devIdIn < 0 || devIdIn >= UINT32_MAX) {
+            writeError(res, 400U, "invalid_device_id");
+            return;
+        }
         spec.device_id = static_cast<std::uint32_t>(devIdIn);
         spec.proto = protoStr != nullptr ? parseProtoName(protoStr) : HAUS_PROTO_NONE;
-        if (hostStr == nullptr || port <= 0 || port > 65535 ||
+        if (hostStr == nullptr || !body.optionalInt("port", port) || port <= 0 || port > 65535 ||
             !parseIpv4(hostStr, static_cast<std::uint16_t>(port), spec.addr)) {
             writeError(res, 400U, "invalid_device_address");
+            return;
+        }
+        if (!body.optionalInt("channel", ch) || ch < 0 || ch > UINT8_MAX ||
+            !body.optionalInt("protoVer", pver) || pver < 0 || pver > UINT8_MAX ||
+            !body.optionalInt("homekitCategory", hkCat) || hkCat < -1 || hkCat > UINT16_MAX ||
+            !body.optionalInt("matterDeviceType", mDt) || mDt < 0 || mDt > UINT32_MAX) {
+            writeError(res, 400U, "invalid_device_metadata");
+            return;
+        }
+        for (const char *key : {"deviceType", "serviceType", "credentialHex", "name", "roomId", "mqttCmdTopic",
+                                "mqttStateTopic"}) {
+            if (body.find(key) && !body.str(key)) {
+                writeError(res, 400U, "invalid_device_metadata");
+                return;
+            }
+        }
+        haus_camera_evidence_t ev{};
+        ev.homekit_category = static_cast<std::int32_t>(hkCat);
+        const char *advType = body.str("deviceType"), *svcType = body.str("serviceType");
+        const auto mDtVal = static_cast<std::uint32_t>(mDt);
+        if (advType) { ev.platforms = &advType; ev.platform_count = 1U; }
+        if (svcType) { ev.service_types = &svcType; ev.service_type_count = 1U; }
+        if (mDt) { ev.matter_device_types = &mDtVal; ev.matter_device_type_count = 1U; }
+        // A manual add cannot prove HAP or Matter identity, pairing or descriptors.
+        if (spec.proto == HAUS_PROTO_HAP_IP || spec.proto == HAUS_PROTO_MATTER_WIFI ||
+            spec.proto == HAUS_PROTO_MATTER_EXT_THREAD) {
+            if (haus_camera_refusal(hub.caps.design_mask, &ev))
+                writeError(res, 409U, "capability_unavailable", "capability", "camera.live");
+            else writeError(res, 409U, "commissioning_required");
+            return;
+        }
+        if (body.find("hapAid") || body.find("hapIid") || body.find("matterNodeId")) {
+            writeError(res, 400U, "invalid_device_metadata");
             return;
         }
         spec.name = body.str("name");
         spec.stable_id = body.str("stableId");
         spec.room_id = body.str("roomId");
-        spec.channel = static_cast<std::uint8_t>(ch >= 0 && ch <= 255 ? ch : 0);
-        spec.proto_ver = static_cast<std::uint8_t>(pver >= 0 && pver <= 255 ? pver : 33);
-        spec.hap_aid = aid > 0 ? static_cast<std::uint64_t>(aid) : 0U;
-        spec.hap_iid = iid > 0 ? static_cast<std::uint64_t>(iid) : 0U;
-        spec.matter_node_id = mnode > 0 ? static_cast<std::uint64_t>(mnode) : 0U;
+        spec.channel = static_cast<std::uint8_t>(ch);
+        spec.proto_ver = static_cast<std::uint8_t>(pver);
         spec.mqtt_cmd_topic = body.str("mqttCmdTopic");
         spec.mqtt_state_topic = body.str("mqttStateTopic");
+        spec.camera_evidence = &ev;
         std::array<std::uint8_t, HAUS_HUB_CRED_MAX> cred{};
         std::size_t credLen = 0U;
         if (const char *chex = body.str("credentialHex")) {
             if (!parseHexBytes(chex, cred.data(), cred.size(), credLen)) {
+                haus::crypto::zeroize(cred);
                 writeError(res, 400U, "invalid_credential_hex");
                 return;
             }
             spec.credential = cred.data();
             spec.credential_len = credLen;
         }
-        haus_camera_evidence_t ev{};
-        ev.homekit_category = -1;
-        const char *advType = body.str("deviceType");
-        const char *svcType = body.str("serviceType");
-        std::int64_t hkCat = -1, mDt = 0;
-        std::uint32_t mDtVal = 0U;
-        bool hasEv = false;
-        if (advType != nullptr) {
-            ev.platforms = &advType;
-            ev.platform_count = 1U;
-            hasEv = true;
-        }
-        if (svcType != nullptr) {
-            ev.service_types = &svcType;
-            ev.service_type_count = 1U;
-            hasEv = true;
-        }
-        if (body.hasInt("homekitCategory", hkCat) && hkCat >= 0) {
-            ev.homekit_category = static_cast<std::int32_t>(hkCat);
-            hasEv = true;
-        }
-        if (body.hasInt("matterDeviceType", mDt) && mDt > 0) {
-            mDtVal = static_cast<std::uint32_t>(mDt);
-            ev.matter_device_types = &mDtVal;
-            ev.matter_device_type_count = 1U;
-            hasEv = true;
-        }
-        if (hasEv) spec.camera_evidence = &ev;
         std::uint32_t assigned = 0U, camSignals = 0U;
         const haus_admit_result_t adm = haus_hub_device_add(&hub, &spec, nowMs, &assigned, &camSignals);
         haus::crypto::zeroize(cred);
@@ -258,6 +258,7 @@ void haus_api_handle(haus_hub_t *hub, const haus_api_request_t *req, haus_api_re
         return;
     }
     const std::string_view method(req->method), path(req->path);
+    if (handlePqPairing(*hub, method, path, *req, now_ms, *res)) return;
     FlatJson body{};
     if (!parseFlatJson(req->body, req->body_len, body) ||
         (path != "/api/preferences" && (body.invalid || body.nested ||

@@ -82,6 +82,9 @@ struct FlatJson {
         if (e->kind == json::Scalar::False) return false;
         return def;
     }
+    bool optionalInt(std::string_view k, std::int64_t &out) const {
+        return !find(k) || hasInt(k, out);
+    }
     bool hasInt(std::string_view k, std::int64_t &out) const {
         const auto *e = find(k);
         if (e == nullptr || e->kind != json::Scalar::Number) return false;

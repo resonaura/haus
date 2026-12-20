@@ -17,6 +17,7 @@
 #if defined(HAUS_ENABLE_MATTER)
 
 #include "matter-ops.hpp"
+#include "matter-trust.hpp"
 
 namespace {
 
@@ -226,9 +227,18 @@ extern "C" bool haus_esp_matter_init(haus_matter_port_t *out_port, uint64_t fabr
     esp_err_t comm_err = ESP_FAIL;
     {
         esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
+#if defined(CONFIG_CUSTOM_ATTESTATION_TRUST_STORE) || defined(CONFIG_CUSTOM_OPERATIONAL_CREDS_ISSUER)
+        haus::matter_trust::installCustomTrust();
+#endif
         auto &client = esp_matter::controller::matter_controller_client::get_instance();
         ctrl_err = client.init(controller_node_id, fabric_id, 5580U);
         if (ctrl_err == ESP_OK) comm_err = client.setup_commissioner();
+#if defined(CONFIG_CUSTOM_OPERATIONAL_CREDS_ISSUER) && CONFIG_CUSTOM_OPERATIONAL_CREDS_ISSUER
+        if (ctrl_err == ESP_OK && comm_err == ESP_OK) {
+            auto *comm = client.get_commissioner();
+            comm_err = comm != nullptr ? haus::matter_trust::installFabricIpk(*comm) : ESP_FAIL;
+        }
+#endif
     }
     if (ctrl_err != ESP_OK || comm_err != ESP_OK) return false;
     g_matter.ready = true;

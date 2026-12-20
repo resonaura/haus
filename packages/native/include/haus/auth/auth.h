@@ -58,9 +58,24 @@ typedef struct {
     char tls_fingerprint[65]; /* SHA-256 hex of device TLS X.509 certificate (for pinning) */
     uint8_t ed_seed[32];
     uint8_t ed_pub[32];
+    uint8_t mldsa_seed[32];
+    bool mldsa_ready;
     char setup_pop[16]; /* unique per-device SoftAP/onboarding secret (CSPRNG) */
     bool initialized;
 } haus_hub_identity_t;
+
+typedef struct {
+    bool active;
+    bool busy;
+    uint8_t failed_attempts;
+    bool has_consumed;
+    uint8_t hub_nonce[32];
+    uint8_t last_consumed_nonce[32];
+    uint8_t x25519_priv[32];
+    uint8_t mlkem_coins[64];
+    uint64_t created_ms;
+    uint64_t expires_ms;
+} haus_pq_pending_t;
 
 typedef struct {
     bool configured;
@@ -136,6 +151,7 @@ typedef struct {
     uint32_t prov_failed_attempts;
     uint64_t prov_lockout_until_ms;
     haus_pairing_challenge_t challenge;
+    haus_pq_pending_t pq;
     haus_pairing_grant_t grants[HAUS_AUTH_MAX_GRANTS];
     haus_client_session_t sessions[HAUS_AUTH_MAX_SESSIONS];
     uint8_t consumed_ids[HAUS_AUTH_REPLAY_RING][16];

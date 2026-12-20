@@ -32,6 +32,18 @@ image=nano-$role
 region=${HAUS_REGION:-}
 matter=${HAUS_ENABLE_MATTER:-0}
 diag_profile=${HAUS_DIAG_PROFILE:-dev}
+trust=${HAUS_TRUST_PROFILE-dev}
+trust_suffix=""
+case "$trust" in
+  dev) ;;
+  protected)
+    [[ "$role" = main && ( "$chip" = esp32 || "$chip" = esp32s3 ) && "$matter" = 1 && -z "$region" ]] ||
+      { echo 'Protected profile requires full Nano Matter main' >&2; exit 1; }
+    trust_suffix="-protected"
+    diag_profile=prod
+    ;;
+  *) echo "Unknown trust profile" >&2; exit 1 ;;
+esac
 matter_suffix=""
 if [ "$matter" = 1 ]; then matter_suffix="-matter"; fi
 diag_suffix=""
@@ -41,7 +53,7 @@ elif [ "$diag_profile" != dev ]; then
   echo "unknown HAUS_DIAG_PROFILE: $diag_profile (expected dev or prod)" >&2
   exit 1
 fi
-out=$cache/nano-$variant-$chip${region:+-$region}${matter_suffix}${diag_suffix}
+out=$cache/nano-$variant-$chip${region:+-$region}${matter_suffix}${diag_suffix}${trust_suffix}
 src=$nano/targets/$image
 mkdir -p "$out/main"
 cd "$out"
@@ -67,9 +79,10 @@ fi
 if [ "$role" = main ]; then
   mkdir -p main/net main/kitsune
   cp "$nano/generated/drivers.h" main/
-  # Platform adapters for ESP-IDF: POSIX sockets and entropy, mbedTLS, libsodium's curves.
-  cp "$root"/packages/native/src/*/*.cpp "$root"/packages/native/platform/posix/*.cpp \
+  # Platform adapters for ESP-IDF: POSIX sockets and entropy, mbedTLS, libsodium's curves, PQCA ML-KEM/ML-DSA.
+  cp "$root"/packages/native/src/*/*.cpp "$root"/packages/native/src/pq/*.c "$root"/packages/native/platform/posix/*.cpp \
      "$root"/packages/native/platform/mbedtls/*.cpp "$root"/packages/native/platform/sodium/*.cpp main/native/
+  rm -rf main/pqca && cp -R "$root/packages/native/vendor/pqca" main/pqca
   cp "$nano/components/sha256.h" "$nano/components/clock.h" "$nano/components/storage.h" \
      "$nano/components/partition.h" "$nano/components/metrics.h" "$nano/components/capabilities.h" \
      "$nano/components/pool.h" "$nano/components/hbus.h" "$nano/components/protocols.h" \
@@ -85,7 +98,12 @@ if [ "$role" = main ]; then
      "$nano/components/net/lan_drivers.h" "$nano/components/net/wifi_recovery.h" main/net/
   cp "$nano/components/kitsune/driver.h" main/kitsune/
 fi
-cp "$nano/profiles/sdkconfig.dev" sdkconfig.defaults
+if [ "$trust" = protected ]; then
+  cp "$nano/profiles/sdkconfig.protected" sdkconfig.defaults
+  if [ "$chip" = esp32 ]; then echo 'CONFIG_ESP32_REV_MIN_3=y' >>sdkconfig.defaults; fi
+else
+  cp "$nano/profiles/sdkconfig.dev" sdkconfig.defaults
+fi
 if [ "$diag_profile" = prod ]; then
   cat "$nano/profiles/sdkconfig.prod-diag" >> sdkconfig.defaults
 fi
@@ -103,6 +121,9 @@ case "$chip" in
   *) mb=4; layout=radio ;;
 esac
 cp "$nano/partitions/$layout.csv" partitions.csv
+if [ "$trust" = protected ]; then
+  sed '/^nvs_keys,/s/$/,encrypted/' "$nano/partitions/$layout.csv" > partitions.csv
+fi
 printf 'CONFIG_ESPTOOLPY_FLASHSIZE_%sMB=y\n' "$mb" >> sdkconfig.defaults
 drv_defs=""
 case "${region:-none}" in
@@ -166,9 +187,12 @@ CONFIG_HTTPD_WS_PRE_HANDSHAKE_CB_SUPPORT=y
 CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024
 EOF
   cat > main/CMakeLists.txt <<'EOF'
-file(GLOB haus_native "${CMAKE_CURRENT_LIST_DIR}/native/*.cpp")
-idf_component_register(SRCS "main.c" "matter.cpp" ${haus_native} INCLUDE_DIRS "." "net" "kitsune")
+file(GLOB haus_native "${CMAKE_CURRENT_LIST_DIR}/native/*.cpp" "${CMAKE_CURRENT_LIST_DIR}/native/*.c")
+idf_component_register(SRCS "main.c" "matter.cpp" ${haus_native} INCLUDE_DIRS "." "net" "kitsune" "pqca")
 EOF
+  if [ "$trust" = protected ]; then
+    echo 'target_compile_definitions(${COMPONENT_LIB} PRIVATE HAUS_PROD_BUILD=1)' >> main/CMakeLists.txt
+  fi
   if [ "$matter" = 1 ]; then
     cat >> sdkconfig.defaults <<'EOF'
 CONFIG_ESP_MATTER_ENABLE_MATTER_SERVER=n
@@ -294,6 +318,9 @@ if n != s:
 '
   fi
 fi
+if [ "$trust" = protected ]; then
+  python "$nano/tools/protected.py" configure "$chip"
+fi
 cmake --build build --parallel 3
 if [ "$role" = main ] && [ "$matter" = 1 ]; then
   "$prefix-nm" build/"$image.elf" > build/"$image.syms"
@@ -330,5 +357,7 @@ fi
 python -m esp_idf_size build/"$image.map" > size.txt
 python "$IDF_PATH/components/partition_table/gen_esp32part.py" --offset 0x10000 --flash-size "${mb}MB" build/partition_table/partition-table.bin > partitions.checked.csv
 grep -Fx "CONFIG_IDF_TARGET=\"$chip\"" sdkconfig
-if grep -Eq 'CONFIG_(SECURE_BOOT|SECURE_FLASH_ENC_ENABLED|BOOTLOADER_APP_ANTI_ROLLBACK)=y' sdkconfig; then exit 1; fi
+if [ "$trust" = protected ]; then
+  python "$nano/tools/protected.py" verify "$chip"
+elif grep -Eq 'CONFIG_(SECURE_BOOT|SECURE_FLASH_ENC_ENABLED|BOOTLOADER_APP_ANTI_ROLLBACK)=y' sdkconfig; then exit 1; fi
 wc -c build/"$image.bin"

@@ -46,6 +46,9 @@ const coreUnits = [
   'src/automation/automation.cpp',
   'src/clock/clock.cpp',
   'src/diag/diag.cpp',
+  'src/pq/pq.cpp',
+  'src/pq/pq_mlkem.c',
+  'src/pq/pq_mldsa.c',
   'platform/posix/net.cpp',
   'platform/posix/entropy.cpp',
   'platform/openssl/crypto.cpp',
@@ -74,6 +77,7 @@ function newestHeaderMtime(dir: string): number {
 
 export function ensureNanoTlsServerBinary(): string {
   mkdirSync(outDir, { recursive: true });
+  const cc = process.env.CC || 'cc';
   const cxx = process.env.CXX || 'c++';
   const cflags = pkgFlags('--cflags');
   const libs = pkgFlags('--libs');
@@ -94,21 +98,26 @@ export function ensureNanoTlsServerBinary(): string {
     const objStale = !existsSync(obj) || statSync(obj).mtimeMs < srcMtime;
     if (objStale || statSync(obj).mtimeMs > binMtime) {
       if (objStale) {
+        const isC = rel.endsWith('.c');
         const args = [
-          '-std=c++23',
-          '-O2',
+          isC ? '-std=c99' : '-std=c++23',
+          isC ? '-Os' : '-O2',
           '-pthread',
           '-DHAUS_DRV_ALL',
           ...(compact ? ['-DHAUS_EMBEDDED_COMPACT'] : []),
           `-I${join(root, 'include')}`,
           `-I${join(root, 'generated')}`,
-          ...cflags,
+          '-isystem',
+          join(root, 'vendor'),
+          '-isystem',
+          join(root, 'vendor/pqca'),
+          ...(isC ? [] : cflags),
           '-c',
           src,
           '-o',
           obj,
         ];
-        const r = spawnSync(cxx, args, { encoding: 'utf8' });
+        const r = spawnSync(isC ? cc : cxx, args, { encoding: 'utf8' });
         if (r.status !== 0) {
           throw new Error(`Failed compiling ${rel}:\n${r.stderr}`);
         }

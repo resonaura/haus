@@ -111,7 +111,7 @@ inline void writeCanonicalCapsAndLimits(const haus_hub_t &hub, wire::Text &capsO
         {"system.ota", "unavailable", "no_update_endpoint", nullptr},
         {"system.diagnostics", "available", nullptr, nullptr},
         {"security.clientPairing", "available", nullptr, nullptr},
-        {"security.pqPairing", "not-compiled", "classical_pairing_only", nullptr},
+        {"security.pqPairing", "available", nullptr, nullptr},
     };
     capsOut.put('[');
     bool first = true;

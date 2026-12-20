@@ -1,0 +1,90 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
+#pragma once
+
+#include <stdbool.h>
+#include <stdlib.h>
+#include "sdkconfig.h"
+#include "esp_ota_ops.h"
+#include "esp_partition.h"
+
+/*
+ * Compile-time production security invariants (Phase 78 A15).
+ * Ensures HAUS_PROD_BUILD images cannot silently compile with development trust,
+ * plaintext NVS, disabled Secure Boot / Release Flash Encryption, or test Matter trust stores.
+ */
+#if defined(HAUS_PROD_BUILD) && HAUS_PROD_BUILD
+
+#if !defined(CONFIG_NVS_ENCRYPTION) || !CONFIG_NVS_ENCRYPTION
+#error "HAUS_PROD_BUILD requires CONFIG_NVS_ENCRYPTION=y"
+#endif
+
+#if !defined(CONFIG_SECURE_BOOT) || !CONFIG_SECURE_BOOT || \
+    !defined(CONFIG_SECURE_BOOT_V2_ENABLED) || !CONFIG_SECURE_BOOT_V2_ENABLED
+#error "HAUS_PROD_BUILD requires Secure Boot V2"
+#endif
+
+#if !defined(CONFIG_SECURE_FLASH_ENC_ENABLED) || !CONFIG_SECURE_FLASH_ENC_ENABLED || \
+    !defined(CONFIG_SECURE_FLASH_ENCRYPTION_MODE_RELEASE) || !CONFIG_SECURE_FLASH_ENCRYPTION_MODE_RELEASE
+#error "HAUS_PROD_BUILD requires Release Flash Encryption"
+#endif
+
+#if !defined(CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE) || !CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE || \
+    !defined(CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK) || !CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK
+#error "HAUS_PROD_BUILD requires OTA rollback and anti-rollback"
+#endif
+
+#if defined(CONFIG_SECURE_FLASH_ENCRYPTION_MODE_DEVELOPMENT) && CONFIG_SECURE_FLASH_ENCRYPTION_MODE_DEVELOPMENT
+#error "HAUS_PROD_BUILD prohibits development flash encryption mode"
+#endif
+
+#if defined(CONFIG_SECURE_BOOT_BUILD_SIGNED_BINARIES) && CONFIG_SECURE_BOOT_BUILD_SIGNED_BINARIES
+#error "HAUS_PROD_BUILD prohibits on-disk signing keys in the build workspace"
+#endif
+
+#if defined(CONFIG_EFUSE_VIRTUAL) && CONFIG_EFUSE_VIRTUAL
+#error "HAUS_PROD_BUILD prohibits virtual eFuses"
+#endif
+
+#if defined(CONFIG_BOOTLOADER_EFUSE_SECURE_VERSION_EMULATE) && CONFIG_BOOTLOADER_EFUSE_SECURE_VERSION_EMULATE
+#error "HAUS_PROD_BUILD prohibits emulated anti-rollback eFuses"
+#endif
+
+#if defined(CONFIG_BT_ENABLED) && CONFIG_BT_ENABLED
+#error "HAUS_PROD_BUILD prohibits Bluetooth on Nano"
+#endif
+
+#if defined(HAUS_ENABLE_MATTER)
+#if !defined(CONFIG_CUSTOM_ATTESTATION_TRUST_STORE) || !CONFIG_CUSTOM_ATTESTATION_TRUST_STORE
+#error "HAUS_PROD_BUILD requires CONFIG_CUSTOM_ATTESTATION_TRUST_STORE=y"
+#endif
+#if !defined(CONFIG_CUSTOM_OPERATIONAL_CREDS_ISSUER) || !CONFIG_CUSTOM_OPERATIONAL_CREDS_ISSUER
+#error "HAUS_PROD_BUILD requires CONFIG_CUSTOM_OPERATIONAL_CREDS_ISSUER=y"
+#endif
+#if defined(CONFIG_TEST_ATTESTATION_TRUST_STORE) && CONFIG_TEST_ATTESTATION_TRUST_STORE
+#error "HAUS_PROD_BUILD prohibits CONFIG_TEST_ATTESTATION_TRUST_STORE"
+#endif
+#if defined(CONFIG_TEST_OPERATIONAL_CREDS_ISSUER) && CONFIG_TEST_OPERATIONAL_CREDS_ISSUER
+#error "HAUS_PROD_BUILD prohibits CONFIG_TEST_OPERATIONAL_CREDS_ISSUER"
+#endif
+#if defined(CONFIG_ESP_MATTER_COMMISSIONER_SUPPORT_TEST_CD) && CONFIG_ESP_MATTER_COMMISSIONER_SUPPORT_TEST_CD
+#error "HAUS_PROD_BUILD prohibits test Matter Certification Declaration keys"
+#endif
+#endif /* HAUS_ENABLE_MATTER */
+
+#endif /* HAUS_PROD_BUILD */
+
+static inline void haus_ota_boot_confirm(bool healthy) {
+    const esp_partition_t *running = esp_ota_get_running_partition();
+    esp_ota_img_states_t state = ESP_OTA_IMG_VALID;
+    const bool pending = running && esp_ota_get_state_partition(running, &state) == ESP_OK &&
+                         state == ESP_OTA_IMG_PENDING_VERIFY;
+    if (!healthy) {
+        if (pending) (void)esp_ota_mark_app_invalid_rollback_and_reboot();
+#if defined(HAUS_PROD_BUILD) && HAUS_PROD_BUILD
+        abort();
+#endif
+    } else if (pending) {
+        (void)esp_ota_mark_app_valid_cancel_rollback();
+    }
+}
+
