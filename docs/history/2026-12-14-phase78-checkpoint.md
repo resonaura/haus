@@ -1,5 +1,7 @@
 # Phase 78 implementation checkpoint
 
+**Current checkpoint** — [Wave 2F.1 midpoint audit](#wave-2f1--midpoint-audit) at `a1e4df34`. Earlier sections record their original verification scopes.
+
 Persistent recovery record for Phase 78 (unified native Hub). Update after each significant
 step. Final report will be `docs/history/2026-12-14-phase78-unified-native-hub.md`.
 
@@ -284,12 +286,12 @@ P78.3 + P78.5. The Native Core implementation in `packages/native/include/haus/{
 
 Quantiles are p50/p95/p99/p99.9. Evaluation and first enqueue are sanitizer-instrumented host µs (1,024 triggers at sustainable load). All other latencies are simulated ms. Latencies are conditional on reaching that stage. Omit p99.9 for fewer than 1,000 samples.
 
-| workers, batches/s | evaluate µs | enqueue µs | first dispatch | last dispatch | protocol service | action end-to-end | manual end-to-end |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 4, 17 | 0.50/0.54/0.58/2.08 | 0.79/0.88/1.04/3.46 | 0/0/0/0 | 16/23/23/23 | 32/56/56/56 | 39/72/72/72 | 8/8/8/8 |
-| 4, 12 fault | 0.50/0.54/0.58/1.54 | 0.83/0.96/1.25/5.25 | 0/0/300/2556 | 22/39/594/6158 | 39/56/56/950 | 40/71/379/2827 | 8/8/24/1707 |
-| 2, 9 | 0.38/0.46/0.67/1.88 | 0.58/0.79/2.17/14.38 | 3/8/8/8 | 72/81/81/81 | 32/56/56/56 | 62/130/130/130 | 8/8/8/8 |
-| 2, 12 fault | 0.38/0.42/0.58/3.62 | 0.75/0.92/1.75 | 309/574/807/898 | 510/822/4066/9280 | 32/56/56/950 | 431/743/918/8051 | 18/42/55/1707 |
+| workers, batches/s | evaluate µs         | enqueue µs           | first dispatch  | last dispatch     | protocol service | action end-to-end | manual end-to-end |
+| ------------------ | ------------------- | -------------------- | --------------- | ----------------- | ---------------- | ----------------- | ----------------- |
+| 4, 17              | 0.50/0.54/0.58/2.08 | 0.79/0.88/1.04/3.46  | 0/0/0/0         | 16/23/23/23       | 32/56/56/56      | 39/72/72/72       | 8/8/8/8           |
+| 4, 12 fault        | 0.50/0.54/0.58/1.54 | 0.83/0.96/1.25/5.25  | 0/0/300/2556    | 22/39/594/6158    | 39/56/56/950     | 40/71/379/2827    | 8/8/24/1707       |
+| 2, 9               | 0.38/0.46/0.67/1.88 | 0.58/0.79/2.17/14.38 | 3/8/8/8         | 72/81/81/81       | 32/56/56/56      | 62/130/130/130    | 8/8/8/8           |
+| 2, 12 fault        | 0.38/0.42/0.58/3.62 | 0.75/0.92/1.75       | 309/574/807/898 | 510/822/4066/9280 | 32/56/56/950     | 431/743/918/8051  | 18/42/55/1707     |
 
 - Both maxima peaked at 8 entries with 0/32,768 rejected. At 10/s compact, 384/24,576 members missed admission and 1,202 polls completed. At 18/s standard, only 2,049/4,096 polls completed. At 12/s fault (compact / standard) peak 31 / 63, 8,542 / 4,191 members missed, scheduler rejections 2,089/23,108 and 116/28,627, 17 / 1 expired, 0 overflow, 14 / 6 manual blocked, 903 / 4,036 polls, drain 493 / 50 ms. Scene arena 1,536 / 3,584 host bytes on first use.
 - PASS `node packages/native/tools/test.ts hub-scenes-compact hub-scenes hub-concurrency hub-concurrency-compact hub-events hub-events-compact hub-memory hub auth-security sched-exec sched-exec-compact automation mqtt` (13/13 ASan+UBSan), then `node packages/native/tools/test.ts sched-exec sched-exec-compact hub-scenes hub-scenes-compact` (4/4 with final background admission policy). PASS `pnpm exec vitest run --maxWorkers=1 apps/hub/test/home/scene-parallel-dispatch.test.ts packages/host/test/hub/nano-concurrency.test.ts packages/host/test/hub/nano-vertical-slice.test.ts` (6 tests). GCC 15 syntax PASS in packages/native with both -DHAUS_HOST and -DHAUS_EMBEDDED_COMPACT, `g++-15 -isysroot "$(xcrun --show-sdk-path)" -std=c++23 -Wall -Wextra -Wpedantic -Werror -DHAUS_DRV_ALL -Iinclude -Igenerated -fsyntax-only src/api/api.cpp src/hub/hub.cpp src/auth/auth.cpp src/sched/sched.cpp tests/sched/scenes.cpp`. Default GCC sysroot missing.
@@ -300,39 +302,39 @@ Quantiles are p50/p95/p99/p99.9. Evaluation and first enqueue are sanitizer-inst
 
 P78.1 and P78.6. **PARTIAL overall.** Desktop host and Mobile share the compact API adapter, capability registry, pairing protocol, and replica engine. The existing NestJS endpoints and hybrid pairing flow remain compatible. Embedded pairing uses a full SHA-256 certificate pin obtained out of band, device proof of possession for the first administrator, and administrator approval for additional clients. Discovery TXT and short QR hints are informational. The owner can explicitly reconnect to a new IP using the same pin and Hub identity. Nano currently uses classical TLS. The `security.pqPairing` manifest entry reflects the firmware build.
 
-| Consumer / area | Verified behavior | Boundary |
-| --- | --- | --- |
-| `@haus/core` | Canonical capability negotiation and ETag, shared embedded API conversion, paged lists, snapshot and ordered delta replicas | Full NestJS automation graphs, imports, and arbitrary rule IDs have no compact equivalent. The adapter rejects them. |
-| `@haus/client` | Existing setup surfaces accept pinned Nano addresses and provisioning. Administrator prompts use the existing notification surface. Unsupported app, server, media, and camera surfaces are gated. | Setup expects the full pin. Device admission can require peer details from the installer. |
-| `@haus/host`, Desktop Electron and GPUI | Existing Hub connection, OS credential storage interfaces, pinned HTTPS/WSS, capability and role guards, reconnect, session renewal and revocation. Device, room, scene, supported automation, preference and health API operations exercised. | Desktop path exercised through the host. Native installers and platform release matrix remain pending. |
-| Mobile | Existing Hub session manager, Expo native pinned transport entry points, encrypted storage adapters, last-known-state display, foreground WSS invalidation and delta recovery. The Mobile home runtime controls Nano over pinned TLS in the integration test. | Real iOS/Android builds, LAN permissions, provisioning, background behavior and embedded TLS require device validation. Expo Go lacks the local pinning module. |
-| Web | Same-origin NestJS/Web cookie and CSRF path retained. Shared contracts remain typed. | Direct browser access to a self-signed Nano is unsupported. Browser trust would require an independently authorized deployment design. |
-| Native API | Roles, manifest, health, rooms, devices, admitted protocol operations, asynchronous scene receipt and results, preference conflict reporting, paged snapshots and tombstones | Native firmware rejects unauthorized requests. Nano excludes camera, NVR, Bluetooth and unsupported media. Installed/available protocols can vary by image and runtime. |
-| Commissioning | Native request IDs bind the confirmation to the original Matter or HAP peer. Authorization, expiry, replay and camera admission are covered by host tests. LAN driver admission exercised with a WLED peer. | Physical Matter and HAP setup, mDNS multicast and RF, code distribution and concurrent UI approvals are `HIL_REQUIRED`. Automatic discovery and the full NestJS flow catalogue are `PARTIAL`. |
+| Consumer / area                         | Verified behavior                                                                                                                                                                                                                                             | Boundary                                                                                                                                                                                      |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@haus/core`                            | Canonical capability negotiation and ETag, shared embedded API conversion, paged lists, snapshot and ordered delta replicas                                                                                                                                   | At 2F, only numeric rule IDs were supported. See 2F.1 for stable aliases. Full NestJS graphs and imports remain unsupported.                                                                  |
+| `@haus/client`                          | Existing setup surfaces accept pinned Nano addresses and provisioning. Administrator prompts use the existing notification surface. Unsupported app, server, media, and camera surfaces are gated.                                                            | Setup expects the full pin. Device admission can require peer details from the installer.                                                                                                     |
+| `@haus/host`, Desktop Electron and GPUI | Existing Hub connection, OS credential storage interfaces, pinned HTTPS/WSS, capability and role guards, reconnect, session renewal and revocation. Device, room, scene, supported automation, preference and health API operations exercised.                | Desktop path exercised through the host. Native installers and platform release matrix remain pending.                                                                                        |
+| Mobile                                  | Existing Hub session manager, Expo native pinned transport entry points, encrypted storage adapters, last-known-state display, foreground WSS invalidation and delta recovery. The Mobile home runtime controls Nano over pinned TLS in the integration test. | Real iOS/Android builds, LAN permissions, provisioning, background behavior and embedded TLS require device validation. Expo Go lacks the local pinning module.                               |
+| Web                                     | Same-origin NestJS/Web cookie and CSRF path retained. Shared contracts remain typed.                                                                                                                                                                          | Direct browser access to a self-signed Nano is unsupported. Browser trust would require an independently authorized deployment design.                                                        |
+| Native API                              | Roles, manifest, health, rooms, devices, admitted protocol operations, asynchronous scene receipt and results, preference conflict reporting, paged snapshots and tombstones                                                                                  | Native firmware rejects unauthorized requests. Nano excludes camera, NVR, Bluetooth and unsupported media. Installed/available protocols can vary by image and runtime.                       |
+| Commissioning                           | Native request IDs bind the confirmation to the original Matter or HAP peer. Authorization, expiry, replay and camera admission are covered by host tests. LAN driver admission exercised with a WLED peer.                                                   | Physical Matter and HAP setup, mDNS multicast and RF, code distribution and concurrent UI approvals are `HIL_REQUIRED`. Automatic discovery and the full NestJS flow catalogue are `PARTIAL`. |
 
-The bounded live feed carries invalidations, with authenticated pull/replay or a replacement snapshot when the journal cannot replay. A lagging subscriber has one pending notice and can receive a resync hint. Mobile does a periodic reconciliation while the compact socket is connected and a faster fallback while it is down. A cached snapshot is scoped by Hub and session and displayed as disconnected until a live replica arrives. State revisions, event identifiers and scene execution IDs remain separate. Preference writers use the revision they read and report conflicts. Compact CRUD supports explicit `ifConfig` preconditions. Legacy editor/CRUD calls that omit a precondition can still upsert, so comprehensive stale-edit protection remains partial. This wave adds neither shared cluster storage nor an offline mutation queue.
+The bounded live feed carries invalidations, with authenticated pull/replay or a replacement snapshot when the journal cannot replay. A lagging subscriber has one pending notice and can receive a resync hint. Mobile does a periodic reconciliation while the compact socket is connected and a faster fallback while it is down. A cached snapshot is scoped by Hub and session and displayed as disconnected until a live replica arrives. State revisions, event identifiers and scene execution IDs remain separate. Preference writers use the revision they read and report conflicts. Compact CRUD supports explicit `ifConfig` preconditions. At 2F, legacy editors could still upsert without preconditions. See 2F.1 for the enforced contract. This wave adds neither shared cluster storage nor an offline mutation queue.
 
 ### Wave 2F measurements
 
-Baseline is the Wave 2E.1 4 MiB WROOM Matter configuration. DEV_DIAG supplies comparable idle telemetry. The production diagnostic profile omits these metrics.
+Baseline is the Wave 2E.1 4 MiB WROOM Matter configuration. DEV_DIAG supplies comparable idle telemetry. The prior run did not measure the production diagnostic profile at runtime. That profile retains DEV trust and emits boot metrics as verified in 2F.1.
 
-| WROOM Matter metric | 2E.1 DEV_DIAG | 2E.2 DEV_DIAG | 2F DEV_DIAG | 2F PROD |
-| --- | ---: | ---: | ---: | ---: |
-| Image bytes | 1,413,104 | 1,422,576 | 1,429,216 | 1,416,176 |
-| OTA headroom bytes | 159,760 | 150,288 | 143,648 | 156,688 |
-| Idle internal heap bytes | 113,440 | 113,064 | 113,116 | NOT MEASURED |
-| Largest free block bytes | 110,580 | 110,580 | 110,580 | NOT MEASURED |
+| WROOM Matter metric      | 2E.1 DEV_DIAG | 2E.2 DEV_DIAG | 2F DEV_DIAG | 2F PROD_DIAG |
+| ------------------------ | ------------: | ------------: | ----------: | -----------: |
+| Image bytes              |     1,413,104 |     1,422,576 |   1,429,216 |    1,416,176 |
+| OTA headroom bytes       |       159,760 |       150,288 |     143,648 |      156,688 |
+| Idle internal heap bytes |       113,440 |       113,064 |     113,116 | NOT MEASURED |
+| Largest free block bytes |       110,580 |       110,580 |     110,580 | NOT MEASURED |
 
-DEV_DIAG emulation also reported minimum free heap 111,888 B, fragmentation 2%, boot 1,788 ms, 0 PSRAM and 3,244 B stack high-water margin at the boot metric. SDK build output shows static DRAM 56,744 B (`.bss` 41,680 B), IRAM 88,299 B DEV_DIAG and 88,215 B PROD. Loaded FreeRTOS, HTTPD, CHIP and mbedTLS stack/heap remain `NOT MEASURED`. The sanitized compact model retained no allocations over 50 churn cycles with 24 devices, 16 rooms, 16 scenes, 96 rules and 8 client sessions.
+DEV_DIAG emulation also reported minimum free heap 111,888 B, fragmentation 2%, boot 1,788 ms, 0 PSRAM and 3,244 B stack high-water margin at the boot metric. SDK build output shows static DRAM 56,744 B (`.bss` 41,680 B), IRAM 88,299 B DEV_DIAG and 88,215 B PROD_DIAG. Loaded FreeRTOS, HTTPD, CHIP and mbedTLS stack/heap remain `NOT MEASURED`. The sanitized compact model retained no allocations over 50 churn cycles with 24 devices, 16 rooms, 16 scenes, 96 rules and 8 client sessions.
 
 The compact OpenSSL loopback harness uses actual pinned TLS, four simultaneous sockets, multiple authorized clients, 100 bursts per width, overlapping control and rule/scene traffic, and reconnects. The idle allocator deltas for 1/2/3/4 held connections were 95,472/178,720/261,968/345,232 B. Response and session records use 8,248 B and 296 B on this host build. The workload returned a 665 B config snapshot and 301 B delta. Latencies measured from request start through HTTPS response are conditional on admitted requests.
 
 | Simultaneous sockets offered | Accepted / offered | p50 / p95 / p99 ms |
-| ---: | ---: | ---: |
-| 1 | 100 / 100 | 1.66 / 2.31 / 2.44 |
-| 2 | 200 / 200 | 2.08 / 2.90 / 3.25 |
-| 4 | 400 / 400 | 2.62 / 4.18 / 6.16 |
-| 8 | 400 / 800 | 4.15 / 5.48 / 6.61 |
+| ---------------------------: | -----------------: | -----------------: |
+|                            1 |          100 / 100 | 1.66 / 2.31 / 2.44 |
+|                            2 |          200 / 200 | 2.08 / 2.90 / 3.25 |
+|                            4 |          400 / 400 | 2.62 / 4.18 / 6.16 |
+|                            8 |          400 / 800 | 4.15 / 5.48 / 6.61 |
 
 The overload test rejected the fifth held connection and 400 burst connections at width eight. Recovery succeeded. Samples per width do not support useful p99.9 estimates. WROOM is configured for four HTTPS/WSS sockets total, up to three WSS subscribers and two lazy REST workers. MCU session memory, snapshot serialization peaks, simultaneous reconnect throughput and loaded stack margins remain `NOT MEASURED` pending HIL. OpenSSL timings and allocation deltas are comparison data for the host harness.
 
@@ -349,3 +351,17 @@ The overload test rejected the fifth held connection and 400 burst connections a
 ### Roadmap after Wave 2F
 
 Keep the above client release gates open under Phase 78. Recommended Wave 2G scope is Nano Matter session/subscription/reconnect/cancellation and attestation, HomeKit controller recovery, and reproducible ESPHome, MQTT and LAN lifecycle parity. Reuse the bounded scheduler and verify each protocol against the device and client contracts. Keep Mini radio/multi-MCU work in Phase 79 and bridge, cluster/history and production migration in their scheduled waves.
+
+## Wave 2F.1 — Midpoint audit
+
+19 December 2026. Start `95e9e9bd76c50e494adf0e45e0a367ed60331339`. Storage milestone `a5d30a3a418a8771c099845f701c44a044b34988`, implementation `a1e4df34dd2d7b0da33e5e07aa109b7c1c3a4de5`, both verified on `origin/main`. [Midpoint findings, compatibility matrices, precise commands and measurements](../architecture/native/phase78-midpoint.md) are evidence for this checkpoint. [Regression gates](../architecture/native/regression-ledger.md#wave-2f1-regression-gates) bind the fixes to the ledger.
+
+**[+] Verified implementation scope awaiting review. Overall 2F.1 and Phase 78 PARTIAL.** The original NestJS runtime remains in place. No production operations, physical hardware access, release, credential changes, new dependencies or subsequent-wave development.
+
+- **PASS** for tested flash fault handling, tombstone retention, credential/destination binding, ACK durability, replay behavior, scheduler retirement and recovery, overflow diagnostics and poll fallback. A snapshot restores the current value and cannot reconstruct lost transient edges.
+- **PASS** for representable automation edits with stable compact aliases, protected richer graphs, revision-bound multi-client edits, explicit conflict and authorization errors. Missing preconditions require refresh. Keep unsupported graphs and unrepresentable IDs explicit. Preserve bounded scene receipts, cancellation and uncertain outcomes.
+- **PASS** across all 52 ASan/UBSan cases after focused correction and reruns, 2 TSan worker tests, GCC 15 warning checks, 400 Vitest tests plus 26 overlapping final checks, type checks, architecture, generated headers, CI coverage, staged tree rules and thresholded dependency checks. Virtual scheduler maxima remain 9/17 complete batches per second. Four-client host mix at 8/16/24 devices drained. Compact admission denied device 25. Four of sixteen concurrent host connections were served per burst on average. No physical throughput estimate.
+- **PASS** WROOM Matter DEV_DIAG 1,440,512 B (132,352 B free), PROD_DIAG 1,427,488 B (145,376 B free). Both emulated idle free 113,340 B and largest 110,580 B, zero PSRAM. Emulated shared client/server loopback held three TLS or three WSS peers and delivered all six invalidations. A fourth failed because the shared descriptor table was full. **PARTIAL** S3 QEMU, OTA decisions verified, application startup blocked after load. The same image reached ready under esp-emu.
+- **BLOCKED** production trust and embedded hybrid enrollment. PROD_DIAG is a diagnostic profile of a development-trust image. Production runtime, PQ provider costs and concurrent physical sessions are **NOT MEASURED**. Direct Web-to-self-signed Nano access remains unsupported. Full release matrix **NOT RUN**. Physical commissioning, subscriptions, storage wear, upgrade/downgrade, power interruptions, congested RF and device/platform validation are **HIL_REQUIRED**. KGX and owner-deferred legacy CI remain deferred.
+
+**Continuation boundary.** Stop at Wave 2F.1. Keep findings A06, A09, A10, A14–A17 visible. Before release prove downgrade behavior for packed trust and MQTT records and stable alias mapping, measure loaded session admission with CHIP, and approve an authenticated pairing and production trust path. Recommended next scope, when requested, is 2G controller and integration lifecycle parity within current budgets. Bridge, distributed history, production migration and release qualification remain separate.
