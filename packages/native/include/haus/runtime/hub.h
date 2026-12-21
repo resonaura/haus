@@ -28,6 +28,7 @@
 #include "haus/runtime/admission.h"
 #include "haus/runtime/capabilities.h"
 #include "haus/runtime/events.h"
+#include "haus/runtime/hap_types.h"
 #include "haus/sched/exec.h"
 #include "haus/scheduler.h"
 #include "haus/state.h"
@@ -108,6 +109,7 @@ typedef struct {
     uint32_t matter_cap_mask;
     uint16_t matter_endpoint_id;
     haus_hub_mqtt_topics_t *mqtt_topics; /* allocated only for MQTT devices */
+    haus_hap_dev_bindings_t *hap_bindings; /* allocated only for HAP devices */
     char name[HAUS_HUB_NAME_MAX];
     char room_id[HAUS_HUB_ROOM_ID_MAX];
     uint8_t channel;         /* relay/switch index or Tuya DP / Matter endpoint */
@@ -140,12 +142,6 @@ typedef struct {
     int32_t arg_i32;
     uint64_t config_seq;
 } haus_hub_schedule_t;
-
-typedef struct {
-    bool in_use;
-    uint32_t device_id;
-    haus_hap_peer_t peer;
-} haus_hub_hap_slot_t;
 
 typedef struct {
     bool in_use;
@@ -198,8 +194,14 @@ typedef struct {
     uint8_t credential[32];
     size_t credential_len;
     bool has_hap;
+    uint8_t hap_peer_idx;
+    bool hap_needs_db_refresh;
+    bool hap_subscribed;
     haus_hap_identity_t hap_id;
     haus_hap_peer_t hap_peer;
+    haus_hap_session_t *hap_session; /* borrowed from shared peer slot while io_busy == true */
+    haus_hap_dev_bindings_t hap_bindings;
+    bool has_hap_bindings;
     haus_matter_port_t matter;
     haus_mqtt_client_t *mqtt_session;
     bool has_mqtt_topic;
@@ -218,6 +220,11 @@ typedef struct {
     uint8_t extra_count;
     uint8_t extra_props[4];
     int32_t extra_vals[4];
+    bool hap_session_opened;
+    bool hap_session_dropped;
+    bool hap_db_refreshed;
+    uint8_t hap_ev_count;
+    haus_hap_staged_ev_t hap_evs[HAUS_HAP_STAGED_EV_MAX];
 } haus_hub_io_result_t;
 
 typedef struct {
@@ -306,6 +313,7 @@ typedef struct {
     haus_hap_identity_t hap_id;
     bool hap_id_ready;
     haus_hub_hap_slot_t *hap_peers;
+    haus_hap_disc_cache_t *hap_disc;
     haus_matter_port_t matter;
     haus_cluster_t *cluster;
     haus_hub_live_fn on_live;
@@ -410,6 +418,16 @@ bool haus_hub_mqtt_configure(haus_hub_t *hub, const haus_net_addr_t *broker, con
 
 /** Persists a paired HomeKit accessory for `device_id` so pairings survive reboots. */
 bool haus_hub_hap_store_peer(haus_hub_t *hub, uint32_t device_id, const haus_hap_peer_t *peer);
+/** Persists a HomeKit peer with address & c#/s# and returns its shared peer slot index. */
+int haus_hub_hap_store_peer_ex(haus_hub_t *hub, uint32_t primary_device_id, const haus_hap_peer_t *peer,
+                               const haus_net_addr_t *addr, uint32_t config_number, uint32_t state_number);
+/** Persists per-device HomeKit characteristic bindings (lazy heap + HAUS_REC_ENDPOINT). */
+bool haus_hub_hap_store_bindings(haus_hub_t *hub, uint32_t device_id, const haus_hap_dev_bindings_t *bindings);
+/** Non-blocking poll of ready HAP EVENT/1.0 notifications & staggered reconnect watchdog. */
+uint32_t haus_hub_hap_poll_events(haus_hub_t *hub, uint64_t now_ms);
+/** Processes a discovered _hap._tcp mDNS advert (updates discovery cache, moved IP, c#, s#). */
+void haus_hub_hap_on_advert(haus_hub_t *hub, const haus_hap_advert_t *advert, const haus_net_addr_t *addr,
+                            const char *name, uint64_t now_ms);
 
 /** Loads or generates persistent Matter controller fabric_id and controller_node_id in domain store. */
 bool haus_hub_matter_fabric_get_or_create(haus_hub_t *hub, uint64_t *out_fabric_id,

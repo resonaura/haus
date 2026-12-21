@@ -8,6 +8,8 @@
 
 #include "haus/runtime/alloc.hpp"
 #include "haus/runtime/codec.hpp"
+#include "haus/runtime/hap_io.hpp"
+#include "haus/runtime/hap_pool.hpp"
 #include "haus/runtime/hub.hpp"
 
 #include <array>
@@ -39,12 +41,6 @@ inline bool recordLabel(haus_hub_t &hub, std::uint32_t id, haus_hub_scene_meta_t
     }
     std::memcpy(meta.name, record.data() + 8U, sizeof meta.name);
     return true;
-}
-
-inline haus_local_device_t *findDevice(haus_hub_t &h, std::uint32_t id) {
-    for (auto &d : h.devices.slots)
-        if (d.in_use != 0U && d.device_id == id) return &d;
-    return nullptr;
 }
 
 inline constexpr std::uint32_t kScheduleRuleBit = 0x40000000U;
@@ -256,43 +252,7 @@ inline bool loadPersistedDomain(haus_hub_t &h, std::uint64_t nowMs) {
             return true;
         },
         &restore) != HAUS_STORE_OK || !restore.complete) return false;
-    std::array<std::uint8_t, HAUS_HAP_RECORD_MAX> hapBuf{};
-    std::size_t hapLen = 0U;
-    const auto identity = haus_domain_get(&h.store, HAUS_REC_HAP_IDENTITY, "ctrl", hapBuf.data(), hapBuf.size(), &hapLen, nullptr);
-    if (identity == HAUS_STORE_OK &&
-        haus_hap_identity_decode(hapBuf.data(), hapLen, &h.hap_id)) {
-        h.hap_id_ready = true;
-    } else if (identity == HAUS_STORE_ERR_NOT_FOUND && haus_hap_identity_create(h.auth.identity.hub_id, &h.hap_id)) {
-        const std::size_t enc = haus_hap_identity_encode(&h.hap_id, hapBuf.data(), hapBuf.size());
-        h.hap_id_ready = enc && haus_domain_put(&h.store, HAUS_REC_HAP_IDENTITY, "ctrl", hapBuf.data(), enc,
-                                                  true, nullptr) == HAUS_STORE_OK;
-    }
-    crypto::zeroize(hapBuf);
-    if (haus_domain_scan(
-        &h.store, HAUS_REC_HAP_PEER,
-        [](void *ctx, haus_record_kind_t, const char *key, uint64_t, bool tomb, const uint8_t *val, size_t len) -> bool {
-            if (tomb) return true;
-            auto &boot = *static_cast<Restore *>(ctx);
-            auto &hub = boot.hub;
-            const auto devId = wire::integer(key);
-            if (!devId.has_value() || *devId <= 0) return true;
-            if (*devId > UINT32_MAX) return true;
-            const auto *device = findDevice(hub, static_cast<std::uint32_t>(*devId));
-            if (!device || device->proto != HAUS_PROTO_HAP_IP) return true;
-            auto *peers = ensureHapPeers(hub);
-            if (peers == nullptr) return boot.failed();
-            for (std::size_t i = 0U; i < HAUS_HUB_MAX_HAP_PEERS; ++i) {
-                auto &slot = peers[i];
-                if (slot.in_use) continue;
-                if (haus_hap_peer_decode(val, len, &slot.peer) && std::strcmp(device->stable_id, slot.peer.id) == 0) {
-                    slot.in_use = true;
-                    slot.device_id = static_cast<std::uint32_t>(*devId);
-                }
-                break;
-            }
-            return true;
-        },
-        &restore) != HAUS_STORE_OK || !restore.complete) return false;
+    if (!restoreHapState(h)) return false;
     {
         MqttRecord record;
         const auto status = record.read(h);
@@ -425,55 +385,6 @@ template <typename ApplyFn> inline void pumpMqtt(haus_hub_t &h, std::uint64_t no
             continue;
         const bool on = pl == "ON" || pl == "1" || pl == "true";
         apply(h, m->device_id, HAUS_PROP_ON_OFF, on ? 1 : 0, 1U, nowMs);
-    }
-}
-
-inline bool pollProto(const haus_hub_t &hub, const haus_local_device_t &dev, const haus_hub_device_meta_t &meta,
-                      bool &outOn, bool &hasLevel, std::int32_t &outLevel, bool &hasPower, std::int32_t &outPower) {
-    char path[48];
-    switch (static_cast<haus_local_proto_t>(dev.proto)) {
-    case HAUS_PROTO_WLED_HTTP:
-        return pollHttpOnOff(hub.policy, dev.addr, "/json/state", "on", "bri", outOn, hasLevel, outLevel);
-    case HAUS_PROTO_SHELLY_GEN1:
-        std::snprintf(path, sizeof path, "/relay/%u", static_cast<unsigned>(meta.channel));
-        return pollHttpOnOff(hub.policy, dev.addr, path, "ison", "", outOn, hasLevel, outLevel);
-    case HAUS_PROTO_SHELLY_GEN2:
-        std::snprintf(path, sizeof path, "/rpc/Switch.GetStatus?id=%u", static_cast<unsigned>(meta.channel));
-        return pollHttpOnOff(hub.policy, dev.addr, path, "output", "", outOn, hasLevel, outLevel);
-    case HAUS_PROTO_MATTER_WIFI:
-    case HAUS_PROTO_MATTER_EXT_THREAD:
-        return hub.matter.read_on_off != nullptr &&
-               hub.matter.read_on_off(hub.matter.ctx, meta.matter_node_id, meta.channel == 0U ? 1U : meta.channel,
-                                      &outOn);
-    case HAUS_PROTO_HAP_IP: return pollHapOnOff(hub, dev, meta, outOn);
-    case HAUS_PROTO_GOVEE_LAN: {
-        haus_govee_status_t st{};
-        if (!haus_govee_lan_query_status(&hub.policy, &dev.addr, 1500U, &st)) return false;
-        outOn = st.on;
-        hasLevel = true;
-        outLevel = st.brightness;
-        return true;
-    }
-    case HAUS_PROTO_TUYA_LAN: {
-        std::array<std::uint8_t, 16> key{};
-        std::size_t klen = 0U;
-        char body[256];
-        bool ok = false;
-        if (loadCredential(hub, dev.device_id, key.data(), key.size(), klen) && klen == 16U &&
-            !isAllZero(key.data(), 16U)) {
-            const haus_tuya_ver_t ver = meta.proto_ver == 34U ? HAUS_TUYA_V34 : HAUS_TUYA_V33;
-            if (haus_tuya_lan_query_dps(&hub.policy, &dev.addr, dev.stable_id, key.data(), ver, 1500U, body,
-                                        sizeof body))
-                ok = parseBoolField(body, "1", outOn);
-        }
-        crypto::zeroize(key);
-        return ok;
-    }
-    case HAUS_PROTO_HOMEWIZARD:
-        if (!haus_homewizard_read_power(&hub.policy, &dev.addr, 1500U, &outPower)) return false;
-        hasPower = true;
-        return true;
-    default: return false;
     }
 }
 

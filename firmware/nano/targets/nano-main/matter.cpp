@@ -16,6 +16,7 @@
 #if defined(HAUS_ENABLE_MATTER) && HAUS_ENABLE_MATTER
 
 #include "matter-ops.hpp"
+#include "matter-sub.hpp"
 #include "matter-trust.hpp"
 
 namespace {

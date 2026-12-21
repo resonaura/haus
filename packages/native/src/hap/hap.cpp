@@ -313,7 +313,13 @@ bool haus_hap_pair_setup(const haus_net_policy_t *policy, const haus_net_addr_t 
     if (policy == nullptr || addr == nullptr || me == nullptr || setup_code == nullptr || work == nullptr ||
         work_len < sizeof(PairingWork) || out == nullptr || addr->port == 0U)
         return failFault(err, HAUS_HAP_INPUT);
-    const auto code = SetupCode::from(std::string_view(setup_code, strnlen(setup_code, 16U)));
+    auto code = SetupCode::from(std::string_view(setup_code, strnlen(setup_code, 16U)));
+    struct CodeGuard {
+        std::optional<SetupCode> &c;
+        ~CodeGuard() {
+            if (c) haus::crypto::zeroize(std::span<std::uint8_t>(reinterpret_cast<std::uint8_t *>(&*c), sizeof(*c)));
+        }
+    } codeGuard{code};
     auto ident = abi::identityOf(*me);
     const auto host = abi::hostOf(*addr);
     if (!code || !ident || !host) {
@@ -385,7 +391,13 @@ bool haus_hap_session_alive(const haus_hap_session_t *s) {
     const SessionState *st = stateOf(s);
     return st != nullptr && st->session.alive();
 }
-
+bool haus_hap_session_has_pending(const haus_hap_session_t *s) {
+    const SessionState *st = stateOf(s);
+    return st != nullptr && st->session.alive() && (st->reader.pending() > 0U || st->session.buffered());
+}
+void haus_hap_session_set_event_cb(haus_hap_session_t *s, haus_hap_item_fn on_event, void *event_ctx) {
+    if (SessionState *st = stateOf(s)) { st->onEvent = on_event; st->eventCtx = event_ctx; }
+}
 void haus_hap_session_close(haus_hap_session_t *s) {
     SessionState *st = stateOf(s);
     if (st == nullptr) return;
@@ -430,30 +442,22 @@ bool haus_hap_read(haus_hap_session_t *s, const uint64_t (*ids)[2], size_t count
     return true;
 }
 
-bool haus_hap_write(haus_hap_session_t *s, uint64_t aid, uint64_t iid, const haus_hap_value_t *value,
-                    haus_hap_error_t *err) {
-    return value != nullptr ? putOne(s, aid, iid, value, std::nullopt, err) : failFault(err, HAUS_HAP_INPUT);
+bool haus_hap_write(haus_hap_session_t *s, uint64_t aid, uint64_t iid, const haus_hap_value_t *v, haus_hap_error_t *e) {
+    return v != nullptr ? putOne(s, aid, iid, v, std::nullopt, e) : failFault(e, HAUS_HAP_INPUT);
 }
-
-bool haus_hap_subscribe(haus_hap_session_t *s, uint64_t aid, uint64_t iid, bool enable, haus_hap_error_t *err) {
-    return putOne(s, aid, iid, nullptr, enable, err);
+bool haus_hap_subscribe(haus_hap_session_t *s, uint64_t aid, uint64_t iid, bool en, haus_hap_error_t *e) {
+    return putOne(s, aid, iid, nullptr, en, e);
 }
-
 bool haus_hap_poll_event(haus_hap_session_t *s, uint32_t timeout_ms, haus_hap_error_t *err) {
     SessionState *st = active(s, err);
     if (st == nullptr) return false;
     if (st->reader.pending() == 0U && !st->session.buffered()) {
         const int ready = haus_platform_wait_readable(st->tcp.fd, timeout_ms);
         if (ready == 0) return failFault(err, HAUS_HAP_IDLE);
-        if (ready < 0) {
-            drop(*st);
-            return failFault(err, HAUS_HAP_TRANSPORT);
-        }
+        if (ready < 0) { drop(*st); return failFault(err, HAUS_HAP_TRANSPORT); }
     }
-    const auto r = nextEvent(st->session, st->reader, eventSink(*st));
-    return finishSession(*st, r, err);
+    return finishSession(*st, nextEvent(st->session, st->reader, eventSink(*st)), err);
 }
-
 bool haus_hap_pairing_add(haus_hap_session_t *s, const haus_hap_peer_t *peer, haus_hap_error_t *err) {
     SessionState *st = active(s, err);
     if (st == nullptr) return false;
@@ -462,7 +466,6 @@ bool haus_hap_pairing_add(haus_hap_session_t *s, const haus_hap_peer_t *peer, ha
     std::array<std::uint8_t, 192> req{};
     return finishSession(*st, addPairing(st->session, st->reader, *p, st->host.view(), req, PairingEventSink{st}), err);
 }
-
 bool haus_hap_pairing_remove(haus_hap_session_t *s, const char *id, haus_hap_error_t *err) {
     SessionState *st = active(s, err);
     if (st == nullptr) return false;
@@ -470,8 +473,7 @@ bool haus_hap_pairing_remove(haus_hap_session_t *s, const char *id, haus_hap_err
     const auto parsed = len <= HAUS_HAP_ID_MAX ? Id::from(std::string_view(id, len)) : std::nullopt;
     if (!parsed) return failFault(err, HAUS_HAP_INPUT);
     std::array<std::uint8_t, 128> req{};
-    return finishSession(*st, removePairing(st->session, st->reader, *parsed, st->host.view(), req, PairingEventSink{st}),
-                         err);
+    return finishSession(*st, removePairing(st->session, st->reader, *parsed, st->host.view(), req, PairingEventSink{st}), err);
 }
 
 bool haus_hap_pairing_list(haus_hap_session_t *s, haus_hap_peer_t *out, size_t cap, size_t *count,

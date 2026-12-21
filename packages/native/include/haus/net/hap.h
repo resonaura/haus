@@ -153,6 +153,8 @@ bool haus_hap_pair_verify(const haus_net_policy_t *policy, const haus_net_addr_t
                           const haus_hap_peer_t *peer, void *work, size_t work_len, haus_hap_item_fn on_event,
                           void *event_ctx, haus_hap_session_t *out, haus_hap_error_t *err);
 bool haus_hap_session_alive(const haus_hap_session_t *s);
+bool haus_hap_session_has_pending(const haus_hap_session_t *s);
+void haus_hap_session_set_event_cb(haus_hap_session_t *s, haus_hap_item_fn on_event, void *event_ctx);
 void haus_hap_session_close(haus_hap_session_t *s);
 
 /** Reads /accessories into `table`; camera services are counted and left out. */

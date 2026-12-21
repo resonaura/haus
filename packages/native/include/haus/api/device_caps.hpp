@@ -9,6 +9,7 @@
 
 #include "haus/api/router.hpp"
 #include "haus/matter/caps.hpp"
+#include "haus/net/hap/mapping.hpp"
 
 #include <cstdint>
 
@@ -26,6 +27,9 @@ inline std::uint32_t effectiveMatterCaps(const haus_local_device_t &d, const hau
 inline const char *deviceCategory(const haus_local_device_t &d, const haus_hub_device_meta_t *m) {
     if (isMatterDevice(d.proto)) {
         return matter::categoryFor(m != nullptr ? m->matter_device_type : 0U, effectiveMatterCaps(d, m));
+    }
+    if (d.proto == HAUS_PROTO_HAP_IP && m != nullptr && m->hap_bindings != nullptr) {
+        return hap_map::categoryName(m->hap_bindings->category);
     }
     if (d.proto == HAUS_PROTO_WLED_HTTP || d.proto == HAUS_PROTO_GOVEE_LAN) return "light";
     if (d.proto == HAUS_PROTO_HOMEWIZARD) return "sensor";
@@ -47,7 +51,7 @@ HAUS_API_NOINLINE inline void writeDeviceCapabilities(wire::Text &w, const haus_
         if (extra != nullptr) w.text(extra);
         w.put('}');
     };
-    if (isMatterDevice(d.proto)) {
+    if (isMatterDevice(d.proto) || (d.proto == HAUS_PROTO_HAP_IP && m != nullptr && m->hap_bindings != nullptr)) {
         struct CapEntry {
             std::uint32_t bit;
             const char *id;
@@ -69,7 +73,7 @@ HAUS_API_NOINLINE inline void writeDeviceCapabilities(wire::Text &w, const haus_
             {matter::kCapThermostat, "thermostat", true, ",\"minimum\":500,\"maximum\":3500,\"unit\":\"cC\""},
             {matter::kCapFan, "fan", true, ",\"minimum\":0,\"maximum\":100,\"unit\":\"%\""},
         };
-        const std::uint32_t caps = effectiveMatterCaps(d, m);
+        const std::uint32_t caps = isMatterDevice(d.proto) ? effectiveMatterCaps(d, m) : m->hap_bindings->cap_mask;
         for (const auto &c : kCaps)
             if ((caps & c.bit) != 0U) emit(c.id, c.writable, c.extra);
         w.put(']');
@@ -91,8 +95,11 @@ HAUS_API_NOINLINE inline void writeExtraEndpointState(wire::Text &w, bool &f, co
             break;
         }
     }
-    if (dev == nullptr || !isMatterDevice(dev->proto)) return;
-    const std::uint32_t caps = effectiveMatterCaps(*dev, meta);
+    if (dev == nullptr) return;
+    std::uint32_t caps = 0U;
+    if (isMatterDevice(dev->proto)) caps = effectiveMatterCaps(*dev, meta);
+    else if (dev->proto == HAUS_PROTO_HAP_IP && meta->hap_bindings != nullptr) caps = meta->hap_bindings->cap_mask;
+    else return;
     if ((caps & matter::kCapColorTemp) != 0U) {
         kvI64(w, f, "colorTempK", s.reported[matter::propSlotForCap(caps, matter::kCapColorTemp)]);
     }

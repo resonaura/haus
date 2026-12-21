@@ -419,6 +419,7 @@ void app_main(void) {
 #endif
         (void)haus_hub_drain_events(g_hub, t_ms);
         if (is_tick) {
+            (void)haus_hub_hap_poll_events(g_hub, t_ms);
             (void)haus_hub_tick_enqueue(g_hub, t_ms, 4U);
             haus_live_retry(&g_http);
             haus_nano_workers_update_resources_locked(&g_workers, t_ms);
@@ -436,7 +437,7 @@ void app_main(void) {
 #endif
         if (!is_tick) continue;
         if (prov_expired) haus_nano_prov_stop();
-        haus_nano_mdns_poll(t_ms);
+        haus_nano_mdns_poll(g_hub, g_hub_lock, t_ms);
         ticks++;
         if ((ticks % 30U) == 0U) {
 #if CONFIG_IDF_TARGET_ESP32P4

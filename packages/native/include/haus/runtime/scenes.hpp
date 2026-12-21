@@ -129,6 +129,22 @@ inline bool sessionReady(void *ctx, const haus_action_t *a) {
     // Single MQTT broker socket and one outstanding controller operation in the IDF adapter.
     if (a->lane == HAUS_LANE_MQTT) return !h.mqtt_busy;
     if (a->lane == HAUS_LANE_HAP) {
+        if (h.hap_peers != nullptr) {
+            for (std::size_t i = 0U; i < HAUS_HUB_MAX_HAP_PEERS; ++i) {
+                if (h.hap_peers[i].in_use && h.hap_peers[i].io_busy) {
+                    const haus_local_device_t *dev = nullptr;
+                    for (auto &d : h.devices.slots)
+                        if (d.in_use && d.device_id == a->device_id) dev = &d;
+                    if (dev != nullptr) {
+                        const std::size_t plen = std::strlen(h.hap_peers[i].peer.id);
+                        if (h.hap_peers[i].device_id == a->device_id ||
+                            (plen > 0U && std::strncmp(dev->stable_id, h.hap_peers[i].peer.id, plen) == 0 &&
+                             (dev->stable_id[plen] == '\0' || dev->stable_id[plen] == ':')))
+                            return false;
+                    }
+                }
+            }
+        }
         // Paired bridges can expose multiple logical devices at one address.
         const haus_local_device_t *dev = nullptr;
         for (auto &d : h.devices.slots) if (d.in_use && d.device_id == a->device_id) dev = &d;

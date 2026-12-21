@@ -13,7 +13,7 @@
 #include "haus/matter/caps.hpp"
 #include "haus/runtime/alloc.hpp"
 #include "haus/runtime/hub.hpp"
-#include "haus/runtime/store.hpp"
+#include "haus/runtime/hap_io.hpp"
 
 #include <array>
 #include <cstdint>
@@ -67,12 +67,36 @@ inline bool snapshotIoTarget(const haus_hub_t &hub, std::uint32_t devId, haus_hu
         }
     }
     if (dev->proto == HAUS_PROTO_HAP_IP && hub.hap_id_ready && hub.hap_peers != nullptr) {
-        for (std::size_t i = 0U; i < HAUS_HUB_MAX_HAP_PEERS; ++i) {
-            if (hub.hap_peers[i].in_use && hub.hap_peers[i].device_id == devId) {
-                out.has_hap = true;
-                out.hap_id = hub.hap_id;
-                out.hap_peer = hub.hap_peers[i].peer;
-                break;
+        int peerIdx = -1;
+        if (meta->hap_bindings != nullptr && meta->hap_bindings->peer_idx < HAUS_HUB_MAX_HAP_PEERS &&
+            hub.hap_peers[meta->hap_bindings->peer_idx].in_use) {
+            peerIdx = static_cast<int>(meta->hap_bindings->peer_idx);
+        } else {
+            for (std::size_t i = 0U; i < HAUS_HUB_MAX_HAP_PEERS; ++i) {
+                if (!hub.hap_peers[i].in_use) continue;
+                if (hub.hap_peers[i].device_id == devId) {
+                    peerIdx = static_cast<int>(i);
+                    break;
+                }
+                const std::size_t plen = std::strlen(hub.hap_peers[i].peer.id);
+                if (plen > 0U && std::strncmp(dev->stable_id, hub.hap_peers[i].peer.id, plen) == 0 &&
+                    (dev->stable_id[plen] == '\0' || dev->stable_id[plen] == ':')) {
+                    peerIdx = static_cast<int>(i);
+                    break;
+                }
+            }
+        }
+        if (peerIdx >= 0) {
+            out.has_hap = true;
+            out.hap_peer_idx = static_cast<std::uint8_t>(peerIdx);
+            out.hap_needs_db_refresh = hub.hap_peers[peerIdx].needs_db_refresh;
+            out.hap_subscribed = hub.hap_peers[peerIdx].subscribed;
+            out.hap_id = hub.hap_id;
+            out.hap_peer = hub.hap_peers[peerIdx].peer;
+            out.hap_session = hub.hap_peers[peerIdx].session;
+            if (meta->hap_bindings != nullptr) {
+                out.hap_bindings = *meta->hap_bindings;
+                out.has_hap_bindings = true;
             }
         }
     }
@@ -107,7 +131,8 @@ inline bool matterSupportsCommand(std::uint32_t capMask, std::uint16_t cmdId) {
 }
 
 inline haus_io_outcome_t execTargetCommandUnlocked(const haus_hub_io_target_t &t, std::uint16_t cmdId,
-                                                   std::int32_t arg, std::uint32_t timeoutMs) {
+                                                   std::int32_t arg, std::uint32_t timeoutMs,
+                                                   haus_hub_io_result_t *res = nullptr) {
     if (!t.valid) return HAUS_IO_FAIL_PERMANENT;
     const bool isMatter = isMatterProto(t.proto);
     if (!isMatter && t.proto != HAUS_PROTO_HAP_IP &&
@@ -176,33 +201,7 @@ inline haus_io_outcome_t execTargetCommandUnlocked(const haus_hub_io_target_t &t
             return HAUS_IO_FAIL_PERMANENT;
         return t.matter.write_on_off(t.matter.ctx, t.matter_node_id, ep, on) ? HAUS_IO_ACK : HAUS_IO_TIMEOUT_AMBIGUOUS;
     }
-    case HAUS_PROTO_HAP_IP: {
-        if (!t.has_hap) return HAUS_IO_FAIL_PERMANENT;
-        auto *work = static_cast<std::uint8_t *>(std::calloc(1U, HAUS_HAP_WORK_BYTES));
-        auto *sess = static_cast<haus_hap_session_t *>(std::calloc(1U, sizeof(haus_hap_session_t)));
-        if (work == nullptr || sess == nullptr) {
-            std::free(work);
-            std::free(sess);
-            return HAUS_IO_ALLOC_FAILED;
-        }
-        haus_hap_error_t err{};
-        haus_io_outcome_t out = HAUS_IO_FAIL_BEFORE_SEND;
-        if (haus_hap_pair_verify(&t.policy, &t.addr, &t.hap_id, &t.hap_peer, work, HAUS_HAP_WORK_BYTES, nullptr,
-                                 nullptr, sess, &err)) {
-            haus_hap_value_t val{};
-            val.kind = HAUS_HAP_VALUE_BOOL;
-            val.flag = on;
-            out = haus_hap_write(sess, t.hap_aid == 0U ? 1U : t.hap_aid, t.hap_iid == 0U ? 10U : t.hap_iid, &val, &err)
-                      ? HAUS_IO_ACK
-                      : HAUS_IO_TIMEOUT_AMBIGUOUS;
-            haus_hap_session_close(sess);
-        }
-        crypto::zeroize(std::span<std::uint8_t>(work, HAUS_HAP_WORK_BYTES));
-        crypto::zeroize(std::span<std::uint8_t>(sess->opaque, sizeof sess->opaque));
-        std::free(work);
-        std::free(sess);
-        return out;
-    }
+    case HAUS_PROTO_HAP_IP: return execHapCommandUnlocked(t, cmdId, arg, on, res);
     case HAUS_PROTO_TUYA_LAN: {
         if (!t.has_credential || t.credential_len != 16U || isAllZero(t.credential, 16U)) return HAUS_IO_FAIL_PERMANENT;
         const haus_tuya_ver_t ver = t.proto_ver == 34U ? HAUS_TUYA_V34 : HAUS_TUYA_V33;
@@ -299,47 +298,10 @@ inline haus_io_outcome_t pollTargetUnlocked(const haus_hub_io_target_t &t, haus_
         }
         break;
     }
-    case HAUS_PROTO_HAP_IP: {
+    case HAUS_PROTO_HAP_IP:
         if (!t.has_hap) return HAUS_IO_FAIL_PERMANENT;
-        auto *work = static_cast<std::uint8_t *>(std::calloc(1U, HAUS_HAP_WORK_BYTES));
-        auto *sess = static_cast<haus_hap_session_t *>(std::calloc(1U, sizeof(haus_hap_session_t)));
-        if (work == nullptr || sess == nullptr) {
-            std::free(work);
-            std::free(sess);
-            return HAUS_IO_ALLOC_FAILED;
-        }
-        struct RC {
-            bool got = false;
-            bool on = false;
-        } rctx{};
-        haus_hap_error_t err{};
-        if (haus_hap_pair_verify(&t.policy, &t.addr, &t.hap_id, &t.hap_peer, work, HAUS_HAP_WORK_BYTES, nullptr,
-                                 nullptr, sess, &err)) {
-            const std::uint64_t ids[1][2] = {{t.hap_aid == 0U ? 1U : t.hap_aid, t.hap_iid == 0U ? 10U : t.hap_iid}};
-            ok = haus_hap_read(
-                     sess, ids, 1U,
-                     [](void *c, const haus_hap_item_t *item) {
-                         auto *rc = static_cast<RC *>(c);
-                         if (item == nullptr || item->status != 0 || !item->has_value) return;
-                         if (item->value.kind == HAUS_HAP_VALUE_BOOL) {
-                             rc->on = item->value.flag;
-                             rc->got = true;
-                         } else if (item->value.kind == HAUS_HAP_VALUE_INT) {
-                             rc->on = item->value.integer != 0;
-                             rc->got = true;
-                         }
-                     },
-                     &rctx, &err) &&
-                 rctx.got;
-            haus_hap_session_close(sess);
-        }
-        crypto::zeroize(std::span<std::uint8_t>(work, HAUS_HAP_WORK_BYTES));
-        crypto::zeroize(std::span<std::uint8_t>(sess->opaque, sizeof sess->opaque));
-        std::free(work);
-        std::free(sess);
-        if (ok) res.on = rctx.on;
+        ok = pollHapTargetUnlocked(t, res);
         break;
-    }
     case HAUS_PROTO_GOVEE_LAN: {
         haus_govee_status_t st{};
         ok = haus_govee_lan_query_status(&t.policy, &t.addr, 1500U, &st);

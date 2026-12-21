@@ -7,6 +7,7 @@
 #include <cerrno>
 #include <climits>
 #include <cstring>
+#include <fcntl.h>
 #include <netinet/in.h>
 #ifdef ESP_PLATFORM
 #include <sys/poll.h>
@@ -63,7 +64,31 @@ haus_socket_t haus_platform_tcp_open(const haus_net_addr_t *addr, uint32_t timeo
 #endif
     sockaddr_storage to;
     const socklen_t len = address(*addr, to);
-    if (connect(fd, reinterpret_cast<const sockaddr *>(&to), len) != 0) {
+    const int flags = fcntl(fd, F_GETFL, 0);
+    if (timeout_ms > 0U && flags >= 0 && fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0) {
+        const int rc = connect(fd, reinterpret_cast<const sockaddr *>(&to), len);
+        if (rc != 0 && errno != EINPROGRESS) {
+            close(fd);
+            return HAUS_INVALID_SOCKET;
+        }
+        if (rc != 0) {
+            pollfd pfd{};
+            pfd.fd = fd;
+            pfd.events = POLLOUT;
+            const int ms = timeout_ms > static_cast<uint32_t>(INT_MAX) ? INT_MAX : static_cast<int>(timeout_ms);
+            int pr = 0;
+            do {
+                pr = poll(&pfd, 1U, ms);
+            } while (pr < 0 && errno == EINTR);
+            int soErr = 0;
+            socklen_t errLen = sizeof soErr;
+            if (pr <= 0 || getsockopt(fd, SOL_SOCKET, SO_ERROR, &soErr, &errLen) != 0 || soErr != 0) {
+                close(fd);
+                return HAUS_INVALID_SOCKET;
+            }
+        }
+        (void)fcntl(fd, F_SETFL, flags);
+    } else if (connect(fd, reinterpret_cast<const sockaddr *>(&to), len) != 0) {
         close(fd);
         return HAUS_INVALID_SOCKET;
     }

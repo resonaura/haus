@@ -8,6 +8,7 @@
 
 #include "haus/runtime/crud.hpp"
 #include "haus/runtime/events.hpp"
+#include "haus/runtime/hap_pool.hpp"
 #include "haus/runtime/io.hpp"
 #include "haus/runtime/store.hpp"
 #include "haus/runtime/scenes.hpp"
@@ -278,6 +279,27 @@ inline bool commitExecResultImpl(haus_hub_t &h, const haus_exec_dispatch_t &job,
         }
         (void)haus_poll_record_result(&h.sched, job.device_id, nowMs, ok, changed);
     }
+    // Release shared HAP peer session ownership, update push health, and drain interleaved EVENT/1.0 items.
+    if (job.lane == HAUS_LANE_HAP && h.hap_peers != nullptr) {
+        const int pidx = findHapPeerIndex(h, job.device_id);
+        if (pidx >= 0) {
+            auto &slot = h.hap_peers[pidx];
+            slot.io_busy = false;
+            if (res.hap_db_refreshed) slot.needs_db_refresh = false;
+            if (res.hap_session_opened && slot.session != nullptr && haus_hap_session_alive(slot.session)) {
+                slot.subscribed = true;
+                slot.backoff_ms = 2000U;
+                setHapPeerPushHealth(h, static_cast<std::size_t>(pidx), true);
+            }
+            if (res.hap_ev_count > 0U) {
+                dispatchHapStagedEvents(h, static_cast<std::size_t>(pidx), res.hap_evs, res.hap_ev_count, nowMs);
+            }
+            if (res.hap_session_dropped) {
+                closeHapSlotSession(slot);
+                setHapPeerPushHealth(h, static_cast<std::size_t>(pidx), false);
+            }
+        }
+    }
     // A reset can unlock for disconnect. Finish using device metadata first.
     if (job.lane == HAUS_LANE_MQTT && job.op_kind == HAUS_EXEC_OP_COMMAND) {
         h.mqtt_busy = false;
@@ -368,7 +390,8 @@ inline bool deviceRemoveImpl(haus_hub_t &h, std::uint32_t devId) {
     if (h.exec != nullptr) (void)haus_exec_on_device_removed(h.exec, devId, h.clock.mono_ms);
     const auto *meta = findMeta(h, devId);
     const auto node = meta && isMatterProto(dev->proto) ? meta->matter_node_id : 0U;
-    const bool peer = dev->proto == HAUS_PROTO_HAP_IP;
+    const bool isHap = dev->proto == HAUS_PROTO_HAP_IP;
+    const int hapPeerIdx = isHap ? findHapPeerIndex(h, devId) : -1;
     const bool credential = meta && meta->has_credential;
     std::memset(dev, 0, sizeof *dev);
     if (h.devices.count > 0U) --h.devices.count;
@@ -377,10 +400,12 @@ inline bool deviceRemoveImpl(haus_hub_t &h, std::uint32_t devId) {
     if (h.store.mounted) {
         if (credential && haus_domain_delete(&h.store, HAUS_REC_CREDENTIAL, key, nullptr) != HAUS_STORE_OK)
             clean = false;
-        std::snprintf(key, sizeof key, "%lu", static_cast<unsigned long>(devId));
-        if (peer && haus_domain_delete(&h.store, HAUS_REC_HAP_PEER, key, nullptr) != HAUS_STORE_OK)
-            clean = false;
+        if (isHap) {
+            makeIdKey(key, "hap:", devId);
+            (void)haus_domain_delete(&h.store, HAUS_REC_ENDPOINT, key, nullptr);
+        }
     }
+    if (isHap && !unpairHapDeviceOnRemove(h, devId, hapPeerIdx)) clean = false;
     emitLive(h, HAUS_LIVE_DEVICE_CHANGE, devId, "removed");
     bool nodeStillUsed = false;
     if (node != 0U) {

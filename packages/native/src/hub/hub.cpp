@@ -257,6 +257,15 @@ bool haus_hub_exec_claim(haus_hub_t *hub, uint64_t now_ms, haus_exec_dispatch_t 
         hub->mqtt_busy = true;
         out_target->mqtt_session = hub->mqtt;
     }
+    if (out_job->lane == HAUS_LANE_HAP && out_target->has_hap && hub->hap_peers != nullptr &&
+        out_target->hap_peer_idx < HAUS_HUB_MAX_HAP_PEERS) {
+        auto &slot = hub->hap_peers[out_target->hap_peer_idx];
+        if (slot.session == nullptr) {
+            slot.session = static_cast<haus_hap_session_t *>(std::calloc(1U, sizeof(haus_hap_session_t)));
+        }
+        slot.io_busy = true;
+        out_target->hap_session = slot.session;
+    }
     if (out_job->command_id == HAUS_CMD_TOGGLE) {
         out_job->arg_i32 = out_target->last_on_off ? 0 : 1;
         for (auto &a : hub->exec->actions)
@@ -268,13 +277,15 @@ bool haus_hub_exec_claim(haus_hub_t *hub, uint64_t now_ms, haus_exec_dispatch_t 
 void haus_hub_exec_run_unlocked(const haus_exec_dispatch_t *job, const haus_hub_io_target_t *target,
                                 haus_hub_io_result_t *out_res) {
     if (out_res == nullptr) return;
+    const std::uint64_t savedStart = out_res->started_ms;
     std::memset(out_res, 0, sizeof *out_res);
+    out_res->started_ms = savedStart;
     if (job == nullptr || target == nullptr || !target->valid) {
         out_res->outcome = HAUS_IO_FAIL_PERMANENT;
         return;
     }
     if (job->op_kind == HAUS_EXEC_OP_COMMAND) {
-        out_res->outcome = execTargetCommandUnlocked(*target, job->command_id, job->arg_i32, 1500U);
+        out_res->outcome = execTargetCommandUnlocked(*target, job->command_id, job->arg_i32, 1500U, out_res);
     } else {
         out_res->outcome = pollTargetUnlocked(*target, *out_res);
     }
@@ -338,67 +349,39 @@ bool haus_hub_poll_device(haus_hub_t *hub, uint32_t device_id, uint64_t now_ms) 
     return ok;
 }
 
-bool haus_hub_room_upsert(haus_hub_t *hub, const char *room_id, const char *name) {
-    return hub != nullptr && hub->booted && roomUpsertImpl(*hub, room_id, name);
+bool haus_hub_room_upsert(haus_hub_t *h, const char *id, const char *n) { return h && h->booted && roomUpsertImpl(*h, id, n); }
+bool haus_hub_room_delete(haus_hub_t *h, const char *id) { return h && h->booted && roomDeleteImpl(*h, id); }
+bool haus_hub_group_upsert(haus_hub_t *h, const haus_hub_group_t *g) { return h && h->booted && g && upsertGroupImpl(*h, *g); }
+bool haus_hub_group_delete(haus_hub_t *h, const char *id) { return h && h->booted && groupDeleteImpl(*h, id); }
+bool haus_hub_schedule_upsert(haus_hub_t *h, const haus_hub_schedule_t *s) { return h && h->booted && s && upsertScheduleImpl(*h, *s); }
+bool haus_hub_schedule_delete(haus_hub_t *h, uint32_t id) { return h && h->booted && scheduleDeleteImpl(*h, id); }
+bool haus_hub_device_update(haus_hub_t *h, uint32_t id, const char *n, const char *r) { return h && h->booted && deviceUpdateImpl(*h, id, n, r); }
+void haus_hub_scene_set_name(haus_hub_t *h, uint32_t id, const char *n) { if (h && n && id) (void)nameScene(*h, id, n); }
+bool haus_hub_scene_upsert(haus_hub_t *h, const haus_scene_t *s) { return h && h->booted && s && sceneUpsertImpl(*h, *s); }
+bool haus_hub_scene_delete(haus_hub_t *h, uint32_t id) { return h && h->booted && sceneDeleteImpl(*h, id); }
+bool haus_hub_journal_ack(haus_hub_t *h, uint64_t seq, const char *p, uint32_t g) { return h && h->booted && persistHistoryAck(*h, seq, p, g); }
+bool haus_hub_scene_activate(haus_hub_t *h, uint32_t id, uint64_t t) { return h && h->booted && sceneActivateImpl(*h, id, t); }
+bool haus_hub_rule_upsert(haus_hub_t *h, const haus_rule_t *r) {
+    RuleKey k;
+    return h && h->booted && r && k.resolve(*h, r->rule_id) && saveRule(*h, *r, k);
 }
-bool haus_hub_room_delete(haus_hub_t *hub, const char *room_id) {
-    return hub != nullptr && hub->booted && roomDeleteImpl(*hub, room_id);
+bool haus_hub_rule_delete(haus_hub_t *h, uint32_t id) {
+    RuleKey k;
+    return h && h->booted && k.resolve(*h, id) && removeRule(*h, k);
 }
-bool haus_hub_group_upsert(haus_hub_t *hub, const haus_hub_group_t *group) {
-    return hub != nullptr && hub->booted && group != nullptr && upsertGroupImpl(*hub, *group);
+bool haus_hub_mqtt_configure(haus_hub_t *h, const haus_net_addr_t *b, const char *u, const char *p, const char *pre) {
+    return h && h->booted && b && b->port != 0U && persistMqttConfig(*h, *b, u, p, pre);
 }
-bool haus_hub_group_delete(haus_hub_t *hub, const char *group_id) {
-    return hub != nullptr && hub->booted && groupDeleteImpl(*hub, group_id);
+bool haus_hub_hap_store_peer(haus_hub_t *h, uint32_t id, const haus_hap_peer_t *p) { return h && h->booted && p && id && hapStorePeerImpl(*h, id, *p); }
+int haus_hub_hap_store_peer_ex(haus_hub_t *h, uint32_t id, const haus_hap_peer_t *p, const haus_net_addr_t *a, uint32_t cn, uint32_t sn) {
+    return h && h->booted && p ? storeHapPeerExImpl(*h, id, *p, a, cn, sn) : -1;
 }
-bool haus_hub_schedule_upsert(haus_hub_t *hub, const haus_hub_schedule_t *sched) {
-    return hub != nullptr && hub->booted && sched != nullptr && upsertScheduleImpl(*hub, *sched);
+bool haus_hub_hap_store_bindings(haus_hub_t *h, uint32_t id, const haus_hap_dev_bindings_t *b) { return h && h->booted && b && storeHapBindingsImpl(*h, id, *b); }
+uint32_t haus_hub_hap_poll_events(haus_hub_t *h, uint64_t t) { return h && h->booted ? hapPollEventsImpl(*h, t) : 0U; }
+void haus_hub_hap_on_advert(haus_hub_t *h, const haus_hap_advert_t *av, const haus_net_addr_t *a, const char *n, uint64_t t) {
+    if (h && h->booted && av && a) onHapAdvertImpl(*h, *av, *a, n, t);
 }
-bool haus_hub_schedule_delete(haus_hub_t *hub, uint32_t schedule_id) {
-    return hub != nullptr && hub->booted && scheduleDeleteImpl(*hub, schedule_id);
-}
-bool haus_hub_device_update(haus_hub_t *hub, uint32_t device_id, const char *name, const char *room_id) {
-    return hub != nullptr && hub->booted && deviceUpdateImpl(*hub, device_id, name, room_id);
-}
-void haus_hub_scene_set_name(haus_hub_t *hub, uint32_t scene_id, const char *name) {
-    if (hub == nullptr || name == nullptr || scene_id == 0U) return;
-    (void)nameScene(*hub, scene_id, name);
-}
-bool haus_hub_scene_upsert(haus_hub_t *hub, const haus_scene_t *scene) {
-    return hub != nullptr && hub->booted && scene != nullptr && sceneUpsertImpl(*hub, *scene);
-}
-bool haus_hub_scene_delete(haus_hub_t *hub, uint32_t scene_id) {
-    return hub != nullptr && hub->booted && sceneDeleteImpl(*hub, scene_id);
-}
-bool haus_hub_journal_ack(haus_hub_t *hub, uint64_t acked_seq, const char *provider_id, uint32_t generation) {
-    return hub != nullptr && hub->booted && persistHistoryAck(*hub, acked_seq, provider_id, generation);
-}
-
-bool haus_hub_scene_activate(haus_hub_t *hub, uint32_t scene_id, uint64_t now_ms) {
-    return hub != nullptr && hub->booted && sceneActivateImpl(*hub, scene_id, now_ms);
-}
-
-bool haus_hub_rule_upsert(haus_hub_t *hub, const haus_rule_t *rule) {
-    if (hub == nullptr || !hub->booted || rule == nullptr) return false;
-    RuleKey key;
-    return key.resolve(*hub, rule->rule_id) && saveRule(*hub, *rule, key);
-}
-bool haus_hub_rule_delete(haus_hub_t *hub, uint32_t rule_id) {
-    RuleKey key;
-    return hub && hub->booted && key.resolve(*hub, rule_id) && removeRule(*hub, key);
-}
-bool haus_hub_mqtt_configure(haus_hub_t *hub, const haus_net_addr_t *broker, const char *username,
-                             const char *password, const char *topic_prefix) {
-    return hub != nullptr && hub->booted && broker != nullptr && broker->port != 0U &&
-           persistMqttConfig(*hub, *broker, username, password, topic_prefix);
-}
-bool haus_hub_hap_store_peer(haus_hub_t *hub, uint32_t device_id, const haus_hap_peer_t *peer) {
-    return hub != nullptr && hub->booted && peer != nullptr && device_id != 0U &&
-           hapStorePeerImpl(*hub, device_id, *peer);
-}
-bool haus_hub_matter_fabric_get_or_create(haus_hub_t *hub, uint64_t *out_fabric_id, uint64_t *out_controller_node_id) {
-    return hub != nullptr && hub->booted && out_fabric_id != nullptr && out_controller_node_id != nullptr &&
-           matterFabricGetOrCreateImpl(*hub, *out_fabric_id, *out_controller_node_id);
-}
+bool haus_hub_matter_fabric_get_or_create(haus_hub_t *h, uint64_t *f, uint64_t *n) { return h && h->booted && f && n && matterFabricGetOrCreateImpl(*h, *f, *n); }
 
 bool haus_hub_report_matter_on_off(haus_hub_t *hub, uint64_t node_id, uint16_t endpoint_id, bool on, uint64_t now_ms) {
     if (hub == nullptr || !hub->booted || node_id == 0U) return false;
@@ -465,12 +448,24 @@ void haus_hub_on_wifi_got_ip(haus_hub_t *hub, uint64_t now_ms, bool wan_reachabl
                                              now_ms, 60000U, onReconnectPoll, hub);
         }
     }
+    if (hub->hap_peers != nullptr) {
+        for (std::size_t i = 0U; i < HAUS_HUB_MAX_HAP_PEERS; ++i) {
+            if (!hub->hap_peers[i].in_use) continue;
+            hub->hap_peers[i].backoff_ms = 2000U;
+            hub->hap_peers[i].next_retry_ms = now_ms + static_cast<std::uint64_t>(i) * 500U;
+        }
+    }
 }
 
 haus_wifi_rec_decision_t haus_hub_on_wifi_lost(haus_hub_t *hub, haus_rec_reason_t reason, uint64_t now_ms) {
     haus_wifi_rec_decision_t empty{};
     if (hub == nullptr || !hub->booted) return empty;
     releaseMqtt(*hub);
+    closeAllHapSessions(*hub);
+    if (hub->hap_peers != nullptr) {
+        for (std::size_t i = 0U; i < HAUS_HUB_MAX_HAP_PEERS; ++i)
+            if (hub->hap_peers[i].in_use) setHapPeerPushHealth(*hub, i, false);
+    }
     haus_net_scheduler_set_wan(&hub->sched, false);
     if (hub->exec != nullptr) {
         haus_sched_resources_t r = hub->exec->resources;

@@ -54,6 +54,10 @@ inline haus_hub_device_meta_t *allocMeta(haus_hub_t &h, std::uint32_t id) {
                 std::free(slot->mqtt_topics);
                 slot->mqtt_topics = nullptr;
             }
+            if (slot->hap_bindings != nullptr) {
+                std::free(slot->hap_bindings);
+                slot->hap_bindings = nullptr;
+            }
             std::memset(slot, 0, sizeof *slot);
             slot->in_use = true;
             slot->device_id = id;
@@ -69,8 +73,18 @@ inline void freeMetaSlot(haus_hub_device_meta_t *&slot) {
         std::free(slot->mqtt_topics);
         slot->mqtt_topics = nullptr;
     }
+    if (slot->hap_bindings != nullptr) {
+        std::free(slot->hap_bindings);
+        slot->hap_bindings = nullptr;
+    }
     std::free(slot);
     slot = nullptr;
+}
+
+inline haus_local_device_t *findDevice(haus_hub_t &h, std::uint32_t id) {
+    for (auto &d : h.devices.slots)
+        if (d.in_use != 0U && d.device_id == id) return &d;
+    return nullptr;
 }
 
 inline void freeMetaById(haus_hub_t &h, std::uint32_t id) {
@@ -214,16 +228,25 @@ inline haus_cluster_t *ensureClusterImpl(haus_hub_t &h) {
     return h.cluster;
 }
 
+inline void closeHapSlotSession(haus_hub_hap_slot_t &slot) {
+    if (slot.session != nullptr) {
+        if (haus_hap_session_alive(slot.session)) haus_hap_session_close(slot.session);
+        crypto::zeroize(std::span<std::uint8_t>(slot.session->opaque, sizeof slot.session->opaque));
+        std::free(slot.session);
+        slot.session = nullptr;
+    }
+    slot.subscribed = false;
+}
+
+inline void closeAllHapSessions(haus_hub_t &h) {
+    if (h.hap_peers == nullptr) return;
+    for (std::size_t i = 0U; i < HAUS_HUB_MAX_HAP_PEERS; ++i) {
+        if (h.hap_peers[i].in_use && !h.hap_peers[i].io_busy) closeHapSlotSession(h.hap_peers[i]);
+    }
+}
+
 inline void removeDeviceStateAndPeers(haus_hub_t &h, std::uint32_t devId) {
     freeMetaById(h, devId);
-    if (h.hap_peers != nullptr) {
-        for (std::size_t i = 0U; i < HAUS_HUB_MAX_HAP_PEERS; ++i)
-            if (h.hap_peers[i].in_use && h.hap_peers[i].device_id == devId) {
-                crypto::zeroize(std::span<std::uint8_t>(reinterpret_cast<std::uint8_t *>(&h.hap_peers[i]),
-                                                        sizeof h.hap_peers[i]));
-            }
-        maybeFreeHapPeers(h);
-    }
     for (auto &s : h.state.slots)
         if (s.in_use != 0U && s.endpoint_id == devId) {
             std::memset(&s, 0, sizeof s);
@@ -255,10 +278,15 @@ inline void releaseAllDynamic(haus_hub_t &h) {
         h.scene_meta = nullptr;
     }
     if (h.hap_peers != nullptr) {
+        for (std::size_t i = 0U; i < HAUS_HUB_MAX_HAP_PEERS; ++i) closeHapSlotSession(h.hap_peers[i]);
         crypto::zeroize(std::span<std::uint8_t>(reinterpret_cast<std::uint8_t *>(h.hap_peers),
                                                 HAUS_HUB_MAX_HAP_PEERS * sizeof(haus_hub_hap_slot_t)));
         std::free(h.hap_peers);
         h.hap_peers = nullptr;
+    }
+    if (h.hap_disc != nullptr) {
+        std::free(h.hap_disc);
+        h.hap_disc = nullptr;
     }
     if (h.cluster != nullptr) {
         std::free(h.cluster);

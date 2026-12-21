@@ -295,7 +295,8 @@ static __attribute__((noinline)) void haus_nano_mdns_start(const char *hub_id, c
     haus_mdns_send_packet(&g_nano_mdns, HAUS_MDNS_TTL_SEC, NULL);
 }
 
-static __attribute__((noinline)) void haus_nano_mdns_poll(uint64_t now_ms) {
+static __attribute__((noinline)) void haus_nano_mdns_poll(haus_hub_t *hub, SemaphoreHandle_t hub_lock,
+                                                          uint64_t now_ms) {
     if (!g_nano_mdns.active || g_nano_mdns.sock < 0) return;
     uint8_t *rx = (uint8_t *)malloc(512U);
     if (rx) {
@@ -307,6 +308,22 @@ static __attribute__((noinline)) void haus_nano_mdns_poll(uint64_t now_ms) {
             bool unicast = false;
             if (haus_mdns_query_matches(rx, (size_t)n, &g_nano_mdns, &unicast)) {
                 haus_mdns_send_packet(&g_nano_mdns, HAUS_MDNS_TTL_SEC, unicast ? &src : NULL);
+            } else if (hub != NULL && n >= 12 && (rx[2] & 0x80U) != 0U) {
+                haus_mdns_service_t *svc = (haus_mdns_service_t *)calloc(1U, sizeof(haus_mdns_service_t));
+                haus_hap_advert_t adv;
+                if (svc && haus_mdns_parse_packet(rx, (size_t)n, 0U, svc) && haus_hap_advert_read(svc, &adv)) {
+                    haus_net_addr_t addr = svc->addr_count > 0U ? svc->addrs[0] : (haus_net_addr_t){0};
+                    if (addr.family == HAUS_ADDR_NONE) {
+                        const uint8_t *b = (const uint8_t *)&src.sin_addr.s_addr;
+                        addr = haus_addr_ipv4(b[0], b[1], b[2], b[3], svc->port);
+                    } else if (addr.port == 0U) {
+                        addr.port = svc->port;
+                    }
+                    if (hub_lock) xSemaphoreTake(hub_lock, portMAX_DELAY);
+                    haus_hub_hap_on_advert(hub, &adv, &addr, svc->service_name, now_ms);
+                    if (hub_lock) xSemaphoreGive(hub_lock);
+                }
+                free(svc);
             }
         }
         free(rx);
