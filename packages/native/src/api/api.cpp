@@ -342,6 +342,11 @@ HAUS_API_NOINLINE void handleJsonApi(haus_hub_t &hub, std::string_view method, s
             if (s.in_use == 0U) continue;
             const auto *m = haus_hub_device_meta(&hub, s.endpoint_id);
             const bool repOn = s.reported[HAUS_PROP_ON_OFF] != 0;
+            const haus_local_device_t *dev = nullptr;
+            for (const auto &d : hub.devices.slots)
+                if (d.in_use != 0U && d.device_id == s.endpoint_id) { dev = &d; break; }
+            const bool isTypedProto = dev != nullptr && (isMatterDevice(dev->proto) || (dev->proto == HAUS_PROTO_HAP_IP && m != nullptr && m->hap_bindings != nullptr));
+            const std::uint32_t caps = dev != nullptr ? effectiveCapsFor(*dev, m) : haus::matter::kCapOnOff;
             const bool optOn = m != nullptr && (m->optimistic_mask & (1U << HAUS_PROP_ON_OFF)) != 0U;
             const bool desOn = m != nullptr && (m->desired_mask & (1U << HAUS_PROP_ON_OFF)) != 0U
                                    ? (s.desired[HAUS_PROP_ON_OFF] != 0)
@@ -356,11 +361,14 @@ HAUS_API_NOINLINE void handleJsonApi(haus_hub_t &hub, std::string_view method, s
             kvU64(w, f, "endpointId", s.endpoint_id);
             kvU64(w, f, "rev", s.rev);
             kvBool(w, f, "available", s.available != 0U);
-            kvBool(w, f, "on", repOn);
-            kvBool(w, f, "reportedOn", repOn);
-            kvBool(w, f, "desiredOn", desOn);
-            kvBool(w, f, "optimistic", optOn);
-            kvI64(w, f, "level", s.reported[HAUS_PROP_LEVEL]);
+            if (!isTypedProto || (caps & (haus::matter::kCapOnOff | haus::matter::kCapLock)) != 0U) {
+                kvBool(w, f, "on", repOn);
+                kvBool(w, f, "reportedOn", repOn);
+                kvBool(w, f, "desiredOn", desOn);
+                kvBool(w, f, "optimistic", optOn);
+            }
+            if (!isTypedProto || (caps & haus::matter::kCapLevel) != 0U)
+                kvI64(w, f, "level", s.reported[HAUS_PROP_LEVEL]);
             writeExtraEndpointState(w, f, hub, s, m);
             w.put('}');
         }
@@ -454,20 +462,14 @@ size_t haus_api_format_live_event(haus_live_event_kind_t kind, uint32_t entity_i
                                   uint32_t home_rev, uint32_t caps_rev, char *out, size_t out_cap) {
     if (out == nullptr || out_cap < 16U) return 0U;
     wire::Text w{std::span<char>(out, out_cap)};
-    const char *type = kind == HAUS_LIVE_STATE_DELTA      ? "state.delta"
-                       : kind == HAUS_LIVE_DEVICE_CHANGE  ? "device.updated"
-                       : kind == HAUS_LIVE_CAPS_CHANGE    ? "capabilities.changed"
-                       : kind == HAUS_LIVE_PAIRING_REQ    ? "pairing.requested"
-                       : kind == HAUS_LIVE_AUTOMATION_RUN ? "automation.run"
-                       : kind == HAUS_LIVE_ACTION_UPDATE  ? "action.updated"
-                                                          : "event";
-    const char *topic = kind == HAUS_LIVE_STATE_DELTA      ? "devices"
-                        : kind == HAUS_LIVE_DEVICE_CHANGE  ? "sync"
-                        : kind == HAUS_LIVE_CAPS_CHANGE    ? "capabilities"
-                        : kind == HAUS_LIVE_PAIRING_REQ    ? "pairing"
-                        : kind == HAUS_LIVE_AUTOMATION_RUN ? "automations"
-                        : kind == HAUS_LIVE_ACTION_UPDATE  ? "actions"
-                                                           : "sync";
+    static constexpr const char *kTypes[] = {"event", "state.delta", "device.updated", "capabilities.changed",
+                                             "pairing.requested", "automation.run", "action.updated"};
+    static constexpr const char *kTopics[] = {"sync", "devices", "sync", "capabilities",
+                                              "pairing", "automations", "actions"};
+    const std::size_t idx = kind == HAUS_LIVE_STATE_DELTA ? 1U : kind == HAUS_LIVE_DEVICE_CHANGE ? 2U
+                          : kind == HAUS_LIVE_CAPS_CHANGE ? 3U : kind == HAUS_LIVE_PAIRING_REQ ? 4U
+                          : kind == HAUS_LIVE_AUTOMATION_RUN ? 5U : kind == HAUS_LIVE_ACTION_UPDATE ? 6U : 0U;
+    const char *type = kTypes[idx], *topic = kTopics[idx];
     w.put('{');
     bool f = true;
     kvStr(w, f, "topic", topic);

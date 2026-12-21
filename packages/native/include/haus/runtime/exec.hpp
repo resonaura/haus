@@ -49,7 +49,15 @@ inline bool applyStateDirect(haus_hub_t &h, std::uint32_t devId, std::uint16_t p
     }
     if (auto *dev = findDevice(h, devId)) {
         dev->online = 1U;
-        if (propId == HAUS_PROP_ON_OFF) dev->last_on_off = val != 0 ? 1U : 0U;
+        if (propId == HAUS_PROP_ON_OFF) {
+            const auto *m = findMetaConst(h, devId);
+            const bool isSensorOrCover =
+                (isMatterProto(dev->proto) && m != nullptr && m->matter_cap_mask != 0U &&
+                 (m->matter_cap_mask & matter::kCapOnOff) == 0U && (m->matter_cap_mask & matter::kCapLock) == 0U) ||
+                (dev->proto == HAUS_PROTO_HAP_IP && m != nullptr && m->hap_bindings != nullptr &&
+                 (m->hap_bindings->cap_mask & (matter::kCapOnOff | matter::kCapLock)) == 0U);
+            if (!isSensorOrCover) dev->last_on_off = val != 0 ? 1U : 0U;
+        }
     }
     const auto trace = matchReport(h, devId, propId, val, eventTsMs, nowMs);
     if (changed) slot->rev = h.state.home_revision;
@@ -90,9 +98,9 @@ inline bool reportMatterAttrDirect(haus_hub_t &h, std::uint64_t nodeId, std::uin
     for (const auto *m : h.device_meta) {
         if (m == nullptr || !m->in_use || m->matter_node_id != nodeId) continue;
         const auto *dev = findDevice(h, m->device_id);
-        if (dev == nullptr || !isMatterProto(dev->proto)) continue;
-        const std::uint16_t ep = m->matter_endpoint_id != 0U ? m->matter_endpoint_id : (m->channel == 0U ? 1U : m->channel);
-        if (endpointId != 0U && ep != endpointId) continue;
+        if (!dev || !isMatterProto(dev->proto)) continue;
+        const std::uint16_t ep = m->matter_endpoint_id ? m->matter_endpoint_id : (m->channel ? m->channel : 1U);
+        if (endpointId && ep != endpointId) continue;
         return applyStateDirect(h, m->device_id, propId, value, 2U, eventTsMs, nowMs);
     }
     return false;
@@ -176,10 +184,8 @@ inline std::uint32_t drainEventsImpl(haus_hub_t &h, std::uint64_t nowMs) {
         const bool matter = ring->overflow_matter;
         const std::uint8_t n = ring->overflow_dev_count;
         std::array<std::uint32_t, HAUS_EVENT_OVERFLOW_DEVS> devs{};
-        for (std::uint8_t i = 0U; i < n; ++i) devs[i] = ring->overflow_dev_ids[i];
-        ring->overflow_all_devices = false;
-        ring->overflow_matter = false;
-        ring->overflow_dev_count = 0U;
+    for (std::size_t i = 0U; i < n; ++i) devs[i] = ring->overflow_dev_ids[i];
+    ring->overflow_all_devices = false; ring->overflow_matter = false; ring->overflow_dev_count = 0U;
         if (all) {
             scheduleOverflowReconcileImpl(h, h.event_stats.queue_overflows, 0U, false, true, nowMs);
         } else {
@@ -213,9 +219,7 @@ inline bool applyState(haus_hub_t &h, std::uint32_t devId, std::uint16_t propId,
 }
 
 inline bool applyState(haus_hub_t &h, std::uint32_t devId, std::uint16_t propId, std::int32_t val,
-                       std::uint8_t originKind, std::uint64_t nowMs) {
-    return applyState(h, devId, propId, val, originKind, nowMs, nowMs);
-}
+                       std::uint8_t originKind, std::uint64_t nowMs) { return applyState(h, devId, propId, val, originKind, nowMs, nowMs); }
 
 inline bool commitExecResultImpl(haus_hub_t &h, const haus_exec_dispatch_t &job, const haus_hub_io_result_t &res,
                                  std::uint64_t nowMs) {
@@ -231,47 +235,38 @@ inline bool commitExecResultImpl(haus_hub_t &h, const haus_exec_dispatch_t &job,
         if (found && (snap.state == HAUS_ACT_ACKNOWLEDGED || snap.state == HAUS_ACT_CONFIRMED)) {
             ++h.cmd_ok_count;
             haus_poll_notify_command(&h.sched, job.device_id, nowMs);
-            if (dev != nullptr && meta != nullptr) {
+            if (dev && meta) {
                 recordDesiredOptimistic(h, *dev, *meta, job.command_id == HAUS_CMD_TOGGLE ? HAUS_CMD_SET_ON_OFF : job.command_id, job.arg_i32, nowMs);
                 emitLive(h, HAUS_LIVE_STATE_DELTA, job.device_id, "optimistic");
             }
         } else if (found && snap.state != HAUS_ACT_QUEUED) {
             ++h.cmd_err_count;
-            if (snap.state == HAUS_ACT_UNKNOWN) {
-                (void)enqueuePollOp(h, job.device_id, HAUS_PRIO_EVENT, HAUS_EXEC_OP_RECONCILE,
-                                    HAUS_ACTOR_SYSTEM_RECOVERY, nowMs);
-            }
+            if (snap.state == HAUS_ACT_UNKNOWN)
+                (void)enqueuePollOp(h, job.device_id, HAUS_PRIO_EVENT, HAUS_EXEC_OP_RECONCILE, HAUS_ACTOR_SYSTEM_RECOVERY, nowMs);
         }
-        if (found)
-            emitLive(h, HAUS_LIVE_ACTION_UPDATE, job.device_id,
-                     haus_exec_state_name(static_cast<haus_action_state_t>(snap.state)));
-    } else {
-        if (found && snap.state == HAUS_ACT_CANCELLED) return true;
+        if (found) emitLive(h, HAUS_LIVE_ACTION_UPDATE, job.device_id, haus_exec_state_name(static_cast<haus_action_state_t>(snap.state)));
+    } else if (!(found && snap.state == HAUS_ACT_CANCELLED)) {
         const bool ok = outcome == HAUS_IO_CONFIRMED || outcome == HAUS_IO_ACK;
         bool changed = false;
         if (ok) {
             ++h.poll_ok_count;
-            const std::uint64_t pollTs = res.started_ms != 0U ? res.started_ms : nowMs;
+            const std::uint64_t pollTs = res.started_ms ? res.started_ms : nowMs;
             if (res.extra_count > 0U) {
-                const std::uint8_t cnt = res.extra_count <= 4U ? res.extra_count : 4U;
-                for (std::uint8_t i = 0U; i < cnt; ++i)
-                    changed = applyState(h, job.device_id, res.extra_props[i], res.extra_vals[i], 1U, nowMs, pollTs) ||
-                              changed;
+                for (std::uint8_t i = 0U, cnt = res.extra_count <= 4U ? res.extra_count : 4U; i < cnt; ++i)
+                    changed = applyState(h, job.device_id, res.extra_props[i], res.extra_vals[i], 1U, nowMs, pollTs) || changed;
             } else if (res.has_power) {
                 changed = applyState(h, job.device_id, HAUS_PROP_POWER_W, res.power, 1U, nowMs, pollTs);
             } else {
                 changed = applyState(h, job.device_id, HAUS_PROP_ON_OFF, res.on ? 1 : 0, 1U, nowMs, pollTs);
-                if (res.has_level)
-                    changed = applyState(h, job.device_id, HAUS_PROP_LEVEL, res.level, 1U, nowMs, pollTs) || changed;
+                if (res.has_level) changed = applyState(h, job.device_id, HAUS_PROP_LEVEL, res.level, 1U, nowMs, pollTs) || changed;
             }
         } else {
             ++h.poll_err_count;
-            if (dev != nullptr) {
+            if (dev) {
                 dev->online = 0U;
                 for (auto &s : h.state.slots)
                     if (s.in_use && s.endpoint_id == job.device_id && s.available) {
-                        s.available = 0U;
-                        s.rev = ++h.state.home_revision;
+                        s.available = 0U; s.rev = ++h.state.home_revision;
                         emitLive(h, HAUS_LIVE_STATE_DELTA, job.device_id, "offline");
                         break;
                     }
@@ -281,8 +276,10 @@ inline bool commitExecResultImpl(haus_hub_t &h, const haus_exec_dispatch_t &job,
     }
     // Release shared HAP peer session ownership, update push health, and drain interleaved EVENT/1.0 items.
     if (job.lane == HAUS_LANE_HAP && h.hap_peers != nullptr) {
-        const int pidx = findHapPeerIndex(h, job.device_id);
-        if (pidx >= 0) {
+        const int pidx = res.has_hap_peer_idx && res.hap_peer_idx < HAUS_HUB_MAX_HAP_PEERS
+                             ? static_cast<int>(res.hap_peer_idx)
+                             : findHapPeerIndex(h, job.device_id);
+        if (pidx >= 0 && h.hap_peers[pidx].in_use) {
             auto &slot = h.hap_peers[pidx];
             slot.io_busy = false;
             if (res.hap_db_refreshed) slot.needs_db_refresh = false;
@@ -290,11 +287,15 @@ inline bool commitExecResultImpl(haus_hub_t &h, const haus_exec_dispatch_t &job,
                 slot.subscribed = true;
                 slot.backoff_ms = 2000U;
                 setHapPeerPushHealth(h, static_cast<std::size_t>(pidx), true);
+                if (slot.has_pending_addr) {
+                    slot.has_pending_addr = false;
+                    (void)persistHapPeerSlot(h, slot);
+                }
             }
             if (res.hap_ev_count > 0U) {
                 dispatchHapStagedEvents(h, static_cast<std::size_t>(pidx), res.hap_evs, res.hap_ev_count, nowMs);
             }
-            if (res.hap_session_dropped) {
+            if (slot.close_after_io || res.hap_session_dropped) {
                 closeHapSlotSession(slot);
                 setHapPeerPushHealth(h, static_cast<std::size_t>(pidx), false);
             }
@@ -383,6 +384,10 @@ inline haus_admit_result_t deviceAddImpl(haus_hub_t &h, const haus_hub_device_sp
 inline bool deviceRemoveImpl(haus_hub_t &h, std::uint32_t devId) {
     auto *dev = findDevice(h, devId);
     if (!dev || (h.commissioning_busy && isMatterProto(dev->proto))) return false;
+    const bool isHap = dev->proto == HAUS_PROTO_HAP_IP;
+    const int hapPeerIdx = isHap ? findHapPeerIndex(h, devId) : -1;
+    if (isHap && (h.commissioning_busy || (hapPeerIdx >= 0 && h.hap_peers != nullptr && h.hap_peers[hapPeerIdx].io_busy)))
+        return false; // Refuse removal while HAP session I/O or commissioning holds this peer.
     char key[24];
     makeIdKey(key, "dev:", devId);
     if (h.store.mounted && haus_domain_delete(&h.store, HAUS_REC_DEVICE, key, nullptr) != HAUS_STORE_OK)
@@ -390,8 +395,6 @@ inline bool deviceRemoveImpl(haus_hub_t &h, std::uint32_t devId) {
     if (h.exec != nullptr) (void)haus_exec_on_device_removed(h.exec, devId, h.clock.mono_ms);
     const auto *meta = findMeta(h, devId);
     const auto node = meta && isMatterProto(dev->proto) ? meta->matter_node_id : 0U;
-    const bool isHap = dev->proto == HAUS_PROTO_HAP_IP;
-    const int hapPeerIdx = isHap ? findHapPeerIndex(h, devId) : -1;
     const bool credential = meta && meta->has_credential;
     std::memset(dev, 0, sizeof *dev);
     if (h.devices.count > 0U) --h.devices.count;

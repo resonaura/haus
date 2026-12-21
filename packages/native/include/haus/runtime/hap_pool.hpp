@@ -143,7 +143,9 @@ inline void dispatchHapStagedEvents(haus_hub_t &h, std::size_t peerIdx, const ha
             if (aid != evs[e].aid) continue;
             std::uint8_t propSlot = 0xFFU;
             if (m->hap_bindings != nullptr && m->hap_bindings->count > 0U) {
-                for (std::uint8_t k = 0U; k < m->hap_bindings->count; ++k) {
+                const std::uint8_t lim =
+                    m->hap_bindings->count <= HAUS_HAP_MAX_BINDINGS ? m->hap_bindings->count : HAUS_HAP_MAX_BINDINGS;
+                for (std::uint8_t k = 0U; k < lim; ++k) {
                     if (m->hap_bindings->items[k].iid == evs[e].iid) {
                         propSlot = m->hap_bindings->items[k].prop_slot;
                         break;
@@ -168,24 +170,33 @@ inline void dispatchHapStagedEvents(haus_hub_t &h, std::size_t peerIdx, const ha
 }
 
 inline void hapStageItemCallback(void *ctx, const haus_hap_item_t *item) {
+    struct StageEntry {
+        std::uint64_t aid;
+        std::uint64_t iid;
+        std::uint32_t char_type;
+        std::uint8_t prop_slot;
+    };
     struct StageBuf {
         haus_hap_staged_ev_t *evs;
         std::uint8_t *count;
-        const haus_hap_dev_bindings_t *bindings;
+        const StageEntry *entries;
+        std::uint8_t entry_count;
     };
     auto *sb = static_cast<StageBuf *>(ctx);
     if (sb == nullptr || item == nullptr || !item->has_value || *sb->count >= HAUS_HAP_STAGED_EV_MAX) return;
     hap_map::Binding b{};
     b.char_type = hap_map::kCharOn;
-    if (sb->bindings != nullptr) {
-        for (std::uint8_t k = 0U; k < sb->bindings->count; ++k) {
-            if (sb->bindings->items[k].iid == item->iid) {
-                b.char_type = sb->bindings->items[k].char_type;
-                b.prop_slot = sb->bindings->items[k].prop_slot;
+    b.prop_slot = HAUS_PROP_ON_OFF;
+    if (sb->entries != nullptr) {
+        for (std::uint8_t k = 0U; k < sb->entry_count; ++k) {
+            if (sb->entries[k].aid == item->aid && sb->entries[k].iid == item->iid) {
+                b.char_type = sb->entries[k].char_type;
+                b.prop_slot = sb->entries[k].prop_slot;
                 break;
             }
         }
     }
+    if (b.prop_slot >= HAUS_STATE_FIELDS_PER_EP) return;
     const auto converted = hap_map::hapValueToHaus(b, item->value);
     if (!converted) return;
     auto &dst = sb->evs[(*sb->count)++];
@@ -224,12 +235,26 @@ inline std::uint32_t hapPollEventsImpl(haus_hub_t &h, std::uint64_t nowMs) {
             }
             continue;
         }
-        // Snapshot bindings for primary device (for float/brightness conversion during callback).
-        haus_hap_dev_bindings_t bSnap{};
-        bool hasB = false;
-        if (const auto *pm = findMetaConst(h, slot.device_id); pm != nullptr && pm->hap_bindings != nullptr) {
-            bSnap = *pm->hap_bindings;
-            hasB = true;
+        // Snapshot bindings across ALL active devices sharing this HAP peer (bridged multi-accessory safe).
+        struct StageEntry {
+            std::uint64_t aid;
+            std::uint64_t iid;
+            std::uint32_t char_type;
+            std::uint8_t prop_slot;
+        };
+        StageEntry entries[16]{};
+        std::uint8_t entryCount = 0U;
+        for (const auto &d : h.devices.slots) {
+            if (d.in_use == 0U || d.proto != HAUS_PROTO_HAP_IP || findHapPeerIndex(h, d.device_id) != static_cast<int>(i))
+                continue;
+            const auto *pm = findMetaConst(h, d.device_id);
+            if (pm == nullptr || pm->hap_bindings == nullptr) continue;
+            const std::uint64_t aid = pm->hap_aid == 0U ? 1U : pm->hap_aid;
+            const std::uint8_t cnt = pm->hap_bindings->count <= HAUS_HAP_MAX_BINDINGS ? pm->hap_bindings->count : HAUS_HAP_MAX_BINDINGS;
+            for (std::uint8_t k = 0U; k < cnt && entryCount < 16U; ++k) {
+                entries[entryCount++] = {aid, pm->hap_bindings->items[k].iid, pm->hap_bindings->items[k].char_type,
+                                         pm->hap_bindings->items[k].prop_slot};
+            }
         }
         slot.io_busy = true;
         haus_hap_session_t *sess = slot.session;
@@ -238,8 +263,9 @@ inline std::uint32_t hapPollEventsImpl(haus_hub_t &h, std::uint64_t nowMs) {
         struct StageBuf {
             haus_hap_staged_ev_t *evs;
             std::uint8_t *count;
-            const haus_hap_dev_bindings_t *bindings;
-        } sbuf{staged, &stagedCount, hasB ? &bSnap : nullptr};
+            const StageEntry *entries;
+            std::uint8_t entry_count;
+        } sbuf{staged, &stagedCount, entryCount > 0U ? entries : nullptr, entryCount};
         bool dropped = false;
 
         void (*const unlockFn)(void *) = h.io_unlock_fn;
@@ -256,20 +282,22 @@ inline std::uint32_t hapPollEventsImpl(haus_hub_t &h, std::uint64_t nowMs) {
         haus_hap_session_set_event_cb(sess, nullptr, nullptr);
         if (lockFn != nullptr) lockFn(lockCtx);
 
-        slot.io_busy = false;
         if (!h.booted || h.hap_peers == nullptr) return total;
+        auto &postSlot = h.hap_peers[i];
+        if (!postSlot.in_use || postSlot.session != sess) continue;
+        postSlot.io_busy = false;
         if (stagedCount > 0U) {
             dispatchHapStagedEvents(h, i, staged, stagedCount, nowMs);
             total += stagedCount;
         }
-        if (dropped || !haus_hap_session_alive(sess)) {
-            closeHapSlotSession(h.hap_peers[i]);
+        if (postSlot.close_after_io || dropped || !haus_hap_session_alive(sess)) {
+            closeHapSlotSession(postSlot);
             setHapPeerPushHealth(h, i, false);
             std::uint32_t jitter = 0U;
             (void)haus_platform_entropy(reinterpret_cast<std::uint8_t *>(&jitter), sizeof jitter);
-            const std::uint32_t bo = h.hap_peers[i].backoff_ms != 0U ? h.hap_peers[i].backoff_ms : 2000U;
-            h.hap_peers[i].next_retry_ms = nowMs + bo + (jitter % 500U);
-            h.hap_peers[i].backoff_ms = bo < 30000U ? bo * 2U : 60000U;
+            const std::uint32_t bo = postSlot.backoff_ms != 0U ? postSlot.backoff_ms : 2000U;
+            postSlot.next_retry_ms = nowMs + bo + (jitter % 500U);
+            postSlot.backoff_ms = bo < 30000U ? bo * 2U : 60000U;
         }
     }
     return total;
@@ -306,26 +334,24 @@ inline void onHapAdvertImpl(haus_hub_t &h, const haus_hap_advert_t &ad, const ha
     const bool cfgChanged = p.config_number != 0U && ad.config_number != p.config_number;
     const bool stateChanged = p.state_number != 0U && ad.state_number != p.state_number;
     if (ipChanged) {
-        p.addr = addr;
-        if (!p.io_busy) closeHapSlotSession(p);
-        for (auto &d : h.devices.slots) {
-            if (d.in_use == 0U || d.proto != HAUS_PROTO_HAP_IP) continue;
-            if (findHapPeerIndex(h, d.device_id) != peerIdx) continue;
-            d.addr = addr;
-            if (auto *m = findMeta(h, d.device_id); m != nullptr && h.store.mounted) {
-                char key[24]{};
-                makeIdKey(key, "dev:", d.device_id);
-                std::array<std::uint8_t, kDevRecBytes> enc{};
-                encodeDevice(d, *m, enc);
-                (void)haus_domain_put(&h.store, HAUS_REC_DEVICE, key, enc.data(), enc.size(), false, &m->config_seq);
+        // Stage unauthenticated mDNS IP change; never tear down an active verified session before Pair Verify!
+        p.pending_addr = addr;
+        p.has_pending_addr = true;
+        if (p.session == nullptr || !haus_hap_session_alive(p.session)) {
+            p.addr = addr;
+            p.has_pending_addr = false;
+            for (auto &d : h.devices.slots) {
+                if (d.in_use == 0U || d.proto != HAUS_PROTO_HAP_IP || findHapPeerIndex(h, d.device_id) != peerIdx)
+                    continue;
+                d.addr = addr;
             }
         }
     }
     if (cfgChanged) p.needs_db_refresh = true;
     p.config_number = ad.config_number;
     p.state_number = ad.state_number;
-    if (ipChanged || cfgChanged) (void)persistHapPeerSlot(h, p);
-    if (ipChanged || cfgChanged || (stateChanged && p.session == nullptr)) {
+    if (cfgChanged) (void)persistHapPeerSlot(h, p);
+    if ((ipChanged && p.session == nullptr) || cfgChanged || (stateChanged && p.session == nullptr)) {
         p.backoff_ms = 2000U;
         p.next_retry_ms = nowMs;
         if (h.exec != nullptr) {
@@ -342,11 +368,14 @@ inline void onHapAdvertImpl(haus_hub_t &h, const haus_hap_advert_t &ad, const ha
 
 inline bool unpairHapDeviceOnRemove(haus_hub_t &h, std::uint32_t devId, int hapPeerIdx) {
     if (hapPeerIdx < 0 || h.hap_peers == nullptr) return true;
-    for (const auto &od : h.devices.slots) {
-        if (od.in_use != 0U && od.proto == HAUS_PROTO_HAP_IP && findHapPeerIndex(h, od.device_id) == hapPeerIdx)
-            return true; // Sibling bridged accessory still uses this peer.
-    }
     auto &slot = h.hap_peers[hapPeerIdx];
+    for (const auto &od : h.devices.slots) {
+        if (od.in_use != 0U && od.proto == HAUS_PROTO_HAP_IP && findHapPeerIndex(h, od.device_id) == hapPeerIdx) {
+            if (slot.device_id == devId) slot.device_id = od.device_id; // Keep primary device_id valid for sibling!
+            return true;
+        }
+    }
+    if (slot.io_busy) return false; // Caller (deviceRemoveImpl) also refuses while io_busy is active.
     const haus_hap_peer_t peerSnap = slot.peer;
     const haus_net_addr_t addrSnap = slot.addr;
     haus_hap_identity_t idSnap = h.hap_id;

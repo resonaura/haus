@@ -80,14 +80,15 @@ inline void database(Tally &t) {
     check(haus_hap_accessories(&n.session, table.data(), table.size(), &count, &census, &n.err),
           "a 60-accessory database is read");
     check(census.accessories == 60U && census.services == 121U && census.characteristics == 241U &&
-              census.camera_services == 1U && count == 64U && census.dropped == 176U,
-          "the census counts what the table could not hold and the camera service it left out");
-    check(table[0].aid == 1U && table[0].iid == 2U && table[0].service == 0x3eU && table[1].iid == 10U &&
+              census.camera_services == 1U && count == 64U && census.dropped == 172U,
+          "the census counts what the table could not hold and the camera accessory it left out");
+    check(table[0].aid == 2U && table[0].iid == 2U && table[0].service == 0x3eU && table[1].iid == 10U &&
               table[1].type == 0x25U && table[1].service == 0x43U && table[1].service_iid == 9U &&
               table[1].format == 1U && table[1].perms == 7U && table[2].format == 6U && table[3].format == 8U &&
-              table[4].aid == 2U,
-          "the table holds each characteristic with its service, format and permissions");
-    for (std::size_t i = 0; i < count; ++i) check(table[i].service != 0x110U, "no camera service in the table");
+              table[4].aid == 3U,
+          "the table excludes the entire camera accessory and keeps non-camera bridged accessories");
+    for (std::size_t i = 0; i < count; ++i)
+        check(table[i].service != 0x110U && table[i].aid != 1U, "no camera accessory or service in the table");
     haus_hap_session_close(&n.session);
     acc.join();
     ++t.features;

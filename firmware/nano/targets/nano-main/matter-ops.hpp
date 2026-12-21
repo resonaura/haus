@@ -99,8 +99,9 @@ inline void chipIpToHausAddr(const chip::Inet::IPAddress &ip, uint16_t port, chi
 }
 
 inline bool hausAddrToChipIp(const haus_net_addr_t &addr, chip::Inet::IPAddress &outIp) {
-    char ipBuf[48]{};
-    if (!haus_net_addr_format(&addr, ipBuf, sizeof ipBuf)) return false;
+    char ipBuf[56]{};
+    const int n = haus_net_addr_format(&addr, ipBuf, sizeof ipBuf);
+    if (n < 0 || static_cast<size_t>(n) >= sizeof ipBuf) return false;
     return chip::Inet::IPAddress::FromString(ipBuf, outIp);
 }
 
@@ -312,23 +313,19 @@ public:
 private:
     static void onConn(void *ctx, chip::Messaging::ExchangeManager &exMgr, const chip::SessionHandle &session) {
         auto *self = static_cast<HausReadOp *>(ctx);
+        if (self->mSeq != g_matter.ioSeq) { chip::Platform::Delete(self); return; }
         chip::OperationalDeviceProxy proxy(&exMgr, session);
         chip::app::AttributePathParams paths[8];
         size_t count = 0U;
         if (self->mMode == Mode::Descriptor) {
-            paths[0] = chip::app::AttributePathParams(chip::kInvalidEndpointId, kClusterDescriptor,
-                                                      kAttrDeviceTypeList);
+            paths[0] = chip::app::AttributePathParams(chip::kInvalidEndpointId, kClusterDescriptor, kAttrDeviceTypeList);
             paths[1] = chip::app::AttributePathParams(chip::kInvalidEndpointId, kClusterDescriptor, kAttrServerList);
             count = 2U;
         } else {
             count = buildAttrPathsForEp(self->mEndpoint, self->mCapMask, paths, 8U);
-            if (count == 0U) {
-                paths[0] = chip::app::AttributePathParams(self->mEndpoint, kClusterOnOff, kAttrOnOff);
-                count = 1U;
-            }
+            if (!count) { paths[0] = chip::app::AttributePathParams(self->mEndpoint, kClusterOnOff, kAttrOnOff); count = 1U; }
         }
-        if (esp_matter::client::interaction::read::send_request(&proxy, paths, count, nullptr, 0U, self->mBuffered,
-                                                                false) != ESP_OK) {
+        if (esp_matter::client::interaction::read::send_request(&proxy, paths, count, nullptr, 0U, self->mBuffered, false) != ESP_OK) {
             if (self->mSeq == g_matter.ioSeq && g_matter.ioSem) xSemaphoreGive(g_matter.ioSem);
             chip::Platform::Delete(self);
         }
@@ -387,6 +384,7 @@ private:
     static void onConn(void *ctx, chip::Messaging::ExchangeManager &exMgr, const chip::SessionHandle &session) {
         auto *self = static_cast<HausCmdOp *>(ctx);
         const uint32_t seq = self->mSeq;
+        if (seq != g_matter.ioSeq) { chip::Platform::Delete(self); return; }
         // Attribute-write commands (Thermostat setpoint/mode, Fan speed).
         if (self->mCmdId == HAUS_CMD_SET_THERMOSTAT_TEMP || self->mCmdId == HAUS_CMD_SET_THERMOSTAT_MODE ||
             self->mCmdId == HAUS_CMD_SET_FAN_SPEED) {

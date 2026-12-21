@@ -179,14 +179,27 @@ export function buildCases(root: string, cc: string, cxx: string): Case[] {
   const makeUnits = (mods: readonly string[], extra: string[] = []): Unit[] =>
     mods.map((source): Unit => ({ compiler: cxx, flags: [...embedded, ...extra], source }));
   const makeHubUnits = (extra: string[] = []): Unit[] =>
-    [...hubMods.map((m) => `src/${m}/${m}.cpp`), 'platform/posix/net.cpp', 'platform/posix/entropy.cpp']
+    [
+      ...hubMods.map((m) => `src/${m}/${m}.cpp`),
+      'platform/posix/net.cpp',
+      'platform/posix/entropy.cpp',
+    ]
       .map((source): Unit => ({
         compiler: cxx,
-        flags: [...embedded, '-DHAUS_DRV_ALL', ...(source === 'src/pq/pq.cpp' ? pqInc : []), ...extra],
+        flags: [
+          ...embedded,
+          '-DHAUS_DRV_ALL',
+          ...(source === 'src/pq/pq.cpp' ? pqInc : []),
+          ...extra,
+        ],
         source,
       }))
       .concat(pqCUnits, [
-        { compiler: cxx, flags: [...embedded, ...openssl.cflags, ...extra], source: 'platform/openssl/crypto.cpp' },
+        {
+          compiler: cxx,
+          flags: [...embedded, ...openssl.cflags, ...extra],
+          source: 'platform/openssl/crypto.cpp',
+        },
       ]);
   const hubUnits = makeHubUnits();
   const schedExecMods = [
@@ -200,15 +213,36 @@ export function buildCases(root: string, cc: string, cxx: string): Case[] {
   ];
   const makeSchedExecUnits = (extra: string[] = []): Unit[] => [
     ...makeUnits(schedExecMods, extra),
-    { compiler: cxx, flags: [...embedded, ...openssl.cflags, ...extra], source: 'platform/openssl/crypto.cpp' },
+    {
+      compiler: cxx,
+      flags: [...embedded, ...openssl.cflags, ...extra],
+      source: 'platform/openssl/crypto.cpp',
+    },
   ];
 
   return [
     { name: 'caps-c11', compiler: cc, flags: ['-std=c11'], sources: ['tests/caps.c'] },
     { name: 'caps-cxx23', compiler: cxx, flags: ['-std=c++23'], sources: ['tests/caps.cpp'] },
-    { name: 'camera-c11', compiler: cc, flags: ['-std=c11'], sources: ['tests/camera.c'], units: [cameraUnit] },
-    { name: 'camera-cxx23', compiler: cxx, flags: ['-std=c++23', '-x', 'c++'], sources: ['tests/camera.c'], units: [cameraUnit] },
-    { name: 'target-esp32', compiler: cc, flags: ['-std=c11', '-DESP_PLATFORM', `-I${join(root, 'tests/target')}`], sources: ['tests/target.c'] },
+    {
+      name: 'camera-c11',
+      compiler: cc,
+      flags: ['-std=c11'],
+      sources: ['tests/camera.c'],
+      units: [cameraUnit],
+    },
+    {
+      name: 'camera-cxx23',
+      compiler: cxx,
+      flags: ['-std=c++23', '-x', 'c++'],
+      sources: ['tests/camera.c'],
+      units: [cameraUnit],
+    },
+    {
+      name: 'target-esp32',
+      compiler: cc,
+      flags: ['-std=c11', '-DESP_PLATFORM', `-I${join(root, 'tests/target')}`],
+      sources: ['tests/target.c'],
+    },
     diff('scheduler', migrated.scheduler, []),
     diff('scheduler-small', migrated.scheduler, [
       '-DHAUS_SCHED_TASK_CAP=8U',
@@ -405,61 +439,24 @@ export function buildCases(root: string, cc: string, cxx: string): Case[] {
       units: makeHubUnits(['-DHAUS_EMBEDDED_COMPACT']),
       libs: openssl.libs,
     },
-    {
-      name: 'hub-concurrency',
-      compiler: cxx,
-      flags: ['-std=c++23', '-pthread', '-DHAUS_DRV_ALL', ...openssl.cflags],
-      sources: ['tests/sched/concurrency.cpp'],
-      units: hubUnits,
-      libs: openssl.libs,
-    },
-    {
-      name: 'hub-concurrency-compact',
-      compiler: cxx,
-      flags: [
-        '-std=c++23',
-        '-pthread',
-        '-DHAUS_DRV_ALL',
-        '-DHAUS_EMBEDDED_COMPACT',
-        ...openssl.cflags,
-      ],
-      sources: ['tests/sched/concurrency.cpp'],
-      units: makeHubUnits(['-DHAUS_EMBEDDED_COMPACT']),
-      libs: openssl.libs,
-    },
-    {
-      name: 'hub-events',
-      compiler: cxx,
-      flags: ['-std=c++23', '-pthread', '-DHAUS_DRV_ALL', ...openssl.cflags],
-      sources: ['tests/sched/events.cpp'],
-      units: hubUnits,
-      libs: openssl.libs,
-    },
-    {
-      name: 'hub-events-compact',
-      compiler: cxx,
-      flags: [
-        '-std=c++23',
-        '-pthread',
-        '-DHAUS_DRV_ALL',
-        '-DHAUS_EMBEDDED_COMPACT',
-        ...openssl.cflags,
-      ],
-      sources: ['tests/sched/events.cpp'],
-      units: makeHubUnits(['-DHAUS_EMBEDDED_COMPACT']),
-      libs: openssl.libs,
-    },
-    ...[false, true].map((compact) => {
-      const profile = compact ? ['-DHAUS_EMBEDDED_COMPACT'] : [];
-      return {
-        name: compact ? 'hub-scenes-compact' : 'hub-scenes',
-        compiler: cxx,
-        flags: ['-std=c++23', '-pthread', '-DHAUS_DRV_ALL', ...profile, ...openssl.cflags],
-        sources: ['tests/sched/scenes.cpp'],
-        units: makeHubUnits(profile),
-        libs: openssl.libs,
-      };
-    }),
+    ...[
+      ['hub-concurrency', 'tests/sched/concurrency.cpp'],
+      ['hub-events', 'tests/sched/events.cpp'],
+      ['hub-coexistence', 'tests/hub/coexistence.cpp'],
+      ['hub-scenes', 'tests/sched/scenes.cpp'],
+    ].flatMap(([name, source]) =>
+      [false, true].map((compact) => {
+        const profile = compact ? ['-DHAUS_EMBEDDED_COMPACT'] : [];
+        return {
+          name: compact ? `${name}-compact` : name,
+          compiler: cxx,
+          flags: ['-std=c++23', '-pthread', '-DHAUS_DRV_ALL', ...profile, ...openssl.cflags],
+          sources: [source],
+          units: makeHubUnits(profile),
+          libs: openssl.libs,
+        };
+      }),
+    ),
     diff('runtime', migrated.runtime, []),
     diff('runtime-esp32', migrated.runtime, ['-DCONFIG_IDF_TARGET_ESP32']),
     diff('runtime-esp32s3', migrated.runtime, ['-DCONFIG_IDF_TARGET_ESP32S3']),

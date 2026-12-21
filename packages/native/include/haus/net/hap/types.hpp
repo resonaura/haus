@@ -121,11 +121,25 @@ struct SetupCode {
             if (s[i] < '0' || s[i] > '9') return std::nullopt;
             digits[n++] = s[i];
         }
+        std::uint32_t val = 0U;
+        for (std::size_t i = 0; i < 8U; ++i) val = val * 10U + static_cast<std::uint32_t>(digits[i] - '0');
+        const bool banned =
+            val == 0U || val == 11111111U || val == 22222222U || val == 33333333U || val == 44444444U ||
+            val == 55555555U || val == 66666666U || val == 77777777U || val == 88888888U || val == 99999999U ||
+            val == 12345678U || val == 87654321U;
+        if (banned) {
+            digits.fill('\0');
+            return std::nullopt;
+        }
         SetupCode c{};
         std::size_t k = 0U;
         for (std::size_t i = 0; i < 8U; ++i) {
             if (i == 3U || i == 5U) c.text[k++] = '-';
             c.text[k++] = digits[i];
+        }
+        if (!std::is_constant_evaluated()) {
+            volatile char *vp = digits.data();
+            for (std::size_t i = 0; i < digits.size(); ++i) vp[i] = '\0';
         }
         return c;
     }

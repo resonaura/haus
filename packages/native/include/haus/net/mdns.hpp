@@ -65,6 +65,7 @@ constexpr std::size_t buildQuery(std::string_view fqdn, std::uint16_t qtype, std
  * root label before the packet ends. Text of a malformed name may be left in `out` unterminated.
  */
 constexpr std::size_t readName(Packet pkt, std::size_t offset, std::span<char> out) {
+    if (!out.empty()) out[0] = '\0';
     if (offset >= pkt.size()) return 0U;
     std::size_t pos = offset;
     std::size_t endAfter = 0U;
@@ -79,14 +80,23 @@ constexpr std::size_t readName(Packet pkt, std::size_t offset, std::span<char> o
             break;
         }
         if ((len & 0xC0U) == 0xC0U) {
-            if (pos + 1U >= pkt.size() || ++jumps > kMaxJumps) return 0U;
+            if (pos + 1U >= pkt.size() || ++jumps > kMaxJumps) {
+                if (!out.empty()) out[0] = '\0';
+                return 0U;
+            }
             const std::size_t target = (static_cast<std::size_t>(len & 0x3FU) << 8U) | pkt[pos + 1U];
-            if (target >= pkt.size()) return 0U;
+            if (target >= pkt.size()) {
+                if (!out.empty()) out[0] = '\0';
+                return 0U;
+            }
             if (endAfter == 0U) endAfter = pos + 2U;
             pos = target;
             continue;
         }
-        if ((len & 0xC0U) != 0U || pos + 1U + len > pkt.size()) return 0U;
+        if ((len & 0xC0U) != 0U || pos + 1U + len > pkt.size()) {
+            if (!out.empty()) out[0] = '\0';
+            return 0U;
+        }
         ++pos;
         if (out.size() > 1U) {
             if (outPos > 0U && outPos + 1U < out.size()) out[outPos++] = '.';
@@ -95,7 +105,7 @@ constexpr std::size_t readName(Packet pkt, std::size_t offset, std::span<char> o
         }
         pos += len;
     }
-    if (!out.empty()) out[outPos] = '\0';
+    if (!out.empty()) out[rooted ? outPos : 0U] = '\0';
     return rooted ? endAfter : 0U;
 }
 

@@ -434,24 +434,17 @@ bool haus_exec_cancel(haus_exec_t *ex, uint64_t action_id, uint64_t now_ms, haus
 }
 
 size_t haus_exec_on_device_removed(haus_exec_t *ex, uint32_t device_id, uint64_t now_ms) {
-    if (ex == nullptr || device_id == 0U) return 0U;
-    if (auto *dev = findDeviceSlot(*ex, device_id)) {
-        ++dev->generation;
-        if (dev->generation == 0U) dev->generation = 1U;
-        dev->consecutive_failures = 0U;
-        dev->backoff_until_ms = 0U;
-        dev->slow = 0U;
+    if (!ex || !device_id) return 0U;
+    if (auto *d = findDeviceSlot(*ex, device_id)) {
+        if (++d->generation == 0U) d->generation = 1U;
+        d->consecutive_failures = 0U; d->backoff_until_ms = 0U; d->slow = 0U;
     }
     std::size_t affected = 0U;
     for (auto &a : ex->actions) {
-        if (a.in_use == 0U || a.device_id != device_id) continue;
+        if (!a.in_use || a.device_id != device_id) continue;
         if (a.state == HAUS_ACT_QUEUED || a.state == HAUS_ACT_ACCEPTED) {
-            settleAction(*ex, a, HAUS_ACT_CANCELLED, HAUS_ACT_REASON_DEVICE_REMOVED, now_ms);
-            ++affected;
-        } else if (a.state == HAUS_ACT_EXECUTING) {
-            a.flags |= HAUS_EXEC_FLAG_CANCEL_REQ;
-            ++affected;
-        }
+            settleAction(*ex, a, HAUS_ACT_CANCELLED, HAUS_ACT_REASON_DEVICE_REMOVED, now_ms); ++affected;
+        } else if (a.state == HAUS_ACT_EXECUTING) { a.flags |= HAUS_EXEC_FLAG_CANCEL_REQ; ++affected; }
     }
     return affected;
 }
@@ -487,25 +480,20 @@ bool haus_exec_find(const haus_exec_t *ex, uint64_t action_id, haus_action_t *ou
 }
 
 bool haus_exec_verify_accounting(const haus_exec_t *ex) {
-    if (ex == nullptr) return false;
+    if (!ex) return false;
     const auto &s = ex->stats;
-    if (s.received != s.accepted + s.rejected) return false;
     const std::uint64_t terminal = s.succeeded + s.failed + s.expired + s.cancelled + s.superseded + s.unknown;
-    if (s.accepted != terminal + s.outstanding) return false;
-    if (s.outstanding != s.queued + s.executing) return false;
-    if (s.confirmed > s.succeeded) return false;
-    std::uint32_t liveQueued = 0U, liveExec = 0U, liveDur = 0U;
+    if (s.received != s.accepted + s.rejected || s.accepted != terminal + s.outstanding ||
+        s.outstanding != s.queued + s.executing || s.confirmed > s.succeeded) return false;
+    std::uint32_t q = 0U, e = 0U, d = 0U;
     for (const auto &a : ex->actions) {
-        if (a.in_use == 0U) continue;
-        if (a.state == HAUS_ACT_QUEUED || a.state == HAUS_ACT_ACCEPTED) ++liveQueued;
-        else if (a.state == HAUS_ACT_EXECUTING) ++liveExec;
-        if ((a.flags & HAUS_EXEC_FLAG_PERSISTED) != 0U) ++liveDur;
+        if (!a.in_use) continue;
+        if (a.state == HAUS_ACT_QUEUED || a.state == HAUS_ACT_ACCEPTED) ++q;
+        else if (a.state == HAUS_ACT_EXECUTING) ++e;
+        if ((a.flags & HAUS_EXEC_FLAG_PERSISTED) != 0U) ++d;
     }
-    return liveQueued == s.queued && liveExec == s.executing && liveDur == s.durable_active;
+    return q == s.queued && e == s.executing && d == s.durable_active;
 }
-
 const char *haus_exec_state_name(haus_action_state_t state) { return stateNameImpl(state); }
-
 const char *haus_exec_reason_name(haus_action_reason_t reason) { return reasonNameImpl(reason); }
-
 } // extern "C"

@@ -226,7 +226,8 @@ public:
             if (buf_[pos] != '\r' || buf_[pos + 1U] != '\n') return std::unexpected(ReadFault::Malformed);
             pos += 2U;
         }
-        for (;;) { // trailers, up to the blank line
+        for (std::size_t trailers = 0U;; ++trailers) { // trailers, up to the blank line (bounded)
+            if (trailers >= 16U) return std::unexpected(ReadFault::Malformed);
             std::size_t eol = 0U;
             if (const auto fault = lineAt(s, pos, eol)) return std::unexpected(*fault);
             const bool blank = eol == pos;

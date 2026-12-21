@@ -181,11 +181,26 @@ inline bool decodeMatterAttrToProp(const chip::app::ConcreteDataAttributePath &p
         outVal = static_cast<int32_t>(1000000U / mireds);
         return true;
     }
+    if (path.mClusterId == haus::matter::kClusterColorControl && path.mAttributeId == kAttrColorHue) {
+        uint8_t hue = 0U;
+        if (data.Get(hue) != CHIP_NO_ERROR) return false;
+        outProp = haus::matter::propSlotForCap(m, haus::matter::kCapColorHsv);
+        outVal = (static_cast<int32_t>((static_cast<uint32_t>(hue) * 360U + 127U) / 254U) << 8);
+        return true;
+    }
+    if (path.mClusterId == haus::matter::kClusterColorControl && path.mAttributeId == kAttrColorSat) {
+        uint8_t sat = 0U;
+        if (data.Get(sat) != CHIP_NO_ERROR) return false;
+        outProp = haus::matter::propSlotForCap(m, haus::matter::kCapColorHsv);
+        outVal = static_cast<int32_t>((static_cast<uint32_t>(sat) * 100U + 127U) / 254U);
+        return true;
+    }
     if (path.mClusterId == haus::matter::kClusterElectricalPower && path.mAttributeId == kAttrActivePower) {
         int64_t mw = 0;
         if (data.GetType() == chip::TLV::kTLVType_Null || data.Get(mw) != CHIP_NO_ERROR) return false;
         outProp = haus::matter::propSlotForCap(m, haus::matter::kCapPowerW);
-        outVal = static_cast<int32_t>(mw / 1000);
+        const int64_t w = mw / 1000;
+        outVal = static_cast<int32_t>(std::clamp<int64_t>(w, INT32_MIN, INT32_MAX));
         return true;
     }
     if (path.mClusterId == haus::matter::kClusterTemperature && path.mAttributeId == kAttrMeasuredValue) {

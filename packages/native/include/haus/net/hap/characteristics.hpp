@@ -289,7 +289,8 @@ Result<Answer> send(S &s, Reader &reader, std::string_view method, std::string_v
     if (!s.sendAll(std::span(reinterpret_cast<const std::uint8_t *>(head.data()), n)) ||
         !s.sendAll(std::span(reinterpret_cast<const std::uint8_t *>(body.data()), body.size())))
         return fail(Fault::Transport);
-    for (;;) {
+    for (std::size_t eventsSeen = 0U;; ++eventsSeen) {
+        if (eventsSeen >= 16U) return fail(Fault::Malformed);
         MessageKind kind = MessageKind::Response;
         bool any = false;
         Items<OnEvent> events(onEvent);

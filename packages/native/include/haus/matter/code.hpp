@@ -198,7 +198,7 @@ constexpr bool parseManualPayload(std::string_view raw, SetupCode &out) {
     const std::uint32_t c1 = detail::parseDigits(sv.substr(0U, 1U));
     const std::uint32_t c2 = detail::parseDigits(sv.substr(1U, 5U));
     const std::uint32_t c3 = detail::parseDigits(sv.substr(6U, 4U));
-    if (c1 > 7U) return false;
+    if (c1 > 7U || c2 > 0xFFFFU || c3 > 0x1FFFU) return false;
     const bool hasVidPid = (c1 & 0x04U) != 0U;
     if ((n == 21U) != hasVidPid) return false;
 

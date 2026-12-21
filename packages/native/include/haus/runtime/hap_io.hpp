@@ -37,13 +37,26 @@ inline void stageHapEventDuringIo(void *ctx, const haus_hap_item_t *item) {
     if (res == nullptr || item == nullptr || !item->has_value || res->hap_ev_count >= HAUS_HAP_STAGED_EV_MAX) return;
     hap_map::Binding b{};
     b.char_type = hap_map::kCharOn;
+    b.prop_slot = HAUS_PROP_ON_OFF;
     const auto v = hap_map::hapValueToHaus(b, item->value);
     if (!v) return;
     auto &dst = res->hap_evs[res->hap_ev_count++];
     dst.aid = item->aid;
     dst.iid = item->iid;
     dst.value = *v;
+    dst.prop_slot = 0xFFU; // resolve real binding slot under lock if available
     dst.valid = true;
+}
+
+inline void releaseHapEventCb(bool ownedSess, haus_hap_session_t *sess, haus_hub_io_result_t *outRes) {
+    if (ownedSess) {
+        haus_hap_session_close(sess);
+        crypto::zeroize(std::span<std::uint8_t>(sess->opaque, sizeof sess->opaque));
+        std::free(sess);
+    } else {
+        haus_hap_session_set_event_cb(sess, nullptr, nullptr);
+        if (outRes != nullptr && !haus_hap_session_alive(sess)) outRes->hap_session_dropped = true;
+    }
 }
 
 inline bool ensureHapSessionUnlocked(const haus_hub_io_target_t &t, haus_hub_io_result_t &res, haus_hap_error_t &err) {
@@ -60,7 +73,7 @@ inline bool ensureHapSessionUnlocked(const haus_hub_io_target_t &t, haus_hub_io_
     res.hap_session_opened = true;
     const std::uint64_t aid = t.hap_aid == 0U ? 1U : t.hap_aid;
     if (t.has_hap_bindings && t.hap_bindings.count > 0U) {
-        for (std::uint8_t i = 0U; i < t.hap_bindings.count; ++i) {
+        for (std::uint8_t i = 0U; i < t.hap_bindings.count && i < HAUS_HAP_MAX_BINDINGS; ++i) {
             if ((t.hap_bindings.items[i].perms & hap_map::kPermNotify) != 0U) {
                 haus_hap_error_t serr{};
                 (void)haus_hap_subscribe(t.hap_session, aid, t.hap_bindings.items[i].iid, true, &serr);
@@ -76,9 +89,11 @@ inline bool ensureHapSessionUnlocked(const haus_hub_io_target_t &t, haus_hub_io_
 inline haus_io_outcome_t execHapCommandUnlocked(const haus_hub_io_target_t &t, std::uint16_t cmdId, std::int32_t arg,
                                                 bool on, haus_hub_io_result_t *res) {
     if (!t.has_hap) return HAUS_IO_FAIL_PERMANENT;
-    haus_hub_io_result_t localRes{};
-    haus_hub_io_result_t &outRes = res != nullptr ? *res : localRes;
     haus_hap_error_t err{};
+    if (res != nullptr) {
+        res->has_hap_peer_idx = true;
+        res->hap_peer_idx = t.hap_peer_idx;
+    }
     haus_hap_session_t *sess = t.hap_session;
     bool ownedSess = false;
     if (sess == nullptr) {
@@ -99,56 +114,49 @@ inline haus_io_outcome_t execHapCommandUnlocked(const haus_hub_io_target_t &t, s
             std::free(sess);
             return isPermanentHapErr(err) ? HAUS_IO_FAIL_PERMANENT : HAUS_IO_FAIL_BEFORE_SEND;
         }
-    } else if (!ensureHapSessionUnlocked(t, outRes, err)) {
-        outRes.hap_session_dropped = true;
-        return isPermanentHapErr(err) ? HAUS_IO_FAIL_PERMANENT : HAUS_IO_FAIL_BEFORE_SEND;
+    } else if (res != nullptr) {
+        if (!ensureHapSessionUnlocked(t, *res, err)) {
+            res->hap_session_dropped = true;
+            return isPermanentHapErr(err) ? HAUS_IO_FAIL_PERMANENT : HAUS_IO_FAIL_BEFORE_SEND;
+        }
+    } else {
+        auto *tmpRes = static_cast<haus_hub_io_result_t *>(std::calloc(1U, sizeof(haus_hub_io_result_t)));
+        const bool ok = tmpRes != nullptr && ensureHapSessionUnlocked(t, *tmpRes, err);
+        std::free(tmpRes);
+        if (!ok) return isPermanentHapErr(err) ? HAUS_IO_FAIL_PERMANENT : HAUS_IO_FAIL_BEFORE_SEND;
+        haus_hap_session_set_event_cb(sess, nullptr, nullptr);
     }
     const std::uint64_t aid = t.hap_aid == 0U ? 1U : t.hap_aid;
     std::uint64_t targetIid = t.hap_iid == 0U ? 10U : t.hap_iid;
     haus_hap_value_t val{};
+    char numBuf[16]{};
     if (t.has_hap_bindings && t.hap_bindings.count > 0U) {
         hap_map::DevBindings db{};
         db.aid = aid;
-        db.count = t.hap_bindings.count;
-        for (std::uint8_t i = 0U; i < db.count && i < 4U; ++i) {
+        db.count = t.hap_bindings.count <= 4U ? t.hap_bindings.count : 4U;
+        for (std::uint8_t i = 0U; i < db.count; ++i) {
             db.items[i].iid = t.hap_bindings.items[i].iid;
             db.items[i].char_type = t.hap_bindings.items[i].char_type;
             db.items[i].format = t.hap_bindings.items[i].format;
             db.items[i].perms = t.hap_bindings.items[i].perms;
             db.items[i].prop_slot = t.hap_bindings.items[i].prop_slot;
         }
-        const auto *b = hap_map::encodeCommandForHap(db, cmdId, arg, on, val);
+        const auto *b = hap_map::encodeCommandForHap(db, cmdId, arg, on, val, numBuf, sizeof numBuf);
         if (b == nullptr) {
-            if (ownedSess) {
-                haus_hap_session_close(sess);
-                crypto::zeroize(std::span<std::uint8_t>(sess->opaque, sizeof sess->opaque));
-                std::free(sess);
-            } else {
-                haus_hap_session_set_event_cb(sess, nullptr, nullptr);
-            }
+            releaseHapEventCb(ownedSess, sess, nullptr);
             return HAUS_IO_FAIL_PERMANENT;
         }
         targetIid = b->iid;
     } else {
         if (cmdId != HAUS_CMD_SET_ON_OFF && cmdId != HAUS_CMD_TOGGLE) {
-            if (ownedSess) {
-                haus_hap_session_close(sess);
-                std::free(sess);
-            }
+            releaseHapEventCb(ownedSess, sess, nullptr);
             return HAUS_IO_FAIL_PERMANENT;
         }
         val.kind = HAUS_HAP_VALUE_BOOL;
         val.flag = on;
     }
     const bool wOk = haus_hap_write(sess, aid, targetIid, &val, &err);
-    if (ownedSess) {
-        haus_hap_session_close(sess);
-        crypto::zeroize(std::span<std::uint8_t>(sess->opaque, sizeof sess->opaque));
-        std::free(sess);
-    } else {
-        haus_hap_session_set_event_cb(sess, nullptr, nullptr);
-        if (!haus_hap_session_alive(sess)) outRes.hap_session_dropped = true;
-    }
+    releaseHapEventCb(ownedSess, sess, res);
     if (wOk) return HAUS_IO_ACK;
     return isPermanentHapErr(err) ? HAUS_IO_FAIL_PERMANENT : HAUS_IO_TIMEOUT_AMBIGUOUS;
 }
@@ -189,8 +197,9 @@ inline bool pollHapTargetUnlocked(const haus_hub_io_target_t &t, haus_hub_io_res
     std::uint64_t ids[4][2]{};
     std::size_t idCount = 0U;
     if (t.has_hap_bindings && t.hap_bindings.count > 0U) {
-        for (std::uint8_t i = 0U; i < t.hap_bindings.count && idCount < 4U; ++i) {
-            if ((t.hap_bindings.items[i].perms & hap_map::kPermRead) != 0U) {
+        for (std::uint8_t i = 0U; i < t.hap_bindings.count && i < HAUS_HAP_MAX_BINDINGS && idCount < 4U; ++i) {
+            if ((t.hap_bindings.items[i].perms & hap_map::kPermRead) != 0U &&
+                t.hap_bindings.items[i].prop_slot < HAUS_STATE_FIELDS_PER_EP) {
                 ids[idCount][0] = aid;
                 ids[idCount][1] = t.hap_bindings.items[i].iid;
                 ++idCount;
@@ -226,7 +235,7 @@ inline bool pollHapTargetUnlocked(const haus_hub_io_target_t &t, haus_hub_io_res
                     }
                 }
                 const auto val = hap_map::hapValueToHaus(b, item->value);
-                if (!val) return;
+                if (!val || b.prop_slot >= HAUS_STATE_FIELDS_PER_EP) return;
                 rc->got = true;
                 if (rc->res->extra_count < 4U) {
                     rc->res->extra_props[rc->res->extra_count] = b.prop_slot;
@@ -254,29 +263,32 @@ inline bool pollHapTargetUnlocked(const haus_hub_io_target_t &t, haus_hub_io_res
 
 inline constexpr std::size_t kHapBindRecBytes = 12U + HAUS_HAP_MAX_BINDINGS * 28U;
 
+inline bool hapPeerMatchesDev(const haus_hub_hap_slot_t &slot, const haus_local_device_t &dev) {
+    if (!slot.in_use) return false;
+    if (slot.device_id == dev.device_id) return true;
+    const std::size_t plen = std::strlen(slot.peer.id);
+    return plen > 0U && std::strncmp(dev.stable_id, slot.peer.id, plen) == 0 &&
+           (dev.stable_id[plen] == '\0' || dev.stable_id[plen] == ':');
+}
+
 inline int findHapPeerIndex(const haus_hub_t &h, std::uint32_t devId) {
     if (h.hap_peers == nullptr) return -1;
-    const auto *meta = findMetaConst(h, devId);
-    if (meta != nullptr && meta->hap_bindings != nullptr && meta->hap_bindings->peer_idx < HAUS_HUB_MAX_HAP_PEERS &&
-        h.hap_peers[meta->hap_bindings->peer_idx].in_use) {
-        return static_cast<int>(meta->hap_bindings->peer_idx);
-    }
     const haus_local_device_t *dev = nullptr;
     for (const auto &d : h.devices.slots)
         if (d.in_use != 0U && d.device_id == devId) {
             dev = &d;
             break;
         }
+    const auto *meta = findMetaConst(h, devId);
+    if (meta != nullptr && meta->hap_bindings != nullptr && meta->hap_bindings->peer_idx < HAUS_HUB_MAX_HAP_PEERS) {
+        const auto &cached = h.hap_peers[meta->hap_bindings->peer_idx];
+        if (cached.in_use && (dev == nullptr || hapPeerMatchesDev(cached, *dev)))
+            return static_cast<int>(meta->hap_bindings->peer_idx);
+    }
     for (std::size_t i = 0U; i < HAUS_HUB_MAX_HAP_PEERS; ++i) {
         if (!h.hap_peers[i].in_use) continue;
-        if (h.hap_peers[i].device_id == devId) return static_cast<int>(i);
-        if (dev != nullptr && h.hap_peers[i].peer.id[0] != '\0') {
-            const std::size_t plen = std::strlen(h.hap_peers[i].peer.id);
-            if (std::strncmp(dev->stable_id, h.hap_peers[i].peer.id, plen) == 0 &&
-                (dev->stable_id[plen] == '\0' || dev->stable_id[plen] == ':')) {
-                return static_cast<int>(i);
-            }
-        }
+        if (h.hap_peers[i].device_id == devId || (dev != nullptr && hapPeerMatchesDev(h.hap_peers[i], *dev)))
+            return static_cast<int>(i);
     }
     return -1;
 }

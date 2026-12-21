@@ -246,9 +246,9 @@ static bool haus_mdns_query_matches(const uint8_t *buf, size_t len, const haus_n
         char full_inst[96], full_host[64];
         snprintf(full_inst, sizeof(full_inst), "%s._haus-hub._tcp.local", m->inst);
         snprintf(full_host, sizeof(full_host), "%s.local", m->host);
-        if (strcmp(qname, "_haus-hub._tcp.local") == 0 ||
-            strcmp(qname, "_services._dns-sd._udp.local") == 0 ||
-            strcmp(qname, full_inst) == 0 || strcmp(qname, full_host) == 0) {
+        if (strcasecmp(qname, "_haus-hub._tcp.local") == 0 ||
+            strcasecmp(qname, "_services._dns-sd._udp.local") == 0 ||
+            strcasecmp(qname, full_inst) == 0 || strcasecmp(qname, full_host) == 0) {
             if (out_unicast) *out_unicast = (qclass & 0x8000U) != 0U;
             return true;
         }
@@ -275,11 +275,16 @@ static __attribute__((noinline)) void haus_nano_mdns_start(const char *hub_id, c
     }
     if (!haus_mdns_open_socket(&g_nano_mdns)) return;
     strncpy(g_nano_mdns.hub_id, hub_id, sizeof(g_nano_mdns.hub_id) - 1U);
+    g_nano_mdns.hub_id[sizeof(g_nano_mdns.hub_id) - 1U] = '\0';
     strncpy(g_nano_mdns.home_id, home_id ? home_id : "", sizeof(g_nano_mdns.home_id) - 1U);
+    g_nano_mdns.home_id[sizeof(g_nano_mdns.home_id) - 1U] = '\0';
     strncpy(g_nano_mdns.product, product, sizeof(g_nano_mdns.product) - 1U);
+    g_nano_mdns.product[sizeof(g_nano_mdns.product) - 1U] = '\0';
     if (tls_fp && tls_fp[0] != '\0') {
         strncpy(g_nano_mdns.tls_fp, tls_fp, sizeof(g_nano_mdns.tls_fp) - 1U);
         g_nano_mdns.tls_fp[sizeof(g_nano_mdns.tls_fp) - 1U] = '\0';
+    } else {
+        g_nano_mdns.tls_fp[0] = '\0';
     }
     size_t idlen = strlen(hub_id);
     const char *tail = idlen >= 8U ? hub_id + idlen - 8U : hub_id;
@@ -311,7 +316,8 @@ static __attribute__((noinline)) void haus_nano_mdns_poll(haus_hub_t *hub, Semap
             } else if (hub != NULL && n >= 12 && (rx[2] & 0x80U) != 0U) {
                 haus_mdns_service_t *svc = (haus_mdns_service_t *)calloc(1U, sizeof(haus_mdns_service_t));
                 haus_hap_advert_t adv;
-                if (svc && haus_mdns_parse_packet(rx, (size_t)n, 0U, svc) && haus_hap_advert_read(svc, &adv)) {
+                if (svc && haus_mdns_parse_packet(rx, (size_t)n, 0U, svc) &&
+                    strstr(svc->service_name, "_hap._tcp") != NULL && haus_hap_advert_read(svc, &adv)) {
                     haus_net_addr_t addr = svc->addr_count > 0U ? svc->addrs[0] : (haus_net_addr_t){0};
                     if (addr.family == HAUS_ADDR_NONE) {
                         const uint8_t *b = (const uint8_t *)&src.sin_addr.s_addr;

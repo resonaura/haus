@@ -67,25 +67,7 @@ inline bool snapshotIoTarget(const haus_hub_t &hub, std::uint32_t devId, haus_hu
         }
     }
     if (dev->proto == HAUS_PROTO_HAP_IP && hub.hap_id_ready && hub.hap_peers != nullptr) {
-        int peerIdx = -1;
-        if (meta->hap_bindings != nullptr && meta->hap_bindings->peer_idx < HAUS_HUB_MAX_HAP_PEERS &&
-            hub.hap_peers[meta->hap_bindings->peer_idx].in_use) {
-            peerIdx = static_cast<int>(meta->hap_bindings->peer_idx);
-        } else {
-            for (std::size_t i = 0U; i < HAUS_HUB_MAX_HAP_PEERS; ++i) {
-                if (!hub.hap_peers[i].in_use) continue;
-                if (hub.hap_peers[i].device_id == devId) {
-                    peerIdx = static_cast<int>(i);
-                    break;
-                }
-                const std::size_t plen = std::strlen(hub.hap_peers[i].peer.id);
-                if (plen > 0U && std::strncmp(dev->stable_id, hub.hap_peers[i].peer.id, plen) == 0 &&
-                    (dev->stable_id[plen] == '\0' || dev->stable_id[plen] == ':')) {
-                    peerIdx = static_cast<int>(i);
-                    break;
-                }
-            }
-        }
+        const int peerIdx = findHapPeerIndex(hub, devId);
         if (peerIdx >= 0) {
             out.has_hap = true;
             out.hap_peer_idx = static_cast<std::uint8_t>(peerIdx);

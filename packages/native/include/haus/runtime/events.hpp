@@ -152,7 +152,9 @@ inline void retryPoll(haus_hub_t &h, std::uint32_t id, std::uint64_t now) {
 }
 
 inline bool enqueueStateEventImpl(haus_hub_t &h, const haus_state_event_t &ev) {
-    if (ev.kind != HAUS_STATE_EV_DEVICE && ev.kind != HAUS_STATE_EV_MATTER_ON_OFF) return false;
+    if (ev.kind != HAUS_STATE_EV_DEVICE && ev.kind != HAUS_STATE_EV_MATTER_ON_OFF &&
+        ev.kind != HAUS_STATE_EV_MATTER_ATTR)
+        return false;
     auto *ring = ensureEventRing(h);
     if (ring == nullptr) {
         ++h.event_stats.queue_overflows;
@@ -162,7 +164,8 @@ inline bool enqueueStateEventImpl(haus_hub_t &h, const haus_state_event_t &ev) {
     }
     if (ring->count >= HAUS_EVENT_QUEUE_CAP) {
         ++h.event_stats.queue_overflows;
-        recordOverflowDevice(*ring, ev.device_id, ev.kind == HAUS_STATE_EV_MATTER_ON_OFF);
+        recordOverflowDevice(*ring, ev.device_id,
+                             ev.kind == HAUS_STATE_EV_MATTER_ON_OFF || ev.kind == HAUS_STATE_EV_MATTER_ATTR);
         if (h.on_event_wake != nullptr) h.on_event_wake(h.event_wake_ctx);
         return false;
     }

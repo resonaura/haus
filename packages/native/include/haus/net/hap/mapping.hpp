@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <optional>
 #include <string_view>
@@ -132,6 +133,7 @@ inline std::optional<std::int32_t> parseScaled100(std::string_view s) {
             ++i;
         }
     }
+    if (i != s.size()) return std::nullopt;
     const std::int64_t res = whole * 100 + frac;
     return static_cast<std::int32_t>(neg ? -res : res);
 }
@@ -139,7 +141,10 @@ inline std::optional<std::int32_t> parseScaled100(std::string_view s) {
 inline std::optional<std::int32_t> hapValueToHaus(const Binding &b, const haus_hap_value_t &v) {
     auto asInt = [&]() -> std::optional<std::int32_t> {
         if (v.kind == HAUS_HAP_VALUE_BOOL) return v.flag ? 1 : 0;
-        if (v.kind == HAUS_HAP_VALUE_INT) return static_cast<std::int32_t>(v.integer);
+        if (v.kind == HAUS_HAP_VALUE_INT) {
+            if (v.integer < INT32_MIN || v.integer > INT32_MAX) return std::nullopt;
+            return static_cast<std::int32_t>(v.integer);
+        }
         if (v.kind == HAUS_HAP_VALUE_NUMBER && v.text != nullptr) {
             const auto sc = parseScaled100(std::string_view(v.text, v.text_len));
             return sc ? std::optional<std::int32_t>(*sc / 100) : std::nullopt;
@@ -170,7 +175,10 @@ inline std::optional<std::int32_t> hapValueToHaus(const Binding &b, const haus_h
     case kCharCurrentTemp:
     case kCharTargetTemp:
     case kCharCurrentHumidity: {
-        if (v.kind == HAUS_HAP_VALUE_INT) return static_cast<std::int32_t>(v.integer * 100);
+        if (v.kind == HAUS_HAP_VALUE_INT) {
+            if (v.integer < -1000000 || v.integer > 1000000) return std::nullopt;
+            return static_cast<std::int32_t>(v.integer * 100);
+        }
         if (v.kind == HAUS_HAP_VALUE_NUMBER && v.text != nullptr)
             return parseScaled100(std::string_view(v.text, v.text_len));
         return std::nullopt;
@@ -193,10 +201,11 @@ inline std::optional<std::int32_t> hapValueToHaus(const Binding &b, const haus_h
 
 /** Finds the writable binding matching a Haus command and encodes the validated HAP value. */
 inline const Binding *encodeCommandForHap(const DevBindings &db, std::uint16_t cmdId, std::int32_t arg, bool toggleOn,
-                                          haus_hap_value_t &outVal) {
+                                          haus_hap_value_t &outVal, char *numBuf = nullptr, std::size_t numCap = 0U) {
     outVal = haus_hap_value_t{};
     auto findByType = [&](std::uint32_t ct) -> const Binding * {
-        for (std::uint8_t i = 0U; i < db.count; ++i)
+        const std::uint8_t lim = db.count <= 4U ? db.count : 4U;
+        for (std::uint8_t i = 0U; i < lim; ++i)
             if (db.items[i].char_type == ct && db.items[i].canWrite()) return &db.items[i];
         return nullptr;
     };
@@ -259,8 +268,18 @@ inline const Binding *encodeCommandForHap(const DevBindings &db, std::uint16_t c
     if (cmdId == HAUS_CMD_SET_THERMOSTAT_TEMP) {
         const Binding *b = findByType(kCharTargetTemp);
         if (!b) return nullptr;
+        const int clamped = std::clamp<int>(arg, 500, 3800);
+        if (numBuf != nullptr && numCap >= 8U) {
+            const int n = std::snprintf(numBuf, numCap, "%d.%02d", clamped / 100, (clamped < 0 ? -clamped : clamped) % 100);
+            if (n > 0 && static_cast<std::size_t>(n) < numCap) {
+                outVal.kind = HAUS_HAP_VALUE_NUMBER;
+                outVal.text = numBuf;
+                outVal.text_len = static_cast<std::size_t>(n);
+                return b;
+            }
+        }
         outVal.kind = HAUS_HAP_VALUE_INT;
-        outVal.integer = std::clamp<int>(arg / 100, 10, 38);
+        outVal.integer = clamped / 100;
         return b;
     }
     return nullptr;
@@ -299,8 +318,8 @@ inline bool classifyChar(const haus_hap_characteristic_t &c, Binding &out, std::
     case kCharLockCur:
     case kCharLockTarget:
         out.cap_kind = 4U;
-        out.prop_slot = 0U;
-        capBit = matter::kCapOnOff;
+        out.prop_slot = c.type == kCharLockTarget ? 0xFFU : 0U;
+        capBit = matter::kCapLock;
         cat = kCatLock;
         return true;
     case kCharCurrentTemp:
@@ -323,7 +342,7 @@ inline bool classifyChar(const haus_hap_characteristic_t &c, Binding &out, std::
         return true;
     case kCharCurrentHumidity:
         out.cap_kind = 6U;
-        out.prop_slot = 1U;
+        out.prop_slot = c.service == kSvcThermostat ? 3U : 1U;
         capBit = matter::kCapHumidity;
         cat = kCatSensor;
         return true;
@@ -344,7 +363,7 @@ inline bool classifyChar(const haus_hap_characteristic_t &c, Binding &out, std::
     case kCharCurPosition:
     case kCharTargetPosition:
         out.cap_kind = 9U;
-        out.prop_slot = 0U;
+        out.prop_slot = c.type == kCharTargetPosition ? 0xFFU : 0U;
         capBit = matter::kCapCover;
         cat = kCatCover;
         return true;
@@ -391,6 +410,8 @@ inline std::size_t groupAccessories(const haus_hap_characteristic_t *chars, std:
             }
         }
         if (!dup && slot->count < 4U) {
+            if (b.char_type == kCharCurrentHumidity && (slot->cap_mask & matter::kCapThermostat) != 0U)
+                b.prop_slot = 3U;
             slot->items[slot->count++] = b;
             slot->cap_mask |= capBit;
         }

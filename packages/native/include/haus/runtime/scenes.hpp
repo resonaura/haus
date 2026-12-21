@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 #pragma once
 
+#include "haus/runtime/hap_io.hpp"
 #include "haus/runtime/hub.h"
 #include "haus/sched/policy.hpp"
 
@@ -130,20 +131,8 @@ inline bool sessionReady(void *ctx, const haus_action_t *a) {
     if (a->lane == HAUS_LANE_MQTT) return !h.mqtt_busy;
     if (a->lane == HAUS_LANE_HAP) {
         if (h.hap_peers != nullptr) {
-            for (std::size_t i = 0U; i < HAUS_HUB_MAX_HAP_PEERS; ++i) {
-                if (h.hap_peers[i].in_use && h.hap_peers[i].io_busy) {
-                    const haus_local_device_t *dev = nullptr;
-                    for (auto &d : h.devices.slots)
-                        if (d.in_use && d.device_id == a->device_id) dev = &d;
-                    if (dev != nullptr) {
-                        const std::size_t plen = std::strlen(h.hap_peers[i].peer.id);
-                        if (h.hap_peers[i].device_id == a->device_id ||
-                            (plen > 0U && std::strncmp(dev->stable_id, h.hap_peers[i].peer.id, plen) == 0 &&
-                             (dev->stable_id[plen] == '\0' || dev->stable_id[plen] == ':')))
-                            return false;
-                    }
-                }
-            }
+            const int pidx = findHapPeerIndex(h, a->device_id);
+            if (pidx >= 0 && h.hap_peers[pidx].io_busy) return false;
         }
         // Paired bridges can expose multiple logical devices at one address.
         const haus_local_device_t *dev = nullptr;
@@ -151,7 +140,8 @@ inline bool sessionReady(void *ctx, const haus_action_t *a) {
         if (dev) for (auto &other : h.exec->actions) {
             if (other.lane != HAUS_LANE_HAP || other.device_id == a->device_id ||
                 (other.state != HAUS_ACT_EXECUTING &&
-                 (other.state != HAUS_ACT_QUEUED || other.action_id >= a->action_id))) continue;
+                 (other.state != HAUS_ACT_QUEUED || other.action_id >= a->action_id ||
+                  other.not_before_rel_ms > 0U))) continue;
             for (auto &d : h.devices.slots)
                 if (d.in_use && d.device_id == other.device_id && d.addr.port == dev->addr.port &&
                     d.addr.family == dev->addr.family && !std::memcmp(d.addr.bytes, dev->addr.bytes, sizeof d.addr.bytes))

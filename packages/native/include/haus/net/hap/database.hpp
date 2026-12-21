@@ -181,6 +181,7 @@ private:
         std::optional<std::uint64_t> id;
         std::optional<std::uint32_t> type;
         bool typed = false;
+        bool hasCamera = false;
         std::size_t first = 0U; // the table entries it added start here
     };
 
@@ -201,8 +202,9 @@ private:
         const std::uint32_t type = svc_.type.value_or(0U);
         bool cameraService = false;
         for (const std::uint32_t c : camera::kServices) cameraService = cameraService || (svc_.type && type == c);
-        if (cameraService) { // its characteristics leave the table again
+        if (cameraService) { // its characteristics leave the table again and taint parent accessory
             ++census_.camera_services;
+            acc_.hasCamera = true;
             size_ = svc_.first;
             return;
         }
@@ -215,6 +217,10 @@ private:
     constexpr void endAccessory() {
         if (!acc_.id) {
             ok_ = false;
+            return;
+        }
+        if (acc_.hasCamera) { // exclude all services of a multi-service camera accessory on bridges
+            size_ = acc_.first;
             return;
         }
         for (std::size_t i = acc_.first; i < size_; ++i) table_[i].aid = *acc_.id;

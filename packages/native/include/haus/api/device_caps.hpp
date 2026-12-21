@@ -36,6 +36,26 @@ inline const char *deviceCategory(const haus_local_device_t &d, const haus_hub_d
     return "switch";
 }
 
+inline std::uint32_t effectiveCapsFor(const haus_local_device_t &d, const haus_hub_device_meta_t *m) {
+    if (isMatterDevice(d.proto)) return effectiveMatterCaps(d, m);
+    if (d.proto == HAUS_PROTO_HAP_IP && m != nullptr && m->hap_bindings != nullptr) return m->hap_bindings->cap_mask;
+    return matter::kCapOnOff | (d.proto == HAUS_PROTO_WLED_HTTP ? matter::kCapLevel : 0U);
+}
+
+inline std::uint8_t stateSlotForCap(const haus_local_device_t &d, const haus_hub_device_meta_t *m,
+                                    std::uint32_t caps, std::uint32_t singleCap, std::uint32_t hapCharType = 0U) {
+    if (d.proto == HAUS_PROTO_HAP_IP && m != nullptr && m->hap_bindings != nullptr && hapCharType != 0U) {
+        const std::uint8_t cnt =
+            m->hap_bindings->count <= HAUS_HAP_MAX_BINDINGS ? m->hap_bindings->count : HAUS_HAP_MAX_BINDINGS;
+        for (std::uint8_t i = 0U; i < cnt; ++i) {
+            if (m->hap_bindings->items[i].char_type == hapCharType &&
+                m->hap_bindings->items[i].prop_slot < HAUS_STATE_FIELDS_PER_EP)
+                return m->hap_bindings->items[i].prop_slot;
+        }
+    }
+    return matter::propSlotForCap(caps, singleCap);
+}
+
 HAUS_API_NOINLINE inline void writeDeviceCapabilities(wire::Text &w, const haus_local_device_t &d,
                                                       const haus_hub_device_meta_t *m) {
     w.put('[');
@@ -60,9 +80,10 @@ HAUS_API_NOINLINE inline void writeDeviceCapabilities(wire::Text &w, const haus_
         };
         static constexpr CapEntry kCaps[] = {
             {matter::kCapOnOff, "on_off", true, nullptr},
+            {matter::kCapLock, "lock", true, nullptr},
             {matter::kCapLevel, "brightness", true, ",\"minimum\":0,\"maximum\":255"},
-            {matter::kCapColorTemp, "color_temperature", true, ",\"minimum\":1500,\"maximum\":9000,\"unit\":\"K\""},
-            {matter::kCapColorHsv, "color", true, nullptr},
+            {matter::kCapColorTemp, "color_temp", true, ",\"minimum\":1500,\"maximum\":9000,\"unit\":\"K\""},
+            {matter::kCapColorHsv, "color_hsv", true, nullptr},
             {matter::kCapPowerW, "power", false, ",\"unit\":\"W\""},
             {matter::kCapTemp, "temperature", false, ",\"unit\":\"C\""},
             {matter::kCapHumidity, "humidity", false, ",\"unit\":\"%\""},
@@ -100,34 +121,43 @@ HAUS_API_NOINLINE inline void writeExtraEndpointState(wire::Text &w, bool &f, co
     if (isMatterDevice(dev->proto)) caps = effectiveMatterCaps(*dev, meta);
     else if (dev->proto == HAUS_PROTO_HAP_IP && meta->hap_bindings != nullptr) caps = meta->hap_bindings->cap_mask;
     else return;
+    if ((caps & matter::kCapLock) != 0U) {
+        kvBool(w, f, "locked", s.reported[stateSlotForCap(*dev, meta, caps, matter::kCapLock, hap_map::kCharLockCur)] != 0);
+    }
     if ((caps & matter::kCapColorTemp) != 0U) {
-        kvI64(w, f, "colorTempK", s.reported[matter::propSlotForCap(caps, matter::kCapColorTemp)]);
+        kvI64(w, f, "colorTempK",
+              s.reported[stateSlotForCap(*dev, meta, caps, matter::kCapColorTemp, hap_map::kCharColorTemp)]);
     }
     if ((caps & matter::kCapColorHsv) != 0U) {
-        const std::int32_t hsv = s.reported[matter::propSlotForCap(caps, matter::kCapColorHsv)];
+        const std::int32_t hsv = s.reported[stateSlotForCap(*dev, meta, caps, matter::kCapColorHsv)];
         kvI64(w, f, "hue", (hsv >> 8) & 0x1FF);
         kvI64(w, f, "saturation", hsv & 0xFF);
     }
     if ((caps & matter::kCapPowerW) != 0U) {
-        kvI64(w, f, "powerW", s.reported[matter::propSlotForCap(caps, matter::kCapPowerW)]);
+        kvI64(w, f, "powerW", s.reported[stateSlotForCap(*dev, meta, caps, matter::kCapPowerW)]);
     }
     if ((caps & matter::kCapTemp) != 0U) {
-        kvI64(w, f, "temperatureCentiC", s.reported[matter::propSlotForCap(caps, matter::kCapTemp)]);
+        kvI64(w, f, "temperatureCentiC",
+              s.reported[stateSlotForCap(*dev, meta, caps, matter::kCapTemp, hap_map::kCharCurrentTemp)]);
     }
     if ((caps & matter::kCapHumidity) != 0U) {
-        kvI64(w, f, "humidityCentiPct", s.reported[matter::propSlotForCap(caps, matter::kCapHumidity)]);
+        kvI64(w, f, "humidityCentiPct",
+              s.reported[stateSlotForCap(*dev, meta, caps, matter::kCapHumidity, hap_map::kCharCurrentHumidity)]);
     }
     if ((caps & matter::kCapOccupancy) != 0U) {
-        kvBool(w, f, "motion", s.reported[matter::propSlotForCap(caps, matter::kCapOccupancy)] != 0);
+        kvBool(w, f, "motion",
+               s.reported[stateSlotForCap(*dev, meta, caps, matter::kCapOccupancy, hap_map::kCharMotion)] != 0);
     }
     if ((caps & matter::kCapContact) != 0U) {
-        kvBool(w, f, "contact", s.reported[matter::propSlotForCap(caps, matter::kCapContact)] != 0);
+        kvBool(w, f, "contact",
+               s.reported[stateSlotForCap(*dev, meta, caps, matter::kCapContact, hap_map::kCharContact)] != 0);
     }
     if ((caps & matter::kCapIlluminance) != 0U) {
-        kvI64(w, f, "illuminance", s.reported[matter::propSlotForCap(caps, matter::kCapIlluminance)]);
+        kvI64(w, f, "illuminance", s.reported[stateSlotForCap(*dev, meta, caps, matter::kCapIlluminance)]);
     }
     if ((caps & matter::kCapCover) != 0U) {
-        kvI64(w, f, "position", s.reported[matter::propSlotForCap(caps, matter::kCapCover)]);
+        kvI64(w, f, "position",
+              s.reported[stateSlotForCap(*dev, meta, caps, matter::kCapCover, hap_map::kCharCurPosition)]);
     }
     if ((caps & matter::kCapThermostat) != 0U) {
         kvI64(w, f, "localTempCentiC", s.reported[0]);

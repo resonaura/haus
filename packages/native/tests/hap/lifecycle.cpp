@@ -416,18 +416,12 @@ void testBridgedMultiAccessoryCameraIsolationAndUnpair() {
                                     ",\"setupCode\":\"031-45-154\",\"homekitCategory\":5,\"name\":\"Spoof Cam\"}",
                                 th.token.c_str(), 1900ULL);
         cam.join();
-        assert(cr.status == 409U);
-        assert(std::string_view(cr.body, cr.body_len).find("camera.live") != std::string_view::npos);
+        assert(cr.status == 409U && std::string_view(cr.body, cr.body_len).find("camera.live") != std::string_view::npos);
         assert(cam.pairings.empty());
     }
-
-    // 2. Mixed bridge: camera service 0x110 stripped, non-camera lightbulbs (aid=1 & aid=2) admitted sharing 1 session!
+    // 2. Mixed bridge: camera aid=1 completely excluded, clean lightbulb aid=2 admitted!
     {
-        hapt::Options bopt{};
-        bopt.id = "BB:22:33:44:55:01";
-        bopt.code = "031-45-154";
-        bopt.bridged = 2U;
-        bopt.includeCamera = true;
+        hapt::Options bopt{.id = "BB:22:33:44:55:01", .code = "031-45-154", .bridged = 2U, .includeCamera = true};
         hapt::Accessory bridge(bopt);
         bridge.values[{2U, 10U}] = "false";
         bridge.values[{2U, 11U}] = "50";
@@ -436,42 +430,45 @@ void testBridgedMultiAccessoryCameraIsolationAndUnpair() {
                                 "{\"host\":\"127.0.0.1\",\"port\":" + std::to_string(bridge.port()) +
                                     ",\"setupCode\":\"031-45-154\",\"homekitCategory\":2,\"name\":\"Mixed Bridge\"}",
                                 th.token.c_str(), 2000ULL);
-        assert(cr.status == 201U);
-        assert(jsonUInt(cr, "accessoryCount") == 2U);
-        const uint32_t d1 = jsonUInt(cr, "id");
-        const uint32_t d2 = d1 + 1U;
-        // Verify zero camera services (0x110) leaked into either device's persisted bindings
-        for (const uint32_t id : {d1, d2}) {
-            const auto *m = haus_hub_device_meta(&th.hub, id);
-            assert(m != nullptr && m->hap_bindings != nullptr);
-            for (uint8_t k = 0U; k < m->hap_bindings->count; ++k)
-                assert(m->hap_bindings->items[k].service_type != 0x110U);
-        }
-        assert(haus_hub_device_command(&th.hub, d1, HAUS_CMD_SET_ON_OFF, 1, 2100ULL) == HAUS_CMD_OK);
-        assert(haus_hub_device_command(&th.hub, d2, HAUS_CMD_SET_ON_OFF, 1, 2200ULL) == HAUS_CMD_OK);
-        assert((bridge.values[{1U, 10U}] == "true") && (bridge.values[{2U, 10U}] == "true"));
-        assert(bridge.verified == 1); // Both bridged devices share ONE verified session!
-
-        // Sibling-safe delete: deleting d1 keeps pairing & session alive for d2
-        assert(haus_hub_device_remove(&th.hub, d1));
-        assert(bridge.pairings.size() == 1U);
-        assert(haus_hub_device_command(&th.hub, d2, HAUS_CMD_SET_ON_OFF, 0, 2300ULL) == HAUS_CMD_OK);
-        assert((bridge.values[{2U, 10U}] == "false"));
-
-        // Deleting last child d2 removes pairing on the wire!
-        assert(haus_hub_device_remove(&th.hub, d2));
-        assert(bridge.pairings.empty());
+        assert(cr.status == 201U && jsonUInt(cr, "accessoryCount") == 1U);
+        const uint32_t d2 = jsonUInt(cr, "id");
+        const auto *m = haus_hub_device_meta(&th.hub, d2);
+        assert(m != nullptr && m->hap_aid == 2U && m->hap_bindings != nullptr);
+        for (uint8_t k = 0U; k < m->hap_bindings->count; ++k) assert(m->hap_bindings->items[k].service_type != 0x110U);
+        assert(haus_hub_device_command(&th.hub, d2, HAUS_CMD_SET_ON_OFF, 1, 2100ULL) == HAUS_CMD_OK);
+        assert((bridge.values[{2U, 10U}] == "true") && bridge.verified == 1);
+        assert(haus_hub_device_remove(&th.hub, d2) && bridge.pairings.empty());
         bridge.join();
     }
-
-    // 3. Unreachable peer fails cleanly without stalling hub
+    // 3. Clean 2-accessory bridge: both aids share 1 peer & 1 TCP session; sibling-safe delete!
+    {
+        hapt::Options bopt{.id = "BB:22:33:44:55:02", .code = "031-45-154", .bridged = 2U, .includeCamera = false};
+        hapt::Accessory bridge(bopt);
+        bridge.values[{2U, 10U}] = "false";
+        bridge.values[{2U, 11U}] = "50";
+        bridge.start(2);
+        const auto cr = callApi(th.hub, "POST", "/api/commissioning/hap",
+                                "{\"host\":\"127.0.0.1\",\"port\":" + std::to_string(bridge.port()) +
+                                    ",\"setupCode\":\"031-45-154\",\"homekitCategory\":2,\"name\":\"Hue Bridge\"}",
+                                th.token.c_str(), 2500ULL);
+        assert(cr.status == 201U && jsonUInt(cr, "accessoryCount") == 2U);
+        const uint32_t d1 = jsonUInt(cr, "id"), d2 = d1 + 1U;
+        assert(haus_hub_device_command(&th.hub, d1, HAUS_CMD_SET_ON_OFF, 1, 2600ULL) == HAUS_CMD_OK);
+        assert(haus_hub_device_command(&th.hub, d2, HAUS_CMD_SET_ON_OFF, 1, 2700ULL) == HAUS_CMD_OK);
+        assert((bridge.values[{1U, 10U}] == "true") && (bridge.values[{2U, 10U}] == "true") && bridge.verified == 1);
+        assert(haus_hub_device_remove(&th.hub, d1) && bridge.pairings.size() == 1U);
+        assert(haus_hub_device_command(&th.hub, d2, HAUS_CMD_SET_ON_OFF, 0, 2800ULL) == HAUS_CMD_OK);
+        assert((bridge.values[{2U, 10U}] == "false") && haus_hub_device_remove(&th.hub, d2) && bridge.pairings.empty());
+        bridge.join();
+    }
+    // 4. Unreachable peer fails cleanly without stalling hub
     {
         haus_hub_device_spec_t dead{};
         dead.proto = HAUS_PROTO_HAP_IP;
         dead.addr.family = HAUS_ADDR_IPV4;
         dead.addr.bytes[0] = 127U;
         dead.addr.bytes[3] = 1U;
-        dead.addr.port = 1U; // closed port
+        dead.addr.port = 1U;
         dead.name = "Dead HAP";
         dead.stable_id = "CC:DD:EE:FF:00:01";
         uint32_t deadId = 0U;

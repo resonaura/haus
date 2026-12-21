@@ -64,6 +64,10 @@ constexpr bool isBannedHapPinDigits(std::uint32_t d8) {
 /** Normalizes "XXX-XX-XXX", "XXXXXXXX", or "XXX XX XXX" into canonical "XXX-XX-XXX", rejecting banned PINs. */
 inline bool normalizeSetupPin(std::string_view raw, char outPin[11]) {
     char digits[8]{};
+    struct WipeDigits {
+        char *p;
+        ~WipeDigits() { crypto::zeroize(std::span<std::uint8_t>(reinterpret_cast<std::uint8_t *>(p), 8U)); }
+    } wipeDigits{digits};
     std::size_t n = 0U;
     for (const char c : raw) {
         if (c == '-' || c == ' ') continue;
@@ -103,7 +107,7 @@ inline bool parseSetupUri(std::string_view raw, SetupUri &out) {
         raw[5] != '/' || raw[6] != '/')
         return false;
     const std::string_view body = raw.substr(7U);
-    if (body.size() < 13U) return false;
+    if (body.size() != 13U) return false;
     std::uint64_t acc = 0U;
     for (std::size_t i = 0U; i < 9U; ++i) {
         char c = body[i];
@@ -119,11 +123,15 @@ inline bool parseSetupUri(std::string_view raw, SetupUri &out) {
     out.flags = static_cast<std::uint8_t>((acc >> 27U) & 0x0FU);
     out.category = static_cast<std::uint16_t>((acc >> 31U) & 0xFFU);
     out.version = static_cast<std::uint8_t>((acc >> 43U) & 0x07U);
-    if (out.version != 0U) return false;
+    if (out.version != 0U || (acc >> 46U) != 0U) return false;
     out.ip_supported = (out.flags & kSetupFlagIp) != 0U || (out.flags & kSetupFlagWac) != 0U;
     out.ble_only = (out.flags & kSetupFlagBle) != 0U && !out.ip_supported;
 
     char d8[16]{};
+    struct WipeD8 {
+        char *p;
+        ~WipeD8() { crypto::zeroize(std::span<std::uint8_t>(reinterpret_cast<std::uint8_t *>(p), 16U)); }
+    } wipeD8{d8};
     std::snprintf(d8, sizeof d8, "%08u", static_cast<unsigned>(pinNum % 100000000U));
     out.pin[0] = d8[0];
     out.pin[1] = d8[1];

@@ -91,8 +91,8 @@ HAUS_API_NOINLINE inline bool handleMatterCommissionPost(haus_hub_t &hub, const 
         supplied = true;
     } else {
         if (!body.hasInt("discriminator", discIn) || discIn < 0 || discIn > (isShortDisc ? 15 : 4095) ||
-            (body.find("setupPin") &&
-             (!body.hasInt("setupPin", pinIn) || pinIn <= 0 || !matter::isValidPasscode(static_cast<std::uint32_t>(pinIn))))) {
+            (body.find("setupPin") && (!body.hasInt("setupPin", pinIn) || pinIn <= 0 || pinIn > 99999998LL ||
+                                       !matter::isValidPasscode(static_cast<std::uint32_t>(pinIn))))) {
             writeError(res, 400U, "invalid_matter_commissioning");
             return true;
         }

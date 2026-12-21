@@ -193,6 +193,8 @@ bool matterCommissionEx(void *ctx, const haus_matter_comm_req_t *req, haus_matte
             s->commInFlight = false;
             ++s->commSeq;
         }
+    }
+    if (started && !ok && (res->err == HAUS_MATTER_COMM_CANCELLED || res->err == HAUS_MATTER_COMM_TIMEOUT)) {
         if (xSemaphoreTake(s->ioMutex, pdMS_TO_TICKS(5000)) == pdTRUE) {
             (void)matterRemoveNodeLocked(s, req->node_id);
             xSemaphoreGive(s->ioMutex);

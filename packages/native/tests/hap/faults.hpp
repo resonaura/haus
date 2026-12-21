@@ -85,10 +85,11 @@ inline void setupFaults(Tally &t) {
         acc.start(2);
         Client n(acc.port());
         Old o(acc.port());
-        check(!n.setup("111-11-111") && n.err.fault == HAUS_HAP_ACCESSORY && n.err.tlv_error == 2U &&
+        check(!n.setup("111-11-111") && n.err.fault == HAUS_HAP_INPUT, "banned weak PIN rejected locally");
+        check(!n.setup("031-45-999") && n.err.fault == HAUS_HAP_ACCESSORY && n.err.tlv_error == 2U &&
                   n.err.http_status == (with470 ? 470U : 0U),
               "the core reports the accessory's authentication error");
-        check(!o.setup("111-11-111"), "the old client fails a wrong code");
+        check(!o.setup("031-45-999"), "the old client fails a wrong code");
         acc.join();
         ++t.agree;
     }

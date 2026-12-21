@@ -260,6 +260,7 @@ bool haus_hub_exec_claim(haus_hub_t *hub, uint64_t now_ms, haus_exec_dispatch_t 
     if (out_job->lane == HAUS_LANE_HAP && out_target->has_hap && hub->hap_peers != nullptr &&
         out_target->hap_peer_idx < HAUS_HUB_MAX_HAP_PEERS) {
         auto &slot = hub->hap_peers[out_target->hap_peer_idx];
+        if (slot.io_busy) return false; // Never hand a busy shared HAP session to a second worker.
         if (slot.session == nullptr) {
             slot.session = static_cast<haus_hap_session_t *>(std::calloc(1U, sizeof(haus_hap_session_t)));
         }
@@ -399,8 +400,13 @@ bool haus_hub_matter_alloc_node_id(haus_hub_t *hub, uint64_t *out_node_id) {
 }
 bool haus_hub_report_matter_attr(haus_hub_t *hub, uint64_t node_id, uint16_t endpoint_id, uint8_t prop_id,
                                  int32_t value, uint64_t event_ts_ms, uint64_t now_ms) {
-    if (hub == nullptr || !hub->booted) return false;
+    if (hub == nullptr || !hub->booted || node_id == 0U) return false;
     const uint64_t ts = event_ts_ms != 0U ? event_ts_ms : now_ms;
+    if (hub->draining_events) {
+        ++hub->event_stats.recursion_deferred;
+        haus_state_event_t ev{HAUS_STATE_EV_MATTER_ATTR, 2U, endpoint_id, prop_id, node_id, value, ts};
+        return enqueueStateEventImpl(*hub, ev);
+    }
     const bool ok = reportMatterAttrDirect(*hub, node_id, endpoint_id, prop_id, value, ts, now_ms);
     if (hub->event_ring != nullptr && hub->event_ring->count > 0U) (void)drainEventsImpl(*hub, now_ms);
     return ok;

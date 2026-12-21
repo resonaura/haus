@@ -55,12 +55,15 @@ typedef struct {
     bool io_busy;
     bool subscribed;
     bool needs_db_refresh;
+    bool close_after_io;
+    bool has_pending_addr;
     uint32_t device_id; /* primary/legacy device_id for 1:1 compatibility */
     uint32_t config_number;
     uint32_t state_number;
     uint32_t backoff_ms;
     uint64_t next_retry_ms;
     haus_net_addr_t addr;
+    haus_net_addr_t pending_addr;
     haus_hap_peer_t peer;
     haus_hap_session_t *session; /* 1 shared persistent encrypted TCP session per accessory/bridge */
 } haus_hub_hap_slot_t;

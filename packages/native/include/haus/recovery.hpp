@@ -163,7 +163,7 @@ template <State S> constexpr haus_wifi_rec_decision_t onFailure(S &s, haus_rec_r
             s.state = HAUS_NET_AUTHENTICATION_REQUIRED;
             d.state = s.state;
             d.escalation = HAUS_ESC_L1_RETRY;
-            d.next_retry_delay_ms = 60000U;
+            d.next_retry_delay_ms = detail::jitter(s.prng, 60000U);
             return d;
         }
     } else {

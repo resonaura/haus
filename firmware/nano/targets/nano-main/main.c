@@ -162,10 +162,11 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
     uint64_t now_ms = (uint64_t)(esp_timer_get_time() / 1000LL);
     if (g_hub_lock) xSemaphoreTake(g_hub_lock, portMAX_DELAY);
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
-        if (g_hub->auth.wifi.configured) {
-            (void)haus_wifi_rec_begin_connect(&g_hub->wifi_rec);
-            (void)esp_wifi_connect();
-        }
+        const bool do_connect = g_hub->auth.wifi.configured;
+        if (do_connect) (void)haus_wifi_rec_begin_connect(&g_hub->wifi_rec);
+        if (g_hub_lock) xSemaphoreGive(g_hub_lock);
+        if (do_connect) (void)esp_wifi_connect();
+        return;
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_CONNECTED) {
         (void)haus_wifi_rec_on_associated(&g_hub->wifi_rec);
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
@@ -189,13 +190,20 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
         ip_event_got_ip_t *ip = (ip_event_got_ip_t *)data;
         haus_hub_on_wifi_got_ip(g_hub, now_ms, true);
         if (g_wifi_retry_timer) (void)esp_timer_stop(g_wifi_retry_timer);
-        if (ip) {
-            haus_nano_mdns_start(g_hub->auth.identity.hub_id, g_hub->auth.identity.home_id,
-                                 g_hub->caps.product, g_hub->auth.identity.tls_fingerprint,
-                                 g_hub->caps_rev, ip->ip_info.ip.addr, HAUS_NANO_HTTPS_PORT,
-                                 now_ms);
-        }
+        char hub_id[sizeof(g_hub->auth.identity.hub_id)];
+        char home_id[sizeof(g_hub->auth.identity.home_id)];
+        char prod[32];
+        char fp[sizeof(g_hub->auth.identity.tls_fingerprint)];
+        memcpy(hub_id, g_hub->auth.identity.hub_id, sizeof(hub_id));
+        memcpy(home_id, g_hub->auth.identity.home_id, sizeof(home_id));
+        strncpy(prod, g_hub->caps.product, sizeof(prod) - 1U);
+        prod[sizeof(prod) - 1U] = '\0';
+        memcpy(fp, g_hub->auth.identity.tls_fingerprint, sizeof(fp));
+        const uint32_t crev = g_hub->caps_rev;
         if (g_hub_lock) xSemaphoreGive(g_hub_lock);
+        if (ip) {
+            haus_nano_mdns_start(hub_id, home_id, prod, fp, crev, ip->ip_info.ip.addr, HAUS_NANO_HTTPS_PORT, now_ms);
+        }
 #if defined(HAUS_ENABLE_MATTER)
         haus_matter_request_resubscribe(true);
 #endif
@@ -207,8 +215,10 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
 #endif
         return;
     } else if (base == IP_EVENT && id == IP_EVENT_STA_LOST_IP) {
-        haus_nano_mdns_goodbye();
         (void)haus_hub_on_wifi_lost(g_hub, HAUS_REC_REASON_IP_LOST, now_ms);
+        if (g_hub_lock) xSemaphoreGive(g_hub_lock);
+        haus_nano_mdns_goodbye();
+        return;
     }
     if (g_hub_lock) xSemaphoreGive(g_hub_lock);
 }

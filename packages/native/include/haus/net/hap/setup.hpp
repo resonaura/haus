@@ -122,7 +122,11 @@ Result<Peer> pairSetup(S &s, const Identity &me, const SetupCode &code, const Se
         !detail::derive(k, "Pair-Setup-Controller-Sign-Salt", "Pair-Setup-Controller-Sign-Info", x))
         return fail(Fault::Crypto);
     std::array<std::uint8_t, 64> sig{};
-    const detail::Signed mine(x, me.id, me.pub);
+    detail::Signed mine(x, me.id, me.pub);
+    struct WipeMine {
+        std::array<std::uint8_t, sizeof(mine.bytes)> &b;
+        ~WipeMine() { crypto::zeroize(b); }
+    } wipeMine{mine.bytes};
     if (!haus_hap_ed25519_sign(me.seed.data(), mine.view().data(), mine.size, sig.data())) return fail(Fault::Crypto);
 
     // The sub-TLV is sealed in place, then wrapped.

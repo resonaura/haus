@@ -29,6 +29,7 @@ inline constexpr std::uint32_t kCapCover = 1U << 9;
 inline constexpr std::uint32_t kCapThermostat = 1U << 10;
 inline constexpr std::uint32_t kCapFan = 1U << 11;
 inline constexpr std::uint32_t kCapIlluminance = 1U << 12;
+inline constexpr std::uint32_t kCapLock = 1U << 13;
 
 /* Standard Matter cluster IDs supported by the Nano controller. */
 inline constexpr std::uint32_t kClusterDescriptor = 0x001DU;
@@ -122,15 +123,17 @@ constexpr bool isSensorOnly(std::uint32_t capMask) {
 
 /** Deterministic 4-slot property mapping compatible with HAUS_PROP_ON_OFF/LEVEL/POWER_W/COLOR_K. */
 constexpr std::uint8_t propSlotForCap(std::uint32_t capMask, std::uint32_t singleCap) {
-    if ((capMask & (kCapOnOff | kCapLevel | kCapColorTemp | kCapColorHsv)) != 0U) {
-        if (singleCap == kCapOnOff) return 0U;
+    if ((capMask & (kCapOnOff | kCapLevel | kCapColorTemp | kCapColorHsv | kCapLock)) != 0U) {
+        if (singleCap == kCapOnOff || singleCap == kCapLock) return 0U;
         if (singleCap == kCapLevel) return 1U;
-        if (singleCap == kCapPowerW || singleCap == kCapColorHsv) return 2U;
+        if (singleCap == kCapColorHsv) return 2U;
+        if (singleCap == kCapPowerW) return (capMask & kCapColorHsv) != 0U ? 3U : 2U;
         if (singleCap == kCapColorTemp) return 3U;
     }
     if ((capMask & kCapThermostat) != 0U) {
         if (singleCap == kCapTemp) return 0U;       // local temp (centi-C)
         if (singleCap == kCapThermostat) return 1U; // target setpoint (centi-C)
+        if (singleCap == kCapHumidity) return 3U;   // optional humidity (centi-%)
         return 2U;                                  // system mode
     }
     if ((capMask & kCapCover) != 0U) return singleCap == kCapCover ? 0U : 1U;
@@ -178,15 +181,20 @@ inline bool parseIpLiteral(std::string_view raw, std::uint16_t port, haus_net_ad
     if (pct != std::string_view::npos) {
         const std::string_view sc = raw.substr(pct + 1U);
         raw = raw.substr(0U, pct);
-        if (sc.empty()) return false;
+        if (raw.empty() || sc.empty()) return false;
+        std::uint64_t acc = 0U;
+        bool numeric = true;
         for (const char c : sc) {
             if (c < '0' || c > '9') {
-                scope = 1U; // named interface like en0/st1 -> default link-local scope 1
+                numeric = false;
                 break;
             }
-            scope = scope * 10U + static_cast<std::uint32_t>(c - '0');
+            acc = acc * 10ULL + static_cast<std::uint64_t>(c - '0');
+            if (acc > UINT32_MAX) return false;
         }
+        scope = numeric ? static_cast<std::uint32_t>(acc) : 1U;
     }
+    if (raw.empty()) return false;
     std::uint16_t head[8]{}, tail[8]{};
     std::size_t hn = 0U, tn = 0U;
     bool seenDouble = false;

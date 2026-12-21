@@ -223,6 +223,8 @@ typedef struct {
     bool hap_session_opened;
     bool hap_session_dropped;
     bool hap_db_refreshed;
+    bool has_hap_peer_idx;
+    uint8_t hap_peer_idx;
     uint8_t hap_ev_count;
     haus_hap_staged_ev_t hap_evs[HAUS_HAP_STAGED_EV_MAX];
 } haus_hub_io_result_t;

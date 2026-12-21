@@ -256,6 +256,7 @@ private:
             // Phase 2: 100% UNLOCKED protocol network I/O!
             const auto t0 = std::chrono::steady_clock::now();
             haus_hub_io_result_t res{};
+            res.started_ms = mClock();
             haus_hub_exec_run_unlocked(&job, &target, &res);
             haus_hub_exec_zeroize_target(&target);
             const auto dt = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0);

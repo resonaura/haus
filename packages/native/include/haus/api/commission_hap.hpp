@@ -137,15 +137,22 @@ HAUS_API_NOINLINE inline bool handleHapCommissionPost(haus_hub_t &hub, const Fla
     haus_net_addr_t addr{};
     haus_hap_advert_t advertSnap{};
     bool hasAdvert = false;
-    if (const char *accId = body.str("accessoryId"); accId != nullptr && hub.hap_disc != nullptr) {
-        for (const auto &e : hub.hap_disc->entries) {
-            if (e.in_use && std::strcmp(e.advert.id, accId) == 0) {
-                addr = e.addr;
-                advertSnap = e.advert;
-                hasAdvert = true;
-                if (hkCat <= 0) hkCat = static_cast<std::int64_t>(e.advert.category);
-                break;
+    if (const char *accId = body.str("accessoryId"); accId != nullptr) {
+        if (hub.hap_disc != nullptr) {
+            for (const auto &e : hub.hap_disc->entries) {
+                if (!e.in_use || (nowMs > e.seen_ms && nowMs - e.seen_ms > 120000ULL)) continue;
+                if (std::strcmp(e.advert.id, accId) == 0) {
+                    addr = e.addr;
+                    advertSnap = e.advert;
+                    hasAdvert = true;
+                    if (hkCat <= 0) hkCat = static_cast<std::int64_t>(e.advert.category);
+                    break;
+                }
             }
+        }
+        if (!hasAdvert) {
+            writeError(res, 404U, "hap_accessory_not_discovered");
+            return true;
         }
     }
     if (addr.family == HAUS_ADDR_NONE) {
@@ -358,8 +365,22 @@ HAUS_API_NOINLINE inline bool handleHapCommissionPost(haus_hub_t &hub, const Fla
     }
 
     if (!admitOk || addedCount == 0U) {
-        for (std::size_t i = 0U; i < addedCount; ++i) (void)haus_hub_device_remove(&hub, addedIds[i]);
-        hapRollback();
+        if (addedCount > 0U) {
+            for (std::size_t i = 0U; i < addedCount; ++i) (void)haus_hub_device_remove(&hub, addedIds[i]);
+        } else {
+            hapRollback();
+            if (hub.store.mounted) {
+                char pkey[32]{};
+                std::snprintf(pkey, sizeof pkey, "p:%.24s", peer.id);
+                (void)haus_domain_delete(&hub.store, HAUS_REC_HAP_PEER, pkey, nullptr);
+                std::snprintf(pkey, sizeof pkey, "hp:%.22s", peer.id);
+                (void)haus_domain_delete(&hub.store, HAUS_REC_ENDPOINT, pkey, nullptr);
+            }
+            if (hub.hap_peers != nullptr) {
+                crypto::zeroize(std::span<std::uint8_t>(reinterpret_cast<std::uint8_t *>(&hub.hap_peers[peerIdx]),
+                                                        sizeof hub.hap_peers[peerIdx]));
+            }
+        }
         hapCleanup();
         writeError(res, 500U, "hap_store_failed");
         return true;
@@ -385,7 +406,14 @@ HAUS_API_NOINLINE inline bool handleHapCommissionPost(haus_hub_t &hub, const Fla
         if (lockFn != nullptr) lockFn(lockCtx);
         if (hub.booted && hub.hap_peers != nullptr && hub.hap_peers[peerIdx].session == liveSess) {
             hub.hap_peers[peerIdx].io_busy = false;
-            if (haus_hap_session_alive(liveSess)) {
+            if (hub.hap_peers[peerIdx].close_after_io) {
+                haus_hap_session_close(liveSess);
+                crypto::zeroize(std::span<std::uint8_t>(liveSess->opaque, sizeof liveSess->opaque));
+                std::free(liveSess);
+                hub.hap_peers[peerIdx].session = nullptr;
+                hub.hap_peers[peerIdx].subscribed = false;
+                hub.hap_peers[peerIdx].close_after_io = false;
+            } else if (haus_hap_session_alive(liveSess)) {
                 hub.hap_peers[peerIdx].subscribed = true;
                 for (std::size_t i = 0U; i < addedCount; ++i)
                     haus_poll_set_push_health(&hub.sched, addedIds[i], true);

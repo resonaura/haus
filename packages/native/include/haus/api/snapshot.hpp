@@ -37,6 +37,17 @@ inline bool kindAllowed(std::string_view filter, std::string_view kind) {
 inline void writeEndpointStateObj(wire::Text &w, const haus_hub_t &hub, const haus_ep_state_slot_t &s) {
     const auto *meta = haus_hub_device_meta(&hub, s.endpoint_id);
     const bool repOn = s.reported[HAUS_PROP_ON_OFF] != 0;
+    const haus_local_device_t *dev = nullptr;
+    for (const auto &d : hub.devices.slots)
+        if (d.in_use != 0U && d.device_id == s.endpoint_id) {
+            dev = &d;
+            break;
+        }
+    const bool isTypedProto =
+        dev != nullptr && (isMatterDevice(dev->proto) || (dev->proto == HAUS_PROTO_HAP_IP && meta != nullptr && meta->hap_bindings != nullptr));
+    const std::uint32_t caps = dev != nullptr ? effectiveCapsFor(*dev, meta) : matter::kCapOnOff;
+    const bool hasOnOff = !isTypedProto || (caps & (matter::kCapOnOff | matter::kCapLock)) != 0U;
+    const bool hasLevel = !isTypedProto || (caps & matter::kCapLevel) != 0U;
     const bool optOn = meta != nullptr && (meta->optimistic_mask & (1U << HAUS_PROP_ON_OFF)) != 0U;
     const bool desOn = meta != nullptr && (meta->desired_mask & (1U << HAUS_PROP_ON_OFF)) != 0U
                            ? (s.desired[HAUS_PROP_ON_OFF] != 0)
@@ -47,13 +58,17 @@ inline void writeEndpointStateObj(wire::Text &w, const haus_hub_t &hub, const ha
     w.decimal(s.rev);
     w.text(",\"state\":{");
     bool f = true;
-    kvBool(w, f, "on", repOn);
-    kvBool(w, f, "on_off", repOn);
-    kvI64(w, f, "brightness", s.reported[HAUS_PROP_LEVEL]);
-    kvBool(w, f, "reportedOn", repOn);
-    kvBool(w, f, "desiredOn", desOn);
-    kvBool(w, f, "optimistic", optOn);
-    kvI64(w, f, "level", s.reported[HAUS_PROP_LEVEL]);
+    if (hasOnOff) {
+        kvBool(w, f, "on", repOn);
+        kvBool(w, f, "on_off", repOn);
+        kvBool(w, f, "reportedOn", repOn);
+        kvBool(w, f, "desiredOn", desOn);
+        kvBool(w, f, "optimistic", optOn);
+    }
+    if (hasLevel) {
+        kvI64(w, f, "brightness", s.reported[HAUS_PROP_LEVEL]);
+        kvI64(w, f, "level", s.reported[HAUS_PROP_LEVEL]);
+    }
     kvBool(w, f, "available", s.available != 0U);
     writeExtraEndpointState(w, f, hub, s, meta);
     w.text("}}");
@@ -130,6 +145,7 @@ inline void writeConfigRecords(const haus_hub_t &hub, std::string_view kindsFilt
             kvStr(w, vf, "id", idBuf);
             kvStr(w, vf, "name", m != nullptr ? m->name : "Device");
             kvStr(w, vf, "protocol", protoName(d.proto));
+            kvStr(w, vf, "category", deviceCategory(d, m));
             kvStr(w, vf, "roomId", m != nullptr ? m->room_id : "");
             kvBool(w, vf, "online", d.online != 0U);
             w.text(",\"endpoints\":[{\"id\":");

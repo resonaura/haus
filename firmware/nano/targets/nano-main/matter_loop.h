@@ -46,6 +46,7 @@ typedef struct {
     uint64_t next_try_ms;
     uint32_t backoff_ms;
     bool healthy;
+    bool force_reset;
 } haus_matter_sub_watch_t;
 
 static portMUX_TYPE g_matter_mbox_mux = portMUX_INITIALIZER_UNLOCKED;
@@ -171,20 +172,35 @@ static void haus_matter_drain_events_locked(haus_hub_t *hub, uint64_t now_ms) {
 /* Staggered subscription recovery on g_main_task: at most 1 node per tick, unlocked across CHIP. */
 static void haus_matter_watchdog_tick(haus_hub_t *hub, SemaphoreHandle_t hub_lock, uint64_t now_ms) {
     if (!hub) return;
-    const bool force_all = atomic_exchange(&g_matter_resub_force, false);
-    if (force_all) {
+    if (atomic_exchange(&g_matter_resub_force, false)) {
         for (size_t i = 0U; i < HAUS_MATTER_WATCH_MAX_NODES; ++i) {
+            if (g_matter_watch[i].node_id == 0U) continue;
             g_matter_watch[i].healthy = false;
+            g_matter_watch[i].force_reset = true;
             g_matter_watch[i].backoff_ms = 2000U;
             g_matter_watch[i].next_try_ms = now_ms + (uint64_t)i * 500U;
         }
     }
     uint64_t target_node = 0U;
+    bool target_force = false;
     haus_matter_ep_desc_t eps[HAUS_MATTER_MAX_NODE_EPS];
     size_t ep_count = 0U;
     haus_matter_port_t mport;
     memset(&mport, 0, sizeof(mport));
     if (hub_lock) xSemaphoreTake(hub_lock, portMAX_DELAY);
+    /* Purge watch entries for deleted Matter nodes so slots never exhaust across add/remove churn. */
+    for (size_t wi = 0U; wi < HAUS_MATTER_WATCH_MAX_NODES; ++wi) {
+        if (g_matter_watch[wi].node_id == 0U) continue;
+        bool present = false;
+        for (size_t i = 0U; i < HAUS_LOCAL_MAX_DEVICES; ++i) {
+            if (!hub->devices.slots[i].in_use) continue;
+            uint8_t pr = hub->devices.slots[i].proto;
+            if (pr != HAUS_PROTO_MATTER_WIFI && pr != HAUS_PROTO_MATTER_EXT_THREAD) continue;
+            const haus_hub_device_meta_t *m = haus_hub_device_meta(hub, hub->devices.slots[i].device_id);
+            if (m && m->matter_node_id == g_matter_watch[wi].node_id) { present = true; break; }
+        }
+        if (!present) memset(&g_matter_watch[wi], 0, sizeof(g_matter_watch[wi]));
+    }
     if (haus_wifi_rec_lan_ready(&hub->wifi_rec) && !hub->commissioning_busy &&
         hub->matter.subscribe_node && hub->matter.is_ready && hub->matter.is_ready(hub->matter.ctx)) {
         mport = hub->matter;
@@ -197,6 +213,8 @@ static void haus_matter_watchdog_tick(haus_hub_t *hub, SemaphoreHandle_t hub_loc
             haus_matter_sub_watch_t *w = haus_matter_watch_find_or_add(m->matter_node_id);
             if (!w || w->healthy || w->next_try_ms > now_ms) continue;
             target_node = m->matter_node_id;
+            target_force = w->force_reset;
+            w->force_reset = false;
             w->next_try_ms = now_ms + w->backoff_ms + (esp_random() % 1000U);
             w->backoff_ms = w->backoff_ms < 30000U ? w->backoff_ms * 2U : 60000U;
             break;
@@ -219,7 +237,7 @@ static void haus_matter_watchdog_tick(haus_hub_t *hub, SemaphoreHandle_t hub_loc
     }
     if (hub_lock) xSemaphoreGive(hub_lock);
     if (target_node != 0U && ep_count > 0U && mport.subscribe_node) {
-        (void)mport.subscribe_node(mport.ctx, target_node, eps, ep_count, force_all);
+        (void)mport.subscribe_node(mport.ctx, target_node, eps, ep_count, target_force);
     }
 }
 

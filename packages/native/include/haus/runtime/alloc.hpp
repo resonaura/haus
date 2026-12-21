@@ -236,12 +236,15 @@ inline void closeHapSlotSession(haus_hub_hap_slot_t &slot) {
         slot.session = nullptr;
     }
     slot.subscribed = false;
+    slot.close_after_io = false;
 }
 
 inline void closeAllHapSessions(haus_hub_t &h) {
     if (h.hap_peers == nullptr) return;
     for (std::size_t i = 0U; i < HAUS_HUB_MAX_HAP_PEERS; ++i) {
-        if (h.hap_peers[i].in_use && !h.hap_peers[i].io_busy) closeHapSlotSession(h.hap_peers[i]);
+        if (!h.hap_peers[i].in_use) continue;
+        if (h.hap_peers[i].io_busy) h.hap_peers[i].close_after_io = true;
+        else closeHapSlotSession(h.hap_peers[i]);
     }
 }
 

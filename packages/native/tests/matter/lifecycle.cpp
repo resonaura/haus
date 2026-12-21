@@ -367,7 +367,7 @@ int main() {
     assert(r.status == 200U);
     const std::string devsJson(r.body, r.body_len);
     assert(devsJson.find("\"category\":\"light\"") != std::string::npos);
-    assert(devsJson.find("\"color_temperature\"") != std::string::npos);
+    assert(devsJson.find("\"color_temp\"") != std::string::npos);
     assert(devsJson.find("\"category\":\"sensor\"") != std::string::npos);
     assert(devsJson.find("\"temperature\",\"operations\":[\"read\"]") != std::string::npos);
 
