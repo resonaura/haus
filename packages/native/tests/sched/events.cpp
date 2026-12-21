@@ -127,6 +127,12 @@ struct MockMatterPort {
                 },
                 nullptr,
                 nullptr,
+                nullptr,
+                nullptr,
+                nullptr,
+                nullptr,
+                nullptr,
+                nullptr,
                 nullptr};
     }
 };

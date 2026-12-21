@@ -290,14 +290,14 @@ inline bool hapStorePeerImpl(haus_hub_t &h, std::uint32_t devId, const haus_hap_
 }
 
 inline bool matterFabricGetOrCreateImpl(haus_hub_t &h, std::uint64_t &outFabricId, std::uint64_t &outNodeId) {
-    std::array<std::uint8_t, 20> rec{};
+    std::array<std::uint8_t, 28> rec{};
     std::size_t rlen = 0U;
     const auto read = h.store.mounted ?
         haus_domain_get(&h.store, HAUS_REC_MATTER_FABRIC, "primary", rec.data(), rec.size(), &rlen, nullptr) :
         HAUS_STORE_ERR_NOT_FOUND;
     if (read == HAUS_STORE_OK &&
-        rlen == rec.size() && rec[0] == 'H' && rec[1] == 'M' && rec[2] == 1U) {
-        const std::span<const std::uint8_t> in(rec);
+        (rlen == 20U || rlen == 28U) && rec[0] == 'H' && rec[1] == 'M' && rec[2] == 1U) {
+        const std::span<const std::uint8_t> in(rec.data(), rlen);
         outFabricId = haus::wire::get64(in, 4U);
         outNodeId = haus::wire::get64(in, 12U);
         if (outFabricId != 0U && outNodeId != 0U) return true;
@@ -315,9 +315,42 @@ inline bool matterFabricGetOrCreateImpl(haus_hub_t &h, std::uint64_t &outFabricI
     rec[3] = 0U;
     haus::wire::put64(rec, 4U, outFabricId);
     haus::wire::put64(rec, 12U, outNodeId);
+    haus::wire::put64(rec, 20U, 2ULL);
     if (!h.store.mounted) return true;
     return haus_domain_put(&h.store, HAUS_REC_MATTER_FABRIC, "primary", rec.data(), rec.size(), true, nullptr) ==
            HAUS_STORE_OK;
+}
+
+inline bool matterAllocNodeIdImpl(haus_hub_t &h, std::uint64_t &outNodeId) {
+    std::uint64_t fabricId = 0U, ctrlId = 0U;
+    if (!matterFabricGetOrCreateImpl(h, fabricId, ctrlId)) return false;
+    std::array<std::uint8_t, 28> rec{};
+    std::size_t rlen = 0U;
+    std::uint64_t nextId = 2ULL;
+    if (h.store.mounted &&
+        haus_domain_get(&h.store, HAUS_REC_MATTER_FABRIC, "primary", rec.data(), rec.size(), &rlen, nullptr) ==
+            HAUS_STORE_OK &&
+        rlen == 28U) {
+        nextId = haus::wire::get64(std::span<const std::uint8_t>(rec), 20U);
+        if (nextId < 2ULL) nextId = 2ULL;
+    }
+    for (const auto *m : h.device_meta) {
+        if (m != nullptr && m->in_use && m->matter_node_id >= nextId) nextId = m->matter_node_id + 1ULL;
+    }
+    if (nextId == ctrlId) ++nextId;
+    outNodeId = nextId;
+    rec[0] = 'H';
+    rec[1] = 'M';
+    rec[2] = 1U;
+    rec[3] = 0U;
+    haus::wire::put64(rec, 4U, fabricId);
+    haus::wire::put64(rec, 12U, ctrlId);
+    haus::wire::put64(rec, 20U, nextId + 1ULL);
+    if (h.store.mounted &&
+        haus_domain_put(&h.store, HAUS_REC_MATTER_FABRIC, "primary", rec.data(), rec.size(), true, nullptr) !=
+            HAUS_STORE_OK)
+        return false;
+    return true;
 }
 
 } // namespace haus::hub_detail

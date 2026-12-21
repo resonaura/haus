@@ -95,6 +95,62 @@ inline void handleDeviceCommandEx(haus_hub_t &hub, std::uint32_t devId, const ha
             return;
         }
         arg = static_cast<std::int32_t>(valInt);
+    } else if (cmdStr != nullptr && (std::strcmp(cmdStr, "set_color_temp") == 0 || std::strcmp(cmdStr, "setColorTemp") == 0)) {
+        cmdId = HAUS_CMD_SET_COLOR_TEMP;
+        if ((!body.hasInt("value", valInt) && !body.hasInt("colorTempK", valInt) && !body.hasInt("kelvin", valInt)) ||
+            valInt < 1500 || valInt > 9000) {
+            writeError(res, 400U, "invalid_color_temp");
+            return;
+        }
+        arg = static_cast<std::int32_t>(valInt);
+    } else if (cmdStr != nullptr && (std::strcmp(cmdStr, "set_color_hsv") == 0 || std::strcmp(cmdStr, "setColorHsv") == 0)) {
+        cmdId = HAUS_CMD_SET_COLOR_HSV;
+        std::int64_t hue = 0, sat = 0;
+        if (!body.hasInt("hue", hue) || !body.hasInt("saturation", sat) || hue < 0 || hue > 360 || sat < 0 || sat > 255) {
+            writeError(res, 400U, "invalid_color_hsv");
+            return;
+        }
+        arg = static_cast<std::int32_t>((hue << 8) | sat);
+    } else if (cmdStr != nullptr && (std::strcmp(cmdStr, "set_cover_position") == 0 || std::strcmp(cmdStr, "setPosition") == 0)) {
+        cmdId = HAUS_CMD_SET_COVER_POS;
+        if ((!body.hasInt("position", valInt) && !body.hasInt("value", valInt)) || valInt < 0 || valInt > 100) {
+            writeError(res, 400U, "invalid_position");
+            return;
+        }
+        arg = static_cast<std::int32_t>(valInt);
+    } else if (cmdStr != nullptr && std::strcmp(cmdStr, "open") == 0) {
+        cmdId = HAUS_CMD_SET_COVER_POS;
+        arg = 100;
+    } else if (cmdStr != nullptr && std::strcmp(cmdStr, "close") == 0) {
+        cmdId = HAUS_CMD_SET_COVER_POS;
+        arg = 0;
+    } else if (cmdStr != nullptr && std::strcmp(cmdStr, "stop") == 0) {
+        cmdId = HAUS_CMD_SET_COVER_POS;
+        arg = -1;
+    } else if (cmdStr != nullptr && (std::strcmp(cmdStr, "set_target_temperature") == 0 || std::strcmp(cmdStr, "setTemperature") == 0)) {
+        cmdId = HAUS_CMD_SET_THERMOSTAT_TEMP;
+        if ((!body.hasInt("temperatureCentiC", valInt) && !body.hasInt("value", valInt)) || valInt < 500 || valInt > 3500) {
+            writeError(res, 400U, "invalid_temperature");
+            return;
+        }
+        arg = static_cast<std::int32_t>(valInt);
+    } else if (cmdStr != nullptr && (std::strcmp(cmdStr, "set_hvac_mode") == 0 || std::strcmp(cmdStr, "setMode") == 0)) {
+        cmdId = HAUS_CMD_SET_THERMOSTAT_MODE;
+        if ((!body.hasInt("mode", valInt) && !body.hasInt("value", valInt)) || valInt < 0 || valInt > 5) {
+            writeError(res, 400U, "invalid_hvac_mode");
+            return;
+        }
+        arg = static_cast<std::int32_t>(valInt);
+    } else if (cmdStr != nullptr && (std::strcmp(cmdStr, "set_fan_speed") == 0 || std::strcmp(cmdStr, "setFanSpeed") == 0)) {
+        cmdId = HAUS_CMD_SET_FAN_SPEED;
+        if ((!body.hasInt("speed", valInt) && !body.hasInt("value", valInt)) || valInt < 0 || valInt > 100) {
+            writeError(res, 400U, "invalid_fan_speed");
+            return;
+        }
+        arg = static_cast<std::int32_t>(valInt);
+    } else if (cmdStr != nullptr && (std::strcmp(cmdStr, "lock") == 0 || std::strcmp(cmdStr, "unlock") == 0)) {
+        cmdId = HAUS_CMD_SET_LOCK;
+        arg = std::strcmp(cmdStr, "lock") == 0 ? 1 : 0;
     } else if (cmdStr && std::strcmp(cmdStr, "on_off") && std::strcmp(cmdStr, "setOnOff") && std::strcmp(cmdStr, "set_on_off")) {
         writeError(res, 400U, "unsupported_command");
         return;

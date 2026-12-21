@@ -42,6 +42,7 @@ inline bool runInlineOnceImpl(haus_hub_t &h, std::uint64_t nowMs) {
     haus_hub_io_target_t target{};
     if (!haus_hub_exec_claim(&h, nowMs, &job, &target)) return false;
     haus_hub_io_result_t res{};
+    res.started_ms = nowMs;
     haus_hub_exec_run_unlocked(&job, &target, &res);
     haus_hub_exec_zeroize_target(&target);
     return haus_hub_exec_commit(&h, &job, &res, nowMs);
@@ -141,7 +142,7 @@ inline bool sessionReady(void *ctx, const haus_action_t *a) {
                     return false;
         }
     }
-    return a->lane != HAUS_LANE_MATTER || !h.exec->lane_active[HAUS_LANE_MATTER];
+    return a->lane != HAUS_LANE_MATTER || (!h.commissioning_busy && !h.exec->lane_active[HAUS_LANE_MATTER]);
 }
 
 inline bool admitCommand(haus_hub_t &h, const haus_device_cmd_t &cmd, const haus_active_run_t *run,

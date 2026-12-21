@@ -32,6 +32,7 @@
 #include "freertos/task.h"
 #include "haus/runtime/hub.h"
 #include "matter.h"
+#include "matter_loop.h"
 #include "mdns.h"
 #include "metrics.h"
 #include "storage_key.h"
@@ -87,17 +88,7 @@ static atomic_bool g_prov_notified;
 
 #define HAUS_NOTIFY_TICK_BIT (1UL << 0)
 #define HAUS_NOTIFY_EVENT_BIT (1UL << 1)
-
-#if defined(HAUS_ENABLE_MATTER)
-typedef struct {
-    uint64_t node_id;
-    uint16_t endpoint_id;
-    bool on;
-    uint64_t now_ms;
-} haus_matter_ev_t;
-static QueueHandle_t g_matter_ev_q;
-static atomic_uint g_matter_ev_overflows;
-#endif
+#define HAUS_NOTIFY_MATTER_RESUB_BIT (1UL << 2)
 
 static __attribute__((noinline)) void start_wifi_sta_with_creds(void) {
     if (!g_hub) return;
@@ -155,53 +146,6 @@ static void on_wifi_provisioned_cb(void) {
     start_wifi_sta_with_creds();
 }
 
-#if defined(HAUS_ENABLE_MATTER)
-/* Runs on CHIP stack task (holding ChipStackLock): NEVER take g_hub_lock here (prevents AB-BA deadlock). */
-static void on_matter_reported_on_off(void *hub_ctx, uint64_t node_id, uint16_t endpoint_id,
-                                      bool on) {
-    (void)hub_ctx;
-    if (!g_matter_ev_q) return;
-    haus_matter_ev_t ev = {node_id, endpoint_id, on, (uint64_t)(esp_timer_get_time() / 1000LL)};
-    if (xQueueSend(g_matter_ev_q, &ev, 0) != pdTRUE) (void)atomic_fetch_add(&g_matter_ev_overflows, 1U);
-    if (g_main_task) (void)xTaskNotify(g_main_task, HAUS_NOTIFY_EVENT_BIT, eSetBits);
-}
-
-static void drain_matter_events_locked(uint64_t now_ms) {
-    if (!g_matter_ev_q || !g_hub) return;
-    haus_matter_ev_t ev;
-    while (xQueueReceive(g_matter_ev_q, &ev, 0) == pdTRUE)
-        (void)haus_hub_report_matter_on_off(g_hub, ev.node_id, ev.endpoint_id, ev.on, ev.now_ms);
-    unsigned dropped = atomic_exchange(&g_matter_ev_overflows, 0U);
-    if (dropped > 0U) haus_hub_note_event_overflow(g_hub, (uint32_t)dropped, 0U, true, now_ms);
-}
-#endif
-
-static void resubscribe_matter_devices(void) {
-    if (!g_hub) return;
-    uint64_t nodes[HAUS_LOCAL_MAX_DEVICES];
-    uint16_t eps[HAUS_LOCAL_MAX_DEVICES];
-    size_t count = 0U;
-    haus_matter_port_t mport;
-    if (g_hub_lock) xSemaphoreTake(g_hub_lock, portMAX_DELAY);
-    mport = g_hub->matter;
-    if (mport.subscribe_on_off && mport.is_ready && mport.is_ready(mport.ctx)) {
-        for (size_t i = 0U; i < HAUS_LOCAL_MAX_DEVICES; ++i) {
-            if (!g_hub->devices.slots[i].in_use) continue;
-            uint8_t pr = g_hub->devices.slots[i].proto;
-            if (pr != HAUS_PROTO_MATTER_WIFI && pr != HAUS_PROTO_MATTER_EXT_THREAD) continue;
-            const haus_hub_device_meta_t *m =
-                haus_hub_device_meta(g_hub, g_hub->devices.slots[i].device_id);
-            if (m && m->matter_node_id != 0U && count < HAUS_LOCAL_MAX_DEVICES) {
-                nodes[count] = m->matter_node_id;
-                eps[count] = m->channel == 0U ? 1U : m->channel;
-                count++;
-            }
-        }
-    }
-    if (g_hub_lock) xSemaphoreGive(g_hub_lock);
-    for (size_t i = 0U; i < count; ++i) (void)mport.subscribe_on_off(mport.ctx, nodes[i], eps[i]);
-}
-
 static void on_wifi_retry_timer(void *arg) {
     (void)arg;
     if (!g_hub) return;
@@ -252,7 +196,15 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
                                  now_ms);
         }
         if (g_hub_lock) xSemaphoreGive(g_hub_lock);
-        resubscribe_matter_devices();
+#if defined(HAUS_ENABLE_MATTER)
+        haus_matter_request_resubscribe(true);
+#endif
+        return;
+    } else if (base == IP_EVENT && id == IP_EVENT_GOT_IP6) {
+        if (g_hub_lock) xSemaphoreGive(g_hub_lock);
+#if defined(HAUS_ENABLE_MATTER)
+        haus_matter_request_resubscribe(true);
+#endif
         return;
     } else if (base == IP_EVENT && id == IP_EVENT_STA_LOST_IP) {
         haus_nano_mdns_goodbye();
@@ -382,6 +334,7 @@ static __attribute__((noinline)) void nano_init_wifi_and_matter(void) {
     g_ap_netif = esp_netif_create_default_wifi_ap();
     ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_wifi_event, NULL));
     ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_wifi_event, NULL));
+    ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_GOT_IP6, on_wifi_event, NULL));
     ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_LOST_IP, on_wifi_event, NULL));
 
     const esp_timer_create_args_t retry_args = {.callback = on_wifi_retry_timer, .name = "wrec"};
@@ -393,13 +346,13 @@ static __attribute__((noinline)) void nano_init_wifi_and_matter(void) {
     ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
 
 #if defined(HAUS_ENABLE_MATTER)
-    g_matter_ev_q = xQueueCreate(16U, sizeof(haus_matter_ev_t));
+    haus_matter_loop_init(g_main_task, HAUS_NOTIFY_EVENT_BIT);
     uint64_t matter_fabric_id = 0U;
     uint64_t matter_node_id = 0U;
     if (haus_hub_matter_fabric_get_or_create(g_hub, &matter_fabric_id, &matter_node_id) &&
         haus_esp_matter_init(&g_hub->matter, matter_fabric_id, matter_node_id)) {
-        if (g_hub->matter.set_report_callback) {
-            g_hub->matter.set_report_callback(g_hub->matter.ctx, on_matter_reported_on_off, g_hub);
+        if (g_hub->matter.set_event_callback) {
+            g_hub->matter.set_event_callback(g_hub->matter.ctx, haus_on_matter_event, g_hub);
         }
         printf("haus matter controller ready fabric=%08lx%08lx node=%08lx%08lx (NO-BT on-network)\n",
                (unsigned long)(matter_fabric_id >> 32), (unsigned long)(matter_fabric_id & 0xffffffffUL),
@@ -454,15 +407,15 @@ void app_main(void) {
     uint32_t ticks = 0;
     for (;;) {
         uint32_t notify_bits = 0U;
-        (void)xTaskNotifyWait(0U, HAUS_NOTIFY_TICK_BIT | HAUS_NOTIFY_EVENT_BIT, &notify_bits,
-                              pdMS_TO_TICKS(1500));
+        (void)xTaskNotifyWait(0U, HAUS_NOTIFY_TICK_BIT | HAUS_NOTIFY_EVENT_BIT | HAUS_NOTIFY_MATTER_RESUB_BIT,
+                              &notify_bits, pdMS_TO_TICKS(1500));
         const bool is_tick = (notify_bits == 0U) || ((notify_bits & HAUS_NOTIFY_TICK_BIT) != 0U);
         uint64_t t_ms = (uint64_t)(esp_timer_get_time() / 1000LL);
         bool wake_workers = false;
         bool prov_expired = false;
         if (g_hub_lock) xSemaphoreTake(g_hub_lock, portMAX_DELAY);
 #if defined(HAUS_ENABLE_MATTER)
-        drain_matter_events_locked(t_ms);
+        haus_matter_drain_events_locked(g_hub, t_ms);
 #endif
         (void)haus_hub_drain_events(g_hub, t_ms);
         if (is_tick) {
@@ -476,6 +429,11 @@ void app_main(void) {
         wake_workers = g_hub->exec && g_hub->exec->stats.queued > 0U;
         if (g_hub_lock) xSemaphoreGive(g_hub_lock);
         if (wake_workers) haus_nano_workers_wake(&g_workers);
+#if defined(HAUS_ENABLE_MATTER)
+        if (is_tick || ((notify_bits & HAUS_NOTIFY_MATTER_RESUB_BIT) != 0U)) {
+            haus_matter_watchdog_tick(g_hub, g_hub_lock, t_ms);
+        }
+#endif
         if (!is_tick) continue;
         if (prov_expired) haus_nano_prov_stop();
         haus_nano_mdns_poll(t_ms);

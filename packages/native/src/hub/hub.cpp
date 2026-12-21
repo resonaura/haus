@@ -411,6 +411,23 @@ bool haus_hub_report_matter_on_off(haus_hub_t *hub, uint64_t node_id, uint16_t e
     if (hub->event_ring != nullptr && hub->event_ring->count > 0U) (void)drainEventsImpl(*hub, now_ms);
     return ok;
 }
+bool haus_hub_matter_alloc_node_id(haus_hub_t *hub, uint64_t *out_node_id) {
+    return hub != nullptr && hub->booted && out_node_id != nullptr && matterAllocNodeIdImpl(*hub, *out_node_id);
+}
+bool haus_hub_report_matter_attr(haus_hub_t *hub, uint64_t node_id, uint16_t endpoint_id, uint8_t prop_id,
+                                 int32_t value, uint64_t event_ts_ms, uint64_t now_ms) {
+    if (hub == nullptr || !hub->booted) return false;
+    const uint64_t ts = event_ts_ms != 0U ? event_ts_ms : now_ms;
+    const bool ok = reportMatterAttrDirect(*hub, node_id, endpoint_id, prop_id, value, ts, now_ms);
+    if (hub->event_ring != nullptr && hub->event_ring->count > 0U) (void)drainEventsImpl(*hub, now_ms);
+    return ok;
+}
+void haus_hub_set_matter_sub_health(haus_hub_t *hub, uint64_t node_id, bool healthy, uint64_t now_ms) {
+    if (hub != nullptr && hub->booted) setMatterSubHealthImpl(*hub, node_id, healthy, now_ms);
+}
+bool haus_hub_update_matter_peer_addr(haus_hub_t *hub, uint64_t node_id, const haus_net_addr_t *addr) {
+    return hub != nullptr && hub->booted && addr != nullptr && updateMatterPeerAddrImpl(*hub, node_id, *addr);
+}
 bool haus_hub_report_state(haus_hub_t *hub, uint32_t device_id, uint16_t property_id, int32_t value,
                            uint8_t origin_kind, uint64_t event_ts_ms, uint64_t now_ms) {
     return hub != nullptr && hub->booted &&

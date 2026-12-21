@@ -25,6 +25,13 @@ namespace journal = haus::sched_journal;
 constexpr std::uint16_t kCmdSetOnOff = 1U;
 constexpr std::uint16_t kCmdSetLevel = 2U;
 constexpr std::uint16_t kCmdToggle = 3U;
+constexpr std::uint16_t kCmdSetColorTemp = 4U;
+constexpr std::uint16_t kCmdSetColorHsv = 5U;
+constexpr std::uint16_t kCmdSetCoverPos = 6U;
+constexpr std::uint16_t kCmdSetThermostatTemp = 7U;
+constexpr std::uint16_t kCmdSetThermostatMode = 8U;
+constexpr std::uint16_t kCmdSetFanSpeed = 9U;
+constexpr std::uint16_t kCmdSetLock = 10U;
 
 static_assert(sizeof(haus_action_t) <= 80U, "haus_action_t must remain compact for WROOM RAM");
 static_assert(sizeof(haus_exec_device_t) <= 48U, "haus_exec_device_t must remain compact");
@@ -36,7 +43,14 @@ extern "C" {
 haus_idempotency_t haus_exec_classify_command(uint16_t command_id) {
     switch (command_id) {
     case kCmdSetOnOff:
-    case kCmdSetLevel: return HAUS_IDEMP_SAFE_REPEAT;
+    case kCmdSetLevel:
+    case kCmdSetColorTemp:
+    case kCmdSetColorHsv:
+    case kCmdSetCoverPos:
+    case kCmdSetThermostatTemp:
+    case kCmdSetThermostatMode:
+    case kCmdSetFanSpeed:
+    case kCmdSetLock: return HAUS_IDEMP_SAFE_REPEAT;
     case kCmdToggle: return HAUS_IDEMP_NON_IDEMPOTENT;
     default: return HAUS_IDEMP_NON_IDEMPOTENT;
     }

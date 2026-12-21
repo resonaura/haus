@@ -402,6 +402,14 @@ export function buildCases(root: string, cc: string, cxx: string): Case[] {
       libs: openssl.libs,
     },
     {
+      name: 'matter-lifecycle',
+      compiler: cxx,
+      flags: ['-std=c++23', '-pthread', '-DHAUS_DRV_ALL', ...openssl.cflags],
+      sources: ['tests/matter/lifecycle.cpp'],
+      units: hubUnits,
+      libs: openssl.libs,
+    },
+    {
       name: 'hub-memory',
       compiler: cxx,
       flags: [

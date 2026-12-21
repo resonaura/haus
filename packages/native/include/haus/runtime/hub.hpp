@@ -81,6 +81,9 @@ inline void encodeDevice(const haus_local_device_t &d, const haus_hub_device_met
     buf[109] = m.proto_ver;
     buf[110] = m.has_credential ? 1U : 0U;
     if (isMatterProto(d.proto)) {
+        wire::put32(buf, 112U, m.matter_device_type);
+        wire::put32(buf, 116U, m.matter_cap_mask);
+        wire::put16(buf, 120U, m.matter_endpoint_id);
         wire::put64(buf, 128U, m.matter_node_id);
     } else {
         wire::put64(buf, 112U, m.hap_aid);
@@ -115,6 +118,10 @@ inline bool decodeDevice(std::span<const std::uint8_t> in, haus_local_device_t &
     m.proto_ver = in[109];
     m.has_credential = in[110] != 0U;
     if (isMatterProto(d.proto)) {
+        m.matter_device_type = wire::get32(in, 112U);
+        m.matter_cap_mask = wire::get32(in, 116U);
+        m.matter_endpoint_id = wire::get16(in, 120U);
+        if (m.matter_endpoint_id == 0U) m.matter_endpoint_id = m.channel != 0U ? m.channel : 1U;
         m.matter_node_id = wire::get64(in, 128U);
     } else {
         m.hap_aid = wire::get64(in, 112U);
@@ -266,10 +273,17 @@ inline bool execProtoCommand(haus_hub_t &hub, const haus_local_device_t &dev, co
     case HAUS_PROTO_SHELLY_GEN2:
         return haus_shelly_gen2_set_switch(&hub.policy, &dev.addr, meta.channel, on, nullptr);
     case HAUS_PROTO_MATTER_WIFI:
-    case HAUS_PROTO_MATTER_EXT_THREAD:
+    case HAUS_PROTO_MATTER_EXT_THREAD: {
+        const std::uint16_t ep = meta.matter_endpoint_id != 0U ? meta.matter_endpoint_id
+                                                               : (meta.channel == 0U ? 1U : meta.channel);
+        if (hub.matter.write_cmd != nullptr) {
+            return hub.matter.write_cmd(hub.matter.ctx, meta.matter_node_id, ep,
+                                        cmdId == HAUS_CMD_TOGGLE ? HAUS_CMD_SET_ON_OFF : cmdId,
+                                        cmdId == HAUS_CMD_TOGGLE ? (on ? 1 : 0) : arg);
+        }
         return hub.matter.write_on_off != nullptr &&
-               hub.matter.write_on_off(hub.matter.ctx, meta.matter_node_id,
-                                       meta.channel == 0U ? 1U : meta.channel, on);
+               hub.matter.write_on_off(hub.matter.ctx, meta.matter_node_id, ep, on);
+    }
     case HAUS_PROTO_MQTT: {
         if (hub.mqtt == nullptr || !hub.mqtt->connected || meta.mqtt_topics == nullptr ||
             meta.mqtt_topics->cmd_topic[0] == '\0')

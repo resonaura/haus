@@ -46,13 +46,12 @@ void handleDevices(haus_hub_t &hub, std::string_view method, std::string_view pa
             const char *name = m != nullptr ? m->name : "Device";
             const char *proto = protoName(d.proto);
             const char *avail = d.online != 0U ? "online" : "offline";
-            const bool isLight = d.proto == HAUS_PROTO_WLED_HTTP || d.proto == HAUS_PROTO_GOVEE_LAN;
             w.put('{');
             bool f = true;
             kvStr(w, f, "id", idStr);
             kvU64(w, f, "numericId", d.device_id);
             kvStr(w, f, "name", name);
-            kvStr(w, f, "category", isLight ? "light" : "switch");
+            kvStr(w, f, "category", deviceCategory(d, m));
             kvStr(w, f, "protocol", proto);
             w.text(",\"connectivity\":{\"protocol\":");
             json::string(w, proto);
@@ -72,12 +71,9 @@ void handleDevices(haus_hub_t &hub, std::string_view method, std::string_view pa
             json::string(w, name);
             w.text(",\"availability\":");
             json::string(w, avail);
-            w.text(",\"capabilities\":[{\"id\":\"on_off\",\"kind\":\"on_off\",\"operations\":[\"read\",\"write\"]}");
-            if (d.proto == HAUS_PROTO_WLED_HTTP) {
-                w.text(",{\"id\":\"brightness\",\"kind\":\"brightness\",\"operations\":[\"read\",\"write\"],"
-                       "\"minimum\":0,\"maximum\":255}");
-            }
-            w.text("]}]}");
+            w.text(",\"capabilities\":");
+            writeDeviceCapabilities(w, d, m);
+            w.text("}]}");
         }
         page.finish(w, head, res);
         return;
@@ -365,6 +361,7 @@ HAUS_API_NOINLINE void handleJsonApi(haus_hub_t &hub, std::string_view method, s
             kvBool(w, f, "desiredOn", desOn);
             kvBool(w, f, "optimistic", optOn);
             kvI64(w, f, "level", s.reported[HAUS_PROP_LEVEL]);
+            writeExtraEndpointState(w, f, hub, s, m);
             w.put('}');
         }
         w.text("}}");

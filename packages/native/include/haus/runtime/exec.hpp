@@ -83,18 +83,60 @@ inline bool applyStateDirect(haus_hub_t &h, std::uint32_t devId, std::uint16_t p
     return true;
 }
 
-inline bool reportMatterOnOffDirect(haus_hub_t &h, std::uint64_t nodeId, std::uint16_t endpointId, bool on,
-                                    std::uint64_t eventTsMs, std::uint64_t nowMs) {
-    if (nodeId == 0U) return false;
+inline bool reportMatterAttrDirect(haus_hub_t &h, std::uint64_t nodeId, std::uint16_t endpointId, std::uint16_t propId,
+                                   std::int32_t value, std::uint64_t eventTsMs, std::uint64_t nowMs) {
+    if (nodeId == 0U || propId >= HAUS_STATE_FIELDS_PER_EP) return false;
     for (const auto *m : h.device_meta) {
         if (m == nullptr || !m->in_use || m->matter_node_id != nodeId) continue;
         const auto *dev = findDevice(h, m->device_id);
         if (dev == nullptr || !isMatterProto(dev->proto)) continue;
-        const std::uint16_t ep = m->channel == 0U ? 1U : m->channel;
+        const std::uint16_t ep = m->matter_endpoint_id != 0U ? m->matter_endpoint_id : (m->channel == 0U ? 1U : m->channel);
         if (endpointId != 0U && ep != endpointId) continue;
-        return applyStateDirect(h, m->device_id, HAUS_PROP_ON_OFF, on ? 1 : 0, 2U, eventTsMs, nowMs);
+        return applyStateDirect(h, m->device_id, propId, value, 2U, eventTsMs, nowMs);
     }
     return false;
+}
+
+inline bool reportMatterOnOffDirect(haus_hub_t &h, std::uint64_t nodeId, std::uint16_t endpointId, bool on,
+                                    std::uint64_t eventTsMs, std::uint64_t nowMs) {
+    return reportMatterAttrDirect(h, nodeId, endpointId, HAUS_PROP_ON_OFF, on ? 1 : 0, eventTsMs, nowMs);
+}
+
+inline void setMatterSubHealthImpl(haus_hub_t &h, std::uint64_t nodeId, bool healthy, std::uint64_t nowMs) {
+    if (nodeId == 0U) return;
+    for (const auto *m : h.device_meta) {
+        if (m == nullptr || !m->in_use || m->matter_node_id != nodeId) continue;
+        auto *dev = findDevice(h, m->device_id);
+        if (dev == nullptr || !isMatterProto(dev->proto)) continue;
+        haus_poll_set_push_health(&h.sched, m->device_id, healthy);
+        if (!healthy && dev->online != 0U) {
+            (void)enqueuePollOp(h, m->device_id, HAUS_PRIO_EVENT, HAUS_EXEC_OP_RECONCILE,
+                                HAUS_ACTOR_SYSTEM_RECOVERY, nowMs);
+        }
+    }
+}
+
+inline bool updateMatterPeerAddrImpl(haus_hub_t &h, std::uint64_t nodeId, const haus_net_addr_t &addr) {
+    if (nodeId == 0U || addr.family == HAUS_ADDR_NONE || addr.port == 0U) return false;
+    bool updated = false;
+    for (auto *m : h.device_meta) {
+        if (m == nullptr || !m->in_use || m->matter_node_id != nodeId) continue;
+        auto *dev = findDevice(h, m->device_id);
+        if (dev == nullptr || !isMatterProto(dev->proto)) continue;
+        if (dev->addr.family == addr.family && dev->addr.port == addr.port &&
+            dev->addr.scope_id == addr.scope_id && std::memcmp(dev->addr.bytes, addr.bytes, 16U) == 0)
+            continue;
+        dev->addr = addr;
+        if (h.store.mounted) {
+            char key[24];
+            makeIdKey(key, "dev:", dev->device_id);
+            std::array<std::uint8_t, kDevRecBytes> enc{};
+            encodeDevice(*dev, *m, enc);
+            (void)haus_domain_put(&h.store, HAUS_REC_DEVICE, key, enc.data(), enc.size(), false, &m->config_seq);
+        }
+        updated = true;
+    }
+    return updated;
 }
 
 inline std::uint32_t drainEventsImpl(haus_hub_t &h, std::uint64_t nowMs) {
@@ -114,6 +156,11 @@ inline std::uint32_t drainEventsImpl(haus_hub_t &h, std::uint64_t nowMs) {
         const std::uint64_t ts = ev.event_ts_ms != 0U ? ev.event_ts_ms : nowMs;
         if (ev.kind == HAUS_STATE_EV_MATTER_ON_OFF) {
             (void)reportMatterOnOffDirect(h, ev.matter_node_id, ev.property_id, ev.value != 0, ts, nowMs);
+        } else if (ev.kind == HAUS_STATE_EV_MATTER_ATTR) {
+            const std::uint16_t ep = static_cast<std::uint16_t>(ev.device_id & 0xFFFFU);
+            (void)reportMatterAttrDirect(h, ev.matter_node_id, ep, ev.property_id, ev.value, ts, nowMs);
+        } else if (ev.kind == HAUS_STATE_EV_MATTER_SUB_HEALTH) {
+            setMatterSubHealthImpl(h, ev.matter_node_id, ev.value != 0, nowMs);
         } else if (ev.kind == HAUS_STATE_EV_DEVICE) {
             (void)applyStateDirect(h, ev.device_id, ev.property_id, ev.value, ev.origin_kind, ts, nowMs);
         }
@@ -203,11 +250,18 @@ inline bool commitExecResultImpl(haus_hub_t &h, const haus_exec_dispatch_t &job,
         bool changed = false;
         if (ok) {
             ++h.poll_ok_count;
-            if (res.has_power) changed = applyState(h, job.device_id, HAUS_PROP_POWER_W, res.power, 1U, nowMs);
-            else {
-                changed = applyState(h, job.device_id, HAUS_PROP_ON_OFF, res.on ? 1 : 0, 1U, nowMs);
+            const std::uint64_t pollTs = res.started_ms != 0U ? res.started_ms : nowMs;
+            if (res.extra_count > 0U) {
+                const std::uint8_t cnt = res.extra_count <= 4U ? res.extra_count : 4U;
+                for (std::uint8_t i = 0U; i < cnt; ++i)
+                    changed = applyState(h, job.device_id, res.extra_props[i], res.extra_vals[i], 1U, nowMs, pollTs) ||
+                              changed;
+            } else if (res.has_power) {
+                changed = applyState(h, job.device_id, HAUS_PROP_POWER_W, res.power, 1U, nowMs, pollTs);
+            } else {
+                changed = applyState(h, job.device_id, HAUS_PROP_ON_OFF, res.on ? 1 : 0, 1U, nowMs, pollTs);
                 if (res.has_level)
-                    changed = applyState(h, job.device_id, HAUS_PROP_LEVEL, res.level, 1U, nowMs) || changed;
+                    changed = applyState(h, job.device_id, HAUS_PROP_LEVEL, res.level, 1U, nowMs, pollTs) || changed;
             }
         } else {
             ++h.poll_err_count;
@@ -256,6 +310,10 @@ inline haus_admit_result_t deviceAddImpl(haus_hub_t &h, const haus_hub_device_sp
     meta->proto_ver = spec.proto_ver;
     if (isMatterProto(static_cast<std::uint8_t>(spec.proto))) {
         meta->matter_node_id = spec.matter_node_id;
+        meta->matter_device_type = spec.matter_device_type;
+        meta->matter_cap_mask = spec.matter_cap_mask != 0U ? spec.matter_cap_mask : haus::matter::kCapOnOff;
+        meta->matter_endpoint_id =
+            spec.matter_endpoint_id != 0U ? spec.matter_endpoint_id : (spec.channel != 0U ? spec.channel : 1U);
     } else {
         meta->hap_aid = spec.hap_aid;
         meta->hap_iid = spec.hap_iid;
@@ -324,8 +382,20 @@ inline bool deviceRemoveImpl(haus_hub_t &h, std::uint32_t devId) {
             clean = false;
     }
     emitLive(h, HAUS_LIVE_DEVICE_CHANGE, devId, "removed");
+    bool nodeStillUsed = false;
+    if (node != 0U) {
+        for (const auto *om : h.device_meta) {
+            if (om != nullptr && om->in_use && om->matter_node_id == node) {
+                const auto *od = findDevice(h, om->device_id);
+                if (od != nullptr && isMatterProto(od->proto)) {
+                    nodeStillUsed = true;
+                    break;
+                }
+            }
+        }
+    }
     const auto port = h.matter;
-    if (node && port.remove_node) {
+    if (node && !nodeStillUsed && port.remove_node) {
         const auto lock = h.io_lock_fn;
         auto *ctx = h.io_lock_ctx;
         const bool busy = h.commissioning_busy;
@@ -351,10 +421,16 @@ inline bool pollDeviceInlineImpl(haus_hub_t &h, std::uint32_t devId, std::uint64
     bool changed = false;
     if (ok) {
         ++h.poll_ok_count;
-        if (res.has_power) changed = applyState(h, devId, HAUS_PROP_POWER_W, res.power, 1U, nowMs);
-        else {
-            changed = applyState(h, devId, HAUS_PROP_ON_OFF, res.on ? 1 : 0, 1U, nowMs);
-            if (res.has_level) changed = applyState(h, devId, HAUS_PROP_LEVEL, res.level, 1U, nowMs) || changed;
+        const std::uint64_t pollTs = res.started_ms != 0U ? res.started_ms : nowMs;
+        if (res.extra_count > 0U) {
+            const std::uint8_t cnt = res.extra_count <= 4U ? res.extra_count : 4U;
+            for (std::uint8_t i = 0U; i < cnt; ++i)
+                changed = applyState(h, devId, res.extra_props[i], res.extra_vals[i], 1U, nowMs, pollTs) || changed;
+        } else if (res.has_power) {
+            changed = applyState(h, devId, HAUS_PROP_POWER_W, res.power, 1U, nowMs, pollTs);
+        } else {
+            changed = applyState(h, devId, HAUS_PROP_ON_OFF, res.on ? 1 : 0, 1U, nowMs, pollTs);
+            if (res.has_level) changed = applyState(h, devId, HAUS_PROP_LEVEL, res.level, 1U, nowMs, pollTs) || changed;
         }
     } else {
         ++h.poll_err_count;

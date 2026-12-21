@@ -124,8 +124,10 @@ static void haus_nano_workers_update_resources_locked(haus_nano_workers_t *w, ui
         (uint32_t)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     res.largest_free_block_bytes =
         (uint32_t)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-    res.max_sockets = 10U;
+    res.max_sockets = 12U;
     res.active_connections = (uint16_t)(w->hub->exec->stats.executing + 2U);
+    res.active_matter_ops = w->hub->exec->lane_active[HAUS_LANE_MATTER];
+    res.max_matter_ops = 1U;
     res.network_healthy = haus_wifi_rec_lan_ready(&w->hub->wifi_rec);
     haus_exec_update_resources(w->hub->exec, &res, now_ms);
 }
@@ -151,6 +153,8 @@ static void haus_nano_worker_task(void *arg) {
         /* Phase 2: 100% UNLOCKED protocol network I/O. */
         uint64_t t0 = (uint64_t)(esp_timer_get_time() / 1000LL);
         haus_hub_io_result_t res;
+        memset(&res, 0, sizeof(res));
+        res.started_ms = t0;
         haus_hub_exec_run_unlocked(&job, &target, &res);
         haus_hub_exec_zeroize_target(&target);
         uint64_t t1 = (uint64_t)(esp_timer_get_time() / 1000LL);

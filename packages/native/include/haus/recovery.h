@@ -62,7 +62,7 @@ typedef enum {
 
 #ifndef HAUS_REC_QUEUE_CAP
 #if defined(CONFIG_IDF_TARGET_ESP32)
-#define HAUS_REC_QUEUE_CAP 16U
+#define HAUS_REC_QUEUE_CAP 24U
 #else
 #define HAUS_REC_QUEUE_CAP 32U
 #endif

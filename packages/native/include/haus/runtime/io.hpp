@@ -10,6 +10,7 @@
 #pragma once
 
 #include "haus/crypto/secure.hpp"
+#include "haus/matter/caps.hpp"
 #include "haus/runtime/alloc.hpp"
 #include "haus/runtime/hub.hpp"
 #include "haus/runtime/store.hpp"
@@ -49,6 +50,10 @@ inline bool snapshotIoTarget(const haus_hub_t &hub, std::uint32_t devId, haus_hu
     std::memcpy(out.stable_id, dev->stable_id, sizeof out.stable_id);
     if (isMatterProto(dev->proto)) {
         out.matter_node_id = meta->matter_node_id;
+        out.matter_device_type = meta->matter_device_type;
+        out.matter_cap_mask = meta->matter_cap_mask != 0U ? meta->matter_cap_mask : haus::matter::kCapOnOff;
+        out.matter_endpoint_id =
+            meta->matter_endpoint_id != 0U ? meta->matter_endpoint_id : (meta->channel != 0U ? meta->channel : 1U);
         out.matter = hub.matter;
     } else {
         out.hap_aid = meta->hap_aid;
@@ -85,10 +90,29 @@ inline void zeroizeIoTarget(haus_hub_io_target_t &t) {
     t.valid = false;
 }
 
+inline bool matterSupportsCommand(std::uint32_t capMask, std::uint16_t cmdId) {
+    const std::uint32_t m = capMask != 0U ? capMask : haus::matter::kCapOnOff;
+    switch (cmdId) {
+    case HAUS_CMD_SET_ON_OFF:
+    case HAUS_CMD_TOGGLE: return (m & haus::matter::kCapOnOff) != 0U;
+    case HAUS_CMD_SET_LEVEL: return (m & haus::matter::kCapLevel) != 0U;
+    case HAUS_CMD_SET_COLOR_TEMP: return (m & haus::matter::kCapColorTemp) != 0U;
+    case HAUS_CMD_SET_COLOR_HSV: return (m & haus::matter::kCapColorHsv) != 0U;
+    case HAUS_CMD_SET_COVER_POS: return (m & haus::matter::kCapCover) != 0U;
+    case HAUS_CMD_SET_THERMOSTAT_TEMP:
+    case HAUS_CMD_SET_THERMOSTAT_MODE: return (m & haus::matter::kCapThermostat) != 0U;
+    case HAUS_CMD_SET_FAN_SPEED: return (m & haus::matter::kCapFan) != 0U;
+    default: return false;
+    }
+}
+
 inline haus_io_outcome_t execTargetCommandUnlocked(const haus_hub_io_target_t &t, std::uint16_t cmdId,
                                                    std::int32_t arg, std::uint32_t timeoutMs) {
-    if (!t.valid || (cmdId == HAUS_CMD_SET_LEVEL && t.proto != HAUS_PROTO_WLED_HTTP) ||
-        (cmdId != HAUS_CMD_SET_LEVEL && cmdId != HAUS_CMD_SET_ON_OFF && cmdId != HAUS_CMD_TOGGLE))
+    if (!t.valid) return HAUS_IO_FAIL_PERMANENT;
+    const bool isMatter = isMatterProto(t.proto);
+    if (!isMatter && t.proto != HAUS_PROTO_HAP_IP &&
+        ((cmdId == HAUS_CMD_SET_LEVEL && t.proto != HAUS_PROTO_WLED_HTTP) ||
+         (cmdId != HAUS_CMD_SET_LEVEL && cmdId != HAUS_CMD_SET_ON_OFF && cmdId != HAUS_CMD_TOGGLE)))
         return HAUS_IO_FAIL_PERMANENT;
     const bool on = cmdId == HAUS_CMD_TOGGLE ? (t.last_on_off == 0U) : (arg != 0);
     const auto level = static_cast<std::uint8_t>(arg < 0 ? 0 : (arg > 255 ? 255 : arg));
@@ -139,11 +163,19 @@ inline haus_io_outcome_t execTargetCommandUnlocked(const haus_hub_io_target_t &t
         return HAUS_IO_TIMEOUT_AMBIGUOUS;
     }
     case HAUS_PROTO_MATTER_WIFI:
-    case HAUS_PROTO_MATTER_EXT_THREAD:
-        if (t.matter.write_on_off == nullptr) return HAUS_IO_FAIL_PERMANENT;
-        return t.matter.write_on_off(t.matter.ctx, t.matter_node_id, t.channel == 0U ? 1U : t.channel, on)
-                   ? HAUS_IO_ACK
-                   : HAUS_IO_TIMEOUT_AMBIGUOUS;
+    case HAUS_PROTO_MATTER_EXT_THREAD: {
+        if (!matterSupportsCommand(t.matter_cap_mask, cmdId)) return HAUS_IO_FAIL_PERMANENT;
+        const std::uint16_t ep = t.matter_endpoint_id != 0U ? t.matter_endpoint_id : (t.channel == 0U ? 1U : t.channel);
+        if (t.matter.write_cmd != nullptr) {
+            const std::uint16_t effCmd = cmdId == HAUS_CMD_TOGGLE ? HAUS_CMD_SET_ON_OFF : cmdId;
+            const std::int32_t effArg = cmdId == HAUS_CMD_TOGGLE ? (on ? 1 : 0) : arg;
+            return t.matter.write_cmd(t.matter.ctx, t.matter_node_id, ep, effCmd, effArg) ? HAUS_IO_ACK
+                                                                                           : HAUS_IO_TIMEOUT_AMBIGUOUS;
+        }
+        if ((cmdId != HAUS_CMD_SET_ON_OFF && cmdId != HAUS_CMD_TOGGLE) || t.matter.write_on_off == nullptr)
+            return HAUS_IO_FAIL_PERMANENT;
+        return t.matter.write_on_off(t.matter.ctx, t.matter_node_id, ep, on) ? HAUS_IO_ACK : HAUS_IO_TIMEOUT_AMBIGUOUS;
+    }
     case HAUS_PROTO_HAP_IP: {
         if (!t.has_hap) return HAUS_IO_FAIL_PERMANENT;
         auto *work = static_cast<std::uint8_t *>(std::calloc(1U, HAUS_HAP_WORK_BYTES));
@@ -241,10 +273,32 @@ inline haus_io_outcome_t pollTargetUnlocked(const haus_hub_io_target_t &t, haus_
         ok = pollHttpOnOff(t.policy, t.addr, path, "output", "", res.on, res.has_level, res.level);
         break;
     case HAUS_PROTO_MATTER_WIFI:
-    case HAUS_PROTO_MATTER_EXT_THREAD:
-        ok = t.matter.read_on_off != nullptr &&
-             t.matter.read_on_off(t.matter.ctx, t.matter_node_id, t.channel == 0U ? 1U : t.channel, &res.on);
+    case HAUS_PROTO_MATTER_EXT_THREAD: {
+        const std::uint16_t ep = t.matter_endpoint_id != 0U ? t.matter_endpoint_id : (t.channel == 0U ? 1U : t.channel);
+        if (t.matter.read_state != nullptr) {
+            haus_matter_read_result_t mr{};
+            ok = t.matter.read_state(t.matter.ctx, t.matter_node_id, ep, t.matter_cap_mask, &mr) && mr.count > 0U;
+            if (ok) {
+                const std::uint8_t cnt = mr.count <= 4U ? mr.count : 4U;
+                res.extra_count = cnt;
+                for (std::uint8_t i = 0U; i < cnt; ++i) {
+                    res.extra_props[i] = mr.props[i];
+                    res.extra_vals[i] = mr.vals[i];
+                    if (mr.props[i] == HAUS_PROP_ON_OFF) res.on = mr.vals[i] != 0;
+                    else if (mr.props[i] == HAUS_PROP_LEVEL) {
+                        res.has_level = true;
+                        res.level = mr.vals[i];
+                    } else if (mr.props[i] == HAUS_PROP_POWER_W) {
+                        res.has_power = true;
+                        res.power = mr.vals[i];
+                    }
+                }
+            }
+        } else {
+            ok = t.matter.read_on_off != nullptr && t.matter.read_on_off(t.matter.ctx, t.matter_node_id, ep, &res.on);
+        }
         break;
+    }
     case HAUS_PROTO_HAP_IP: {
         if (!t.has_hap) return HAUS_IO_FAIL_PERMANENT;
         auto *work = static_cast<std::uint8_t *>(std::calloc(1U, HAUS_HAP_WORK_BYTES));
@@ -351,6 +405,8 @@ inline void recordDesiredOptimistic(haus_hub_t &h, const haus_local_device_t &de
                                     std::uint16_t cmdId, std::int32_t arg, std::uint64_t nowMs) {
     const std::int32_t nextOn = cmdId == HAUS_CMD_TOGGLE ? (dev.last_on_off == 0U ? 1 : 0) : (arg != 0 ? 1 : 0);
     auto *slot = haus_state_find_or_alloc(&h.state, dev.device_id);
+    std::uint16_t jProp = HAUS_PROP_ON_OFF;
+    std::int32_t jVal = nextOn;
     if (cmdId == HAUS_CMD_SET_LEVEL) {
         meta.desired_mask |= (1U << HAUS_PROP_LEVEL) | (1U << HAUS_PROP_ON_OFF);
         meta.optimistic_mask |= (1U << HAUS_PROP_LEVEL) | (1U << HAUS_PROP_ON_OFF);
@@ -358,6 +414,38 @@ inline void recordDesiredOptimistic(haus_hub_t &h, const haus_local_device_t &de
             slot->desired[HAUS_PROP_LEVEL] = arg;
             slot->desired[HAUS_PROP_ON_OFF] = arg > 0 ? 1 : 0;
         }
+        jProp = HAUS_PROP_LEVEL;
+        jVal = arg;
+    } else if (cmdId == HAUS_CMD_SET_COLOR_TEMP) {
+        meta.desired_mask |= (1U << HAUS_PROP_COLOR_K);
+        meta.optimistic_mask |= (1U << HAUS_PROP_COLOR_K);
+        if (slot != nullptr) slot->desired[HAUS_PROP_COLOR_K] = arg;
+        jProp = HAUS_PROP_COLOR_K;
+        jVal = arg;
+    } else if (cmdId == HAUS_CMD_SET_COLOR_HSV) {
+        meta.desired_mask |= (1U << 2U);
+        meta.optimistic_mask |= (1U << 2U);
+        if (slot != nullptr) slot->desired[2] = arg;
+        jProp = 2U;
+        jVal = arg;
+    } else if (cmdId == HAUS_CMD_SET_COVER_POS) {
+        meta.desired_mask |= (1U << 0U);
+        meta.optimistic_mask |= (1U << 0U);
+        if (slot != nullptr) slot->desired[0] = arg;
+        jProp = 0U;
+        jVal = arg;
+    } else if (cmdId == HAUS_CMD_SET_THERMOSTAT_TEMP || cmdId == HAUS_CMD_SET_FAN_SPEED) {
+        meta.desired_mask |= (1U << 1U);
+        meta.optimistic_mask |= (1U << 1U);
+        if (slot != nullptr) slot->desired[1] = arg;
+        jProp = 1U;
+        jVal = arg;
+    } else if (cmdId == HAUS_CMD_SET_THERMOSTAT_MODE) {
+        meta.desired_mask |= (1U << 2U);
+        meta.optimistic_mask |= (1U << 2U);
+        if (slot != nullptr) slot->desired[2] = arg;
+        jProp = 2U;
+        jVal = arg;
     } else {
         meta.desired_mask |= (1U << HAUS_PROP_ON_OFF);
         meta.optimistic_mask |= (1U << HAUS_PROP_ON_OFF);
@@ -369,9 +457,7 @@ inline void recordDesiredOptimistic(haus_hub_t &h, const haus_local_device_t &de
         std::int64_t wallS = 0;
         (void)haus_clock_wall_utc(&h.clock, &wallS);
         (void)haus_journal_append(&h.journal, nowMs, wallS > 0 ? static_cast<std::uint32_t>(wallS) : 0U, dev.device_id,
-                                  cmdId == HAUS_CMD_SET_LEVEL ? HAUS_PROP_LEVEL : HAUS_PROP_ON_OFF,
-                                  cmdId == HAUS_CMD_SET_LEVEL ? 2U : 1U, 2U,
-                                  cmdId == HAUS_CMD_SET_LEVEL ? arg : nextOn, nullptr);
+                                  jProp, jProp == HAUS_PROP_ON_OFF ? 1U : 2U, 2U, jVal, nullptr);
     }
 }
 

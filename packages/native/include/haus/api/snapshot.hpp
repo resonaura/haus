@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "haus/api/device_caps.hpp"
 #include "haus/api/router.hpp"
 
 #include <cstdint>
@@ -54,6 +55,7 @@ inline void writeEndpointStateObj(wire::Text &w, const haus_hub_t &hub, const ha
     kvBool(w, f, "optimistic", optOn);
     kvI64(w, f, "level", s.reported[HAUS_PROP_LEVEL]);
     kvBool(w, f, "available", s.available != 0U);
+    writeExtraEndpointState(w, f, hub, s, meta);
     w.text("}}");
 }
 
@@ -134,10 +136,9 @@ inline void writeConfigRecords(const haus_hub_t &hub, std::string_view kindsFilt
             json::string(w, idBuf);
             w.text(",\"name\":");
             json::string(w, m != nullptr ? m->name : "Device");
-            w.text(",\"capabilities\":[{\"id\":\"on_off\",\"kind\":\"on_off\",\"operations\":[\"read\",\"write\"]}");
-            if (d.proto == HAUS_PROTO_WLED_HTTP)
-                w.text(",{\"id\":\"brightness\",\"kind\":\"brightness\",\"operations\":[\"read\",\"write\"],\"minimum\":0,\"maximum\":255}");
-            w.text("]}]}}");
+            w.text(",\"capabilities\":");
+            writeDeviceCapabilities(w, d, m);
+            w.text("}]}}");
         }
     }
     if (kindAllowed(kindsFilter, "room") && hub.rooms != nullptr) {

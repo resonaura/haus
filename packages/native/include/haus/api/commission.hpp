@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "haus/api/commission_matter.hpp"
 #include "haus/crypto/pairing.h"
 #include "haus/api/router.hpp"
 #include "haus/crypto/secure.hpp"
@@ -83,120 +84,37 @@ HAUS_API_NOINLINE inline bool commissionPeer(haus_hub_t &hub, std::string_view m
         res.status = 200U;
         return true;
     }
+    if (method == "DELETE" && path == "/api/commissioning/requests") {
+        hub.pairing = {};
+        w.text("{\"cancelled\":true}");
+        res.status = 200U;
+        res.body_len = w.finish();
+        return true;
+    }
+    if (method == "POST" && path == "/api/commissioning/matter/cancel") {
+        hub.pairing = {};
+        const haus_matter_port_t mport = hub.matter;
+        bool cancelled = false;
+        if (mport.cancel_commission != nullptr) {
+            if (hub.io_unlock_fn != nullptr) hub.io_unlock_fn(hub.io_lock_ctx);
+            cancelled = mport.cancel_commission(mport.ctx);
+            if (hub.io_lock_fn != nullptr) hub.io_lock_fn(hub.io_lock_ctx);
+        }
+        w.text("{\"cancelled\":");
+        w.text(cancelled ? "true" : "false");
+        w.put('}');
+        res.status = 200U;
+        res.body_len = w.finish();
+        return true;
+    }
     if (method == "POST" && (path == "/api/commissioning/hap" || path == "/api/commissioning/matter") &&
         hub.commissioning_busy) {
         writeError(res, 409U, "commissioning_busy");
         return true;
     }
     if (method == "POST" && path == "/api/commissioning/matter") {
-        if (hub.matter.commission_on_network == nullptr || hub.matter.is_ready == nullptr ||
-            !hub.matter.is_ready(hub.matter.ctx)) {
-            writeError(res, 503U, "matter_controller_unavailable");
-            return true;
-        }
-        std::int64_t nodeId = 0, pin = 0, disc = 0;
-        if (!body.hasInt("nodeId", nodeId) || !body.hasInt("discriminator", disc) ||
-            (body.find("setupPin") && (!body.hasInt("setupPin", pin) || pin <= 0 || pin > 99999998)) ||
-            nodeId <= 0 || nodeId > 9007199254740991LL || disc < 0 || disc > 4095) {
-            writeError(res, 400U, "invalid_matter_commissioning");
-            return true;
-        }
-        haus_camera_evidence_t ev{};
-        ev.homekit_category = -1;
-        haus_net_addr_t peerAddr{};
-        for (const auto *meta : hub.device_meta)
-            if (meta && meta->matter_node_id == static_cast<std::uint64_t>(nodeId)) {
-                writeError(res, 409U, "already_commissioned");
-                return true;
-            }
-        if (!claimPairing(hub, body, nowMs, res, pin != 0, peerAddr, -1, nodeId, disc)) return true;
-        CommissionLease lease(hub);
-        // Release hub lock across potentially 30-73s Matter PASE/CASE commissioning (§16).
-        const haus_matter_port_t mport = hub.matter;
-        void (*const unlockFn)(void *) = hub.io_unlock_fn;
-        void (*const lockFn)(void *) = hub.io_lock_fn;
-        void *const lockCtx = hub.io_lock_ctx;
-        if (unlockFn != nullptr) unlockFn(lockCtx);
-        const bool commOk = mport.commission_on_network(mport.ctx, static_cast<std::uint64_t>(nodeId),
-                                                        static_cast<std::uint32_t>(pin),
-                                                        static_cast<std::uint16_t>(disc), &ev, &peerAddr);
-        if (lockFn != nullptr) lockFn(lockCtx);
-        const auto rollback = [&]() {
-            if (!mport.remove_node) return;
-            if (unlockFn) unlockFn(lockCtx);
-            (void)mport.remove_node(mport.ctx, static_cast<std::uint64_t>(nodeId));
-            if (lockFn) lockFn(lockCtx);
-        };
-        if (!hub.booted) {
-            if (commOk) rollback();
-            writeError(res, 503U, "hub_unavailable");
-            return true;
-        }
-        if (!commOk) {
-            writeError(res, 502U, "matter_commissioning_failed");
-            return true;
-        }
-        if (peerAddr.family == HAUS_ADDR_NONE) {
-            const char *host = body.str("host");
-            std::int64_t mport = 5540;
-            (void)body.hasInt("port", mport);
-            if (host == nullptr || mport <= 0 || mport > 65535 ||
-                !parseIpv4(host, static_cast<std::uint16_t>(mport), peerAddr)) {
-                rollback();
-                writeError(res, 502U, "matter_peer_address_unresolved");
-                return true;
-            }
-        }
-        if (!ev.matter_device_types || !ev.matter_device_type_count) {
-            rollback();
-            writeError(res, 502U, "matter_descriptor_unavailable");
-            return true;
-        }
-        std::int64_t matterEp = 1;
-        (void)body.hasInt("endpoint", matterEp);
-        haus_hub_device_spec_t spec{};
-        spec.proto = HAUS_PROTO_MATTER_WIFI;
-        spec.addr = peerAddr;
-        spec.channel = static_cast<std::uint8_t>(matterEp > 0 && matterEp <= 255 ? matterEp : 1);
-        spec.name = body.str("name") != nullptr ? body.str("name") : "Matter Device";
-        char sid[32] = "matter-";
-        {
-            char tmp[24];
-            std::size_t n = 0U;
-            std::uint64_t v = static_cast<std::uint64_t>(nodeId);
-            do {
-                tmp[n++] = static_cast<char>('0' + (v % 10U));
-                v /= 10U;
-            } while (v > 0U && n < sizeof tmp);
-            for (std::size_t i = 0U; i < n; ++i) sid[7U + i] = tmp[n - 1U - i];
-            sid[7U + n] = '\0';
-        }
-        spec.stable_id = sid;
-        spec.matter_node_id = static_cast<std::uint64_t>(nodeId);
-        spec.camera_evidence = &ev;
-        std::uint32_t assigned = 0U, signals = 0U;
-        const haus_admit_result_t adm = haus_hub_device_add(&hub, &spec, nowMs, &assigned, &signals);
-        if (adm == HAUS_ADMIT_CAMERA_REFUSED) {
-            rollback();
-            writeError(res, 409U, "capability_unavailable", "capability", "camera.live");
-            return true;
-        }
-        if (adm != HAUS_ADMIT_OK) {
-            rollback();
-            writeError(res, 400U, "matter_admission_failed");
-            return true;
-        }
-        if (mport.subscribe_on_off != nullptr) {
-            if (unlockFn != nullptr) unlockFn(lockCtx);
-            (void)mport.subscribe_on_off(mport.ctx, static_cast<std::uint64_t>(nodeId), spec.channel);
-            if (lockFn != nullptr) lockFn(lockCtx);
-        }
-        w.text("{\"id\":");
-        w.decimal(assigned);
-        w.text(",\"commissioned\":true}");
-        res.status = 201U;
-        res.body_len = w.finish();
-        return true;
+        return handleMatterCommissionPost<decltype(&claimPairing), CommissionLease>(hub, body, nowMs, res,
+                                                                                    &claimPairing);
     }
     if (method == "POST" && path == "/api/commissioning/hap") {
         const char *host = body.str("host"), *code = body.str("setupCode");

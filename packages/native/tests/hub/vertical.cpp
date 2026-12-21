@@ -466,6 +466,12 @@ int main() {
         [](void *c, uint64_t nid, uint16_t) { return (static_cast<MockMatter *>(c)->subbed = nid, true); },
         nullptr,
         [](void *c, uint64_t nid) { return (static_cast<MockMatter *>(c)->removed = nid, true); },
+        nullptr,
+        nullptr,
+        nullptr,
+        nullptr,
+        nullptr,
+        nullptr,
     };
     uint64_t fab1 = 0U, cnode1 = 0U, fab2 = 0U, cnode2 = 0U;
     assert(haus_hub_matter_fabric_get_or_create(hub, &fab1, &cnode1) && fab1 != 0U && cnode1 != 0U);

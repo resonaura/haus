@@ -19,6 +19,7 @@
 #include "haus/clock.h"
 #include "haus/cluster/cluster.h"
 #include "haus/diag.h"
+#include "haus/matter/port.h"
 #include "haus/net/hap.h"
 #include "haus/net/mqtt.h"
 #include "haus/policy.h"
@@ -26,6 +27,7 @@
 #include "haus/recovery.h"
 #include "haus/runtime/admission.h"
 #include "haus/runtime/capabilities.h"
+#include "haus/runtime/events.h"
 #include "haus/sched/exec.h"
 #include "haus/scheduler.h"
 #include "haus/state.h"
@@ -64,65 +66,13 @@ extern "C" {
 #define HAUS_CMD_SET_ON_OFF 1U
 #define HAUS_CMD_SET_LEVEL 2U
 #define HAUS_CMD_TOGGLE 3U
-
-/* Bounded device-state event ingress queue capacity (matches Matter queue size). */
-#define HAUS_EVENT_QUEUE_CAP 16U
-#define HAUS_EVENT_OVERFLOW_DEVS 8U
-
-typedef enum {
-    HAUS_STATE_EV_DEVICE = 1,
-    HAUS_STATE_EV_MATTER_ON_OFF = 2,
-} haus_state_ev_kind_t;
-
-typedef struct {
-    uint8_t kind;
-    uint8_t origin_kind;
-    uint16_t property_id; /* HAUS_PROP_* for DEVICE, or Matter endpoint_id for MATTER_ON_OFF */
-    uint32_t device_id;   /* 0 when kind == HAUS_STATE_EV_MATTER_ON_OFF */
-    uint64_t matter_node_id;
-    int32_t value;
-    uint64_t event_ts_ms;
-} haus_state_event_t;
-
-typedef struct {
-    uint32_t enqueued;
-    uint32_t processed;
-    uint32_t triggers_fired;
-    uint32_t actions_admitted;
-    uint32_t actions_rejected;
-    uint32_t skipped_unchanged;
-    uint32_t rejected_stale;
-    uint32_t queue_overflows;
-    uint32_t overflow_reconciles;
-    uint32_t recursion_deferred;
-    uint32_t indexed_lookups;
-    uint32_t rules_evaluated;
-    uint16_t high_water;
-    uint16_t depth;
-} haus_event_stats_t;
-
-typedef struct {
-    uint32_t endpoint_id;
-    uint16_t property_id;
-    uint16_t rule_slot;
-} haus_auto_trig_entry_t;
-
-typedef struct {
-    uint16_t count;
-    uint16_t trig_used_snap;
-    uint32_t active_rules_snap;
-    haus_auto_trig_entry_t entries[HAUS_POOL_TRIGGERS];
-} haus_auto_index_t;
-
-typedef struct {
-    haus_state_event_t items[HAUS_EVENT_QUEUE_CAP];
-    uint16_t head;
-    uint16_t count;
-    uint8_t overflow_dev_count;
-    bool overflow_all_devices;
-    bool overflow_matter;
-    uint32_t overflow_dev_ids[HAUS_EVENT_OVERFLOW_DEVS];
-} haus_event_ring_t;
+#define HAUS_CMD_SET_COLOR_TEMP 4U
+#define HAUS_CMD_SET_COLOR_HSV 5U
+#define HAUS_CMD_SET_COVER_POS 6U
+#define HAUS_CMD_SET_THERMOSTAT_TEMP 7U
+#define HAUS_CMD_SET_THERMOSTAT_MODE 8U
+#define HAUS_CMD_SET_FAN_SPEED 9U
+#define HAUS_CMD_SET_LOCK 10U
 
 typedef enum {
     HAUS_LIVE_STATE_DELTA = 1,
@@ -135,22 +85,6 @@ typedef enum {
 
 typedef void (*haus_hub_live_fn)(void *ctx, haus_live_event_kind_t kind, uint32_t entity_id,
                                  const char *detail);
-
-typedef void (*haus_matter_report_fn)(void *hub_ctx, uint64_t node_id, uint16_t endpoint_id, bool on);
-
-/** Pluggable real Matter controller port (wired to esp_matter@1.6.1 on firmware, or mock on host). */
-typedef struct {
-    void *ctx;
-    bool (*is_ready)(void *ctx);
-    bool (*commission_on_network)(void *ctx, uint64_t node_id, uint32_t setup_pin,
-                                  uint16_t discriminator, haus_camera_evidence_t *out_evidence,
-                                  haus_net_addr_t *out_peer_addr);
-    bool (*write_on_off)(void *ctx, uint64_t node_id, uint16_t endpoint_id, bool on);
-    bool (*read_on_off)(void *ctx, uint64_t node_id, uint16_t endpoint_id, bool *out_on);
-    bool (*subscribe_on_off)(void *ctx, uint64_t node_id, uint16_t endpoint_id);
-    void (*set_report_callback)(void *ctx, haus_matter_report_fn cb, void *hub_ctx);
-    bool (*remove_node)(void *ctx, uint64_t node_id);
-} haus_matter_port_t;
 
 typedef struct {
     char cmd_topic[HAUS_HUB_TOPIC_MAX];
@@ -170,6 +104,9 @@ typedef struct {
     };
     uint64_t hap_iid;
     uint32_t device_id;
+    uint32_t matter_device_type;
+    uint32_t matter_cap_mask;
+    uint16_t matter_endpoint_id;
     haus_hub_mqtt_topics_t *mqtt_topics; /* allocated only for MQTT devices */
     char name[HAUS_HUB_NAME_MAX];
     char room_id[HAUS_HUB_ROOM_ID_MAX];
@@ -254,6 +191,9 @@ typedef struct {
     uint64_t hap_aid;
     uint64_t hap_iid;
     uint64_t matter_node_id;
+    uint32_t matter_device_type;
+    uint32_t matter_cap_mask;
+    uint16_t matter_endpoint_id;
     bool has_credential;
     uint8_t credential[32];
     size_t credential_len;
@@ -269,11 +209,15 @@ typedef struct {
 typedef struct {
     haus_io_outcome_t outcome;
     uint32_t rtt_ms;
+    uint64_t started_ms;
     bool on;
     bool has_level;
     int32_t level;
     bool has_power;
     int32_t power;
+    uint8_t extra_count;
+    uint8_t extra_props[4];
+    int32_t extra_vals[4];
 } haus_hub_io_result_t;
 
 typedef struct {
@@ -302,6 +246,9 @@ typedef struct {
     uint64_t hap_aid;
     uint64_t hap_iid;
     uint64_t matter_node_id;
+    uint32_t matter_device_type;
+    uint32_t matter_cap_mask;
+    uint16_t matter_endpoint_id;
     const char *mqtt_cmd_topic;
     const char *mqtt_state_topic;
     const uint8_t *credential; /* e.g., real 16-byte Tuya local key; stored encrypted */
@@ -467,10 +414,16 @@ bool haus_hub_hap_store_peer(haus_hub_t *hub, uint32_t device_id, const haus_hap
 /** Loads or generates persistent Matter controller fabric_id and controller_node_id in domain store. */
 bool haus_hub_matter_fabric_get_or_create(haus_hub_t *hub, uint64_t *out_fabric_id,
                                           uint64_t *out_controller_node_id);
+/** Allocates and persists the next monotonic Matter operational Node ID for commissioning. */
+bool haus_hub_matter_alloc_node_id(haus_hub_t *hub, uint64_t *out_node_id);
 
-/** Applies a Matter subscription/read reported On/Off state update into state cache and automations. */
+/** Applies a Matter subscription/read reported On/Off or typed attribute update into state & automations. */
 bool haus_hub_report_matter_on_off(haus_hub_t *hub, uint64_t node_id, uint16_t endpoint_id,
                                    bool on, uint64_t now_ms);
+bool haus_hub_report_matter_attr(haus_hub_t *hub, uint64_t node_id, uint16_t endpoint_id,
+                                 uint8_t prop_id, int32_t value, uint64_t event_ts_ms, uint64_t now_ms);
+void haus_hub_set_matter_sub_health(haus_hub_t *hub, uint64_t node_id, bool healthy, uint64_t now_ms);
+bool haus_hub_update_matter_peer_addr(haus_hub_t *hub, uint64_t node_id, const haus_net_addr_t *addr);
 
 /** Applies a confirmed device-state event directly with stale-timestamp & indexed automation dispatch. */
 bool haus_hub_report_state(haus_hub_t *hub, uint32_t device_id, uint16_t property_id, int32_t value,
