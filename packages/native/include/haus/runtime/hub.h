@@ -29,6 +29,7 @@
 #include "haus/runtime/capabilities.h"
 #include "haus/runtime/events.h"
 #include "haus/runtime/hap_types.h"
+#include "haus/runtime/proto/mqtt_types.h"
 #include "haus/sched/exec.h"
 #include "haus/scheduler.h"
 #include "haus/state.h"
@@ -86,11 +87,6 @@ typedef enum {
 
 typedef void (*haus_hub_live_fn)(void *ctx, haus_live_event_kind_t kind, uint32_t entity_id,
                                  const char *detail);
-
-typedef struct {
-    char cmd_topic[HAUS_HUB_TOPIC_MAX];
-    char state_topic[HAUS_HUB_TOPIC_MAX];
-} haus_hub_mqtt_topics_t;
 
 typedef struct {
     char name[HAUS_HUB_NAME_MAX];
@@ -151,14 +147,6 @@ typedef struct {
 } haus_hub_room_t;
 
 typedef struct {
-    bool configured;
-    haus_net_addr_t broker;
-    char username[32];
-    char topic_prefix[32];
-    uint64_t next_reconnect_ms;
-} haus_hub_mqtt_cfg_t;
-
-typedef struct {
     haus_block_flash_ops_t domain_flash;
     haus_block_flash_ops_t journal_flash;
     haus_trust_domain_t trust_domain;
@@ -171,6 +159,10 @@ typedef struct {
     void (*on_exec_wake)(void *ctx);
     void *exec_wake_ctx;
     uint8_t exec_max_workers; /* 0 = profile default (HAUS_EXEC_DEFAULT_WORKERS) */
+    haus_tls_ops_t *(*tls_client_create)(void *ctx, const haus_tls_client_cfg_t *cfg);
+    void (*tls_client_destroy)(void *ctx, haus_tls_ops_t *ops);
+    bool (*tls_client_pending)(void *tls_ctx);
+    void *tls_client_ctx;
 } haus_hub_config_t;
 
 /** Immutable value snapshot of one device for unlocked worker I/O (zeroize after use). */
@@ -205,7 +197,9 @@ typedef struct {
     haus_matter_port_t matter;
     haus_mqtt_client_t *mqtt_session;
     bool has_mqtt_topic;
-    char mqtt_cmd_topic[HAUS_HUB_TOPIC_MAX];
+    char mqtt_cmd_topic[HAUS_HUB_MQTT_TOPIC_MAX];
+    char mqtt_level_cmd_topic[HAUS_HUB_MQTT_TOPIC_MAX];
+    uint32_t mqtt_cap_mask;
 } haus_hub_io_target_t;
 
 typedef struct {
@@ -260,6 +254,10 @@ typedef struct {
     uint16_t matter_endpoint_id;
     const char *mqtt_cmd_topic;
     const char *mqtt_state_topic;
+    const char *mqtt_avail_topic;
+    const char *mqtt_level_cmd_topic;
+    const char *mqtt_level_state_topic;
+    uint32_t mqtt_cap_mask;
     const uint8_t *credential; /* e.g., real 16-byte Tuya local key; stored encrypted */
     size_t credential_len;
     const haus_camera_evidence_t *camera_evidence;
@@ -311,7 +309,12 @@ typedef struct {
     bool draining_events;
     haus_wifi_recovery_t wifi_rec;
     haus_mqtt_client_t *mqtt;
+    haus_tls_ops_t *mqtt_tls;
     haus_hub_mqtt_cfg_t mqtt_cfg;
+    haus_tls_ops_t *(*tls_client_create)(void *ctx, const haus_tls_client_cfg_t *cfg);
+    void (*tls_client_destroy)(void *ctx, haus_tls_ops_t *ops);
+    bool (*tls_client_pending)(void *tls_ctx);
+    void *tls_client_ctx;
     haus_hap_identity_t hap_id;
     bool hap_id_ready;
     haus_hub_hap_slot_t *hap_peers;
@@ -417,6 +420,10 @@ bool haus_hub_rule_delete(haus_hub_t *hub, uint32_t rule_id);
 /** Configures and persists MQTT broker connection (password stored encrypted). */
 bool haus_hub_mqtt_configure(haus_hub_t *hub, const haus_net_addr_t *broker, const char *username,
                              const char *password, const char *topic_prefix);
+/** Configures and persists MQTT with TLS verification (CA PEM / SHA-256 pin) and discovery. */
+bool haus_hub_mqtt_configure_ex(haus_hub_t *hub, const haus_hub_mqtt_ext_t *cfg);
+/** Disconnects, removes persisted MQTT broker config & credentials, and clears live state. */
+bool haus_hub_mqtt_clear(haus_hub_t *hub);
 
 /** Persists a paired HomeKit accessory for `device_id` so pairings survive reboots. */
 bool haus_hub_hap_store_peer(haus_hub_t *hub, uint32_t device_id, const haus_hap_peer_t *peer);

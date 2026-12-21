@@ -40,6 +40,7 @@
 #include "pool.h"
 #include "prov.h"
 #include "server.h"
+#include "tls_client.h"
 #include "workers.h"
 
 #if CONFIG_IDF_TARGET_ESP32P4
@@ -300,6 +301,9 @@ static __attribute__((noinline)) void nano_boot_hub_and_banner(uint64_t now_ms) 
     if (!load_or_create_storage_key(hcfg.storage_key, hcfg.nvs_encrypted, hcfg.trust_domain)) abort();
     hcfg.on_live = haus_nano_live_broadcast;
     hcfg.live_ctx = &g_http;
+    hcfg.tls_client_create = haus_nano_tls_client_create;
+    hcfg.tls_client_destroy = haus_nano_tls_client_destroy;
+    hcfg.tls_client_pending = haus_nano_tls_client_pending;
 
     if (!haus_hub_boot(g_hub, &hcfg, now_ms)) {
         haus_zeroize(hcfg.storage_key, sizeof(hcfg.storage_key));

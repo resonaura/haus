@@ -102,7 +102,7 @@ HAUS_API_NOINLINE void handleDevices(haus_hub_t &hub, std::string_view method, s
             return;
         }
         for (const char *key : {"deviceType", "serviceType", "credentialHex", "name", "roomId", "mqttCmdTopic",
-                                "mqttStateTopic"}) {
+                                "mqttStateTopic", "mqttAvailTopic", "mqttLevelCmdTopic", "mqttLevelStateTopic"}) {
             if (body.find(key) && !body.str(key)) {
                 writeError(res, 400U, "invalid_device_metadata");
                 return;
@@ -134,6 +134,9 @@ HAUS_API_NOINLINE void handleDevices(haus_hub_t &hub, std::string_view method, s
         spec.proto_ver = static_cast<std::uint8_t>(pver);
         spec.mqtt_cmd_topic = body.str("mqttCmdTopic");
         spec.mqtt_state_topic = body.str("mqttStateTopic");
+        spec.mqtt_avail_topic = body.str("mqttAvailTopic");
+        spec.mqtt_level_cmd_topic = body.str("mqttLevelCmdTopic");
+        spec.mqtt_level_state_topic = body.str("mqttLevelStateTopic");
         spec.camera_evidence = &ev;
         std::array<std::uint8_t, HAUS_HUB_CRED_MAX> cred{};
         std::size_t credLen = 0U;

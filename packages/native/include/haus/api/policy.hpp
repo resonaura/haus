@@ -100,6 +100,7 @@ inline bool configMutation(std::string_view method, std::string_view path) {
     static constexpr const char *kMutPfx[] = {"/api/devices/", "/api/rooms/",       "/api/groups/",
                                               "/api/scenes/",  "/api/automations/", "/api/schedules/"};
     if (method == "PATCH" && path == "/api/preferences") return true;
+    if (method == "DELETE" && path == "/api/integrations/mqtt") return true;
     for (const char *p : kMutPfx)
         if (startsWith(path, p)) return true;
     return false;

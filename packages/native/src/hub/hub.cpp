@@ -83,6 +83,10 @@ bool haus_hub_boot(haus_hub_t *hub, const haus_hub_config_t *cfg, uint64_t now_m
     hub->live_ctx = cfg->live_ctx;
     hub->on_exec_wake = cfg->on_exec_wake;
     hub->exec_wake_ctx = cfg->exec_wake_ctx;
+    hub->tls_client_create = cfg->tls_client_create;
+    hub->tls_client_destroy = cfg->tls_client_destroy;
+    hub->tls_client_pending = cfg->tls_client_pending;
+    hub->tls_client_ctx = cfg->tls_client_ctx;
     hub->caps = haus_target_capabilities(cfg->nvs_encrypted);
 
     haus_diag_init(&hub->diag);
@@ -253,7 +257,7 @@ bool haus_hub_exec_claim(haus_hub_t *hub, uint64_t now_ms, haus_exec_dispatch_t 
                                  now_ms);
         return false;
     }
-    if (out_job->op_kind == HAUS_EXEC_OP_COMMAND && out_job->lane == HAUS_LANE_MQTT) {
+    if (out_job->lane == HAUS_LANE_MQTT) {
         hub->mqtt_busy = true;
         out_target->mqtt_session = hub->mqtt;
     }
@@ -373,6 +377,10 @@ bool haus_hub_rule_delete(haus_hub_t *h, uint32_t id) {
 bool haus_hub_mqtt_configure(haus_hub_t *h, const haus_net_addr_t *b, const char *u, const char *p, const char *pre) {
     return h && h->booted && b && b->port != 0U && persistMqttConfig(*h, *b, u, p, pre);
 }
+bool haus_hub_mqtt_configure_ex(haus_hub_t *h, const haus_hub_mqtt_ext_t *c) {
+    return h && h->booted && c && c->broker.port != 0U && persistMqttConfigEx(*h, *c);
+}
+bool haus_hub_mqtt_clear(haus_hub_t *h) { return h && h->booted && clearMqttConfig(*h); }
 bool haus_hub_hap_store_peer(haus_hub_t *h, uint32_t id, const haus_hap_peer_t *p) { return h && h->booted && p && id && hapStorePeerImpl(*h, id, *p); }
 int haus_hub_hap_store_peer_ex(haus_hub_t *h, uint32_t id, const haus_hap_peer_t *p, const haus_net_addr_t *a, uint32_t cn, uint32_t sn) {
     return h && h->booted && p ? storeHapPeerExImpl(*h, id, *p, a, cn, sn) : -1;
@@ -448,12 +456,11 @@ void haus_hub_on_wifi_got_ip(haus_hub_t *hub, uint64_t now_ms, bool wan_reachabl
         r.network_healthy = true;
         haus_exec_update_resources(hub->exec, &r, now_ms);
     }
-    for (const auto &d : hub->devices.slots) {
-        if (d.in_use != 0U) {
+    for (const auto &d : hub->devices.slots)
+        if (d.in_use != 0U)
             (void)haus_wifi_rec_enqueue_post(&hub->wifi_rec, HAUS_POST_STAGE_LAN_DEVICES, 3U, true, d.device_id,
                                              now_ms, 60000U, onReconnectPoll, hub);
-        }
-    }
+    if (hub->mqtt_cfg.configured) { hub->mqtt_cfg.backoff_failures = 0U; hub->mqtt_cfg.next_reconnect_ms = now_ms; }
     if (hub->hap_peers != nullptr) {
         for (std::size_t i = 0U; i < HAUS_HUB_MAX_HAP_PEERS; ++i) {
             if (!hub->hap_peers[i].in_use) continue;
@@ -467,11 +474,11 @@ haus_wifi_rec_decision_t haus_hub_on_wifi_lost(haus_hub_t *hub, haus_rec_reason_
     haus_wifi_rec_decision_t empty{};
     if (hub == nullptr || !hub->booted) return empty;
     releaseMqtt(*hub);
+    setMqttPushHealthAll(*hub, false);
     closeAllHapSessions(*hub);
-    if (hub->hap_peers != nullptr) {
+    if (hub->hap_peers != nullptr)
         for (std::size_t i = 0U; i < HAUS_HUB_MAX_HAP_PEERS; ++i)
             if (hub->hap_peers[i].in_use) setHapPeerPushHealth(*hub, i, false);
-    }
     haus_net_scheduler_set_wan(&hub->sched, false);
     if (hub->exec != nullptr) {
         haus_sched_resources_t r = hub->exec->resources;

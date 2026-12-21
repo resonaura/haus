@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { join } from 'node:path';
-import { libcrypto, type Library, mbedcrypto, sodium } from './crypto.ts';
+import { libcrypto, libssl, type Library, mbedcrypto, sodium } from './crypto.ts';
 
 export interface Unit {
   readonly compiler: string;
@@ -161,6 +161,7 @@ export function buildCases(root: string, cc: string, cxx: string): Case[] {
   });
 
   const openssl = libcrypto();
+  const ssl = libssl();
   const mbed = mbedcrypto();
   const na = sodium();
   const esp = ['-include', join(root, 'tests/crypto/esp.h')];
@@ -425,6 +426,14 @@ export function buildCases(root: string, cc: string, cxx: string): Case[] {
       units: hubUnits,
       libs: openssl.libs,
     })),
+    {
+      name: 'mqtt-lifecycle',
+      compiler: cxx,
+      flags: ['-std=c++23', '-pthread', '-DHAUS_DRV_ALL', ...openssl.cflags, ...ssl.cflags],
+      sources: ['tests/mqtt/lifecycle.cpp'],
+      units: hubUnits,
+      libs: [...ssl.libs, ...openssl.libs],
+    },
     {
       name: 'hub-memory',
       compiler: cxx,

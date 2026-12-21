@@ -38,5 +38,6 @@ function library(module: string, fallback: string): Library {
 }
 
 export const libcrypto = (): Library => library('libcrypto', '-lcrypto');
+export const libssl = (): Library => library('libssl', '-lssl');
 export const mbedcrypto = (): Library => library('mbedcrypto', '-lmbedcrypto');
 export const sodium = (): Library => library('libsodium', '-lsodium');

@@ -96,14 +96,12 @@ inline void freeMetaById(haus_hub_t &h, std::uint32_t id) {
     }
 }
 
-inline bool setMqttTopics(haus_hub_device_meta_t &m, const char *cmd, const char *state) {
-    const bool hasCmd = cmd != nullptr && cmd[0] != '\0';
-    const bool hasState = state != nullptr && state[0] != '\0';
-    if (!hasCmd && !hasState) {
-        if (m.mqtt_topics != nullptr) {
-            std::free(m.mqtt_topics);
-            m.mqtt_topics = nullptr;
-        }
+inline bool setMqttTopics(haus_hub_device_meta_t &m, const char *cmd, const char *state, const char *avail = nullptr,
+                          const char *lvlCmd = nullptr, const char *lvlState = nullptr, std::uint32_t capMask = 0U) {
+    const bool any = (cmd && cmd[0]) || (state && state[0]) || (avail && avail[0]) || (lvlCmd && lvlCmd[0]) ||
+                     (lvlState && lvlState[0]);
+    if (!any) {
+        if (m.mqtt_topics != nullptr) { std::free(m.mqtt_topics); m.mqtt_topics = nullptr; }
         return true;
     }
     if (m.mqtt_topics == nullptr) {
@@ -112,6 +110,11 @@ inline bool setMqttTopics(haus_hub_device_meta_t &m, const char *cmd, const char
     }
     copyStr(m.mqtt_topics->cmd_topic, sizeof m.mqtt_topics->cmd_topic, cmd);
     copyStr(m.mqtt_topics->state_topic, sizeof m.mqtt_topics->state_topic, state);
+    copyStr(m.mqtt_topics->avail_topic, sizeof m.mqtt_topics->avail_topic, avail);
+    copyStr(m.mqtt_topics->level_cmd_topic, sizeof m.mqtt_topics->level_cmd_topic, lvlCmd);
+    copyStr(m.mqtt_topics->level_state_topic, sizeof m.mqtt_topics->level_state_topic, lvlState);
+    m.mqtt_topics->cap_mask = capMask;
+    if (m.mqtt_topics->qos == 0U) m.mqtt_topics->qos = 1U;
     return true;
 }
 
@@ -201,17 +204,23 @@ inline haus_mqtt_client_t *ensureMqtt(haus_hub_t &h) {
 inline void releaseMqtt(haus_hub_t &h, bool shutdown = false) {
     if (h.mqtt_busy) { h.mqtt_reset = true; return; }
     h.mqtt_reset = false;
-    if (h.mqtt == nullptr) return;
-    if (h.mqtt->connected) {
-        h.mqtt_busy = true;
-        if (!shutdown && h.io_unlock_fn) h.io_unlock_fn(h.io_lock_ctx);
-        haus_mqtt_disconnect(h.mqtt);
-        if (!shutdown && h.io_lock_fn) h.io_lock_fn(h.io_lock_ctx);
-        h.mqtt_busy = h.mqtt_reset = false;
+    h.mqtt_cfg.connected = false;
+    if (h.mqtt != nullptr) {
+        if (h.mqtt->connected) {
+            h.mqtt_busy = true;
+            if (!shutdown && h.io_unlock_fn) h.io_unlock_fn(h.io_lock_ctx);
+            haus_mqtt_disconnect(h.mqtt);
+            if (!shutdown && h.io_lock_fn) h.io_lock_fn(h.io_lock_ctx);
+            h.mqtt_busy = h.mqtt_reset = false;
+        }
+        crypto::zeroize(std::span<std::uint8_t>(reinterpret_cast<std::uint8_t *>(h.mqtt), sizeof(haus_mqtt_client_t)));
+        std::free(h.mqtt);
+        h.mqtt = nullptr;
     }
-    crypto::zeroize(std::span<std::uint8_t>(reinterpret_cast<std::uint8_t *>(h.mqtt), sizeof(haus_mqtt_client_t)));
-    std::free(h.mqtt);
-    h.mqtt = nullptr;
+    if (h.mqtt_tls != nullptr) {
+        if (h.tls_client_destroy != nullptr) h.tls_client_destroy(h.tls_client_ctx, h.mqtt_tls);
+        h.mqtt_tls = nullptr;
+    }
 }
 
 inline haus_cluster_t *ensureClusterImpl(haus_hub_t &h) {

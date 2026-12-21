@@ -30,6 +30,8 @@ inline constexpr std::uint8_t kPublish = 0x30U;
 inline constexpr std::uint8_t kPuback = 0x40U;
 inline constexpr std::uint8_t kSubscribe = 0x82U;
 inline constexpr std::uint8_t kSuback = 0x90U;
+inline constexpr std::uint8_t kUnsubscribe = 0xA2U;
+inline constexpr std::uint8_t kUnsuback = 0xB0U;
 inline constexpr std::uint8_t kPingreq = 0xC0U;
 inline constexpr std::uint8_t kPingresp = 0xD0U;
 inline constexpr std::uint8_t kDisconnect = 0xE0U;
@@ -126,24 +128,46 @@ constexpr bool topicFilter(std::string_view f) {
     return true;
 }
 
+/** Optional Last Will and Testament (MQTT 3.1.1 §3.1.2.5). */
+struct Will {
+    std::string_view topic;
+    Bytes payload;
+    std::uint8_t qos = 0U;
+    bool retain = false;
+};
+
 /**
- * CONNECT with a clean session. An empty user name or password is not sent; a password without
- * a user name is refused (MQTT-3.1.2-22), and so are an empty client id and a NUL in a string.
+ * CONNECT with optional Last Will and clean-session flag. An empty user name or password is not
+ * sent; a password without a user name is refused (MQTT-3.1.2-22), and so are an empty client id,
+ * a NUL in a string, or an invalid will topic/QoS.
  */
 constexpr std::size_t connect(std::span<std::uint8_t> out, const Limits &limits, std::string_view clientId,
-                              std::string_view username, std::string_view password, std::uint16_t keepalive) {
+                              std::string_view username, std::string_view password, std::uint16_t keepalive,
+                              const Will *will = nullptr, bool cleanSession = true) {
     if (clientId.empty() || (username.empty() && !password.empty())) return 0U;
     if (clientId.find('\0') != std::string_view::npos || username.find('\0') != std::string_view::npos) return 0U;
+    const bool hasWill = will != nullptr && !will->topic.empty();
+    if (hasWill && (!topicName(will->topic) || will->qos > 1U || will->payload.size() > 0xFFFFU)) return 0U;
     return frame(out, kConnect, limits.connect, [&](detail::Out &w) {
         w.u16(4U);
         w.bytes(std::array<std::uint8_t, 4>{'M', 'Q', 'T', 'T'});
         w.u8(4U); // protocol level: 3.1.1
-        unsigned flags = 0x02U;
+        unsigned flags = cleanSession ? 0x02U : 0x00U;
+        if (hasWill) {
+            flags |= 0x04U | (static_cast<unsigned>(will->qos & 3U) << 3U);
+            if (will->retain) flags |= 0x20U;
+        }
         if (!username.empty()) flags |= 0x80U;
         if (!password.empty()) flags |= 0x40U;
         w.u8(flags);
         w.u16(keepalive);
-        return w.text(clientId) && (username.empty() || w.text(username)) && (password.empty() || w.text(password));
+        if (!w.text(clientId)) return false;
+        if (hasWill) {
+            if (!w.text(will->topic)) return false;
+            w.u16(static_cast<unsigned>(will->payload.size()));
+            w.bytes(will->payload);
+        }
+        return (username.empty() || w.text(username)) && (password.empty() || w.text(password));
     });
 }
 
@@ -169,6 +193,16 @@ constexpr std::size_t subscribe(std::span<std::uint8_t> out, const Limits &limit
         if (!w.text(filter)) return false;
         w.u8(qos);
         return true;
+    });
+}
+
+/** UNSUBSCRIBE from one topic filter (MQTT 3.1.1 §3.10). */
+constexpr std::size_t unsubscribe(std::span<std::uint8_t> out, const Limits &limits, std::string_view filter,
+                                  std::uint16_t id) {
+    if (!topicFilter(filter)) return 0U;
+    return frame(out, kUnsubscribe, limits.subscribe, [&](detail::Out &w) {
+        w.u16(id);
+        return w.text(filter);
     });
 }
 
@@ -236,6 +270,7 @@ struct Publish {
     Bytes payload;
     std::uint8_t qos = 0U;
     bool retain = false;
+    bool dup = false;
     std::uint16_t id = 0U;
 };
 
@@ -247,6 +282,7 @@ enum class Parse : std::uint8_t {
 
 constexpr Parse parsePublish(std::uint8_t header, Bytes body, Publish &out) {
     out = Publish{};
+    out.dup = (header & 0x08U) != 0U;
     out.qos = static_cast<std::uint8_t>((header >> 1U) & 0x03U);
     out.retain = (header & 0x01U) != 0U;
     if (out.qos > 1U) return Parse::kQos;
@@ -347,7 +383,7 @@ constexpr Outcome request(S &s, std::span<std::uint8_t> rx, I &inbox, Bytes pack
     if (w != Wait::kReply || header != want) return Outcome::kFailed;
     const Bytes body = rx.first(length);
     bool ok = length == 0U;
-    if (want == kPuback) ok = length == 2U && detail::u16(body, 0U) == id;
+    if (want == kPuback || want == kUnsuback) ok = length == 2U && detail::u16(body, 0U) == id;
     if (want == kSuback) ok = length >= 3U && detail::u16(body, 0U) == id && body[2] != 0x80U;
     return ok ? Outcome::kDone : Outcome::kFailed;
 }
@@ -359,11 +395,12 @@ enum class Polled : std::uint8_t {
 };
 
 /** Reads the next packet; a PUBLISH that fits the inbox's record is the message. */
-template <Stream S, Inbox I> constexpr Polled poll(S &s, std::span<std::uint8_t> rx, I &inbox, Publish &out) {
+template <Stream S, Inbox I>
+constexpr Polled poll(S &s, std::span<std::uint8_t> rx, I &inbox, Publish &out, bool eofIsBroken = false) {
     std::uint8_t header = 0U;
     std::size_t length = 0U;
     const Read r = readPacket(s, rx, header, length);
-    if (r == Read::kNothing) return Polled::kNone;
+    if (r == Read::kNothing) return eofIsBroken ? Polled::kBroken : Polled::kNone;
     if (r == Read::kBroken) return Polled::kBroken;
     if ((header & 0xF0U) != kPublish) return Polled::kNone;
     if (r == Read::kTooLarge) {
@@ -375,7 +412,7 @@ template <Stream S, Inbox I> constexpr Polled poll(S &s, std::span<std::uint8_t>
         inbox.drop();
         return Polled::kNone;
     }
-    if (out.qos == 1U && !s.sendAll(puback(out.id))) return Polled::kNone;
+    if (out.qos == 1U && !s.sendAll(puback(out.id))) return eofIsBroken ? Polled::kBroken : Polled::kNone;
     return Polled::kMessage;
 }
 

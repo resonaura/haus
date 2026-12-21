@@ -182,17 +182,75 @@ HAUS_API_NOINLINE inline bool handleCommissioning(haus_hub_t &hub, std::string_v
                                                   const FlatJson &body, std::uint64_t nowMs, haus_api_response_t &res) {
     if (commissionPeer(hub, method, path, body, nowMs, res)) return true;
     wire::Text w{std::span<char>(res.body, sizeof res.body)};
+    if (routeIs(method, path, "GET", "/api/integrations/mqtt")) {
+        const auto &c = hub.mqtt_cfg;
+        w.put('{');
+        bool f = true;
+        kvBool(w, f, "configured", c.configured);
+        kvBool(w, f, "connected", c.connected);
+        char ipBuf[48]{};
+        if (c.configured) (void)haus_net_addr_format(&c.broker, ipBuf, sizeof ipBuf);
+        kvStr(w, f, "host", ipBuf);
+        kvU64(w, f, "port", c.broker.port);
+        kvStr(w, f, "username", c.username);
+        kvStr(w, f, "prefix", c.topic_prefix);
+        kvBool(w, f, "tls", c.use_tls);
+        kvStr(w, f, "tlsHostname", c.tls_hostname);
+        kvBool(w, f, "hasTlsPin", c.has_tls_pin);
+        kvBool(w, f, "hasTlsCa", c.has_ca_pem);
+        kvBool(w, f, "discovery", c.discovery_enabled);
+        kvStr(w, f, "discoveryPrefix", c.discovery_prefix);
+        kvU64(w, f, "keepaliveSec", c.keepalive_s);
+        w.put('}');
+        return finishJson(res, w);
+    }
+    if (routeIs(method, path, "DELETE", "/api/integrations/mqtt")) {
+        if (!haus_hub_mqtt_clear(&hub)) { writeError(res, 409U, "mqtt_busy"); return true; }
+        w.text("{\"deleted\":true");
+        finishRegistryMutation(w, hub);
+        return finishJson(res, w);
+    }
     if (routeIs(method, path, "POST", "/api/integrations/mqtt")) {
         const char *host = body.str("host");
-        std::int64_t port = 1883;
+        const bool useTls = body.flag("tls", false);
+        std::int64_t port = useTls ? 8883 : 1883, ka = 30;
         haus_net_addr_t broker{};
         if ((body.find("port") && !body.hasInt("port", port)) || !host || port <= 0 || port > 65535 ||
+            (body.find("keepaliveSec") && (!body.hasInt("keepaliveSec", ka) || ka < 5 || ka > 3600)) ||
             (body.find("username") && !body.str("username")) || (body.find("password") && !body.str("password")) ||
-            (body.find("prefix") && !body.str("prefix")) || !parseIpv4(host, static_cast<std::uint16_t>(port), broker) ||
-            !haus_hub_mqtt_configure(&hub, &broker, body.str("username"), body.str("password"), body.str("prefix"))) {
+            (body.find("prefix") && !body.str("prefix")) || (body.find("tlsHostname") && !body.str("tlsHostname")) ||
+            (body.find("tlsPinSha256") && !body.str("tlsPinSha256")) ||
+            (body.find("discoveryPrefix") && !body.str("discoveryPrefix")) ||
+            !parseIpv4(host, static_cast<std::uint16_t>(port), broker)) {
             writeError(res, 400U, "invalid_mqtt_config");
             return true;
         }
+        const bool ext = useTls || body.find("discovery") || body.find("keepaliveSec") || body.find("tlsPinSha256");
+        bool ok = false;
+        if (!ext) {
+            ok = haus_hub_mqtt_configure(&hub, &broker, body.str("username"), body.str("password"), body.str("prefix"));
+        } else {
+            haus_hub_mqtt_ext_t cfg{};
+            cfg.broker = broker;
+            cfg.username = body.str("username");
+            cfg.password = body.str("password");
+            cfg.topic_prefix = body.str("prefix");
+            cfg.use_tls = useTls;
+            cfg.tls_hostname = body.str("tlsHostname");
+            cfg.discovery_enabled = body.flag("discovery", false);
+            cfg.discovery_prefix = body.str("discoveryPrefix");
+            cfg.keepalive_s = static_cast<std::uint16_t>(ka);
+            if (const char *pinHex = body.str("tlsPinSha256")) {
+                std::size_t plen = 0U;
+                if (!parseHexBytes(pinHex, cfg.tls_pin, sizeof cfg.tls_pin, plen) || plen != 32U) {
+                    writeError(res, 400U, "invalid_mqtt_config");
+                    return true;
+                }
+                cfg.has_tls_pin = true;
+            }
+            ok = haus_hub_mqtt_configure_ex(&hub, &cfg);
+        }
+        if (!ok) { writeError(res, 400U, "invalid_mqtt_config"); return true; }
         w.text("{\"configured\":true}");
         return finishJson(res, w);
     }

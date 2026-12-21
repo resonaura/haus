@@ -11,6 +11,7 @@
 #include "haus/runtime/hap_io.hpp"
 #include "haus/runtime/hap_pool.hpp"
 #include "haus/runtime/hub.hpp"
+#include "haus/runtime/proto/mqtt.hpp"
 
 #include <array>
 #include <cstdint>
@@ -60,40 +61,6 @@ inline void makeScheduleRule(const haus_hub_schedule_t &sc, haus_rule_t &r) {
                       sc.arg_i32};
 }
 
-// One encrypted revision binds the credential to the exact broker and user.
-// Legacy 92-byte configurations refer to a separate credential. Read it only
-// while restoring or connecting that legacy destination, never on a redirect.
-struct MqttRecord {
-    static constexpr std::size_t legacy = 92U;
-    std::array<std::uint8_t, legacy + 64U> data{};
-    ~MqttRecord() { crypto::zeroize(data); }
-    char *password() { return reinterpret_cast<char *>(data.data() + legacy); }
-
-    haus_store_err_t read(haus_hub_t &h) {
-        std::size_t n{};
-        const auto err = haus_domain_get(&h.store, HAUS_REC_INTEGRATION, "mqtt", data.data(), data.size(), &n, nullptr);
-        if (err != HAUS_STORE_OK) return err;
-        if (n == data.size() && data[1] == 1U && data.back() == 0) return HAUS_STORE_OK;
-        if (n != legacy) return HAUS_STORE_ERR_CORRUPT;
-        const auto status = haus_domain_get(&h.store, HAUS_REC_CREDENTIAL, "mqtt", data.data() + legacy,
-                                            63U, &n, nullptr);
-        return status == HAUS_STORE_ERR_NOT_FOUND ? HAUS_STORE_OK : status;
-    }
-
-    void publish(haus_hub_t &h, std::uint64_t now) const {
-        h.mqtt_cfg.broker.family = data[0];
-        h.mqtt_cfg.broker.port = wire::get16(data, 2U);
-        std::memcpy(h.mqtt_cfg.broker.bytes, data.data() + 4U, 16U);
-        h.mqtt_cfg.broker.scope_id = wire::get32(data, 20U);
-        std::memcpy(h.mqtt_cfg.username, data.data() + 24U, 32U);
-        h.mqtt_cfg.username[31] = 0;
-        std::memcpy(h.mqtt_cfg.topic_prefix, data.data() + 56U, 32U);
-        h.mqtt_cfg.topic_prefix[31] = 0;
-        h.mqtt_cfg.configured = h.mqtt_cfg.broker.port != 0U;
-        h.mqtt_cfg.next_reconnect_ms = now;
-    }
-};
-
 inline bool loadPersistedDomain(haus_hub_t &h, std::uint64_t nowMs) {
     if (!h.store.mounted) return true;
     struct Restore {
@@ -118,6 +85,7 @@ inline bool loadPersistedDomain(haus_hub_t &h, std::uint64_t nowMs) {
                     if (m->mqtt_topics != nullptr) std::free(m->mqtt_topics);
                     *m = meta;
                     meta.mqtt_topics = nullptr;
+                    if (dev.proto == HAUS_PROTO_MQTT) loadMqttDeviceExt(hub, dev.device_id, *m);
                 } else {
                     std::free(meta.mqtt_topics);
                     return boot.failed();
@@ -256,8 +224,10 @@ inline bool loadPersistedDomain(haus_hub_t &h, std::uint64_t nowMs) {
     {
         MqttRecord record;
         const auto status = record.read(h);
-        if (status == HAUS_STORE_OK) record.publish(h, nowMs);
-        else if (status != HAUS_STORE_ERR_NOT_FOUND) return false;
+        if (status == HAUS_STORE_OK) {
+            record.publish(h, nowMs);
+            MqttExtRecord::load(h);
+        } else if (status != HAUS_STORE_ERR_NOT_FOUND) return false;
     }
     std::array<std::uint8_t, 44> ackBuf{};
     std::size_t alen = 0U;
@@ -303,89 +273,6 @@ inline bool persistHistoryAck(haus_hub_t &h, std::uint64_t ackedSeq, const char 
     h.history_ack_gen = gen;
     std::memcpy(h.history_ack_provider, rec.data() + 16U, sizeof h.history_ack_provider);
     return true;
-}
-
-inline bool persistMqttConfig(haus_hub_t &h, const haus_net_addr_t &broker, const char *username, const char *password,
-                              const char *topicPrefix) {
-    if (h.mqtt_busy || broker.port == 0U || boundedLen(username, 32U) >= 32U ||
-        boundedLen(topicPrefix, 32U) >= 32U || boundedLen(password, 64U) >= 64U ||
-        (!h.store.mounted && password && *password)) return false;
-    MqttRecord next;
-    auto &buf = next.data;
-    buf[0] = broker.family;
-    buf[1] = 1U;
-    wire::put16(buf, 2U, broker.port);
-    std::memcpy(buf.data() + 4U, broker.bytes, 16U);
-    wire::put32(buf, 20U, broker.scope_id);
-    copyStr(reinterpret_cast<char *>(buf.data() + 24U), 32U, username);
-    copyStr(reinterpret_cast<char *>(buf.data() + 56U), 32U, topicPrefix);
-    if (!password && h.mqtt_cfg.configured && h.store.mounted) {
-        MqttRecord prev;
-        if (prev.read(h) != HAUS_STORE_OK) return false;
-        if (buf[0] == prev.data[0] && !std::memcmp(buf.data() + 2U, prev.data.data() + 2U, 54U))
-            copyStr(next.password(), 64U, prev.password());
-    } else copyStr(next.password(), 64U, password);
-    if (h.store.mounted &&
-        haus_domain_put(&h.store, HAUS_REC_INTEGRATION, "mqtt", buf.data(), buf.size(), true, nullptr) != HAUS_STORE_OK)
-        return false;
-    releaseMqtt(h);
-    next.publish(h, h.clock.mono_ms);
-    return true;
-}
-
-template <typename ApplyFn> inline void pumpMqtt(haus_hub_t &h, std::uint64_t nowMs, ApplyFn apply) {
-    if (h.mqtt_busy || !h.mqtt_cfg.configured || !haus_wifi_rec_lan_ready(&h.wifi_rec)) return;
-    if (h.mqtt == nullptr || !h.mqtt->connected) {
-        if (nowMs < h.mqtt_cfg.next_reconnect_ms) return;
-        auto *cli = ensureMqtt(h);
-        if (cli == nullptr) return;
-        MqttRecord config;
-        if (h.store.mounted && config.read(h) != HAUS_STORE_OK) {
-            h.mqtt_cfg.next_reconnect_ms = nowMs + 5000ULL;
-            return;
-        }
-        h.mqtt_busy = true;
-        if (h.io_unlock_fn) h.io_unlock_fn(h.io_lock_ctx);
-        const bool ok = haus_mqtt_connect(cli, &h.policy, &h.mqtt_cfg.broker, h.auth.identity.hub_id,
-                                          h.mqtt_cfg.username[0] != '\0' ? h.mqtt_cfg.username : nullptr,
-                                          *config.password() ? config.password() : nullptr, nullptr, 1000U);
-        crypto::zeroize(config.data);
-        if (h.io_lock_fn) h.io_lock_fn(h.io_lock_ctx);
-        if (ok) {
-            for (const auto *m : h.device_meta) {
-                if (h.mqtt_reset) break;
-                if (!m || !m->mqtt_topics || !m->mqtt_topics->state_topic[0]) continue;
-                char topic[HAUS_HUB_TOPIC_MAX]{};
-                copyStr(topic, sizeof topic, m->mqtt_topics->state_topic);
-                if (h.io_unlock_fn) h.io_unlock_fn(h.io_lock_ctx);
-                const bool subscribed = haus_mqtt_subscribe(cli, topic, 1U);
-                if (h.io_lock_fn) h.io_lock_fn(h.io_lock_ctx);
-                if (!subscribed) h.mqtt_reset = true;
-            }
-        }
-        h.mqtt_busy = false;
-        if (!ok || h.mqtt_reset) {
-            releaseMqtt(h);
-            h.mqtt_cfg.next_reconnect_ms = nowMs + 5000ULL;
-        }
-        return;
-    }
-    haus_mqtt_message_t msg{};
-    h.mqtt_busy = true;
-    if (h.io_unlock_fn) h.io_unlock_fn(h.io_lock_ctx);
-    const bool received = haus_mqtt_poll(h.mqtt, &msg);
-    if (h.io_lock_fn) h.io_lock_fn(h.io_lock_ctx);
-    h.mqtt_busy = false;
-    if (h.mqtt_reset) { releaseMqtt(h); return; }
-    if (!received) return;
-    const std::string_view pl(reinterpret_cast<const char *>(msg.payload), msg.payload_len);
-    for (const auto *m : h.device_meta) {
-        if (m == nullptr || !m->in_use || m->mqtt_topics == nullptr || m->mqtt_topics->state_topic[0] == '\0' ||
-            std::strcmp(m->mqtt_topics->state_topic, msg.topic) != 0)
-            continue;
-        const bool on = pl == "ON" || pl == "1" || pl == "true";
-        apply(h, m->device_id, HAUS_PROP_ON_OFF, on ? 1 : 0, 1U, nowMs);
-    }
 }
 
 } // namespace haus::hub_detail

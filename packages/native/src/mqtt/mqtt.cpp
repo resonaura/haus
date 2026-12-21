@@ -3,6 +3,7 @@
 /* C ABI of the MQTT client (haus/net/mqtt.h) over haus/net/mqtt.hpp and haus/platform/net.h. */
 
 #include "haus/net/mqtt.hpp"
+#include "haus/crypto/secure.hpp"
 #include "haus/platform/net.h"
 #include "haus/policy.hpp"
 #include "haus/pool.hpp"
@@ -331,6 +332,7 @@ void store(const mqtt::Publish &p, haus_mqtt_message_t &m) {
     m.payload_len = p.payload.size();
     m.qos = p.qos;
     m.retain = p.retain;
+    m.dup = p.dup;
     m.packet_id = p.id;
 }
 
@@ -372,12 +374,33 @@ bool usable(const haus_tls_ops_t *tls) {
            (tls->connect_tls != nullptr && tls->send_tls != nullptr && tls->recv_tls != nullptr && tls->close_tls != nullptr);
 }
 
+void wipeTx(haus_mqtt_client_t &c) { haus::crypto::zeroize(std::span<std::uint8_t>(c.tx_buf)); }
+
+int pollImpl(haus_mqtt_client_t *c, haus_mqtt_message_t *out, bool nonblock) {
+    if (!c || !out) return nonblock ? -1 : 0;
+    if (c->has_held) { std::memcpy(out, &c->held, sizeof *out); c->has_held = false; return 1; }
+    if (!c->connected || !haus_socket_valid(c->fd)) return nonblock ? -1 : 0;
+    if (nonblock && !(c->tls && c->tls_pending && c->tls_pending(c->tls->tls_ctx))) {
+        const int rdy = haus_platform_wait_readable(c->fd, 0U);
+        if (rdy == 0) return 0;
+        if (rdy < 0) { end(*c); return -1; }
+    }
+    Socket s{c->fd, c->tls};
+    Record r{*c};
+    mqtt::Publish p{};
+    const mqtt::Polled got = mqtt::poll(s, c->rx_buf, r, p, nonblock);
+    if (got == mqtt::Polled::kBroken) { end(*c); return -1; }
+    if (got != mqtt::Polled::kMessage) return 0;
+    store(p, *out);
+    return 1;
+}
+
 } // namespace
 
 extern "C" {
 
 void haus_mqtt_init(haus_mqtt_client_t *c, uint16_t keepalive_s) {
-    if (c == nullptr) return;
+    if (!c) return;
     std::memset(c, 0, sizeof *c);
     c->fd = HAUS_INVALID_SOCKET;
     c->next_pkt_id = 1U;
@@ -385,80 +408,90 @@ void haus_mqtt_init(haus_mqtt_client_t *c, uint16_t keepalive_s) {
     pool::init(c->backoff, 1000U, 60000U);
 }
 
-bool haus_mqtt_connect(haus_mqtt_client_t *c, const haus_net_policy_t *policy, const haus_net_addr_t *addr,
-                       const char *client_id, const char *username, const char *password, const haus_tls_ops_t *tls,
-                       uint32_t timeout_ms) {
-    if (c == nullptr || policy == nullptr || addr == nullptr || text(client_id).empty() || !usable(tls)) return false;
+bool haus_mqtt_connect_ex(haus_mqtt_client_t *c, const haus_net_policy_t *policy, const haus_net_addr_t *addr,
+                          const char *sni_host, const char *client_id, const char *username, const char *password,
+                          const haus_mqtt_will_t *will, bool clean_session, const haus_tls_ops_t *tls,
+                          uint32_t timeout_ms) {
+    if (!c || !policy || !addr || text(client_id).empty() || !usable(tls)) return false;
+    auto *pendingFn = c->tls_pending;
     haus_mqtt_disconnect(c);
-    const std::size_t n = mqtt::connect(c->tx_buf, mqtt::Limits{}, client_id, text(username), text(password), c->keepalive_s);
-    if (n == 0U) return false;
+    c->tls_pending = pendingFn;
+    mqtt::Will w{};
+    const mqtt::Will *wp = nullptr;
+    if (will && will->topic && will->topic[0]) {
+        if (!will->payload && will->payload_len) return false;
+        w = {will->topic, will->payload ? mqtt::Bytes{will->payload, will->payload_len} : mqtt::Bytes{}, will->qos, will->retain};
+        wp = &w;
+    }
+    const std::size_t n =
+        mqtt::connect(c->tx_buf, mqtt::Limits{}, client_id, text(username), text(password), c->keepalive_s, wp, clean_session);
+    if (!n) return false;
     const haus_socket_t fd =
-        haus_net_tcp_connect(policy, addr, tls != nullptr ? HAUS_NET_CAP_MQTTS : HAUS_NET_CAP_MQTT, timeout_ms);
-    if (!haus_socket_valid(fd)) return false;
+        haus_net_tcp_connect(policy, addr, tls ? HAUS_NET_CAP_MQTTS : HAUS_NET_CAP_MQTT, timeout_ms);
+    if (!haus_socket_valid(fd)) { wipeTx(*c); return false; }
     std::array<char, 64> host{};
-    if (net::format(*addr, host) <= 0 || (tls != nullptr && tls->connect_tls(tls->tls_ctx, fd, host.data()) != 0)) {
-        haus_platform_close(fd);
-        return false;
+    const char *sni = (sni_host && sni_host[0]) ? sni_host : (net::format(*addr, host) > 0 ? host.data() : nullptr);
+    if (!sni || (tls && tls->connect_tls(tls->tls_ctx, fd, sni) != 0)) {
+        wipeTx(*c); haus_platform_close(fd); return false;
     }
-    c->fd = fd;
-    c->tls = tls;
+    c->fd = fd; c->tls = tls;
     Socket s{fd, tls};
-    if (!mqtt::handshake(s, std::span{c->tx_buf}.first(n), c->rx_buf)) {
-        end(*c);
-        return false;
-    }
+    const bool ok = mqtt::handshake(s, std::span{c->tx_buf}.first(n), c->rx_buf);
+    wipeTx(*c);
+    if (!ok) { end(*c); return false; }
     c->connected = true;
     pool::reset(c->backoff);
     return true;
 }
 
+bool haus_mqtt_connect(haus_mqtt_client_t *c, const haus_net_policy_t *policy, const haus_net_addr_t *addr,
+                       const char *client_id, const char *username, const char *password, const haus_tls_ops_t *tls,
+                       uint32_t timeout_ms) {
+    return haus_mqtt_connect_ex(c, policy, addr, nullptr, client_id, username, password, nullptr, true, tls, timeout_ms);
+}
+
 bool haus_mqtt_publish(haus_mqtt_client_t *c, const char *topic, const uint8_t *payload, size_t payload_len, uint8_t qos,
                        bool retain) {
-    if (c == nullptr || !c->connected || topic == nullptr || (payload == nullptr && payload_len > 0U)) return false;
+    if (!c || !c->connected || !topic || (!payload && payload_len > 0U)) return false;
     const std::uint16_t id = c->next_pkt_id;
-    const mqtt::Bytes body = payload != nullptr ? mqtt::Bytes{payload, payload_len} : mqtt::Bytes{};
+    const mqtt::Bytes body = payload ? mqtt::Bytes{payload, payload_len} : mqtt::Bytes{};
     const std::size_t n = mqtt::publish(c->tx_buf, mqtt::Limits{}, topic, body, qos, retain, id);
-    if (n == 0U) return false;
+    if (!n) return false;
     if (qos == 1U) c->next_pkt_id = mqtt::nextId(id);
     return exchange(*c, n, qos == 1U ? mqtt::kPuback : 0U, id);
 }
 
 bool haus_mqtt_subscribe(haus_mqtt_client_t *c, const char *topic_filter, uint8_t qos) {
-    if (c == nullptr || !c->connected || topic_filter == nullptr) return false;
+    if (!c || !c->connected || !topic_filter) return false;
     const std::uint16_t id = c->next_pkt_id;
     const std::size_t n = mqtt::subscribe(c->tx_buf, mqtt::Limits{}, topic_filter, qos, id);
-    if (n == 0U) return false;
+    if (!n) return false;
     c->next_pkt_id = mqtt::nextId(id);
     return exchange(*c, n, mqtt::kSuback, id);
 }
 
+bool haus_mqtt_unsubscribe(haus_mqtt_client_t *c, const char *topic_filter) {
+    if (!c || !c->connected || !topic_filter) return false;
+    const std::uint16_t id = c->next_pkt_id;
+    const std::size_t n = mqtt::unsubscribe(c->tx_buf, mqtt::Limits{}, topic_filter, id);
+    if (!n) return false;
+    c->next_pkt_id = mqtt::nextId(id);
+    return exchange(*c, n, mqtt::kUnsuback, id);
+}
+
 bool haus_mqtt_ping(haus_mqtt_client_t *c) {
-    if (c == nullptr || !c->connected) return false;
+    if (!c || !c->connected) return false;
     std::ranges::copy(mqtt::kPing, c->tx_buf);
     return exchange(*c, mqtt::kPing.size(), mqtt::kPingresp, 0U);
 }
 
-bool haus_mqtt_poll(haus_mqtt_client_t *c, haus_mqtt_message_t *out_msg) {
-    if (c == nullptr || out_msg == nullptr) return false;
-    if (c->has_held) {
-        std::memcpy(out_msg, &c->held, sizeof *out_msg);
-        c->has_held = false;
-        return true;
-    }
-    if (!c->connected) return false;
-    Socket s{c->fd, c->tls};
-    Record r{*c};
-    mqtt::Publish p;
-    const mqtt::Polled got = mqtt::poll(s, c->rx_buf, r, p);
-    if (got == mqtt::Polled::kBroken) end(*c);
-    if (got != mqtt::Polled::kMessage) return false;
-    store(p, *out_msg);
-    return true;
-}
+bool haus_mqtt_poll(haus_mqtt_client_t *c, haus_mqtt_message_t *out_msg) { return pollImpl(c, out_msg, false) == 1; }
+int haus_mqtt_poll_nonblock(haus_mqtt_client_t *c, haus_mqtt_message_t *out_msg) { return pollImpl(c, out_msg, true); }
 
 void haus_mqtt_disconnect(haus_mqtt_client_t *c) {
-    if (c == nullptr) return;
-    if (c->connected && c->fd >= 0) (void)haus_net_send_all(c->fd, c->tls, mqtt::kBye.data(), mqtt::kBye.size());
+    if (!c) return;
+    if (c->connected && haus_socket_valid(c->fd))
+        (void)haus_net_send_all(c->fd, c->tls, mqtt::kBye.data(), mqtt::kBye.size());
     end(*c);
 }
 

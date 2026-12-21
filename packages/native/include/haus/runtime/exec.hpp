@@ -280,7 +280,7 @@ inline bool commitExecResultImpl(haus_hub_t &h, const haus_exec_dispatch_t &job,
         bool changed = false;
         if (ok) {
             ++h.poll_ok_count;
-            changed = applyPollOutcome(h, job.device_id, res, dev, meta, nowMs);
+            if (outcome == HAUS_IO_CONFIRMED) changed = applyPollOutcome(h, job.device_id, res, dev, meta, nowMs);
         } else {
             ++h.poll_err_count;
             if (dev) {
@@ -323,7 +323,7 @@ inline bool commitExecResultImpl(haus_hub_t &h, const haus_exec_dispatch_t &job,
         }
     }
     // A reset can unlock for disconnect. Finish using device metadata first.
-    if (job.lane == HAUS_LANE_MQTT && job.op_kind == HAUS_EXEC_OP_COMMAND) {
+    if (job.lane == HAUS_LANE_MQTT) {
         h.mqtt_busy = false;
         if (h.mqtt_reset) releaseMqtt(h);
     }
@@ -357,7 +357,8 @@ inline haus_admit_result_t deviceAddImpl(haus_hub_t &h, const haus_hub_device_sp
         meta->matter_cap_mask = spec.matter_cap_mask != 0U ? spec.matter_cap_mask : haus::matter::kCapOnOff;
         meta->matter_endpoint_id = spec.matter_endpoint_id ? spec.matter_endpoint_id : (spec.channel ? spec.channel : 1U);
     } else { meta->hap_aid = spec.hap_aid; meta->hap_iid = spec.hap_iid; }
-    if (!setMqttTopics(*meta, spec.mqtt_cmd_topic, spec.mqtt_state_topic)) return rollback();
+    if (!setMqttTopics(*meta, spec.mqtt_cmd_topic, spec.mqtt_state_topic, spec.mqtt_avail_topic,
+                       spec.mqtt_level_cmd_topic, spec.mqtt_level_state_topic, spec.mqtt_cap_mask)) return rollback();
     meta->has_credential = spec.credential != nullptr && spec.credential_len > 0U;
     if (id >= h.next_device_id) h.next_device_id = id + 1U;
     if (h.store.mounted) {
@@ -370,21 +371,12 @@ inline haus_admit_result_t deviceAddImpl(haus_hub_t &h, const haus_hub_device_sp
             if (meta->has_credential) (void)haus_domain_delete(&h.store, HAUS_REC_CREDENTIAL, key, nullptr);
             return rollback();
         }
+        if (spec.proto == HAUS_PROTO_MQTT && meta->mqtt_topics != nullptr)
+            (void)saveMqttDeviceExt(h, id, *meta->mqtt_topics);
     }
-    (void)haus_poll_register(&h.sched, id, laneForProto(spec.proto), false, spec.proto == HAUS_PROTO_MQTT, nowMs);
-    if (spec.proto == HAUS_PROTO_MQTT && h.mqtt && meta->mqtt_topics && meta->mqtt_topics->state_topic[0]) {
-        if (h.mqtt_busy) h.mqtt_reset = true; // broker owner reconnects with all topics
-        else if (h.mqtt->connected) {
-            char topic[HAUS_HUB_TOPIC_MAX]{};
-            copyStr(topic, sizeof topic, meta->mqtt_topics->state_topic);
-            h.mqtt_busy = true;
-            if (h.io_unlock_fn) h.io_unlock_fn(h.io_lock_ctx);
-            const bool subscribed = haus_mqtt_subscribe(h.mqtt, topic, 1U);
-            if (h.io_lock_fn) h.io_lock_fn(h.io_lock_ctx);
-            h.mqtt_busy = false;
-            if (!subscribed || h.mqtt_reset) releaseMqtt(h);
-        }
-    }
+    const bool mqttPush = spec.proto == HAUS_PROTO_MQTT && h.mqtt != nullptr && h.mqtt->connected;
+    (void)haus_poll_register(&h.sched, id, laneForProto(spec.proto), false, mqttPush, nowMs);
+    if (spec.proto == HAUS_PROTO_MQTT) mqttSubscribeNewDevice(h, *meta);
     if (outId != nullptr) *outId = id;
     emitLive(h, HAUS_LIVE_DEVICE_CHANGE, id, "added");
     return HAUS_ADMIT_OK;
@@ -403,6 +395,10 @@ inline bool deviceRemoveImpl(haus_hub_t &h, std::uint32_t devId) {
         return false;
     if (h.exec != nullptr) (void)haus_exec_on_device_removed(h.exec, devId, h.clock.mono_ms);
     const auto *meta = findMeta(h, devId);
+    const bool isMqtt = dev->proto == HAUS_PROTO_MQTT;
+    haus_hub_mqtt_topics_t mqttCopy{};
+    const bool hadMqttTopics = isMqtt && meta != nullptr && meta->mqtt_topics != nullptr;
+    if (hadMqttTopics) mqttCopy = *meta->mqtt_topics;
     const auto node = meta && isMatterProto(dev->proto) ? meta->matter_node_id : 0U;
     const bool credential = meta && meta->has_credential;
     std::memset(dev, 0, sizeof *dev);
@@ -412,11 +408,10 @@ inline bool deviceRemoveImpl(haus_hub_t &h, std::uint32_t devId) {
     if (h.store.mounted) {
         if (credential && haus_domain_delete(&h.store, HAUS_REC_CREDENTIAL, key, nullptr) != HAUS_STORE_OK)
             clean = false;
-        if (isHap) {
-            makeIdKey(key, "hap:", devId);
-            (void)haus_domain_delete(&h.store, HAUS_REC_ENDPOINT, key, nullptr);
-        }
+        if (isHap) { makeIdKey(key, "hap:", devId); (void)haus_domain_delete(&h.store, HAUS_REC_ENDPOINT, key, nullptr); }
+        if (isMqtt) { makeIdKey(key, "mq:", devId); (void)haus_domain_delete(&h.store, HAUS_REC_ENDPOINT, key, nullptr); }
     }
+    if (hadMqttTopics) mqttUnsubscribeDeviceTopics(h, devId, mqttCopy);
     if (isHap && !unpairHapDeviceOnRemove(h, devId, hapPeerIdx)) clean = false;
     emitLive(h, HAUS_LIVE_DEVICE_CHANGE, devId, "removed");
     bool nodeStillUsed = false;

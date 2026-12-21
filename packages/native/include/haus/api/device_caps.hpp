@@ -39,6 +39,8 @@ inline const char *deviceCategory(const haus_local_device_t &d, const haus_hub_d
 inline std::uint32_t effectiveCapsFor(const haus_local_device_t &d, const haus_hub_device_meta_t *m) {
     if (isMatterDevice(d.proto)) return effectiveMatterCaps(d, m);
     if (d.proto == HAUS_PROTO_HAP_IP && m != nullptr && m->hap_bindings != nullptr) return m->hap_bindings->cap_mask;
+    if (d.proto == HAUS_PROTO_MQTT && m != nullptr && m->mqtt_topics != nullptr && m->mqtt_topics->cap_mask != 0U)
+        return m->mqtt_topics->cap_mask;
     return matter::kCapOnOff | (d.proto == HAUS_PROTO_WLED_HTTP ? matter::kCapLevel : 0U);
 }
 
@@ -71,7 +73,8 @@ HAUS_API_NOINLINE inline void writeDeviceCapabilities(wire::Text &w, const haus_
         if (extra != nullptr) w.text(extra);
         w.put('}');
     };
-    if (isMatterDevice(d.proto) || (d.proto == HAUS_PROTO_HAP_IP && m != nullptr && m->hap_bindings != nullptr)) {
+    if (isMatterDevice(d.proto) || (d.proto == HAUS_PROTO_HAP_IP && m != nullptr && m->hap_bindings != nullptr) ||
+        (d.proto == HAUS_PROTO_MQTT && m != nullptr && m->mqtt_topics != nullptr && m->mqtt_topics->cap_mask != 0U)) {
         struct CapEntry {
             std::uint32_t bit;
             const char *id;
@@ -94,7 +97,7 @@ HAUS_API_NOINLINE inline void writeDeviceCapabilities(wire::Text &w, const haus_
             {matter::kCapThermostat, "thermostat", true, ",\"minimum\":500,\"maximum\":3500,\"unit\":\"cC\""},
             {matter::kCapFan, "fan", true, ",\"minimum\":0,\"maximum\":100,\"unit\":\"%\""},
         };
-        const std::uint32_t caps = isMatterDevice(d.proto) ? effectiveMatterCaps(d, m) : m->hap_bindings->cap_mask;
+        const std::uint32_t caps = effectiveCapsFor(d, m);
         for (const auto &c : kCaps)
             if ((caps & c.bit) != 0U) emit(c.id, c.writable, c.extra);
         w.put(']');
@@ -120,6 +123,8 @@ HAUS_API_NOINLINE inline void writeExtraEndpointState(wire::Text &w, bool &f, co
     std::uint32_t caps = 0U;
     if (isMatterDevice(dev->proto)) caps = effectiveMatterCaps(*dev, meta);
     else if (dev->proto == HAUS_PROTO_HAP_IP && meta->hap_bindings != nullptr) caps = meta->hap_bindings->cap_mask;
+    else if (dev->proto == HAUS_PROTO_MQTT && meta->mqtt_topics != nullptr && meta->mqtt_topics->cap_mask != 0U)
+        caps = meta->mqtt_topics->cap_mask;
     else return;
     if ((caps & matter::kCapLock) != 0U) {
         kvBool(w, f, "locked", s.reported[stateSlotForCap(*dev, meta, caps, matter::kCapLock, hap_map::kCharLockCur)] != 0);

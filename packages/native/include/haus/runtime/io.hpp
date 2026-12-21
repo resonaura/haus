@@ -82,9 +82,13 @@ inline bool snapshotIoTarget(const haus_hub_t &hub, std::uint32_t devId, haus_hu
             }
         }
     }
-    if (dev->proto == HAUS_PROTO_MQTT && meta->mqtt_topics != nullptr && meta->mqtt_topics->cmd_topic[0] != '\0') {
-        out.has_mqtt_topic = true;
-        copyStr(out.mqtt_cmd_topic, sizeof out.mqtt_cmd_topic, meta->mqtt_topics->cmd_topic);
+    if (dev->proto == HAUS_PROTO_MQTT && meta->mqtt_topics != nullptr) {
+        if (meta->mqtt_topics->cmd_topic[0] != '\0' || meta->mqtt_topics->level_cmd_topic[0] != '\0') {
+            out.has_mqtt_topic = true;
+            copyStr(out.mqtt_cmd_topic, sizeof out.mqtt_cmd_topic, meta->mqtt_topics->cmd_topic);
+            copyStr(out.mqtt_level_cmd_topic, sizeof out.mqtt_level_cmd_topic, meta->mqtt_topics->level_cmd_topic);
+        }
+        out.mqtt_cap_mask = meta->mqtt_topics->cap_mask;
     }
     return true;
 }
@@ -117,7 +121,7 @@ inline haus_io_outcome_t execTargetCommandUnlocked(const haus_hub_io_target_t &t
                                                    haus_hub_io_result_t *res = nullptr) {
     if (!t.valid) return HAUS_IO_FAIL_PERMANENT;
     const bool isMatter = isMatterProto(t.proto);
-    if (!isMatter && t.proto != HAUS_PROTO_HAP_IP &&
+    if (!isMatter && t.proto != HAUS_PROTO_HAP_IP && t.proto != HAUS_PROTO_MQTT &&
         ((cmdId == HAUS_CMD_SET_LEVEL && t.proto != HAUS_PROTO_WLED_HTTP) ||
          (cmdId != HAUS_CMD_SET_LEVEL && cmdId != HAUS_CMD_SET_ON_OFF && cmdId != HAUS_CMD_TOGGLE)))
         return HAUS_IO_FAIL_PERMANENT;
@@ -229,9 +233,37 @@ inline haus_io_outcome_t execTargetCommandUnlocked(const haus_hub_io_target_t &t
     case HAUS_PROTO_MQTT: {
         if (!t.has_mqtt_topic) return HAUS_IO_FAIL_PERMANENT;
         if (!t.mqtt_session || !t.mqtt_session->connected) return HAUS_IO_FAIL_BEFORE_SEND;
-        const auto *data = reinterpret_cast<const std::uint8_t *>(on ? "ON" : "OFF");
-        return haus_mqtt_publish(t.mqtt_session, t.mqtt_cmd_topic, data, on ? 2U : 3U, 1U, false)
-                   ? HAUS_IO_ACK : HAUS_IO_TIMEOUT_AMBIGUOUS;
+        if (cmdId == HAUS_CMD_SET_ON_OFF || cmdId == HAUS_CMD_TOGGLE) {
+            if (!t.mqtt_cmd_topic[0]) return HAUS_IO_FAIL_PERMANENT;
+            const auto *data = reinterpret_cast<const std::uint8_t *>(on ? "ON" : "OFF");
+            return haus_mqtt_publish(t.mqtt_session, t.mqtt_cmd_topic, data, on ? 2U : 3U, 1U, false)
+                       ? HAUS_IO_ACK : HAUS_IO_TIMEOUT_AMBIGUOUS;
+        }
+        if (cmdId == HAUS_CMD_SET_LEVEL || cmdId == HAUS_CMD_SET_COVER_POS || cmdId == HAUS_CMD_SET_FAN_SPEED ||
+            cmdId == HAUS_CMD_SET_COLOR_TEMP) {
+            char buf[64]{};
+            const char *topic = (cmdId == HAUS_CMD_SET_LEVEL && t.mqtt_level_cmd_topic[0]) ? t.mqtt_level_cmd_topic
+                                                                                           : t.mqtt_cmd_topic;
+            if (!topic[0]) return HAUS_IO_FAIL_PERMANENT;
+            int n = 0;
+            if (topic == t.mqtt_level_cmd_topic) {
+                n = std::snprintf(buf, sizeof buf, "%u", static_cast<unsigned>(level));
+            } else if (cmdId == HAUS_CMD_SET_LEVEL) {
+                n = std::snprintf(buf, sizeof buf, "{\"state\":\"%s\",\"brightness\":%u}", level > 0U ? "ON" : "OFF",
+                                  static_cast<unsigned>(level));
+            } else if (cmdId == HAUS_CMD_SET_COLOR_TEMP) {
+                n = std::snprintf(buf, sizeof buf, "{\"color_temp\":%ld}", static_cast<long>(arg));
+            } else if (cmdId == HAUS_CMD_SET_COVER_POS) {
+                n = std::snprintf(buf, sizeof buf, "{\"position\":%ld}", static_cast<long>(arg));
+            } else {
+                n = std::snprintf(buf, sizeof buf, "{\"speed\":%ld}", static_cast<long>(arg));
+            }
+            if (n <= 0 || static_cast<std::size_t>(n) >= sizeof buf) return HAUS_IO_FAIL_PERMANENT;
+            return haus_mqtt_publish(t.mqtt_session, topic, reinterpret_cast<const std::uint8_t *>(buf),
+                                     static_cast<std::size_t>(n), 1U, false)
+                       ? HAUS_IO_ACK : HAUS_IO_TIMEOUT_AMBIGUOUS;
+        }
+        return HAUS_IO_FAIL_PERMANENT;
     }
     default: return HAUS_IO_FAIL_PERMANENT;
     }
@@ -309,6 +341,8 @@ inline haus_io_outcome_t pollTargetUnlocked(const haus_hub_io_target_t &t, haus_
             ok = true;
         }
         break;
+    case HAUS_PROTO_MQTT:
+        return (t.mqtt_session != nullptr && t.mqtt_session->connected) ? HAUS_IO_ACK : HAUS_IO_FAIL_BEFORE_SEND;
     default: return HAUS_IO_FAIL_PERMANENT;
     }
     return ok ? HAUS_IO_CONFIRMED : HAUS_IO_TIMEOUT_AMBIGUOUS;

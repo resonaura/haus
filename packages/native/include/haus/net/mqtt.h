@@ -30,12 +30,22 @@ typedef struct {
     size_t payload_len;
     uint8_t qos;
     bool retain;
+    bool dup;
     uint16_t packet_id;
 } haus_mqtt_message_t;
 
 typedef struct {
+    const char *topic;
+    const uint8_t *payload;
+    size_t payload_len;
+    uint8_t qos;
+    bool retain;
+} haus_mqtt_will_t;
+
+typedef struct {
     haus_socket_t fd;
     const haus_tls_ops_t *tls;
+    bool (*tls_pending)(void *tls_ctx);
     bool connected;
     uint16_t next_pkt_id;
     uint16_t keepalive_s;
@@ -53,10 +63,16 @@ void haus_mqtt_init(haus_mqtt_client_t *c, uint16_t keepalive_s);
 bool haus_mqtt_connect(haus_mqtt_client_t *c, const haus_net_policy_t *policy,
                        const haus_net_addr_t *addr, const char *client_id, const char *username,
                        const char *password, const haus_tls_ops_t *tls, uint32_t timeout_ms);
+/** Extended connect with optional TLS SNI hostname, Last Will (LWT), and clean_session flag. */
+bool haus_mqtt_connect_ex(haus_mqtt_client_t *c, const haus_net_policy_t *policy,
+                          const haus_net_addr_t *addr, const char *sni_host, const char *client_id,
+                          const char *username, const char *password, const haus_mqtt_will_t *will,
+                          bool clean_session, const haus_tls_ops_t *tls, uint32_t timeout_ms);
 /** QoS 0 or 1 (waits for its PUBACK); the topic has no wildcards and is not empty. */
 bool haus_mqtt_publish(haus_mqtt_client_t *c, const char *topic, const uint8_t *payload,
                        size_t payload_len, uint8_t qos, bool retain);
 bool haus_mqtt_subscribe(haus_mqtt_client_t *c, const char *topic_filter, uint8_t qos);
+bool haus_mqtt_unsubscribe(haus_mqtt_client_t *c, const char *topic_filter);
 bool haus_mqtt_ping(haus_mqtt_client_t *c);
 /**
  * The held message if there is one; otherwise reads the next packet. True for a PUBLISH, in
@@ -64,6 +80,8 @@ bool haus_mqtt_ping(haus_mqtt_client_t *c);
  * connection.
  */
 bool haus_mqtt_poll(haus_mqtt_client_t *c, haus_mqtt_message_t *out_msg);
+/** Non-blocking poll: 1 message decoded, 0 nothing ready right now, -1 peer EOF or broken stream. */
+int haus_mqtt_poll_nonblock(haus_mqtt_client_t *c, haus_mqtt_message_t *out_msg);
 void haus_mqtt_disconnect(haus_mqtt_client_t *c);
 
 #ifdef __cplusplus
