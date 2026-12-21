@@ -17,6 +17,12 @@
 
 namespace haus::wire {
 
+#if defined(__GNUC__) || defined(__clang__)
+#define HAUS_WIRE_NOINLINE __attribute__((noinline))
+#else
+#define HAUS_WIRE_NOINLINE
+#endif
+
 inline constexpr std::size_t npos = std::string_view::npos;
 
 /** Text written into a span with a terminator, counting what did not fit, like snprintf. */
@@ -24,14 +30,14 @@ struct Text {
     std::span<char> out;
     std::size_t size = 0U;
 
-    constexpr void put(char c) {
+    HAUS_WIRE_NOINLINE constexpr void put(char c) {
         if (out.size() > 1U && size < out.size() - 1U) out[size] = c;
         ++size;
     }
-    constexpr void text(std::string_view s) {
+    HAUS_WIRE_NOINLINE constexpr void text(std::string_view s) {
         for (const char c : s) put(c);
     }
-    constexpr void decimal(std::uint64_t v) {
+    HAUS_WIRE_NOINLINE constexpr void decimal(std::uint64_t v) {
         char digits[20] = {};
         std::size_t n = 0;
         do digits[n++] = static_cast<char>('0' + v % 10U);
@@ -39,7 +45,7 @@ struct Text {
         while (n > 0U) put(digits[--n]);
     }
     /** The length written, or 0 when the text and its terminator did not fit. */
-    constexpr std::size_t finish() {
+    HAUS_WIRE_NOINLINE constexpr std::size_t finish() {
         if (out.empty()) return 0U;
         if (size >= out.size()) {
             out[out.size() - 1U] = '\0';

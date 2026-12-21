@@ -20,6 +20,12 @@
 
 namespace haus::api_detail {
 
+#if defined(__GNUC__) || defined(__clang__)
+#define HAUS_API_NOINLINE __attribute__((noinline))
+#else
+#define HAUS_API_NOINLINE
+#endif
+
 /* Captures up to 16 top-level scalar fields from a bounded JSON object body. */
 struct FlatJson {
     struct Entry {
@@ -62,30 +68,30 @@ struct FlatJson {
         e.set = true;
     }
 
-    const Entry *find(std::string_view k) const {
+    HAUS_API_NOINLINE const Entry *find(std::string_view k) const {
         for (std::size_t i = 0U; i < count; ++i)
             if (entries[i].set && std::string_view(entries[i].key) == k) return &entries[i];
         return nullptr;
     }
-    const char *str(std::string_view k) const {
+    HAUS_API_NOINLINE const char *str(std::string_view k) const {
         const auto *e = find(k);
         return (e != nullptr && e->kind == json::Scalar::String) ? e->val : nullptr;
     }
-    bool isBool(std::string_view k) const {
+    HAUS_API_NOINLINE bool isBool(std::string_view k) const {
         const auto *e = find(k);
         return e && (e->kind == json::Scalar::True || e->kind == json::Scalar::False);
     }
-    bool flag(std::string_view k, bool def = false) const {
+    HAUS_API_NOINLINE bool flag(std::string_view k, bool def = false) const {
         const auto *e = find(k);
         if (e == nullptr) return def;
         if (e->kind == json::Scalar::True) return true;
         if (e->kind == json::Scalar::False) return false;
         return def;
     }
-    bool optionalInt(std::string_view k, std::int64_t &out) const {
+    HAUS_API_NOINLINE bool optionalInt(std::string_view k, std::int64_t &out) const {
         return !find(k) || hasInt(k, out);
     }
-    bool hasInt(std::string_view k, std::int64_t &out) const {
+    HAUS_API_NOINLINE bool hasInt(std::string_view k, std::int64_t &out) const {
         const auto *e = find(k);
         if (e == nullptr || e->kind != json::Scalar::Number) return false;
         const auto v = wire::integer(e->val);
@@ -104,12 +110,6 @@ inline bool parseFlatJson(const char *body, std::size_t len, FlatJson &out) {
     if (r.feed(span, out) == json::Status::Malformed || r.status() == json::Status::TooDeep) return false;
     return r.finish(out) == json::Status::Done;
 }
-
-#if defined(__GNUC__) || defined(__clang__)
-#define HAUS_API_NOINLINE __attribute__((noinline))
-#else
-#define HAUS_API_NOINLINE
-#endif
 
 HAUS_API_NOINLINE inline void kvStr(wire::Text &w, bool &first, std::string_view k, std::string_view v) {
     if (!first) w.put(',');

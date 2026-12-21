@@ -31,45 +31,34 @@ concept Visitor = requires(V &v, std::string_view key, std::string_view text, Sc
 
 enum class Status : std::uint8_t { More, Done, Malformed, TooDeep };
 
-/** Bounded nesting depth and token length. */
-template <std::size_t Depth = 12U, std::size_t Token = 96U> class Reader {
-public:
-    constexpr Status status() const { return status_; }
+/** Non-templated RFC 8259 state machine shared across all (Depth, Token, Visitor) instantiations. */
+struct ReaderCore {
+    struct Callbacks {
+        void *ctx;
+        void (*open)(void *, std::string_view, bool);
+        void (*close)(void *, bool);
+        void (*scalar)(void *, std::string_view, Scalar, std::string_view, bool);
+    };
 
-    /** Feeds a chunk; after the top-level value only white space may follow. */
-    template <Visitor V> constexpr Status feed(std::span<const std::uint8_t> chunk, V &v) {
-        for (std::size_t i = 0; i < chunk.size(); ++i) {
-            const char c = static_cast<char>(chunk[i]);
-            if (status_ == Status::Done && !space(c)) status_ = Status::Malformed;
-            if (status_ != Status::More) continue;
-            step(c, v);
-        }
-        return status_;
-    }
-
-    /** After the last chunk: a bare top-level number ends with the document. */
-    template <Visitor V> constexpr Status finish(V &v) {
-        if (status_ == Status::More && mode_ == Mode::Number && depth_ == 0U) {
-            emit(v, Scalar::Number);
-            status_ = Status::Done;
-        }
-        if (status_ == Status::More) status_ = Status::Malformed;
-        return status_;
-    }
-
-private:
     enum class Mode : std::uint8_t { Value, String, Escape, Unicode, Number, Word, After, KeyOrEnd, Colon };
 
+    char *tokenBuf = nullptr;
+    char *keyBuf = nullptr;
+    bool *objectsBuf = nullptr;
+    std::size_t tokenCap = 0U, depthCap = 0U;
+    std::size_t len = 0U, keyLen = 0U, depth = 0U;
+    std::uint16_t code = 0U, high = 0U;
+    std::uint8_t hex = 0U;
+    Mode mode = Mode::Value;
+    Status status = Status::More;
+    bool cut = false, haveKey = false, keyPending = false, first = true;
+
     static constexpr bool space(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
-
-    constexpr void bad() { status_ = Status::Malformed; }
-
+    constexpr void bad() { status = Status::Malformed; }
     constexpr void put(char c) {
-        if (len_ < Token) token_[len_++] = c;
-        else cut_ = true;
+        if (len < tokenCap) tokenBuf[len++] = c;
+        else cut = true;
     }
-
-    /** A code point as UTF-8. */
     constexpr void utf8(std::uint32_t cp) {
         if (cp < 0x80U) return put(static_cast<char>(cp));
         if (cp < 0x800U) {
@@ -84,62 +73,55 @@ private:
         }
         put(static_cast<char>(0x80U | (cp & 0x3fU)));
     }
-
-    /** A high surrogate without its low half is U+FFFD. */
     constexpr void flushHigh() {
-        if (high_ == 0U) return;
-        high_ = 0U;
+        if (high == 0U) return;
+        high = 0U;
         utf8(0xfffdU);
     }
-
-    constexpr std::string_view text() const { return {token_.data(), len_}; }
-    constexpr std::string_view key() const { return haveKey_ ? std::string_view{key_.data(), keyLen_} : std::string_view{}; }
-
-    template <Visitor V> constexpr void emit(V &v, Scalar kind) {
-        v.scalar(key(), kind, text(), cut_);
-        len_ = 0U;
-        cut_ = false;
-        haveKey_ = false;
+    constexpr std::string_view text() const { return {tokenBuf, len}; }
+    constexpr std::string_view key() const {
+        return haveKey ? std::string_view{keyBuf, keyLen} : std::string_view{};
+    }
+    constexpr void afterValue() {
+        mode = depth == 0U ? Mode::Value : Mode::After;
+        if (depth == 0U) status = Status::Done;
+    }
+    constexpr void emit(const Callbacks &cb, Scalar kind) {
+        cb.scalar(cb.ctx, key(), kind, text(), cut);
+        len = 0U;
+        cut = false;
+        haveKey = false;
         afterValue();
     }
-
-    constexpr void afterValue() {
-        mode_ = depth_ == 0U ? Mode::Value : Mode::After;
-        if (depth_ == 0U) status_ = Status::Done;
-    }
-
-    template <Visitor V> constexpr void open(V &v, bool object) {
-        if (depth_ == Depth) {
-            status_ = Status::TooDeep;
+    constexpr void open(const Callbacks &cb, bool object) {
+        if (depth == depthCap) {
+            status = Status::TooDeep;
             return;
         }
-        v.open(key(), object);
-        haveKey_ = false;
-        objects_[depth_++] = object;
-        mode_ = object ? Mode::KeyOrEnd : Mode::Value;
-        first_ = true;
+        cb.open(cb.ctx, key(), object);
+        haveKey = false;
+        objectsBuf[depth++] = object;
+        mode = object ? Mode::KeyOrEnd : Mode::Value;
+        first = true;
     }
-
-    template <Visitor V> constexpr void close(V &v, bool object) {
-        if (depth_ == 0U || objects_[depth_ - 1U] != object) return bad();
-        --depth_;
-        v.close(object);
+    constexpr void close(const Callbacks &cb, bool object) {
+        if (depth == 0U || objectsBuf[depth - 1U] != object) return bad();
+        --depth;
+        cb.close(cb.ctx, object);
         afterValue();
     }
-
-    constexpr bool numberChar(char c) const {
+    static constexpr bool numberChar(char c) {
         return (c >= '0' && c <= '9') || c == '-' || c == '+' || c == '.' || c == 'e' || c == 'E';
     }
-
-    /** RFC 8259's number grammar over the collected token. */
     constexpr bool numberValid() const {
         const std::string_view t = text();
         std::size_t i = 0U;
-        if (cut_ || t.empty()) return false;
+        if (cut || t.empty()) return false;
         if (t[i] == '-') ++i;
         if (i == t.size()) return false;
         if (t[i] == '0') ++i;
-        else if (t[i] >= '1' && t[i] <= '9') while (i < t.size() && t[i] >= '0' && t[i] <= '9') ++i;
+        else if (t[i] >= '1' && t[i] <= '9')
+            while (i < t.size() && t[i] >= '0' && t[i] <= '9') ++i;
         else return false;
         if (i < t.size() && t[i] == '.') {
             const std::size_t from = ++i;
@@ -155,104 +137,101 @@ private:
         }
         return i == t.size();
     }
-
-    /** A value starts with `c`. */
-    template <Visitor V> constexpr void value(char c, V &v) {
-        if (c == '{') return open(v, true);
-        if (c == '[') return open(v, false);
+    constexpr void value(char c, const Callbacks &cb) {
+        if (c == '{') return open(cb, true);
+        if (c == '[') return open(cb, false);
         if (c == '"') {
-            mode_ = Mode::String;
+            mode = Mode::String;
             return;
         }
         if (c == '-' || (c >= '0' && c <= '9')) {
-            mode_ = Mode::Number;
+            mode = Mode::Number;
             put(c);
             return;
         }
         if (c == 't' || c == 'f' || c == 'n') {
-            mode_ = Mode::Word;
+            mode = Mode::Word;
             put(c);
             return;
         }
         bad();
     }
-
-    template <Visitor V> constexpr void word(V &v) {
+    constexpr void word(const Callbacks &cb) {
         const std::string_view t = text();
-        if (t == "true") emit(v, Scalar::True);
-        else if (t == "false") emit(v, Scalar::False);
-        else if (t == "null") emit(v, Scalar::Null);
+        if (t == "true") emit(cb, Scalar::True);
+        else if (t == "false") emit(cb, Scalar::False);
+        else if (t == "null") emit(cb, Scalar::Null);
         else bad();
     }
-
-    template <Visitor V> constexpr void endString(V &v) {
-        if (keyPending_) { // the string was a key
-            keyPending_ = false;
-            if (cut_) return bad(); // keys are short in every document read here
-            for (std::size_t i = 0; i < len_; ++i) key_[i] = token_[i];
-            keyLen_ = len_;
-            haveKey_ = true;
-            len_ = 0U;
-            mode_ = Mode::Colon;
+    constexpr void endString(const Callbacks &cb) {
+        if (keyPending) {
+            keyPending = false;
+            if (cut) return bad();
+            for (std::size_t i = 0; i < len; ++i) keyBuf[i] = tokenBuf[i];
+            keyLen = len;
+            haveKey = true;
+            len = 0U;
+            mode = Mode::Colon;
             return;
         }
-        emit(v, Scalar::String);
+        emit(cb, Scalar::String);
     }
-
-    template <Visitor V> constexpr void step(char c, V &v) {
-        switch (mode_) {
+    HAUS_WIRE_NOINLINE constexpr void step(char c, const Callbacks &cb) {
+        switch (mode) {
         case Mode::Value:
             if (space(c)) return;
-            if (c == ']' && first_ && depth_ > 0U && !objects_[depth_ - 1U]) return close(v, false);
-            first_ = false;
-            return value(c, v);
+            if (c == ']' && first && depth > 0U && !objectsBuf[depth - 1U]) return close(cb, false);
+            first = false;
+            return value(c, cb);
         case Mode::KeyOrEnd:
             if (space(c)) return;
-            if (c == '}' && first_) return close(v, true);
+            if (c == '}' && first) return close(cb, true);
             if (c != '"') return bad();
-            first_ = false;
-            keyPending_ = true;
-            mode_ = Mode::String;
+            first = false;
+            keyPending = true;
+            mode = Mode::String;
             return;
         case Mode::Colon:
             if (space(c)) return;
             if (c != ':') return bad();
-            mode_ = Mode::Value;
-            first_ = false;
+            mode = Mode::Value;
+            first = false;
             return;
         case Mode::After:
             if (space(c)) return;
             if (c == ',') {
-                const bool object = objects_[depth_ - 1U];
-                mode_ = object ? Mode::KeyOrEnd : Mode::Value;
-                first_ = false;
+                const bool object = objectsBuf[depth - 1U];
+                mode = object ? Mode::KeyOrEnd : Mode::Value;
+                first = false;
                 return;
             }
-            if (c == '}' || c == ']') return close(v, c == '}');
+            if (c == '}' || c == ']') return close(cb, c == '}');
             return bad();
         case Mode::String:
             if (c == '\\') {
-                mode_ = Mode::Escape;
+                mode = Mode::Escape;
                 return;
             }
             flushHigh();
-            if (c == '"') return endString(v);
+            if (c == '"') return endString(cb);
             if (static_cast<unsigned char>(c) < 0x20U) return bad();
             return put(c);
         case Mode::Escape:
-            mode_ = Mode::String;
+            mode = Mode::String;
             if (c != 'u') flushHigh();
             switch (c) {
-            case '"': case '\\': case '/': return put(c);
+            case '"':
+            case '\\':
+            case '/': return put(c);
             case 'b': return put('\b');
             case 'f': return put('\f');
             case 'n': return put('\n');
             case 'r': return put('\r');
             case 't': return put('\t');
             case 'u':
-                mode_ = Mode::Unicode;
-                hex_ = 0U;
-                code_ = 0U;
+                mode = Mode::Unicode;
+                hex = 0U;
+                code = 0U;
                 return;
             default: return bad();
             }
@@ -262,53 +241,103 @@ private:
                           : c >= 'A' && c <= 'F' ? c - 'A' + 10
                                                  : -1;
             if (d < 0) return bad();
-            code_ = static_cast<std::uint16_t>((static_cast<unsigned>(code_) << 4U) | static_cast<unsigned>(d));
-            if (++hex_ < 4U) return;
-            mode_ = Mode::String;
-            if (code_ >= 0xd800U && code_ <= 0xdbffU) { // a high surrogate waits for its pair
+            code = static_cast<std::uint16_t>((static_cast<unsigned>(code) << 4U) | static_cast<unsigned>(d));
+            if (++hex < 4U) return;
+            mode = Mode::String;
+            if (code >= 0xd800U && code <= 0xdbffU) {
                 flushHigh();
-                high_ = code_;
+                high = code;
                 return;
             }
-            if (code_ >= 0xdc00U && code_ <= 0xdfffU) {
-                if (high_ == 0U) return utf8(0xfffdU);
-                const std::uint32_t cp = 0x10000U + ((static_cast<std::uint32_t>(high_) - 0xd800U) << 10U) +
-                                         (static_cast<std::uint32_t>(code_) - 0xdc00U);
-                high_ = 0U;
+            if (code >= 0xdc00U && code <= 0xdfffU) {
+                if (high == 0U) return utf8(0xfffdU);
+                const std::uint32_t cp = 0x10000U + ((static_cast<std::uint32_t>(high) - 0xd800U) << 10U) +
+                                         (static_cast<std::uint32_t>(code) - 0xdc00U);
+                high = 0U;
                 return utf8(cp);
             }
             flushHigh();
-            return utf8(code_);
+            return utf8(code);
         }
         case Mode::Number:
             if (numberChar(c)) return put(c);
             if (!numberValid()) return bad();
-            emit(v, Scalar::Number);
-            if (status_ == Status::More) step(c, v); // the byte that ended the number
+            emit(cb, Scalar::Number);
+            if (status == Status::More) step(c, cb);
             else if (!space(c)) bad();
             return;
         case Mode::Word:
             if (c >= 'a' && c <= 'z') return put(c);
-            word(v);
-            if (status_ == Status::More) step(c, v);
-            else if (status_ == Status::Done && !space(c)) bad();
+            word(cb);
+            if (status == Status::More) step(c, cb);
+            else if (status == Status::Done && !space(c)) bad();
             return;
         }
+    }
+    HAUS_WIRE_NOINLINE constexpr Status feed(std::span<const std::uint8_t> chunk, const Callbacks &cb) {
+        for (std::size_t i = 0; i < chunk.size(); ++i) {
+            const char c = static_cast<char>(chunk[i]);
+            if (status == Status::Done && !space(c)) status = Status::Malformed;
+            if (status != Status::More) continue;
+            step(c, cb);
+        }
+        return status;
+    }
+    HAUS_WIRE_NOINLINE constexpr Status finish(const Callbacks &cb) {
+        if (status == Status::More && mode == Mode::Number && depth == 0U) {
+            emit(cb, Scalar::Number);
+            status = Status::Done;
+        }
+        if (status == Status::More) status = Status::Malformed;
+        return status;
+    }
+};
+
+/** Bounded nesting depth and token length. */
+template <std::size_t Depth = 12U, std::size_t Token = 96U> class Reader {
+public:
+    constexpr Status status() const { return core_.status; }
+
+    /** Feeds a chunk; after the top-level value only white space may follow. */
+    template <Visitor V> constexpr Status feed(std::span<const std::uint8_t> chunk, V &v) {
+        bind();
+        return core_.feed(chunk, callbacks(v));
+    }
+
+    /** After the last chunk: a bare top-level number ends with the document. */
+    template <Visitor V> constexpr Status finish(V &v) {
+        bind();
+        return core_.finish(callbacks(v));
+    }
+
+private:
+    constexpr void bind() {
+        core_.tokenBuf = token_.data();
+        core_.keyBuf = key_.data();
+        core_.objectsBuf = objects_.data();
+        core_.tokenCap = Token;
+        core_.depthCap = Depth;
+    }
+
+    template <Visitor V> static constexpr ReaderCore::Callbacks callbacks(V &v) {
+        return {
+            &v,
+            [](void *p, std::string_view k, bool obj) { static_cast<V *>(p)->open(k, obj); },
+            [](void *p, bool obj) { static_cast<V *>(p)->close(obj); },
+            [](void *p, std::string_view k, Scalar s, std::string_view t, bool c) {
+                static_cast<V *>(p)->scalar(k, s, t, c);
+            },
+        };
     }
 
     std::array<char, Token> token_{};
     std::array<char, Token> key_{};
     std::array<bool, Depth> objects_{};
-    std::size_t len_ = 0U, keyLen_ = 0U, depth_ = 0U;
-    std::uint16_t code_ = 0U, high_ = 0U;
-    std::uint8_t hex_ = 0U;
-    Mode mode_ = Mode::Value;
-    Status status_ = Status::More;
-    bool cut_ = false, haveKey_ = false, keyPending_ = false, first_ = true;
+    ReaderCore core_{};
 };
 
 /** Appends `s` as a JSON string, quotes included; control characters become \u escapes. */
-constexpr void string(wire::Text &w, std::string_view s) {
+HAUS_WIRE_NOINLINE constexpr void string(wire::Text &w, std::string_view s) {
     constexpr std::string_view kHex = "0123456789abcdef";
     w.put('"');
     for (const char c : s) {
