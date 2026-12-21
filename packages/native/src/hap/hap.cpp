@@ -27,6 +27,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <new>
 #include <optional>
@@ -193,10 +194,7 @@ bool isCameraAdvert(const haus_hap_advert_t &ad) {
 }
 
 haus_socket_t openHapSocket(const haus_net_policy_t *policy, const haus_net_addr_t *addr, haus_hap_error_t *err) {
-    if (!haus_net_policy_check(policy, addr, HAUS_NET_CAP_HAP)) {
-        abi::report(err, HAUS_HAP_POLICY);
-        return HAUS_INVALID_SOCKET;
-    }
+    if (!haus_net_policy_check(policy, addr, HAUS_NET_CAP_HAP)) { abi::report(err, HAUS_HAP_POLICY); return HAUS_INVALID_SOCKET; }
     const haus_socket_t fd = haus_net_tcp_connect(policy, addr, HAUS_NET_CAP_HAP, kHapTimeoutMs);
     if (!haus_socket_valid(fd)) abi::report(err, HAUS_HAP_TRANSPORT);
     return fd;
@@ -206,21 +204,20 @@ bool putOne(haus_hap_session_t *s, uint64_t aid, uint64_t iid, const haus_hap_va
             haus_hap_error_t *err) {
     SessionState *st = active(s, err);
     if (st == nullptr) return false;
-    std::array<char, 1024> body{};
-    const std::size_t n = writeBody(aid, iid, value, ev, body);
-    if (n == 0U) return failFault(err, HAUS_HAP_INPUT);
+    const bool large = value != nullptr && value->kind == HAUS_HAP_VALUE_STRING && value->text_len > 64U;
+    std::array<char, 192> smallBody{};
+    char *heapBody = large ? static_cast<char *>(std::malloc(1024U)) : nullptr;
+    if (large && heapBody == nullptr) return failFault(err, HAUS_HAP_TRANSPORT);
+    const std::span<char> buf = large ? std::span<char>(heapBody, 1024U) : std::span<char>(smallBody);
+    const std::size_t n = writeBody(aid, iid, value, ev, buf);
+    if (n == 0U) { std::free(heapBody); return failFault(err, HAUS_HAP_INPUT); }
     PutCapture cap{aid, iid, false, status::kMissing};
     const auto r = exchange(st->session, st->reader, "PUT", "/characteristics", st->host.view(),
-                            std::span<const char>(body.data(), n), ItemSink{PutCapture::onItem, &cap}, eventSink(*st));
+                            std::span<const char>(buf.data(), n), ItemSink{PutCapture::onItem, &cap}, eventSink(*st));
+    std::free(heapBody);
     if (!r) return finishSession(*st, r, err);
-    if (*r == 204U) {
-        abi::report(err, HAUS_HAP_OK);
-        return true;
-    }
-    if (!cap.seen) {
-        abi::report(err, Error{Fault::Malformed, 0U, *r, 0U, status::kMissing});
-        return false;
-    }
+    if (*r == 204U) { abi::report(err, HAUS_HAP_OK); return true; }
+    if (!cap.seen) { abi::report(err, Error{Fault::Malformed, 0U, *r, 0U, status::kMissing}); return false; }
     if (cap.itemStatus != status::kSuccess) {
         abi::report(err, Error{Fault::Accessory, 0U, *r, 0U, cap.itemStatus});
         return false;
@@ -426,18 +423,20 @@ bool haus_hap_read(haus_hap_session_t *s, const uint64_t (*ids)[2], size_t count
     SessionState *st = active(s, err);
     if (st == nullptr) return false;
     if (ids == nullptr || count == 0U || fn == nullptr) return failFault(err, HAUS_HAP_INPUT);
-    std::array<char, 512> path{};
+    const bool large = count > 8U;
+    std::array<char, 128> smallPath{};
+    char *heapPath = large ? static_cast<char *>(std::malloc(512U)) : nullptr;
+    if (large && heapPath == nullptr) return failFault(err, HAUS_HAP_TRANSPORT);
+    const std::span<char> pathBuf = large ? std::span<char>(heapPath, 512U) : std::span<char>(smallPath);
     const std::size_t pathLen = readPath(
         count, [&](std::size_t i) -> std::pair<std::uint64_t, std::uint64_t> { return {ids[i][0], ids[i][1]}; },
-        path);
-    if (pathLen == 0U) return failFault(err, HAUS_HAP_INPUT);
-    const auto r = exchange(st->session, st->reader, "GET", std::string_view(path.data(), pathLen), st->host.view(), {},
+        pathBuf);
+    if (pathLen == 0U) { std::free(heapPath); return failFault(err, HAUS_HAP_INPUT); }
+    const auto r = exchange(st->session, st->reader, "GET", std::string_view(pathBuf.data(), pathLen), st->host.view(), {},
                             ItemSink{fn, ctx}, eventSink(*st));
+    std::free(heapPath);
     if (!r) return finishSession(*st, r, err);
-    if (*r == 204U) {
-        drop(*st);
-        return failFault(err, HAUS_HAP_MALFORMED);
-    }
+    if (*r == 204U) { drop(*st); return failFault(err, HAUS_HAP_MALFORMED); }
     abi::report(err, HAUS_HAP_OK);
     return true;
 }

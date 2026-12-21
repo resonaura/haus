@@ -422,6 +422,33 @@ int main() {
     assert(statesJson.find("\"level\":200") != std::string::npos);
     assert(statesJson.find("\"temperatureCentiC\":2150") != std::string::npos);
 
+    // 8b. Wave 2G.2 §2 Finding 3 & 4: Illuminance log lux conversion + Hue/Sat atomic RMW preservation
+    {
+        int32_t lux = -1;
+        assert(haus::matter::illuminanceMeasuredToLux(0U, lux) && lux == 0);
+        assert(!haus::matter::illuminanceMeasuredToLux(0xFFFFU, lux));
+        assert(haus::matter::illuminanceMeasuredToLux(1U, lux) && lux == 1);
+        assert(haus::matter::illuminanceMeasuredToLux(10001U, lux) && lux == 10);
+        assert(haus::matter::illuminanceMeasuredToLux(20001U, lux) && lux == 100);
+        assert(haus::matter::illuminanceMeasuredToLux(30001U, lux) && lux == 1000);
+        assert(haus::matter::illuminanceMeasuredToLux(40001U, lux) && lux == 10000);
+        assert(haus::matter::illuminanceMeasuredToLux(65534U, lux) && lux >= 3570000 && lux <= 3580000);
+        const uint8_t hsvSlot = haus::matter::propSlotForCap(
+            haus::matter::kCapOnOff | haus::matter::kCapLevel | haus::matter::kCapColorTemp | haus::matter::kCapColorHsv,
+            haus::matter::kCapColorHsv);
+        assert(haus_hub_report_matter_attr(hub, comboNodeId, 1U, hsvSlot,
+                                           haus::matter::kColorHsvPatchHue | (180 << 8), 2700ULL, 2700ULL));
+        assert(haus_hub_report_matter_attr(hub, comboNodeId, 1U, hsvSlot,
+                                           haus::matter::kColorHsvPatchSat | 75, 2701ULL, 2701ULL));
+        assert(haus_hub_report_matter_attr(hub, comboNodeId, 1U, hsvSlot,
+                                           haus::matter::kColorHsvPatchHue | (240 << 8), 2702ULL, 2702ULL));
+        auto *ep1Slot = haus_state_find_or_alloc(&hub->state, 1U);
+        assert(ep1Slot != nullptr && ep1Slot->reported[hsvSlot] == ((240 << 8) | 75));
+        assert(haus_hub_report_matter_attr(hub, comboNodeId, 1U, hsvSlot,
+                                           haus::matter::kColorHsvPatchSat | 42, 2703ULL, 2703ULL));
+        assert(ep1Slot->reported[hsvSlot] == ((240 << 8) | 42));
+    }
+
     // Peer IP update persists
     const haus_net_addr_t movedIp = haus_addr_ipv4(192U, 168U, 1U, 199U, 5540U);
     assert(haus_hub_update_matter_peer_addr(hub, comboNodeId, &movedIp));

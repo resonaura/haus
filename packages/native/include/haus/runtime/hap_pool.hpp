@@ -142,12 +142,17 @@ inline void dispatchHapStagedEvents(haus_hub_t &h, std::size_t peerIdx, const ha
             const std::uint64_t aid = m->hap_aid != 0U ? m->hap_aid : 1U;
             if (aid != evs[e].aid) continue;
             std::uint8_t propSlot = 0xFFU;
+            hap_map::Binding matched{};
+            matched.char_type = hap_map::kCharOn;
+            matched.prop_slot = HAUS_PROP_ON_OFF;
             if (m->hap_bindings != nullptr && m->hap_bindings->count > 0U) {
                 const std::uint8_t lim =
                     m->hap_bindings->count <= HAUS_HAP_MAX_BINDINGS ? m->hap_bindings->count : HAUS_HAP_MAX_BINDINGS;
                 for (std::uint8_t k = 0U; k < lim; ++k) {
                     if (m->hap_bindings->items[k].iid == evs[e].iid) {
                         propSlot = m->hap_bindings->items[k].prop_slot;
+                        matched.char_type = m->hap_bindings->items[k].char_type;
+                        matched.prop_slot = propSlot;
                         break;
                     }
                 }
@@ -155,12 +160,24 @@ inline void dispatchHapStagedEvents(haus_hub_t &h, std::size_t peerIdx, const ha
                 propSlot = HAUS_PROP_ON_OFF;
             }
             if (propSlot < HAUS_STATE_FIELDS_PER_EP) {
+                std::int32_t outVal = evs[e].value;
+                if (evs[e].is_raw) {
+                    haus_hap_value_t rv{};
+                    rv.kind = static_cast<haus_hap_value_kind_t>(evs[e].raw_kind);
+                    rv.flag = evs[e].raw_flag;
+                    rv.integer = evs[e].raw_int;
+                    rv.text = evs[e].raw_text;
+                    rv.text_len = std::strlen(evs[e].raw_text);
+                    const auto conv = hap_map::hapValueToHaus(matched, rv);
+                    if (!conv) break;
+                    outVal = *conv;
+                }
                 haus_state_event_t sev{};
                 sev.kind = HAUS_STATE_EV_DEVICE;
                 sev.origin_kind = 2U;
                 sev.property_id = propSlot;
                 sev.device_id = d.device_id;
-                sev.value = evs[e].value;
+                sev.value = outVal;
                 sev.event_ts_ms = nowMs;
                 (void)enqueueStateEventImpl(h, sev);
                 break;

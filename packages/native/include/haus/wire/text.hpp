@@ -37,6 +37,10 @@ struct Text {
     HAUS_WIRE_NOINLINE constexpr void text(std::string_view s) {
         for (const char c : s) put(c);
     }
+    HAUS_WIRE_NOINLINE constexpr void text(const char *s) {
+        if (s != nullptr)
+            for (; *s != '\0'; ++s) put(*s);
+    }
     HAUS_WIRE_NOINLINE constexpr void decimal(std::uint64_t v) {
         char digits[20] = {};
         std::size_t n = 0;
@@ -87,7 +91,7 @@ constexpr bool plain(std::string_view s) {
  * The decimal number at the start of `s`, read as strtol reads one: blanks, a sign, then digits;
  * what follows them is ignored. Nullopt without a digit; saturates at the int64 limits.
  */
-constexpr std::optional<std::int64_t> integer(std::string_view s) {
+HAUS_WIRE_NOINLINE constexpr std::optional<std::int64_t> integer(std::string_view s) {
     std::size_t i = 0;
     while (i < s.size() && (s[i] == ' ' || (s[i] >= '\t' && s[i] <= '\r'))) ++i;
     bool negative = false;

@@ -50,7 +50,7 @@ HAUS_API_NOINLINE inline bool handleDomainCrud(haus_hub_t &hub, std::string_view
     std::string_view strId;
 
     // Endpoints view (GET /api/endpoints)
-    if (method == "GET" && path == "/api/endpoints") {
+    if (routeIs(method, path, "GET", "/api/endpoints")) {
         w.text("{\"endpoints\":[");
         bool first = true;
         for (const auto &d : hub.devices.slots) {
@@ -68,9 +68,7 @@ HAUS_API_NOINLINE inline bool handleDomainCrud(haus_hub_t &hub, std::string_view
             w.put('}');
         }
         w.text("]}");
-        res.status = 200U;
-        res.body_len = w.finish();
-        return true;
+        return finishJson(res, w);
     }
 
     // Room update & delete (PATCH/DELETE /api/rooms/:id)
@@ -88,9 +86,7 @@ HAUS_API_NOINLINE inline bool handleDomainCrud(haus_hub_t &hub, std::string_view
             }
             w.text("{\"deleted\":true");
             finishRegistryMutation(w, hub);
-            res.status = 200U;
-            res.body_len = w.finish();
-            return true;
+            return finishJson(res, w);
         }
         const char *name = body.str("name");
         if (name == nullptr || !haus_hub_room_upsert(&hub, idBuf, name)) {
@@ -100,13 +96,11 @@ HAUS_API_NOINLINE inline bool handleDomainCrud(haus_hub_t &hub, std::string_view
         w.text("{\"saved\":true,\"id\":");
         json::string(w, idBuf);
         finishRegistryMutation(w, hub);
-        res.status = 200U;
-        res.body_len = w.finish();
-        return true;
+        return finishJson(res, w);
     }
 
     // Groups CRUD (/api/groups, /api/groups/:id)
-    if (method == "GET" && path == "/api/groups") {
+    if (routeIs(method, path, "GET", "/api/groups")) {
         w.text("{\"groups\":[");
         bool first = true;
         if (hub.groups != nullptr) {
@@ -128,11 +122,9 @@ HAUS_API_NOINLINE inline bool handleDomainCrud(haus_hub_t &hub, std::string_view
             }
         }
         w.text("]}");
-        res.status = 200U;
-        res.body_len = w.finish();
-        return true;
+        return finishJson(res, w);
     }
-    if ((method == "POST" && path == "/api/groups") ||
+    if (routeIs(method, path, "POST", "/api/groups") ||
         ((method == "PATCH" || method == "DELETE") && pathSuffixId(path, "/api/groups/", strId))) {
         char idBuf[HAUS_HUB_ROOM_ID_MAX]{};
         if (method == "POST") {
@@ -155,9 +147,7 @@ HAUS_API_NOINLINE inline bool handleDomainCrud(haus_hub_t &hub, std::string_view
                 return true;
             }
             w.text("{\"deleted\":true}");
-            res.status = 200U;
-            res.body_len = w.finish();
-            return true;
+            return finishJson(res, w);
         }
         haus_hub_group_t grp{};
         copyBounded(grp.group_id, sizeof grp.group_id, idBuf);
@@ -173,20 +163,18 @@ HAUS_API_NOINLINE inline bool handleDomainCrud(haus_hub_t &hub, std::string_view
         w.text("{\"saved\":true,\"id\":");
         json::string(w, grp.group_id);
         w.put('}');
-        res.status = method == "POST" ? 201U : 200U;
-        res.body_len = w.finish();
-        return true;
+        return finishJson(res, w, method == "POST" ? 201U : 200U);
     }
 
     // Scenes CRUD + activate (/api/scenes, /api/scenes/:id, /api/scenes/:id/activate)
     const auto configHead = hub.store.next_seq ? hub.store.next_seq - 1U : 0U;
     Page page{};
-    if (method == "GET" && (path == "/api/scenes" || path == "/api/automations") &&
+    if ((routeIs(method, path, "GET", "/api/scenes") || routeIs(method, path, "GET", "/api/automations")) &&
         !page.begin(req.query ? req.query : "", configHead, 500U)) {
         writeError(res, 409U, "snapshot_changed");
         return true;
     }
-    if (method == "GET" && path == "/api/scenes") {
+    if (routeIs(method, path, "GET", "/api/scenes")) {
         w.text("{\"scenes\":[");
         bool first = true;
         for (std::size_t i = 0U; i < HAUS_MAX_SCENES; ++i) {
@@ -218,7 +206,7 @@ HAUS_API_NOINLINE inline bool handleDomainCrud(haus_hub_t &hub, std::string_view
         page.finish(w, configHead, res);
         return true;
     }
-    if ((method == "POST" && path == "/api/scenes") ||
+    if (routeIs(method, path, "POST", "/api/scenes") ||
         ((method == "PATCH" || method == "DELETE") && pathPrefixId(path, "/api/scenes/", "", numId))) {
         if (method == "DELETE") {
             if (!haus_hub_scene_delete(&hub, numId)) {
@@ -226,9 +214,7 @@ HAUS_API_NOINLINE inline bool handleDomainCrud(haus_hub_t &hub, std::string_view
                 return true;
             }
             w.text("{\"deleted\":true}");
-            res.status = 200U;
-            res.body_len = w.finish();
-            return true;
+            return finishJson(res, w);
         }
         if (method == "PATCH") {
             bool exists = false;
@@ -278,12 +264,10 @@ HAUS_API_NOINLINE inline bool handleDomainCrud(haus_hub_t &hub, std::string_view
         w.text("{\"id\":");
         w.decimal(sc.scene_id);
         w.text(",\"saved\":true}");
-        res.status = method == "POST" ? 201U : 200U;
-        res.body_len = w.finish();
-        return true;
+        return finishJson(res, w, method == "POST" ? 201U : 200U);
     }
 
-    if (method == "GET" && path == "/api/commissioning/integrations") {
+    if (routeIs(method, path, "GET", "/api/commissioning/integrations")) {
         w.text("{\"entries\":[");
         bool first = true;
         for (const auto &d : hub.devices.slots) {
@@ -303,15 +287,13 @@ HAUS_API_NOINLINE inline bool handleDomainCrud(haus_hub_t &hub, std::string_view
             w.put('}');
         }
         w.text("]}");
-        res.status = 200U;
-        res.body_len = w.finish();
-        return true;
+        return finishJson(res, w);
     }
 
     if (handleRules(hub, method, path, body, res, page, configHead, w)) return true;
 
     // Schedules CRUD (/api/schedules, /api/schedules/:id)
-    if (method == "GET" && path == "/api/schedules") {
+    if (routeIs(method, path, "GET", "/api/schedules")) {
         w.text("{\"schedules\":[");
         bool first = true;
         if (hub.schedules != nullptr) {
@@ -332,11 +314,9 @@ HAUS_API_NOINLINE inline bool handleDomainCrud(haus_hub_t &hub, std::string_view
             }
         }
         w.text("]}");
-        res.status = 200U;
-        res.body_len = w.finish();
-        return true;
+        return finishJson(res, w);
     }
-    if ((method == "POST" && path == "/api/schedules") ||
+    if (routeIs(method, path, "POST", "/api/schedules") ||
         ((method == "PATCH" || method == "DELETE") && pathPrefixId(path, "/api/schedules/", "", numId))) {
         if (method == "DELETE") {
             if (!haus_hub_schedule_delete(&hub, numId)) {
@@ -344,9 +324,7 @@ HAUS_API_NOINLINE inline bool handleDomainCrud(haus_hub_t &hub, std::string_view
                 return true;
             }
             w.text("{\"deleted\":true}");
-            res.status = 200U;
-            res.body_len = w.finish();
-            return true;
+            return finishJson(res, w);
         }
         if (method == "PATCH") {
             bool exists = false;
@@ -383,9 +361,7 @@ HAUS_API_NOINLINE inline bool handleDomainCrud(haus_hub_t &hub, std::string_view
         w.text("{\"id\":");
         w.decimal(sc.schedule_id);
         w.text(",\"saved\":true}");
-        res.status = method == "POST" ? 201U : 200U;
-        res.body_len = w.finish();
-        return true;
+        return finishJson(res, w, method == "POST" ? 201U : 200U);
     }
 
     return false;

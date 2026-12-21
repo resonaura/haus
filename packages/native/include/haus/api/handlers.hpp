@@ -25,11 +25,27 @@ inline const char *roleName(haus_client_role_t r) {
     }
 }
 
-inline bool handlePublicAuth(haus_hub_t &hub, std::string_view method, std::string_view path,
-                             const haus_api_request_t &req, const FlatJson &body, const haus_client_session_t *caller,
-                             std::uint64_t nowMs, haus_api_response_t &res) {
+HAUS_API_NOINLINE inline bool writeSessionCreds(wire::Text &w, const char *prefix, const haus_session_creds_t &creds,
+                                                std::uint64_t nowMs, haus_api_response_t &res) {
+    w.text(prefix);
+    bool f = true;
+    kvStr(w, f, "sessionId", creds.session_id);
+    kvStr(w, f, "sessionToken", creds.session_token);
+    kvStr(w, f, "refreshToken", creds.refresh_token);
+    kvStr(w, f, "role", roleName(creds.role));
+    kvU64(w, f, "expiresAt", creds.expires_ms);
+    kvU64(w, f, "expiresInMs", creds.expires_ms - nowMs);
+    if (creds.expires_wall_s > 0U) kvU64(w, f, "expiresAtWall", creds.expires_wall_s);
+    w.text("}}");
+    return finishJson(res, w);
+}
+
+HAUS_API_NOINLINE inline bool handlePublicAuth(haus_hub_t &hub, std::string_view method, std::string_view path,
+                                               const haus_api_request_t &req, const FlatJson &body,
+                                               const haus_client_session_t *caller, std::uint64_t nowMs,
+                                               haus_api_response_t &res) {
     wire::Text w{std::span<char>(res.body, sizeof res.body)};
-    if (method == "GET" && path == "/api/auth/identity") {
+    if (routeIs(method, path, "GET", "/api/auth/identity")) {
         w.text("{\"hub\":{");
         bool f = true;
         kvStr(w, f, "hubId", hub.auth.identity.hub_id);
@@ -46,11 +62,9 @@ inline bool handlePublicAuth(haus_hub_t &hub, std::string_view method, std::stri
         w.text("},\"capabilities\":{\"schema\":\"haus.capabilities.v1\",\"schemaVersion\":1,\"revision\":");
         w.decimal(hub.caps_rev);
         w.text("}}");
-        res.status = 200U;
-        res.body_len = w.finish();
-        return true;
+        return finishJson(res, w);
     }
-    if (method == "POST" && path == "/api/provisioning/wifi") {
+    if (routeIs(method, path, "POST", "/api/provisioning/wifi")) {
         const char *ssid = body.str("ssid"), *pass = body.str("password"), *pop = body.str("pop");
         const bool admin = caller != nullptr && caller->role == HAUS_ROLE_ADMIN;
         if (ssid == nullptr || pass == nullptr) {
@@ -72,11 +86,9 @@ inline bool handlePublicAuth(haus_hub_t &hub, std::string_view method, std::stri
         w.text("{\"provisioned\":true,\"ssid\":");
         json::string(w, hub.auth.wifi.ssid);
         w.put('}');
-        res.status = 200U;
-        res.body_len = w.finish();
-        return true;
+        return finishJson(res, w);
     }
-    if (method == "POST" && path == "/api/auth/challenge") {
+    if (routeIs(method, path, "POST", "/api/auth/challenge")) {
         char sid[HAUS_AUTH_ID_MAX]{}, code[HAUS_AUTH_CODE_LEN + 1U]{}, nonce[HAUS_AUTH_NONCE_HEX + 1U]{};
         const bool admin = caller != nullptr && caller->role == HAUS_ROLE_ADMIN;
         haus_client_role_t adminRole = HAUS_ROLE_MEMBER;
@@ -101,11 +113,9 @@ inline bool handlePublicAuth(haus_hub_t &hub, std::string_view method, std::stri
         kvBool(w, f, "requiresApproval", hub.auth.challenge.requires_approval);
         kvU64(w, f, "expiresAt", hub.auth.challenge.expires_ms);
         w.put('}');
-        res.status = 201U;
-        res.body_len = w.finish();
-        return true;
+        return finishJson(res, w, 201U);
     }
-    if (method == "POST" && path == "/api/auth/confirm") {
+    if (routeIs(method, path, "POST", "/api/auth/confirm")) {
         char grantId[HAUS_AUTH_ID_MAX]{};
         const char *err = nullptr;
         const char *pop = body.str("setupPop") != nullptr ? body.str("setupPop") : body.str("pop");
@@ -126,11 +136,9 @@ inline bool handlePublicAuth(haus_hub_t &hub, std::string_view method, std::stri
         w.text("{\"grant\":{\"grantId\":");
         json::string(w, grantId);
         w.text("}}");
-        res.status = 201U;
-        res.body_len = w.finish();
-        return true;
+        return finishJson(res, w, 201U);
     }
-    if (method == "POST" && path == "/api/auth/pair") {
+    if (routeIs(method, path, "POST", "/api/auth/pair")) {
         haus_session_creds_t creds{};
         const char *err = nullptr;
         if (!haus_auth_pair(&hub.auth, nowMs, body.str("grantId"), &creds, &err)) {
@@ -138,22 +146,11 @@ inline bool handlePublicAuth(haus_hub_t &hub, std::string_view method, std::stri
             writeError(res, st, err != nullptr ? err : "invalid_grant");
             return true;
         }
-        w.text("{\"credentials\":{");
-        bool f = true;
-        kvStr(w, f, "sessionId", creds.session_id);
-        kvStr(w, f, "sessionToken", creds.session_token);
-        kvStr(w, f, "refreshToken", creds.refresh_token);
-        kvStr(w, f, "role", roleName(creds.role));
-        kvU64(w, f, "expiresAt", creds.expires_ms);
-        kvU64(w, f, "expiresInMs", creds.expires_ms - nowMs);
-        if (creds.expires_wall_s > 0U) kvU64(w, f, "expiresAtWall", creds.expires_wall_s);
-        w.text("}}");
+        const bool ok = writeSessionCreds(w, "{\"credentials\":{", creds, nowMs, res);
         crypto::zeroize(creds);
-        res.status = 200U;
-        res.body_len = w.finish();
-        return true;
+        return ok;
     }
-    if (method == "POST" && path == "/api/auth/resume") {
+    if (routeIs(method, path, "POST", "/api/auth/resume")) {
         const auto *s = haus_auth_resume(&hub.auth, nowMs, body.str("sessionId"), req.bearer_token);
         if (s == nullptr) {
             writeError(res, 401U, "invalid_credentials");
@@ -166,39 +163,26 @@ inline bool handlePublicAuth(haus_hub_t &hub, std::string_view method, std::stri
         kvStr(w, f, "role", roleName(s->role));
         kvU64(w, f, "expiresInMs", s->expires_ms - nowMs);
         w.text("}}");
-        res.status = 200U;
-        res.body_len = w.finish();
-        return true;
+        return finishJson(res, w);
     }
-    if (method == "POST" && path == "/api/auth/refresh") {
+    if (routeIs(method, path, "POST", "/api/auth/refresh")) {
         haus_session_creds_t creds{};
         if (!haus_auth_refresh(&hub.auth, nowMs, body.str("sessionId"), body.str("refreshToken"), &creds)) {
             writeError(res, 401U, "reauth_required");
             return true;
         }
-        w.text("{\"status\":\"renewed\",\"credentials\":{");
-        bool f = true;
-        kvStr(w, f, "sessionId", creds.session_id);
-        kvStr(w, f, "sessionToken", creds.session_token);
-        kvStr(w, f, "refreshToken", creds.refresh_token);
-        kvStr(w, f, "role", roleName(creds.role));
-        kvU64(w, f, "expiresAt", creds.expires_ms);
-        kvU64(w, f, "expiresInMs", creds.expires_ms - nowMs);
-        if (creds.expires_wall_s > 0U) kvU64(w, f, "expiresAtWall", creds.expires_wall_s);
-        w.text("}}");
+        const bool ok = writeSessionCreds(w, "{\"status\":\"renewed\",\"credentials\":{", creds, nowMs, res);
         crypto::zeroize(creds);
-        res.status = 200U;
-        res.body_len = w.finish();
-        return true;
+        return ok;
     }
     return false;
 }
 
-inline bool handleCommissioning(haus_hub_t &hub, std::string_view method, std::string_view path, const FlatJson &body,
-                                std::uint64_t nowMs, haus_api_response_t &res) {
+HAUS_API_NOINLINE inline bool handleCommissioning(haus_hub_t &hub, std::string_view method, std::string_view path,
+                                                  const FlatJson &body, std::uint64_t nowMs, haus_api_response_t &res) {
     if (commissionPeer(hub, method, path, body, nowMs, res)) return true;
     wire::Text w{std::span<char>(res.body, sizeof res.body)};
-    if (method == "POST" && path == "/api/integrations/mqtt") {
+    if (routeIs(method, path, "POST", "/api/integrations/mqtt")) {
         const char *host = body.str("host");
         std::int64_t port = 1883;
         haus_net_addr_t broker{};
@@ -210,11 +194,9 @@ inline bool handleCommissioning(haus_hub_t &hub, std::string_view method, std::s
             return true;
         }
         w.text("{\"configured\":true}");
-        res.status = 200U;
-        res.body_len = w.finish();
-        return true;
+        return finishJson(res, w);
     }
-    if (method == "GET" && path == "/api/cluster/nodes") {
+    if (routeIs(method, path, "GET", "/api/cluster/nodes")) {
         const haus_cluster_t *cl = hub.cluster;
         w.text("{\"selfId\":");
         json::string(w, cl != nullptr ? cl->self_id : hub.auth.identity.hub_id);
@@ -241,9 +223,7 @@ inline bool handleCommissioning(haus_hub_t &hub, std::string_view method, std::s
             }
         }
         w.text("]}");
-        res.status = 200U;
-        res.body_len = w.finish();
-        return true;
+        return finishJson(res, w);
     }
     return false;
 }

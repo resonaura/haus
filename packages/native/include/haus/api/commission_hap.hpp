@@ -288,6 +288,14 @@ HAUS_API_NOINLINE inline bool handleHapCommissionPost(haus_hub_t &hub, const Fla
         writeError(res, 409U, "capability_unavailable", "capability", "camera.live");
         return true;
     }
+    // Validate HAP accessory pairing ID length before persistence/admission (prevents truncation & key collisions).
+    const std::size_t peerIdLen = strnlen(peer.id, sizeof peer.id);
+    if (peerIdLen == 0U || peerIdLen > 22U) {
+        hapRollback();
+        hapCleanup();
+        writeError(res, 400U, "invalid_hap_id");
+        return true;
+    }
     // Duplicate check by peer.id (prevents re-pairing moved accessory) AND addr:port!
     if (hub.hap_peers != nullptr) {
         for (std::size_t i = 0U; i < HAUS_HUB_MAX_HAP_PEERS; ++i) {
@@ -313,6 +321,26 @@ HAUS_API_NOINLINE inline bool handleHapCommissionPost(haus_hub_t &hub, const Fla
                                HAUS_PROP_ON_OFF, 1U};
     }
 
+    const bool multiAcc = groupCount > 1U;
+    const auto formatSid = [&](char (&out)[HAUS_STABLE_ID_BYTES], std::uint64_t aidVal) -> bool {
+        wire::Text w{std::span<char>(out, sizeof out)};
+        w.text(std::string_view(peer.id, peerIdLen));
+        if (multiAcc || aidVal != 1U) {
+            w.put(':');
+            w.decimal(aidVal);
+        }
+        return w.finish() > 0U;
+    };
+    for (std::size_t i = 0U; i < groupCount; ++i) {
+        char probeSid[HAUS_STABLE_ID_BYTES]{};
+        if (!formatSid(probeSid, grouped[i].aid)) {
+            hapRollback();
+            hapCleanup();
+            writeError(res, 400U, "invalid_hap_id");
+            return true;
+        }
+    }
+
     const int peerIdx = haus_hub_hap_store_peer_ex(
         &hub, 0U, &peer, &addr, hasAdvert ? advertSnap.config_number : 1U, hasAdvert ? advertSnap.state_number : 1U);
     if (peerIdx < 0) {
@@ -322,18 +350,14 @@ HAUS_API_NOINLINE inline bool handleHapCommissionPost(haus_hub_t &hub, const Fla
         return true;
     }
 
-    const bool multiAcc = groupCount > 1U;
     const char *baseName = body.str("name") != nullptr ? body.str("name") : "HomeKit Accessory";
     std::uint32_t addedIds[8]{};
     std::size_t addedCount = 0U;
     bool admitOk = true;
     for (std::size_t i = 0U; i < groupCount; ++i) {
         const auto &g = grouped[i];
-        char sid[32]{};
-        if (multiAcc || g.aid != 1U)
-            std::snprintf(sid, sizeof sid, "%.17s:%llu", peer.id, static_cast<unsigned long long>(g.aid));
-        else
-            std::snprintf(sid, sizeof sid, "%.23s", peer.id);
+        char sid[HAUS_STABLE_ID_BYTES]{};
+        (void)formatSid(sid, g.aid);
         char nameBuf[HAUS_HUB_NAME_MAX]{};
         if (multiAcc) std::snprintf(nameBuf, sizeof nameBuf, "%.24s #%llu", baseName, static_cast<unsigned long long>(g.aid));
         else std::snprintf(nameBuf, sizeof nameBuf, "%s", baseName);

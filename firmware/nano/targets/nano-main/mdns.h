@@ -141,22 +141,22 @@ static size_t haus_mdns_build_response(const haus_nano_mdns_t *m, uint32_t ttl, 
     haus_mdns_put_u32(pkt + pos + 4U, ttl);
     rdlen_pos = pos + 8U;
     pos += 10U;
-    char kv[7][96];
-    snprintf(kv[0], sizeof(kv[0]), "protocol=1");
-    snprintf(kv[1], sizeof(kv[1]), "hubId=%s", m->hub_id);
-    snprintf(kv[2], sizeof(kv[2]), "homeId=%s", m->home_id);
-    snprintf(kv[3], sizeof(kv[3]), "product=%s", m->product);
-    snprintf(kv[4], sizeof(kv[4]), "capsRev=%lu", (unsigned long)m->caps_rev);
-    snprintf(kv[5], sizeof(kv[5]), "tls=1");
-    size_t kv_count = 6U;
-    if (m->tls_fp[0] != '\0') {
-        snprintf(kv[6], sizeof(kv[6]), "fingerprint=%s", m->tls_fp);
-        kv_count = 7U;
-    }
+    char kv[96];
     end = pos;
-    for (size_t i = 0U; i < kv_count; ++i) {
-        end = haus_mdns_put_txt(pkt, cap, end, kv[i]);
-        if (end == 0U) return 0U;
+    end = haus_mdns_put_txt(pkt, cap, end, "protocol=1");
+    if (end == 0U) return 0U;
+    snprintf(kv, sizeof(kv), "hubId=%s", m->hub_id);
+    if ((end = haus_mdns_put_txt(pkt, cap, end, kv)) == 0U) return 0U;
+    snprintf(kv, sizeof(kv), "homeId=%s", m->home_id);
+    if ((end = haus_mdns_put_txt(pkt, cap, end, kv)) == 0U) return 0U;
+    snprintf(kv, sizeof(kv), "product=%s", m->product);
+    if ((end = haus_mdns_put_txt(pkt, cap, end, kv)) == 0U) return 0U;
+    snprintf(kv, sizeof(kv), "capsRev=%lu", (unsigned long)m->caps_rev);
+    if ((end = haus_mdns_put_txt(pkt, cap, end, kv)) == 0U) return 0U;
+    if ((end = haus_mdns_put_txt(pkt, cap, end, "tls=1")) == 0U) return 0U;
+    if (m->tls_fp[0] != '\0') {
+        snprintf(kv, sizeof(kv), "fingerprint=%s", m->tls_fp);
+        if ((end = haus_mdns_put_txt(pkt, cap, end, kv)) == 0U) return 0U;
     }
     haus_mdns_put_u16(pkt + rdlen_pos, (uint16_t)(end - pos));
     pos = end;

@@ -265,9 +265,10 @@ inline bool hapStorePeerImpl(haus_hub_t &h, std::uint32_t devId, const haus_hap_
     auto *peers = ensureHapPeers(h);
     if (peers == nullptr) return false;
     haus_hub_hap_slot_t *slot = nullptr;
+    const std::size_t pidLen = boundedLen(peer.id, sizeof peer.id);
     for (std::size_t i = 0U; i < HAUS_HUB_MAX_HAP_PEERS; ++i) {
         auto &p = peers[i];
-        if (p.in_use && p.device_id == devId) {
+        if (p.in_use && ((pidLen > 0U && std::strcmp(p.peer.id, peer.id) == 0) || p.device_id == devId)) {
             slot = &p;
             break;
         }
@@ -277,15 +278,23 @@ inline bool hapStorePeerImpl(haus_hub_t &h, std::uint32_t devId, const haus_hap_
     if (h.store.mounted) {
         std::array<std::uint8_t, HAUS_HAP_RECORD_MAX> buf{};
         const std::size_t n = haus_hap_peer_encode(&peer, buf.data(), buf.size());
-        char key[24];
-        std::snprintf(key, sizeof key, "%lu", static_cast<unsigned long>(devId));
+        char key[32]{};
+        if (pidLen > 0U) std::snprintf(key, sizeof key, "p:%.24s", peer.id);
+        else std::snprintf(key, sizeof key, "%lu", static_cast<unsigned long>(devId));
         const bool ok = n && haus_domain_put(&h.store, HAUS_REC_HAP_PEER, key, buf.data(), n, true, nullptr) == HAUS_STORE_OK;
         haus::crypto::zeroize(buf);
         if (!ok) return false;
+        if (pidLen > 0U) {
+            char legKey[24]{};
+            std::snprintf(legKey, sizeof legKey, "%lu", static_cast<unsigned long>(devId));
+            (void)haus_domain_delete(&h.store, HAUS_REC_HAP_PEER, legKey, nullptr);
+        }
     }
     slot->in_use = true;
     slot->device_id = devId;
     slot->peer = peer;
+    if (const auto *d = findDevice(h, devId)) slot->addr = d->addr;
+    if (slot->backoff_ms == 0U) slot->backoff_ms = 2000U;
     return true;
 }
 

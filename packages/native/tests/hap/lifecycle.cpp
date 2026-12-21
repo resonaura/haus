@@ -17,6 +17,7 @@
 #include "haus/api/router.h"
 #include "haus/net/hap/mapping.hpp"
 #include "haus/net/hap/uri.hpp"
+#include "haus/runtime/hap_pool.hpp"
 #include "haus/runtime/hub.h"
 
 #include <cassert>
@@ -76,69 +77,46 @@ haus_api_response_t callApi(haus_hub_t &hub, const char *method, const char *pat
                             const char *bearer = nullptr, uint64_t nowMs = 2000ULL, bool softap = false,
                             const char *query = nullptr) {
     haus_api_request_t req{};
-    req.method = method;
-    req.path = path;
-    req.query = query;
-    req.body = body.empty() ? nullptr : body.c_str();
-    req.body_len = body.size();
-    req.bearer_token = bearer;
-    req.from_softap = softap;
+    req.method = method; req.path = path; req.query = query;
+    req.body = body.empty() ? nullptr : body.c_str(); req.body_len = body.size();
+    req.bearer_token = bearer; req.from_softap = softap;
     haus_api_response_t res{};
     haus_api_handle(&hub, &req, &res, nowMs);
     return res;
 }
-
 std::string jsonField(const haus_api_response_t &res, const std::string &key) {
-    const std::string body(res.body, res.body_len);
-    const std::string pat = "\"" + key + "\":\"";
+    const std::string body(res.body, res.body_len), pat = "\"" + key + "\":\"";
     const size_t pos = body.find(pat);
     if (pos == std::string::npos) return {};
-    const size_t start = pos + pat.size();
-    const size_t end = body.find('"', start);
+    const size_t start = pos + pat.size(), end = body.find('"', start);
     return end == std::string::npos ? std::string{} : body.substr(start, end - start);
 }
-
 uint32_t jsonUInt(const haus_api_response_t &res, const std::string &key) {
-    const std::string body(res.body, res.body_len);
-    const std::string pat = "\"" + key + "\":";
+    const std::string body(res.body, res.body_len), pat = "\"" + key + "\":";
     const size_t pos = body.find(pat);
-    if (pos == std::string::npos) return 0U;
-    return static_cast<uint32_t>(std::strtoul(body.c_str() + pos + pat.size(), nullptr, 10));
+    return pos == std::string::npos ? 0U : static_cast<uint32_t>(std::strtoul(body.c_str() + pos + pat.size(), nullptr, 10));
 }
-
 struct TestHub {
-    MemFlash domain{48U};
-    MemFlash journal{16U};
+    MemFlash domain{48U}, journal{16U};
     haus_hub_t hub{};
     std::string token;
     int matterCmds = 0;
-
     void boot(uint64_t nowMs = 1000ULL) {
         haus_hub_config_t cfg{};
-        cfg.domain_flash = domain.ops();
-        cfg.journal_flash = journal.ops();
-        cfg.trust_domain = HAUS_DOMAIN_DEV;
+        cfg.domain_flash = domain.ops(); cfg.journal_flash = journal.ops(); cfg.trust_domain = HAUS_DOMAIN_DEV;
         for (size_t i = 0U; i < sizeof cfg.storage_key; ++i) cfg.storage_key[i] = static_cast<uint8_t>(0x31U + i);
-        cfg.allow_loopback = true;
-        cfg.exec_max_workers = 2U;
-        cfg.matter.ctx = this;
-        cfg.matter.write_on_off = [](void *c, uint64_t, uint16_t, bool) -> bool {
-            ++static_cast<TestHub *>(c)->matterCmds;
-            return true;
-        };
+        cfg.allow_loopback = true; cfg.exec_max_workers = 2U; cfg.matter.ctx = this;
+        cfg.matter.write_on_off = [](void *c, uint64_t, uint16_t, bool) -> bool { ++static_cast<TestHub *>(c)->matterCmds; return true; };
         assert(haus_hub_boot(&hub, &cfg, nowMs));
         haus_hub_on_wifi_got_ip(&hub, nowMs + 10ULL, true);
     }
-
     void claimOwner(uint64_t nowMs = 1500ULL) {
         const auto idRes = callApi(hub, "GET", "/api/auth/identity", "", nullptr, nowMs);
         assert(idRes.status == 200U);
-        const std::string hubId = jsonField(idRes, "hubId");
-        const std::string homeId = jsonField(idRes, "homeId");
+        const std::string hubId = jsonField(idRes, "hubId"), homeId = jsonField(idRes, "homeId");
         if (!hub.auth.wifi.configured) {
             assert(haus_auth_begin_softap(&hub.auth, nowMs + 10ULL, 60000ULL, false));
-            const std::string prov = std::string("{\"ssid\":\"LabWiFi\",\"password\":\"SecretPass1234\",\"pop\":\"") +
-                                     hub.auth.identity.setup_pop + "\"}";
+            const std::string prov = std::string("{\"ssid\":\"LabWiFi\",\"password\":\"SecretPass1234\",\"pop\":\"") + hub.auth.identity.setup_pop + "\"}";
             assert(callApi(hub, "POST", "/api/provisioning/wifi", prov, nullptr, nowMs + 20ULL, true).status == 200U);
         }
         const auto ch = callApi(hub, "POST", "/api/auth/challenge", "{\"clientName\":\"HapTest\"}", nullptr, nowMs + 30ULL);
@@ -149,9 +127,7 @@ struct TestHub {
                                      hubId + "\",\"expectedHomeId\":\"" + homeId + "\"}";
         const auto conf = callApi(hub, "POST", "/api/auth/confirm", confBody, nullptr, nowMs + 40ULL);
         assert(conf.status == 201U);
-        const auto paired =
-            callApi(hub, "POST", "/api/auth/pair", "{\"grantId\":\"" + jsonField(conf, "grantId") + "\"}", nullptr,
-                    nowMs + 50ULL);
+        const auto paired = callApi(hub, "POST", "/api/auth/pair", "{\"grantId\":\"" + jsonField(conf, "grantId") + "\"}", nullptr, nowMs + 50ULL);
         assert(paired.status == 200U);
         token = jsonField(paired, "sessionToken");
         assert(!token.empty());
@@ -291,11 +267,7 @@ void testSingleAccessoryPersistentSessionAndRecovery() {
         return a;
     };
     haus_hap_advert_t adv = makeAdv("AA:11:22:33:44:55", "1", "1", "5", "1");
-    haus_net_addr_t addr{};
-    addr.family = HAUS_ADDR_IPV4;
-    addr.port = lamp.port();
-    addr.bytes[0] = 127U;
-    addr.bytes[3] = 1U;
+    haus_net_addr_t addr = haus_addr_ipv4(127U, 0U, 0U, 1U, lamp.port());
     haus_hub_hap_on_advert(&th.hub, &adv, &addr, "Desk Lamp", 2100ULL);
 
     const auto disc = callApi(th.hub, "GET", "/api/commissioning/hap/discover", "", th.token.c_str(), 2200ULL);
@@ -384,6 +356,20 @@ void testSingleAccessoryPersistentSessionAndRecovery() {
     assert(haus_hub_poll_device(&th.hub, lampId, 4300ULL));
     assert(!th.hub.hap_peers[0].needs_db_refresh);
 
+    // Wave 2G.2 §2 Finding 1: raw interleaved brightness EVENT/1.0 staged during unlocked I/O resolves real binding!
+    {
+        haus_hub_io_result_t res{};
+        haus_hap_item_t evItem{};
+        evItem.aid = 1U; evItem.iid = 11U; evItem.has_value = true;
+        evItem.value.kind = HAUS_HAP_VALUE_INT; evItem.value.integer = 64; // 64% -> 163/255
+        haus::hub_detail::stageHapEventDuringIo(&res, &evItem);
+        assert(res.hap_ev_count == 1U && res.hap_evs[0].is_raw);
+        haus::hub_detail::dispatchHapStagedEvents(th.hub, 0U, res.hap_evs, res.hap_ev_count, 10300ULL);
+        (void)haus_hub_drain_events(&th.hub, 10300ULL);
+        const auto *stSlot = haus_state_find_or_alloc(&th.hub.state, lampId);
+        assert(stSlot != nullptr && stSlot->reported[HAUS_PROP_LEVEL] == 163);
+    }
+
     // Reboot hub over same flash -> identity, peer, c#, and bindings survive & work!
     haus_hub_shutdown(&th.hub);
     th.boot(10000ULL);
@@ -421,7 +407,7 @@ void testBridgedMultiAccessoryCameraIsolationAndUnpair() {
     }
     // 2. Mixed bridge: camera aid=1 completely excluded, clean lightbulb aid=2 admitted!
     {
-        hapt::Options bopt{.id = "BB:22:33:44:55:01", .code = "031-45-154", .bridged = 2U, .includeCamera = true};
+        hapt::Options bopt{}; bopt.id = "BB:22:33:44:55:01"; bopt.code = "031-45-154"; bopt.bridged = 2U; bopt.includeCamera = true;
         hapt::Accessory bridge(bopt);
         bridge.values[{2U, 10U}] = "false";
         bridge.values[{2U, 11U}] = "50";
@@ -442,7 +428,7 @@ void testBridgedMultiAccessoryCameraIsolationAndUnpair() {
     }
     // 3. Clean 2-accessory bridge: both aids share 1 peer & 1 TCP session; sibling-safe delete!
     {
-        hapt::Options bopt{.id = "BB:22:33:44:55:02", .code = "031-45-154", .bridged = 2U, .includeCamera = false};
+        hapt::Options bopt{}; bopt.id = "BB:22:33:44:55:02"; bopt.code = "031-45-154"; bopt.bridged = 2U; bopt.includeCamera = false;
         hapt::Accessory bridge(bopt);
         bridge.values[{2U, 10U}] = "false";
         bridge.values[{2U, 11U}] = "50";
@@ -461,22 +447,41 @@ void testBridgedMultiAccessoryCameraIsolationAndUnpair() {
         assert((bridge.values[{2U, 10U}] == "false") && haus_hub_device_remove(&th.hub, d2) && bridge.pairings.empty());
         bridge.join();
     }
-    // 4. Unreachable peer fails cleanly without stalling hub
+    // 4. Finding 6: oversized peer.id (>22 chars) rejected with 400 invalid_hap_id + unpair rollback!
+    {
+        hapt::Options oopt{}; oopt.id = "AA:BB:CC:DD:EE:FF:00:11:22"; oopt.code = "031-45-154"; oopt.bridged = 1U; oopt.includeCamera = false;
+        hapt::Accessory over(oopt);
+        over.start(2);
+        const auto cr = callApi(th.hub, "POST", "/api/commissioning/hap",
+                                "{\"host\":\"127.0.0.1\",\"port\":" + std::to_string(over.port()) +
+                                    ",\"setupCode\":\"031-45-154\",\"homekitCategory\":5,\"name\":\"Bad ID\"}",
+                                th.token.c_str(), 3500ULL);
+        over.join();
+        assert(cr.status == 400U && std::string_view(cr.body, cr.body_len).find("invalid_hap_id") != std::string_view::npos);
+        assert(over.pairings.empty());
+    }
+    // 5. Finding 5 & unreachable peer: legacy numeric HAP peer key migrates to v2 & never resurrects on remove!
     {
         haus_hub_device_spec_t dead{};
-        dead.proto = HAUS_PROTO_HAP_IP;
-        dead.addr.family = HAUS_ADDR_IPV4;
-        dead.addr.bytes[0] = 127U;
-        dead.addr.bytes[3] = 1U;
-        dead.addr.port = 1U;
-        dead.name = "Dead HAP";
-        dead.stable_id = "CC:DD:EE:FF:00:01";
+        dead.proto = HAUS_PROTO_HAP_IP; dead.addr = haus_addr_ipv4(127U, 0U, 0U, 1U, 1U);
+        dead.name = "Dead HAP"; dead.stable_id = "CC:DD:EE:FF:00:01";
         uint32_t deadId = 0U;
         assert(haus_hub_device_add(&th.hub, &dead, 4000ULL, &deadId, nullptr) == HAUS_ADMIT_OK);
-        haus_hap_peer_t fakePeer{};
-        std::strcpy(fakePeer.id, "CC:DD:EE:FF:00:01");
+        haus_hap_peer_t fakePeer{}; std::strcpy(fakePeer.id, "CC:DD:EE:FF:00:01"); fakePeer.pub[0] = 0x5AU;
+        // Write legacy numeric key directly, verify hapStorePeer migrates to "p:<peer.id>" and deletes numeric key!
+        uint8_t enc[HAUS_HAP_RECORD_MAX]{};
+        const size_t elen = haus_hap_peer_encode(&fakePeer, enc, sizeof enc);
+        char lkey[16]{}; std::snprintf(lkey, sizeof lkey, "%lu", static_cast<unsigned long>(deadId));
+        assert(elen > 0U && haus_domain_put(&th.hub.store, HAUS_REC_HAP_PEER, lkey, enc, elen, true, nullptr) == HAUS_STORE_OK);
         assert(haus_hub_hap_store_peer(&th.hub, deadId, &fakePeer));
+        size_t chk = 0U;
+        assert(haus_domain_get(&th.hub.store, HAUS_REC_HAP_PEER, lkey, enc, sizeof enc, &chk, nullptr) == HAUS_STORE_ERR_NOT_FOUND);
+        assert(haus_domain_get(&th.hub.store, HAUS_REC_HAP_PEER, "p:CC:DD:EE:FF:00:01", enc, sizeof enc, &chk, nullptr) == HAUS_STORE_OK);
         assert(haus_hub_device_command(&th.hub, deadId, HAUS_CMD_SET_ON_OFF, 1, 4100ULL) == HAUS_CMD_FAILED);
+        assert(haus_hub_device_remove(&th.hub, deadId));
+        haus_hub_shutdown(&th.hub);
+        th.boot(5000ULL);
+        assert(th.hub.hap_peers == nullptr || !th.hub.hap_peers[0].in_use);
     }
 
     haus_hub_shutdown(&th.hub);

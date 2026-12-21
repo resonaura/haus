@@ -73,25 +73,28 @@ struct FlatJson {
             if (entries[i].set && std::string_view(entries[i].key) == k) return &entries[i];
         return nullptr;
     }
-    HAUS_API_NOINLINE const char *str(std::string_view k) const {
+    HAUS_API_NOINLINE const Entry *find(const char *k) const {
+        return k != nullptr ? find(std::string_view(k)) : nullptr;
+    }
+    HAUS_API_NOINLINE const char *str(const char *k) const {
         const auto *e = find(k);
         return (e != nullptr && e->kind == json::Scalar::String) ? e->val : nullptr;
     }
-    HAUS_API_NOINLINE bool isBool(std::string_view k) const {
+    HAUS_API_NOINLINE bool isBool(const char *k) const {
         const auto *e = find(k);
         return e && (e->kind == json::Scalar::True || e->kind == json::Scalar::False);
     }
-    HAUS_API_NOINLINE bool flag(std::string_view k, bool def = false) const {
+    HAUS_API_NOINLINE bool flag(const char *k, bool def = false) const {
         const auto *e = find(k);
         if (e == nullptr) return def;
         if (e->kind == json::Scalar::True) return true;
         if (e->kind == json::Scalar::False) return false;
         return def;
     }
-    HAUS_API_NOINLINE bool optionalInt(std::string_view k, std::int64_t &out) const {
+    HAUS_API_NOINLINE bool optionalInt(const char *k, std::int64_t &out) const {
         return !find(k) || hasInt(k, out);
     }
-    HAUS_API_NOINLINE bool hasInt(std::string_view k, std::int64_t &out) const {
+    HAUS_API_NOINLINE bool hasInt(const char *k, std::int64_t &out) const {
         const auto *e = find(k);
         if (e == nullptr || e->kind != json::Scalar::Number) return false;
         const auto v = wire::integer(e->val);
@@ -101,7 +104,7 @@ struct FlatJson {
     }
 };
 
-inline bool parseFlatJson(const char *body, std::size_t len, FlatJson &out) {
+HAUS_API_NOINLINE inline bool parseFlatJson(const char *body, std::size_t len, FlatJson &out) {
     out = FlatJson{};
     if (body == nullptr || len == 0U) return true;
     if (len > HAUS_API_MAX_REQ_BODY) return false;
@@ -111,27 +114,29 @@ inline bool parseFlatJson(const char *body, std::size_t len, FlatJson &out) {
     return r.finish(out) == json::Status::Done;
 }
 
-HAUS_API_NOINLINE inline void kvStr(wire::Text &w, bool &first, std::string_view k, std::string_view v) {
+HAUS_API_NOINLINE inline void kvKey(wire::Text &w, bool &first, const char *k) {
     if (!first) w.put(',');
     first = false;
-    json::string(w, k);
+    json::string(w, k != nullptr ? std::string_view(k) : std::string_view{});
     w.put(':');
+}
+
+HAUS_API_NOINLINE inline void kvStr(wire::Text &w, bool &first, const char *k, std::string_view v) {
+    kvKey(w, first, k);
     json::string(w, v);
 }
 
-HAUS_API_NOINLINE inline void kvU64(wire::Text &w, bool &first, std::string_view k, std::uint64_t v) {
-    if (!first) w.put(',');
-    first = false;
-    json::string(w, k);
-    w.put(':');
+HAUS_API_NOINLINE inline void kvStr(wire::Text &w, bool &first, const char *k, const char *v) {
+    kvStr(w, first, k, v != nullptr ? std::string_view(v) : std::string_view{});
+}
+
+HAUS_API_NOINLINE inline void kvU64(wire::Text &w, bool &first, const char *k, std::uint64_t v) {
+    kvKey(w, first, k);
     w.decimal(v);
 }
 
-HAUS_API_NOINLINE inline void kvI64(wire::Text &w, bool &first, std::string_view k, std::int64_t v) {
-    if (!first) w.put(',');
-    first = false;
-    json::string(w, k);
-    w.put(':');
+HAUS_API_NOINLINE inline void kvI64(wire::Text &w, bool &first, const char *k, std::int64_t v) {
+    kvKey(w, first, k);
     if (v < 0) {
         w.put('-');
         w.decimal(static_cast<std::uint64_t>(-(v + 1)) + 1U);
@@ -140,27 +145,39 @@ HAUS_API_NOINLINE inline void kvI64(wire::Text &w, bool &first, std::string_view
     }
 }
 
-HAUS_API_NOINLINE inline void kvBool(wire::Text &w, bool &first, std::string_view k, bool v) {
-    if (!first) w.put(',');
-    first = false;
-    json::string(w, k);
-    w.put(':');
+HAUS_API_NOINLINE inline void kvBool(wire::Text &w, bool &first, const char *k, bool v) {
+    kvKey(w, first, k);
     w.text(v ? "true" : "false");
 }
 
-HAUS_API_NOINLINE inline void writeError(haus_api_response_t &res, std::uint16_t status, std::string_view code,
-                                         std::string_view extraKey = {}, std::string_view extraVal = {}) {
+HAUS_API_NOINLINE inline void writeError(haus_api_response_t &res, std::uint16_t status, const char *code,
+                                         const char *extraKey, const char *extraVal) {
     res.status = status;
     wire::Text w{std::span<char>(res.body, sizeof res.body)};
     w.put('{');
     bool f = true;
     kvStr(w, f, "error", code);
-    if (!extraKey.empty()) kvStr(w, f, extraKey, extraVal);
+    if (extraKey != nullptr && extraKey[0] != '\0') kvStr(w, f, extraKey, extraVal);
     w.put('}');
     res.body_len = w.finish();
 }
 
-inline bool parseIpv4(std::string_view s, std::uint16_t port, haus_net_addr_t &out) {
+HAUS_API_NOINLINE inline void writeError(haus_api_response_t &res, std::uint16_t status, const char *code) {
+    writeError(res, status, code, nullptr, nullptr);
+}
+
+HAUS_API_NOINLINE inline bool finishJson(haus_api_response_t &res, wire::Text &w, std::uint16_t status = 200U) {
+    res.status = status;
+    res.body_len = w.finish();
+    return true;
+}
+
+HAUS_API_NOINLINE inline bool routeIs(std::string_view method, std::string_view path, const char *wantMethod,
+                                      const char *wantPath) {
+    return method == wantMethod && path == wantPath;
+}
+
+HAUS_API_NOINLINE inline bool parseIpv4(std::string_view s, std::uint16_t port, haus_net_addr_t &out) {
     std::uint8_t oct[4]{};
     std::size_t idx = 0U, start = 0U;
     for (std::size_t i = 0U; i <= s.size(); ++i) {
@@ -177,7 +194,7 @@ inline bool parseIpv4(std::string_view s, std::uint16_t port, haus_net_addr_t &o
     return true;
 }
 
-inline bool parseHexBytes(std::string_view hex, std::uint8_t *out, std::size_t cap, std::size_t &outLen) {
+HAUS_API_NOINLINE inline bool parseHexBytes(std::string_view hex, std::uint8_t *out, std::size_t cap, std::size_t &outLen) {
     if ((hex.size() & 1U) != 0U || hex.size() / 2U > cap) return false;
     auto nib = [](char c) -> int {
         if (c >= '0' && c <= '9') return c - '0';
@@ -194,7 +211,7 @@ inline bool parseHexBytes(std::string_view hex, std::uint8_t *out, std::size_t c
     return true;
 }
 
-inline bool queryParam(std::string_view query, std::string_view key, std::string_view &outVal) {
+HAUS_API_NOINLINE inline bool queryParam(std::string_view query, std::string_view key, std::string_view &outVal) {
     std::size_t i = 0U;
     while (i < query.size()) {
         std::size_t amp = i;
@@ -210,28 +227,32 @@ inline bool queryParam(std::string_view query, std::string_view key, std::string
     return false;
 }
 
-inline haus_local_proto_t parseProtoName(std::string_view s) {
-    if (s == "wled" || s == "wled_http") return HAUS_PROTO_WLED_HTTP;
-    if (s == "shelly_gen1" || s == "shelly1") return HAUS_PROTO_SHELLY_GEN1;
-    if (s == "shelly_gen2" || s == "shelly2" || s == "shelly") return HAUS_PROTO_SHELLY_GEN2;
-    if (s == "hap" || s == "homekit") return HAUS_PROTO_HAP_IP;
-    if (s == "matter" || s == "matter_wifi") return HAUS_PROTO_MATTER_WIFI;
-    if (s == "matter_thread") return HAUS_PROTO_MATTER_EXT_THREAD;
-    if (s == "mqtt") return HAUS_PROTO_MQTT;
-    if (s == "govee") return HAUS_PROTO_GOVEE_LAN;
-    if (s == "tuya") return HAUS_PROTO_TUYA_LAN;
-    if (s == "kasa" || s == "tplink") return HAUS_PROTO_TPLINK_KASA;
-    if (s == "sonoff") return HAUS_PROTO_SONOFF_LAN;
-    if (s == "wiz") return HAUS_PROTO_WIZ_UDP;
-    if (s == "yeelight") return HAUS_PROTO_YEELIGHT;
-    if (s == "lifx") return HAUS_PROTO_LIFX;
-    if (s == "homewizard") return HAUS_PROTO_HOMEWIZARD;
-    if (s == "blebox") return HAUS_PROTO_BLEBOX;
-    if (s == "esphome" || s == "foxyir") return HAUS_PROTO_ESPHOME;
+HAUS_API_NOINLINE inline haus_local_proto_t parseProtoName(std::string_view s) {
+    struct Alias {
+        const char *name;
+        haus_local_proto_t proto;
+    };
+    static constexpr Alias kAliases[] = {
+        {"wled", HAUS_PROTO_WLED_HTTP},       {"wled_http", HAUS_PROTO_WLED_HTTP},
+        {"shelly_gen1", HAUS_PROTO_SHELLY_GEN1}, {"shelly1", HAUS_PROTO_SHELLY_GEN1},
+        {"shelly_gen2", HAUS_PROTO_SHELLY_GEN2}, {"shelly2", HAUS_PROTO_SHELLY_GEN2},
+        {"shelly", HAUS_PROTO_SHELLY_GEN2},   {"hap", HAUS_PROTO_HAP_IP},
+        {"homekit", HAUS_PROTO_HAP_IP},       {"matter", HAUS_PROTO_MATTER_WIFI},
+        {"matter_wifi", HAUS_PROTO_MATTER_WIFI}, {"matter_thread", HAUS_PROTO_MATTER_EXT_THREAD},
+        {"mqtt", HAUS_PROTO_MQTT},            {"govee", HAUS_PROTO_GOVEE_LAN},
+        {"tuya", HAUS_PROTO_TUYA_LAN},        {"kasa", HAUS_PROTO_TPLINK_KASA},
+        {"tplink", HAUS_PROTO_TPLINK_KASA},   {"sonoff", HAUS_PROTO_SONOFF_LAN},
+        {"wiz", HAUS_PROTO_WIZ_UDP},          {"yeelight", HAUS_PROTO_YEELIGHT},
+        {"lifx", HAUS_PROTO_LIFX},            {"homewizard", HAUS_PROTO_HOMEWIZARD},
+        {"blebox", HAUS_PROTO_BLEBOX},        {"esphome", HAUS_PROTO_ESPHOME},
+        {"foxyir", HAUS_PROTO_ESPHOME},
+    };
+    for (const auto &a : kAliases)
+        if (s == a.name) return a.proto;
     return HAUS_PROTO_NONE;
 }
 
-inline const char *protoName(std::uint8_t p) {
+HAUS_API_NOINLINE inline const char *protoName(std::uint8_t p) {
     switch (static_cast<haus_local_proto_t>(p)) {
     case HAUS_PROTO_WLED_HTTP: return "wled";
     case HAUS_PROTO_SHELLY_GEN1: return "shelly_gen1";
@@ -254,7 +275,7 @@ inline const char *protoName(std::uint8_t p) {
     }
 }
 
-inline bool pathPrefixId(std::string_view path, std::string_view prefix, std::string_view suffix, std::uint32_t &outId) {
+HAUS_API_NOINLINE inline bool pathPrefixId(std::string_view path, std::string_view prefix, std::string_view suffix, std::uint32_t &outId) {
     if (path.size() <= prefix.size() + suffix.size()) return false;
     if (std::string_view(path.data(), prefix.size()) != prefix) return false;
     if (!suffix.empty() && std::string_view(path.data() + path.size() - suffix.size(), suffix.size()) != suffix)
@@ -266,16 +287,16 @@ inline bool pathPrefixId(std::string_view path, std::string_view prefix, std::st
     return true;
 }
 
-inline void finishRegistryMutation(wire::Text &w, const haus_hub_t &hub) {
+HAUS_API_NOINLINE inline void finishRegistryMutation(wire::Text &w, const haus_hub_t &hub) {
     w.text(R"(,"configRevision":")");
     w.decimal(hub.store.next_seq ? hub.store.next_seq - 1U : 0U);
     w.text("\"}");
 }
 
-inline bool handleRoomsAndDiag(haus_hub_t &hub, std::string_view method, std::string_view path, const FlatJson &body,
-                               haus_api_response_t &res) {
+HAUS_API_NOINLINE inline bool handleRoomsAndDiag(haus_hub_t &hub, std::string_view method, std::string_view path,
+                                                 const FlatJson &body, haus_api_response_t &res) {
     wire::Text w{std::span<char>(res.body, sizeof res.body)};
-    if (method == "GET" && path == "/api/rooms") {
+    if (routeIs(method, path, "GET", "/api/rooms")) {
         w.text("{\"rooms\":[");
         bool first = true;
         if (hub.rooms != nullptr) {
@@ -292,11 +313,9 @@ inline bool handleRoomsAndDiag(haus_hub_t &hub, std::string_view method, std::st
             }
         }
         w.text("]}");
-        res.status = 200U;
-        res.body_len = w.finish();
-        return true;
+        return finishJson(res, w);
     }
-    if (method == "POST" && path == "/api/rooms") {
+    if (routeIs(method, path, "POST", "/api/rooms")) {
         const char *rid = body.str("id"), *name = body.str("name");
         if (!rid || !name || std::strlen(rid) >= HAUS_HUB_ROOM_ID_MAX || !haus_hub_room_upsert(&hub, rid, name)) {
             writeError(res, 400U, "invalid_room");
@@ -305,11 +324,9 @@ inline bool handleRoomsAndDiag(haus_hub_t &hub, std::string_view method, std::st
         w.text("{\"saved\":true,\"id\":");
         json::string(w, rid);
         finishRegistryMutation(w, hub);
-        res.status = 201U;
-        res.body_len = w.finish();
-        return true;
+        return finishJson(res, w, 201U);
     }
-    if (method == "GET" && path == "/api/diagnostics") {
+    if (routeIs(method, path, "GET", "/api/diagnostics")) {
         w.text("{\"total\":");
         w.decimal(hub.diag.total_logged);
         w.text(",\"entries\":[");
@@ -328,9 +345,7 @@ inline bool handleRoomsAndDiag(haus_hub_t &hub, std::string_view method, std::st
             w.put('}');
         }
         w.text("]}");
-        res.status = 200U;
-        res.body_len = w.finish();
-        return true;
+        return finishJson(res, w);
     }
     return false;
 }

@@ -43,26 +43,34 @@ inline haus_client_role_t parseExplicitRole(const char *s) {
     return HAUS_ROLE_NONE;
 }
 
+inline bool svInList(std::string_view s, const char *const *list, std::size_t count) {
+    for (std::size_t i = 0U; i < count; ++i)
+        if (s == list[i]) return true;
+    return false;
+}
+
 inline AuthLevel classifyRoute(std::string_view method, std::string_view path) {
     if (method == "GET" && path == "/api/auth/identity") return AuthLevel::Public;
-    if (method == "POST" &&
-        (path == "/api/provisioning/wifi" || path == "/api/auth/challenge" || path == "/api/auth/confirm" ||
-         path == "/api/auth/pair" || path == "/api/auth/resume" || path == "/api/auth/refresh" ||
-         path == "/api/auth/pq/offer" || path == "/api/auth/pq/complete"))
+    static constexpr const char *kPublicPost[] = {
+        "/api/provisioning/wifi", "/api/auth/challenge", "/api/auth/confirm",  "/api/auth/pair",
+        "/api/auth/resume",       "/api/auth/refresh",   "/api/auth/pq/offer", "/api/auth/pq/complete",
+    };
+    if (method == "POST" && svInList(path, kPublicPost, sizeof kPublicPost / sizeof kPublicPost[0]))
         return AuthLevel::Public;
 
     // Self-logout is allowed for any authenticated session (revoking another session requires Admin in handler).
     if (method == "POST" && path == "/api/auth/logout") return AuthLevel::Guest;
 
     // Read-only authenticated domain/state/sync/action queries.
+    static constexpr const char *kGuestGet[] = {
+        "/api/capabilities", "/api/auth/session",      "/api/status",       "/api/availability",
+        "/api/states",       "/api/devices",           "/api/endpoints",    "/api/rooms",
+        "/api/groups",       "/api/scenes",            "/api/automations",  "/api/automations/history",
+        "/api/schedules",    "/api/preferences",       "/api/sync/heads",   "/api/sync/changes",
+        "/api/sync/snapshot","/api/actions",
+    };
     if (method == "GET" &&
-        (path == "/api/capabilities" || path == "/api/auth/session" || path == "/api/status" ||
-         path == "/api/availability" || path == "/api/states" || path == "/api/devices" || path == "/api/endpoints" ||
-         path == "/api/rooms" || path == "/api/groups" || path == "/api/scenes" || path == "/api/automations" ||
-         path == "/api/automations/history" ||
-         path == "/api/schedules" || path == "/api/preferences" || path == "/api/sync/heads" ||
-         path == "/api/sync/changes" || path == "/api/sync/snapshot" || path == "/api/actions" ||
-         startsWith(path, "/api/actions/")))
+        (svInList(path, kGuestGet, sizeof kGuestGet / sizeof kGuestGet[0]) || startsWith(path, "/api/actions/")))
         return AuthLevel::Guest;
 
     // Operational controls: Member or Admin.
@@ -85,14 +93,16 @@ inline AuthLevel classifyRoute(std::string_view method, std::string_view path) {
 // Configuration writes participate in optimistic concurrency. Operational commands, pairing,
 // commissioning and history acknowledgement have their own admission and replay rules.
 inline bool configMutation(std::string_view method, std::string_view path) {
-    if (method == "POST")
-        return path == "/api/rooms" || path == "/api/groups" || path == "/api/scenes" ||
-               path == "/api/automations" || path == "/api/schedules" || path == "/api/integrations/mqtt";
+    static constexpr const char *kMutPost[] = {"/api/rooms",       "/api/groups",    "/api/scenes",
+                                               "/api/automations", "/api/schedules", "/api/integrations/mqtt"};
+    if (method == "POST") return svInList(path, kMutPost, sizeof kMutPost / sizeof kMutPost[0]);
     if (method != "PATCH" && method != "DELETE") return false;
-    return (method == "PATCH" && path == "/api/preferences") ||
-           startsWith(path, "/api/devices/") || startsWith(path, "/api/rooms/") ||
-           startsWith(path, "/api/groups/") || startsWith(path, "/api/scenes/") ||
-           startsWith(path, "/api/automations/") || startsWith(path, "/api/schedules/");
+    static constexpr const char *kMutPfx[] = {"/api/devices/", "/api/rooms/",       "/api/groups/",
+                                              "/api/scenes/",  "/api/automations/", "/api/schedules/"};
+    if (method == "PATCH" && path == "/api/preferences") return true;
+    for (const char *p : kMutPfx)
+        if (startsWith(path, p)) return true;
+    return false;
 }
 
 inline bool roleSatisfies(haus_client_role_t role, AuthLevel required) {

@@ -31,6 +31,52 @@ inline constexpr std::uint32_t kCapFan = 1U << 11;
 inline constexpr std::uint32_t kCapIlluminance = 1U << 12;
 inline constexpr std::uint32_t kCapLock = 1U << 13;
 
+/* Partial HSV patch sentinels for atomic RMW merging of independent Matter Hue/Sat reports. */
+inline constexpr std::int32_t kColorHsvPatchHue = 0x40000000;
+inline constexpr std::int32_t kColorHsvPatchSat = 0x20000000;
+inline constexpr std::int32_t kColorHsvPatchMask = kColorHsvPatchHue | kColorHsvPatchSat;
+
+constexpr std::int32_t mergeMatterColorHsv(std::int32_t currentVal, std::int32_t incoming) {
+    const std::int32_t base = currentVal >= 0 ? (currentVal & ~kColorHsvPatchMask) : 0;
+    const bool hasHue = (incoming & kColorHsvPatchHue) != 0;
+    const bool hasSat = (incoming & kColorHsvPatchSat) != 0;
+    if (!hasHue && !hasSat) return incoming;
+    std::int32_t hue = hasHue ? ((incoming >> 8) & 0x3FF) : ((base >> 8) & 0x3FF);
+    std::int32_t sat = hasSat ? (incoming & 0xFF) : (base & 0xFF);
+    if (hue > 360) hue = 360;
+    if (sat > 100) sat = 100;
+    return (hue << 8) | sat;
+}
+
+/**
+ * Matter IlluminanceMeasurement::MeasuredValue -> integer lux (Cluster Spec §2.2.5.1):
+ *   0x0000 -> 0 lux (below sensor threshold)
+ *   0xFFFF -> invalid / unknown (returns false)
+ *   0x0001..0xFFFE -> round(10^((v - 1) / 10000)) via zero-<cmath> 21-point fixed-point table (<0.08% err).
+ */
+constexpr bool illuminanceMeasuredToLux(std::uint16_t measured, std::int32_t &outLux) {
+    if (measured == 0xFFFFU) return false;
+    if (measured == 0U) { outLux = 0; return true; }
+    static constexpr std::uint32_t kPow10[21] = {
+        100000U, 112202U, 125893U, 141254U, 158489U, 177828U, 199526U,
+        223872U, 251189U, 281838U, 316228U, 354813U, 398107U, 446684U,
+        501187U, 562341U, 630957U, 707946U, 794328U, 891251U, 1000000U,
+    };
+    const std::uint32_t x = static_cast<std::uint32_t>(measured) - 1U;
+    const std::uint32_t decade = x / 10000U;
+    const std::uint32_t rem = x % 10000U;
+    const std::uint32_t idx = rem / 500U;
+    const std::uint32_t frac = rem % 500U;
+    const std::uint32_t lo = kPow10[idx];
+    const std::uint32_t hi = kPow10[idx + 1U];
+    std::uint64_t scaled = static_cast<std::uint64_t>(lo) +
+                           (static_cast<std::uint64_t>(hi - lo) * frac + 250ULL) / 500ULL;
+    for (std::uint32_t d = 0U; d < decade; ++d) scaled *= 10ULL;
+    const std::uint64_t lux = (scaled + 50000ULL) / 100000ULL;
+    outLux = lux > 2147483647ULL ? 2147483647 : static_cast<std::int32_t>(lux);
+    return true;
+}
+
 /* Standard Matter cluster IDs supported by the Nano controller. */
 inline constexpr std::uint32_t kClusterDescriptor = 0x001DU;
 inline constexpr std::uint32_t kClusterOnOff = 0x0006U;

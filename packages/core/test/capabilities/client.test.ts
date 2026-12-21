@@ -82,11 +82,19 @@ describe('CapabilityNegotiator (Stage I)', () => {
   });
 });
 
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
 it('ignores stale restores and completions after a session reset', async () => {
   const old = sampleManifest('camera-hub');
   const fresh = sampleManifest();
-  const load = Promise.withResolvers<{ manifest: CapabilityManifest }>();
-  const fetch = Promise.withResolvers<{ status: number; body: CapabilityManifest }>();
+  const load = deferred<{ manifest: CapabilityManifest }>();
+  const fetch = deferred<{ status: number; body: CapabilityManifest }>();
   const client = new CapabilityNegotiator(() => fetch.promise, {
     load: () => load.promise,
     save: async () => {},

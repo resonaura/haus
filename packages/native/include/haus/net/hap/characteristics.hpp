@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <span>
 #include <string_view>
+#include <type_traits>
 
 namespace haus::hap {
 
@@ -42,6 +43,12 @@ constexpr Value textValue(haus_hap_value_kind_t kind, std::string_view t) {
     return Value{kind, false, 0, t.data(), t.size()};
 }
 constexpr std::string_view text(const Value &v) { return v.text != nullptr ? std::string_view(v.text, v.text_len) : std::string_view{}; }
+
+/** An answer's status, and whether it had a body. */
+struct Answer {
+    std::uint16_t status = 0U;
+    bool body = false;
+};
 
 namespace detail {
 
@@ -94,20 +101,16 @@ constexpr bool writeValue(wire::Text &w, const Value &v) {
 
 } // namespace detail
 
-/**
- * A json::Visitor over {"characteristics":[{...}]}: each item, once its object closes, goes to
- * `onItem` (its value text lives until the next item). An item without an aid or iid, a value
- * that is an object or list, or anything but objects in the list make the answer malformed.
- */
-template <class OnItem> class Items {
+/** Non-templated HAP characteristics visitor core (shared across all OnItem callbacks). */
+class ItemsCore {
 public:
-    constexpr explicit Items(OnItem &onItem) : onItem_(onItem) {}
+    using EmitFn = void (*)(void *, const Item &);
+    constexpr ItemsCore(EmitFn fn, void *ctx) : fn_(fn), ctx_(ctx) {}
 
     constexpr bool ok() const { return ok_ && seen_; }
-    /** The HAP status of the whole answer ({"status":-70409}), or 0. */
     constexpr std::int32_t status() const { return status_; }
 
-    constexpr void open(std::string_view key, bool object) {
+    HAUS_WIRE_NOINLINE constexpr void open(std::string_view key, bool object) {
         ++depth_;
         if (depth_ == 1U && !object) ok_ = false;
         if (depth_ == 2U && key == "characteristics") {
@@ -124,16 +127,16 @@ public:
         }
     }
 
-    constexpr void close(bool) {
+    HAUS_WIRE_NOINLINE constexpr void close(bool) {
         if (depth_ == 3U && inList_) {
             if (!haveAid_ || !haveIid_) ok_ = false;
-            else if (ok_) onItem_(static_cast<const Item &>(item_));
+            else if (ok_ && fn_ != nullptr) fn_(ctx_, item_);
         }
         if (depth_ == 2U) inList_ = false;
         if (depth_ > 0U) --depth_;
     }
 
-    constexpr void scalar(std::string_view key, json::Scalar kind, std::string_view text, bool cut) {
+    HAUS_WIRE_NOINLINE constexpr void scalar(std::string_view key, json::Scalar kind, std::string_view text, bool cut) {
         if ((depth_ == 1U && key == "characteristics") || (depth_ == 2U && inList_)) ok_ = false;
         if (depth_ == 1U && key == "status") {
             const auto v = kind == json::Scalar::Number ? detail::integer(text) : std::nullopt;
@@ -165,7 +168,6 @@ public:
     }
 
 private:
-    /** The reader reuses its token buffer, so a value's text is copied out. */
     constexpr std::string_view keep(std::string_view text) {
         const std::size_t n = std::min(text.size(), text_.size());
         for (std::size_t i = 0; i < n; ++i) text_[i] = text[i];
@@ -173,12 +175,19 @@ private:
         return {text_.data(), n};
     }
 
-    OnItem &onItem_;
+    EmitFn fn_ = nullptr;
+    void *ctx_ = nullptr;
     Item item_{};
     std::array<char, 96> text_{};
     std::size_t depth_ = 0U;
     std::int32_t status_ = 0;
     bool inList_ = false, seen_ = false, ok_ = true, haveAid_ = false, haveIid_ = false;
+};
+
+template <class OnItem> class Items : public ItemsCore {
+public:
+    constexpr explicit Items(OnItem &onItem)
+        : ItemsCore([](void *c, const Item &it) { (*static_cast<OnItem *>(c))(it); }, &onItem) {}
 };
 
 /** "/characteristics?id=1.10,1.11" for `count` (aid, iid) pairs from `at(i)`; 0 when an id is 0 or they do not fit. */
@@ -219,14 +228,11 @@ inline constexpr std::size_t kMaxBody = 64U * 1024U;
 
 namespace detail {
 
-/**
- * Reads one message, feeding its JSON body to `visit` (Items or Database) as it arrives; `kind`
- * is set before the first piece, so the visitor can tell a notification from an answer. `body`
- * says whether there was one; a body that is not JSON is Malformed.
- */
-template <ByteStream S, class Visitor>
-Result<Message> jsonMessage(S &s, Reader &reader, std::size_t maxBody, Visitor &visit, MessageKind &kind,
-                            bool &body) {
+/** Single non-visitor-templated JSON message reader over Reader::stream (eliminates duplicate templates). */
+template <ByteStream S>
+HAUS_WIRE_NOINLINE Result<Message> jsonMessageCb(S &s, Reader &reader, std::size_t maxBody,
+                                                 const json::ReaderCore::Callbacks &cb, MessageKind &kind,
+                                                 bool &body) {
     json::Reader<> jr;
     body = false;
     bool bad = false;
@@ -234,55 +240,44 @@ Result<Message> jsonMessage(S &s, Reader &reader, std::size_t maxBody, Visitor &
         kind = head.kind;
         body = body || !piece.empty();
         if (!bad) {
-            const json::Status st = jr.feed(piece, visit);
+            const json::Status st = jr.feedCb(piece, cb);
             bad = st == json::Status::Malformed || st == json::Status::TooDeep;
         }
     });
     if (!m) return fail(m.error() == ReadFault::Stream ? Fault::Transport : Fault::Malformed);
-    if (body && (bad || jr.finish(visit) != json::Status::Done)) return fail(Fault::Malformed);
+    if (body && (bad || jr.finishCb(cb) != json::Status::Done)) return fail(Fault::Malformed);
     return *m;
 }
 
-} // namespace detail
+template <ByteStream S, class Visitor>
+Result<Message> jsonMessage(S &s, Reader &reader, std::size_t maxBody, Visitor &visit, MessageKind &kind,
+                            bool &body) {
+    return jsonMessageCb(s, reader, maxBody, json::Reader<>::callbacks(visit), kind, body);
+}
 
-namespace detail {
-
-/** Forwards a message's JSON to the answer's visitor or to the notification's, by its kind. */
-template <class Answer, class Event> struct ByKind {
-    const MessageKind &kind;
-    Answer &answer;
-    Event &event;
-
+struct ByKindCb {
+    const MessageKind *kind;
+    json::ReaderCore::Callbacks answer;
+    json::ReaderCore::Callbacks event;
     constexpr void open(std::string_view key, bool object) {
-        if (kind == MessageKind::Event) event.open(key, object);
-        else answer.open(key, object);
+        const auto &cb = *kind == MessageKind::Event ? event : answer;
+        cb.open(cb.ctx, key, object);
     }
     constexpr void close(bool object) {
-        if (kind == MessageKind::Event) event.close(object);
-        else answer.close(object);
+        const auto &cb = *kind == MessageKind::Event ? event : answer;
+        cb.close(cb.ctx, object);
     }
     constexpr void scalar(std::string_view key, json::Scalar k, std::string_view text, bool cut) {
-        if (kind == MessageKind::Event) event.scalar(key, k, text, cut);
-        else answer.scalar(key, k, text, cut);
+        const auto &cb = *kind == MessageKind::Event ? event : answer;
+        cb.scalar(cb.ctx, key, k, text, cut);
     }
 };
 
-} // namespace detail
-
-/** An answer's status, and whether it had a body. */
-struct Answer {
-    std::uint16_t status = 0U;
-    bool body = false;
-};
-
-/**
- * Sends `method path` with a JSON body (none when empty), then reads until the answer, whose
- * body goes to `answer` (a json::Visitor) as it arrives; notifications on the way go to
- * `onEvent(item)`. The caller judges the answer.
- */
-template <ByteStream S, class Visitor, class OnEvent>
-Result<Answer> send(S &s, Reader &reader, std::string_view method, std::string_view path, std::string_view host,
-                    std::span<const char> body, Visitor &answer, OnEvent &&onEvent, std::size_t maxBody = kMaxBody) {
+template <ByteStream S>
+HAUS_WIRE_NOINLINE Result<Answer> sendCb(S &s, Reader &reader, std::string_view method, std::string_view path,
+                                         std::string_view host, std::span<const char> body,
+                                         const json::ReaderCore::Callbacks &answerCb, ItemsCore::EmitFn evFn,
+                                         void *evCtx, std::size_t maxBody) {
     std::array<char, 256> head{};
     const std::size_t n = request(method, path, host, body.empty() ? std::string_view{} : kJsonType, body.size(), head);
     if (n == 0U) return fail(Fault::Input);
@@ -293,13 +288,24 @@ Result<Answer> send(S &s, Reader &reader, std::string_view method, std::string_v
         if (eventsSeen >= 16U) return fail(Fault::Malformed);
         MessageKind kind = MessageKind::Response;
         bool any = false;
-        Items<OnEvent> events(onEvent);
-        detail::ByKind<Visitor, Items<OnEvent>> route{kind, answer, events};
-        const auto m = detail::jsonMessage(s, reader, maxBody, route, kind, any);
+        ItemsCore events(evFn, evCtx);
+        ByKindCb route{&kind, answerCb, json::Reader<>::callbacks(events)};
+        const auto m = jsonMessageCb(s, reader, maxBody, json::Reader<>::callbacks(route), kind, any);
         if (!m) return std::unexpected(m.error());
         if (m->kind == MessageKind::Response) return Answer{m->status, any};
         if (!any || !events.ok()) return fail(Fault::Malformed);
     }
+}
+
+} // namespace detail
+
+template <ByteStream S, class Visitor, class OnEvent>
+Result<Answer> send(S &s, Reader &reader, std::string_view method, std::string_view path, std::string_view host,
+                    std::span<const char> body, Visitor &answer, OnEvent &&onEvent, std::size_t maxBody = kMaxBody) {
+    using EvT = std::remove_reference_t<OnEvent>;
+    auto *evPtr = &onEvent;
+    return detail::sendCb(s, reader, method, path, host, body, json::Reader<>::callbacks(answer),
+                          [](void *c, const Item &it) { (*static_cast<EvT *>(c))(it); }, evPtr, maxBody);
 }
 
 /**

@@ -35,17 +35,22 @@ inline bool isPermanentHapErr(const haus_hap_error_t &err) {
 inline void stageHapEventDuringIo(void *ctx, const haus_hap_item_t *item) {
     auto *res = static_cast<haus_hub_io_result_t *>(ctx);
     if (res == nullptr || item == nullptr || !item->has_value || res->hap_ev_count >= HAUS_HAP_STAGED_EV_MAX) return;
-    hap_map::Binding b{};
-    b.char_type = hap_map::kCharOn;
-    b.prop_slot = HAUS_PROP_ON_OFF;
-    const auto v = hap_map::hapValueToHaus(b, item->value);
-    if (!v) return;
     auto &dst = res->hap_evs[res->hap_ev_count++];
+    std::memset(&dst, 0, sizeof dst);
     dst.aid = item->aid;
     dst.iid = item->iid;
-    dst.value = *v;
-    dst.prop_slot = 0xFFU; // resolve real binding slot under lock if available
+    dst.prop_slot = 0xFFU;
     dst.valid = true;
+    dst.is_raw = true;
+    dst.raw_kind = static_cast<std::uint8_t>(item->value.kind);
+    dst.raw_flag = item->value.flag;
+    dst.raw_int = item->value.integer;
+    if (item->value.text != nullptr && item->value.text_len > 0U) {
+        const std::size_t n =
+            item->value.text_len < sizeof(dst.raw_text) - 1U ? item->value.text_len : sizeof(dst.raw_text) - 1U;
+        std::memcpy(dst.raw_text, item->value.text, n);
+        dst.raw_text[n] = '\0';
+    }
 }
 
 inline void releaseHapEventCb(bool ownedSess, haus_hap_session_t *sess, haus_hub_io_result_t *outRes) {

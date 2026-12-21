@@ -254,9 +254,7 @@ inline void decodeDescriptorAttr(const chip::app::ConcreteDataAttributePath &pat
             if (data->Get(cid) == CHIP_NO_ERROR) {
                 for (const uint32_t camCid : haus::camera::kClusters)
                     if (camCid == cid) g_matter.evCameraDetected = true;
-                if (auto *ep = findOrAddEndpoint(path.mEndpointId)) {
-                    ep->cap_mask |= haus::matter::capMaskForCluster(cid, ep->device_type);
-                }
+                if (auto *ep = findOrAddEndpoint(path.mEndpointId)) ep->cap_mask |= haus::matter::capMaskForCluster(cid, ep->device_type);
             }
         }
         (void)data->ExitContainer(outer);
@@ -291,7 +289,14 @@ public:
                 auto &r = g_matter.readRes;
                 for (uint8_t i = 0U; i < r.count; ++i) {
                     if (r.props[i] == prop) {
-                        r.vals[i] = val;
+                        if ((val & haus::matter::kColorHsvPatchMask) != 0 &&
+                            (r.vals[i] & haus::matter::kColorHsvPatchMask) != 0) {
+                            const int32_t mask = (r.vals[i] | val) & haus::matter::kColorHsvPatchMask;
+                            const int32_t merged = haus::matter::mergeMatterColorHsv(r.vals[i], val);
+                            r.vals[i] = mask == haus::matter::kColorHsvPatchMask ? merged : (merged | mask);
+                        } else {
+                            r.vals[i] = val;
+                        }
                         return;
                     }
                 }
@@ -479,20 +484,16 @@ private:
         if (err != ESP_OK) finishInvokeFail(seq);
         chip::Platform::Delete(self);
     }
-
     static void onFail(void *ctx, const chip::ScopedNodeId &, CHIP_ERROR) {
         auto *self = static_cast<HausCmdOp *>(ctx);
         finishInvokeFail(self->mSeq);
         chip::Platform::Delete(self);
     }
-
-    uint16_t mEp;
-    uint16_t mCmdId;
+    uint16_t mEp, mCmdId;
     int32_t mArg;
     uint32_t mSeq;
     chip::Callback::Callback<chip::OnDeviceConnected> mOnConn;
     chip::Callback::Callback<chip::OnDeviceConnectionFailure> mOnFail;
 };
-
 
 } // namespace haus::matter_adapter

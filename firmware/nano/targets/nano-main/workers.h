@@ -132,17 +132,27 @@ static void haus_nano_workers_update_resources_locked(haus_nano_workers_t *w, ui
     haus_exec_update_resources(w->hub->exec, &res, now_ms);
 }
 
+typedef struct {
+    haus_exec_dispatch_t job;
+    haus_hub_io_target_t target;
+    haus_hub_io_result_t res;
+} haus_nano_worker_scratch_t;
+
 static void haus_nano_worker_task(void *arg) {
     haus_nano_workers_t *w = (haus_nano_workers_t *)arg;
+    haus_nano_worker_scratch_t *sc =
+        (haus_nano_worker_scratch_t *)calloc(1U, sizeof(haus_nano_worker_scratch_t));
+    if (!sc) {
+        vTaskDelete(NULL);
+        return;
+    }
     for (;;) {
-        haus_exec_dispatch_t job;
-        haus_hub_io_target_t target;
         bool claimed = false;
         uint64_t now_ms = (uint64_t)(esp_timer_get_time() / 1000LL);
 
         xSemaphoreTake(w->hub_lock, portMAX_DELAY);
         haus_nano_workers_update_resources_locked(w, now_ms);
-        claimed = haus_hub_exec_claim(w->hub, now_ms, &job, &target);
+        claimed = haus_hub_exec_claim(w->hub, now_ms, &sc->job, &sc->target);
         xSemaphoreGive(w->hub_lock);
 
         if (!claimed) {
@@ -152,19 +162,18 @@ static void haus_nano_worker_task(void *arg) {
 
         /* Phase 2: 100% UNLOCKED protocol network I/O. */
         uint64_t t0 = (uint64_t)(esp_timer_get_time() / 1000LL);
-        haus_hub_io_result_t res;
-        memset(&res, 0, sizeof(res));
-        res.started_ms = t0;
-        haus_hub_exec_run_unlocked(&job, &target, &res);
-        haus_hub_exec_zeroize_target(&target);
+        memset(&sc->res, 0, sizeof(sc->res));
+        sc->res.started_ms = t0;
+        haus_hub_exec_run_unlocked(&sc->job, &sc->target, &sc->res);
+        haus_hub_exec_zeroize_target(&sc->target);
         uint64_t t1 = (uint64_t)(esp_timer_get_time() / 1000LL);
-        res.rtt_ms = t1 >= t0 ? (uint32_t)(t1 - t0) : 0U;
+        sc->res.rtt_ms = t1 >= t0 ? (uint32_t)(t1 - t0) : 0U;
 
         /* Phase 3: brief lock to commit completion, wake waiter, and replenish slot immediately. */
         bool more = false;
         xSemaphoreTake(w->hub_lock, portMAX_DELAY);
-        (void)haus_hub_exec_commit(w->hub, &job, &res, t1);
-        haus_nano_workers_notify_waiters_locked(w, job.action_id);
+        (void)haus_hub_exec_commit(w->hub, &sc->job, &sc->res, t1);
+        haus_nano_workers_notify_waiters_locked(w, sc->job.action_id);
         uint32_t hwm = (uint32_t)uxTaskGetStackHighWaterMark(NULL) * sizeof(StackType_t);
         if (w->worker_hwm_min_bytes == 0U || hwm < w->worker_hwm_min_bytes) {
             w->worker_hwm_min_bytes = hwm;

@@ -185,14 +185,16 @@ inline bool decodeMatterAttrToProp(const chip::app::ConcreteDataAttributePath &p
         uint8_t hue = 0U;
         if (data.Get(hue) != CHIP_NO_ERROR) return false;
         outProp = haus::matter::propSlotForCap(m, haus::matter::kCapColorHsv);
-        outVal = (static_cast<int32_t>((static_cast<uint32_t>(hue) * 360U + 127U) / 254U) << 8);
+        const int32_t hueDeg = static_cast<int32_t>((static_cast<uint32_t>(hue) * 360U + 127U) / 254U);
+        outVal = haus::matter::kColorHsvPatchHue | ((hueDeg > 360 ? 360 : hueDeg) << 8);
         return true;
     }
     if (path.mClusterId == haus::matter::kClusterColorControl && path.mAttributeId == kAttrColorSat) {
         uint8_t sat = 0U;
         if (data.Get(sat) != CHIP_NO_ERROR) return false;
         outProp = haus::matter::propSlotForCap(m, haus::matter::kCapColorHsv);
-        outVal = static_cast<int32_t>((static_cast<uint32_t>(sat) * 100U + 127U) / 254U);
+        const int32_t satPct = static_cast<int32_t>((static_cast<uint32_t>(sat) * 100U + 127U) / 254U);
+        outVal = haus::matter::kColorHsvPatchSat | (satPct > 100 ? 100 : satPct);
         return true;
     }
     if (path.mClusterId == haus::matter::kClusterElectricalPower && path.mAttributeId == kAttrActivePower) {
@@ -235,8 +237,7 @@ inline bool decodeMatterAttrToProp(const chip::app::ConcreteDataAttributePath &p
         uint16_t v = 0U;
         if (data.GetType() == chip::TLV::kTLVType_Null || data.Get(v) != CHIP_NO_ERROR) return false;
         outProp = haus::matter::propSlotForCap(m, haus::matter::kCapIlluminance);
-        outVal = static_cast<int32_t>(v);
-        return true;
+        return haus::matter::illuminanceMeasuredToLux(v, outVal);
     }
     if (path.mClusterId == haus::matter::kClusterWindowCovering && path.mAttributeId == kAttrCoverLiftPct100) {
         uint16_t pct100 = 0U;

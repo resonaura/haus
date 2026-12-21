@@ -22,12 +22,13 @@ using namespace haus::api_detail;
 namespace wire = haus::wire;
 namespace json = haus::json;
 
-void handleDevices(haus_hub_t &hub, std::string_view method, std::string_view path, const haus_api_request_t &req,
-                   const FlatJson &body, const haus_client_session_t *caller, std::uint64_t nowMs,
-                   haus_api_response_t &res) {
+HAUS_API_NOINLINE void handleDevices(haus_hub_t &hub, std::string_view method, std::string_view path,
+                                     const haus_api_request_t &req, const FlatJson &body,
+                                     const haus_client_session_t *caller, std::uint64_t nowMs,
+                                     haus_api_response_t &res) {
     wire::Text w{std::span<char>(res.body, sizeof res.body)};
     std::uint32_t devId = 0U;
-    if (method == "GET" && path == "/api/devices") {
+    if (routeIs(method, path, "GET", "/api/devices")) {
         Page page{};
         const auto head = hub.store.next_seq ? hub.store.next_seq - 1U : 0U;
         if (!page.begin(req.query ? req.query : "", head, 500U)) {
@@ -78,7 +79,7 @@ void handleDevices(haus_hub_t &hub, std::string_view method, std::string_view pa
         page.finish(w, head, res);
         return;
     }
-    if (method == "POST" && path == "/api/devices") {
+    if (routeIs(method, path, "POST", "/api/devices")) {
         const char *protoStr = body.str("protocol"), *hostStr = body.str("host");
         std::int64_t port = 80, ch = 0, pver = 33, devIdIn = 0, hkCat = -1, mDt = 0;
         haus_hub_device_spec_t spec{};
@@ -159,8 +160,7 @@ void handleDevices(haus_hub_t &hub, std::string_view method, std::string_view pa
         w.text("{\"id\":");
         w.decimal(assigned);
         w.text(",\"admitted\":true}");
-        res.status = 201U;
-        res.body_len = w.finish();
+        (void)finishJson(res, w, 201U);
         return;
     }
     if (method == "POST" && pathPrefixId(path, "/api/devices/", "/command", devId)) {
@@ -176,8 +176,7 @@ void handleDevices(haus_hub_t &hub, std::string_view method, std::string_view pa
         w.text("{\"saved\":true,\"id\":");
         w.decimal(devId);
         finishRegistryMutation(w, hub);
-        res.status = 200U;
-        res.body_len = w.finish();
+        (void)finishJson(res, w);
         return;
     }
     if (method == "DELETE" && pathPrefixId(path, "/api/devices/", "", devId)) {
@@ -186,8 +185,7 @@ void handleDevices(haus_hub_t &hub, std::string_view method, std::string_view pa
             return;
         }
         w.text("{\"deleted\":true}");
-        res.status = 200U;
-        res.body_len = w.finish();
+        (void)finishJson(res, w);
         return;
     }
     writeError(res, 404U, "not_found");
@@ -246,19 +244,18 @@ HAUS_API_NOINLINE void handleJsonApi(haus_hub_t &hub, std::string_view method, s
                 hub.on_live(hub.live_ctx, HAUS_LIVE_DEVICE_CHANGE, 0U, "config");
         }
     } config{hub, hub.store.next_seq};
-    if (method == "GET" && path == "/api/capabilities") { writeCapabilitiesManifest(hub, req, res); return; }
-    if (method == "GET" && path == "/api/auth/session") {
+    if (routeIs(method, path, "GET", "/api/capabilities")) { writeCapabilitiesManifest(hub, req, res); return; }
+    if (routeIs(method, path, "GET", "/api/auth/session")) {
         w.text("{\"session\":{");
         bool f = true;
         kvStr(w, f, "sessionId", caller->session_id);
         kvStr(w, f, "clientId", caller->client_id);
         kvStr(w, f, "role", roleName(caller->role));
         w.text("}}");
-        res.status = 200U;
-        res.body_len = w.finish();
+        (void)finishJson(res, w);
         return;
     }
-    if (method == "POST" && path == "/api/auth/logout") {
+    if (routeIs(method, path, "POST", "/api/auth/logout")) {
         const char *targetSid = body.str("sessionId");
         if (targetSid == nullptr || targetSid[0] == '\0') targetSid = caller->session_id;
         if (std::strcmp(targetSid, caller->session_id) != 0 && caller->role != HAUS_ROLE_ADMIN) {
@@ -266,11 +263,10 @@ HAUS_API_NOINLINE void handleJsonApi(haus_hub_t &hub, std::string_view method, s
         }
         if (!haus_auth_logout(&hub.auth, targetSid)) { writeError(res, 404U, "session_not_found"); return; }
         w.text("{\"status\":\"logged_out\"}");
-        res.status = 200U;
-        res.body_len = w.finish();
+        (void)finishJson(res, w);
         return;
     }
-    if (method == "GET" && path == "/api/auth/pairing-requests") {
+    if (routeIs(method, path, "GET", "/api/auth/pairing-requests")) {
         w.text("{\"requests\":[");
         if (hub.auth.challenge.active && now_ms < hub.auth.challenge.expires_ms) {
             w.put('{');
@@ -284,12 +280,11 @@ HAUS_API_NOINLINE void handleJsonApi(haus_hub_t &hub, std::string_view method, s
             w.put('}');
         }
         w.text("]}");
-        res.status = 200U;
-        res.body_len = w.finish();
+        (void)finishJson(res, w);
         return;
     }
-    if (method == "POST" &&
-        (path == "/api/auth/pairing-requests/approve" || path == "/api/auth/pairing-requests/dismiss")) {
+    if (routeIs(method, path, "POST", "/api/auth/pairing-requests/approve") ||
+        routeIs(method, path, "POST", "/api/auth/pairing-requests/dismiss")) {
         const bool approve = path == "/api/auth/pairing-requests/approve";
         haus_client_role_t role = HAUS_ROLE_MEMBER;
         if (approve && body.str("role") != nullptr) {
@@ -312,11 +307,10 @@ HAUS_API_NOINLINE void handleJsonApi(haus_hub_t &hub, std::string_view method, s
             kvStr(w, f, "challengeCode", hub.auth.challenge.code);
         }
         w.put('}');
-        res.status = 200U;
-        res.body_len = w.finish();
+        (void)finishJson(res, w);
         return;
     }
-    if (method == "GET" && (path == "/api/status" || path == "/api/availability")) {
+    if (routeIs(method, path, "GET", "/api/status") || routeIs(method, path, "GET", "/api/availability")) {
         w.put('{');
         bool f = true;
         kvStr(w, f, "hubId", hub.auth.identity.hub_id);
@@ -329,11 +323,10 @@ HAUS_API_NOINLINE void handleJsonApi(haus_hub_t &hub, std::string_view method, s
         kvU64(w, f, "homeRevision", hub.state.home_revision);
         kvU64(w, f, "journalHead", hub.journal.stats.head_seq);
         w.put('}');
-        res.status = 200U;
-        res.body_len = w.finish();
+        (void)finishJson(res, w);
         return;
     }
-    if (method == "GET" && path == "/api/states") {
+    if (routeIs(method, path, "GET", "/api/states")) {
         w.text("{\"homeRevision\":");
         w.decimal(hub.state.home_revision);
         w.text(",\"states\":{");
@@ -373,8 +366,7 @@ HAUS_API_NOINLINE void handleJsonApi(haus_hub_t &hub, std::string_view method, s
             w.put('}');
         }
         w.text("}}");
-        res.status = 200U;
-        res.body_len = w.finish();
+        (void)finishJson(res, w);
         return;
     }
     if (path.size() >= 12U && std::string_view(path.data(), 12U) == "/api/actions" &&

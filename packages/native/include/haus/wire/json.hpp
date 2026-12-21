@@ -298,25 +298,14 @@ template <std::size_t Depth = 12U, std::size_t Token = 96U> class Reader {
 public:
     constexpr Status status() const { return core_.status; }
 
-    /** Feeds a chunk; after the top-level value only white space may follow. */
-    template <Visitor V> constexpr Status feed(std::span<const std::uint8_t> chunk, V &v) {
+    /** Feeds a chunk using pre-bound callbacks (avoids duplicate visitor template instantiations). */
+    constexpr Status feedCb(std::span<const std::uint8_t> chunk, const ReaderCore::Callbacks &cb) {
         bind();
-        return core_.feed(chunk, callbacks(v));
+        return core_.feed(chunk, cb);
     }
-
-    /** After the last chunk: a bare top-level number ends with the document. */
-    template <Visitor V> constexpr Status finish(V &v) {
+    constexpr Status finishCb(const ReaderCore::Callbacks &cb) {
         bind();
-        return core_.finish(callbacks(v));
-    }
-
-private:
-    constexpr void bind() {
-        core_.tokenBuf = token_.data();
-        core_.keyBuf = key_.data();
-        core_.objectsBuf = objects_.data();
-        core_.tokenCap = Token;
-        core_.depthCap = Depth;
+        return core_.finish(cb);
     }
 
     template <Visitor V> static constexpr ReaderCore::Callbacks callbacks(V &v) {
@@ -328,6 +317,25 @@ private:
                 static_cast<V *>(p)->scalar(k, s, t, c);
             },
         };
+    }
+
+    /** Feeds a chunk; after the top-level value only white space may follow. */
+    template <Visitor V> constexpr Status feed(std::span<const std::uint8_t> chunk, V &v) {
+        return feedCb(chunk, callbacks(v));
+    }
+
+    /** After the last chunk: a bare top-level number ends with the document. */
+    template <Visitor V> constexpr Status finish(V &v) {
+        return finishCb(callbacks(v));
+    }
+
+private:
+    constexpr void bind() {
+        core_.tokenBuf = token_.data();
+        core_.keyBuf = key_.data();
+        core_.objectsBuf = objects_.data();
+        core_.tokenCap = Token;
+        core_.depthCap = Depth;
     }
 
     std::array<char, Token> token_{};
@@ -354,6 +362,10 @@ HAUS_WIRE_NOINLINE constexpr void string(wire::Text &w, std::string_view s) {
         }
     }
     w.put('"');
+}
+
+HAUS_WIRE_NOINLINE constexpr void string(wire::Text &w, const char *s) {
+    string(w, s != nullptr ? std::string_view(s) : std::string_view{});
 }
 
 } // namespace haus::json

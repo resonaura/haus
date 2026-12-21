@@ -48,6 +48,11 @@ typedef struct {
     int32_t value;
     uint8_t prop_slot;
     bool valid;
+    bool is_raw;
+    uint8_t raw_kind;
+    bool raw_flag;
+    int64_t raw_int;
+    char raw_text[24];
 } haus_hap_staged_ev_t;
 
 typedef struct {
