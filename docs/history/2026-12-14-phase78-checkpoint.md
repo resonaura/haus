@@ -379,3 +379,51 @@ Keep the above client release gates open under Phase 78. Recommended Wave 2G sco
 - **Consolidated verification:** `53/53` native ASan+UBSan tests verified (`52/53` full sweep + `6/6` focused rerun incl. `pq`), `2/2` TSan concurrency (`0` races), GCC 15 `-std=c++23 -Wall -Wextra -Wpedantic -Werror` PASS, Vitest `embedded-contract-parity` (4/4) + `nano-{pq-pairing,automation-parity,vertical-slice,concurrency,clients,population}` (6/6) PASS, typecheck/architecture/caps/health/oxlint/prettier/security-audit/license/portability PASS, protected ESP32 & S3 builds + `run.py` + `run_pq.py` + `qemu.ts` PASS.
 
 **Continuation boundary.** Stop after Wave 2F.2. Do not begin Wave 2G until authorized.
+
+## Wave 2G.1 — Matter & HomeKit controller lifecycle
+
+21 December 2026. Start `83f4842c`. Milestones on `origin/main`: `bdfa4953` (flash & RAM optimization), `9bbf6f82` (production Matter controller lifecycle), `f5596bc3` (HomeKit controller lifecycle & shared session pool), `12b72a7a` (4-reviewer remediation + mixed-protocol coexistence benchmarks). [Regression gates](../architecture/native/regression-ledger.md#wave-2g1-regression-gates) added.
+
+**`[+]` Wave 2G.1 software & host/build scope complete; awaiting owner review. Physical Matter/HAP RF, real accessories, and silicon qualification remain `HIL_REQUIRED`.** No physical board flash, eFuse burn, production key provisioning, operational Hub Air change, HomeKit Bridge (Wave 2H), or Wave 2G.2 work performed.
+
+### Protected firmware resource trajectory (ESP-IDF 5.5.4 / `esp_matter@1.6.1`)
+
+| Milestone / Target               |   Padded `.bin` |              Unpadded / ELF total | OTA Free (`0x180000` WROOM) |             Static DRAM / `.bss` |    Static IRAM |
+| -------------------------------- | --------------: | --------------------------------: | --------------------------: | -------------------------------: | -------------: |
+| Baseline `83f4842c` WROOM        |     `1,507,328` |                       `1,482,663` |           `65,536 B` (`4%`) |              `56,432 / 41,256 B` |     `87,719 B` |
+| M1 `bdfa4953` WROOM (opt)        |     `1,441,792` |                       `1,422,603` |          `131,072 B` (`8%`) |                       `56,536 B` |     `61,939 B` |
+| M2 `9bbf6f82` WROOM (+Matter)    |     `1,507,328` |                       `1,441,939` |           `65,536 B` (`4%`) |                              `—` |     `61,939 B` |
+| M3 `f5596bc3` WROOM (+HAP)       |     `1,507,328` |         `1,461,248` (`1,461,143`) |           `65,536 B` (`4%`) |              `57,040 / 41,864 B` |     `61,939 B` |
+| **M5 `12b72a7a` WROOM (final)**  | **`1,507,328`** | **`1,463,672` (`1,463,599` ELF)** |       **`65,536 B` (`4%`)** |          **`57,040 / 41,864 B`** | **`61,939 B`** |
+| Protected S3 (`f5596bc3`/pre-M5) |     `1,507,328` |                       `1,474,128` |       `2,686,976 B` (`64%`) | `125,031 D/IRAM` (`40,560 .bss`) |     `16,384 B` |
+
+- **M1 component savings:** `libespressif__esp_matter.a` `-41,046 B`, `.str1.1` `-27,398 B`, `libmbedtls.a` `-4,657 B`, `libwpa_supplicant.a` `-4,656 B`, `libmbedcrypto.a` `-2,755 B`, `hap.cpp.obj` `-4,935 B`; IRAM **`-25,780 B`**. M5 WROOM padding segment `0x0aa50` (`43,600 B`), `timing.ts` PASS (22 secret-path functions; C1 carry/borrow unchanged), `protected.py verify esp32` exit 0. Emulated WROOM runtime heap/PQ figures were **NOT RE-RUN** in Wave 2G.1 (reference Wave 2F.2: `44,160 B` 3-client WSS, `23,792 B` PQ pairing, `14,336 B` PQ peak).
+
+### Host coexistence benchmarks (ASan+UBSan, `hub-coexistence{,-compact}`)
+
+| Profile / Workload         | Reg (M/H/ref) | HAP TCP | `ev_rate` (p50/p95/p99/p99.9 µs) | `cmd_rate` (p50/p95/p99 µs)  | CLI / PQ   |  RSS KB |
+| -------------------------- | ------------- | ------: | -------------------------------- | ---------------------------- | ---------- | ------: |
+| std `matter-only` `24`     | `24/0/0`      |     `0` | `699,301/s` (`1/2/2/2`)          | `8,958/s` (`60/249/1532`)    | `0 / 0`    | `29808` |
+| std `hap-only` `16`        | `0/16/0`      |     `2` | `693,963/s` (`1/2/2/7`)          | `1,888/s` (`384/1494/2309`)  | `0 / 0`    | `29808` |
+| std `mixed+3cli+pq` `8`    | `4/4/0`       |     `1` | `509,424/s` (`1/2/18/54`)        | `3,497/s` (`104/1352/2034`)  | `182/12`   | `29808` |
+| std `mixed+3cli+pq` `16`   | `8/8/0`       |     `1` | `693,963/s` (`1/2/2/2`)          | `852/s` (`461/3394/5301`)    | `945/60`   | `32480` |
+| std `mixed+3cli+pq` `24`   | `12/12/0`     |     `2` | `328,407/s` (`3/4/4/13`)         | `895/s` (`457/3688/7762`)    | `1009/64`  | `39792` |
+| std `mixed+3cli+pq` `32`   | `16/16/0`     |     `2` | `223,414/s` (`4/4/5/10`)         | `599/s` (`1214/3808/16307`)  | `1409/89`  | `44528` |
+| std `mixed+3cli+pq` `64`   | `32/32/0`     |     `4` | `221,288/s` (`4/5/7/46`)         | `453/s` (`1096/7311/16371`)  | `2209/139` | `48848` |
+| std `mixed+3cli+pq` `128`  | `0/64/64`     |     `8` | `310,366/s` (`3/4/6/23`)         | `238/s` (`1883/16138/23044`) | `3649/229` | `58288` |
+| wroom `matter-only` `24`   | `24/0/0`      |     `0` | `672,043/s` (`1/2/3/19`)         | `13,302/s` (`46/131/1113`)   | `0 / 0`    | `29552` |
+| wroom `hap-only` `16`      | `0/16/0`      |     `2` | `587,544/s` (`1/3/4/19`)         | `2,898/s` (`356/520/618`)    | `0 / 0`    | `29552` |
+| wroom `mixed+3cli+pq` `8`  | `4/4/0`       |     `1` | `661,376/s` (`1/2/3/30`)         | `1,187/s` (`364/2272/6104`)  | `961/61`   | `29648` |
+| wroom `mixed+3cli+pq` `16` | `8/8/0`       |     `1` | `274,424/s` (`3/4/4/50`)         | `574/s` (`477/6930/10252`)   | `1601/101` | `37936` |
+| wroom `mixed+3cli+pq` `24` | `12/12/0`     |     `2` | `433,839/s` (`1/4/4/27`)         | `568/s` (`1123/7845/12927`)  | `1697/107` | `47200` |
+| wroom `mixed+3cli+pq` `32` | `8/16/8`      |     `2` | `678,887/s` (`1/2/2/3`)          | `412/s` (`1329/7947/15032`)  | `1969/124` | `53936` |
+
+- `section7_integration` PASS on both profiles (`mixed_scene=4/4 cross_auto=both fifo=3/3 toggle_no_retry=1 cancel=OK`, `wifi_recover_ms=8.24` std / `5.54` compact). TSan `hub-concurrency` + `hub-coexistence`: `2/2 PASS` (`0` races). Note: `target=128` fills `64` slots with bridged HAP (`8` TCP peers) and refuses `64`.
+
+### Independent reviews & checks
+
+- **Remediated in `12b72a7a`:** HAP `hapPollEventsImpl` post-lock UAF & `close_after_io` deferred teardown; `onHapAdvertImpl` unauthenticated IP staged to `pending_addr`; `io_busy` guards on claim/remove/unpair; `event_cb` cleanup; mixed-bridge camera `aid` full taint/exclusion; pinned `accessoryId` fail-closed lookup (`404` on miss/stale `> 120s`); `SetupCode::from` banned-PIN check + key zeroization; `uri.hpp`/`code.hpp`/`commission_matter.hpp`/`message.hpp`/`characteristics.hpp`/`mdns.hpp` bounds; `matter-ops.hpp` `ioSeq` guard; `matter_loop.h` per-node `force_reset` & delete purge; `main.c` unlock before Wi-Fi/mDNS calls; `api.cpp`/`snapshot.hpp` `isTypedProto` capability gating; `device_caps.hpp` `"color_temp"`/`"color_hsv"`/`"lock"` parity; `hap/mapping.hpp` scaled decimal thermostat & write-target `prop_slot = 0xFFU`; `exec.hpp`/`sched.cpp`/`vertical.cpp`/`api.cpp`/`lifecycle.cpp`/`cases.ts` trimmed `<= 500` lines.
+- **Disclosed LOW follow-ups (deferred to Wave 2G.2):** `stageHapEventDuringIo` raw binding lookup; `workerLoop` stack trim (`putOne` `1024 B`, `mdns.h` `kv[7][96]`); Matter `kAttrIlluminance` lux conversion; hue/sat read-modify-write in slot `2U`; `crud.hpp:hapStorePeerImpl` legacy numeric key path; `peer.id` > 17-char truncation guard.
+- **Checks:** Native ASan+UBSan (`pq`, `auth-security`, `hub`, `matter-lifecycle`, `hap-lifecycle`, `hap`, `hub-memory`, `hub-concurrency`, `hub-events`, `hub-coexistence{,-compact}`) PASS; TSan (`hub-concurrency`, `hub-coexistence`) PASS; Vitest `5/5` files (`8/8` tests) PASS; `architecture:check`, `caps.ts --check` (72), `health.ts --check`, `layout.ts` (17/17), `oxlint` (0/0), Prettier (`cases.ts`) PASS; protected WROOM (post-M5 `1,507,328 B`) & S3 (pre-M5 `1,507,328 B`) builds PASS. **Pre-existing / blocked:** root `tsc --noEmit` fails on 2 pre-existing `Promise.withResolvers` lines in `packages/core/test/capabilities/client.test.ts:88-89` (`22/22` packages pass); Homebrew GCC 15 blocked on macOS 27 SDK (`stdint.h`). `haus-pq-v2` (Wave 2L) & signed OTA manifest v2 (Wave 2I) retained.
+
+**Continuation boundary.** Stop after Wave 2G.1. Recommended Wave 2G.2 scope: ESPHome/MQTT/12 LAN driver lifecycle parity, finishing ~22 KiB flash trim back to `128 KiB` padded OTA headroom on WROOM, and the 6 disclosed LOW review items.
