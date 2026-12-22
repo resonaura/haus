@@ -90,10 +90,12 @@ static bool g_sta_started;
 static atomic_bool g_prov_notified;
 static atomic_uint g_wifi_pending_esc = HAUS_ESC_L1_RETRY;
 static atomic_bool g_wifi_reboot_ok;
+static atomic_int g_wifi_lost_reason = -1;
 
 #define HAUS_NOTIFY_TICK_BIT (1UL << 0)
 #define HAUS_NOTIFY_EVENT_BIT (1UL << 1)
 #define HAUS_NOTIFY_MATTER_RESUB_BIT (1UL << 2)
+#define HAUS_NOTIFY_WIFI_LOST_BIT (1UL << 3)
 
 static __attribute__((noinline)) void start_wifi_sta_with_creds(void) {
     if (!g_hub) return;
@@ -195,22 +197,13 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         wifi_event_sta_disconnected_t *ev = (wifi_event_sta_disconnected_t *)data;
         haus_rec_reason_t reason = HAUS_REC_REASON_UNKNOWN;
-        if (ev && (ev->reason == WIFI_REASON_AUTH_FAIL ||
-                   ev->reason == WIFI_REASON_HANDSHAKE_TIMEOUT)) {
+        if (ev && (ev->reason == WIFI_REASON_AUTH_FAIL || ev->reason == WIFI_REASON_HANDSHAKE_TIMEOUT))
             reason = HAUS_REC_REASON_AUTH_FAIL;
-        } else if (ev && ev->reason == WIFI_REASON_BEACON_TIMEOUT) {
-            reason = HAUS_REC_REASON_BEACON_TIMEOUT;
-        } else if (ev && ev->reason == WIFI_REASON_NO_AP_FOUND) {
-            reason = HAUS_REC_REASON_AP_GONE;
-        }
-        haus_wifi_rec_decision_t dec = haus_hub_on_wifi_lost(g_hub, reason, now_ms);
-        atomic_store(&g_wifi_pending_esc, (unsigned)dec.escalation);
-        atomic_store(&g_wifi_reboot_ok, dec.reboot_allowed);
-        if (g_wifi_retry_timer && g_hub->auth.wifi.configured) {
-            (void)esp_timer_stop(g_wifi_retry_timer);
-            (void)esp_timer_start_once(g_wifi_retry_timer,
-                                       (uint64_t)dec.next_retry_delay_ms * 1000ULL);
-        }
+        else if (ev && ev->reason == WIFI_REASON_BEACON_TIMEOUT) reason = HAUS_REC_REASON_BEACON_TIMEOUT;
+        else if (ev && ev->reason == WIFI_REASON_NO_AP_FOUND) reason = HAUS_REC_REASON_AP_GONE;
+        // Defer teardown (MQTT/ESPHome/HAP TLS closes) off the 2.5 KiB sys_evt stack onto app_main.
+        atomic_store(&g_wifi_lost_reason, (int)reason);
+        if (g_main_task) (void)xTaskNotify(g_main_task, HAUS_NOTIFY_WIFI_LOST_BIT, eSetBits);
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         ip_event_got_ip_t *ip = (ip_event_got_ip_t *)data;
         haus_hub_on_wifi_got_ip(g_hub, now_ms, true);
@@ -242,14 +235,9 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
 #endif
         return;
     } else if (base == IP_EVENT && id == IP_EVENT_STA_LOST_IP) {
-        haus_wifi_rec_decision_t dec = haus_hub_on_wifi_lost(g_hub, HAUS_REC_REASON_IP_LOST, now_ms);
-        atomic_store(&g_wifi_pending_esc, (unsigned)dec.escalation);
-        atomic_store(&g_wifi_reboot_ok, dec.reboot_allowed);
-        if (g_wifi_retry_timer && g_hub->auth.wifi.configured) {
-            (void)esp_timer_stop(g_wifi_retry_timer);
-            (void)esp_timer_start_once(g_wifi_retry_timer, (uint64_t)dec.next_retry_delay_ms * 1000ULL);
-        }
+        atomic_store(&g_wifi_lost_reason, (int)HAUS_REC_REASON_IP_LOST);
         if (g_hub_lock) xSemaphoreGive(g_hub_lock);
+        if (g_main_task) (void)xTaskNotify(g_main_task, HAUS_NOTIFY_WIFI_LOST_BIT, eSetBits);
         haus_nano_mdns_goodbye();
         return;
     }
@@ -454,13 +442,23 @@ void app_main(void) {
     uint32_t ticks = 0;
     for (;;) {
         uint32_t notify_bits = 0U;
-        (void)xTaskNotifyWait(0U, HAUS_NOTIFY_TICK_BIT | HAUS_NOTIFY_EVENT_BIT | HAUS_NOTIFY_MATTER_RESUB_BIT,
-                              &notify_bits, pdMS_TO_TICKS(1500));
+        (void)xTaskNotifyWait(0U, HAUS_NOTIFY_TICK_BIT | HAUS_NOTIFY_EVENT_BIT | HAUS_NOTIFY_MATTER_RESUB_BIT |
+                              HAUS_NOTIFY_WIFI_LOST_BIT, &notify_bits, pdMS_TO_TICKS(1500));
         const bool is_tick = (notify_bits == 0U) || ((notify_bits & HAUS_NOTIFY_TICK_BIT) != 0U);
+        const int lost_r = atomic_exchange(&g_wifi_lost_reason, -1);
         uint64_t t_ms = (uint64_t)(esp_timer_get_time() / 1000LL);
         bool wake_workers = false;
         bool prov_expired = false;
         if (g_hub_lock) xSemaphoreTake(g_hub_lock, portMAX_DELAY);
+        if (lost_r >= 0) {
+            haus_wifi_rec_decision_t dec = haus_hub_on_wifi_lost(g_hub, (haus_rec_reason_t)lost_r, t_ms);
+            atomic_store(&g_wifi_pending_esc, (unsigned)dec.escalation);
+            atomic_store(&g_wifi_reboot_ok, dec.reboot_allowed);
+            if (g_wifi_retry_timer && g_hub->auth.wifi.configured) {
+                (void)esp_timer_stop(g_wifi_retry_timer);
+                (void)esp_timer_start_once(g_wifi_retry_timer, (uint64_t)dec.next_retry_delay_ms * 1000ULL);
+            }
+        }
 #if defined(HAUS_ENABLE_MATTER)
         haus_matter_drain_events_locked(g_hub, t_ms);
 #endif

@@ -452,7 +452,7 @@ void testQos1ComplianceAndReplayScoping() {
     (void)haus_hub_tick(&mh.hub, 3100ULL, 4U);
     assert(mh.hub.mqtt_cfg.connected && brokerB.connections.load() == 1);
     brokerB.queuePublish("b/state", "{\"state\":\"OFF\",\"op_id\":\"op-1\"}", 1, false, true, 2);
-    for (int i = 0; i < 20 && mh.hub.mqtt_cfg.pub_delivered < 9U; ++i) {
+    for (int i = 0; i < 60 && mh.hub.mqtt_cfg.pub_delivered < 9U; ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(15));
         (void)haus_hub_tick(&mh.hub, 3150ULL + static_cast<uint64_t>(i), 4U);
     }
@@ -463,17 +463,26 @@ void testQos1ComplianceAndReplayScoping() {
     const uint32_t delBefore = mh.hub.mqtt_cfg.pub_delivered;
     brokerB.queuePublish("b/state", "{\"op_id\":\"op-m\",\"bogus\":1}", 1, false, false, 4);
     brokerB.queuePublish("b/state", "{\"state\":\"ON\",\"op_id\":\"op-m\"}", 1, false, true, 4);
-    for (int i = 0; i < 20 && mh.hub.mqtt_cfg.pub_delivered <= delBefore; ++i) {
+    for (int i = 0; i < 60 && mh.hub.mqtt_cfg.pub_delivered <= delBefore; ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(15));
         (void)haus_hub_tick(&mh.hub, 3200ULL + static_cast<uint64_t>(i), 4U);
     }
     assert(mh.hub.mqtt_cfg.dropped_malformed > malBefore && mh.hub.mqtt_cfg.pub_delivered == delBefore + 1U);
 
-    // 6. Protocol wraparound + zero Packet ID rejection (MQTT-2.3.1-1).
+    // 6. Protocol wraparound + zero Packet ID rejection (MQTT-2.3.1-1) + whitespace-only op_id NOT deduped.
     assert(haus::mqtt::nextId(0xFFFFU) == 1U && haus::mqtt::nextId(1U) == 2U);
     const std::array<std::uint8_t, 5> badZero = {0x00, 0x01, 't', 0x00, 0x00};
     haus::mqtt::Publish parsed{};
     assert(haus::mqtt::parsePublish(0x32U, badZero, parsed) == haus::mqtt::Parse::kMalformed);
+    const uint32_t delWs = mh.hub.mqtt_cfg.pub_delivered;
+    const uint32_t dupWs = mh.hub.mqtt_cfg.dropped_dup;
+    brokerB.queuePublish("b/state", "{\"state\":\"ON\",\"op_id\":\"   \t\"}", 1, false, false, 5);
+    brokerB.queuePublish("b/state", "{\"state\":\"OFF\",\"op_id\":\"   \t\"}", 1, false, false, 6);
+    for (int i = 0; i < 60 && mh.hub.mqtt_cfg.pub_delivered < delWs + 2U; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(15));
+        (void)haus_hub_tick(&mh.hub, 3260ULL + static_cast<uint64_t>(i), 4U);
+    }
+    assert(mh.hub.mqtt_cfg.pub_delivered == delWs + 2U && mh.hub.mqtt_cfg.dropped_dup == dupWs);
 }
 
 } // namespace

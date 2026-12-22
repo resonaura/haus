@@ -49,7 +49,12 @@ static esp_err_t haus_nano_request(httpd_req_t *r) {
         httpd_resp_sendstr(r, "{\"error\":\"payload_too_large\"}");
         return ESP_FAIL; // close without attempting to drain an untrusted length
     }
-    if (!s->hub->on_exec_wake || !s->hub->exec->max_concurrency) {
+    bool workers_ok = false;
+    if (s->lock && xSemaphoreTake(s->lock, pdMS_TO_TICKS(2)) == pdTRUE) {
+        workers_ok = s->hub->on_exec_wake && s->hub->exec && s->hub->exec->max_concurrency > 0U;
+        xSemaphoreGive(s->lock);
+    }
+    if (!workers_ok) {
         httpd_resp_set_status(r, "503 Service Unavailable");
         httpd_resp_sendstr(r, "{\"error\":\"workers_unavailable\"}");
         return ESP_FAIL;

@@ -225,7 +225,8 @@ HAUS_API_NOINLINE inline bool handleCommissioning(haus_hub_t &hub, std::string_v
             writeError(res, 400U, "invalid_mqtt_config");
             return true;
         }
-        const bool ext = useTls || body.find("discovery") || body.find("keepaliveSec") || body.find("tlsPinSha256");
+        const bool ext = useTls || body.find("discovery") || body.find("keepaliveSec") || body.find("tlsPinSha256") ||
+                         body.find("tlsHostname") || body.find("discoveryPrefix");
         bool ok = false;
         if (!ext) {
             ok = haus_hub_mqtt_configure(&hub, &broker, body.str("username"), body.str("password"), body.str("prefix"));

@@ -12,13 +12,16 @@ import type { TuyaStoredCredentials } from './types.js';
 
 export const TUYA_DOCS_URL = 'https://www.home-assistant.io/integrations/tuya/';
 const FLOW_TTL_MS = 30 * 60_000;
+const QR_TTL_MS = 5 * 60_000;
 
 export interface TuyaFlowSessionState {
   readonly mode: 'user' | 'reauth' | 'reconfigure';
   readonly entryId?: string;
+  readonly userId?: string;
   readonly updatedAt: number;
   userCode?: string;
   qrToken?: string;
+  qrIssuedAt?: number;
 }
 
 export interface PendingTuyaAuthorization {
@@ -145,6 +148,7 @@ export function createTuyaFlowHandler(deps: {
           deps.flowStates.set(flowId, {
             mode: 'reauth',
             entryId: targetEntryId,
+            ...(options.userId ? { userId: options.userId } : {}),
             userCode: prefill,
             updatedAt: Date.now(),
           });
@@ -213,6 +217,7 @@ export function createTuyaFlowHandler(deps: {
           ...state,
           userCode,
           qrToken: qr.qrcode,
+          qrIssuedAt: Date.now(),
           updatedAt: Date.now(),
         });
         return buildScanStep(session.flowId, qr.qrcode);
@@ -242,14 +247,35 @@ export function createTuyaFlowHandler(deps: {
           ...state,
           userCode,
           qrToken: qr.qrcode,
+          qrIssuedAt: Date.now(),
           updatedAt: Date.now(),
         });
         return buildScanStep(session.flowId, qr.qrcode);
       }
 
       if (stepId === 'scan') {
+        if (submission.values.cancel === true) {
+          deps.flowStates.delete(session.flowId);
+          deps.pendingCredentials.delete(session.flowId);
+          return buildUserStep(session.flowId, 'user', {
+            errors: { base: 'cancelled' },
+            descriptionPlaceholders: { code: 'cancelled', msg: 'QR login cancelled.' },
+          });
+        }
+        if (
+          state.userId &&
+          typeof submission.values.userId === 'string' &&
+          submission.values.userId !== state.userId
+        ) {
+          return buildUserStep(session.flowId, 'user', {
+            errors: { base: 'login_error' },
+            descriptionPlaceholders: { code: 'user_mismatch', msg: 'Flow bound to another user.' },
+          });
+        }
         const userCode = state.userCode?.trim();
         let qrToken = state.qrToken;
+        const qrExpired =
+          state.qrIssuedAt !== undefined && Date.now() - state.qrIssuedAt > QR_TTL_MS;
         if (!userCode || !qrToken) {
           return buildUserStep(session.flowId, 'user', {
             errors: { base: 'login_error' },
@@ -258,6 +284,31 @@ export function createTuyaFlowHandler(deps: {
               msg: 'QR login session expired. Enter your User Code again.',
             },
           });
+        }
+        if (submission.values.regenerate === true || qrExpired) {
+          const fresh = await client.requestQrCode(userCode);
+          if (fresh.success && fresh.qrcode) {
+            qrToken = fresh.qrcode;
+            deps.flowStates.set(session.flowId, {
+              ...state,
+              qrToken,
+              qrIssuedAt: Date.now(),
+              updatedAt: Date.now(),
+            });
+          }
+          return buildScanStep(
+            session.flowId,
+            qrToken,
+            qrExpired
+              ? {
+                  errors: { base: 'qr_expired' },
+                  descriptionPlaceholders: {
+                    code: 'qr_expired',
+                    msg: 'QR code expired and has been refreshed.',
+                  },
+                }
+              : undefined,
+          );
         }
 
         const poll = await client.pollLoginResult(qrToken, userCode);
@@ -268,6 +319,7 @@ export function createTuyaFlowHandler(deps: {
             deps.flowStates.set(session.flowId, {
               ...state,
               qrToken,
+              qrIssuedAt: Date.now(),
               updatedAt: Date.now(),
             });
           }

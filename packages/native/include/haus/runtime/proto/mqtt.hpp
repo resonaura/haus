@@ -45,7 +45,7 @@ inline void mqttUnsubscribeDeviceTopics(haus_hub_t &h, std::uint32_t devId, cons
     const char *list[3] = {t.state_topic, t.avail_topic, t.level_state_topic};
     for (const char *tp : list) {
         if (!tp[0] || mqttTopicStillUsed(h, devId, tp)) continue;
-        if (h.mqtt_busy) { h.mqtt_reset = true; return; }
+        if (h.mqtt_busy) return; // Defer cleanly: dispatchMqttMsg ignores removed device_meta without tearing down a healthy session.
         char copy[HAUS_HUB_MQTT_TOPIC_MAX]{};
         copyStr(copy, sizeof copy, tp);
         h.mqtt_busy = true;
@@ -252,6 +252,11 @@ inline bool extractMqttOpId(std::string_view pl, char out[40]) {
         void scalar(std::string_view k, json::Scalar kind, std::string_view v, bool cut) {
             if (depth != 1U || kind != json::Scalar::String || cut || v.empty() || v.size() >= sizeof id) return;
             if (!found && (k == "op_id" || k == "operation_id" || k == "operationId")) {
+                bool hasNonWs = false;
+                for (const char ch : v) {
+                    if (ch != ' ' && ch != '\t' && ch != '\r' && ch != '\n') { hasNonWs = true; break; }
+                }
+                if (!hasNonWs) return;
                 std::memcpy(id, v.data(), v.size());
                 id[v.size()] = '\0';
                 found = true;

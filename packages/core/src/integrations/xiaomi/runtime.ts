@@ -8,6 +8,7 @@
  * MIoT MQTT event parser, and local-first MIoT device controller.
  */
 
+import type { CloudActionOutcome, CloudRouteState } from '../cloud.js';
 import type { XiaomiCloudRegion } from './core.js';
 
 export type XiaomiAuthMode = 'development' | 'production';
@@ -115,23 +116,59 @@ export interface XiaomiCloudMiotPort {
   setProperty(did: string, siid: number, piid: number, value: unknown): Promise<boolean>;
 }
 
-/** Local-first MIoT property controller falling back to authenticated Xiaomi Cloud API. */
+export interface XiaomiMiotWriteResult {
+  readonly ok: boolean;
+  readonly outcome: CloudActionOutcome;
+  readonly transport?: 'local' | 'cloud';
+  readonly reason?: string;
+}
+
+/** Resolves honest client-facing route availability for a Xiaomi MIoT device. */
+export function resolveXiaomiRouteState(params: {
+  readonly lanIp?: string;
+  readonly hasLocalPort: boolean;
+  readonly cloudAuthorized: boolean;
+  readonly authStatus: 'authenticated' | 'refreshing' | 'transient_backoff' | 'reauth_required' | 'authorization_required' | 'logged_out';
+  readonly marketAllowed: boolean;
+}): CloudRouteState {
+  if (!params.marketAllowed) return 'permission_denied';
+  if (params.lanIp && params.hasLocalPort) return 'local';
+  if (params.authStatus === 'reauth_required' || params.authStatus === 'logged_out') return 'reauth_required';
+  if (params.authStatus === 'authorization_required' || !params.cloudAuthorized) return 'unavailable';
+  return 'cloud';
+}
+
+/**
+ * Local-first MIoT property controller falling back to authenticated Xiaomi Cloud API ONLY when
+ * local delivery failed cleanly before send. Ambiguous LAN errors or non-idempotent writes return
+ * `uncertain` instead of blindly racing/replaying through the cloud.
+ */
 export async function executeXiaomiMiotWrite(
-  target: { readonly did: string; readonly lanIp?: string },
+  target: { readonly did: string; readonly lanIp?: string; readonly idempotent?: boolean },
   prop: { readonly siid: number; readonly piid: number; readonly value: unknown },
   ports: { readonly local?: XiaomiLocalMiotPort; readonly cloud?: XiaomiCloudMiotPort },
-): Promise<{ readonly ok: boolean; readonly transport?: 'local' | 'cloud' }> {
+): Promise<XiaomiMiotWriteResult> {
+  const isIdempotent = target.idempotent !== false;
   if (target.lanIp && ports.local) {
-    const ok = await ports.local
-      .setProperty(target.lanIp, target.did, prop.siid, prop.piid, prop.value)
-      .catch(() => false);
-    if (ok) return { ok: true, transport: 'local' };
+    try {
+      const ok = await ports.local.setProperty(target.lanIp, target.did, prop.siid, prop.piid, prop.value);
+      if (ok) return { ok: true, outcome: 'confirmed', transport: 'local' };
+      if (!isIdempotent) {
+        return { ok: false, outcome: 'uncertain', transport: 'local', reason: 'lan_ack_uncertain' };
+      }
+    } catch {
+      // Transport threw (timeout/reset after possible send): never blindly double-dispatch via cloud.
+      return { ok: false, outcome: 'uncertain', transport: 'local', reason: 'lan_transport_error' };
+    }
   }
   if (ports.cloud) {
-    const ok = await ports.cloud
-      .setProperty(target.did, prop.siid, prop.piid, prop.value)
-      .catch(() => false);
-    if (ok) return { ok: true, transport: 'cloud' };
+    try {
+      const ok = await ports.cloud.setProperty(target.did, prop.siid, prop.piid, prop.value);
+      if (ok) return { ok: true, outcome: 'accepted', transport: 'cloud' };
+      return { ok: false, outcome: 'failed', transport: 'cloud', reason: 'cloud_rejected' };
+    } catch {
+      return { ok: false, outcome: 'uncertain', transport: 'cloud', reason: 'cloud_transport_error' };
+    }
   }
-  return { ok: false };
+  return { ok: false, outcome: 'failed', reason: 'no_available_transport' };
 }

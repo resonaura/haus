@@ -91,20 +91,21 @@ struct MqttExtRecord {
         std::memcpy(h.mqtt_cfg.discovery_prefix, buf.data() + 156U, HAUS_HUB_MQTT_DISC_PFX_MAX);
         h.mqtt_cfg.discovery_prefix[HAUS_HUB_MQTT_DISC_PFX_MAX - 1U] = '\0';
     }
-    static bool save(haus_hub_t &h) {
+    static bool save(haus_hub_t &h, const haus_hub_mqtt_cfg_t &c) {
         if (!h.store.mounted) return true;
         std::array<std::uint8_t, kSize> buf{};
         buf[0] = 'M'; buf[1] = 'Q'; buf[2] = 1U;
-        buf[3] = static_cast<std::uint8_t>((h.mqtt_cfg.use_tls ? 1U : 0U) | (h.mqtt_cfg.has_tls_pin ? 2U : 0U) |
-                                           (h.mqtt_cfg.has_ca_pem ? 4U : 0U) | (h.mqtt_cfg.discovery_enabled ? 8U : 0U));
-        wire::put16(buf, 4U, h.mqtt_cfg.keepalive_s ? h.mqtt_cfg.keepalive_s : 30U);
-        writeBind(h.mqtt_cfg, buf.data() + 6U);
-        std::memcpy(buf.data() + 60U, h.mqtt_cfg.tls_hostname, HAUS_HUB_MQTT_HOST_MAX);
-        std::memcpy(buf.data() + 124U, h.mqtt_cfg.tls_pin, 32U);
-        std::memcpy(buf.data() + 156U, h.mqtt_cfg.discovery_prefix, HAUS_HUB_MQTT_DISC_PFX_MAX);
+        buf[3] = static_cast<std::uint8_t>((c.use_tls ? 1U : 0U) | (c.has_tls_pin ? 2U : 0U) |
+                                           (c.has_ca_pem ? 4U : 0U) | (c.discovery_enabled ? 8U : 0U));
+        wire::put16(buf, 4U, c.keepalive_s ? c.keepalive_s : 30U);
+        writeBind(c, buf.data() + 6U);
+        std::memcpy(buf.data() + 60U, c.tls_hostname, HAUS_HUB_MQTT_HOST_MAX);
+        std::memcpy(buf.data() + 124U, c.tls_pin, 32U);
+        std::memcpy(buf.data() + 156U, c.discovery_prefix, HAUS_HUB_MQTT_DISC_PFX_MAX);
         return haus_domain_put(&h.store, HAUS_REC_INTEGRATION, "mqtt_ext", buf.data(), buf.size(), false, nullptr) ==
                HAUS_STORE_OK;
     }
+    static bool save(haus_hub_t &h) { return save(h, h.mqtt_cfg); }
 };
 
 // Extended per-device MQTT topic & capability record in HAUS_REC_ENDPOINT ("mq:<id>").
@@ -161,6 +162,10 @@ inline bool persistMqttConfig(haus_hub_t &h, const haus_net_addr_t &broker, cons
         boundedLen(topicPrefix, 32U) >= 32U || boundedLen(password, 64U) >= 64U ||
         (!h.store.mounted && password && *password))
         return false;
+#if defined(HAUS_PROD_BUILD) && HAUS_PROD_BUILD
+    // Protected builds must never persist or send MQTT passwords over plaintext.
+    if (!keepExt && password && *password) return false;
+#endif
     MqttRecord next;
     auto &buf = next.data;
     buf[0] = broker.family; buf[1] = 1U;
@@ -207,6 +212,10 @@ inline bool persistMqttConfigEx(haus_hub_t &h, const haus_hub_mqtt_ext_t &cfg) {
     }
     const bool hasCa = cfg.ca_pem != nullptr && cfg.ca_pem_len > 0U;
     if (cfg.use_tls && !cfg.has_tls_pin && !hasCa) return false;
+#if defined(HAUS_PROD_BUILD) && HAUS_PROD_BUILD
+    // Protected builds prohibit MQTT credentials over non-TLS transport.
+    if (!cfg.use_tls && cfg.password && *cfg.password) return false;
+#endif
     // Prepare next TLS/discovery metadata and back up existing flash records so any partial
     // failure rolls back cleanly without downgrading the prior broker to plaintext.
     haus_hub_mqtt_cfg_t nextCfg = h.mqtt_cfg;
@@ -223,7 +232,7 @@ inline bool persistMqttConfigEx(haus_hub_t &h, const haus_hub_mqtt_ext_t &cfg) {
     else std::memset(nextCfg.tls_pin, 0, sizeof nextCfg.tls_pin);
     copyStr(nextCfg.discovery_prefix, sizeof nextCfg.discovery_prefix,
             (cfg.discovery_prefix && cfg.discovery_prefix[0]) ? cfg.discovery_prefix : "homeassistant");
-    const haus_hub_mqtt_cfg_t savedCfg = h.mqtt_cfg;
+    const bool savedHasCa = h.mqtt_cfg.has_ca_pem;
     std::array<std::uint8_t, MqttExtRecord::kSize> prevExt{};
     std::size_t prevExtLen = 0U;
     bool hadPrevExt = false, hadPrevCa = false;
@@ -239,12 +248,11 @@ inline bool persistMqttConfigEx(haus_hub_t &h, const haus_hub_mqtt_ext_t &cfg) {
     if (h.store.mounted) {
         hadPrevExt = haus_domain_get(&h.store, HAUS_REC_INTEGRATION, "mqtt_ext", prevExt.data(), prevExt.size(),
                                      &prevExtLen, nullptr) == HAUS_STORE_OK && prevExtLen == prevExt.size();
-        if (savedCfg.has_ca_pem || hasCa) {
+        if (savedHasCa) {
             prevCa = static_cast<std::uint8_t *>(std::calloc(1U, HAUS_HUB_MQTT_CA_MAX));
-            if (prevCa != nullptr) {
-                hadPrevCa = haus_domain_get(&h.store, HAUS_REC_INTEGRATION, "mqtt_ca", prevCa, HAUS_HUB_MQTT_CA_MAX,
-                                            &prevCaLen, nullptr) == HAUS_STORE_OK && prevCaLen > 0U;
-            }
+            if (prevCa == nullptr) return false; // Fail closed: cannot guarantee CA rollback without backup buffer.
+            hadPrevCa = haus_domain_get(&h.store, HAUS_REC_INTEGRATION, "mqtt_ca", prevCa, HAUS_HUB_MQTT_CA_MAX,
+                                        &prevCaLen, nullptr) == HAUS_STORE_OK && prevCaLen > 0U;
         }
         if (hasCa && haus_domain_put(&h.store, HAUS_REC_INTEGRATION, "mqtt_ca",
                                      reinterpret_cast<const std::uint8_t *>(cfg.ca_pem), cfg.ca_pem_len, false,
@@ -252,10 +260,7 @@ inline bool persistMqttConfigEx(haus_hub_t &h, const haus_hub_mqtt_ext_t &cfg) {
             std::free(prevCa);
             return false;
         }
-        h.mqtt_cfg = nextCfg;
-        const bool extSaved = MqttExtRecord::save(h);
-        h.mqtt_cfg = savedCfg;
-        if (!extSaved) {
+        if (!MqttExtRecord::save(h, nextCfg)) {
             restorePrev();
             std::free(prevCa);
             return false;

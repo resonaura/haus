@@ -212,7 +212,8 @@ function main(args: readonly string[]): void {
   const label = report.fits ? 'PASS' : 'FAIL';
   console.log(
     `${label} signed-size [${report.evidence}] file=${report.fileBytes}B content_end=${report.contentEndBytes}B ` +
-      `pad=${report.padSegmentBytes}B aligned=${report.alignedUnsignedBytes}B sig=${report.signatureSectorBytes}B ` +
+      `pad=${report.padSegmentBytes}B footer=${SBV2_FOOTER_BYTES}B(hdr=${SEG_HEADER_BYTES}+cksum=${CHECKSUM_SPACE_BYTES}+sha256=${SHA256_DIGEST_BYTES}) ` +
+      `aligned=${report.alignedUnsignedBytes}B sig=${report.signatureSectorBytes}B ` +
       `final_signed=${report.finalSignedBytes}B slot=${report.slotBytes}B remaining=${report.remainingSlotBytes}B ` +
       `max_growth_before_jump=${report.maxContentGrowthBeforeJump}B above_prev_tier=${report.bytesAbovePrevTier}B`,
   );

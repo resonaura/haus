@@ -378,9 +378,12 @@ int main() {
     r = callApi(*hub, "POST", "/api/devices/1/command", "{\"command\":\"set_color_temp\",\"colorTempK\":3200}",
                 tok.c_str());
     assert(r.status == 200U && sim.lastCmdId == HAUS_CMD_SET_COLOR_TEMP && sim.lastCmdArg == 3200);
-    r = callApi(*hub, "POST", "/api/devices/1/command", "{\"command\":\"set_color_hsv\",\"hue\":240,\"saturation\":200}",
+    r = callApi(*hub, "POST", "/api/devices/1/command", "{\"command\":\"set_color_hsv\",\"hue\":240,\"saturation\":101}",
                 tok.c_str());
-    assert(r.status == 200U && sim.lastCmdId == HAUS_CMD_SET_COLOR_HSV && sim.lastCmdArg == ((240 << 8) | 200));
+    assert(r.status == 400U);
+    r = callApi(*hub, "POST", "/api/devices/1/command", "{\"command\":\"set_color_hsv\",\"hue\":240,\"saturation\":80}",
+                tok.c_str());
+    assert(r.status == 200U && sim.lastCmdId == HAUS_CMD_SET_COLOR_HSV && sim.lastCmdArg == ((240 << 8) | 80));
 
     // Read-only sensor refuses write command (fails closed!)
     r = callApi(*hub, "POST", "/api/devices/2/command", "{\"on\":true}", tok.c_str());
