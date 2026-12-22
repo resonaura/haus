@@ -10,83 +10,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
 import { HausMqttClient } from '@haus/mqtt';
-import type { KeyValuePersistence } from '@haus/core/sync';
-import type { ClientSessionCredentials } from '@haus/core/auth';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import WebSocket from 'ws';
-import type { LiveSocketLike } from '../../../../packages/client/src/session/live.js';
-import { MobileHubSessionManager } from '../../../mobile/src/auth/hub-session.js';
-import { openMobileHub } from '../../../mobile/src/home/hub.js';
+import type { MobileHubSessionManager } from '../../../mobile/src/auth/hub-session.js';
 import type { MobileHome } from '../../../mobile/src/home/contract.js';
 import { createNestApp } from '../../src/nest.js';
 import type { MqttService } from '../../src/mqtt/service.js';
 import { HAUS_MQTT_SERVICE } from '../../src/mqtt/tokens.js';
-
-/** One phone: what it keeps in the keychain and in its encrypted store survives a restart. */
-class Phone {
-  credentials: ClientSessionCredentials | null = null;
-  readonly stored = new Map<string, string>();
-  readonly persistence: KeyValuePersistence = {
-    getItem: (key) => this.stored.get(key) ?? null,
-    setItem: (key, value) => void this.stored.set(key, value),
-    removeItem: (key) => void this.stored.delete(key),
-  };
-  readonly requests: string[] = [];
-  reachable = true;
-  private readonly sockets = new Set<WebSocket>();
-
-  manager() {
-    return new MobileHubSessionManager({
-      storage: {
-        loadHubSession: async () => this.credentials,
-        saveHubSession: async (value) => {
-          this.credentials = value;
-        },
-        clearHubSession: async () => {
-          this.credentials = null;
-        },
-      },
-      fetchFn: this.fetch,
-    });
-  }
-
-  fetch: typeof fetch = async (input, init) => {
-    if (!this.reachable) throw new TypeError('Network request failed');
-    this.requests.push(`${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`);
-    return fetch(input, init);
-  };
-
-  open(manager: MobileHubSessionManager): MobileHome {
-    return openMobileHub(manager, undefined, {
-      fetchFn: this.fetch,
-      persistence: this.persistence,
-      pollIntervalMs: 200,
-      openLiveSocket: (url, headers) => {
-        if (!this.reachable) throw new Error('unreachable');
-        const socket = new WebSocket(url, { headers });
-        this.sockets.add(socket);
-        const like: LiveSocketLike = {
-          onopen: null,
-          onmessage: null,
-          onclose: null,
-          onerror: null,
-          close: () => socket.terminate(),
-        };
-        socket.on('open', () => like.onopen?.());
-        socket.on('message', (data) => like.onmessage?.({ data: String(data) }));
-        socket.on('close', () => like.onclose?.());
-        socket.on('error', () => like.onerror?.());
-        return like;
-      },
-    });
-  }
-
-  loseNetwork() {
-    this.reachable = false;
-    for (const socket of this.sockets) socket.terminate();
-    this.sockets.clear();
-  }
-}
+import { Phone } from './support/phone.js';
 
 describe('a phone and a hub', () => {
   const phone = new Phone();

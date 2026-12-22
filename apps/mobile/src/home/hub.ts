@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import { AssistHelper, type AssistDevice } from '@haus/client/assist';
 import {
   HomeController,
   HubLiveChannel,
@@ -23,6 +24,8 @@ export interface MobileHubOptions {
   readonly pollIntervalMs?: number;
   /** An encrypted store on the device: replicas, cursors, capabilities and the last seen home. */
   readonly persistence?: KeyValuePersistence;
+  /** What this device can do for a hub at an address, when the person lets it help. */
+  readonly assist?: (hubUrl: () => string | undefined) => AssistDevice | undefined;
 }
 
 const POLL_MS = 4_000;
@@ -36,6 +39,7 @@ function keysOf({ homeId, hubId, sessionId }: HubIdentity) {
     sync: `haus.sync.v1:${scope}`,
     capabilities: `haus.caps.v1:${scope}`,
     home: `haus.home.v1:${scope}`,
+    assist: `haus.assist.v1:${scope}`,
   };
 }
 
@@ -58,6 +62,7 @@ export async function forgetHub(
     store.clear('history'),
     persistence.removeItem(keys.capabilities),
     persistence.removeItem(keys.home),
+    persistence.removeItem(keys.assist),
   ]);
 }
 
@@ -135,6 +140,20 @@ export function openMobileHub(
   };
   // A hub in firmware has no cameras, so nothing about them exists in its home.
   const cameras = pinned ? undefined : createHubCameras(api);
+  // A hub in firmware has no work to give away yet. Its own routes will say when it does.
+  const device = pinned ? undefined : options.assist?.(() => manager.bearer()?.url);
+  const assist =
+    device &&
+    persistence &&
+    new AssistHelper({
+      api: api.json,
+      device,
+      consent: {
+        read: async () => (await persistence.getItem(keys.assist)) === 'yes',
+        write: async (enabled) =>
+          enabled ? persistence.setItem(keys.assist, 'yes') : persistence.removeItem(keys.assist),
+      },
+    });
   const live = new HubLiveChannel({
     open: pinned?.open ?? options.openLiveSocket,
     compact: !!pinned,
@@ -145,10 +164,16 @@ export function openMobileHub(
           .refresh(true)
           .then(() => home.refresh())
           .catch(() => undefined);
-      else home.receive(notice);
+      else {
+        assist?.receive(notice.topic);
+        home.receive(notice);
+      }
     },
     onConnection: (connected) => {
-      if (connected) void home.refresh();
+      if (connected) {
+        void home.refresh();
+        void assist?.refresh();
+      }
       pollEvery(connected ? pinned && EMBEDDED_CHECK_MS : (options.pollIntervalMs ?? POLL_MS));
     },
   });
@@ -162,6 +187,7 @@ export function openMobileHub(
     },
     embedded: !!pinned,
     ...(pinned ? {} : { api: api.json, cameras }),
+    ...(assist ? { assist } : {}),
     async open() {
       await capabilities.restore().catch(() => undefined);
       await home.restore();
@@ -173,6 +199,7 @@ export function openMobileHub(
     setActive(active) {
       if (active === foreground) return;
       foreground = active;
+      assist?.setActive(active);
       if (active) {
         live.start();
         if (!live.isConnected) pollEvery(options.pollIntervalMs ?? POLL_MS);
@@ -192,6 +219,7 @@ export function openMobileHub(
     close() {
       foreground = false;
       live.stop();
+      assist?.dispose();
       cameras?.close();
       pollEvery(undefined);
       home.dispose();

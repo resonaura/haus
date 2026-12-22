@@ -88,6 +88,8 @@ export interface ClientLiveHomeRuntime {
   cancelPairing(): void;
   reconnect(): Promise<void>;
   disconnect(): Promise<void>;
+  /** The devices that help the hub, and whether this one does. */
+  readonly helpers?: HomeSessionStatusInfo['helpers'];
   openHome?(id: string): Promise<void>;
   forgetHome?(id: string): Promise<void>;
   controlDevice(target: DeviceTarget, intent: DeviceIntent, value?: unknown): Promise<void>;
@@ -336,6 +338,7 @@ export function ClientLiveHome({
       ...(state.hubSecurity ?? state.session),
       ...(state.session.embedded ? { embedded: true } : {}),
       ...(homes ? { homes } : {}),
+      ...(runtime.helpers ? { helpers: runtime.helpers } : {}),
     };
 
     if (demoOverride) {

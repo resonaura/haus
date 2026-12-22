@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import type { AssistHelper } from '@haus/client/assist';
 import type { HomeController, HubApi } from '@haus/client/session';
 import type { MobileCameras } from './cameras.js';
 
@@ -21,4 +22,6 @@ export interface MobileHome {
   /** The hub's own API, for cameras and media. A direct Home Assistant has none. */
   readonly api?: HubApi;
   readonly cameras?: MobileCameras;
+  /** Helps the hub with small work, when the person lets it. */
+  readonly assist?: AssistHelper;
 }

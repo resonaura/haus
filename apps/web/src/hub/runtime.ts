@@ -6,6 +6,7 @@
  */
 
 import type { CameraHttpViewer, CameraStreamPort } from '@haus/client/camera';
+import { AssistHelper } from '@haus/client/assist';
 import { HomeController, hubSource } from '@haus/client/session';
 import type { ClientSessionView } from '@haus/core/auth';
 import type { HubIdentity } from '@haus/core/pairing';
@@ -71,12 +72,14 @@ export class WebHubRuntime {
     if (!home) return;
     if (frame.topic === 'media-meters' && frame.stateChanges) {
       ingestHubMediaMetersStateChanges(frame.stateChanges);
-    } else if (frame.topic)
+    } else if (frame.topic) {
+      this.state.helpers?.receive(frame.topic);
       home.receive({
         topic: frame.topic,
         registryChanged: frame.registryChanged ?? false,
         stateChanges: frame.stateChanges,
       });
+    }
   }
 
   private closeHome(): void {
@@ -85,6 +88,7 @@ export class WebHubRuntime {
     this.stopHome?.();
     this.stopHome = undefined;
     this.state.home?.dispose();
+    this.state.helpers?.dispose();
     if (this.refreshTimer !== undefined) window.clearInterval(this.refreshTimer);
     this.refreshTimer = undefined;
   }
@@ -98,6 +102,7 @@ export class WebHubRuntime {
       phase: 'pairing',
       session: null,
       home: null,
+      helpers: null,
       pendingPairing: null,
       busy: false,
       error: null,
@@ -227,11 +232,20 @@ export class WebHubRuntime {
       .then(() => this.sync.capabilities?.refresh())
       .catch(() => undefined);
     this.stopHome = home.subscribe(() => this.update({}));
-    this.update({ phase: 'loading', busy: true, error: null, home });
+    const helpers = new AssistHelper({
+      api: (path, init) => this.transport.api(path, init),
+      device: {
+        surface: 'desktop',
+        conditions: () => ({ network: 'none', charging: true, saver: false }),
+      },
+      consent: { read: async () => false, write: async () => undefined },
+    });
+    this.update({ phase: 'loading', busy: true, error: null, home, helpers });
     try {
       await home.open();
       if (generation !== this.generation || this.disposed) return;
       this.live.start();
+      helpers.setActive(true);
       this.refreshTimer = window.setInterval(() => {
         void this.transport.refreshSession().catch(() => undefined);
       }, SESSION_REFRESH_MS);

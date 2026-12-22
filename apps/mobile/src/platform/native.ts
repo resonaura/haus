@@ -11,6 +11,7 @@ import { localLights } from '../home/local';
 import type { MobilePlatform } from '../home/runtime';
 import { mobilePersistence, secureStore } from '../storage/native-persistence';
 import { SavedHomes } from '../storage/saved-homes';
+import { assistDevice } from './assist';
 import { client, findHomes, openHaSession } from './entrance';
 
 /** Keychain, encrypted storage, sockets and discovery of a real phone, tablet or TV. */
@@ -31,6 +32,7 @@ export function createNativePlatform(): MobilePlatform {
     openHub: async (manager, storage, name) =>
       openMobileHub(manager, name, {
         openLiveSocket: openNativeLiveSocket,
+        assist: assistDevice,
         fetchFn: (url, init) => expoFetch(url, init),
         // Without storage the home still works; it only starts empty next time.
         persistence: await storage.openKeyValuePersistence().catch(() => undefined),

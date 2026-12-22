@@ -85,6 +85,9 @@ export class MobileRuntime implements ClientLiveHomeRuntime {
   get managementPort() {
     return this.home?.managementPort;
   }
+  get helpers() {
+    return this.current?.assist;
+  }
   readStatistics: ClientLiveHomeRuntime['readStatistics'] = (message) =>
     this.home?.readStatistics(message) ?? Promise.reject(new Error('Connect your home first.'));
   applySceneEntities = async (entities: Record<string, unknown>): Promise<void> => {

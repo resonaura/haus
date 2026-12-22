@@ -325,8 +325,17 @@ export function WebApp() {
       syncStatus: preferenceStatus,
       securityTier: state.transport.secure ? 'trusted-lan' : 'local-only',
       transport: state.transport.secure ? 'HTTPS · HttpOnly cookie' : 'HTTP · HttpOnly cookie',
+      ...(state.helpers ? { helpers: state.helpers } : {}),
     };
-  }, [hubOrigin, showDemo, offline, preferenceStatus, state.session, state.transport.secure]);
+  }, [
+    hubOrigin,
+    showDemo,
+    offline,
+    preferenceStatus,
+    state.session,
+    state.helpers,
+    state.transport.secure,
+  ]);
 
   if (showDemo) {
     return (

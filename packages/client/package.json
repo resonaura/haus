@@ -42,6 +42,12 @@
       "development": "./src/qr.ts",
       "default": "./dist/qr.js"
     },
+    "./assist": {
+      "types": "./src/assist/index.ts",
+      "react-native": "./src/assist/index.ts",
+      "development": "./src/assist/index.ts",
+      "default": "./dist/assist/index.js"
+    },
     "./session": {
       "types": "./src/session/index.ts",
       "react-native": "./src/session/index.ts",

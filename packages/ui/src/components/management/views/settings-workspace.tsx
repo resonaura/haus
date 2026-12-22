@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useEffect, useState } from 'react';
+import type { AssistHelpersPort } from '@haus/core/assist';
 import { describeHubSecurity, type HubSecuritySnapshot } from '@haus/core/hub';
 import type { Preferences } from '@haus/core/preferences';
 import {
@@ -18,6 +19,7 @@ import { ICON_APPEARANCES, ICON_TINT_COLORS, ICON_VARIATIONS } from '@haus/icons
 import {
   BridgeSuggestionsPanel,
   HapticSettingsPanel,
+  HelpersPanel,
   HomesPanel,
   IconStylePanel,
   LiquidGlassSettingsPanel,
@@ -35,6 +37,8 @@ export interface HomeSessionStatusInfo extends HubSecuritySnapshot {
   readonly syncStatus: 'syncing' | 'synced' | 'offline';
   /** The homes of this device, where it can have more than one. */
   readonly homes?: DeviceHomesPort;
+  /** The devices that help the hub, and whether this one does. */
+  readonly helpers?: AssistHelpersPort;
 }
 
 function makeDemoBridge(
@@ -257,6 +261,7 @@ export function ConnectedSettingsView({
       extra={
         <>
           {!demo && sessionMeta?.homes && <HomesPanel {...sessionMeta.homes} busy={disabled} />}
+          {!demo && sessionMeta?.helpers && <HelpersPanel port={sessionMeta.helpers} />}
           {shouldLoadBridges ? (
             <BridgeSuggestionsPanel
               status={bridgeState.status}

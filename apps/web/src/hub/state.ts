@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
+import type { AssistHelper } from '@haus/client/assist';
 import type { HomeController } from '@haus/client/session';
 import type { ClientSessionView } from '@haus/core/auth';
 import type { HubIdentity } from '@haus/core/pairing';
@@ -20,6 +21,8 @@ export interface WebRuntimeState {
   readonly pendingPairing: WebPendingPairingInfo | null;
   /** The open home. Its own state changes together with this one. */
   readonly home: HomeController | null;
+  /** Who helps the hub. A browser cannot, and an administrator decides here who may. */
+  readonly helpers: AssistHelper | null;
   readonly busy: boolean;
   readonly error: string | null;
   readonly notice: string | null;
@@ -33,6 +36,7 @@ export function createInitialWebRuntimeState(): WebRuntimeState {
     session: null,
     pendingPairing: null,
     home: null,
+    helpers: null,
     busy: false,
     error: null,
     notice: null,
