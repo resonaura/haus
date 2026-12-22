@@ -21,6 +21,7 @@ import { encodeHomeKitQr, encodeQrPayload } from '@haus/client/qr';
 import { resolveDemoSceneKey } from '@haus/core/transport';
 import { homeTouchBarModel } from '@kgx/touchbar';
 import type { HomeSessionStatusInfo } from '@haus/ui/components';
+import { HAUS_DOM_HOST } from '@haus/ui/web';
 import { TouchBarProvider, useTouchBar } from '@kgx/touchbar/react';
 import desktopPackage from '../../../../package.json' with { type: 'json' };
 import type { ElectronWindowChrome } from '@kgx/host-electron/shared';
@@ -177,6 +178,7 @@ function ElectronDemoWorkspace({
   const demo = useDemoHomeState();
   return (
     <ClientHomeWorkspace
+      host={HAUS_DOM_HOST}
       {...demo}
       viewportSize={viewportSize}
       rendererName="Electron"
@@ -296,6 +298,7 @@ export function ElectronApp() {
         )}
         renderWorkspace={({ key, streaming, ...workspace }) => (
           <ClientHomeWorkspace
+            host={HAUS_DOM_HOST}
             key={key}
             {...workspace}
             viewportSize={viewportSize}

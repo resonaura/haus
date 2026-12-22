@@ -12,7 +12,7 @@ import type {
   UnifiedUpdatesSummary,
 } from '@haus/core/transport';
 import { colorToken, insets, pct, px } from '@kgx/ir';
-import { KgxButton, Pressable, Row, Stack, Text, useKgxUi } from '@kgx/ui';
+import { KgxButton, Pressable, Row, Stack, Text, useKgxUi, useColumns } from '@kgx/ui';
 import {
   BrandIcon,
   ManagementEmptyCard,
@@ -145,7 +145,7 @@ export function IntegrationsOverviewView({
   const showLegacyDiscoveredBanner =
     discoveredItems.length === 0 && discoveredCount > 0 && Boolean(onConfigureDiscovered);
 
-  const gridColumns = Math.max(1, Math.min(columns, 3));
+  const gridColumns = useColumns({ min: 250, limit: Math.min(columns, 3), gap: 11 });
 
   return (
     <Stack gapPx={18} style={{ layout: { width: pct(100), flexShrink: 0 } }}>

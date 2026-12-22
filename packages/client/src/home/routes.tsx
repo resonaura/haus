@@ -210,7 +210,11 @@ export function HomeRouteContent({
     case 'remotes':
       return remotes ? <RemotesWorkspace port={remotes} /> : null;
     case 'favorites':
-      return renderDevices(home.favorites);
+      return home.favorites.length > 0 ? (
+        renderDevices(home.favorites)
+      ) : (
+        <Text tone="muted">No favorites yet. Open a device and tap the heart to keep it here.</Text>
+      );
     case 'rooms':
       return (
         <ConnectedRoomsView

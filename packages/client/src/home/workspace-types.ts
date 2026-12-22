@@ -15,6 +15,7 @@ import type { Area, HassEntity, HausAction, Snapshot } from '@haus/ha/types';
 import type { RegistryController } from '@haus/ha/ui/registry';
 import type { HausAccessory } from '@haus/ha/view/types';
 import type { KgxScrollHandle } from '@kgx/host';
+import { fitColumns } from '@kgx/ir';
 import {
   WORKSPACE_ROUTE_LABELS,
   isStoryboardToggleShortcut,
@@ -29,8 +30,8 @@ import {
   type StatisticsRequest,
 } from '@haus/ui/components';
 import type { HapticPort } from '@kgx/haptics';
-import type { UiContentHost } from '@kgx/host';
-import type { DesktopWindowControlsMode } from '@kgx/ui';
+import type { UiContentHost, UiHostAdapter } from '@kgx/host';
+import type { AdaptiveSource, DesktopWindowControlsMode } from '@kgx/ui';
 import type {
   CameraClientApi,
   CameraModalVideoRenderer,
@@ -42,6 +43,7 @@ import type { ClientSystemAudioProps } from '../media/workspace.js';
 import type { ActiveFallbackMenu, ClientMenuPlatform } from './menus.js';
 import type { DeviceControl } from '@haus/ha/view/home/actions';
 import type { HomeDashboard } from './model.js';
+import { COMPACT_WIDTH_PX } from './navigation.js';
 import type { SidebarBackdropPort } from './shell.js';
 
 export interface WorkspaceEditingConfig {
@@ -78,6 +80,8 @@ export interface ClientPlatformPort {
     writeText(text: string): Promise<void>;
   };
   readonly showContextMenu?: ClientMenuPlatform['showContextMenu'];
+  /** The system's Back. The listener answers whether the app had something to close or leave. */
+  readonly subscribeBack?: (listener: () => boolean) => () => void;
 }
 
 export interface ClientHostBridgeContext {
@@ -100,13 +104,17 @@ export const NON_DEVICE_ROUTES = new Set<HomeRoute>([
   'servers',
   'hidden',
   'remotes',
+  'menu',
 ]);
 
 export interface ClientHomeWorkspaceProps {
   readonly snapshot: Snapshot;
   readonly preferences: Preferences;
   readonly viewportSize: { readonly width: number; readonly height: number };
+  readonly host?: UiHostAdapter;
   readonly contentHost?: UiContentHost;
+  /** Safe areas, keyboard, text scale and input of the device; a browser is read by itself. */
+  readonly adaptive?: AdaptiveSource;
   readonly rendererName?: string;
   readonly appVersion?: string;
   readonly initialRoute?: HomeRoute;
@@ -247,6 +255,9 @@ export interface WorkspaceShellViewProps {
   readonly groups: readonly SidebarGroup<HomeRoute>[];
   readonly activeServerSidebar?: SidebarContextualNav;
   readonly width: number;
+  /** One page at a time, with navigation at the bottom instead of the side. */
+  readonly compact: boolean;
+  readonly canGoBack: boolean;
   readonly inset: number;
   readonly columns: number;
   readonly home: HomeDashboard;
@@ -291,6 +302,8 @@ export interface WorkspaceShellViewProps {
   readonly renderMediaCategoryBanner?: ClientHomeWorkspaceProps['renderMediaCategoryBanner'];
   readonly renderServers?: ClientHomeWorkspaceProps['renderServers'];
   readonly onGo: (route: HomeRoute) => void;
+  readonly onOpenRoot: (route: HomeRoute) => void;
+  readonly onBack: () => void;
   readonly onToggleSearch: () => void;
   readonly onAddDevice: (request?: AddDeviceRequest) => void;
   readonly onSelectDevice: (id: string) => void;
@@ -373,9 +386,16 @@ export function resolveWorkspaceViewMetrics(
   snapshot: Snapshot,
   width: number,
   activeServerSidebar: SidebarContextualNav | undefined,
+  textScale = 1,
 ) {
-  const inset = width <= 760 ? 19 : width <= 1180 ? 25 : 32;
-  const columns = width <= 760 ? 2 : width <= 1180 ? 3 : 4;
+  const compact = width <= COMPACT_WIDTH_PX;
+  const inset = width <= 430 ? 16 : compact ? 19 : width <= 1180 ? 25 : 32;
+  // Tiles that hold a name and a state; larger type needs wider ones.
+  const columns = compact
+    ? fitColumns({ available: width - inset * 2, min: 148 * textScale, gap: 11 }).columns
+    : width <= 1180
+      ? 3
+      : 4;
   const category = route.startsWith('category:')
     ? home.categories.find((item) => item.id === route.slice(9))
     : undefined;
@@ -386,5 +406,5 @@ export function resolveWorkspaceViewMetrics(
   const heading = room?.name ?? category?.name ?? WORKSPACE_ROUTE_LABELS[route] ?? 'Home';
   const showCategoryDock =
     (route === 'home' || Boolean(category) || route === 'servers') && !activeServerSidebar;
-  return { inset, columns, category, room, roomArea, heading, showCategoryDock };
+  return { compact, inset, columns, category, room, roomArea, heading, showCategoryDock };
 }

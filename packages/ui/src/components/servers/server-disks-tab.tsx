@@ -19,7 +19,7 @@ import {
 } from '@haus/core/transport';
 import { colorToken, corners, insets, pct, px, transparentColor } from '@kgx/ir';
 import { SolidMaterial } from '@kgx/ir';
-import { Box, Heading, Pressable, Row, ScrollView, Stack, Text } from '@kgx/ui';
+import { Box, Heading, Pressable, Row, ScrollView, Stack, Text, useNarrow } from '@kgx/ui';
 import { GlassRim } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import { ServerDiskGlyph } from './server-icons.js';
@@ -42,6 +42,7 @@ export function ServerDisksTab({
 }) {
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const narrow = useNarrow(640);
 
   const ordered = orderServerDisks(disks);
   const activeDisk =
@@ -124,7 +125,15 @@ export function ServerDisksTab({
       <Row
         align="stretch"
         gapPx={0}
-        style={{ layout: { width: pct(100), minHeight: px(340), position: 'relative', zIndex: 2 } }}
+        style={{
+          layout: {
+            direction: narrow ? 'column' : 'row',
+            width: pct(100),
+            minHeight: px(340),
+            position: 'relative',
+            zIndex: 2,
+          },
+        }}
       >
         <ScrollView
           role="tree"
@@ -132,7 +141,7 @@ export function ServerDisksTab({
           orientation="vertical"
           style={{
             layout: {
-              width: px(268),
+              width: narrow ? pct(100) : px(268),
               flexShrink: 0,
               maxHeight: px(520),
             },

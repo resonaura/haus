@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { colorToken, corners, insets, pct, px } from '@kgx/ir';
 import { SolidMaterial } from '@kgx/ir';
 import type { UiStyleSpec } from '@kgx/ir';
-import { KgxButton, KgxSegmentedControl, KgxSwitch } from '@kgx/ui';
+import { KgxButton, KgxSegmentedControl, KgxSwitch, AdaptiveRow } from '@kgx/ui';
 import { Box, Divider, Heading, Pressable, Row, Stack, Text } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import type { UiIconName } from '../icons.js';
@@ -265,7 +265,7 @@ export function SettingsPanel({
           </Text>
         </Stack>
         <Divider />
-        <Row justify="between" align="center" gapPx={12}>
+        <AdaptiveRow justify="between">
           <Text size={13}>Appearance</Text>
           <KgxSegmentedControl
             id="theme"
@@ -278,7 +278,7 @@ export function SettingsPanel({
             ]}
             onChange={onTheme}
           />
-        </Row>
+        </AdaptiveRow>
         {iconPicker}
         {glassPanel}
         <Stack gapPx={6}>

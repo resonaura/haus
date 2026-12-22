@@ -2,7 +2,7 @@
 
 import { colorToken, corners, insets, px, rgba } from '@kgx/ir';
 import { SolidMaterial } from '@kgx/ir';
-import { KgxSegmentedControl } from '@kgx/ui';
+import { KgxSegmentedControl, AdaptiveRow } from '@kgx/ui';
 import { Box, Divider, Grid, Pressable, Row, Stack, Text } from '@kgx/ui';
 
 export interface IconStyleOption<T extends string = string> {
@@ -66,7 +66,7 @@ export function IconStylePanel<
   return (
     <Stack gapPx={12}>
       <Divider />
-      <Row justify="between" align="center" gapPx={12}>
+      <AdaptiveRow justify="between">
         <Stack gapPx={2}>
           <Text size={13}>Icon & integration style</Text>
           {badgeText && (
@@ -82,9 +82,9 @@ export function IconStylePanel<
           options={appearances.map((item) => ({ value: item.value, label: item.title }))}
           onChange={onChangeAppearance}
         />
-      </Row>
+      </AdaptiveRow>
       {showVariation && (
-        <Row justify="between" align="center" gapPx={12}>
+        <AdaptiveRow justify="between">
           <Text size={12} tone="secondary">
             {appearance === 'default'
               ? 'Default style'
@@ -99,7 +99,7 @@ export function IconStylePanel<
             options={variations.map((item) => ({ value: item.value, label: item.title }))}
             onChange={onChangeVariation}
           />
-        </Row>
+        </AdaptiveRow>
       )}
       {showTint && (
         <Stack gapPx={8}>

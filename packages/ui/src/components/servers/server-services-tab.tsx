@@ -9,8 +9,6 @@ import { useState } from 'react';
 import {
   buildServiceGroupSummary,
   computeServiceUsageScore,
-  formatBytes,
-  formatServiceCpuPercent,
   formatUptime,
   type ServerServiceManager,
   type ServerServiceRow,
@@ -18,21 +16,16 @@ import {
 } from '@haus/core/transport';
 import { colorToken, corners, insets, pct, px, transparentColor } from '@kgx/ir';
 import { SolidMaterial } from '@kgx/ir';
-import { Box, KgxButton, Heading, Pressable, Row, Stack, Text } from '@kgx/ui';
+import { Box, Heading, Pressable, Row, Stack, Text, useNarrow } from '@kgx/ui';
 import { GlassRim } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
+import { managerDisplayName, ServiceRow } from './parts/service-row.js';
 import { ServerServicesTableHeader, type ServicesSortKey } from './parts/service-table-header.js';
 import { ServiceManagerBadgeIcon } from './server-icons.js';
 import { ServerGlassPanel } from './server-surfaces.js';
-import { ServerServiceUsage, ServerUsageGauge } from './server-visuals.js';
+import { ServerServiceUsage } from './server-visuals.js';
 
 type ManagerFilter = 'all' | ServerServiceManager;
-
-function managerDisplayName(manager: ServerServiceManager): string {
-  if (manager === 'docker') return 'Docker';
-  if (manager === 'pm2') return 'PM2';
-  return 'System Services';
-}
 
 function rowTrailingText(service: ServerServiceRow, filter: ManagerFilter): string {
   if (filter === 'all') return managerDisplayName(service.manager);
@@ -52,6 +45,7 @@ export function ServerServicesTab({
   const [filter, setFilter] = useState<ManagerFilter>('all');
   const [sortKey, setSortKey] = useState<ServicesSortKey>('usage');
   const [sortDesc, setSortDesc] = useState(true);
+  const narrow = useNarrow(700);
 
   const allServices = server.services.filter((s) => !s.groupedWithPm2);
   const dockerRows = server.services.filter((s) => s.manager === 'docker');
@@ -210,6 +204,7 @@ export function ServerServicesTab({
 
       <ServerGlassPanel padding={insets(12, 20)} radius={24}>
         <ServerServicesTableHeader
+          narrow={narrow}
           sortKey={sortKey}
           sortDesc={sortDesc}
           trailingHeader={trailingHeader}
@@ -257,139 +252,13 @@ export function ServerServicesTab({
                     }}
                   />
                 )}
-                <Row
-                  align="center"
-                  justify="between"
-                  gapPx={12}
-                  style={{ layout: { width: pct(100), minHeight: px(58), padding: insets(9, 0) } }}
-                >
-                  <Row
-                    align="center"
-                    gapPx={12}
-                    style={{ layout: { flexGrow: 1, minWidth: px(0) } }}
-                  >
-                    <Box style={{ layout: { width: px(48), flexShrink: 0 } }}>
-                      <ServerUsageGauge
-                        cpuPercent={service.cpuPercent}
-                        memoryBytes={service.memoryBytes}
-                        totalMemoryBytes={server.memoryTotalBytes}
-                        inactive={service.manager === 'docker' && !service.running}
-                        size={40}
-                      />
-                    </Box>
-
-                    <Stack gapPx={2} style={{ layout: { flexGrow: 1, minWidth: px(0) } }}>
-                      <Text
-                        size={13}
-                        weight={600}
-                        style={{ typography: { size: 13, maxLines: 1 } }}
-                      >
-                        {service.name}
-                      </Text>
-                      <Text
-                        size={11}
-                        tone="muted"
-                        style={{ typography: { size: 11, maxLines: 1 } }}
-                      >
-                        {service.subtitle || managerDisplayName(service.manager)}
-                      </Text>
-                    </Stack>
-                  </Row>
-
-                  <Row align="center" gapPx={12} style={{ layout: { flexShrink: 0 } }}>
-                    <Stack gapPx={1} style={{ layout: { width: px(96) } }}>
-                      <Text
-                        size={11.5}
-                        weight={500}
-                        tone={
-                          service.attention ? 'critical' : service.running ? 'primary' : 'muted'
-                        }
-                        style={{ typography: { size: 11.5, maxLines: 1 } }}
-                      >
-                        {service.status}
-                      </Text>
-                      {service.statusDetail && service.statusDetail !== service.status ? (
-                        <Text
-                          size={10}
-                          tone="muted"
-                          style={{ typography: { size: 10, maxLines: 1 } }}
-                        >
-                          {service.statusDetail}
-                        </Text>
-                      ) : null}
-                    </Stack>
-
-                    <Text
-                      size={11.5}
-                      tone="muted"
-                      style={{
-                        layout: { width: px(58) },
-                        typography: { size: 11.5, tabularNums: true, align: 'right' },
-                      }}
-                    >
-                      {formatServiceCpuPercent(service.cpuPercent)}
-                    </Text>
-
-                    <Text
-                      size={11.5}
-                      tone="muted"
-                      style={{
-                        layout: { width: px(70) },
-                        typography: { size: 11.5, tabularNums: true, align: 'right' },
-                      }}
-                    >
-                      {formatBytes(service.memoryBytes)}
-                    </Text>
-
-                    <Text
-                      size={11}
-                      tone="muted"
-                      style={{
-                        layout: { width: px(124) },
-                        typography: { size: 11, maxLines: 1 },
-                      }}
-                    >
-                      {rowTrailingText(service, activeFilter)}
-                    </Text>
-
-                    {canManage && onInspectService && (
-                      <Row
-                        align="center"
-                        justify="end"
-                        gapPx={4}
-                        style={{ layout: { width: px(158), flexShrink: 0 } }}
-                      >
-                        <KgxButton
-                          id={`service-logs-${service.rawId ?? service.id}`}
-                          variant="plain"
-                          size="sm"
-                          aria-label={`Live logs for ${service.name}`}
-                          onPress={() => onInspectService(service, 'logs')}
-                        >
-                          <Row align="center" gapPx={5}>
-                            <UiIcon name="file-text" size={13} />
-                            <Text size={11.5}>Logs</Text>
-                          </Row>
-                        </KgxButton>
-                        {service.manager === 'docker' && (
-                          <KgxButton
-                            id={`service-terminal-${service.rawId ?? service.id}`}
-                            variant="plain"
-                            size="sm"
-                            disabled={!service.running}
-                            aria-label={`Open terminal in ${service.name}`}
-                            onPress={() => onInspectService(service, 'terminal')}
-                          >
-                            <Row align="center" gapPx={5}>
-                              <UiIcon name="terminal" size={13} />
-                              <Text size={11.5}>Terminal</Text>
-                            </Row>
-                          </KgxButton>
-                        )}
-                      </Row>
-                    )}
-                  </Row>
-                </Row>
+                <ServiceRow
+                  service={service}
+                  narrow={narrow}
+                  totalMemoryBytes={server.memoryTotalBytes}
+                  trailing={rowTrailingText(service, activeFilter)}
+                  onInspect={canManage ? onInspectService : undefined}
+                />
               </Box>
             ))}
           </Stack>

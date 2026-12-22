@@ -13,7 +13,7 @@ import {
   resolveWindowControlsPlacement,
   type DesktopWindowControlsMode,
 } from '@kgx/ui';
-import { SidebarNavButton } from './chrome.js';
+import { SidebarNavButton } from './sidebar-button.js';
 import { UiIcon } from './icon.js';
 import type { UiIconName } from './icons.js';
 import {

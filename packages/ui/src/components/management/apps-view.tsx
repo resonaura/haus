@@ -8,7 +8,7 @@
 import type { ReactNode } from 'react';
 import type { AppsFilterId, AppsTabId } from '@haus/core/transport';
 import { pct } from '@kgx/ir';
-import { KgxButton, Row, SegmentedControl, Stack, Text } from '@kgx/ui';
+import { KgxButton, Row, SegmentedControl, Stack, Text, useColumns } from '@kgx/ui';
 import {
   ManagementEmptyCard,
   ManagementFilterBar,
@@ -98,7 +98,7 @@ export function AppsWorkspaceView({
   readonly onQuickToggleApp?: (app: PortableInstalledAppItem, action: 'start' | 'stop') => void;
   readonly onInstallCatalogApp: (app: PortableCatalogAppItem) => void;
 }) {
-  const gridColumns = Math.max(1, Math.min(columns, 3));
+  const gridColumns = useColumns({ min: 250, limit: Math.min(columns, 3), gap: 11 });
 
   return (
     <Stack gapPx={18} style={{ layout: { width: pct(100), flexShrink: 0 } }}>

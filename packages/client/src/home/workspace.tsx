@@ -1,6 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { HAUS_DOM_HOST } from '@haus/ui/web';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { mergeRoomIcons } from '@haus/core/transport';
 import type { HassEntity } from '@haus/ha/types';
@@ -13,11 +12,13 @@ import {
 import { recordUserDismissedLights, useHubAlerts } from '@haus/ui/controls';
 import { pct } from '@kgx/ir';
 import { Box, KgxUiProvider, Text } from '@kgx/ui';
-import { ClientCameraModal } from '../camera/modal.js';
 import type { AddDeviceRequest } from '../management/add-device.js';
+import { WorkspaceCamera } from './camera.js';
 import { resolveModalDevice } from './cards.js';
 import { buildWorkspaceSpotlightItems, type ActiveFallbackMenu } from './menus.js';
+import { useWorkspaceKeys } from './keys.js';
 import { collectDismissedLightIds, homeDashboard } from './model.js';
+import { isCompactRoot, routeForWidth, usePlatformBack, useRouteNavigation } from './navigation.js';
 import { WorkspaceOverlays } from './overlays.js';
 import { hasIrDevice, useRemoteDispatch, useRemotesPort } from './remotes.js';
 import { WorkspaceShellView } from './shell-view.js';
@@ -82,14 +83,10 @@ export function ClientHomeWorkspace(props: ClientHomeWorkspaceProps) {
   });
   const remotesPort = useRemotesPort(remotesRuntime);
   useRemoteDispatch(remotesRuntime);
-  const [route, setRouteState] = useState<HomeRoute>(initialRoute);
-  const setRoute = useCallback(
-    (next: HomeRoute) => {
-      onRouteChange?.(next);
-      setRouteState(next);
-    },
-    [onRouteChange],
-  );
+  const navigation = useRouteNavigation(initialRoute, onRouteChange);
+  const { visit: setRoute, openRoot, back: leaveRoute } = navigation;
+  const { width, height } = viewportSize;
+  const route = routeForWidth(navigation.route, width);
   const [camera, setCamera] = useState<string>();
   const [selectedDeviceId, setSelectedDeviceId] = useState('');
   const [previewScene, setPreviewScene] = useState<HassEntity | null>(null);
@@ -111,10 +108,16 @@ export function ClientHomeWorkspace(props: ClientHomeWorkspaceProps) {
     states: snapshot.states,
     demo,
   });
-  const { width, height } = viewportSize;
   const dark = (preferences.theme === 'system' ? systemTheme : preferences.theme) === 'dark';
-  const { inset, columns, category, room, roomArea, heading, showCategoryDock } =
-    resolveWorkspaceViewMetrics(route, home, snapshot, width, activeServerSidebar);
+  const { compact, inset, columns, category, room, roomArea, heading, showCategoryDock } =
+    resolveWorkspaceViewMetrics(
+      route,
+      home,
+      snapshot,
+      width,
+      activeServerSidebar,
+      props.adaptive?.get().textScale,
+    );
 
   const openSearch = useCallback(() => setSearch(true), []);
   const closeSearch = useCallback(() => {
@@ -122,18 +125,43 @@ export function ClientHomeWorkspace(props: ClientHomeWorkspaceProps) {
     setQuery('');
   }, []);
   const toggleSearch = useCallback(() => setSearch((value) => !value), []);
-  const go = useCallback(
-    (next: HomeRoute) => {
-      setCamera(undefined);
-      setSelectedDeviceId('');
-      setFallbackMenu(null);
-      closeSearch();
+  const closeSurfaces = useCallback(() => {
+    setCamera(undefined);
+    setSelectedDeviceId('');
+    setFallbackMenu(null);
+    closeSearch();
+  }, [closeSearch]);
+  const arrive = useCallback(
+    (next: HomeRoute, move: (route: HomeRoute) => void) => {
+      closeSurfaces();
       if (next !== 'servers') setServerSidebar(undefined);
-      setRoute(next);
+      move(next);
       mainScrollRef.current?.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     },
-    [closeSearch, setRoute],
+    [closeSurfaces],
   );
+  const go = useCallback((next: HomeRoute) => arrive(next, setRoute), [arrive, setRoute]);
+  const goRoot = useCallback((next: HomeRoute) => arrive(next, openRoot), [arrive, openRoot]);
+  const goBack = useCallback(() => {
+    if (activeServerSidebar) {
+      activeServerSidebar.onBack();
+      return true;
+    }
+    return leaveRoute();
+  }, [activeServerSidebar, leaveRoute]);
+  // Back closes what is on top before it leaves the page underneath.
+  usePlatformBack(platform?.subscribeBack, () => {
+    if (storyboardOpen) setStoryboardOpen(false);
+    else if (fallbackMenu) setFallbackMenu(null);
+    else if (search) closeSearch();
+    else if (addDevice) setAddDevice(null);
+    else if (editingConfig) setEditingConfig(null);
+    else if (previewScene) setPreviewScene(null);
+    else if (camera) setCamera(undefined);
+    else if (selectedDeviceId) setSelectedDeviceId('');
+    else return goBack();
+    return true;
+  });
 
   useEffect(() => {
     mainScrollRef.current?.scrollTo({ top: 0, left: 0, behavior: 'instant' });
@@ -206,18 +234,7 @@ export function ClientHomeWorkspace(props: ClientHomeWorkspaceProps) {
         openSettings: () => go('settings'),
       },
     );
-  useEffect(() => {
-    if (!props.subscribeKeyDown) return;
-    return props.subscribeKeyDown((event) => {
-      handleShortcut(
-        event.key ?? '',
-        Boolean(event.modifiers?.cmd || event.modifiers?.ctrl || event.metaKey || event.ctrlKey),
-        Boolean(event.modifiers?.shift || event.shiftKey),
-        Boolean(event.modifiers?.alt || event.altKey),
-        () => event.preventDefault(),
-      );
-    });
-  });
+  useWorkspaceKeys(props.subscribeKeyDown, handleShortcut);
 
   const allAccessories = useMemo(() => home.devices.map((item) => item.accessory), [home.devices]);
   const activeDevice = useMemo(
@@ -279,39 +296,14 @@ export function ClientHomeWorkspace(props: ClientHomeWorkspaceProps) {
   );
 
   const cameraModalNode = camera ? (
-    props.renderCameraModal ? (
-      props.renderCameraModal({
-        cameraId: camera,
-        allAccessories: home.allAccessories,
-        onClose: closeCamera,
-      })
-    ) : (
-      <ClientCameraModal
-        key={camera}
-        cameraId={camera}
-        snapshot={snapshot}
-        preferences={preferences}
-        allAccessories={home.allAccessories}
-        demo={demo}
-        disabled={disabled}
-        streaming={props.streaming}
-        cameraApi={props.cameraApi}
-        fetchSnapshot={props.fetchCameraSnapshot}
-        demoPreviewSrc={props.demoPreviewSrc}
-        encodeQr={props.encodeQr}
-        renderVideo={props.renderCameraVideo}
-        onControl={onControl}
-        onToggleFullscreen={platform?.toggleFullscreen}
-        onPreferencesPatch={onPreferencesPatch}
-        onClose={closeCamera}
-      />
-    )
+    <WorkspaceCamera cameraId={camera} home={home} workspace={props} onClose={closeCamera} />
   ) : undefined;
 
   return (
     <KgxUiProvider
-      host={HAUS_DOM_HOST}
+      host={props.host}
       contentHost={contentHost}
+      adaptive={props.adaptive}
       mode={dark ? 'dark' : 'light'}
       liquidGlass={preferences.liquidGlass}
       reducedTransparency={reducedTransparency}
@@ -341,6 +333,10 @@ export function ClientHomeWorkspace(props: ClientHomeWorkspaceProps) {
           groups={groups}
           activeServerSidebar={activeServerSidebar}
           width={width}
+          compact={compact}
+          canGoBack={
+            Boolean(activeServerSidebar) || (navigation.canGoBack && !isCompactRoot(route))
+          }
           inset={inset}
           columns={columns}
           home={home}
@@ -382,6 +378,8 @@ export function ClientHomeWorkspace(props: ClientHomeWorkspaceProps) {
           renderMediaCategoryBanner={props.renderMediaCategoryBanner}
           renderServers={props.renderServers}
           onGo={go}
+          onOpenRoot={goRoot}
+          onBack={goBack}
           onToggleSearch={toggleSearch}
           onAddDevice={openAddDevice}
           onSelectDevice={setSelectedDeviceId}

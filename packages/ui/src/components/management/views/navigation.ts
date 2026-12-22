@@ -32,6 +32,7 @@ export type HomeRoute =
   | 'settings'
   | 'attention'
   | 'statistics'
+  | 'menu'
   | `room:${string}`
   | `category:${string}`;
 
@@ -68,6 +69,7 @@ export const WORKSPACE_ROUTE_LABELS: Readonly<Record<string, string>> = {
   servers: 'Servers',
   hidden: 'Hidden',
   statistics: 'Statistics',
+  menu: 'More',
 };
 
 export const settingsLink: SidebarItem<HomeRoute> = {
@@ -126,6 +128,22 @@ export function buildWorkspaceNavigation(
       ],
     },
   ];
+}
+
+/** The places a narrow window keeps one tap away; the last one leads to all the others. */
+export const COMPACT_NAVIGATION: readonly SidebarItem<HomeRoute>[] = [
+  { id: 'home', label: 'Home', icon: 'house' },
+  { id: 'rooms', label: 'Rooms', icon: 'door-open' },
+  { id: 'scenes', label: 'Scenes', icon: 'sparkles' },
+  { id: 'automations', label: 'Automations', icon: 'zap' },
+  { id: 'menu', label: 'More', icon: 'layout-grid' },
+];
+
+/** The tab a page belongs to, so the bar says where the person is on every page. */
+export function compactTab(route: HomeRoute): HomeRoute {
+  if (route === 'rooms' || route.startsWith('room:')) return 'rooms';
+  if (route === 'home' || route.startsWith('category:')) return 'home';
+  return route === 'scenes' || route === 'automations' ? route : 'menu';
 }
 
 export function buildServerSidebarNav({

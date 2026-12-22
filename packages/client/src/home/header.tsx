@@ -16,6 +16,7 @@ export function WorkspacePageHeader({
   roomArea,
   route,
   search,
+  compact,
   heading,
   demo,
   isAdmin,
@@ -31,6 +32,8 @@ export function WorkspacePageHeader({
   readonly roomArea?: Area;
   readonly route: HomeRoute;
   readonly search: boolean;
+  /** Puts the actions under the title, where a narrow window has room for them. */
+  readonly compact: boolean;
   readonly heading: string;
   readonly demo?: boolean;
   readonly isAdmin: boolean;
@@ -58,7 +61,14 @@ export function WorkspacePageHeader({
         : undefined;
 
   return (
-    <Row justify="between" gapPx={10} style={{ layout: { margin: insets(0, 0, 22, 0) } }}>
+    <Row
+      justify="between"
+      align={compact ? 'start' : undefined}
+      gapPx={compact ? 14 : 10}
+      style={{
+        layout: { direction: compact ? 'column' : 'row', margin: insets(0, 0, 22, 0) },
+      }}
+    >
       <Stack gapPx={0}>
         <Text
           tone="muted"

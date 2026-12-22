@@ -7,18 +7,29 @@
 
 import { insets, pct, px, transparentColor } from '@kgx/ir';
 import { SolidMaterial } from '@kgx/ir';
-import { Box, Pressable, Row, Text } from '@kgx/ui';
+import { Box, KgxSegmentedControl, Pressable, Row, Text } from '@kgx/ui';
 import { UiIcon } from '../../icon.js';
 
 export type ServicesSortKey = 'usage' | 'name' | 'status' | 'cpu' | 'memory' | 'extra';
 
+const SORTS = [
+  { value: 'usage', label: 'Usage' },
+  { value: 'name', label: 'Name' },
+  { value: 'status', label: 'Status' },
+  { value: 'cpu', label: 'CPU' },
+  { value: 'memory', label: 'Memory' },
+] as const satisfies readonly { value: ServicesSortKey; label: string }[];
+
 export function ServerServicesTableHeader({
+  narrow,
   sortKey,
   sortDesc,
   trailingHeader,
   showActionsColumn,
   onToggleSort,
 }: {
+  /** The rows have no columns to name, so only the order is offered. */
+  readonly narrow: boolean;
   readonly sortKey: ServicesSortKey;
   readonly sortDesc: boolean;
   readonly trailingHeader: string;
@@ -26,6 +37,18 @@ export function ServerServicesTableHeader({
   readonly onToggleSort: (key: ServicesSortKey) => void;
 }) {
   const arrow = <UiIcon name={sortDesc ? 'arrow-down' : 'arrow-up'} size={11} />;
+  if (narrow)
+    return (
+      <Box style={{ layout: { padding: insets(4, 0, 12, 0), position: 'relative', zIndex: 2 } }}>
+        <KgxSegmentedControl<ServicesSortKey>
+          aria-label="Sort services"
+          size="sm"
+          value={sortKey}
+          options={SORTS}
+          onChange={onToggleSort}
+        />
+      </Box>
+    );
   return (
     <Row
       align="center"

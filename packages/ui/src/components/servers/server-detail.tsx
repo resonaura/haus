@@ -19,6 +19,7 @@ import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
 import { SolidMaterial } from '@kgx/ir';
 import { Box, KgxButton, Heading, Row, Stack, TabBar, Text } from '@kgx/ui';
 import { GlassRim } from '@kgx/ui';
+import { EmptyState } from '../empty.js';
 import { UiIcon } from '../icon.js';
 import { resolveServerKindLabel } from './server-card.js';
 import { ServerDisksTab } from './server-disks-tab.js';
@@ -283,8 +284,22 @@ export function ServerDetailView({
             />
           )}
 
-          {activeTab === 'logs' && logsSlot}
-          {activeTab === 'terminal' && terminalSlot}
+          {activeTab === 'logs' &&
+            (logsSlot ?? (
+              <EmptyState
+                icon="scroll-text"
+                title="No logs here"
+                description="Connect your home to read what this server writes."
+              />
+            ))}
+          {activeTab === 'terminal' &&
+            (terminalSlot ?? (
+              <EmptyState
+                icon="terminal-square"
+                title="No terminal here"
+                description="Connect your home to open a terminal on this server."
+              />
+            ))}
         </Box>
 
         {activeTab !== 'terminal' && activeTab !== 'logs' && (

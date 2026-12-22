@@ -9,7 +9,7 @@ import {
 import { colorToken, corners, insets, mixColor, pct, px, transparentColor } from '@kgx/ir';
 import { SolidMaterial } from '@kgx/ir';
 import type { UiStyleSpec } from '@kgx/ir';
-import { Box, Pressable, Row, Text, useKgxUi } from '@kgx/ui';
+import { Box, Pressable, Row, Text, useKgxUi, useNarrow } from '@kgx/ui';
 import { GlassRim } from '@kgx/ui';
 import { resolveColorToCss } from '@kgx/host';
 import { DeviceTileIconOrb, DeviceTileStateText, DeviceTileWash } from '../devices/tile-effects.js';
@@ -332,6 +332,7 @@ export function StarterAutomationTile({
   readonly onSelect: () => void;
 }) {
   const { theme, viewport } = useKgxUi();
+  const narrow = useNarrow(480);
   const [hovered, setHovered] = useState(false);
   const tokens = getDeviceTileTokens(theme.mode);
   const frameLayout = buildTileFrameStyle({
@@ -354,7 +355,7 @@ export function StarterAutomationTile({
         layout: {
           flexGrow: 1,
           minWidth: px(185),
-          maxWidth: px(280),
+          maxWidth: narrow ? pct(100) : px(280),
           minHeight: px(112),
           position: 'relative',
           overflow: 'hidden',

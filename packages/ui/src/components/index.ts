@@ -39,6 +39,7 @@ export {
 } from './scenes/index.js';
 export * from './section.js';
 export * from './servers/index.js';
+export * from './sidebar-button.js';
 export * from './sidebar.js';
 export * from './telemetry.js';
 export * from './trend.js';

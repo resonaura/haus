@@ -149,6 +149,7 @@ function WebDemoWorkspace({
   const demo = useDemoHomeState();
   return (
     <ClientHomeWorkspace
+      host={HAUS_DOM_HOST}
       {...demo}
       viewportSize={viewportSize}
       rendererName="Web"
@@ -311,6 +312,7 @@ export function WebApp() {
 
     return (
       <ClientHomeWorkspace
+        host={HAUS_DOM_HOST}
         key={state.session.sessionId}
         snapshot={state.snapshot}
         preferences={state.preferences}
