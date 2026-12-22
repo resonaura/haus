@@ -23,7 +23,7 @@ import {
   isCompactRoot,
   routeForWidth,
   usePlatformBack,
-  useRequestedRoute,
+  useRequested,
   useSearch,
   useRouteNavigation,
 } from './navigation.js';
@@ -148,7 +148,7 @@ export function ClientHomeWorkspace(props: ClientHomeWorkspaceProps) {
   );
   const go = useCallback((next: HomeRoute) => arrive(next, setRoute), [arrive, setRoute]);
   const goRoot = useCallback((next: HomeRoute) => arrive(next, openRoot), [arrive, openRoot]);
-  useRequestedRoute(props.requestedRoute, route, go);
+  useRequested(props, route, go, setSelectedDeviceId);
   const goBack = useCallback(() => {
     if (activeServerSidebar) {
       activeServerSidebar.onBack();

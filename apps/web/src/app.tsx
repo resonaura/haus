@@ -31,6 +31,7 @@ import { KgxUiProvider, Text } from '@kgx/ui';
 import webPackage from '../package.json' with { type: 'json' };
 import { WebCameraVideo } from './components/camera-video.js';
 import { WebPairingGate } from './components/pairing-gate.js';
+import { isTvWindow, WebTv } from './components/tv.js';
 import { WebHubRuntime } from './hub/runtime.js';
 
 function demoPreviewImageUrl(demoScene: string | undefined, index = 0): string {
@@ -166,6 +167,22 @@ function WebDemoWorkspace({
 }) {
   const demo = useDemoHomeState();
   const address = useRouteInAddress();
+  if (isTvWindow())
+    return (
+      <WebTv
+        {...demo}
+        disabled={false}
+        viewportSize={viewportSize}
+        systemTheme={systemTheme}
+        sessionMeta={sessionMeta ?? DEMO_SESSION}
+        version={webPackage.version}
+        demoPreview={demoPreviewImageUrl}
+        renderCameraVideo={renderWebCameraVideo}
+        onTheme={(theme) => demo.onPreferencesPatch({ theme })}
+        onRefresh={() => undefined}
+        onDisconnect={() => onConnect?.()}
+      />
+    );
   return (
     <ClientHomeWorkspace
       {...address}
@@ -222,6 +239,12 @@ function WebDemoWorkspace({
     />
   );
 }
+
+const DEMO_SESSION: HomeSessionStatusInfo = {
+  hasSession: false,
+  statusText: 'Demo home',
+  syncStatus: 'synced',
+};
 
 const SIGNED_OUT = {
   snapshot: null,
@@ -318,6 +341,28 @@ export function WebApp() {
       />
     );
   }
+
+  if (isTvWindow() && state.session && home && snapshot && sessionMeta)
+    return (
+      <WebTv
+        key={state.session.sessionId}
+        snapshot={snapshot}
+        preferences={preferences}
+        capabilities={capabilities}
+        disabled={state.busy || offline}
+        viewportSize={viewportSize}
+        systemTheme={systemTheme}
+        sessionMeta={sessionMeta}
+        version={webPackage.version}
+        streaming={streaming}
+        readCamera={runtime.readCameraSnapshot}
+        renderCameraVideo={renderWebCameraVideo}
+        onControl={(target, intent, value) => void home.controlDevice(target, intent, value)}
+        onTheme={(theme) => void home.setTheme(theme)}
+        onRefresh={handleRefresh}
+        onDisconnect={handleDisconnect}
+      />
+    );
 
   if (state.phase === 'ready' && state.session && home && snapshot) {
     const notice = (

@@ -1,11 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { AppState, BackHandler, Linking, useColorScheme, useWindowDimensions } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AppState, BackHandler, Linking, Platform } from 'react-native';
 import {
   ClientHomeWorkspace,
   ClientLiveHome,
+  handoffNotice,
+  homeMark,
+  parseHandoff,
+  parseHomeLink,
   useDemoHomeState,
   type ClientLiveWorkspaceRenderContext,
   type ClientPlatformPort,
@@ -14,12 +17,14 @@ import { ConnectedServersView } from '@haus/client/management';
 import { ConnectedMediaCategoryBanner, ConnectedUniversalMediaView } from '@haus/client/media';
 import { encodeHomeKitQr, encodeQrPayload } from '@haus/client/qr';
 import { UniversalMediaWorkspace, type HomeRoute } from '@haus/ui/components';
-import { NativeAdaptiveSource, nativePortal, REACT_NATIVE_HOST } from '@kgx/renderer-mobile';
+import { Text } from '@kgx/ui';
 import appManifest from '../../package.json';
 import { HubCameraVideo } from '../media/camera-video';
 import { useMobileMediaWorkspaceProps } from '../media/session-bridge';
 import { mobileHaptics } from '../platform/haptics';
+import { useDevice, type Device } from './device';
 import type { MobileRuntime } from './runtime';
+import { TvApp } from './tv';
 
 const platform: ClientPlatformPort = {
   haptics: mobileHaptics,
@@ -34,29 +39,9 @@ const platform: ClientPlatformPort = {
   },
 };
 
-/** What every screen needs from the device: size, safe areas, keyboard, text size, colours. */
-function useDevice() {
-  const { width, height } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
-  const [adaptive] = useState(() => new NativeAdaptiveSource());
-  const systemTheme = useColorScheme() === 'light' ? ('light' as const) : ('dark' as const);
-  useLayoutEffect(() => adaptive.setSafeArea(insets), [adaptive, insets]);
-  return useMemo(
-    () => ({
-      host: REACT_NATIVE_HOST,
-      portal: nativePortal,
-      adaptive,
-      viewportSize: { width, height },
-      systemTheme,
-    }),
-    [adaptive, height, systemTheme, width],
-  );
-}
-
-type Device = ReturnType<typeof useDevice>;
-
 interface Place {
-  readonly requestedRoute?: HomeRoute;
+  /** The address that opened the app: a page, or something to go on with from a TV or a watch. */
+  readonly link?: string;
   readonly onRouteChange: (route: HomeRoute) => void;
 }
 
@@ -85,7 +70,8 @@ function DemoHome({
     <ClientHomeWorkspace
       {...shared}
       {...device}
-      {...place}
+      requestedRoute={place.link ? parseHomeLink(place.link) : undefined}
+      onRouteChange={place.onRouteChange}
       {...demo}
       {...session}
       demo
@@ -152,13 +138,25 @@ function LiveHome({
 }) {
   const { home, cameras } = runtime;
   const { snapshot, preferences } = workspace;
+  const { link, onRouteChange } = place;
+  const mark = homeMark(workspace.capabilities?.hub.hubId);
+  const handoff = useMemo(() => (link ? parseHandoff(link, mark) : undefined), [link, mark]);
+  const notice = handoffNotice(handoff);
   return (
     <ClientHomeWorkspace
       key={key}
       {...shared}
       {...device}
-      {...place}
       {...workspace}
+      requestedRoute={link ? parseHomeLink(link) : undefined}
+      requestedDevice={handoff?.status === 'ready' ? handoff.handoff.device : undefined}
+      onRouteChange={onRouteChange}
+      notice={
+        <>
+          {workspace.notice}
+          {notice && <Text role="status">{notice}</Text>}
+        </>
+      }
       registry={runtime.registry}
       alertsTransport={runtime.alertsTransport}
       management={runtime.managementPort}
@@ -205,12 +203,12 @@ function LiveHome({
 /** The whole client on a phone or a tablet. Screens and behaviour come from `@haus/client`. */
 export function MobileApp({
   runtime,
-  requestedRoute,
+  link,
   onRouteChange,
 }: { readonly runtime: MobileRuntime } & Place) {
   const device = useDevice();
   const [demo, setDemo] = useState(false);
-  const place = useMemo(() => ({ requestedRoute, onRouteChange }), [requestedRoute, onRouteChange]);
+  const place = useMemo(() => ({ link, onRouteChange }), [link, onRouteChange]);
 
   useEffect(() => {
     // iOS is 'inactive' under a notification or the app switcher, and the home stays in view.
@@ -221,6 +219,7 @@ export function MobileApp({
   }, [runtime]);
 
   const explore = useCallback(() => setDemo(true), []);
+  if (Platform.isTV) return <TvApp runtime={runtime} device={device} />;
   if (demo) return <DemoHome device={device} place={place} onConnect={() => setDemo(false)} />;
   return (
     <ClientLiveHome

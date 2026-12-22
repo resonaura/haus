@@ -18,4 +18,4 @@ export * from './shell-view.js';
 export * from './shell.js';
 export * from './workspace-types.js';
 export * from './workspace.js';
-export { formatHomeLink, parseHomeLink } from './links.js';
+export * from './links/index.js';

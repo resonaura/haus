@@ -90,17 +90,25 @@ export function usePlatformBack(
   useEffect(() => subscribe?.(() => latest.current()), [subscribe]);
 }
 
-/** Goes where the platform asks, once for every new request. */
-export function useRequestedRoute(
-  requested: HomeRoute | undefined,
+/** Goes where the platform asks, and to the device it is about, once for every new request. */
+export function useRequested(
+  {
+    requestedRoute,
+    requestedDevice,
+  }: { readonly requestedRoute?: HomeRoute; readonly requestedDevice?: string },
   route: HomeRoute,
   go: (route: HomeRoute) => void,
+  open: (device: string) => void,
 ): void {
-  const latest = useRef(route);
-  latest.current = route;
+  const latest = useRef({ route, open });
+  latest.current = { route, open };
   useEffect(() => {
-    if (requested && requested !== latest.current) go(requested);
-  }, [requested, go]);
+    if (requestedRoute && requestedRoute !== latest.current.route) go(requestedRoute);
+  }, [requestedRoute, go]);
+  // After the page, because a new page closes what was open on the last one.
+  useEffect(() => {
+    if (requestedDevice) latest.current.open(requestedDevice);
+  }, [requestedDevice]);
 }
 
 /** The search over the whole home. Closing it forgets what was typed. */

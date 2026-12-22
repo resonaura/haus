@@ -47,6 +47,12 @@
       "react-native": "./src/session/index.ts",
       "development": "./src/session/index.ts",
       "default": "./dist/session/index.js"
+    },
+    "./tv": {
+      "types": "./src/tv/index.ts",
+      "react-native": "./src/tv/index.ts",
+      "development": "./src/tv/index.ts",
+      "default": "./dist/tv/index.js"
     }
   },
   "scripts": {
@@ -76,7 +82,9 @@
   "devDependencies": {
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
     "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "^7.0.2"
   }
 }

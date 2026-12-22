@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { HomeRoute } from '@haus/ui/components';
-import { formatHomeLink, parseHomeLink } from '../src/home/links.js';
+import { formatHomeLink, parseHomeLink } from '../src/home/links/index.js';
 
 describe('links to a page of the home', () => {
   it('opens what it was made from, in a browser and in the app', () => {

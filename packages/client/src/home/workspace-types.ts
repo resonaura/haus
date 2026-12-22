@@ -123,6 +123,8 @@ export interface ClientHomeWorkspaceProps {
   readonly initialRoute?: HomeRoute;
   /** A page the platform asks for: a link, a notification, the browser's own Back. */
   readonly requestedRoute?: HomeRoute;
+  /** A device to open there, from a link that another device of the home made. */
+  readonly requestedDevice?: string;
   readonly onRouteChange?: (route: HomeRoute) => void;
   readonly systemTheme?: 'light' | 'dark';
   readonly reducedTransparency?: boolean;

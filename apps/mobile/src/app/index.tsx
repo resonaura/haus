@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { parseHomeLink } from '@haus/client/home';
 import type { HomeRoute } from '@haus/ui/components';
 import { MobileApp } from '../home/app';
 import { MobileRuntime } from '../home/runtime';
@@ -21,11 +20,5 @@ export default function Home() {
     },
     [router, view],
   );
-  return (
-    <MobileApp
-      runtime={runtime}
-      requestedRoute={view ? parseHomeLink(view) : undefined}
-      onRouteChange={onRouteChange}
-    />
-  );
+  return <MobileApp runtime={runtime} link={view} onRouteChange={onRouteChange} />;
 }

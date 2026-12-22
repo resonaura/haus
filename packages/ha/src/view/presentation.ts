@@ -132,6 +132,8 @@ export function describeAccessory(a: HausAccessory): string {
       ? String(s.attributes.media_title ?? 'Playing')
       : titleCase(s.state);
   if (domain === 'sensor') {
+    // A record for programs, such as the last infrared code, says nothing to a person.
+    if (/^[[{]/.test(s.state)) return 'Ready';
     const value =
       s.attributes.device_class === 'temperature'
         ? (formatTemperature(s.state, s.attributes.suggested_display_precision) ?? s.state)

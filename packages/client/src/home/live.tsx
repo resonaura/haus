@@ -145,6 +145,20 @@ export interface ClientLiveHomeProps {
   readonly onExploreDemo?: () => void;
   readonly renderWorkspace: (ctx: ClientLiveWorkspaceRenderContext) => ReactNode;
   readonly renderDemo: (ctx: ClientLiveDemoRenderContext) => ReactNode;
+  /** Coming into a home on a device without a keyboard, instead of the usual pages. */
+  readonly renderOnboarding?: (ctx: ClientLiveOnboardingRenderContext) => ReactNode;
+}
+
+export interface ClientLiveOnboardingRenderContext {
+  readonly servers: readonly DiscoveredHomeServer[];
+  readonly scanning: boolean;
+  readonly busy: boolean;
+  readonly pairingUrl: string | null;
+  readonly error: string | null;
+  readonly onScan: () => void;
+  readonly onConnect: (request: HomeOnboardingConnectRequest) => void;
+  readonly onCancelPairing: () => void;
+  readonly onExploreDemo?: () => void;
 }
 
 /** Platform-neutral live home controller owning onboarding, session status, and workspace handoff. */
@@ -169,6 +183,7 @@ export function ClientLiveHome({
   onExploreDemo,
   renderWorkspace,
   renderDemo,
+  renderOnboarding,
 }: ClientLiveHomeProps) {
   const state = useSyncExternalStore(runtime.subscribe, runtime.getSnapshot);
   const { snapshot, preferences } = state;
@@ -354,34 +369,48 @@ export function ClientLiveHome({
       adaptive={adaptive}
       haptics={haptics}
     >
-      <HomeOnboardingFlow
-        localLights={runtime.localLights}
-        mode={onboardingMode}
-        servers={state.servers}
-        scanning={state.scanning}
-        busy={state.busy}
-        offline={state.offline}
-        pairingUrl={state.pairingUrl}
-        error={state.error}
-        notice={
-          managingConnection && state.offline ? 'Waiting for the Hub. Controls are paused.' : null
-        }
-        session={sessionSummary}
-        autoScan={autoScan}
-        windowControls={windowControls}
-        fullscreen={fullscreen}
-        safeArea={safeArea}
-        onConnect={handleOnboardingConnect}
-        onProvision={runtime.provisionWifi}
-        onScan={handleOnboardingScan}
-        onCancelPairing={handleCancelPairing}
-        onReconnect={handleRefresh}
-        onDisconnect={handleDisconnect}
-        onManageConnection={handleConnect}
-        onBack={managingConnection ? handleCloseManage : undefined}
-        backLabel={snapshot ? 'Back to home' : 'Back'}
-        onExploreDemo={onExploreDemo}
-      />
+      {renderOnboarding ? (
+        renderOnboarding({
+          servers: state.servers,
+          scanning: state.scanning,
+          busy: state.busy,
+          pairingUrl: state.pairingUrl,
+          error: state.error,
+          onScan: () => handleOnboardingScan(false),
+          onConnect: (request) => void handleOnboardingConnect(request),
+          onCancelPairing: handleCancelPairing,
+          onExploreDemo,
+        })
+      ) : (
+        <HomeOnboardingFlow
+          localLights={runtime.localLights}
+          mode={onboardingMode}
+          servers={state.servers}
+          scanning={state.scanning}
+          busy={state.busy}
+          offline={state.offline}
+          pairingUrl={state.pairingUrl}
+          error={state.error}
+          notice={
+            managingConnection && state.offline ? 'Waiting for the Hub. Controls are paused.' : null
+          }
+          session={sessionSummary}
+          autoScan={autoScan}
+          windowControls={windowControls}
+          fullscreen={fullscreen}
+          safeArea={safeArea}
+          onConnect={handleOnboardingConnect}
+          onProvision={runtime.provisionWifi}
+          onScan={handleOnboardingScan}
+          onCancelPairing={handleCancelPairing}
+          onReconnect={handleRefresh}
+          onDisconnect={handleDisconnect}
+          onManageConnection={handleConnect}
+          onBack={managingConnection ? handleCloseManage : undefined}
+          backLabel={snapshot ? 'Back to home' : 'Back'}
+          onExploreDemo={onExploreDemo}
+        />
+      )}
     </KgxUiProvider>
   );
 }
