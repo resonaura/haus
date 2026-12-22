@@ -118,7 +118,7 @@ export function SceneEditorModal({
       scrollable
       onClose={onRequestClose}
       footer={
-        <Row align="center" justify="between" gapPx={10} style={{ layout: { width: pct(100) } }}>
+        <Row align="center" justify="between" gapPx={10} wrap style={{ layout: { width: pct(100) } }}>
           <Row align="center" gapPx={8}>
             {canDelete && (
               <KgxButton
@@ -156,7 +156,7 @@ export function SceneEditorModal({
                 size={12.5}
                 style={{ typography: { color: colorToken('accentForeground'), weight: 600 } }}
               >
-                {demo ? 'Connect to save' : 'Save scene'}
+                {demo ? 'Connect' : 'Save scene'}
               </Text>
             </KgxButton>
           </Row>
