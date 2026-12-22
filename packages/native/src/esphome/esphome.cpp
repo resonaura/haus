@@ -120,6 +120,7 @@ bool noiseHandshake(haus_esphome_client_t &c, const std::uint8_t psk[32]) {
     return true;
 }
 
+inline void freeBuf(std::uint8_t *p, std::size_t n, bool z) { if (p) { if (z) haus::crypto::zeroize({p, n}); std::free(p); } }
 bool sendMsg(haus_esphome_client_t &c, std::uint32_t msgType, std::span<const std::uint8_t> payload) {
     if (!c.connected || payload.size() > HAUS_ESPHOME_MAX_PAYLOAD) return false;
     if (!c.encrypted) {
@@ -148,7 +149,8 @@ bool sendMsg(haus_esphome_client_t &c, std::uint32_t msgType, std::span<const st
     NoiseState::makeNonce(c.tx_nonce++, nonce);
     const bool encOk = haus_hap_aead_encrypt(c.tx_key, nonce, nullptr, 0U, buf, ptLen, buf, buf + ptLen);
     const bool ok = encOk && sendNoiseFrame(c.fd, std::span<const std::uint8_t>(buf, ptLen + 16U));
-    if (heapBuf) std::free(heapBuf);
+    if (heapBuf) freeBuf(heapBuf, ptLen + 16U, true);
+    else haus::crypto::zeroize(smallBuf);
     return ok;
 }
 
@@ -194,7 +196,7 @@ bool recvMsg(haus_esphome_client_t &c, std::uint32_t &outType, std::uint8_t *out
             }
         }
     }
-    std::free(frame);
+    freeBuf(frame, fcap, true);
     return ok;
 }
 
@@ -265,13 +267,13 @@ int pollImpl(haus_esphome_client_t *c, uint32_t timeout_ms, bool nonblock, haus_
     std::uint32_t rtype = 0U;
     std::size_t rlen = 0U;
     const bool got = recvMsg(*c, rtype, rbuf, HAUS_ESPHOME_MAX_PAYLOAD, rlen);
-    if (!got) { std::free(rbuf); haus_esphome_close(c); return -1; }
-    if (rtype == HAUS_ESPHOME_MSG_PING_REQ) { std::free(rbuf); (void)sendMsg(*c, HAUS_ESPHOME_MSG_PING_RESP, {}); return 0; }
+    if (!got) { freeBuf(rbuf, HAUS_ESPHOME_MAX_PAYLOAD, c->encrypted); haus_esphome_close(c); return -1; }
+    if (rtype == HAUS_ESPHOME_MSG_PING_REQ) { freeBuf(rbuf, HAUS_ESPHOME_MAX_PAYLOAD, c->encrypted); (void)sendMsg(*c, HAUS_ESPHOME_MSG_PING_RESP, {}); return 0; }
     if (rtype == HAUS_ESPHOME_MSG_DISCONNECT_REQ) {
-        std::free(rbuf); (void)sendMsg(*c, HAUS_ESPHOME_MSG_DISCONNECT_RESP, {}); haus_esphome_close(c); return -1;
+        freeBuf(rbuf, HAUS_ESPHOME_MAX_PAYLOAD, c->encrypted); (void)sendMsg(*c, HAUS_ESPHOME_MSG_DISCONNECT_RESP, {}); haus_esphome_close(c); return -1;
     }
     const bool decoded = decodeStateEvent(rtype, std::span<const std::uint8_t>(rbuf, rlen), *out);
-    std::free(rbuf);
+    freeBuf(rbuf, HAUS_ESPHOME_MAX_PAYLOAD, c->encrypted);
     return decoded ? 1 : 0;
 }
 
@@ -322,7 +324,7 @@ bool haus_esphome_connect_ex(haus_esphome_client_t *c, const haus_net_policy_t *
     if (ok && sendMsg(*c, HAUS_ESPHOME_MSG_DEVICE_INFO_REQ, {}) &&
         recvMsg(*c, rtype, rbuf, HAUS_ESPHOME_MAX_PAYLOAD, rlen) && rtype == HAUS_ESPHOME_MSG_DEVICE_INFO_RESP)
         parseDeviceInfo(std::span<const std::uint8_t>(rbuf, rlen), c->info);
-    std::free(rbuf);
+    freeBuf(rbuf, HAUS_ESPHOME_MAX_PAYLOAD, c->encrypted);
     if (!ok) { haus_esphome_close(c); return false; }
     return true;
 }
@@ -354,7 +356,7 @@ bool haus_esphome_list_entities(haus_esphome_client_t *c, haus_esphome_entity_t 
             if (out_list && count < max_entities) out_list[count++] = ent;
         }
     }
-    std::free(rbuf);
+    freeBuf(rbuf, HAUS_ESPHOME_MAX_PAYLOAD, c->encrypted);
     if (out_count) *out_count = count;
     return done;
 }
@@ -378,7 +380,7 @@ bool haus_esphome_ping(haus_esphome_client_t *c) {
             c->held = ev; c->has_held = true;
         }
     }
-    std::free(rbuf);
+    freeBuf(rbuf, HAUS_ESPHOME_MAX_PAYLOAD, c->encrypted);
     return ok;
 }
 

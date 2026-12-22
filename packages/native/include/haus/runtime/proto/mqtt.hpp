@@ -238,7 +238,9 @@ template <typename ApplyFn> inline void dispatchMqttMsg(haus_hub_t &h, const hau
     if (msg.qos == 1U && msg.dup && msg.packet_id != 0U && msg.packet_id == h.mqtt_cfg.last_qos1_pkt_id &&
         th == h.mqtt_cfg.last_qos1_topic_hash) { ++h.mqtt_cfg.dropped_dup; return; }
     if (msg.qos == 1U && msg.packet_id != 0U) { h.mqtt_cfg.last_qos1_pkt_id = msg.packet_id; h.mqtt_cfg.last_qos1_topic_hash = th; }
-    if (h.mqtt_cfg.discovery_enabled && topic.size() > 7U && topic.substr(topic.size() - 7U) == "/config") {
+    const std::string_view dpfx(h.mqtt_cfg.discovery_prefix[0] ? h.mqtt_cfg.discovery_prefix : "homeassistant");
+    if (h.mqtt_cfg.discovery_enabled && topic.size() > dpfx.size() + 8U && topic.substr(0U, dpfx.size()) == dpfx &&
+        topic[dpfx.size()] == '/' && topic.substr(topic.size() - 7U) == "/config") {
         handleMqttDiscovery(h, topic, pl, nowMs);
         return;
     }
@@ -289,6 +291,7 @@ template <typename ApplyFn> inline void pumpMqtt(haus_hub_t &h, std::uint64_t no
         if (!cli) return;
         cli->keepalive_s = h.mqtt_cfg.keepalive_s >= 5U ? h.mqtt_cfg.keepalive_s : 30U;
         MqttRecord config;
+        struct CfgScrub { MqttRecord &c; ~CfgScrub() { crypto::zeroize(c.data); } } cfgScrub{config};
         if (h.store.mounted && config.read(h) != HAUS_STORE_OK) { scheduleMqttReconnect(h, nowMs); return; }
         haus_tls_ops_t *tlsOps = prepareMqttTls(h);
         if (h.mqtt_cfg.use_tls && !tlsOps) { scheduleMqttReconnect(h, nowMs); return; }

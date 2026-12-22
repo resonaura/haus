@@ -102,7 +102,7 @@ inline bool cmdMatchesProp(std::uint16_t cmdId, std::uint16_t prop) {
     if (prop == HAUS_PROP_LEVEL)
         return cmdId == HAUS_CMD_SET_LEVEL || cmdId == HAUS_CMD_SET_FAN_SPEED || cmdId == HAUS_CMD_SET_THERMOSTAT_TEMP;
     if (prop == HAUS_PROP_COLOR_K)
-        return cmdId == HAUS_CMD_SET_COLOR_TEMP || cmdId == HAUS_CMD_SET_COLOR_HSV || cmdId == HAUS_CMD_SET_THERMOSTAT_MODE;
+        return cmdId == HAUS_CMD_SET_COLOR_TEMP || cmdId == HAUS_CMD_SET_THERMOSTAT_MODE;
     return false;
 }
 

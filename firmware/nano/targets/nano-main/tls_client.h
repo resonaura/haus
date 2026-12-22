@@ -30,6 +30,7 @@ typedef struct {
     bool has_pin;
     uint8_t pin[32];
     bool pin_matched;
+    bool handshake_ok;
 } haus_nano_tls_client_t;
 
 static int haus_tls_cli_rng(void *ctx, unsigned char *out, size_t len) {
@@ -83,6 +84,7 @@ static int haus_nano_tls_connect(void *ctx, haus_socket_t fd, const char *sni_ho
     if (rc != 0) return -1;
     if (mbedtls_ssl_get_verify_result(&c->ssl) != 0U) return -1;
     if (c->has_pin && !c->pin_matched) return -1;
+    c->handshake_ok = true;
     return 0;
 }
 
@@ -102,7 +104,10 @@ static int haus_nano_tls_recv(void *ctx, uint8_t *buf, size_t len) {
 static void haus_nano_tls_close(void *ctx) {
     haus_nano_tls_client_t *c = (haus_nano_tls_client_t *)ctx;
     if (!c) return;
-    (void)mbedtls_ssl_close_notify(&c->ssl);
+    if (c->handshake_ok) {
+        (void)mbedtls_ssl_close_notify(&c->ssl);
+        c->handshake_ok = false;
+    }
     c->fd = HAUS_INVALID_SOCKET;
 }
 
@@ -126,7 +131,14 @@ static haus_tls_ops_t *haus_nano_tls_client_create(void *ctx, const haus_tls_cli
     mbedtls_ssl_conf_rng(&c->conf, haus_tls_cli_rng, NULL);
     mbedtls_ssl_conf_authmode(&c->conf, MBEDTLS_SSL_VERIFY_REQUIRED);
     if (cfg->ca_pem && cfg->ca_pem_len > 0U) {
-        if (mbedtls_x509_crt_parse(&c->ca, (const unsigned char *)cfg->ca_pem, cfg->ca_pem_len + 1U) != 0) goto fail;
+        if (cfg->ca_pem_len > 8192U) goto fail;
+        unsigned char *pem_z = (unsigned char *)malloc(cfg->ca_pem_len + 1U);
+        if (!pem_z) goto fail;
+        memcpy(pem_z, cfg->ca_pem, cfg->ca_pem_len);
+        pem_z[cfg->ca_pem_len] = '\0';
+        int prc = mbedtls_x509_crt_parse(&c->ca, pem_z, cfg->ca_pem_len + 1U);
+        free(pem_z);
+        if (prc != 0) goto fail;
         mbedtls_ssl_conf_ca_chain(&c->conf, &c->ca, NULL);
         c->has_ca = true;
     }

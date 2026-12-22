@@ -404,9 +404,15 @@ HAUS_API_NOINLINE void handleJsonApi(haus_hub_t &hub, std::string_view method, s
             char prefix[96];
             const auto n = std::snprintf(prefix, sizeof prefix, "{\"revision\":\"%llu\",\"value\":",
                 static_cast<unsigned long long>(hub.store.next_seq ? hub.store.next_seq - 1U : 0U));
-            std::memmove(res.body + n, res.body, res.body_len);
-            std::memcpy(res.body, prefix, n);
-            res.body_len += n;
+            if (n <= 0 || static_cast<std::size_t>(n) >= sizeof prefix ||
+                static_cast<std::size_t>(n) + res.body_len + 2U > sizeof res.body) {
+                writeError(res, 500U, "response_overflow");
+                return;
+            }
+            const auto prefixLen = static_cast<std::size_t>(n);
+            std::memmove(res.body + prefixLen, res.body, res.body_len);
+            std::memcpy(res.body, prefix, prefixLen);
+            res.body_len += prefixLen;
             res.body[res.body_len++] = '}';
             res.body[res.body_len] = '\0';
         }
