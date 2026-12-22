@@ -1,0 +1,134 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
+
+/**
+ * Starts the release build on a running emulator, opens the demo home and walks it: with a finger
+ * on a phone, with the arrows of a remote on a TV. Nothing here talks to a hub.
+ *
+ *   node apps/mobile/e2e/android.ts <app.apk> <phone|tv> <directory for pictures>
+ */
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+const [apk, target = 'phone', out = 'e2e-results'] = process.argv.slice(2);
+if (!apk) throw new Error('Say which APK to start.');
+const APP = 'app.haus.mobile';
+const tv = target === 'tv';
+mkdirSync(out, { recursive: true });
+
+const adb = (...args: string[]) =>
+  execFileSync('adb', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+const shell = (command: string) => adb('shell', command);
+
+interface Node {
+  readonly label: string;
+  readonly focused: boolean;
+  readonly x: number;
+  readonly y: number;
+}
+
+/** What a screen reader would find, which is all that this test looks at. */
+function nodes(): readonly Node[] {
+  let xml = '';
+  try {
+    // It refuses while something moves, and is asked again.
+    shell('uiautomator dump /sdcard/haus.xml');
+    xml = shell('cat /sdcard/haus.xml');
+  } catch {
+    return [];
+  }
+  return [...xml.matchAll(/<node ([^>]*)>/g)].map(([, source = '']) => {
+    const read = (name: string) => new RegExp(` ${name}="([^"]*)"`).exec(` ${source}`)?.[1] ?? '';
+    const [left = 0, top = 0, right = 0, bottom = 0] = (read('bounds').match(/\d+/g) ?? []).map(
+      Number,
+    );
+    return {
+      label: `${read('text')} ${read('content-desc')}`.trim(),
+      focused: read('focused') === 'true',
+      x: (left + right) / 2,
+      y: (top + bottom) / 2,
+    };
+  });
+}
+
+async function find(label: RegExp, seconds = 60): Promise<Node> {
+  const end = Date.now() + seconds * 1000;
+  while (Date.now() < end) {
+    const found = nodes().find((node) => label.test(node.label));
+    if (found) return found;
+    await sleep(500);
+  }
+  picture('missing');
+  throw new Error(`Nothing on the screen is called ${label}`);
+}
+
+function picture(name: string): void {
+  const file = resolve(out, `${target}-${name}.png`);
+  writeFileSync(file, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26 }));
+}
+
+const key = async (name: string) => {
+  shell(`input keyevent KEYCODE_${name}`);
+  await sleep(400);
+};
+const focus = () => nodes().find((node) => node.focused && node.label)?.label ?? '';
+
+/** Presses what is called so: a finger goes there at once, a remote has to walk. */
+async function open(label: RegExp): Promise<void> {
+  const node = await find(label);
+  if (!tv) {
+    shell(`input tap ${Math.round(node.x)} ${Math.round(node.y)}`);
+    return;
+  }
+  for (const step of ['', 'DPAD_DOWN', 'DPAD_RIGHT', 'DPAD_RIGHT', 'DPAD_DOWN', 'DPAD_LEFT']) {
+    if (step) await key(step);
+    if (label.test(focus())) return key('DPAD_CENTER');
+  }
+  picture('unreachable');
+  throw new Error(`The remote does not reach ${label}. The focus is on "${focus()}".`);
+}
+
+adb('install', '-r', apk);
+adb('logcat', '-c');
+const start = shell(`am start -W -n ${APP}/.MainActivity`);
+const report: Record<string, unknown> = {
+  target,
+  device: shell('getprop ro.product.model').trim(),
+  android: shell('getprop ro.build.version.release').trim(),
+  startMs: Number(/TotalTime: (\d+)/.exec(start)?.[1]),
+};
+await find(/Explore (a )?demo home/i, 120);
+picture('welcome');
+await open(/Explore (a )?demo home/i);
+await find(/Corner lamp/);
+picture('home');
+
+if (tv) {
+  const walked = [focus()];
+  for (const step of ['DPAD_RIGHT', 'DPAD_DOWN', 'DPAD_LEFT', 'DPAD_UP']) {
+    await key(step);
+    walked.push(focus());
+  }
+  report['walked'] = walked;
+  if (walked.some((label) => !label)) throw new Error(`The focus got lost: ${walked.join(' > ')}`);
+  if (walked[0] !== walked[4]) throw new Error(`A round does not come back: ${walked.join(' > ')}`);
+  shell('input keyevent --longpress KEYCODE_DPAD_CENTER');
+  await find(/^Close/);
+  picture('panel');
+  await key('BACK');
+  if (focus() !== walked[4]) throw new Error(`Back left the focus on "${focus()}"`);
+}
+
+report['memoryMb'] = Math.round(
+  Number(/TOTAL(?: PSS:)?\s+(\d+)/.exec(shell(`dumpsys meminfo ${APP}`))?.[1]) / 1024,
+);
+report['frames'] = shell(`dumpsys gfxinfo ${APP}`)
+  .split('\n')
+  .filter((line) => /Total frames|Janky frames|percentile/.test(line))
+  .map((line) => line.trim());
+const crash = adb('logcat', '-d', '-b', 'crash');
+writeFileSync(resolve(out, `${target}-crash.txt`), crash);
+writeFileSync(resolve(out, `${target}.json`), `${JSON.stringify(report, null, 2)}\n`);
+console.log(report);
+if (crash.includes(APP)) throw new Error('The app crashed. See the log of crashes.');

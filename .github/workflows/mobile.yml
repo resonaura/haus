@@ -1,0 +1,108 @@
+# Haus — A thoughtful home.
+# Copyright © 2026 Andrii Vynohradov. All rights reserved.
+# Licensed under the GNU General Public License v3.0 or later; see LICENSE.
+# SPDX-License-Identifier: GPL-3.0-or-later.
+
+# Builds the phone and the TV app without signing, starts them on emulators and simulators and walks
+# their demo home. Nothing is uploaded to a store, and no hub is reached.
+name: Mobile and TV apps
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'apps/mobile/**'
+      - 'packages/client/**'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/mobile.yml'
+permissions:
+  contents: read
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: android (${{ matrix.target }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: phone, tv: '0', api: 36, image: google_apis, arch: x86_64, profile: pixel_7 }
+          - { target: tv, tv: '1', api: 34, image: android-tv, arch: x86, profile: tv_1080p }
+    env:
+      EXPO_TV: ${{ matrix.tv }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '26'
+          cache: pnpm
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: pnpm install --frozen-lockfile
+      - run: CI=1 pnpm --filter @haus/mobile exec expo prebuild --platform android --clean
+      - name: Build the release app, signed with the debug key of the template
+        working-directory: apps/mobile/android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=${{ matrix.arch }}
+      - name: Let the emulator use the processor of the runner
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Start it and walk the demo home
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.image }}
+          arch: ${{ matrix.arch }}
+          profile: ${{ matrix.profile }}
+          disable-animations: false
+          script: node apps/mobile/e2e/android.ts apps/mobile/android/app/build/outputs/apk/release/app-release.apk ${{ matrix.target }} e2e-results
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: android-${{ matrix.target }}
+          path: |
+            e2e-results/
+            apps/mobile/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: warn
+
+  apple:
+    name: apple (${{ matrix.target }})
+    runs-on: macos-26
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: phone, tv: '0', sdk: iphonesimulator, device: iPhone }
+          - { target: tv, tv: '1', sdk: appletvsimulator, device: Apple TV }
+    env:
+      EXPO_TV: ${{ matrix.tv }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '26'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: CI=1 pnpm --filter @haus/mobile exec expo prebuild --platform ios --clean
+      - name: Build the release app without signing
+        working-directory: apps/mobile/ios
+        run: |
+          xcodebuild -workspace Haus.xcworkspace -scheme Haus -configuration Release \
+            -sdk ${{ matrix.sdk }} -derivedDataPath build CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES build
+      - name: Start it on a simulator
+        run: node apps/mobile/e2e/apple.ts "$(ls -d apps/mobile/ios/build/Build/Products/Release-${{ matrix.sdk }}/Haus.app)" "${{ matrix.device }}" ${{ matrix.target }} e2e-results
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: apple-${{ matrix.target }}
+          path: e2e-results/
+          if-no-files-found: warn

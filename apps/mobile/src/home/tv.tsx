@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import {
   ClientLiveHome,
   useDemoHomeState,
@@ -8,11 +9,15 @@ import {
 } from '@haus/client/home';
 import { encodeQrPayload } from '@haus/client/qr';
 import { TvHome, TvOnboarding, TvScreen, useTvSettings } from '@haus/client/tv';
+import { registerExpoPorts } from '@kgx/renderer-mobile/expo';
 import appManifest from '../../package.json';
 import { HubCameraVideo } from '../media/camera-video';
+import { createNativePlatform } from '../platform/native';
 import { tvSettings } from '../storage/tv-settings';
-import type { Device } from './device';
-import type { MobileRuntime } from './runtime';
+import { useDevice, useForeground, type Device } from './device';
+import { MobileRuntime } from './runtime';
+
+registerExpoPorts();
 
 function LiveTv({
   runtime,
@@ -72,14 +77,11 @@ function DemoTv({ device, onLeave }: { readonly device: Device; readonly onLeave
   );
 }
 
-/** Haus on Apple TV and Android TV: the same homes and rights as on a phone, for a remote. */
-export function TvApp({
-  runtime,
-  device,
-}: {
-  readonly runtime: MobileRuntime;
-  readonly device: Device;
-}) {
+function TvApp() {
+  const [runtime] = useState(() => new MobileRuntime(createNativePlatform()));
+  useEffect(() => () => runtime.dispose(), [runtime]);
+  useForeground(runtime);
+  const device = useDevice();
   const [demo, setDemo] = useState(false);
   if (demo) return <DemoTv device={device} onLeave={() => setDemo(false)} />;
   return (
@@ -87,7 +89,7 @@ export function TvApp({
       {...device}
       runtime={runtime}
       streams={runtime.cameras?.streams}
-      // A TV has nothing else to begin with, and asks for no permission to look around.
+      // A TV has nothing else to begin with, and no page to ask before the search.
       autoScan
       onExploreDemo={() => setDemo(true)}
       renderOnboarding={(onboarding) => <TvOnboarding {...onboarding} />}
@@ -96,5 +98,17 @@ export function TvApp({
       )}
       renderDemo={() => <DemoTv device={device} onLeave={() => undefined} />}
     />
+  );
+}
+
+/**
+ * Haus on Apple TV and Android TV: the same homes and rights as on a phone, for a remote. It has
+ * one screen, so there are no addresses of pages and nothing of the phone's navigation.
+ */
+export function TvRoot() {
+  return (
+    <SafeAreaProvider>
+      <TvApp />
+    </SafeAreaProvider>
   );
 }

@@ -10,6 +10,11 @@ const { resolve, sep } = require('node:path');
 
 /** @type {import('expo/metro-config').MetroConfig} */
 const config = getDefaultConfig(__dirname);
+// On a TV `name.tv.ts` stands for `name.ts`, and `name.ios.tv.ts` for both on an Apple TV.
+if (process.env.EXPO_TV === '1' || process.env.EXPO_TV === 'true') {
+  const { sourceExts } = config.resolver;
+  config.resolver.sourceExts = [...sourceExts.map((extension) => `tv.${extension}`), ...sourceExts];
+}
 const typescriptSources = [
   resolve(__dirname, 'src'),
   ...['client', 'core', 'ha', 'host', 'icons', 'state', 'ui'].map((name) =>

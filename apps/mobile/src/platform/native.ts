@@ -3,9 +3,7 @@
 import { fetch as expoFetch } from 'expo/fetch';
 import { openNativeLiveSocket } from '@haus/client/session';
 import { mobileTransport } from '../auth/transport';
-import { discoverHaOAuth, signInToHomeAssistant } from '../auth/home-assistant-oauth';
 import { MobileHubSessionManager } from '../auth/hub-session';
-import { createLocalHomeDiscovery } from '../discovery/local-home-discovery';
 import { openMobileHa } from '../home/ha';
 import { openMobileHub } from '../home/hub';
 import { localLights } from '../home/local';
@@ -13,8 +11,9 @@ import type { MobileHome } from '../home/contract';
 import type { MobilePlatform } from '../home/runtime';
 import { mobilePersistence } from '../storage/native-persistence';
 import type { HaSession } from '../storage/mobile-persistence';
+import { findHomes, openHaSession } from './entrance';
 
-/** Keychain, encrypted storage, sockets and discovery of a real iOS or Android device. */
+/** Keychain, encrypted storage, sockets and discovery of a real phone, tablet or TV. */
 export function createNativePlatform(): MobilePlatform {
   const manager = new MobileHubSessionManager({
     storage: mobilePersistence,
@@ -51,13 +50,10 @@ export function createNativePlatform(): MobilePlatform {
     },
     cancelPairing: () => manager.cancelPairing(),
     async signInToHa(address) {
-      const discovered = await discoverHaOAuth(address);
-      const session = await signInToHomeAssistant(discovered, (request) =>
-        request.promptAsync({ authorizationEndpoint: discovered.metadata.authorizationEndpoint }),
-      );
+      const session = await openHaSession(address);
       await mobilePersistence.saveSession(session);
       return openHa(session);
     },
-    discover: (explicitHa) => createLocalHomeDiscovery({ explicitHa }),
+    discover: (explicitHa) => findHomes({ explicitHa }),
   };
 }

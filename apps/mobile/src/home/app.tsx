@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AppState, BackHandler, Linking, Platform } from 'react-native';
+import { useCallback, useMemo, useState } from 'react';
+import { BackHandler, Linking } from 'react-native';
 import {
   ClientHomeWorkspace,
   ClientLiveHome,
@@ -22,9 +22,8 @@ import appManifest from '../../package.json';
 import { HubCameraVideo } from '../media/camera-video';
 import { useMobileMediaWorkspaceProps } from '../media/session-bridge';
 import { mobileHaptics } from '../platform/haptics';
-import { useDevice, type Device } from './device';
+import { useDevice, useForeground, type Device } from './device';
 import type { MobileRuntime } from './runtime';
-import { TvApp } from './tv';
 
 const platform: ClientPlatformPort = {
   haptics: mobileHaptics,
@@ -210,16 +209,8 @@ export function MobileApp({
   const [demo, setDemo] = useState(false);
   const place = useMemo(() => ({ link, onRouteChange }), [link, onRouteChange]);
 
-  useEffect(() => {
-    // iOS is 'inactive' under a notification or the app switcher, and the home stays in view.
-    const follow = (state: string | null | undefined) => runtime.setActive(state !== 'background');
-    follow(AppState.currentState);
-    const subscription = AppState.addEventListener('change', follow);
-    return () => subscription.remove();
-  }, [runtime]);
-
+  useForeground(runtime);
   const explore = useCallback(() => setDemo(true), []);
-  if (Platform.isTV) return <TvApp runtime={runtime} device={device} />;
   if (demo) return <DemoHome device={device} place={place} onConnect={() => setDemo(false)} />;
   return (
     <ClientLiveHome

@@ -1,0 +1,57 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
+
+import type { ExpoConfig } from 'expo/config';
+
+const TV = ['1', 'true'].includes(process.env['EXPO_TV'] ?? '');
+
+/** What a TV has no use for: it hears nothing, and records nobody's screen. */
+const PHONE_PERMISSIONS = [
+  'android.permission.RECORD_AUDIO',
+  'android.permission.FOREGROUND_SERVICE',
+  'android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION',
+];
+
+const images = (name: string) => `./assets/tv/${name}.png`;
+const layers = (name: string) => ({
+  front: images(`${name}-front`),
+  back: images(`${name}-back`),
+});
+
+/**
+ * `app.json` is the phone and the tablet. With `EXPO_TV=1` the same project is an app for Apple TV
+ * and Android TV: its own first screen, no pages with addresses, no microphone.
+ */
+export default ({ config }: { config: Partial<ExpoConfig> }): Partial<ExpoConfig> => {
+  if (!TV) return config;
+  const { NSMicrophoneUsageDescription: _microphone, ...infoPlist } = config.ios?.infoPlist ?? {};
+  return {
+    ...config,
+    experiments: undefined,
+    ios: { ...config.ios, supportsTablet: undefined, infoPlist },
+    android: {
+      ...config.android,
+      permissions: [],
+      blockedPermissions: PHONE_PERMISSIONS,
+    },
+    plugins: [
+      'expo-secure-store',
+      [
+        '@react-native-tvos/config-tv',
+        {
+          isTV: true,
+          tvosDeploymentTarget: '16.4',
+          androidTVBanner: images('banner'),
+          appleTVImages: {
+            iconLayers: layers('large'),
+            iconSmallLayers: layers('small'),
+            iconSmall2xLayers: layers('small-double'),
+            topShelf: images('shelf'),
+            topShelf2x: images('shelf-double'),
+            topShelfWide: images('shelf-wide'),
+            topShelfWide2x: images('shelf-wide-double'),
+          },
+        },
+      ],
+    ],
+  };
+};

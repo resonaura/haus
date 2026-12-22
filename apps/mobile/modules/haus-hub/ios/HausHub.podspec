@@ -7,7 +7,7 @@ Pod::Spec.new do |s|
   s.license        = 'GPL-3.0-or-later'
   s.author         = 'Haus contributors'
   s.source         = { :path => '.' }
-  s.platform       = :ios, '16.0'
+  s.platforms      = { :ios => '16.0', :tvos => '16.0' }
   s.swift_version  = '5.9'
   s.dependency 'ExpoModulesCore'
   s.frameworks     = 'Security'
