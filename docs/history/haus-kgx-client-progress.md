@@ -12,7 +12,7 @@ Statuses: `TODO`, `IN_PROGRESS`, `IMPLEMENTED_UNVERIFIED` (written, never run on
 
 | Repository | Branch                   | Based on             |
 | ---------- | ------------------------ | -------------------- |
-| HAUS       | `feat/universal-clients` | `main` at `77054827` |
+| HAUS       | `feat/universal-clients` | `main` at `9c12c5c7` |
 | KGX        | `feat/adaptive-clients`  | `main` at `60007a5`  |
 
 HAUS needs a KGX release after `0.1.0-alpha.1`: the branch uses APIs of the KGX branch. Until it is
@@ -46,26 +46,27 @@ published, HAUS is built here against packed KGX packages and does not install f
 
 ## M2. KGX: adaptivity and React Native
 
-| ID     | Task                                                       | Status                                           | Evidence                                                                                                                                                      |
-| ------ | ---------------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 04.1   | Adaptive environment, container queries, input, safe area  | PASS (browser, RN web)                           | KGX `715fd7c`, `packages/components/ui/test`                                                                                                                  |
-| 04.1   | Sheets for dialogs, bar of tabs, tab shell, wrapping grids | PASS (browser, RN web)                           | KGX `70a790e`, `8e9170c`, `66b7fce`, `5c04d66`                                                                                                                |
-| 04.2   | Every component is drawn by a scene                        | PASS                                             | 818 of 823; the other five are data for the component around them (`apps/parity/exceptions.json`). A new export without a scene fails `pnpm parity`           |
-| 04.2   | Studio previews with containers, insets, RTL, large text   | TODO                                             |                                                                                                                                                               |
-| 05.1–5 | Browser, React Native and KGX Native compared              | PASS (RN over RN web; the engine as WebAssembly) | `pnpm parity`: 754 scenes at 390 dark and 900 light, at rest and opened, for both renderers. Known differences have a reason each in `apps/parity/known.json` |
-| 05.2   | The same on compiled iOS and Android apps                  | BLOCKED_EXTERNAL (B1, B3)                        |                                                                                                                                                               |
-| 05.4   | High contrast, RTL, text scale, pressed and focused states | TODO                                             | The scenes have light, dark, rest and opened only                                                                                                             |
-| 05.7   | IME, long press, remote on devices                         | HIL_REQUIRED                                     |                                                                                                                                                               |
-| 02.1   | A sample that is not HAUS: phone, TV, watch                | TODO                                             |                                                                                                                                                               |
+| ID     | Task                                                       | Status                                           | Evidence                                                                                                                                                |
+| ------ | ---------------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 04.1   | Adaptive environment, container queries, input, safe area  | PASS (browser, RN web)                           | KGX `715fd7c`, `packages/components/ui/test`                                                                                                            |
+| 04.1   | Sheets for dialogs, bar of tabs, tab shell, wrapping grids | PASS (browser, RN web)                           | KGX `70a790e`, `8e9170c`, `66b7fce`, `5c04d66`                                                                                                          |
+| 04.2   | Every component is drawn by a scene                        | PASS                                             | 818 of 823; the other five are data for the component around them (`apps/parity/exceptions.json`). A new export without a scene fails `pnpm parity`     |
+| 04.2   | Studio previews with containers, insets, RTL, large text   | TODO                                             |                                                                                                                                                         |
+| 05.1–5 | Browser, React Native and KGX Native compared              | PASS (RN over RN web; the engine as WebAssembly) | `pnpm parity`: 1536 comparisons, 1497 the same, 39 with a reason each in `apps/parity/known.json`, at 390 dark and 900 light, at rest and opened        |
+| 04.1   | Components for a remote                                    | PASS (browser, RN web)                           | KGX `86a319d`: 18 tests, parity in all three renderers. On a TV the focus is the system's: `packages/renderers/mobile/test/tv.test.tsx` with a stand-in |
+| 05.2   | The same on compiled iOS and Android apps                  | BLOCKED_EXTERNAL (B1, B3)                        |                                                                                                                                                         |
+| 05.4   | High contrast, RTL, text scale, pressed and focused states | TODO                                             | The scenes have light, dark, rest and opened only                                                                                                       |
+| 05.7   | IME, long press, remote on devices                         | HIL_REQUIRED                                     |                                                                                                                                                         |
+| 02.1   | A sample that is not HAUS: phone, TV, watch                | TODO                                             |                                                                                                                                                         |
 
 ## M3. KGX Native
 
-| ID   | Task                                                | Status                              | Evidence                                                                                                         |
-| ---- | --------------------------------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| 06.1 | Review of GPUI and Zed                              | PARTIAL                             | KGX `docs/upstream/ledger.json`: gpui through `11259003`, zed through `98c6c140`. Newer commits are open         |
-| 06.2 | Heavy scenes measured before and after              | TODO                                |                                                                                                                  |
-| 06.3 | Spring overscroll on every scroll surface           | PASS (tests of the engine)          | KGX `cc49e98`; replays at 30 to 144 Hz in `packages/renderers/native/test/overscroll.test.ts` and the Rust tests |
-| 05   | Text, gradients, presses and places as in a browser | PASS (Linux, WebGL; types on macOS) | KGX `95307c9`, `c5111ca`. The Metal and HLSL shaders are changed alike and not compiled here                     |
+| ID   | Task                                                        | Status                     | Evidence                                                                                                                           |
+| ---- | ----------------------------------------------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| 06.1 | Review of GPUI and Zed                                      | PARTIAL                    | KGX `docs/upstream/ledger.json`: gpui through `11259003`, zed through `98c6c140`. Newer commits are open                           |
+| 06.2 | Heavy scenes measured before and after                      | TODO                       |                                                                                                                                    |
+| 06.3 | Spring overscroll on every scroll surface                   | PASS (tests of the engine) | KGX `cc49e98`; replays at 30 to 144 Hz in `packages/renderers/native/test/overscroll.test.ts` and the Rust tests                   |
+| 05   | Text, gradients, presses, shadows and glass as in a browser | PASS (Linux, WebGL)        | KGX `95307c9`, `c5111ca`, `c5c5165`. HLSL compiles with DXC and never ran on Windows. Metal is changed alike and not compiled here |
 
 ## M1 and M4. The client
 
@@ -77,7 +78,7 @@ published, HAUS is built here against packed KGX packages and does not install f
 | 07.2   | Pages follow the capabilities of the hub                               | PASS (tests)           | `packages/client/src/home/abilities.ts`, `packages/client/test/abilities.test.ts`                                                          |
 | 07.2   | Actions follow the role of the person                                  | PARTIAL                | The hub refuses and embedded operations are checked before they are sent; not every button knows beforehand                                |
 | 07.3   | Every page of the desktop on a phone-sized window                      | PASS (browser, RN web) | `4b6fc81e`, `7e5d43b8`, `d328edfc`, pictures of the tour                                                                                   |
-| 07.4   | Deep links                                                             | PARTIAL                | `packages/client/src/home/links.ts` with tests; not run on a device                                                                        |
+| 07.4   | Deep links                                                             | PARTIAL                | `packages/client/src/home/links` with tests; not run on a device                                                                           |
 | 07.4   | Notifications, widgets, shortcuts                                      | TODO                   |                                                                                                                                            |
 | 08.1–2 | Encrypted store per home, hub and session; nothing left after sign-out | PASS (tests)           | `phone.test.ts`, `mobile-persistence.test.ts`                                                                                              |
 | 08.3   | Snapshot, cursor, replay, tombstones                                   | PASS (tests)           | `packages/core/test/sync`, `apps/hub/test/integration/replication.test.ts`                                                                 |
@@ -86,14 +87,15 @@ published, HAUS is built here against packed KGX packages and does not install f
 
 ## M5 to M7
 
-| ID   | Task                                     | Status                           | Evidence |
-| ---- | ---------------------------------------- | -------------------------------- | -------- |
-| 02   | tvOS and Android TV app                  | TODO                             |          |
-| 02   | watchOS app                              | TODO                             |          |
-| 02   | Wear OS app                              | TODO                             |          |
-| 07.4 | Continuation from TV or watch to a phone | TODO                             |          |
-| 09   | Kitsune helper                           | TODO                             |          |
-| 10.3 | CI for simulators and emulators          | TODO, then BLOCKED_EXTERNAL (B1) |          |
+| ID   | Task                                     | Status                          | Evidence                                                                                                                                                      |
+| ---- | ---------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 02   | View of a home for a TV                  | PASS (browser, RN web)          | `packages/client/src/tv`, `packages/client/test/tv.test.tsx`; walked with arrow keys in both renderers                                                        |
+| 02   | tvOS and Android TV app                  | IMPLEMENTED_UNVERIFIED (B1, B3) | `EXPO_TV=1` in `apps/mobile`: Metro bundles and native projects are made here; `mobile.yml` builds and walks them once B1 is gone. No search for hubs on tvOS |
+| 02   | watchOS app                              | TODO                            |                                                                                                                                                               |
+| 02   | Wear OS app                              | TODO                            |                                                                                                                                                               |
+| 07.4 | Continuation from TV or watch to a phone | PASS (tests)                    | `packages/client/src/home/links/handoff.ts`: five minutes, no rights and no commands in the link; `handoff.test.ts`                                           |
+| 09   | Kitsune helper                           | TODO                            |                                                                                                                                                               |
+| 10.3 | CI for simulators and emulators          | BLOCKED_EXTERNAL (B1)           | `.github/workflows/mobile.yml`, never run                                                                                                                     |
 
 ## Scenarios
 
@@ -106,7 +108,7 @@ published, HAUS is built here against packed KGX packages and does not install f
 | E05 | PARTIAL          | A changed manifest changes the pages: `abilities.test.ts`                                                                                                                         |
 | E06 | PARTIAL          | Flows of the hub have tests; no journey through the client                                                                                                                        |
 | E07 | PARTIAL          | `packages/client/test/cameras.test.ts`; switching hubs is not covered                                                                                                             |
-| E08 | TODO             |                                                                                                                                                                                   |
+| E08 | PARTIAL          | `packages/client/test/tv.test.tsx` walks it with a remote on the demo home and its real reducer; no TV                                                                            |
 | E09 | TODO             |                                                                                                                                                                                   |
 | E10 | TODO             |                                                                                                                                                                                   |
 | E11 | PARTIAL          | A restart while the hub is away, a pending save at sign-out; no kill in the middle of a write                                                                                     |
@@ -147,7 +149,6 @@ a phone.
 
 ## Next
 
-1. TV app on `react-native-tvos`, with a view for a remote and for distance.
-2. Actions that follow the role, several homes, notifications.
-3. Watch apps, Kitsune helper, journeys E02 to E11.
-4. Heavy scenes of the engine under a profiler, newer commits of GPUI.
+1. Actions that follow the role, several homes, notifications.
+2. Watch apps, Kitsune helper, journeys E02 to E11.
+3. Heavy scenes of the engine under a profiler, newer commits of GPUI.
