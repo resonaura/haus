@@ -1,6 +1,6 @@
 # Phase 78 implementation checkpoint
 
-**Current checkpoint** — [Wave 2F.2 blocker resolution](#wave-2f2--blocker-resolution) at `9e38d521`. Earlier sections record their original verification scopes.
+**Current checkpoint** — [Wave 2G.2 local integrations & coexistence](#wave-2g2--local-integrations-protocol-coexistence--resource-optimization) at `fb5354ba`. Earlier sections record their original verification scopes.
 
 Persistent recovery record for Phase 78 (unified native Hub). Update after each significant
 step. Final report will be `docs/history/2026-12-14-phase78-unified-native-hub.md`.
@@ -427,3 +427,33 @@ Keep the above client release gates open under Phase 78. Recommended Wave 2G sco
 - **Checks:** Native ASan+UBSan (`pq`, `auth-security`, `hub`, `matter-lifecycle`, `hap-lifecycle`, `hap`, `hub-memory`, `hub-concurrency`, `hub-events`, `hub-coexistence{,-compact}`) PASS; TSan (`hub-concurrency`, `hub-coexistence`) PASS; Vitest `5/5` files (`8/8` tests) PASS; `architecture:check`, `caps.ts --check` (72), `health.ts --check`, `layout.ts` (17/17), `oxlint` (0/0), Prettier (`cases.ts`) PASS; protected WROOM (post-M5 `1,507,328 B`) & S3 (pre-M5 `1,507,328 B`) builds PASS. **Pre-existing / blocked:** root `tsc --noEmit` fails on 2 pre-existing `Promise.withResolvers` lines in `packages/core/test/capabilities/client.test.ts:88-89` (`22/22` packages pass); Homebrew GCC 15 blocked on macOS 27 SDK (`stdint.h`). `haus-pq-v2` (Wave 2L) & signed OTA manifest v2 (Wave 2I) retained.
 
 **Continuation boundary.** Stop after Wave 2G.1. Recommended Wave 2G.2 scope: ESPHome/MQTT/12 LAN driver lifecycle parity, finishing ~22 KiB flash trim back to `128 KiB` padded OTA headroom on WROOM, and the 6 disclosed LOW review items.
+
+## Wave 2G.2 — Local integrations, protocol coexistence & resource optimization
+
+22 December 2026. Start `724ecb6e`. Milestones on `origin/main`: `a0457874` (6 Wave 2G.1 LOW fixes + `Promise.withResolvers` + pre-integration `128 KiB` OTA free), `88fffcf5` (MQTT 3.1.1 + fail-closed TLS), `91018d23` (ESPHome Native API + FoxyIR IR), `44c666b8` (12 LAN drivers + dedup + fairness + recovery + flash tuning), `98c6b95f` (5-protocol stress suite), `77054827` (self-review remediation), `fb5354ba` (`ECP_NIST_OPTIM=y` boot-speed restore + `target-esp32`/`mdns` test alignment). [Regression gates](../architecture/native/regression-ledger.md#wave-2g2-regression-gates).
+
+**`[+]` Wave 2G.2 software & host/emulation/build scope complete; awaiting owner review. Physical RF/devices/eFuses/power-cut silicon tests remain `HIL_REQUIRED`.** No physical flash, eFuse burn, production keys, Hub Air changes, or Wave 2G.3+ work performed.
+
+### Protected & DEV firmware trajectory (`ESP-IDF 5.5.4` / `esp_matter@1.6.1`, `fb5354ba`)
+
+| Build / Milestone | Padded `.bin` | Unpadded / ELF | OTA Free | DRAM / `.bss` | IRAM |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Wave 2G.1 `12b72a7a` WROOM prot | `1,507,328` | `1,463,672` | `65,536 B` (`4%`) | `57,040 / 41,864 B` | `61,939 B` |
+| M1 `a0457874` WROOM prot (pre-2G.2) | `1,441,792` | `1,440,528` | `131,072 B` (`8%`) | `—` | `61,939 B` |
+| M4 `44c666b8` WROOM prot (pre-tune) | `1,507,328` | `1,484,851` | `65,536 B` (`4%`) | `57,024 / 41,832 B` | `61,939 B` |
+| M4 `44c666b8` WROOM prot (Batch 1) | `1,507,328` | `1,478,811` | `65,536 B` (`4%`) | `57,008 / 41,816 B` | `61,939 B` |
+| **Final `fb5354ba` WROOM prot** | **`1,507,328`** | **`1,480,423`** | **`65,536 B` (`4%`)** | **`57,008 / 41,816 B`** | **`61,939 B`** |
+| **Final `fb5354ba` S3 prot** | **`1,507,328`** | **`1,492,343`** | **`2,686,976 B` (`64%`)** | `124,999 D/IRAM` (`40,512 .bss`) | `16,384 B` |
+| Final `fb5354ba` WROOM DEV (emu) | `1,532,464` | `—` | `40,400 B` (`3%`) | `—` | `—` |
+
+- **Why 64 KiB padded free after adding all integrations:** unpadded `1,480,423 B` is `39,623 B` above the `0x160000` (`1,440,800 B`) threshold for `128 KiB` padded free; top archives in `nano-main.map`: `esp_matter` `339,019 B`, `libmain.a` `289,530 B`, `libnet80211.a` `141,928 B`, `libmbedcrypto.a` `75,653 B`, `liblwip.a` `70,005 B`, `libsodium` `69,431 B` (`32,314 B` `.rodata`), `libpp.a` `68,349 B`, `libefuse.a` `61,490 B` (`57,902 B` `.rodata`), `libphy.a` `45,827 B`, `libwpa_supplicant.a` `42,875 B`. `CONFIG_MBEDTLS_ECP_NIST_OPTIM=y` restored (`+1,296 B`) after `=n` caused a 10s `task_wdt` boot timeout in `ecp_modp` during Matter NOC generation.
+- **Live `esp-emu` v1.5.0 WROOM Matter DEV (`77054827`/`fb5354ba`, `psram=0`):**
+  - `emu.ts --wroom-matter`: `boot_ms=1764`, `free=110,212 B`, `min=109,376 B`, `largest=106,484 B`, `frag=3%`, `hwm=2,788 B`.
+  - `run.py` (4-client TLS/WSS + live events, 3 rounds): `min=32,272 B`, 3-client snapshot `min=41,272 B`, `worker=4,324 B`, `alloc_failed=0` (post-round `free`: `98,556 -> 97,644 -> 96,724 B`).
+  - `run_pq.py` (`haus-pq-v1`): `pq_offer` `1,306 ms` (`min=34,912 B`), `pq_complete` `457 ms` (`min=21,020 B`, `pq_peak=14,336 B`, `worker_stack=6,308 B`, `complete_worker_stack=4,780 B`, `max_lock_ms=0`, `auto_ticks=38`, `alloc_failed=0`).
+- **Host 5-protocol coexistence & stress (`hub-stress{,-compact}`, ASan+UBSan & TSan `0` races; host only, NOT ESP32):**
+  - `compact-wroom` (`sizeof_hub=41,104 B`, `max_devs=24`, `max_hap=4`, `max_esp=4`): `section11_5proto` PASS (`scene=6/6`, `dispatch=591us`, `chains=4/4`, `3cli=60/60`, `recover_ms=33.7`, `lan_pkts=6`, `lan_bytes=277`). `target=24`: `sockets=3`, `ev=169,105/s` (`p50=1/p99=5/p999=1,482us`), `p99_us[M=2,150 H=2,719 Q=1,781 E=1,764 L=4,737]`, `lan_pps=452`, `lan_Bps=20,926`, `q_max=1`, `cli=1,121`, `pq=71`. `target=32`: `reg=24 ref=8` (clean admission refusal). Keep compact WROOM limit at **24 registered devices**.
+  - `standard` (`sizeof_hub=66,560 B`, `max_devs=64`, `max_hap=16`, `max_esp=16`): `target=64`: `ev=104,789/s` (`p999=1,761us`); `target=128`: `reg=64 ref=64`. TSan `3/3` PASS (`0` warnings).
+- **Reviews & fixes (`77054827`):** All 5 reviewer subagents returned `RESOURCE_EXHAUSTED (429)`, so reviews were performed as **self-reviews** (explicitly disclosed). Fixed: MQTT discovery prefix scoping & password zeroize on `!tlsOps`; `scenes.hpp` `COLOR_K`/`COLOR_HSV` mismatch; ESPHome encrypted buffer zeroize before `free`; `tls_client.h` CA PEM NUL-copy & `handshake_ok` guard before `close_notify`; `api.cpp` `PATCH`/`GET /api/preferences?envelope=true` bounds check. Note: MQTT QoS 1 DUP dedup keeps depth-1 `(pkt_id, topic_hash)`.
+- **Verification:** `62/62` native ASan+UBSan (`60/62` in batch + `target-esp32` & `mdns` fixed in `fb5354ba` & re-verified PASS), TSan `3/3`, GCC 15 strict C++23 (`-Wall -Wextra -Werror`), Vitest `26/26` (`143` tests), `pnpm typecheck`, `architecture:check`, `caps.ts` (72), `health.ts`, `catalog-gen.ts` (53 integrations, 14 profiles, 40 countries, 17 excluded), `coverage.ts` (`88/88`), `layout.ts` (`17/17`), `check-portability.ts`, `check-license-provenance.ts`, `timing.ts` (22 fns), `protected.py post {esp32,esp32s3}` PASS. **Pre-existing fail:** `check-security-audit.ts --pnpm` flags `HIGH GHSA-rwwr-mcmf-whxp (plist)`. **Tracked:** `haus-pq-v2` (Wave 2L), signed OTA manifest v2 (Wave 2I), real hardware/RF/eFuse/power-cut (`HIL_REQUIRED`).
+- **Continuation boundary.** Stop after Wave 2G.2. Recommended Wave 2G.3 scope: vendor cloud APIs (Tuya, Xiaomi, Govee cloud with explicit commercial auth gates), plus `plist` advisory triage and `run.py` per-round `912 B` heap-step investigation.
