@@ -128,7 +128,7 @@ haus_wifi_rec_decision_t haus_wifi_rec_on_failure(haus_wifi_recovery_t *r, haus_
             r->state = HAUS_NET_AUTHENTICATION_REQUIRED;
             d.state = r->state;
             d.escalation = HAUS_ESC_L1_RETRY;
-            d.next_retry_delay_ms = 60000U;
+            d.next_retry_delay_ms = apply_jitter(r, 60000U);
             return d;
         }
     } else {

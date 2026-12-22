@@ -315,10 +315,8 @@ typedef struct {
     haus_event_ring_t *event_ring;
     haus_event_stats_t event_stats;
     struct haus_scene_runtime *scene_runtime;
-    bool mqtt_busy;
-    bool mqtt_reset;
-    bool auto_index_dirty;
-    bool draining_events;
+    bool mqtt_busy, mqtt_reset, auto_index_dirty, draining_events;
+    uint8_t poll_cursor;
     haus_wifi_recovery_t wifi_rec;
     haus_mqtt_client_t *mqtt;
     haus_tls_ops_t *mqtt_tls;
@@ -413,10 +411,11 @@ bool haus_hub_group_upsert(haus_hub_t *hub, const haus_hub_group_t *group);
 bool haus_hub_group_delete(haus_hub_t *hub, const char *group_id);
 bool haus_hub_schedule_upsert(haus_hub_t *hub, const haus_hub_schedule_t *sched);
 bool haus_hub_schedule_delete(haus_hub_t *hub, uint32_t schedule_id);
-/** Updates device metadata (name/room) persistently. */
-bool haus_hub_device_update(haus_hub_t *hub, uint32_t device_id, const char *name,
-                            const char *room_id);
-/** Sets optional display name for a persisted scene. */
+bool haus_hub_device_update(haus_hub_t *hub, uint32_t device_id, const char *name, const char *room_id);
+bool haus_hub_device_update_net(haus_hub_t *hub, uint32_t device_id, const haus_net_addr_t *addr,
+                                const uint8_t *cred, size_t cred_len);
+void haus_hub_lan_on_advert(haus_hub_t *hub, haus_local_proto_t proto, const char *stable_id,
+                            const haus_net_addr_t *addr);
 void haus_hub_scene_set_name(haus_hub_t *hub, uint32_t scene_id, const char *name);
 
 /** Persists and registers/deletes a scene; `haus_hub_scene_activate` executes its actions. */

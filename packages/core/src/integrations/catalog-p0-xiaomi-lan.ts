@@ -133,7 +133,7 @@ export const GLOBAL_INTEGRATIONS_P0_XIAOMI_LAN: readonly LogicalIntegrationSpec[
           'HIL_REQUIRED',
         ],
         priority: 1,
-        embeddedDriverBit: 5,
+        embeddedDriverBit: 11,
         resourceCost: { flashKb: 7, staticRamKb: 1, peakHeapKb: 6, sockets: 2 },
       },
       {

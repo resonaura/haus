@@ -96,6 +96,80 @@ extern "C" bool haus_platform_aes128_ecb(bool encrypt, const uint8_t key[16], co
     return ok;
 }
 
+extern "C" bool haus_platform_aes128_cbc(bool encrypt, const uint8_t key[16], const uint8_t iv[16], const uint8_t *in,
+                                         size_t len, uint8_t *out) {
+    if (key == nullptr || iv == nullptr || len % 16U != 0U || !fits(len)) return false;
+    if (len == 0U) return true;
+    if (in == nullptr || out == nullptr) return false;
+    EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
+    if (ctx == nullptr) return false;
+    int written = 0, last = 0;
+    const bool ok = EVP_CipherInit_ex(ctx, EVP_aes_128_cbc(), nullptr, key, iv, encrypt ? 1 : 0) == 1 &&
+                    EVP_CIPHER_CTX_set_padding(ctx, 0) == 1 &&
+                    EVP_CipherUpdate(ctx, out, &written, in, static_cast<int>(len)) == 1 &&
+                    EVP_CipherFinal_ex(ctx, out + written, &last) == 1 &&
+                    static_cast<size_t>(written) + static_cast<size_t>(last) == len;
+    EVP_CIPHER_CTX_free(ctx);
+    return ok;
+}
+
+extern "C" bool haus_platform_aes128_gcm_seal(const uint8_t key[16], const uint8_t nonce[12], const uint8_t *aad,
+                                              size_t aad_len, const uint8_t *in, size_t len, uint8_t *out,
+                                              uint8_t tag[16]) {
+    if (key == nullptr || nonce == nullptr || tag == nullptr || !fits(len) || !fits(aad_len)) return false;
+    if ((aad == nullptr && aad_len > 0U) || ((in == nullptr || out == nullptr) && len > 0U)) return false;
+    EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
+    int written = 0, total = 0;
+    bool ok = ctx != nullptr && EVP_EncryptInit_ex(ctx, EVP_aes_128_gcm(), nullptr, nullptr, nullptr) == 1 &&
+              EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN, 12, nullptr) == 1 &&
+              EVP_EncryptInit_ex(ctx, nullptr, nullptr, key, nonce) == 1;
+    if (ok && aad_len > 0U) ok = EVP_EncryptUpdate(ctx, nullptr, &written, aad, static_cast<int>(aad_len)) == 1;
+    if (ok && len > 0U) { ok = EVP_EncryptUpdate(ctx, out, &written, in, static_cast<int>(len)) == 1; total = written; }
+    uint8_t spare[16];
+    ok = ok && EVP_EncryptFinal_ex(ctx, len > 0U ? out + total : spare, &written) == 1 &&
+         static_cast<size_t>(total + written) == len && EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_GET_TAG, 16, tag) == 1;
+    EVP_CIPHER_CTX_free(ctx);
+    return ok;
+}
+
+extern "C" bool haus_platform_aes128_gcm_open(const uint8_t key[16], const uint8_t nonce[12], const uint8_t *aad,
+                                              size_t aad_len, const uint8_t *in, size_t len, const uint8_t tag[16],
+                                              uint8_t *out) {
+    if (out == nullptr && len > 0U) return false;
+    bool ok = key != nullptr && nonce != nullptr && tag != nullptr && fits(len) && fits(aad_len) &&
+              (aad != nullptr || aad_len == 0U) && (in != nullptr || len == 0U);
+    EVP_CIPHER_CTX *ctx = ok ? EVP_CIPHER_CTX_new() : nullptr;
+    uint8_t expected[16];
+    if (tag != nullptr) std::memcpy(expected, tag, sizeof expected);
+    int written = 0, total = 0;
+    ok = ok && ctx != nullptr && EVP_DecryptInit_ex(ctx, EVP_aes_128_gcm(), nullptr, nullptr, nullptr) == 1 &&
+         EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN, 12, nullptr) == 1 &&
+         EVP_DecryptInit_ex(ctx, nullptr, nullptr, key, nonce) == 1;
+    if (ok && aad_len > 0U) ok = EVP_DecryptUpdate(ctx, nullptr, &written, aad, static_cast<int>(aad_len)) == 1;
+    if (ok && len > 0U) { ok = EVP_DecryptUpdate(ctx, out, &written, in, static_cast<int>(len)) == 1; total = written; }
+    uint8_t spare[16];
+    ok = ok && EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_TAG, 16, expected) == 1 &&
+         EVP_DecryptFinal_ex(ctx, len > 0U ? out + total : spare, &written) == 1 &&
+         static_cast<size_t>(total + written) == len;
+    EVP_CIPHER_CTX_free(ctx);
+    if (!ok && out != nullptr && len > 0U) OPENSSL_cleanse(out, len);
+    return ok;
+}
+
+extern "C" bool haus_platform_md5(const haus_platform_part_t *parts, size_t count, uint8_t out[16]) {
+    if (out == nullptr || (parts == nullptr && count > 0U)) return false;
+    EVP_MD_CTX *ctx = EVP_MD_CTX_new();
+    bool ok = ctx != nullptr && EVP_DigestInit_ex(ctx, EVP_md5(), nullptr) == 1;
+    for (size_t i = 0; ok && i < count; ++i) {
+        if (parts[i].data == nullptr && parts[i].len > 0U) ok = false;
+        else if (parts[i].len > 0U) ok = EVP_DigestUpdate(ctx, parts[i].data, parts[i].len) == 1;
+    }
+    unsigned int len = 0U;
+    ok = ok && EVP_DigestFinal_ex(ctx, out, &len) == 1 && len == 16U;
+    EVP_MD_CTX_free(ctx);
+    return ok;
+}
+
 extern "C" bool haus_platform_sha512(const haus_platform_part_t *parts, size_t count, uint8_t out[64]) {
     if (out == nullptr || (parts == nullptr && count > 0U)) return false;
     EVP_MD_CTX *ctx = EVP_MD_CTX_new();

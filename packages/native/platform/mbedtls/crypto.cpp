@@ -12,11 +12,18 @@
 #include "mbedtls/aes.h"
 #include "mbedtls/bignum.h"
 #include "mbedtls/chachapoly.h"
+#include "mbedtls/gcm.h"
 #include "mbedtls/hkdf.h"
 #include "mbedtls/md.h"
 #include "mbedtls/platform_util.h"
 #include "mbedtls/sha512.h"
 #include "mbedtls/version.h"
+#if defined(ESP_PLATFORM)
+#include "esp_rom_md5.h"
+#else
+#include "mbedtls/md5.h"
+#endif
+#include <cstring>
 
 #if MBEDTLS_VERSION_MAJOR < 3
 #define HAUS_SHA512_STARTS mbedtls_sha512_starts_ret
@@ -82,6 +89,84 @@ extern "C" bool haus_platform_aes128_ecb(bool encrypt, const uint8_t key[16], co
         rc = mbedtls_aes_crypt_ecb(&ctx, encrypt ? MBEDTLS_AES_ENCRYPT : MBEDTLS_AES_DECRYPT, in + at, out + at);
     mbedtls_aes_free(&ctx); // zeroizes the key schedule
     return rc == 0;
+}
+
+extern "C" bool haus_platform_aes128_cbc(bool encrypt, const uint8_t key[16], const uint8_t iv[16], const uint8_t *in,
+                                         size_t len, uint8_t *out) {
+    if (key == nullptr || iv == nullptr || len % 16U != 0U) return false;
+    if (len == 0U) return true;
+    if (in == nullptr || out == nullptr) return false;
+    uint8_t ivCopy[16];
+    std::memcpy(ivCopy, iv, sizeof ivCopy);
+    mbedtls_aes_context ctx;
+    mbedtls_aes_init(&ctx);
+    int rc = encrypt ? mbedtls_aes_setkey_enc(&ctx, key, 128) : mbedtls_aes_setkey_dec(&ctx, key, 128);
+    if (rc == 0) rc = mbedtls_aes_crypt_cbc(&ctx, encrypt ? MBEDTLS_AES_ENCRYPT : MBEDTLS_AES_DECRYPT, len, ivCopy, in, out);
+    mbedtls_aes_free(&ctx);
+    mbedtls_platform_zeroize(ivCopy, sizeof ivCopy);
+    return rc == 0;
+}
+
+extern "C" bool haus_platform_aes128_gcm_seal(const uint8_t key[16], const uint8_t nonce[12], const uint8_t *aad,
+                                              size_t aad_len, const uint8_t *in, size_t len, uint8_t *out,
+                                              uint8_t tag[16]) {
+    if (key == nullptr || nonce == nullptr || tag == nullptr) return false;
+    if ((aad == nullptr && aad_len > 0U) || ((in == nullptr || out == nullptr) && len > 0U)) return false;
+    mbedtls_gcm_context ctx;
+    mbedtls_gcm_init(&ctx);
+    const bool ok = mbedtls_gcm_setkey(&ctx, MBEDTLS_CIPHER_ID_AES, key, 128) == 0 &&
+                    mbedtls_gcm_crypt_and_tag(&ctx, MBEDTLS_GCM_ENCRYPT, len, nonce, 12U, aad, aad_len, in, out, 16U, tag) == 0;
+    mbedtls_gcm_free(&ctx);
+    return ok;
+}
+
+extern "C" bool haus_platform_aes128_gcm_open(const uint8_t key[16], const uint8_t nonce[12], const uint8_t *aad,
+                                              size_t aad_len, const uint8_t *in, size_t len, const uint8_t tag[16],
+                                              uint8_t *out) {
+    if (out == nullptr && len > 0U) return false;
+    bool ok = key != nullptr && nonce != nullptr && tag != nullptr && (aad != nullptr || aad_len == 0U) &&
+              (in != nullptr || len == 0U);
+    mbedtls_gcm_context ctx;
+    mbedtls_gcm_init(&ctx);
+    ok = ok && mbedtls_gcm_setkey(&ctx, MBEDTLS_CIPHER_ID_AES, key, 128) == 0 &&
+         mbedtls_gcm_auth_decrypt(&ctx, len, nonce, 12U, aad, aad_len, tag, 16U, in, out) == 0;
+    mbedtls_gcm_free(&ctx);
+    if (!ok && out != nullptr && len > 0U) mbedtls_platform_zeroize(out, len);
+    return ok;
+}
+
+extern "C" bool haus_platform_md5(const haus_platform_part_t *parts, size_t count, uint8_t out[16]) {
+    if (out == nullptr || (parts == nullptr && count > 0U)) return false;
+#if defined(ESP_PLATFORM)
+    md5_context_t ctx;
+    esp_rom_md5_init(&ctx);
+    for (size_t i = 0; i < count; ++i) {
+        if (parts[i].data == nullptr && parts[i].len > 0U) return false;
+        if (parts[i].len > 0U) esp_rom_md5_update(&ctx, parts[i].data, parts[i].len);
+    }
+    esp_rom_md5_final(out, &ctx);
+    return true;
+#else
+    mbedtls_md5_context ctx;
+    mbedtls_md5_init(&ctx);
+#if MBEDTLS_VERSION_MAJOR < 3
+    bool ok = mbedtls_md5_starts_ret(&ctx) == 0;
+    for (size_t i = 0; ok && i < count; ++i) {
+        if (parts[i].data == nullptr && parts[i].len > 0U) ok = false;
+        else if (parts[i].len > 0U) ok = mbedtls_md5_update_ret(&ctx, parts[i].data, parts[i].len) == 0;
+    }
+    ok = ok && mbedtls_md5_finish_ret(&ctx, out) == 0;
+#else
+    bool ok = mbedtls_md5_starts(&ctx) == 0;
+    for (size_t i = 0; ok && i < count; ++i) {
+        if (parts[i].data == nullptr && parts[i].len > 0U) ok = false;
+        else if (parts[i].len > 0U) ok = mbedtls_md5_update(&ctx, parts[i].data, parts[i].len) == 0;
+    }
+    ok = ok && mbedtls_md5_finish(&ctx, out) == 0;
+#endif
+    mbedtls_md5_free(&ctx);
+    return ok;
+#endif
 }
 
 extern "C" bool haus_platform_sha512(const haus_platform_part_t *parts, size_t count, uint8_t out[64]) {

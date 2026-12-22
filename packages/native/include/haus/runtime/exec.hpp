@@ -294,6 +294,7 @@ inline bool commitExecResultImpl(haus_hub_t &h, const haus_exec_dispatch_t &job,
             }
         }
         (void)haus_poll_record_result(&h.sched, job.device_id, nowMs, ok, changed);
+        if (!ok) applyPollUnavailableJitter(h, job.device_id, nowMs);
     }
     // Release shared HAP peer session ownership, update push health, and drain interleaved EVENT/1.0 items.
     if (job.lane == HAUS_LANE_HAP && h.hap_peers != nullptr) {
@@ -334,6 +335,7 @@ inline bool commitExecResultImpl(haus_hub_t &h, const haus_exec_dispatch_t &job,
 inline haus_admit_result_t deviceAddImpl(haus_hub_t &h, const haus_hub_device_spec_t &spec, std::uint64_t nowMs,
                                          std::uint32_t *outId, std::uint32_t *outCamSignals) {
     const std::uint32_t id = spec.device_id != 0U ? spec.device_id : h.next_device_id;
+    if (deviceHasDuplicateIdentity(h, spec, id)) return HAUS_ADMIT_INVALID;
     const haus_admit_result_t adm =
         haus_local_registry_admit(&h.devices, &h.policy, h.caps.design_mask, id, spec.proto, &spec.addr,
                                   spec.stable_id, spec.camera_evidence, outCamSignals);

@@ -144,7 +144,7 @@ export const P2_SEEDS_A: readonly CompactP2Seed[] = [
     regions: ['NL', 'SE', 'NO', 'DK', 'FI'],
     categories: ['power', 'environmental_sensors'],
     local: 'local_only',
-    embeddedBit: 9,
+    embeddedBit: 8,
   },
   {
     id: 'plugwise',
@@ -181,7 +181,7 @@ export const P2_SEEDS_A: readonly CompactP2Seed[] = [
     regions: ['PL', 'UA', 'CZ'],
     categories: ['power', 'covers', 'lighting', 'environmental_sensors'],
     local: 'local_only',
-    embeddedBit: 10,
+    embeddedBit: 9,
   },
   {
     id: 'plejd',

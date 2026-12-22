@@ -332,13 +332,30 @@ static __attribute__((noinline)) void haus_nano_mdns_poll(haus_hub_t *hub, Semap
                         char mac[24] = {0};
                         for (uint8_t t = 0U; t < svc->txt_count; ++t) {
                             if (strcmp(svc->txt[t].key, "mac") == 0) {
-                                strncpy(mac, svc->txt[t].val, sizeof(mac) - 1U);
+                                strncpy(mac, svc->txt[t].value, sizeof(mac) - 1U);
                                 break;
                             }
                         }
                         if (hub_lock) xSemaphoreTake(hub_lock, portMAX_DELAY);
                         haus_hub_esphome_on_advert(hub, mac, svc->service_name, &addr, now_ms);
                         if (hub_lock) xSemaphoreGive(hub_lock);
+                    } else if (strstr(svc->service_name, "_ewelink._tcp") != NULL ||
+                               strstr(svc->service_name, "_hwenergy._tcp") != NULL) {
+                        const bool is_sonoff = strstr(svc->service_name, "_ewelink._tcp") != NULL;
+                        const char *want_key = is_sonoff ? "id" : "serial";
+                        const char *sid = NULL;
+                        for (uint8_t t = 0U; t < svc->txt_count; ++t) {
+                            if (strcmp(svc->txt[t].key, want_key) == 0 && svc->txt[t].value[0] != '\0') {
+                                sid = svc->txt[t].value;
+                                break;
+                            }
+                        }
+                        if (sid != NULL) {
+                            if (addr.port == 0U) addr.port = is_sonoff ? 8081U : 80U;
+                            if (hub_lock) xSemaphoreTake(hub_lock, portMAX_DELAY);
+                            haus_hub_lan_on_advert(hub, is_sonoff ? HAUS_PROTO_SONOFF_LAN : HAUS_PROTO_HOMEWIZARD, sid, &addr);
+                            if (hub_lock) xSemaphoreGive(hub_lock);
+                        }
                     }
                 }
                 free(svc);

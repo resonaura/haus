@@ -11,6 +11,7 @@
 
 #include "haus/crypto/secure.hpp"
 #include "haus/matter/caps.hpp"
+#include "haus/net/lan/drivers.hpp"
 #include "haus/runtime/alloc.hpp"
 #include "haus/runtime/hub.hpp"
 #include "haus/runtime/hap_io.hpp"
@@ -60,7 +61,8 @@ inline bool snapshotIoTarget(const haus_hub_t &hub, std::uint32_t devId, haus_hu
         out.hap_aid = meta->hap_aid;
         out.hap_iid = meta->hap_iid;
     }
-    if (meta->has_credential && (dev->proto == HAUS_PROTO_TUYA_LAN || dev->proto == HAUS_PROTO_ESPHOME)) {
+    if (meta->has_credential && (dev->proto == HAUS_PROTO_TUYA_LAN || dev->proto == HAUS_PROTO_ESPHOME ||
+                                 dev->proto == HAUS_PROTO_SONOFF_LAN || dev->proto == HAUS_PROTO_XIAOMI_MIOT)) {
         std::size_t clen = 0U;
         if (loadCredential(hub, devId, out.credential, sizeof out.credential, clen)) {
             out.has_credential = true;
@@ -139,6 +141,7 @@ inline haus_io_outcome_t execTargetCommandUnlocked(const haus_hub_io_target_t &t
     if (!t.valid) return HAUS_IO_FAIL_PERMANENT;
     const bool isMatter = isMatterProto(t.proto);
     if (!isMatter && t.proto != HAUS_PROTO_HAP_IP && t.proto != HAUS_PROTO_MQTT && t.proto != HAUS_PROTO_ESPHOME &&
+        !lan_ext::isRegionalLanProto(t.proto) &&
         ((cmdId == HAUS_CMD_SET_LEVEL && t.proto != HAUS_PROTO_WLED_HTTP) ||
          (cmdId != HAUS_CMD_SET_LEVEL && cmdId != HAUS_CMD_SET_ON_OFF && cmdId != HAUS_CMD_TOGGLE)))
         return HAUS_IO_FAIL_PERMANENT;
@@ -205,39 +208,18 @@ inline haus_io_outcome_t execTargetCommandUnlocked(const haus_hub_io_target_t &t
         return t.matter.write_on_off(t.matter.ctx, t.matter_node_id, ep, on) ? HAUS_IO_ACK : HAUS_IO_TIMEOUT_AMBIGUOUS;
     }
     case HAUS_PROTO_HAP_IP: return execHapCommandUnlocked(t, cmdId, arg, on, res);
-    case HAUS_PROTO_TUYA_LAN: {
-        if (!t.has_credential || t.credential_len != 16U || isAllZero(t.credential, 16U)) return HAUS_IO_FAIL_PERMANENT;
-        const haus_tuya_ver_t ver = t.proto_ver == 34U ? HAUS_TUYA_V34 : HAUS_TUYA_V33;
-        return haus_tuya_lan_send_dps(&t.policy, &t.addr, t.stable_id, t.credential, ver,
-                                      on ? "{\"1\":true}" : "{\"1\":false}", ioMs)
-                   ? HAUS_IO_ACK
-                   : HAUS_IO_TIMEOUT_AMBIGUOUS;
-    }
     case HAUS_PROTO_GOVEE_LAN:
-        return haus_govee_lan_set_power(&t.policy, &t.addr, on) ? HAUS_IO_ACK : HAUS_IO_FAIL_BEFORE_SEND;
-    case HAUS_PROTO_TPLINK_KASA: {
-        char reply[128];
-        return haus_tplink_kasa_cmd(&t.policy, &t.addr,
-                                    on ? "{\"system\":{\"set_relay_state\":{\"state\":1}}}"
-                                       : "{\"system\":{\"set_relay_state\":{\"state\":0}}}",
-                                    ioMs, reply, sizeof reply)
-                   ? HAUS_IO_ACK
-                   : HAUS_IO_TIMEOUT_AMBIGUOUS;
-    }
+    case HAUS_PROTO_TUYA_LAN:
+    case HAUS_PROTO_TPLINK_KASA:
     case HAUS_PROTO_SONOFF_LAN:
-        return haus_sonoff_lan_switch(&t.policy, &t.addr, t.stable_id, on, ioMs) ? HAUS_IO_ACK
-                                                                                 : HAUS_IO_TIMEOUT_AMBIGUOUS;
     case HAUS_PROTO_WIZ_UDP:
-        return haus_wiz_set_pilot(&t.policy, &t.addr, on, 100U, ioMs) ? HAUS_IO_ACK : HAUS_IO_TIMEOUT_AMBIGUOUS;
     case HAUS_PROTO_YEELIGHT:
-        return haus_yeelight_set_power(&t.policy, &t.addr, on, ioMs) ? HAUS_IO_ACK : HAUS_IO_TIMEOUT_AMBIGUOUS;
-    case HAUS_PROTO_LIFX: return haus_lifx_set_power(&t.policy, &t.addr, on) ? HAUS_IO_ACK : HAUS_IO_FAIL_BEFORE_SEND;
+    case HAUS_PROTO_LIFX:
+    case HAUS_PROTO_BROADLINK:
+    case HAUS_PROTO_HOMEWIZARD:
     case HAUS_PROTO_BLEBOX:
-        return haus_blebox_set_state(&t.policy, &t.addr, on, ioMs) ? HAUS_IO_ACK : HAUS_IO_TIMEOUT_AMBIGUOUS;
-    case HAUS_PROTO_ECHONET: {
-        const std::uint8_t ac[3] = {0x01U, 0x30U, 0x01U};
-        return haus_echonet_set_power(&t.policy, &t.addr, ac, on, ioMs) ? HAUS_IO_ACK : HAUS_IO_TIMEOUT_AMBIGUOUS;
-    }
+    case HAUS_PROTO_ECHONET:
+    case HAUS_PROTO_XIAOMI_MIOT: return lan_ext::execRegionalLanCommand(t, cmdId, arg, on, level, ioMs);
     case HAUS_PROTO_ESPHOME: return execEsphomeCommandUnlocked(t, cmdId, arg, ioMs, res);
     case HAUS_PROTO_MQTT: {
         if (!t.has_mqtt_topic) return HAUS_IO_FAIL_PERMANENT;
@@ -325,30 +307,19 @@ inline haus_io_outcome_t pollTargetUnlocked(const haus_hub_io_target_t &t, haus_
         if (!t.has_hap) return HAUS_IO_FAIL_PERMANENT;
         ok = pollHapTargetUnlocked(t, res);
         break;
-    case HAUS_PROTO_GOVEE_LAN: {
-        haus_govee_status_t st{};
-        ok = haus_govee_lan_query_status(&t.policy, &t.addr, 1500U, &st);
-        if (ok) {
-            res.on = st.on;
-            res.has_level = true;
-            res.level = st.brightness;
-        }
-        break;
-    }
-    case HAUS_PROTO_TUYA_LAN: {
-        char body[256];
-        if (t.has_credential && t.credential_len == 16U && !isAllZero(t.credential, 16U)) {
-            const haus_tuya_ver_t ver = t.proto_ver == 34U ? HAUS_TUYA_V34 : HAUS_TUYA_V33;
-            if (haus_tuya_lan_query_dps(&t.policy, &t.addr, t.stable_id, t.credential, ver, 1500U, body, sizeof body))
-                ok = parseBoolField(body, "1", res.on);
-        }
-        break;
-    }
+    case HAUS_PROTO_GOVEE_LAN:
+    case HAUS_PROTO_TUYA_LAN:
+    case HAUS_PROTO_TPLINK_KASA:
+    case HAUS_PROTO_SONOFF_LAN:
+    case HAUS_PROTO_WIZ_UDP:
+    case HAUS_PROTO_YEELIGHT:
+    case HAUS_PROTO_LIFX:
+    case HAUS_PROTO_BROADLINK:
     case HAUS_PROTO_HOMEWIZARD:
-        if (haus_homewizard_read_power(&t.policy, &t.addr, 1500U, &res.power)) {
-            res.has_power = true;
-            ok = true;
-        }
+    case HAUS_PROTO_BLEBOX:
+    case HAUS_PROTO_ECHONET:
+    case HAUS_PROTO_XIAOMI_MIOT:
+        ok = lan_ext::pollRegionalLan(t, res);
         break;
     case HAUS_PROTO_MQTT:
         return (t.mqtt_session != nullptr && t.mqtt_session->connected) ? HAUS_IO_ACK : HAUS_IO_FAIL_BEFORE_SEND;

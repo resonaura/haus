@@ -191,7 +191,7 @@ uint32_t haus_hub_tick_enqueue(haus_hub_t *hub, uint64_t now_ms, size_t max_poll
         if (max_polls > 0U) {
             std::array<std::uint32_t, 8> due{};
             const std::size_t lim = max_polls < due.size() ? max_polls : due.size();
-            const std::size_t n = haus_poll_collect_due(&hub->sched, now_ms, due.data(), lim);
+            const std::size_t n = collectDueFair(*hub, now_ms, due.data(), lim);
             for (std::size_t i = 0U; i < n; ++i)
                 (void)enqueuePollOp(*hub, due[i], HAUS_PRIO_POLL, HAUS_EXEC_OP_POLL, HAUS_ACTOR_SYSTEM_POLL, now_ms);
         }
@@ -295,7 +295,12 @@ void haus_hub_exec_run_unlocked(const haus_exec_dispatch_t *job, const haus_hub_
         return;
     }
     if (job->op_kind == HAUS_EXEC_OP_COMMAND) {
-        out_res->outcome = execTargetCommandUnlocked(*target, job->command_id, job->arg_i32, 1500U, out_res);
+        std::uint32_t ioMs = 1500U;
+        if (savedStart > 0U && job->deadline_ms > 0U) {
+            const std::uint64_t rem = job->deadline_ms > savedStart ? (job->deadline_ms - savedStart) : 250U;
+            ioMs = rem < 250U ? 250U : (rem > 1500U ? 1500U : static_cast<std::uint32_t>(rem));
+        }
+        out_res->outcome = execTargetCommandUnlocked(*target, job->command_id, job->arg_i32, ioMs, out_res);
     } else {
         out_res->outcome = pollTargetUnlocked(*target, *out_res);
     }
@@ -366,6 +371,8 @@ bool haus_hub_group_delete(haus_hub_t *h, const char *id) { return h && h->boote
 bool haus_hub_schedule_upsert(haus_hub_t *h, const haus_hub_schedule_t *s) { return h && h->booted && s && upsertScheduleImpl(*h, *s); }
 bool haus_hub_schedule_delete(haus_hub_t *h, uint32_t id) { return h && h->booted && scheduleDeleteImpl(*h, id); }
 bool haus_hub_device_update(haus_hub_t *h, uint32_t id, const char *n, const char *r) { return h && h->booted && deviceUpdateImpl(*h, id, n, r); }
+bool haus_hub_device_update_net(haus_hub_t *h, uint32_t id, const haus_net_addr_t *a, const uint8_t *c, size_t cl) { return h && h->booted && deviceUpdateNetImpl(*h, id, a, c, cl); }
+void haus_hub_lan_on_advert(haus_hub_t *h, haus_local_proto_t p, const char *s, const haus_net_addr_t *a) { if (h && h->booted && a) onLanAdvertImpl(*h, p, s, *a); }
 void haus_hub_scene_set_name(haus_hub_t *h, uint32_t id, const char *n) { if (h && n && id) (void)nameScene(*h, id, n); }
 bool haus_hub_scene_upsert(haus_hub_t *h, const haus_scene_t *s) { return h && h->booted && s && sceneUpsertImpl(*h, *s); }
 bool haus_hub_scene_delete(haus_hub_t *h, uint32_t id) { return h && h->booted && sceneDeleteImpl(*h, id); }

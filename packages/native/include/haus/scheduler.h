@@ -43,7 +43,7 @@ typedef enum {
 #if defined(CONFIG_IDF_TARGET_ESP32)
 #define HAUS_POLL_TARGET_CAP 24U
 #else
-#define HAUS_POLL_TARGET_CAP 32U
+#define HAUS_POLL_TARGET_CAP 64U
 #endif
 #endif
 

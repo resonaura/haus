@@ -95,25 +95,37 @@ inline void setTrace(haus_hub_t &h, std::uint64_t id, const haus_active_run_t *r
     }
 }
 
+inline bool cmdMatchesProp(std::uint16_t cmdId, std::uint16_t prop) {
+    if (prop == HAUS_PROP_ON_OFF)
+        return cmdId == HAUS_CMD_SET_ON_OFF || cmdId == HAUS_CMD_TOGGLE || cmdId == HAUS_CMD_SET_LOCK ||
+               cmdId == HAUS_CMD_SET_COVER_POS || cmdId == HAUS_CMD_SET_LEVEL;
+    if (prop == HAUS_PROP_LEVEL)
+        return cmdId == HAUS_CMD_SET_LEVEL || cmdId == HAUS_CMD_SET_FAN_SPEED || cmdId == HAUS_CMD_SET_THERMOSTAT_TEMP;
+    if (prop == HAUS_PROP_COLOR_K)
+        return cmdId == HAUS_CMD_SET_COLOR_TEMP || cmdId == HAUS_CMD_SET_COLOR_HSV || cmdId == HAUS_CMD_SET_THERMOSTAT_MODE;
+    return false;
+}
+
 // Only the latest applicable write can explain a fresh observation. Never promote all
 // acknowledgements on a device (e.g. a power reading does not confirm a brightness write).
 inline Trace matchReport(haus_hub_t &h, std::uint32_t device, std::uint16_t prop, std::int32_t value,
                          std::uint64_t eventMs, std::uint64_t now) {
-    if (!h.exec || prop > HAUS_PROP_LEVEL) return {};
+    if (!h.exec || prop > HAUS_PROP_COLOR_K) return {};
     haus_action_t *last = nullptr;
     for (auto &a : h.exec->actions) {
         if (!a.in_use || a.device_id != device || a.op_kind != HAUS_EXEC_OP_COMMAND || !a.attempts ||
             (last && last->action_id > a.action_id)) continue;
-        if (prop == HAUS_PROP_LEVEL && a.command_id != HAUS_CMD_SET_LEVEL) continue;
+        if (!cmdMatchesProp(a.command_id, prop)) continue;
         last = &a;
     }
     if (!last || (last->state != HAUS_ACT_ACKNOWLEDGED && last->state != HAUS_ACT_EXECUTING &&
                   last->state != HAUS_ACT_UNKNOWN && last->state != HAUS_ACT_CONFIRMED) ||
         eventMs < last->created_ms + last->started_rel_ms ||
         eventMs > sched_detail::deadlineAbs(*last) + 5000U) return {};
-    const auto expected = prop == HAUS_PROP_LEVEL ? last->arg_i32 : (last->arg_i32 != 0 ? 1 : 0);
+    const bool boolProp = (prop == HAUS_PROP_ON_OFF && last->command_id != HAUS_CMD_SET_COVER_POS);
+    const auto expected = boolProp ? (last->arg_i32 != 0 ? 1 : 0) : last->arg_i32;
     if (expected != value) return {};
-    if (last->state == HAUS_ACT_ACKNOWLEDGED && (prop == HAUS_PROP_LEVEL || last->command_id != HAUS_CMD_SET_LEVEL)) {
+    if (last->state == HAUS_ACT_ACKNOWLEDGED && (prop != HAUS_PROP_ON_OFF || last->command_id != HAUS_CMD_SET_LEVEL)) {
         last->state = HAUS_ACT_CONFIRMED;
         last->finished_rel_ms = sched_detail::clampRelMs(now, last->created_ms);
         ++h.exec->stats.confirmed;

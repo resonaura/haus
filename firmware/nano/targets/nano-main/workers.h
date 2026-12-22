@@ -125,7 +125,19 @@ static void haus_nano_workers_update_resources_locked(haus_nano_workers_t *w, ui
     res.largest_free_block_bytes =
         (uint32_t)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     res.max_sockets = 12U;
-    res.active_connections = (uint16_t)(w->hub->exec->stats.executing + 2U);
+    uint16_t conns = (uint16_t)(w->hub->exec->stats.executing + 2U);
+    if (w->hub->mqtt && w->hub->mqtt->connected) ++conns;
+    if (w->hub->hap_peers) {
+        for (size_t i = 0U; i < HAUS_HUB_MAX_HAP_PEERS; ++i)
+            if (w->hub->hap_peers[i].in_use && w->hub->hap_peers[i].session &&
+                haus_hap_session_alive(w->hub->hap_peers[i].session)) ++conns;
+    }
+    if (w->hub->esphome_peers) {
+        for (size_t i = 0U; i < HAUS_HUB_MAX_ESPHOME_PEERS; ++i)
+            if (w->hub->esphome_peers[i].in_use && w->hub->esphome_peers[i].session &&
+                w->hub->esphome_peers[i].session->connected) ++conns;
+    }
+    res.active_connections = conns;
     res.active_matter_ops = w->hub->exec->lane_active[HAUS_LANE_MATTER];
     res.max_matter_ops = 1U;
     res.network_healthy = haus_wifi_rec_lan_ready(&w->hub->wifi_rec);

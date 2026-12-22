@@ -27,7 +27,7 @@ export const P2_SEEDS_B: readonly CompactP2Seed[] = [
     regions: ['JP'],
     categories: ['climate', 'power', 'appliances'],
     local: 'local_only',
-    embeddedBit: 11,
+    embeddedBit: 10,
   },
   {
     id: 'lutron_caseta',

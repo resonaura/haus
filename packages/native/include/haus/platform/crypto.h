@@ -31,11 +31,33 @@ extern "C" {
  */
 bool haus_platform_aes128_ecb(bool encrypt, const uint8_t key[16], const uint8_t *in, size_t len, uint8_t *out);
 
+/**
+ * AES-128-CBC over whole 16-byte blocks without padding (`len % 16 == 0`, `in` and `out` may alias).
+ * `iv` is read-only (not mutated). Used only by local LAN device protocols (Broadlink, Sonoff, miIO).
+ */
+bool haus_platform_aes128_cbc(bool encrypt, const uint8_t key[16], const uint8_t iv[16], const uint8_t *in,
+                              size_t len, uint8_t *out);
+
+/** AES-128-GCM (NIST SP 800-38D) with 96-bit nonce and 128-bit tag (Tuya LAN v3.5). */
+bool haus_platform_aes128_gcm_seal(const uint8_t key[16], const uint8_t nonce[12], const uint8_t *aad,
+                                   size_t aad_len, const uint8_t *in, size_t len, uint8_t *out, uint8_t tag[16]);
+
+/** Verifies the 128-bit tag before returning plaintext; zeroes `out` on authentication failure. */
+bool haus_platform_aes128_gcm_open(const uint8_t key[16], const uint8_t nonce[12], const uint8_t *aad,
+                                   size_t aad_len, const uint8_t *in, size_t len, const uint8_t tag[16],
+                                   uint8_t *out);
+
 /** One part of a message that is hashed as the concatenation of its parts. */
 typedef struct {
     const uint8_t *data; /**< May be null only when `len` is 0. */
     size_t len;
 } haus_platform_part_t;
+
+/**
+ * MD5 of `count` parts (RFC 1321). RESTRICTED strictly to legacy local device protocol
+ * compatibility (Sonoff LAN key derivation, Xiaomi miIO packet framing); never for Haus auth/TLS.
+ */
+bool haus_platform_md5(const haus_platform_part_t *parts, size_t count, uint8_t out[16]);
 
 /** SHA-512 of the concatenation of `count` parts (FIPS 180-4). */
 bool haus_platform_sha512(const haus_platform_part_t *parts, size_t count, uint8_t out[64]);

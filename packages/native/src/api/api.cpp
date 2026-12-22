@@ -39,6 +39,7 @@ HAUS_API_NOINLINE void handleDevices(haus_hub_t &hub, std::string_view method, s
         bool firstDev = true;
         for (const auto &d : hub.devices.slots) {
             if (d.in_use == 0U || !page.include(w)) continue;
+            if (d.online != 0U) haus_poll_notify_ui(&hub.sched, d.device_id, nowMs);
             const auto *m = haus_hub_device_meta(&hub, d.device_id);
             if (!firstDev) w.put(',');
             firstDev = false;
@@ -89,6 +90,7 @@ HAUS_API_NOINLINE void handleDevices(haus_hub_t &hub, std::string_view method, s
         }
         spec.device_id = static_cast<std::uint32_t>(devIdIn);
         spec.proto = protoStr != nullptr ? parseProtoName(protoStr) : HAUS_PROTO_NONE;
+        port = defaultPortForProto(spec.proto);
         if (hostStr == nullptr || !body.optionalInt("port", port) || port <= 0 || port > 65535 ||
             !parseIpv4(hostStr, static_cast<std::uint16_t>(port), spec.addr)) {
             writeError(res, 400U, "invalid_device_address");
@@ -171,15 +173,7 @@ HAUS_API_NOINLINE void handleDevices(haus_hub_t &hub, std::string_view method, s
         return;
     }
     if (method == "PATCH" && pathPrefixId(path, "/api/devices/", "", devId)) {
-        const auto *room = body.find("roomId");
-        if (!haus_hub_device_update(&hub, devId, body.str("name"), room && room->kind == json::Scalar::Null ? "" : body.str("roomId"))) {
-            writeError(res, 404U, "device_not_found");
-            return;
-        }
-        w.text("{\"saved\":true,\"id\":");
-        w.decimal(devId);
-        finishRegistryMutation(w, hub);
-        (void)finishJson(res, w);
+        handleDevicePatch(hub, devId, body, res);
         return;
     }
     if (method == "DELETE" && pathPrefixId(path, "/api/devices/", "", devId)) {
@@ -343,7 +337,9 @@ HAUS_API_NOINLINE void handleJsonApi(haus_hub_t &hub, std::string_view method, s
                 if (d.in_use != 0U && d.device_id == s.endpoint_id) { dev = &d; break; }
             const bool isTypedProto = dev != nullptr && (isMatterDevice(dev->proto) ||
                 (dev->proto == HAUS_PROTO_HAP_IP && m != nullptr && m->hap_bindings != nullptr) ||
-                (dev->proto == HAUS_PROTO_ESPHOME && m != nullptr && m->esphome_binding != nullptr));
+                (dev->proto == HAUS_PROTO_ESPHOME && m != nullptr && m->esphome_binding != nullptr) ||
+                dev->proto == HAUS_PROTO_HOMEWIZARD);
+            if (dev != nullptr && dev->online != 0U) haus_poll_notify_ui(&hub.sched, dev->device_id, now_ms);
             const std::uint32_t caps = dev != nullptr ? effectiveCapsFor(*dev, m) : haus::matter::kCapOnOff;
             const bool optOn = m != nullptr && (m->optimistic_mask & (1U << HAUS_PROP_ON_OFF)) != 0U;
             const bool desOn = m != nullptr && (m->desired_mask & (1U << HAUS_PROP_ON_OFF)) != 0U

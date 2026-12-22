@@ -210,6 +210,116 @@ inline bool deviceUpdateImpl(haus_hub_t &h, std::uint32_t devId, const char *nam
     return true;
 }
 
+inline bool parseNormalizedMac6(const char *s, std::uint8_t out[6]) {
+    if (s == nullptr) return false;
+    std::uint8_t nibs[12]{}; std::size_t n = 0U;
+    for (const char *p = s; *p != '\0'; ++p) {
+        if (*p == ':' || *p == '-' || *p == '_') continue;
+        const int v = (*p >= '0' && *p <= '9') ? (*p - '0') : (*p >= 'a' && *p <= 'f') ? (*p - 'a' + 10)
+                      : (*p >= 'A' && *p <= 'F') ? (*p - 'A' + 10) : -1;
+        if (v < 0 || n >= 12U) return false;
+        nibs[n++] = static_cast<std::uint8_t>(v);
+    }
+    if (n != 12U) return false;
+    for (std::size_t i = 0U; i < 6U; ++i) out[i] = static_cast<std::uint8_t>((nibs[2U * i] << 4U) | nibs[2U * i + 1U]);
+    return true;
+}
+
+inline bool deviceHasDuplicateIdentity(const haus_hub_t &h, const haus_hub_device_spec_t &spec, std::uint32_t id) {
+    if (spec.stable_id == nullptr || spec.stable_id[0] == '\0') return false;
+    std::uint8_t specMac[6]{};
+    const bool specHasMac = parseNormalizedMac6(spec.stable_id, specMac);
+    for (const auto &ex : h.devices.slots) {
+        if (ex.in_use == 0U || ex.device_id == id) continue;
+        const auto *em = findMetaConst(h, ex.device_id);
+        if (ex.proto == spec.proto && std::strcmp(ex.stable_id, spec.stable_id) == 0) {
+            if (isMatterProto(ex.proto)) {
+                const std::uint16_t ep = spec.matter_endpoint_id ? spec.matter_endpoint_id : (spec.channel ? spec.channel : 1U);
+                if (em != nullptr && em->matter_endpoint_id == ep) return true;
+            } else if (ex.proto == HAUS_PROTO_HAP_IP) {
+                if (em != nullptr && em->hap_aid == spec.hap_aid && em->hap_iid == spec.hap_iid) return true;
+            } else if (em == nullptr || em->channel == spec.channel) {
+                return true;
+            }
+        } else if (specHasMac && ex.proto != spec.proto && spec.channel == 0U && (em == nullptr || em->channel == 0U)) {
+            std::uint8_t exMac[6]{};
+            if (parseNormalizedMac6(ex.stable_id, exMac) && std::memcmp(specMac, exMac, 6U) == 0) return true;
+        }
+    }
+    return false;
+}
+
+inline bool deviceUpdateNetImpl(haus_hub_t &h, std::uint32_t devId, const haus_net_addr_t *addr,
+                                const std::uint8_t *cred, std::size_t credLen) {
+    auto *dev = findDevice(h, devId);
+    auto *meta = findMeta(h, devId);
+    if (dev == nullptr || meta == nullptr) return false;
+    if (addr != nullptr && (addr->port == 0U || !haus_net_policy_check(&h.policy, addr, HAUS_NET_CAP_HTTP)))
+        return false;
+    if (cred != nullptr && (credLen == 0U || credLen > HAUS_HUB_CRED_MAX)) return false;
+    haus_local_device_t nextDev = *dev;
+    haus_hub_device_meta_t nextMeta = *meta;
+    if (addr != nullptr) nextDev.addr = *addr;
+    if (cred != nullptr) nextMeta.has_credential = true;
+    if (h.store.mounted) {
+        char key[24]; makeIdKey(key, "dev:", devId);
+        if (cred != nullptr &&
+            haus_domain_put(&h.store, HAUS_REC_CREDENTIAL, key, cred, credLen, true, nullptr) != HAUS_STORE_OK)
+            return false;
+        std::array<std::uint8_t, kDevRecBytes> enc{};
+        encodeDevice(nextDev, nextMeta, enc);
+        if (haus_domain_put(&h.store, HAUS_REC_DEVICE, key, enc.data(), enc.size(), false, &nextMeta.config_seq) !=
+            HAUS_STORE_OK) return false;
+    }
+    *dev = nextDev;
+    *meta = nextMeta;
+    for (auto &p : h.sched.polls) {
+        if (p.in_use != 0U && p.endpoint_id == devId) {
+            p.consecutive_errors = 0U;
+            p.next_due_ms = h.clock.mono_ms;
+            break;
+        }
+    }
+    return true;
+}
+
+inline void onLanAdvertImpl(haus_hub_t &h, haus_local_proto_t proto, const char *stableId, const haus_net_addr_t &addr) {
+    if (stableId == nullptr || stableId[0] == '\0' || addr.family == HAUS_ADDR_NONE || addr.port == 0U) return;
+    for (auto &d : h.devices.slots) {
+        if (d.in_use == 0U || d.proto != proto || std::strcmp(d.stable_id, stableId) != 0) continue;
+        if (d.addr.family == addr.family && d.addr.port == addr.port &&
+            std::memcmp(d.addr.bytes, addr.bytes, sizeof d.addr.bytes) == 0) continue;
+        (void)deviceUpdateNetImpl(h, d.device_id, &addr, nullptr, 0U);
+    }
+}
+
+inline std::size_t collectDueFair(haus_hub_t &h, std::uint64_t nowMs, std::uint32_t *out, std::size_t maxOut) {
+    if (out == nullptr || maxOut == 0U) return 0U;
+    std::size_t written = 0U;
+    const std::size_t start = static_cast<std::size_t>(h.poll_cursor % HAUS_POLL_TARGET_CAP);
+    for (std::size_t off = 0U; off < HAUS_POLL_TARGET_CAP && written < maxOut; ++off) {
+        const std::size_t i = (start + off) % HAUS_POLL_TARGET_CAP;
+        const auto &p = h.sched.polls[i];
+        if (p.in_use == 0U || nowMs < p.next_due_ms) continue;
+        if (p.lane == HAUS_LANE_CLOUD && h.sched.wan_online == 0U) { ++h.sched.suppressed_wan_polls; continue; }
+        if (h.sched.degrade_level >= HAUS_DEGRADE_AUTO_ONLY && p.safety_critical == 0U) continue;
+        out[written++] = p.endpoint_id;
+        h.poll_cursor = static_cast<std::uint8_t>((i + 1U) % HAUS_POLL_TARGET_CAP);
+    }
+    return written;
+}
+
+inline void applyPollUnavailableJitter(haus_hub_t &h, std::uint32_t devId, std::uint64_t nowMs) {
+    for (auto &p : h.sched.polls) {
+        if (p.in_use != 0U && p.endpoint_id == devId && p.next_due_ms > nowMs) {
+            const std::uint64_t base = p.next_due_ms - nowMs;
+            const std::uint32_t j = ((devId * 2654435761U) ^ static_cast<std::uint32_t>(nowMs)) % 31U;
+            p.next_due_ms = nowMs + (base * (85U + j)) / 100U;
+            break;
+        }
+    }
+}
+
 inline bool sceneUpsertImpl(haus_hub_t &h, const haus_scene_t &sc) {
     std::array<std::uint8_t, haus::hub_codec::kMaxSceneEncoded> enc{};
     const std::size_t n = haus::hub_codec::encodeScene(sc, enc);

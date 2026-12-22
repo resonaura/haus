@@ -243,9 +243,12 @@ HAUS_API_NOINLINE inline haus_local_proto_t parseProtoName(std::string_view s) {
         {"tuya", HAUS_PROTO_TUYA_LAN},        {"kasa", HAUS_PROTO_TPLINK_KASA},
         {"tplink", HAUS_PROTO_TPLINK_KASA},   {"sonoff", HAUS_PROTO_SONOFF_LAN},
         {"wiz", HAUS_PROTO_WIZ_UDP},          {"yeelight", HAUS_PROTO_YEELIGHT},
-        {"lifx", HAUS_PROTO_LIFX},            {"homewizard", HAUS_PROTO_HOMEWIZARD},
-        {"blebox", HAUS_PROTO_BLEBOX},        {"esphome", HAUS_PROTO_ESPHOME},
-        {"foxyir", HAUS_PROTO_ESPHOME},
+        {"lifx", HAUS_PROTO_LIFX},            {"broadlink", HAUS_PROTO_BROADLINK},
+        {"homewizard", HAUS_PROTO_HOMEWIZARD},{"blebox", HAUS_PROTO_BLEBOX},
+        {"echonet", HAUS_PROTO_ECHONET},      {"echonetlite", HAUS_PROTO_ECHONET},
+        {"xiaomi", HAUS_PROTO_XIAOMI_MIOT},   {"xiaomi_miio", HAUS_PROTO_XIAOMI_MIOT},
+        {"xiaomi_miot", HAUS_PROTO_XIAOMI_MIOT},
+        {"esphome", HAUS_PROTO_ESPHOME},      {"foxyir", HAUS_PROTO_ESPHOME},
     };
     for (const auto &a : kAliases)
         if (s == a.name) return a.proto;
@@ -268,10 +271,29 @@ HAUS_API_NOINLINE inline const char *protoName(std::uint8_t p) {
     case HAUS_PROTO_WIZ_UDP: return "wiz";
     case HAUS_PROTO_YEELIGHT: return "yeelight";
     case HAUS_PROTO_LIFX: return "lifx";
+    case HAUS_PROTO_BROADLINK: return "broadlink";
     case HAUS_PROTO_HOMEWIZARD: return "homewizard";
     case HAUS_PROTO_BLEBOX: return "blebox";
+    case HAUS_PROTO_ECHONET: return "echonetlite";
+    case HAUS_PROTO_XIAOMI_MIOT: return "xiaomi";
     case HAUS_PROTO_ESPHOME: return "esphome";
     default: return "unknown";
+    }
+}
+
+HAUS_API_NOINLINE inline std::uint16_t defaultPortForProto(haus_local_proto_t p) {
+    switch (p) {
+    case HAUS_PROTO_GOVEE_LAN: return 4003U;
+    case HAUS_PROTO_TUYA_LAN: return 6668U;
+    case HAUS_PROTO_TPLINK_KASA: return 9999U;
+    case HAUS_PROTO_SONOFF_LAN: return 8081U;
+    case HAUS_PROTO_WIZ_UDP: return 38899U;
+    case HAUS_PROTO_YEELIGHT: return 55443U;
+    case HAUS_PROTO_LIFX: return 56700U;
+    case HAUS_PROTO_ECHONET: return 3610U;
+    case HAUS_PROTO_XIAOMI_MIOT: return 54321U;
+    case HAUS_PROTO_ESPHOME: return 6053U;
+    default: return 80U;
     }
 }
 

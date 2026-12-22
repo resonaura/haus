@@ -6,6 +6,10 @@
  */
 
 #define haus_platform_aes128_ecb haus_esp_aes128_ecb
+#define haus_platform_aes128_cbc haus_esp_aes128_cbc
+#define haus_platform_aes128_gcm_seal haus_esp_aes128_gcm_seal
+#define haus_platform_aes128_gcm_open haus_esp_aes128_gcm_open
+#define haus_platform_md5 haus_esp_md5
 #define haus_platform_sha512 haus_esp_sha512
 #define haus_platform_hkdf_sha512 haus_esp_hkdf_sha512
 #define haus_platform_aead_seal haus_esp_aead_seal

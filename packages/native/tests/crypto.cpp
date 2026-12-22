@@ -75,7 +75,44 @@ void refusals(const Suite &s) {
 
 } // namespace
 
+extern "C" {
+bool haus_esp_aes128_cbc(bool, const uint8_t[16], const uint8_t[16], const uint8_t *, size_t, uint8_t *);
+bool haus_esp_aes128_gcm_seal(const uint8_t[16], const uint8_t[12], const uint8_t *, size_t, const uint8_t *, size_t, uint8_t *, uint8_t[16]);
+bool haus_esp_aes128_gcm_open(const uint8_t[16], const uint8_t[12], const uint8_t *, size_t, const uint8_t *, size_t, const uint8_t[16], uint8_t *);
+bool haus_esp_md5(const haus_platform_part_t *, size_t, uint8_t[16]);
+}
+
+void testLanCryptoParity() {
+    const uint8_t key[16] = {0x2b, 0x7e, 0x15, 0x16, 0x28, 0xae, 0xd2, 0xa6, 0xab, 0xf7, 0x15, 0x88, 0x09, 0xcf, 0x4f, 0x3c};
+    const uint8_t iv[16] = {0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f};
+    const uint8_t pt[32] = "Haus LAN AES-CBC & GCM parity!!";
+    uint8_t c1[32]{}, c2[32]{}, p1[32]{}, p2[32]{};
+    check(haus_platform_aes128_cbc(true, key, iv, pt, 32U, c1) && haus_esp_aes128_cbc(true, key, iv, pt, 32U, c2) &&
+              std::memcmp(c1, c2, 32U) == 0, "lan-crypto", "AES-128-CBC encrypt parity");
+    check(haus_platform_aes128_cbc(false, key, iv, c1, 32U, p1) && haus_esp_aes128_cbc(false, key, iv, c2, 32U, p2) &&
+              std::memcmp(p1, pt, 32U) == 0 && std::memcmp(p2, pt, 32U) == 0, "lan-crypto", "AES-128-CBC decrypt parity");
+    const uint8_t nonce[12] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, aad[6] = {'h', 'a', 'u', 's', '3', '5'};
+    uint8_t t1[16]{}, t2[16]{};
+    check(haus_platform_aes128_gcm_seal(key, nonce, aad, 6U, pt, 31U, c1, t1) &&
+              haus_esp_aes128_gcm_seal(key, nonce, aad, 6U, pt, 31U, c2, t2) &&
+              std::memcmp(c1, c2, 31U) == 0 && std::memcmp(t1, t2, 16U) == 0, "lan-crypto", "AES-128-GCM seal parity");
+    check(haus_platform_aes128_gcm_open(key, nonce, aad, 6U, c1, 31U, t1, p1) &&
+              haus_esp_aes128_gcm_open(key, nonce, aad, 6U, c2, 31U, t2, p2) &&
+              std::memcmp(p1, pt, 31U) == 0 && std::memcmp(p2, pt, 31U) == 0, "lan-crypto", "AES-128-GCM open parity");
+    t1[0] ^= 1U;
+    check(!haus_platform_aes128_gcm_open(key, nonce, aad, 6U, c1, 31U, t1, p1) && zero(Bytes(p1, p1 + 31U)) &&
+              !haus_esp_aes128_gcm_open(key, nonce, aad, 6U, c2, 31U, t1, p2) && zero(Bytes(p2, p2 + 31U)),
+          "lan-crypto", "AES-128-GCM tampered tag refused and zeroed");
+    const haus_platform_part_t parts[2] = {{reinterpret_cast<const uint8_t *>("abc"), 3U}, {reinterpret_cast<const uint8_t *>("def"), 3U}};
+    const Bytes wantMd5 = hex("e80b5017098950fc58aad83c8c14978e"); // MD5("abcdef")
+    uint8_t m1[16]{}, m2[16]{};
+    check(haus_platform_md5(parts, 2U, m1) && haus_esp_md5(parts, 2U, m2) &&
+              std::memcmp(m1, wantMd5.data(), 16U) == 0 && std::memcmp(m2, wantMd5.data(), 16U) == 0,
+          "lan-crypto", "MD5 RFC 1321 parity");
+}
+
 int main() {
+    testLanCryptoParity();
     for (const Suite &s : kSuites) {
         vectors(s);
         refusals(s);

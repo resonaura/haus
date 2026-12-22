@@ -24,6 +24,7 @@
 #include "esp_netif.h"
 #include "esp_ota_ops.h"
 #include "esp_random.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
@@ -82,10 +83,13 @@ static uint64_t g_state_gen;
 static haus_mem_profile_t g_mem_profile;
 static esp_timer_handle_t g_wifi_retry_timer;
 static TaskHandle_t g_main_task;
+static esp_netif_t *g_sta_netif;
 static esp_netif_t *g_ap_netif;
 static uint32_t g_boot_ready_ms;
 static bool g_sta_started;
 static atomic_bool g_prov_notified;
+static atomic_uint g_wifi_pending_esc = HAUS_ESC_L1_RETRY;
+static atomic_bool g_wifi_reboot_ok;
 
 #define HAUS_NOTIFY_TICK_BIT (1UL << 0)
 #define HAUS_NOTIFY_EVENT_BIT (1UL << 1)
@@ -150,11 +154,29 @@ static void on_wifi_provisioned_cb(void) {
 static void on_wifi_retry_timer(void *arg) {
     (void)arg;
     if (!g_hub) return;
+    const unsigned esc = atomic_exchange(&g_wifi_pending_esc, (unsigned)HAUS_ESC_L1_RETRY);
+    const bool reboot_ok = atomic_exchange(&g_wifi_reboot_ok, false);
     if (g_hub_lock) xSemaphoreTake(g_hub_lock, portMAX_DELAY);
-    bool ready = haus_wifi_rec_lan_ready(&g_hub->wifi_rec);
+    const bool ready = haus_wifi_rec_lan_ready(&g_hub->wifi_rec);
+    if (!ready && esc == (unsigned)HAUS_ESC_L4_CONTROLLED_REBOOT && reboot_ok) {
+        haus_auth_checkpoint_sessions(&g_hub->auth, (uint64_t)(esp_timer_get_time() / 1000LL));
+        if (g_hub_lock) xSemaphoreGive(g_hub_lock);
+        esp_restart();
+        return;
+    }
     if (!ready) (void)haus_wifi_rec_begin_connect(&g_hub->wifi_rec);
     if (g_hub_lock) xSemaphoreGive(g_hub_lock);
-    if (!ready) (void)esp_wifi_connect();
+    if (ready) return;
+    if (esc == (unsigned)HAUS_ESC_L2_NETIF_DHCP_DNS_RESET && g_sta_netif) {
+        (void)esp_netif_dhcpc_stop(g_sta_netif);
+        (void)esp_netif_dhcpc_start(g_sta_netif);
+        (void)esp_wifi_connect();
+    } else if (esc >= (unsigned)HAUS_ESC_L3_WIFI_REINIT) {
+        (void)esp_wifi_stop();
+        (void)esp_wifi_start();
+    } else {
+        (void)esp_wifi_connect();
+    }
 }
 
 static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data) {
@@ -182,6 +204,8 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
             reason = HAUS_REC_REASON_AP_GONE;
         }
         haus_wifi_rec_decision_t dec = haus_hub_on_wifi_lost(g_hub, reason, now_ms);
+        atomic_store(&g_wifi_pending_esc, (unsigned)dec.escalation);
+        atomic_store(&g_wifi_reboot_ok, dec.reboot_allowed);
         if (g_wifi_retry_timer && g_hub->auth.wifi.configured) {
             (void)esp_timer_stop(g_wifi_retry_timer);
             (void)esp_timer_start_once(g_wifi_retry_timer,
@@ -190,6 +214,8 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         ip_event_got_ip_t *ip = (ip_event_got_ip_t *)data;
         haus_hub_on_wifi_got_ip(g_hub, now_ms, true);
+        atomic_store(&g_wifi_pending_esc, (unsigned)HAUS_ESC_L1_RETRY);
+        atomic_store(&g_wifi_reboot_ok, false);
         if (g_wifi_retry_timer) (void)esp_timer_stop(g_wifi_retry_timer);
         char hub_id[sizeof(g_hub->auth.identity.hub_id)];
         char home_id[sizeof(g_hub->auth.identity.home_id)];
@@ -216,7 +242,13 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
 #endif
         return;
     } else if (base == IP_EVENT && id == IP_EVENT_STA_LOST_IP) {
-        (void)haus_hub_on_wifi_lost(g_hub, HAUS_REC_REASON_IP_LOST, now_ms);
+        haus_wifi_rec_decision_t dec = haus_hub_on_wifi_lost(g_hub, HAUS_REC_REASON_IP_LOST, now_ms);
+        atomic_store(&g_wifi_pending_esc, (unsigned)dec.escalation);
+        atomic_store(&g_wifi_reboot_ok, dec.reboot_allowed);
+        if (g_wifi_retry_timer && g_hub->auth.wifi.configured) {
+            (void)esp_timer_stop(g_wifi_retry_timer);
+            (void)esp_timer_start_once(g_wifi_retry_timer, (uint64_t)dec.next_retry_delay_ms * 1000ULL);
+        }
         if (g_hub_lock) xSemaphoreGive(g_hub_lock);
         haus_nano_mdns_goodbye();
         return;
@@ -344,7 +376,8 @@ static __attribute__((noinline)) void nano_boot_hub_and_banner(uint64_t now_ms) 
 static __attribute__((noinline)) void nano_init_wifi_and_matter(void) {
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
-    if (!esp_netif_create_default_wifi_sta()) abort();
+    g_sta_netif = esp_netif_create_default_wifi_sta();
+    if (!g_sta_netif) abort();
     g_ap_netif = esp_netif_create_default_wifi_ap();
     ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_wifi_event, NULL));
     ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_wifi_event, NULL));
