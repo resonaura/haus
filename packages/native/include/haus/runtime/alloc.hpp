@@ -58,6 +58,10 @@ inline haus_hub_device_meta_t *allocMeta(haus_hub_t &h, std::uint32_t id) {
                 std::free(slot->hap_bindings);
                 slot->hap_bindings = nullptr;
             }
+            if (slot->esphome_binding != nullptr) {
+                std::free(slot->esphome_binding);
+                slot->esphome_binding = nullptr;
+            }
             std::memset(slot, 0, sizeof *slot);
             slot->in_use = true;
             slot->device_id = id;
@@ -76,6 +80,10 @@ inline void freeMetaSlot(haus_hub_device_meta_t *&slot) {
     if (slot->hap_bindings != nullptr) {
         std::free(slot->hap_bindings);
         slot->hap_bindings = nullptr;
+    }
+    if (slot->esphome_binding != nullptr) {
+        std::free(slot->esphome_binding);
+        slot->esphome_binding = nullptr;
     }
     std::free(slot);
     slot = nullptr;
@@ -268,6 +276,26 @@ inline void removeDeviceStateAndPeers(haus_hub_t &h, std::uint32_t devId) {
         if (p.in_use != 0U && p.endpoint_id == devId) std::memset(&p, 0, sizeof p);
 }
 
+inline void closeEsphomeSlotSession(haus_hub_esphome_slot_t &slot) {
+    if (slot.session != nullptr) {
+        haus_esphome_close(slot.session);
+        crypto::zeroize(std::span<std::uint8_t>(reinterpret_cast<std::uint8_t *>(slot.session), sizeof(haus_esphome_client_t)));
+        std::free(slot.session);
+        slot.session = nullptr;
+    }
+    slot.subscribed = false;
+    slot.close_after_io = false;
+}
+
+inline void closeAllEsphomeSessions(haus_hub_t &h) {
+    if (h.esphome_peers == nullptr) return;
+    for (std::size_t i = 0U; i < HAUS_HUB_MAX_ESPHOME_PEERS; ++i) {
+        if (!h.esphome_peers[i].in_use) continue;
+        if (h.esphome_peers[i].io_busy) h.esphome_peers[i].close_after_io = true;
+        else closeEsphomeSlotSession(h.esphome_peers[i]);
+    }
+}
+
 inline void releaseAllDynamic(haus_hub_t &h) {
     releaseMqtt(h, true);
     for (auto *&slot : h.device_meta) freeMetaSlot(slot);
@@ -300,6 +328,15 @@ inline void releaseAllDynamic(haus_hub_t &h) {
         std::free(h.hap_disc);
         h.hap_disc = nullptr;
     }
+    if (h.esphome_peers != nullptr) {
+        for (std::size_t i = 0U; i < HAUS_HUB_MAX_ESPHOME_PEERS; ++i) closeEsphomeSlotSession(h.esphome_peers[i]);
+        crypto::zeroize(std::span<std::uint8_t>(reinterpret_cast<std::uint8_t *>(h.esphome_peers),
+                                                HAUS_HUB_MAX_ESPHOME_PEERS * sizeof(haus_hub_esphome_slot_t)));
+        std::free(h.esphome_peers);
+        h.esphome_peers = nullptr;
+    }
+    if (h.ir_buttons != nullptr) { std::free(h.ir_buttons); h.ir_buttons = nullptr; }
+    if (h.ir_tx_ring != nullptr) { std::free(h.ir_tx_ring); h.ir_tx_ring = nullptr; }
     if (h.cluster != nullptr) {
         std::free(h.cluster);
         h.cluster = nullptr;

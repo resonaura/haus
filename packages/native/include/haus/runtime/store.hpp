@@ -11,6 +11,7 @@
 #include "haus/runtime/hap_io.hpp"
 #include "haus/runtime/hap_pool.hpp"
 #include "haus/runtime/hub.hpp"
+#include "haus/runtime/proto/esphome.hpp"
 #include "haus/runtime/proto/mqtt.hpp"
 
 #include <array>
@@ -221,6 +222,7 @@ inline bool loadPersistedDomain(haus_hub_t &h, std::uint64_t nowMs) {
         },
         &restore) != HAUS_STORE_OK || !restore.complete) return false;
     if (!restoreHapState(h)) return false;
+    if (!restoreEsphomeState(h)) return false;
     {
         MqttRecord record;
         const auto status = record.read(h);

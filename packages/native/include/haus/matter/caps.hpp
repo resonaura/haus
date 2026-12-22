@@ -30,6 +30,9 @@ inline constexpr std::uint32_t kCapThermostat = 1U << 10;
 inline constexpr std::uint32_t kCapFan = 1U << 11;
 inline constexpr std::uint32_t kCapIlluminance = 1U << 12;
 inline constexpr std::uint32_t kCapLock = 1U << 13;
+inline constexpr std::uint32_t kCapButton = 1U << 14;
+inline constexpr std::uint32_t kCapIrTx = 1U << 15;
+inline constexpr std::uint32_t kCapIrRx = 1U << 16;
 
 /* Partial HSV patch sentinels for atomic RMW merging of independent Matter Hue/Sat reports. */
 inline constexpr std::int32_t kColorHsvPatchHue = 0x40000000;

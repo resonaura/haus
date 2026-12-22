@@ -12,6 +12,7 @@
 #include "haus/api/router.hpp"
 #include "haus/caps.h"
 #include "haus/crypto/sha256.h"
+#include "haus/runtime/proto/esphome.hpp"
 
 #include <array>
 #include <cstddef>
@@ -66,6 +67,9 @@ inline void writeCanonicalCapsAndLimits(const haus_hub_t &hub, wire::Text &capsO
     const char *storeReason = hasStore ? nullptr : "storage_unmounted";
     const char *camState = camPeer != nullptr ? "delegated" : "unsupported";
     const char *camReason = camPeer != nullptr ? nullptr : "hardware_policy";
+    const bool hasIr = hub_detail::hasFoxyIrNode(hub);
+    const char *irState = hasIr ? "available" : "unavailable";
+    const char *irReason = hasIr ? nullptr : "no_ir_node";
 
     struct CapRow {
         const char *id;
@@ -105,6 +109,9 @@ inline void writeCanonicalCapsAndLimits(const haus_hub_t &hub, wire::Text &capsO
         {"radio.wifi", "available", nullptr, nullptr},
         {"radio.bluetooth", hasBle ? "available" : "hardware-missing", hasBle ? nullptr : "no_bluetooth_radio",
          nullptr},
+        {"remote.ir.receive", irState, irReason, nullptr},
+        {"remote.ir.transmit", irState, irReason, nullptr},
+        {"remote.ir.learn", irState, irReason, nullptr},
         {"camera.discovery", camState, camReason, camPeer},
         {"camera.live", camState, camReason, camPeer},
         {"camera.nvr", camState, camReason, camPeer},

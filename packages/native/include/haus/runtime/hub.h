@@ -29,6 +29,7 @@
 #include "haus/runtime/capabilities.h"
 #include "haus/runtime/events.h"
 #include "haus/runtime/hap_types.h"
+#include "haus/runtime/proto/esphome_types.h"
 #include "haus/runtime/proto/mqtt_types.h"
 #include "haus/sched/exec.h"
 #include "haus/scheduler.h"
@@ -75,6 +76,8 @@ extern "C" {
 #define HAUS_CMD_SET_THERMOSTAT_MODE 8U
 #define HAUS_CMD_SET_FAN_SPEED 9U
 #define HAUS_CMD_SET_LOCK 10U
+#define HAUS_CMD_BUTTON_PRESS 11U
+#define HAUS_CMD_IR_TRANSMIT 12U
 
 typedef enum {
     HAUS_LIVE_STATE_DELTA = 1,
@@ -106,6 +109,7 @@ typedef struct {
     uint16_t matter_endpoint_id;
     haus_hub_mqtt_topics_t *mqtt_topics; /* allocated only for MQTT devices */
     haus_hap_dev_bindings_t *hap_bindings; /* allocated only for HAP devices */
+    haus_esphome_dev_binding_t *esphome_binding; /* allocated only for ESPHome devices */
     char name[HAUS_HUB_NAME_MAX];
     char room_id[HAUS_HUB_ROOM_ID_MAX];
     uint8_t channel;         /* relay/switch index or Tuya DP / Matter endpoint */
@@ -200,6 +204,12 @@ typedef struct {
     char mqtt_cmd_topic[HAUS_HUB_MQTT_TOPIC_MAX];
     char mqtt_level_cmd_topic[HAUS_HUB_MQTT_TOPIC_MAX];
     uint32_t mqtt_cap_mask;
+    bool has_esphome, esphome_has_psk;
+    uint8_t esphome_peer_idx, esphome_kind;
+    uint32_t esphome_key, esphome_cap_mask;
+    char esphome_password[32];
+    haus_esphome_client_t *esphome_session;
+    char ir_code[HAUS_ESPHOME_IR_CODE_MAX];
 } haus_hub_io_target_t;
 
 typedef struct {
@@ -221,6 +231,8 @@ typedef struct {
     uint8_t hap_peer_idx;
     uint8_t hap_ev_count;
     haus_hap_staged_ev_t hap_evs[HAUS_HAP_STAGED_EV_MAX];
+    bool esphome_session_opened, esphome_session_dropped, has_esphome_peer_idx;
+    uint8_t esphome_peer_idx;
 } haus_hub_io_result_t;
 
 typedef struct {
@@ -319,6 +331,9 @@ typedef struct {
     bool hap_id_ready;
     haus_hub_hap_slot_t *hap_peers;
     haus_hap_disc_cache_t *hap_disc;
+    haus_hub_esphome_slot_t *esphome_peers;
+    haus_ir_button_t *ir_buttons;
+    haus_ir_tx_ring_t *ir_tx_ring;
     haus_matter_port_t matter;
     haus_cluster_t *cluster;
     haus_hub_live_fn on_live;
@@ -437,6 +452,10 @@ uint32_t haus_hub_hap_poll_events(haus_hub_t *hub, uint64_t now_ms);
 /** Processes a discovered _hap._tcp mDNS advert (updates discovery cache, moved IP, c#, s#). */
 void haus_hub_hap_on_advert(haus_hub_t *hub, const haus_hap_advert_t *advert, const haus_net_addr_t *addr,
                             const char *name, uint64_t now_ms);
+uint32_t haus_hub_esphome_poll_events(haus_hub_t *hub, uint64_t now_ms);
+void haus_hub_esphome_on_advert(haus_hub_t *hub, const char *mac, const char *name, const haus_net_addr_t *addr, uint64_t now_ms);
+bool haus_hub_ir_button_upsert(haus_hub_t *hub, uint32_t button_id, uint32_t device_id, const char *name, const char *code, uint32_t *out_id);
+bool haus_hub_ir_button_delete(haus_hub_t *hub, uint32_t button_id);
 
 /** Loads or generates persistent Matter controller fabric_id and controller_node_id in domain store. */
 bool haus_hub_matter_fabric_get_or_create(haus_hub_t *hub, uint64_t *out_fabric_id,

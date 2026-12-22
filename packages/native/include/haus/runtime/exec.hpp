@@ -265,7 +265,7 @@ inline bool commitExecResultImpl(haus_hub_t &h, const haus_exec_dispatch_t &job,
         if (found && (snap.state == HAUS_ACT_ACKNOWLEDGED || snap.state == HAUS_ACT_CONFIRMED)) {
             ++h.cmd_ok_count;
             haus_poll_notify_command(&h.sched, job.device_id, nowMs);
-            if (dev && meta) {
+            if (dev && meta && job.command_id != HAUS_CMD_IR_TRANSMIT && job.command_id != HAUS_CMD_BUTTON_PRESS) {
                 recordDesiredOptimistic(h, *dev, *meta, job.command_id == HAUS_CMD_TOGGLE ? HAUS_CMD_SET_ON_OFF : job.command_id, job.arg_i32, nowMs);
                 emitLive(h, HAUS_LIVE_STATE_DELTA, job.device_id, "optimistic");
             }
@@ -327,6 +327,7 @@ inline bool commitExecResultImpl(haus_hub_t &h, const haus_exec_dispatch_t &job,
         h.mqtt_busy = false;
         if (h.mqtt_reset) releaseMqtt(h);
     }
+    finishEsphomeExecIo(h, res, nowMs);
     return true;
 }
 
@@ -385,10 +386,12 @@ inline haus_admit_result_t deviceAddImpl(haus_hub_t &h, const haus_hub_device_sp
 inline bool deviceRemoveImpl(haus_hub_t &h, std::uint32_t devId) {
     auto *dev = findDevice(h, devId);
     if (!dev || (h.commissioning_busy && isMatterProto(dev->proto))) return false;
-    const bool isHap = dev->proto == HAUS_PROTO_HAP_IP;
+    const bool isHap = dev->proto == HAUS_PROTO_HAP_IP, isEsp = dev->proto == HAUS_PROTO_ESPHOME;
     const int hapPeerIdx = isHap ? findHapPeerIndex(h, devId) : -1;
-    if (isHap && (h.commissioning_busy || (hapPeerIdx >= 0 && h.hap_peers != nullptr && h.hap_peers[hapPeerIdx].io_busy)))
-        return false; // Refuse removal while HAP session I/O or commissioning holds this peer.
+    const int espPeerIdx = isEsp ? findEsphomePeerIndex(h, devId) : -1;
+    if ((isHap && (h.commissioning_busy || (hapPeerIdx >= 0 && h.hap_peers && h.hap_peers[hapPeerIdx].io_busy))) ||
+        (isEsp && (h.commissioning_busy || (espPeerIdx >= 0 && h.esphome_peers && h.esphome_peers[espPeerIdx].io_busy))))
+        return false; // Refuse removal while peer session I/O or commissioning holds this peer.
     char key[24];
     makeIdKey(key, "dev:", devId);
     if (h.store.mounted && haus_domain_delete(&h.store, HAUS_REC_DEVICE, key, nullptr) != HAUS_STORE_OK)
@@ -413,6 +416,7 @@ inline bool deviceRemoveImpl(haus_hub_t &h, std::uint32_t devId) {
     }
     if (hadMqttTopics) mqttUnsubscribeDeviceTopics(h, devId, mqttCopy);
     if (isHap && !unpairHapDeviceOnRemove(h, devId, hapPeerIdx)) clean = false;
+    if (isEsp) cleanupEsphomeDeviceOnRemove(h, devId, espPeerIdx);
     emitLive(h, HAUS_LIVE_DEVICE_CHANGE, devId, "removed");
     bool nodeStillUsed = false;
     if (node != 0U) {

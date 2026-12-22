@@ -9,6 +9,7 @@
 #pragma once
 
 #include "haus/api/scenes.hpp"
+#include "haus/runtime/proto/esphome.hpp"
 
 #include <cstdint>
 #include <cstring>
@@ -151,6 +152,20 @@ inline void handleDeviceCommandEx(haus_hub_t &hub, std::uint32_t devId, const ha
     } else if (cmdStr != nullptr && (std::strcmp(cmdStr, "lock") == 0 || std::strcmp(cmdStr, "unlock") == 0)) {
         cmdId = HAUS_CMD_SET_LOCK;
         arg = std::strcmp(cmdStr, "lock") == 0 ? 1 : 0;
+    } else if (cmdStr != nullptr && (std::strcmp(cmdStr, "press") == 0 || std::strcmp(cmdStr, "button") == 0)) {
+        cmdId = HAUS_CMD_BUTTON_PRESS;
+        arg = 1;
+    } else if (cmdStr != nullptr && (std::strcmp(cmdStr, "ir_transmit") == 0 || std::strcmp(cmdStr, "transmit_ir") == 0)) {
+        cmdId = HAUS_CMD_IR_TRANSMIT;
+        if (body.hasInt("buttonId", valInt) && valInt > 0 && valInt <= INT32_MAX) {
+            arg = static_cast<std::int32_t>(valInt);
+        } else if (const char *irCode = body.str("code")) {
+            arg = hub_detail::stageDirectIrCode(hub, irCode);
+            if (arg == 0) { writeError(res, 400U, "invalid_ir_code"); return; }
+        } else {
+            writeError(res, 400U, "invalid_ir_code");
+            return;
+        }
     } else if (cmdStr && std::strcmp(cmdStr, "on_off") && std::strcmp(cmdStr, "setOnOff") && std::strcmp(cmdStr, "set_on_off")) {
         writeError(res, 400U, "unsupported_command");
         return;

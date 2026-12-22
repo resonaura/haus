@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "haus/api/commission_esphome.hpp"
 #include "haus/api/commission_hap.hpp"
 #include "haus/api/commission_matter.hpp"
 #include "haus/crypto/pairing.h"
@@ -108,11 +109,16 @@ HAUS_API_NOINLINE inline bool commissionPeer(haus_hub_t &hub, std::string_view m
         res.body_len = w.finish();
         return true;
     }
-    if (method == "POST" && (path == "/api/commissioning/hap" || path == "/api/commissioning/matter") &&
+    if (method == "POST" && (path == "/api/commissioning/hap" || path == "/api/commissioning/matter" ||
+                             path == "/api/commissioning/esphome") &&
         hub.commissioning_busy) {
         writeError(res, 409U, "commissioning_busy");
         return true;
     }
+    if (method == "POST" && path == "/api/commissioning/esphome") {
+        return handleEsphomeCommissionPost<CommissionLease>(hub, body, nowMs, res);
+    }
+    if (handleRemotesButtons(hub, method, path, body, res)) return true;
     if (method == "POST" && path == "/api/commissioning/matter") {
         return handleMatterCommissionPost<decltype(&claimPairing), CommissionLease>(hub, body, nowMs, res,
                                                                                     &claimPairing);

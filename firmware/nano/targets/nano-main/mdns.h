@@ -316,8 +316,7 @@ static __attribute__((noinline)) void haus_nano_mdns_poll(haus_hub_t *hub, Semap
             } else if (hub != NULL && n >= 12 && (rx[2] & 0x80U) != 0U) {
                 haus_mdns_service_t *svc = (haus_mdns_service_t *)calloc(1U, sizeof(haus_mdns_service_t));
                 haus_hap_advert_t adv;
-                if (svc && haus_mdns_parse_packet(rx, (size_t)n, 0U, svc) &&
-                    strstr(svc->service_name, "_hap._tcp") != NULL && haus_hap_advert_read(svc, &adv)) {
+                if (svc && haus_mdns_parse_packet(rx, (size_t)n, 0U, svc)) {
                     haus_net_addr_t addr = svc->addr_count > 0U ? svc->addrs[0] : (haus_net_addr_t){0};
                     if (addr.family == HAUS_ADDR_NONE) {
                         const uint8_t *b = (const uint8_t *)&src.sin_addr.s_addr;
@@ -325,9 +324,22 @@ static __attribute__((noinline)) void haus_nano_mdns_poll(haus_hub_t *hub, Semap
                     } else if (addr.port == 0U) {
                         addr.port = svc->port;
                     }
-                    if (hub_lock) xSemaphoreTake(hub_lock, portMAX_DELAY);
-                    haus_hub_hap_on_advert(hub, &adv, &addr, svc->service_name, now_ms);
-                    if (hub_lock) xSemaphoreGive(hub_lock);
+                    if (strstr(svc->service_name, "_hap._tcp") != NULL && haus_hap_advert_read(svc, &adv)) {
+                        if (hub_lock) xSemaphoreTake(hub_lock, portMAX_DELAY);
+                        haus_hub_hap_on_advert(hub, &adv, &addr, svc->service_name, now_ms);
+                        if (hub_lock) xSemaphoreGive(hub_lock);
+                    } else if (strstr(svc->service_name, "_esphomelib._tcp") != NULL) {
+                        char mac[24] = {0};
+                        for (uint8_t t = 0U; t < svc->txt_count; ++t) {
+                            if (strcmp(svc->txt[t].key, "mac") == 0) {
+                                strncpy(mac, svc->txt[t].val, sizeof(mac) - 1U);
+                                break;
+                            }
+                        }
+                        if (hub_lock) xSemaphoreTake(hub_lock, portMAX_DELAY);
+                        haus_hub_esphome_on_advert(hub, mac, svc->service_name, &addr, now_ms);
+                        if (hub_lock) xSemaphoreGive(hub_lock);
+                    }
                 }
                 free(svc);
             }

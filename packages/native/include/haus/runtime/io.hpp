@@ -14,6 +14,7 @@
 #include "haus/runtime/alloc.hpp"
 #include "haus/runtime/hub.hpp"
 #include "haus/runtime/hap_io.hpp"
+#include "haus/runtime/proto/esphome.hpp"
 
 #include <array>
 #include <cstdint>
@@ -90,11 +91,27 @@ inline bool snapshotIoTarget(const haus_hub_t &hub, std::uint32_t devId, haus_hu
         }
         out.mqtt_cap_mask = meta->mqtt_topics->cap_mask;
     }
+    if (dev->proto == HAUS_PROTO_ESPHOME && meta->esphome_binding != nullptr && hub.esphome_peers != nullptr) {
+        const int pidx = findEsphomePeerIndex(hub, devId);
+        if (pidx >= 0) {
+            const auto &ps = hub.esphome_peers[pidx];
+            out.has_esphome = true;
+            out.esphome_peer_idx = static_cast<std::uint8_t>(pidx);
+            out.esphome_kind = meta->esphome_binding->entity_kind;
+            out.esphome_key = meta->esphome_binding->entity_key;
+            out.esphome_cap_mask = meta->esphome_binding->cap_mask;
+            out.esphome_has_psk = ps.has_psk;
+            if (ps.has_psk) { std::memcpy(out.credential, ps.psk, 32U); out.has_credential = true; out.credential_len = 32U; }
+            if (ps.has_password) copyStr(out.esphome_password, sizeof out.esphome_password, ps.password);
+            out.esphome_session = ps.session;
+        }
+    }
     return true;
 }
 
 inline void zeroizeIoTarget(haus_hub_io_target_t &t) {
     crypto::zeroize(std::span<std::uint8_t>(t.credential, sizeof t.credential));
+    crypto::zeroize(std::span<std::uint8_t>(reinterpret_cast<std::uint8_t *>(t.esphome_password), sizeof t.esphome_password));
     crypto::zeroize(std::span<std::uint8_t>(t.hap_id.seed, sizeof t.hap_id.seed));
     crypto::zeroize(std::span<std::uint8_t>(reinterpret_cast<std::uint8_t *>(&t.hap_peer), sizeof t.hap_peer));
     t.valid = false;
@@ -121,7 +138,7 @@ inline haus_io_outcome_t execTargetCommandUnlocked(const haus_hub_io_target_t &t
                                                    haus_hub_io_result_t *res = nullptr) {
     if (!t.valid) return HAUS_IO_FAIL_PERMANENT;
     const bool isMatter = isMatterProto(t.proto);
-    if (!isMatter && t.proto != HAUS_PROTO_HAP_IP && t.proto != HAUS_PROTO_MQTT &&
+    if (!isMatter && t.proto != HAUS_PROTO_HAP_IP && t.proto != HAUS_PROTO_MQTT && t.proto != HAUS_PROTO_ESPHOME &&
         ((cmdId == HAUS_CMD_SET_LEVEL && t.proto != HAUS_PROTO_WLED_HTTP) ||
          (cmdId != HAUS_CMD_SET_LEVEL && cmdId != HAUS_CMD_SET_ON_OFF && cmdId != HAUS_CMD_TOGGLE)))
         return HAUS_IO_FAIL_PERMANENT;
@@ -221,15 +238,7 @@ inline haus_io_outcome_t execTargetCommandUnlocked(const haus_hub_io_target_t &t
         const std::uint8_t ac[3] = {0x01U, 0x30U, 0x01U};
         return haus_echonet_set_power(&t.policy, &t.addr, ac, on, ioMs) ? HAUS_IO_ACK : HAUS_IO_TIMEOUT_AMBIGUOUS;
     }
-    case HAUS_PROTO_ESPHOME: {
-        haus_esphome_client_t cli{};
-        haus_esphome_init(&cli);
-        const std::uint8_t *psk = (t.has_credential && t.credential_len == 32U) ? t.credential : nullptr;
-        if (!haus_esphome_connect(&cli, &t.policy, &t.addr, "haus-hub", psk, ioMs)) return HAUS_IO_FAIL_BEFORE_SEND;
-        const bool ok = haus_esphome_switch_cmd(&cli, static_cast<std::uint32_t>(t.channel), on);
-        haus_esphome_close(&cli);
-        return ok ? HAUS_IO_ACK : HAUS_IO_TIMEOUT_AMBIGUOUS;
-    }
+    case HAUS_PROTO_ESPHOME: return execEsphomeCommandUnlocked(t, cmdId, arg, ioMs, res);
     case HAUS_PROTO_MQTT: {
         if (!t.has_mqtt_topic) return HAUS_IO_FAIL_PERMANENT;
         if (!t.mqtt_session || !t.mqtt_session->connected) return HAUS_IO_FAIL_BEFORE_SEND;
@@ -343,6 +352,7 @@ inline haus_io_outcome_t pollTargetUnlocked(const haus_hub_io_target_t &t, haus_
         break;
     case HAUS_PROTO_MQTT:
         return (t.mqtt_session != nullptr && t.mqtt_session->connected) ? HAUS_IO_ACK : HAUS_IO_FAIL_BEFORE_SEND;
+    case HAUS_PROTO_ESPHOME: return pollEsphomeTargetUnlocked(t, res);
     default: return HAUS_IO_FAIL_PERMANENT;
     }
     return ok ? HAUS_IO_CONFIRMED : HAUS_IO_TIMEOUT_AMBIGUOUS;

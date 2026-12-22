@@ -22,16 +22,10 @@ namespace {
 using namespace haus::sched_detail;
 namespace journal = haus::sched_journal;
 
-constexpr std::uint16_t kCmdSetOnOff = 1U;
-constexpr std::uint16_t kCmdSetLevel = 2U;
-constexpr std::uint16_t kCmdToggle = 3U;
-constexpr std::uint16_t kCmdSetColorTemp = 4U;
-constexpr std::uint16_t kCmdSetColorHsv = 5U;
-constexpr std::uint16_t kCmdSetCoverPos = 6U;
-constexpr std::uint16_t kCmdSetThermostatTemp = 7U;
-constexpr std::uint16_t kCmdSetThermostatMode = 8U;
-constexpr std::uint16_t kCmdSetFanSpeed = 9U;
-constexpr std::uint16_t kCmdSetLock = 10U;
+constexpr std::uint16_t kCmdSetOnOff = 1U, kCmdSetLevel = 2U, kCmdToggle = 3U, kCmdSetColorTemp = 4U;
+constexpr std::uint16_t kCmdSetColorHsv = 5U, kCmdSetCoverPos = 6U, kCmdSetThermostatTemp = 7U;
+constexpr std::uint16_t kCmdSetThermostatMode = 8U, kCmdSetFanSpeed = 9U, kCmdSetLock = 10U;
+constexpr std::uint16_t kCmdButtonPress = 11U, kCmdIrTransmit = 12U;
 
 static_assert(sizeof(haus_action_t) <= 80U, "haus_action_t must remain compact for WROOM RAM");
 static_assert(sizeof(haus_exec_device_t) <= 48U, "haus_exec_device_t must remain compact");
@@ -52,6 +46,8 @@ haus_idempotency_t haus_exec_classify_command(uint16_t command_id) {
     case kCmdSetFanSpeed:
     case kCmdSetLock: return HAUS_IDEMP_SAFE_REPEAT;
     case kCmdToggle: return HAUS_IDEMP_NON_IDEMPOTENT;
+    case kCmdButtonPress:
+    case kCmdIrTransmit: return HAUS_IDEMP_IRREVERSIBLE;
     default: return HAUS_IDEMP_NON_IDEMPOTENT;
     }
 }

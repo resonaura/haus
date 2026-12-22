@@ -24,6 +24,7 @@
 #include <array>
 #include <cassert>
 #include <chrono>
+#include <csignal>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -377,6 +378,7 @@ void testSharedSessionDiscoveryRetentionRecoveryAndCleanup() {
 } // namespace
 
 int main() {
+    std::signal(SIGPIPE, SIG_IGN);
     testTlsVerificationAndFailClosed();
     testSharedSessionDiscoveryRetentionRecoveryAndCleanup();
     std::printf("mqtt lifecycle: PASS (TLS CA/pin/SNI fail-closed, LWT/birth, non-blocking poll, keepalive, DUP dedup, discovery+camera refusal, UNSUBSCRIBE, reboot)\n");

@@ -341,7 +341,9 @@ HAUS_API_NOINLINE void handleJsonApi(haus_hub_t &hub, std::string_view method, s
             const haus_local_device_t *dev = nullptr;
             for (const auto &d : hub.devices.slots)
                 if (d.in_use != 0U && d.device_id == s.endpoint_id) { dev = &d; break; }
-            const bool isTypedProto = dev != nullptr && (isMatterDevice(dev->proto) || (dev->proto == HAUS_PROTO_HAP_IP && m != nullptr && m->hap_bindings != nullptr));
+            const bool isTypedProto = dev != nullptr && (isMatterDevice(dev->proto) ||
+                (dev->proto == HAUS_PROTO_HAP_IP && m != nullptr && m->hap_bindings != nullptr) ||
+                (dev->proto == HAUS_PROTO_ESPHOME && m != nullptr && m->esphome_binding != nullptr));
             const std::uint32_t caps = dev != nullptr ? effectiveCapsFor(*dev, m) : haus::matter::kCapOnOff;
             const bool optOn = m != nullptr && (m->optimistic_mask & (1U << HAUS_PROP_ON_OFF)) != 0U;
             const bool desOn = m != nullptr && (m->desired_mask & (1U << HAUS_PROP_ON_OFF)) != 0U

@@ -418,6 +418,7 @@ export function buildCases(root: string, cc: string, cxx: string): Case[] {
       ['hub', 'tests/hub/vertical.cpp'],
       ['matter-lifecycle', 'tests/matter/lifecycle.cpp'],
       ['hap-lifecycle', 'tests/hap/lifecycle.cpp'],
+      ['esphome-lifecycle', 'tests/esphome/lifecycle.cpp'],
     ].map(([name, src]) => ({
       name,
       compiler: cxx,

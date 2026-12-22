@@ -67,7 +67,7 @@ inline AuthLevel classifyRoute(std::string_view method, std::string_view path) {
         "/api/states",       "/api/devices",           "/api/endpoints",    "/api/rooms",
         "/api/groups",       "/api/scenes",            "/api/automations",  "/api/automations/history",
         "/api/schedules",    "/api/preferences",       "/api/sync/heads",   "/api/sync/changes",
-        "/api/sync/snapshot","/api/actions",
+        "/api/sync/snapshot","/api/actions",           "/api/remotes/buttons",
     };
     if (method == "GET" &&
         (svInList(path, kGuestGet, sizeof kGuestGet / sizeof kGuestGet[0]) || startsWith(path, "/api/actions/")))

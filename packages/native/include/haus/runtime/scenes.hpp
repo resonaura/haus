@@ -3,6 +3,7 @@
 
 #include "haus/runtime/hap_io.hpp"
 #include "haus/runtime/hub.h"
+#include "haus/runtime/proto/esphome.hpp"
 #include "haus/sched/policy.hpp"
 
 #include <cstdint>
@@ -129,6 +130,10 @@ inline bool sessionReady(void *ctx, const haus_action_t *a) {
     auto &h = *static_cast<haus_hub_t *>(ctx);
     // Single MQTT broker socket and one outstanding controller operation in the IDF adapter.
     if (a->lane == HAUS_LANE_MQTT) return !h.mqtt_busy;
+    if (a->lane == HAUS_LANE_LAN && h.esphome_peers != nullptr) {
+        const int ep = findEsphomePeerIndex(h, a->device_id);
+        if (ep >= 0 && h.esphome_peers[ep].io_busy) return false;
+    }
     if (a->lane == HAUS_LANE_HAP) {
         if (h.hap_peers != nullptr) {
             const int pidx = findHapPeerIndex(h, a->device_id);
