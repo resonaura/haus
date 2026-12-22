@@ -52,7 +52,7 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "tv": "EXPO_TV=1 expo start",
+    "tv": "node scripts/tv.ts",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint --deny-warnings ."
   },

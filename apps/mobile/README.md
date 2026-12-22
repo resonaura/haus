@@ -24,8 +24,8 @@ Build and run a native development client with `pnpm mobile:run:ios` or `pnpm mo
 The same project builds an app for a TV when `EXPO_TV=1` is set. React Native comes from `react-native-tvos`, which is React Native itself with the focus and the remote of a TV, so the phone app is built from it as well.
 
 ```sh
-EXPO_TV=1 pnpm --filter @haus/mobile exec expo prebuild --clean
-EXPO_TV=1 pnpm --filter @haus/mobile exec expo run:android   # or run:ios for an Apple TV
+pnpm --filter @haus/mobile tv prebuild --clean
+pnpm --filter @haus/mobile tv run:android   # or run:ios for an Apple TV
 ```
 
 - `name.tv.ts` stands for `name.ts` in that build, and `name.ios.tv.ts` for both on an Apple TV. A TV starts in `src/entry/index.tv.tsx` and contains neither Expo Router nor the audio of a phone.
