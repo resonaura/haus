@@ -30,7 +30,7 @@ import {
   type StatisticsRequest,
 } from '@haus/ui/components';
 import type { HapticPort } from '@kgx/haptics';
-import type { UiContentHost, UiHostAdapter } from '@kgx/host';
+import type { PortalPort, UiContentHost, UiHostAdapter } from '@kgx/host';
 import type { AdaptiveSource, DesktopWindowControlsMode } from '@kgx/ui';
 import type {
   CameraClientApi,
@@ -113,6 +113,8 @@ export interface ClientHomeWorkspaceProps {
   readonly viewportSize: { readonly width: number; readonly height: number };
   readonly host?: UiHostAdapter;
   readonly contentHost?: UiContentHost;
+  /** Where dialogs are drawn when the host needs a window of its own for them. */
+  readonly portal?: PortalPort;
   /** Safe areas, keyboard, text scale and input of the device; a browser is read by itself. */
   readonly adaptive?: AdaptiveSource;
   readonly rendererName?: string;

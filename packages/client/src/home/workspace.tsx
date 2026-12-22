@@ -304,6 +304,7 @@ export function ClientHomeWorkspace(props: ClientHomeWorkspaceProps) {
       host={props.host}
       contentHost={contentHost}
       adaptive={props.adaptive}
+      portal={props.portal}
       mode={dark ? 'dark' : 'light'}
       liquidGlass={preferences.liquidGlass}
       reducedTransparency={reducedTransparency}

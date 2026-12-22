@@ -5,7 +5,7 @@ import { colorToken, corners, insets, mixColor, pct, px, rgba, transparentColor 
 import { SolidMaterial } from '@kgx/ir';
 import type { UiMotionSpec } from '@kgx/ir';
 import { useKgxUi } from '@kgx/ui';
-import { Box, Pressable, Row, ScrollView, Stack, Text } from '@kgx/ui';
+import { Box, Pressable, Row, SafeAreaTaken, ScrollView, Stack, Text, useAdaptive } from '@kgx/ui';
 import { resolveColorToCss } from '@kgx/host';
 import { SCROLL_SHADOW_PRESETS } from '@kgx/host';
 import {
@@ -119,6 +119,9 @@ export function SidebarLayout<Route extends string>({
       windowControls ?? (trafficLights ? 'left' : 'none'),
       fullscreen,
     ) === 'left';
+  const safeTop = useAdaptive((environment) => environment.safeArea.top);
+  const safeLeft = useAdaptive((environment) => environment.safeArea.left);
+  const safeBottom = useAdaptive((environment) => environment.safeArea.bottom);
   const handleHeightPx = hasLeftControls
     ? DESKTOP_SIDEBAR_CHROME.handleHeightPx
     : DESKTOP_SIDEBAR_CHROME.fullscreenHandleHeightPx;
@@ -185,9 +188,10 @@ export function SidebarLayout<Route extends string>({
         gapPx={0}
         style={{
           layout: {
-            width: px(sidebarWidth),
+            width: px(sidebarWidth + safeLeft),
             flexShrink: 0,
             overflow: 'hidden',
+            padding: insets(safeTop, 0, safeBottom, safeLeft),
           },
           material: backedByWindow ? undefined : new SolidMaterial(colorToken('surfaceSecondary')),
         }}
@@ -458,7 +462,7 @@ export function SidebarLayout<Route extends string>({
           material: new SolidMaterial(colorToken('canvas')),
         }}
       >
-        {children}
+        <SafeAreaTaken edges={['left']}>{children}</SafeAreaTaken>
       </Box>
     </Row>
   );
