@@ -359,7 +359,7 @@ export function DesktopTopbar({
           }}
           onActivate={onSettings}
         >
-          <Text tone="primary" size={12.5} weight={600} style={{ typography: { lineHeight: 1 } }}>
+          <Text tone="primary" size={12.5} weight={600}>
             {userName?.slice(0, 1) ?? 'H'}
           </Text>
           <GlassRim preset="circle" radiusPx={13.5} opacity={0.74} />

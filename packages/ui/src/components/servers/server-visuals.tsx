@@ -31,12 +31,13 @@ import { resolveColorToCss } from '@kgx/host';
 export { computeServiceUsageScore };
 
 const GAUGE_DIAMETER = 26.5;
+const GAUGE_CENTER_Y = 15.2;
 const GAUGE_STROKE = GAUGE_DIAMETER * (18 / 230);
 const GAUGE_RADIUS = (GAUGE_DIAMETER - GAUGE_STROKE) / 2;
 
 function gaugePoint(degrees: number): string {
   const radians = (degrees * Math.PI) / 180;
-  return `${(16 + Math.cos(radians) * GAUGE_RADIUS).toFixed(2)},${(15.2 + Math.sin(radians) * GAUGE_RADIUS).toFixed(2)}`;
+  return `${(16 + Math.cos(radians) * GAUGE_RADIUS).toFixed(2)},${(GAUGE_CENTER_Y + Math.sin(radians) * GAUGE_RADIUS).toFixed(2)}`;
 }
 
 export function duoUsageArc(progress: number): string {
@@ -55,7 +56,7 @@ export const DUO_USAGE_GEOMETRY = {
     const angle = ((29.9 + (120.2 * index) / 5) * Math.PI) / 180;
     return {
       x: 16 + Math.cos(angle) * GAUGE_RADIUS,
-      y: 15.2 + Math.sin(angle) * GAUGE_RADIUS,
+      y: GAUGE_CENTER_Y + Math.sin(angle) * GAUGE_RADIUS,
     };
   }),
   inactiveOpacity: 0.3,
@@ -211,8 +212,7 @@ export function ServerUsageGauge({
         height={size}
         fill="none"
         ariaHidden
-        stroke={strokeColor}
-        strokeWidth={DUO_USAGE_GEOMETRY.stroke}
+        // No stroke for the whole drawing: the memory dots would take it and grow.
         paths={[
           {
             d: DUO_USAGE_GEOMETRY.arc,
@@ -265,7 +265,13 @@ export function ServerUsageGauge({
           style={{
             layout: {
               position: 'absolute',
-              inset: { top: px(0), right: px(0), bottom: px(3), left: px(0) },
+              // The arc is drawn around a point above the middle of the box.
+              inset: {
+                top: px(0),
+                right: px(0),
+                bottom: px(size * (1 - 2 * (GAUGE_CENTER_Y / 32))),
+                left: px(0),
+              },
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
