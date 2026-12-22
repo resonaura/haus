@@ -8,29 +8,13 @@ import {
 } from '@haus/client/session';
 import { CapabilityNegotiator, createKvCapabilityCache } from '@haus/core/capabilities';
 import { embeddedOperation } from '@haus/core/hub';
-import { orderClusterCandidateUrls } from '@haus/core/pairing';
 import { KvSyncReplicaStore, type KeyValuePersistence } from '@haus/core/sync';
-import type { MobileHubSessionManager } from '../auth/hub-session.js';
-import { toBase64 } from '../storage/base64.js';
+import { createHubCameras } from './cameras.js';
 import { describeError } from './errors.js';
 import type { MobileHome } from './contract.js';
+import { createHubApi, type MobileHubFetch, type MobileHubSessionPort } from './request.js';
 
-export type MobileHubSessionPort = Pick<
-  MobileHubSessionManager,
-  'bearer' | 'getSession' | 'reconnect' | 'logout'
-> &
-  Partial<Pick<MobileHubSessionManager, 'pinned' | 'status'>>;
-
-export type MobileHubFetch = (
-  url: string,
-  init?: {
-    method?: string;
-    headers?: Record<string, string>;
-    body?: string;
-  },
-) => Promise<
-  Pick<Response, 'ok' | 'status' | 'json'> & Partial<Pick<Response, 'headers' | 'arrayBuffer'>>
->;
+export type { MobileHubFetch, MobileHubSessionPort };
 
 export interface MobileHubOptions {
   readonly fetchFn?: MobileHubFetch;
@@ -41,75 +25,9 @@ export interface MobileHubOptions {
   readonly persistence?: KeyValuePersistence;
 }
 
-type Init = { method?: string; body?: unknown };
-
 const POLL_MS = 4_000;
 /** A hub in firmware announces changes without data and sends no idle notices. */
 const EMBEDDED_CHECK_MS = 30_000;
-
-const httpError = (status: number) => Object.assign(new Error(`HTTP ${status}`), { status });
-
-/** One authenticated request, tried at every address of the cluster when it changes nothing. */
-function createHubApi(manager: MobileHubSessionPort, send: MobileHubFetch) {
-  const { pinned } = manager;
-  const sessionId = manager.getSession()?.sessionId;
-  const request = async (
-    path: string,
-    { method = 'GET', body }: Init,
-    headers: Record<string, string>,
-    retry: boolean,
-  ): Promise<Awaited<ReturnType<MobileHubFetch>>> => {
-    const active = manager.bearer();
-    if (!active) throw new Error('offline');
-    const reads = method === 'GET';
-    let failure: unknown = new Error('offline');
-    for (const base of orderClusterCandidateUrls(active.url, active.clusterUrls)) {
-      let response: Awaited<ReturnType<MobileHubFetch>>;
-      try {
-        response = await send(`${base}${path}`, {
-          method,
-          headers: {
-            authorization: `Bearer ${active.token}`,
-            ...headers,
-            ...(body === undefined ? {} : { 'content-type': 'application/json' }),
-          },
-          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        });
-      } catch (error) {
-        // The hub may have acted on a command before the link broke. Only reads go elsewhere.
-        if (!reads) throw error;
-        failure = error;
-        continue;
-      }
-      if (response.status === 401 && retry && (await manager.reconnect())) {
-        if (pinned && manager.getSession()?.sessionId !== sessionId)
-          throw new Error('session_changed');
-        // A refused request was not carried out, so sending it with the new token is safe.
-        return request(path, { method, body }, headers, false);
-      }
-      return response;
-    }
-    throw failure;
-  };
-  return {
-    request,
-    async image(id: string): Promise<string | null> {
-      const path = `/api/cameras/${encodeURIComponent(id)}/snapshot`;
-      const response = await request(path, {}, {}, true);
-      const type = response.headers?.get('content-type')?.split(';')[0] ?? '';
-      if (!response.ok || !response.arrayBuffer || !/^image\/(jpeg|png|webp)$/.test(type))
-        return null;
-      return `data:${type};base64,${toBase64(new Uint8Array(await response.arrayBuffer()))}`;
-    },
-    async json(path: string, init: Init = {}): Promise<unknown> {
-      const response = await request(path, init, {}, true);
-      if (response.status === 204) return null;
-      if (response.ok) return response.json();
-      const detail = await response.json().catch(() => undefined);
-      throw Object.assign(httpError(response.status), { detail });
-    },
-  };
-}
 
 /** The home of a signed-in hub session, on the shared client engine. */
 export function openMobileHub(
@@ -187,6 +105,8 @@ export function openMobileHub(
     clearInterval(poll);
     poll = ms && foreground ? setInterval(() => void home.refresh(false), ms) : undefined;
   };
+  // A hub in firmware has no cameras, so nothing about them exists in its home.
+  const cameras = pinned ? undefined : createHubCameras(api);
   const live = new HubLiveChannel({
     open: pinned?.open ?? options.openLiveSocket,
     compact: !!pinned,
@@ -213,7 +133,7 @@ export function openMobileHub(
       return name;
     },
     embedded: !!pinned,
-    ...(pinned ? {} : { api: api.json, cameraSnapshot: api.image }),
+    ...(pinned ? {} : { api: api.json, cameras }),
     async open() {
       await capabilities.restore().catch(() => undefined);
       await home.restore();
@@ -231,6 +151,7 @@ export function openMobileHub(
         if (home.getSnapshot().snapshot) void home.refresh();
       } else {
         live.stop();
+        cameras?.close();
         pollEvery(undefined);
         void home.remember();
       }
@@ -243,6 +164,7 @@ export function openMobileHub(
     close() {
       foreground = false;
       live.stop();
+      cameras?.close();
       pollEvery(undefined);
       home.dispose();
     },

@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { AppState, BackHandler, Linking, useColorScheme, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { createCameraClientApi } from '@haus/client/camera';
 import {
   ClientHomeWorkspace,
   ClientLiveHome,
@@ -17,6 +16,7 @@ import { encodeHomeKitQr, encodeQrPayload } from '@haus/client/qr';
 import { UniversalMediaWorkspace, type HomeRoute } from '@haus/ui/components';
 import { NativeAdaptiveSource, nativePortal, REACT_NATIVE_HOST } from '@kgx/renderer-mobile';
 import appManifest from '../../package.json';
+import { HubCameraVideo } from '../media/camera-video';
 import { useMobileMediaWorkspaceProps } from '../media/session-bridge';
 import { mobileHaptics } from '../platform/haptics';
 import type { MobileRuntime } from './runtime';
@@ -150,13 +150,8 @@ function LiveHome({
   readonly place: Place;
   readonly context: ClientLiveWorkspaceRenderContext;
 }) {
-  const { home } = runtime;
+  const { home, cameras } = runtime;
   const { snapshot, preferences } = workspace;
-  const cameraApi = useMemo(
-    () => createCameraClientApi(runtime.createCameraViewer, key, { encodeQr: encodeQrPayload }),
-    [key, runtime],
-  );
-  useEffect(() => () => cameraApi.clear(), [cameraApi]);
   return (
     <ClientHomeWorkspace
       key={key}
@@ -164,7 +159,6 @@ function LiveHome({
       {...device}
       {...place}
       {...workspace}
-      cameraApi={runtime.request ? cameraApi : undefined}
       registry={runtime.registry}
       alertsTransport={runtime.alertsTransport}
       management={runtime.managementPort}
@@ -174,6 +168,9 @@ function LiveHome({
       serversPort={home?.serversPort}
       brandIcons={home?.brandIcons}
       fetchCameraSnapshot={runtime.readCameraSnapshot}
+      renderCameraVideo={
+        cameras && ((video) => <HubCameraVideo key={video.id} {...video} cameras={cameras} />)
+      }
       onApplySceneEntities={runtime.applySceneEntities}
       renderAudioWorkspace={() => (
         <AudioWorkspace runtime={runtime} snapshot={snapshot} preferences={preferences} />
@@ -216,7 +213,8 @@ export function MobileApp({
   const place = useMemo(() => ({ requestedRoute, onRouteChange }), [requestedRoute, onRouteChange]);
 
   useEffect(() => {
-    const follow = (state: string | null | undefined) => runtime.setActive(state === 'active');
+    // iOS is 'inactive' under a notification or the app switcher, and the home stays in view.
+    const follow = (state: string | null | undefined) => runtime.setActive(state !== 'background');
     follow(AppState.currentState);
     const subscription = AppState.addEventListener('change', follow);
     return () => subscription.remove();
@@ -230,6 +228,8 @@ export function MobileApp({
       runtime={runtime}
       haptics={mobileHaptics}
       openExternal={platform.openExternal}
+      streams={runtime.cameras?.streams}
+      encodeQr={encodeQrPayload}
       // Searching asks for access to the local network, so it waits for the person to want it.
       autoScan={false}
       onExploreDemo={explore}

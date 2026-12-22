@@ -8,6 +8,7 @@
 import { useEffect, useRef } from 'react';
 import Hls from 'hls.js';
 import type { CameraModalVideoProps } from '@haus/client/camera';
+import { cameraLivePath, cameraRecordingPath } from '@haus/client/session';
 import { CameraVideo, cameraStageMediaStyle } from '@haus/ui/components';
 
 /**
@@ -33,10 +34,8 @@ export function WebCameraVideo({
   const callbacksRef = useRef({ onAudioState, onError });
   callbacksRef.current = { onAudioState, onError };
 
-  const recordingSrc = recording
-    ? `/api/events/${encodeURIComponent(recording.id)}/video${spec.original ? '?format=1&original=1' : ''}`
-    : undefined;
-  const liveSrc = `/api/cameras/${encodeURIComponent(cameraId)}/live/index.m3u8`;
+  const recordingSrc = recording ? cameraRecordingPath(recording.id, spec.original) : undefined;
+  const liveSrc = cameraLivePath(cameraId);
 
   useEffect(() => {
     const video = videoRef.current;

@@ -98,9 +98,12 @@ export class MobileRuntime implements ClientLiveHomeRuntime {
         api(path, { method, body }))
     );
   }
+  get cameras() {
+    return this.current?.cameras;
+  }
   report = (error: unknown): void => this.update({ error: describeError(error) });
   readCameraSnapshot = async (id: string): Promise<CameraPreviewSnapshot | null> =>
-    (this.home?.connected && (await this.current?.cameraSnapshot?.(id).catch(() => null))) || null;
+    (this.home?.connected && (await this.current?.cameras?.snapshot(id).catch(() => null))) || null;
 
   private update(patch: Partial<ClientLiveHomeState>): void {
     if (this.disposed) return;

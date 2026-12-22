@@ -37,7 +37,10 @@ import { HubProviders } from './providers.js';
 
 const DEVICES_STALE_MS = 30_000;
 
-export type HubApi = (path: string, init?: { method?: string; body?: unknown }) => Promise<unknown>;
+export type HubApi = (
+  path: string,
+  init?: { method?: string; body?: unknown; signal?: AbortSignal },
+) => Promise<unknown>;
 
 /** What a platform brings: a signed-in way to the hub, storage and the facts of the session. */
 export interface HubHomePort {

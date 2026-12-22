@@ -6,15 +6,11 @@
  */
 
 import type { CameraHttpViewer, CameraStreamPort } from '@haus/client/camera';
+import { createPlayerCameraStreams } from '@haus/client/session';
 import type { CameraPreviewSnapshot } from '@haus/core/transport';
 import type { WebHubTransport } from '../api/client.js';
 
 const SNAPSHOT_CACHE_TTL_MS = 10_000;
-
-function createLeaseId(): string {
-  if (typeof globalThis.crypto?.randomUUID === 'function') return globalThis.crypto.randomUUID();
-  return `lease-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-}
 
 function blobToDataUri(blob: Blob): Promise<string> {
   return new Promise<string>((resolve, reject) => {
@@ -43,50 +39,10 @@ export interface WebMediaClient {
 export function createWebMediaClient(transport: WebHubTransport): WebMediaClient {
   const snapshotCache = new Map<string, { readonly uri: string; readonly at: number }>();
 
-  const lease = (id: string, active: boolean, preview: boolean, signal: AbortSignal) => {
-    const owner = createLeaseId();
-    let released = false;
-    const stop = () => {
-      if (released) return;
-      released = true;
-      signal.removeEventListener('abort', stop);
-      void transport
-        .api(`/api/cameras/${encodeURIComponent(id)}/warm`, {
-          method: 'POST',
-          body: { owner, active: false, preview: false },
-        })
-        .catch(() => undefined);
-    };
-    signal.addEventListener('abort', stop, { once: true });
-    void transport
-      .api(`/api/cameras/${encodeURIComponent(id)}/warm`, {
-        method: 'POST',
-        body: { owner, active, preview },
-      })
-      .catch(() => undefined);
-    return stop;
-  };
-
-  const unsupportedFrames = () => ({
-    [Symbol.asyncIterator]: () => ({
-      next: () => Promise.reject(new Error('Web camera playback uses browser video elements.')),
-    }),
+  const streams = createPlayerCameraStreams({
+    api: (path, init) => transport.api(path, init),
+    image: async (path, signal) => blobToDataUri(await transport.fetchBlob(path, signal)),
   });
-
-  const streams: CameraStreamPort = {
-    hold: (_hub, id, signal) => lease(id, true, false, signal),
-    prewarm: (_hub, id, signal) => lease(id, true, true, signal),
-    open: unsupportedFrames,
-    openRecording: unsupportedFrames,
-    thumbnail: async (_hub, eventId, signal) => {
-      const blob = await transport.fetchBlob(
-        `/api/events/${encodeURIComponent(eventId)}/thumbnail`,
-        signal,
-      );
-      return blobToDataUri(blob);
-    },
-    talk: () => undefined,
-  };
 
   return {
     streams,
@@ -111,6 +67,7 @@ export function createWebMediaClient(transport: WebHubTransport): WebMediaClient
       }
     },
     clearCache() {
+      streams.close();
       snapshotCache.clear();
     },
   };

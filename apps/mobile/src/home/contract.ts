@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { HomeController, HubApi } from '@haus/client/session';
+import type { MobileCameras } from './cameras.js';
 
 /** One open home, whichever kind of server it is on. */
 export interface MobileHome {
@@ -17,5 +18,5 @@ export interface MobileHome {
   signOut(): Promise<void>;
   /** The hub's own API, for cameras and media. A direct Home Assistant has none. */
   readonly api?: HubApi;
-  cameraSnapshot?(id: string): Promise<string | null>;
+  readonly cameras?: MobileCameras;
 }
