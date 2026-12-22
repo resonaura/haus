@@ -18,9 +18,11 @@ import { ICON_APPEARANCES, ICON_TINT_COLORS, ICON_VARIATIONS } from '@haus/icons
 import {
   BridgeSuggestionsPanel,
   HapticSettingsPanel,
+  HomesPanel,
   IconStylePanel,
   LiquidGlassSettingsPanel,
   SettingsPanel,
+  type DeviceHomesPort,
   type HomeKitBridgeQrSvg,
   type SettingsDestination,
 } from '../../settings/index.js';
@@ -31,6 +33,8 @@ export interface HomeSessionStatusInfo extends HubSecuritySnapshot {
   readonly kind?: 'haus-hub' | 'home-assistant';
   readonly statusText: string;
   readonly syncStatus: 'syncing' | 'synced' | 'offline';
+  /** The homes of this device, where it can have more than one. */
+  readonly homes?: DeviceHomesPort;
 }
 
 function makeDemoBridge(
@@ -251,99 +255,102 @@ export function ConnectedSettingsView({
         </>
       }
       extra={
-        shouldLoadBridges ? (
-          <BridgeSuggestionsPanel
-            status={bridgeState.status}
-            bridges={bridgeState.workspace.bridges}
-            eligibleDevices={bridgeState.workspace.eligibleDevices}
-            suggestions={bridgeState.workspace.suggestions}
-            busy={bridgeBusy}
-            error={bridgeError}
-            encodeQr={encodeQr}
-            onRetry={() => setBridgeAttempt((previous) => previous + 1)}
-            onCreateBridge={async (input) => {
-              if (demo) {
-                const created = makeDemoBridge(
-                  input.name,
-                  input.deviceIds,
-                  bridgeState.workspace,
-                  demoBridges.length + 1,
-                );
-                const selectedSet = new Set(input.deviceIds);
-                setDemoBridges((prev) => [
-                  ...prev.map((b) => ({
-                    ...b,
-                    devices: b.devices.filter((d) => !selectedSet.has(d.id)),
-                  })),
-                  created,
-                ]);
-                return created;
-              }
-              if (!management) return undefined;
-              return runBridgeMutation(
-                () => createHomeKitBridge(management, input),
-                'Could not create Apple Home bridge.',
-              );
-            }}
-            onUpdateBridge={async (bridgeId, patch) => {
-              if (demo) {
-                const selectedIds = patch.deviceIds;
-                const selectedSet = selectedIds ? new Set(selectedIds) : undefined;
-                setDemoBridges((prev) =>
-                  prev.map((b) => {
-                    if (b.id !== bridgeId) {
-                      return selectedSet
-                        ? { ...b, devices: b.devices.filter((d) => !selectedSet.has(d.id)) }
-                        : b;
-                    }
-                    const nextDevices = selectedIds
-                      ? bridgeState.workspace.eligibleDevices
-                          .filter((d) => selectedIds.includes(d.id))
-                          .map((d) => ({ id: d.id, name: d.name, serviceType: d.serviceType }))
-                      : b.devices;
-                    return {
+        <>
+          {!demo && sessionMeta?.homes && <HomesPanel {...sessionMeta.homes} busy={disabled} />}
+          {shouldLoadBridges ? (
+            <BridgeSuggestionsPanel
+              status={bridgeState.status}
+              bridges={bridgeState.workspace.bridges}
+              eligibleDevices={bridgeState.workspace.eligibleDevices}
+              suggestions={bridgeState.workspace.suggestions}
+              busy={bridgeBusy}
+              error={bridgeError}
+              encodeQr={encodeQr}
+              onRetry={() => setBridgeAttempt((previous) => previous + 1)}
+              onCreateBridge={async (input) => {
+                if (demo) {
+                  const created = makeDemoBridge(
+                    input.name,
+                    input.deviceIds,
+                    bridgeState.workspace,
+                    demoBridges.length + 1,
+                  );
+                  const selectedSet = new Set(input.deviceIds);
+                  setDemoBridges((prev) => [
+                    ...prev.map((b) => ({
                       ...b,
-                      name: patch.name ?? b.name,
-                      devices: nextDevices,
-                    };
-                  }),
+                      devices: b.devices.filter((d) => !selectedSet.has(d.id)),
+                    })),
+                    created,
+                  ]);
+                  return created;
+                }
+                if (!management) return undefined;
+                return runBridgeMutation(
+                  () => createHomeKitBridge(management, input),
+                  'Could not create Apple Home bridge.',
                 );
-                return undefined;
-              }
-              if (!management) return undefined;
-              return runBridgeMutation(
-                () => updateHomeKitBridge(management, bridgeId, patch),
-                'Could not update Apple Home bridge.',
-              );
-            }}
-            onResetBridge={async (bridgeId) => {
-              if (demo) {
-                setDemoBridges((prev) =>
-                  prev.map((b) =>
-                    b.id === bridgeId ? { ...b, paired: false, pin: '842-19-603' } : b,
-                  ),
+              }}
+              onUpdateBridge={async (bridgeId, patch) => {
+                if (demo) {
+                  const selectedIds = patch.deviceIds;
+                  const selectedSet = selectedIds ? new Set(selectedIds) : undefined;
+                  setDemoBridges((prev) =>
+                    prev.map((b) => {
+                      if (b.id !== bridgeId) {
+                        return selectedSet
+                          ? { ...b, devices: b.devices.filter((d) => !selectedSet.has(d.id)) }
+                          : b;
+                      }
+                      const nextDevices = selectedIds
+                        ? bridgeState.workspace.eligibleDevices
+                            .filter((d) => selectedIds.includes(d.id))
+                            .map((d) => ({ id: d.id, name: d.name, serviceType: d.serviceType }))
+                        : b.devices;
+                      return {
+                        ...b,
+                        name: patch.name ?? b.name,
+                        devices: nextDevices,
+                      };
+                    }),
+                  );
+                  return undefined;
+                }
+                if (!management) return undefined;
+                return runBridgeMutation(
+                  () => updateHomeKitBridge(management, bridgeId, patch),
+                  'Could not update Apple Home bridge.',
                 );
-                return undefined;
-              }
-              if (!management) return undefined;
-              return runBridgeMutation(
-                () => resetHomeKitBridge(management, bridgeId),
-                'Could not reset bridge pairing.',
-              );
-            }}
-            onDeleteBridge={async (bridgeId) => {
-              if (demo) {
-                setDemoBridges((prev) => prev.filter((b) => b.id !== bridgeId));
-                return;
-              }
-              if (!management) return;
-              await runBridgeMutation(
-                () => deleteHomeKitBridge(management, bridgeId),
-                'Could not remove Apple Home bridge.',
-              );
-            }}
-          />
-        ) : undefined
+              }}
+              onResetBridge={async (bridgeId) => {
+                if (demo) {
+                  setDemoBridges((prev) =>
+                    prev.map((b) =>
+                      b.id === bridgeId ? { ...b, paired: false, pin: '842-19-603' } : b,
+                    ),
+                  );
+                  return undefined;
+                }
+                if (!management) return undefined;
+                return runBridgeMutation(
+                  () => resetHomeKitBridge(management, bridgeId),
+                  'Could not reset bridge pairing.',
+                );
+              }}
+              onDeleteBridge={async (bridgeId) => {
+                if (demo) {
+                  setDemoBridges((prev) => prev.filter((b) => b.id !== bridgeId));
+                  return;
+                }
+                if (!management) return;
+                await runBridgeMutation(
+                  () => deleteHomeKitBridge(management, bridgeId),
+                  'Could not remove Apple Home bridge.',
+                );
+              }}
+            />
+          ) : undefined}
+        </>
       }
     />
   );

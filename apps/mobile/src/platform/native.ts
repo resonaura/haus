@@ -5,55 +5,49 @@ import { openNativeLiveSocket } from '@haus/client/session';
 import { mobileTransport } from '../auth/transport';
 import { MobileHubSessionManager } from '../auth/hub-session';
 import { openMobileHa } from '../home/ha';
+import { DeviceHomes } from '../home/homes';
 import { openMobileHub } from '../home/hub';
 import { localLights } from '../home/local';
-import type { MobileHome } from '../home/contract';
 import type { MobilePlatform } from '../home/runtime';
-import { mobilePersistence } from '../storage/native-persistence';
-import type { HaSession } from '../storage/mobile-persistence';
-import { findHomes, openHaSession } from './entrance';
+import { mobilePersistence, secureStore } from '../storage/native-persistence';
+import { SavedHomes } from '../storage/saved-homes';
+import { client, findHomes, openHaSession } from './entrance';
 
 /** Keychain, encrypted storage, sockets and discovery of a real phone, tablet or TV. */
 export function createNativePlatform(): MobilePlatform {
-  const manager = new MobileHubSessionManager({
-    storage: mobilePersistence,
-    pinned: mobileTransport,
+  const managerFor = (storage: typeof mobilePersistence, ended?: () => void) =>
+    new MobileHubSessionManager({
+      storage,
+      client,
+      pinned: mobileTransport,
+      emit: ({ status, session }) => {
+        if (status === 'reauth-required' && !session) ended?.();
+      },
+    });
+  const homes = new DeviceHomes({
+    saved: new SavedHomes(secureStore),
+    storageFor: (id) => (id === 'first' ? mobilePersistence : mobilePersistence.forHome(id)),
+    managerFor,
+    openHub: async (manager, storage, name) =>
+      openMobileHub(manager, name, {
+        openLiveSocket: openNativeLiveSocket,
+        fetchFn: (url, init) => expoFetch(url, init),
+        // Without storage the home still works; it only starts empty next time.
+        persistence: await storage.openKeyValuePersistence().catch(() => undefined),
+      }),
+    openHa: (session, storage) =>
+      openMobileHa(session, {
+        storage,
+        fetchFn: (url, init) => expoFetch(String(url), init as Parameters<typeof expoFetch>[1]),
+      }),
   });
-
-  const openHub = async (name?: string): Promise<MobileHome> =>
-    openMobileHub(manager, name, {
-      openLiveSocket: openNativeLiveSocket,
-      fetchFn: (url, init) => expoFetch(url, init),
-      // Without storage the home still works; it only starts empty next time.
-      persistence: await mobilePersistence.openKeyValuePersistence().catch(() => undefined),
-    });
-  const openHa = (session: HaSession) =>
-    openMobileHa(session, {
-      storage: mobilePersistence,
-      fetchFn: (url, init) => expoFetch(String(url), init as Parameters<typeof expoFetch>[1]),
-    });
 
   return {
     localLights,
-    provisionWifi: (...details) => manager.provisionWifi(...details),
-    async resume() {
-      await manager.resume();
-      // A hub that is away keeps its session: the home opens from memory and waits for it.
-      if (manager.bearer() && manager.status !== 'reauth-required') return openHub();
-      const saved = await mobilePersistence.loadSession();
-      return saved ? openHa(saved) : undefined;
-    },
-    async pair(address, code, members) {
-      const { hubName } = await manager.pairWithHub(address, code?.trim() || undefined, members);
-      await mobilePersistence.clearSession();
-      return openHub(hubName);
-    },
-    cancelPairing: () => manager.cancelPairing(),
-    async signInToHa(address) {
-      const session = await openHaSession(address);
-      await mobilePersistence.saveSession(session);
-      return openHa(session);
-    },
+    // A hub without Wi-Fi belongs to no home yet, so nothing of a session is near it.
+    provisionWifi: (...details) => managerFor(mobilePersistence).provisionWifi(...details),
+    homes,
+    signInToHa: async (address) => homes.addHa(await openHaSession(address)),
     discover: (explicitHa) => findHomes({ explicitHa }),
   };
 }

@@ -5,6 +5,7 @@ import type { HomeCacheStore } from '@haus/core/hub';
 import { HomeController } from '../src/session/controller.js';
 import { hubSource } from '../src/session/hub.js';
 import { CommandLedger, failedPhase } from '../src/session/ledger.js';
+import { LOOK_ONLY, rightsOf, type HomeRights } from '../src/session/rights.js';
 
 type Handler = (body: unknown) => unknown;
 
@@ -61,15 +62,20 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function connect(hub = fakeHub(), cache?: HomeCacheStore) {
+function connect(
+  hub = fakeHub(),
+  cache?: HomeCacheStore,
+  { role = () => 'admin', rights }: { role?: () => string; rights?: HomeRights } = {},
+) {
+  const source = hubSource({
+    api: hub.api,
+    client: { id: 'test', name: 'Test' },
+    hubName: () => 'Test home',
+    role,
+    sync: {},
+  });
   const home = new HomeController({
-    source: hubSource({
-      api: hub.api,
-      client: { id: 'test', name: 'Test' },
-      hubName: () => 'Test home',
-      role: () => 'admin',
-      sync: {},
-    }),
+    source: (ports) => ({ ...source(ports), ...(rights ? { rights: () => rights } : {}) }),
     scope: 'https://hub.test',
     cache,
     describeError: (error, fallback) => (error instanceof Error ? error.message : fallback),
@@ -182,6 +188,52 @@ describe('a home on a hub', () => {
     expect(second.lamp()?.state).toBe('off');
     await second.home.controlDevice(second.lamp()?.entity_id ?? '', 'toggle');
     expect(hub.sent).toEqual([]);
+  });
+});
+
+describe('what the person may do', () => {
+  it('follows the same table as the requests to a hub in firmware', () => {
+    const may = (role: string | undefined, embedded: boolean) =>
+      Object.entries(rightsOf(role, embedded))
+        .filter(([, allowed]) => allowed)
+        .map(([right]) => right);
+    expect(may('admin', true)).toEqual(['control', 'personalize', 'administer']);
+    expect(may('member', true)).toEqual(['control']);
+    expect(may('guest', true)).toEqual([]);
+    expect(may(undefined, true)).toEqual([]);
+    expect(may('invented', true)).toEqual([]);
+    expect(may('member', false)).toEqual(['control', 'personalize']);
+    expect(may('admin', false)).toEqual(['control', 'personalize', 'administer']);
+  });
+
+  it('sends nothing for a guest who may only look, and says why', async () => {
+    const { hub, home, lamp } = connect(fakeHub(), undefined, {
+      rights: rightsOf('guest', true),
+    });
+    await home.open();
+    const { entity_id } = lamp()!;
+    await home.controlDevice(entity_id, 'toggle');
+    expect(hub.sent).toEqual([]);
+    expect(home.getSnapshot().error).toBe(LOOK_ONLY);
+    home.setFavorite(entity_id, true);
+    home.savePreferences({ autoGroupLights: false });
+    expect(hub.sent).toEqual([]);
+    expect(home.getSnapshot().preferences.favorites).toEqual([]);
+  });
+
+  it('changes with the role while the home is open', async () => {
+    let role = 'admin';
+    const { home } = connect(fakeHub(), undefined, { role: () => role });
+    await home.open();
+    expect(home.getSnapshot().rights.administer).toBe(true);
+    role = 'member';
+    await home.refresh();
+    expect(home.getSnapshot().rights).toEqual({
+      control: true,
+      personalize: true,
+      administer: false,
+    });
+    expect(home.getSnapshot().snapshot?.user.is_admin).toBe(false);
   });
 });
 

@@ -132,14 +132,30 @@ function isExactLegacyEnvelope(value: unknown): value is {
 
 /** Secure session and versioned, encrypted, session-scoped mobile home snapshots. */
 export class MobilePersistence {
-  private cache?: Promise<StringKeyValueStore>;
+  private readonly shared: { cache?: Promise<StringKeyValueStore> };
+  private readonly sessionKey: string;
+  private readonly hubSessionKey: string;
   private sessionWrite: Promise<void> = Promise.resolve();
   private generation = 0;
 
-  constructor(private readonly dependencies: MobilePersistenceDependencies) {}
+  /** Without a name it is the home from before there could be more than one. */
+  constructor(
+    private readonly dependencies: MobilePersistenceDependencies,
+    home?: string,
+    shared: { cache?: Promise<StringKeyValueStore> } = {},
+  ) {
+    this.shared = shared;
+    this.sessionKey = home ? `${SESSION_KEY}.${home}` : SESSION_KEY;
+    this.hubSessionKey = home ? `${HUB_SESSION_KEY}.${home}` : HUB_SESSION_KEY;
+  }
+
+  /** The secrets of another home on this device. The encrypted store is one, and keeps them apart. */
+  forHome(home: string): MobilePersistence {
+    return new MobilePersistence(this.dependencies, home, this.shared);
+  }
 
   async loadSession(): Promise<HaSession | null> {
-    const raw = await this.dependencies.secureStore.get(SESSION_KEY);
+    const raw = await this.dependencies.secureStore.get(this.sessionKey);
     if (raw === null) return null;
     let parsed: unknown;
     try {
@@ -163,7 +179,7 @@ export class MobilePersistence {
     const write = this.sessionWrite
       .catch(() => undefined)
       .then(async () => {
-        await this.dependencies.secureStore.set(SESSION_KEY, text);
+        await this.dependencies.secureStore.set(this.sessionKey, text);
         ++this.generation;
       });
     this.sessionWrite = write;
@@ -177,7 +193,7 @@ export class MobilePersistence {
       .then(async () => {
         const previous = await this.loadSession();
         const generation = ++this.generation;
-        await this.dependencies.secureStore.remove(SESSION_KEY);
+        await this.dependencies.secureStore.remove(this.sessionKey);
         if (!previous) return;
         const scope = await this.scopeFor(previous);
         const store = await this.openCache();
@@ -191,18 +207,18 @@ export class MobilePersistence {
   }
 
   async loadHubSession(): Promise<ClientSessionCredentials | null> {
-    const raw = await this.dependencies.secureStore.get(HUB_SESSION_KEY);
+    const raw = await this.dependencies.secureStore.get(this.hubSessionKey);
     if (raw === null) return null;
     let parsed: unknown;
     try {
       parsed = JSON.parse(raw);
     } catch {
-      await this.dependencies.secureStore.remove(HUB_SESSION_KEY).catch(() => undefined);
+      await this.dependencies.secureStore.remove(this.hubSessionKey).catch(() => undefined);
       return null;
     }
     const validated = validateSessionCredentials(parsed);
     if (!validated) {
-      await this.dependencies.secureStore.remove(HUB_SESSION_KEY).catch(() => undefined);
+      await this.dependencies.secureStore.remove(this.hubSessionKey).catch(() => undefined);
       return null;
     }
     return validated;
@@ -218,7 +234,7 @@ export class MobilePersistence {
     const write = this.sessionWrite
       .catch(() => undefined)
       .then(async () => {
-        await this.dependencies.secureStore.set(HUB_SESSION_KEY, text);
+        await this.dependencies.secureStore.set(this.hubSessionKey, text);
         ++this.generation;
       });
     this.sessionWrite = write;
@@ -229,7 +245,7 @@ export class MobilePersistence {
     const write = this.sessionWrite
       .catch(() => undefined)
       .then(async () => {
-        await this.dependencies.secureStore.remove(HUB_SESSION_KEY);
+        await this.dependencies.secureStore.remove(this.hubSessionKey);
         ++this.generation;
       });
     this.sessionWrite = write;
@@ -373,8 +389,8 @@ export class MobilePersistence {
   }
 
   private openCache(): Promise<StringKeyValueStore> {
-    if (!this.cache) {
-      this.cache = (async () => {
+    if (!this.shared.cache) {
+      this.shared.cache = (async () => {
         let encryptionKey = await this.dependencies.secureStore.get(CACHE_ENCRYPTION_KEY);
         if (encryptionKey === null || utf8ByteLength(encryptionKey) !== 32) {
           encryptionKey = await this.dependencies.createEncryptionKey();
@@ -384,11 +400,11 @@ export class MobilePersistence {
         }
         return this.dependencies.openEncryptedCache(encryptionKey);
       })().catch((error: unknown) => {
-        this.cache = undefined;
+        this.shared.cache = undefined;
         throw error;
       });
     }
-    return this.cache;
+    return this.shared.cache;
   }
 
   private removeCorruptCacheEntry(store: StringKeyValueStore, key: string) {
@@ -406,7 +422,7 @@ export class MobilePersistence {
   private clearInvalidSession(): Promise<void> {
     const write = this.sessionWrite
       .catch(() => undefined)
-      .then(() => this.dependencies.secureStore.remove(SESSION_KEY));
+      .then(() => this.dependencies.secureStore.remove(this.sessionKey));
     this.sessionWrite = write;
     return write;
   }

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 const MESSAGES: Readonly<Record<string, string>> = {
+  too_many_homes: 'This device already has eight homes. Leave one of them first.',
   offline: 'The Hub cannot be reached. Check that this device is on your home network.',
   session_changed: 'This session was replaced. Open the home again.',
   insufficient_role: 'Your account cannot do that in this home.',

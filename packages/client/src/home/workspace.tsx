@@ -382,7 +382,7 @@ export function ClientHomeWorkspace(props: ClientHomeWorkspaceProps) {
           onOpenRoot={goRoot}
           onBack={goBack}
           onToggleSearch={toggleSearch}
-          onAddDevice={openAddDevice}
+          onAddDevice={demo || snapshot.user.is_admin ? openAddDevice : undefined}
           onSelectDevice={setSelectedDeviceId}
           onOpenCamera={openCamera}
           onOpenEntity={openDeviceByEntity}

@@ -5,6 +5,8 @@ import type { HaSession } from '../../storage/mobile-persistence';
 
 export { createLocalHomeDiscovery as findHomes } from '../../discovery/local-home-discovery';
 
+export const client = { clientName: 'Haus Mobile', role: 'admin' } as const;
+
 /** Home Assistant asks for the person's name and password on a page of its own. */
 export async function openHaSession(address: string): Promise<HaSession> {
   const discovered = await discoverHaOAuth(address);

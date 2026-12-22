@@ -3,7 +3,11 @@ import { embeddedAddress } from '@haus/core/hub';
 import { EmbeddedSession, type TransportFactory } from './embedded.js';
 import type { ClientSessionCredentials, ClientSessionView } from '@haus/core/auth';
 import { isSessionExpired, sanitizeSessionForRenderer } from '@haus/core/auth';
-import { orderClusterCandidateUrls, type PairingGrant } from '@haus/core/pairing';
+import {
+  orderClusterCandidateUrls,
+  type ClientIdentity,
+  type PairingGrant,
+} from '@haus/core/pairing';
 import type { MobilePersistence } from '../storage/mobile-persistence.js';
 
 export type MobileHubSessionStatus =
@@ -27,10 +31,11 @@ export interface MobileHubSessionDependencies {
   readonly pinned?: TransportFactory;
   readonly fetchFn?: typeof fetch;
   readonly now?: () => number;
+  /** How the device calls itself to a hub, and as what it asks to be let in. */
+  readonly client?: Pick<ClientIdentity, 'clientName' | 'role'>;
 }
 
 interface MobileClusterPayload {
-  readonly homeName?: string;
   readonly coordinatorUrl?: string;
   readonly endpoints?: readonly { readonly url?: string }[];
 }
@@ -77,9 +82,11 @@ export class MobileHubSessionManager {
     return this.credentials?.nanoPin ? this.embedded.active : undefined;
   }
   private readonly now: () => number;
+  private readonly client: Pick<ClientIdentity, 'clientName' | 'role'>;
 
   constructor(dependencies: MobileHubSessionDependencies) {
-    this.embedded = new EmbeddedSession(dependencies.pinned);
+    this.client = dependencies.client ?? { clientName: 'Haus Mobile', role: 'admin' };
+    this.embedded = new EmbeddedSession(dependencies.pinned, this.client.clientName);
     this.storage = dependencies.storage;
     this.emit = dependencies.emit ?? (() => {});
     this.fetch = dependencies.fetchFn ?? globalThis.fetch.bind(globalThis);
@@ -207,7 +214,7 @@ export class MobileHubSessionManager {
         sessionId: pending.sessionId,
         challengeCode: effectiveCode,
         expectedHomeId: pending.homeId,
-        client: { clientId, clientName: 'Haus Mobile', role: 'admin' },
+        client: { clientId, ...this.client },
       }),
     });
     const confBody = (await confRes.json().catch(() => ({}))) as {

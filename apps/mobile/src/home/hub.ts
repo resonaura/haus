@@ -29,6 +29,38 @@ const POLL_MS = 4_000;
 /** A hub in firmware announces changes without data and sends no idle notices. */
 const EMBEDDED_CHECK_MS = 30_000;
 
+function keysOf({ homeId, hubId, sessionId }: HubIdentity) {
+  const scope = `${homeId}.${hubId}.${sessionId}`;
+  return {
+    scope,
+    sync: `haus.sync.v1:${scope}`,
+    capabilities: `haus.caps.v1:${scope}`,
+    home: `haus.home.v1:${scope}`,
+  };
+}
+
+interface HubIdentity {
+  readonly homeId: string;
+  readonly hubId: string;
+  readonly sessionId: string;
+}
+
+/** Everything this device saw of a home goes with the right to see it. */
+export async function forgetHub(
+  persistence: KeyValuePersistence,
+  session: HubIdentity,
+): Promise<void> {
+  const keys = keysOf(session);
+  const store = new KvSyncReplicaStore(persistence, keys.sync);
+  await Promise.all([
+    store.clear('config'),
+    store.clear('state'),
+    store.clear('history'),
+    persistence.removeItem(keys.capabilities),
+    persistence.removeItem(keys.home),
+  ]);
+}
+
 /** The home of a signed-in hub session, on the shared client engine. */
 export function openMobileHub(
   manager: MobileHubSessionPort,
@@ -48,12 +80,7 @@ export function openMobileHub(
 
   // The identity of the hub names what is remembered, so a new address keeps it and another hub
   // at the old address never sees it.
-  const scope = `${session.homeId}.${session.hubId}.${session.sessionId}`;
-  const keys = {
-    sync: `haus.sync.v1:${scope}`,
-    capabilities: `haus.caps.v1:${scope}`,
-    home: `haus.home.v1:${scope}`,
-  };
+  const { scope, ...keys } = keysOf(session);
   const store = persistence && new KvSyncReplicaStore(persistence, keys.sync);
   const capabilities = new CapabilityNegotiator(
     async (path, headers) => {
@@ -172,13 +199,7 @@ export function openMobileHub(
     async signOut() {
       this.close();
       // Nothing about this home stays on the device, also when the hub cannot be told.
-      await Promise.all([
-        store?.clear('config'),
-        store?.clear('state'),
-        store?.clear('history'),
-        persistence?.removeItem(keys.capabilities),
-        persistence?.removeItem(keys.home),
-      ]);
+      if (persistence) await forgetHub(persistence, session);
       await manager.logout();
     },
   };

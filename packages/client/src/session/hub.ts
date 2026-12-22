@@ -3,6 +3,7 @@
 import { HubHome, type HubApi, type HubHomePort } from '@haus/host/hub/home';
 import { HubBrandIconsClient } from '@haus/host/hub/management/hub-brand-icons';
 import type { HomeSource, HomeSourcePorts } from './controller.js';
+import { rightsOf } from './rights.js';
 import { createHubServersPort } from './servers.js';
 
 export type { HubApi };
@@ -34,6 +35,7 @@ export const hubSource =
         await Promise.all(REMEMBERED.map((type) => home.request({ type }).catch(() => undefined)));
       },
       current: () => home.current(),
+      rights: () => rightsOf(options.role(), options.embedded?.() ?? false),
       request: (message) => home.request(message),
       management: (input) => home.management(input),
       readPreferences: () => home.readPreferences(),

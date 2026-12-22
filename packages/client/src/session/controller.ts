@@ -27,6 +27,7 @@ import type { HubBrandIconsClient } from '@haus/host/hub/management/hub-brand-ic
 import type { NativeEvent } from '@haus/host/types';
 import { CommandLedger, failedPhase } from './ledger.js';
 import type { LiveNotice } from './live.js';
+import { FULL_RIGHTS, LOOK_ONLY, NOT_YOURS, sameRights, type HomeRights } from './rights.js';
 
 const PREFERENCES_POLL_MS = 15_000;
 /** Announcements that come without the data they are about. */
@@ -47,6 +48,8 @@ export interface HomeState {
   readonly error: string | null;
   /** What the hub says it can do. Unknown for Home Assistant and for a hub from before it. */
   readonly capabilities?: CapabilityManifest;
+  /** What the person may do here. The hub checks again, whatever this says. */
+  readonly rights: HomeRights;
 }
 
 /** Icons of brands and plugins as the hub serves them. */
@@ -61,6 +64,8 @@ export interface HomeSource {
   /** Reads the home. `force` also reads what rarely changes, such as rooms and names. */
   refresh(force?: boolean): Promise<void>;
   current(): Snapshot | undefined;
+  /** Without this the person may do everything that the server lets happen. */
+  rights?(): HomeRights;
   request<T = unknown>(message: Record<string, unknown>): Promise<T>;
   management(input: unknown): Promise<unknown>;
   readPreferences(): Promise<unknown>;
@@ -96,6 +101,7 @@ const initialState = (preferences: Preferences | undefined): HomeState => ({
   preferenceStatus: 'offline',
   offline: false,
   error: null,
+  rights: FULL_RIGHTS,
 });
 
 /**
@@ -133,6 +139,7 @@ export class HomeController {
     );
     this.cache = new HomeCache(options.cache ?? {}, () => options.scope);
     this.home = options.source({ emit: (event) => this.onEvent(event), homeCache: this.cache });
+    this.state = { ...this.state, rights: this.home.rights?.() ?? FULL_RIGHTS };
     this.optimistic = new OptimisticHomeBridge({
       send: (action) => this.send(action),
       onProjectedSnapshot: (snapshot) => this.show(snapshot),
@@ -284,7 +291,13 @@ export class HomeController {
     const { scope } = this.options;
     const projected = this.optimistic.commitSnapshot(snapshot);
     const preferences = this.optimistic.mergeLightMemoryPreferences(scope, this.state.preferences);
-    this.update({ ...(preferences ? { preferences } : {}), cached: false });
+    // A role can change while a home is open.
+    const rights = this.home.rights?.() ?? FULL_RIGHTS;
+    this.update({
+      ...(preferences ? { preferences } : {}),
+      ...(sameRights(rights, this.state.rights) ? {} : { rights }),
+      cached: false,
+    });
     this.show(projected);
   }
 
@@ -372,6 +385,7 @@ export class HomeController {
   ): Promise<void> => {
     const { snapshot } = this.state;
     if (!snapshot || !this.connected) return;
+    if (!this.state.rights.control) return this.update({ error: LOOK_ONLY });
     const actions = availableDeviceActions(snapshot, target, intent, value);
     if (actions.length) await this.run(actions, 'Could not control that device.');
   };
@@ -406,7 +420,8 @@ export class HomeController {
   }
 
   setFavorite = (id: string, favorite: boolean): void => {
-    const { snapshot, preferences } = this.state;
+    const { snapshot, preferences, rights } = this.state;
+    if (!rights.personalize) return this.update({ error: NOT_YOURS });
     const next = snapshot && updateFavorite(snapshot, preferences, id, favorite);
     if (!next) return;
     this.update({ preferences: next });
@@ -421,6 +436,7 @@ export class HomeController {
   resetSeparatedLightGroups = (): void => this.savePreferences({ disabledLightGroups: [] });
 
   savePreferences = (patch: Partial<Preferences>): void => {
+    if (!this.state.rights.personalize) return this.update({ error: NOT_YOURS });
     this.update({
       preferences: sanitizePreferences({ ...this.state.preferences, ...patch }),
     });

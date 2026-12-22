@@ -11,13 +11,15 @@ import { MOBILE_HUB_PAIRING_REQUIRED } from '../auth/hub-session.js';
 import type { LocalDiscoveryTask } from '../discovery/local-home-discovery.js';
 import type { MobileHome } from './contract.js';
 import { describeError } from './errors.js';
+import type { DeviceHomes } from './homes.js';
 
 /** Everything that touches the device or the network, so tests can stand in for a phone. */
 export interface MobilePlatform {
-  /** The home saved on this device, if a person is signed in to one. */
-  resume(): Promise<MobileHome | undefined>;
-  pair(address: string, code?: string, members?: readonly string[]): Promise<MobileHome>;
-  cancelPairing(): void;
+  /** The homes this device is let into, and coming into one. */
+  readonly homes: Pick<
+    DeviceHomes,
+    'list' | 'open' | 'pair' | 'cancelPairing' | 'forget' | 'onEnded'
+  >;
   signInToHa(address: string): Promise<MobileHome>;
   discover(explicitHa: boolean): LocalDiscoveryTask;
   readonly localLights?: LocalPort;
@@ -55,6 +57,11 @@ export class MobileRuntime implements ClientLiveHomeRuntime {
   constructor(private readonly platform: MobilePlatform) {
     this.localLights = platform.localLights;
     this.provisionWifi = platform.provisionWifi;
+    platform.homes.onEnded = (name) => {
+      this.leave()?.close();
+      this.update({ error: `${name} does not let this device in any more.` });
+      void this.listHomes();
+    };
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -124,8 +131,10 @@ export class MobileRuntime implements ClientLiveHomeRuntime {
 
   start(): Promise<void> {
     this.started ??= this.perform(async () => {
-      const saved = await this.platform.resume();
+      await this.listHomes();
+      const saved = await this.platform.homes.open();
       if (saved) await this.enter(saved);
+      else await this.listHomes();
     }, 'The saved home could not be opened.');
     return this.started;
   }
@@ -153,7 +162,10 @@ export class MobileRuntime implements ClientLiveHomeRuntime {
         this.update({ session: { ...this.state.session, url: next.url, name: next.name } });
     } finally {
       // Also after a failure: the live channel keeps trying, and the home opens when it gets through.
-      if (this.current === next) next.setActive(this.active);
+      if (this.current === next) {
+        next.setActive(this.active);
+        await this.listHomes();
+      }
     }
   }
 
@@ -193,7 +205,7 @@ export class MobileRuntime implements ClientLiveHomeRuntime {
         if (explicitHa) return this.enter(await this.platform.signInToHa(clean));
         const members = this.servers.find((server) => server.url === clean)?.memberUrls;
         try {
-          await this.enter(await this.platform.pair(clean, code, members));
+          await this.enter(await this.platform.homes.pair(clean, code, members));
         } catch (error) {
           if (!(error instanceof Error && error.message === MOBILE_HUB_PAIRING_REQUIRED)) {
             // The code belongs to one attempt. A new one starts from the address.
@@ -208,7 +220,7 @@ export class MobileRuntime implements ClientLiveHomeRuntime {
   }
 
   cancelPairing(): void {
-    this.platform.cancelPairing();
+    this.platform.homes.cancelPairing();
     this.update({ pairingUrl: null, error: null });
   }
 
@@ -221,14 +233,49 @@ export class MobileRuntime implements ClientLiveHomeRuntime {
 
   disconnect(): Promise<void> {
     return this.perform(async () => {
-      const leaving = this.current;
-      this.stopHome?.();
-      this.stopHome = undefined;
-      this.current = undefined;
-      this.update({ ...SIGNED_OUT, busy: true });
-      await leaving?.signOut();
+      await this.leave()?.signOut();
+      // Another home on this device is a better place to be than the way in.
+      const next = await this.platform.homes.open();
+      if (next) await this.enter(next);
+      else await this.listHomes();
     }, 'The saved session could not be removed.');
   }
+
+  /** Shows nothing of the home any more. What is left of it is for the caller to end. */
+  private leave(): MobileHome | undefined {
+    const { current } = this;
+    this.stopHome?.();
+    this.stopHome = undefined;
+    this.current = undefined;
+    const { homes, busy } = this.state;
+    this.update({ ...SIGNED_OUT, busy, ...(homes ? { homes } : {}) });
+    return current;
+  }
+
+  private async listHomes(): Promise<void> {
+    const homes = await this.platform.homes.list().catch(() => []);
+    this.update({ homes: homes.map((home) => ({ ...home, open: home.id === this.current?.id })) });
+  }
+
+  /** Goes to another home of this device. The one that is open stays until the other is there. */
+  openHome = (id: string): Promise<void> =>
+    id === this.current?.id
+      ? Promise.resolve()
+      : this.perform(async () => {
+          const next = await this.platform.homes.open(id);
+          await this.listHomes();
+          if (!next) throw new Error('This home asks you to sign in again.');
+          await this.enter(next);
+        }, 'This home could not be opened.');
+
+  /** Leaves a home that is on this device but not open. */
+  forgetHome = (id: string): Promise<void> =>
+    id === this.current?.id
+      ? this.disconnect()
+      : this.perform(async () => {
+          await this.platform.homes.forget(id);
+          await this.listHomes();
+        }, 'This home could not be removed.');
 
   controlDevice = async (
     target: DeviceTarget,

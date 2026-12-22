@@ -9,7 +9,7 @@ import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import { createMMKV } from 'react-native-mmkv';
 import { toBase64 } from './base64';
-import { MobilePersistence } from './mobile-persistence';
+import { MobilePersistence, type SecureKeyValueStore } from './mobile-persistence';
 
 const keychainOptions = {
   keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
@@ -20,12 +20,14 @@ async function createCacheEncryptionKey(): Promise<string> {
   return toBase64(await Crypto.getRandomBytesAsync(24));
 }
 
+export const secureStore: SecureKeyValueStore = {
+  get: (key) => SecureStore.getItemAsync(key, keychainOptions),
+  set: (key, value) => SecureStore.setItemAsync(key, value, keychainOptions),
+  remove: (key) => SecureStore.deleteItemAsync(key, keychainOptions),
+};
+
 export const mobilePersistence = new MobilePersistence({
-  secureStore: {
-    get: (key) => SecureStore.getItemAsync(key, keychainOptions),
-    set: (key, value) => SecureStore.setItemAsync(key, value, keychainOptions),
-    remove: (key) => SecureStore.deleteItemAsync(key, keychainOptions),
-  },
+  secureStore,
   openEncryptedCache: (encryptionKey) =>
     createMMKV({
       id: 'haus-home-snapshots-v1',

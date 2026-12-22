@@ -5,6 +5,8 @@ import type { MobileCameras } from './cameras.js';
 
 /** One open home, whichever kind of server it is on. */
 export interface MobileHome {
+  /** Which of the homes on this device it is. */
+  readonly id?: string;
   readonly kind: 'haus-hub' | 'home-assistant';
   readonly home: HomeController;
   readonly url: string;

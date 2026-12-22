@@ -17,6 +17,7 @@ import type { Snapshot } from '@haus/ha/types';
 import type { DeviceIntent, DeviceTarget } from '@haus/ha/view/home/actions';
 import {
   HomeOnboardingFlow,
+  type DeviceHome,
   type DiscoveredHomeServer,
   type HomeOnboardingConnectRequest,
   type ProvisionWifi,
@@ -34,6 +35,7 @@ import type {
   CameraStreamingContext,
 } from '../camera/ports.js';
 import { createCameraClientApi } from '../camera/transport.js';
+import { FULL_RIGHTS, LOOK_ONLY, type HomeRights } from '../session/rights.js';
 import type { SidebarBackdropPort } from './shell.js';
 import type { ClientHomeWorkspaceProps } from './workspace-types.js';
 
@@ -59,6 +61,10 @@ export interface ClientLiveHomeState {
   readonly error: string | null;
   readonly hubSecurity?: HubSecuritySnapshot;
   readonly capabilities?: CapabilityManifest;
+  /** What the person may do in this home. Everything, unless something is said. */
+  readonly rights?: HomeRights;
+  /** Every home this device is let into, where it can have more than one. */
+  readonly homes?: readonly DeviceHome[];
 }
 
 export interface ClientLiveHomeRuntime {
@@ -82,6 +88,8 @@ export interface ClientLiveHomeRuntime {
   cancelPairing(): void;
   reconnect(): Promise<void>;
   disconnect(): Promise<void>;
+  openHome?(id: string): Promise<void>;
+  forgetHome?(id: string): Promise<void>;
   controlDevice(target: DeviceTarget, intent: DeviceIntent, value?: unknown): Promise<void>;
   setFavorite(id: string, favorite: boolean): Promise<void>;
   setTheme(theme: Preferences['theme']): Promise<void>;
@@ -107,7 +115,7 @@ export interface ClientLiveWorkspaceRenderContext {
   readonly onFavorite: (id: string, favorite: boolean) => void;
   readonly onTheme: (theme: Preferences['theme']) => void;
   readonly onGrouping: (enabled: boolean) => void;
-  readonly onPreferencesPatch: (patch: Partial<Preferences>) => void;
+  readonly onPreferencesPatch?: (patch: Partial<Preferences>) => void;
   readonly onResetLightGroups: () => void;
   readonly onToggleDemo: (enabled: boolean) => void;
   readonly onConnect: () => void;
@@ -186,7 +194,7 @@ export function ClientLiveHome({
   renderOnboarding,
 }: ClientLiveHomeProps) {
   const state = useSyncExternalStore(runtime.subscribe, runtime.getSnapshot);
-  const { snapshot, preferences } = state;
+  const { snapshot, preferences, rights = FULL_RIGHTS } = state;
   const [demoOverride, setDemoOverride] = useState(false);
   const [managingConnection, setManagingConnection] = useState(false);
   const dark = (preferences.theme === 'system' ? systemTheme : preferences.theme) === 'dark';
@@ -274,11 +282,31 @@ export function ClientLiveHome({
     [runtime],
   );
 
+  const { homes: known } = state;
+  const { openHome, forgetHome } = runtime;
+  const homes = useMemo(
+    () =>
+      known && openHome && forgetHome
+        ? {
+            homes: known,
+            onOpen: (id: string) => void openHome(id),
+            onForget: (id: string) => void forgetHome(id),
+            onAdd: handleConnect,
+          }
+        : undefined,
+    [forgetHome, handleConnect, known, openHome],
+  );
+
   const notice = (
     <>
       {state.error && (
         <Text tone="critical" role="alert">
           {state.error}
+        </Text>
+      )}
+      {!rights.control && !state.error && (
+        <Text tone="secondary" role="status">
+          {LOOK_ONLY}
         </Text>
       )}
       {state.offline && (
@@ -307,6 +335,7 @@ export function ClientLiveHome({
       syncStatus: state.preferenceStatus,
       ...(state.hubSecurity ?? state.session),
       ...(state.session.embedded ? { embedded: true } : {}),
+      ...(homes ? { homes } : {}),
     };
 
     if (demoOverride) {
@@ -329,7 +358,8 @@ export function ClientLiveHome({
       streaming,
       cameraApi,
       disabled: state.busy || state.offline,
-      canFavorite: !state.busy && !state.offline && state.preferenceStatus === 'synced',
+      canFavorite:
+        rights.personalize && !state.busy && !state.offline && state.preferenceStatus === 'synced',
       sessionMeta,
       capabilities: state.sessionKind === 'haus-hub' ? state.capabilities : undefined,
       notice,
@@ -337,7 +367,7 @@ export function ClientLiveHome({
       onFavorite: handleFavorite,
       onTheme: handleTheme,
       onGrouping: handleGrouping,
-      onPreferencesPatch: handlePreferencesPatch,
+      onPreferencesPatch: rights.personalize ? handlePreferencesPatch : undefined,
       onResetLightGroups: handleResetLightGroups,
       onToggleDemo: handleToggleDemo,
       onConnect: handleConnect,

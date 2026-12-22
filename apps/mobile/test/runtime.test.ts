@@ -50,19 +50,32 @@ function fakeHome(name: string, read: () => Promise<void> = async () => undefine
   return { ...next, active, mobile: next };
 }
 
-function setup(over: Partial<MobilePlatform> = {}) {
+type Homes = MobilePlatform['homes'];
+function setup({
+  homes,
+  ...over
+}: { homes?: Partial<Homes> } & Partial<Omit<MobilePlatform, 'homes'>> = {}) {
   const platform: MobilePlatform = {
-    resume: async () => undefined,
-    pair: async () => {
-      throw new Error('nothing here');
+    homes: {
+      list: async () => [],
+      open: async () => undefined,
+      pair: async () => {
+        throw new Error('nothing here');
+      },
+      cancelPairing: vi.fn(),
+      forget: async () => undefined,
+      onEnded: undefined,
+      ...homes,
     },
-    cancelPairing: vi.fn(),
     signInToHa: async () => {
       throw new Error('nothing here');
     },
-    discover: () => ({ cancel: vi.fn(), result: Promise.resolve({ status: 'ok', servers: [] }) }),
+    discover: () => ({
+      cancel: vi.fn(),
+      result: Promise.resolve({ status: 'complete', servers: [] }),
+    }),
     ...over,
-  } as MobilePlatform;
+  };
   return { runtime: new MobileRuntime(platform), platform };
 }
 
@@ -70,7 +83,7 @@ describe('the runtime of the phone', () => {
   it('opens the saved home once, however often it is started', async () => {
     const saved = fakeHome('saved');
     const resume = vi.fn(async () => saved.mobile);
-    const { runtime } = setup({ resume });
+    const { runtime } = setup({ homes: { open: resume } });
     await Promise.all([runtime.start(), runtime.start()]);
     expect(resume).toHaveBeenCalledTimes(1);
     expect(runtime.getSnapshot()).toMatchObject({
@@ -85,7 +98,7 @@ describe('the runtime of the phone', () => {
     const away = fakeHome('away', async () => {
       throw new Error('Network request failed');
     });
-    const { runtime } = setup({ resume: async () => away.mobile });
+    const { runtime } = setup({ homes: { open: async () => away.mobile } });
     await runtime.start();
     expect(runtime.getSnapshot().session).toMatchObject({ name: 'away' });
     expect(runtime.getSnapshot().error).toBeTruthy();
@@ -95,10 +108,12 @@ describe('the runtime of the phone', () => {
   it('asks for a code when the hub wants one, and forgets a wrong one', async () => {
     const hub = fakeHome('hub');
     const { runtime } = setup({
-      pair: async (_address, code) => {
-        if (!code) throw new Error(MOBILE_HUB_PAIRING_REQUIRED);
-        if (code !== '1234') throw new Error('invalid_pairing_code');
-        return hub.mobile;
+      homes: {
+        pair: async (_address, code) => {
+          if (!code) throw new Error(MOBILE_HUB_PAIRING_REQUIRED);
+          if (code !== '1234') throw new Error('invalid_pairing_code');
+          return hub.mobile;
+        },
       },
     });
     await runtime.connect(' http://hub.test ');
@@ -114,7 +129,7 @@ describe('the runtime of the phone', () => {
     const first = fakeHome('first');
     const second = fakeHome('second');
     const homes = [first.mobile, second.mobile];
-    const { runtime } = setup({ pair: async () => homes.shift() ?? first.mobile });
+    const { runtime } = setup({ homes: { pair: async () => homes.shift() ?? first.mobile } });
     await runtime.connect('http://first.test');
     await runtime.connect('http://second.test');
     expect(first.mobile.close).toHaveBeenCalled();
@@ -139,10 +154,62 @@ describe('the runtime of the phone', () => {
 
   it('starts a home in the background when the app is there', async () => {
     const saved = fakeHome('saved');
-    const { runtime } = setup({ resume: async () => saved.mobile });
+    const { runtime } = setup({ homes: { open: async () => saved.mobile } });
     runtime.setActive(false);
     await runtime.start();
     runtime.setActive(true);
     expect(saved.active).toEqual([false, true]);
+  });
+
+  describe('with several homes', () => {
+    const entry = (id: string) =>
+      ({ id, kind: 'haus-hub', name: id, url: `http://${id}.test` }) as const;
+    const two = () => {
+      const homes = { elm: fakeHome('elm'), lake: fakeHome('lake') };
+      const at = (id: 'elm' | 'lake') => ({ ...homes[id].mobile, id, open: homes[id].mobile.open });
+      const forget = vi.fn(async (_id: string) => undefined);
+      const { runtime, platform } = setup({
+        homes: {
+          list: async () => [entry('elm'), entry('lake')],
+          open: async (id = 'elm') => (id === 'elm' || id === 'lake' ? at(id) : undefined),
+          forget,
+        },
+      });
+      return { runtime, platform, homes, forget };
+    };
+
+    it('says which one is open, and goes to another only when that one is there', async () => {
+      const { runtime, homes } = two();
+      await runtime.start();
+      expect(runtime.getSnapshot().homes?.map(({ id, open }) => [id, open])).toEqual([
+        ['elm', true],
+        ['lake', false],
+      ]);
+      await runtime.openHome('lake');
+      expect(homes.elm.mobile.close).toHaveBeenCalled();
+      expect(runtime.getSnapshot()).toMatchObject({ session: { name: 'lake' }, error: null });
+      await runtime.openHome('gone');
+      expect(runtime.getSnapshot().session?.name).toBe('lake');
+      expect(runtime.getSnapshot().error).toMatch(/sign in again/);
+      expect(homes.lake.mobile.close).not.toHaveBeenCalled();
+    });
+
+    it('leaves a home that is not open, and stays where it is', async () => {
+      const { runtime, forget } = two();
+      await runtime.start();
+      await runtime.forgetHome('lake');
+      expect(forget).toHaveBeenCalledWith('lake');
+      expect(runtime.getSnapshot().session?.name).toBe('elm');
+    });
+
+    it('shows nothing of a home that took its right back', async () => {
+      const { runtime, platform, homes } = two();
+      await runtime.start();
+      platform.homes.onEnded?.('Elm Street');
+      expect(runtime.getSnapshot()).toMatchObject({ session: null, snapshot: null });
+      expect(runtime.getSnapshot().error).toMatch(/^Elm Street does not let/);
+      expect(homes.elm.mobile.close).toHaveBeenCalled();
+      expect(runtime.home).toBeUndefined();
+    });
   });
 });

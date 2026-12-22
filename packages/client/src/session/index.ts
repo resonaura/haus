@@ -5,4 +5,5 @@ export * from './ha.js';
 export * from './hub.js';
 export * from './ledger.js';
 export * from './live.js';
+export * from './rights.js';
 export * from './cameras.js';

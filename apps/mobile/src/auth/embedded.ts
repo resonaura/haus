@@ -20,7 +20,10 @@ export class EmbeddedSession {
   private challenge?: EmbeddedChallenge;
   private transport?: ReturnType<TransportFactory>;
   private generation = 0;
-  constructor(private readonly create: TransportFactory | undefined) {}
+  constructor(
+    private readonly create: TransportFactory | undefined,
+    private readonly name = 'Haus Mobile',
+  ) {}
   cancel() {
     this.challenge = undefined;
     this.generation++;
@@ -55,7 +58,7 @@ export class EmbeddedSession {
     if (!code) {
       this.challenge = undefined;
       const hub = verifyEmbeddedIdentity(await request('/api/auth/identity'), origin, pin);
-      const next = await startEmbeddedPairing(request, hub, 'Haus Mobile');
+      const next = await startEmbeddedPairing(request, hub, this.name);
       if (generation !== this.generation) throw new Error('pairing_cancelled');
       this.challenge = next;
       throw new Error('pairing_code_required');

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import type { Preferences } from '@haus/core/preferences';
-import type { HomeSessionStatusInfo } from '@haus/ui/components';
+import { homeLabel, type HomeSessionStatusInfo } from '@haus/ui/components';
 import { colorToken } from '@kgx/ir';
 import { RemoteButton, RemotePanel, RemoteSection, RemoteText } from '@kgx/ui';
 
@@ -62,6 +62,7 @@ export function SettingsPage({
   readonly onSignOut: () => void;
 }) {
   const [refreshed, setRefreshed] = useState(false);
+  const homes = session.homes?.homes ?? [];
   return (
     <>
       <RemoteSection title="Home">
@@ -81,6 +82,21 @@ export function SettingsPage({
         />
         <RemoteButton id="tv-sign-out-ask" label="Sign out" onPress={onSignOut} />
       </RemoteSection>
+      {homes.length > 1 && (
+        <RemoteSection title="Homes on this TV">
+          {homes.map((home) => (
+            <RemoteButton
+              key={home.id}
+              id={`tv-home-${home.id}`}
+              label={homeLabel(home, homes)}
+              tone={home.open ? 'filled' : 'plain'}
+              onPress={() => {
+                if (!home.open) session.homes?.onOpen(home.id);
+              }}
+            />
+          ))}
+        </RemoteSection>
+      )}
       <RemoteSection title="Appearance">
         {THEMES.map((option) => (
           <RemoteButton

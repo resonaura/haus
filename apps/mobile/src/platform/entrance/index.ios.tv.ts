@@ -2,7 +2,7 @@
 
 import type { LocalDiscoveryTask } from '../../discovery/local-home-discovery';
 
-export { openHaSession } from './refused';
+export { client, openHaSession } from './refused';
 
 /** The Bonjour library is not built for tvOS. The address of the hub is entered there. */
 export function findHomes(): LocalDiscoveryTask {

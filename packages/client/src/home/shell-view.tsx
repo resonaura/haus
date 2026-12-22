@@ -274,6 +274,7 @@ export const WorkspaceShellView = memo(function WorkspaceShellView(p: WorkspaceS
               isAdmin={Boolean(p.snapshot.user.is_admin)}
               disabled={p.disabled}
               registry={p.registry}
+              homes={p.demo ? undefined : p.sessionMeta?.homes}
               onGo={p.onGo}
               onAddDevice={p.onAddDevice}
               onConnect={

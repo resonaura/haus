@@ -3,7 +3,13 @@
 import type { Area } from '@haus/ha/types';
 import type { RegistryController } from '@haus/ha/ui/registry';
 import { sanitizeLiquidGlassSettings, type LiquidGlassSettings } from '@kgx/ir';
-import { HomeCategoryDock, UiIcon, type HomeRoute } from '@haus/ui/components';
+import {
+  HomeCategoryDock,
+  HomeSwitcher,
+  UiIcon,
+  type DeviceHomesPort,
+  type HomeRoute,
+} from '@haus/ui/components';
 import { insets } from '@kgx/ir';
 import { KgxButton, Heading, Row, Stack, Text } from '@kgx/ui';
 import type { AddDeviceRequest } from '../management/add-device.js';
@@ -22,6 +28,7 @@ export function WorkspacePageHeader({
   isAdmin,
   disabled,
   registry,
+  homes,
   onGo,
   onAddDevice,
   onConnect,
@@ -39,6 +46,8 @@ export function WorkspacePageHeader({
   readonly isAdmin: boolean;
   readonly disabled: boolean;
   readonly registry?: Pick<RegistryController, 'saveRoom'>;
+  /** The homes of this device, which make a first connection a thing of the past. */
+  readonly homes?: DeviceHomesPort;
   readonly onGo: (route: HomeRoute) => void;
   readonly onAddDevice?: (request?: AddDeviceRequest) => void;
   readonly onConnect?: () => void;
@@ -119,7 +128,8 @@ export function WorkspacePageHeader({
             </Row>
           </KgxButton>
         )}
-        {onConnect && (
+        {route === 'home' && homes && <HomeSwitcher homes={homes.homes} onOpen={homes.onOpen} />}
+        {onConnect && !homes && (
           <KgxButton id="connect-home" variant="plain" onPress={onConnect}>
             <Row gapPx={8}>
               <UiIcon name="plus" size={17} />

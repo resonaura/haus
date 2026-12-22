@@ -314,7 +314,7 @@ export interface WorkspaceShellViewProps {
   readonly onOpenRoot: (route: HomeRoute) => void;
   readonly onBack: () => void;
   readonly onToggleSearch: () => void;
-  readonly onAddDevice: (request?: AddDeviceRequest) => void;
+  readonly onAddDevice?: (request?: AddDeviceRequest) => void;
   readonly onSelectDevice: (id: string) => void;
   readonly onOpenCamera: (id: string) => void;
   readonly onOpenEntity: (id: string) => void;

@@ -104,6 +104,26 @@ function decodeRule(row: Record<string, unknown>) {
   };
 }
 
+/** What a hub in firmware lets each role ask for. The hub decides; this keeps a client from asking. */
+export function embeddedPermits(
+  role: ClientSessionView['clientRole'] | undefined,
+  method: string,
+  base: string,
+): boolean {
+  if (role === 'admin') return true;
+  const privileged =
+    base === '/api/diagnostics' ||
+    base === '/api/integrations/mqtt' ||
+    base.startsWith('/api/auth/pairing-requests') ||
+    base.startsWith('/api/commissioning/');
+  if (!role || privileged) return false;
+  if (method === 'GET') return true;
+  const operational =
+    method === 'POST' &&
+    (/\/(command|activate|cancel)$/.test(base) || base === '/api/automations/events');
+  return operational && role === 'member';
+}
+
 export async function embeddedOperation(
   api: Api,
   capabilities: CapabilityNegotiator,
@@ -121,19 +141,7 @@ export async function embeddedOperation(
     path.includes('\\')
   )
     throw new Error('unsupported_embedded_route');
-  const operational =
-    method === 'POST' &&
-    (/\/(command|activate|cancel)$/.test(base) || base === '/api/automations/events');
-  const privileged =
-    base === '/api/diagnostics' ||
-    base === '/api/integrations/mqtt' ||
-    base.startsWith('/api/auth/pairing-requests') ||
-    base.startsWith('/api/commissioning/');
-  if (
-    !role ||
-    (role !== 'admin' && (privileged || (method !== 'GET' && !(operational && role === 'member'))))
-  )
-    throw new Error('insufficient_role');
+  if (!embeddedPermits(role, method, base)) throw new Error('insufficient_role');
   const id = feature(base);
   const view = capabilities.view(id);
   if (
