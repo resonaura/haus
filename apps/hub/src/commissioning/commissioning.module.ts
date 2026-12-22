@@ -6,6 +6,7 @@
  */
 
 import { Module, type DynamicModule } from '@nestjs/common';
+import { AssistModule } from '../assist/index.js';
 import { CatalogController } from './catalog.controller.js';
 import { CommissioningController } from './controller.js';
 import { CommissioningCredentialsController } from './credentials.controller.js';
@@ -30,6 +31,7 @@ import { HaFlowDiscoverySyncService } from './ha-flow/discovery-sync.service.js'
 import { HaFlowController, HaOAuthCallbackController } from './ha-flow/ha-flow.controller.js';
 
 @Module({
+  imports: [AssistModule],
   controllers: [
     CatalogController,
     HaFlowController,

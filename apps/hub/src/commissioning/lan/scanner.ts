@@ -17,6 +17,7 @@ import {
   parseProcNetRouteDefaultGateway,
   type WslAssessmentOptions,
 } from '../../platform/wsl.js';
+import { AssistService } from '../../assist/index.js';
 import { CommissioningService } from '../service.js';
 import { LanProtocolProbe } from './probe.js';
 import { scanUsbDevices } from './usb.js';
@@ -26,6 +27,10 @@ export { parseProcNetRouteDefaultGateway };
 const PERIODIC_SCAN_INTERVAL_MS = 5 * 60_000;
 const INITIAL_SCAN_DELAY_MS = 1_200;
 const DEFAULT_RELAY_PORT = 8791;
+/** A phone runs a few searches at a time, so it listens a little longer than the hub. */
+const HELPER_LISTEN_MS = 3_000;
+/** How long a device gets to answer a question that the hub sends to its own address. */
+const ASK_WAIT_MS = 400;
 const VALID_DISCOVERY_PROTOCOLS = new Set([
   'zeroconf',
   'ssdp',
@@ -130,6 +135,7 @@ export class LanDiscoveryService implements OnApplicationBootstrap, OnApplicatio
     @Optional()
     @Inject(HomeKitControllerService)
     private readonly homekit?: HomeKitControllerService,
+    @Optional() private readonly assist?: AssistService,
   ) {
     this.probe = new LanProtocolProbe({
       shouldFollowMdnsType: (serviceType) =>
@@ -180,14 +186,46 @@ export class LanDiscoveryService implements OnApplicationBootstrap, OnApplicatio
     return Boolean(process.env.VITEST) || process.env.NODE_ENV === 'test';
   }
 
-  async scan(options?: { readonly timeoutMs?: number }): Promise<readonly DiscoveredCandidate[]> {
-    if (this.inFlightScan) return this.inFlightScan;
+  /**
+   * `assisted` also asks the clients that help this hub, which hear devices that it cannot, such as
+   * from inside a container. Only somebody who waits for the list is a reason to ask them.
+   */
+  async scan(options?: {
+    readonly timeoutMs?: number;
+    readonly assisted?: boolean;
+  }): Promise<readonly DiscoveredCandidate[]> {
     const rawTimeout = options?.timeoutMs ?? 1_800;
     const timeoutMs = Math.max(300, Math.min(rawTimeout, 5_000));
-    this.inFlightScan = this.executeScan(timeoutMs).finally(() => {
+    this.inFlightScan ??= this.executeScan(timeoutMs).finally(() => {
       this.inFlightScan = undefined;
     });
-    return this.inFlightScan;
+    const own = this.inFlightScan;
+    if (!options?.assisted || !this.assist) return own;
+    await Promise.allSettled([own, this.listenWithHelpers(timeoutMs)]);
+    return this.commissioning.listDiscoveries({ status: 'discovered' });
+  }
+
+  /**
+   * What helpers heard is where to look. The hub then asks those devices itself, and what they
+   * answer takes the place of what was reported. A device that does not answer stays in the list
+   * as a report.
+   */
+  private async listenWithHelpers(timeoutMs: number): Promise<void> {
+    const listenMs = Math.max(timeoutMs, HELPER_LISTEN_MS);
+    const heard = await this.assist?.listen(this.collectCatalogZeroconfTypes(), listenMs);
+    const devices = new Map<string, string[]>();
+    for (const advertisement of heard ?? []) {
+      // Some match only by the text of the announcement, which a phone cannot read and the device
+      // tells the hub.
+      this.ingestIfMatched(advertisement);
+      const { host, details } = advertisement;
+      const serviceType = details?.serviceType;
+      // The query goes out over IPv4, as those of the hub's own scan do.
+      if (!host || host.includes(':') || typeof serviceType !== 'string') continue;
+      devices.set(host, [...(devices.get(host) ?? []), serviceType]);
+    }
+    await this.probe.ask(devices, ASK_WAIT_MS);
+    if (heard?.length) await this.commissioning.reconcileConfigured();
   }
 
   ingestIfMatched(input: DiscoveryAdvertisementInput): DiscoveredCandidate | undefined {

@@ -99,7 +99,7 @@ export class ManagementController {
         ? body.timeoutMs
         : undefined;
     const discoveries = this.lanDiscovery
-      ? await this.lanDiscovery.scan({ timeoutMs })
+      ? await this.lanDiscovery.scan({ timeoutMs, assisted: true })
       : this.commissioning.listDiscoveries({ status: 'discovered' });
     return {
       scannedAt: new Date().toISOString(),

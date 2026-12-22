@@ -57,6 +57,8 @@ export interface DiscoveredCandidate {
   readonly expiresAt?: number;
   readonly flowId?: string;
   readonly admission?: DiscoveryAdmission;
+  /** The client that reported it, while the hub has not seen it itself. */
+  readonly reportedBy?: string;
 }
 
 export interface DiscoveryAdvertisementInput {
@@ -78,6 +80,11 @@ export interface DiscoveryAdvertisementInput {
   };
   readonly mqttTopic?: string;
   readonly details?: Readonly<Record<string, unknown>>;
+  /**
+   * The client that heard it when the hub did not. Such a report can add a device to the list, and
+   * never changes one that the hub has seen itself or that somebody has set up.
+   */
+  readonly reportedBy?: string;
 }
 
 export interface ZeroconfMatcherRule {

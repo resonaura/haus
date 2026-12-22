@@ -16,6 +16,32 @@ export interface ClientSessionRow {
   revoked: boolean;
 }
 
+/** What a row of the home's own storage is about. */
+export type StandaloneEntryKind =
+  | 'device'
+  | 'device_alias'
+  | 'endpoint_state'
+  | 'endpoint_history'
+  | 'scene'
+  | 'script'
+  | 'automation'
+  | 'app'
+  | 'addon_repository'
+  | 'homekit_pairing'
+  | 'ignored_matter_node'
+  | 'integration_entry'
+  | 'repair_issue'
+  | 'tuya_credentials'
+  | 'tuya_cloud_cameras'
+  | 'ha_app_credential'
+  | 'ha_entry_runtime'
+  | 'network_credentials'
+  | 'room'
+  | 'config_tombstone'
+  | 'cluster_telemetry_watermark'
+  | 'adaptive_lighting'
+  | 'assist';
+
 export interface StandaloneHomeEntryRow {
   kind: string;
   entryId: string;

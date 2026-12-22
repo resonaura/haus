@@ -80,6 +80,8 @@ export class IpHandoverCoordinator {
       this.pending.set(commissioningId, entry);
 
       const predicate = (c: DiscoveredCandidate): boolean => {
+        // Setup goes on at the address, so it has to be one that the hub has seen itself.
+        if (c.reportedBy) return false;
         if (cleanMac) {
           const hasMac = c.durableIdentities.some(
             (id) => id.kind === 'mac' && id.value === `mac:${cleanMac}`,

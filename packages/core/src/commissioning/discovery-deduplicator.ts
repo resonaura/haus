@@ -178,7 +178,11 @@ export class DiscoveryRegistry {
 
     const primaryId = existingId ?? pickPrimaryDurableId(identities);
     const now = Date.now();
-    const existing = existingId ? this.candidates.get(existingId) : undefined;
+    const known = existingId ? this.candidates.get(existingId) : undefined;
+    if (known && input.reportedBy && (!known.reportedBy || known.status !== 'discovered'))
+      return known;
+    // What the hub sees itself takes the place of what a client said before.
+    const existing = known?.reportedBy && !input.reportedBy ? undefined : known;
 
     const mergedDetails = { ...existing?.details, ...input.details };
     const matched = rules
@@ -255,14 +259,15 @@ export class DiscoveryRegistry {
       port: input.port ?? existing?.port,
       durableIdentities: mergedIdentities,
       details: mergedDetails,
-      discoveredAt: existing?.discoveredAt ?? now,
+      discoveredAt: known?.discoveredAt ?? now,
       updatedAt: now,
       ttlMs,
       expiresAt,
       flowId: this.inProgress.get(primaryId),
+      ...(input.reportedBy ? { reportedBy: input.reportedBy } : {}),
     };
     // A refusal is sticky so that changed metadata cannot bypass it.
-    const admission = existing?.admission ?? this.admissionPolicy?.(candidate);
+    const admission = known?.admission ?? this.admissionPolicy?.(candidate);
     if (admission) candidate = { ...candidate, admission };
 
     this.candidates.set(primaryId, candidate);

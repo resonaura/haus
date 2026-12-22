@@ -232,6 +232,7 @@ export {
   type StorageMediaMetadata,
 } from './servers/index.js';
 export * from './hub/index.js';
+export * from './assist/index.js';
 export * from './preferences/index.js';
 export * from './optimistic/index.js';
 export * from './brands/index.js';

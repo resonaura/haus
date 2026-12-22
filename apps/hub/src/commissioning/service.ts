@@ -416,7 +416,9 @@ export class CommissioningService implements OnModuleInit, OnModuleDestroy {
     const details = mergeDiscoveryTxtDetails(input.protocol, input.details);
     const normalized = { ...input, details };
     const candidate = this.discovery.ingest(normalized, this.matcherRules);
-    this.haDiscoveryIngestedHook?.(candidate, normalized);
+    // Integrations change the address of a device that they know when they hear of it again. What
+    // a client says is not a reason to; it is shown in the list, and a person starts from there.
+    if (!input.reportedBy) this.haDiscoveryIngestedHook?.(candidate, normalized);
     return candidate;
   }
 

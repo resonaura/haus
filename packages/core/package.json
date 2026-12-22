@@ -162,6 +162,12 @@
       "development": "./src/transport/index.ts",
       "default": "./dist/transport/index.js"
     },
+    "./assist": {
+      "types": "./src/assist/index.ts",
+      "react-native": "./src/assist/index.ts",
+      "development": "./src/assist/index.ts",
+      "default": "./dist/assist/index.js"
+    },
     "./hub": {
       "types": "./src/hub/index.ts",
       "react-native": "./src/hub/index.ts",

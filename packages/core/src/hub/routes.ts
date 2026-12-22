@@ -36,6 +36,15 @@ export const HUB_ROUTES = {
     method: 'POST',
     path: '/api/commissioning/credentials/thread/resolve',
   },
+  assist: { method: 'GET', path: '/api/assist' },
+  assistAllow: { method: 'PATCH', path: '/api/assist' },
+  assistOffer: { method: 'POST', path: '/api/assist/offer' },
+  assistStop: { method: 'DELETE', path: '/api/assist/offer' },
+  assistRemove: { method: 'DELETE', path: '/api/assist/helpers/:clientId' },
+  assistClaim: { method: 'POST', path: '/api/assist/jobs/claim' },
+  assistRenew: { method: 'POST', path: '/api/assist/jobs/:jobId/renew' },
+  assistRelease: { method: 'POST', path: '/api/assist/jobs/:jobId/release' },
+  assistOutput: { method: 'POST', path: '/api/assist/jobs/:jobId/output' },
 } as const satisfies Record<string, HubRoute>;
 
 export type HubRouteName = keyof typeof HUB_ROUTES;

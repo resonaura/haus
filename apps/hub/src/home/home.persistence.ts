@@ -13,6 +13,7 @@ import {
 } from '@haus/core';
 import {
   StandaloneHomeEntryEntity,
+  type StandaloneEntryKind,
   type StandaloneHomeEntryRow,
 } from '../storage/standalone/entities.js';
 import { clearConfigTombstones, recordConfigTombstone } from '../storage/standalone/tombstones.js';
@@ -20,29 +21,7 @@ import type { Transactions } from '../storage/transactions.js';
 import type { InstalledAppEntry } from './app-driver.js';
 import type { EndpointHistoryEntry } from './home-stats.js';
 
-export type StandaloneEntryKind =
-  | 'device'
-  | 'device_alias'
-  | 'endpoint_state'
-  | 'endpoint_history'
-  | 'scene'
-  | 'script'
-  | 'automation'
-  | 'app'
-  | 'addon_repository'
-  | 'homekit_pairing'
-  | 'ignored_matter_node'
-  | 'integration_entry'
-  | 'repair_issue'
-  | 'tuya_credentials'
-  | 'tuya_cloud_cameras'
-  | 'ha_app_credential'
-  | 'ha_entry_runtime'
-  | 'network_credentials'
-  | 'room'
-  | 'config_tombstone'
-  | 'cluster_telemetry_watermark'
-  | 'adaptive_lighting';
+export type { StandaloneEntryKind };
 
 export interface PersistedHomeSnapshot {
   devices: HausDevice[];

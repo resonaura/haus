@@ -18,4 +18,3 @@ export * from './camera-cache.js';
 export * from './home-cache.js';
 export * from './desktop-validation.js';
 export * from './security-summary.js';
-export * from './assisted-jobs.js';

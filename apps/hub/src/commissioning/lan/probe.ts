@@ -80,6 +80,8 @@ export interface LanProtocolProbeOptions {
   readonly onAdvertisement?: (adv: DiscoveryAdvertisementInput) => void;
   readonly onWarn?: (message: string) => void;
   readonly reverseLookup?: (ip: string) => Promise<string | undefined>;
+  /** Where devices listen, for tests that cannot take the real port. */
+  readonly mdnsPort?: number;
 }
 
 export interface LanProtocolScanOptions {
@@ -365,6 +367,30 @@ export class LanProtocolProbe {
     for (const pkt of packets) {
       this.sendOnInterfaces(socket, pkt, MDNS_PORT, MDNS_MULTICAST_ADDR);
     }
+  }
+
+  /**
+   * Asks devices at their own addresses what they offer. Multicast does not reach into a container
+   * or across a router, and a question to one address does. What they answer comes in like any
+   * other announcement.
+   */
+  async ask(devices: ReadonlyMap<string, readonly string[]>, waitMs: number): Promise<void> {
+    if (this.stopped || devices.size === 0) return;
+    await this.startListeners();
+    const socket = this.mdnsQuerySocket ?? this.mdnsSocket;
+    if (!socket) return;
+    for (const [address, serviceTypes] of devices) {
+      for (const packet of buildMdnsPtrQueryPackets(serviceTypes, true)) {
+        try {
+          socket.send(packet, 0, packet.length, this.options.mdnsPort ?? MDNS_PORT, address);
+        } catch {
+          // An address that cannot be reached answers nothing either.
+        }
+      }
+    }
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, waitMs).unref();
+    });
   }
 
   private sendSsdpSearch(socket: Socket, extraTargets?: readonly string[]): void {
