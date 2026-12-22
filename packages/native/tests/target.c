@@ -24,7 +24,7 @@ _Static_assert(HAUS_MAX_RULES == 96U, "rule engine uses the ESP32 tables");
 _Static_assert(HAUS_LOCAL_MAX_DEVICES == 24U, "device registry uses the ESP32 table");
 _Static_assert(HAUS_SCHED_TASK_CAP == 16U && HAUS_POLL_TARGET_CAP == 24U, "scheduler uses the ESP32 tables");
 _Static_assert(HAUS_STATE_MAX_ENDPOINTS == 24U && HAUS_STATE_FIELDS_PER_EP == 4U, "state cache uses the ESP32 table");
-_Static_assert(HAUS_REC_QUEUE_CAP == 16U, "recovery queue uses the ESP32 table");
+_Static_assert(HAUS_REC_QUEUE_CAP == 24U, "recovery queue uses the ESP32 table");
 
 int main(void) {
     printf("target configuration passed: native headers read sdkconfig.h under ESP_PLATFORM\n");

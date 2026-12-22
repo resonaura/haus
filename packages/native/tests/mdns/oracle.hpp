@@ -54,12 +54,49 @@ struct Fixed {
     unsigned changed = 0U; // names the fix refused
 
     size_t readName(const uint8_t *pkt, size_t len, size_t offset, char *out, size_t cap) {
-        const size_t r = ref_dns_read_name(pkt, len, offset, out, cap);
-        if (r != 0U && !rooted(pkt, len, offset)) {
-            ++changed;
+        const char orig = (out && cap > 0U) ? out[0] : '\0';
+        if (offset >= len) {
+            if (out && cap > 0U) { out[0] = '\0'; if (orig != '\0') ++changed; }
             return 0U;
         }
-        return r;
+        size_t pos = offset, endAfter = 0U, outPos = 0U;
+        unsigned jumps = 0U;
+        bool isRooted = false;
+        if (out && cap > 0U) out[0] = '\0';
+        while (pos < len) {
+            const uint8_t l = pkt[pos];
+            if (l == 0U) { if (endAfter == 0U) endAfter = pos + 1U; isRooted = true; break; }
+            if ((l & 0xc0U) == 0xc0U) {
+                if (pos + 1U >= len || ++jumps > 16U) {
+                    if (out && cap > 0U) { out[0] = '\0'; if (orig != '\0' || outPos > 0U) ++changed; }
+                    return 0U;
+                }
+                const size_t t = (size_t)(((l & 0x3fU) << 8) | pkt[pos + 1U]);
+                if (t >= len) {
+                    if (out && cap > 0U) { out[0] = '\0'; if (orig != '\0' || outPos > 0U) ++changed; }
+                    return 0U;
+                }
+                if (endAfter == 0U) endAfter = pos + 2U;
+                pos = t;
+                continue;
+            }
+            if ((l & 0xc0U) != 0U || pos + 1U + l > len) {
+                if (out && cap > 0U) { out[0] = '\0'; if (orig != '\0' || outPos > 0U) ++changed; }
+                return 0U;
+            }
+            ++pos;
+            if (out && cap > 1U) {
+                if (outPos > 0U && outPos + 1U < cap) out[outPos++] = '.';
+                for (uint8_t i = 0U; i < l && outPos + 1U < cap; ++i) out[outPos++] = (char)pkt[pos + i];
+            }
+            pos += l;
+        }
+        if (out && cap > 0U) out[isRooted ? outPos : 0U] = '\0';
+        if (!isRooted) {
+            if (endAfter != 0U || (out && cap > 0U && (orig != '\0' || outPos > 0U))) ++changed;
+            return 0U;
+        }
+        return endAfter;
     }
 
     static uint16_t be16(const uint8_t *p) { return static_cast<uint16_t>((p[0] << 8U) | p[1]); }
