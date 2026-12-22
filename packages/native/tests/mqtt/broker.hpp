@@ -222,8 +222,8 @@ public:
     }
     void stop() {
         stopFlag = true;
-        if (lfd_ >= 0) { shutdown(lfd_, SHUT_RDWR); close(lfd_); lfd_ = -1; }
         if (th_.joinable()) th_.join();
+        if (lfd_ >= 0) { shutdown(lfd_, SHUT_RDWR); close(lfd_); lfd_ = -1; }
         if (sctx_) { SSL_CTX_free(sctx_); sctx_ = nullptr; }
     }
 

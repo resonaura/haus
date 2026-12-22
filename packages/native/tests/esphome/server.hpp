@@ -137,8 +137,8 @@ struct LoopbackEsphomePeer {
 
     void shutdown() {
         stop.store(true);
-        if (lfd >= 0) { ::close(lfd); lfd = -1; }
         if (th.joinable()) th.join();
+        if (lfd >= 0) { ::close(lfd); lfd = -1; }
     }
 
     void serve() {

@@ -229,8 +229,9 @@ void runPopulationSweep(const char *mode, size_t targetPop, bool withHap, bool w
 
     std::vector<std::unique_ptr<hapt::Accessory>> hapPeers;
     std::vector<uint32_t> hapIds, matterIds;
-    const size_t desiredHap = withHap ? (withMatter ? targetPop / 2U : targetPop) : 0U;
-    const size_t desiredMatter = withMatter ? (targetPop - desiredHap) : 0U;
+    const size_t maxHapDevs = static_cast<size_t>(HAUS_HUB_MAX_HAP_PEERS) * 8U;
+    const size_t desiredHap = withHap ? std::min<size_t>(withMatter ? targetPop / 2U : targetPop, maxHapDevs) : 0U;
+    const size_t desiredMatter = withMatter ? (targetPop > desiredHap ? targetPop - desiredHap : 0U) : 0U;
 
     size_t hapRem = desiredHap, peerIdx = 0U;
     while (hapRem > 0U && peerIdx < HAUS_HUB_MAX_HAP_PEERS) {
