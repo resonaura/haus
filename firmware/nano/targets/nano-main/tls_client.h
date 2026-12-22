@@ -54,7 +54,7 @@ static int haus_tls_bio_recv(void *ctx, unsigned char *buf, size_t len) {
 
 static int haus_tls_pin_verify(void *ctx, mbedtls_x509_crt *crt, int depth, uint32_t *flags) {
     haus_nano_tls_client_t *c = (haus_nano_tls_client_t *)ctx;
-    if (depth != 0 || !crt || crt->raw.len == 0U) return 0;
+    if (depth != 0 || !crt || !crt->raw.p || crt->raw.len == 0U) return 0;
     uint8_t digest[HAUS_SHA256_BYTES];
     haus_sha256_ctx_t sha;
     haus_sha256_init(&sha);
@@ -155,9 +155,9 @@ static haus_tls_ops_t *haus_nano_tls_client_create(void *ctx, const haus_tls_cli
     c->ops.close_tls = haus_nano_tls_close;
     return &c->ops;
 fail:
-    mbedtls_x509_crt_free(&c->ca);
-    mbedtls_ssl_config_free(&c->conf);
     mbedtls_ssl_free(&c->ssl);
+    mbedtls_ssl_config_free(&c->conf);
+    mbedtls_x509_crt_free(&c->ca);
     free(c);
     return NULL;
 }
@@ -166,8 +166,8 @@ static void haus_nano_tls_client_destroy(void *ctx, haus_tls_ops_t *ops) {
     (void)ctx;
     if (!ops || !ops->tls_ctx) return;
     haus_nano_tls_client_t *c = (haus_nano_tls_client_t *)ops->tls_ctx;
-    mbedtls_x509_crt_free(&c->ca);
-    mbedtls_ssl_config_free(&c->conf);
     mbedtls_ssl_free(&c->ssl);
+    mbedtls_ssl_config_free(&c->conf);
+    mbedtls_x509_crt_free(&c->ca);
     free(c);
 }

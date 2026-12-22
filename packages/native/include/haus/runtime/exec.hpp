@@ -257,46 +257,46 @@ inline bool commitExecResultImpl(haus_hub_t &h, const haus_exec_dispatch_t &job,
     auto *dev = findDevice(h, job.device_id);
     auto *meta = findMeta(h, job.device_id);
     const bool accepted = haus_exec_complete(h.exec, job.action_id, job.attempt_token, outcome, res.rtt_ms, nowMs);
-    if (!accepted) return false;
-
-    haus_action_t snap{};
-    const bool found = haus_exec_find(h.exec, job.action_id, &snap);
-    if (job.op_kind == HAUS_EXEC_OP_COMMAND) {
-        if (found && (snap.state == HAUS_ACT_ACKNOWLEDGED || snap.state == HAUS_ACT_CONFIRMED)) {
-            ++h.cmd_ok_count;
-            haus_poll_notify_command(&h.sched, job.device_id, nowMs);
-            if (dev && meta && job.command_id != HAUS_CMD_IR_TRANSMIT && job.command_id != HAUS_CMD_BUTTON_PRESS) {
-                recordDesiredOptimistic(h, *dev, *meta, job.command_id == HAUS_CMD_TOGGLE ? HAUS_CMD_SET_ON_OFF : job.command_id, job.arg_i32, nowMs);
-                emitLive(h, HAUS_LIVE_STATE_DELTA, job.device_id, "optimistic");
+    if (accepted) {
+        haus_action_t snap{};
+        const bool found = haus_exec_find(h.exec, job.action_id, &snap);
+        if (job.op_kind == HAUS_EXEC_OP_COMMAND) {
+            if (found && (snap.state == HAUS_ACT_ACKNOWLEDGED || snap.state == HAUS_ACT_CONFIRMED)) {
+                ++h.cmd_ok_count;
+                haus_poll_notify_command(&h.sched, job.device_id, nowMs);
+                if (dev && meta && job.command_id != HAUS_CMD_IR_TRANSMIT && job.command_id != HAUS_CMD_BUTTON_PRESS) {
+                    recordDesiredOptimistic(h, *dev, *meta, job.command_id == HAUS_CMD_TOGGLE ? HAUS_CMD_SET_ON_OFF : job.command_id, job.arg_i32, nowMs);
+                    emitLive(h, HAUS_LIVE_STATE_DELTA, job.device_id, "optimistic");
+                }
+            } else if (found && snap.state != HAUS_ACT_QUEUED) {
+                ++h.cmd_err_count;
+                if (snap.state == HAUS_ACT_UNKNOWN)
+                    (void)enqueuePollOp(h, job.device_id, HAUS_PRIO_EVENT, HAUS_EXEC_OP_RECONCILE, HAUS_ACTOR_SYSTEM_RECOVERY, nowMs);
             }
-        } else if (found && snap.state != HAUS_ACT_QUEUED) {
-            ++h.cmd_err_count;
-            if (snap.state == HAUS_ACT_UNKNOWN)
-                (void)enqueuePollOp(h, job.device_id, HAUS_PRIO_EVENT, HAUS_EXEC_OP_RECONCILE, HAUS_ACTOR_SYSTEM_RECOVERY, nowMs);
-        }
-        if (found) emitLive(h, HAUS_LIVE_ACTION_UPDATE, job.device_id, haus_exec_state_name(static_cast<haus_action_state_t>(snap.state)));
-    } else if (!(found && snap.state == HAUS_ACT_CANCELLED)) {
-        const bool ok = outcome == HAUS_IO_CONFIRMED || outcome == HAUS_IO_ACK;
-        bool changed = false;
-        if (ok) {
-            ++h.poll_ok_count;
-            if (outcome == HAUS_IO_CONFIRMED) changed = applyPollOutcome(h, job.device_id, res, dev, meta, nowMs);
-        } else {
-            ++h.poll_err_count;
-            if (dev) {
-                dev->online = 0U;
-                for (auto &s : h.state.slots)
-                    if (s.in_use && s.endpoint_id == job.device_id && s.available) {
-                        s.available = 0U; s.rev = ++h.state.home_revision;
-                        emitLive(h, HAUS_LIVE_STATE_DELTA, job.device_id, "offline");
-                        break;
-                    }
+            if (found) emitLive(h, HAUS_LIVE_ACTION_UPDATE, job.device_id, haus_exec_state_name(static_cast<haus_action_state_t>(snap.state)));
+        } else if (!(found && snap.state == HAUS_ACT_CANCELLED)) {
+            const bool ok = outcome == HAUS_IO_CONFIRMED || outcome == HAUS_IO_ACK;
+            bool changed = false;
+            if (ok) {
+                ++h.poll_ok_count;
+                if (outcome == HAUS_IO_CONFIRMED) changed = applyPollOutcome(h, job.device_id, res, dev, meta, nowMs);
+            } else {
+                ++h.poll_err_count;
+                if (dev) {
+                    dev->online = 0U;
+                    for (auto &s : h.state.slots)
+                        if (s.in_use && s.endpoint_id == job.device_id && s.available) {
+                            s.available = 0U; s.rev = ++h.state.home_revision;
+                            emitLive(h, HAUS_LIVE_STATE_DELTA, job.device_id, "offline");
+                            break;
+                        }
+                }
             }
+            (void)haus_poll_record_result(&h.sched, job.device_id, nowMs, ok, changed);
+            if (!ok) applyPollUnavailableJitter(h, job.device_id, nowMs);
         }
-        (void)haus_poll_record_result(&h.sched, job.device_id, nowMs, ok, changed);
-        if (!ok) applyPollUnavailableJitter(h, job.device_id, nowMs);
     }
-    // Release shared HAP peer session ownership, update push health, and drain interleaved EVENT/1.0 items.
+    // Always release lane/peer busy flags even when completion was rejected/stale.
     if (job.lane == HAUS_LANE_HAP && h.hap_peers != nullptr) {
         const int pidx = res.has_hap_peer_idx && res.hap_peer_idx < HAUS_HUB_MAX_HAP_PEERS
                              ? static_cast<int>(res.hap_peer_idx)
@@ -326,10 +326,10 @@ inline bool commitExecResultImpl(haus_hub_t &h, const haus_exec_dispatch_t &job,
     // A reset can unlock for disconnect. Finish using device metadata first.
     if (job.lane == HAUS_LANE_MQTT) {
         h.mqtt_busy = false;
-        if (h.mqtt_reset) releaseMqtt(h);
+        if (h.mqtt_reset || (h.mqtt != nullptr && !h.mqtt->connected)) releaseMqtt(h);
     }
     finishEsphomeExecIo(h, res, nowMs);
-    return true;
+    return accepted;
 }
 
 inline haus_admit_result_t deviceAddImpl(haus_hub_t &h, const haus_hub_device_spec_t &spec, std::uint64_t nowMs,
@@ -417,7 +417,11 @@ inline bool deviceRemoveImpl(haus_hub_t &h, std::uint32_t devId) {
         if (isMqtt) { makeIdKey(key, "mq:", devId); (void)haus_domain_delete(&h.store, HAUS_REC_ENDPOINT, key, nullptr); }
     }
     if (hadMqttTopics) mqttUnsubscribeDeviceTopics(h, devId, mqttCopy);
-    if (isHap && !unpairHapDeviceOnRemove(h, devId, hapPeerIdx)) clean = false;
+    if (isHap) {
+        const bool prevBusy = h.commissioning_busy; h.commissioning_busy = true;
+        if (!unpairHapDeviceOnRemove(h, devId, hapPeerIdx)) clean = false;
+        h.commissioning_busy = prevBusy;
+    }
     if (isEsp) cleanupEsphomeDeviceOnRemove(h, devId, espPeerIdx);
     emitLive(h, HAUS_LIVE_DEVICE_CHANGE, devId, "removed");
     bool nodeStillUsed = false;
@@ -469,10 +473,7 @@ inline bool pollDeviceInlineImpl(haus_hub_t &h, std::uint32_t devId, std::uint64
 }
 
 inline bool applyStateCb(haus_hub_t &h, std::uint32_t devId, std::uint16_t propId, std::int32_t val,
-                         std::uint8_t originKind, std::uint64_t nowMs) {
-    return applyState(h, devId, propId, val, originKind, nowMs, nowMs);
-}
-
+                         std::uint8_t originKind, std::uint64_t nowMs) { return applyState(h, devId, propId, val, originKind, nowMs, nowMs); }
 inline bool sceneActivateImpl(haus_hub_t &h, std::uint32_t scene, std::uint64_t now) {
     haus_action_reason_t error{};
     auto *r = startScene(h, scene, HAUS_ACTOR_SYSTEM_SCENE, now, nullptr, error);
@@ -480,8 +481,7 @@ inline bool sceneActivateImpl(haus_hub_t &h, std::uint32_t scene, std::uint64_t 
     if (h.on_exec_wake) return r->admitted == r->count;
     drainInline(h, now);
     for (unsigned i = 0; i < r->count; ++i)
-        if (r->members[i].state != HAUS_ACT_ACKNOWLEDGED && r->members[i].state != HAUS_ACT_CONFIRMED)
-            return false;
+        if (r->members[i].state != HAUS_ACT_ACKNOWLEDGED && r->members[i].state != HAUS_ACT_CONFIRMED) return false;
     return true;
 }
 

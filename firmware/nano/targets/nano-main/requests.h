@@ -54,7 +54,18 @@ static esp_err_t haus_nano_request(httpd_req_t *r) {
         httpd_resp_sendstr(r, "{\"error\":\"workers_unavailable\"}");
         return ESP_FAIL;
     }
-    const bool is_unauth = httpd_req_get_hdr_value_len(r, "Authorization") == 0U;
+    // Classify strictly as unauthenticated unless bearer token verifies (fail closed if lock busy).
+    bool is_unauth = true;
+    char auth_hdr[128], bearer[HAUS_AUTH_TOKEN_HEX + 8U];
+    if (httpd_req_get_hdr_value_str(r, "Authorization", auth_hdr, sizeof(auth_hdr)) == ESP_OK &&
+        haus_api_extract_bearer(auth_hdr, bearer, sizeof(bearer))) {
+        if (s->lock && xSemaphoreTake(s->lock, pdMS_TO_TICKS(2)) == pdTRUE) {
+            is_unauth = haus_auth_authenticate(&s->hub->auth, esp_timer_get_time() / 1000LL, bearer) == NULL;
+            xSemaphoreGive(s->lock);
+        }
+    }
+    haus_zeroize(auth_hdr, sizeof(auth_hdr));
+    haus_zeroize(bearer, sizeof(bearer));
     httpd_req_t *copy = NULL;
     xSemaphoreTake(s->ws_lock, portMAX_DELAY);
     for (unsigned i = 0; i < HAUS_REQUEST_CAP; ++i) {
@@ -68,8 +79,8 @@ static esp_err_t haus_nano_request(httpd_req_t *r) {
         const size_t min_block = is_pq ? 16384U : 10240U;
         const size_t reserve = base_reserve + sizeof(haus_api_response_t) + r->content_len + (slot->task ? 0U : 10240U);
         const uint32_t caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
-        if (heap_caps_get_free_size(caps) < reserve || heap_caps_get_largest_free_block(caps) < min_block ||
-            httpd_req_async_handler_begin(r, &copy) != ESP_OK) break;
+        if (heap_caps_get_free_size(caps) < reserve || heap_caps_get_largest_free_block(caps) < min_block) continue;
+        if (httpd_req_async_handler_begin(r, &copy) != ESP_OK) break;
         slot->req = copy;
         slot->unauth = is_unauth;
         if (is_unauth) ++s->unauth_workers;

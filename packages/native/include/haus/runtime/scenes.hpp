@@ -101,8 +101,10 @@ inline bool cmdMatchesProp(std::uint16_t cmdId, std::uint16_t prop) {
                cmdId == HAUS_CMD_SET_COVER_POS || cmdId == HAUS_CMD_SET_LEVEL;
     if (prop == HAUS_PROP_LEVEL)
         return cmdId == HAUS_CMD_SET_LEVEL || cmdId == HAUS_CMD_SET_FAN_SPEED || cmdId == HAUS_CMD_SET_THERMOSTAT_TEMP;
+    if (prop == HAUS_PROP_POWER_W) // slot 2 is overloaded for color HSV / thermostat mode on non-power devices
+        return cmdId == HAUS_CMD_SET_COLOR_HSV || cmdId == HAUS_CMD_SET_THERMOSTAT_MODE;
     if (prop == HAUS_PROP_COLOR_K)
-        return cmdId == HAUS_CMD_SET_COLOR_TEMP || cmdId == HAUS_CMD_SET_THERMOSTAT_MODE;
+        return cmdId == HAUS_CMD_SET_COLOR_TEMP;
     return false;
 }
 
@@ -111,11 +113,16 @@ inline bool cmdMatchesProp(std::uint16_t cmdId, std::uint16_t prop) {
 inline Trace matchReport(haus_hub_t &h, std::uint32_t device, std::uint16_t prop, std::int32_t value,
                          std::uint64_t eventMs, std::uint64_t now) {
     if (!h.exec || prop > HAUS_PROP_COLOR_K) return {};
+    const auto *meta = findMetaConst(h, device);
+    const std::uint32_t caps = meta ? (meta->matter_cap_mask | (meta->hap_bindings ? meta->hap_bindings->cap_mask : 0U) |
+                                       (meta->mqtt_topics ? meta->mqtt_topics->cap_mask : 0U) |
+                                       (meta->esphome_binding ? meta->esphome_binding->cap_mask : 0U)) : 0U;
     haus_action_t *last = nullptr;
     for (auto &a : h.exec->actions) {
         if (!a.in_use || a.device_id != device || a.op_kind != HAUS_EXEC_OP_COMMAND || !a.attempts ||
             (last && last->action_id > a.action_id)) continue;
         if (!cmdMatchesProp(a.command_id, prop)) continue;
+        if (prop == HAUS_PROP_POWER_W && (caps & matter::kCapPowerW) != 0U) continue;
         last = &a;
     }
     if (!last || (last->state != HAUS_ACT_ACKNOWLEDGED && last->state != HAUS_ACT_EXECUTING &&

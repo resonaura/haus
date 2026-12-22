@@ -105,7 +105,7 @@ bool noiseHandshake(haus_esphome_client_t &c, const std::uint8_t psk[32]) {
     std::array<std::uint8_t, 32> ee{};
     const bool dhOk = haus_hap_x25519_shared(eSk.data(), rePub.data(), ee.data());
     haus::crypto::zeroize(eSk);
-    if (!dhOk) return false;
+    if (!dhOk) { haus::crypto::zeroize(ee); return false; }
     st.mixKey(ee);
     haus::crypto::zeroize(ee);
     std::uint8_t dummy[16]{};
@@ -114,9 +114,7 @@ bool noiseHandshake(haus_esphome_client_t &c, const std::uint8_t psk[32]) {
         return false;
     }
     st.split(c.tx_key, c.rx_key);
-    c.tx_nonce = 0U;
-    c.rx_nonce = 0U;
-    c.encrypted = true;
+    c.tx_nonce = 0U; c.rx_nonce = 0U; c.encrypted = true;
     return true;
 }
 

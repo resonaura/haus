@@ -171,6 +171,7 @@ inline std::uint32_t pumpEsphome(haus_hub_t &h, std::uint64_t nowMs, ApplyFn &&a
                 slot.backoff_ms = cur < 30000U ? cur * 2U : 60000U;
             } else {
                 slot.subscribed = true;
+                slot.last_ir_seq = 0U;
                 slot.backoff_ms = 2000U;
                 slot.next_ping_ms = nowMs + 30000U;
                 setEsphomePeerPushHealth(h, i, true);

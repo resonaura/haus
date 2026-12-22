@@ -213,6 +213,11 @@ inline void releaseMqtt(haus_hub_t &h, bool shutdown = false) {
     if (h.mqtt_busy) { h.mqtt_reset = true; return; }
     h.mqtt_reset = false;
     h.mqtt_cfg.connected = false;
+    // Discard session-scoped operation replay state on disconnect/reconnect/broker switch.
+    std::memset(h.mqtt_cfg.op_ring, 0, sizeof h.mqtt_cfg.op_ring);
+    h.mqtt_cfg.op_head = 0U;
+    h.mqtt_cfg.op_count = 0U;
+    ++h.mqtt_cfg.session_gen;
     if (h.mqtt != nullptr) {
         if (h.mqtt->connected) {
             h.mqtt_busy = true;

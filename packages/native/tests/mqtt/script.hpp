@@ -90,7 +90,7 @@ class Writer {
         m.payload = bytes(rng_, p == 0U ? 512U : p == 1U ? size(rng_, 100U, 512U) : size(rng_, 0U, 30U));
         m.qos = rng_.below(2U);
         m.retain = rng_.chance(4);
-        m.id = m.qos == 0U || rng_.chance(20) ? 0U : static_cast<uint16_t>(rng_.next());
+        m.id = m.qos == 0U ? 0U : static_cast<uint16_t>(1U + (rng_.next() % 65535U)); // MQTT-2.3.1-1: non-zero for QoS 1
         return m;
     }
     std::string wire(const Message &m) {

@@ -116,10 +116,11 @@ inline const chip::Inet::IPAddress &pickBestIp(const chip::Dnssd::CommissionNode
 class HausCommissioningDelegate final : public chip::Controller::DevicePairingDelegate,
                                         public chip::Controller::DeviceDiscoveryDelegate {
 public:
+    uint32_t expectedSeq = 0U;
+
+    bool active() const { return g_matter.commInFlight && !g_matter.commCancelled && expectedSeq == g_matter.commSeq; }
     void OnDiscoveredDevice(const chip::Dnssd::CommissionNodeData &nodeData) override {
-        if (!g_matter.commInFlight || g_matter.commCancelled || nodeData.commissioningMode == 0U ||
-            nodeData.numIPs == 0U)
-            return;
+        if (!active() || nodeData.commissioningMode == 0U || nodeData.numIPs == 0U) return;
         const bool match = g_matter.commShortDisc
                                ? (((nodeData.longDiscriminator >> 8U) & 0x0FU) == g_matter.commDisc)
                                : (nodeData.longDiscriminator == g_matter.commDisc);
@@ -157,7 +158,7 @@ public:
     }
 
     void OnPairingComplete(CHIP_ERROR err) override {
-        if (err != CHIP_NO_ERROR && g_matter.commInFlight) {
+        if (err != CHIP_NO_ERROR && active()) {
             auto *comm = esp_matter::controller::matter_controller_client::get_instance().get_commissioner();
             if (comm) {
                 comm->RegisterPairingDelegate(nullptr);
@@ -171,19 +172,19 @@ public:
     }
 
     void OnCommissioningSuccess(chip::PeerId) override {
+        if (!active()) return;
         auto *comm = esp_matter::controller::matter_controller_client::get_instance().get_commissioner();
         if (comm) comm->RegisterPairingDelegate(nullptr);
-        if (g_matter.commInFlight) {
-            g_matter.commInFlight = false;
-            g_matter.commSuccess = true;
-            g_matter.commErr = HAUS_MATTER_COMM_OK;
-            if (g_matter.commSem) xSemaphoreGive(g_matter.commSem);
-        }
+        g_matter.commInFlight = false;
+        g_matter.commSuccess = true;
+        g_matter.commErr = HAUS_MATTER_COMM_OK;
+        if (g_matter.commSem) xSemaphoreGive(g_matter.commSem);
     }
 
     void OnCommissioningFailure(
         chip::PeerId, CHIP_ERROR err, chip::Controller::CommissioningStage stage,
         chip::Optional<chip::Credentials::AttestationVerificationResult> attErr) override {
+        if (!active()) return;
         auto *comm = esp_matter::controller::matter_controller_client::get_instance().get_commissioner();
         if (comm) {
             comm->RegisterPairingDelegate(nullptr);
@@ -192,19 +193,17 @@ public:
         std::printf("haus matter commissioning failed stage=%u err=%lu att=%d\n", static_cast<unsigned>(stage),
                     static_cast<unsigned long>(err.AsInteger()),
                     attErr.HasValue() ? static_cast<int>(attErr.Value()) : -1);
-        if (g_matter.commInFlight) {
-            g_matter.commInFlight = false;
-            g_matter.commSuccess = false;
-            if (attErr.HasValue() && attErr.Value() != chip::Credentials::AttestationVerificationResult::kSuccess) {
-                g_matter.commErr = HAUS_MATTER_COMM_ATTESTATION_FAILED;
-            } else if (stage == chip::Controller::CommissioningStage::kFindOperationalForCommissioningComplete ||
-                       stage == chip::Controller::CommissioningStage::kFindOperationalForStayActive) {
-                g_matter.commErr = HAUS_MATTER_COMM_CASE_FAILED;
-            } else {
-                g_matter.commErr = HAUS_MATTER_COMM_INTERNAL;
-            }
-            if (g_matter.commSem) xSemaphoreGive(g_matter.commSem);
+        g_matter.commInFlight = false;
+        g_matter.commSuccess = false;
+        if (attErr.HasValue() && attErr.Value() != chip::Credentials::AttestationVerificationResult::kSuccess) {
+            g_matter.commErr = HAUS_MATTER_COMM_ATTESTATION_FAILED;
+        } else if (stage == chip::Controller::CommissioningStage::kFindOperationalForCommissioningComplete ||
+                   stage == chip::Controller::CommissioningStage::kFindOperationalForStayActive) {
+            g_matter.commErr = HAUS_MATTER_COMM_CASE_FAILED;
+        } else {
+            g_matter.commErr = HAUS_MATTER_COMM_INTERNAL;
         }
+        if (g_matter.commSem) xSemaphoreGive(g_matter.commSem);
     }
 };
 

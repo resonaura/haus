@@ -133,6 +133,7 @@ bool matterCommissionEx(void *ctx, const haus_matter_comm_req_t *req, haus_matte
     {
         esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
         ++s->commSeq;
+        g_commDelegate.expectedSeq = s->commSeq;
         s->commNodeId = req->node_id;
         s->commPin = req->setup_pin;
         s->commDisc = req->discriminator;
@@ -192,6 +193,7 @@ bool matterCommissionEx(void *ctx, const haus_matter_comm_req_t *req, haus_matte
             res->err = s->commCancelled ? HAUS_MATTER_COMM_CANCELLED : HAUS_MATTER_COMM_TIMEOUT;
             s->commInFlight = false;
             ++s->commSeq;
+        g_commDelegate.expectedSeq = s->commSeq;
         }
     }
     if (started && !ok && (res->err == HAUS_MATTER_COMM_CANCELLED || res->err == HAUS_MATTER_COMM_TIMEOUT)) {
@@ -214,6 +216,7 @@ bool matterCancelCommission(void *ctx) {
     s->commInFlight = false;
     s->commSuccess = false;
     s->commErr = HAUS_MATTER_COMM_CANCELLED;
+    ++s->commSeq;
     auto *comm = esp_matter::controller::matter_controller_client::get_instance().get_commissioner();
     if (comm) {
         comm->RegisterDeviceDiscoveryDelegate(nullptr);

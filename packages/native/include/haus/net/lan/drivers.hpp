@@ -311,6 +311,25 @@ inline bool pollRegionalLan(const haus_hub_io_target_t &t, haus_hub_io_result_t 
         if (!sonoffHttpEx(t.policy, t.addr, "/zeroconf/info", t.stable_id, "{}",
                           t.has_credential ? t.credential : nullptr, t.credential_len, 1500U, out, sizeof out))
             return false;
+        if (t.channel > 0U) {
+            // Multi-channel /zeroconf/info returns "switches":[{"switch":"on","outlet":0},...]
+            char needle[24]{};
+            std::snprintf(needle, sizeof needle, "\"outlet\":%u", static_cast<unsigned>(t.channel - 1U));
+            const std::string_view sv(out);
+            const std::size_t pos = sv.find(needle);
+            if (pos != std::string_view::npos) {
+                const std::size_t objStart = sv.rfind('{', pos);
+                const std::size_t objEnd = sv.find('}', pos);
+                if (objStart != std::string_view::npos && objEnd != std::string_view::npos && objEnd > objStart) {
+                    const std::string_view elem = sv.substr(objStart, objEnd - objStart + 1U);
+                    if (const auto chSw = lan::detail::text(elem, "switch")) {
+                        res.on = (*chSw == "on");
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
         const auto sw = lan::detail::text(out, "switch");
         if (!sw) return false;
         res.on = (*sw == "on");

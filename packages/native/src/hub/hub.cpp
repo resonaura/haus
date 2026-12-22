@@ -265,12 +265,12 @@ bool haus_hub_exec_claim(haus_hub_t *hub, uint64_t now_ms, haus_exec_dispatch_t 
     if (out_job->lane == HAUS_LANE_HAP && out_target->has_hap && hub->hap_peers != nullptr &&
         out_target->hap_peer_idx < HAUS_HUB_MAX_HAP_PEERS) {
         auto &slot = hub->hap_peers[out_target->hap_peer_idx];
-        if (slot.io_busy) return false; // Never hand a busy shared HAP session to a second worker.
-        if (slot.session == nullptr) {
-            slot.session = static_cast<haus_hap_session_t *>(std::calloc(1U, sizeof(haus_hap_session_t)));
+        if (slot.io_busy) {
+            (void)haus_exec_complete(hub->exec, out_job->action_id, out_job->attempt_token, HAUS_IO_FAIL_BEFORE_SEND, 0U, now_ms);
+            return false; // Never hand a busy shared HAP session to a second worker.
         }
-        slot.io_busy = true;
-        out_target->hap_session = slot.session;
+        if (slot.session == nullptr) slot.session = static_cast<haus_hap_session_t *>(std::calloc(1U, sizeof(haus_hap_session_t)));
+        slot.io_busy = true; out_target->hap_session = slot.session;
     }
     if (!claimEsphomeExecIo(*hub, *out_job, *out_target)) {
         (void)haus_exec_complete(hub->exec, out_job->action_id, out_job->attempt_token, HAUS_IO_FAIL_BEFORE_SEND, 0U, now_ms);

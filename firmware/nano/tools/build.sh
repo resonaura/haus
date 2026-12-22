@@ -182,6 +182,7 @@ CONFIG_MBEDTLS_ECP_NIST_OPTIM=y
 CONFIG_MBEDTLS_PK_PARSE_EC_EXTENDED=n
 CONFIG_MBEDTLS_PK_PARSE_EC_COMPRESSED=n
 CONFIG_MBEDTLS_PEM_WRITE_C=n
+CONFIG_MBEDTLS_X509_CSR_PARSE_C=n
 CONFIG_MBEDTLS_CAMELLIA_C=n
 CONFIG_ESP_WIFI_NVS_ENABLED=n
 CONFIG_ESP_WIFI_STA_DISCONNECTED_PM_ENABLE=n
@@ -377,5 +378,6 @@ python "$IDF_PATH/components/partition_table/gen_esp32part.py" --offset 0x10000 
 grep -Fx "CONFIG_IDF_TARGET=\"$chip\"" sdkconfig
 if [ "$trust" = protected ]; then
   python "$nano/tools/protected.py" verify "$chip"
+  node "$root/firmware/nano/tools/signed-size.ts" --bin "build/$image.bin" --partitions partitions.checked.csv --evidence unsigned
 elif grep -Eq 'CONFIG_(SECURE_BOOT|SECURE_FLASH_ENC_ENABLED|BOOTLOADER_APP_ANTI_ROLLBACK)=y' sdkconfig; then exit 1; fi
 wc -c build/"$image.bin"

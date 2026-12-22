@@ -296,6 +296,7 @@ constexpr Parse parsePublish(std::uint8_t header, Bytes body, Publish &out) {
     if (out.qos == 1U) {
         if (at + 2U > body.size()) return Parse::kMalformed;
         out.id = detail::u16(body, at);
+        if (out.id == 0U) return Parse::kMalformed; // MQTT-2.3.1-1: QoS 1 Packet ID must be non-zero
         at += 2U;
     }
     out.topic = body.subspan(2U, topicLength);

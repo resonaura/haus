@@ -2,8 +2,8 @@
 
 /*
  * Hardened MQTT 3.1.1 Hub runtime pump: fail-closed TLS, LWT & birth status, non-blocking poll,
- * keepalive ping, jittered backoff reconnect, strict payload/availability parsing, QoS 1 DUP
- * deduplication, HA MQTT discovery (with camera refusal), and topic UNSUBSCRIBE cleanup.
+ * keepalive ping, jittered backoff reconnect, strict payload/availability parsing, OASIS §4.3.2
+ * QoS 1 handling with session-scoped op_id replay guard, HA MQTT discovery (camera refusal), and UNSUBSCRIBE.
  */
 
 #pragma once
@@ -59,18 +59,19 @@ inline void mqttUnsubscribeDeviceTopics(haus_hub_t &h, std::uint32_t devId, cons
 
 inline void mqttSubscribeNewDevice(haus_hub_t &h, const haus_hub_device_meta_t &meta) {
     if (!h.mqtt || !meta.mqtt_topics) return;
-    if (h.mqtt_cfg.in_drain) { h.mqtt_cfg.resub_pending = true; return; }
-    const char *list[3] = {meta.mqtt_topics->state_topic, meta.mqtt_topics->avail_topic,
-                           meta.mqtt_topics->level_state_topic};
-    for (const char *tp : list) {
-        if (!tp[0]) continue;
-        if (h.mqtt_busy) { h.mqtt_reset = true; return; }
-        if (!h.mqtt->connected) return;
-        char copy[HAUS_HUB_MQTT_TOPIC_MAX]{};
-        copyStr(copy, sizeof copy, tp);
+    if (h.mqtt_cfg.in_drain || h.mqtt_busy) { h.mqtt_cfg.resub_pending = true; return; }
+    // Snapshot all topic strings before unlocking so concurrent device removal cannot UAF meta->mqtt_topics.
+    char copies[3][HAUS_HUB_MQTT_TOPIC_MAX]{};
+    copyStr(copies[0], sizeof copies[0], meta.mqtt_topics->state_topic);
+    copyStr(copies[1], sizeof copies[1], meta.mqtt_topics->avail_topic);
+    copyStr(copies[2], sizeof copies[2], meta.mqtt_topics->level_state_topic);
+    for (unsigned i = 0U; i < 3U; ++i) {
+        if (!copies[i][0]) continue;
+        if (h.mqtt_reset || !h.mqtt || !h.mqtt->connected) return;
+        if (h.mqtt_busy) { h.mqtt_cfg.resub_pending = true; return; }
         h.mqtt_busy = true;
         if (h.io_unlock_fn) h.io_unlock_fn(h.io_lock_ctx);
-        const bool ok = haus_mqtt_subscribe(h.mqtt, copy, 1U);
+        const bool ok = haus_mqtt_subscribe(h.mqtt, copies[i], 1U);
         if (h.io_lock_fn) h.io_lock_fn(h.io_lock_ctx);
         h.mqtt_busy = false;
         if (!ok || h.mqtt_reset) { releaseMqtt(h); return; }
@@ -210,7 +211,8 @@ inline haus_tls_ops_t *prepareMqttTls(haus_hub_t &h) {
     if (h.tls_client_create == nullptr || (!h.mqtt_cfg.has_tls_pin && !h.mqtt_cfg.has_ca_pem)) return nullptr;
     char *caBuf = nullptr;
     std::size_t caLen = 0U;
-    if (h.mqtt_cfg.has_ca_pem && h.store.mounted) {
+    if (h.mqtt_cfg.has_ca_pem) {
+        if (!h.store.mounted) return nullptr; // Fail closed: configured CA cannot be read when store unmounted.
         caBuf = static_cast<char *>(std::calloc(1U, HAUS_HUB_MQTT_CA_MAX + 1U));
         if (!caBuf || haus_domain_get(&h.store, HAUS_REC_INTEGRATION, "mqtt_ca",
                                       reinterpret_cast<std::uint8_t *>(caBuf), HAUS_HUB_MQTT_CA_MAX, &caLen,
@@ -231,25 +233,85 @@ inline haus_tls_ops_t *prepareMqttTls(haus_hub_t &h) {
     return ops;
 }
 
+inline std::uint64_t fnv1a64(std::string_view a, std::string_view b) {
+    std::uint64_t h = 14695981039346656037ULL;
+    for (const char c : a) { h ^= static_cast<std::uint8_t>(c); h *= 1099511628211ULL; }
+    h ^= 0xFFU; h *= 1099511628211ULL;
+    for (const char c : b) { h ^= static_cast<std::uint8_t>(c); h *= 1099511628211ULL; }
+    return h ? h : 1ULL;
+}
+
+inline bool extractMqttOpId(std::string_view pl, char out[40]) {
+    if (pl.empty() || pl.front() != '{') return false;
+    struct OpVis {
+        char id[40]{};
+        std::size_t depth = 0U;
+        bool found = false;
+        void open(std::string_view, bool) { ++depth; }
+        void close(bool) { if (depth) --depth; }
+        void scalar(std::string_view k, json::Scalar kind, std::string_view v, bool cut) {
+            if (depth != 1U || kind != json::Scalar::String || cut || v.empty() || v.size() >= sizeof id) return;
+            if (!found && (k == "op_id" || k == "operation_id" || k == "operationId")) {
+                std::memcpy(id, v.data(), v.size());
+                id[v.size()] = '\0';
+                found = true;
+            }
+        }
+    };
+    OpVis vis{};
+    json::Reader<4U, 96U> jr{};
+    const auto span = std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t *>(pl.data()), pl.size());
+    if (jr.feed(span, vis) == json::Status::Malformed || jr.status() == json::Status::TooDeep ||
+        jr.finish(vis) != json::Status::Done || !vis.found) return false;
+    std::memcpy(out, vis.id, sizeof vis.id);
+    return true;
+}
+
+inline bool hasMqttOpId(const haus_hub_mqtt_cfg_t &cfg, std::uint64_t hash) {
+    for (std::uint8_t i = 0U; i < cfg.op_count && i < HAUS_MQTT_OP_RING_CAP; ++i)
+        if (cfg.op_ring[i] == hash) return true;
+    return false;
+}
+
+inline void recordMqttOpId(haus_hub_mqtt_cfg_t &cfg, std::uint64_t hash) {
+    cfg.op_ring[cfg.op_head] = hash;
+    cfg.op_head = static_cast<std::uint8_t>((cfg.op_head + 1U) % HAUS_MQTT_OP_RING_CAP);
+    if (cfg.op_count < HAUS_MQTT_OP_RING_CAP) ++cfg.op_count;
+}
+
 template <typename ApplyFn> inline void dispatchMqttMsg(haus_hub_t &h, const haus_mqtt_message_t &msg, std::uint64_t nowMs, ApplyFn apply) {
     const std::string_view topic(msg.topic);
     const std::string_view pl(reinterpret_cast<const char *>(msg.payload), msg.payload_len);
-    const std::uint32_t th = fnv1a32(topic);
-    if (msg.qos == 1U && msg.dup && msg.packet_id != 0U && msg.packet_id == h.mqtt_cfg.last_qos1_pkt_id &&
-        th == h.mqtt_cfg.last_qos1_topic_hash) { ++h.mqtt_cfg.dropped_dup; return; }
-    if (msg.qos == 1U && msg.packet_id != 0U) { h.mqtt_cfg.last_qos1_pkt_id = msg.packet_id; h.mqtt_cfg.last_qos1_topic_hash = th; }
+    // Per OASIS MQTT 3.1.1 §4.3.2, PUBACK was already sent by poll/await; any subsequent PUBLISH
+    // with the same packet_id MUST be treated as a new publication regardless of DUP. Deduplicate
+    // only explicit, session-scoped application operation IDs (never packet_id, DUP, or payload).
+    // Record op_id & count delivery ONLY after topic relevance and payload validation succeed.
+    char opId[40]{};
+    const bool hasOp = extractMqttOpId(pl, opId);
+    const std::uint64_t opHash = hasOp ? fnv1a64(topic, opId) : 0ULL;
+    if (hasOp && hasMqttOpId(h.mqtt_cfg, opHash)) {
+        ++h.mqtt_cfg.dropped_dup;
+        return;
+    }
     const std::string_view dpfx(h.mqtt_cfg.discovery_prefix[0] ? h.mqtt_cfg.discovery_prefix : "homeassistant");
     if (h.mqtt_cfg.discovery_enabled && topic.size() > dpfx.size() + 8U && topic.substr(0U, dpfx.size()) == dpfx &&
         topic[dpfx.size()] == '/' && topic.substr(topic.size() - 7U) == "/config") {
+        const std::uint32_t rejBefore = h.mqtt_cfg.discovery_rejected;
         handleMqttDiscovery(h, topic, pl, nowMs);
+        if (h.mqtt_cfg.discovery_rejected == rejBefore) {
+            if (hasOp) recordMqttOpId(h.mqtt_cfg, opHash);
+            ++h.mqtt_cfg.pub_delivered;
+        }
         return;
     }
+    bool anyValid = false;
     for (const auto *m : h.device_meta) {
         if (!m || !m->in_use || !m->mqtt_topics) continue;
         const auto &t = *m->mqtt_topics;
         if (t.avail_topic[0] && topic == t.avail_topic) {
             bool onl = false;
             if (parseStrictAvail(pl, onl)) {
+                anyValid = true;
                 if (auto *d = findDevice(h, m->device_id)) d->online = onl ? 1U : 0U;
                 if (auto *sl = haus_state_find_or_alloc(&h.state, m->device_id)) {
                     const std::uint8_t nextAv = onl ? 1U : 0U;
@@ -261,12 +323,12 @@ template <typename ApplyFn> inline void dispatchMqttMsg(haus_hub_t &h, const hau
             } else ++h.mqtt_cfg.dropped_malformed;
         }
         if (t.level_state_topic[0] && topic == t.level_state_topic) {
-            if (const auto iv = wire::integer(pl)) apply(h, m->device_id, HAUS_PROP_LEVEL, static_cast<std::int32_t>(*iv), 1U, nowMs);
+            if (const auto iv = wire::integer(pl)) { anyValid = true; apply(h, m->device_id, HAUS_PROP_LEVEL, static_cast<std::int32_t>(*iv), 1U, nowMs); }
             else ++h.mqtt_cfg.dropped_malformed;
         }
         if (t.state_topic[0] && topic == t.state_topic) {
             bool on = false;
-            if (parseStrictOnOff(pl, on)) { apply(h, m->device_id, HAUS_PROP_ON_OFF, on ? 1 : 0, 1U, nowMs); }
+            if (parseStrictOnOff(pl, on)) { anyValid = true; apply(h, m->device_id, HAUS_PROP_ON_OFF, on ? 1 : 0, 1U, nowMs); }
             else if (!pl.empty() && pl.front() == '{') {
                 bool any = false; std::int32_t val = 0;
                 if (parseBoolField(pl, "state", on) || parseBoolField(pl, "on", on)) { apply(h, m->device_id, HAUS_PROP_ON_OFF, on ? 1 : 0, 1U, nowMs); any = true; }
@@ -275,11 +337,17 @@ template <typename ApplyFn> inline void dispatchMqttMsg(haus_hub_t &h, const hau
                 if (parseIntField(pl, "brightness", val) || parseIntField(pl, "level", val)) { apply(h, m->device_id, HAUS_PROP_LEVEL, val, 1U, nowMs); any = true; }
                 if (parseIntField(pl, "power", val)) { apply(h, m->device_id, HAUS_PROP_POWER_W, val, 1U, nowMs); any = true; }
                 if (parseIntField(pl, "color_temp", val)) { apply(h, m->device_id, HAUS_PROP_COLOR_K, val, 1U, nowMs); any = true; }
-                if (!any) ++h.mqtt_cfg.dropped_malformed;
+                if (any) anyValid = true;
+                else ++h.mqtt_cfg.dropped_malformed;
             } else if (const auto iv = wire::integer(pl); iv && (t.cap_mask & matter::kCapPowerW) != 0U) {
+                anyValid = true;
                 apply(h, m->device_id, HAUS_PROP_POWER_W, static_cast<std::int32_t>(*iv), 1U, nowMs);
             } else ++h.mqtt_cfg.dropped_malformed;
         }
+    }
+    if (anyValid) {
+        if (hasOp) recordMqttOpId(h.mqtt_cfg, opHash);
+        ++h.mqtt_cfg.pub_delivered;
     }
 }
 
@@ -293,6 +361,10 @@ template <typename ApplyFn> inline void pumpMqtt(haus_hub_t &h, std::uint64_t no
         MqttRecord config;
         struct CfgScrub { MqttRecord &c; ~CfgScrub() { crypto::zeroize(c.data); } } cfgScrub{config};
         if (h.store.mounted && config.read(h) != HAUS_STORE_OK) { scheduleMqttReconnect(h, nowMs); return; }
+        if (h.mqtt_tls != nullptr) {
+            if (h.tls_client_destroy != nullptr) h.tls_client_destroy(h.tls_client_ctx, h.mqtt_tls);
+            h.mqtt_tls = nullptr;
+        }
         haus_tls_ops_t *tlsOps = prepareMqttTls(h);
         if (h.mqtt_cfg.use_tls && !tlsOps) { scheduleMqttReconnect(h, nowMs); return; }
         h.mqtt_tls = tlsOps;
@@ -321,12 +393,15 @@ template <typename ApplyFn> inline void pumpMqtt(haus_hub_t &h, std::uint64_t no
                 if (h.io_lock_fn) h.io_lock_fn(h.io_lock_ctx);
                 if (!s) h.mqtt_reset = true;
             };
-            for (const auto *m : h.device_meta) {
+            for (std::size_t idx = 0U; idx < std::size(h.device_meta); ++idx) {
                 if (h.mqtt_reset) break;
+                const auto *m = h.device_meta[idx];
                 if (!m || !m->in_use || !m->mqtt_topics) continue;
-                subTopic(m->mqtt_topics->state_topic);
-                subTopic(m->mqtt_topics->avail_topic);
-                subTopic(m->mqtt_topics->level_state_topic);
+                char copies[3][HAUS_HUB_MQTT_TOPIC_MAX]{};
+                copyStr(copies[0], sizeof copies[0], m->mqtt_topics->state_topic);
+                copyStr(copies[1], sizeof copies[1], m->mqtt_topics->avail_topic);
+                copyStr(copies[2], sizeof copies[2], m->mqtt_topics->level_state_topic);
+                for (unsigned j = 0U; j < 3U && !h.mqtt_reset; ++j) subTopic(copies[j]);
             }
             if (h.mqtt_cfg.discovery_enabled && !h.mqtt_reset) {
                 char df1[48]{}, df2[48]{};

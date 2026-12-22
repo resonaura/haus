@@ -75,6 +75,7 @@ inline int storeHapPeerExImpl(haus_hub_t &h, std::uint32_t primaryDevId, const h
     }
     if (idx < 0) return -1;
     auto &slot = peers[idx];
+    if (slot.io_busy) return -1;
     slot.in_use = true;
     if (primaryDevId != 0U) slot.device_id = primaryDevId;
     slot.peer = peer;

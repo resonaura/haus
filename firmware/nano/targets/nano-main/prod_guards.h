@@ -84,6 +84,14 @@
 #if defined(CONFIG_ESP_MATTER_COMMISSIONER_SUPPORT_TEST_CD) && CONFIG_ESP_MATTER_COMMISSIONER_SUPPORT_TEST_CD
 #error "HAUS_PROD_BUILD prohibits test Matter Certification Declaration keys"
 #endif
+#if defined(CONFIG_ESP_MATTER_ENABLE_DATA_MODEL) && CONFIG_ESP_MATTER_ENABLE_DATA_MODEL && \
+    defined(CONFIG_SUPPORT_UNIT_TESTING_CLUSTER) && CONFIG_SUPPORT_UNIT_TESTING_CLUSTER
+#error "HAUS_PROD_BUILD prohibits Matter unit testing cluster"
+#endif
+#if (defined(CONFIG_ENABLE_TEST_SETUP_PARAMS) && CONFIG_ENABLE_TEST_SETUP_PARAMS) || \
+    (defined(CONFIG_TEST_EVENT_TRIGGER_ENABLED) && CONFIG_TEST_EVENT_TRIGGER_ENABLED)
+#error "HAUS_PROD_BUILD prohibits Matter test setup params and event triggers"
+#endif
 #endif /* HAUS_ENABLE_MATTER */
 
 #endif /* HAUS_PROD_BUILD */

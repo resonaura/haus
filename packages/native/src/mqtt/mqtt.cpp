@@ -236,11 +236,12 @@ static_assert([] {
     const auto qos0 = Wire<32>{}.str("t").raw("xy");
     const bool zero = mqtt::parsePublish(0x30U, qos0.view(), p) == mqtt::Parse::kOk && p.id == 0U && p.payload.size() == 2U;
     const auto nul = Wire<8>{}.str(std::string_view{"a\0", 2});
-    const auto shortId = Wire<8>{}.str("t").u8(1);
+    const auto shortId = Wire<8>{}.str("t").u8(1), zeroId = Wire<8>{}.str("t").u8(0).u8(0);
     return one && zero && mqtt::parsePublish(0x34U, qos0.view(), p) == mqtt::Parse::kQos &&
            mqtt::parsePublish(0x36U, qos0.view(), p) == mqtt::Parse::kQos &&
            mqtt::parsePublish(0x30U, nul.view(), p) == mqtt::Parse::kMalformed &&
            mqtt::parsePublish(0x32U, shortId.view(), p) == mqtt::Parse::kMalformed &&
+           mqtt::parsePublish(0x32U, zeroId.view(), p) == mqtt::Parse::kMalformed &&
            mqtt::parsePublish(0x30U, Wire<4>{}.u8(0).view(), p) == mqtt::Parse::kMalformed &&
            mqtt::parsePublish(0x30U, Wire<4>{}.u8(0).u8(3).raw("ab").view(), p) == mqtt::Parse::kMalformed;
 }(), "PUBLISH parsing: topic, id at QoS 1, payload; QoS 2 and 3 and malformed bodies are told apart");

@@ -185,7 +185,7 @@ class LoopbackBroker {
 public:
     bool useTls = false;
     std::string wantUser, wantPass;
-    std::atomic<int> connections{0}, pings{0}, disconnects{0}, tlsFails{0};
+    std::atomic<int> connections{0}, pings{0}, disconnects{0}, tlsFails{0}, pubacks{0};
     std::atomic<bool> forceDrop{false}, stopFlag{false};
     std::mutex mu;
     std::string lastWillTopic, lastWillPayload;
@@ -363,6 +363,8 @@ private:
                 ++pings;
                 const uint8_t pong[2] = {0xD0, 0};
                 if (!rwAll(cfd, ssl, pong, 2)) break;
+            } else if (type == 0x40U && body.size() == 2) { // PUBACK
+                ++pubacks;
             } else if (type == 0xE0U) { // DISCONNECT
                 ++disconnects;
                 break;

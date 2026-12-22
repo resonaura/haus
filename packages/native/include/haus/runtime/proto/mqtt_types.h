@@ -21,6 +21,7 @@ extern "C" {
 #define HAUS_HUB_MQTT_HOST_MAX 64U
 #define HAUS_HUB_MQTT_DISC_PFX_MAX 24U
 #define HAUS_HUB_MQTT_CA_MAX 1600U
+#define HAUS_MQTT_OP_RING_CAP 16U
 
 typedef struct {
     const char *sni_host;
@@ -63,10 +64,13 @@ typedef struct {
     uint32_t backoff_failures;
     uint32_t dropped_malformed;
     uint32_t dropped_dup;
+    uint32_t pub_delivered;
     uint32_t discovery_admitted;
     uint32_t discovery_rejected;
-    uint16_t last_qos1_pkt_id;
-    uint32_t last_qos1_topic_hash;
+    uint32_t session_gen;
+    uint64_t op_ring[HAUS_MQTT_OP_RING_CAP];
+    uint8_t op_head;
+    uint8_t op_count;
 } haus_hub_mqtt_cfg_t;
 
 typedef struct {

@@ -125,7 +125,8 @@ static void haus_nano_workers_update_resources_locked(haus_nano_workers_t *w, ui
     res.largest_free_block_bytes =
         (uint32_t)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     res.max_sockets = 12U;
-    uint16_t conns = (uint16_t)(w->hub->exec->stats.executing + 2U);
+    // ESP-IDF httpd reserves max_open_sockets (4) + listen (1) + 2 internal UDP control sockets = 7.
+    uint16_t conns = (uint16_t)(w->hub->exec->stats.executing + 7U);
     if (w->hub->mqtt && w->hub->mqtt->connected) ++conns;
     if (w->hub->hap_peers) {
         for (size_t i = 0U; i < HAUS_HUB_MAX_HAP_PEERS; ++i)

@@ -19,7 +19,10 @@ def check(chip, phase):
                   'ESP_MATTER_COMMISSIONER_SUPPORT_TEST_CD', 'SECURE_FLASH_ENCRYPTION_MODE_DEVELOPMENT',
                   'SECURE_INSECURE_ALLOW_DL_MODE', 'SECURE_BOOT_INSECURE', 'SECURE_BOOT_V2_ALLOW_EFUSE_RD_DIS',
                   'SECURE_BOOT_BUILD_SIGNED_BINARIES', 'EFUSE_VIRTUAL', 'BOOTLOADER_EFUSE_SECURE_VERSION_EMULATE',
+                  'ENABLE_TEST_SETUP_PARAMS', 'TEST_EVENT_TRIGGER_ENABLED',
                   'BT_ENABLED']
+    if settings.get('CONFIG_ESP_MATTER_ENABLE_DATA_MODEL') == 'y':
+        prohibited.append('SUPPORT_UNIT_TESTING_CLUSTER')
     if chip == 'esp32':
         required.append('ESP32_REV_MIN_3')
         prohibited.append('SPIRAM')

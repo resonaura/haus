@@ -262,7 +262,10 @@ static __attribute__((noinline)) bool haus_nano_http_start(haus_nano_http_t *s, 
     s->hub = hub;
     s->lock = lock;
     s->ws_lock = xSemaphoreCreateMutex();
-    if (!s->ws_lock || !lock) return false;
+    if (!s->ws_lock || !lock) {
+        if (s->ws_lock) { vSemaphoreDelete(s->ws_lock); s->ws_lock = NULL; }
+        return false;
+    }
     s->ap_netif = ap_netif;
     s->on_wifi_provisioned = on_wifi_provisioned;
     for (size_t i = 0U; i < HAUS_NANO_MAX_WS_CLIENTS; ++i) {
@@ -294,6 +297,9 @@ static __attribute__((noinline)) bool haus_nano_http_start(haus_nano_http_t *s, 
     cfg.tls_handshake_timeout_ms = 4000U;
     if (httpd_ssl_start(&s->server, &cfg) != ESP_OK) {
         haus_device_tls_free(&s->tls);
+        vSemaphoreDelete(s->ws_lock);
+        s->ws_lock = NULL;
+        g_nano_http = NULL;
         return false;
     }
 

@@ -8,7 +8,7 @@ static void haus_live_close(void *ctx) {
     haus_nano_http_t *s = g_nano_http;
     xSemaphoreTake(s->ws_lock, portMAX_DELAY);
     c->fd = -1;
-    c->admin = c->dirty = c->resync = c->keepalive_queued = false;
+    c->admin = c->dirty = c->resync = false;
     c->keepalive_tick = 0U;
     c->kind = (haus_live_event_kind_t)0;
     c->id = 0U;

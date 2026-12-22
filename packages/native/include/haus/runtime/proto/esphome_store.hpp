@@ -64,9 +64,25 @@ inline std::int32_t stageDirectIrCode(haus_hub_t &h, const char *code) {
         h.ir_tx_ring = static_cast<haus_ir_tx_ring_t *>(std::calloc(1U, sizeof(haus_ir_tx_ring_t)));
         if (h.ir_tx_ring == nullptr) return 0;
     }
-    const std::uint8_t idx = h.ir_tx_ring->next_slot++ % HAUS_ESPHOME_IR_TX_RING;
-    copyStr(h.ir_tx_ring->codes[idx], sizeof h.ir_tx_ring->codes[idx], code);
-    return -static_cast<std::int32_t>(idx + 1U);
+    // Avoid overwriting a ring slot still referenced by a queued/executing irreversible IR action.
+    for (std::uint8_t tried = 0U; tried < HAUS_ESPHOME_IR_TX_RING; ++tried) {
+        const std::uint8_t idx = h.ir_tx_ring->next_slot++ % HAUS_ESPHOME_IR_TX_RING;
+        const std::int32_t slotArg = -static_cast<std::int32_t>(idx + 1U);
+        bool busy = false;
+        if (h.exec != nullptr) {
+            for (const auto &a : h.exec->actions) {
+                if (a.in_use && a.command_id == HAUS_CMD_IR_TRANSMIT && a.arg_i32 == slotArg &&
+                    (a.state == HAUS_ACT_QUEUED || a.state == HAUS_ACT_ACCEPTED || a.state == HAUS_ACT_EXECUTING)) {
+                    busy = true;
+                    break;
+                }
+            }
+        }
+        if (busy) continue;
+        copyStr(h.ir_tx_ring->codes[idx], sizeof h.ir_tx_ring->codes[idx], code);
+        return slotArg;
+    }
+    return 0;
 }
 
 inline bool resolveIrCodeForCommand(const haus_hub_t &h, std::uint32_t devId, std::int32_t arg, char out[HAUS_ESPHOME_IR_CODE_MAX]) {

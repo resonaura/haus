@@ -272,17 +272,29 @@ void testSharedSessionDiscoveryRetentionRecoveryAndCleanup() {
     (void)haus_hub_tick(&mh.hub, 1250ULL, 4U);
     assert(st1->reported[HAUS_PROP_ON_OFF] == 1 && mh.hub.mqtt_cfg.dropped_malformed == 2U);
 
-    // 3. QoS 1 DUP redelivery deduplication: OFF -> ON fires rule ONCE; DUP(id=12) dropped!
+    // 3. OASIS MQTT 3.1.1 §4.3.2: after PUBACK, a subsequent PUBLISH reusing packet_id (even DUP=1)
+    // without an explicit op_id MUST be treated as a new publication.
     broker.queuePublish(longState, "OFF", 1, false, false, 12);
-    std::this_thread::sleep_for(std::chrono::milliseconds(30));
-    (void)haus_hub_tick(&mh.hub, 1300ULL, 4U);
+    for (int i = 0; i < 30 && st1->reported[HAUS_PROP_ON_OFF] != 0; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(15));
+        (void)haus_hub_tick(&mh.hub, 1300ULL + static_cast<uint64_t>(i), 4U);
+    }
     assert(st1->reported[HAUS_PROP_ON_OFF] == 0);
+    const uint32_t deliveredBefore = mh.hub.mqtt_cfg.pub_delivered;
     broker.queuePublish(longState, "ON", 1, false, false, 13);
-    broker.queuePublish(longState, "ON", 1, false, true, 13); // duplicate redelivery!
-    std::this_thread::sleep_for(std::chrono::milliseconds(40));
-    (void)haus_hub_tick(&mh.hub, 1350ULL, 4U);
-    assert(st1->reported[HAUS_PROP_ON_OFF] == 1 && mh.hub.event_stats.triggers_fired == 1U);
-    assert(mh.hub.mqtt_cfg.dropped_dup == 1U);
+    broker.queuePublish(longState, "OFF", 1, false, true, 13); // reused pkt_id + DUP=1 after PUBACK -> NEW!
+    for (int i = 0; i < 30 && mh.hub.mqtt_cfg.pub_delivered < deliveredBefore + 2U; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(15));
+        (void)haus_hub_tick(&mh.hub, 1350ULL + static_cast<uint64_t>(i), 4U);
+    }
+    assert(st1->reported[HAUS_PROP_ON_OFF] == 0 && mh.hub.event_stats.triggers_fired == 1U);
+    assert(mh.hub.mqtt_cfg.pub_delivered == deliveredBefore + 2U && mh.hub.mqtt_cfg.dropped_dup == 0U);
+    broker.queuePublish(longState, "ON", 1, false, false, 14);
+    for (int i = 0; i < 30 && st1->reported[HAUS_PROP_ON_OFF] != 1; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(15));
+        (void)haus_hub_tick(&mh.hub, 1390ULL + static_cast<uint64_t>(i), 4U);
+    }
+    assert(st1->reported[HAUS_PROP_ON_OFF] == 1);
 
     // 4. Availability topic: offline marks unavailable, online restores.
     broker.queuePublish(longAvail, "offline", 0, false, false, 0);
@@ -375,12 +387,102 @@ void testSharedSessionDiscoveryRetentionRecoveryAndCleanup() {
     assert(!mh.hub.mqtt_cfg.configured);
 }
 
+void testQos1ComplianceAndReplayScoping() {
+    LoopbackBroker brokerA(nullptr), brokerB(nullptr);
+    MqttHubHarness mh;
+    mh.boot(1000ULL);
+    haus_hub_mqtt_ext_t cfg{};
+    cfg.broker = haus_addr_ipv4(127U, 0U, 0U, 1U, brokerA.port());
+    cfg.topic_prefix = "haus";
+    cfg.keepalive_s = 10U;
+    assert(haus_hub_mqtt_configure_ex(&mh.hub, &cfg));
+    haus_hub_device_spec_t sp{};
+    sp.proto = HAUS_PROTO_MQTT; sp.addr = cfg.broker; sp.name = "Btn"; sp.stable_id = "mq:btn1";
+    sp.mqtt_cmd_topic = "b/cmd"; sp.mqtt_state_topic = "b/state";
+    uint32_t d1 = 0U;
+    assert(haus_hub_device_add(&mh.hub, &sp, 1020ULL, &d1, nullptr) == HAUS_ADMIT_OK);
+    haus_rule_t r{};
+    r.rule_id = 77U; r.enabled = 1U; r.trigger_count = 1U;
+    r.triggers[0].kind = HAUS_TRIG_STATE;
+    r.triggers[0].u.state = {d1, HAUS_PROP_ON_OFF, HAUS_TRIG_FLAG_MATCH_TO, 1, 0};
+    r.step_count = 1U; r.steps[0].kind = HAUS_STEP_DEVICE_CMD;
+    r.steps[0].u.cmd = {d1, HAUS_CMD_TOGGLE, 1U, 0};
+    assert(haus_hub_rule_upsert(&mh.hub, &r));
+    (void)haus_hub_tick(&mh.hub, 1050ULL, 4U);
+    assert(mh.hub.mqtt_cfg.connected);
+
+    // 1. Seed initial state; then reuse pkt_id=1 with DUP=1 and same/distinct op_id.
+    brokerA.queuePublish("b/state", "OFF", 1, true, false, 1);
+    brokerA.queuePublish("b/state", "{\"state\":\"ON\",\"op_id\":\"op-1\"}", 1, false, false, 2);
+    brokerA.queuePublish("b/state", "{\"state\":\"ON\",\"op_id\":\"op-1\"}", 1, false, true, 2); // same op_id replay
+    brokerA.queuePublish("b/state", "{\"state\":\"OFF\",\"op_id\":\"op-2\"}", 1, false, true, 2); // distinct op_id, reused pkt_id
+    brokerA.queuePublish("b/state", "{\"state\":\"ON\",\"op_id\":\"op-3\"}", 1, false, true, 65535); // wraparound end
+    brokerA.queuePublish("b/state", "{\"state\":\"OFF\",\"op_id\":\"op-4\"}", 1, false, false, 1); // wraparound -> 1
+    std::this_thread::sleep_for(std::chrono::milliseconds(60));
+    (void)haus_hub_tick(&mh.hub, 1100ULL, 4U);
+    assert(brokerA.pubacks.load() >= 6);
+    assert(mh.hub.mqtt_cfg.pub_delivered == 5U && mh.hub.mqtt_cfg.dropped_dup == 1U);
+    assert(mh.hub.event_stats.triggers_fired == 2U); // ON@op-1 + ON@op-3
+
+    // 2. Identical consecutive payloads with distinct op_ids are BOTH delivered; same op_id deduped.
+    brokerA.queuePublish("b/state", "{\"state\":\"ON\",\"op_id\":\"op-5\"}", 1, false, false, 3);
+    brokerA.queuePublish("b/state", "{\"state\":\"ON\",\"op_id\":\"op-6\"}", 1, false, true, 3);
+    std::this_thread::sleep_for(std::chrono::milliseconds(40));
+    (void)haus_hub_tick(&mh.hub, 1150ULL, 4U);
+    assert(mh.hub.mqtt_cfg.pub_delivered == 7U && mh.hub.mqtt_cfg.dropped_dup == 1U);
+
+    // 3. Reconnect (clean_session=true) resets session-scoped op_id ring; op-1 accepted on new session.
+    const uint32_t genBefore = mh.hub.mqtt_cfg.session_gen;
+    brokerA.forceDrop = true;
+    std::this_thread::sleep_for(std::chrono::milliseconds(60));
+    (void)haus_hub_tick(&mh.hub, 1200ULL, 4U);
+    assert(!mh.hub.mqtt_cfg.connected && mh.hub.mqtt_cfg.session_gen > genBefore);
+    (void)haus_hub_tick(&mh.hub, 3000ULL, 4U);
+    assert(mh.hub.mqtt_cfg.connected);
+    brokerA.queuePublish("b/state", "{\"state\":\"ON\",\"op_id\":\"op-1\"}", 1, false, true, 2);
+    std::this_thread::sleep_for(std::chrono::milliseconds(40));
+    (void)haus_hub_tick(&mh.hub, 3050ULL, 4U);
+    assert(mh.hub.mqtt_cfg.pub_delivered == 8U && mh.hub.mqtt_cfg.dropped_dup == 1U);
+
+    // 4. Switch to broker B: clean session, no cross-broker suppression of op-1 or pkt_id=2.
+    const uint32_t genBrokerA = mh.hub.mqtt_cfg.session_gen;
+    cfg.broker = haus_addr_ipv4(127U, 0U, 0U, 1U, brokerB.port());
+    assert(haus_hub_mqtt_configure_ex(&mh.hub, &cfg));
+    assert(mh.hub.mqtt_cfg.session_gen > genBrokerA);
+    (void)haus_hub_tick(&mh.hub, 3100ULL, 4U);
+    assert(mh.hub.mqtt_cfg.connected && brokerB.connections.load() == 1);
+    brokerB.queuePublish("b/state", "{\"state\":\"OFF\",\"op_id\":\"op-1\"}", 1, false, true, 2);
+    for (int i = 0; i < 20 && mh.hub.mqtt_cfg.pub_delivered < 9U; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(15));
+        (void)haus_hub_tick(&mh.hub, 3150ULL + static_cast<uint64_t>(i), 4U);
+    }
+    assert(brokerB.pubacks.load() >= 1 && mh.hub.mqtt_cfg.pub_delivered == 9U);
+
+    // 5. Malformed JSON carrying op_id MUST NOT poison op_ring or suppress valid retry.
+    const uint32_t malBefore = mh.hub.mqtt_cfg.dropped_malformed;
+    const uint32_t delBefore = mh.hub.mqtt_cfg.pub_delivered;
+    brokerB.queuePublish("b/state", "{\"op_id\":\"op-m\",\"bogus\":1}", 1, false, false, 4);
+    brokerB.queuePublish("b/state", "{\"state\":\"ON\",\"op_id\":\"op-m\"}", 1, false, true, 4);
+    for (int i = 0; i < 20 && mh.hub.mqtt_cfg.pub_delivered <= delBefore; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(15));
+        (void)haus_hub_tick(&mh.hub, 3200ULL + static_cast<uint64_t>(i), 4U);
+    }
+    assert(mh.hub.mqtt_cfg.dropped_malformed > malBefore && mh.hub.mqtt_cfg.pub_delivered == delBefore + 1U);
+
+    // 6. Protocol wraparound + zero Packet ID rejection (MQTT-2.3.1-1).
+    assert(haus::mqtt::nextId(0xFFFFU) == 1U && haus::mqtt::nextId(1U) == 2U);
+    const std::array<std::uint8_t, 5> badZero = {0x00, 0x01, 't', 0x00, 0x00};
+    haus::mqtt::Publish parsed{};
+    assert(haus::mqtt::parsePublish(0x32U, badZero, parsed) == haus::mqtt::Parse::kMalformed);
+}
+
 } // namespace
 
 int main() {
     std::signal(SIGPIPE, SIG_IGN);
     testTlsVerificationAndFailClosed();
     testSharedSessionDiscoveryRetentionRecoveryAndCleanup();
-    std::printf("mqtt lifecycle: PASS (TLS CA/pin/SNI fail-closed, LWT/birth, non-blocking poll, keepalive, DUP dedup, discovery+camera refusal, UNSUBSCRIBE, reboot)\n");
+    testQos1ComplianceAndReplayScoping();
+    std::printf("mqtt lifecycle: PASS (TLS CA/pin/SNI fail-closed, LWT/birth, non-blocking poll, keepalive, QoS1 §4.3.2 + op_id scoping, discovery+camera refusal, UNSUBSCRIBE, reboot)\n");
     return 0;
 }
