@@ -10,7 +10,7 @@ import {
   type EmbeddedChallenge,
 } from '@haus/core/hub';
 import type { ClientSessionCredentials } from '@haus/core/auth';
-import type { OpenLiveSocket } from '../home/hub-live.js';
+import type { OpenLiveSocket } from '@haus/client/session';
 
 export type TransportFactory = (
   origin: string,

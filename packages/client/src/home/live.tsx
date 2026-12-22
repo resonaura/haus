@@ -18,13 +18,13 @@ import {
   HomeOnboardingFlow,
   type DiscoveredHomeServer,
   type HomeOnboardingConnectRequest,
+  type ProvisionWifi,
   type HomeSessionStatusInfo,
 } from '@haus/ui/components';
 import type { HapticPort } from '@kgx/haptics';
-import { HAUS_DOM_HOST } from '@haus/ui/web';
 import { KgxUiProvider, Text } from '@kgx/ui';
-import type { UiContentHost } from '@kgx/host';
-import type { DesktopWindowControlsMode, SafeAreaInsets } from '@kgx/ui';
+import type { PortalPort, UiContentHost, UiHostAdapter } from '@kgx/host';
+import type { AdaptiveSource, DesktopWindowControlsMode, SafeAreaInsets } from '@kgx/ui';
 import type {
   CameraClientApi,
   CameraHttpViewer,
@@ -61,6 +61,7 @@ export interface ClientLiveHomeState {
 
 export interface ClientLiveHomeRuntime {
   readonly localLights?: import('@haus/core/device').LocalPort;
+  readonly provisionWifi?: ProvisionWifi;
   readonly subscribe: (listener: () => void) => () => void;
   readonly getSnapshot: () => ClientLiveHomeState;
   readonly registry?: ClientHomeWorkspaceProps['registry'];
@@ -123,7 +124,10 @@ export interface ClientLiveHomeProps {
   readonly runtime: ClientLiveHomeRuntime;
   readonly viewportSize: { readonly width: number; readonly height: number };
   readonly safeArea?: SafeAreaInsets;
+  readonly host?: UiHostAdapter;
   readonly contentHost?: UiContentHost;
+  readonly portal?: PortalPort;
+  readonly adaptive?: AdaptiveSource;
   readonly haptics?: HapticPort;
   readonly windowControls?: DesktopWindowControlsMode;
   readonly fullscreen?: boolean;
@@ -133,6 +137,8 @@ export interface ClientLiveHomeProps {
   readonly encodeQr?: CameraQrEncoder;
   readonly systemTheme?: 'light' | 'dark';
   readonly reducedTransparency?: boolean;
+  /** Looks for hubs at once. Off where searching asks for a permission first. */
+  readonly autoScan?: boolean;
   readonly onExploreDemo?: () => void;
   readonly renderWorkspace: (ctx: ClientLiveWorkspaceRenderContext) => ReactNode;
   readonly renderDemo: (ctx: ClientLiveDemoRenderContext) => ReactNode;
@@ -143,7 +149,10 @@ export function ClientLiveHome({
   runtime,
   viewportSize,
   safeArea,
+  host,
   contentHost,
+  portal,
+  adaptive,
   haptics,
   windowControls,
   fullscreen = false,
@@ -153,6 +162,7 @@ export function ClientLiveHome({
   encodeQr,
   systemTheme = 'dark',
   reducedTransparency,
+  autoScan = Boolean(openExternal),
   onExploreDemo,
   renderWorkspace,
   renderDemo,
@@ -329,13 +339,15 @@ export function ClientLiveHome({
 
   return (
     <KgxUiProvider
-      host={HAUS_DOM_HOST}
+      host={host}
       mode={dark ? 'dark' : 'light'}
       liquidGlass={preferences.liquidGlass}
       reducedTransparency={reducedTransparency}
       viewportWidth={viewportSize.width}
       viewportHeight={viewportSize.height}
       contentHost={contentHost}
+      portal={portal}
+      adaptive={adaptive}
       haptics={haptics}
     >
       <HomeOnboardingFlow
@@ -351,11 +363,12 @@ export function ClientLiveHome({
           managingConnection && state.offline ? 'Waiting for the Hub. Controls are paused.' : null
         }
         session={sessionSummary}
-        autoScan={Boolean(openExternal)}
+        autoScan={autoScan}
         windowControls={windowControls}
         fullscreen={fullscreen}
         safeArea={safeArea}
         onConnect={handleOnboardingConnect}
+        onProvision={runtime.provisionWifi}
         onScan={handleOnboardingScan}
         onCancelPairing={handleCancelPairing}
         onReconnect={handleRefresh}

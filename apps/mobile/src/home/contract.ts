@@ -1,0 +1,21 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
+
+import type { HomeController, HubApi } from '@haus/client/session';
+
+/** One open home, whichever kind of server it is on. */
+export interface MobileHome {
+  readonly kind: 'haus-hub' | 'home-assistant';
+  readonly home: HomeController;
+  readonly url: string;
+  readonly name: string;
+  readonly embedded?: boolean;
+  /** Shows what is remembered, then reads the home. */
+  open(): Promise<void>;
+  setActive(active: boolean): void;
+  reconnect(): Promise<void>;
+  close(): void;
+  signOut(): Promise<void>;
+  /** The hub's own API, for cameras and media. A direct Home Assistant has none. */
+  readonly api?: HubApi;
+  cameraSnapshot?(id: string): Promise<string | null>;
+}

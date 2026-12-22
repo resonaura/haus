@@ -393,3 +393,17 @@ export type AddClusterHubSubmitResult =
       readonly targetName?: string;
       readonly logs?: readonly string[];
     };
+
+/** What a client's page of servers can read and do, whatever carries the calls. */
+export interface ServersManagementPort {
+  loadServers(): Promise<ServerSummaryRecord[]>;
+  setServerEnabled(serverId: string, enabled: boolean): Promise<void>;
+  setStorageLimit?(serverId: string, local: boolean, limitBytes: number | null): Promise<void>;
+  removeServer?(serverId: string, kind: ServerKind): Promise<void>;
+  loadCluster?(): Promise<ClusterMeshStatusView | undefined>;
+  transferLeadership?(targetHubId: string): Promise<void>;
+  rebalanceCluster?(): Promise<void>;
+  reconcileCluster?(): Promise<void>;
+  discoverCandidateHubs?(): Promise<DiscoveredClusterHubCandidate[]>;
+  enrollHub?(input: AddClusterHubSubmitInput): Promise<AddClusterHubSubmitResult>;
+}

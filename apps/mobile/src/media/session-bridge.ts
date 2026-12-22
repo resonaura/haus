@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import {
   MEDIA_API_PATHS,
@@ -16,7 +16,7 @@ import {
   type MediaProtocolId,
   type SavedMediaGroup,
 } from '@haus/core/media';
-import { defaults, type Preferences } from '@haus/core/preferences';
+import type { Preferences } from '@haus/core/preferences';
 import { buildMediaSessionAction, projectUniversalMediaFromSnapshot } from '@haus/ha/media';
 import type { HausAction, Snapshot } from '@haus/ha/types';
 import type { ActiveIntercomUiSession, UniversalMediaWorkspaceProps } from '@haus/ui/components';
@@ -51,28 +51,10 @@ const EMPTY_SNAPSHOT: Snapshot = {
   user: { name: 'Member', is_admin: true },
 };
 
-let currentBridgeState: MobileMediaBridgeState = {
-  snapshot: null,
-  preferences: defaults,
-};
-const listeners = new Set<() => void>();
-
-export function publishMobileMediaSession(next: MobileMediaBridgeState): void {
-  currentBridgeState = next;
-  for (const listener of listeners) listener();
-}
-
-function subscribeBridge(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
-
-export function useMobileMediaWorkspaceProps(): UniversalMediaWorkspaceProps {
-  const bridge = useSyncExternalStore(
-    subscribeBridge,
-    () => currentBridgeState,
-    () => currentBridgeState,
-  );
+/** Audio and intercom of the home, with the microphone of this device. */
+export function useMobileMediaWorkspaceProps(
+  bridge: MobileMediaBridgeState,
+): UniversalMediaWorkspaceProps {
   const latestBridge = useRef(bridge);
   latestBridge.current = bridge;
 

@@ -6,10 +6,8 @@ import { join } from 'node:path';
 import { validateSessionCredentials, type ClientSessionCredentials } from '@haus/core/auth';
 import { randomUUID } from 'node:crypto';
 import { openEmbedded } from '../../src/hub/security/embedded.js';
-import { openMobileHubHome } from '../../../../apps/mobile/src/home/hub-home.js';
+import { openMobileHub } from '../../../../apps/mobile/src/home/hub.js';
 import { MobileHubSessionManager } from '../../../../apps/mobile/src/auth/hub-session.js';
-import { HubHomeFeed, type HubHomeData } from '../../../../apps/mobile/src/home/hub-feed.js';
-import { KvSyncReplicaStore } from '@haus/core/sync';
 import { parseDiscoveredHausHub } from '../../src/discovery.js';
 import { HubConnection } from '../../src/hub/connection.js';
 import {
@@ -306,11 +304,17 @@ it('uses the shipping Hub connection and scoped secure session store for Nano', 
     });
     const { transport } = await openEmbedded(new URL(url).origin, boot.tlsFingerprint);
     const storage = store(join(dir, 'phone'));
+    let reachable = true;
     const phone = new MobileHubSessionManager({
       storage,
       pinned: (origin, pin) => {
         if (origin !== transport.origin || pin !== transport.pin) throw new Error('pin_mismatch');
-        return { fetch: transport.fetch };
+        return {
+          fetch: (path, init) =>
+            reachable
+              ? transport.fetch(path, init)
+              : Promise.reject(new TypeError('Network request failed')),
+        };
       },
     });
     await expect(phone.pairWithHub(target)).rejects.toThrow('pairing_code_required');
@@ -327,70 +331,58 @@ it('uses the shipping Hub connection and scoped secure session store for Nano', 
     await storage.saveHubSession({ ...before, expiresAt: Date.now() });
     expect(await phone.resume()).toMatchObject({ hubId: boot.hubId });
     expect((await storage.loadHubSession())?.sessionToken !== before.sessionToken).toBe(true);
-    let latest: HubHomeData | undefined;
-    let cached = false;
-    const get = async (path: string) => {
-      const response = await transport.fetch(transport.origin + path, {
-        headers: { authorization: 'Bearer ' + phone.bearer()?.token },
+    const openPhone = () =>
+      openMobileHub(phone, 'Home', {
+        persistence: storage.syncKv,
+        pollIntervalMs: 0,
+        openLiveSocket: () => {
+          throw new Error('not in the foreground');
+        },
       });
-      if (!response.ok) throw new Error('HTTP ' + response.status);
-      return response.json();
-    };
-    const feedOptions = {
-      get,
-      compact: true,
-      store: new KvSyncReplicaStore(storage.syncKv),
-      endpoint: () => undefined,
-      pollIntervalMs: 0,
-      onData: (data: HubHomeData, offline = false) => {
-        latest = data;
-        cached = offline;
-      },
-    };
-    const feed = new HubHomeFeed(feedOptions);
-    await feed.refresh();
-    expect(latest?.rooms).toContainEqual(expect.objectContaining({ id: 'office' }));
-    expect(latest?.scenes).toContainEqual(expect.objectContaining({ id: '1', name: 'Read' }));
-    expect(latest?.devices).toHaveLength(1);
-    expect(Object.keys(latest?.states ?? {})).toContain('1');
-    const restarted = new HubHomeFeed(feedOptions);
-    await restarted.hydrate();
-    expect(cached).toBe(true);
-    await api('rooms', { id: 'guest', name: 'Guest' });
-    await restarted.refresh();
-    expect(cached).toBe(false);
-    expect(latest?.rooms).toHaveLength(2);
-    const savedConfig = (await hub.readPreferences()) as { revision: string };
-    await expect(hub.management({ method: 'DELETE', path: 'rooms/guest' })).rejects.toThrow(
-      'config_revision_required',
+    const shown = (home: ReturnType<typeof openPhone>) =>
+      home.home.getSnapshot().snapshot?.states.map((row) => row.entity_id) ?? [];
+    const first = openPhone();
+    await first.open();
+    expect(first.embedded).toBe(true);
+    expect(shown(first)).toEqual(expect.arrayContaining(['scene.read', light?.entity_id]));
+    expect(first.home.getSnapshot().snapshot?.areas).toContainEqual(
+      expect.objectContaining({ area_id: 'office' }),
     );
-    await api('rooms/guest', undefined, 'DELETE');
-    await expect(
-      api('rooms?ifConfig=' + savedConfig.revision, { id: 'guest', name: 'Stale' }),
-    ).rejects.toThrow('config_revision_conflict');
-    await restarted.refresh();
-    expect(latest?.rooms).toHaveLength(1);
-    const runtime = await openMobileHubHome(phone, 'Home', {
-      persistence: storage.syncKv,
-      pollIntervalMs: 0,
-      openLiveSocket: null,
-    });
+    await first.home.remember();
+    first.close();
+
+    // The phone restarts out of reach: the home it remembers, then what happened meanwhile.
+    reachable = false;
+    const mobile = openPhone();
+    await expect(mobile.open()).rejects.toThrow('Network request failed');
     try {
-      expect(
-        runtime.store.getState().snapshot?.states.some((row) => row.entity_id === 'scene.1'),
-      ).toBe(true);
-      const mr = (await runtime.requestHub?.('POST', '/api/scenes/1/activate', {})) as {
-        executionId: number;
-      };
-      await expect
-        .poll(async () => api('actions/scenes/' + mr.executionId))
-        .toMatchObject({ pending: 0, succeeded: 1 });
-      await expect(runtime.requestHub?.('GET', '/api/cameras')).rejects.toThrow(
-        'unsupported_embedded_route',
+      expect(mobile.home.getSnapshot()).toMatchObject({ cached: true, offline: true });
+      expect(shown(mobile)).toContain('scene.read');
+      await api('rooms', { id: 'guest', name: 'Guest' });
+      reachable = true;
+      await mobile.home.refresh();
+      expect(mobile.home.getSnapshot()).toMatchObject({ cached: false, offline: false });
+      const rooms = () => mobile.home.getSnapshot().snapshot?.areas?.length;
+      expect(rooms()).toBe(2);
+      const savedConfig = (await hub.readPreferences()) as { revision: string };
+      await expect(hub.management({ method: 'DELETE', path: 'rooms/guest' })).rejects.toThrow(
+        'config_revision_required',
       );
+      await api('rooms/guest', undefined, 'DELETE');
+      await expect(
+        api('rooms?ifConfig=' + savedConfig.revision, { id: 'guest', name: 'Stale' }),
+      ).rejects.toThrow('config_revision_conflict');
+      await mobile.home.refresh();
+      expect(rooms()).toBe(1);
+
+      lan.state.wledBri = 7;
+      await mobile.home.controlDevice('scene.read', 'run');
+      await expect.poll(() => lan.state.wledBri).toBe(129);
+      // No camera or media route is even offered to a hub that has none.
+      expect(mobile.api).toBeUndefined();
       await expect(phone.pairWithHub(transport.origin)).rejects.toThrow('embedded_pin_required');
     } finally {
-      runtime.dispose();
+      mobile.close();
     }
     await phone.logout();
     transport.close();

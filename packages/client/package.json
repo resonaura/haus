@@ -41,6 +41,12 @@
       "react-native": "./src/qr.ts",
       "development": "./src/qr.ts",
       "default": "./dist/qr.js"
+    },
+    "./session": {
+      "types": "./src/session/index.ts",
+      "react-native": "./src/session/index.ts",
+      "development": "./src/session/index.ts",
+      "default": "./dist/session/index.js"
     }
   },
   "scripts": {
@@ -50,6 +56,7 @@
   "dependencies": {
     "@haus/core": "workspace:*",
     "@haus/ha": "workspace:*",
+    "@haus/host": "workspace:*",
     "@haus/icons": "workspace:*",
     "@haus/ui": "workspace:*",
     "@kgx/haptics": "0.1.0-alpha.1",

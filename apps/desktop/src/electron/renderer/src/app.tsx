@@ -273,6 +273,7 @@ export function ElectronApp() {
       />
     ) : (
       <ClientLiveHome
+        host={HAUS_DOM_HOST}
         runtime={bridge.runtime}
         viewportSize={viewportSize}
         haptics={bridge.haptics}

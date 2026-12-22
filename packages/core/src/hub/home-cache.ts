@@ -144,15 +144,18 @@ export class HomeCache<TSnapshot = CachedHomeSnapshotShape> {
 
   private schedule(delay: number): void {
     if (this.timer || !decodeCachedHomeSnapshot<TSnapshot>(this.snapshot)) return;
-    const epoch = this.epoch;
-    this.timer = setTimeout(() => {
-      this.timer = undefined;
-      if (epoch === this.epoch && this.scope() === this.context) {
-        void this.store
-          .saveHomeCache?.(createSnapshotEnvelope(this.context, Date.now(), this.snapshot))
-          .catch(() => {});
-      }
-    }, delay);
+    this.timer = setTimeout(() => void this.flush(), delay);
+  }
+
+  /** Saves what waits to be saved now. An app calls it before the system may stop it. */
+  async flush(): Promise<void> {
+    if (!this.timer) return;
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    if (this.scope() !== this.context) return;
+    await this.store
+      .saveHomeCache?.(createSnapshotEnvelope(this.context, Date.now(), this.snapshot))
+      .catch(() => {});
   }
 
   async load(): Promise<{ capturedAt: number; snapshot: TSnapshot } | null> {

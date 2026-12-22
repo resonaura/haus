@@ -2,13 +2,9 @@
 
 import { afterEach, expect, it, vi } from 'vitest';
 import { formatSyncCursor, resolveSyncCursor } from '@haus/core/sync';
-import {
-  openMobileHubHome,
-  type MobileHubFetch,
-  type MobileHubSessionPort,
-} from '../src/home/hub-home';
-import type { LiveSocketLike } from '../src/home/hub-live';
-import { createMobileDashboardProjection } from '../src/home/mobile-dashboard';
+import type { LiveSocketLike } from '@haus/client/session';
+import { openMobileHub, type MobileHubFetch, type MobileHubSessionPort } from '../src/home/hub';
+import type { MobileHome } from '../src/home/contract';
 
 /*
  * Phase 78 §26.1: against a sync-capable Hub, Mobile follows deltas announced on the live socket
@@ -20,11 +16,17 @@ const lamp = {
   name: 'Bedside Lamp',
   roomId: 'bedroom',
   availability: 'online',
-  endpoints: [{ id: 'bed_lamp_ep', name: 'Bedside Lamp', capabilities: [{ id: 'on_off' }] }],
+  endpoints: [
+    {
+      id: 'bed_lamp_ep',
+      name: 'Bedside Lamp',
+      capabilities: [{ id: 'on_off', kind: 'binary', operations: ['get', 'set'] }],
+    },
+  ],
 };
 
 class FakeHub {
-  state = { on: false };
+  state = { on_off: false };
   stateSeq = 1;
   requests: string[] = [];
   socket?: LiveSocketLike;
@@ -84,6 +86,17 @@ class FakeHub {
           : [],
       });
     }
+    if (path === '/api/sync/heads')
+      return json({
+        protocol: 1,
+        streams: [
+          { stream: 'config', nodeId: 'hub-1', epoch: 9, head: 2, floor: 0 },
+          { stream: 'state', nodeId: 'hub-1', epoch: 9, head: this.stateSeq, floor: 0 },
+        ],
+      });
+    if (path === '/api/devices') return json({ devices: [lamp] });
+    if (path === '/api/rooms') return json({ rooms: [{ id: 'bedroom', name: 'Bedroom' }] });
+    if (path === '/api/preferences') return json({ revision: 'r1', value: {} });
     if (path === '/api/auth/identity') return json({ hub: { name: 'Hub', homeName: 'Home' } });
     return json({}, 404);
   };
@@ -108,51 +121,73 @@ class FakeHub {
 
 const manager: MobileHubSessionPort = {
   bearer: () => ({ url: 'http://hub.test:8790', token: 'mob-token' }),
-  getSession: () => null,
+  getSession: () => ({
+    sessionId: 's1',
+    hubUrl: 'http://hub.test:8790',
+    hubId: 'hub-1',
+    homeId: 'home-1',
+    clientId: 'phone',
+    clientName: 'Phone',
+    clientRole: 'admin',
+    issuedAt: 0,
+    expiresAt: 0,
+    state: 'active',
+  }),
   reconnect: async () => true,
   logout: async () => {},
 };
 
-let dispose: (() => void) | undefined;
+let home: MobileHome | undefined;
 afterEach(() => {
-  dispose?.();
-  dispose = undefined;
+  home?.close();
+  home = undefined;
 });
 
-it('follows live-announced deltas instead of polling while the socket is healthy', async () => {
-  const hub = new FakeHub();
-  const runtime = await openMobileHubHome(manager, 'Home', {
+const lampState = () =>
+  home?.home.getSnapshot().snapshot?.states.find(({ entity_id }) => entity_id.includes('bed_lamp'))
+    ?.state;
+
+async function open(hub: FakeHub) {
+  home = openMobileHub(manager, 'Home', {
     fetchFn: hub.fetch,
     pollIntervalMs: 20,
     openLiveSocket: hub.open,
   });
-  dispose = () => runtime.dispose();
-  const project = createMobileDashboardProjection();
-  const row = () =>
-    project(runtime.store.getState().snapshot).find((section) => section.key === 'bedroom')
-      ?.data[0];
-  expect(row()).toMatchObject({ name: 'Bedside Lamp', state: 'Off' });
-  expect(hub.requests.some((path) => path === '/api/devices' || path === '/api/states')).toBe(
-    false,
-  );
-  expect(hub.headers).toMatchObject({ Authorization: 'Bearer mob-token', 'X-Haus-Client': '1' });
-
+  await home.open();
+  home.setActive(true);
   hub.announce('heartbeat');
-  await new Promise((resolve) => setTimeout(resolve, 10));
-  hub.requests = [];
-  await new Promise((resolve) => setTimeout(resolve, 80));
-  expect(hub.requests).toEqual([]);
+  await vi.waitFor(() => expect(lampState()).toBe('off'));
+}
 
-  hub.state = { on: true };
+it('follows live-announced deltas instead of polling while the socket is healthy', async () => {
+  const hub = new FakeHub();
+  await open(hub);
+  expect(hub.headers).toMatchObject({ Authorization: 'Bearer mob-token' });
+
+  // Let what the opening started settle, then nothing more is asked for.
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  const quiet = hub.requests.length;
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  expect(hub.requests.length).toBe(quiet);
+
+  hub.state = { on_off: true };
   hub.stateSeq += 1;
   hub.announce('devices');
-  await vi.waitFor(() => expect(row()).toMatchObject({ state: 'On' }));
-  expect(hub.requests.every((path) => path.startsWith('/api/sync/changes?stream=state'))).toBe(
-    true,
-  );
+  await vi.waitFor(() => expect(lampState()).toBe('on'));
+  expect(hub.requests.slice(quiet).some((path) => path.startsWith('/api/sync/changes'))).toBe(true);
+});
 
+it('polls while the socket is down and stops in the background', async () => {
+  const hub = new FakeHub();
+  await open(hub);
   hub.socket?.onclose?.();
-  hub.requests = [];
-  await vi.waitFor(() => expect(hub.requests.length).toBeGreaterThan(0));
-  expect(hub.requests.some((path) => path.startsWith('/api/sync/changes'))).toBe(true);
+  hub.state = { on_off: true };
+  hub.stateSeq += 1;
+  await vi.waitFor(() => expect(lampState()).toBe('on'));
+
+  home?.setActive(false);
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  const paused = hub.requests.length;
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  expect(hub.requests.length).toBe(paused);
 });

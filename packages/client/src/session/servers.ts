@@ -6,9 +6,11 @@
  */
 
 import { normalizeHomeServer, type ServersStatus } from '@haus/core/servers';
-import type { ClusterMeshStatusView, ServerSummaryRecord } from '@haus/core/transport';
-import type { PortableServersManagementPort } from '@haus/ui/components';
-import type { WebHubTransport } from '../api/client.js';
+import type {
+  ClusterMeshStatusView,
+  ServerSummaryRecord,
+  ServersManagementPort,
+} from '@haus/core/transport';
 
 interface RawClusterStatus {
   readonly id?: string;
@@ -26,11 +28,16 @@ interface RawClusterStatus {
   }>;
 }
 
-/** Browser-native Hub server & cluster management port backed by same-origin cookie + CSRF API calls. */
-export function createWebServersPort(transport: WebHubTransport): PortableServersManagementPort {
+type HubApi = <T = unknown>(
+  path: string,
+  init?: { readonly method?: string; readonly body?: unknown },
+) => Promise<T>;
+
+/** Servers and the hub cluster over the hub's own API. */
+export function createHubServersPort(api: HubApi): ServersManagementPort {
   return {
     async loadServers(): Promise<ServerSummaryRecord[]> {
-      const payload = await transport.api<ServersStatus>('/api/servers');
+      const payload = await api<ServersStatus>('/api/servers');
       const now = Date.now();
       return Array.isArray(payload?.servers)
         ? payload.servers.map((server) => normalizeHomeServer(server, now))
@@ -38,7 +45,7 @@ export function createWebServersPort(transport: WebHubTransport): PortableServer
     },
 
     async setServerEnabled(serverId: string, enabled: boolean): Promise<void> {
-      await transport.api(`/api/cluster/nodes/${encodeURIComponent(serverId)}`, {
+      await api(`/api/cluster/nodes/${encodeURIComponent(serverId)}`, {
         method: 'PATCH',
         body: { enabled },
       });
@@ -49,7 +56,7 @@ export function createWebServersPort(transport: WebHubTransport): PortableServer
       local: boolean,
       storageLimitBytes: number | null,
     ): Promise<void> {
-      await transport.api(
+      await api(
         local
           ? '/api/servers/home-assistant'
           : `/api/cluster/nodes/${encodeURIComponent(serverId)}`,
@@ -61,14 +68,14 @@ export function createWebServersPort(transport: WebHubTransport): PortableServer
     },
 
     async removeServer(serverId: string): Promise<void> {
-      await transport.api(`/api/cluster/nodes/${encodeURIComponent(serverId)}/remove`, {
+      await api(`/api/cluster/nodes/${encodeURIComponent(serverId)}/remove`, {
         method: 'POST',
         body: {},
       });
     },
 
     async loadCluster(): Promise<ClusterMeshStatusView | undefined> {
-      const raw = await transport.api<RawClusterStatus>('/api/cluster').catch(() => undefined);
+      const raw = await api<RawClusterStatus>('/api/cluster').catch(() => undefined);
       const coordinatorId = raw?.coordinatorId ?? raw?.id;
       if (!raw || !coordinatorId) return undefined;
       const members =
@@ -92,43 +99,38 @@ export function createWebServersPort(transport: WebHubTransport): PortableServer
     },
 
     async transferLeadership(targetHubId: string): Promise<void> {
-      const init = await transport.api<{ readonly transferId: string }>(
-        '/api/cluster/transfer/initiate',
-        {
-          method: 'POST',
-          body: { targetHubId, preservePairing: true },
-        },
-      );
+      const init = await api<{ readonly transferId: string }>('/api/cluster/transfer/initiate', {
+        method: 'POST',
+        body: { targetHubId, preservePairing: true },
+      });
       try {
-        await transport.api(`/api/cluster/transfer/${init.transferId}/prepare`, {
+        await api(`/api/cluster/transfer/${init.transferId}/prepare`, {
           method: 'POST',
           body: {},
         });
-        await transport.api(`/api/cluster/transfer/${init.transferId}/fence`, {
+        await api(`/api/cluster/transfer/${init.transferId}/fence`, {
           method: 'POST',
           body: {},
         });
-        await transport.api(`/api/cluster/transfer/${init.transferId}/commit`, {
+        await api(`/api/cluster/transfer/${init.transferId}/commit`, {
           method: 'POST',
           body: {},
         });
       } catch (error) {
-        await transport
-          .api(`/api/cluster/transfer/${init.transferId}/rollback`, {
-            method: 'POST',
-            body: { reason: error instanceof Error ? error.message : 'web_transfer_aborted' },
-          })
-          .catch(() => undefined);
+        await api(`/api/cluster/transfer/${init.transferId}/rollback`, {
+          method: 'POST',
+          body: { reason: error instanceof Error ? error.message : 'client_transfer_aborted' },
+        }).catch(() => undefined);
         throw error;
       }
     },
 
     async rebalanceCluster(): Promise<void> {
-      await transport.api('/api/cluster/rebalance', { method: 'POST', body: {} });
+      await api('/api/cluster/rebalance', { method: 'POST', body: {} });
     },
 
     async reconcileCluster(): Promise<void> {
-      await transport.api('/api/cluster/reconcile', { method: 'POST', body: {} });
+      await api('/api/cluster/reconcile', { method: 'POST', body: {} });
     },
   };
 }

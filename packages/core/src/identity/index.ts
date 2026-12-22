@@ -15,3 +15,4 @@ export type {
   IdentityTransaction,
   ResourceRef,
 } from './types.js';
+export * from './random.js';

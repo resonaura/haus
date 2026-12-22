@@ -4,6 +4,7 @@ import type { DiscoveredHomeTargetType } from '@haus/core/pairing';
 import type { ReactNode } from 'react';
 import type { UiStyleSpec } from '@kgx/ir';
 import type { DesktopWindowControlsMode, SafeAreaInsets } from '@kgx/ui';
+import type { ProvisionWifi } from './network.js';
 
 export type OnboardingConnectionMode = 'haus-hub' | 'home-assistant';
 
@@ -114,6 +115,8 @@ export interface HomeOnboardingFlowProps {
   readonly fullscreen?: boolean;
   readonly safeArea?: SafeAreaInsets;
   readonly onConnect?: (request: HomeOnboardingConnectRequest) => void | Promise<void>;
+  /** Gives a new hub Wi-Fi, on devices that can check its certificate. */
+  readonly onProvision?: ProvisionWifi;
   readonly onScan?: (explicitHa: boolean) => void | Promise<void>;
   readonly onCancelPairing?: () => void;
   readonly onReconnect?: () => void;

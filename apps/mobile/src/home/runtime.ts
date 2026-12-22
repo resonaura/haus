@@ -1,22 +1,258 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
-import type { Preferences } from '@haus/core/preferences';
-import type { HausHomeStore } from '@haus/ha/store';
-import type { HaSession } from '../storage/mobile-persistence.js';
 
-export interface MobileHomeRuntime {
-  store: HausHomeStore;
-  session: HaSession;
-  readonly preferences: Preferences;
-  subscribePairing?: (listener: () => void) => () => void;
-  subscribePreferences(listener: () => void): () => void;
-  patchPreferences?: (patch: Partial<Preferences>) => Promise<void>;
-  requestHub?: (
-    method: 'GET' | 'POST' | 'PATCH',
-    path: string,
-    body?: Record<string, unknown>,
-  ) => Promise<unknown>;
-  setActive(active: boolean): void;
-  reconnect(): Promise<void>;
-  logout(): Promise<void>;
-  dispose(): void;
+import type { ClientLiveHomeRuntime, ClientLiveHomeState } from '@haus/client/home';
+import type { HomeController } from '@haus/client/session';
+import type { LocalPort } from '@haus/core/device';
+import { defaults, type Preferences } from '@haus/core/preferences';
+import type { AlertsTransport, CameraPreviewSnapshot } from '@haus/core/transport';
+import type { DeviceIntent, DeviceTarget } from '@haus/ha/view/home/actions';
+import type { DiscoveredHomeServer } from '@haus/ui/components';
+import { MOBILE_HUB_PAIRING_REQUIRED } from '../auth/hub-session.js';
+import type { LocalDiscoveryTask } from '../discovery/local-home-discovery.js';
+import type { MobileHome } from './contract.js';
+import { describeError } from './errors.js';
+
+/** Everything that touches the device or the network, so tests can stand in for a phone. */
+export interface MobilePlatform {
+  /** The home saved on this device, if a person is signed in to one. */
+  resume(): Promise<MobileHome | undefined>;
+  pair(address: string, code?: string, members?: readonly string[]): Promise<MobileHome>;
+  cancelPairing(): void;
+  signInToHa(address: string): Promise<MobileHome>;
+  discover(explicitHa: boolean): LocalDiscoveryTask;
+  readonly localLights?: LocalPort;
+  readonly provisionWifi?: ClientLiveHomeRuntime['provisionWifi'];
+}
+
+const SIGNED_OUT: ClientLiveHomeState = {
+  session: null,
+  sessionKind: 'haus-hub',
+  snapshot: null,
+  preferences: defaults,
+  preferenceStatus: 'offline',
+  servers: [],
+  scanning: false,
+  busy: true,
+  offline: false,
+  pairingUrl: null,
+  error: null,
+};
+
+/** Sign-in, discovery and the open home of the phone and tablet app. */
+export class MobileRuntime implements ClientLiveHomeRuntime {
+  readonly localLights?: LocalPort;
+  readonly provisionWifi?: ClientLiveHomeRuntime['provisionWifi'];
+  private state = SIGNED_OUT;
+  private current?: MobileHome;
+  private stopHome?: () => void;
+  private discovery?: LocalDiscoveryTask;
+  private servers: readonly DiscoveredHomeServer[] = [];
+  private active = true;
+  private started?: Promise<void>;
+  private disposed = false;
+  private readonly listeners = new Set<() => void>();
+
+  constructor(private readonly platform: MobilePlatform) {
+    this.localLights = platform.localLights;
+    this.provisionWifi = platform.provisionWifi;
+  }
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
+  };
+
+  getSnapshot = (): ClientLiveHomeState => this.state;
+
+  /** The open home: commands, requests and ports that only exist while one is open. */
+  get home(): HomeController | undefined {
+    return this.current?.home;
+  }
+
+  get registry() {
+    return this.home?.registry;
+  }
+  get alertsTransport(): AlertsTransport | undefined {
+    return this.home?.alertsTransport;
+  }
+  get managementPort() {
+    return this.home?.managementPort;
+  }
+  readStatistics: ClientLiveHomeRuntime['readStatistics'] = (message) =>
+    this.home?.readStatistics(message) ?? Promise.reject(new Error('Connect your home first.'));
+  applySceneEntities = async (entities: Record<string, unknown>): Promise<void> => {
+    await this.home?.applySceneEntities(entities);
+  };
+  createCameraViewer: ClientLiveHomeRuntime['createCameraViewer'] = () => ({
+    request: ({ path, method, data }) =>
+      this.current?.api?.(path, { method, body: data }) ??
+      Promise.reject(new Error('Connect your home first.')),
+    clear: () => undefined,
+  });
+  /** The hub's API as the intercom uses it, or nothing in a home without a hub. */
+  get request() {
+    const api = this.current?.api;
+    return (
+      api &&
+      ((method: 'GET' | 'POST' | 'PATCH', path: string, body?: Record<string, unknown>) =>
+        api(path, { method, body }))
+    );
+  }
+  report = (error: unknown): void => this.update({ error: describeError(error) });
+  readCameraSnapshot = async (id: string): Promise<CameraPreviewSnapshot | null> =>
+    (this.home?.connected && (await this.current?.cameraSnapshot?.(id).catch(() => null))) || null;
+
+  private update(patch: Partial<ClientLiveHomeState>): void {
+    if (this.disposed) return;
+    this.state = { ...this.state, ...patch };
+    for (const listener of this.listeners) listener();
+  }
+
+  private async perform(work: () => Promise<void>, fallback: string): Promise<void> {
+    this.update({ busy: true, error: null });
+    try {
+      await work();
+    } catch (error) {
+      this.update({ error: describeError(error, fallback) });
+    } finally {
+      this.update({ busy: false });
+    }
+  }
+
+  start(): Promise<void> {
+    this.started ??= this.perform(async () => {
+      const saved = await this.platform.resume();
+      if (saved) await this.enter(saved);
+    }, 'The saved home could not be opened.');
+    return this.started;
+  }
+
+  private async enter(next: MobileHome): Promise<void> {
+    if (this.disposed) return next.close();
+    this.stopHome?.();
+    this.current?.close();
+    this.current = next;
+    const { home } = next;
+    const follow = () => {
+      const { snapshot, preferences, preferenceStatus, offline, error } = home.getSnapshot();
+      this.update({ snapshot, preferences, preferenceStatus, offline, error });
+    };
+    this.stopHome = home.subscribe(follow);
+    this.update({
+      session: { url: next.url, name: next.name, ...(next.embedded ? { embedded: true } : {}) },
+      sessionKind: next.kind,
+      pairingUrl: null,
+    });
+    follow();
+    try {
+      await next.open();
+      if (this.current === next)
+        this.update({ session: { ...this.state.session, url: next.url, name: next.name } });
+    } finally {
+      // Also after a failure: the live channel keeps trying, and the home opens when it gets through.
+      if (this.current === next) next.setActive(this.active);
+    }
+  }
+
+  async scan(explicitHa = false): Promise<void> {
+    this.discovery?.cancel();
+    const task = this.platform.discover(explicitHa);
+    this.discovery = task;
+    this.servers = [];
+    this.update({ scanning: true, servers: [], error: null });
+    try {
+      const outcome = await task.result;
+      if (this.discovery !== task) return;
+      this.servers = outcome.servers;
+      const place = explicitHa ? 'the Home Assistant address' : 'your Haus Hub address';
+      this.update({
+        servers: outcome.servers,
+        error:
+          outcome.status === 'permission-denied'
+            ? `Allow local network access in Settings, or enter ${place}.`
+            : outcome.status === 'unavailable'
+              ? `This build cannot search the network. Enter ${place}.`
+              : null,
+      });
+    } finally {
+      if (this.discovery === task) {
+        this.discovery = undefined;
+        this.update({ scanning: false });
+      }
+    }
+  }
+
+  connect(address: string, code?: string, explicitHa = false): Promise<void> {
+    this.discovery?.cancel();
+    return this.perform(
+      async () => {
+        const clean = address.trim();
+        if (explicitHa) return this.enter(await this.platform.signInToHa(clean));
+        const members = this.servers.find((server) => server.url === clean)?.memberUrls;
+        try {
+          await this.enter(await this.platform.pair(clean, code, members));
+        } catch (error) {
+          if (!(error instanceof Error && error.message === MOBILE_HUB_PAIRING_REQUIRED)) {
+            // The code belongs to one attempt. A new one starts from the address.
+            if (code) this.update({ pairingUrl: null });
+            throw error;
+          }
+          this.update({ pairingUrl: clean });
+        }
+      },
+      explicitHa ? 'Could not sign in to Home Assistant.' : 'Could not connect to the Haus Hub.',
+    );
+  }
+
+  cancelPairing(): void {
+    this.platform.cancelPairing();
+    this.update({ pairingUrl: null, error: null });
+  }
+
+  reconnect(): Promise<void> {
+    return this.perform(
+      async () => this.current?.reconnect(),
+      'The Hub cannot be reached right now.',
+    );
+  }
+
+  disconnect(): Promise<void> {
+    return this.perform(async () => {
+      const leaving = this.current;
+      this.stopHome?.();
+      this.stopHome = undefined;
+      this.current = undefined;
+      this.update({ ...SIGNED_OUT, busy: true });
+      await leaving?.signOut();
+    }, 'The saved session could not be removed.');
+  }
+
+  controlDevice = async (
+    target: DeviceTarget,
+    intent: DeviceIntent,
+    value?: unknown,
+  ): Promise<void> => {
+    await this.home?.controlDevice(target, intent, value);
+  };
+  setFavorite = async (id: string, favorite: boolean) => this.home?.setFavorite(id, favorite);
+  setTheme = async (theme: Preferences['theme']) => this.home?.setTheme(theme);
+  setLightGrouping = async (enabled: boolean) => this.home?.setLightGrouping(enabled);
+  savePreferences = async (patch: Partial<Preferences>) => this.home?.savePreferences(patch);
+  resetSeparatedLightGroups = async () => this.home?.resetSeparatedLightGroups();
+  openDeviceAddress = (url: string, open: (url: string, hub: string) => Promise<void>) =>
+    open(url, this.current?.url ?? '');
+
+  /** The app came to the front or left it. Nothing runs in the background. */
+  setActive(active: boolean): void {
+    this.active = active;
+    this.current?.setActive(active);
+  }
+
+  dispose(): void {
+    this.discovery?.cancel();
+    this.stopHome?.();
+    this.current?.close();
+    this.disposed = true;
+    this.listeners.clear();
+  }
 }

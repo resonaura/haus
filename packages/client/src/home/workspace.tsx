@@ -18,7 +18,14 @@ import { resolveModalDevice } from './cards.js';
 import { buildWorkspaceSpotlightItems, type ActiveFallbackMenu } from './menus.js';
 import { useWorkspaceKeys } from './keys.js';
 import { collectDismissedLightIds, homeDashboard } from './model.js';
-import { isCompactRoot, routeForWidth, usePlatformBack, useRouteNavigation } from './navigation.js';
+import {
+  isCompactRoot,
+  routeForWidth,
+  usePlatformBack,
+  useRequestedRoute,
+  useSearch,
+  useRouteNavigation,
+} from './navigation.js';
 import { WorkspaceOverlays } from './overlays.js';
 import { hasIrDevice, useRemoteDispatch, useRemotesPort } from './remotes.js';
 import { WorkspaceShellView } from './shell-view.js';
@@ -87,6 +94,8 @@ export function ClientHomeWorkspace(props: ClientHomeWorkspaceProps) {
   const { visit: setRoute, openRoot, back: leaveRoute } = navigation;
   const { width, height } = viewportSize;
   const route = routeForWidth(navigation.route, width);
+  const routeRef = useRef(route);
+  routeRef.current = route;
   const [camera, setCamera] = useState<string>();
   const [selectedDeviceId, setSelectedDeviceId] = useState('');
   const [previewScene, setPreviewScene] = useState<HassEntity | null>(null);
@@ -94,9 +103,8 @@ export function ClientHomeWorkspace(props: ClientHomeWorkspaceProps) {
   const [addDevice, setAddDevice] = useState<AddDeviceRequest | null>(null);
   const [integrationsRefreshSignal, setIntegrationsRefreshSignal] = useState(0);
   const [fallbackMenu, setFallbackMenu] = useState<ActiveFallbackMenu | null>(null);
-  const [search, setSearch] = useState(false);
   const [storyboardOpen, setStoryboardOpen] = useState(false);
-  const [query, setQuery] = useState('');
+  const { search, query, setQuery, openSearch, closeSearch, toggleSearch } = useSearch();
   const [serverSidebar, setServerSidebar] = useState<SidebarContextualNav>();
   const activeServerSidebar = route === 'servers' ? serverSidebar : undefined;
   const mainScrollRef = useRef<KgxScrollHandle | null>(null);
@@ -119,12 +127,6 @@ export function ClientHomeWorkspace(props: ClientHomeWorkspaceProps) {
       props.adaptive?.get().textScale,
     );
 
-  const openSearch = useCallback(() => setSearch(true), []);
-  const closeSearch = useCallback(() => {
-    setSearch(false);
-    setQuery('');
-  }, []);
-  const toggleSearch = useCallback(() => setSearch((value) => !value), []);
   const closeSurfaces = useCallback(() => {
     setCamera(undefined);
     setSelectedDeviceId('');
@@ -142,6 +144,7 @@ export function ClientHomeWorkspace(props: ClientHomeWorkspaceProps) {
   );
   const go = useCallback((next: HomeRoute) => arrive(next, setRoute), [arrive, setRoute]);
   const goRoot = useCallback((next: HomeRoute) => arrive(next, openRoot), [arrive, openRoot]);
+  useRequestedRoute(props.requestedRoute, route, go);
   const goBack = useCallback(() => {
     if (activeServerSidebar) {
       activeServerSidebar.onBack();
@@ -192,8 +195,6 @@ export function ClientHomeWorkspace(props: ClientHomeWorkspaceProps) {
     },
     [closeSearch],
   );
-  const routeRef = useRef(route);
-  routeRef.current = route;
   const openDeviceByEntity = useCallback(
     (entityOrDeviceId: string) => {
       const target = home.devices.find(
@@ -203,7 +204,7 @@ export function ClientHomeWorkspace(props: ClientHomeWorkspaceProps) {
           item.accessory.entityIds.includes(entityOrDeviceId),
       );
       if (!target) return;
-      setSearch(false);
+      closeSearch();
       setFallbackMenu(null);
       if (NON_DEVICE_ROUTES.has(routeRef.current)) setRoute(`category:${target.category}`);
       setSelectedDeviceId(target.id);

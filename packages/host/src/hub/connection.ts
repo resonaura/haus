@@ -6,66 +6,30 @@ import { embeddedOperation, embeddedAddress } from '@haus/core/hub';
 import { DesktopHubSessionManager } from '../hub-session.js';
 import { createHubNativeSession, emitHubSessionEvent } from './security/session.js';
 import type { HomeCache } from '@haus/core/hub';
-import {
-  SERVICES,
-  mapPairingNotifications,
-  commissioningNotifications,
-  activateEmbeddedScenes,
-  pairingDismissSessionId,
-  translateService,
-} from './commands.js';
-import { HubIntegrationFlowManager } from './flows.js';
-import { handleHubIntegrationRpc } from './management/hub-requests.js';
-import { handleHubRegistryRpc } from './management/hub-registry.js';
-import { HubRulesBridge } from './management/hub-automations.js';
-import {
-  applyHubRefreshPayloads,
-  applyHubStateDelta,
-  CoalescedHubRefresh,
-  createInitialHubRefreshState,
-  readCachedHubHome,
-  fetchHubRefreshPayloads,
-  dispatchHubCommandsParallel,
-  shouldRefreshAfterCommands,
-  type HubRefreshSnapshotState,
-} from './management/hub-live-state.js';
+import { HubHome } from './home.js';
+import { discoverLocalHomeKitAccessories } from './homekit-scan.js';
 import { HubPairingClient } from './pairing/client.js';
 import { HubSnapshot } from './snapshot.js';
-import { HubProviders } from './providers.js';
-import { HubApps } from './apps.js';
-import { HubCommissioningClient } from './commissioning.js';
-import { HubHomeKitPublishing } from './homekit-publishing.js';
 import { HubBrandIconsClient } from './management/hub-brand-icons.js';
 import { createHostHubSyncWiring, type HostHubSyncWiring } from './management/hub-sync-wiring.js';
-import { routeManagement } from './management/hub-forward.js';
 import { HubAppLogStreamManager } from './management/app-logs.js';
 import * as transport from './transport.js';
 import type { HubConnectionStore } from './security/store.js';
 import { HubMonitor } from './management/monitor.js';
 
-const DEVICES_MS = 30000;
-
 /** A Haus Hub session that presents Hub devices through the HA-shaped view the renderer consumes. */
 export class HubConnection {
   private readonly manager: DesktopHubSessionManager;
-  private readonly flows: HubIntegrationFlowManager;
+  private readonly home: HubHome;
   private readonly snapshotClient: HubSnapshot;
-  private readonly providerClient: HubProviders;
-  private readonly appClient: HubApps;
   private readonly appLogs: HubAppLogStreamManager;
-  private readonly commissioningClient: HubCommissioningClient;
-  private readonly homekitClient: HubHomeKitPublishing;
   private readonly brandIcons: HubBrandIconsClient;
   private readonly homeCache: HomeCache;
-  private readonly rules: HubRulesBridge;
-  private readonly refresher: CoalescedHubRefresh;
   private readonly fetchFn: HttpFetch;
   private readonly pairing: HubPairingClient;
   private readonly syncWiring: HostHubSyncWiring;
-  private readonly snapshot: HubRefreshSnapshotState = createInitialHubRefreshState();
   private hubName = 'Haus Hub';
   private readonly monitor: HubMonitor;
-  private generation = 0;
 
   constructor(
     store: HubConnectionStore,
@@ -101,31 +65,24 @@ export class HubConnection {
       ensureSession: () => this.getSession(),
     });
     const api = (path: string, init?: { method?: string; body?: unknown }) => this.api(path, init);
-    this.providerClient = new HubProviders(api);
-    this.appClient = new HubApps(api);
     this.appLogs = new HubAppLogStreamManager(this.fetchFn);
-    this.commissioningClient = new HubCommissioningClient(api);
-    this.homekitClient = new HubHomeKitPublishing(api);
     this.brandIcons = new HubBrandIconsClient(api, emit);
-    this.rules = new HubRulesBridge({
-      api,
-      refresh: () => this.refresh(true),
-      getView: () => this.snapshot.view,
-      embeddedRevision: () => (this.manager.embedded ? this.snapshot.configRevision : undefined),
-      isEmbedded: () => !!this.manager.embedded,
-    });
-    this.refresher = new CoalescedHubRefresh((force) => this.performRefresh(force));
-    this.flows = new HubIntegrationFlowManager(
-      api,
-      () => this.refresh(true),
-      undefined,
-      () => this.snapshot.cachedEntries,
-    );
     this.homeCache = transport.createHubHomeCache(store, () => this.credentialScope);
     this.syncWiring = createHostHubSyncWiring({
       fetchFn: this.fetchFn,
       manager: this.manager,
       syncKv: store.syncKv,
+    });
+    this.home = new HubHome({
+      api,
+      client: { id: 'haus-desktop', name: 'Haus Desktop' },
+      sync: this.syncWiring.syncOptions,
+      homeCache: this.homeCache,
+      emit,
+      hubName: () => this.hubName,
+      role: () => this.manager.getSession()?.clientRole,
+      embedded: () => !!this.manager.embedded,
+      discoverLocal: discoverLocalHomeKitAccessories,
     });
   }
 
@@ -226,7 +183,7 @@ export class HubConnection {
     this.manager.closeTransport();
   }
   async request<T = unknown>(message: Record<string, unknown>): Promise<T> {
-    return (await this.handle(message)) as T;
+    return this.home.request<T>(message);
   }
   async subscribe(message?: Record<string, unknown>): Promise<string> {
     if (this.manager.embeddedScope && message?.type === 'apps/logs')
@@ -239,36 +196,20 @@ export class HubConnection {
     this.appLogs.unsubscribe(id);
   }
   currentHome() {
-    if (!this.connected || !this.snapshot.devicesAt) return undefined;
-    return readCachedHubHome(
-      this.snapshot.view,
-      this.hubName,
-      this.manager.getSession()?.clientRole === 'admin',
-      this.snapshot.configRevision,
-    );
+    return this.connected ? this.home.current() : undefined;
   }
 
-  readPreferences = (): Promise<unknown> => this.api('/api/preferences');
+  readPreferences = (): Promise<unknown> => this.home.readPreferences();
   writePreferences = (baseRevision: string, patch: Record<string, unknown>): Promise<unknown> =>
-    this.api('/api/preferences', { method: 'PATCH', body: { baseRevision, patch } });
+    this.home.writePreferences(baseRevision, patch);
   cachedHome = () => this.homeCache.load();
   cameraLastSnapshot = (entityId: unknown) => this.snapshotClient.last(entityId);
   cameraSnapshot = (entityId: unknown, cachedOnly = false) =>
     this.snapshotClient.capture(entityId, cachedOnly);
   getSceneConfig = (entityId?: unknown, sceneId?: unknown) =>
-    this.rules.getSceneConfig(entityId, sceneId);
-  management(input: unknown) {
-    return routeManagement(input, {
-      embedded: !!this.manager.embedded,
-      api: (p, i) => this.api(p, i),
-      appClient: this.appClient,
-      homekitClient: this.homekitClient,
-      commissioningClient: this.commissioningClient,
-      flows: this.flows,
-      rules: this.rules,
-    });
-  }
-  nativeProviders = (input: unknown): Promise<unknown> => this.providerClient.request(input);
+    this.home.rules.getSceneConfig(entityId, sceneId);
+  management = (input: unknown): Promise<unknown> => this.home.management(input);
+  nativeProviders = (input: unknown): Promise<unknown> => this.home.nativeProviders(input);
   async addonSurface(): Promise<{ url: string; token?: string; cookie?: string; title: string }> {
     if (this.manager.embeddedScope) throw new Error('capability_unsupported');
     const bearer = this.manager.bearer();
@@ -280,153 +221,8 @@ export class HubConnection {
   brandIconTile = (kind: unknown, id: unknown, style: unknown, hint?: unknown) =>
     this.brandIcons.resolveTile(kind, id, style, hint);
 
-  private async handle(message: Record<string, unknown>): Promise<unknown> {
-    const rpc = await handleHubIntegrationRpc(
-      {
-        api: (path, init) => this.api(path, init),
-        devices: this.snapshot.devices,
-        bindings: this.snapshot.view.bindings,
-        flows: this.flows,
-        refreshDevices: () => this.refresh(true),
-        setCachedEntries: (entries) => {
-          this.snapshot.cachedEntries = [...entries];
-        },
-      },
-      message,
-    );
-    if (rpc.handled) return rpc.result;
-
-    const registry = await handleHubRegistryRpc(message, {
-      api: (path, init) => this.api(path, init),
-      refresh: () => this.refresh(true),
-      ensureLoaded: () => this.refresher.ensureLoaded(() => this.snapshot.devicesAt > 0),
-      getView: () => this.snapshot.view,
-      getDevices: () => this.snapshot.devices,
-      embedded: !!this.manager.embedded,
-      recordCache: (type, value) => this.homeCache.record(type, value),
-      emitRegistryUpdated: (eventType) =>
-        this.emit({ type: 'ha-event', event: { event_type: eventType, data: {} } }),
-    });
-    if (registry.handled) return registry.result;
-
-    const ruleRpc = this.rules.rpc(message);
-    if (ruleRpc.handled) return ruleRpc.result;
-
-    switch (message.type) {
-      case 'get_states':
-        await this.refresh(true);
-        this.homeCache.record('get_states', this.snapshot.view.states);
-        return this.snapshot.view.states;
-      case 'get_services':
-        if (this.manager.embedded)
-          return this.manager.getSession()?.clientRole === 'guest'
-            ? {}
-            : { switch: SERVICES.switch, light: SERVICES.light, scene: { turn_on: {} } };
-        this.homeCache.record('get_services', SERVICES);
-        return SERVICES;
-      case 'get_config': {
-        if (this.manager.embedded)
-          await this.refresher.ensureLoaded(() => !!this.snapshot.configRevision);
-        const config = {
-          location_name: this.hubName,
-          version: 'haus-hub',
-          ...(this.snapshot.configRevision
-            ? { hausConfigRevision: this.snapshot.configRevision }
-            : {}),
-          unit_system: { temperature: '°C' },
-          time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        };
-        this.homeCache.record('get_config', config);
-        return config;
-      }
-      case 'auth/current_user': {
-        const isAdmin = this.manager.getSession()?.clientRole === 'admin';
-        const user = {
-          id: 'haus-desktop',
-          name: 'Haus Desktop',
-          is_owner: isAdmin,
-          is_admin: isAdmin,
-        };
-        this.homeCache.record('auth/current_user', user);
-        return user;
-      }
-      case 'persistent_notification/get':
-        if (this.manager.embedded)
-          return this.manager.getSession()?.clientRole === 'admin'
-            ? commissioningNotifications(await this.api('/api/commissioning/requests'))
-            : [];
-        return mapPairingNotifications(
-          await this.api('/api/auth/pairing-requests').catch(() => null),
-        );
-      case 'manifest/list':
-        return await this.flows.getManifests();
-      case 'config_entries/flow/progress':
-        return this.flows.listFlowProgress();
-      case 'config_entries/ignore_flow':
-        return this.flows.ignoreFlow(String(message.flow_id ?? ''));
-      case 'haus/discovery/scan':
-        return this.flows.scanDiscovery();
-      case 'call_service': {
-        const dismissSessionId = pairingDismissSessionId(message);
-        if (dismissSessionId) {
-          await this.api('/api/auth/pairing-requests/dismiss', {
-            method: 'POST',
-            body: { sessionId: dismissSessionId },
-          }).catch(() => undefined);
-          return { context: { id: randomUUID() } };
-        }
-        return this.callService(message);
-      }
-      default:
-        throw new Error('This command is not available on a Haus Hub yet.');
-    }
-  }
-
-  private async callService(message: Record<string, unknown>): Promise<unknown> {
-    if (this.manager.embedded && message.domain === 'scene' && message.service === 'turn_on') {
-      const executions = await activateEmbeddedScenes(
-        message,
-        (id) => this.rules.getSceneConfig(id)?.id,
-        (id) => this.api('/api/scenes/' + id + '/activate', { method: 'POST', body: {} }),
-      );
-      return { context: { id: randomUUID() }, executions };
-    }
-    if (await this.rules.callService(message)) return { context: { id: randomUUID() } };
-    const commands = translateService(this.snapshot.view.bindings, message, (id) =>
-      this.snapshot.view.states.some((state) => state.entity_id === id && state.state === 'on'),
-    );
-    const receiptStates = await dispatchHubCommandsParallel(commands, (deviceId, body) =>
-      this.api(`/api/devices/${encodeURIComponent(deviceId)}/command`, { method: 'POST', body }),
-    );
-    if (shouldRefreshAfterCommands(this.applyStateDeltaInternal(receiptStates), commands))
-      void this.refresh(false).catch(() => undefined);
-    return { context: { id: randomUUID() } };
-  }
-
   applyLiveStateChanges(changes: Record<string, Record<string, unknown>>): void {
-    const applied = this.applyStateDeltaInternal(changes);
-    if (applied === 'refresh') void this.refresh(true).catch(() => undefined);
-  }
-
-  private applyStateDeltaInternal(
-    changes: Record<string, Record<string, unknown>>,
-  ): number | 'refresh' {
-    const result = applyHubStateDelta({
-      devices: this.snapshot.devices,
-      rooms: this.snapshot.rooms,
-      cachedEntries: this.snapshot.cachedEntries,
-      knownEndpointIds: this.snapshot.knownEndpointIds,
-      latestStates: this.snapshot.latestStates,
-      changes,
-      beforeView: this.snapshot.view,
-      rules: this.rules,
-      homeCache: this.homeCache,
-      emit: this.emit,
-    });
-    if (result.needsRefresh) return 'refresh';
-    this.snapshot.latestStates = result.states;
-    this.snapshot.view = result.view;
-    return result.emitted;
+    this.home.applyLiveStateChanges(changes);
   }
 
   private api(path: string, init: { method?: string; body?: unknown } = {}): Promise<unknown> {
@@ -452,47 +248,14 @@ export class HubConnection {
   }
 
   private stop(): void {
-    this.generation++;
     this.pairing.cancel();
     this.monitor.stop();
     this.appLogs.dispose();
-    Object.assign(this.snapshot, createInitialHubRefreshState());
-    this.refresher.reset();
-    this.rules.reset();
+    this.home.reset();
   }
 
   refresh(force: boolean): Promise<void> {
-    return this.refresher.run(force);
-  }
-
-  private async performRefresh(force: boolean): Promise<void> {
-    const generation = this.generation;
-    const stale =
-      force ||
-      !this.snapshot.devicesAt ||
-      (!this.manager.embedded &&
-        (Date.now() - this.snapshot.devicesAt > DEVICES_MS || !this.snapshot.devices.length));
-    const [devicesBody, roomsBody, statesBody, integrationsBody, nextRules, configRevision] =
-      await fetchHubRefreshPayloads(
-        (p) => this.api(p),
-        this.rules,
-        stale,
-        this.snapshot,
-        this.syncWiring.syncOptions,
-      );
-    if (generation !== this.generation) return;
-    this.snapshot.configRevision = configRevision;
-    applyHubRefreshPayloads({
-      state: this.snapshot,
-      devicesBody,
-      roomsBody,
-      statesBody,
-      integrationsBody,
-      nextRules,
-      rules: this.rules,
-      homeCache: this.homeCache,
-      emit: this.emit,
-    });
+    return this.home.refresh(force);
   }
 }
 

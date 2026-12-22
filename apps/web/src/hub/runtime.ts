@@ -6,114 +6,49 @@
  */
 
 import type { CameraHttpViewer, CameraStreamPort } from '@haus/client/camera';
+import { HomeController, hubSource } from '@haus/client/session';
 import type { ClientSessionView } from '@haus/core/auth';
-import type { HostMediaManagementPort } from '@haus/core/media';
 import type { HubIdentity } from '@haus/core/pairing';
-import {
-  PreferenceSync,
-  decodeSharedPreferences,
-  sanitizePreferences,
-  sharedPreferences,
-  type Preferences,
-} from '@haus/core/preferences';
-import type { AlertsTransport, CameraPreviewSnapshot } from '@haus/core/transport';
-import { extractHaStateChangedDelta } from '@haus/ha/snapshot';
-import type { HausAction, Snapshot } from '@haus/ha/types';
-import { OptimisticHomeBridge } from '@haus/ha/ui/optimistic-bridge';
-import type { RegistryController } from '@haus/ha/ui/registry';
-import {
-  availableDeviceActions,
-  updateFavorite,
-  type DeviceIntent,
-  type DeviceTarget,
-} from '@haus/ha/view/home/actions';
-import type { NativeEvent } from '@haus/host/types';
-import {
-  ingestHubMediaMetersStateChanges,
-  type BrandIconPort,
-  type PortableServersManagementPort,
-} from '@haus/ui/components';
+import type { CameraPreviewSnapshot } from '@haus/core/transport';
+import { ingestHubMediaMetersStateChanges } from '@haus/ui/components';
 import { WebHubTransport, describeWebError } from '../api/client.js';
 import { WebLiveSocket, type WebLiveFrame } from '../api/live.js';
-import { WebHubConnection } from './connection.js';
 import { createWebMediaClient, type WebMediaClient } from './media.js';
-import { createWebRuntimePorts } from './ports.js';
 import { createInitialWebRuntimeState, type WebRuntimeState } from './state.js';
+import { createWebHubSync } from './sync.js';
 
-const PREFERENCES_POLL_MS = 15_000;
 const SESSION_REFRESH_MS = 30 * 60 * 1000;
 
 /**
- * Browser session-bound runtime for `@haus/web`.
+ * Browser session-bound runtime for `@haus/web`: pairing, the session and its live socket. The
+ * home itself is the shared `HomeController`.
  * Uses exclusively same-origin HttpOnly cookies + in-memory CSRF tokens and single-use
  * `/api/live` WebSocket tickets — zero credentials are ever exposed to browser storage or URLs.
  */
 export class WebHubRuntime {
   private readonly transport: WebHubTransport;
-  private readonly connection: WebHubConnection;
   private readonly live: WebLiveSocket;
   private readonly media: WebMediaClient;
-  private readonly optimistic: OptimisticHomeBridge;
+  private readonly sync = createWebHubSync();
   private readonly listeners = new Set<() => void>();
-  private readonly brandInvalidationListeners = new Set<(revision?: string) => void>();
-  private preferenceSync?: PreferenceSync;
-  private prefTimer?: number;
   private refreshTimer?: number;
+  private stopHome?: () => void;
   private generation = 0;
   private disposed = false;
   private state: WebRuntimeState = createInitialWebRuntimeState();
 
-  readonly registry: RegistryController;
-  readonly alertsTransport: AlertsTransport;
-  readonly managementPort: HostMediaManagementPort;
-  readonly serversPort: PortableServersManagementPort;
-  readonly brandIcons: BrandIconPort;
   readonly streams: CameraStreamPort;
 
   constructor() {
     this.transport = new WebHubTransport(() => this.handleSessionRevoked());
-    this.connection = new WebHubConnection(this.transport, (event) => this.onHubEvent(event));
     this.media = createWebMediaClient(this.transport);
     this.streams = this.media.streams;
     this.live = new WebLiveSocket(this.transport, {
-      onOpen: () => {
-        if (this.state.offline) {
-          this.update({ offline: false });
-          void this.refreshLiveHome();
-        }
-      },
+      onOpen: () => this.state.home?.setOnline(true),
       onFrame: (frame) => this.onLiveFrame(frame),
-      onDisconnect: () => {
-        if (this.state.phase === 'ready') this.update({ offline: true });
-      },
+      onDisconnect: () => this.state.home?.setOnline(false),
       onRevoked: () => this.handleSessionRevoked(),
     });
-    this.optimistic = new OptimisticHomeBridge({
-      send: (action) => this.requestRpc({ type: 'call_service', ...action }),
-      onProjectedSnapshot: (snapshot) => this.update({ snapshot }),
-      onNotice: (error) => this.update({ error }),
-    });
-
-    const ports = createWebRuntimePorts({
-      transport: this.transport,
-      connection: this.connection,
-      getConfirmedSnapshot: () => this.optimistic.confirmed ?? this.state.snapshot,
-      commitSnapshot: (snapshot) => this.commitServerSnapshot(snapshot),
-      getGeneration: () => this.generation,
-      isConnected: () => Boolean(this.state.session && !this.state.offline),
-      requestRpc: this.requestRpc,
-      subscribeBrandInvalidation: (listener) => {
-        this.brandInvalidationListeners.add(listener);
-        return () => {
-          this.brandInvalidationListeners.delete(listener);
-        };
-      },
-    });
-    this.registry = ports.registry;
-    this.alertsTransport = ports.alertsTransport;
-    this.managementPort = ports.managementPort;
-    this.serversPort = ports.serversPort;
-    this.brandIcons = ports.brandIcons;
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -131,85 +66,49 @@ export class WebHubRuntime {
     for (const listener of this.listeners) listener();
   }
 
-  private commitServerSnapshot(snapshot: Snapshot): void {
-    const projected = this.optimistic.commitSnapshot(snapshot);
-    const prefs = this.optimistic.mergeLightMemoryPreferences(
-      window.location.origin,
-      this.state.preferences,
-    );
-    this.update({ ...(prefs ? { preferences: prefs } : {}), snapshot: projected });
-  }
-
-  private onHubEvent(event: NativeEvent): void {
-    if (event.type === 'brand-icons-invalidated') {
-      for (const listener of this.brandInvalidationListeners) listener(event.version);
-      return;
-    }
-    if (event.type === 'ha-event') {
-      if (event.event.event_type === 'state_changed') {
-        const delta = extractHaStateChangedDelta(event.event);
-        if (delta) {
-          const next = this.optimistic.applyDelta(delta);
-          if (next && next !== 'ignored') this.update({ snapshot: next, offline: false });
-          return;
-        }
-      }
-      const next = this.connection.currentSnapshot();
-      if (next) this.commitServerSnapshot(next);
-    }
-  }
-
   private onLiveFrame(frame: WebLiveFrame): void {
+    const { home } = this.state;
+    if (!home) return;
     if (frame.topic === 'media-meters' && frame.stateChanges) {
       ingestHubMediaMetersStateChanges(frame.stateChanges);
-      return;
-    }
-    if (frame.registryChanged) {
-      void this.refreshLiveHome();
-      return;
-    }
-    if (frame.stateChanges && Object.keys(frame.stateChanges).length > 0) {
-      this.connection.applyLiveStateChanges(frame.stateChanges);
-      return;
-    }
-    if (frame.topic === 'preferences') {
-      void this.preferenceSync?.sync();
-    }
+    } else if (frame.topic)
+      home.receive({
+        topic: frame.topic,
+        registryChanged: frame.registryChanged ?? false,
+        stateChanges: frame.stateChanges,
+      });
   }
 
-  private stopLiveBackground(): void {
+  private closeHome(): void {
+    this.generation += 1;
     this.live.stop();
-    this.preferenceSync?.stop();
-    this.preferenceSync = undefined;
-    if (this.prefTimer !== undefined) {
-      window.clearInterval(this.prefTimer);
-      this.prefTimer = undefined;
-    }
-    if (this.refreshTimer !== undefined) {
-      window.clearInterval(this.refreshTimer);
-      this.refreshTimer = undefined;
-    }
+    this.stopHome?.();
+    this.stopHome = undefined;
+    this.state.home?.dispose();
+    if (this.refreshTimer !== undefined) window.clearInterval(this.refreshTimer);
+    this.refreshTimer = undefined;
+  }
+
+  /** Leaves the home and drops what this browser kept of it. */
+  private endSession(notice: string): void {
+    this.closeHome();
+    void this.sync.clear().catch(() => undefined);
+    this.media.clearCache();
+    this.update({
+      phase: 'pairing',
+      session: null,
+      home: null,
+      pendingPairing: null,
+      busy: false,
+      error: null,
+      notice,
+    });
   }
 
   private handleSessionRevoked(): void {
     if (this.state.phase === 'pairing' && !this.state.session) return;
-    this.generation += 1;
-    this.stopLiveBackground();
-    this.connection.reset();
-    this.optimistic.reset(true);
-    this.media.clearCache();
     this.transport.clearTokens();
-    this.update({
-      phase: 'pairing',
-      session: null,
-      snapshot: null,
-      pendingPairing: null,
-      preferenceStatus: 'offline',
-      busy: false,
-      offline: false,
-      error: null,
-      notice: 'This browser session ended or was revoked. Pair again to reconnect.',
-    });
+    this.endSession('This browser session ended or was revoked. Pair again to reconnect.');
   }
 
   async start(): Promise<void> {
@@ -234,7 +133,6 @@ export class WebHubRuntime {
         session: null,
         pendingPairing: status.pendingPairing ?? null,
         busy: false,
-        offline: false,
       });
     } catch (error) {
       this.update({
@@ -310,180 +208,56 @@ export class WebHubRuntime {
     hub: HubIdentity,
     session: ClientSessionView,
   ): Promise<void> {
-    this.generation += 1;
-    const currentGen = this.generation;
-    this.stopLiveBackground();
-    this.connection.reset();
-    this.optimistic.reset(true);
-    this.connection.configureSession(hub.homeName ?? hub.name, session.clientRole === 'admin');
-    this.update({ phase: 'loading', busy: true, offline: false, error: null });
-
+    this.closeHome();
+    const { generation } = this;
+    const home = new HomeController({
+      source: hubSource({
+        api: (path, init) => this.transport.api(path, init),
+        client: { id: 'haus-web', name: 'Haus Web' },
+        hubName: () => hub.homeName || hub.name || 'Haus Hub',
+        role: () => session.clientRole,
+        sync: this.sync,
+      }),
+      scope: window.location.origin,
+      describeError: describeWebError,
+    });
+    void this.sync.capabilities
+      ?.restore()
+      .then(() => this.sync.capabilities?.refresh())
+      .catch(() => undefined);
+    this.stopHome = home.subscribe(() => this.update({}));
+    this.update({ phase: 'loading', busy: true, error: null, home });
     try {
-      await this.connection.refresh(true);
-      if (currentGen !== this.generation || this.disposed) return;
-      const snapshot = this.connection.currentSnapshot();
-      if (!snapshot) throw new Error('Could not load home state from the Hub.');
-      this.commitServerSnapshot(snapshot);
-      this.connection.brandIcons.probeVersion();
-      this.startPreferenceSync();
+      await home.open();
+      if (generation !== this.generation || this.disposed) return;
       this.live.start();
       this.refreshTimer = window.setInterval(() => {
         void this.transport.refreshSession().catch(() => undefined);
       }, SESSION_REFRESH_MS);
-      this.update({ phase: 'ready', busy: false, offline: false, error: null });
+      this.update({ phase: 'ready', busy: false, error: null });
     } catch (error) {
-      if (currentGen !== this.generation || this.disposed) return;
+      if (generation !== this.generation || this.disposed) return;
       this.update({
         busy: false,
-        offline: true,
         error: describeWebError(error, 'Could not load Home state from this Hub.'),
       });
     }
   }
 
-  private startPreferenceSync(): void {
-    const sync = new PreferenceSync({
-      local: () => sharedPreferences(this.state.preferences),
-      apply: (patch) => {
-        const next = sanitizePreferences({ ...this.state.preferences, ...patch });
-        this.optimistic.hydrateLightMemory(window.location.origin, next);
-        const snapshot = this.optimistic.confirmed ? this.optimistic.project() : undefined;
-        this.update({ preferences: next, ...(snapshot !== undefined ? { snapshot } : {}) });
-      },
-      read: async () => decodeSharedPreferences(await this.connection.readPreferences()),
-      write: async (revision, patch) =>
-        decodeSharedPreferences(await this.connection.writePreferences(revision, patch)),
-      status: (preferenceStatus) => this.update({ preferenceStatus }),
-      seedMissing: false,
-    });
-    this.preferenceSync = sync;
-    void sync.sync();
-    this.prefTimer = window.setInterval(() => {
-      if (!this.state.offline && this.state.session) void sync.sync();
-    }, PREFERENCES_POLL_MS);
-  }
-
-  async refreshLiveHome(): Promise<void> {
-    if (!this.state.session) return;
-    try {
-      await this.connection.refresh(true);
-      const snapshot = this.connection.currentSnapshot();
-      if (snapshot) this.commitServerSnapshot(snapshot);
-      this.update({ offline: false, error: null });
-    } catch (error) {
-      this.update({ error: describeWebError(error, 'Could not refresh home state.') });
-    }
-  }
-
   async logout(): Promise<void> {
-    this.generation += 1;
-    this.stopLiveBackground();
-    this.connection.reset();
-    this.optimistic.reset(true);
-    this.media.clearCache();
+    this.closeHome();
     await this.transport.logout().catch(() => undefined);
-    this.update({
-      phase: 'pairing',
-      session: null,
-      snapshot: null,
-      pendingPairing: null,
-      preferenceStatus: 'offline',
-      busy: false,
-      offline: false,
-      error: null,
-      notice: 'Signed out. This browser session has been revoked.',
-    });
+    this.endSession('Signed out. This browser session has been revoked.');
   }
-
-  requestRpc = <T = unknown>(message: Record<string, unknown>): Promise<T> =>
-    this.connection.request<T>(message);
-
-  readStatistics = (message: Record<string, unknown>): Promise<unknown> => {
-    if (!this.state.session || this.state.offline) {
-      return Promise.reject(new Error('Reconnect to the Hub.'));
-    }
-    if (
-      ![
-        'recorder/list_statistic_ids',
-        'recorder/statistics_during_period',
-        'history/history_during_period',
-      ].includes(String(message.type))
-    ) {
-      return Promise.reject(new Error('Unsupported statistics request.'));
-    }
-    return this.requestRpc(message);
-  };
 
   readCameraSnapshot = (id: string, cachedOnly = false): Promise<CameraPreviewSnapshot | null> =>
-    this.media.readCameraSnapshot(
-      id,
-      cachedOnly,
-      Boolean(this.state.session && !this.state.offline),
-    );
+    this.media.readCameraSnapshot(id, cachedOnly, this.state.home?.connected ?? false);
 
   createCameraViewer = (): CameraHttpViewer => this.media.createCameraViewer();
 
-  applySceneEntities = (entities: Record<string, unknown>): Promise<void> =>
-    this.dispatchActions(
-      [
-        {
-          domain: 'scene',
-          service: 'apply',
-          target: { entity_id: 'scene.preview' },
-          service_data: { entities },
-        },
-      ],
-      'Could not preview scene.',
-    );
-
-  async controlDevice(target: DeviceTarget, intent: DeviceIntent, value?: unknown): Promise<void> {
-    const snapshot = this.state.snapshot;
-    if (!snapshot || this.state.busy || this.state.offline) return;
-    const actions = availableDeviceActions(snapshot, target, intent, value);
-    if (actions.length === 0) return;
-    await this.dispatchActions(actions, 'Could not control that device.');
-  }
-
-  private async dispatchActions(actions: readonly HausAction[], fallback: string): Promise<void> {
-    try {
-      await this.optimistic.executeBatch(actions);
-    } catch (error) {
-      this.update({ error: describeWebError(error, fallback) });
-    }
-  }
-
-  setFavorite = (id: string, favorite: boolean): void => {
-    const { snapshot, preferences } = this.state;
-    if (!snapshot) return;
-    const next = updateFavorite(snapshot, preferences, id, favorite);
-    if (!next) return;
-    this.update({ preferences: next });
-    void this.preferenceSync?.sync();
-  };
-
-  setTheme = (theme: Preferences['theme']): void => {
-    this.update({ preferences: { ...this.state.preferences, theme } });
-  };
-
-  setLightGrouping = (autoGroupLights: boolean): void => {
-    this.savePreferences({ autoGroupLights });
-  };
-
-  resetSeparatedLightGroups = (): void => {
-    this.savePreferences({ disabledLightGroups: [] });
-  };
-
-  savePreferences = (patch: Partial<Preferences>): void => {
-    const next = sanitizePreferences({ ...this.state.preferences, ...patch });
-    this.update({ preferences: next });
-    void this.preferenceSync?.sync();
-  };
-
   dispose(): void {
+    this.closeHome();
     this.disposed = true;
-    this.optimistic.dispose();
-    this.stopLiveBackground();
     this.listeners.clear();
-    this.brandInvalidationListeners.clear();
   }
 }

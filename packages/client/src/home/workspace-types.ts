@@ -120,6 +120,8 @@ export interface ClientHomeWorkspaceProps {
   readonly rendererName?: string;
   readonly appVersion?: string;
   readonly initialRoute?: HomeRoute;
+  /** A page the platform asks for: a link, a notification, the browser's own Back. */
+  readonly requestedRoute?: HomeRoute;
   readonly onRouteChange?: (route: HomeRoute) => void;
   readonly systemTheme?: 'light' | 'dark';
   readonly reducedTransparency?: boolean;

@@ -5,10 +5,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
+import type { HomeController } from '@haus/client/session';
 import type { ClientSessionView } from '@haus/core/auth';
 import type { HubIdentity } from '@haus/core/pairing';
-import { defaults, type Preferences } from '@haus/core/preferences';
-import type { Snapshot } from '@haus/ha/types';
 import type { WebPendingPairingInfo, WebTransportInfo } from '../api/client.js';
 
 export type WebAppPhase = 'checking' | 'pairing' | 'loading' | 'ready';
@@ -19,11 +18,9 @@ export interface WebRuntimeState {
   readonly transport: WebTransportInfo;
   readonly session: ClientSessionView | null;
   readonly pendingPairing: WebPendingPairingInfo | null;
-  readonly snapshot: Snapshot | null;
-  readonly preferences: Preferences;
-  readonly preferenceStatus: 'syncing' | 'synced' | 'offline';
+  /** The open home. Its own state changes together with this one. */
+  readonly home: HomeController | null;
   readonly busy: boolean;
-  readonly offline: boolean;
   readonly error: string | null;
   readonly notice: string | null;
 }
@@ -35,11 +32,8 @@ export function createInitialWebRuntimeState(): WebRuntimeState {
     transport: { secure: window.location.protocol === 'https:' },
     session: null,
     pendingPairing: null,
-    snapshot: null,
-    preferences: defaults,
-    preferenceStatus: 'offline',
+    home: null,
     busy: false,
-    offline: false,
     error: null,
     notice: null,
   };

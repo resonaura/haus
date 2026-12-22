@@ -8,3 +8,4 @@ export * from './discovery.js';
 export * from './connect-panel.js';
 export * from './status-screen.js';
 export * from './flow.js';
+export { NetworkSetup, type ProvisionWifi } from './network.js';

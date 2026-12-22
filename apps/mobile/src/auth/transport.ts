@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import { requireOptionalNativeModule } from 'expo';
-import type { LiveSocketLike, OpenLiveSocket } from '../home/hub-live.js';
+import type { LiveSocketLike, OpenLiveSocket } from '@haus/client/session';
 
 interface PinnedModule {
   request(

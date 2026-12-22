@@ -9,18 +9,13 @@ import type { ReactNode } from 'react';
 import type {
   ServerDetailTabId,
   ServerIdentityPatch,
-  ServerKind,
   ServerRoomOption,
   ServerServiceRow,
   ServerSummaryRecord,
+  ServersManagementPort,
 } from '@haus/core/transport';
-import { ClusterMeshBanner, type ClusterMeshStatusView } from './cluster-banner.js';
-import {
-  AddClusterHubModal,
-  type AddClusterHubSubmitInput,
-  type AddClusterHubSubmitResult,
-  type DiscoveredClusterHubCandidate,
-} from './cluster-modal.js';
+import { ClusterMeshBanner } from './cluster-banner.js';
+import { AddClusterHubModal } from './cluster-modal.js';
 import { ServerOptionsDialog } from './parts/server-options-dialog.js';
 import { useServersWorkspaceController } from './parts/use-servers-workspace.js';
 import { ServerDetailView } from './server-detail.js';
@@ -34,18 +29,7 @@ export interface ServerDevicePreferenceInput {
   readonly hidden?: boolean;
 }
 
-export interface PortableServersManagementPort {
-  loadServers(): Promise<ServerSummaryRecord[]>;
-  setServerEnabled(serverId: string, enabled: boolean): Promise<void>;
-  setStorageLimit?(serverId: string, local: boolean, limitBytes: number | null): Promise<void>;
-  removeServer?(serverId: string, kind: ServerKind): Promise<void>;
-  loadCluster?(): Promise<ClusterMeshStatusView | undefined>;
-  transferLeadership?(targetHubId: string): Promise<void>;
-  rebalanceCluster?(): Promise<void>;
-  reconcileCluster?(): Promise<void>;
-  discoverCandidateHubs?(): Promise<DiscoveredClusterHubCandidate[]>;
-  enrollHub?(input: AddClusterHubSubmitInput): Promise<AddClusterHubSubmitResult>;
-}
+export type PortableServersManagementPort = ServersManagementPort;
 
 export interface ActiveServerSelection {
   readonly server: ServerSummaryRecord;

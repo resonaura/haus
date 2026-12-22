@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import { isRecord } from '@haus/core/record';
+
 /** The part of a WebSocket the live channel uses; React Native's WebSocket satisfies it. */
 export interface LiveSocketLike {
   onopen: (() => void) | null;
@@ -36,6 +38,12 @@ export const openNativeLiveSocket: OpenLiveSocket = (url, headers) => {
 export interface LiveNotice {
   readonly topic: string;
   readonly registryChanged: boolean;
+  /** New state by endpoint. A hub in firmware only says that something changed. */
+  readonly stateChanges?: Record<string, Record<string, unknown>>;
+}
+
+function isStateChanges(value: unknown): value is Record<string, Record<string, unknown>> {
+  return isRecord(value) && Object.values(value).every(isRecord);
 }
 
 export function parseLiveNotice(data: unknown): LiveNotice | undefined {
@@ -49,7 +57,12 @@ export function parseLiveNotice(data: unknown): LiveNotice | undefined {
   if (typeof value !== 'object' || value === null) return undefined;
   const topic: unknown = Reflect.get(value, 'topic');
   if (typeof topic !== 'string' || topic.length > 64) return undefined;
-  return { topic, registryChanged: Reflect.get(value, 'registryChanged') === true };
+  const changes: unknown = Reflect.get(value, 'stateChanges');
+  return {
+    topic,
+    registryChanged: Reflect.get(value, 'registryChanged') === true,
+    ...(isStateChanges(changes) ? { stateChanges: changes } : {}),
+  };
 }
 
 export function hubLiveUrl(base: string): string {

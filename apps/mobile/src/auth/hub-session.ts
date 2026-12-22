@@ -56,6 +56,8 @@ function mergeMobileClusterUrls(
   return merged.length > 1 ? merged : undefined;
 }
 
+const isLoopback = (url: string): boolean => /^https?:\/\/(127\.|localhost|\[::1\])/i.test(url);
+
 export class MobileHubSessionManager {
   private currentStatus: MobileHubSessionStatus = 'disconnected';
   private credentials: ClientSessionCredentials | null = null;
@@ -253,13 +255,18 @@ export class MobileHubSessionManager {
       throw new Error('Invalid onboarding payload from Hub.');
     }
 
-    const clusterUrls = mergeMobileClusterUrls(cleanHubUrl, hintClusterUrls, payload.cluster);
+    // The address that worked comes first. The one the Hub gives for itself can be wrong behind a
+    // mapped port, but may be the only one that still works after the network changes.
+    const advertised = payload.credentials.hubUrl.replace(/\/+$/, '');
+    const others = isLoopback(advertised) ? [] : [advertised];
+    const clusterUrls = mergeMobileClusterUrls(
+      cleanHubUrl,
+      [...(hintClusterUrls ?? []), ...others],
+      payload.cluster,
+    );
     const stored: ClientSessionCredentials = {
       ...payload.credentials,
-      hubUrl:
-        payload.credentials.hubUrl.includes('://127.0.0.1') && !cleanHubUrl.includes('://127.0.0.1')
-          ? cleanHubUrl
-          : payload.credentials.hubUrl,
+      hubUrl: cleanHubUrl,
       ...(clusterUrls ? { clusterUrls } : {}),
     };
     this.credentials = stored;

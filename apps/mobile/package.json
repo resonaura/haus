@@ -5,8 +5,10 @@
   "main": "expo-router/entry",
   "dependencies": {
     "@dawidzawada/bonjour-zeroconf": "^2.2.0",
+    "@haus/client": "workspace:*",
     "@haus/core": "workspace:*",
     "@haus/ha": "workspace:*",
+    "@haus/host": "workspace:*",
     "@haus/state": "workspace:*",
     "@haus/ui": "workspace:*",
     "@kgx/haptics": "0.1.0-alpha.1",

@@ -13,6 +13,8 @@ import {
 } from '@haus/client/camera';
 import {
   ClientHomeWorkspace,
+  formatHomeLink,
+  parseHomeLink,
   useDemoHomeState,
   type ClientHostBridgeContext,
   type ClientPlatformPort,
@@ -21,8 +23,9 @@ import {
 import { ConnectedServersView } from '@haus/client/management';
 import { ConnectedMediaCategoryBanner, ConnectedUniversalMediaView } from '@haus/client/media';
 import { encodeHomeKitQr, encodeQrPayload } from '@haus/client/qr';
+import { defaults } from '@haus/core/preferences';
 import { resolveDemoSceneKey } from '@haus/core/transport';
-import type { HomeSessionStatusInfo } from '@haus/ui/components';
+import type { HomeRoute, HomeSessionStatusInfo } from '@haus/ui/components';
 import { HAUS_DOM_HOST } from '@haus/ui/web';
 import { KgxUiProvider, Text } from '@kgx/ui';
 import webPackage from '../package.json' with { type: 'json' };
@@ -47,6 +50,21 @@ function useViewportSize(): { readonly width: number; readonly height: number } 
     return () => window.removeEventListener('resize', onResize);
   }, []);
   return size;
+}
+
+/** The page is in the address, so a reload keeps it, a link opens it and Back leaves it. */
+function useRouteInAddress() {
+  const [route, setRoute] = useState(() => parseHomeLink(window.location.hash));
+  useEffect(() => {
+    const follow = () => setRoute(parseHomeLink(window.location.hash) ?? 'home');
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, []);
+  const publish = useCallback((next: HomeRoute) => {
+    // The list of everything exists only on narrow windows; it is not a place to link to.
+    if (next !== 'menu') window.location.hash = formatHomeLink(next);
+  }, []);
+  return { initialRoute: route, requestedRoute: route, onRouteChange: publish };
 }
 
 function useSystemColorScheme(): 'light' | 'dark' {
@@ -147,8 +165,10 @@ function WebDemoWorkspace({
   readonly onToggleDemo?: (enabled: boolean) => void;
 }) {
   const demo = useDemoHomeState();
+  const address = useRouteInAddress();
   return (
     <ClientHomeWorkspace
+      {...address}
       host={HAUS_DOM_HOST}
       {...demo}
       viewportSize={viewportSize}
@@ -203,6 +223,14 @@ function WebDemoWorkspace({
   );
 }
 
+const SIGNED_OUT = {
+  snapshot: null,
+  preferences: defaults,
+  preferenceStatus: 'offline',
+  offline: false,
+  error: null,
+} as const;
+
 export function WebApp() {
   const viewportSize = useViewportSize();
   const systemTheme = useSystemColorScheme();
@@ -219,8 +247,12 @@ export function WebApp() {
     return () => runtime.dispose();
   }, [runtime]);
 
+  const { home } = state;
+  const address = useRouteInAddress();
+  const { snapshot, preferences, preferenceStatus, offline, error } =
+    home?.getSnapshot() ?? SIGNED_OUT;
   const effectiveDark =
-    (state.preferences.theme === 'system' ? systemTheme : state.preferences.theme) === 'dark';
+    (preferences.theme === 'system' ? systemTheme : preferences.theme) === 'dark';
 
   useEffect(() => {
     document.documentElement.dataset.theme = effectiveDark ? 'dark' : 'light';
@@ -233,9 +265,8 @@ export function WebApp() {
 
   const hubOrigin = window.location.origin;
   const streaming = useMemo(
-    () =>
-      state.session && !state.offline ? { hub: hubOrigin, streams: runtime.streams } : undefined,
-    [hubOrigin, runtime, state.offline, state.session],
+    () => (state.session && !offline ? { hub: hubOrigin, streams: runtime.streams } : undefined),
+    [hubOrigin, runtime, offline, state.session],
   );
   const cameraApi = useMemo(
     () =>
@@ -254,7 +285,7 @@ export function WebApp() {
     setShowDemo(false);
     void runtime.logout();
   }, [runtime]);
-  const handleRefresh = useCallback(() => void runtime.refreshLiveHome(), [runtime]);
+  const handleRefresh = useCallback(() => void home?.refresh(), [home]);
 
   const sessionMeta = useMemo<HomeSessionStatusInfo | undefined>(() => {
     if (!state.session) return undefined;
@@ -264,21 +295,14 @@ export function WebApp() {
       kind: 'haus-hub',
       statusText: showDemo
         ? 'Demo mode (live home paused)'
-        : state.offline
+        : offline
           ? 'Reconnecting'
           : 'Connected (browser session)',
-      syncStatus: state.preferenceStatus,
+      syncStatus: preferenceStatus,
       securityTier: state.transport.secure ? 'trusted-lan' : 'local-only',
       transport: state.transport.secure ? 'HTTPS · HttpOnly cookie' : 'HTTP · HttpOnly cookie',
     };
-  }, [
-    hubOrigin,
-    showDemo,
-    state.offline,
-    state.preferenceStatus,
-    state.session,
-    state.transport.secure,
-  ]);
+  }, [hubOrigin, showDemo, offline, preferenceStatus, state.session, state.transport.secure]);
 
   if (showDemo) {
     return (
@@ -294,15 +318,15 @@ export function WebApp() {
     );
   }
 
-  if (state.phase === 'ready' && state.session && state.snapshot) {
+  if (state.phase === 'ready' && state.session && home && snapshot) {
     const notice = (
       <>
-        {state.error && (
+        {error && (
           <Text tone="critical" role="alert">
-            {state.error}
+            {error}
           </Text>
         )}
-        {state.offline && (
+        {offline && (
           <Text tone="secondary" role="status">
             Waiting for the Hub. Controls are paused.
           </Text>
@@ -314,39 +338,40 @@ export function WebApp() {
       <ClientHomeWorkspace
         host={HAUS_DOM_HOST}
         key={state.session.sessionId}
-        snapshot={state.snapshot}
-        preferences={state.preferences}
+        {...address}
+        snapshot={snapshot}
+        preferences={preferences}
         viewportSize={viewportSize}
         rendererName="Web"
         appVersion={webPackage.version}
         systemTheme={systemTheme}
         platform={platform}
         subscribeKeyDown={subscribeWindowKeyDown}
-        registry={runtime.registry}
-        statistics={runtime.readStatistics}
+        registry={home.registry}
+        statistics={home.readStatistics}
         fetchCameraSnapshot={runtime.readCameraSnapshot}
-        management={runtime.managementPort}
+        management={home.managementPort}
         sessionKind="haus-hub"
-        requestRpc={runtime.requestRpc}
-        serversPort={runtime.serversPort}
-        brandIcons={runtime.brandIcons}
-        onApplySceneEntities={runtime.applySceneEntities}
-        alertsTransport={runtime.alertsTransport}
+        requestRpc={home.requestRpc}
+        serversPort={home.serversPort}
+        brandIcons={home.brandIcons}
+        onApplySceneEntities={home.applySceneEntities}
+        alertsTransport={home.alertsTransport}
         streaming={streaming}
         cameraApi={cameraApi}
         demoPreviewSrc={demoPreviewImageUrl}
         encodeQr={encodeHomeKitQr}
         renderCameraVideo={renderWebCameraVideo}
-        disabled={state.busy || state.offline}
-        canFavorite={!state.busy && !state.offline && state.preferenceStatus === 'synced'}
+        disabled={state.busy || offline}
+        canFavorite={!state.busy && !offline && preferenceStatus === 'synced'}
         sessionMeta={sessionMeta}
         notice={notice}
-        onControl={(target, intent, value) => void runtime.controlDevice(target, intent, value)}
-        onFavorite={runtime.setFavorite}
-        onTheme={runtime.setTheme}
-        onGrouping={runtime.setLightGrouping}
-        onPreferencesPatch={runtime.savePreferences}
-        onResetLightGroups={runtime.resetSeparatedLightGroups}
+        onControl={(target, intent, value) => void home.controlDevice(target, intent, value)}
+        onFavorite={home.setFavorite}
+        onTheme={home.setTheme}
+        onGrouping={home.setLightGrouping}
+        onPreferencesPatch={home.savePreferences}
+        onResetLightGroups={home.resetSeparatedLightGroups}
         onToggleDemo={setShowDemo}
         onRefresh={handleRefresh}
         onDisconnect={handleDisconnect}
@@ -355,35 +380,35 @@ export function WebApp() {
         )}
         renderAudioWorkspace={({ onGo, onControl }) => (
           <ConnectedUniversalMediaView
-            snapshot={state.snapshot!}
-            preferences={state.preferences}
-            management={runtime.managementPort}
+            snapshot={snapshot}
+            preferences={preferences}
+            management={home.managementPort}
             encodeQr={encodeQrPayload}
             onControl={onControl}
-            onPreferencesPatch={runtime.savePreferences}
+            onPreferencesPatch={home.savePreferences}
             onGo={onGo}
           />
         )}
         renderMediaCategoryBanner={({ onGo, onControl }) => (
           <ConnectedMediaCategoryBanner
-            snapshot={state.snapshot!}
-            preferences={state.preferences}
-            management={runtime.managementPort}
+            snapshot={snapshot}
+            preferences={preferences}
+            management={home.managementPort}
             encodeQr={encodeQrPayload}
             onControl={onControl}
-            onPreferencesPatch={runtime.savePreferences}
+            onPreferencesPatch={home.savePreferences}
             onGo={onGo}
           />
         )}
         renderServers={({ columns, copyText, onGo, onContextualSidebarChange }) => (
           <ConnectedServersView
-            snapshot={state.snapshot!}
-            preferences={state.preferences}
+            snapshot={snapshot}
+            preferences={preferences}
             columns={columns}
-            serversPort={runtime.serversPort}
+            serversPort={home.serversPort}
             onCopyText={copyText}
             onSaved={handleRefresh}
-            onPreferencesPatch={runtime.savePreferences}
+            onPreferencesPatch={home.savePreferences}
             onGo={onGo}
             onContextualSidebarChange={onContextualSidebarChange}
           />
@@ -396,7 +421,7 @@ export function WebApp() {
     <KgxUiProvider
       host={HAUS_DOM_HOST}
       mode={effectiveDark ? 'dark' : 'light'}
-      liquidGlass={state.preferences.liquidGlass}
+      liquidGlass={preferences.liquidGlass}
       viewportWidth={viewportSize.width}
       viewportHeight={viewportSize.height}
     >

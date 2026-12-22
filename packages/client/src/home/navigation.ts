@@ -89,3 +89,33 @@ export function usePlatformBack(
   latest.current = back;
   useEffect(() => subscribe?.(() => latest.current()), [subscribe]);
 }
+
+/** Goes where the platform asks, once for every new request. */
+export function useRequestedRoute(
+  requested: HomeRoute | undefined,
+  route: HomeRoute,
+  go: (route: HomeRoute) => void,
+): void {
+  const latest = useRef(route);
+  latest.current = route;
+  useEffect(() => {
+    if (requested && requested !== latest.current) go(requested);
+  }, [requested, go]);
+}
+
+/** The search over the whole home. Closing it forgets what was typed. */
+export function useSearch() {
+  const [search, setSearch] = useState(false);
+  const [query, setQuery] = useState('');
+  return {
+    search,
+    query,
+    setQuery,
+    openSearch: useCallback(() => setSearch(true), []),
+    toggleSearch: useCallback(() => setSearch((open) => !open), []),
+    closeSearch: useCallback(() => {
+      setSearch(false);
+      setQuery('');
+    }, []),
+  };
+}

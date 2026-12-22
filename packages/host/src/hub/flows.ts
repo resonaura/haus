@@ -22,19 +22,13 @@ import {
   buildHubConfigEntries,
   buildHubManifests,
   configEntryIdForDevice,
-  discoverLocalHomeKitAccessories,
   type CommissioningSnapshot,
   type DiscoveredHomeKitItem,
   type HubDiscoverySnapshot,
   type PersistedHomeKitPairingItem,
 } from './flow-entries.js';
 
-export {
-  buildHubConfigEntries,
-  buildHubManifests,
-  configEntryIdForDevice,
-  discoverLocalHomeKitAccessories,
-};
+export { buildHubConfigEntries, buildHubManifests, configEntryIdForDevice };
 export type {
   CommissioningSnapshot,
   DiscoveredHomeKitItem,
@@ -65,7 +59,7 @@ export class HubIntegrationFlowManager {
     private readonly refreshDevices: () => Promise<void>,
     private readonly discoverLocal: (
       timeoutMs?: number,
-    ) => Promise<DiscoveredHomeKitItem[]> = discoverLocalHomeKitAccessories,
+    ) => Promise<DiscoveredHomeKitItem[]> = async () => [],
     private readonly getEntries?: () => ReadonlyArray<{ entry_id?: unknown; domain?: unknown }>,
   ) {}
 

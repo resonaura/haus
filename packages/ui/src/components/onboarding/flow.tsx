@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { KgxButton } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import { ConnectHomePanel } from './connect-panel.js';
+import { NetworkSetup } from './network.js';
 import { OnboardingShell } from './shell.js';
 import { HomeConnectionStatusScreen } from './status-screen.js';
 import type { DiscoveredHomeServer, HomeOnboardingFlowProps } from './types.js';
@@ -32,6 +33,7 @@ export function HomeOnboardingFlow({
   fullscreen = false,
   safeArea,
   onConnect,
+  onProvision,
   onScan,
   onCancelPairing,
   onReconnect,
@@ -188,6 +190,9 @@ export function HomeOnboardingFlow({
           onCancelPairing?.();
         }}
       />
+      {onProvision && !explicitHa && !pairingUrl && !busy && (
+        <NetworkSetup key={address} address={address} onProvision={onProvision} />
+      )}
     </OnboardingShell>
   );
 }

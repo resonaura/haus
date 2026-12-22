@@ -8,30 +8,16 @@
 import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import { createMMKV } from 'react-native-mmkv';
+import { toBase64 } from './base64';
 import { MobilePersistence } from './mobile-persistence';
 
 const keychainOptions = {
   keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
 };
 
-function base64(bytes: Uint8Array): string {
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-  let encoded = '';
-  for (let index = 0; index < bytes.length; index += 3) {
-    const first = bytes[index]!;
-    const second = bytes[index + 1];
-    const third = bytes[index + 2];
-    encoded += alphabet[first >> 2];
-    encoded += alphabet[((first & 0x03) << 4) | ((second ?? 0) >> 4)];
-    encoded += second === undefined ? '=' : alphabet[((second & 0x0f) << 2) | ((third ?? 0) >> 6)];
-    encoded += third === undefined ? '=' : alphabet[third & 0x3f];
-  }
-  return encoded;
-}
-
 /** A 24-byte cryptographic random value encoded as exactly 32 UTF-8 bytes for MMKV AES-256. */
 async function createCacheEncryptionKey(): Promise<string> {
-  return base64(await Crypto.getRandomBytesAsync(24));
+  return toBase64(await Crypto.getRandomBytesAsync(24));
 }
 
 export const mobilePersistence = new MobilePersistence({

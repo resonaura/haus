@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { randomUUID } from 'node:crypto';
+import { createRandomId } from '@haus/core/identity';
 import { withEmbeddedConfigRevision, readEmbeddedConfigRevision } from '@haus/core/hub';
 import type { CompatView, HubDevice, HubRoom } from '../types.js';
 import { isRecord } from '../types.js';
@@ -189,7 +189,7 @@ export async function handleHubRegistryCommand(
           method: 'POST',
           body: {
             name,
-            ...(ctx.embedded ? { id: randomUUID().slice(0, 18) } : {}),
+            ...(ctx.embedded ? { id: createRandomId().slice(0, 18) } : {}),
             ...(icon ? { icon } : {}),
           },
         });

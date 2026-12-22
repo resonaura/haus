@@ -12,11 +12,13 @@ const { resolve, sep } = require('node:path');
 const config = getDefaultConfig(__dirname);
 const typescriptSources = [
   resolve(__dirname, 'src'),
-  ...['core', 'ha', 'state', 'ui', 'icons'].map((name) =>
+  ...['client', 'core', 'ha', 'host', 'icons', 'state', 'ui'].map((name) =>
     resolve(__dirname, '../../packages', name, 'src'),
   ),
 ].map((directory) => directory.concat(sep));
-const reactPeerSources = [resolve(__dirname, '../../packages/ui/src').concat(sep)];
+const reactPeerSources = ['client', 'ui'].map((name) =>
+  resolve(__dirname, '../../packages', name, 'src').concat(sep),
+);
 const kgxModule = /[\\/]node_modules[\\/]@kgx[\\/]/;
 const appOrigin = resolve(__dirname, 'package.json');
 

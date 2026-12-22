@@ -8,6 +8,7 @@
   "exports": {
     "./*": {
       "types": "./src/*.ts",
+      "react-native": "./src/*.ts",
       "development": "./src/*.ts",
       "default": "./dist/*.js"
     }
