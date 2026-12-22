@@ -30,23 +30,23 @@ import { SLIDER_SIZES, SWITCH_SIZES } from '@kgx/ui';
 describe('HeroUI-styled KgxSwitch & KgxSlider, Unified Scenes, Device Modals & Storyboard', () => {
   it('configures Liquid Glass capsule switches and magnifying-rail sliders', () => {
     expect(SWITCH_SIZES.md).toMatchObject({
-      width: 62,
-      height: 26,
-      thumbWidth: 37,
-      thumbHeight: 23,
+      width: 53,
+      height: 22,
+      thumbWidth: 31,
+      thumbHeight: 20,
       pad: 2,
-      travel: 22.47,
+      travel: 19.01,
     });
     expect(SLIDER_SIZES.md).toEqual({
-      height: 40,
-      trackHeight: 6,
-      magnifiedTrackHeight: 8,
-      thumbWidth: 36,
-      thumbHeight: 24,
-      thumbBoxWidth: 60,
-      thumbBoxHeight: 40,
+      height: 34,
+      trackHeight: 5,
+      magnifiedTrackHeight: 7,
+      thumbWidth: 30,
+      thumbHeight: 20,
+      thumbBoxWidth: 50,
+      thumbBoxHeight: 34,
       pad: 0,
-      minFill: 18,
+      minFill: 15,
     });
 
     const html = renderToStaticMarkup(
@@ -345,13 +345,13 @@ describe('HeroUI-styled KgxSwitch & KgxSlider, Unified Scenes, Device Modals & S
       </KgxUiProvider>,
     );
     expect(desktopHtml).toContain('data-haus-apple-tv-remote="remotes-style"');
-    expect(desktopHtml).toContain('data-haus-kind="remote-ring"');
-    expect(desktopHtml).toContain('data-haus-kind="remote-key"');
+    expect(desktopHtml).toContain('data-kgx-kind="remote-ring"');
+    expect(desktopHtml).toContain('data-kgx-kind="remote-key"');
     expect(desktopHtml).toContain('Siri Remote');
     expect(desktopHtml).toContain('Apps &amp; Inputs');
     expect(desktopHtml).toContain('Netflix');
     expect(desktopHtml).toContain('aria-label="Mute volume"');
-    expect(desktopHtml).toContain('data-haus-glass-rim="circle"');
+    expect(desktopHtml).toContain('data-kgx-glass-rim="circle"');
     expect(desktopHtml).toContain('d="M7 21h10"');
     expect(desktopHtml).not.toContain('>OK<');
     expect(desktopHtml).toContain('width:236px');
@@ -371,7 +371,7 @@ describe('HeroUI-styled KgxSwitch & KgxSlider, Unified Scenes, Device Modals & S
       </KgxUiProvider>,
     );
     expect(tintedRemoteHtml).toContain('data-rim-mode="tint"');
-    expect(tintedRemoteHtml).toContain('data-haus-glass-rim="control"');
+    expect(tintedRemoteHtml).toContain('data-kgx-glass-rim="control"');
 
     const mobileHtml = renderToStaticMarkup(
       <KgxUiProvider

@@ -38,7 +38,7 @@ function ShowcaseCard({
   return (
     <Stack
       gapPx={14}
-      dataAttrs={{ 'data-haus-glass-rim': 'managed' }}
+      dataAttrs={{ 'data-kgx-glass-rim': 'managed' }}
       style={{
         layout: { width: pct(100), padding: insets(18), position: 'relative', overflow: 'hidden' },
         material: new SolidMaterial(colorToken('card')),

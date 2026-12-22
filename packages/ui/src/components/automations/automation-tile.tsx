@@ -136,9 +136,9 @@ export function AutomationTile({
       semantic="article"
       className="accessory-tile automation-tile"
       dataAttrs={{
-        'data-haus-device-tile': 'shared',
+        'data-kgx-device-tile': 'shared',
         'data-haus-automation-tile': 'shared',
-        'data-haus-glass-rim': 'managed',
+        'data-kgx-glass-rim': 'managed',
         ...(isActive ? { 'data-active': true } : {}),
       }}
       onPointerEnter={() => setHovered(true)}

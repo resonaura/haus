@@ -28,7 +28,7 @@ describe('HomeCategoryDock Liquid Glass', () => {
         }),
       ),
     );
-    expect(dockMarkup).not.toMatch(/id="home-category-dock"[^>]*data-haus-shader=/);
-    expect(dockMarkup).toMatch(/aria-hidden="true"[^>]*data-haus-shader="haus\.liquid-glass\.v1"/);
+    expect(dockMarkup).not.toMatch(/id="home-category-dock"[^>]*data-kgx-shader=/);
+    expect(dockMarkup).toMatch(/aria-hidden="true"[^>]*data-kgx-shader="haus\.liquid-glass\.v1"/);
   });
 });

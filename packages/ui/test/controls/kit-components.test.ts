@@ -105,7 +105,7 @@ describe('@haus/ui unified controls, physics, theme tokens, and cross-host rende
     expect(html).toContain('Your home');
     expect(html).toContain('id="category-lights"');
     expect(html).toContain('5 on · 23 lights');
-    expect(html).toContain('data-haus-glass-rim="dock"');
+    expect(html).toContain('data-kgx-glass-rim="dock"');
   });
 
   it('renders the full unified component kit and Storyboard through DOM and NativeIrHostAdapter with Haus Liquid Glass shaders', () => {
@@ -291,7 +291,7 @@ describe('@haus/ui unified controls, physics, theme tokens, and cross-host rende
     const domHtml = renderToStaticMarkup(h(KgxUiProvider, { mode: 'dark' }, buildSuite()));
     expect(domHtml).toContain('kit-seg-day');
     expect(domHtml).toContain('kit-tabs-home');
-    expect(domHtml).toContain('data-haus-glass-rim="pill"');
+    expect(domHtml).toContain('data-kgx-glass-rim="pill"');
     expect(domHtml).not.toContain('inset 0 ');
     expect(domHtml).toContain('Remove accessory?');
     expect(domHtml).toContain('Scene Settings');
@@ -354,7 +354,7 @@ describe('@haus/ui unified controls, physics, theme tokens, and cross-host rende
       ),
     );
     expect(dockHtml).toContain('contain:layout style');
-    expect(dockHtml).toContain('data-haus-scroll-shadow="true"');
-    expect(dockHtml).not.toContain('data-haus-ss-masked="true"');
+    expect(dockHtml).toContain('data-kgx-scroll-shadow="true"');
+    expect(dockHtml).not.toContain('data-kgx-ss-masked="true"');
   });
 });

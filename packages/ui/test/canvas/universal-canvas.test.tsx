@@ -24,8 +24,8 @@ import { Theme } from '@kgx/ir';
 
 describe('3D Audio & Intercom / Surround & Stereo Pair speaker stages', () => {
   it('derives theme-matched 3D palettes for dark, light, and warm themes and builds low-poly procedural speaker geometries', () => {
-    const darkPalette = deriveStagePalette(Theme.haus.resolve('dark'));
-    const lightPalette = deriveStagePalette(Theme.haus.resolve('light'));
+    const darkPalette = deriveStagePalette(Theme.default.resolve('dark'));
+    const lightPalette = deriveStagePalette(Theme.default.resolve('light'));
     const warmPalette = deriveStagePalette(Theme.preset('warm').resolve('dark'));
 
     expect(darkPalette.isDark).toBe(true);

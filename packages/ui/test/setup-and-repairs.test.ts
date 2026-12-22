@@ -294,10 +294,10 @@ describe('@haus/ui unified setup, repair, camera, and integration detail flows',
     const warm = Theme.preset('warm');
     const warmDarkVars = resolveThemeCssVariables(warm, 'dark');
     const warmLightVars = resolveThemeCssVariables(warm, 'light');
-    expect(warmDarkVars['--haus-backdrop']).toMatch(/^rgba\(0, 0, 0,/);
-    expect(warmLightVars['--haus-backdrop']).toMatch(/^rgba\(0, 0, 0,/);
-    expect(warmDarkVars['--haus-surface']).not.toBe(warmLightVars['--haus-surface']);
-    expect(warmDarkVars['--haus-text-primary']).not.toBe(warmLightVars['--haus-text-primary']);
+    expect(warmDarkVars['--kgx-backdrop']).toMatch(/^rgba\(0, 0, 0,/);
+    expect(warmLightVars['--kgx-backdrop']).toMatch(/^rgba\(0, 0, 0,/);
+    expect(warmDarkVars['--kgx-surface']).not.toBe(warmLightVars['--kgx-surface']);
+    expect(warmDarkVars['--kgx-text-primary']).not.toBe(warmLightVars['--kgx-text-primary']);
 
     const extended = warm.extend({
       id: 'warm-custom',

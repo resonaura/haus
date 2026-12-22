@@ -204,7 +204,7 @@ describe('@haus/ui brand icons, unified management views, and discovery', () => 
       ),
     );
     expect(html).toContain('device-brand-icon');
-    expect(html).toContain('data-haus-kind="vector-markup"');
+    expect(html).toContain('data-kgx-kind="vector-markup"');
     expect(html).toContain('<rect');
     expect(html).toContain('<path');
   });
@@ -396,7 +396,7 @@ describe('@haus/ui brand icons, unified management views, and discovery', () => 
     expect(integrationsHtml).toContain('Philips Hue Bridge');
     expect(integrationsHtml).toContain('Configure');
     expect(integrationsHtml).toContain('brand-icon-tile');
-    expect(integrationsHtml).toContain('data-haus-glass-rim');
+    expect(integrationsHtml).toContain('data-kgx-glass-rim');
 
     const demoApps = buildDemoAppsState();
     const appCounts = countAppFilters(demoApps.installed);
@@ -429,7 +429,7 @@ describe('@haus/ui brand icons, unified management views, and discovery', () => 
     );
     expect(appsHtml).toContain('The services behind your home.');
     expect(appsHtml).toContain('brand-icon-tile');
-    expect(appsHtml).toContain('data-haus-glass-rim');
+    expect(appsHtml).toContain('data-kgx-glass-rim');
 
     const onboarding = buildDemoOnboardingState();
     const addHtml = renderToStaticMarkup(

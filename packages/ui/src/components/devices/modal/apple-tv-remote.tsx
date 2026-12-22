@@ -106,7 +106,7 @@ export function AppleTvRemotePanel({
       id={`${idPrefix}-card`}
       align="center"
       gapPx={14}
-      dataAttrs={{ 'data-haus-glass-rim': 'managed', 'data-haus-apple-tv-remote': 'remotes-style' }}
+      dataAttrs={{ 'data-kgx-glass-rim': 'managed', 'data-haus-apple-tv-remote': 'remotes-style' }}
       style={{
         layout: {
           width: pct(100),

@@ -38,7 +38,7 @@ const SAMPLE_SERVERS: readonly DiscoveredHomeServer[] = [
 ];
 
 function countSpinners(html: string): number {
-  return (html.match(/data-haus-kind="spinner"/g) ?? []).length;
+  return (html.match(/data-kgx-kind="spinner"/g) ?? []).length;
 }
 
 describe('@haus/ui onboarding and home connection flow', () => {

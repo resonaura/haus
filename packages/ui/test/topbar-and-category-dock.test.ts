@@ -39,8 +39,8 @@ describe('Unified DesktopTopbar, HomeCategoryDock, scrollTo, and sidebar without
       ),
     );
 
-    expect(html).toContain('data-haus-topbar="shared"');
-    expect(html).toContain('data-haus-topbar-profile="shared"');
+    expect(html).toContain('data-kgx-topbar="shared"');
+    expect(html).toContain('data-kgx-topbar-profile="shared"');
     expect(html).toContain('min-height:61px');
     expect(html).toContain('DEMO HOME');
     expect(html).toContain('Willow House');

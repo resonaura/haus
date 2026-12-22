@@ -54,8 +54,8 @@ describe('shared CameraPreviewTile and Servers UI parity', () => {
         }),
       ),
     );
-    expect(restHtml).toContain('data-haus-camera-tile="shared"');
-    expect(restHtml).toContain('data-haus-glass-rim="managed"');
+    expect(restHtml).toContain('data-kgx-camera-tile="shared"');
+    expect(restHtml).toContain('data-kgx-glass-rim="managed"');
     expect(restHtml).toContain('display:flex');
     expect(restHtml).toContain('flex-direction:column');
     expect(restHtml).toContain('border-top-left-radius:26px');
@@ -97,7 +97,7 @@ describe('shared CameraPreviewTile and Servers UI parity', () => {
     expect(overviewHtml).toContain('Garage');
     expect(overviewHtml).toContain('Willow Hub');
     expect(overviewHtml).toContain('Garage NVR Node');
-    expect(overviewHtml).toContain('data-haus-device-tile="shared"');
+    expect(overviewHtml).toContain('data-kgx-device-tile="shared"');
     expect(overviewHtml).toContain('CPU 18% · RAM 40%');
 
     const first = demo.servers[0]!;
@@ -198,7 +198,7 @@ describe('shared CameraPreviewTile and Servers UI parity', () => {
     expect(html).toContain('id="server-detail-back"');
     expect(html).toContain('id="server-tab-overview"');
     expect(html).toContain('linear-gradient(165deg');
-    expect(html).toContain('data-haus-glass-rim="control"');
+    expect(html).toContain('data-kgx-glass-rim="control"');
   });
 
   it('keeps camera stage video unrounded, unifies recording fill, avoids double modal corners, and balances Live button + ambilight', () => {
@@ -324,7 +324,7 @@ describe('shared CameraPreviewTile and Servers UI parity', () => {
         }),
       ),
     );
-    expect(plainSegHtml).not.toContain('data-haus-segment-backdrop="glass"');
+    expect(plainSegHtml).not.toContain('data-kgx-segment-backdrop="glass"');
 
     const blurredLightSegHtml = renderToStaticMarkup(
       React.createElement(
@@ -343,7 +343,7 @@ describe('shared CameraPreviewTile and Servers UI parity', () => {
         }),
       ),
     );
-    expect(blurredLightSegHtml).toContain('data-haus-segment-backdrop="glass"');
+    expect(blurredLightSegHtml).toContain('data-kgx-segment-backdrop="glass"');
     expect(blurredLightSegHtml).toContain('blur(64px)');
 
     // Inside CameraSurfaceTheme (forced dark scope), CameraViewPicker still obeys global light theme & blur settings.
@@ -365,7 +365,7 @@ describe('shared CameraPreviewTile and Servers UI parity', () => {
         ),
       ),
     );
-    expect(lightFrostedPickerHtml).toContain('data-haus-segment-backdrop="glass"');
+    expect(lightFrostedPickerHtml).toContain('data-kgx-segment-backdrop="glass"');
     expect(lightFrostedPickerHtml).toContain('id="camera-modal-tabs"');
     expect(lightFrostedPickerHtml).toContain('id="camera-view-live"');
     expect(lightFrostedPickerHtml).toContain('id="camera-view-events"');
@@ -392,10 +392,10 @@ describe('shared CameraPreviewTile and Servers UI parity', () => {
         ),
       ),
     );
-    expect(darkClearPickerHtml).toContain('data-haus-segment-backdrop="glass"');
-    expect(darkClearPickerHtml).toContain('data-haus-shader="haus.liquid-glass.v1"');
-    expect(darkClearPickerHtml).toContain('--haus-u-blurRadius:0');
-    expect(darkClearPickerHtml).toContain('--haus-u-tintOpacity:0.05');
+    expect(darkClearPickerHtml).toContain('data-kgx-segment-backdrop="glass"');
+    expect(darkClearPickerHtml).toContain('data-kgx-shader="haus.liquid-glass.v1"');
+    expect(darkClearPickerHtml).toContain('--kgx-u-blurRadius:0');
+    expect(darkClearPickerHtml).toContain('--kgx-u-tintOpacity:0.05');
     expect(darkClearPickerHtml).not.toContain('background-color:rgba(0, 0, 0, 0.78)');
     expect(darkClearPickerHtml).toContain('color:rgb(255, 255, 255)');
   });

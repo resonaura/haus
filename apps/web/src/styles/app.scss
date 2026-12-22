@@ -13,8 +13,8 @@ body,
   margin: 0;
   padding: 0;
   overflow: hidden;
-  background: var(--haus-bg, #0e0e10);
-  color: var(--haus-text-primary, #f5f5f7);
+  background: var(--kgx-bg, #0e0e10);
+  color: var(--kgx-text-primary, #f5f5f7);
   font-family:
     -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Segoe UI', system-ui,
     sans-serif;
@@ -26,6 +26,6 @@ body,
 html[data-theme='light'],
 html[data-theme='light'] body,
 html[data-theme='light'] #root {
-  background: var(--haus-bg, #f6f5f1);
-  color: var(--haus-text-primary, #1c1c1c);
+  background: var(--kgx-bg, #f6f5f1);
+  color: var(--kgx-text-primary, #1c1c1c);
 }

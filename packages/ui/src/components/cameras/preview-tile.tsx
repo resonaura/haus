@@ -164,7 +164,7 @@ export function CameraPreviewTile({
     <Pressable
       id={id}
       className={`camera-card ${recovering ? 'is-recovering-preview' : ''}`}
-      dataAttrs={{ 'data-haus-glass-rim': 'managed', 'data-haus-camera-tile': 'shared' }}
+      dataAttrs={{ 'data-kgx-glass-rim': 'managed', 'data-kgx-camera-tile': 'shared' }}
       pressableRef={pressableRef}
       ariaLabel={`Open ${name}`}
       onPointerEnter={() => setHovered(true)}

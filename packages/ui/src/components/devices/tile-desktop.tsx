@@ -210,7 +210,7 @@ export function DesktopDeviceTile(props: DesktopTileRenderProps) {
       {...frame}
       className={frame?.className ?? 'accessory-tile'}
       dataAttrs={{
-        'data-haus-device-tile': 'shared',
+        'data-kgx-device-tile': 'shared',
         ...(pending ? { 'data-pending': true } : {}),
         ...(selected ? { 'data-selected': true } : {}),
         ...(activeEffect && activeEffect.motion !== 'none'

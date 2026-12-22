@@ -428,7 +428,7 @@ function RemoteLinkedBadges({
                 >
                   <Box
                     ariaHidden
-                    dataAttrs={{ 'data-haus-glass-rim': 'managed' }}
+                    dataAttrs={{ 'data-kgx-glass-rim': 'managed' }}
                     style={{
                       layout: {
                         position: 'relative',

@@ -13,7 +13,7 @@ const NOW = Date.UTC(2026, 11, 6, 18, 0, 0);
 const HOUR = 3_600_000;
 
 describe('Haus Charts Engine — Core, Decimation, Smoothing, Themes, HA & Renderers', () => {
-  const darkHaus = Theme.haus.forAppearance('dark');
+  const darkHaus = Theme.default.forAppearance('dark');
 
   it('maps Home Assistant device domains, device_classes, and state_classes to canonical chart presentations', () => {
     expect(resolveHaEntityChartProfile({ entityId: 'climate.living_room' }).presentation).toBe(

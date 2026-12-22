@@ -107,8 +107,8 @@ export function SceneCard({
         .filter(Boolean)
         .join(' ')}
       dataAttrs={{
-        'data-haus-scene-card': 'shared',
-        'data-haus-glass-rim': 'managed',
+        'data-kgx-scene-card': 'shared',
+        'data-kgx-glass-rim': 'managed',
         'data-menu-open': menuOpen || undefined,
         'data-pending': applying || undefined,
       }}

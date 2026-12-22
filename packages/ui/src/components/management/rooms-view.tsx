@@ -69,7 +69,7 @@ function RoomManagementCard({
   return (
     <Box
       semantic="article"
-      dataAttrs={{ 'data-haus-glass-rim': 'managed' }}
+      dataAttrs={{ 'data-kgx-glass-rim': 'managed' }}
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
       style={{
@@ -341,7 +341,7 @@ export function RoomsManagerView({
 
       {unassignedCount > 0 && (
         <Box
-          dataAttrs={{ 'data-haus-glass-rim': 'managed' }}
+          dataAttrs={{ 'data-kgx-glass-rim': 'managed' }}
           onPointerEnter={() => setUnassignedHovered(true)}
           onPointerLeave={() => setUnassignedHovered(false)}
           style={{
@@ -416,7 +416,7 @@ export function RoomsManagerView({
         <Stack
           align="center"
           gapPx={8}
-          dataAttrs={{ 'data-haus-glass-rim': 'managed' }}
+          dataAttrs={{ 'data-kgx-glass-rim': 'managed' }}
           style={{
             layout: {
               width: pct(100),

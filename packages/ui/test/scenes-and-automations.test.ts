@@ -197,7 +197,7 @@ describe('@haus/ui unified SceneEditorModal & DeviceTile-based Automations UI', 
       ),
     );
 
-    expect(html).toContain('data-haus-device-tile="shared"');
+    expect(html).toContain('data-kgx-device-tile="shared"');
     expect(html).toContain('data-haus-automation-tile="shared"');
     expect(html).toContain('device-tile-wash');
     expect(html).toContain('Switch Press');
@@ -330,6 +330,6 @@ describe('@haus/ui unified SceneEditorModal & DeviceTile-based Automations UI', 
       ),
     );
     expect(roomsHtml).toContain('Living Room');
-    expect(roomsHtml).toContain('data-haus-glass-rim="card"');
+    expect(roomsHtml).toContain('data-kgx-glass-rim="card"');
   });
 });

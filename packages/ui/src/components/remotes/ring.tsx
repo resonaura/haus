@@ -62,7 +62,7 @@ export function RemoteRing({
   return (
     <Box
       dataKind="remote-ring"
-      dataAttrs={{ 'data-haus-glass-rim': 'managed' }}
+      dataAttrs={{ 'data-kgx-glass-rim': 'managed' }}
       role="group"
       ariaLabel="Navigation ring"
       style={{

@@ -13,7 +13,7 @@ body,
   margin: 0;
   padding: 0;
   overflow: hidden;
-  color: var(--haus-text-primary, #f5f5f7);
+  color: var(--kgx-text-primary, #f5f5f7);
   font-family:
     -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Segoe UI', system-ui,
     sans-serif;
@@ -25,22 +25,22 @@ body,
 html[data-theme='light'],
 html[data-theme='light'] body,
 html[data-theme='light'] #root {
-  color: var(--haus-text-primary, #1c1c1c);
+  color: var(--kgx-text-primary, #1c1c1c);
 }
 
-[data-haus-topbar='shared'],
+[data-kgx-topbar='shared'],
 #onboarding-topbar {
   -webkit-app-region: drag;
 }
 
-[data-haus-topbar='shared'] :is(button, a, input, select, textarea, [role='button'], [tabindex]),
+[data-kgx-topbar='shared'] :is(button, a, input, select, textarea, [role='button'], [tabindex]),
 #onboarding-topbar :is(button, a, input, select, textarea, [role='button'], [tabindex]) {
   -webkit-app-region: no-drag;
 }
 
 html[data-material='none'],
 html[data-material='none'] body {
-  background: var(--haus-bg, #0e0e10);
+  background: var(--kgx-bg, #0e0e10);
 }
 
 html[data-material='vibrancy'],

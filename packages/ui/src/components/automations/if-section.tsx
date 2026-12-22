@@ -60,7 +60,7 @@ export function AutomationIfSection({
   return (
     <Stack
       gapPx={10}
-      dataAttrs={{ 'data-haus-glass-rim': 'managed' }}
+      dataAttrs={{ 'data-kgx-glass-rim': 'managed' }}
       style={{
         layout: {
           width: pct(100),

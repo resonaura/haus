@@ -33,7 +33,7 @@ export function DeviceModalSurfaceCard({
   return (
     <Stack
       gapPx={10}
-      dataAttrs={{ 'data-haus-glass-rim': 'managed' }}
+      dataAttrs={{ 'data-kgx-glass-rim': 'managed' }}
       style={{
         layout: {
           width: pct(100),
@@ -107,7 +107,7 @@ export function DeviceModalHeroBanner({
 
   return (
     <Box
-      dataAttrs={{ 'data-haus-glass-rim': 'managed' }}
+      dataAttrs={{ 'data-kgx-glass-rim': 'managed' }}
       style={{
         layout: {
           width: pct(100),
@@ -224,7 +224,7 @@ export function DeviceModalOrbStage({
     <Stack
       align="center"
       gapPx={12}
-      dataAttrs={{ 'data-haus-glass-rim': 'managed' }}
+      dataAttrs={{ 'data-kgx-glass-rim': 'managed' }}
       style={{
         layout: {
           width: pct(100),

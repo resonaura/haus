@@ -34,8 +34,8 @@ describe('unified SceneCard', () => {
     );
 
     // Unified shared marker + 26px continuous card corner radius matching DeviceTile.
-    expect(html).toContain('data-haus-scene-card="shared"');
-    expect(html).toContain('data-haus-glass-rim="managed"');
+    expect(html).toContain('data-kgx-scene-card="shared"');
+    expect(html).toContain('data-kgx-glass-rim="managed"');
     expect(html).toMatch(
       /class="mood-card is-active-scene"[^>]*border-top-left-radius:26px[^>]*corner-shape:superellipse\(1\.4\)/,
     );

@@ -69,7 +69,7 @@ export function AutomationsGalleryView({
         justify="between"
         gapPx={16}
         wrap
-        dataAttrs={{ 'data-haus-glass-rim': 'managed' }}
+        dataAttrs={{ 'data-kgx-glass-rim': 'managed' }}
         style={{
           layout: {
             width: pct(100),
@@ -252,7 +252,7 @@ export function AutomationsGalleryView({
         <Stack
           align="center"
           gapPx={8}
-          dataAttrs={{ 'data-haus-glass-rim': 'managed' }}
+          dataAttrs={{ 'data-kgx-glass-rim': 'managed' }}
           style={{
             layout: {
               width: pct(100),

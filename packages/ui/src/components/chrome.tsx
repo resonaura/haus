@@ -99,7 +99,7 @@ export function DesktopTopbar({
     <Box
       semantic="header"
       className="topbar"
-      dataAttrs={{ 'data-haus-topbar': 'shared' }}
+      dataAttrs={{ 'data-kgx-topbar': 'shared' }}
       style={{
         layout: {
           ...row,
@@ -298,7 +298,7 @@ export function DesktopTopbar({
           className="profile-button"
           id="home-settings"
           ariaLabel="Home settings"
-          dataAttrs={{ 'data-haus-topbar-profile': 'shared' }}
+          dataAttrs={{ 'data-kgx-topbar-profile': 'shared' }}
           style={{
             layout: {
               ...row,

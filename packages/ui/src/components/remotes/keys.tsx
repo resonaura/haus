@@ -163,7 +163,7 @@ export function RemoteKeyFace({
       selected={selected}
       disabled={disabled}
       dataKind="remote-key"
-      dataAttrs={showRim ? { 'data-haus-glass-rim': 'managed' } : undefined}
+      dataAttrs={showRim ? { 'data-kgx-glass-rim': 'managed' } : undefined}
       style={{
         layout: {
           position: 'relative',

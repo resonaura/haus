@@ -34,7 +34,7 @@ describe('shared 1:1 DeviceTile', () => {
         }),
       ),
     );
-    expect(activeMarkup).toContain('data-haus-device-tile="shared"');
+    expect(activeMarkup).toContain('data-kgx-device-tile="shared"');
     expect(activeMarkup).toContain('linear-gradient(150deg');
     expect(activeMarkup).toContain('radial-gradient(ellipse at 0% 0%');
     expect(activeMarkup).toContain('light-color-swatch');
@@ -120,7 +120,7 @@ describe('shared 1:1 DeviceTile', () => {
       ),
     );
     expect(compactMarkup).toContain('Unavailable');
-    expect(compactMarkup).not.toContain('data-haus-device-tile');
+    expect(compactMarkup).not.toContain('data-kgx-device-tile');
   });
 
   it('parses CSS hex and rgb/rgba strings cleanly', () => {

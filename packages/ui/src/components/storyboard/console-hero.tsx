@@ -138,7 +138,7 @@ export function StoryboardConsoleHero({
     <Stack gapPx={14} style={{ layout: { width: pct(100) } }}>
       <Box
         id="storyboard-console-card"
-        dataAttrs={{ 'data-haus-glass-rim': 'managed' }}
+        dataAttrs={{ 'data-kgx-glass-rim': 'managed' }}
         style={{
           layout: { width: pct(100), position: 'relative', overflow: 'hidden' },
           material: new SolidMaterial(rgba(11, 13, 18, 0.98)),

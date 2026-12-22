@@ -49,7 +49,7 @@ it('renders legacy platform and blueprint consumers through the kit combobox', (
     </KgxUiProvider>,
   );
   expect(html.match(/role="combobox"/g)).toHaveLength(2);
-  expect(html.match(/data-haus-kind="select-field"/g)).toHaveLength(2);
+  expect(html.match(/data-kgx-kind="select-field"/g)).toHaveLength(2);
   expect(html).toContain('aria-label="Legacy picker"');
   expect(html).toContain('id="blueprint"');
   for (const select of html.matchAll(/<select\b[^>]*>/g)) {
@@ -100,7 +100,7 @@ it('truncates long Select trigger labels with single-line ellipsis in DOM and GP
   expect(html).toMatch(
     /<button\b(?=[^>]* id="long-select")[^>]*>.*?<span\b(?=[^>]*white-space:nowrap)(?=[^>]*overflow:hidden)(?=[^>]*text-overflow:ellipsis)[^>]*>NVR automatically · follow Live priorities across all rooms<\/span>/,
   );
-  expect(html).toMatch(/data-haus-kind="popover-anchor"[^>]*min-width:0px;max-width:100%/);
+  expect(html).toMatch(/data-kgx-kind="popover-anchor"[^>]*min-width:0px;max-width:100%/);
 
   const theme = createKgxUiTheme('dark');
   const element = HAUS_CONTENT_HOST.renderText(

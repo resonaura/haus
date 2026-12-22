@@ -128,7 +128,7 @@ describe('shared @haus/ui Remotes', () => {
     );
     expect(workspaceHtml).toContain('Living Room TV');
     expect(workspaceHtml).toContain('1 IR receiver online');
-    expect(workspaceHtml).toContain('data-haus-kind="remote-ring"');
+    expect(workspaceHtml).toContain('data-kgx-kind="remote-ring"');
     expect(workspaceHtml).toContain('Power');
     expect(workspaceHtml).toContain('OK');
 

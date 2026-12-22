@@ -77,7 +77,7 @@ export function AutomationDoStepCard({
   return (
     <Stack
       gapPx={12}
-      dataAttrs={{ 'data-haus-glass-rim': 'managed' }}
+      dataAttrs={{ 'data-kgx-glass-rim': 'managed' }}
       style={{
         layout: {
           width: pct(100),
