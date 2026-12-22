@@ -74,9 +74,9 @@ published, HAUS is built here against packed KGX packages and does not install f
 | ------ | ---------------------------------------------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | 02.1   | One home engine for the web, the phone and the desktop                 | PARTIAL                | `packages/client/src/session`, `packages/host/src/hub/home.ts`. The desktop shares `HubHome`, and still has a runtime of its own around it |
 | 07.1   | Discovery, address, QR, code, saved session, sign-out                  | PASS (tests)           | `apps/mobile/test/runtime.test.ts`, `hub-session.test.ts`, `phone.test.ts`                                                                 |
-| 07.1   | Several homes and accounts, switching between them                     | TODO                   | One home at a time                                                                                                                         |
+| 07.1   | Several homes and accounts, switching between them                     | PASS (tests)           | `apps/mobile/src/home/homes.ts`, `homes.test.ts`: apart, restart, sign-out, revoked, moved. The desktop still has one                      |
 | 07.2   | Pages follow the capabilities of the hub                               | PASS (tests)           | `packages/client/src/home/abilities.ts`, `packages/client/test/abilities.test.ts`                                                          |
-| 07.2   | Actions follow the role of the person                                  | PARTIAL                | The hub refuses and embedded operations are checked before they are sent; not every button knows beforehand                                |
+| 07.2   | Actions follow the role of the person                                  | PASS (tests)           | `packages/client/src/session/rights.ts`, `session.test.ts`. Pages for administrators stay readable and say why they cannot be changed      |
 | 07.3   | Every page of the desktop on a phone-sized window                      | PASS (browser, RN web) | `4b6fc81e`, `7e5d43b8`, `d328edfc`, pictures of the tour                                                                                   |
 | 07.4   | Deep links                                                             | PARTIAL                | `packages/client/src/home/links` with tests; not run on a device                                                                           |
 | 07.4   | Notifications, widgets, shortcuts                                      | TODO                   |                                                                                                                                            |
@@ -138,6 +138,14 @@ a phone.
 | Statistics                   | `hub.history`                                    | yes | yes                  | yes     | `packages/ui/test`                                              |
 | Settings, hidden, attention  | none                                             | yes | yes                  | yes     | `packages/ui/test`                                              |
 
+## Found on the way, for the owner to decide
+
+- The NestJS hub checks the role on rooms, apps and pairing, but not on `DELETE /api/devices/:id`,
+  `POST /api/devices`, scenes and rules: any signed-in member or guest can call them. Clients do
+  not offer it to them. Changing what a hub accepts is not part of this track.
+- A Nano lets a client in by the fingerprint in its code, which a TV cannot scan or type. A TV works
+  with full hubs only.
+
 ## Failures that are not of this work
 
 - `apps/desktop/test/media/controller-hub-e2e.test.ts` stops with "The audio output stopped" in the
@@ -149,6 +157,6 @@ a phone.
 
 ## Next
 
-1. Actions that follow the role, several homes, notifications.
+1. Notifications, widgets and shortcuts.
 2. Watch apps, Kitsune helper, journeys E02 to E11.
 3. Heavy scenes of the engine under a profiler, newer commits of GPUI.
