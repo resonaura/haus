@@ -92,6 +92,7 @@ export class HostHomeRuntime<TBrandIcons = undefined> {
       onNotice: (error) => this.update({ error }),
     });
     this.connection = new HubConnection(store, (event) => this.onHubEvent(event), scopedFetch);
+    this.connection.capabilities.subscribe((capabilities) => this.update({ capabilities }));
     const openExternal = options.openBrowser;
     if (hasHaCredentialStore(store) && openExternal) {
       this.ha = new HomeAssistantConnection(
@@ -282,6 +283,7 @@ export class HostHomeRuntime<TBrandIcons = undefined> {
       this.update({
         session: null,
         sessionKind: 'haus-hub',
+        capabilities: undefined,
         snapshot: this.optimistic.reset(true),
         preferences: { ...defaults, theme },
         offline: false,

@@ -229,6 +229,7 @@ const SIGNED_OUT = {
   preferenceStatus: 'offline',
   offline: false,
   error: null,
+  capabilities: undefined,
 } as const;
 
 export function WebApp() {
@@ -249,7 +250,7 @@ export function WebApp() {
 
   const { home } = state;
   const address = useRouteInAddress();
-  const { snapshot, preferences, preferenceStatus, offline, error } =
+  const { snapshot, preferences, preferenceStatus, offline, error, capabilities } =
     home?.getSnapshot() ?? SIGNED_OUT;
   const effectiveDark =
     (preferences.theme === 'system' ? systemTheme : preferences.theme) === 'dark';
@@ -352,6 +353,7 @@ export function WebApp() {
         fetchCameraSnapshot={runtime.readCameraSnapshot}
         management={home.managementPort}
         sessionKind="haus-hub"
+        capabilities={capabilities}
         requestRpc={home.requestRpc}
         serversPort={home.serversPort}
         brandIcons={home.brandIcons}

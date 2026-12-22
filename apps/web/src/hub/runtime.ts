@@ -220,6 +220,7 @@ export class WebHubRuntime {
       }),
       scope: window.location.origin,
       describeError: describeWebError,
+      capabilities: this.sync.capabilities,
     });
     void this.sync.capabilities
       ?.restore()

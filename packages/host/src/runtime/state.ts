@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import type { CapabilityManifest } from '@haus/core/capabilities';
 import type { HubSecuritySnapshot } from '@haus/core/hub';
 import { defaults, type Preferences } from '@haus/core/preferences';
 import type { CredentialStore } from '@haus/ha/native-types';
@@ -41,6 +42,7 @@ export interface HostHomeState {
   readonly pairingUrl: string | null;
   readonly error: string | null;
   readonly hubSecurity?: HubSecuritySnapshot;
+  readonly capabilities?: CapabilityManifest;
 }
 
 export interface HostHomeAppearance {

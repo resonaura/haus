@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import type { CapabilityManifest, CapabilityNegotiator } from '@haus/core/capabilities';
 import { HomeCache, type HomeCacheStore } from '@haus/core/hub';
 import type { HostMediaManagementPort } from '@haus/core/media';
 import { OPTIMISTIC_TIMEOUT_NOTICE } from '@haus/core/optimistic';
@@ -44,6 +45,8 @@ export interface HomeState {
   readonly preferenceStatus: 'syncing' | 'synced' | 'offline';
   readonly offline: boolean;
   readonly error: string | null;
+  /** What the hub says it can do. Unknown for Home Assistant and for a hub from before it. */
+  readonly capabilities?: CapabilityManifest;
 }
 
 /** Icons of brands and plugins as the hub serves them. */
@@ -81,6 +84,7 @@ export interface HomeControllerOptions {
   readonly cache?: HomeCacheStore;
   readonly preferences?: Preferences;
   readonly describeError: (error: unknown, fallback: string) => string;
+  readonly capabilities?: Pick<CapabilityNegotiator, 'manifest' | 'subscribe'>;
   /** Sends what this device plays to the speakers of the home, where a platform can. */
   readonly startSystemAudio?: HostMediaManagementPort['startSystemAudio'];
 }
@@ -115,10 +119,18 @@ export class HomeController {
   private preferenceTimer?: ReturnType<typeof setInterval>;
   private generation = 0;
   private disposed = false;
+  private readonly stopCapabilities?: () => void;
   private state: HomeState;
 
   constructor(private readonly options: HomeControllerOptions) {
-    this.state = initialState(options.preferences);
+    const { capabilities } = options;
+    this.state = {
+      ...initialState(options.preferences),
+      ...(capabilities?.manifest ? { capabilities: capabilities.manifest } : {}),
+    };
+    this.stopCapabilities = capabilities?.subscribe((manifest) =>
+      this.update({ capabilities: manifest }),
+    );
     this.cache = new HomeCache(options.cache ?? {}, () => options.scope);
     this.home = options.source({ emit: (event) => this.onEvent(event), homeCache: this.cache });
     this.optimistic = new OptimisticHomeBridge({
@@ -424,6 +436,7 @@ export class HomeController {
     this.generation += 1;
     this.commands.abandon();
     this.stopPreferenceSync();
+    this.stopCapabilities?.();
     this.optimistic.dispose();
     this.home.reset();
     this.cache.reset();

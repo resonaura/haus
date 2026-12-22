@@ -9,6 +9,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
+import type { CapabilityManifest } from '@haus/core/capabilities';
 import type { HubSecuritySnapshot } from '@haus/core/hub';
 import type { Preferences } from '@haus/core/preferences';
 import type { AlertsTransport, CameraPreviewSnapshot, ManagementPort } from '@haus/core/transport';
@@ -57,6 +58,7 @@ export interface ClientLiveHomeState {
   readonly pairingUrl: string | null;
   readonly error: string | null;
   readonly hubSecurity?: HubSecuritySnapshot;
+  readonly capabilities?: CapabilityManifest;
 }
 
 export interface ClientLiveHomeRuntime {
@@ -99,6 +101,7 @@ export interface ClientLiveWorkspaceRenderContext {
   readonly disabled: boolean;
   readonly canFavorite: boolean;
   readonly sessionMeta: HomeSessionStatusInfo;
+  readonly capabilities?: CapabilityManifest;
   readonly notice: ReactNode;
   readonly onControl: (target: DeviceTarget, intent: DeviceIntent, value?: unknown) => void;
   readonly onFavorite: (id: string, favorite: boolean) => void;
@@ -313,6 +316,7 @@ export function ClientLiveHome({
       disabled: state.busy || state.offline,
       canFavorite: !state.busy && !state.offline && state.preferenceStatus === 'synced',
       sessionMeta,
+      capabilities: state.sessionKind === 'haus-hub' ? state.capabilities : undefined,
       notice,
       onControl: handleControl,
       onFavorite: handleFavorite,

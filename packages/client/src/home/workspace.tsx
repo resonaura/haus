@@ -11,8 +11,9 @@ import {
 } from '@haus/ui/components';
 import { recordUserDismissedLights, useHubAlerts } from '@haus/ui/controls';
 import { pct } from '@kgx/ir';
-import { Box, KgxUiProvider, Text } from '@kgx/ui';
+import { Box, KgxUiProvider } from '@kgx/ui';
 import type { AddDeviceRequest } from '../management/add-device.js';
+import { createAbilities } from './abilities.js';
 import { WorkspaceCamera } from './camera.js';
 import { resolveModalDevice } from './cards.js';
 import { buildWorkspaceSpotlightItems, type ActiveFallbackMenu } from './menus.js';
@@ -26,6 +27,7 @@ import {
   useSearch,
   useRouteNavigation,
 } from './navigation.js';
+import { WorkspaceNotice } from './notice.js';
 import { WorkspaceOverlays } from './overlays.js';
 import { hasIrDevice, useRemoteDispatch, useRemotesPort } from './remotes.js';
 import { WorkspaceShellView } from './shell-view.js';
@@ -71,9 +73,10 @@ export function ClientHomeWorkspace(props: ClientHomeWorkspaceProps) {
     () => mergeRoomIcons(snapshot.areas, preferences.roomIcons),
     [preferences.roomIcons, snapshot.areas],
   );
+  const abilities = useMemo(() => createAbilities(props.capabilities), [props.capabilities]);
   const groups = useMemo(
-    () => buildWorkspaceNavigation(home, roomIcons, hasIrDevice(snapshot)),
-    [home, roomIcons, snapshot],
+    () => abilities.navigation(buildWorkspaceNavigation(home, roomIcons, hasIrDevice(snapshot))),
+    [abilities, home, roomIcons, snapshot],
   );
   const [remoteError, setRemoteError] = useState<string | null>(null);
   const remotesRuntime = createWorkspaceRemotesRuntime({
@@ -93,7 +96,8 @@ export function ClientHomeWorkspace(props: ClientHomeWorkspaceProps) {
   const navigation = useRouteNavigation(initialRoute, onRouteChange);
   const { visit: setRoute, openRoot, back: leaveRoute } = navigation;
   const { width, height } = viewportSize;
-  const route = routeForWidth(navigation.route, width);
+  const asked = routeForWidth(navigation.route, width);
+  const route = abilities.shows(asked) ? asked : 'home';
   const routeRef = useRef(route);
   routeRef.current = route;
   const [camera, setCamera] = useState<string>();
@@ -285,15 +289,10 @@ export function ClientHomeWorkspace(props: ClientHomeWorkspaceProps) {
 
   const closeCamera = useCallback(() => setCamera(undefined), []);
 
-  const noticeNode = remoteError ? (
-    <>
+  const noticeNode = (
+    <WorkspaceNotice error={remoteError} standing={abilities.notice(route)}>
       {props.notice}
-      <Text tone="critical" role="alert">
-        {remoteError}
-      </Text>
-    </>
-  ) : (
-    props.notice
+    </WorkspaceNotice>
   );
 
   const cameraModalNode = camera ? (

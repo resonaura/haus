@@ -139,6 +139,14 @@ export const COMPACT_NAVIGATION: readonly SidebarItem<HomeRoute>[] = [
   { id: 'menu', label: 'More', icon: 'layout-grid' },
 ];
 
+/** The same without the places that this home does not have. */
+export function compactNavigation(
+  groups: readonly SidebarGroup<HomeRoute>[],
+): readonly SidebarItem<HomeRoute>[] {
+  const places = new Set(groups.flatMap((group) => group.items.map((item) => item.id)));
+  return COMPACT_NAVIGATION.filter(({ id }) => id === 'menu' || places.has(id));
+}
+
 /** The tab a page belongs to, so the bar says where the person is on every page. */
 export function compactTab(route: HomeRoute): HomeRoute {
   if (route === 'rooms' || route.startsWith('room:')) return 'rooms';

@@ -82,6 +82,7 @@ export function openMobileHub(
     }),
     scope,
     describeError,
+    capabilities,
     cache: persistence && {
       loadHomeCache: async () => {
         const saved = await persistence.getItem(keys.home);

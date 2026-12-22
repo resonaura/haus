@@ -59,6 +59,7 @@ export class CapabilityNegotiator {
     if (cached && generation === this.generation && !this.current) {
       this.current = cached.manifest;
       this.etag = cached.etag;
+      this.announce(cached.manifest);
     }
     return this.current;
   }
@@ -79,10 +80,12 @@ export class CapabilityNegotiator {
     this.current = parsed;
     this.etag = response.etag ?? `"${parsed.revision}"`;
     await this.cache?.save({ manifest: parsed, etag: this.etag });
-    if (changed && generation === this.generation) {
-      for (const listener of this.listeners) listener(parsed);
-    }
+    if (changed && generation === this.generation) this.announce(parsed);
     return parsed;
+  }
+
+  private announce(manifest: CapabilityManifest): void {
+    for (const listener of this.listeners) listener(manifest);
   }
 
   /** Refreshes only if an identity handshake or live notice announced a different revision. */

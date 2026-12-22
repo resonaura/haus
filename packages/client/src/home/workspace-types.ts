@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import type { ReactNode, RefObject } from 'react';
+import type { CapabilityManifest } from '@haus/core/capabilities';
 import type { Preferences } from '@haus/core/preferences';
 import type { RemoteLayout, RemotesPort } from '@haus/core/remote';
 import type {
@@ -130,6 +131,8 @@ export interface ClientHomeWorkspaceProps {
   readonly alertsTransport?: AlertsTransport;
   readonly management?: ManagementPort;
   readonly sessionKind?: 'haus-hub' | 'home-assistant';
+  /** What the hub says it can do. Pages it can never serve are not there. */
+  readonly capabilities?: CapabilityManifest;
   readonly requestRpc?: RpcRequest;
   readonly serversPort?: PortableServersManagementPort;
   readonly brandIcons?: BrandIconPort;

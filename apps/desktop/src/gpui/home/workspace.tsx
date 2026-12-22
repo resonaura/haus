@@ -8,6 +8,7 @@ import {
   type ClientHostBridgeContext,
   type ClientPlatformPort,
 } from '@haus/client/home';
+import type { CapabilityManifest } from '@haus/core/capabilities';
 import type { Preferences } from '@haus/core/preferences';
 import type { AlertsTransport, CameraPreviewSnapshot, ManagementPort } from '@haus/core/transport';
 import type { Snapshot } from '@haus/ha/types';
@@ -75,6 +76,7 @@ export interface HomeWorkspaceProps {
   fetchCameraSnapshot?: (id: string, cachedOnly?: boolean) => Promise<CameraPreviewSnapshot | null>;
   onApplySceneEntities?: (entities: Record<string, unknown>) => Promise<void>;
   sessionMeta?: HomeSessionStatusInfo;
+  capabilities?: CapabilityManifest;
   notice?: ReactNode;
   onControl: DeviceControl;
   onFavorite: (id: string, favorite: boolean) => void;
@@ -152,6 +154,7 @@ export function HomeWorkspace(props: HomeWorkspaceProps) {
       alertsTransport={props.alertsTransport}
       management={props.management}
       sessionKind={props.system?.sessionKind}
+      capabilities={props.capabilities}
       requestRpc={props.system?.requestRpc}
       brandIcons={resolvedBrandIcons}
       subscribeKeyDown={props.subscribeKeyDown}

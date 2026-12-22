@@ -137,8 +137,8 @@ export class MobileRuntime implements ClientLiveHomeRuntime {
     this.current = next;
     const { home } = next;
     const follow = () => {
-      const { snapshot, preferences, preferenceStatus, offline, error } = home.getSnapshot();
-      this.update({ snapshot, preferences, preferenceStatus, offline, error });
+      const { cached: _cached, ...shown } = home.getSnapshot();
+      this.update({ capabilities: undefined, ...shown });
     };
     this.stopHome = home.subscribe(follow);
     this.update({

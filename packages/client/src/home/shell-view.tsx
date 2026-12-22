@@ -6,7 +6,7 @@ import type { HassEntity } from '@haus/ha/types';
 import { SCROLL_SHADOW_PRESETS } from '@kgx/host';
 import { sanitizeLiquidGlassSettings } from '@kgx/ir';
 import {
-  COMPACT_NAVIGATION,
+  compactNavigation,
   compactTab,
   DesktopTopbar,
   settingsLink,
@@ -449,7 +449,7 @@ export const WorkspaceShellView = memo(function WorkspaceShellView(p: WorkspaceS
       <TabShell
         id="tab"
         aria-label="Haus"
-        items={COMPACT_NAVIGATION.map((item) => ({
+        items={compactNavigation(p.groups).map((item) => ({
           value: item.id,
           label: item.label,
           icon: <UiIcon name={item.icon} size={21} />,
