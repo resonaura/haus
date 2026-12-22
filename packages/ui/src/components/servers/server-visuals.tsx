@@ -41,12 +41,19 @@ function gaugePoint(degrees: number): string {
 }
 
 export function duoUsageArc(progress: number): string {
-  const end = 150.1 + (389.9 - 150.1) * Math.min(1, Math.max(0, progress));
+  const part = Math.min(1, Math.max(0, progress));
+  const end = 150.1 + (389.9 - 150.1) * part;
+  // Many steps in a short arc round to the same few points, and its end becomes a square.
+  const steps = Math.max(1, Math.ceil(72 * part));
   return Array.from(
-    { length: 73 },
-    (_, index) => `${index === 0 ? 'M' : 'L'}${gaugePoint(150.1 + ((end - 150.1) * index) / 72)}`,
+    { length: steps + 1 },
+    (_, index) =>
+      `${index === 0 ? 'M' : 'L'}${gaugePoint(150.1 + ((end - 150.1) * index) / steps)}`,
   ).join(' ');
 }
+
+/** Height of a digit as a part of the size of its font. The system fonts agree on it closely. */
+const DIGIT_HEIGHT = 0.71;
 
 export const DUO_USAGE_GEOMETRY = {
   stroke: GAUGE_STROKE,
@@ -187,6 +194,8 @@ export function ServerUsageGauge({
   const strokeColor = resolveColorToCss(gaugeColorToken, theme, false);
 
   const prefix = cpuIncomplete || memoryIncomplete ? '≥' : '';
+  // In units of the drawing, where the number stands in the middle of the ring at any size.
+  const labelSize = ((size >= 44 ? 9.5 : 8.5) * 32) / size;
   const percentageLabel = usage === null ? '—' : `${prefix}${Math.round(usage * 100)}%`;
 
   return (
@@ -212,7 +221,8 @@ export function ServerUsageGauge({
         height={size}
         fill="none"
         ariaHidden
-        // No stroke for the whole drawing: the memory dots would take it and grow.
+        // Renderers that draw a shape in one colour take it from here.
+        stroke={strokeColor}
         paths={[
           {
             d: DUO_USAGE_GEOMETRY.arc,
@@ -220,6 +230,7 @@ export function ServerUsageGauge({
             stroke: strokeColor,
             strokeWidth: DUO_USAGE_GEOMETRY.stroke,
             strokeLinecap: 'round',
+            strokeLinejoin: 'round',
             opacity: 0.28,
           },
           ...(cpuRatio !== null && cpuRatio > 0
@@ -230,6 +241,7 @@ export function ServerUsageGauge({
                   stroke: strokeColor,
                   strokeWidth: DUO_USAGE_GEOMETRY.stroke,
                   strokeLinecap: 'round' as const,
+                  strokeLinejoin: 'round' as const,
                   opacity: 1,
                 },
               ]
@@ -252,48 +264,30 @@ export function ServerUsageGauge({
           cx: x,
           cy: y,
           r: DUO_USAGE_GEOMETRY.dotRadius,
+          // Without this a dot takes the stroke of the drawing and grows.
+          stroke: 'none',
           fill: strokeColor,
           opacity:
             DUO_USAGE_GEOMETRY.inactiveOpacity +
             (1 - DUO_USAGE_GEOMETRY.inactiveOpacity) *
               Math.min(1, Math.max(0, (memoryRatio ?? 0) * 4 - index)),
         }))}
+        texts={
+          muted
+            ? undefined
+            : [
+                {
+                  x: 16,
+                  y: GAUGE_CENTER_Y + (labelSize * DIGIT_HEIGHT) / 2,
+                  content: percentageLabel,
+                  size: labelSize,
+                  weight: 600,
+                  fill: strokeColor,
+                  anchor: 'middle',
+                },
+              ]
+        }
       />
-      {!muted && (
-        <Box
-          ariaHidden
-          style={{
-            layout: {
-              position: 'absolute',
-              // The arc is drawn around a point above the middle of the box.
-              inset: {
-                top: px(0),
-                right: px(0),
-                bottom: px(size * (1 - 2 * (GAUGE_CENTER_Y / 32))),
-                left: px(0),
-              },
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            },
-            pointerEvents: 'none',
-          }}
-        >
-          <Text
-            size={size >= 44 ? 9.5 : 8.5}
-            weight={600}
-            style={{
-              typography: {
-                color: gaugeColorToken,
-                tabularNums: true,
-                letterSpacing: -0.02,
-              },
-            }}
-          >
-            {percentageLabel}
-          </Text>
-        </Box>
-      )}
     </Box>
   );
 }
