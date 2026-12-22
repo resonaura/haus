@@ -134,12 +134,10 @@ it('truncates long Select trigger labels with single-line ellipsis in DOM and GP
         throw new Error('unused');
       },
     },
-  ) as React.ReactElement<{ readonly style?: Record<string, unknown> }>;
+  );
 
-  expect(element.props.style).toMatchObject({
-    whiteSpace: 'nowrap',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    lineClamp: 1,
-  });
+  // The words of the engine keep to one line and end in dots. Drawn as markup only to look at them.
+  expect(renderToStaticMarkup(element)).toMatch(
+    /<text\b(?=[^>]*white-space:nowrap)(?=[^>]*overflow:hidden)(?=[^>]*text-overflow:ellipsis)(?=[^>]*line-clamp:1)[^>]*>/,
+  );
 });
