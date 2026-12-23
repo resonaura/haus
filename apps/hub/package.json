@@ -157,6 +157,7 @@
     "@haus/core": "workspace:*",
     "@haus/ha": "workspace:*",
     "@haus/homekit": "workspace:*",
+    "@haus/host": "workspace:*",
     "@haus/icons": "workspace:*",
     "@haus/ipc": "workspace:*",
     "@haus/kitsune": "workspace:*",
@@ -185,7 +186,6 @@
     "ws": "8.23.0"
   },
   "devDependencies": {
-    "@haus/host": "workspace:*",
     "@nestjs/cli": "^12.0.11",
     "@nestjs/schematics": "^12.0.12",
     "@nestjs/testing": "^12.3.3",

@@ -278,6 +278,9 @@ importers:
       '@haus/homekit':
         specifier: workspace:*
         version: link:../../packages/homekit
+      '@haus/host':
+        specifier: workspace:*
+        version: link:../../packages/host
       '@haus/icons':
         specifier: workspace:*
         version: link:../../packages/icons
@@ -357,9 +360,6 @@ importers:
         specifier: 8.23.0
         version: 8.23.0
     devDependencies:
-      '@haus/host':
-        specifier: workspace:*
-        version: link:../../packages/host
       '@nestjs/cli':
         specifier: ^12.0.11
         version: 12.0.11(@swc/cli@0.8.2(@swc/core@1.16.21(@swc/helpers@0.5.23))(chokidar@5.0.0)(supports-color@8.1.1))(@swc/core@1.16.21(@swc/helpers@0.5.23))(@types/node@26.6.5)(prettier@3.9.10)
