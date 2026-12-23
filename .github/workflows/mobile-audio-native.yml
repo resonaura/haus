@@ -26,7 +26,7 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
-      - uses: gradle/actions/setup-gradle@v5.0.2
+      - uses: gradle/actions/setup-gradle@v6.5.0
         env:
           GRADLE_USER_HOME: ${{ runner.temp }}/gradle-home
         with:
