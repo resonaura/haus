@@ -14,7 +14,8 @@ import { remembered } from './home.ts';
 
 const [apk, out = 'e2e-results'] = process.argv.slice(2);
 if (!apk) throw new Error('Say which APK to start.');
-const APP = 'app.haus.watch';
+/** The ID of the phone's app, which is what lets the two find each other. */
+const APP = 'app.haus.mobile';
 mkdirSync(out, { recursive: true });
 
 const adb = (args: readonly string[], input?: string) =>
@@ -75,7 +76,7 @@ const crown = (clicks: number) => shell(`input rotaryencoder scroll --axis SCROL
 
 async function start(): Promise<void> {
   shell(`am force-stop ${APP}`);
-  shell(`am start -W -n ${APP}/.MainActivity`);
+  shell(`am start -W -n ${APP}/app.haus.watch.MainActivity`);
   await sleep(2_000);
 }
 
