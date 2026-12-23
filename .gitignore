@@ -35,3 +35,5 @@ docs/HAUS-KGX-CLIENT-MASTER.md
 
 # What SwiftPM builds of the watch app.
 .build/
+apps/watch/wear/.gradle/
+apps/watch/wear/**/build/

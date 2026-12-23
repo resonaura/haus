@@ -2,11 +2,12 @@
 plugins {
   id("com.android.application")
   id("org.jetbrains.kotlin.plugin.compose")
+  id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 android {
   namespace = "app.haus.watch"
-  compileSdk = 37
+  compileSdk { version = release(37) { minorApiLevel = 1 } }
   defaultConfig {
     // The phone and the watch find each other by this name and by the same signature.
     applicationId = "app.haus.mobile"
