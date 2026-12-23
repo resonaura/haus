@@ -7,13 +7,15 @@ import {
   targetEntityIds,
   type HubAutomationsContext,
 } from '../hub-rules-projection.js';
+import type { RunOutcome } from '@haus/core/automation';
 import { enableRule } from './revision.js';
+import { runsOf } from './runs.js';
 
-/** Executes `scene`, `script`, and `automation` service calls against Hub APIs. */
+/** Executes `scene`, `script`, and `automation` service calls against Hub APIs, and says how it went. */
 export async function handleRuleService(
   message: Record<string, unknown>,
   ctx: HubAutomationsContext,
-): Promise<boolean> {
+): Promise<{ readonly runs: readonly RunOutcome[] } | null> {
   const domain = typeof message.domain === 'string' ? message.domain : '';
   const service = typeof message.service === 'string' ? message.service : '';
   const data = isRecord(message.service_data) ? message.service_data : {};
@@ -63,7 +65,7 @@ export async function handleRuleService(
         });
       }
     }
-    return true;
+    return { runs: [] };
   }
 
   const ids = targetEntityIds(message.target);
@@ -71,12 +73,14 @@ export async function handleRuleService(
     const hubIds = ids
       .map((id) => ruleOfEntity(projected, 'sceneByEntity', id))
       .filter((id): id is string => Boolean(id));
-    if (hubIds.length === 0) return false;
+    if (hubIds.length === 0) return null;
+    const answers: unknown[] = [];
     for (const id of hubIds) {
-      await ctx.api(`/api/scenes/${encodeURIComponent(id)}/activate`, { method: 'POST', body: {} });
+      const path = `/api/scenes/${encodeURIComponent(id)}/activate`;
+      answers.push(await ctx.api(path, { method: 'POST', body: {} }));
     }
     await ctx.refresh();
-    return true;
+    return { runs: runsOf(ctx, answers) };
   }
 
   if (domain === 'script') {
@@ -89,19 +93,22 @@ export async function handleRuleService(
           (projected.scriptsById.has(id) ? id : undefined),
       )
       .filter((id): id is string => Boolean(id));
-    if (hubIds.length === 0) return false;
+    if (hubIds.length === 0) return null;
+    const answers: unknown[] = [];
     for (const id of hubIds) {
-      await ctx.api(`/api/scripts/${encodeURIComponent(id)}/execute`, { method: 'POST', body: {} });
+      const path = `/api/scripts/${encodeURIComponent(id)}/execute`;
+      answers.push(await ctx.api(path, { method: 'POST', body: {} }));
     }
     await ctx.refresh();
-    return true;
+    return { runs: runsOf(ctx, answers) };
   }
 
   if (domain === 'automation') {
     const hubIds = ids
       .map((id) => ruleOfEntity(projected, 'automationByEntity', id))
       .filter((id): id is string => Boolean(id));
-    if (hubIds.length === 0) return false;
+    if (hubIds.length === 0) return null;
+    const answers: unknown[] = [];
     for (const id of hubIds) {
       const rule = projected.automationsById.get(id);
       if (!rule) continue;
@@ -114,18 +121,16 @@ export async function handleRuleService(
         throw new Error('automation_import_not_cut_over');
       }
       if (service === 'trigger') {
-        await ctx.api(`/api/automations/${encodeURIComponent(id)}/trigger`, {
-          method: 'POST',
-          body: {},
-        });
+        const path = `/api/automations/${encodeURIComponent(id)}/trigger`;
+        answers.push(await ctx.api(path, { method: 'POST', body: {} }));
       } else if (service === 'toggle' || service === 'turn_on' || service === 'turn_off') {
         if (ctx.isEmbedded?.() && hubIds.length !== 1) throw new Error('unsupported_automation');
         await enableRule(ctx, rule, nextEnabled, message.baseRevision);
       }
     }
     await ctx.refresh();
-    return true;
+    return { runs: runsOf(ctx, answers) };
   }
 
-  return false;
+  return null;
 }

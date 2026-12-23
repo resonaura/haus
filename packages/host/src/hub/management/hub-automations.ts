@@ -5,6 +5,7 @@ import { handleHaRuleManagement } from './hub-ha-rule-management.js';
 import { automationToHaConfig, scriptToHaConfig, toHubTriggerList } from './hub-rule-configs.js';
 import { toHubCondition, toHubStep, toHubTriggers } from './hub-ha-rule-import.js';
 import { handleRuleRpc, searchHubRelated } from './hub-related.js';
+import { handleRunsManagement, runsOf } from './rules/runs.js';
 import { handleRuleService } from './rules/service.js';
 import { writeRule } from './rules/revision.js';
 import {
@@ -102,6 +103,10 @@ export class HubRulesBridge {
     return handleRuleRpc(message, this.ctx());
   }
 
+  runsOf(answers: readonly unknown[]) {
+    return runsOf(this.ctx(), answers);
+  }
+
   callService(message: Record<string, unknown>) {
     return handleRuleService(message, this.ctx());
   }
@@ -126,6 +131,8 @@ export async function handleRuleManagement(
   const method = typeof input.method === 'string' ? input.method.toUpperCase() : 'GET';
   const haRuleManagement = await handleHaRuleManagement(input, ctx);
   if (haRuleManagement.handled) return haRuleManagement;
+  const runs = await handleRunsManagement(input, ctx);
+  if (runs.handled) return runs;
   if (path === 'haus/rules/scenes') {
     if (method !== 'GET') throw new Error('Scene list access is read-only.');
     return { handled: true, result: await ctx.api('/api/scenes') };

@@ -174,7 +174,7 @@ export class HomeRulesManager {
   async triggerAutomation(ruleId: string, signal?: AbortSignal): Promise<ExecutionHistoryRecord> {
     const rule = this.deps.automations.get(ruleId);
     if (!rule) throw new Error('automation_not_found');
-    const raw = await this.deps.automationExecutor.executeScript(
+    const record = await this.deps.automationExecutor.executeScript(
       {
         schemaVersion: 1,
         id: rule.id,
@@ -184,8 +184,8 @@ export class HomeRulesManager {
         steps: rule.actions,
       },
       signal,
+      'automation',
     );
-    const record: ExecutionHistoryRecord = { ...raw, sourceKind: 'automation' };
     this.deps
       .getStatsCollector()
       ?.ingestAutomationExecution(rule.id, record.durationMs, record.status === 'completed');
@@ -209,6 +209,7 @@ export class HomeRulesManager {
     const records = await this.deps.automationEngine.dispatchBatch(canonicalEvents);
     const collector = this.deps.getStatsCollector();
     for (const record of records) {
+      // The engine runs rules with an executor of its own.
       this.deps.automationExecutor.history.record(record);
       collector?.ingestAutomationExecution(
         record.sourceId,

@@ -243,7 +243,7 @@ export class LocalAutomationEngine {
 
     const runAction = async (): Promise<ExecutionHistoryRecord> => {
       try {
-        return await this.executor.executeScript(rule.syntheticScript, ctrl.signal);
+        return await this.executor.executeScript(rule.syntheticScript, ctrl.signal, 'automation');
       } finally {
         const nextActive = (this.activeCountByRule.get(rule.id) ?? 1) - 1;
         if (nextActive <= 0) {

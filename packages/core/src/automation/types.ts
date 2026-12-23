@@ -279,9 +279,17 @@ export interface HausAutomationRule {
 
 // --- Execution & History ---
 
+/** What an action was for. Steps that run in parallel are listed in the order they ended. */
+export interface StepTarget {
+  readonly kind: 'endpoint' | 'scene' | 'script';
+  readonly id: string;
+}
+
 export interface StepExecutionResult {
   readonly stepIndex: number;
   readonly stepType: StepType;
+  /** Not there for a notification, and from a hub older than this field. */
+  readonly target?: StepTarget;
   readonly status: StepStatus;
   readonly durationMs: number;
   readonly error?: string;

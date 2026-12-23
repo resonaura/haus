@@ -9,12 +9,13 @@ import {
 import { colorToken, corners, insets, mixColor, pct, px, transparentColor } from '@kgx/ir';
 import { SolidMaterial } from '@kgx/ir';
 import type { UiStyleSpec } from '@kgx/ir';
-import { Box, Pressable, Row, Text, useKgxUi, useNarrow } from '@kgx/ui';
+import { Box, Pressable, Row, Text, useAdaptive, useKgxUi, useNarrow } from '@kgx/ui';
 import { GlassRim } from '@kgx/ui';
 import { resolveColorToCss } from '@kgx/host';
 import { DeviceTileIconOrb, DeviceTileStateText, DeviceTileWash } from '../devices/tile-effects.js';
 import { buildTileFrameStyle, getDeviceTileTokens } from '../devices/tile-theme.js';
 import { UiIcon } from '../icon.js';
+import type { UiIconName } from '../icons.js';
 
 export interface PortableAutomationItem {
   readonly entityId: string;
@@ -79,6 +80,50 @@ const tileStyles = {
   },
 } satisfies Record<string, UiStyleSpec>;
 
+function QuickButton({
+  id,
+  label,
+  icon,
+  color,
+  onPress,
+}: {
+  readonly id: string;
+  readonly label: string;
+  readonly icon: UiIconName;
+  readonly color: string;
+  readonly onPress: () => void;
+}) {
+  return (
+    <Pressable
+      id={id}
+      ariaLabel={label}
+      stopPropagation
+      onActivate={onPress}
+      style={{
+        layout: {
+          width: px(28),
+          height: px(28),
+          alignItems: 'center',
+          justifyContent: 'center',
+        },
+        cursor: 'pointer',
+        material: new SolidMaterial(mixColor(transparentColor, colorToken('ink'), 0.07)),
+        border: { width: 1, color: mixColor(transparentColor, colorToken('ink'), 0.12) },
+        corners: corners(999, 'round'),
+        transitionMs: 160,
+        states: {
+          hover: {
+            material: new SolidMaterial(mixColor(transparentColor, colorToken('ink'), 0.14)),
+          },
+          pressed: { transform: { scale: 0.9 } },
+        },
+      }}
+    >
+      <UiIcon name={icon} size={12} color={color} />
+    </Pressable>
+  );
+}
+
 /**
  * Monochrome 1:1 DesktopDeviceTile-proportioned automation card:
  * - Top-left orb toggles Active/Paused with spring pop + radial motion-blurred neutral wash.
@@ -91,6 +136,7 @@ export function AutomationTile({
   onEdit,
   onToggle,
   onRun,
+  onHistory,
   onCutover,
 }: {
   readonly item: PortableAutomationItem;
@@ -98,10 +144,12 @@ export function AutomationTile({
   readonly onEdit: (entityId: string) => void;
   readonly onToggle: (entityId: string) => void;
   readonly onRun?: (entityId: string) => void;
+  readonly onHistory?: (item: PortableAutomationItem) => void;
   readonly onCutover: (item: PortableAutomationItem) => void;
 }) {
   const { theme, viewport } = useKgxUi();
   const [hovered, setHovered] = useState(false);
+  const hovers = useAdaptive(({ input }) => input.hover);
   const tokens = getDeviceTileTokens(theme.mode);
   const isActive = item.enabled;
   const deviceColor = tokens.deviceNeutral;
@@ -143,6 +191,8 @@ export function AutomationTile({
       }}
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
+      onFocusCapture={() => setHovered(true)}
+      onBlurCapture={() => setHovered(false)}
       style={{
         layout: {
           display: 'flex',
@@ -190,41 +240,28 @@ export function AutomationTile({
           )}
         />
 
-        {onRun && !item.needsCutover && (
-          <Box style={{ opacity: hovered ? 1 : 0, transitionMs: 160 }}>
-            <Pressable
-              id={`automation-run-${item.entityId}`}
-              ariaLabel={`Run ${item.name} now`}
-              stopPropagation
-              onActivate={() => onRun(item.entityId)}
-              style={{
-                layout: {
-                  width: px(28),
-                  height: px(28),
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                },
-                cursor: 'pointer',
-                material: new SolidMaterial(mixColor(transparentColor, colorToken('ink'), 0.07)),
-                border: {
-                  width: 1,
-                  color: mixColor(transparentColor, colorToken('ink'), 0.12),
-                },
-                corners: corners(999, 'round'),
-                transitionMs: 160,
-                states: {
-                  hover: {
-                    material: new SolidMaterial(
-                      mixColor(transparentColor, colorToken('ink'), 0.14),
-                    ),
-                  },
-                  pressed: { transform: { scale: 0.9 } },
-                },
-              }}
-            >
-              <UiIcon name="play" size={12} color={hovered ? inkCss : mutedCss} />
-            </Pressable>
-          </Box>
+        {!item.needsCutover && (
+          // Without a pointer that hovers there would be nothing to press.
+          <Row gapPx={6} style={{ opacity: hovered || !hovers ? 1 : 0, transitionMs: 160 }}>
+            {onHistory && (
+              <QuickButton
+                id={`automation-history-${item.entityId}`}
+                label={`History of ${item.name}`}
+                icon="clock-3"
+                color={hovered ? inkCss : mutedCss}
+                onPress={() => onHistory(item)}
+              />
+            )}
+            {onRun && (
+              <QuickButton
+                id={`automation-run-${item.entityId}`}
+                label={`Run ${item.name} now`}
+                icon="play"
+                color={hovered ? inkCss : mutedCss}
+                onPress={() => onRun(item.entityId)}
+              />
+            )}
+          </Row>
         )}
       </Box>
 

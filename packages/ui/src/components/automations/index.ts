@@ -11,3 +11,4 @@ export * from './flow-canvas.js';
 export * from './editor-modal.js';
 export * from './editor-screen.js';
 export * from './use-automation-configs.js';
+export * from './run-history.js';

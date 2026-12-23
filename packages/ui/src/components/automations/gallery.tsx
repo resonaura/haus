@@ -30,6 +30,7 @@ export function AutomationsGalleryView({
   onEdit,
   onToggle,
   onRun,
+  onHistory,
   onCutover,
 }: {
   readonly items: readonly PortableAutomationItem[];
@@ -44,6 +45,8 @@ export function AutomationsGalleryView({
   readonly onEdit: (entityId: string) => void;
   readonly onToggle: (entityId: string) => void;
   readonly onRun?: (entityId: string) => void;
+  /** Of one rule, or of everything that ran. */
+  readonly onHistory?: (item?: PortableAutomationItem) => void;
   readonly onCutover: (item: PortableAutomationItem) => void;
 }) {
   const { theme } = useKgxUi();
@@ -126,6 +129,17 @@ export function AutomationsGalleryView({
             >
               <UiIcon name="file-up" size={14} />
               <Text size={12}>Import Home Assistant rules</Text>
+            </KgxButton>
+          )}
+          {onHistory && (
+            <KgxButton
+              id="automations-history"
+              variant="plain"
+              size="sm"
+              onPress={() => onHistory()}
+            >
+              <UiIcon name="clock-3" size={14} />
+              <Text size={12}>History</Text>
             </KgxButton>
           )}
           <KgxButton
@@ -244,6 +258,7 @@ export function AutomationsGalleryView({
               onEdit={onEdit}
               onToggle={onToggle}
               onRun={onRun}
+              onHistory={onHistory}
               onCutover={onCutover}
             />
           ))}

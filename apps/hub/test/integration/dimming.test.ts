@@ -5,15 +5,9 @@
  * reporting, loses the network in the middle, and comes back. What a finger does on the screen is in
  * `packages/client/test/gesture.test.tsx`.
  */
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MobileHome } from '../../../mobile/src/home/contract.js';
-import { createNestApp } from '../../src/nest.js';
-import type { MqttService } from '../../src/mqtt/service.js';
-import { HAUS_MQTT_SERVICE } from '../../src/mqtt/tokens.js';
+import { TestHub } from './support/hub.js';
 import { Lamp } from './support/lamp.js';
 import { Phone } from './support/phone.js';
 
@@ -21,8 +15,7 @@ const level = (percent: number) => Math.round((percent / 100) * 255);
 
 describe('dimming a lamp that talks', () => {
   const phone = new Phone();
-  let directory: string;
-  let app: INestApplication;
+  let hub: TestHub;
   let lamp: Lamp;
   let home: MobileHome;
   const light = () =>
@@ -35,27 +28,14 @@ describe('dimming a lamp that talks', () => {
   const last = () => home.home.commands.getSnapshot().at(-1)?.phase;
 
   beforeAll(async () => {
-    directory = mkdtempSync(join(tmpdir(), 'haus-dimming-'));
-    app = await createNestApp({
-      dataDirectory: directory,
-      env: { ...process.env, HAUS_MQTT_PORT: '0', HAUS_MQTT_ALLOW_ANON: 'true' },
-    });
-    await app.listen(0, '127.0.0.1');
-    const address = app.getHttpServer().address();
-    const origin = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`;
-    lamp = await Lamp.plugIn(app.get<MqttService>(HAUS_MQTT_SERVICE).broker.port, { dims: true });
-    const manager = phone.manager();
-    await manager.pairWithHub(origin);
-    home = phone.open(manager);
-    await home.open();
-    home.setActive(true);
+    hub = await TestHub.open();
+    lamp = await Lamp.plugIn(hub.broker, { dims: true });
+    ({ home } = await hub.letIn(undefined, phone));
   }, 60_000);
 
   afterAll(async () => {
-    home?.close();
     await lamp?.unplug();
-    await app?.close();
-    rmSync(directory, { recursive: true, force: true });
+    await hub?.close();
   }, 60_000);
 
   beforeEach(async () => {

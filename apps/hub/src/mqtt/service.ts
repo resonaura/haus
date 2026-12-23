@@ -484,6 +484,10 @@ export class MqttService implements OnApplicationBootstrap, OnApplicationShutdow
   ) {
     const binding = this.bindings.get(endpointId);
     if (!binding) throw Error('mqtt_endpoint_unavailable');
+    // Its broker says that it is not there. What it was told now it would do when it is back.
+    const found = this.homeService?.devices.getEndpoint(endpointId);
+    if (binding.availability && found?.endpoint.availability === 'offline')
+      throw Error('mqtt_endpoint_offline');
     const messages = buildCommandMessages(binding, capability, command, parameters);
     if (messages.length === 0) throw Error('mqtt_command_unsupported');
     return messages;

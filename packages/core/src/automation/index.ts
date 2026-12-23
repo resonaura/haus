@@ -8,3 +8,4 @@ export * from './compiler.js';
 export * from './engine.js';
 export * from './concurrency.js';
 export * from './history.js';
+export * from './outcome.js';

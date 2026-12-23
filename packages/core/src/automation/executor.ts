@@ -13,6 +13,7 @@ import {
   type ScriptAction,
   type ScriptStep,
   type StepExecutionResult,
+  type StepTarget,
 } from './types.js';
 
 export interface AutomationExecutorEnvironment {
@@ -39,12 +40,13 @@ export interface AutomationExecutorEnvironment {
    * cannot stall scene completion or starve mode="single" automations.
    */
   readonly sceneMemberTimeoutMs?: number;
-  activateScene(sceneId: string, signal?: AbortSignal): Promise<void>;
+  /** Says how the scene ended, if it can. A scene that lost a device is not done. */
+  activateScene(sceneId: string, signal?: AbortSignal): Promise<ExecutionStatus | void>;
   callScript(
     scriptId: string,
     params?: Record<string, unknown>,
     signal?: AbortSignal,
-  ): Promise<void>;
+  ): Promise<ExecutionStatus | void>;
   sendNotification(payload: NotificationActionPayload): Promise<void>;
   now(): Date;
   sleep?(ms: number, signal?: AbortSignal): Promise<void>;
@@ -136,6 +138,19 @@ async function raceSceneMember(
   }
 }
 
+function targetOf(action: ScriptAction): StepTarget | undefined {
+  switch (action.kind) {
+    case 'device_command':
+      return { kind: 'endpoint', id: action.payload.endpointId };
+    case 'activate_scene':
+      return { kind: 'scene', id: action.payload.sceneId };
+    case 'call_script':
+      return { kind: 'script', id: action.payload.scriptId };
+    default:
+      return undefined;
+  }
+}
+
 export class AutomationExecutor {
   constructor(
     private readonly env: AutomationExecutorEnvironment,
@@ -205,6 +220,7 @@ export class AutomationExecutor {
         stepResults[idx] = {
           stepIndex: idx,
           stepType: StepType.Action,
+          target: { kind: 'endpoint', id: member.endpointId },
           status: StepStatus.Completed,
           durationMs: Date.now() - stepStart,
         };
@@ -213,6 +229,7 @@ export class AutomationExecutor {
         stepResults[idx] = {
           stepIndex: idx,
           stepType: StepType.Action,
+          target: { kind: 'endpoint', id: member.endpointId },
           status: StepStatus.Failed,
           durationMs: Date.now() - stepStart,
           error: String(err),
@@ -248,7 +265,11 @@ export class AutomationExecutor {
     return record;
   }
 
-  async executeScript(script: HausScript, signal?: AbortSignal): Promise<ExecutionHistoryRecord> {
+  async executeScript(
+    script: HausScript,
+    signal?: AbortSignal,
+    sourceKind: 'script' | 'automation' = 'script',
+  ): Promise<ExecutionHistoryRecord> {
     const startedAt = this.env.now().toISOString();
     const startTime = Date.now();
     const stepResults: StepExecutionResult[] = [];
@@ -276,7 +297,7 @@ export class AutomationExecutor {
     const record: ExecutionHistoryRecord = {
       executionId: `exec_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       sourceId: script.id,
-      sourceKind: 'script',
+      sourceKind,
       startedAt,
       completedAt,
       durationMs,
@@ -304,18 +325,25 @@ export class AutomationExecutor {
 
       switch (step.type) {
         case 'action': {
+          const target = targetOf(step.action);
           try {
-            await this.runActionWithTimeout(step, signal);
+            const inner = await this.runActionWithTimeout(step, signal);
+            // The scene or script went on without what failed in it, and so does this one.
+            const whole = inner !== ExecutionStatus.Failed && inner !== ExecutionStatus.Partial;
+            if (!whole) onPartial?.(true);
             results.push({
               stepIndex: results.length,
               stepType: StepType.Action,
-              status: StepStatus.Completed,
+              ...(target ? { target } : {}),
+              status: whole ? StepStatus.Completed : StepStatus.Failed,
               durationMs: Date.now() - stepStart,
+              ...(whole ? {} : { error: `${target?.kind ?? 'action'}_${inner}` }),
             });
           } catch (err) {
             results.push({
               stepIndex: results.length,
               stepType: StepType.Action,
+              ...(target ? { target } : {}),
               status: StepStatus.Failed,
               durationMs: Date.now() - stepStart,
               error: String(err),
@@ -361,7 +389,9 @@ export class AutomationExecutor {
           const branchPromises = step.steps.map((subStep) =>
             this.runSteps([subStep], results, signal, onPartial),
           );
-          await Promise.allSettled(branchPromises);
+          const branches = await Promise.allSettled(branchPromises);
+          // One branch does not stop the others, and a run that lost one is not a whole one.
+          if (branches.some(({ status }) => status === 'rejected')) onPartial?.(true);
           break;
         }
         case 'repeat': {
@@ -394,7 +424,10 @@ export class AutomationExecutor {
     }
   }
 
-  private async runActionWithTimeout(step: ActionStep, signal?: AbortSignal): Promise<void> {
+  private async runActionWithTimeout(
+    step: ActionStep,
+    signal?: AbortSignal,
+  ): Promise<ExecutionStatus | void> {
     if (!step.timeoutMs || step.timeoutMs <= 0) {
       return this.dispatchAction(step.action, signal);
     }
@@ -408,14 +441,17 @@ export class AutomationExecutor {
     signal?.addEventListener('abort', onParentAbort, { once: true });
 
     try {
-      await this.dispatchAction(step.action, timeoutCtrl.signal);
+      return await this.dispatchAction(step.action, timeoutCtrl.signal);
     } finally {
       clearTimeout(timeoutTimer);
       signal?.removeEventListener('abort', onParentAbort);
     }
   }
 
-  private async dispatchAction(action: ScriptAction, signal?: AbortSignal): Promise<void> {
+  private async dispatchAction(
+    action: ScriptAction,
+    signal?: AbortSignal,
+  ): Promise<ExecutionStatus | void> {
     if (signal?.aborted) throw new Error('Action was aborted.');
 
     switch (action.kind) {

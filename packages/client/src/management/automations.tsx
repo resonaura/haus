@@ -16,6 +16,7 @@ import {
 } from '@haus/ui/components';
 import { availableAction, type DeviceControl } from '@haus/ha/view/home/actions';
 import { ConnectedConfigEditor } from './config-editor.js';
+import { ConnectedRunHistory } from './runs.js';
 import { buildDesktopEditorCatalog, buildPortableAutomationItems } from './editor-catalog.js';
 
 export function ConnectedAutomationsView({
@@ -46,10 +47,14 @@ export function ConnectedAutomationsView({
     readonly templateId?: string;
   } | null>(null);
   const [importingHa, setImportingHa] = useState(false);
+  const [history, setHistory] = useState<{ readonly item?: PortableAutomationItem }>();
   const [cuttingOver, setCuttingOver] = useState('');
   const [error, setError] = useState('');
   const canManage = Boolean(demo || snapshot.user.is_admin);
   const canImportHa = Boolean(demo || snapshot.config.version === 'haus-hub');
+  // A hub in firmware keeps no history, and Home Assistant has a page of its own for it.
+  const keepsHistory =
+    snapshot.config.version === 'haus-hub' && !snapshot.config.hausConfigRevision;
 
   const catalog = useMemo(() => buildDesktopEditorCatalog(snapshot), [snapshot]);
   const ruleRefs = useMemo(
@@ -139,8 +144,18 @@ export function ConnectedAutomationsView({
                 if (availableAction(snapshot, entityId, 'run')) onControl(entityId, 'run');
               }
         }
+        onHistory={management && keepsHistory ? (item) => setHistory({ item }) : undefined}
         onCutover={handleCutover}
       />
+
+      {history && management && (
+        <ConnectedRunHistory
+          management={management}
+          snapshot={snapshot}
+          rule={history.item && { id: history.item.ruleId, name: history.item.name }}
+          onClose={() => setHistory(undefined)}
+        />
+      )}
 
       {importingHa && (
         <ConnectedHaRulesImportModal

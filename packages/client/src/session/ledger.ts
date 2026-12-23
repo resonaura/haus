@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import type { RunOutcome } from '@haus/core/automation';
 import type { HausAction } from '@haus/ha/types';
 
 /**
@@ -25,6 +26,8 @@ export interface CommandRecord {
   readonly phase: CommandPhase;
   readonly at: number;
   readonly status?: number;
+  /** How the scene or the rule went, from a hub that says so. */
+  readonly runs?: readonly RunOutcome[];
 }
 
 const FINAL = new Set<CommandPhase>([
@@ -94,10 +97,10 @@ export class CommandLedger {
   }
 
   /** Moves a command on. One that already ended keeps its ending. */
-  move(id: number, phase: CommandPhase, status?: number): void {
+  move(id: number, phase: CommandPhase, about: Pick<CommandRecord, 'runs' | 'status'> = {}): void {
     const record = this.records.find((item) => item.id === id);
     if (!record || isSettled(record.phase) || record.phase === phase) return;
-    const next = { ...record, phase, at: this.now(), ...(status === undefined ? {} : { status }) };
+    const next = { ...record, phase, at: this.now(), ...about };
     this.publish(this.records.map((item) => (item === record ? next : item)));
   }
 

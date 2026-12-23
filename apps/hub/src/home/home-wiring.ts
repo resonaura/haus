@@ -155,8 +155,8 @@ export interface HomeWiringDeps {
     params?: Record<string, unknown>,
     dispatch?: boolean,
   ) => Promise<unknown>;
-  readonly activateScene: (id: string, sig?: AbortSignal) => Promise<unknown>;
-  readonly executeScript: (id: string, sig?: AbortSignal) => Promise<unknown>;
+  readonly activateScene: (id: string, sig?: AbortSignal) => Promise<ExecutionHistoryRecord>;
+  readonly executeScript: (id: string, sig?: AbortSignal) => Promise<ExecutionHistoryRecord>;
   readonly operateApp: (
     appId: string,
     op: AppOperation,
@@ -187,8 +187,8 @@ export function initializeHomeRulesAndCluster(deps: HomeWiringDeps) {
         deps.executeDeviceCommand(id, cap, cmd, p, false).then(() => undefined),
       applySceneMember,
       sceneMemberTimeoutMs: 2_500,
-      activateScene: (id, sig) => deps.activateScene(id, sig).then(() => undefined),
-      callScript: (id, _p, sig) => deps.executeScript(id, sig).then(() => undefined),
+      activateScene: (id, sig) => deps.activateScene(id, sig).then(({ status }) => status),
+      callScript: (id, _p, sig) => deps.executeScript(id, sig).then(({ status }) => status),
       sendNotification: async (payload) => {
         deps.notifications.push(payload);
       },

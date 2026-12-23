@@ -27,6 +27,7 @@ import type { HubBrandIconsClient } from '@haus/host/hub/management/hub-brand-ic
 import type { NativeEvent } from '@haus/host/types';
 import { CommandLedger, failedPhase } from './ledger.js';
 import type { LiveNotice } from './live.js';
+import { runNotice, runsIn } from './runs.js';
 import { FULL_RIGHTS, LOOK_ONLY, NOT_YOURS, sameRights, type HomeRights } from './rights.js';
 
 const PREFERENCES_POLL_MS = 15_000;
@@ -411,7 +412,10 @@ export class HomeController {
     const ids = this.commands.send(action.target.entity_id);
     try {
       const answer = await this.requestRpc({ type: 'call_service', ...action });
-      for (const id of ids) this.commands.move(id, 'accepted');
+      const runs = runsIn(answer);
+      for (const id of ids) this.commands.move(id, 'accepted', { runs });
+      const notice = this.state.snapshot && runNotice(runs, this.state.snapshot);
+      if (notice) this.update({ error: notice });
       return answer;
     } catch (error) {
       for (const id of ids) this.commands.move(id, failedPhase(error));

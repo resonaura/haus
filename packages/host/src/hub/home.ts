@@ -292,9 +292,10 @@ export class HubHome {
         (id) => this.rules.getSceneConfig(id)?.id,
         (id) => api(`/api/scenes/${id}/activate`, { method: 'POST', body: {} }),
       );
-      return done({ executions });
+      return done({ executions, runs: this.rules.runsOf(executions) });
     }
-    if (await this.rules.callService(message)) return done();
+    const ran = await this.rules.callService(message);
+    if (ran) return done(ran);
     const { view } = this.state;
     const commands = translateService(view.bindings, message, (id) =>
       view.states.some((state) => state.entity_id === id && state.state === 'on'),

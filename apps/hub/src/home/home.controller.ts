@@ -7,6 +7,7 @@
 
 import {
   BadRequestException,
+  ConflictException,
   Body,
   Controller,
   Delete,
@@ -198,6 +199,7 @@ export class HomeController {
         ].includes(code)
       )
         throw new BadRequestException({ error: code });
+      if (code === 'mqtt_endpoint_offline') throw new ConflictException({ error: code });
       throw error;
     }
   }
