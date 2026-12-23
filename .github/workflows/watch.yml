@@ -40,8 +40,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: gradle/actions/setup-gradle@v5.0.2
+      - uses: gradle/actions/setup-gradle@v6.5.0
         with:
+          # The usual cache is a closed component with terms of its own. This one is open.
+          cache-provider: basic
           gradle-version: '9.4.1'
       - run: gradle -p apps/watch/wear :core:test --no-daemon
 
@@ -60,8 +62,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: gradle/actions/setup-gradle@v5.0.2
+      - uses: gradle/actions/setup-gradle@v6.5.0
         with:
+          # The usual cache is a closed component with terms of its own. This one is open.
+          cache-provider: basic
           gradle-version: '9.4.1'
       - run: pnpm install --frozen-lockfile --filter @haus/watch
       - run: gradle -p apps/watch/wear :app:assembleDebug :app:lintDebug --no-daemon

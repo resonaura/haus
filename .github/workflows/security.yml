@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: actions/dependency-review-action@v4.5.0
+      - uses: actions/dependency-review-action@v5.0.1
         with:
           fail-on-severity: high
 
@@ -90,6 +90,6 @@ jobs:
         with:
           fetch-depth: 0
       - name: Scan for accidentally committed secrets
-        uses: gitleaks/gitleaks-action@v2.3.9
+        uses: gitleaks/gitleaks-action@v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
