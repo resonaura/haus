@@ -11,6 +11,7 @@ import {
   Row,
   Stack,
   Text,
+  useAdaptive,
   useKgxDialogAnimating,
   useKgxDialogClose,
   useKgxDialogClosing,
@@ -26,6 +27,13 @@ import {
 import { CameraCloseButton, CameraToolbar, CameraToolButton } from './toolbar.js';
 import { CameraChromeContrast } from './chrome/contrast.js';
 import { CameraChromeScope, CameraContrastContext } from './chrome/context.js';
+
+/** Below this the picker, the date and the tools do not fit next to each other. */
+const ONE_ROW = 900;
+/** Below this not even the picker and the date do. */
+const TWO_ROWS = 480;
+/** From one row of controls to the next. */
+const ROW = 58;
 
 interface CameraModalViewProps {
   readonly title: string;
@@ -95,6 +103,14 @@ function CameraModalSurface({
 }) {
   const closeDialog = useKgxDialogClose() ?? onClose;
   const closing = useKgxDialogClosing();
+  const { viewport: window } = useKgxUi();
+  const safeTop = useAdaptive((environment) => environment.safeArea.top);
+  const narrow = window.width < ONE_ROW;
+  const side = narrow ? 16 : 24;
+  const top = 20 + safeTop;
+  // The tools keep the corner that a hand looks for them in, and the rest moves under them.
+  const under = narrow ? top + ROW : top;
+  const phone = window.width < TWO_ROWS;
   const animating = useKgxDialogAnimating();
   const dismissDrawersRef = useRef(onDismissDrawers);
   dismissDrawersRef.current = onDismissDrawers;
@@ -198,17 +214,26 @@ function CameraModalSurface({
         )}
 
         {/* Layer 4A: Floating top-left Live/Events control */}
-        <Box style={{ layout: { position: 'absolute', inset: { top: px(20), left: px(24) } } }}>
+        <Box
+          style={{ layout: { position: 'absolute', inset: { top: px(under), left: px(side) } } }}
+        >
           <CameraChromeScope name="view">
             <CameraViewPicker view={view} onChange={onSelectView} />
           </CameraChromeScope>
         </Box>
 
-        {/* Layer 4B: Floating top-center recording date */}
+        {/* Layer 4B: Floating recording date, at the top in the middle or in a row of its own */}
         <Stack
-          align="center"
+          align={phone ? 'start' : narrow ? 'end' : 'center'}
           style={{
-            layout: { position: 'absolute', inset: { top: px(20), left: px(0), right: px(0) } },
+            layout: {
+              position: 'absolute',
+              inset: {
+                top: px(phone ? under + ROW : under),
+                left: px(phone ? side : 0),
+                right: px(narrow ? side : 0),
+              },
+            },
             pointerEvents: 'none',
           }}
         >
@@ -216,7 +241,7 @@ function CameraModalSurface({
         </Stack>
 
         {/* Layer 4C: Floating top-right toolbar + settings + close */}
-        <Box style={{ layout: { position: 'absolute', inset: { top: px(20), right: px(24) } } }}>
+        <Box style={{ layout: { position: 'absolute', inset: { top: px(top), right: px(side) } } }}>
           <>
             <Row align="center" gapPx={10}>
               <CameraToolbar
