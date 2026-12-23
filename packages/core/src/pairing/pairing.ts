@@ -112,11 +112,19 @@ export function validatePairingGrant(
   }
 }
 
+/** Whoever names a grant is let in, so its name cannot be one that somebody can guess. */
+function secretId(): string {
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(24));
+  return `pair-grant-${Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** A client uses its grant at once. One that lies around is worth something to a stranger. */
+const GRANT_TTL_MS = 5 * 60_000;
+
 export class HubPairing {
   private readonly sessions = new Map<string, PairingSessionRecord>();
   private readonly grants = new Map<string, PairingGrant>();
   private sessionCounter = 0;
-  private grantCounter = 0;
 
   createSession(params: {
     hub: HubIdentity;
@@ -202,8 +210,7 @@ export class HubPairing {
       throw Error('invalid_pairing_code');
     }
 
-    this.grantCounter += 1;
-    const grantId = `pair-grant-${this.grantCounter}-${now}`;
+    const grantId = secretId();
     const grant: PairingGrant = {
       grantId,
       hubId: session.hub.hubId,
@@ -253,6 +260,27 @@ export class HubPairing {
       now: options?.now,
     });
     return { ...grant };
+  }
+
+  /**
+   * The grant that was given under this number, once and soon after. What a client sends back with
+   * the number is not looked at: the hub knows whom it let in, and as what.
+   */
+  redeemGrant(
+    grantId: unknown,
+    options?: { expectedHubId?: string; expectedHomeId?: string; now?: number },
+  ): PairingGrant {
+    const known = typeof grantId === 'string' ? this.grants.get(grantId) : undefined;
+    if (!known) throw Error('invalid_pairing_grant');
+    this.grants.delete(known.grantId);
+    const now = options?.now ?? Date.now();
+    if (now - known.issuedAt >= GRANT_TTL_MS) throw Error('grant_expired');
+    validatePairingGrant(known, {
+      expectedHubId: options?.expectedHubId ?? known.hubId,
+      expectedHomeId: options?.expectedHomeId,
+      now,
+    });
+    return known;
   }
 
   getSession(sessionId: string): PairingSessionRecord | undefined {

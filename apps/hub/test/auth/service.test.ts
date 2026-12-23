@@ -50,6 +50,17 @@ describe('Hub Auth Service and HTTP Routes', () => {
     revoked: false,
   };
 
+  /** A client that somebody let in, with its code. */
+  const approved = (service: HubAuthService): PairingGrant => {
+    const { sessionId, challengeCode } = service.createChallenge();
+    const { clientId, clientName, clientRole: role } = validGrant;
+    return service.confirmChallenge({
+      sessionId,
+      challengeCode,
+      client: { clientId, clientName, role },
+    });
+  };
+
   async function withServer(service: HubAuthService, fn: (baseUrl: string) => Promise<void>) {
     const server = createServer(async (req, res) => {
       const url = new URL(req.url ?? '/', 'http://127.0.0.1');
@@ -77,7 +88,7 @@ describe('Hub Auth Service and HTTP Routes', () => {
       const res = await fetch(`${baseUrl}/api/auth/pair`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ grant: validGrant }),
+        body: JSON.stringify({ grant: approved(service) }),
       });
 
       expect(res.status).toBe(200);
@@ -121,7 +132,7 @@ describe('Hub Auth Service and HTTP Routes', () => {
 
   it('resumes active session and rejects expired or revoked session', async () => {
     const { service, setNow } = createTestService(1_000_000);
-    const { credentials } = await service.pair(validGrant);
+    const { credentials } = await service.pair(approved(service));
 
     await withServer(service, async (baseUrl) => {
       // 1. Successful resume
@@ -182,7 +193,7 @@ describe('Hub Auth Service and HTTP Routes', () => {
 
   it('rotates tokens on refresh and invalidates old credentials', async () => {
     const { service, setNow } = createTestService(1_000_000);
-    const { credentials } = await service.pair(validGrant);
+    const { credentials } = await service.pair(approved(service));
 
     await withServer(service, async (baseUrl) => {
       setNow(1_400_000);
@@ -227,7 +238,7 @@ describe('Hub Auth Service and HTTP Routes', () => {
 
   it('logs out and revokes the session', async () => {
     const { service } = createTestService();
-    const { credentials } = await service.pair(validGrant);
+    const { credentials } = await service.pair(approved(service));
 
     await withServer(service, async (baseUrl) => {
       const res = await fetch(`${baseUrl}/api/auth/logout`, {

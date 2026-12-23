@@ -5,9 +5,9 @@ import {
   type HubIdentity,
   type HubIdentityClusterInfo,
   HubPairing,
+  validatePairingGrant,
   type PairingGrant,
   type PairingOffer,
-  validatePairingGrant,
 } from '@haus/core/pairing';
 import {
   type ClientSession,
@@ -348,15 +348,19 @@ export class HubAuthService {
     return toSessionView(session, now);
   }
 
+  /** Lets in a client that was approved here. The grant is looked up and not believed. */
   async pair(
-    grant: PairingGrant,
+    presented: PairingGrant,
     options?: { ttlMs?: number },
   ): Promise<{ session: ClientSessionView; credentials: ClientSessionCredentials }> {
-    validatePairingGrant(grant, {
+    const expected = {
       expectedHubId: this.hubId,
       expectedHomeId: this.homeId,
       now: this.now(),
-    });
+    };
+    // Tells a client that came to the wrong hub, or too late, what is wrong.
+    validatePairingGrant(presented, expected);
+    const grant = this.pairing.redeemGrant(presented.grantId, expected);
     const { session, credentials } = issueSessionFromGrant(grant, this.hubUrl, {
       ttlMs: options?.ttlMs ?? this.config.sessionTtlMs,
       now: this.now(),

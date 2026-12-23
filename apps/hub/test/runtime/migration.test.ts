@@ -44,9 +44,10 @@ it('upgrades an existing paired desktop session, persists trust, preserves activ
   try {
     await service.start();
     if (!auth || !media) throw new Error('fixture_services_missing');
-    const identity = auth.getIdentity(), now = Date.now();
-    const paired = await auth.pair({ grantId: 'fixture-grant', hubId: identity.hubId, homeId: identity.homeId,
-      clientId: 'fixture-existing-client', clientName: 'Existing desktop', clientRole: 'admin', issuedAt: now, expiresAt: now + 60000, revoked: false });
+    const identity = auth.getIdentity();
+    const offer = auth.createChallenge();
+    const paired = await auth.pair(auth.confirmChallenge({ ...offer,
+      client: { clientId: 'fixture-existing-client', clientName: 'Existing desktop', role: 'admin' } }));
     const base = `http://127.0.0.1:${port}`;
     const fixtureFetch: HttpFetch = (input, init) => {
       const url = new URL(input instanceof Request ? input.url : String(input));
