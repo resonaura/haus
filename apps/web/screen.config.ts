@@ -2,6 +2,7 @@
 
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
+import { plainStyles } from './scripts/screen/css.js';
 
 /** The oldest browser of a TV that Haus is made for: Samsung 2022. LG 2022 has 87. */
 export const OLDEST_ENGINE = 'chrome85';
@@ -19,12 +20,19 @@ const ordinaryScript = (): Plugin => ({
       .replace(/<link rel="stylesheet" crossorigin/g, '<link rel="stylesheet"'),
 });
 
+/** KGX resets the styles of the browser with `:where()`, which is newer than the oldest engine. */
+const plainCss = (): Plugin => ({
+  name: 'haus-plain-css',
+  transform: (code) =>
+    code.includes(':where(') ? { code: plainStyles(code), map: null } : undefined,
+});
+
 /** The TV page. The hub serves it at `/tv/index.html`, and the packages for TVs contain it too. */
 export default defineConfig({
   root: 'screen',
   base: './',
   publicDir: false,
-  plugins: [react(), ordinaryScript()],
+  plugins: [react(), plainCss(), ordinaryScript()],
   build: {
     outDir: '../dist/tv',
     emptyOutDir: true,

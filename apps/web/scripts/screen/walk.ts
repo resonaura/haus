@@ -35,7 +35,8 @@ function same(what: string, found: unknown, wanted: unknown): void {
 }
 
 async function begin(platform: keyof typeof AGENTS, before = ''): Promise<Browser> {
-  const browser = await Browser.launch(path ?? '');
+  // Edge on an Xbox keeps a part of the screen for itself.
+  const browser = await Browser.launch(path ?? '', 1920, platform === 'xbox' ? 880 : 1080);
   await browser.send('Emulation.setUserAgentOverride', { userAgent: AGENTS[platform] });
   if (before) await browser.send('Page.addScriptToEvaluateOnNewDocument', { source: before });
   return browser;
@@ -101,9 +102,13 @@ async function atHome(hand: 'remote' | 'pad'): Promise<void> {
     await browser.send('Page.navigate', {
       url: hand === 'pad' ? `${hub.origin}/tv/index.html` : packaged('webos'),
     });
+    await user.seesItem('tv-demo');
+    // A button of the first moment was meant for the page before, and the app ignores it.
+    await wait(600);
     await user.choose('tv-demo');
     await user.seesItem('tv-tab-home');
     await user.isSafe();
+    await user.isStyled();
     const picture = async (page: string) =>
       writeFile(join(pictures, `${hand}-${page}.png`), await browser.picture());
     await wait(300);
@@ -126,6 +131,7 @@ async function atHome(hand: 'remote' | 'pad'): Promise<void> {
     await user.isSafe();
     await wait(300);
     await picture('lamp');
+    await user.isStyled();
     await user.press('back');
     same('focus after the lamp', await user.focused(), 'tv-device-light.corner_lamp');
     await user.press('back');

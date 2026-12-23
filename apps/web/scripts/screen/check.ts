@@ -28,6 +28,11 @@ async function checkPage(folder: string, page: string): Promise<string[]> {
     if (/^(\w+:|\/)/.test(link)) errors.push(`${page} loads ${link}, which is not in the package`);
     else if (!existsSync(join(folder, link)))
       errors.push(`${page} loads ${link}, which is missing`);
+    else if (
+      link.endsWith('.js') &&
+      /:(where|is|has)\(/.test(await readFile(join(folder, link), 'utf8'))
+    )
+      errors.push(`${link} has a selector that Chromium 85 does not know, and drops its rule`);
   }
   return errors;
 }

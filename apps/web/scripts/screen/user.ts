@@ -125,7 +125,10 @@ export class User {
       const across: Button = x > 0 ? 'right' : 'left';
       const along: Button = y > 0 ? 'down' : 'up';
       const row = Math.abs(y) < (here.height + there.height) / 4;
-      for (const way of row ? [across, along] : [along, across]) {
+      const ways = row ? [across, along] : [along, across];
+      // The first way only led in a circle, so somebody would try the other one.
+      if (visited.filter((id) => id === here.id).length > 1) ways.reverse();
+      for (const way of ways) {
         await this.press(way);
         if ((await this.focused()) !== here.id) break;
       }
@@ -138,6 +141,22 @@ export class User {
   async choose(id: string): Promise<void> {
     await this.walkTo(id);
     await this.press('select');
+  }
+
+  /** No button has the looks of the browser, which an engine gives back when it drops a style. */
+  async isStyled(): Promise<void> {
+    const plain = await this.browser.text(`[...document.querySelectorAll('button')]
+      .filter((button) => {
+        const style = getComputedStyle(button);
+        return (
+          style.borderTopStyle === 'outset' ||
+          style.outlineStyle !== 'none' ||
+          style.backgroundColor === 'rgb(239, 239, 239)' ||
+          (button.dataset.kgxKind && style.display !== 'flex')
+        );
+      })
+      .map((button) => button.id)`);
+    if (plain) throw new Error(`These look as the browser made them: ${plain}`);
   }
 
   /** What has the focus is whole on a screen that cuts off its edges. */

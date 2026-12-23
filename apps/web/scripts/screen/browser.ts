@@ -39,7 +39,8 @@ export class Browser {
     });
   }
 
-  static async launch(path: string): Promise<Browser> {
+  /** The page is as big as asked for, whatever bars a browser has, and has the focus as on a TV. */
+  static async launch(path: string, width = 1920, height = 1080): Promise<Browser> {
     const profile = await mkdtemp(join(tmpdir(), 'haus-screen-'));
     const child = spawn(
       path,
@@ -47,7 +48,6 @@ export class Browser {
         '--headless',
         '--remote-debugging-port=0',
         `--user-data-dir=${profile}`,
-        '--window-size=1920,1080',
         '--no-first-run',
         '--no-default-browser-check',
         '--disable-gpu',
@@ -91,6 +91,13 @@ export class Browser {
       const browser = new Browser(socket, version, stop);
       await browser.send('Page.enable');
       await browser.send('Runtime.enable');
+      await browser.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+      await browser.send('Emulation.setDeviceMetricsOverride', {
+        width,
+        height,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
       return browser;
     } catch (error) {
       await stop();
