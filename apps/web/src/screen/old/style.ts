@@ -1,0 +1,63 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
+
+/**
+ * Sets styles in the words that the engine knows. It asks the engine for each of them, so one that
+ * knows today's words gets exactly those. The build lets React set its styles through here.
+ */
+const sample = document.createElement('div').style;
+const names: Record<string, string> = {};
+
+/** `flexDirection`, or `webkitFlexDirection` where only that is known. */
+export function nameOf(name: string): string {
+  const known = names[name];
+  if (known) return known;
+  const old = `webkit${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+  return (names[name] = !(name in sample) && old in sample ? old : name);
+}
+
+function takes(name: 'display', value: string): boolean {
+  sample[name] = '';
+  sample[name] = value;
+  return sample[name] === value;
+}
+const FLEX = takes('display', 'flex') ? '' : '-webkit-';
+
+function valueOf(name: string, value: string): string {
+  if (name === 'display' && /^(inline-)?flex$/.test(value)) return FLEX + value;
+  // A list with one unknown name is dropped as a whole.
+  if (name.startsWith('transition') && nameOf('transform') !== 'transform')
+    return value.replace(/(^|[\s,])transform\b/g, '$1-webkit-transform');
+  return value;
+}
+
+/** Whether the space between the parts of a flexible box is left to `gap.ts`. */
+export const lacksGap = ((): boolean => {
+  const box = document.createElement('div');
+  box.style.cssText = 'display:flex;flex-direction:column;position:absolute;row-gap:1px';
+  box.appendChild(document.createElement('div'));
+  box.appendChild(document.createElement('div'));
+  document.documentElement.appendChild(box);
+  const { scrollHeight } = box;
+  document.documentElement.removeChild(box);
+  return scrollHeight !== 1;
+})();
+
+/**
+ * The number is kept in two properties of columns of text, which every engine reads and which do
+ * nothing in a flexible box.
+ */
+export const ACROSS = 'webkitColumnGap';
+export const DOWN = 'webkitColumnWidth';
+
+function setStyle(style: CSSStyleDeclaration, name: string, value: string): void {
+  if (lacksGap && (name === 'gap' || name === 'columnGap' || name === 'rowGap')) {
+    if (name !== 'rowGap') Reflect.set(style, ACROSS, value);
+    if (name !== 'columnGap') Reflect.set(style, DOWN, value);
+    // A grid had the same thing under another name since Chromium 57.
+    if (name === 'gap') style.setProperty('grid-gap', value);
+    return;
+  }
+  Reflect.set(style, nameOf(name), valueOf(name, value));
+}
+
+Object.assign(window, { hausStyle: setStyle });

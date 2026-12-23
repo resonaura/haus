@@ -121,11 +121,15 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install --yes -qq --no-install-recommends xvfb fonts-liberation fontconfig \
             libgconf-2-4 libgtk2.0-0 libgtk-3-0 libnss3 libxss1 libxtst6 libasound2 libcups2 libatk-bridge2.0-0 libgbm1 >/dev/null
-          # The browsers before 2014 ask for libraries by the names of then.
-          sudo ln -sf /lib/x86_64-linux-gnu/libudev.so.1 /lib/x86_64-linux-gnu/libudev.so.0
+          # The browsers before 2015 ask for libraries of then.
+          curl --fail --silent --show-error --retry 3 --output "$RUNNER_TEMP/gcrypt.deb" \
+            http://archive.ubuntu.com/ubuntu/pool/main/libg/libgcrypt11/libgcrypt11_1.5.3-2ubuntu4.6_amd64.deb
+          dpkg-deb --extract "$RUNNER_TEMP/gcrypt.deb" "$RUNNER_TEMP/then"
+          ln -s /lib/x86_64-linux-gnu/libudev.so.1 "$RUNNER_TEMP/then/lib/x86_64-linux-gnu/libudev.so.0"
+          echo "LD_LIBRARY_PATH=$RUNNER_TEMP/then/lib/x86_64-linux-gnu" >> "$GITHUB_ENV"
           bin=$(find "$RUNNER_TEMP/engine" -type f \( -name chrome -o -name phantomjs \) | head -1)
           chmod +x "$bin"
-          ldd "$bin" | grep 'not found' || true
+          LD_LIBRARY_PATH="$RUNNER_TEMP/then/lib/x86_64-linux-gnu" ldd "$bin" | grep 'not found' || true
           echo "BIN=$bin" >> "$GITHUB_ENV"
       - name: Walk through the TV view
         run: xvfb-run -a -s '-screen 0 1920x1080x24' node apps/web/scripts/screen/walk.ts "$BIN" "$ENGINE" tv-old

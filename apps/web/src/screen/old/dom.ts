@@ -50,6 +50,28 @@ if (!('isConnected' in Node.prototype))
     },
   });
 
+/** A box had only its sides before Chromium 61, and the focus asks for `x` and `y`. */
+const box: object = Object.getPrototypeOf(document.documentElement.getBoundingClientRect());
+for (const [name, side] of [
+  ['x', 'left'],
+  ['y', 'top'],
+] as const)
+  if (!(name in box))
+    Object.defineProperty(box, name, {
+      configurable: true,
+      get(this: DOMRect) {
+        return this[side];
+      },
+    });
+
+/** Before Chromium 83 a button lets its parts be as wide as their text. */
+const narrow = document.createElement('style');
+narrow.textContent = 'button > * { max-width: 100%; }';
+document.head.appendChild(narrow);
+
+if (!('MutationObserver' in window))
+  Object.assign(window, { MutationObserver: Reflect.get(window, 'WebKitMutationObserver') });
+
 /** Moves what scrolls around the element, so that it is in the middle, or only just in sight. */
 function bring(node: Element, centered: boolean): void {
   for (let around = node.parentElement; around; around = around.parentElement) {

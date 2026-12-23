@@ -15,7 +15,7 @@ const NAMES: Readonly<Record<number, string>> = {
 
 /** A key event with a name of its own. It is no real key, so it has no number either. */
 function namedKeyEvent(type: string, init: KeyboardEventInit = {}): Event {
-  const event = document.createEvent('Event');
+  const event = document.createEvent('KeyboardEvent');
   event.initEvent(type, init.bubbles ?? false, init.cancelable ?? false);
   const { key = '', code = '', repeat = false, shiftKey = false, ctrlKey = false } = init;
   const parts = { key, code, repeat, shiftKey, ctrlKey, altKey: false, metaKey: false, keyCode: 0 };
@@ -30,6 +30,7 @@ if (!('key' in KeyboardEvent.prototype)) {
       return NAMES[this.keyCode] ?? 'Unidentified';
     },
   });
+  namedKeyEvent.prototype = KeyboardEvent.prototype;
   Object.assign(window, { KeyboardEvent: namedKeyEvent });
 }
 

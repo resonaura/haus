@@ -3,12 +3,25 @@
 import { describe, expect, it } from 'vitest';
 import { newerSelectors, newerSyntax } from '../../scripts/screen/age.js';
 import { toEs5 } from '../../scripts/screen/es5.js';
+import { lineEnds } from '../../src/screen/old/lines.js';
+
+describe('lines of a box without gap', () => {
+  it('leaves no space after the last part, so as many fit as with gap', () => {
+    // Five cards of 324 with four spaces of 26 are 1724 wide.
+    expect(lineEnds(Array(7).fill(324), 1728, 26)).toEqual([4, 6]);
+    expect(lineEnds(Array(7).fill(324), 1723, 26)).toEqual([3, 6]);
+    expect(lineEnds([], 100, 10)).toEqual([]);
+  });
+});
 
 describe('the build for older TVs', () => {
   it('finds what stops a script or drops a style', () => {
     expect(newerSyntax('var a = 1;')).toBeUndefined();
     expect(newerSyntax('const a = () => 1;')).toBeTruthy();
-    expect(newerSelectors('"*:focus, *:focus-within { a: b }"')).toEqual([':focus-within']);
+    expect(newerSelectors('"*:focus, *:focus-within { a: b }"')).toEqual([
+      '*:focus, *:focus-within',
+    ]);
+    expect(newerSelectors('"a:focus-visible { b: c }"')).toEqual([]);
     // The compiler leaves such things, and they are no selectors.
     expect(newerSelectors('switch(a){case 5:is(t);var r={}}')).toEqual([]);
   });

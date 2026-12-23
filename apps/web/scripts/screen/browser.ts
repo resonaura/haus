@@ -55,6 +55,7 @@ export class Browser implements Screen {
     { done(value: Fields): void; fail(error: Error): void }
   >();
   private readonly heard: string[] = [];
+  private isOld = false;
   closed = false;
 
   private readonly socket: WebSocket;
@@ -140,6 +141,8 @@ export class Browser implements Screen {
       const browser = new Browser(socket, name, stop);
       await browser.send('Page.enable');
       await browser.send('Runtime.enable');
+      browser.isOld = version < FIRST_HEADLESS;
+      if (browser.isOld) await browser.may('Console.enable');
       if (before) await browser.send('Page.addScriptToEvaluateOnNewDocument', { source: before });
       await browser.may('Emulation.setFocusEmulationEnabled', { enabled: true });
       if (version >= FIRST_HEADLESS)
@@ -170,6 +173,10 @@ export class Browser implements Screen {
       else waiting?.done(message.result ?? {});
     } else if (message.method === 'Runtime.exceptionThrown') {
       this.heard.push(JSON.stringify(message.params?.exceptionDetails).slice(0, 600));
+    } else if (message.method === 'Console.messageAdded') {
+      // The way of before Chromium 59. Later ones say the same again in the other way.
+      const { level, text } = Object(message.params?.message);
+      if (level === 'error' && this.isOld) this.heard.push(String(text).slice(0, 600));
     } else if (message.method === 'Runtime.consoleAPICalled' && message.params?.type === 'error') {
       this.heard.push(JSON.stringify(message.params.args).slice(0, 600));
     }

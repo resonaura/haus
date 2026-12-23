@@ -11,6 +11,13 @@ page.onError = function (message, trace) {
   complaints.push(message + ' ' + JSON.stringify(trace).slice(0, 400));
 };
 
+page.onConsoleMessage = function (message) {
+  if (/error|warn/i.test(message)) complaints.push('console: ' + message.slice(0, 600));
+};
+page.onResourceError = function (error) {
+  complaints.push('load: ' + error.url + ' ' + error.errorString);
+};
+
 function act(ask) {
   if (ask.act === 'open') page.open(ask.url);
   else if (ask.act === 'read')

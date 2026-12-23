@@ -17,11 +17,15 @@ export function newerSyntax(script: string): string | undefined {
   }
 }
 
-/** Selectors in the text of a script whose unknown name costs the whole rule. */
+/** Selectors in the text of a script whose unknown name costs a rule that others need too. */
 export const newerSelectors = (script: string): string[] => [
-  ...new Set(
-    script.match(/:(where|is|has)\((?=[^{}`;]*\{)|:focus-(within|visible)(?=[^{}`;()]*\{)/g) ?? [],
-  ),
+  ...new Set([
+    ...(script.match(/:(where|is|has)\((?=[^{}`;]*\{)/g) ?? []),
+    // On its own such a rule is lost alone. In a list it takes the others along.
+    ...(script.match(/[^{}`;"']*:focus-(within|visible)[^{}`;"']*\{/g) ?? [])
+      .filter((rule) => rule.includes(','))
+      .map((rule) => rule.slice(0, -1).trim()),
+  ]),
 ];
 
 if (process.argv[1] === import.meta.filename) {
