@@ -10,7 +10,10 @@
   },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "vite build",
+    "build": "vite build && pnpm build:screen",
+    "build:screen": "vite build --config screen.config.ts",
+    "screen:pack": "node scripts/screen/pack.ts",
+    "screen:walk": "node scripts/screen/walk.ts",
     "preview": "vite preview --host 127.0.0.1",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
