@@ -294,8 +294,6 @@ jobs:
           install -m 644 "$engine/LICENSE" "$preview_dir/THIRD_PARTY_NOTICES/KazumiGX-Apache-2.0.txt"
           install -m 644 "$engine/LICENSE-RUNTIME-APACHE" \
             "$preview_dir/THIRD_PARTY_NOTICES/KazumiGX-runtime-Apache-2.0.txt"
-          install -m 644 "$engine/LICENSE-RUNTIME-GPL" \
-            "$preview_dir/THIRD_PARTY_NOTICES/KazumiGX-runtime-GPL-3.0.txt"
           install -m 644 "$engine/THIRD_PARTY_NOTICES.md" \
             "$preview_dir/THIRD_PARTY_NOTICES/KazumiGX-notices.md"
           tar -czf "$RUNNER_TEMP/gpui-preview-$PREVIEW_PLATFORM-$PREVIEW_ARCH.tar.gz" -C "$preview_dir" .

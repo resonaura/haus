@@ -339,10 +339,6 @@ function main(): void {
     engine.runtimeApacheLicense,
     join(stageRoot, 'THIRD_PARTY_NOTICES/KazumiGX-runtime-Apache-2.0.txt'),
   );
-  copyFileSync(
-    engine.runtimeGplLicense,
-    join(stageRoot, 'THIRD_PARTY_NOTICES/KazumiGX-runtime-GPL-3.0.txt'),
-  );
   writeFileSync(
     join(stageRoot, readmeName),
     buildReadme(version, opts.arch, opts.target, exeName),

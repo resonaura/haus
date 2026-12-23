@@ -32,7 +32,6 @@ export function kgxLegacyPaths(repoRoot: string) {
     verifyXp: resolve(root, 'packages/hosts/legacy/verify/verify-pe-xp.mjs'),
     engineLicense: resolve(root, 'crates/engine/LICENSE'),
     runtimeApacheLicense: resolve(root, 'crates/engine/runtime/LICENSE-APACHE'),
-    runtimeGplLicense: resolve(root, 'crates/engine/runtime/LICENSE-GPL'),
   };
 }
 
