@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov.
 name: Watch apps
 
-# Builds and tests only. Nothing is signed, published or put on a watch.
+# Builds the apps, starts them on an emulator and a simulator, and keeps pictures. Nothing is signed,
+# published or put on a watch.
 on:
   workflow_dispatch:
   pull_request:
@@ -74,6 +75,26 @@ jobs:
           name: haus-wear-debug
           path: apps/watch/wear/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+      - name: Let the emulator use the processor of the runner
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Start it on a round watch and walk it with the crown
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: android-wear
+          arch: x86_64
+          profile: wearos_large_round
+          disable-animations: false
+          script: node apps/watch/e2e/wear.ts apps/watch/wear/app/build/outputs/apk/debug/app-debug.apk e2e-results
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: haus-wear-walk
+          path: e2e-results/
+          if-no-files-found: warn
 
   watchos:
     needs: swift-core
@@ -101,3 +122,11 @@ jobs:
           build -project Pods/Pods.xcodeproj -target Pods-HausWatch -target Pods-HausWatchFace
           build -project Haus.xcodeproj -target HausWatch
           test -d "$RUNNER_TEMP/watch/Debug-watchsimulator/HausWatch.app/PlugIns/HausWatchFace.appex"
+      - name: Start it on a simulator
+        run: node apps/watch/e2e/apple.ts "$RUNNER_TEMP/watch/Debug-watchsimulator/HausWatch.app" e2e-results
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: haus-watchos-walk
+          path: e2e-results/
+          if-no-files-found: warn
