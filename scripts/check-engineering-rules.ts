@@ -225,7 +225,10 @@ async function walk(directory: string): Promise<string[]> {
   return files;
 }
 
-async function scanDirectories(rootDir: string): Promise<Record<string, number>> {
+async function scanDirectories(
+  rootDir: string,
+  ignored: readonly string[],
+): Promise<Record<string, number>> {
   const dirCounts: Record<string, number> = {};
   async function visit(dir: string): Promise<void> {
     const entries = await readdir(dir, { withFileTypes: true });
@@ -234,6 +237,7 @@ async function scanDirectories(rootDir: string): Promise<Record<string, number>>
       if (EXCLUDED_DIRS.has(entry.name)) continue;
       const full = resolve(dir, entry.name);
       if (entry.isDirectory()) {
+        if (ignored.includes(`${relative(rootDir, full).replaceAll('\\', '/')}/`)) continue;
         await visit(full);
       } else if (!isSystemMetadataFile(entry.name)) {
         fileCount++;
@@ -340,7 +344,7 @@ async function main(): Promise<void> {
   // ---------------------------------------------------------
   // 3. Directory Cleanliness & File Count Limits (Max 25 files)
   // ---------------------------------------------------------
-  const dirCounts = await scanDirectories(resolve('.'));
+  const dirCounts = await scanDirectories(resolve('.'), ignored);
   let inspectedDirCount = 0;
 
   for (const [dir, count] of Object.entries(dirCounts)) {
