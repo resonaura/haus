@@ -1,0 +1,69 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
+
+/** Before Chromium 51 a key event has a number and no name, also when the page makes it itself. */
+const NAMES: Readonly<Record<number, string>> = {
+  8: 'Backspace',
+  9: 'Tab',
+  13: 'Enter',
+  27: 'Escape',
+  32: ' ',
+  37: 'ArrowLeft',
+  38: 'ArrowUp',
+  39: 'ArrowRight',
+  40: 'ArrowDown',
+};
+
+/** A key event with a name of its own. It is no real key, so it has no number either. */
+function namedKeyEvent(type: string, init: KeyboardEventInit = {}): Event {
+  const event = document.createEvent('Event');
+  event.initEvent(type, init.bubbles ?? false, init.cancelable ?? false);
+  const { key = '', code = '', repeat = false, shiftKey = false, ctrlKey = false } = init;
+  const parts = { key, code, repeat, shiftKey, ctrlKey, altKey: false, metaKey: false, keyCode: 0 };
+  for (const [name, value] of Object.entries(parts)) Object.defineProperty(event, name, { value });
+  return event;
+}
+
+if (!('key' in KeyboardEvent.prototype)) {
+  Object.defineProperty(KeyboardEvent.prototype, 'key', {
+    configurable: true,
+    get(this: KeyboardEvent) {
+      return NAMES[this.keyCode] ?? 'Unidentified';
+    },
+  });
+  Object.assign(window, { KeyboardEvent: namedKeyEvent });
+}
+
+/** Before Chromium 49 an object in the third place means "on the way down". */
+function readsOptions(): boolean {
+  let read = false;
+  const options = Object.defineProperty({}, 'capture', {
+    get() {
+      read = true;
+      return false;
+    },
+  });
+  window.addEventListener('haus-options', () => undefined, options);
+  return read;
+}
+if (!readsOptions()) {
+  const { addEventListener, removeEventListener } = EventTarget.prototype;
+  const down = (options: unknown): boolean =>
+    typeof options === 'object' && options !== null
+      ? Boolean(Reflect.get(options, 'capture'))
+      : Boolean(options);
+  EventTarget.prototype.addEventListener = function (type, listener, options) {
+    const once = typeof options === 'object' && options.once;
+    if (!once || typeof listener !== 'function')
+      return addEventListener.call(this, type, listener, down(options));
+    const first = (event: Event) => {
+      removeEventListener.call(this, type, first, down(options));
+      listener.call(this, event);
+    };
+    return addEventListener.call(this, type, first, down(options));
+  };
+  EventTarget.prototype.removeEventListener = function (type, listener, options) {
+    removeEventListener.call(this, type, listener, down(options));
+  };
+}
+
+export {};

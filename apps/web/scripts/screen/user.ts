@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { wait, type Browser } from './browser.ts';
+import { wait, type Screen } from './browser.ts';
 
 export type Button = 'up' | 'down' | 'left' | 'right' | 'select' | 'back';
 type Box = {
@@ -40,11 +40,20 @@ export const FAKE_PAD = `(() => {
 
 /** Somebody in front of the TV. They have a few buttons, and no pointer and no keyboard. */
 export class User {
-  private readonly browser: Browser;
+  private readonly browser: Screen;
   private readonly hand: 'remote' | 'pad';
   private readonly backCode: number;
 
-  constructor(browser: Browser, hand: 'remote' | 'pad', backCode = 27) {
+  /** What has the focus, in the page's own words. */
+  private readonly focus: string;
+
+  constructor(
+    browser: Screen,
+    hand: 'remote' | 'pad',
+    backCode = 27,
+    focus = 'document.activeElement',
+  ) {
+    this.focus = focus;
     this.browser = browser;
     this.hand = hand;
     this.backCode = backCode;
@@ -64,33 +73,30 @@ export class User {
     await this.down('select');
     if (this.hand === 'remote') {
       await wait(400);
-      await this.key('select', 'rawKeyDown', true);
+      await this.key('select', true, true);
     } else await wait(700);
     await this.up('select');
     await wait(120);
   }
 
   private down = (button: Button) =>
-    this.hand === 'pad' ? this.pad(button, true) : this.key(button, 'keyDown');
+    this.hand === 'pad' ? this.pad(button, true) : this.key(button, true);
   private up = (button: Button) =>
-    this.hand === 'pad' ? this.pad(button, false) : this.key(button, 'keyUp');
+    this.hand === 'pad' ? this.pad(button, false) : this.key(button, false);
 
   private async pad(button: Button, pressed: boolean): Promise<void> {
     await this.browser.text(`(window.hausPad.buttons[${PAD[button]}].pressed = ${pressed})`);
   }
 
-  private async key(button: Button, type: string, autoRepeat = false): Promise<void> {
-    const [key, code] = button === 'back' ? (['GoBack', this.backCode] as const) : CODES[button];
-    await this.browser.send('Input.dispatchKeyEvent', {
-      type: button === 'select' || type === 'keyUp' ? type : 'rawKeyDown',
-      key: this.backCode === 27 && button === 'back' ? 'Escape' : key,
-      windowsVirtualKeyCode: code,
-      autoRepeat,
-      ...(button === 'select' && type === 'keyDown' ? { text: '\r' } : {}),
-    });
+  private async key(button: Button, down: boolean, again = false): Promise<void> {
+    const [name, code] =
+      button === 'back'
+        ? ([this.backCode === 27 ? 'Escape' : 'GoBack', this.backCode] as const)
+        : CODES[button];
+    await this.browser.key({ name, code, again }, down);
   }
 
-  focused = (): Promise<string> => this.browser.text("document.activeElement?.id ?? ''");
+  focused = (): Promise<string> => this.browser.text(`(${this.focus} || { id: '' }).id`);
 
   async until(what: string, expression: string): Promise<void> {
     for (let look = 0; look < 100; look++) {
@@ -103,12 +109,12 @@ export class User {
   }
 
   sees = (words: string) =>
-    this.until(`"${words}"`, `document.body.innerText.includes(${JSON.stringify(words)})`);
+    this.until(`"${words}"`, `document.body.innerText.indexOf(${JSON.stringify(words)}) >= 0`);
   seesItem = (id: string) => this.until(id, `document.getElementById(${JSON.stringify(id)})`);
 
   private box = (expression: string): Promise<Box> =>
     this.browser.read(
-      `(() => { const node = ${expression}; if (!node) return null; const { x, y, width, height } = node.getBoundingClientRect(); return { id: node.id, x: x + width / 2, y: y + height / 2, width, height }; })()`,
+      `(function () { var node = ${expression}; if (!node) return null; var box = node.getBoundingClientRect(); return { id: node.id, x: box.left + box.width / 2, y: box.top + box.height / 2, width: box.width, height: box.height }; })()`,
       isBox,
     );
 
@@ -117,7 +123,7 @@ export class User {
     await this.seesItem(id);
     const visited: string[] = [];
     for (let step = 0; step < 60; step++) {
-      const here = await this.box('document.activeElement');
+      const here = await this.box(this.focus);
       if (here.id === id) return;
       visited.push(here.id);
       const there = await this.box(`document.getElementById(${JSON.stringify(id)})`);
@@ -145,25 +151,25 @@ export class User {
 
   /** No button has the looks of the browser, which an engine gives back when it drops a style. */
   async isStyled(): Promise<void> {
-    const plain = await this.browser.text(`[...document.querySelectorAll('button')]
-      .filter((button) => {
-        const style = getComputedStyle(button);
+    const plain = await this.browser.text(`[].slice.call(document.querySelectorAll('button'))
+      .filter(function (button) {
+        var style = getComputedStyle(button);
         return (
           style.borderTopStyle === 'outset' ||
           style.outlineStyle !== 'none' ||
           style.backgroundColor === 'rgb(239, 239, 239)' ||
-          (button.dataset.kgxKind && style.display !== 'flex')
+          (button.getAttribute('data-kgx-kind') && !/flex$/.test(style.display))
         );
       })
-      .map((button) => button.id)`);
+      .map(function (button) { return button.id; })`);
     if (plain) throw new Error(`These look as the browser made them: ${plain}`);
   }
 
   /** What has the focus is whole on a screen that cuts off its edges. */
   async isSafe(): Promise<void> {
-    const box = await this.box('document.activeElement');
+    const box = await this.box(this.focus);
     const size = await this.browser.read(
-      '({ x: innerWidth, y: innerHeight, id: "", width: 0, height: 0 })',
+      '({ x: window.innerWidth, y: window.innerHeight, id: "", width: 0, height: 0 })',
       isBox,
     );
     const edge = 0.025;

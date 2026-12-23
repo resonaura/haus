@@ -30,7 +30,7 @@ async function checkPage(folder: string, page: string): Promise<string[]> {
       errors.push(`${page} loads ${link}, which is missing`);
     else if (
       link.endsWith('.js') &&
-      /:(where|is|has)\(/.test(await readFile(join(folder, link), 'utf8'))
+      /:(where|is|has)\([^{}`;]*\{/.test(await readFile(join(folder, link), 'utf8'))
     )
       errors.push(`${link} has a selector that Chromium 85 does not know, and drops its rule`);
   }

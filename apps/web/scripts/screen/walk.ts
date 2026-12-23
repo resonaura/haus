@@ -16,8 +16,8 @@ import { FAKE_PAD, User } from './user.ts';
 const HEAP_BUDGET = 32 * 1024 * 1024;
 
 const web = resolve(import.meta.dirname, '../..');
-const [path, name = 'browser'] = process.argv.slice(2);
-if (!path) throw new Error('Usage: walk.ts <browser> [name of the folder for pictures]');
+const [path, name = 'browser', page = 'tv'] = process.argv.slice(2);
+if (!path) throw new Error('Usage: walk.ts <browser> [folder for pictures] [tv or tv-old]');
 const pictures = join(web, 'dist/screen/pictures', name);
 await mkdir(pictures, { recursive: true });
 
@@ -36,8 +36,8 @@ function same(what: string, found: unknown, wanted: unknown): void {
 
 async function begin(platform: keyof typeof AGENTS, before = ''): Promise<Browser> {
   // Edge on an Xbox keeps a part of the screen for itself.
-  const browser = await Browser.launch(path ?? '', 1920, platform === 'xbox' ? 880 : 1080);
-  await browser.send('Emulation.setUserAgentOverride', { userAgent: AGENTS[platform] });
+  const height = platform === 'xbox' ? 880 : 1080;
+  const browser = await Browser.launch(path ?? '', 1920, height, AGENTS[platform]);
   if (before) await browser.send('Page.addScriptToEvaluateOnNewDocument', { source: before });
   return browser;
 }
@@ -57,7 +57,7 @@ async function comingIn(platform: 'webos' | 'tizen'): Promise<void> {
   );
   try {
     const user = new User(browser, 'remote', platform === 'webos' ? 461 : 10009);
-    await browser.send('Page.navigate', { url: packaged(platform) });
+    await browser.open(packaged(platform));
     await user.sees('Connect your home');
     await user.choose('tv-address');
     for (const sign of hub.address) await user.choose(`tv-key-${sign}`);
@@ -86,7 +86,27 @@ async function comingIn(platform: 'webos' | 'tizen'): Promise<void> {
     await user.sees('Leave Haus?');
     await user.choose('tv-leave-exit');
     await user.until('the end of the app', "document.title === 'closed'");
-    same('complaints', browser.complaints, []);
+    same('complaints', await browser.complaints(), []);
+  } finally {
+    await browser.close();
+    hub.close();
+  }
+}
+
+/** The build for older TVs has no package, so it is opened in the browser of the TV. */
+async function atTheDoor(): Promise<void> {
+  const hub = await openStandIn(join(web, 'dist'));
+  const browser = await begin('webos');
+  try {
+    const user = new User(browser, 'remote', 461);
+    await browser.open(`${hub.origin}/${page}/index.html`);
+    await user.sees('Our home');
+    await user.choose('tv-server-here');
+    await user.sees('Let this TV into Our home');
+    await writeFile(join(pictures, 'code.png'), await browser.picture());
+    for (const sign of PHONE_CODE) await user.choose(`tv-key-${sign}`);
+    await user.sees('did not match');
+    same('complaints', await browser.complaints(), []);
   } finally {
     await browser.close();
     hub.close();
@@ -95,13 +115,12 @@ async function comingIn(platform: 'webos' | 'tizen'): Promise<void> {
 
 /** Every page of the demo home, a lamp, a door that asks, and how much memory it all took. */
 async function atHome(hand: 'remote' | 'pad'): Promise<void> {
+  const fromPackage = hand === 'remote' && page === 'tv';
   const hub = await openStandIn(join(web, 'dist'));
   const browser = await begin(hand === 'pad' ? 'xbox' : 'webos', hand === 'pad' ? FAKE_PAD : '');
   try {
     const user = new User(browser, hand, 461);
-    await browser.send('Page.navigate', {
-      url: hand === 'pad' ? `${hub.origin}/tv/index.html` : packaged('webos'),
-    });
+    await browser.open(fromPackage ? packaged('webos') : `${hub.origin}/${page}/index.html`);
     await user.seesItem('tv-demo');
     // A button of the first moment was meant for the page before, and the app ignores it.
     await wait(600);
@@ -109,8 +128,8 @@ async function atHome(hand: 'remote' | 'pad'): Promise<void> {
     await user.seesItem('tv-tab-home');
     await user.isSafe();
     await user.isStyled();
-    const picture = async (page: string) =>
-      writeFile(join(pictures, `${hand}-${page}.png`), await browser.picture());
+    const picture = async (of: string) =>
+      writeFile(join(pictures, `${hand}-${of}.png`), await browser.picture());
     await wait(300);
     await picture('home');
 
@@ -146,29 +165,32 @@ async function atHome(hand: 'remote' | 'pad'): Promise<void> {
     await user.press('back', 'back', 'back', 'back');
     same('focus after everything', await user.focused(), 'tv-tab-rooms');
 
-    for (const page of ['scenes', 'cameras', 'settings']) {
-      await user.walkTo(`tv-tab-${page}`);
+    for (const tab of ['scenes', 'cameras', 'settings']) {
+      await user.walkTo(`tv-tab-${tab}`);
       await wait(400);
       await user.press('down');
       await user.isSafe();
       await wait(200);
-      await picture(page);
+      await picture(tab);
       await user.press('back');
-      same(`focus after ${page}`, await user.focused(), `tv-tab-${page}`);
+      same(`focus after ${tab}`, await user.focused(), `tv-tab-${tab}`);
     }
     // On the tabs Back leaves the app. A console's browser has nothing behind the page.
     await user.press('back');
     await wait(300);
-    if (hand === 'remote') await user.sees('Leave Haus?');
-    else same('focus after Back on a console', await user.focused(), 'tv-tab-settings');
+    if (fromPackage) await user.sees('Leave Haus?');
+    else same('focus after Back in a browser', await user.focused(), 'tv-tab-settings');
 
-    await browser.send('HeapProfiler.collectGarbage');
-    const { usedSize } = await browser.send('Runtime.getHeapUsage');
+    await browser.may('HeapProfiler.collectGarbage');
+    // An old browser says it only in the page, rounded, and only when it was told to.
+    const usedSize =
+      Reflect.get(Object(await browser.may('Runtime.getHeapUsage')), 'usedSize') ??
+      (await browser.text('performance.memory.usedJSHeapSize'));
     console.log(
       `  script memory: ${Math.round(Number(usedSize) / 1024 / 1024)} MB of ${HEAP_BUDGET / 1024 / 1024}`,
     );
     if (!(Number(usedSize) <= HEAP_BUDGET)) throw new Error('The page takes too much memory.');
-    same('complaints', browser.complaints, []);
+    same('complaints', await browser.complaints(), []);
   } catch (error) {
     if (!browser.closed)
       await writeFile(join(pictures, `${hand}-failed.png`), await browser.picture());
@@ -179,7 +201,11 @@ async function atHome(hand: 'remote' | 'pad'): Promise<void> {
   }
 }
 
-const WALKS: Readonly<Record<string, () => Promise<void>>> = {
+const OLD_WALKS: Readonly<Record<string, () => Promise<void>>> = {
+  'a remote comes to the door': atTheDoor,
+  'arrows alone use the whole home': () => atHome('remote'),
+};
+const NEW_WALKS: Readonly<Record<string, () => Promise<void>>> = {
   'an LG remote comes into a home and leaves': () => comingIn('webos'),
   'a Samsung remote comes into a home and leaves': () => comingIn('tizen'),
   'arrows alone use the whole home': () => atHome('remote'),
@@ -189,7 +215,7 @@ const probe = await Browser.launch(path);
 console.log(probe.name);
 await probe.close();
 let failed = 0;
-const left = Object.entries(WALKS);
+const left = Object.entries(page === 'tv' ? NEW_WALKS : OLD_WALKS);
 /** Two at a time, which a small computer can still do without being slow to answer. */
 async function walkOn(): Promise<void> {
   for (let next = left.shift(); next; next = left.shift()) {
@@ -204,5 +230,6 @@ async function walkOn(): Promise<void> {
     }
   }
 }
-await Promise.all([walkOn(), walkOn()]);
+// The browsers before 59 all want the same display and port.
+await Promise.all(page === 'tv' ? [walkOn(), walkOn()] : [walkOn()]);
 process.exitCode = failed ? 1 : 0;

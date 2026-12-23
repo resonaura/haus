@@ -5,22 +5,54 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+const OLD_PORT = 9333;
+
 type Fields = Readonly<Record<string, unknown>>;
 
 export const wait = (ms: number) => new Promise<void>((done) => void setTimeout(done, ms));
 
+export interface Key {
+  readonly name: string;
+  readonly code: number;
+  /** The key is held, and says so again. */
+  readonly again?: boolean;
+}
+
+/** What the walks need of a browser, however old it is. */
+export interface Screen {
+  readonly name: string;
+  open(url: string): Promise<void>;
+  read<T>(expression: string, check: (value: unknown) => value is T): Promise<T>;
+  text(expression: string): Promise<string>;
+  key(key: Key, down: boolean): Promise<void>;
+  click(x: number, y: number): Promise<void>;
+  picture(): Promise<Buffer>;
+  /** What the page complained about. */
+  complaints(): Promise<readonly string[]>;
+  close(): Promise<void>;
+}
+
+/** Chromium without a window came with 59. An older one needs a display, which Xvfb gives in CI. */
+const FIRST_HEADLESS = 59;
+
+const major = async (path: string): Promise<number> => {
+  const child = spawn(path, ['--version', '--no-sandbox'], { stdio: ['ignore', 'pipe', 'ignore'] });
+  let text = '';
+  for await (const part of child.stdout) text += String(part);
+  return Number(/ (\d+)\./.exec(text)?.[1] ?? 0);
+};
+
 /**
  * A browser over its DevTools protocol. Playwright speaks only to the browsers of today, and this
- * has to speak to Chromium 85 as well, so it uses nothing newer than that.
+ * has to speak to Chromium of 2013 as well, so newer calls may be missing.
  */
-export class Browser {
+export class Browser implements Screen {
   private last = 0;
-  private readonly open = new Map<
+  private readonly asked = new Map<
     number,
     { done(value: Fields): void; fail(error: Error): void }
   >();
-  /** What the page complained about. */
-  readonly complaints: string[] = [];
+  private readonly heard: string[] = [];
   closed = false;
 
   private readonly socket: WebSocket;
@@ -34,24 +66,28 @@ export class Browser {
     socket.addEventListener('message', ({ data }) => this.hear(JSON.parse(String(data))));
     socket.addEventListener('close', () => {
       this.closed = true;
-      for (const { fail } of this.open.values()) fail(new Error('The page is closed.'));
-      this.open.clear();
+      for (const { fail } of this.asked.values()) fail(new Error('The page is closed.'));
+      this.asked.clear();
     });
   }
 
   /** The page is as big as asked for, whatever bars a browser has, and has the focus as on a TV. */
-  static async launch(path: string, width = 1920, height = 1080): Promise<Browser> {
+  static async launch(path: string, width = 1920, height = 1080, agent = ''): Promise<Browser> {
+    const version = await major(path);
     const profile = await mkdtemp(join(tmpdir(), 'haus-screen-'));
     const child = spawn(
       path,
       [
-        '--headless',
-        '--remote-debugging-port=0',
+        ...(version >= FIRST_HEADLESS
+          ? ['--headless']
+          : ['--kiosk', `--window-size=${width},${height}`, '--window-position=0,0']),
+        `--remote-debugging-port=${version >= FIRST_HEADLESS ? 0 : OLD_PORT}`,
         `--user-data-dir=${profile}`,
         '--no-first-run',
         '--no-default-browser-check',
         '--disable-gpu',
         '--mute-audio',
+        ...(agent ? [`--user-agent=${agent}`] : []),
         // The runners of CI allow no sandbox to an old browser. It opens only pages of this build.
         ...(process.env.CI ? ['--no-sandbox', '--disable-dev-shm-usage'] : []),
         'about:blank',
@@ -68,8 +104,13 @@ export class Browser {
     };
     try {
       let port = '';
-      for (let look = 0; look < 100 && !port; look++) {
+      for (let look = 0; look < 200 && !port; look++) {
         await wait(100);
+        if (version < FIRST_HEADLESS) {
+          const answer = await fetch(`http://127.0.0.1:${OLD_PORT}/json/list`).catch(() => null);
+          port = answer?.ok ? String(OLD_PORT) : '';
+          continue;
+        }
         port =
           (await readFile(join(profile, 'DevToolsActivePort'), 'utf8').catch(() => '')).split(
             '\n',
@@ -78,7 +119,7 @@ export class Browser {
       if (!port) throw new Error(`${path} did not start.`);
       const ask = async (what: string): Promise<unknown> =>
         (await fetch(`http://127.0.0.1:${port}/json/${what}`)).json();
-      const version = String(Reflect.get(Object(await ask('version')), 'Browser'));
+      const name = String(Reflect.get(Object(await ask('version')), 'Browser'));
       const pages = await ask('list');
       const page: unknown = Array.isArray(pages)
         ? pages.find((entry) => Reflect.get(Object(entry), 'type') === 'page')
@@ -88,16 +129,17 @@ export class Browser {
         socket.addEventListener('open', done, { once: true });
         socket.addEventListener('error', fail, { once: true });
       });
-      const browser = new Browser(socket, version, stop);
+      const browser = new Browser(socket, name, stop);
       await browser.send('Page.enable');
       await browser.send('Runtime.enable');
-      await browser.send('Emulation.setFocusEmulationEnabled', { enabled: true });
-      await browser.send('Emulation.setDeviceMetricsOverride', {
-        width,
-        height,
-        deviceScaleFactor: 1,
-        mobile: false,
-      });
+      await browser.may('Emulation.setFocusEmulationEnabled', { enabled: true });
+      if (version >= FIRST_HEADLESS)
+        await browser.send('Emulation.setDeviceMetricsOverride', {
+          width,
+          height,
+          deviceScaleFactor: 1,
+          mobile: false,
+        });
       return browser;
     } catch (error) {
       await stop();
@@ -113,31 +155,62 @@ export class Browser {
     readonly params?: Fields;
   }): void {
     if (message.id !== undefined) {
-      const waiting = this.open.get(message.id);
-      this.open.delete(message.id);
+      const waiting = this.asked.get(message.id);
+      this.asked.delete(message.id);
       if (message.error) waiting?.fail(new Error(message.error.message));
       else waiting?.done(message.result ?? {});
     } else if (message.method === 'Runtime.exceptionThrown') {
-      this.complaints.push(JSON.stringify(message.params?.exceptionDetails).slice(0, 600));
+      this.heard.push(JSON.stringify(message.params?.exceptionDetails).slice(0, 600));
     } else if (message.method === 'Runtime.consoleAPICalled' && message.params?.type === 'error') {
-      this.complaints.push(JSON.stringify(message.params.args).slice(0, 600));
+      this.heard.push(JSON.stringify(message.params.args).slice(0, 600));
     }
   }
 
   send(method: string, params: Fields = {}): Promise<Fields> {
     const id = ++this.last;
     return new Promise((done, fail) => {
-      this.open.set(id, { done, fail });
+      this.asked.set(id, { done, fail });
       this.socket.send(JSON.stringify({ id, method, params }));
     });
   }
+
+  /** Something that an old browser may not know, and can do without. */
+  may = (method: string, params: Fields = {}): Promise<unknown> =>
+    this.send(method, params).catch(() => undefined);
+
+  async open(url: string): Promise<void> {
+    await this.send('Page.navigate', { url });
+  }
+
+  async key({ name, code, again = false }: Key, down: boolean): Promise<void> {
+    const types = code === 13 && !again;
+    await this.send('Input.dispatchKeyEvent', {
+      type: down ? (types ? 'keyDown' : 'rawKeyDown') : 'keyUp',
+      key: name,
+      windowsVirtualKeyCode: code,
+      autoRepeat: again,
+      ...(types && down ? { text: '\r' } : {}),
+    });
+  }
+
+  async click(x: number, y: number): Promise<void> {
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased'])
+      await this.send('Input.dispatchMouseEvent', {
+        type,
+        x,
+        y,
+        button: type === 'mouseMoved' ? 'none' : 'left',
+        clickCount: type === 'mouseMoved' ? 0 : 1,
+      });
+  }
+
+  complaints = async (): Promise<readonly string[]> => this.heard;
 
   /** What an expression is in the page. */
   async read<T>(expression: string, check: (value: unknown) => value is T): Promise<T> {
     const answer = await this.send('Runtime.evaluate', {
       expression,
       returnByValue: true,
-      awaitPromise: true,
     });
     const value: unknown = Reflect.get(Object(answer.result), 'value');
     if (!check(value)) throw new Error(`${expression} is ${JSON.stringify(answer).slice(0, 400)}`);

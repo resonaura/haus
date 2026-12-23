@@ -61,8 +61,84 @@ jobs:
           node apps/web/scripts/screen/walk.ts \
             "$(node -e "console.log(require('@playwright/test').chromium.executablePath())")" today
       - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: haus-screens-build
+          path: |
+            apps/web/dist
+            !apps/web/dist/screen
+          retention-days: 3
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: haus-screens
           path: apps/web/dist/screen
           retention-days: 14
+
+  old:
+    needs: screens
+    # The last one that still has the libraries of 2013.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        # The number of a public build of Chromium, or a PhantomJS for the WebKit of before.
+        include:
+          - { engine: chromium-79, build: 706915 }
+          - { engine: chromium-76, build: 665006 }
+          - { engine: chromium-69, build: 576753 }
+          - { engine: chromium-68, build: 561732 }
+          - { engine: chromium-63, build: 508578 }
+          - { engine: chromium-56, build: 433062 }
+          - { engine: chromium-53, build: 403380 }
+          - { engine: chromium-47, build: 352221 }
+          - { engine: chromium-38, build: 290041 }
+          - { engine: chromium-34, build: 251904 }
+          - { engine: chromium-28, build: 199687 }
+          - { engine: chromium-26, build: 181866 }
+          - engine: webkit-538
+            url: https://github.com/Medium/phantomjs/releases/download/v2.1.1/phantomjs-2.1.1-linux-x86_64.tar.bz2
+          - engine: webkit-534
+            url: https://storage.googleapis.com/google-code-archive-downloads/v2/code.google.com/phantomjs/phantomjs-1.9.2-linux-x86_64.tar.bz2
+    env:
+      ENGINE: ${{ matrix.engine }}
+      URL: ${{ matrix.url || format('https://storage.googleapis.com/chromium-browser-snapshots/Linux_x64/{0}/chrome-linux.zip', matrix.build) }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '26'
+      - uses: actions/download-artifact@v8.0.0
+        with:
+          name: haus-screens-build
+          path: apps/web/dist
+      - name: Fetch the browser and what it needs
+        run: |
+          curl --fail --location --silent --show-error --retry 3 --output "$RUNNER_TEMP/browser" "$URL"
+          mkdir "$RUNNER_TEMP/engine"
+          case "$URL" in
+            *.zip) unzip -q "$RUNNER_TEMP/browser" -d "$RUNNER_TEMP/engine" ;;
+            *) tar -xjf "$RUNNER_TEMP/browser" -C "$RUNNER_TEMP/engine" ;;
+          esac
+          sha256sum "$RUNNER_TEMP/browser"
+          sudo apt-get update -qq
+          sudo apt-get install --yes -qq --no-install-recommends xvfb fonts-liberation fontconfig \
+            libgconf-2-4 libgtk2.0-0 libgtk-3-0 libnss3 libxss1 libxtst6 libasound2 libcups2 libatk-bridge2.0-0 libgbm1 >/dev/null
+          # The browsers before 2014 ask for libraries by the names of then.
+          sudo ln -sf /lib/x86_64-linux-gnu/libudev.so.1 /lib/x86_64-linux-gnu/libudev.so.0
+          bin=$(find "$RUNNER_TEMP/engine" -type f \( -name chrome -o -name phantomjs \) | head -1)
+          chmod +x "$bin"
+          ldd "$bin" | grep 'not found' || true
+          echo "BIN=$bin" >> "$GITHUB_ENV"
+      - name: Walk through the simple page
+        if: always()
+        run: xvfb-run -a -s '-screen 0 1280x720x24' node apps/web/scripts/screen/classic.ts "$BIN" "$ENGINE"
+      - name: Walk through the TV view
+        if: ${{ !cancelled() && startsWith(matrix.engine, 'chromium') }}
+        run: xvfb-run -a -s '-screen 0 1920x1080x24' node apps/web/scripts/screen/walk.ts "$BIN" "$ENGINE" tv-old
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: haus-screens-${{ matrix.engine }}
+          path: apps/web/dist/screen
+          retention-days: 7

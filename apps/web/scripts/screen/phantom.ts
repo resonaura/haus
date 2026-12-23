@@ -1,0 +1,97 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
+
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
+import { join } from 'node:path';
+import { wait, type Key, type Screen } from './browser.ts';
+
+/** The codes that Qt has for the keys that are no letters. */
+const QT: Readonly<Record<number, number>> = {
+  13: 16777220,
+  27: 16777216,
+  37: 16777234,
+  38: 16777235,
+  39: 16777236,
+  40: 16777237,
+};
+
+async function freePort(): Promise<number> {
+  const server = createServer();
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  const bound = server.address();
+  await new Promise((done) => server.close(done));
+  if (!bound || typeof bound === 'string') throw new Error('There is no free port.');
+  return bound.port;
+}
+
+/** WebKit of 2011 and of 2014, as PhantomJS 1.9 and 2.1 have it. No browser of today is that old. */
+export class Phantom implements Screen {
+  readonly name: string;
+  private readonly port: number;
+
+  private constructor(port: number, name: string) {
+    this.port = port;
+    this.name = name;
+  }
+
+  static async launch(path: string, width: number, height: number, agent: string) {
+    const port = await freePort();
+    const script = join(import.meta.dirname, 'phantom.js');
+    const args = [script, port, width, height, agent].map(String);
+    // PhantomJS 2 stops at the settings of a newer OpenSSL, which it does not know.
+    const env = { ...process.env, OPENSSL_CONF: '/dev/null' };
+    const child = spawn(path, args, { stdio: 'ignore', env });
+    const phantom = new Phantom(port, 'PhantomJS');
+    for (let look = 0; look < 100; look++) {
+      await wait(100);
+      if (child.exitCode !== null) break;
+      if (await phantom.ask({ act: 'complaints' }).catch(() => '')) return phantom;
+    }
+    child.kill('SIGKILL');
+    throw new Error(`${path} did not start.`);
+  }
+
+  private async ask(what: object): Promise<string> {
+    const answer = await fetch(`http://127.0.0.1:${this.port}/`, {
+      method: 'POST',
+      body: JSON.stringify(what),
+    });
+    const text = await answer.text();
+    if (!answer.ok) throw new Error(text);
+    return text;
+  }
+
+  async open(url: string): Promise<void> {
+    await this.ask({ act: 'open', url });
+  }
+
+  async read<T>(expression: string, check: (value: unknown) => value is T): Promise<T> {
+    const text = await this.ask({ act: 'read', text: expression });
+    const value: unknown = JSON.parse(text === 'null' || text === '' ? 'null' : text);
+    if (!check(value)) throw new Error(`${expression} is ${text}`);
+    return value;
+  }
+
+  text = (expression: string): Promise<string> =>
+    this.read(`String(${expression})`, (value) => typeof value === 'string');
+
+  async key({ code }: Key, down: boolean): Promise<void> {
+    const qt = QT[code];
+    if (!qt) throw new Error(`PhantomJS has no key ${code}.`);
+    await this.ask({ act: 'key', type: down ? 'keydown' : 'keyup', code: qt });
+  }
+
+  async click(x: number, y: number): Promise<void> {
+    await this.ask({ act: 'click', x, y });
+  }
+
+  picture = async (): Promise<Buffer> => Buffer.from(await this.ask({ act: 'picture' }), 'base64');
+
+  async complaints(): Promise<readonly string[]> {
+    return JSON.parse(await this.ask({ act: 'complaints' }));
+  }
+
+  async close(): Promise<void> {
+    await this.ask({ act: 'close' }).catch(() => undefined);
+  }
+}

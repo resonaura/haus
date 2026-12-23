@@ -19,6 +19,7 @@ allowBuilds:
   '@serialport/bindings-cpp': true
   '@scarf/scarf': false
   '@swc/core': true
+  core-js: false
 minimumReleaseAgeExclude:
   # Our own framework, from our registry: new alphas must install right away.
   - '@kgx/*'
