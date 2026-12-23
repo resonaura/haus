@@ -3,7 +3,7 @@
   "ios": {
     "modules": ["HausWristModule"],
     "appDelegateSubscribers": ["HausWristStart"],
-    "podspecPath": "ios/HausWrist.podspec"
+    "podspecPath": "ios/HausWristPhone.podspec"
   },
   "android": { "modules": ["app.haus.mobile.wrist.HausWristModule"] }
 }
