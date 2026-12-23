@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import QRCode from 'qrcode';
+import { parseInvitation } from '@haus/core/pairing';
 
 export interface HomeKitQrSvg {
   readonly size: number;
@@ -23,6 +24,10 @@ export function encodeQrPayload(payload: string | undefined): HomeKitQrSvg | und
 }
 
 /** Encodes a validated Apple Home `X-HM://...` setup URI into a crisp SVG path matrix. */
+/** What a settings page shows to another device: a bridge for Apple Home, or a way into the home. */
+export const encodeSetupQr = (link: string | undefined): HomeKitQrSvg | undefined =>
+  link && parseInvitation(link) ? encodeQrPayload(link) : encodeHomeKitQr(link);
+
 export function encodeHomeKitQr(setupUri: string | undefined): HomeKitQrSvg | undefined {
   if (!setupUri || !/^X-HM:\/\/[0-9A-Z]{13}$/.test(setupUri)) return undefined;
   return encodeQrPayload(setupUri);

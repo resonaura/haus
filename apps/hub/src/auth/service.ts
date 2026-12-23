@@ -26,6 +26,7 @@ import { Logger } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { ClientSessionEntity } from '../storage/standalone/entities.js';
 import type { Transactions } from '../storage/transactions.js';
+import { HomePeople } from './people.js';
 import {
   collectRevokedClientSessions,
   fromSessionRow,
@@ -72,6 +73,12 @@ export class HubAuthService {
     readonly authenticated: unknown;
   };
   public readonly pairing = new HubPairing();
+  readonly people = new HomePeople({
+    sessions: this.sessions,
+    now: () => this.now(),
+    persist: (session) => this.persistSession(session),
+    signOut: (sessionId) => this.logout(sessionId),
+  });
 
   constructor(private readonly config: HubAuthConfig = {}) {
     this.hubId = config.hubId ?? 'hub-standalone-01';
@@ -293,9 +300,9 @@ export class HubAuthService {
     expectedHomeId?: string;
   }): PairingGrant {
     const isFirstOnboarding = !this.hasAdminSessions();
-    const effectiveClient: ClientIdentity = isFirstOnboarding
-      ? { ...params.client, role: 'admin' }
-      : params.client;
+    const invitedAs = this.people.roleOf(params.sessionId);
+    const role = isFirstOnboarding ? 'admin' : (invitedAs ?? params.client.role);
+    const effectiveClient: ClientIdentity = { ...params.client, role };
 
     const sessionRecord = this.pairing.getSession(params.sessionId);
     const rawCode = params.challengeCode?.replace(/[\s-]+/g, '').toUpperCase() ?? '';

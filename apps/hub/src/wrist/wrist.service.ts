@@ -92,7 +92,8 @@ export class WristService implements OnModuleDestroy {
       homeCache: new HomeCache({}, () => undefined),
       emit: () => undefined,
       hubName: name,
-      role: () => session.clientRole,
+      // It can change while the watch is on.
+      role: () => this.auth.people.current(session.sessionId),
     });
     let preferences: Preferences = defaults;
     const picture = (): WristHome | undefined => {

@@ -54,11 +54,16 @@ it('keeps scoped invalidations independent of HA and never exposes ingress crede
       haConnected: false,
     });
     expect(JSON.stringify(events)).not.toContain('private-fixture');
+    // A topic of a newer hub neither ends the connection nor reaches the app.
+    socket.send(JSON.stringify({ ...message, sequence: 3, topic: 'automations' }));
+    socket.send(JSON.stringify({ ...message, sequence: 4, topic: 'people' }));
+    await expect.poll(() => events.length).toBe(3);
+    expect(events[2]).toMatchObject({ online: true, topic: 'people' });
     scope = 'http://other.fixture';
-    socket.send(JSON.stringify({ ...message, sequence: 3 }));
+    socket.send(JSON.stringify({ ...message, sequence: 5 }));
     live.stop();
     expect(live.connected).toBe(false);
-    expect(events).toHaveLength(2);
+    expect(events).toHaveLength(3);
   } finally {
     live.stop();
     for (const socket of hub.clients) socket.terminate();

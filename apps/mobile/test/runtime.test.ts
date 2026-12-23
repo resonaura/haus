@@ -63,6 +63,9 @@ function setup({
       pair: async () => {
         throw new Error('nothing here');
       },
+      join: async () => {
+        throw new Error('nothing here');
+      },
       cancelPairing: vi.fn(),
       forget: async () => undefined,
       onEnded: undefined,

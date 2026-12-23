@@ -77,14 +77,18 @@ export class HelperLive {
           const signature = `${message.instance}:${message.sequence}:${message.topic}:${message.revision}:${message.connected}:${JSON.stringify(message.sources)}`;
           if (reconnected || signature !== this.previous) {
             this.previous = signature;
-            if (message.topic !== 'heartbeat' || reconnected) {
+            const quiet = message.topic === 'heartbeat' || message.topic === 'other';
+            if (!quiet || reconnected) {
               this.emit({
                 type: 'helper-live',
                 scope,
                 online: true,
                 haConnected: message.connected,
                 revision: message.revision,
-                topic: message.topic === 'heartbeat' ? 'home' : message.topic,
+                topic:
+                  message.topic === 'heartbeat' || message.topic === 'other'
+                    ? 'home'
+                    : message.topic,
                 ...(message.sources ? { sources: message.sources } : {}),
                 ...(message.stateChanges ? { stateChanges: message.stateChanges } : {}),
                 ...(message.registryChanged !== undefined

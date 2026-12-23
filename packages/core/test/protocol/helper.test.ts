@@ -90,6 +90,27 @@ it('accepts only versioned, fresh camera proofs and strips arbitrary live payloa
   ).toBeUndefined();
 });
 
+it('stays with a hub that says more than it listens for', () => {
+  const said = (topic: unknown) =>
+    parseHelperLiveMessage({
+      protocol: 1,
+      instance,
+      sequence: 1,
+      topic,
+      revision: '0',
+      connected: true,
+    })?.topic;
+  expect(['media-meters', 'people', 'automations', 'a-word-of-tomorrow'].map(said)).toEqual([
+    'media-meters',
+    'people',
+    'other',
+    'other',
+  ]);
+  expect([undefined, 7, '', 'Home', 'x'.repeat(33), '<b>'].map(said)).toEqual(
+    Array(6).fill(undefined),
+  );
+});
+
 it('accepts only redacted diagnostic dimensions', () => {
   expect(
     safeHelperDiagnostic({

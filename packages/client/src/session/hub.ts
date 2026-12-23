@@ -35,7 +35,7 @@ export const hubSource =
         await Promise.all(REMEMBERED.map((type) => home.request({ type }).catch(() => undefined)));
       },
       current: () => home.current(),
-      rights: () => rightsOf(options.role(), options.embedded?.() ?? false),
+      rights: () => rightsOf(home.role, options.embedded?.() ?? false),
       request: (message) => home.request(message),
       management: (input) => home.management(input),
       readPreferences: () => home.readPreferences(),

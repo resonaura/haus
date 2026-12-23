@@ -240,9 +240,11 @@ export function createHostHubLiveClient(options: {
         options.hubConnection.applyLiveStateChanges(event.stateChanges);
         return;
       }
-      if (['devices', 'scenes', 'apps', 'home'].includes(event.topic ?? '')) {
+      if (['devices', 'scenes', 'apps', 'home', 'people'].includes(event.topic ?? '')) {
         void options.hubConnection
-          .refresh(Boolean(event.registryChanged) || event.topic === 'scenes')
+          .refresh(
+            Boolean(event.registryChanged) || event.topic === 'scenes' || event.topic === 'people',
+          )
           .catch((err) =>
             hubConnLog.warnThrottled('live-refresh', 'Live refresh deferred', 15_000, err),
           );

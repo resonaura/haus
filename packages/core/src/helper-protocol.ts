@@ -31,16 +31,30 @@ export interface HelperCapabilities {
   features: HelperFeatures;
 }
 
-export type HelperLiveTopic =
-  | 'home'
-  | 'preferences'
-  | 'cameras'
-  | 'events'
-  | 'heartbeat'
-  | 'devices'
-  | 'scenes'
-  | 'apps'
-  | 'pairing';
+const LIVE_TOPICS = [
+  'home',
+  'preferences',
+  'cameras',
+  'events',
+  'heartbeat',
+  'devices',
+  'scenes',
+  'apps',
+  'pairing',
+  'people',
+  'media',
+  'media-meters',
+] as const;
+
+/** `other` is a word that this app does not know. A hub says more than one app listens for. */
+export type HelperLiveTopic = (typeof LIVE_TOPICS)[number] | 'other';
+
+const topicId = /^[a-z][a-z-]{0,31}$/;
+
+function liveTopic(value: unknown): HelperLiveTopic | undefined {
+  if (typeof value !== 'string' || !topicId.test(value)) return undefined;
+  return LIVE_TOPICS.find((topic) => topic === value) ?? 'other';
+}
 
 export interface HelperLiveMessage {
   protocol: 1;
@@ -155,7 +169,9 @@ export function parseHelperLiveMessage(
   value: unknown,
   now = Date.now(),
 ): HelperLiveMessage | undefined {
+  const topic = isRecord(value) ? liveTopic(value.topic) : undefined;
   if (
+    !topic ||
     !isRecord(value) ||
     value.protocol !== 1 ||
     typeof value.instance !== 'string' ||
@@ -163,17 +179,6 @@ export function parseHelperLiveMessage(
     typeof value.sequence !== 'number' ||
     !Number.isSafeInteger(value.sequence) ||
     Number(value.sequence) < 1 ||
-    ![
-      'home',
-      'preferences',
-      'cameras',
-      'events',
-      'heartbeat',
-      'devices',
-      'scenes',
-      'apps',
-      'pairing',
-    ].includes(String(value.topic)) ||
     typeof value.connected !== 'boolean' ||
     typeof value.revision !== 'string' ||
     !revisionId.test(value.revision)
@@ -210,7 +215,7 @@ export function parseHelperLiveMessage(
     protocol: 1,
     instance: value.instance,
     sequence: Number(value.sequence),
-    topic: value.topic as HelperLiveMessage['topic'],
+    topic,
     revision: value.revision,
     connected: value.connected,
     ...(safeSources ? { sources: safeSources } : {}),

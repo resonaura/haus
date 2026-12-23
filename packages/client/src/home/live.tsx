@@ -11,12 +11,14 @@ import {
 } from 'react';
 import type { CapabilityManifest } from '@haus/core/capabilities';
 import type { HubSecuritySnapshot } from '@haus/core/hub';
+import type { HomeInvitation } from '@haus/core/pairing';
 import type { Preferences } from '@haus/core/preferences';
 import type { AlertsTransport, CameraPreviewSnapshot, ManagementPort } from '@haus/core/transport';
 import type { Snapshot } from '@haus/ha/types';
 import type { DeviceIntent, DeviceTarget } from '@haus/ha/view/home/actions';
 import {
   HomeOnboardingFlow,
+  InvitationScreen,
   type DeviceHome,
   type DiscoveredHomeServer,
   type HomeOnboardingConnectRequest,
@@ -86,6 +88,8 @@ export interface ClientLiveHomeRuntime {
   scan(explicitHa?: boolean): Promise<void>;
   connect(address: string, code?: string, explicitHa?: boolean): Promise<void>;
   cancelPairing(): void;
+  /** Comes into a home that has opened itself for this device. */
+  join?(invitation: HomeInvitation): Promise<void>;
   reconnect(): Promise<void>;
   disconnect(): Promise<void>;
   /** The devices that help the hub, and whether this one does. */
@@ -152,6 +156,10 @@ export interface ClientLiveHomeProps {
   readonly encodeQr?: CameraQrEncoder;
   readonly systemTheme?: 'light' | 'dark';
   readonly reducedTransparency?: boolean;
+  /** What a link asks this device to join. Nothing happens until the person says yes. */
+  readonly invitation?: HomeInvitation;
+  /** The person has answered it, one way or the other. */
+  readonly onInvitationDone?: () => void;
   /** Looks for hubs at once. Off where searching asks for a permission first. */
   readonly autoScan?: boolean;
   readonly onExploreDemo?: () => void;
@@ -191,6 +199,8 @@ export function ClientLiveHome({
   encodeQr,
   systemTheme = 'dark',
   reducedTransparency,
+  invitation,
+  onInvitationDone,
   autoScan = Boolean(openExternal),
   onExploreDemo,
   renderWorkspace,
@@ -286,6 +296,15 @@ export function ClientLiveHome({
     [runtime],
   );
 
+  const { join } = runtime;
+  const handleJoin = async () => {
+    if (!invitation || !join) return;
+    await join(invitation);
+    if (runtime.getSnapshot().error) return;
+    setManagingConnection(false);
+    onInvitationDone?.();
+  };
+
   const { homes: known } = state;
   const { openHome, forgetHome } = runtime;
   const homes = useMemo(
@@ -301,6 +320,7 @@ export function ClientLiveHome({
     [forgetHome, handleConnect, known, openHome],
   );
 
+  const asked = join ? invitation : undefined;
   const notice = (
     <>
       {state.error && (
@@ -326,7 +346,7 @@ export function ClientLiveHome({
     </>
   );
 
-  if (showingWorkspace && state.session && snapshot) {
+  if (showingWorkspace && state.session && snapshot && !asked) {
     const sessionMeta: HomeSessionStatusInfo = {
       hasSession: true,
       url: state.session.url,
@@ -405,7 +425,18 @@ export function ClientLiveHome({
       adaptive={adaptive}
       haptics={haptics}
     >
-      {renderOnboarding ? (
+      {asked ? (
+        <InvitationScreen
+          hubUrl={asked.hubUrl}
+          busy={state.busy}
+          error={state.error ?? undefined}
+          windowControls={windowControls}
+          fullscreen={fullscreen}
+          safeArea={safeArea}
+          onJoin={() => void handleJoin()}
+          onDecline={() => onInvitationDone?.()}
+        />
+      ) : renderOnboarding ? (
         renderOnboarding({
           servers: state.servers,
           scanning: state.scanning,

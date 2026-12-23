@@ -32,7 +32,7 @@ import { FULL_RIGHTS, LOOK_ONLY, NOT_YOURS, sameRights, type HomeRights } from '
 
 const PREFERENCES_POLL_MS = 15_000;
 /** Announcements that come without the data they are about. */
-const READ_AGAIN = new Set(['devices', 'scenes', 'apps', 'home', 'sync']);
+const READ_AGAIN = new Set(['devices', 'scenes', 'apps', 'home', 'people', 'sync']);
 const STATISTICS = new Set([
   'recorder/list_statistic_ids',
   'recorder/statistics_during_period',

@@ -20,5 +20,13 @@ export default function Home() {
     },
     [router, view],
   );
-  return <MobileApp runtime={runtime} link={view} onRouteChange={onRouteChange} />;
+  const onLinkDone = useCallback(() => router.setParams({ view: undefined }), [router]);
+  return (
+    <MobileApp
+      runtime={runtime}
+      link={view}
+      onRouteChange={onRouteChange}
+      onLinkDone={onLinkDone}
+    />
+  );
 }

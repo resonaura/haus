@@ -22,7 +22,7 @@ import {
 } from '@haus/client/home';
 import { ConnectedServersView } from '@haus/client/management';
 import { ConnectedMediaCategoryBanner, ConnectedUniversalMediaView } from '@haus/client/media';
-import { encodeHomeKitQr, encodeQrPayload } from '@haus/client/qr';
+import { encodeSetupQr, encodeQrPayload } from '@haus/client/qr';
 import { defaults } from '@haus/core/preferences';
 import { resolveDemoSceneKey } from '@haus/core/transport';
 import type { HomeRoute, HomeSessionStatusInfo } from '@haus/ui/components';
@@ -195,7 +195,7 @@ function WebDemoWorkspace({
       platform={platform}
       subscribeKeyDown={subscribeWindowKeyDown}
       demoPreviewSrc={demoPreviewImageUrl}
-      encodeQr={encodeHomeKitQr}
+      encodeQr={encodeSetupQr}
       renderCameraVideo={renderWebCameraVideo}
       demo
       canFavorite
@@ -416,7 +416,7 @@ export function WebApp() {
         streaming={streaming}
         cameraApi={cameraApi}
         demoPreviewSrc={demoPreviewImageUrl}
-        encodeQr={encodeHomeKitQr}
+        encodeQr={encodeSetupQr}
         renderCameraVideo={renderWebCameraVideo}
         disabled={state.busy || offline}
         canFavorite={!state.busy && !offline && preferenceStatus === 'synced'}

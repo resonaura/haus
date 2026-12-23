@@ -5,6 +5,7 @@ import type { HomeController } from '@haus/client/session';
 import { WristPhone, type WristRadio } from '@haus/client/wrist';
 import type { LocalPort } from '@haus/core/device';
 import { createRandomId } from '@haus/core/identity';
+import type { HomeInvitation } from '@haus/core/pairing';
 import { defaults, type Preferences } from '@haus/core/preferences';
 import type { AlertsTransport, CameraPreviewSnapshot } from '@haus/core/transport';
 import type { DeviceIntent, DeviceTarget } from '@haus/ha/view/home/actions';
@@ -20,7 +21,7 @@ export interface MobilePlatform {
   /** The homes this device is let into, and coming into one. */
   readonly homes: Pick<
     DeviceHomes,
-    'list' | 'open' | 'pair' | 'cancelPairing' | 'forget' | 'onEnded'
+    'list' | 'open' | 'pair' | 'join' | 'cancelPairing' | 'forget' | 'onEnded'
   >;
   signInToHa(address: string): Promise<MobileHome>;
   discover(explicitHa: boolean): LocalDiscoveryTask;
@@ -232,6 +233,15 @@ export class MobileRuntime implements ClientLiveHomeRuntime {
       explicitHa ? 'Could not sign in to Home Assistant.' : 'Could not connect to the Haus Hub.',
     );
   }
+
+  /** Somebody of a home let this device in. The home that is open stays until the other is there. */
+  join = (invitation: HomeInvitation): Promise<void> => {
+    this.discovery?.cancel();
+    return this.perform(
+      async () => this.enter(await this.platform.homes.join(invitation)),
+      'This invitation did not work. Ask for a new one.',
+    );
+  };
 
   cancelPairing(): void {
     this.platform.homes.cancelPairing();

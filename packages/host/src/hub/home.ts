@@ -4,6 +4,7 @@ import type { HomeCache } from '@haus/core/hub';
 import { createRandomId } from '@haus/core/identity';
 import type { Snapshot } from '@haus/ha/types';
 import type { NativeEvent } from '../types.js';
+import { isRecord } from './types.js';
 import { HubApps } from './apps.js';
 import {
   SERVICES,
@@ -72,6 +73,7 @@ export class HubHome {
   private readonly homekit: HubHomeKitPublishing;
   private readonly refresher: CoalescedHubRefresh;
   private generation = 0;
+  private saidRole?: string;
 
   constructor(private readonly port: HubHomePort) {
     const { api } = port;
@@ -99,13 +101,27 @@ export class HubHome {
     return this.port.embedded?.() ?? false;
   }
 
+  /** As what this app is signed in. Somebody who runs the home can change it at any time. */
+  get role(): string | undefined {
+    return this.saidRole ?? this.port.role();
+  }
+
   private get isAdmin(): boolean {
-    return this.port.role() === 'admin';
+    return this.role === 'admin';
+  }
+
+  private async askRole(): Promise<void> {
+    const { generation } = this;
+    const answer = await this.port.api('/api/auth/session').catch(() => undefined);
+    const session = isRecord(answer) && isRecord(answer.session) ? answer.session : undefined;
+    if (generation === this.generation && typeof session?.clientRole === 'string')
+      this.saidRole = session.clientRole;
   }
 
   /** Forgets the home; answers still on their way are dropped. */
   reset(): void {
     this.generation += 1;
+    this.saidRole = undefined;
     this.refresher.reset();
     this.rules.reset();
     Object.assign(this.state, createInitialHubRefreshState(), { configRevision: undefined });
@@ -132,8 +148,12 @@ export class HubHome {
       !state.devicesAt ||
       (!this.embedded &&
         (Date.now() - state.devicesAt > DEVICES_STALE_MS || !state.devices.length));
+    const [payloads] = await Promise.all([
+      fetchHubRefreshPayloads(this.port.api, this.rules, stale, state, this.port.sync),
+      stale && !this.embedded ? this.askRole() : undefined,
+    ]);
     const [devicesBody, roomsBody, statesBody, integrationsBody, nextRules, configRevision] =
-      await fetchHubRefreshPayloads(this.port.api, this.rules, stale, state, this.port.sync);
+      payloads;
     if (generation !== this.generation) return;
     state.configRevision = configRevision;
     applyHubRefreshPayloads({
@@ -245,7 +265,7 @@ export class HubHome {
   private services(): Record<string, unknown> {
     const services = !this.embedded
       ? SERVICES
-      : this.port.role() === 'guest'
+      : this.role === 'guest'
         ? {}
         : { switch: SERVICES.switch, light: SERVICES.light, scene: { turn_on: {} } };
     this.port.homeCache.record('get_services', services);

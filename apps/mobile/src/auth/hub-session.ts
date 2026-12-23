@@ -6,9 +6,11 @@ import { isSessionExpired, sanitizeSessionForRenderer } from '@haus/core/auth';
 import {
   orderClusterCandidateUrls,
   type ClientIdentity,
+  type HomeInvitation,
   type PairingGrant,
 } from '@haus/core/pairing';
 import type { MobilePersistence } from '../storage/mobile-persistence.js';
+import { mergeMobileClusterUrls } from './cluster.js';
 
 export type MobileHubSessionStatus =
   'disconnected' | 'connecting' | 'connected' | 'reauth-required';
@@ -33,32 +35,6 @@ export interface MobileHubSessionDependencies {
   readonly now?: () => number;
   /** How the device calls itself to a hub, and as what it asks to be let in. */
   readonly client?: Pick<ClientIdentity, 'clientName' | 'role'>;
-}
-
-interface MobileClusterPayload {
-  readonly coordinatorUrl?: string;
-  readonly endpoints?: readonly { readonly url?: string }[];
-}
-
-function mergeMobileClusterUrls(
-  reachedUrl: string,
-  existing: readonly string[] | undefined,
-  cluster: unknown,
-): readonly string[] | undefined {
-  const cleanReached = reachedUrl.replace(/\/+$/, '');
-  const typed =
-    cluster && typeof cluster === 'object' ? (cluster as MobileClusterPayload) : undefined;
-  const endpointUrls = Array.isArray(typed?.endpoints)
-    ? typed.endpoints
-        .map((ep) => (typeof ep?.url === 'string' ? ep.url.trim() : ''))
-        .filter(Boolean)
-    : [];
-  const merged = orderClusterCandidateUrls(
-    cleanReached,
-    [...(existing ?? []), ...endpointUrls],
-    typeof typed?.coordinatorUrl === 'string' ? typed.coordinatorUrl : undefined,
-  );
-  return merged.length > 1 ? merged : undefined;
 }
 
 const isLoopback = (url: string): boolean => /^https?:\/\/(127\.|localhost|\[::1\])/i.test(url);
@@ -120,6 +96,19 @@ export class MobileHubSessionManager {
   cancelPairing(): void {
     this.embedded.cancel();
     this.pendingChallenge = undefined;
+  }
+
+  /** Comes in with what somebody of the home has opened. A hub that is another one hears no code. */
+  async join({ hubUrl, homeId, sessionId, code }: HomeInvitation) {
+    const answer = await this.fetch(`${hubUrl}/api/auth/identity`);
+    const { hub } = (await answer.json().catch(() => ({}))) as {
+      hub?: { hubId?: string; homeId?: string; name?: string; homeName?: string };
+    };
+    if (!answer.ok || !hub?.hubId) throw new Error('That address is not a Haus Hub.');
+    if (hub.homeId !== homeId) throw new Error('This invitation is for another home.');
+    const hubName = hub.homeName || hub.name;
+    this.pendingChallenge = { url: hubUrl, sessionId, hubId: hub.hubId, homeId, hubName };
+    return this.pairWithHub(hubUrl, code);
   }
 
   async pairWithHub(

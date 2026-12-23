@@ -28,6 +28,7 @@ export * from './camera/talk.js';
 export * from './camera/warm-lease.js';
 export * from './camera/warm.js';
 export * from './config-editor.js';
+export * from './people/index.js';
 export * from './config/draft.js';
 export * from './config/review.js';
 export * from './context-menu.js';

@@ -3,6 +3,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { HomeInvitation } from '@haus/core/pairing';
 import type { MobileHubSessionManager } from '../../../../mobile/src/auth/hub-session.js';
 import type { MobileHome } from '../../../../mobile/src/home/contract.js';
 import { createNestApp } from '../../../src/nest.js';
@@ -53,6 +54,17 @@ export class TestHub {
       );
       await manager.pairWithHub(this.origin, requests[0]?.challengeCode);
     } else await manager.pairWithHub(this.origin);
+    return this.start(phone, manager);
+  }
+
+  /** Somebody comes in with an invitation that was shown to them. */
+  async join(invitation: HomeInvitation, phone = new Phone()): Promise<Person> {
+    const manager = phone.manager();
+    await manager.join(invitation);
+    return this.start(phone, manager);
+  }
+
+  private async start(phone: Phone, manager: MobileHubSessionManager): Promise<Person> {
     const home = phone.open(manager);
     this.homes.push(home);
     await home.open();

@@ -17,7 +17,7 @@ import {
 } from '@haus/client/home';
 import { ConnectedServersView, type ClientTerminalSurfaceProps } from '@haus/client/management';
 import { ConnectedMediaCategoryBanner, ConnectedUniversalMediaView } from '@haus/client/media';
-import { encodeHomeKitQr, encodeQrPayload } from '@haus/client/qr';
+import { encodeSetupQr, encodeQrPayload } from '@haus/client/qr';
 import { resolveDemoSceneKey } from '@haus/core/transport';
 import { homeTouchBarModel } from '@kgx/touchbar';
 import type { HomeSessionStatusInfo } from '@haus/ui/components';
@@ -188,7 +188,7 @@ function ElectronDemoWorkspace({
       platform={platform}
       subscribeKeyDown={subscribeWindowKeyDown}
       demoPreviewSrc={demoPreviewImageUrl}
-      encodeQr={encodeHomeKitQr}
+      encodeQr={encodeSetupQr}
       renderCameraVideo={renderElectronCameraVideo}
       demo
       canFavorite
@@ -322,7 +322,7 @@ export function ElectronApp() {
             streaming={streaming}
             systemAudio={systemAudio}
             demoPreviewSrc={demoPreviewImageUrl}
-            encodeQr={encodeHomeKitQr}
+            encodeQr={encodeSetupQr}
             renderCameraVideo={renderElectronCameraVideo}
             renderHostBridge={(ctx) => (
               <ElectronHostBridge ctx={ctx} bridge={bridge} hub={streaming?.hub} />

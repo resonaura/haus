@@ -2,6 +2,7 @@
 
 import { embeddedAddress } from '@haus/core/hub';
 import type { ClientSessionCredentials } from '@haus/core/auth';
+import type { HomeInvitation } from '@haus/core/pairing';
 import type { MobileHubSessionManager } from '../auth/hub-session.js';
 import type { HaSession, MobilePersistence } from '../storage/mobile-persistence.js';
 import type { SavedHome, SavedHomes } from '../storage/saved-homes.js';
@@ -140,16 +141,26 @@ export class DeviceHomes {
     return homes.length ? this.doors.saved.freeId() : FIRST;
   }
 
-  async pair(address: string, code?: string, members?: readonly string[]): Promise<MobileHome> {
+  pair(address: string, code?: string, members?: readonly string[]): Promise<MobileHome> {
+    return this.enter(address, (manager) =>
+      manager.pairWithHub(address, code?.trim() || undefined, members),
+    );
+  }
+
+  /** Comes into a home with what somebody of it has shown to this device. */
+  join(invitation: HomeInvitation): Promise<MobileHome> {
+    return this.enter(invitation.hubUrl, (manager) => manager.join(invitation));
+  }
+
+  private async enter(
+    address: string,
+    letIn: (manager: MobileHubSessionManager) => ReturnType<MobileHubSessionManager['pairWithHub']>,
+  ): Promise<MobileHome> {
     const id = await this.placeFor(address);
     const origin = embeddedAddress(address)?.origin ?? originOf(address);
     this.pairing = { id, ...(origin ? { origin } : {}) };
     const manager = this.manager(id);
-    const { hubName, session } = await manager.pairWithHub(
-      address,
-      code?.trim() || undefined,
-      members,
-    );
+    const { hubName, session } = await letIn(manager);
     this.pairing = undefined;
     // The same home under a new address: one of the two is enough, and the old session ends.
     const fresh = await this.doors.storageFor(id).loadHubSession();

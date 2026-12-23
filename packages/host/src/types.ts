@@ -90,6 +90,7 @@ export type NativeEvent =
         | 'apps'
         | 'preferences'
         | 'pairing'
+        | 'people'
         | 'media'
         | 'media-meters';
       sources?: { id: string; available: boolean; expiresAt: number }[];

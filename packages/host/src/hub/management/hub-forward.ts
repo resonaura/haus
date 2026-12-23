@@ -62,6 +62,11 @@ export async function routeManagement(
     if (input.path === 'auth/pairing-requests') return ctx.api('/api/auth/pairing-requests');
     if (input.path === 'auth/pairing-requests/dismiss')
       return ctx.api('/api/auth/pairing-requests/dismiss', { method: 'POST', body: input.data });
+    if (/^auth\/people(?:\/|$)/.test(input.path))
+      return ctx.api('/api/' + input.path, {
+        method: typeof input.method === 'string' ? input.method : 'GET',
+        ...(input.data === undefined ? {} : { body: input.data }),
+      });
     if (/^apps(?:\/|$)/.test(input.path)) return ctx.appClient.request(input);
     if (/^homekit(?:\/|$)/.test(input.path)) return ctx.homekitClient.request(input);
     const hueDiagnostics = await handleHubHueDiagnostics(input.method, input.path, (path) =>

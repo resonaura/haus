@@ -23,6 +23,7 @@ import {
   HelpersPanel,
   WatchPanel,
   HomesPanel,
+  PeoplePanel,
   IconStylePanel,
   LiquidGlassSettingsPanel,
   SettingsPanel,
@@ -265,6 +266,14 @@ export function ConnectedSettingsView({
       extra={
         <>
           {!demo && sessionMeta?.homes && <HomesPanel {...sessionMeta.homes} busy={disabled} />}
+          {!demo && management && effectiveKind === 'haus-hub' && !sessionMeta?.embedded && (
+            <PeoplePanel
+              management={management}
+              hubUrl={sessionMeta?.url}
+              busy={disabled}
+              encodeQr={encodeQr}
+            />
+          )}
           {!demo && sessionMeta?.watch && <WatchPanel port={sessionMeta.watch} />}
           {!demo && sessionMeta?.helpers && <HelpersPanel port={sessionMeta.helpers} />}
           {shouldLoadBridges ? (

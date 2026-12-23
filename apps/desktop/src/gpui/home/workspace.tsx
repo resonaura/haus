@@ -24,7 +24,7 @@ import type {
 import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
 import { useTouchBar } from '@kgx/touchbar/react';
 import desktopPackage from '../../../package.json' with { type: 'json' };
-import { encodeHomeKitQr } from '@haus/client/qr';
+import { encodeSetupQr } from '@haus/client/qr';
 import type { HostCameraStreams } from '@haus/host/camera/streams';
 import { logIpcError } from '@haus/host/logging/logger';
 import type { HostSystemPorts } from '@haus/host/runtime/servers-port';
@@ -162,7 +162,7 @@ export function HomeWorkspace(props: HomeWorkspaceProps) {
       streaming={props.streaming}
       cameraApi={props.cameraApi}
       demoPreviewSrc={demoCameraPreviewSrc}
-      encodeQr={encodeHomeKitQr}
+      encodeQr={encodeSetupQr}
       demo={props.demo}
       disabled={props.disabled}
       canFavorite={props.canFavorite}

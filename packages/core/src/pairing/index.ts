@@ -57,3 +57,4 @@ export type {
 
 export type { NetworkInterfaceCandidate } from './transport.js';
 export type { ClockSkewAssessment } from './time-sync.js';
+export * from './invite.js';

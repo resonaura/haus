@@ -14,8 +14,9 @@ import {
   type ClientPlatformPort,
 } from '@haus/client/home';
 import { ConnectedServersView } from '@haus/client/management';
+import { parseInvitation } from '@haus/core/pairing';
 import { ConnectedMediaCategoryBanner, ConnectedUniversalMediaView } from '@haus/client/media';
-import { encodeHomeKitQr, encodeQrPayload } from '@haus/client/qr';
+import { encodeSetupQr, encodeQrPayload } from '@haus/client/qr';
 import { UniversalMediaWorkspace, type HomeRoute } from '@haus/ui/components';
 import { Text } from '@kgx/ui';
 import appManifest from '../../package.json';
@@ -48,7 +49,7 @@ const shared = {
   rendererName: 'React Native',
   appVersion: appManifest.version,
   platform,
-  encodeQr: encodeHomeKitQr,
+  encodeQr: encodeSetupQr,
 };
 
 function DemoHome({
@@ -204,14 +205,18 @@ export function MobileApp({
   runtime,
   link,
   onRouteChange,
-}: { readonly runtime: MobileRuntime } & Place) {
+  onLinkDone,
+}: { readonly runtime: MobileRuntime; readonly onLinkDone?: () => void } & Place) {
   const device = useDevice();
   const [demo, setDemo] = useState(false);
   const place = useMemo(() => ({ link, onRouteChange }), [link, onRouteChange]);
 
+  const invitation = useMemo(() => (link ? parseInvitation(link) : undefined), [link]);
+
   useForeground(runtime);
   const explore = useCallback(() => setDemo(true), []);
-  if (demo) return <DemoHome device={device} place={place} onConnect={() => setDemo(false)} />;
+  if (demo && !invitation)
+    return <DemoHome device={device} place={place} onConnect={() => setDemo(false)} />;
   return (
     <ClientLiveHome
       {...device}
@@ -222,6 +227,8 @@ export function MobileApp({
       encodeQr={encodeQrPayload}
       // Searching asks for access to the local network, so it waits for the person to want it.
       autoScan={false}
+      invitation={invitation}
+      onInvitationDone={onLinkDone}
       onExploreDemo={explore}
       renderDemo={(session) => <DemoHome device={device} place={place} {...session} />}
       renderWorkspace={(context) => (

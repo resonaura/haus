@@ -105,6 +105,9 @@ export class HubLiveService implements LiveService, OnModuleDestroy {
     this.authService?.onPendingPairingChange?.(() => {
       this.publish('pairing');
     });
+    this.authService?.people?.onChange(() => {
+      this.publish('people');
+    });
     this.authService?.onClientRevoked?.((clientId, sessionId) => {
       this.disconnectSession(clientId, sessionId);
     });

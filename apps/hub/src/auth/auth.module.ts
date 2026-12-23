@@ -17,6 +17,7 @@ import {
 import { CATALOG_TRANSACTIONS } from '../storage/storage.module.js';
 import type { Transactions } from '../storage/transactions.js';
 import { AuthController } from './auth.controller.js';
+import { PeopleController } from './people.controller.js';
 import { AuthGuard } from './auth.guard.js';
 import { HubAuthService, type HubAuthConfig } from './service.js';
 import { HUB_AUTH_SERVICE, HUB_WEB_DATA_DIR } from './tokens.js';
@@ -78,7 +79,7 @@ function isHubAuthService(
 
 @Global()
 @Module({
-  controllers: [AuthController, WebAuthController],
+  controllers: [AuthController, PeopleController, WebAuthController],
   providers: [
     {
       provide: HUB_AUTH_SERVICE,
@@ -128,7 +129,7 @@ export class AuthModule implements OnModuleInit {
       return {
         global: true,
         module: AuthModule,
-        controllers: [AuthController, WebAuthController],
+        controllers: [AuthController, PeopleController, WebAuthController],
         providers: [
           {
             provide: HUB_AUTH_SERVICE,
@@ -146,7 +147,7 @@ export class AuthModule implements OnModuleInit {
     return {
       global: true,
       module: AuthModule,
-      controllers: [AuthController, WebAuthController],
+      controllers: [AuthController, PeopleController, WebAuthController],
       providers: [
         {
           provide: HUB_AUTH_SERVICE,
