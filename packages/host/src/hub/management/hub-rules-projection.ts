@@ -58,6 +58,8 @@ export interface ProjectedRules {
   scriptsById: Map<string, HubScriptRecord>;
   automationsById: Map<string, HubAutomationRecord>;
   sceneConfigs: Map<string, Record<string, unknown>>;
+  /** Entities that rules had before they were renamed. */
+  former: Map<string, string>;
 }
 
 export interface HubAutomationsContext {
@@ -86,6 +88,7 @@ export function emptyProjectedRules(): ProjectedRules {
     scriptsById: new Map(),
     automationsById: new Map(),
     sceneConfigs: new Map(),
+    former: new Map(),
   };
 }
 
@@ -364,33 +367,70 @@ export function projectHubRules(input: {
   return out;
 }
 
+/**
+ * An entity of a rule is named after it, so a rename gives it another one. A screen that still
+ * shows the former name means the same rule, until the rule is gone or another one has the name.
+ */
+export function rememberFormerEntities(before: ProjectedRules, now: ProjectedRules): void {
+  const kinds = [
+    ['sceneByEntity', 'scenesById'],
+    ['scriptByEntity', 'scriptsById'],
+    ['automationByEntity', 'automationsById'],
+  ] as const;
+  for (const [entities, rules] of kinds)
+    for (const [entity, id] of [...before.former, ...before[entities]])
+      if (
+        entity.startsWith(ENTITY_PREFIX[entities]) &&
+        !now[entities].has(entity) &&
+        now[rules].has(id)
+      )
+        now.former.set(entity, id);
+}
+
+const ENTITY_PREFIX = {
+  sceneByEntity: 'scene.',
+  scriptByEntity: 'script.',
+  automationByEntity: 'automation.',
+} as const;
+
+/** The rule that an entity stands for, by the name it has or had. */
+export function ruleOfEntity(
+  projected: ProjectedRules,
+  entities: keyof typeof ENTITY_PREFIX,
+  entityId: string,
+): string | undefined {
+  const id = projected[entities].get(entityId);
+  if (id) return id;
+  return entityId.startsWith(ENTITY_PREFIX[entities]) ? projected.former.get(entityId) : undefined;
+}
+
+export interface HubRuleLists {
+  readonly scenes: HubSceneRecord[];
+  readonly scripts: HubScriptRecord[];
+  readonly automations: HubAutomationRecord[];
+}
+
+/**
+ * Reads the rules of a home. A list that could not be read stays as it was: a network that goes
+ * away in the middle does not take the scenes and automations of a home off the screen.
+ */
 export async function fetchHubRuleLists(
   api: HubAutomationsContext['api'],
   embedded = false,
-): Promise<{
-  scenes: HubSceneRecord[];
-  scripts: HubScriptRecord[];
-  automations: HubAutomationRecord[];
-}> {
-  const [scenesBody, scriptsBody, automationsBody] = await Promise.all([
-    embedded ? api('/api/scenes') : api('/api/scenes').catch(() => undefined),
-    embedded ? undefined : api('/api/scripts').catch(() => undefined),
-    embedded ? api('/api/automations') : api('/api/automations').catch(() => undefined),
-  ]);
-  return {
-    scenes:
-      isRecord(scenesBody) && Array.isArray(scenesBody.scenes)
-        ? (scenesBody.scenes as HubSceneRecord[])
-        : [],
-    scripts:
-      isRecord(scriptsBody) && Array.isArray(scriptsBody.scripts)
-        ? (scriptsBody.scripts as HubScriptRecord[])
-        : [],
-    automations:
-      isRecord(automationsBody) && Array.isArray(automationsBody.automations)
-        ? (automationsBody.automations as HubAutomationRecord[])
-        : [],
+  before: HubRuleLists = { scenes: [], scripts: [], automations: [] },
+): Promise<HubRuleLists> {
+  const read = async <K extends keyof HubRuleLists>(key: K): Promise<HubRuleLists[K]> => {
+    const body = await (embedded ? api(`/api/${key}`) : api(`/api/${key}`).catch(() => undefined));
+    if (body === undefined) return before[key];
+    const list = isRecord(body) && Array.isArray(body[key]) ? body[key] : [];
+    return list as HubRuleLists[K];
   };
+  const [scenes, scripts, automations] = await Promise.all([
+    read('scenes'),
+    embedded ? before.scripts : read('scripts'),
+    read('automations'),
+  ]);
+  return { scenes, scripts, automations };
 }
 
 export async function targetRuleExists(

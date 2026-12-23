@@ -19,11 +19,11 @@ import {
   fetchHubRuleLists,
   haTargetToHub,
   projectHubRules,
-  type HubAutomationRecord,
+  rememberFormerEntities,
+  ruleOfEntity,
   type HubAutomationsContext,
+  type HubRuleLists,
   type HubSceneMember,
-  type HubSceneRecord,
-  type HubScriptRecord,
 } from './hub-rules-projection.js';
 
 export {
@@ -38,11 +38,7 @@ export {
 } from './hub-rules-projection.js';
 
 export class HubRulesBridge {
-  private lists: {
-    scenes: HubSceneRecord[];
-    scripts: HubScriptRecord[];
-    automations: HubAutomationRecord[];
-  } = { scenes: [], scripts: [], automations: [] };
+  private lists: HubRuleLists = { scenes: [], scripts: [], automations: [] };
   private projected = emptyProjectedRules();
 
   constructor(
@@ -61,16 +57,20 @@ export class HubRulesBridge {
   }
 
   async fetchIfStale(stale: boolean) {
-    return stale ? fetchHubRuleLists(this.deps.api, this.deps.isEmbedded?.()) : undefined;
+    return stale
+      ? fetchHubRuleLists(this.deps.api, this.deps.isEmbedded?.(), this.lists)
+      : undefined;
   }
 
   applyView(deviceView: CompatView, fetched?: typeof this.lists): CompatView {
     if (fetched !== undefined) this.lists = fetched;
+    const before = this.projected;
     this.projected = projectHubRules({
       view: deviceView,
       ...this.lists,
       now: new Date().toISOString(),
     });
+    rememberFormerEntities(before, this.projected);
     return {
       ...deviceView,
       states: [...deviceView.states, ...this.projected.states],
@@ -82,7 +82,9 @@ export class HubRulesBridge {
     const byId = typeof sceneId === 'string' ? this.projected.sceneConfigs.get(sceneId) : undefined;
     if (byId) return byId;
     const mappedId =
-      typeof entityId === 'string' ? this.projected.sceneByEntity.get(entityId) : undefined;
+      typeof entityId === 'string'
+        ? ruleOfEntity(this.projected, 'sceneByEntity', entityId)
+        : undefined;
     return mappedId ? (this.projected.sceneConfigs.get(mappedId) ?? null) : null;
   }
 

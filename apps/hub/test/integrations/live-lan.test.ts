@@ -247,7 +247,10 @@ describe('Phase 76 live loopback LAN transports & Tuya single-flight auth', () =
   });
 
   it('wires HausGoveeService into Hub runtime lifecycle and separates TuyaClient dev vs prod auth modes', async () => {
-    const devTuya = new TuyaClient({ authMode: 'development', env: {} });
+    const devTuya = new TuyaClient({
+      authMode: 'development',
+      env: { HAUS_TUYA_DEV_CLIENT_ID: 'dev-client' },
+    });
     expect(devTuya.getAuthorizationPolicy().status).toBe('DEV_AUTHORIZED');
     expect(devTuya.getAuthorizationPolicy().commercialReleaseBlocker).toBe(true);
 

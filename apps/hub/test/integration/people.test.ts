@@ -70,7 +70,7 @@ describe('two people in one home', () => {
   const rules = async () =>
     (
       (await (await api(anna, 'automations')).json()) as {
-        automations: { id: string; name: string; enabled: boolean; mode: string }[];
+        automations: Record<'id' | 'name' | 'description' | 'mode', string>[];
       }
     ).automations;
   const port = ({ home }: Person) => home.home.managementPort;
@@ -147,7 +147,7 @@ describe('two people in one home', () => {
         .snapshot?.states.find(({ entity_id }) => entity_id.startsWith('automation.'))?.entity_id;
     boris.phone.loseNetwork();
     await vi.waitFor(() => expect(boris.home.home.getSnapshot().offline).toBe(true), 5000);
-    await expect(save(anna, await open(anna), { alias: 'Hall at night' })).resolves.toEqual({
+    await expect(save(anna, await open(anna), { description: 'Only on workdays' })).resolves.toEqual({
       kind: 'done',
     });
     boris.phone.reachable = true;
@@ -156,7 +156,9 @@ describe('two people in one home', () => {
       service: 'turn_off',
       target: { entity_id: id() },
     });
-    expect(await rules()).toMatchObject([{ name: 'Hall at night', enabled: false }]);
+    expect(await rules()).toMatchObject([
+      { name: 'Hall in the evening', description: 'Only on workdays', enabled: false },
+    ]);
   }, 30_000);
 
   it('does not bring back a room or an automation that was removed while a phone was away', async () => {
@@ -181,7 +183,7 @@ describe('two people in one home', () => {
     await vi.waitFor(() => {
       expect(areas(boris)).not.toContain('Study');
       expect(areas(boris)).not.toContain('Library');
-      expect(names(boris)).not.toContain('Hall at night');
+      expect(names(boris)).not.toContain('Hall in the evening');
     }, 10_000);
     // What is removed already is what the second person wanted.
     await expect(deleteDraft(port(boris), 'automation', RULE, his)).resolves.toEqual({

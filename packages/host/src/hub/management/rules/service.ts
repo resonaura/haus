@@ -2,7 +2,11 @@
 
 import { translateService } from '../../commands.js';
 import { isRecord } from '../../types.js';
-import { targetEntityIds, type HubAutomationsContext } from '../hub-rules-projection.js';
+import {
+  ruleOfEntity,
+  targetEntityIds,
+  type HubAutomationsContext,
+} from '../hub-rules-projection.js';
 import { enableRule } from './revision.js';
 
 /** Executes `scene`, `script`, and `automation` service calls against Hub APIs. */
@@ -65,7 +69,7 @@ export async function handleRuleService(
   const ids = targetEntityIds(message.target);
   if (domain === 'scene' && service === 'turn_on') {
     const hubIds = ids
-      .map((id) => projected.sceneByEntity.get(id))
+      .map((id) => ruleOfEntity(projected, 'sceneByEntity', id))
       .filter((id): id is string => Boolean(id));
     if (hubIds.length === 0) return false;
     for (const id of hubIds) {
@@ -81,7 +85,8 @@ export async function handleRuleService(
     const hubIds = targets
       .map(
         (id) =>
-          projected.scriptByEntity.get(id) ?? (projected.scriptsById.has(id) ? id : undefined),
+          ruleOfEntity(projected, 'scriptByEntity', id) ??
+          (projected.scriptsById.has(id) ? id : undefined),
       )
       .filter((id): id is string => Boolean(id));
     if (hubIds.length === 0) return false;
@@ -94,7 +99,7 @@ export async function handleRuleService(
 
   if (domain === 'automation') {
     const hubIds = ids
-      .map((id) => projected.automationByEntity.get(id))
+      .map((id) => ruleOfEntity(projected, 'automationByEntity', id))
       .filter((id): id is string => Boolean(id));
     if (hubIds.length === 0) return false;
     for (const id of hubIds) {
