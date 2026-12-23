@@ -116,8 +116,13 @@ function buildFormStep(
   };
 }
 
-/** Creates the native config/reconfigure/options flow handler for `generic_network`. */
-export function createGenericNetworkFlowHandler(): FlowDomainHandler {
+/**
+ * Creates the native config/reconfigure/options flow handler for `generic_network`. `holderOf` names
+ * the entry that has an address already, so that one device is not added twice.
+ */
+export function createGenericNetworkFlowHandler(
+  holderOf: (managementUrl: string) => string | undefined = () => undefined,
+): FlowDomainHandler {
   return {
     start: ({ flowId, source, options }) => {
       const defaults = extractDefaults(options.initialData);
@@ -142,6 +147,9 @@ export function createGenericNetworkFlowHandler(): FlowDomainHandler {
       });
       if (!normalized.ok) {
         errors[normalized.field] = normalized.error;
+      } else {
+        const holder = holderOf(normalized.target.managementUrl);
+        if (holder && holder !== session.entryId) errors.host = 'already_configured';
       }
 
       if (Object.keys(errors).length > 0 || !normalized.ok) {

@@ -2,8 +2,9 @@
 
 /**
  * Journey E10: two clients offer to help a real Hub in this process with its search for devices.
- * The helper of the app runs as on a phone, over HTTP and the live channel. Only what the phone
- * hears on the network is a stand-in.
+ * The helper of the app runs as on a phone, over HTTP and the live channel. Only what the
+ * phone hears is a stand-in, and the hub itself hears nothing: the test is not about the devices
+ * around the machine that it runs on.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,6 +17,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { MobileHome } from '../../../mobile/src/home/contract.js';
 import type { HubAuthService } from '../../src/auth/service.js';
 import { HUB_AUTH_SERVICE } from '../../src/auth/tokens.js';
+import { LanProtocolProbe } from '../../src/commissioning/lan/probe.js';
+import { HomeKitControllerService } from '../../src/homekit/service.js';
 import { createNestApp } from '../../src/nest.js';
 import { Phone } from './support/phone.js';
 
@@ -90,6 +93,9 @@ describe('clients that help a hub', () => {
   };
 
   beforeAll(async () => {
+    vi.spyOn(LanProtocolProbe.prototype, 'startListeners').mockResolvedValue();
+    vi.spyOn(LanProtocolProbe.prototype, 'scan').mockResolvedValue([]);
+    vi.spyOn(HomeKitControllerService.prototype, 'discoverAccessories').mockResolvedValue([]);
     directory = mkdtempSync(join(tmpdir(), 'haus-assist-'));
     app = await createNestApp({
       dataDirectory: directory,
@@ -117,6 +123,7 @@ describe('clients that help a hub', () => {
   afterAll(async () => {
     home?.close();
     await app?.close();
+    vi.restoreAllMocks();
     rmSync(directory, { recursive: true, force: true });
   }, 60_000);
 

@@ -91,7 +91,11 @@ export class HubNetworkDeviceService implements OnModuleDestroy {
   }
 
   createFlowHandler(): FlowDomainHandler {
-    return createGenericNetworkFlowHandler();
+    return createGenericNetworkFlowHandler((managementUrl) => {
+      for (const [entryId, { config }] of this.tracked)
+        if (config.managementUrl === managementUrl) return entryId;
+      return undefined;
+    });
   }
 
   async restoreEntries(entries: readonly PersistedIntegrationEntry[]): Promise<void> {

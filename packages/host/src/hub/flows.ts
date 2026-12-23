@@ -36,6 +36,8 @@ export type {
   PersistedHomeKitPairingItem,
 };
 
+const FLOW_EXPIRED = 'Setup flow expired. Please refresh and try again.';
+
 export class HubIntegrationFlowManager {
   private lastDiscovered = new Map<string, DiscoveredHomeKitItem>();
   private lastCommissioningDiscovered = new Map<string, DiscoveredCandidate>();
@@ -287,23 +289,9 @@ export class HubIntegrationFlowManager {
         }
       }
       if (!flow) {
-        const raw = await this.api(`/api/commissioning/flows/${encodeURIComponent(flowId)}`).catch(
-          () => undefined,
-        );
-        if (
-          raw &&
-          typeof raw === 'object' &&
-          ('type' in raw || 'flowId' in raw || 'flow_id' in raw)
-        ) {
-          const normalized = normalizeCoreStepToHaStep(raw, flowId);
-          this.activeFlows.set(flowId, {
-            handler: String(normalized.handler ?? 'unknown'),
-            nativeFlowId: flowId,
-            currentStepId: typeof normalized.step_id === 'string' ? normalized.step_id : undefined,
-          });
-          return normalized;
-        }
-        throw new Error('Setup flow expired. Please refresh and try again.');
+        const step = await this.recoverFlow(flowId);
+        if (step) return step;
+        throw new Error(FLOW_EXPIRED);
       }
       if (flow.candidateId) {
         try {
@@ -353,8 +341,13 @@ export class HubIntegrationFlowManager {
 
     if (method === 'POST' && path.startsWith('config/config_entries/flow/')) {
       const flowId = path.slice('config/config_entries/flow/'.length);
-      const flow = this.activeFlows.get(flowId) ?? { handler: 'homekit_controller' };
       const data = req.data ?? {};
+      if (!this.activeFlows.has(flowId)) await this.recoverFlow(flowId);
+      const flow =
+        this.activeFlows.get(flowId) ??
+        ('pairing_code' in data || 'pin' in data ? { handler: 'homekit_controller' } : undefined);
+      // Asking for a HomeKit code instead would be about another device.
+      if (!flow) throw new Error(FLOW_EXPIRED);
 
       if (flow.nativeFlowId) {
         const res = await submitNativeFlowStep(this.dispatchContext(), flowId, flow, data);
@@ -411,11 +404,30 @@ export class HubIntegrationFlowManager {
       }
       await this.api(`/api/commissioning/entries/${encodeURIComponent(entryId)}`, {
         method: 'DELETE',
-      }).catch(() => {});
+      }).catch((error: unknown) => {
+        // Somebody else may have removed it already. Anything else means that it is still there.
+        if (!(error instanceof Error) || Reflect.get(error, 'status') !== 404) throw error;
+      });
       await this.refreshDevices();
       return { require_restart: false };
     }
 
     return {};
+  }
+
+  /** A flow that was begun before this client was started, if the hub still has it. */
+  private async recoverFlow(flowId: string): Promise<Record<string, unknown> | undefined> {
+    const raw = await this.api(`/api/commissioning/flows/${encodeURIComponent(flowId)}`).catch(
+      () => undefined,
+    );
+    if (!raw || typeof raw !== 'object' || !('type' in raw || 'flowId' in raw || 'flow_id' in raw))
+      return undefined;
+    const normalized = normalizeCoreStepToHaStep(raw, flowId);
+    this.activeFlows.set(flowId, {
+      handler: String(normalized.handler ?? 'unknown'),
+      nativeFlowId: flowId,
+      currentStepId: typeof normalized.step_id === 'string' ? normalized.step_id : undefined,
+    });
+    return normalized;
   }
 }

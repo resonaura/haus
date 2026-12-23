@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { HomeInvitation } from '@haus/core/pairing';
+import { vi } from 'vitest';
 import type { MobileHubSessionManager } from '../../../../mobile/src/auth/hub-session.js';
 import type { MobileHome } from '../../../../mobile/src/home/contract.js';
 import { createNestApp } from '../../../src/nest.js';
@@ -27,13 +28,19 @@ export class TestHub {
     readonly origin: string,
   ) {}
 
-  static async open(): Promise<TestHub> {
+  /** `homeId` tells apart two homes; without one it is the home that every new hub is of. */
+  static async open(homeId?: string): Promise<TestHub> {
     const directory = mkdtempSync(join(tmpdir(), 'haus-test-hub-'));
+    if (homeId) {
+      vi.stubEnv('HAUS_HOME_ID', homeId);
+      vi.stubEnv('HAUS_HUB_ID', `hub-of-${homeId}`);
+    }
     const app = await createNestApp({
       dataDirectory: directory,
       env: { ...process.env, HAUS_MQTT_PORT: '0', HAUS_MQTT_ALLOW_ANON: 'true' },
     });
     await app.listen(0, '127.0.0.1');
+    vi.unstubAllEnvs();
     const address = app.getHttpServer().address();
     const port = typeof address === 'object' && address ? address.port : 0;
     return new TestHub(directory, app, `http://127.0.0.1:${port}`);

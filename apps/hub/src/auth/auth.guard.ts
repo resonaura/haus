@@ -19,6 +19,16 @@ import { HubAuthService } from './service.js';
 import { HUB_AUTH_SERVICE } from './tokens.js';
 import { HubWebSessionService } from './web-session.js';
 
+/** Who does not run the home sets nothing up in it and removes nothing, as on a Haus Nano. */
+function assertMaySetUp(request: FastifyRequest, session: { readonly clientRole?: string }): void {
+  if (session.clientRole !== 'member' && session.clientRole !== 'guest') return;
+  if (request.method === 'GET' || request.method === 'HEAD') return;
+  // The pattern of the route, which does not change with how somebody spells the address.
+  const route = request.routeOptions?.url ?? request.url ?? '';
+  if (route.startsWith('/api/commissioning/'))
+    throw new HttpException({ error: 'admin_required' }, HttpStatus.FORBIDDEN);
+}
+
 @Injectable()
 export class AuthGuard implements CanActivate {
   constructor(
@@ -46,6 +56,7 @@ export class AuthGuard implements CanActivate {
       if (!session) {
         throw new HttpException({ error: 'invalid_credentials' }, HttpStatus.UNAUTHORIZED);
       }
+      assertMaySetUp(request, session);
       (request as FastifyRequest & { user: unknown; session?: unknown }).user = session;
       (request as FastifyRequest & { user: unknown; session?: unknown }).session = session;
       return true;
@@ -54,6 +65,7 @@ export class AuthGuard implements CanActivate {
     if (!authHeader && this.webSessions) {
       const session = this.webSessions.authenticateHttpRequest(request);
       if (session) {
+        assertMaySetUp(request, session);
         (request as FastifyRequest & { user: unknown; session?: unknown }).user = session;
         (request as FastifyRequest & { user: unknown; session?: unknown }).session = session;
         return true;
