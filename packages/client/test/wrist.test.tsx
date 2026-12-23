@@ -212,7 +212,7 @@ describe('a watch without its phone', () => {
       asked.push({ path, body: init?.body });
       if (path === '/api/auth/challenge')
         return { sessionId: 's1', ...(admin ? { challengeCode: 'ADMIN' } : {}) };
-      const { challengeCode, client } = init?.body as {
+      const { challengeCode, client } = Object(init?.body) as {
         challengeCode: string;
         client: { clientId: string; clientName: string; role: string };
       };
