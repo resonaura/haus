@@ -166,6 +166,7 @@
     },
     "./native/*": {
       "types": "./src/native/*.ts",
+      "react-native": "./src/native/*.ts",
       "default": "./dist/native/*.js"
     },
     "./native-types": {
