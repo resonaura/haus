@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import { canonicalConfigJson, ConfigConflictError } from './config/review.js';
+
 export type EditableKind = 'scene' | 'automation';
 export type EditableConfig = Record<string, unknown>;
 
@@ -23,14 +25,6 @@ export function editableConfigPath(kind: EditableKind, id: string): string {
     throw new Error('This item is not stored in an editable configuration file.');
   }
   return `config/${kind}/config/${id}`;
-}
-
-export function canonicalConfigJson(value: unknown): string {
-  return JSON.stringify(value, (_key, item: unknown) =>
-    isRecord(item)
-      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b)))
-      : item,
-  );
 }
 
 export function validateEditableConfig(kind: EditableKind, config: EditableConfig): string {
@@ -93,9 +87,7 @@ export async function saveEditableConfig(
   if (original && !baseRevision) {
     const current = await readEditableConfig(port, kind, id);
     if (canonicalConfigJson(current) !== canonicalConfigJson(original)) {
-      throw new Error(
-        'This configuration changed remotely. Close and reopen it before saving so those changes are preserved.',
-      );
+      throw new ConfigConflictError();
     }
   }
   await port.management({

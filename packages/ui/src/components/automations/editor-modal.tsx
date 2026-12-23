@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import type { ReactNode } from 'react';
 import {
   AUTOMATION_STARTER_TEMPLATES,
   compileAutomationFlow,
@@ -28,6 +29,7 @@ import { resolveColorToCss } from '@kgx/host';
 import { DeviceTileIconOrb } from '../devices/tile-effects.js';
 import { getDeviceTileTokens } from '../devices/tile-theme.js';
 import { UiIcon } from '../icon.js';
+import { EditorQuestion } from '../scenes/editor-question.js';
 import type { SceneControllableDevice } from '../scenes/target-grid.js';
 import type { AutomationEntityChoice } from './flow-blocks.js';
 import { AutomationFlowCanvas } from './flow-canvas.js';
@@ -42,6 +44,7 @@ export function AutomationEditorModal({
   canDelete,
   advanced,
   error,
+  notice,
   jsonText,
   jsonError,
   testMessage,
@@ -75,6 +78,8 @@ export function AutomationEditorModal({
   readonly canDelete: boolean;
   readonly advanced: boolean;
   readonly error?: string;
+  /** A question that has to be answered before the draft can be saved. */
+  readonly notice?: ReactNode;
   readonly jsonText: string;
   readonly jsonError?: string;
   readonly testMessage?: string;
@@ -307,62 +312,33 @@ export function AutomationEditorModal({
             </Text>
           )}
 
+          {notice}
+
           {confirmDiscard && (
-            <Row
-              role="alert"
-              align="center"
-              justify="between"
-              gapPx={10}
-              wrap
-              style={{
-                layout: { padding: insets(12, 14) },
-                material: new SolidMaterial(colorToken('surfaceSecondary')),
-                border: { width: 1, color: colorToken('border') },
-                corners: corners(12),
-              }}
+            <EditorQuestion
+              answers={[
+                { label: 'Discard', tone: 'danger', onPress: onConfirmDiscard },
+                { label: 'Keep editing', onPress: onCancelDiscard },
+              ]}
             >
-              <Text size={12.5}>Discard unsaved automation changes?</Text>
-              <Row gapPx={8}>
-                <KgxButton variant="filled" destructive size="sm" onPress={onConfirmDiscard}>
-                  <Text size={12}>Discard</Text>
-                </KgxButton>
-                <KgxButton variant="plain" size="sm" onPress={onCancelDiscard}>
-                  <Text size={12}>Keep editing</Text>
-                </KgxButton>
-              </Row>
-            </Row>
+              Discard unsaved automation changes?
+            </EditorQuestion>
           )}
 
           {confirmDelete && (
-            <Row
-              role="alert"
-              align="center"
-              justify="between"
-              gapPx={10}
-              wrap
-              style={{
-                layout: { padding: insets(12, 14) },
-                material: new SolidMaterial(colorToken('surfaceSecondary')),
-                border: { width: 1, color: colorToken('border') },
-                corners: corners(12),
-              }}
+            <EditorQuestion
+              answers={[
+                {
+                  label: 'Delete permanently',
+                  tone: 'danger',
+                  disabled: busy,
+                  onPress: onConfirmDelete,
+                },
+                { label: 'Keep', onPress: onCancelDelete },
+              ]}
             >
-              <Text size={12.5}>{`Delete "${draft.alias || 'automation'}" permanently?`}</Text>
-              <Row gapPx={8}>
-                <KgxButton
-                  variant="filled"
-                  destructive
-                  size="sm"
-                  disabled={busy}
-                  onPress={onConfirmDelete}
-                >
-                  <Text size={12}>Delete permanently</Text>
-                </KgxButton>
-                <KgxButton variant="plain" size="sm" onPress={onCancelDelete}>
-                  <Text size={12}>Keep</Text>
-                </KgxButton>
-              </Row>
-            </Row>
+              {`Delete "${draft.alias || 'automation'}" permanently?`}
+            </EditorQuestion>
           )}
         </Stack>
       )}

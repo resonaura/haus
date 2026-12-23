@@ -61,7 +61,7 @@ describe('@haus/core transport config-editor & rooms helpers', () => {
         { name: 'Cozy', entities: { 'light.a': 'on' } },
         { name: 'Cozy', entities: { 'light.a': 'on' } },
       ),
-    ).rejects.toThrow(/changed remotely/i);
+    ).rejects.toThrow(/config_revision_conflict/);
 
     calls.length = 0;
     await saveEditableConfig(port, 'scene', 'evening_2', {

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
 import { SolidMaterial } from '@kgx/ir';
 import {
@@ -19,6 +19,7 @@ import {
 import { UiIcon } from '../icon.js';
 import type { UiIconName } from '../icons.js';
 import { SceneIcon } from './artwork.js';
+import { EditorQuestion } from './editor-question.js';
 import { SceneTargetGrid, type SceneControllableDevice } from './target-grid.js';
 
 export const RICH_SCENE_ICON_CHOICES: readonly {
@@ -49,6 +50,7 @@ export function SceneEditorModal({
   canDelete,
   advanced,
   error,
+  notice,
   jsonText,
   jsonError,
   testMessage,
@@ -82,6 +84,8 @@ export function SceneEditorModal({
   readonly canDelete: boolean;
   readonly advanced: boolean;
   readonly error?: string;
+  /** A question that has to be answered before the draft can be saved. */
+  readonly notice?: ReactNode;
   readonly jsonText: string;
   readonly jsonError?: string;
   readonly testMessage?: string;
@@ -118,7 +122,13 @@ export function SceneEditorModal({
       scrollable
       onClose={onRequestClose}
       footer={
-        <Row align="center" justify="between" gapPx={10} wrap style={{ layout: { width: pct(100) } }}>
+        <Row
+          align="center"
+          justify="between"
+          gapPx={10}
+          wrap
+          style={{ layout: { width: pct(100) } }}
+        >
           <Row align="center" gapPx={8}>
             {canDelete && (
               <KgxButton
@@ -323,62 +333,33 @@ export function SceneEditorModal({
             </Text>
           )}
 
+          {notice}
+
           {confirmDiscard && (
-            <Row
-              role="alert"
-              align="center"
-              justify="between"
-              gapPx={10}
-              wrap
-              style={{
-                layout: { padding: insets(12, 14) },
-                material: new SolidMaterial(colorToken('surfaceSecondary')),
-                border: { width: 1, color: colorToken('border') },
-                corners: corners(12),
-              }}
+            <EditorQuestion
+              answers={[
+                { label: 'Discard', tone: 'danger', onPress: onConfirmDiscard },
+                { label: 'Keep editing', onPress: onCancelDiscard },
+              ]}
             >
-              <Text size={12.5}>Discard unsaved scene changes?</Text>
-              <Row gapPx={8}>
-                <KgxButton variant="filled" destructive size="sm" onPress={onConfirmDiscard}>
-                  <Text size={12}>Discard</Text>
-                </KgxButton>
-                <KgxButton variant="plain" size="sm" onPress={onCancelDiscard}>
-                  <Text size={12}>Keep editing</Text>
-                </KgxButton>
-              </Row>
-            </Row>
+              Discard unsaved scene changes?
+            </EditorQuestion>
           )}
 
           {confirmDelete && (
-            <Row
-              role="alert"
-              align="center"
-              justify="between"
-              gapPx={10}
-              wrap
-              style={{
-                layout: { padding: insets(12, 14) },
-                material: new SolidMaterial(colorToken('surfaceSecondary')),
-                border: { width: 1, color: colorToken('border') },
-                corners: corners(12),
-              }}
+            <EditorQuestion
+              answers={[
+                {
+                  label: 'Delete permanently',
+                  tone: 'danger',
+                  disabled: busy,
+                  onPress: onConfirmDelete,
+                },
+                { label: 'Keep', onPress: onCancelDelete },
+              ]}
             >
-              <Text size={12.5}>{`Delete "${nameValue || 'scene'}" permanently?`}</Text>
-              <Row gapPx={8}>
-                <KgxButton
-                  variant="filled"
-                  destructive
-                  size="sm"
-                  disabled={busy}
-                  onPress={onConfirmDelete}
-                >
-                  <Text size={12}>Delete permanently</Text>
-                </KgxButton>
-                <KgxButton variant="plain" size="sm" onPress={onCancelDelete}>
-                  <Text size={12}>Keep</Text>
-                </KgxButton>
-              </Row>
-            </Row>
+              {`Delete "${nameValue || 'scene'}" permanently?`}
+            </EditorQuestion>
           )}
         </Stack>
       )}

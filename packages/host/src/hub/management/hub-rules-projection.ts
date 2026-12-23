@@ -10,6 +10,8 @@ export interface HubSceneMember {
 }
 
 export interface HubSceneRecord {
+  /** Name of this content, from a hub that takes conditional changes. */
+  readonly revision?: string;
   id: string;
   name: string;
   description?: string;
@@ -20,6 +22,8 @@ export interface HubSceneRecord {
 }
 
 export interface HubScriptRecord {
+  /** Name of this content, from a hub that takes conditional changes. */
+  readonly revision?: string;
   id: string;
   name: string;
   description?: string;
@@ -30,6 +34,8 @@ export interface HubScriptRecord {
 }
 
 export interface HubAutomationRecord {
+  /** Name of this content, from a hub that takes conditional changes. */
+  readonly revision?: string;
   readonly readOnly?: boolean;
   id: string;
   name: string;

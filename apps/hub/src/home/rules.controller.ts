@@ -19,7 +19,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { AuthGuard } from '../auth/auth.guard.js';
 import {
   DispatchAutomationEventDto,
@@ -28,6 +28,14 @@ import {
   RegisterScriptDto,
 } from './home.dto.js';
 import { STANDALONE_HOME_SERVICE, StandaloneHomeService } from './home.service.js';
+import { requireRevision, withRevision } from './revision.js';
+
+const IfRevision = () =>
+  ApiQuery({
+    name: 'ifRevision',
+    required: false,
+    description: 'Revision that the client read. Another one, or a removed rule, answers 409.',
+  });
 
 @ApiTags('Home Rules')
 @ApiBearerAuth('bearer')
@@ -39,18 +47,27 @@ export class RulesController {
     private readonly homeService: StandaloneHomeService,
   ) {}
 
+  private expect(rules: readonly { id: string }[], id: string, revision?: string): void {
+    requireRevision(
+      rules.find((rule) => rule.id === id),
+      revision,
+    );
+  }
+
   @Get('scenes')
   @ApiOperation({ summary: 'List registered standalone scenes' })
   listScenes() {
-    return { scenes: this.homeService.listScenes() };
+    return { scenes: this.homeService.listScenes().map(withRevision) };
   }
 
   @Post('scenes')
   @ApiOperation({ summary: 'Register a standalone scene' })
-  registerScene(@Body() body: RegisterSceneDto) {
+  @IfRevision()
+  registerScene(@Body() body: RegisterSceneDto, @Query('ifRevision') ifRevision?: string) {
     if (!body?.id || !body?.name || !Array.isArray(body?.members)) {
       throw new BadRequestException({ error: 'invalid_scene_payload' });
     }
+    this.expect(this.homeService.listScenes(), body.id, ifRevision);
     const scene = this.homeService.registerScene({
       schemaVersion: 1,
       id: body.id,
@@ -61,7 +78,7 @@ export class RulesController {
       members: body.members,
       metadata: body.metadata,
     });
-    return { scene };
+    return { scene: withRevision(scene) };
   }
 
   @Post('scenes/:id/activate')
@@ -80,7 +97,9 @@ export class RulesController {
 
   @Delete('scenes/:id')
   @ApiOperation({ summary: 'Remove a standalone scene' })
-  removeScene(@Param('id') id: string) {
+  @IfRevision()
+  removeScene(@Param('id') id: string, @Query('ifRevision') ifRevision?: string) {
+    this.expect(this.homeService.listScenes(), id, ifRevision);
     if (!this.homeService.removeScene(id)) {
       throw new NotFoundException({ error: 'scene_not_found' });
     }
@@ -90,15 +109,17 @@ export class RulesController {
   @Get('scripts')
   @ApiOperation({ summary: 'List registered standalone scripts' })
   listScripts() {
-    return { scripts: this.homeService.listScripts() };
+    return { scripts: this.homeService.listScripts().map(withRevision) };
   }
 
   @Post('scripts')
   @ApiOperation({ summary: 'Register a standalone script' })
-  registerScript(@Body() body: RegisterScriptDto) {
+  @IfRevision()
+  registerScript(@Body() body: RegisterScriptDto, @Query('ifRevision') ifRevision?: string) {
     if (!body?.id || !body?.name || !Array.isArray(body?.steps)) {
       throw new BadRequestException({ error: 'invalid_script_payload' });
     }
+    this.expect(this.homeService.listScripts(), body.id, ifRevision);
     const script = this.homeService.registerScript({
       schemaVersion: 1,
       id: body.id,
@@ -109,7 +130,7 @@ export class RulesController {
       steps: body.steps,
       metadata: body.metadata,
     });
-    return { script };
+    return { script: withRevision(script) };
   }
 
   @Post('scripts/:id/execute')
@@ -128,7 +149,9 @@ export class RulesController {
 
   @Delete('scripts/:id')
   @ApiOperation({ summary: 'Remove a standalone script' })
-  removeScript(@Param('id') id: string) {
+  @IfRevision()
+  removeScript(@Param('id') id: string, @Query('ifRevision') ifRevision?: string) {
+    this.expect(this.homeService.listScripts(), id, ifRevision);
     if (!this.homeService.removeScript(id)) {
       throw new NotFoundException({ error: 'script_not_found' });
     }
@@ -138,12 +161,16 @@ export class RulesController {
   @Get('automations')
   @ApiOperation({ summary: 'List registered standalone automation rules' })
   listAutomations() {
-    return { automations: this.homeService.listAutomations() };
+    return { automations: this.homeService.listAutomations().map(withRevision) };
   }
 
   @Post('automations')
   @ApiOperation({ summary: 'Register or update a standalone automation rule' })
-  registerAutomation(@Body() body: RegisterAutomationDto) {
+  @IfRevision()
+  registerAutomation(
+    @Body() body: RegisterAutomationDto,
+    @Query('ifRevision') ifRevision?: string,
+  ) {
     if (
       !body?.id ||
       !body?.name ||
@@ -152,6 +179,7 @@ export class RulesController {
     ) {
       throw new BadRequestException({ error: 'invalid_automation_payload' });
     }
+    this.expect(this.homeService.listAutomations(), body.id, ifRevision);
     const automation = this.homeService.registerAutomation({
       schemaVersion: 1,
       id: body.id,
@@ -164,7 +192,7 @@ export class RulesController {
       actions: body.actions,
       metadata: body.metadata,
     });
-    return { automation };
+    return { automation: withRevision(automation) };
   }
 
   @Post('automations/:id/trigger')
@@ -183,7 +211,9 @@ export class RulesController {
 
   @Delete('automations/:id')
   @ApiOperation({ summary: 'Remove a standalone automation rule' })
-  removeAutomation(@Param('id') id: string) {
+  @IfRevision()
+  removeAutomation(@Param('id') id: string, @Query('ifRevision') ifRevision?: string) {
+    this.expect(this.homeService.listAutomations(), id, ifRevision);
     if (!this.homeService.removeAutomation(id)) {
       throw new NotFoundException({ error: 'automation_not_found' });
     }

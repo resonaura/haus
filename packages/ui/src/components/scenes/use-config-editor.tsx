@@ -1,11 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
-  deleteEditableConfig,
   instantiateAutomationTemplate,
-  readEditableDraft,
-  saveEditableConfig,
   type AutomationTemplateContext,
   type EditableConfig,
   type EditableKind,
@@ -19,8 +16,10 @@ import {
   type AutomationEntityChoice,
   type AutomationSceneChoice,
 } from '../automations/index.js';
+import { ConflictQuestion } from './conflict-question.js';
 import { SceneEditorModal, type SceneRoomChoice } from './editor-modal.js';
 import type { SceneControllableDevice } from './target-grid.js';
+import { useConfigDraft } from './use-config-draft.js';
 
 const isRec = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -57,6 +56,33 @@ export interface UnifiedConfigEditorProps {
   readonly onSaved: () => void;
 }
 
+const emptyConfig = (kind: EditableKind): EditableConfig =>
+  kind === 'scene'
+    ? { name: '', entities: {} }
+    : {
+        alias: '',
+        description: '',
+        triggers: [{ trigger: 'sun', event: 'sunset' }],
+        conditions: [],
+        actions: [],
+        mode: 'single',
+        initial_state: false,
+      };
+
+/** What a preview without a hub shows of an item. */
+function fallbackConfig(kind: EditableKind, entity: EditableEntitySeed | undefined) {
+  const empty = emptyConfig(kind);
+  if (!entity) return empty;
+  return kind === 'scene'
+    ? {
+        ...empty,
+        name: entity.friendlyName,
+        ...(entity.icon ? { icon: entity.icon } : {}),
+        entities: entity.fallbackSceneEntities ?? {},
+      }
+    : { ...empty, alias: entity.friendlyName };
+}
+
 export function UnifiedConfigEditorModal({
   kind,
   configRevision,
@@ -80,38 +106,11 @@ export function UnifiedConfigEditorModal({
   onClose,
   onSaved,
 }: UnifiedConfigEditorProps) {
-  const [id] = useState(() =>
-    String(
-      entity?.configId ||
-        (configRevision && kind === 'scene'
-          ? Number.parseInt(crypto.randomUUID().slice(0, 8), 16) || 1
-          : `haus_${Date.now()}_${crypto.randomUUID().slice(0, 8)}`),
-    ),
+  const [config, setConfig] = useState<EditableConfig>(() =>
+    kind === 'automation' && initialTemplateId
+      ? instantiateAutomationTemplate(initialTemplateId, templateContext)
+      : emptyConfig(kind),
   );
-  const [config, setConfig] = useState<EditableConfig>(() => {
-    if (kind === 'scene') {
-      return { name: '', entities: {} };
-    }
-    if (initialTemplateId) {
-      return instantiateAutomationTemplate(initialTemplateId, templateContext);
-    }
-    return {
-      alias: '',
-      description: '',
-      triggers: [{ trigger: 'sun', event: 'sunset' }],
-      conditions: [],
-      actions: [],
-      mode: 'single',
-      initial_state: false,
-    };
-  });
-  const [original, setOriginal] = useState<EditableConfig>();
-  const [baseRevision, setBaseRevision] = useState<string | undefined>(
-    entity ? undefined : configRevision,
-  );
-  const [loading, setLoading] = useState(Boolean(entity));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
   const [advanced, setAdvanced] = useState(false);
   const [jsonText, setJsonText] = useState(() => JSON.stringify(config, null, 2));
   const [jsonError, setJsonError] = useState('');
@@ -120,54 +119,27 @@ export function UnifiedConfigEditorModal({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [testMessage, setTestMessage] = useState('');
 
-  useEffect(() => {
-    if (!entity) return;
-    let active = true;
-    if (demo || !management) {
-      const fallback: EditableConfig =
-        kind === 'scene'
-          ? {
-              name: entity.friendlyName,
-              ...(entity.icon ? { icon: entity.icon } : {}),
-              entities: entity.fallbackSceneEntities ?? {},
-            }
-          : {
-              alias: entity.friendlyName,
-              description: '',
-              triggers: [{ trigger: 'sun', event: 'sunset' }],
-              conditions: [],
-              actions: [],
-              mode: 'single',
-              initial_state: false,
-            };
-      setConfig(fallback);
-      setJsonText(JSON.stringify(fallback, null, 2));
-      setLoading(false);
-      return;
-    }
-    void readEditableDraft(management, kind, id)
-      .then(({ config: loaded, baseRevision: revision }) => {
-        if (!active) return;
-        setConfig(loaded);
-        setOriginal(loaded);
-        setBaseRevision(revision);
-        setJsonText(JSON.stringify(loaded, null, 2));
-        if (loaded.use_blueprint) setAdvanced(true);
-      })
-      .catch(() => {
-        if (active) {
-          setError(
-            'This integration does not store an editable configuration on Haus Hub. Create a new scene or automation; this original is left untouched.',
-          );
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [demo, entity, id, kind, management]);
+  const show = (next: EditableConfig) => {
+    setConfig(next);
+    setJsonText(JSON.stringify(next, null, 2));
+    setJsonError('');
+    setDirty(false);
+    if (next.use_blueprint) setAdvanced(true);
+  };
+  const draft = useConfigDraft({
+    kind,
+    configId: entity?.configId,
+    existing: Boolean(entity),
+    fallback: fallbackConfig(kind, entity),
+    configRevision,
+    management: demo ? undefined : management,
+    onLoaded: show,
+    onDone: () => {
+      onSaved();
+      onClose();
+    },
+  });
+  const { loading, busy, error, question, setBusy, setError } = draft;
 
   const updateConfig = (next: EditableConfig) => {
     setConfig(next);
@@ -189,50 +161,41 @@ export function UnifiedConfigEditorModal({
     }
   };
 
-  const handleSave = async () => {
+  const handleSave = () => {
     setError('');
     if (advanced && jsonError) {
       setError(jsonError);
       return;
     }
-    if (demo || !management) {
-      setError(
-        'Connect your home to save this configuration. This preview has not changed any devices.',
-      );
-      return;
-    }
-    if (entity && !original) {
-      setError('This integration configuration cannot be overwritten.');
-      return;
-    }
-    setBusy(true);
-    try {
-      await saveEditableConfig(management, kind, id, config, original, baseRevision);
-      onSaved();
-      onClose();
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
-    } finally {
-      setBusy(false);
-    }
+    draft.save(config);
   };
-
   const handleDelete = () => {
-    if (!management) return;
-    setBusy(true);
-    void deleteEditableConfig(management, kind, id, baseRevision)
-      .then(() => {
-        onSaved();
-        onClose();
-      })
-      .catch((reason: unknown) => {
-        setError(reason instanceof Error ? reason.message : String(reason));
-        setConfirmDelete(false);
-      })
-      .finally(() => setBusy(false));
+    setConfirmDelete(false);
+    draft.remove(config);
   };
 
-  const canDelete = Boolean(entity && original && !demo && management);
+  const over =
+    question?.kind === 'changed'
+      ? { opened: question.now, baseRevision: question.baseRevision }
+      : undefined;
+  const notice = question ? (
+    <ConflictQuestion
+      kind={kind}
+      question={question}
+      draft={config}
+      onSave={(next) => {
+        updateConfig(next);
+        draft.save(next, over);
+      }}
+      onUseTheirs={() => over && draft.accept(over.opened, over.baseRevision)}
+      onDeleteAnyway={() => draft.remove(over?.opened ?? config, over)}
+      onSaveAsNew={() => draft.saveAsNew(config)}
+      onDiscard={onClose}
+      onDismiss={draft.dismiss}
+    />
+  ) : undefined;
+
+  const canDelete = Boolean(entity && draft.opened && !demo && management);
 
   if (kind === 'scene') {
     const sceneEntities = isRec(config.entities) ? config.entities : {};
@@ -245,6 +208,7 @@ export function UnifiedConfigEditorModal({
         canDelete={canDelete}
         advanced={advanced}
         error={error || undefined}
+        notice={notice}
         jsonText={jsonText}
         jsonError={jsonError || undefined}
         testMessage={testMessage || undefined}
@@ -292,7 +256,7 @@ export function UnifiedConfigEditorModal({
         onRequestDelete={() => setConfirmDelete(true)}
         onConfirmDelete={handleDelete}
         onCancelDelete={() => setConfirmDelete(false)}
-        onSave={() => void handleSave()}
+        onSave={handleSave}
       />
     );
   }
@@ -312,6 +276,7 @@ export function UnifiedConfigEditorModal({
     advanced,
     columns,
     error: error || undefined,
+    notice,
     jsonText,
     jsonError: jsonError || undefined,
     testMessage: testMessage || undefined,
@@ -352,7 +317,7 @@ export function UnifiedConfigEditorModal({
     onRequestDelete: () => setConfirmDelete(true),
     onConfirmDelete: handleDelete,
     onCancelDelete: () => setConfirmDelete(false),
-    onSave: () => void handleSave(),
+    onSave: handleSave,
   };
 
   return asScreen ? (

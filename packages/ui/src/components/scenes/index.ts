@@ -6,4 +6,5 @@ export * from './theme.js';
 export * from './target-inspector.js';
 export * from './target-grid.js';
 export * from './editor-modal.js';
+export * from './editor-question.js';
 export * from './use-config-editor.js';

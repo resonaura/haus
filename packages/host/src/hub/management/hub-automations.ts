@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { withEmbeddedConfigRevision } from '@haus/core/hub';
-import { translateService } from '../commands.js';
 import { isRecord, type CompatView } from '../types.js';
 import { handleHaRuleManagement } from './hub-ha-rule-management.js';
 import { automationToHaConfig, scriptToHaConfig, toHubTriggerList } from './hub-rule-configs.js';
 import { toHubCondition, toHubStep, toHubTriggers } from './hub-ha-rule-import.js';
 import { handleRuleRpc, searchHubRelated } from './hub-related.js';
+import { handleRuleService } from './rules/service.js';
+import { writeRule } from './rules/revision.js';
 import {
   haMigration,
   ruleRecordArray,
@@ -15,7 +15,6 @@ import {
 } from './hub-rule-transfer.js';
 import {
   targetRuleExists,
-  targetEntityIds,
   emptyProjectedRules,
   fetchHubRuleLists,
   haTargetToHub,
@@ -142,8 +141,8 @@ export async function handleRuleManagement(
   const id = decodeURIComponent(rawId);
   const projected = ctx.getProjected();
   const view = ctx.getView();
-  const writePath = (path: string) =>
-    ctx.isEmbedded?.() ? withEmbeddedConfigRevision(path, input.baseRevision) : path;
+  const write = (path: string, init: { method: string; body?: unknown }) =>
+    writeRule(ctx, path, init, input.baseRevision);
   const revision = ctx.embeddedRevision?.();
   const embedded = ctx.isEmbedded?.() === true;
   if (
@@ -153,17 +152,19 @@ export async function handleRuleManagement(
     (kind === 'scene' ? projected.scenesById.has(id) : projected.automationsById.has(id))
   )
     throw new Error('config_revision_conflict');
-  const envelope = (config: Record<string, unknown>) =>
-    revision ? { ...config, _hausConfigRevision: revision } : config;
+  const envelope = (config: Record<string, unknown>, own?: string) => {
+    const read = revision ?? own;
+    return read ? { ...config, _hausConfigRevision: read } : config;
+  };
 
   if (kind === 'scene') {
     if (method === 'GET') {
       const cfg = projected.sceneConfigs.get(id);
       if (!cfg) throw new Error('Scene configuration was not found on this Hub.');
-      return { handled: true, result: envelope(cfg) };
+      return { handled: true, result: envelope(cfg, projected.scenesById.get(id)?.revision) };
     }
     if (method === 'DELETE') {
-      await ctx.api(writePath(`/api/scenes/${encodeURIComponent(id)}`), { method: 'DELETE' });
+      await write(`/api/scenes/${encodeURIComponent(id)}`, { method: 'DELETE' });
       await ctx.refresh();
       return { handled: true, result: { result: 'ok' } };
     }
@@ -195,7 +196,7 @@ export async function handleRuleManagement(
       ) {
         throw new Error('The source scene entity ID is invalid.');
       }
-      await ctx.api(writePath('/api/scenes'), {
+      await write('/api/scenes', {
         method: 'POST',
         body: {
           id,
@@ -223,11 +224,12 @@ export async function handleRuleManagement(
         handled: true,
         result: envelope(
           automationToHaConfig(rule, view, embedded ? projected.sceneByEntity : undefined),
+          rule.revision,
         ),
       };
     }
     if (method === 'DELETE') {
-      await ctx.api(writePath(`/api/automations/${encodeURIComponent(id)}`), { method: 'DELETE' });
+      await write(`/api/automations/${encodeURIComponent(id)}`, { method: 'DELETE' });
       await ctx.refresh();
       return { handled: true, result: { result: 'ok' } };
     }
@@ -280,7 +282,7 @@ export async function handleRuleManagement(
           : (existing?.enabled ?? false);
       const haConfig = { ...body };
       delete haConfig._hausMigration;
-      await ctx.api(writePath('/api/automations'), {
+      await write('/api/automations', {
         method: 'POST',
         body: {
           id,
@@ -316,10 +318,10 @@ export async function handleRuleManagement(
     if (method === 'GET') {
       const script = projected.scriptsById.get(id);
       if (!script) throw new Error('Script configuration was not found on this Hub.');
-      return { handled: true, result: scriptToHaConfig(script, view) };
+      return { handled: true, result: envelope(scriptToHaConfig(script, view), script.revision) };
     }
     if (method === 'DELETE') {
-      await ctx.api(`/api/scripts/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      await write(`/api/scripts/${encodeURIComponent(id)}`, { method: 'DELETE' });
       await ctx.refresh();
       return { handled: true, result: { result: 'ok' } };
     }
@@ -337,7 +339,7 @@ export async function handleRuleManagement(
         throw new Error('script_import_target_exists');
       const haConfig = { ...body };
       delete haConfig._hausMigration;
-      await ctx.api('/api/scripts', {
+      await write('/api/scripts', {
         method: 'POST',
         body: {
           id,
@@ -368,132 +370,4 @@ export async function handleRuleManagement(
   return { handled: false };
 }
 
-export { handleRuleRpc, searchHubRelated };
-
-/** Executes `scene`, `script`, and `automation` service calls against Hub APIs. */
-export async function handleRuleService(
-  message: Record<string, unknown>,
-  ctx: HubAutomationsContext,
-): Promise<boolean> {
-  const domain = typeof message.domain === 'string' ? message.domain : '';
-  const service = typeof message.service === 'string' ? message.service : '';
-  const data = isRecord(message.service_data) ? message.service_data : {};
-  const projected = ctx.getProjected();
-  const view = ctx.getView();
-
-  if (domain === 'scene' && service === 'apply' && isRecord(data.entities)) {
-    for (const [entityId, rawTarget] of Object.entries(data.entities)) {
-      const binding = view.bindings.get(entityId);
-      if (!binding) continue;
-      const targetObj = isRecord(rawTarget) ? rawTarget : { state: rawTarget };
-      const svc =
-        targetObj.state === 'off'
-          ? 'turn_off'
-          : targetObj.state === 'closed'
-            ? 'close_cover'
-            : targetObj.state === 'open'
-              ? 'open_cover'
-              : targetObj.state === 'locked'
-                ? 'lock'
-                : targetObj.state === 'unlocked'
-                  ? 'unlock'
-                  : binding.domain === 'climate'
-                    ? targetObj.temperature !== undefined
-                      ? 'set_temperature'
-                      : 'set_hvac_mode'
-                    : 'turn_on';
-      const serviceData: Record<string, unknown> = { ...targetObj };
-      delete serviceData.state;
-      if (binding.domain === 'climate' && svc === 'set_hvac_mode') {
-        serviceData.hvac_mode = targetObj.state;
-      }
-      const cmds = translateService(
-        view.bindings,
-        {
-          domain: binding.domain,
-          service: svc,
-          target: { entity_id: entityId },
-          service_data: serviceData,
-        },
-        (id) => view.states.some((s) => s.entity_id === id && s.state === 'on'),
-      );
-      for (const { deviceId, ...cmdBody } of cmds) {
-        await ctx.api(`/api/devices/${encodeURIComponent(deviceId)}/command`, {
-          method: 'POST',
-          body: cmdBody,
-        });
-      }
-    }
-    return true;
-  }
-
-  const ids = targetEntityIds(message.target);
-  if (domain === 'scene' && service === 'turn_on') {
-    const hubIds = ids
-      .map((id) => projected.sceneByEntity.get(id))
-      .filter((id): id is string => Boolean(id));
-    if (hubIds.length === 0) return false;
-    for (const id of hubIds) {
-      await ctx.api(`/api/scenes/${encodeURIComponent(id)}/activate`, { method: 'POST', body: {} });
-    }
-    await ctx.refresh();
-    return true;
-  }
-
-  if (domain === 'script') {
-    const scriptName = service === 'turn_on' || service === 'toggle' ? '' : service;
-    const targets = ids.length ? ids : scriptName ? [`script.${scriptName}`] : [];
-    const hubIds = targets
-      .map(
-        (id) =>
-          projected.scriptByEntity.get(id) ?? (projected.scriptsById.has(id) ? id : undefined),
-      )
-      .filter((id): id is string => Boolean(id));
-    if (hubIds.length === 0) return false;
-    for (const id of hubIds) {
-      await ctx.api(`/api/scripts/${encodeURIComponent(id)}/execute`, { method: 'POST', body: {} });
-    }
-    await ctx.refresh();
-    return true;
-  }
-
-  if (domain === 'automation') {
-    const hubIds = ids
-      .map((id) => projected.automationByEntity.get(id))
-      .filter((id): id is string => Boolean(id));
-    if (hubIds.length === 0) return false;
-    for (const id of hubIds) {
-      const rule = projected.automationsById.get(id);
-      if (!rule) continue;
-      const migration = isRecord(rule.metadata?.migration) ? rule.metadata.migration : undefined;
-      const nextEnabled = service === 'toggle' ? !rule.enabled : service === 'turn_on';
-      if (
-        migration?.source === 'home_assistant' &&
-        (service === 'trigger' || (service !== 'turn_off' && nextEnabled))
-      ) {
-        throw new Error('automation_import_not_cut_over');
-      }
-      if (service === 'trigger') {
-        await ctx.api(`/api/automations/${encodeURIComponent(id)}/trigger`, {
-          method: 'POST',
-          body: {},
-        });
-      } else if (service === 'toggle' || service === 'turn_on' || service === 'turn_off') {
-        if (ctx.isEmbedded?.() && hubIds.length !== 1) throw new Error('unsupported_automation');
-        await ctx.api(
-          ctx.isEmbedded?.()
-            ? withEmbeddedConfigRevision('/api/automations', message.baseRevision)
-            : '/api/automations',
-          {
-            method: 'POST',
-            body: { ...rule, enabled: nextEnabled },
-          },
-        );
-      }
-    }
-    await ctx.refresh();
-    return true;
-  }
-
-  return false;
-}
+export { handleRuleRpc, handleRuleService, searchHubRelated };
