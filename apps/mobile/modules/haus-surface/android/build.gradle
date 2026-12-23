@@ -6,5 +6,8 @@ plugins {
 group = 'app.haus'
 version = '0.1.0'
 expoModule { v2 true }
-android { namespace 'app.haus.mobile.surface' }
+android {
+  namespace 'app.haus.mobile.surface'
+  defaultConfig { consumerProguardFiles 'consumer-rules.pro' }
+}
 dependencies { implementation 'androidx.core:core-ktx:1.17.0' }
