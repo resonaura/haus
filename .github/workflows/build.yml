@@ -16,8 +16,28 @@ concurrency:
   group: haus-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # `pnpm check` in the parts that it consists of, each on a machine of its own. The commands are
+  # the scripts that it runs, so what is added to it is also run here.
   check:
+    name: check (${{ matrix.name }})
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: static
+            run: pnpm check:static
+          - name: tests 1/3
+            run: pnpm test --shard=1/3
+          - name: tests 2/3
+            run: pnpm test --shard=2/3
+          - name: tests 3/3
+            run: pnpm test --shard=3/3
+          - name: apps 1/2
+            run: pnpm check:apps --shard=1/2
+          - name: apps 2/2
+            run: pnpm check:apps --shard=2/2
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: pnpm/action-setup@v6.1.1
@@ -46,15 +66,17 @@ jobs:
             bluetooth bluetooth_adapters dhcp homekit_controller local_calendar mqtt ssdp tuya usb xiaomi_ble zeroconf \
             > /tmp/ha-flow-requirements.txt
           uv pip install --python .venv/bin/python -c "$constraints" -r /tmp/ha-flow-requirements.txt
-      - name: Build and verify @haus/native Node-API addon
+      - if: matrix.name == 'static'
+        name: Build and verify @haus/native Node-API addon
         run: pnpm --filter @haus/native test:node
       - name: Build native C++ audio runtime for Linux tests
         run: |
           cmake -S packages/media/native -B .cache/media-audio/linux-x64 -DCMAKE_BUILD_TYPE=Release -DHAUS_BUILD_CAMERA_ENGINE=OFF
           cmake --build .cache/media-audio/linux-x64 --parallel
       - name: Run workspace checks with virtual environment
-        run: PATH="$GITHUB_WORKSPACE/.venv/bin:$PATH" pnpm check
-      - name: Check Dev release and deployment boundaries
+        run: PATH="$GITHUB_WORKSPACE/.venv/bin:$PATH" ${{ matrix.run }}
+      - if: matrix.name == 'static'
+        name: Check Dev release and deployment boundaries
         run: node --test scripts/deploy/config.test.ts scripts/updates/release.test.ts scripts/supervisor/native.test.ts scripts/supervisor/docker-cluster.test.ts
   native-windows:
     name: native addon (windows ${{ matrix.arch }})
@@ -113,7 +135,6 @@ jobs:
       - name: Export production Hermes bundle
         run: pnpm --filter @haus/mobile exec expo export --platform ${{ matrix.platform }} --max-workers 2 --output-dir ${{ runner.temp }}/HausMobile-${{ matrix.platform }}
   desktop:
-    needs: check
     strategy:
       fail-fast: false
       matrix:
@@ -312,7 +333,7 @@ jobs:
           path: ${{ runner.temp }}/gpui-preview.png
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [desktop, mobile]
+    needs: [check, desktop, mobile]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -413,6 +434,40 @@ jobs:
             -Ipackages/native/include firmware/nano/fixtures/scheduler_recovery_chaos.c /tmp/native-san/libhaus.a \
             -o /tmp/scheduler_recovery_chaos
           /tmp/scheduler_recovery_chaos
+
+  # The images need nothing from the host tests above, so they are built beside them.
+  nano-images:
+    runs-on: ubuntu-24.04
+    container: ubuntu:24.04
+    timeout-minutes: 65
+    steps:
+      - name: Install build prerequisites
+        run: |
+          # A mirror that is syncing fails the index download for a while: retry after a pause.
+          for attempt in 1 2 3 4; do
+            apt-get update -o Acquire::Retries=3 && break
+            [ "$attempt" = 4 ] && exit 1
+            sleep $((attempt * 20))
+          done
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates git curl build-essential cmake ninja-build python3.12 python3.12-venv \
+            python3-pip libusb-1.0-0 libffi-dev libssl-dev libmbedtls-dev libsodium-dev xz-utils unzip
+      - uses: actions/checkout@v7.0.1
+      # The container runs as root while the workspace belongs to the runner user; the build
+      # scripts read the commit (SOURCE_DATE_EPOCH, image metadata) after checkout's own exception
+      # is gone.
+      - name: Trust the workspace checkout inside the container
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '26'
+      # The catalog generator reads the built core package; install only what it needs.
+      - run: pnpm install --frozen-lockfile --filter @haus/core...
+      - name: Generate the catalog
+        run: |
+          pnpm --filter @haus/core build
+          node firmware/nano/tools/catalog-gen.ts
       - name: Compile Dev images without signing or release access
         run: |
           node firmware/nano/tools/cli.ts bootstrap

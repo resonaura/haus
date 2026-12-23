@@ -5,6 +5,9 @@
  * `CC`/`CXX` select the compilers; `HAUS_NATIVE_SANITIZE=0` disables sanitizers where the
  * toolchain lacks them (the result is then reported as such, not as sanitizer-verified). Names
  * given as arguments run only those cases: `node packages/native/tools/test.ts tuya crypto`.
+ *
+ * Everything is compiled first, on all cores, and an object that several cases link is compiled
+ * once. The tests then run one after another on a quiet machine, since some of them measure time.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -12,7 +15,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildCases, type Unit } from './cases.ts';
+import { buildCases, type Case, type Unit } from './cases.ts';
+import { compile } from './compile.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const cc = process.env.CC ?? 'cc';
@@ -59,58 +63,51 @@ if (unknownNames.length > 0) {
 const selected = names.length > 0 ? cases.filter((test) => names.includes(test.name)) : cases;
 
 const out = mkdtempSync(join(tmpdir(), 'haus-native-'));
+const objects = new Map<string, { readonly path: string; readonly built: Promise<boolean> }>();
+
+/** The object of a unit. Cases that ask for the same source with the same flags share it. */
+function objectOf(unit: Unit): { readonly path: string; readonly built: Promise<boolean> } {
+  const key = JSON.stringify([unit.compiler, unit.flags, unit.source]);
+  const known = objects.get(key);
+  if (known) return known;
+  const path = join(out, `unit-${objects.size}.o`);
+  const flags = [...unit.flags, ...warnings, ...sanitizers, ...includes];
+  const built = compile(unit.compiler, [...flags, '-c', join(root, unit.source), '-o', path]);
+  const object = { path, built };
+  objects.set(key, object);
+  return object;
+}
+
+async function build(test: Case): Promise<boolean> {
+  const units = (test.units ?? []).map((unit) => ({ unit, object: objectOf(unit) }));
+  let ready = true;
+  for (const { unit, object } of units)
+    if (!(await object.built)) ready = false;
+    else if (unit.calls !== undefined && !callsAsExpected(object.path, unit.calls)) ready = false;
+  if (!ready) return false;
+  return compile(test.compiler, [
+    ...test.flags,
+    ...warnings,
+    ...sanitizers,
+    ...includes,
+    ...test.sources.map((source) => join(root, source)),
+    ...(units.length > 0 ? ['-x', 'none', ...units.map(({ object }) => object.path)] : []),
+    ...(test.libs ?? []),
+    '-o',
+    join(out, test.name),
+  ]);
+}
+
 let failed = 0;
 try {
-  for (const test of selected) {
-    const binary = join(out, test.name);
-    const objects: string[] = [];
-    let unitsBuilt = true;
-    for (const [index, unit] of (test.units ?? []).entries()) {
-      const object = join(out, `${test.name}-${index}.o`);
-      const compiled = spawnSync(
-        unit.compiler,
-        [
-          ...unit.flags,
-          ...warnings,
-          ...sanitizers,
-          ...includes,
-          '-c',
-          join(root, unit.source),
-          '-o',
-          object,
-        ],
-        { stdio: 'inherit' },
-      );
-      if (compiled.status !== 0) unitsBuilt = false;
-      else if (unit.calls !== undefined && !callsAsExpected(object, unit.calls)) unitsBuilt = false;
-      objects.push(object);
-    }
-    if (!unitsBuilt) {
+  const built = await Promise.all(selected.map(build));
+  for (const [index, test] of selected.entries()) {
+    if (!built[index]) {
       console.error(`${test.name}: build FAILED`);
       failed += 1;
       continue;
     }
-    const build = spawnSync(
-      test.compiler,
-      [
-        ...test.flags,
-        ...warnings,
-        ...sanitizers,
-        ...includes,
-        ...test.sources.map((s) => join(root, s)),
-        ...(objects.length > 0 ? ['-x', 'none', ...objects] : []),
-        ...(test.libs ?? []),
-        '-o',
-        binary,
-      ],
-      { stdio: 'inherit' },
-    );
-    if (build.status !== 0) {
-      console.error(`${test.name}: build FAILED`);
-      failed += 1;
-      continue;
-    }
-    const run = spawnSync(binary, [], { stdio: 'inherit' });
+    const run = spawnSync(join(out, test.name), [], { stdio: 'inherit' });
     if (run.status !== 0) {
       console.error(`${test.name}: run FAILED (${run.status ?? run.signal})`);
       failed += 1;
