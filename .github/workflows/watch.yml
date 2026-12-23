@@ -89,7 +89,15 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: CI=1 pnpm --filter @haus/mobile exec expo prebuild --platform ios --clean
       - name: Build the app and its complication for the simulator
+        working-directory: apps/mobile/ios
+        # The scheme that Xcode makes for a watch builds the phone's app too, and that has no parts
+        # for a watch. So these are the targets of the watch, with one folder for what they make.
         run: |
-          xcodebuild -workspace apps/mobile/ios/Haus.xcworkspace -scheme HausWatch \
-            -sdk watchsimulator -destination 'generic/platform=watchOS Simulator' \
-            -configuration Debug CODE_SIGNING_ALLOWED=NO build
+          build() {
+            xcodebuild "$@" -sdk watchsimulator -configuration Debug \
+              SYMROOT="$RUNNER_TEMP/watch" OBJROOT="$RUNNER_TEMP/watch-parts" \
+              CODE_SIGNING_ALLOWED=NO build
+          }
+          build -project Pods/Pods.xcodeproj -target Pods-HausWatch -target Pods-HausWatchFace
+          build -project Haus.xcodeproj -target HausWatch
+          test -d "$RUNNER_TEMP/watch/Debug-watchsimulator/HausWatch.app/PlugIns/HausWatchFace.appex"

@@ -6,7 +6,7 @@ import { useKgxUi } from '@kgx/ui';
 import { Box, Row, ScrollView, Stack, Text } from '@kgx/ui';
 import { GlassRim } from '@kgx/ui';
 import { SCROLL_SHADOW_PRESETS } from '@kgx/host';
-import { resolveWindowChromeSafeArea } from '@kgx/ui';
+import { resolveWindowChromeSafeArea, useAdaptive } from '@kgx/ui';
 import { UiIcon } from '../icon.js';
 import {
   ONBOARDING_CARD_MOTION,
@@ -36,6 +36,7 @@ export function OnboardingShell({
   children,
 }: OnboardingShellProps) {
   const { theme, viewport } = useKgxUi();
+  const deviceSafeArea = useAdaptive((environment) => environment.safeArea);
   const dark = theme.mode === 'dark';
   const compact = viewport.width <= 680;
   const narrow = viewport.width <= 500;
@@ -45,7 +46,7 @@ export function OnboardingShell({
     fullscreen,
     compact,
     narrow,
-    safeArea,
+    safeArea: safeArea ?? deviceSafeArea,
   });
   const stagePadX = narrow ? 14 : compact ? 20 : 36;
   const cardPadY = narrow ? 18 : compact ? 20 : 24;

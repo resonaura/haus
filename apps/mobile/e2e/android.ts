@@ -15,6 +15,7 @@ const [apk, target = 'phone', out = 'e2e-results'] = process.argv.slice(2);
 if (!apk) throw new Error('Say which APK to start.');
 const APP = 'app.haus.mobile';
 const tv = target === 'tv';
+const DPAD_CENTER = 23;
 mkdirSync(out, { recursive: true });
 
 const adb = (...args: string[]) =>
@@ -24,6 +25,7 @@ const shell = (command: string) => adb('shell', command);
 interface Node {
   readonly label: string;
   readonly focused: boolean;
+  readonly enabled: boolean;
   readonly x: number;
   readonly y: number;
 }
@@ -46,16 +48,17 @@ function nodes(): readonly Node[] {
     return {
       label: `${read('text')} ${read('content-desc')}`.trim(),
       focused: read('focused') === 'true',
+      enabled: read('enabled') === 'true',
       x: (left + right) / 2,
       y: (top + bottom) / 2,
     };
   });
 }
 
-async function find(label: RegExp, seconds = 60): Promise<Node> {
+async function find(label: RegExp, seconds = 60, ready = false): Promise<Node> {
   const end = Date.now() + seconds * 1000;
   while (Date.now() < end) {
-    const found = nodes().find((node) => label.test(node.label));
+    const found = nodes().find((node) => label.test(node.label) && (node.enabled || !ready));
     if (found) return found;
     await sleep(500);
   }
@@ -85,11 +88,27 @@ const key = async (name: string) => {
   shell(`input keyevent KEYCODE_${name}`);
   await sleep(400);
 };
+/** Keeps a key down for that long. What `input` calls a long press is over before the app counts. */
+const hold = async (code: number, ms: number) => {
+  const script = [
+    'type= raw events',
+    'count= 3',
+    'speed= 1.0',
+    'start data >>',
+    `DispatchKey(0,0,0,${code},0,0,0,0)`,
+    `UserWait(${ms})`,
+    `DispatchKey(0,0,1,${code},0,0,0,0)`,
+  ];
+  const file = '/data/local/tmp/haus-hold.txt';
+  shell(`printf '%s\\n' ${script.map((line) => `'${line}'`).join(' ')} > ${file}`);
+  shell(`monkey -f ${file} 1`);
+  await sleep(400);
+};
 const focus = () => nodes().find((node) => node.focused && node.label)?.label ?? '';
 
 /** Presses what is called so: a finger goes there at once, a remote has to walk. */
 async function open(label: RegExp): Promise<void> {
-  const node = await find(label);
+  const node = await find(label, 60, true);
   if (!tv) {
     shell(`input tap ${Math.round(node.x)} ${Math.round(node.y)}`);
     return;
@@ -129,7 +148,7 @@ async function walk(): Promise<void> {
       throw new Error(`The focus got lost: ${walked.join(' > ')}`);
     if (walked[0] !== walked[4])
       throw new Error(`A round does not come back: ${walked.join(' > ')}`);
-    shell('input keyevent --longpress KEYCODE_DPAD_CENTER');
+    await hold(DPAD_CENTER, 900);
     await find(/^Close/);
     picture('panel');
     await key('BACK');
