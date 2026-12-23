@@ -19,6 +19,7 @@ on:
       - 'packages/host/**'
       - 'packages/core/**'
       - '.github/workflows/gpui-legacy-windows.yml'
+      - '.github/actions/engine/**'
   pull_request:
     paths:
       - 'apps/desktop/src/gpui/**'
@@ -31,6 +32,7 @@ on:
       - 'packages/host/**'
       - 'packages/core/**'
       - '.github/workflows/gpui-legacy-windows.yml'
+      - '.github/actions/engine/**'
   workflow_dispatch:
 
 permissions:
@@ -84,6 +86,10 @@ jobs:
           rust_channel="$(node -p "JSON.parse(require('fs').readFileSync('kgx/UPSTREAM.json','utf8')).rustToolchain")"
           rustup toolchain install "$rust_channel" --profile minimal
           rustup default "$rust_channel"
+      - uses: ./.github/actions/engine
+        with:
+          name: tests
+          ref: ${{ env.KGX_REF }}
       - name: Test kgx_windows_legacy (D3D9 SM2/SM3 VM, soft Liquid Glass & Win95 8-bit dither)
         run: |
           cargo test --manifest-path kgx/crates/engine/runtime/Cargo.toml -p kgx_windows_legacy
@@ -197,6 +203,10 @@ jobs:
               }
             }
           }
+      - uses: ./.github/actions/engine
+        with:
+          name: xp-${{ matrix.arch }}
+          ref: ${{ env.KGX_REF }}
       - name: Build haus-desktop-xp.exe (${{ matrix.rust_target }})
         shell: pwsh
         env:
@@ -309,6 +319,10 @@ jobs:
               Add-Content -Path $env:GITHUB_PATH -Value $nsisDir
             }
           }
+      - uses: ./.github/actions/engine
+        with:
+          name: win2k
+          ref: ${{ env.KGX_REF }}
       - name: Build haus-desktop-win2k.exe (i586 no-SSE2, AWS_LC_SYS_NO_ASM=1)
         shell: pwsh
         run: pnpm --filter @haus/desktop build:gpui:win2k --skip-bundle
@@ -396,6 +410,10 @@ jobs:
               Add-Content -Path $env:GITHUB_PATH -Value $nsisDir
             }
           }
+      - uses: ./.github/actions/engine
+        with:
+          name: win95
+          ref: ${{ env.KGX_REF }}
       - name: Build haus-desktop-win95.exe (i586 Pentium, crtdll.dll, no-tokio)
         shell: pwsh
         run: pnpm --filter @haus/desktop build:gpui:win95 --skip-bundle

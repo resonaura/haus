@@ -1,0 +1,45 @@
+# Haus — A thoughtful home.
+# Copyright © 2026 Andrii Vynohradov. All rights reserved.
+# Licensed under the GNU General Public License v3.0 or later; see LICENSE.
+# SPDX-License-Identifier: GPL-3.0-or-later.
+
+name: Compiled legacy engine
+description: Keeps what cargo made of the KazumiGX checkout in `kgx` for the next run.
+inputs:
+  name:
+    description: The build it is for. Each has flags of its own.
+    required: true
+  ref:
+    description: The commit that `kgx` is a checkout of
+    required: true
+runs:
+  using: composite
+  steps:
+    # The sources are those of one commit, which the key names, so what was compiled from them is
+    # still right. Cargo goes by the age of the files, and a checkout makes all of them new. The
+    # bundle that the host embeds is not in `kgx`: it is built anew and always embedded anew.
+    - shell: bash
+      run: |
+        find kgx -type f -not -path 'kgx/.git/*' -exec touch -d 2020-01-01 {} +
+        echo "ENGINE_KEY=legacy-${{ inputs.name }}-${{ inputs.ref }}-${{ hashFiles('.github/actions/engine/**', '.github/workflows/gpui-legacy-windows.yml', 'apps/desktop/scripts/gpui/legacy/**') }}" >> "$GITHUB_ENV"
+    # The space for caches is shared, so only main writes them.
+    - if: github.ref == 'refs/heads/main'
+      uses: actions/cache@v4
+      with:
+        key: ${{ env.ENGINE_KEY }}
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          kgx/crates/engine/runtime/target
+          kgx/crates/engine/packages/host-legacy/target
+    - if: github.ref != 'refs/heads/main'
+      uses: actions/cache/restore@v4
+      with:
+        key: ${{ env.ENGINE_KEY }}
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          kgx/crates/engine/runtime/target
+          kgx/crates/engine/packages/host-legacy/target
