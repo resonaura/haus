@@ -9,6 +9,8 @@
 
 #pragma once
 
+#include "../net/accept.hpp"
+
 #include "link.hpp"
 
 #include <poll.h>
@@ -76,7 +78,7 @@ public:
                 std::size_t idx = 0U;
                 if (listening) {
                     if ((fds[0].revents & POLLIN) != 0) {
-                        const int fd = accept(listener_.fd, nullptr, nullptr);
+                        const int fd = acceptAtOnce(listener_.fd);
                         need(fd >= 0, "accept");
                         active.emplace_back(fd, opt.frameMax);
                         ++accepted;

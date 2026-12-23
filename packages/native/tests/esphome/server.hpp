@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include "../net/accept.hpp"
+
 #include "haus/net/esphome.h"
 #include "haus/net/esphome.hpp"
 
@@ -145,7 +147,7 @@ struct LoopbackEsphomePeer {
         while (!stop.load()) {
             pollfd p{lfd, POLLIN, 0};
             if (poll(&p, 1, 15) <= 0) continue;
-            const int fd = accept(lfd, nullptr, nullptr);
+            const int fd = acceptAtOnce(lfd);
             if (fd < 0) continue;
 #ifdef SO_NOSIGPIPE
             const int nosig = 1;

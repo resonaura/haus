@@ -351,7 +351,8 @@ jobs:
 
   nano-dev:
     runs-on: ubuntu-24.04
-    container: ubuntu:24.04
+    # The tests hold the post-quantum code against OpenSSL, which has it from 3.5 on.
+    container: ubuntu:26.04
     timeout-minutes: 65
     steps:
       - name: Install build prerequisites
@@ -363,8 +364,8 @@ jobs:
             sleep $((attempt * 20))
           done
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            ca-certificates git curl build-essential cmake ninja-build python3.12 python3.12-venv \
-            python3-pip libusb-1.0-0 libffi-dev libssl-dev libmbedtls-dev libsodium-dev xz-utils unzip
+            ca-certificates git curl build-essential pkg-config \
+            libssl-dev libmbedtls-dev libsodium-dev xz-utils unzip
       - uses: actions/checkout@v7.0.1
       # The container runs as root while the workspace belongs to the runner user; the build
       # scripts read the commit (SOURCE_DATE_EPOCH, image metadata) after checkout's own exception
