@@ -9,6 +9,7 @@
     "userInterfaceStyle": "automatic",
     "plugins": [
       "./modules/haus-surface/plugin/withoutPush.js",
+      "./modules/haus-surface/plugin/withReactNative.js",
       [
         "expo-router",
         {

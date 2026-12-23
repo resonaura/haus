@@ -46,6 +46,15 @@ describe('the build for a TV', () => {
     expect(existsSync(resolve(import.meta.dirname, '..', String(first)))).toBe(true);
   });
 
+  it.each(['', '1'])('tells the pods where React Native is (EXPO_TV=%s)', async (tv) => {
+    expect((await load(tv)).plugins).toContain('./modules/haus-surface/plugin/withReactNative.js');
+    const { locate } = await import('../modules/haus-surface/plugin/withReactNative.js');
+    const once = locate("require 'json'\n");
+    expect(once).toMatch(/^ENV\['REACT_NATIVE_NODE_MODULES_DIR'\] \|\|= .*\n/);
+    expect(once.endsWith("require 'json'\n")).toBe(true);
+    expect(locate(once)).toBe(once);
+  });
+
   it('has no widgets and says nothing to a room while it is closed', async () => {
     const config = await load('1');
     expect(config.ios?.entitlements).toBeUndefined();
