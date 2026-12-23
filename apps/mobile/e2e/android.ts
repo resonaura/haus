@@ -2,9 +2,11 @@
 
 /**
  * Starts the release build on a running emulator, opens the demo home and walks it: with a finger
- * on a phone, with the arrows of a remote on a TV. Nothing here talks to a hub.
+ * on a phone, with the arrows of a remote on a TV. For a headset the emulator is a window of the size
+ * of a panel, which is resized: that shows the pages, and nothing of Horizon OS. Nothing here talks
+ * to a hub.
  *
- *   node apps/mobile/e2e/android.ts <app.apk> <phone|tv> <directory for pictures>
+ *   node apps/mobile/e2e/android.ts <app.apk> <phone|tv|quest> <directory for pictures>
  */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -15,6 +17,7 @@ const [apk, target = 'phone', out = 'e2e-results'] = process.argv.slice(2);
 if (!apk) throw new Error('Say which APK to start.');
 const APP = 'app.haus.mobile';
 const tv = target === 'tv';
+const quest = target === 'quest';
 const DPAD_CENTER = 23;
 mkdirSync(out, { recursive: true });
 
@@ -133,6 +136,42 @@ async function open(label: RegExp): Promise<void> {
   throw new Error(`The remote does not reach ${label}. The focus is on "${focus()}".`);
 }
 
+const PANEL_DENSITY = 2;
+/** Gives the window the size of a panel, in density-independent pixels. */
+async function resize(width: number, height: number): Promise<void> {
+  shell(`wm size ${width * PANEL_DENSITY}x${height * PANEL_DENSITY}`);
+  await sleep(3000);
+}
+
+/** The sizes that Horizon OS allows, and the way back that hands have there. */
+async function walkPanel(): Promise<void> {
+  const before = shell(`pidof ${APP}`).trim();
+  await open(/^Lights/);
+  await open(/^Back$/);
+  await find(/Welcome home/);
+  await open(/^Lights/);
+  await find(/^Back$/);
+  await key('BACK');
+  await find(/Welcome home/);
+  for (const [width, height] of [
+    [800, 500],
+    [360, 500],
+    [1600, 960],
+    [1024, 640],
+  ] as const) {
+    await resize(width, height);
+    picture(`${width}x${height}`);
+    // The page is still the home that was opened: a new start would ask which home to open.
+    await find(/Welcome home/);
+    if (shell(`pidof ${APP}`).trim() !== before)
+      throw new Error(`The app started anew at ${width}x${height}.`);
+  }
+}
+
+if (quest) {
+  shell(`wm density ${160 * PANEL_DENSITY}`);
+  await resize(1024, 640);
+}
 adb('install', '-r', apk);
 adb('logcat', '-c');
 const start = shell(`am start -W -n ${APP}/.MainActivity`);
@@ -150,6 +189,7 @@ async function walk(): Promise<void> {
   else {
     await find(/Welcome home/);
     picture('home');
+    if (quest) return walkPanel();
     await scrollTo(/Corner lamp/);
   }
   picture('devices');

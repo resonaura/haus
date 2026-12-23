@@ -2,9 +2,11 @@
 
 /**
  * Starts the release build on a simulator of a phone or an Apple TV and looks whether it stays up.
- * The pictures are for a person to look at: `simctl` cannot press anything.
+ * The pictures are for a person to look at: `simctl` cannot press anything. An Apple Vision Pro gets
+ * the same app as an iPad.
  *
- *   node apps/mobile/e2e/apple.ts <Haus.app> <iPhone|Apple TV> <phone|tv> <directory for pictures>
+ *   node apps/mobile/e2e/apple.ts <Haus.app> <iPhone|Apple TV|Apple Vision Pro> <phone|tv|vision>
+ *     <directory for pictures>
  */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';

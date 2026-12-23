@@ -2,7 +2,9 @@
 
 import type { ExpoConfig } from 'expo/config';
 
-const TV = ['1', 'true'].includes(process.env['EXPO_TV'] ?? '');
+const asked = (name: string) => ['1', 'true'].includes(process.env[name] ?? '');
+const TV = asked('EXPO_TV');
+const QUEST = asked('EXPO_QUEST');
 
 /** What a TV has no use for: it hears nothing, and records nobody's screen. */
 const PHONE_PERMISSIONS = [
@@ -10,6 +12,37 @@ const PHONE_PERMISSIONS = [
   'android.permission.FOREGROUND_SERVICE',
   'android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION',
 ];
+
+/**
+ * What a headset has no use for either. The template of Expo asks for the last three, and an app
+ * that wants to draw over others is not let into the store of Meta.
+ */
+const HEADSET_PERMISSIONS = [
+  ...PHONE_PERMISSIONS,
+  'android.permission.SYSTEM_ALERT_WINDOW',
+  'android.permission.READ_EXTERNAL_STORAGE',
+  'android.permission.WRITE_EXTERNAL_STORAGE',
+];
+/** Plugins for widgets, watches, notifications and the sound of a phone. */
+const PHONE_PLUGINS = new Set([
+  'expo-notifications',
+  'expo-background-task',
+  './modules/haus-audio/plugin/withHausAudio.js',
+  '@bacons/apple-targets',
+]);
+
+/** Meta Quest: the pages of the phone and the tablet in a panel. There is no Apple app of it. */
+const quest = (config: Partial<ExpoConfig>): Partial<ExpoConfig> => ({
+  ...config,
+  platforms: ['android'],
+  android: { ...config.android, permissions: [], blockedPermissions: HEADSET_PERMISSIONS },
+  plugins: [
+    ...(config.plugins ?? []).filter(
+      (plugin) => typeof plugin !== 'string' || !PHONE_PLUGINS.has(plugin),
+    ),
+    './plugins/horizon.js',
+  ],
+});
 
 const images = (name: string) => `./assets/tv/${name}.png`;
 const layers = (name: string) => ({
@@ -19,9 +52,12 @@ const layers = (name: string) => ({
 
 /**
  * `app.json` is the phone and the tablet. With `EXPO_TV=1` the same project is an app for Apple TV
- * and Android TV: its own first screen, no pages with addresses, no microphone.
+ * and Android TV: its own first screen, no pages with addresses, no microphone. With `EXPO_QUEST=1`
+ * it is an app for Meta Quest. Apple Vision Pro runs the app of the iPad as it is.
  */
 export default ({ config }: { config: Partial<ExpoConfig> }): Partial<ExpoConfig> => {
+  if (TV && QUEST) throw new Error('EXPO_TV and EXPO_QUEST are two apps. Build one at a time.');
+  if (QUEST) return quest(config);
   if (!TV) return config;
   const { NSMicrophoneUsageDescription: _microphone, ...infoPlist } = config.ios?.infoPlist ?? {};
   return {
