@@ -60,12 +60,25 @@ async function find(label: RegExp, seconds = 60): Promise<Node> {
     await sleep(500);
   }
   picture('missing');
-  throw new Error(`Nothing on the screen is called ${label}`);
+  throw new Error(`Nothing on the screen is called ${label}. In front is ${front()}`);
 }
 
 function picture(name: string): void {
   const file = resolve(out, `${target}-${name}.png`);
   writeFileSync(file, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26 }));
+}
+
+/** The window that has the screen: when it is not the app, the app has ended or was covered. */
+function front(): string {
+  return /mCurrentFocus=.*/.exec(shell('dumpsys window'))?.[0] ?? 'nothing';
+}
+
+/** What the device has written down. It is kept however the walk ends, and says which it was. */
+function logs(): string {
+  const crash = adb('logcat', '-d', '-b', 'crash');
+  writeFileSync(resolve(out, `${target}-crash.txt`), crash);
+  writeFileSync(resolve(out, `${target}-log.txt`), adb('logcat', '-d'));
+  return crash;
 }
 
 const key = async (name: string) => {
@@ -98,27 +111,37 @@ const report: Record<string, unknown> = {
   android: shell('getprop ro.build.version.release').trim(),
   startMs: Number(/TotalTime: (\d+)/.exec(start)?.[1]),
 };
-await find(/Explore (a )?demo home/i, 120);
-picture('welcome');
-await open(/Explore (a )?demo home/i);
-await find(/Corner lamp/);
-picture('home');
+async function walk(): Promise<void> {
+  await find(/Explore (a )?demo home/i, 120);
+  picture('welcome');
+  await open(/Explore (a )?demo home/i);
+  await find(/Corner lamp/);
+  picture('home');
 
-if (tv) {
-  const walked = [focus()];
-  for (const step of ['DPAD_RIGHT', 'DPAD_DOWN', 'DPAD_LEFT', 'DPAD_UP']) {
-    await key(step);
-    walked.push(focus());
+  if (tv) {
+    const walked = [focus()];
+    for (const step of ['DPAD_RIGHT', 'DPAD_DOWN', 'DPAD_LEFT', 'DPAD_UP']) {
+      await key(step);
+      walked.push(focus());
+    }
+    report['walked'] = walked;
+    if (walked.some((label) => !label))
+      throw new Error(`The focus got lost: ${walked.join(' > ')}`);
+    if (walked[0] !== walked[4])
+      throw new Error(`A round does not come back: ${walked.join(' > ')}`);
+    shell('input keyevent --longpress KEYCODE_DPAD_CENTER');
+    await find(/^Close/);
+    picture('panel');
+    await key('BACK');
+    if (focus() !== walked[4]) throw new Error(`Back left the focus on "${focus()}"`);
   }
-  report['walked'] = walked;
-  if (walked.some((label) => !label)) throw new Error(`The focus got lost: ${walked.join(' > ')}`);
-  if (walked[0] !== walked[4]) throw new Error(`A round does not come back: ${walked.join(' > ')}`);
-  shell('input keyevent --longpress KEYCODE_DPAD_CENTER');
-  await find(/^Close/);
-  picture('panel');
-  await key('BACK');
-  if (focus() !== walked[4]) throw new Error(`Back left the focus on "${focus()}"`);
 }
+
+await walk().catch((error: unknown) => {
+  const crash = logs();
+  if (crash.includes(APP)) console.error(crash);
+  throw error;
+});
 
 report['memoryMb'] = Math.round(
   Number(/TOTAL(?: PSS:)?\s+(\d+)/.exec(shell(`dumpsys meminfo ${APP}`))?.[1]) / 1024,
@@ -127,8 +150,7 @@ report['frames'] = shell(`dumpsys gfxinfo ${APP}`)
   .split('\n')
   .filter((line) => /Total frames|Janky frames|percentile/.test(line))
   .map((line) => line.trim());
-const crash = adb('logcat', '-d', '-b', 'crash');
-writeFileSync(resolve(out, `${target}-crash.txt`), crash);
+const crash = logs();
 writeFileSync(resolve(out, `${target}.json`), `${JSON.stringify(report, null, 2)}\n`);
 console.log(report);
 if (crash.includes(APP)) throw new Error('The app crashed. See the log of crashes.');
