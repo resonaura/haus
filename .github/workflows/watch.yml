@@ -42,7 +42,7 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v5.0.2
         with:
-          gradle-version: '9.3.0'
+          gradle-version: '9.4.1'
       - run: gradle -p apps/watch/wear :core:test --no-daemon
 
   wear-os:
@@ -62,7 +62,7 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v5.0.2
         with:
-          gradle-version: '9.3.0'
+          gradle-version: '9.4.1'
       - run: pnpm install --frozen-lockfile --filter @haus/watch
       - run: gradle -p apps/watch/wear :app:assembleDebug :app:lintDebug --no-daemon
       - uses: actions/upload-artifact@v7.0.2
