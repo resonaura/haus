@@ -153,13 +153,15 @@ async function walkPanel(): Promise<void> {
   await find(/^Back$/);
   await key('BACK');
   await find(/Welcome home/);
-  for (const [width, height] of [
-    [800, 500],
-    [360, 500],
-    [1600, 960],
-    [1024, 640],
+  // Only the menu at the side leads to the remotes at once, and only the bar below says "More".
+  for (const [width, height, menu] of [
+    [800, 500, /^Remotes/],
+    [360, 500, /^More$/],
+    [1600, 960, /^Remotes/],
+    [1024, 640, /^Remotes/],
   ] as const) {
     await resize(width, height);
+    await find(menu);
     picture(`${width}x${height}`);
     // The page is still the home that was opened: a new start would ask which home to open.
     await find(/Welcome home/);
