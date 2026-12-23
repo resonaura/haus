@@ -426,11 +426,15 @@ Next step on Windows (run in Elevated PowerShell as Administrator):
   powershell -ExecutionPolicy Bypass -File "$REPO_ROOT\\apps\\hub\\install\\wsl-windows.ps1" -Action $PS_ACTION -Distro "$DISTRO_ARG" -Port $PORT -RegisterStartupTask
 EOF
   if [ "$WSL_NET_MODE" = "nat" ]; then
+    # The hub names itself on its first start. One from before that time has the shared names.
+    hub_name() { sed -n "s/.*\"$1\": *\"\([a-z0-9-]*\)\".*/\1/p" "$DATA_DIR/identity.json" 2>/dev/null || true; }
+    HUB_ID="$(hub_name hubId)"
+    HOME_ID="$(hub_name homeId)"
     cat <<EOF
 
 Because this WSL2 distro currently uses NAT networking, also start the Windows LAN relay & mDNS advertiser on the Windows host so smart-home devices and Desktop/Mobile discovery reach your LAN:
   pnpm tsx scripts/lan-relay.ts
-  HAUS_HUB_ID=hub-standalone-01 HAUS_MDNS_ADDRESS=${WIN_LAN_IP:-<YOUR_WINDOWS_LAN_IP>} PORT=$PORT pnpm tsx scripts/advertise.ts
+  HAUS_HUB_ID=${HUB_ID:-hub-standalone-01} HAUS_HOME_ID=${HOME_ID:-home-default} HAUS_MDNS_ADDRESS=${WIN_LAN_IP:-<YOUR_WINDOWS_LAN_IP>} PORT=$PORT pnpm tsx scripts/advertise.ts
 (Or switch to recommended mirrored mode using '-Action SetupMirrored' above followed by 'wsl --shutdown'.)
 EOF
   fi

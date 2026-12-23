@@ -25,6 +25,7 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { promisify } from 'node:util';
 import { supervisorBackup } from '@haus/ha/node/supervisor-backup';
+import { IDENTITY_FILENAME } from '../platform/identity.js';
 import { CATALOG_SNAPSHOT, fileDigest, restoreCatalog, seal, unseal } from './backups.service.js';
 import type { BackupCatalog } from './catalog.js';
 import type { BackupRetryRow, BackupRow } from '../storage/entities/domains.js';
@@ -161,6 +162,18 @@ export class Backups {
           mode: 0o600,
         });
         await copyFile(join(this.config.data, 'backup.key'), join(directory, 'backup.key'));
+        // The catalog knows the hub and its home by these names. One without the file has the
+        // names that all hubs shared, and it has them again where it is restored.
+        const identity = await copyFile(
+          join(this.config.data, IDENTITY_FILENAME),
+          join(directory, IDENTITY_FILENAME),
+        ).then(
+          () => [IDENTITY_FILENAME],
+          (error: NodeJS.ErrnoException) => {
+            if (error.code !== 'ENOENT') throw error;
+            return [];
+          },
+        );
         const archive = join(directory, 'haus.tar.gz');
         const homekit = await stat(join(this.config.data, 'homekit')).catch(() => null);
         if (homekit?.isDirectory())
@@ -185,6 +198,7 @@ export class Backups {
             'haus.sqlite',
             'options.json',
             'backup.key',
+            ...identity,
             ...(homekit?.isDirectory() ? ['homekit'] : []),
             ...kitsune,
           ],

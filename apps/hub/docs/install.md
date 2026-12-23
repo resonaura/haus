@@ -168,7 +168,10 @@ If your Windows build or VPN policy requires `networkingMode=nat` (`eth0` has a 
    pnpm tsx scripts/lan-relay.ts
 
    # Terminal 2: Publish Hub mDNS (_haus-hub._tcp) pointing to your Windows LAN IP
-   $env:HAUS_HUB_ID="hub-standalone-01"
+   # Both names are in identity.json in the Hub's data directory. A Hub without that file, set up
+   # before each had its own, is "hub-standalone-01" of "home-default".
+   $env:HAUS_HUB_ID="hub-…"
+   $env:HAUS_HOME_ID="home-…"
    $env:HAUS_MDNS_ADDRESS="192.168.1.50"
    $env:PORT="8790"
    pnpm tsx scripts/advertise.ts
