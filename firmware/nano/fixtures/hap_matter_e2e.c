@@ -361,7 +361,7 @@ int main(void) {
     haus_hap_error_t herr;
     uint8_t work[HAUS_HAP_WORK_BYTES];
     assert(haus_hap_identity_create("haus-ctrl-1", &me));
-    assert(!haus_hap_pair_setup(&lo_pol, &hap_addr, &me, "999-99-999", NULL, work, sizeof(work),
+    assert(!haus_hap_pair_setup(&lo_pol, &hap_addr, &me, "482-19-375", NULL, work, sizeof(work),
                                 &bad_peer, &herr) &&
            herr.fault == HAUS_HAP_ACCESSORY);
     assert(haus_hap_pair_setup(&lo_pol, &hap_addr, &me, "031-45-154", NULL, work, sizeof(work),
