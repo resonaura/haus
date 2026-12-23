@@ -15,16 +15,15 @@ Statuses: `TODO`, `IN_PROGRESS`, `IMPLEMENTED_UNVERIFIED` (written, never run on
 | HAUS       | `feat/universal-clients` | Merged into `main` on 2026-12-23 |
 | KGX        | `feat/adaptive-clients`  | Merged into `main` on 2026-12-23 |
 
-HAUS needs a KGX release after `0.1.0-alpha.1`: its `main` uses APIs of the KGX `main`. Until it is
-published, HAUS is built here against packed KGX packages and does not install from a clean clone.
+HAUS uses KGX `0.1.0-alpha.3`, which was published from `a17be20b` on 2026-12-23 with all 44 packages.
+It installs from the lockfile, without packed packages.
 
 ## Blockers outside of the work
 
-| ID  | What is missing                                                      | What it stops                                   | Smallest unblock                                                                                                                                                                                                                                                                  |
-| --- | -------------------------------------------------------------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| B1  | No GitHub account is connected to the environment                    | Push, CI, simulators on runners                 | Connect GitHub on the account of the environment for both repositories, or push `main` from the Mac                                                                                                                                                                               |
-| B2  | KGX is not published after `0.1.0-alpha.1`                           | E14, a clean clone and CI of HAUS               | Run `release.yml` of KGX for the next alpha, then in HAUS `pnpm -r up "@kgx/*@<version>"` and commit the lockfile. It has to take up `@kgx/watch`, `react-native-tvos`, `config-tv`, `happy-dom`, `react-dom`, `expo-battery`, `expo-network` and `@bacons/apple-targets` as well |
-| B3  | No Mac with Xcode, no Android SDK and no emulator in the environment | Any run on iOS, Android, tvOS, watchOS, Wear OS | B1, so that CI runs them, or a build on the Mac                                                                                                                                                                                                                                   |
+| ID  | What is missing                                                      | What it stops                                   | Smallest unblock                                                                                    |
+| --- | -------------------------------------------------------------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| B1  | No GitHub account is connected to the environment                    | Push, CI, simulators on runners                 | Connect GitHub on the account of the environment for both repositories, or push `main` from the Mac |
+| B3  | No Mac with Xcode, no Android SDK and no emulator in the environment | Any run on iOS, Android, tvOS, watchOS, Wear OS | B1, so that CI runs them, or a build on the Mac                                                     |
 
 ## Rules that came later than the brief
 
@@ -188,8 +187,8 @@ In this order. The first three need nothing from outside.
    a Mac smooths text, and CI runs on Linux. 267 of 323 from right to left differ because the scenes
    are in English, which React Native for the web aligns by its own language. Record it on Linux,
    give what is left a reason, then add the step and the build of the watches to `ci.yml`.
-2. HAUS against the KGX of today: it was last built and tested with KGX of `f3f0126e`, without the
-   changes for writing from right to left. Pack KGX again or take the release of B2.
+2. E14 on a clean machine: HAUS takes KGX `0.1.0-alpha.3` from the registry, and CI of `main` has to
+   show that a clean clone builds.
 3. Build the widgets, shortcuts and notifications of 07.4 for iOS, and see both halves on a phone.
 4. Journeys that are `PARTIAL`: E08 and E09. And a hub that is set up without `HAUS_HUB_ID` and
    `HAUS_HOME_ID` is `hub-standalone-01` of `home-default`, as every other one: a phone cannot tell

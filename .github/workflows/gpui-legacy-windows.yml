@@ -44,7 +44,7 @@ concurrency:
 # version in pnpm-lock.yaml; the scripts find the checkout through KGX_ROOT.
 env:
   KGX_REPOSITORY: resonaura/kgx
-  KGX_REF: bc6a06a79f90f44464d7cefc320f61a231a9f58c
+  KGX_REF: a17be20bae597039f45d3cf031d48e0ec4f1bf63
   KGX_ROOT: kgx
 
 jobs:
