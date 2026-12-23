@@ -34,6 +34,14 @@ describe('MobileHubSessionManager', () => {
     expiresAt: 5_000_000,
   };
 
+  /** A hub says whose it is before anything else. */
+  const atHome =
+    (rest: typeof fetch): typeof fetch =>
+    async (url, init) =>
+      String(url).endsWith('/api/auth/identity')
+        ? Response.json({ hub: { hubId: 'hub-living-room', homeId: 'home-elm-9' } })
+        : rest(url, init);
+
   function createFixture(initialStoredCreds: ClientSessionCredentials | null = null) {
     let savedCreds: ClientSessionCredentials | null = initialStoredCreds;
     const events: MobileHubSessionEvent[] = [];
@@ -127,7 +135,7 @@ describe('MobileHubSessionManager', () => {
     const manager = new MobileHubSessionManager({
       storage: fixture.storage,
       emit: fixture.events.push.bind(fixture.events),
-      fetchFn: mockFetch as typeof fetch,
+      fetchFn: atHome(mockFetch as typeof fetch),
       now: () => 1_500_000,
     });
 
@@ -157,7 +165,7 @@ describe('MobileHubSessionManager', () => {
     const manager = new MobileHubSessionManager({
       storage: fixture.storage,
       emit: fixture.events.push.bind(fixture.events),
-      fetchFn: mockFetch as typeof fetch,
+      fetchFn: atHome(mockFetch as typeof fetch),
       now: () => 1_500_000,
     });
 
@@ -202,7 +210,7 @@ describe('MobileHubSessionManager', () => {
     const manager = new MobileHubSessionManager({
       storage: fixture.storage,
       emit: fixture.events.push.bind(fixture.events),
-      fetchFn: mockFetch as typeof fetch,
+      fetchFn: atHome(mockFetch as typeof fetch),
       now: () => 1_500_000,
     });
 
@@ -249,7 +257,7 @@ describe('MobileHubSessionManager', () => {
     const manager = new MobileHubSessionManager({
       storage: fixture.storage,
       emit: fixture.events.push.bind(fixture.events),
-      fetchFn: mockFetch as typeof fetch,
+      fetchFn: atHome(mockFetch as typeof fetch),
       now: () => 1_500_000,
     });
 
@@ -300,7 +308,7 @@ describe('MobileHubSessionManager', () => {
     const manager = new MobileHubSessionManager({
       storage: fixture.storage,
       emit: fixture.events.push.bind(fixture.events),
-      fetchFn: mockFetch as typeof fetch,
+      fetchFn: atHome(mockFetch as typeof fetch),
       now: () => 1_500_000,
     });
 

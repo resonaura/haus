@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 import { embeddedAddress } from '@haus/core/hub';
 import { EmbeddedSession, type TransportFactory } from './embedded.js';
+import { isHubOfHome } from './identity.js';
 import type { ClientSessionCredentials, ClientSessionView } from '@haus/core/auth';
 import { isSessionExpired, sanitizeSessionForRenderer } from '@haus/core/auth';
 import {
@@ -330,6 +331,7 @@ export class MobileHubSessionManager {
 
     for (const targetUrl of candidateUrls) {
       try {
+        if (!(await isHubOfHome(this.fetch, targetUrl, creds.homeId))) continue;
         const res = await this.fetch(`${targetUrl}/api/auth/resume`, {
           method: 'POST',
           headers: {
@@ -424,10 +426,14 @@ export class MobileHubSessionManager {
     }
 
     const candidateUrls = orderClusterCandidateUrls(creds.hubUrl, creds.clusterUrls);
-    let anyNetworkFailure = false;
+    let missing = false;
 
     for (const targetUrl of candidateUrls) {
       try {
+        if (!(await isHubOfHome(this.fetch, targetUrl, creds.homeId))) {
+          missing = true;
+          continue;
+        }
         const res = await this.fetch(`${targetUrl}/api/auth/refresh`, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
@@ -461,13 +467,13 @@ export class MobileHubSessionManager {
           return null;
         }
       } catch {
-        anyNetworkFailure = true;
+        missing = true;
       }
     }
 
     this.setStatus(
-      anyNetworkFailure ? 'disconnected' : 'reauth-required',
-      anyNetworkFailure ? 'hub_unreachable' : 'reauth_failed',
+      missing ? 'disconnected' : 'reauth-required',
+      missing ? 'hub_unreachable' : 'reauth_failed',
     );
     return null;
   }
