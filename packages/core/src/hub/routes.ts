@@ -45,6 +45,9 @@ export const HUB_ROUTES = {
   assistRenew: { method: 'POST', path: '/api/assist/jobs/:jobId/renew' },
   assistRelease: { method: 'POST', path: '/api/assist/jobs/:jobId/release' },
   assistOutput: { method: 'POST', path: '/api/assist/jobs/:jobId/output' },
+  wrist: { method: 'GET', path: '/api/wrist' },
+  wristOrder: { method: 'POST', path: '/api/wrist/orders' },
+  wristAbout: { method: 'GET', path: '/api/wrist/orders/:id' },
 } as const satisfies Record<string, HubRoute>;
 
 export type HubRouteName = keyof typeof HUB_ROUTES;

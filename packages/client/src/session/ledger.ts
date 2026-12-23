@@ -143,6 +143,23 @@ export class CommandLedger {
     );
   }
 
+  /** The phases of some commands once each has an answer, or an end without one. */
+  answered(ids: readonly number[]): Promise<readonly CommandPhase[]> {
+    const phases = () =>
+      ids.map((id) => this.records.find((record) => record.id === id)?.phase ?? 'uncertain');
+    const open = (phase: CommandPhase) => phase === 'queued' || phase === 'transmitted';
+    return new Promise((resolve) => {
+      const look = () => {
+        const now = phases();
+        if (now.some(open)) return;
+        this.listeners.delete(look);
+        resolve(now);
+      };
+      this.listeners.add(look);
+      look();
+    });
+  }
+
   private publish(records: readonly CommandRecord[]): void {
     this.records = records;
     for (const listener of this.listeners) listener();

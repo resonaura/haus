@@ -14,7 +14,7 @@ import {
   type SimpleButton,
   type SimpleChoice,
   type SimpleStepper,
-} from './controls.js';
+} from '@haus/ha/view/controls/simple';
 import { GuardedAction } from './guarded.js';
 
 /** Steps that come faster than this are one change. The hub gets the last of them. */

@@ -33,16 +33,7 @@ export function createHandoff(
   return { ...handoff, expiresAt: now + LIFETIME_MS };
 }
 
-/** A name for a home that says nothing about it: links are photographed and end up in histories. */
-export function homeMark(identity: string): string;
-export function homeMark(identity: string | undefined): string | undefined;
-export function homeMark(identity: string | undefined): string | undefined {
-  if (!identity) return undefined;
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < identity.length; index++)
-    hash = Math.imul(hash ^ identity.charCodeAt(index), 0x01000193) >>> 0;
-  return hash.toString(36);
-}
+export { homeMark } from '@haus/core/identity';
 
 export function formatHandoff(handoff: Handoff): string {
   const query = new URLSearchParams({

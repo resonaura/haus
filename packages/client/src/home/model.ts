@@ -4,8 +4,8 @@ import type { Preferences } from '@haus/core/preferences';
 import type { HassEntity, Snapshot } from '@haus/ha/types';
 import { accessoriesForCategory, homeCategorySummaries } from '@haus/ha/view/categories';
 import { homeControls } from '@haus/ha/view/controls/home';
+import { toSimpleDevice } from '@haus/ha/view/controls/simple';
 import { deviceDisplayName, deviceSource } from '@haus/ha/view/device-name';
-import { stripOutlets } from '@haus/ha/view/device-relationships';
 import { resolveDeviceAppearance } from '@haus/ha/view/device-state';
 import {
   buildHomeInventory,
@@ -15,7 +15,6 @@ import {
 import { toDeviceBrandIconInput } from '@haus/ha/view/home/device-icon';
 import { buildHomeView, roomTemperatureFor } from '@haus/ha/view/home-view';
 import { normalizeHome } from '@haus/ha/view/normalize';
-import { describeAccessory } from '@haus/ha/view/presentation';
 import { groupNumberedLights, orderRoomDevices } from '@haus/ha/view/room-devices';
 import { groupScenes, sceneCard } from '@haus/ha/view/scene-presentation';
 import type { HausAccessory } from '@haus/ha/view/types';
@@ -103,33 +102,13 @@ export function homeDashboard(snapshot: Snapshot, preferences: Preferences) {
   const isDevice = (item: HausAccessory) => !item.primaryEntityId.startsWith('camera.');
   const tile = (item: HausAccessory): HomeDevice => {
     const room = item.areaId ? areasById.get(item.areaId) : undefined;
-    const outlets = item.powerStrip ? stripOutlets(item) : [];
-    const effectiveState = item.powerStrip
-      ? { ...item.state, state: outlets.some((outlet) => outlet.state === 'on') ? 'on' : 'off' }
-      : item.state;
-    const appearance = resolveDeviceAppearance(effectiveState);
-    const active = item.availability === 'available' && appearance.active;
-    const domain = item.primaryEntityId.split('.')[0];
-    const fallbackName =
-      item.category === 'network'
-        ? [item.manufacturer, item.model]
-            .filter(Boolean)
-            .join(' ')
-            .replace(/\beero\s+eero\b/gi, 'eero') || 'Router'
-        : domain.charAt(0).toUpperCase() + domain.slice(1).replaceAll('_', ' ');
-    const stateText = item.powerStrip
-      ? `${outlets.length} outlets · ${outlets.filter((outlet) => outlet.state === 'on').length} on`
-      : describeAccessory(item);
+    const device = toSimpleDevice(item, room);
+    const appearance = resolveDeviceAppearance(item.state);
+    const { active } = device;
     return {
-      id: item.primaryEntityId,
-      accessory: item,
-      name: deviceDisplayName(item.name, room, fallbackName),
+      ...device,
       category: item.category,
       categoryLabel: getCategoryMetadata(item.category).label,
-      state: stateText,
-      stateKey: `${effectiveState.state}:${stateText}`,
-      available: item.availability === 'available',
-      active,
       pending: item.pending,
       pendingSince: item.pendingSince,
       favorite: view.isFavorite(item),

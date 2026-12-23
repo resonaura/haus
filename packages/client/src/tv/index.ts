@@ -14,4 +14,4 @@ export {
   type SimpleChoice,
   type SimpleControl,
   type SimpleStepper,
-} from './controls.js';
+} from '@haus/ha/view/controls/simple';

@@ -8,7 +8,7 @@ import { colorToken } from '@kgx/ir';
 import { RemoteSection, RemoteText, RemoteTile, useKgxUi } from '@kgx/ui';
 import { resolveColorToCss } from '@kgx/host';
 import type { HomeDashboard, HomeDevice, HomeRoom } from '../home/model.js';
-import { controlTarget, glance, quickControl } from './controls.js';
+import { controlTarget, glance, quickControl } from '@haus/ha/view/controls/simple';
 
 const DEVICES_AT_MOST = 12;
 const SCENES_AT_MOST = 10;

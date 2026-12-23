@@ -35,6 +35,7 @@ import { HomeKitControllerModule } from './homekit/homekit.module.js';
 import { CommissioningModule } from './commissioning/commissioning.module.js';
 import { StatsModule } from './stats/stats.module.js';
 import { StorageModule } from './storage/storage.module.js';
+import { WristModule } from './wrist/index.js';
 import { BrandsModule } from './brands/brands.module.js';
 import { MediaModule } from './media/media.module.js';
 import { CapabilitiesModule } from './manifest/module.js';
@@ -103,7 +104,7 @@ export class AppModule {
         StatsModule.forRoot({ dbPath: join(dataDirectory, 'hub-stats.sqlite') }),
         ...CORE_MODULES,
         ...(smartHome
-          ? [...PROTOCOL_MODULES, commissioning, BrandsModule.forRoot([commissioning])]
+          ? [...PROTOCOL_MODULES, commissioning, BrandsModule.forRoot([commissioning]), WristModule]
           : []),
         ...(on('kitsune') ? [KitsuneModule] : []),
         ...(on('media') ? [MediaModule.forRoot(smartHome ? [commissioning] : [])] : []),

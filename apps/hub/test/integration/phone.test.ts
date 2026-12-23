@@ -9,13 +9,13 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
-import { HausMqttClient } from '@haus/mqtt';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { MobileHubSessionManager } from '../../../mobile/src/auth/hub-session.js';
 import type { MobileHome } from '../../../mobile/src/home/contract.js';
 import { createNestApp } from '../../src/nest.js';
 import type { MqttService } from '../../src/mqtt/service.js';
 import { HAUS_MQTT_SERVICE } from '../../src/mqtt/tokens.js';
+import { Lamp } from './support/lamp.js';
 import { Phone } from './support/phone.js';
 
 describe('a phone and a hub', () => {
@@ -23,18 +23,10 @@ describe('a phone and a hub', () => {
   let directory: string;
   let app: INestApplication;
   let origin: string;
-  let lamp: HausMqttClient;
-  const heard: string[] = [];
+  let lamp: Lamp;
   let home: MobileHome;
   let manager: MobileHubSessionManager;
 
-  const say = (state: string) =>
-    lamp.publish({
-      topic: 'desk/state',
-      payload: JSON.stringify({ state }),
-      qos: 1,
-      retain: true,
-    });
   const light = () =>
     home.home
       .getSnapshot()
@@ -52,32 +44,12 @@ describe('a phone and a hub', () => {
     origin = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`;
 
     const { broker } = app.get<MqttService>(HAUS_MQTT_SERVICE);
-    lamp = new HausMqttClient({ host: '127.0.0.1', port: broker.port, allowAnonymous: true });
-    await lamp.connect({ reconnectPeriod: 0 });
-    await lamp.subscribe('desk/set', ({ payload }) => {
-      const { state } = JSON.parse(payload) as { state: string };
-      heard.push(state);
-      void say(state);
-    });
-    await lamp.publish({
-      topic: 'homeassistant/light/desk/config',
-      payload: JSON.stringify({
-        schema: 'json',
-        unique_id: 'desk_lamp',
-        name: 'Desk lamp',
-        command_topic: 'desk/set',
-        state_topic: 'desk/state',
-        device: { identifiers: ['desk'], name: 'Desk lamp', manufacturer: 'Test' },
-      }),
-      qos: 1,
-      retain: true,
-    });
-    await say('OFF');
+    lamp = await Lamp.plugIn(broker.port);
   }, 60_000);
 
   afterAll(async () => {
     home?.close();
-    await lamp?.close();
+    await lamp?.unplug();
     await app?.close();
     rmSync(directory, { recursive: true, force: true });
   }, 60_000);
@@ -100,16 +72,16 @@ describe('a phone and a hub', () => {
   }, 60_000);
 
   it('shows a change made at the lamp itself', async () => {
-    await say('ON');
+    await lamp.say('ON');
     await vi.waitFor(() => expect(light()?.state).toBe('on'), 5000);
   });
 
   it('switches the lamp once, and knows that it happened', async () => {
-    heard.length = 0;
+    lamp.heard.length = 0;
     const command = home.home.controlDevice(lightId(), 'toggle');
     expect(light()?.state).toBe('off');
     await command;
-    await vi.waitFor(() => expect(heard).toEqual(['OFF']), 5000);
+    await vi.waitFor(() => expect(lamp.heard).toEqual(['OFF']), 5000);
     await vi.waitFor(
       () => expect(home.home.commands.getSnapshot().at(-1)?.phase).toBe('confirmed'),
       5000,
@@ -137,10 +109,10 @@ describe('a phone and a hub', () => {
         .getSnapshot()
         .snapshot?.states.find(({ entity_id }) => entity_id.startsWith('scene.'));
     await vi.waitFor(() => expect(scene()).toBeDefined(), 5000);
-    heard.length = 0;
+    lamp.heard.length = 0;
     await home.home.controlDevice(scene()?.entity_id ?? '', 'run');
     await vi.waitFor(() => expect(light()?.state).toBe('on'), 5000);
-    expect(heard).toEqual(['ON']);
+    expect(lamp.heard).toEqual(['ON']);
     expect(home.home.commands.getSnapshot().at(-1)?.phase).toBe('accepted');
   });
 
@@ -148,13 +120,13 @@ describe('a phone and a hub', () => {
     phone.loseNetwork();
     await vi.waitFor(() => expect(home.home.getSnapshot().offline).toBe(true), 5000);
     expect(light()?.state).toBe('on');
-    heard.length = 0;
+    lamp.heard.length = 0;
     await home.home.controlDevice(lightId(), 'toggle');
-    await say('OFF');
+    await lamp.say('OFF');
     phone.reachable = true;
     await vi.waitFor(() => expect(home.home.getSnapshot().offline).toBe(false), 10_000);
     await vi.waitFor(() => expect(light()?.state).toBe('off'), 5000);
-    expect(heard).toEqual([]);
+    expect(lamp.heard).toEqual([]);
   }, 30_000);
 
   it('opens from memory after a restart while the hub is away, then becomes live', async () => {

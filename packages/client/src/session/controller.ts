@@ -377,18 +377,35 @@ export class HomeController {
       'Could not preview scene.',
     );
 
+  /** The home as its devices report it, without what this device expects of its own commands. */
+  get reported(): Snapshot | null {
+    return this.optimistic.confirmed ?? this.state.snapshot;
+  }
+
   /** Commands need a live hub. One that cannot be sent now is refused, never kept for later. */
   controlDevice = async (
     target: DeviceTarget,
     intent: DeviceIntent,
     value?: unknown,
   ): Promise<void> => {
-    const { snapshot } = this.state;
-    if (!snapshot || !this.connected) return;
-    if (!this.state.rights.control) return this.update({ error: LOOK_ONLY });
-    const actions = availableDeviceActions(snapshot, target, intent, value);
-    if (actions.length) await this.run(actions, 'Could not control that device.');
+    if (this.connected && !this.state.rights.control) return this.update({ error: LOOK_ONLY });
+    await this.order(target, intent, value)?.done;
   };
+
+  /**
+   * The same for somebody who wants to know how it ends: `commands` follows it under these
+   * numbers. Nothing where the home cannot do it now or the person may not.
+   */
+  order(
+    target: DeviceTarget,
+    intent: DeviceIntent,
+    value?: unknown,
+  ): { readonly ids: readonly number[]; readonly done: Promise<void> } | undefined {
+    const { snapshot, rights } = this.state;
+    if (!snapshot || !this.connected || !rights.control) return undefined;
+    const actions = availableDeviceActions(snapshot, target, intent, value);
+    return actions.length ? this.start(actions, 'Could not control that device.') : undefined;
+  }
 
   private async send(action: HausAction): Promise<unknown> {
     const ids = this.commands.send(action.target.entity_id);
@@ -402,8 +419,20 @@ export class HomeController {
     }
   }
 
-  private async run(actions: readonly HausAction[], fallback: string): Promise<void> {
+  private run(actions: readonly HausAction[], fallback: string): Promise<void> {
+    return this.start(actions, fallback).done;
+  }
+
+  private start(actions: readonly HausAction[], fallback: string) {
     const ids = actions.map((action) => this.commands.open(action));
+    return { ids, done: this.finish(actions, ids, fallback) };
+  }
+
+  private async finish(
+    actions: readonly HausAction[],
+    ids: readonly number[],
+    fallback: string,
+  ): Promise<void> {
     try {
       await this.optimistic.executeBatch(actions);
     } catch (error) {

@@ -48,6 +48,12 @@
       "development": "./src/assist/index.ts",
       "default": "./dist/assist/index.js"
     },
+    "./wrist": {
+      "types": "./src/wrist/index.ts",
+      "react-native": "./src/wrist/index.ts",
+      "development": "./src/wrist/index.ts",
+      "default": "./dist/wrist/index.js"
+    },
     "./session": {
       "types": "./src/session/index.ts",
       "react-native": "./src/session/index.ts",

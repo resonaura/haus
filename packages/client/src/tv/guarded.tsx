@@ -13,7 +13,7 @@ import {
 import type { CameraQrEncoder } from '../camera/ports.js';
 import { createHandoff, formatHandoff } from '../home/links/index.js';
 import type { HomeDevice } from '../home/model.js';
-import type { SimpleButton } from './controls.js';
+import type { SimpleButton } from '@haus/ha/view/controls/simple';
 
 /** Counts to the end of an offer, and says when it is over. */
 function useTimeLeft(expiresAt: number | undefined): number {
