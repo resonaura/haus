@@ -10,7 +10,8 @@ plugins {
 }
 
 // Compose 1.13.1 asks everything that uses it for 37.1. `@kgx/watch` 0.1.0-alpha.3 says 37.
-project(":kgx-watch") {
+// Without the packages of pnpm there is no such project, and only `:core` can be built.
+findProject(":kgx-watch")?.run {
   plugins.withId("com.android.library") {
     extensions.configure<LibraryAndroidComponentsExtension> {
       finalizeDsl { it.compileSdk { version = release(37) { minorApiLevel = 1 } } }
