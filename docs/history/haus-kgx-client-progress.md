@@ -96,7 +96,7 @@ older than its plugin asks for. All three are fixed.
 | 02   | View of a home for a TV                  | PASS (browser, RN web)                | `packages/client/src/tv`, `packages/client/test/tv.test.tsx`; walked with arrow keys in both renderers                                                                                                                                   |
 | 02   | tvOS and Android TV app                  | IMPLEMENTED_UNVERIFIED (B3)           | `EXPO_TV=1` in `apps/mobile`: Metro bundles and native projects are made here; `mobile.yml` builds and walks them once B1 is gone. No search for hubs on tvOS                                                                            |
 | 02   | watchOS app                              | IMPLEMENTED_UNVERIFIED (B3)           | `apps/watch/apple`, `apps/mobile/targets`, components from `@kgx/watch`. `expo prebuild` puts it into the phone app. Nothing was compiled: [watch.md](../architecture/watch.md)                                                          |
-| 02   | Wear OS app                              | IMPLEMENTED_UNVERIFIED (B3)           | `apps/watch/wear` with a Tile and a complication. Nothing was compiled                                                                                                                                                                   |
+| 02   | Wear OS app                              | IMPLEMENTED_UNVERIFIED (B3)           | `apps/watch/wear` with a Tile and a complication. Compiled, linted and the tests of `:core` passed on 2026-12-23 (`gradle :app:assembleDebug :app:lintDebug :core:test`); never started                                                  |
 | 07.4 | Continuation from TV or watch to a phone | PASS (tests)                          | `packages/client/src/home/links/handoff.ts`: five minutes, no rights and no commands in the link; `handoff.test.ts`                                                                                                                      |
 | 09   | Kitsune helper                           | PASS (tests); HIL_REQUIRED for phones | A phone finds devices for a hub that cannot hear them: [helpers.md](../architecture/helpers.md), real hub in `apps/hub/test/integration/helper.test.ts`, cost measured. Nano has no routes for it. Not run on a phone, no energy numbers |
 | 10.3 | CI for simulators and emulators          | IN_PROGRESS                           | `.github/workflows/mobile.yml`, first runs on 2026-12-23                                                                                                                                                                                 |
@@ -169,6 +169,17 @@ a phone.
 - **Closed:** a hub pushes the fields that changed, and clients took them for the whole state. A lamp
   that was dimmed looked switched off until the next full read, on the desktop as well.
 
+## The release for Android on an emulator, 2026-12-23
+
+Walked with `apps/mobile/e2e/android.ts` on Android 11, arm64: it starts, opens the demo home and
+reaches the devices. Faults that only the layout engine of a phone shows, and where they are fixed:
+
+- **Haus:** the start crashed (R8 took a constructor away); the welcome screen lay under the status bar.
+- **KGX, after alpha.3:** the rail of categories was 16 757 px high; both halves of the choice of a
+  hub took the whole width; camera tiles lay over each other; the picture of a scene did not cover
+  its card. The walk passes with these fixes put into the installed packages by hand. **With alpha.3 as
+  published it fails**, so `mobile.yml` stays red for Android until KGX has a next release.
+
 ## Failures that are not of this work
 
 - `apps/desktop/test/media/controller-hub-e2e.test.ts` stops with "The audio output stopped" in the
@@ -197,11 +208,11 @@ In this order. The first three need nothing from outside.
    two of them apart. A new hub needs an identity of its own, and an old one has to keep its own.
 5. Heavy scenes of the engine under a profiler (06.2, E13), newer commits of GPUI (06.1), pictures
    and traces of the baseline (01.5), one home engine in the desktop as well (02.1).
-6. Known and small: some labels of the demo
-   home say "Connect to save", KGX Native has no writing direction, and text in the browser does not
-   follow a larger root font size.
+6. Known and small: KGX Native has no writing direction. Text in the browser follows a larger root
+   font size in KGX `75ca268`, which comes with the next release. "Connect to save" in the demo home
+   is right: nothing can be saved there.
 7. The preview of the desktop on macOS in `build.yml`: its checks ask the engine for pictures of the
    window, and the published engine makes none on macOS and Windows (`captureScreenshot needs a
 test-support build`). Either the checks get an engine that can, or the published one learns it.
-8. With B3 gone: everything that is `IMPLEMENTED_UNVERIFIED` or `HIL_REQUIRED`. The sources for
-   watches have never been compiled, so expect errors there first.
+8. With B3 gone: everything that is `IMPLEMENTED_UNVERIFIED` or `HIL_REQUIRED`. The app for Wear OS and
+   the example of KGX for it compile; the ones for watchOS have not been compiled.

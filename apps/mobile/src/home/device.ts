@@ -9,7 +9,12 @@ import { NativeAdaptiveSource, nativePortal, REACT_NATIVE_HOST } from '@kgx/rend
 export function useDevice() {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const [adaptive] = useState(() => new NativeAdaptiveSource());
+  const [adaptive] = useState(() => {
+    const source = new NativeAdaptiveSource();
+    // Known from the start, so the first screen is not drawn under the status bar.
+    source.setSafeArea(insets);
+    return source;
+  });
   const systemTheme = useColorScheme() === 'light' ? ('light' as const) : ('dark' as const);
   useLayoutEffect(() => adaptive.setSafeArea(insets), [adaptive, insets]);
   return useMemo(

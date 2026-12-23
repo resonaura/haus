@@ -84,6 +84,18 @@ function logs(): string {
   return crash;
 }
 
+/** Pushes the page up with a finger until what is called so has come into view. */
+async function scrollTo(label: RegExp): Promise<void> {
+  const [width = 0, height = 0] = (shell('wm size').match(/\d+/g) ?? []).map(Number);
+  const x = Math.round(width / 2);
+  for (let swipes = 0; swipes < 8; swipes += 1) {
+    if (nodes().some((node) => label.test(node.label))) return;
+    shell(`input swipe ${x} ${Math.round(height * 0.7)} ${x} ${Math.round(height * 0.35)} 400`);
+    await sleep(800);
+  }
+  await find(label, 5);
+}
+
 const key = async (name: string) => {
   shell(`input keyevent KEYCODE_${name}`);
   await sleep(400);
@@ -134,8 +146,13 @@ async function walk(): Promise<void> {
   await find(/Explore (a )?demo home/i, 120);
   picture('welcome');
   await open(/Explore (a )?demo home/i);
-  await find(/Corner lamp/);
-  picture('home');
+  if (tv) await find(/Corner lamp/);
+  else {
+    await find(/Welcome home/);
+    picture('home');
+    await scrollTo(/Corner lamp/);
+  }
+  picture('devices');
 
   if (tv) {
     const walked = [focus()];
