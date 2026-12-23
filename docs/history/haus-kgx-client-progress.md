@@ -10,10 +10,10 @@ Statuses: `TODO`, `IN_PROGRESS`, `IMPLEMENTED_UNVERIFIED` (written, never run on
 
 ## Revisions
 
-| Repository | Branch                   | State                                                       |
-| ---------- | ------------------------ | ----------------------------------------------------------- |
-| HAUS       | `feat/universal-clients` | Merged into `main` on 2026-12-23 with the Wave 2G.3 changes |
-| KGX        | `feat/adaptive-clients`  | Merged into `main` on 2026-12-23 with the new themes        |
+| Repository | Branch                   | State                            |
+| ---------- | ------------------------ | -------------------------------- |
+| HAUS       | `feat/universal-clients` | Merged into `main` on 2026-12-23 |
+| KGX        | `feat/adaptive-clients`  | Merged into `main` on 2026-12-23 |
 
 HAUS needs a KGX release after `0.1.0-alpha.1`: its `main` uses APIs of the KGX `main`. Until it is
 published, HAUS is built here against packed KGX packages and does not install from a clean clone.
@@ -46,18 +46,18 @@ published, HAUS is built here against packed KGX packages and does not install f
 
 ## M2. KGX: adaptivity and React Native
 
-| ID     | Task                                                                 | Status                                                 | Evidence                                                                                                                                                                                                     |
-| ------ | -------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 04.1   | Adaptive environment, container queries, input, safe area            | PASS (browser, RN web)                                 | KGX `715fd7c`, `packages/components/ui/test`                                                                                                                                                                 |
-| 04.1   | Sheets for dialogs, bar of tabs, tab shell, wrapping grids           | PASS (browser, RN web)                                 | KGX `70a790e`, `8e9170c`, `66b7fce`, `5c04d66`                                                                                                                                                               |
-| 04.2   | Every component is drawn by a scene                                  | PASS                                                   | 818 of 823; the other five are data for the component around them (`apps/parity/exceptions.json`). A new export without a scene fails `pnpm parity`                                                          |
-| 04.2   | Studio previews with containers, insets, RTL, a keyboard and devices | PASS (browser)                                         | KGX `apps/studio/src/device.tsx`: ten windows from a small phone to a round watch. Large text is in `pnpm parity --conditions` and not in Studio                                                             |
-| 05.1–5 | Browser, React Native and KGX Native compared                        | PASS (RN over RN web; the engine as WebAssembly)       | `pnpm parity`: 1536 comparisons, 1485 the same, 51 with a reason each in `apps/parity/known.json`, at 390 dark and 900 light, at rest and opened. Measured before the new themes were merged                 |
-| 04.1   | Components for a remote                                              | PASS (browser, RN web)                                 | KGX `86a319d`: 18 tests, parity in all three renderers. On a TV the focus is the system's: `packages/renderers/mobile/test/tv.test.tsx` with a stand-in                                                      |
-| 05.2   | The same on compiled iOS and Android apps                            | BLOCKED_EXTERNAL (B1, B3)                              |                                                                                                                                                                                                              |
-| 05.4   | High contrast, text scale, pressed and focused states                | PARTIAL                                                | `pnpm parity --conditions`, KGX `11753fb`. The one whole run: 3341 comparisons, 3225 the same, 116 not. Fixes went in since (`fce6689`, `e12cf23`) and the run was not repeated to its end. RTL is not in it |
-| 05.7   | IME, long press, remote on devices                                   | HIL_REQUIRED                                           |                                                                                                                                                                                                              |
-| 02.1   | A sample that is not HAUS: phone, TV, watch                          | PASS (browser, RN web); watches IMPLEMENTED_UNVERIFIED | KGX `examples/timers`: one controller, a screen for touch, one for a remote, Swift and Kotlin held to shared vectors and never compiled                                                                      |
+| ID     | Task                                                                 | Status                                                 | Evidence                                                                                                                                                                                                                                                                                     |
+| ------ | -------------------------------------------------------------------- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 04.1   | Adaptive environment, container queries, input, safe area            | PASS (browser, RN web)                                 | KGX `715fd7c`, `packages/components/ui/test`                                                                                                                                                                                                                                                 |
+| 04.1   | Sheets for dialogs, bar of tabs, tab shell, wrapping grids           | PASS (browser, RN web)                                 | KGX `70a790e`, `8e9170c`, `66b7fce`, `5c04d66`                                                                                                                                                                                                                                               |
+| 04.2   | Every component is drawn by a scene                                  | PASS                                                   | 818 of 823; the other five are data for the component around them (`apps/parity/exceptions.json`). A new export without a scene fails `pnpm parity`                                                                                                                                          |
+| 04.2   | Studio previews with containers, insets, RTL, a keyboard and devices | PASS (browser)                                         | KGX `apps/studio/src/device.tsx`: ten windows from a small phone to a round watch. Large text is in `pnpm parity --conditions` and not in Studio                                                                                                                                             |
+| 05.1–5 | Browser, React Native and KGX Native compared                        | PASS (RN over RN web; the engine as WebAssembly)       | `pnpm parity`: 1536 comparisons, 1485 the same, 51 with a reason each in `apps/parity/known.json`, at 390 dark and 900 light, at rest and opened. Measured before the new themes were merged                                                                                                 |
+| 04.1   | Components for a remote                                              | PASS (browser, RN web)                                 | KGX `86a319d`: 18 tests, parity in all three renderers. On a TV the focus is the system's: `packages/renderers/mobile/test/tv.test.tsx` with a stand-in                                                                                                                                      |
+| 05.2   | The same on compiled iOS and Android apps                            | BLOCKED_EXTERNAL (B1, B3)                              |                                                                                                                                                                                                                                                                                              |
+| 05.4   | High contrast, text scale, pressed and focused states, right to left | PARTIAL                                                | `pnpm parity --conditions` in KGX. One whole run, without RTL: 3341 comparisons, 3225 the same, 116 not. Fixes went in since and it was not repeated to its end. From right to left every scene was drawn in the browser and what was lost was repaired; React Native was not compared there |
+| 05.7   | IME, long press, remote on devices                                   | HIL_REQUIRED                                           |                                                                                                                                                                                                                                                                                              |
+| 02.1   | A sample that is not HAUS: phone, TV, watch                          | PASS (browser, RN web); watches IMPLEMENTED_UNVERIFIED | KGX `examples/timers`: one controller, a screen for touch, one for a remote, Swift and Kotlin held to shared vectors and never compiled                                                                                                                                                      |
 
 ## M3. KGX Native
 
@@ -115,7 +115,7 @@ published, HAUS is built here against packed KGX packages and does not install f
 | E09 | PARTIAL          | `apps/hub/test/integration/wrist.test.ts` and `packages/core/test/wrist`: a favourite, a lost companion, no second command, stale complications. No watch, round display or crown                                              |
 | E10 | PASS (tests)     | `apps/hub/test/integration/helper.test.ts`: two helpers, a lease that ran out, late output refused, switched off, the hub goes on alone                                                                                        |
 | E11 | PARTIAL          | A restart while the hub is away, a pending save at sign-out; no kill in the middle of a write                                                                                                                                  |
-| E12 | PARTIAL          | `pnpm parity` in KGX, without devices                                                                                                                                                                                          |
+| E12 | PARTIAL          | `pnpm parity` in KGX with the themes of today: 1552 scenes at rest, 1501 the same, 51 known with a reason in `apps/parity/known.json`, 0 broken. Without devices                                                               |
 | E13 | PARTIAL          | Overscroll replays; no complex layout with a trace                                                                                                                                                                             |
 | E14 | BLOCKED_EXTERNAL | B1, B2                                                                                                                                                                                                                         |
 
@@ -181,9 +181,21 @@ a phone.
 
 ## Next
 
-1. Notifications, widgets and shortcuts of the phone; replicas of history on a client.
-2. Parity with the new themes and with the conditions, and RTL in it; previews of containers,
-   insets and large text in Studio; the sample that is not HAUS.
-3. Journeys E04, E05 and E11 to their end.
-4. Heavy scenes of the engine under a profiler, newer commits of GPUI.
-5. With B1 and B2 gone: everything that is `IMPLEMENTED_UNVERIFIED`.
+In this order. The first three need nothing from outside.
+
+1. KGX: run `pnpm parity --conditions --record` to its end (over 45 minutes on two cores), look at what
+   differs, give each accepted difference a reason, and commit `apps/parity/conditions.json`. It ran
+   whole once, before the last fixes and before it drew from right to left, and the file is not in
+   the repository. Then add the step and the build of the watches to `ci.yml`.
+2. HAUS against the KGX of today: it was last built and tested with KGX of `f3f0126e`, without the
+   changes for writing from right to left. Pack KGX again or take the release of B2.
+3. The two rows that are `TODO`: notifications with widgets and shortcuts (07.4), and replicas of
+   history on a client (08.7). E05 has to cover widgets once they exist.
+4. Journeys that are `PARTIAL`: E01, E06, E07, E08, E09 and E11.
+5. Heavy scenes of the engine under a profiler (06.2, E13), newer commits of GPUI (06.1), pictures
+   and traces of the baseline (01.5), one home engine in the desktop as well (02.1).
+6. Known and small: the controls at the top of the camera collide at 390 px, some labels of the demo
+   home say "Connect to save", KGX Native has no writing direction, and text in the browser does not
+   follow a larger root font size.
+7. With B1 to B3 gone: everything that is `IMPLEMENTED_UNVERIFIED` or `HIL_REQUIRED`. The sources for
+   watches have never been compiled, so expect errors there first.
