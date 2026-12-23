@@ -6,7 +6,7 @@
  * phone asks the hub for it and hands over a grant that works once. Its own session stays here.
  */
 
-import { asRecord } from '@haus/core';
+import { asRecord } from '@haus/core/transport';
 import type { ClientRole, PairingGrant } from '@haus/core/pairing';
 import { WRIST_SCHEMA, type WristWatch } from '@haus/core/wrist';
 
