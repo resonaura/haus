@@ -2,6 +2,7 @@
 
 export * from './controller.js';
 export * from './ha.js';
+export * from './history.js';
 export * from './hub.js';
 export * from './ledger.js';
 export * from './live.js';

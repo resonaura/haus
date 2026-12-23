@@ -18,6 +18,7 @@ import type { RegistryController } from '@haus/ha/ui/registry';
 import { DEVICE_FEEDBACK_DELAY_MS } from '@haus/ha/view/pending-feedback';
 import type { HausAccessory } from '@haus/ha/view/types';
 import { HA_ATTRIBUTE_HISTORY_DOMAINS, type HaHistorySample } from '@haus/ui/charts';
+import { rememberedUntil } from '../session/history.js';
 import {
   DeviceBrandIcon,
   DeviceDetailTabs,
@@ -81,6 +82,7 @@ export function DeviceDetailsModal({
     rawPoints: HaHistorySample[];
     from: number;
     to: number;
+    until?: number;
   }>({ loading: false, error: '', rawPoints: [], from: Date.now() - 86_400_000, to: Date.now() });
   const [settingsError, setSettingsError] = useState('');
 
@@ -133,7 +135,10 @@ export function DeviceDetailsModal({
         if (!active) return;
         const raw = isRecord(payload) ? parseHistoryRows(payload[effectiveHistoryId]) : [];
         const rawPoints: HaHistorySample[] = historyPoints(raw, start, end);
-        setLiveHistory({ loading: false, error: '', rawPoints, from: start, to: end });
+        // What this device only remembers ends where it ends, and not now.
+        const until = rememberedUntil(payload);
+        const to = until ?? end;
+        setLiveHistory({ loading: false, error: '', rawPoints, from: start, to, until });
       })
       .catch((err: unknown) => {
         if (!active) return;
@@ -287,6 +292,7 @@ export function DeviceDetailsModal({
       rawPoints={demo ? demoSamples : liveHistory.rawPoints}
       from={demo ? undefined : liveHistory.from}
       to={demo ? undefined : liveHistory.to}
+      rememberedUntil={demo ? undefined : liveHistory.until}
       onSelectEntity={setSelectedHistoryId}
       onSelectDays={setDays}
     />

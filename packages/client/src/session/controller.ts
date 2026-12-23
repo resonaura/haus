@@ -26,6 +26,7 @@ import {
 import type { HubBrandIconsClient } from '@haus/host/hub/management/hub-brand-icons';
 import type { NativeEvent } from '@haus/host/types';
 import { CommandLedger, failedPhase } from './ledger.js';
+import { HistoryShelf, type HistoryStore } from './history.js';
 import type { LiveNotice } from './live.js';
 import { runNotice, runsIn } from './runs.js';
 import { FULL_RIGHTS, LOOK_ONLY, NOT_YOURS, sameRights, type HomeRights } from './rights.js';
@@ -33,11 +34,6 @@ import { FULL_RIGHTS, LOOK_ONLY, NOT_YOURS, sameRights, type HomeRights } from '
 const PREFERENCES_POLL_MS = 15_000;
 /** Announcements that come without the data they are about. */
 const READ_AGAIN = new Set(['devices', 'scenes', 'apps', 'home', 'people', 'sync']);
-const STATISTICS = new Set([
-  'recorder/list_statistic_ids',
-  'recorder/statistics_during_period',
-  'history/history_during_period',
-]);
 
 export interface HomeState {
   readonly snapshot: Snapshot | null;
@@ -88,6 +84,8 @@ export interface HomeControllerOptions {
   /** Names the home in what this device remembers about it. */
   readonly scope: string;
   readonly cache?: HomeCacheStore;
+  /** Where the history that was seen is kept. */
+  readonly history?: HistoryStore;
   readonly preferences?: Preferences;
   readonly describeError: (error: unknown, fallback: string) => string;
   readonly capabilities?: Pick<CapabilityNegotiator, 'manifest' | 'subscribe'>;
@@ -119,6 +117,7 @@ export class HomeController {
 
   private readonly home: HomeSource;
   private readonly cache: HomeCache;
+  private readonly history: HistoryShelf;
   private readonly optimistic: OptimisticHomeBridge;
   private readonly listeners = new Set<() => void>();
   private readonly iconListeners = new Set<(revision?: string) => void>();
@@ -138,6 +137,7 @@ export class HomeController {
     this.stopCapabilities = capabilities?.subscribe((manifest) =>
       this.update({ capabilities: manifest }),
     );
+    this.history = new HistoryShelf(options.history);
     this.cache = new HomeCache(options.cache ?? {}, () => options.scope);
     this.home = options.source({ emit: (event) => this.onEvent(event), homeCache: this.cache });
     this.state = { ...this.state, rights: this.home.rights?.() ?? FULL_RIGHTS };
@@ -358,12 +358,12 @@ export class HomeController {
   management = <T = unknown>(input: unknown): Promise<T> =>
     this.home.management(input) as Promise<T>;
 
-  readStatistics = (message: Record<string, unknown>): Promise<unknown> => {
-    if (!this.connected) return Promise.reject(new Error('Reconnect to the Hub.'));
-    if (!STATISTICS.has(String(message.type)))
-      return Promise.reject(new Error('Unsupported statistics request.'));
-    return this.requestRpc(message);
-  };
+  readStatistics = (message: Record<string, unknown>): Promise<unknown> =>
+    this.history.read(
+      message,
+      this.connected ? this.requestRpc : undefined,
+      new Set(this.reported?.states.map(({ entity_id }) => entity_id)),
+    );
 
   applySceneEntities = (entities: Record<string, unknown>): Promise<void> =>
     this.run(
@@ -488,6 +488,7 @@ export class HomeController {
     this.stopCapabilities?.();
     this.optimistic.dispose();
     this.home.reset();
+    this.history.close();
     this.cache.reset();
     this.home.icons?.clear();
     this.disposed = true;

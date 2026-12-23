@@ -202,6 +202,10 @@ async function fetchStatSeries(
   return points;
 }
 
+const withoutHistory = (error: unknown): boolean =>
+  error instanceof Error &&
+  (Reflect.get(error, 'status') === 404 || error.message === 'unsupported_embedded_route');
+
 /** Queries recent state transitions for entity IDs and projects them into HA history rows. */
 export async function queryHubHistoryDuringPeriod(
   message: Record<string, unknown>,
@@ -234,7 +238,11 @@ export async function queryHubHistoryDuringPeriod(
     .api(
       `/api/history?endpoint_ids=${encodeURIComponent([...endpointSet].join(','))}&from=${Math.floor(fromMs)}&to=${Math.ceil(toMs)}`,
     )
-    .catch(() => undefined);
+    .catch((error: unknown) => {
+      // A hub without history has none. Any other failure is not the same as a quiet day.
+      if (withoutHistory(error)) return undefined;
+      throw error;
+    });
   if (!isRecord(payload) || !isRecord(payload.history)) return {};
 
   const noAttributes = Boolean(message.no_attributes);

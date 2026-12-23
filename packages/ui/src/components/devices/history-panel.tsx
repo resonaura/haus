@@ -26,6 +26,7 @@ export function DeviceHistoryPanel({
   rawPoints,
   from,
   to,
+  rememberedUntil,
   onSelectEntity,
   onSelectDays,
 }: {
@@ -38,6 +39,8 @@ export function DeviceHistoryPanel({
   readonly rawPoints?: readonly HaHistorySample[];
   readonly from?: number;
   readonly to?: number;
+  /** The hub is away, and this device knows the history only until then. */
+  readonly rememberedUntil?: number;
   readonly onSelectEntity: (id: string) => void;
   readonly onSelectDays: (days: 1 | 7) => void;
 }) {
@@ -104,6 +107,11 @@ export function DeviceHistoryPanel({
         </Text>
       ) : historySamples.length > 0 ? (
         <Stack gapPx={10}>
+          {rememberedUntil !== undefined && (
+            <Text size={12} tone="secondary" role="status">
+              {`Until ${new Date(rememberedUntil).toLocaleString()}. The hub cannot be reached, so what came later is missing.`}
+            </Text>
+          )}
           <HaDeviceChart
             id="device-history-chart"
             entity={{

@@ -90,11 +90,21 @@ integration entries, which are not journaled). The device registry still comes f
 without `/api/sync` (`404`) both keep reading `/api/states`. The existing live socket still pushes
 endpoint deltas between ticks.
 
+## History on a client
+
+A client does not pull the `history` stream. `HistoryShelf` in `packages/client/src/session/history.ts`
+keeps what somebody opened: the last week of at most 32 entities, 4,000 points each and half a
+megabyte in all. It asks the hub for the end only, with ten minutes that it knows already. If those
+tell another story, the hub was set back, and everything is read again. While the hub is away the
+page of a device shows what is there and says until when. A phone keeps it between starts, next to
+the picture of the home, and forgets it on signing out.
+
 ## Not done yet
 
 - `history` stream with gaps and storage-provider acknowledgements (`POST /api/sync/ack`, §53).
 - Preferences, groups and schedules in the config stream.
 - Desktop and Web still tick every 2 s (one heads read) and keep no replica across restarts;
   Mobile keeps replicas in memory only, its encrypted MMKV snapshot cache still covers cold start
-  and offline display (§26.2), and background sync (§26.3) is not built.
+  and offline display (§26.2). In the background a phone only looks at the home for its widgets and
+  notifications ([surface.md](clients/surface.md)); it does not pull the journal (§26.3).
 - Journaled device values are stored rows; clients that need Haus addresses read `/api/devices`.
