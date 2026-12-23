@@ -94,12 +94,9 @@ jobs:
           - { engine: chromium-47, build: 352221 }
           - { engine: chromium-38, build: 290041 }
           - { engine: chromium-34, build: 251904 }
-          - { engine: chromium-28, build: 199687 }
           - { engine: chromium-26, build: 181866 }
           - engine: webkit-538
             url: https://github.com/Medium/phantomjs/releases/download/v2.1.1/phantomjs-2.1.1-linux-x86_64.tar.bz2
-          - engine: webkit-534
-            url: https://storage.googleapis.com/google-code-archive-downloads/v2/code.google.com/phantomjs/phantomjs-1.9.2-linux-x86_64.tar.bz2
     env:
       ENGINE: ${{ matrix.engine }}
       URL: ${{ matrix.url || format('https://storage.googleapis.com/chromium-browser-snapshots/Linux_x64/{0}/chrome-linux.zip', matrix.build) }}
@@ -130,11 +127,7 @@ jobs:
           chmod +x "$bin"
           ldd "$bin" | grep 'not found' || true
           echo "BIN=$bin" >> "$GITHUB_ENV"
-      - name: Walk through the simple page
-        if: always()
-        run: xvfb-run -a -s '-screen 0 1280x720x24' node apps/web/scripts/screen/classic.ts "$BIN" "$ENGINE"
       - name: Walk through the TV view
-        if: ${{ !cancelled() && startsWith(matrix.engine, 'chromium') }}
         run: xvfb-run -a -s '-screen 0 1920x1080x24' node apps/web/scripts/screen/walk.ts "$BIN" "$ENGINE" tv-old
       - uses: actions/upload-artifact@v7.0.2
         if: always()

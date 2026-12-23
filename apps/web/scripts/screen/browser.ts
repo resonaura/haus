@@ -27,6 +27,8 @@ export interface Screen {
   key(key: Key, down: boolean): Promise<void>;
   click(x: number, y: number): Promise<void>;
   picture(): Promise<Buffer>;
+  /** Bytes of the page's script memory, as far as the browser tells it. */
+  memory(): Promise<number | undefined>;
   /** What the page complained about. */
   complaints(): Promise<readonly string[]>;
   close(): Promise<void>;
@@ -72,7 +74,13 @@ export class Browser implements Screen {
   }
 
   /** The page is as big as asked for, whatever bars a browser has, and has the focus as on a TV. */
-  static async launch(path: string, width = 1920, height = 1080, agent = ''): Promise<Browser> {
+  static async launch(
+    path: string,
+    width = 1920,
+    height = 1080,
+    agent = '',
+    before = '',
+  ): Promise<Browser> {
     const version = await major(path);
     const profile = await mkdtemp(join(tmpdir(), 'haus-screen-'));
     const child = spawn(
@@ -132,6 +140,7 @@ export class Browser implements Screen {
       const browser = new Browser(socket, name, stop);
       await browser.send('Page.enable');
       await browser.send('Runtime.enable');
+      if (before) await browser.send('Page.addScriptToEvaluateOnNewDocument', { source: before });
       await browser.may('Emulation.setFocusEmulationEnabled', { enabled: true });
       if (version >= FIRST_HEADLESS)
         await browser.send('Emulation.setDeviceMetricsOverride', {
@@ -202,6 +211,13 @@ export class Browser implements Screen {
         button: type === 'mouseMoved' ? 'none' : 'left',
         clickCount: type === 'mouseMoved' ? 0 : 1,
       });
+  }
+
+  async memory(): Promise<number | undefined> {
+    await this.may('HeapProfiler.collectGarbage');
+    // An old browser says it only in the page, and rounded.
+    const { usedSize } = Object(await this.may('Runtime.getHeapUsage'));
+    return Number(usedSize ?? (await this.text('performance.memory.usedJSHeapSize'))) || undefined;
   }
 
   complaints = async (): Promise<readonly string[]> => this.heard;

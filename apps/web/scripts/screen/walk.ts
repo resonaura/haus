@@ -8,7 +8,8 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { Browser, wait } from './browser.ts';
+import { Browser, wait, type Screen } from './browser.ts';
+import { Phantom } from './phantom.ts';
 import { openStandIn, PHONE_CODE } from './hub.ts';
 import { FAKE_PAD, User } from './user.ts';
 
@@ -16,7 +17,7 @@ import { FAKE_PAD, User } from './user.ts';
 const HEAP_BUDGET = 32 * 1024 * 1024;
 
 const web = resolve(import.meta.dirname, '../..');
-const [path, name = 'browser', page = 'tv'] = process.argv.slice(2);
+const [path = '', name = 'browser', page = 'tv'] = process.argv.slice(2);
 if (!path) throw new Error('Usage: walk.ts <browser> [folder for pictures] [tv or tv-old]');
 const pictures = join(web, 'dist/screen/pictures', name);
 await mkdir(pictures, { recursive: true });
@@ -34,13 +35,14 @@ function same(what: string, found: unknown, wanted: unknown): void {
     throw new Error(`${what}: ${JSON.stringify(found)} and not ${JSON.stringify(wanted)}`);
 }
 
-async function begin(platform: keyof typeof AGENTS, before = ''): Promise<Browser> {
-  // Edge on an Xbox keeps a part of the screen for itself.
-  const height = platform === 'xbox' ? 880 : 1080;
-  const browser = await Browser.launch(path ?? '', 1920, height, AGENTS[platform]);
-  if (before) await browser.send('Page.addScriptToEvaluateOnNewDocument', { source: before });
-  return browser;
-}
+const launch = (height: number, agent: string, before = ''): Promise<Screen> =>
+  /phantomjs/.test(path)
+    ? Phantom.launch(path, 1920, height, agent)
+    : Browser.launch(path, 1920, height, agent, before);
+
+/** Edge on an Xbox keeps a part of the screen for itself. */
+const begin = (platform: keyof typeof AGENTS, before = ''): Promise<Screen> =>
+  launch(platform === 'xbox' ? 880 : 1080, AGENTS[platform], before);
 
 const packaged = (platform: string) =>
   pathToFileURL(join(web, 'dist/screen', platform, 'index.html')).href;
@@ -181,19 +183,16 @@ async function atHome(hand: 'remote' | 'pad'): Promise<void> {
     if (fromPackage) await user.sees('Leave Haus?');
     else same('focus after Back in a browser', await user.focused(), 'tv-tab-settings');
 
-    await browser.may('HeapProfiler.collectGarbage');
-    // An old browser says it only in the page, rounded, and only when it was told to.
-    const usedSize =
-      Reflect.get(Object(await browser.may('Runtime.getHeapUsage')), 'usedSize') ??
-      (await browser.text('performance.memory.usedJSHeapSize'));
-    console.log(
-      `  script memory: ${Math.round(Number(usedSize) / 1024 / 1024)} MB of ${HEAP_BUDGET / 1024 / 1024}`,
-    );
-    if (!(Number(usedSize) <= HEAP_BUDGET)) throw new Error('The page takes too much memory.');
+    const memory = await browser.memory();
+    const megabytes = memory === undefined ? 'unknown' : Math.round(memory / 1024 / 1024);
+    console.log(`  script memory: ${megabytes} MB of ${HEAP_BUDGET / 1024 / 1024}`);
+    if (memory !== undefined && memory > HEAP_BUDGET)
+      throw new Error('The page takes too much memory.');
     same('complaints', await browser.complaints(), []);
   } catch (error) {
-    if (!browser.closed)
-      await writeFile(join(pictures, `${hand}-failed.png`), await browser.picture());
+    const last = await browser.picture().catch(() => undefined);
+    if (last) await writeFile(join(pictures, `${hand}-failed.png`), last);
+    console.error(`  complaints: ${(await browser.complaints().catch(() => [])).join('; ')}`);
     throw error;
   } finally {
     await browser.close();
@@ -211,7 +210,7 @@ const NEW_WALKS: Readonly<Record<string, () => Promise<void>>> = {
   'arrows alone use the whole home': () => atHome('remote'),
   'a controller alone uses the whole home': () => atHome('pad'),
 };
-const probe = await Browser.launch(path);
+const probe = await launch(1080, AGENTS.webos);
 console.log(probe.name);
 await probe.close();
 let failed = 0;

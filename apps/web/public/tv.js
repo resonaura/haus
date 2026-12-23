@@ -1,11 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
-/* The one address for every TV. It picks the newest page that this browser can open. No build
-   touches this file, because it has to be read by browsers of 2011. */
+/* The one address for every TV. No build touches this file, so it has to be ES5 as it is. It asks
+   for what the page needs and not for the year of the TV. */
 (function () {
-  var page = 'tv-classic';
   var css = window.CSS && window.CSS.supports;
-  if (css && window.CSS.supports('display', 'flex') && window.Promise && window.WeakMap)
-    page = 'tv-old';
-  if (css && 'replaceAll' in String.prototype) page = 'tv';
-  window.location.replace('/' + page + '/index.html');
+  var isNew = css && 'replaceAll' in String.prototype;
+  window.location.replace(isNew ? '/tv/index.html' : '/tv-old/index.html');
 })();

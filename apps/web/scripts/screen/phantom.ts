@@ -24,7 +24,7 @@ async function freePort(): Promise<number> {
   return bound.port;
 }
 
-/** WebKit of 2011 and of 2014, as PhantomJS 1.9 and 2.1 have it. No browser of today is that old. */
+/** WebKit 538 of 2014, as PhantomJS 2.1 has it. LG's apps of 2015 and Samsung's of 2015 use one like it. */
 export class Phantom implements Screen {
   readonly name: string;
   private readonly port: number;
@@ -34,7 +34,7 @@ export class Phantom implements Screen {
     this.name = name;
   }
 
-  static async launch(path: string, width: number, height: number, agent: string) {
+  static async launch(path: string, width: number, height: number, agent: string): Promise<Screen> {
     const port = await freePort();
     const script = join(import.meta.dirname, 'phantom.js');
     const args = [script, port, width, height, agent].map(String);
@@ -84,6 +84,9 @@ export class Phantom implements Screen {
   async click(x: number, y: number): Promise<void> {
     await this.ask({ act: 'click', x, y });
   }
+
+  /** WebKit tells nothing about it. */
+  memory = async (): Promise<undefined> => undefined;
 
   picture = async (): Promise<Buffer> => Buffer.from(await this.ask({ act: 'picture' }), 'base64');
 
