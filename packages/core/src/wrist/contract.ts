@@ -184,6 +184,8 @@ export type WristRequest =
   | { readonly ask: 'about'; readonly id: string };
 
 export interface WristAnswer {
+  /** The app on the phone does not run, and the system does not start it for this. */
+  readonly asleep?: true;
   /** There is no home here now, or this person may no longer see it. */
   readonly gone?: true;
   readonly glance?: WristGlance;
@@ -195,4 +197,27 @@ export function parseWristRequest(input: unknown): WristRequest | undefined {
   if (input.ask === 'glance') return { ask: 'glance' };
   if (input.ask === 'order') return { ask: 'order', order: input.order };
   return input.ask === 'about' && text(input.id, 64) ? { ask: 'about', id: input.id } : undefined;
+}
+
+/** What a phone knows about the watch that belongs to it. */
+export interface WristWatch {
+  /** Stays the same for this watch, and names nobody. */
+  readonly id: string;
+  readonly name: string;
+  /** Haus is on the watch as well. */
+  readonly app: boolean;
+}
+
+export interface WristPortState {
+  readonly watch?: WristWatch;
+  /** Whether the watch may reach the hub without the phone. A hub in firmware has no way for it. */
+  readonly alone: 'no' | 'yes' | 'impossible';
+}
+
+/** The watch in the settings of the phone. */
+export interface WristPort {
+  readonly getSnapshot: () => WristPortState;
+  readonly subscribe: (listener: () => void) => () => void;
+  /** `code` when the people who run the home have to let the watch in; call again with theirs. */
+  invite(code?: string): Promise<'done' | 'code'>;
 }

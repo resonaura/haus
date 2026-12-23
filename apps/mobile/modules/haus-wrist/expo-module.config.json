@@ -1,0 +1,9 @@
+{
+  "platforms": ["ios", "android"],
+  "ios": {
+    "modules": ["HausWristModule"],
+    "appDelegateSubscribers": ["HausWristStart"],
+    "podspecPath": "ios/HausWrist.podspec"
+  },
+  "android": { "modules": ["app.haus.mobile.wrist.HausWristModule"] }
+}

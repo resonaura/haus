@@ -90,6 +90,8 @@ export interface ClientLiveHomeRuntime {
   disconnect(): Promise<void>;
   /** The devices that help the hub, and whether this one does. */
   readonly helpers?: HomeSessionStatusInfo['helpers'];
+  /** The watch of this phone. */
+  readonly wrist?: HomeSessionStatusInfo['watch'];
   openHome?(id: string): Promise<void>;
   forgetHome?(id: string): Promise<void>;
   controlDevice(target: DeviceTarget, intent: DeviceIntent, value?: unknown): Promise<void>;
@@ -339,6 +341,7 @@ export function ClientLiveHome({
       ...(state.session.embedded ? { embedded: true } : {}),
       ...(homes ? { homes } : {}),
       ...(runtime.helpers ? { helpers: runtime.helpers } : {}),
+      ...(runtime.wrist ? { watch: runtime.wrist } : {}),
     };
 
     if (demoOverride) {

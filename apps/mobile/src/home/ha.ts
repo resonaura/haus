@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { HomeController, haSource } from '@haus/client/session';
+import { homeMark } from '@haus/core/identity';
 import { Auth, openHaTransport, type AuthData } from '@haus/ha/ha-transport';
 import { HaIngressHelperPort } from '@haus/ha/helper-ingress';
 import { validateManagement } from '@haus/ha/native/validation';
@@ -128,6 +129,13 @@ export async function openMobileHa(
     home,
     url: session.url,
     name: 'Home Assistant',
+    wrist: {
+      mark: homeMark(session.url),
+      refresh: async () => {
+        if (!foreground) await home.refresh(false);
+      },
+      memory: { read: async () => undefined, write: async () => undefined },
+    },
     async open() {
       await home.restore();
       await home.open();

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type { AssistHelpersPort } from '@haus/core/assist';
+import type { WristPort } from '@haus/core/wrist';
 import { describeHubSecurity, type HubSecuritySnapshot } from '@haus/core/hub';
 import type { Preferences } from '@haus/core/preferences';
 import {
@@ -20,6 +21,7 @@ import {
   BridgeSuggestionsPanel,
   HapticSettingsPanel,
   HelpersPanel,
+  WatchPanel,
   HomesPanel,
   IconStylePanel,
   LiquidGlassSettingsPanel,
@@ -39,6 +41,8 @@ export interface HomeSessionStatusInfo extends HubSecuritySnapshot {
   readonly homes?: DeviceHomesPort;
   /** The devices that help the hub, and whether this one does. */
   readonly helpers?: AssistHelpersPort;
+  /** The watch of this phone. */
+  readonly watch?: WristPort;
 }
 
 function makeDemoBridge(
@@ -261,6 +265,7 @@ export function ConnectedSettingsView({
       extra={
         <>
           {!demo && sessionMeta?.homes && <HomesPanel {...sessionMeta.homes} busy={disabled} />}
+          {!demo && sessionMeta?.watch && <WatchPanel port={sessionMeta.watch} />}
           {!demo && sessionMeta?.helpers && <HelpersPanel port={sessionMeta.helpers} />}
           {shouldLoadBridges ? (
             <BridgeSuggestionsPanel

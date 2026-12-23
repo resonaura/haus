@@ -9,6 +9,7 @@ import {
 } from '@haus/client/session';
 import { CapabilityNegotiator, createKvCapabilityCache } from '@haus/core/capabilities';
 import { embeddedOperation } from '@haus/core/hub';
+import { homeMark } from '@haus/core/identity';
 import { KvSyncReplicaStore, type KeyValuePersistence } from '@haus/core/sync';
 import { createHubCameras } from './cameras.js';
 import { describeError } from './errors.js';
@@ -40,6 +41,7 @@ function keysOf({ homeId, hubId, sessionId }: HubIdentity) {
     capabilities: `haus.caps.v1:${scope}`,
     home: `haus.home.v1:${scope}`,
     assist: `haus.assist.v1:${scope}`,
+    wrist: `haus.wrist.v1:${scope}`,
   };
 }
 
@@ -63,6 +65,7 @@ export async function forgetHub(
     persistence.removeItem(keys.capabilities),
     persistence.removeItem(keys.home),
     persistence.removeItem(keys.assist),
+    persistence.removeItem(keys.wrist),
   ]);
 }
 
@@ -188,6 +191,21 @@ export function openMobileHub(
     embedded: !!pinned,
     ...(pinned ? {} : { api: api.json, cameras }),
     ...(assist ? { assist } : {}),
+    wrist: {
+      mark: homeMark(session.hubId),
+      // In the background nothing arrives by itself, so a watch would get an old picture.
+      refresh: async () => {
+        if (!foreground || !live.isConnected) await home.refresh(false);
+      },
+      memory: {
+        read: async () => (await persistence?.getItem(keys.wrist)) ?? undefined,
+        write: async (watch) => persistence?.setItem(keys.wrist, watch),
+      },
+      // A hub in firmware is reached over the pinned channel of the phone, and has no such route.
+      ...(pinned
+        ? {}
+        : { door: { api: api.json, url: () => manager.bearer()?.url ?? bearer.url, role } }),
+    },
     async open() {
       await capabilities.restore().catch(() => undefined);
       await home.restore();

@@ -2,7 +2,9 @@
 
 import type { ClientLiveHomeRuntime, ClientLiveHomeState } from '@haus/client/home';
 import type { HomeController } from '@haus/client/session';
+import { WristPhone, type WristRadio } from '@haus/client/wrist';
 import type { LocalPort } from '@haus/core/device';
+import { createRandomId } from '@haus/core/identity';
 import { defaults, type Preferences } from '@haus/core/preferences';
 import type { AlertsTransport, CameraPreviewSnapshot } from '@haus/core/transport';
 import type { DeviceIntent, DeviceTarget } from '@haus/ha/view/home/actions';
@@ -24,6 +26,8 @@ export interface MobilePlatform {
   discover(explicitHa: boolean): LocalDiscoveryTask;
   readonly localLights?: LocalPort;
   readonly provisionWifi?: ClientLiveHomeRuntime['provisionWifi'];
+  /** The way to the watch of this phone. */
+  readonly wrist?: WristRadio;
 }
 
 const SIGNED_OUT: ClientLiveHomeState = {
@@ -44,6 +48,8 @@ const SIGNED_OUT: ClientLiveHomeState = {
 export class MobileRuntime implements ClientLiveHomeRuntime {
   readonly localLights?: LocalPort;
   readonly provisionWifi?: ClientLiveHomeRuntime['provisionWifi'];
+  /** The watch of this phone, with the home that is open. */
+  readonly wrist?: WristPhone;
   private state = SIGNED_OUT;
   private current?: MobileHome;
   private stopHome?: () => void;
@@ -57,6 +63,7 @@ export class MobileRuntime implements ClientLiveHomeRuntime {
   constructor(private readonly platform: MobilePlatform) {
     this.localLights = platform.localLights;
     this.provisionWifi = platform.provisionWifi;
+    this.wrist = platform.wrist && new WristPhone(platform.wrist, createRandomId);
     platform.homes.onEnded = (name) => {
       this.leave()?.close();
       this.update({ error: `${name} does not let this device in any more.` });
@@ -137,7 +144,10 @@ export class MobileRuntime implements ClientLiveHomeRuntime {
       await this.listHomes();
       const saved = await this.platform.homes.open();
       if (saved) await this.enter(saved);
-      else await this.listHomes();
+      else {
+        this.wrist?.setHome(undefined);
+        await this.listHomes();
+      }
     }, 'The saved home could not be opened.');
     return this.started;
   }
@@ -153,6 +163,7 @@ export class MobileRuntime implements ClientLiveHomeRuntime {
       this.update({ capabilities: undefined, ...shown });
     };
     this.stopHome = home.subscribe(follow);
+    this.wrist?.setHome(next.wrist && { ...next.wrist, home, name: () => next.name });
     this.update({
       session: { url: next.url, name: next.name, ...(next.embedded ? { embedded: true } : {}) },
       sessionKind: next.kind,
@@ -250,6 +261,7 @@ export class MobileRuntime implements ClientLiveHomeRuntime {
     this.stopHome?.();
     this.stopHome = undefined;
     this.current = undefined;
+    this.wrist?.setHome(undefined);
     const { homes, busy } = this.state;
     this.update({ ...SIGNED_OUT, busy, ...(homes ? { homes } : {}) });
     return current;
@@ -304,6 +316,7 @@ export class MobileRuntime implements ClientLiveHomeRuntime {
   dispose(): void {
     this.discovery?.cancel();
     this.stopHome?.();
+    this.wrist?.dispose();
     this.current?.close();
     this.disposed = true;
     this.listeners.clear();

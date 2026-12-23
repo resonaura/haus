@@ -2,6 +2,7 @@
 
 import type { AssistHelper } from '@haus/client/assist';
 import type { HomeController, HubApi } from '@haus/client/session';
+import type { WristPhoneHome } from '@haus/client/wrist';
 import type { MobileCameras } from './cameras.js';
 
 /** One open home, whichever kind of server it is on. */
@@ -24,4 +25,6 @@ export interface MobileHome {
   readonly cameras?: MobileCameras;
   /** Helps the hub with small work, when the person lets it. */
   readonly assist?: AssistHelper;
+  /** What a watch of this phone needs to know about the home. */
+  readonly wrist?: Omit<WristPhoneHome, 'home' | 'name'>;
 }

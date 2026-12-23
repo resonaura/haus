@@ -3,6 +3,7 @@
 /** Sign-in, discovery and the open home of the phone, without a phone. */
 import { describe, expect, it, vi } from 'vitest';
 import { HomeController, type HomeSource } from '@haus/client/session';
+import type { WristRadio } from '@haus/client/wrist';
 import { decodeHaSnapshot } from '@haus/ha/snapshot';
 import { MOBILE_HUB_PAIRING_REQUIRED } from '../src/auth/hub-session';
 import type { MobileHome } from '../src/home/contract';
@@ -211,5 +212,31 @@ describe('the runtime of the phone', () => {
       expect(homes.elm.mobile.close).toHaveBeenCalled();
       expect(runtime.home).toBeUndefined();
     });
+  });
+
+  it('gives a watch the home that is open, and takes it back after signing out', async () => {
+    const pushed: (string | undefined)[] = [];
+    const radio: WristRadio = {
+      watch: () => undefined,
+      onWatch: () => () => undefined,
+      push: (glance) => void pushed.push(glance?.name),
+      onRequest: () => () => undefined,
+      invite: async () => false,
+    };
+    const { mobile } = fakeHome('worn');
+    const memory = { read: async () => undefined, write: async () => undefined };
+    const worn = { ...mobile, wrist: { mark: 'k3x9', memory } };
+    const open = vi.fn(async (): Promise<MobileHome | undefined> => worn);
+    const { runtime } = setup({ homes: { open }, wrist: radio });
+    await runtime.start();
+    await vi.waitFor(() => expect(pushed).toEqual(['worn']));
+    open.mockResolvedValue(undefined);
+    await runtime.disconnect();
+    expect(pushed).toEqual(['worn', undefined]);
+
+    // Nobody was signed in when the app started: a watch may still have an old picture.
+    const { runtime: next } = setup({ wrist: radio });
+    await next.start();
+    expect(pushed).toEqual(['worn', undefined, undefined]);
   });
 });

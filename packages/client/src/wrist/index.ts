@@ -2,3 +2,4 @@
 
 export * from './companion.js';
 export * from './invite.js';
+export * from './phone.js';

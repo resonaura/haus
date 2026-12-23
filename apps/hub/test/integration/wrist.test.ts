@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
 import { homeMark } from '@haus/core/identity';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { inviteWatch, WristCompanion } from '../../../../packages/client/src/wrist/index.js';
+import { WristCompanion, WristInviter } from '../../../../packages/client/src/wrist/index.js';
 import type { MobileHubSessionManager } from '../../../mobile/src/auth/hub-session.js';
 import type { MobileHome } from '../../../mobile/src/home/contract.js';
 import { createNestApp } from '../../src/nest.js';
@@ -126,22 +126,21 @@ describe('a watch, its phone and a hub', () => {
   }, 20_000);
 
   it('goes on alone with a session of its own, as a member and not as the phone', async () => {
-    const invitation = await inviteWatch({
-      api: async (path, init) => {
-        const answer = await phone.fetch(`${origin}${path}`, {
-          method: init?.method ?? 'GET',
-          headers: {
-            authorization: `Bearer ${manager.bearer()?.token}`,
-            'content-type': 'application/json',
-          },
-          ...(init?.body === undefined ? {} : { body: JSON.stringify(init.body) }),
-        });
-        return answer.json();
-      },
+    const inviter = new WristInviter(async (path, init) => {
+      const answer = await phone.fetch(`${origin}${path}`, {
+        method: init?.method ?? 'GET',
+        headers: {
+          authorization: `Bearer ${manager.bearer()?.token}`,
+          'content-type': 'application/json',
+        },
+        ...(init?.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+      });
+      return answer.json();
+    });
+    const invitation = await inviter.invite({
       hubUrl: origin,
       role: manager.getSession()?.clientRole,
       watch: { id: 'watch-1', name: 'Watch' },
-      askCode: async () => undefined,
     });
     if (!invitation) throw new Error('no invitation');
     expect(invitation.grant.clientRole).toBe('member');

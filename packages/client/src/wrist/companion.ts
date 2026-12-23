@@ -29,7 +29,12 @@ export interface WristOpenHome {
   readonly name: () => string;
   /** A name for the home that says nothing about it. */
   readonly mark: string;
+  /** Reads the home if it may have changed unseen. A phone in a pocket hears nothing by itself. */
+  readonly refresh?: () => Promise<void>;
 }
+
+/** The watch waits ten seconds. An order that comes this late is not carried out. */
+const REFRESH_MS = 4_000;
 
 /** A sensor that reports each second is not worth a radio message each second. */
 const PUSH_MS = 2_000;
@@ -49,6 +54,8 @@ export class WristCompanion {
   private timer?: ReturnType<typeof setTimeout>;
   private pushed?: WristGlance;
   private pushedAt = 0;
+  /** The watches know that there is no home. What they had from before is unknown at the start. */
+  private empty = false;
   private readonly unlisten: () => void;
 
   constructor(
@@ -61,7 +68,8 @@ export class WristCompanion {
 
   /** The home that is open now. Without one the watches forget the last. */
   setHome(open: WristOpenHome | undefined): void {
-    if (open?.home === this.open?.home) return;
+    if (open ? open.home === this.open?.home : this.empty) return;
+    this.empty = !open;
     this.stop?.();
     clearTimeout(this.timer);
     this.timer = undefined;
@@ -108,7 +116,22 @@ export class WristCompanion {
   }
 
   private async answer(request: unknown, delayed: number): Promise<WristAnswer> {
-    return this.source ? this.source.answer(request, delayed) : { gone: true };
+    const started = this.now();
+    await this.freshen();
+    return this.source
+      ? this.source.answer(request, delayed + this.now() - started)
+      : { gone: true };
+  }
+
+  private async freshen(): Promise<void> {
+    const reading = this.open?.refresh?.();
+    if (!reading) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const enough = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, REFRESH_MS);
+    });
+    await Promise.race([reading.catch(() => undefined), enough]);
+    clearTimeout(timer);
   }
 
   private async carryOut(order: WristOrder): Promise<WristPhase> {

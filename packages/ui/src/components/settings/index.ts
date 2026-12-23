@@ -9,3 +9,4 @@ export * from './liquid-glass-panel.js';
 export * from './icon-style-panel.js';
 
 export * from './haptics-panel.js';
+export * from './watch-panel.js';
