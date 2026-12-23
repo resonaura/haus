@@ -69,7 +69,8 @@ export function applyHubStateDelta(input: HubStateDeltaInput): HubStateDeltaResu
 
   const nextStates: Record<string, Record<string, unknown>> = { ...input.latestStates };
   for (const [endpointId, patch] of entries) {
-    nextStates[endpointId] = { ...patch };
+    // A hub pushes the fields that changed and nothing of the others.
+    nextStates[endpointId] = { ...nextStates[endpointId], ...patch };
   }
   const deviceView = buildView(
     [...input.devices],

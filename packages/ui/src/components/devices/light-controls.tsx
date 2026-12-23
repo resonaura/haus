@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
 import { SolidMaterial } from '@kgx/ir';
 import { Box, KgxButton, KgxSlider, Pressable, Row, Stack, Text } from '@kgx/ui';
+import { useSliderDraft } from '../../controls/use-gesture-draft.js';
 import { UiIcon } from '../icon.js';
 import { DevicePresetPills } from './modal/surfaces.js';
 
@@ -52,19 +53,22 @@ export function LightColorPanel({
   readonly onTemperature: (nextKelvin: number) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const [draftHue, setDraftHue] = useState<number>();
-  const [draftSat, setDraftSat] = useState<number>();
-  const [draftKelvin, setDraftKelvin] = useState<number>();
-
-  useEffect(() => {
-    setDraftKelvin(undefined);
-  }, [kelvin]);
+  const { shown: shownKelvin, slider: kelvinSlider } = useSliderDraft(
+    kelvin ?? 3000,
+    !disabled,
+    onTemperature,
+  );
+  const { shown: shownHue, slider: hueSlider } = useSliderDraft(hue, !disabled, (next) =>
+    onColorHsv(next, shownSat),
+  );
+  const { shown: shownSat, slider: saturationSlider } = useSliderDraft(
+    saturation,
+    !disabled,
+    (next) => onColorHsv(shownHue, next),
+  );
 
   if (!canColor && !canTemperature) return null;
 
-  const shownHue = draftHue ?? hue;
-  const shownSat = draftSat ?? saturation;
-  const shownKelvin = draftKelvin ?? kelvin ?? 3000;
   const currentSwatch = rgba(rgb[0], rgb[1], rgb[2], 1);
   const kelvinPresets = [
     { label: 'Warm', value: 2200 },
@@ -143,17 +147,12 @@ export function LightColorPanel({
             id={`${idPrefix}-kelvin`}
             label="White warmth"
             valueLabel={`${shownKelvin} K`}
-            value={shownKelvin}
+            {...kelvinSlider}
             min={minKelvin}
             max={maxKelvin}
             step={50}
             accentColor={kelvinTint(shownKelvin)}
             disabled={disabled}
-            onChange={setDraftKelvin}
-            onChangeEnd={(next) => {
-              setDraftKelvin(undefined);
-              onTemperature(next);
-            }}
           />
           {kelvinPresets.length > 0 && (
             <DevicePresetPills
@@ -198,33 +197,23 @@ export function LightColorPanel({
                 id={`${idPrefix}-hue`}
                 label="Hue"
                 valueLabel={`${shownHue}°`}
-                value={shownHue}
+                {...hueSlider}
                 min={0}
                 max={360}
                 step={1}
                 accentColor={currentSwatch}
                 disabled={disabled}
-                onChange={setDraftHue}
-                onChangeEnd={(nextHue) => {
-                  setDraftHue(undefined);
-                  onColorHsv(nextHue, shownSat);
-                }}
               />
               <KgxSlider
                 id={`${idPrefix}-saturation`}
                 label="Saturation"
                 valueLabel={`${shownSat}%`}
-                value={shownSat}
+                {...saturationSlider}
                 min={0}
                 max={100}
                 step={1}
                 accentColor={currentSwatch}
                 disabled={disabled}
-                onChange={setDraftSat}
-                onChangeEnd={(nextSat) => {
-                  setDraftSat(undefined);
-                  onColorHsv(shownHue, nextSat);
-                }}
               />
             </Stack>
           )}

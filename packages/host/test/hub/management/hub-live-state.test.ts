@@ -123,6 +123,14 @@ describe('HubConnection instant live delta & parallel command dispatch', () => {
       expect((stateEvent.event.data.new_state as { state?: string })?.state).toBe('on');
     }
 
+    // A push names the fields that changed. What it does not name is as it was.
+    events.length = 0;
+    conn.applyLiveStateChanges({ ep_light_1: { brightness: 51 } });
+    expect(events[0]).toMatchObject({
+      type: 'ha-event',
+      event: { data: { new_state: { state: 'on', attributes: { brightness: 51 } } } },
+    });
+
     // Unknown endpoint delta triggers a fallback refresh(true).
     conn.applyLiveStateChanges({ ep_brand_new: { state: 'on' } });
     await vi.waitFor(() =>

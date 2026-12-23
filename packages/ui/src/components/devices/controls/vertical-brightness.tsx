@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { clampBrightnessPct, type RgbTriplet } from '@haus/core/optimistic';
 import { colorToken, corners, insets, mixColor, pct, px, rgba } from '@kgx/ir';
 import { SolidMaterial } from '@kgx/ir';
@@ -14,6 +14,7 @@ import { GlassRim } from '@kgx/ui';
 import { Box, Pressable, Stack, Text, TextInput } from '@kgx/ui';
 import { resolveColorToCss } from '@kgx/host';
 import type { HostKeyEvent, HostSurfacePointerEvent } from '@kgx/host';
+import { useDragDraft } from '../../../controls/use-gesture-draft.js';
 import { UiIcon } from '../../icon.js';
 
 export type BrightnessTrackVariant = 'desktop' | 'quick' | 'compact';
@@ -63,27 +64,40 @@ export function VerticalBrightnessControl({
 }) {
   const { theme, haptics } = useKgxUi();
   const dark = theme.mode === 'dark';
-  const [draftPct, setDraftPct] = useState<number>();
   const [editing, setEditing] = useState(false);
   const [editText, setEditText] = useState('');
-  const dragPointerRef = useRef<number | null>(null);
-  const lastDraftRef = useRef<number>(brightnessPct);
 
-  useEffect(() => {
-    setDraftPct(undefined);
-  }, [brightnessPct, isOn]);
+  const sliderInteractive = !disabled && canDim && Boolean(onCommitBrightness);
+  const computePctFromPointer = (event: HostSurfacePointerEvent): number => {
+    const height = Math.max(1, event.rect.height);
+    const offset = event.clientY - event.rect.top;
+    const raw = Math.round((1 - offset / height) * 100);
+    return clampBrightnessPct(raw);
+  };
+
+  const commitBrightnessValue = (next: number) => {
+    const clamped = clampBrightnessPct(next);
+    const changed = clamped !== brightnessPct;
+    if (canDim && onCommitBrightness) {
+      if (!disabled && changed) haptics?.perform('detent');
+      onCommitBrightness(clamped);
+    }
+  };
+
+  const { shown, drafted, surface } = useDragDraft({
+    reported: isOn ? brightnessPct : 0,
+    enabled: sliderInteractive,
+    read: computePctFromPointer,
+    commit: commitBrightnessValue,
+  });
+  const lit = isOn || (drafted && shown > 0);
 
   const dims = TRACK_DIMENSIONS[variant];
-  const shownPct = clampBrightnessPct(draftPct ?? (isOn ? brightnessPct : 0));
-  const fillRgb: RgbTriplet = isOn || (draftPct ?? 0) > 0 ? appearanceRgb : [128, 128, 134];
-  const fillColor = rgba(
-    fillRgb[0],
-    fillRgb[1],
-    fillRgb[2],
-    isOn || (draftPct ?? 0) > 0 ? 0.96 : 0.35,
-  );
+  const shownPct = clampBrightnessPct(shown);
+  const fillRgb: RgbTriplet = lit ? appearanceRgb : [128, 128, 134];
+  const fillColor = rgba(fillRgb[0], fillRgb[1], fillRgb[2], lit ? 0.96 : 0.35);
   const fillLuminance = relativeLuminance(fillRgb);
-  const highLum = (isOn || (draftPct ?? 0) > 0) && shownPct >= 18 && fillLuminance > 0.44;
+  const highLum = lit && shownPct >= 18 && fillLuminance > 0.44;
   const trackBg = dark ? rgba(44, 44, 48, 0.92) : rgba(226, 226, 232, 0.95);
   const borderCol = dark ? rgba(255, 255, 255, 0.11) : rgba(0, 0, 0, 0.08);
 
@@ -102,23 +116,6 @@ export function VerticalBrightnessControl({
     : isOn
       ? colorToken('textPrimary')
       : colorToken('textSecondary');
-
-  const computePctFromPointer = (event: HostSurfacePointerEvent): number => {
-    const height = Math.max(1, event.rect.height);
-    const offset = event.clientY - event.rect.top;
-    const raw = Math.round((1 - offset / height) * 100);
-    return clampBrightnessPct(raw);
-  };
-
-  const commitBrightnessValue = (next: number) => {
-    const clamped = clampBrightnessPct(next);
-    const changed = clamped !== brightnessPct;
-    setDraftPct(undefined);
-    if (canDim && onCommitBrightness) {
-      if (!disabled && changed) haptics?.perform('detent');
-      onCommitBrightness(clamped);
-    }
-  };
 
   const startEditing = () => {
     if (disabled || !canDim || !onCommitBrightness) return;
@@ -203,7 +200,6 @@ export function VerticalBrightnessControl({
     );
   }
 
-  const sliderInteractive = !disabled && canDim && Boolean(onCommitBrightness);
   const powerBtnSize = variant === 'compact' ? 38 : 44;
 
   return (
@@ -278,7 +274,7 @@ export function VerticalBrightnessControl({
               padding: insets(8, 0, 0, 0),
             },
             material: new SolidMaterial(fillColor),
-            transitionMs: dragPointerRef.current !== null ? undefined : 140,
+            transitionMs: drafted ? undefined : 140,
           }}
         >
           {shownPct >= (variant === 'compact' ? 46 : 26) && (
@@ -313,43 +309,7 @@ export function VerticalBrightnessControl({
             cursor: sliderInteractive ? 'pointer' : 'default',
           }}
           onKeyDown={sliderInteractive ? handleSliderKeyDown : undefined}
-          onPointerDownEvent={
-            sliderInteractive
-              ? (event) => {
-                  dragPointerRef.current = event.pointerId;
-                  event.setPointerCapture();
-                  const next = computePctFromPointer(event);
-                  lastDraftRef.current = next;
-                  setDraftPct(next);
-                }
-              : undefined
-          }
-          onPointerMoveEvent={
-            sliderInteractive
-              ? (event) => {
-                  if (dragPointerRef.current !== event.pointerId) return;
-                  const next = computePctFromPointer(event);
-                  lastDraftRef.current = next;
-                  setDraftPct(next);
-                }
-              : undefined
-          }
-          onPointerUpEvent={
-            sliderInteractive
-              ? (event) => {
-                  if (dragPointerRef.current !== event.pointerId) return;
-                  dragPointerRef.current = null;
-                  if (event.hasPointerCapture()) event.releasePointerCapture();
-                  const next = computePctFromPointer(event);
-                  lastDraftRef.current = next;
-                  commitBrightnessValue(next);
-                }
-              : undefined
-          }
-          onPointerCancel={() => {
-            dragPointerRef.current = null;
-            setDraftPct(undefined);
-          }}
+          {...surface}
         />
 
         {/* Integrated circular Power button anchored cleanly at pill bottom */}

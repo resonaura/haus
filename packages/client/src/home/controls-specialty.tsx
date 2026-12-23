@@ -1,6 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { useState } from 'react';
 import {
   lightActiveEffect,
   lightColor,
@@ -36,6 +35,7 @@ import {
   PrinterSuppliesPanel,
   type DeviceMetricPill,
 } from '@haus/ui/components';
+import { useSliderDraft } from '@haus/ui/controls';
 import { KgxSlider } from '@kgx/ui';
 import type { HomeDevice } from './model.js';
 
@@ -104,24 +104,24 @@ export function DeviceRange({
   disabled,
   onCommit,
 }: RangeProps) {
-  const [draft, setDraft] = useState<number>();
-  const shown = draft ?? Math.min(max, Math.max(min, value));
+  const { shown, slider } = useSliderDraft(
+    Math.min(max, Math.max(min, value)),
+    !disabled,
+    (next) => {
+      if (next !== value) onCommit(next);
+    },
+  );
 
   return (
     <KgxSlider
       id={id}
       label={label}
       valueLabel={`${shown}${unit}`}
-      value={shown}
+      {...slider}
       min={min}
       max={max}
       step={step}
       disabled={disabled}
-      onChange={setDraft}
-      onChangeEnd={(next) => {
-        setDraft(undefined);
-        if (next !== value) onCommit(next);
-      }}
     />
   );
 }

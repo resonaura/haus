@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import {
   kelvinToPreviewRgb,
   quantizeKelvin,
@@ -18,6 +18,7 @@ import { SolidMaterial } from '@kgx/ir';
 import { useKgxUi } from '@kgx/ui';
 import { Box, Pressable, Row, Stack, Text, TextInput, VectorGraphic } from '@kgx/ui';
 import type { HostKeyEvent, HostSurfacePointerEvent } from '@kgx/host';
+import { useDragDraft } from '../../../controls/use-gesture-draft.js';
 
 const TEMP_GRADIENT_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 28" preserveAspectRatio="none">' +
@@ -51,26 +52,11 @@ export function WhiteTemperatureControl({
 }) {
   const { theme } = useKgxUi();
   const dark = theme.mode === 'dark';
-  const [draftKelvin, setDraftKelvin] = useState<number>();
   const [editing, setEditing] = useState(false);
   const [editText, setEditText] = useState('');
   const [trackWidth, setTrackWidth] = useState(280);
-  const pointerRef = useRef<number | null>(null);
 
-  useEffect(() => {
-    setDraftKelvin(undefined);
-  }, [kelvin]);
-
-  const shownKelvin = quantizeKelvin(draftKelvin ?? kelvin, bounds);
-  const ratio = temperatureKelvinToRatio(shownKelvin, bounds);
-  const [pr, pg, pb] = kelvinToPreviewRgb(shownKelvin);
   const interactive = !disabled;
-  const thumbDiameter = 22;
-  const thumbLeft = Math.max(
-    4,
-    Math.min(trackWidth - thumbDiameter - 4, ratio * (trackWidth - thumbDiameter)),
-  );
-
   const kelvinFromPointer = (event: HostSurfacePointerEvent) =>
     ratioToTemperatureKelvin(
       (event.clientX - event.rect.left) / Math.max(1, event.rect.width),
@@ -79,9 +65,24 @@ export function WhiteTemperatureControl({
 
   const commit = (next: number) => {
     const quantized = quantizeKelvin(next, bounds);
-    setDraftKelvin(undefined);
     onCommitKelvin(quantized);
   };
+
+  const { shown, surface } = useDragDraft({
+    reported: kelvin,
+    enabled: interactive,
+    read: kelvinFromPointer,
+    commit,
+  });
+
+  const shownKelvin = quantizeKelvin(shown, bounds);
+  const ratio = temperatureKelvinToRatio(shownKelvin, bounds);
+  const [pr, pg, pb] = kelvinToPreviewRgb(shownKelvin);
+  const thumbDiameter = 22;
+  const thumbLeft = Math.max(
+    4,
+    Math.min(trackWidth - thumbDiameter - 4, ratio * (trackWidth - thumbDiameter)),
+  );
 
   const commitEdit = () => {
     setEditing(false);
@@ -176,37 +177,7 @@ export function WhiteTemperatureControl({
           cursor: interactive ? 'pointer' : 'default',
         }}
         onKeyDown={interactive ? handleKeyDown : undefined}
-        onPointerDownEvent={
-          interactive
-            ? (event) => {
-                pointerRef.current = event.pointerId;
-                event.setPointerCapture();
-                setDraftKelvin(kelvinFromPointer(event));
-              }
-            : undefined
-        }
-        onPointerMoveEvent={
-          interactive
-            ? (event) => {
-                if (pointerRef.current !== event.pointerId) return;
-                setDraftKelvin(kelvinFromPointer(event));
-              }
-            : undefined
-        }
-        onPointerUpEvent={
-          interactive
-            ? (event) => {
-                if (pointerRef.current !== event.pointerId) return;
-                pointerRef.current = null;
-                if (event.hasPointerCapture()) event.releasePointerCapture();
-                commit(kelvinFromPointer(event));
-              }
-            : undefined
-        }
-        onPointerCancel={() => {
-          pointerRef.current = null;
-          setDraftKelvin(undefined);
-        }}
+        {...surface}
       >
         <VectorGraphic
           viewWidth={320}

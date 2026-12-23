@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import {
   fieldRatioToHs,
   hsToFieldRatio,
@@ -17,6 +17,7 @@ import { SolidMaterial } from '@kgx/ir';
 import { useKgxUi } from '@kgx/ui';
 import { Box, VectorGraphic } from '@kgx/ui';
 import type { HostKeyEvent, HostSurfacePointerEvent } from '@kgx/host';
+import { useDragDraft } from '../../../controls/use-gesture-draft.js';
 
 const SPECTRUM_FIELD_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 150" preserveAspectRatio="none">' +
@@ -39,6 +40,12 @@ const SPECTRUM_FIELD_SVG =
   '<rect x="0" y="0" width="360" height="150" fill="url(#hausSat)"/>' +
   '</svg>';
 
+interface Hs {
+  readonly hue: number;
+  readonly saturation: number;
+}
+const sameHs = (a: Hs, b: Hs) => a.hue === b.hue && a.saturation === b.saturation;
+
 /**
  * 2D Hue x Saturation spectrum plane (top = S 0% white, bottom = S 100% vivid chroma).
  */
@@ -59,15 +66,23 @@ export function HueSaturationField({
 }) {
   const { theme } = useKgxUi();
   const dark = theme.mode === 'dark';
-  const [draftHs, setDraftHs] = useState<{ hue: number; saturation: number }>();
   const [fieldSize, setFieldSize] = useState({ width: 320, height });
-  const pointerRef = useRef<number | null>(null);
 
-  useEffect(() => {
-    setDraftHs(undefined);
-  }, [hue, saturation]);
+  const interactive = !disabled;
+  const hsFromPointer = (event: HostSurfacePointerEvent) => {
+    const rx = (event.clientX - event.rect.left) / Math.max(1, event.rect.width);
+    const ry = (event.clientY - event.rect.top) / Math.max(1, event.rect.height);
+    return fieldRatioToHs(rx, ry);
+  };
 
-  const activeHs = draftHs ?? { hue, saturation };
+  const { shown: activeHs, surface } = useDragDraft({
+    reported: { hue, saturation },
+    enabled: interactive,
+    same: sameHs,
+    read: hsFromPointer,
+    commit: (next) =>
+      onCommitHs(next.hue, next.saturation, hsvToRgbTriplet(next.hue, next.saturation)),
+  });
   const [r, g, b] = hsvToRgbTriplet(activeHs.hue, activeHs.saturation);
   const { ratioX, ratioY } = hsToFieldRatio(activeHs.hue, activeHs.saturation);
   const reticleSize = 22;
@@ -79,13 +94,6 @@ export function HueSaturationField({
     4,
     Math.min(fieldSize.height - reticleSize - 4, ratioY * (fieldSize.height - reticleSize)),
   );
-  const interactive = !disabled;
-
-  const hsFromPointer = (event: HostSurfacePointerEvent) => {
-    const rx = (event.clientX - event.rect.left) / Math.max(1, event.rect.width);
-    const ry = (event.clientY - event.rect.top) / Math.max(1, event.rect.height);
-    return fieldRatioToHs(rx, ry);
-  };
 
   const handleKeyDown = (event: HostKeyEvent) => {
     if (!interactive) return;
@@ -127,39 +135,7 @@ export function HueSaturationField({
         cursor: interactive ? 'pointer' : 'default',
       }}
       onKeyDown={interactive ? handleKeyDown : undefined}
-      onPointerDownEvent={
-        interactive
-          ? (event) => {
-              pointerRef.current = event.pointerId;
-              event.setPointerCapture();
-              setDraftHs(hsFromPointer(event));
-            }
-          : undefined
-      }
-      onPointerMoveEvent={
-        interactive
-          ? (event) => {
-              if (pointerRef.current !== event.pointerId) return;
-              setDraftHs(hsFromPointer(event));
-            }
-          : undefined
-      }
-      onPointerUpEvent={
-        interactive
-          ? (event) => {
-              if (pointerRef.current !== event.pointerId) return;
-              pointerRef.current = null;
-              if (event.hasPointerCapture()) event.releasePointerCapture();
-              const next = hsFromPointer(event);
-              setDraftHs(undefined);
-              onCommitHs(next.hue, next.saturation, hsvToRgbTriplet(next.hue, next.saturation));
-            }
-          : undefined
-      }
-      onPointerCancel={() => {
-        pointerRef.current = null;
-        setDraftHs(undefined);
-      }}
+      {...surface}
     >
       <VectorGraphic
         viewWidth={360}

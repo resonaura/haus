@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { colorToken, corners, insets, mixColor, pct, px, rgba, transparentColor } from '@kgx/ir';
 import { SolidMaterial } from '@kgx/ir';
 import { Box, KgxButton, KgxSlider, Row, Stack, Text } from '@kgx/ui';
+import { useSliderDraft } from '../../../controls/use-gesture-draft.js';
 import { UiIcon } from '../../icon.js';
 import {
   DeviceModalHeroBanner,
@@ -12,14 +13,6 @@ import {
   DeviceModalSurfaceCard,
   DevicePresetPills,
 } from './surfaces.js';
-
-function useDraftNumber(value: number) {
-  const [draft, setDraft] = useState<number>();
-  useEffect(() => {
-    setDraft(undefined);
-  }, [value]);
-  return [draft ?? value, setDraft] as const;
-}
 
 export function CoverModalPanel({
   idPrefix,
@@ -50,7 +43,13 @@ export function CoverModalPanel({
   readonly onStop?: () => void;
   readonly onClose?: () => void;
 }) {
-  const [shownPos, setDraftPos] = useDraftNumber(position);
+  const { shown: shownPos, slider: positionSlider } = useSliderDraft(
+    position,
+    !disabled,
+    (next) => {
+      if (next !== position) onPosition?.(next);
+    },
+  );
   const closedPct = Math.max(8, Math.min(100, 100 - shownPos));
 
   return (
@@ -148,16 +147,11 @@ export function CoverModalPanel({
               id={`${idPrefix}-position`}
               label="Open position"
               valueLabel={`${shownPos}%`}
-              value={shownPos}
+              {...positionSlider}
               min={0}
               max={100}
               size="lg"
               disabled={disabled}
-              onChange={setDraftPos}
-              onChangeEnd={(next) => {
-                setDraftPos(undefined);
-                if (next !== position) onPosition(next);
-              }}
             />
             <DevicePresetPills
               idPrefix={idPrefix}
@@ -331,7 +325,13 @@ export function FanModalPanel({
   readonly onToggle?: () => void;
   readonly onPercentage?: (pctValue: number) => void;
 }) {
-  const [shownPct, setDraftPct] = useDraftNumber(active ? percentage : 0);
+  const { shown: shownPct, slider: speedSlider } = useSliderDraft(
+    active ? percentage : 0,
+    !disabled,
+    (next) => {
+      if (next !== percentage) onPercentage?.(next);
+    },
+  );
 
   return (
     <Stack gapPx={12} style={{ layout: { width: pct(100) } }}>
@@ -351,17 +351,12 @@ export function FanModalPanel({
             id={`${idPrefix}-fan-speed`}
             label="Speed"
             valueLabel={`${shownPct}%`}
-            value={shownPct}
+            {...speedSlider}
             min={0}
             max={100}
             step={step}
             size="lg"
             disabled={disabled}
-            onChange={setDraftPct}
-            onChangeEnd={(next) => {
-              setDraftPct(undefined);
-              if (next !== percentage) onPercentage(next);
-            }}
           />
           <DevicePresetPills
             idPrefix={idPrefix}

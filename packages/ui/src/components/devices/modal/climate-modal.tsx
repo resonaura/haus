@@ -1,19 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { useEffect, useState } from 'react';
 import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
 import { SolidMaterial } from '@kgx/ir';
 import { Box, KgxSegmentedControl, KgxSlider, Pressable, Row, Select, Stack, Text } from '@kgx/ui';
+import { useSliderDraft } from '../../../controls/use-gesture-draft.js';
 import { UiIcon } from '../../icon.js';
 import { DeviceModalSurfaceCard, DevicePresetPills } from './surfaces.js';
-
-function useDraftNumber(value: number) {
-  const [draft, setDraft] = useState<number>();
-  useEffect(() => {
-    setDraft(undefined);
-  }, [value]);
-  return [draft ?? value, setDraft] as const;
-}
 
 export interface ClimateModalModeOption {
   readonly value: string;
@@ -64,9 +56,19 @@ export function ClimateModalPanel({
   const safeTarget = targetTemp ?? minTemp;
   const safeLow = lowTarget ?? minTemp;
   const safeHigh = highTarget ?? maxTemp;
-  const [shownTarget, setDraftTarget] = useDraftNumber(safeTarget);
-  const [shownLow, setDraftLow] = useDraftNumber(safeLow);
-  const [shownHigh, setDraftHigh] = useDraftNumber(safeHigh);
+  const { shown: shownTarget, slider: targetSlider } = useSliderDraft(
+    safeTarget,
+    !disabled,
+    (next) => {
+      if (next !== safeTarget) onTargetTemp?.(next);
+    },
+  );
+  const { shown: shownLow, slider: lowSlider } = useSliderDraft(safeLow, !disabled, (next) =>
+    onTargetRange?.(next, shownHigh),
+  );
+  const { shown: shownHigh, slider: highSlider } = useSliderDraft(safeHigh, !disabled, (next) =>
+    onTargetRange?.(shownLow, next),
+  );
 
   const isOff = mode === 'off';
   const warmAccent =
@@ -191,33 +193,23 @@ export function ClimateModalPanel({
               id={`${idPrefix}-temp-low`}
               label="Heat below"
               valueLabel={`${shownLow}${unit}`}
-              value={shownLow}
+              {...lowSlider}
               min={minTemp}
               max={shownHigh}
               step={step}
               accentColor={rgba(251, 146, 60, 1)}
               disabled={disabled}
-              onChange={setDraftLow}
-              onChangeEnd={(next) => {
-                setDraftLow(undefined);
-                onTargetRange(next, shownHigh);
-              }}
             />
             <KgxSlider
               id={`${idPrefix}-temp-high`}
               label="Cool above"
               valueLabel={`${shownHigh}${unit}`}
-              value={shownHigh}
+              {...highSlider}
               min={shownLow}
               max={maxTemp}
               step={step}
               accentColor={rgba(56, 189, 248, 1)}
               disabled={disabled}
-              onChange={setDraftHigh}
-              onChangeEnd={(next) => {
-                setDraftHigh(undefined);
-                onTargetRange(shownLow, next);
-              }}
             />
           </Stack>
         )}
@@ -228,18 +220,13 @@ export function ClimateModalPanel({
               id={`${idPrefix}-temperature`}
               label="Target"
               valueLabel={`${shownTarget}${unit}`}
-              value={shownTarget}
+              {...targetSlider}
               min={minTemp}
               max={maxTemp}
               step={step}
               size="lg"
               accentColor={warmAccent}
               disabled={disabled}
-              onChange={setDraftTarget}
-              onChangeEnd={(next) => {
-                setDraftTarget(undefined);
-                if (next !== safeTarget) onTargetTemp(next);
-              }}
             />
             {presets.length > 0 && (
               <DevicePresetPills

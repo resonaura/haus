@@ -201,3 +201,4 @@ export * from './use-hub-alerts.js';
 export * from './use-commissioning.js';
 export * from './use-config-flow.js';
 export * from './use-integrations-data.js';
+export * from './use-gesture-draft.js';

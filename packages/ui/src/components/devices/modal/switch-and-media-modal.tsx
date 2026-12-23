@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useTouchBar } from '@kgx/touchbar/react';
-import { useEffect, useState } from 'react';
 import { colorToken, corners, insets, pct, px } from '@kgx/ir';
 import { SolidMaterial } from '@kgx/ir';
 import { useKgxUi } from '@kgx/ui';
@@ -10,6 +9,7 @@ import type { DeviceBrandIconInput } from '../../brand/types.js';
 import type { UiIconName } from '../../icons.js';
 import { AppleTvRemotePanel, MediaArtworkHero } from './apple-tv-remote.js';
 import { DeviceModalOrbStage, DeviceModalSurfaceCard, DevicePresetPills } from './surfaces.js';
+import { useSliderDraft } from '../../../controls/use-gesture-draft.js';
 
 export interface DeviceMetricPill {
   readonly label: string;
@@ -206,11 +206,9 @@ export function MediaModalPanel({
     },
     20,
   );
-  const [draftVol, setDraftVol] = useState<number>();
-  useEffect(() => {
-    setDraftVol(undefined);
-  }, [volumePct]);
-  const shownVol = draftVol ?? volumePct;
+  const { shown: shownVol, slider: volumeSlider } = useSliderDraft(volumePct, !disabled, (next) => {
+    if (next !== volumePct) onVolume?.(next);
+  });
   const hasRemote = Boolean(canRemote && onRemoteCommand);
   const twoColumn = hasRemote && viewport.width >= 680;
   const sourceList = sources?.filter((item) => item.trim().length > 0) ?? [];
@@ -279,16 +277,11 @@ export function MediaModalPanel({
               id={`${idPrefix}-volume`}
               label="Volume"
               valueLabel={muted ? 'Muted' : `${shownVol}%`}
-              value={shownVol}
+              {...volumeSlider}
               min={0}
               max={100}
               size="lg"
               disabled={disabled}
-              onChange={setDraftVol}
-              onChangeEnd={(next) => {
-                setDraftVol(undefined);
-                if (next !== volumePct) onVolume(next);
-              }}
             />
             <DevicePresetPills
               idPrefix={`${idPrefix}-vol`}
