@@ -142,7 +142,10 @@ export function createTuyaFlowHandler(deps: {
           ? options.initialData.user_code.trim()
           : '';
       const targetEntryId = options.entryId ?? options.reauthEntryId;
-      const boundUserId = typeof options.userId === 'string' && options.userId.trim() ? options.userId.trim() : undefined;
+      const boundUserId =
+        typeof options.userId === 'string' && options.userId.trim()
+          ? options.userId.trim()
+          : undefined;
 
       if (source === 'reauth') {
         if (prefill) {

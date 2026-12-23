@@ -9,27 +9,13 @@
  * Retry-After / backoff / quota limiter, strict HTTPS check, echo fencing, and secret redaction.
  */
 
-export type CloudVerificationStatus =
-  | 'SIMULATED'
-  | 'LIVE_VERIFIED'
-  | 'COMMERCIAL_AUTH_PENDING';
+export type CloudVerificationStatus = 'SIMULATED' | 'LIVE_VERIFIED' | 'COMMERCIAL_AUTH_PENDING';
 
 export type CloudActionOutcome =
-  | 'queued'
-  | 'sent'
-  | 'accepted'
-  | 'confirmed'
-  | 'failed'
-  | 'cancelled'
-  | 'uncertain';
+  'queued' | 'sent' | 'accepted' | 'confirmed' | 'failed' | 'cancelled' | 'uncertain';
 
 export type CloudRouteState =
-  | 'local'
-  | 'cloud'
-  | 'helper_required'
-  | 'unavailable'
-  | 'reauth_required'
-  | 'permission_denied';
+  'local' | 'cloud' | 'helper_required' | 'unavailable' | 'reauth_required' | 'permission_denied';
 
 export type CloudExecutionOwner = 'hub' | 'helper' | 'nano-lan';
 
@@ -85,7 +71,10 @@ export function assertSecureCloudEndpoint(
 const MAX_RETRY_AFTER_MS = 60 * 60_000;
 
 /** Parses HTTP Retry-After header (delta-seconds or HTTP-date), bounded to [0, 1 hour]. */
-export function parseRetryAfterMs(headerValue: string | null | undefined, nowMs = Date.now()): number | undefined {
+export function parseRetryAfterMs(
+  headerValue: string | null | undefined,
+  nowMs = Date.now(),
+): number | undefined {
   if (!headerValue) return undefined;
   const trimmed = headerValue.trim();
   if (!trimmed) return undefined;
@@ -136,10 +125,18 @@ export class ProviderQuotaTracker {
     }
   }
 
-  canSend(nowMs = Date.now()): { readonly allowed: boolean; readonly retryAfterMs?: number; readonly reason?: string } {
+  canSend(nowMs = Date.now()): {
+    readonly allowed: boolean;
+    readonly retryAfterMs?: number;
+    readonly reason?: string;
+  } {
     this.rollDay(nowMs);
     if (this.cooldownUntilMs > nowMs) {
-      return { allowed: false, retryAfterMs: this.cooldownUntilMs - nowMs, reason: 'cooldown_active' };
+      return {
+        allowed: false,
+        retryAfterMs: this.cooldownUntilMs - nowMs,
+        reason: 'cooldown_active',
+      };
     }
     if (this.requestCount >= this.dailyLimit) {
       return { allowed: false, reason: 'daily_quota_exceeded' };
@@ -169,7 +166,12 @@ export class ProviderQuotaTracker {
 
   recordTransientFailure(nowMs = Date.now()): number {
     this.consecutiveFailures += 1;
-    const delay = computeBackoffMs(this.consecutiveFailures - 1, this.baseBackoffMs, this.maxBackoffMs, 0.15);
+    const delay = computeBackoffMs(
+      this.consecutiveFailures - 1,
+      this.baseBackoffMs,
+      this.maxBackoffMs,
+      0.15,
+    );
     this.cooldownUntilMs = nowMs + delay;
     return delay;
   }
@@ -194,7 +196,10 @@ export class ProviderQuotaTracker {
  * when LAN and cloud report the same state change or equal timestamps arrive out of order.
  */
 export class EchoDeduplicator {
-  private readonly latest = new Map<string, { valueKey: string; tsMs: number; seq: number; source: string }>();
+  private readonly latest = new Map<
+    string,
+    { valueKey: string; tsMs: number; seq: number; source: string }
+  >();
 
   constructor(
     private readonly maxEntries = 256,
@@ -211,7 +216,10 @@ export class EchoDeduplicator {
     readonly tsMs: number;
     readonly seq: number;
     readonly source: string;
-  }): { readonly accept: boolean; readonly reason?: 'stale_timestamp' | 'stale_sequence' | 'echo_duplicate' } {
+  }): {
+    readonly accept: boolean;
+    readonly reason?: 'stale_timestamp' | 'stale_sequence' | 'echo_duplicate';
+  } {
     const valueKey = JSON.stringify(input.value);
     const prev = this.latest.get(input.key);
     if (prev) {
@@ -284,13 +292,16 @@ export const CLOUD_INTEGRATION_MATRIX: readonly CloudMatrixRow[] = [
     upstreamRef: 'tuya/tuya-device-sharing-sdk + HA Core tuya',
     upstreamRev: '0.2.15 (170cfd9ee7ae) / HA 2024.12.5',
     license: 'MIT / Apache-2.0',
-    hausSource: 'apps/hub/src/commissioning/tuya/* + packages/core/src/integrations/tuya/engine.ts + packages/native/src/tuya/tuya.cpp',
-    capabilityScope: 'DP bool/int/enum/online/rights/power/light/climate/cover (no cloud-to-LAN key assumption)',
+    hausSource:
+      'apps/hub/src/commissioning/tuya/* + packages/core/src/integrations/tuya/engine.ts + packages/native/src/tuya/tuya.cpp',
+    capabilityScope:
+      'DP bool/int/enum/online/rights/power/light/climate/cover (no cloud-to-LAN key assumption)',
     routes: ['lan', 'cloud'],
     authKind: 'User Code + QR approval (token refresh single-flight)',
     regionModel: 'Endpoint returned by Tuya auth (HTTPS enforced)',
     executionOwner: 'hub',
-    nanoFitVerdict: 'LAN v3.3/3.4/3.5 on Nano (10 KiB Flash); Cloud QR/AES-GCM runs on Hub/helper (exceeds 25,388 B WROOM pre-cliff allowance)',
+    nanoFitVerdict:
+      'LAN v3.3/3.4/3.5 on Nano (10 KiB Flash); Cloud QR/AES-GCM runs on Hub/helper (exceeds 25,388 B WROOM pre-cliff allowance)',
     verificationStatus: ['SIMULATED', 'COMMERCIAL_AUTH_PENDING'],
   },
   {
@@ -298,7 +309,8 @@ export const CLOUD_INTEGRATION_MATRIX: readonly CloudMatrixRow[] = [
     upstreamRef: 'XiaoMi/ha_xiaomi_home (clean-room spec ref) + HA Core xiaomi_miio',
     upstreamRev: 'v0.5.0 (75b3acb6325a) / HA 2024.12.5',
     license: 'Clean-room GPL-3.0-or-later (zero copied ha_xiaomi_home code)',
-    hausSource: 'packages/core/src/integrations/xiaomi/{core,runtime}.ts + packages/native/include/haus/net/lan/crypto.hpp',
+    hausSource:
+      'packages/core/src/integrations/xiaomi/{core,runtime}.ts + packages/native/include/haus/net/lan/crypto.hpp',
     capabilityScope: 'OAuth 2.0 + MIoT siid/piid properties/actions/events + local miIO UDP 54321',
     routes: ['lan', 'cloud'],
     authKind: 'OAuth 2.0 region-bound + single-flight rotating refresh token',
@@ -312,13 +324,16 @@ export const CLOUD_INTEGRATION_MATRIX: readonly CloudMatrixRow[] = [
     upstreamRef: 'wez/govee2mqtt + homebridge-plugins/homebridge-govee + Govee OpenAPI v2',
     upstreamRev: '2024.10.1 (6f5a8449ca63) / 11.39.1 (1fea70f62d2c)',
     license: 'MIT / MIT',
-    hausSource: 'packages/core/src/integrations/govee/* + apps/hub/src/integrations/govee* + packages/kitsune/src/homebridge/govee-catalog.ts',
-    capabilityScope: 'Unified catalog entry: local lighting (LAN UDP) + cloud RGBIC/scenes/appliances + optional BLE (non-Nano)',
+    hausSource:
+      'packages/core/src/integrations/govee/* + apps/hub/src/integrations/govee* + packages/kitsune/src/homebridge/govee-catalog.ts',
+    capabilityScope:
+      'Unified catalog entry: local lighting (LAN UDP) + cloud RGBIC/scenes/appliances + optional BLE (non-Nano)',
     routes: ['lan', 'cloud', 'ble'],
     authKind: 'User-supplied Govee OpenAPI v2 API key (local LAN needs no key)',
     regionModel: 'Global OpenAPI v2 (https://openapi.api.govee.com)',
     executionOwner: 'hub',
-    nanoFitVerdict: 'Govee UDP LAN on Nano (8 KiB Flash); OpenAPI v2 cloud + full SKU catalog runs on Hub/helper (no BLE on Nano)',
+    nanoFitVerdict:
+      'Govee UDP LAN on Nano (8 KiB Flash); OpenAPI v2 cloud + full SKU catalog runs on Hub/helper (no BLE on Nano)',
     verificationStatus: ['SIMULATED', 'COMMERCIAL_AUTH_PENDING'],
   },
 ];

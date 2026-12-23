@@ -8,7 +8,6 @@
 import { randomUUID } from 'node:crypto';
 import {
   ProviderQuotaTracker,
-  assertSecureCloudEndpoint,
   redactCloudSecrets,
   resolveTuyaAuthProvider,
   type CloudVerificationStatus,
@@ -22,8 +21,9 @@ import {
   tuyaAesGcmDecrypt,
   tuyaAesGcmEncrypt,
 } from './crypto.js';
+import { normalizeTuyaEndpoint } from './endpoint.js';
+import { normalizeStatusList } from './status.js';
 import {
-  TUYA_CLIENT_ID,
   TUYA_DEFAULT_AUTH_BASE_URL,
   TUYA_SCHEMA,
   type TuyaCloudDevice,
@@ -31,10 +31,11 @@ import {
   type TuyaHome,
   type TuyaLoginPollResult,
   type TuyaQrCodeResult,
-  type TuyaStatusItem,
   type TuyaStoredCredentials,
   type TuyaTokenInfo,
 } from './types.js';
+
+export { normalizeTuyaEndpoint };
 
 export interface TuyaClientOptions {
   readonly fetchFn?: typeof fetch;
@@ -52,39 +53,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-/** Ensures regional Tuya API endpoints use HTTPS (HTTP allowed only for explicit loopback simulators). */
-export function normalizeTuyaEndpoint(
-  raw: string | undefined,
-  options?: { readonly allowLoopbackHttp?: boolean },
-): string {
-  const trimmed = (raw ?? '').trim().replace(/\/+$/, '');
-  if (!trimmed) return TUYA_DEFAULT_AUTH_BASE_URL;
-  const candidate = trimmed.includes('://') ? trimmed : `https://${trimmed}`;
-  return assertSecureCloudEndpoint(candidate, { allowLoopbackHttp: options?.allowLoopbackHttp });
-}
-
 function asString(value: unknown): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
 
 function asNumber(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
-}
-
-function normalizeStatusList(
-  raw: unknown,
-): ReadonlyArray<TuyaStatusItem> | Readonly<Record<string, unknown>> | undefined {
-  if (Array.isArray(raw)) {
-    const items: TuyaStatusItem[] = [];
-    for (const entry of raw) {
-      if (isRecord(entry) && typeof entry.code === 'string') {
-        items.push({ code: entry.code, value: entry.value });
-      }
-    }
-    return items;
-  }
-  if (isRecord(raw)) return raw;
-  return undefined;
 }
 
 /** Client for Tuya Home Assistant Device Sharing QR auth and encrypted REST calls. */
@@ -101,13 +75,18 @@ export class TuyaClient {
   constructor(options: TuyaClientOptions = {}) {
     const env = options.env ?? process.env;
     const isProd = env.NODE_ENV === 'production';
-    const mode: TuyaAuthMode = options.authMode ?? (options.requireHausClientId || isProd ? 'production' : 'development');
+    const mode: TuyaAuthMode =
+      options.authMode ?? (options.requireHausClientId || isProd ? 'production' : 'development');
     this.authPolicy = resolveTuyaAuthProvider({
       mode,
       hausClientId: options.clientId ?? env.HAUS_TUYA_CLIENT_ID,
       hausSchema: options.schema ?? env.HAUS_TUYA_SCHEMA,
-      devClientId: mode === 'development' ? (options.clientId ?? env.HAUS_TUYA_DEV_CLIENT_ID) : undefined,
-      devSchema: mode === 'development' ? (options.schema ?? env.HAUS_TUYA_DEV_SCHEMA ?? TUYA_SCHEMA) : undefined,
+      devClientId:
+        mode === 'development' ? (options.clientId ?? env.HAUS_TUYA_DEV_CLIENT_ID) : undefined,
+      devSchema:
+        mode === 'development'
+          ? (options.schema ?? env.HAUS_TUYA_DEV_SCHEMA ?? TUYA_SCHEMA)
+          : undefined,
     });
     this.enforceAuthorization = mode === 'production';
     this.allowInsecureLoopback = mode === 'development' && Boolean(options.allowInsecureLoopback);
@@ -122,9 +101,13 @@ export class TuyaClient {
 
   /** Reports honest verification & commercial auth status for this Tuya client. */
   getVerificationStatus(): CloudVerificationStatus {
-    return this.authPolicy.providerKind === 'haus_production' ? 'SIMULATED' : 'COMMERCIAL_AUTH_PENDING';
+    return this.authPolicy.providerKind === 'haus_production'
+      ? 'SIMULATED'
+      : 'COMMERCIAL_AUTH_PENDING';
   }
-  getAuthorizationPolicy(): TuyaAuthorizationPolicy { return this.authPolicy; }
+  getAuthorizationPolicy(): TuyaAuthorizationPolicy {
+    return this.authPolicy;
+  }
 
   /** Requests a fresh Tuya QR login token for the user's case-sensitive Smart Life user code. */
   async requestQrCode(userCode: string): Promise<TuyaQrCodeResult> {
@@ -141,10 +124,23 @@ export class TuyaClient {
     url.searchParams.set('schema', this.schema);
 
     try {
-      const res = await this.fetchFn(url.toString(), { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(this.timeoutMs) });
+      const res = await this.fetchFn(url.toString(), {
+        method: 'POST',
+        redirect: 'error',
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
       const payload = (await res.json()) as unknown;
-      if (!isRecord(payload)) return { success: false, code: res.status || 'invalid_response', msg: 'Invalid Tuya response' };
-      if (payload.success === true && isRecord(payload.result) && typeof payload.result.qrcode === 'string') {
+      if (!isRecord(payload))
+        return {
+          success: false,
+          code: res.status || 'invalid_response',
+          msg: 'Invalid Tuya response',
+        };
+      if (
+        payload.success === true &&
+        isRecord(payload.result) &&
+        typeof payload.result.qrcode === 'string'
+      ) {
         return { success: true, qrcode: payload.result.qrcode };
       }
       return {

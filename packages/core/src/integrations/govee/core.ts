@@ -9,17 +9,18 @@
  */
 
 import type { HausDevice } from '../../device/types.js';
-import {
-  ProviderQuotaTracker,
-  assertSecureCloudEndpoint,
-  type CloudActionOutcome,
-} from '../cloud.js';
+import { ProviderQuotaTracker, assertSecureCloudEndpoint } from '../cloud.js';
 import {
   runSafeGoveeMigration,
   type GoveeLegacyMigrationItem,
-  type GoveeMigrationAmbiguity,
   type GoveeMigrationCheckpoint,
 } from './migration.js';
+import type {
+  GoveeCloudDeviceRecord,
+  GoveeCommandResult,
+  GoveeMigrationReport,
+  HausGoveeCoreOptions,
+} from './ports.js';
 import {
   buildGoveeCloudCapability,
   buildGoveeLanPayload,
@@ -48,67 +49,15 @@ export {
   projectGoveeDeviceToHaus,
 } from './protocol.js';
 
-export interface GoveeLanDiscoveryEvent {
-  readonly ip: string;
-  readonly device: string;
-  readonly sku: string;
-  readonly bleVersionHard?: string;
-  readonly wifiVersionHard?: string;
-}
-
-export interface GoveeLanPort {
-  start(): Promise<void>;
-  stop(): Promise<void>;
-  scan(): Promise<readonly GoveeLanDiscoveryEvent[]>;
-  sendCommand(ip: string, payload: Record<string, unknown>): Promise<boolean>;
-  queryStatus?(ip: string): Promise<Record<string, unknown> | undefined>;
-}
-
-export interface GoveeCloudDeviceRecord {
-  readonly device: string;
-  readonly sku: string;
-  readonly deviceName?: string;
-  readonly capabilities?: ReadonlyArray<Record<string, unknown>>;
-}
-
-export interface GoveeBlePort {
-  sendCommand(mac: string, sku: string, command: GoveeCommand): Promise<boolean>;
-}
-
-export interface GoveeCommandResult {
-  readonly ok: boolean;
-  readonly outcome?: CloudActionOutcome;
-  readonly transportUsed?: GoveeTransportKind;
-  readonly requiresInternet: boolean;
-  readonly deduped?: boolean;
-  readonly retryAfterMs?: number;
-  readonly error?: string;
-}
-
-export interface GoveeMigrationReport {
-  readonly migratedCount: number;
-  readonly deduplicatedCount: number;
-  readonly skippedCount?: number;
-  readonly aliases: ReadonlyArray<{ readonly legacyId: string; readonly canonicalId: string }>;
-  readonly preservedRooms: Readonly<Record<string, string>>;
-  readonly preservedNames?: Readonly<Record<string, string>>;
-  readonly preservedFavorites?: ReadonlyArray<string>;
-  readonly ambiguous?: ReadonlyArray<GoveeMigrationAmbiguity>;
-  readonly checkpoint?: GoveeMigrationCheckpoint;
-}
-
-export interface HausGoveeCoreOptions {
-  readonly allowBle?: boolean;
-  readonly allowInsecureLoopback?: boolean;
-  readonly apiKey?: string;
-  readonly cloudBaseUrl?: string;
-  readonly fetchFn?: typeof fetch;
-  readonly lan?: GoveeLanPort;
-  readonly ble?: GoveeBlePort;
-  readonly dailyCloudQuota?: number;
-  readonly minCloudCommandGapMs?: number;
-  readonly sleepFn?: (ms: number) => Promise<void>;
-}
+export type {
+  GoveeBlePort,
+  GoveeCloudDeviceRecord,
+  GoveeCommandResult,
+  GoveeLanDiscoveryEvent,
+  GoveeLanPort,
+  GoveeMigrationReport,
+  HausGoveeCoreOptions,
+} from './ports.js';
 
 const DEFAULT_CLOUD_BASE = 'https://openapi.api.govee.com';
 
@@ -156,9 +105,14 @@ export class HausGoveeCore {
   resolveCapabilityRoute(
     idOrAlias: string,
     cmd: GoveeCommand,
-  ): { readonly transport: GoveeTransportKind | 'unavailable'; readonly requiresInternet: boolean; readonly reason?: string } {
+  ): {
+    readonly transport: GoveeTransportKind | 'unavailable';
+    readonly requiresInternet: boolean;
+    readonly reason?: string;
+  } {
     const dev = this.getDevice(idOrAlias);
-    if (!dev) return { transport: 'unavailable', requiresInternet: false, reason: 'device_not_found' };
+    if (!dev)
+      return { transport: 'unavailable', requiresInternet: false, reason: 'device_not_found' };
     const lanPayload = buildGoveeLanPayload(cmd);
     if (dev.lanIp && dev.capabilities.supportsLan && lanPayload && this.options.lan) {
       return { transport: 'lan', requiresInternet: false };
@@ -173,12 +127,18 @@ export class HausGoveeCore {
       transport: 'unavailable',
       requiresInternet: !lanPayload,
       reason:
-        dev.capabilities.bleOnly && !this.allowBle ? 'ble_unsupported_on_nano' : 'no_available_transport',
+        dev.capabilities.bleOnly && !this.allowBle
+          ? 'ble_unsupported_on_nano'
+          : 'no_available_transport',
     };
   }
 
   /** Subscribes to device events only when the device advertises event/cloud capability (no duplicate subs). */
-  subscribeDeviceEvents(idOrAlias: string): { readonly subscribed: boolean; readonly alreadySubscribed?: boolean; readonly reason?: string } {
+  subscribeDeviceEvents(idOrAlias: string): {
+    readonly subscribed: boolean;
+    readonly alreadySubscribed?: boolean;
+    readonly reason?: string;
+  } {
     const dev = this.getDevice(idOrAlias);
     if (!dev) return { subscribed: false, reason: 'device_not_found' };
     if (!dev.capabilities.supportsCloud || !this.apiKey) {
@@ -269,7 +229,9 @@ export class HausGoveeCore {
     if (!this.apiKey || !this.options.fetchFn) return [];
     const gate = this.quota.canSend(nowMs);
     if (!gate.allowed) {
-      throw new Error(gate.reason === 'cooldown_active' ? 'govee_cloud_cooldown' : 'govee_cloud_rate_limit');
+      throw new Error(
+        gate.reason === 'cooldown_active' ? 'govee_cloud_cooldown' : 'govee_cloud_rate_limit',
+      );
     }
     this.quota.recordAttempt(nowMs);
     const res = await this.options.fetchFn(`${this.cloudBaseUrl}/router/api/v1/user/devices`, {
@@ -310,7 +272,8 @@ export class HausGoveeCore {
     nowMs = Date.now(),
   ): Promise<GoveeCommandResult> {
     const dev = this.getDevice(idOrAlias);
-    if (!dev) return { ok: false, outcome: 'failed', requiresInternet: false, error: 'device_not_found' };
+    if (!dev)
+      return { ok: false, outcome: 'failed', requiresInternet: false, error: 'device_not_found' };
 
     // Deduplicate identical burst commands within 150 ms to avoid duplicate LAN/Cloud traffic.
     const fp = JSON.stringify(cmd);
@@ -333,10 +296,22 @@ export class HausGoveeCore {
           this.applyOptimisticState(dev, cmd);
           return { ok: true, outcome: 'confirmed', transportUsed: 'lan', requiresInternet: false };
         }
-        return { ok: false, outcome: 'uncertain', transportUsed: 'lan', requiresInternet: false, error: 'govee_lan_uncertain' };
+        return {
+          ok: false,
+          outcome: 'uncertain',
+          transportUsed: 'lan',
+          requiresInternet: false,
+          error: 'govee_lan_uncertain',
+        };
       } catch {
         // Never blindly replay a possibly delivered LAN write through the cloud.
-        return { ok: false, outcome: 'uncertain', transportUsed: 'lan', requiresInternet: false, error: 'govee_lan_error' };
+        return {
+          ok: false,
+          outcome: 'uncertain',
+          transportUsed: 'lan',
+          requiresInternet: false,
+          error: 'govee_lan_error',
+        };
       }
     }
 
@@ -348,7 +323,8 @@ export class HausGoveeCore {
           outcome: 'failed',
           requiresInternet: true,
           retryAfterMs: gate.retryAfterMs,
-          error: gate.reason === 'cooldown_active' ? 'govee_cloud_cooldown' : 'govee_cloud_rate_limit',
+          error:
+            gate.reason === 'cooldown_active' ? 'govee_cloud_cooldown' : 'govee_cloud_rate_limit',
         };
       }
       const prevCloudAt = this.lastCloudSendAt.get(dev.id);
@@ -360,38 +336,63 @@ export class HausGoveeCore {
       this.quota.recordAttempt(nowMs);
       const cap = buildGoveeCloudCapability(cmd);
       try {
-        const res = await this.options.fetchFn(`${this.cloudBaseUrl}/router/api/v1/device/control`, {
-          method: 'POST',
-          redirect: 'error',
-          headers: {
-            'Govee-API-Key': this.apiKey,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            requestId: `${dev.mac}-${nowMs}`,
-            payload: {
-              sku: dev.sku,
-              device: dev.cloudDeviceId ?? dev.mac,
-              capability: cap,
+        const res = await this.options.fetchFn(
+          `${this.cloudBaseUrl}/router/api/v1/device/control`,
+          {
+            method: 'POST',
+            redirect: 'error',
+            headers: {
+              'Govee-API-Key': this.apiKey,
+              'Content-Type': 'application/json',
             },
-          }),
-        });
+            body: JSON.stringify({
+              requestId: `${dev.mac}-${nowMs}`,
+              payload: {
+                sku: dev.sku,
+                device: dev.cloudDeviceId ?? dev.mac,
+                capability: cap,
+              },
+            }),
+          },
+        );
         if (res.status === 429) {
           const retryAfterMs = this.quota.recordRateLimit(res.headers.get('retry-after'), nowMs);
-          return { ok: false, outcome: 'failed', requiresInternet: true, retryAfterMs, error: 'govee_cloud_http_429' };
+          return {
+            ok: false,
+            outcome: 'failed',
+            requiresInternet: true,
+            retryAfterMs,
+            error: 'govee_cloud_http_429',
+          };
         }
         if (res.status >= 500) {
           const retryAfterMs = this.quota.recordTransientFailure(nowMs);
-          return { ok: false, outcome: 'uncertain', requiresInternet: true, retryAfterMs, error: `govee_cloud_http_${res.status}` };
+          return {
+            ok: false,
+            outcome: 'uncertain',
+            requiresInternet: true,
+            retryAfterMs,
+            error: `govee_cloud_http_${res.status}`,
+          };
         }
         if (res.ok) {
           this.quota.recordSuccess();
           this.applyOptimisticState(dev, cmd);
           return { ok: true, outcome: 'accepted', transportUsed: 'cloud', requiresInternet: true };
         }
-        return { ok: false, outcome: 'failed', requiresInternet: true, error: `govee_cloud_http_${res.status}` };
+        return {
+          ok: false,
+          outcome: 'failed',
+          requiresInternet: true,
+          error: `govee_cloud_http_${res.status}`,
+        };
       } catch {
-        return { ok: false, outcome: 'uncertain', requiresInternet: true, error: 'govee_cloud_transport_error' };
+        return {
+          ok: false,
+          outcome: 'uncertain',
+          requiresInternet: true,
+          error: 'govee_cloud_transport_error',
+        };
       }
     }
 

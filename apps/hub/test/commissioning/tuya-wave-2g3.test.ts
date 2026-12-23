@@ -78,7 +78,7 @@ describe('Wave 2G.3 Tuya security, QR lifecycle & rate-limit simulator', () => {
     const pendingCredentials = new Map<string, PendingTuyaAuthorization>();
     const handler = createTuyaFlowHandler({ getClient: () => client, flowStates, pendingCredentials });
 
-    const startStep = await handler.start({
+    const startStep = await handler.start!({
       flowId: 'f1',
       domain: 'tuya',
       source: 'user',
@@ -87,7 +87,7 @@ describe('Wave 2G.3 Tuya security, QR lifecycle & rate-limit simulator', () => {
     expect(startStep?.stepId).toBe('user');
     const sessionBase = (step: NonNullable<typeof startStep>): IntegrationFlowSession => ({
       flowId: 'f1',
-      handler: 'tuya',
+      domain: 'tuya',
       source: 'user',
       homeId: 'h1',
       userId: 'user-1',
@@ -98,7 +98,7 @@ describe('Wave 2G.3 Tuya security, QR lifecycle & rate-limit simulator', () => {
       updatedAt: Date.now(),
     });
 
-    const scan1 = await handler.submit(sessionBase(startStep!), {
+    const scan1 = await handler.submit!(sessionBase(startStep!), {
       flowId: 'f1',
       homeId: 'h1',
       userId: 'user-1',
@@ -107,7 +107,7 @@ describe('Wave 2G.3 Tuya security, QR lifecycle & rate-limit simulator', () => {
     });
     expect(scan1?.stepId).toBe('scan');
     // Verify cross-user submission (via authenticated submission.userId) is rejected AND invalidates flow.
-    const crossUser = await handler.submit(sessionBase(scan1!), {
+    const crossUser = await handler.submit!(sessionBase(scan1!), {
       flowId: 'f1',
       homeId: 'h1',
       userId: 'user-2',
@@ -118,7 +118,7 @@ describe('Wave 2G.3 Tuya security, QR lifecycle & rate-limit simulator', () => {
     expect(flowStates.has('f1')).toBe(false);
 
     // Restart clean flow to verify regenerate, expiry, and cancel.
-    const scanFresh = await handler.submit(sessionBase(startStep!), {
+    const scanFresh = await handler.submit!(sessionBase(startStep!), {
       flowId: 'f1',
       homeId: 'h1',
       userId: 'user-1',
@@ -128,7 +128,7 @@ describe('Wave 2G.3 Tuya security, QR lifecycle & rate-limit simulator', () => {
     expect(scanFresh?.stepId).toBe('scan');
 
     // Explicit regenerate refreshes QR without losing userCode.
-    const scan2 = await handler.submit(sessionBase(scanFresh!), {
+    const scan2 = await handler.submit!(sessionBase(scanFresh!), {
       flowId: 'f1',
       homeId: 'h1',
       userId: 'user-1',
@@ -140,7 +140,7 @@ describe('Wave 2G.3 Tuya security, QR lifecycle & rate-limit simulator', () => {
 
     // Expired QR forces refresh instead of polling stale token.
     flowStates.set('f1', { ...flowStates.get('f1')!, qrIssuedAt: Date.now() - 10 * 60_000 });
-    const expired = await handler.submit(sessionBase(scan2!), {
+    const expired = await handler.submit!(sessionBase(scan2!), {
       flowId: 'f1',
       homeId: 'h1',
       userId: 'user-1',
@@ -151,7 +151,7 @@ describe('Wave 2G.3 Tuya security, QR lifecycle & rate-limit simulator', () => {
     expect(qrSeq).toBe(4);
 
     // Explicit cancel deletes pending state.
-    const cancelled = await handler.submit(sessionBase(expired!), {
+    const cancelled = await handler.submit!(sessionBase(expired!), {
       flowId: 'f1',
       homeId: 'h1',
       userId: 'user-1',

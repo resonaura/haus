@@ -145,8 +145,7 @@ export function runSafeGoveeMigration(params: {
     if (record.name) preservedNames[record.id] = record.name;
     const meta = legacy.migrationMeta;
     if (meta?.favorite) preservedFavorites.add(record.id);
-    const refs =
-      preservedRefs[record.id] ?? { sceneRefs: [], automationRefs: [] };
+    const refs = preservedRefs[record.id] ?? { sceneRefs: [], automationRefs: [] };
     for (const s of meta?.sceneRefs ?? []) if (!refs.sceneRefs.includes(s)) refs.sceneRefs.push(s);
     for (const a of meta?.automationRefs ?? []) {
       if (!refs.automationRefs.includes(a)) refs.automationRefs.push(a);

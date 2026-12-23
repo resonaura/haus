@@ -45,7 +45,8 @@ export function selectXiaomiHomes(
   region: XiaomiCloudRegion,
   selectedHomeIds?: readonly string[],
 ): readonly XiaomiHomeSummary[] {
-  const filter = selectedHomeIds && selectedHomeIds.length > 0 ? new Set(selectedHomeIds) : undefined;
+  const filter =
+    selectedHomeIds && selectedHomeIds.length > 0 ? new Set(selectedHomeIds) : undefined;
   return homes.filter((h) => h.region === region && (!filter || filter.has(h.id)));
 }
 
@@ -119,9 +120,11 @@ export function validateXiaomiOAuthCallback(
   if (session.cancelled) return { ok: false, reason: 'flow_cancelled' };
   if (session.consumed) return { ok: false, reason: 'callback_replayed' };
   const now = callback.nowMs ?? Date.now();
-  if (now < session.createdAtMs || now > session.expiresAtMs) return { ok: false, reason: 'flow_expired' };
+  if (now < session.createdAtMs || now > session.expiresAtMs)
+    return { ok: false, reason: 'flow_expired' };
   if (callback.userId !== session.userId) return { ok: false, reason: 'user_mismatch' };
-  if (!safeStringEqual(callback.state, session.state)) return { ok: false, reason: 'state_mismatch' };
+  if (!safeStringEqual(callback.state, session.state))
+    return { ok: false, reason: 'state_mismatch' };
   if (callback.region && callback.region !== session.region) {
     return { ok: false, reason: 'region_mismatch' };
   }

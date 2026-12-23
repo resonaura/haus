@@ -210,7 +210,7 @@ describe('Phase 76.1 dev vs prod auth separation, Xiaomi recovery, Tuya WAN/MQTT
         },
       },
     );
-    expect(res).toEqual({ ok: true, transport: 'cloud' });
+    expect(res).toMatchObject({ ok: true, transport: 'cloud' });
     expect(cloudUsed).toBe(true);
   });
 

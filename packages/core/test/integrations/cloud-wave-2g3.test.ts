@@ -28,7 +28,10 @@ import {
 } from '../../src/index.js';
 
 function startSimulator(
-  handler: (reqUrl: URL, headers: Record<string, string | string[] | undefined>) => {
+  handler: (
+    reqUrl: URL,
+    headers: Record<string, string | string[] | undefined>,
+  ) => {
     status: number;
     headers?: Record<string, string>;
     body: unknown;
@@ -100,9 +103,9 @@ describe('Wave 2G.3 shared cloud contracts, matrix, security & resilience', () =
     expect(() => assertSecureCloudEndpoint('http://127.0.0.1:8080')).toThrow(
       'insecure_cloud_endpoint',
     );
-    expect(
-      assertSecureCloudEndpoint('http://127.0.0.1:8080/', { allowLoopbackHttp: true }),
-    ).toBe('http://127.0.0.1:8080');
+    expect(assertSecureCloudEndpoint('http://127.0.0.1:8080/', { allowLoopbackHttp: true })).toBe(
+      'http://127.0.0.1:8080',
+    );
   });
 
   it('parses Retry-After, tracks per-provider cooldowns, and redacts cloud secrets', () => {
@@ -135,16 +138,26 @@ describe('Wave 2G.3 shared cloud contracts, matrix, security & resilience', () =
 
   it('fences stale reports, equal timestamps, off-on-off transitions, and LAN/cloud echoes', () => {
     const dedup = new EchoDeduplicator(64, 1500);
-    expect(dedup.accept({ key: 'lamp1:on', value: false, tsMs: 1000, seq: 1, source: 'lan' }).accept).toBe(true);
-    expect(dedup.accept({ key: 'lamp1:on', value: false, tsMs: 1200, seq: 2, source: 'cloud' })).toEqual({
+    expect(
+      dedup.accept({ key: 'lamp1:on', value: false, tsMs: 1000, seq: 1, source: 'lan' }).accept,
+    ).toBe(true);
+    expect(
+      dedup.accept({ key: 'lamp1:on', value: false, tsMs: 1200, seq: 2, source: 'cloud' }),
+    ).toEqual({
       accept: false,
       reason: 'echo_duplicate',
     });
     // Genuine off -> on -> off transitions must all be accepted
-    expect(dedup.accept({ key: 'lamp1:on', value: true, tsMs: 1300, seq: 3, source: 'lan' }).accept).toBe(true);
-    expect(dedup.accept({ key: 'lamp1:on', value: false, tsMs: 1400, seq: 4, source: 'lan' }).accept).toBe(true);
+    expect(
+      dedup.accept({ key: 'lamp1:on', value: true, tsMs: 1300, seq: 3, source: 'lan' }).accept,
+    ).toBe(true);
+    expect(
+      dedup.accept({ key: 'lamp1:on', value: false, tsMs: 1400, seq: 4, source: 'lan' }).accept,
+    ).toBe(true);
     // Equal timestamp lower sequence rejected
-    expect(dedup.accept({ key: 'lamp1:on', value: true, tsMs: 1400, seq: 3, source: 'cloud' })).toEqual({
+    expect(
+      dedup.accept({ key: 'lamp1:on', value: true, tsMs: 1400, seq: 3, source: 'cloud' }),
+    ).toEqual({
       accept: false,
       reason: 'stale_sequence',
     });
@@ -160,21 +173,34 @@ describe('Wave 2G.3 shared cloud contracts, matrix, security & resilience', () =
       nowMs: 1000,
       ttlMs: 5000,
     });
-    expect(validateXiaomiOAuthCallback(flow, { state: 'nonce-abc', userId: 'user-b', nowMs: 1500 })).toEqual({
+    expect(
+      validateXiaomiOAuthCallback(flow, { state: 'nonce-abc', userId: 'user-b', nowMs: 1500 }),
+    ).toEqual({
       ok: false,
       reason: 'user_mismatch',
     });
-    expect(validateXiaomiOAuthCallback(flow, { state: 'wrong', userId: 'user-a', nowMs: 1500 })).toEqual({
+    expect(
+      validateXiaomiOAuthCallback(flow, { state: 'wrong', userId: 'user-a', nowMs: 1500 }),
+    ).toEqual({
       ok: false,
       reason: 'state_mismatch',
     });
     expect(
-      validateXiaomiOAuthCallback(flow, { state: 'nonce-abc', userId: 'user-a', region: 'sg', nowMs: 1500 }),
+      validateXiaomiOAuthCallback(flow, {
+        state: 'nonce-abc',
+        userId: 'user-a',
+        region: 'sg',
+        nowMs: 1500,
+      }),
     ).toEqual({ ok: false, reason: 'region_mismatch' });
-    expect(validateXiaomiOAuthCallback(flow, { state: 'nonce-abc', userId: 'user-a', nowMs: 1500 })).toEqual({
+    expect(
+      validateXiaomiOAuthCallback(flow, { state: 'nonce-abc', userId: 'user-a', nowMs: 1500 }),
+    ).toEqual({
       ok: true,
     });
-    expect(validateXiaomiOAuthCallback(flow, { state: 'nonce-abc', userId: 'user-a', nowMs: 1600 })).toEqual({
+    expect(
+      validateXiaomiOAuthCallback(flow, { state: 'nonce-abc', userId: 'user-a', nowMs: 1600 }),
+    ).toEqual({
       ok: false,
       reason: 'callback_replayed',
     });
@@ -187,7 +213,9 @@ describe('Wave 2G.3 shared cloud contracts, matrix, security & resilience', () =
       nowMs: 1000,
     });
     cancelXiaomiOAuthFlow(cancelled);
-    expect(validateXiaomiOAuthCallback(cancelled, { state: 'nonce-2', userId: 'user-a', nowMs: 1100 })).toEqual({
+    expect(
+      validateXiaomiOAuthCallback(cancelled, { state: 'nonce-2', userId: 'user-a', nowMs: 1100 }),
+    ).toEqual({
       ok: false,
       reason: 'flow_cancelled',
     });
@@ -256,11 +284,15 @@ describe('Wave 2G.3 shared cloud contracts, matrix, security & resilience', () =
   it('handles Govee 429 Retry-After, 5xx, capability-gated subs, no blind LAN->cloud replay, and safe rollback migration', async () => {
     let mode: '429' | '500' | 'ok' = '429';
     const sim = await startSimulator(() => {
-      if (mode === '429') return { status: 429, headers: { 'retry-after': '10' }, body: { code: 429 } };
+      if (mode === '429')
+        return { status: 429, headers: { 'retry-after': '10' }, body: { code: 429 } };
       if (mode === '500') return { status: 500, body: { code: 500 } };
       return {
         status: 200,
-        body: { code: 200, data: [{ device: 'AA:BB:CC:DD:EE:01', sku: 'H619A', deviceName: 'Strip' }] },
+        body: {
+          code: 200,
+          data: [{ device: 'AA:BB:CC:DD:EE:01', sku: 'H619A', deviceName: 'Strip' }],
+        },
       };
     });
     servers.push(sim.server);
@@ -368,7 +400,10 @@ describe('Wave 2G.3 shared cloud contracts, matrix, security & resilience', () =
     const report = core.migrateLegacyDevices(items);
     expect(report.migratedCount).toBe(1);
     expect(report.skippedCount).toBe(2);
-    expect(report.ambiguous?.map((a) => a.reason)).toEqual(['missing_verified_mac', 'sku_conflict']);
+    expect(report.ambiguous?.map((a) => a.reason)).toEqual([
+      'missing_verified_mac',
+      'sku_conflict',
+    ]);
     expect(report.preservedFavorites).toEqual(['govee:AABBCCDDEE02']);
     expect(report.preservedRooms['govee:AABBCCDDEE02']).toBe('hall');
     expect(report.preservedNames?.['govee:AABBCCDDEE02']).toBe('Hall Strip');
