@@ -7,7 +7,10 @@
 
 import { randomUUID } from 'node:crypto';
 import {
+  ProviderQuotaTracker,
+  assertSecureCloudEndpoint,
   resolveTuyaAuthProvider,
+  type CloudVerificationStatus,
   type TuyaAuthMode,
   type TuyaAuthorizationPolicy,
 } from '@haus/core';
@@ -40,6 +43,7 @@ export interface TuyaClientOptions {
   readonly timeoutMs?: number;
   readonly authMode?: TuyaAuthMode;
   readonly requireHausClientId?: boolean;
+  readonly allowInsecureLoopback?: boolean;
   readonly env?: Readonly<Record<string, string | undefined>>;
 }
 
@@ -47,14 +51,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-/** Ensures regional Tuya API endpoints have an HTTPS origin and no trailing slash. */
-export function normalizeTuyaEndpoint(raw: string | undefined): string {
+/** Ensures regional Tuya API endpoints use HTTPS (HTTP allowed only for explicit loopback simulators). */
+export function normalizeTuyaEndpoint(
+  raw: string | undefined,
+  options?: { readonly allowLoopbackHttp?: boolean },
+): string {
   const trimmed = (raw ?? '').trim().replace(/\/+$/, '');
   if (!trimmed) return TUYA_DEFAULT_AUTH_BASE_URL;
-  if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) {
-    return trimmed;
-  }
-  return `https://${trimmed}`;
+  const candidate =
+    trimmed.startsWith('https://') || trimmed.startsWith('http://') ? trimmed : `https://${trimmed}`;
+  return assertSecureCloudEndpoint(candidate, {
+    allowLoopbackHttp: options?.allowLoopbackHttp,
+  });
 }
 
 function asString(value: unknown): string | undefined {
@@ -90,6 +98,7 @@ export class TuyaClient {
   private readonly timeoutMs: number;
   private readonly authPolicy: TuyaAuthorizationPolicy;
   private readonly enforceAuthorization: boolean;
+  private readonly allowInsecureLoopback: boolean;
 
   constructor(options: TuyaClientOptions = {}) {
     const env = options.env ?? process.env;
@@ -100,21 +109,25 @@ export class TuyaClient {
       mode,
       hausClientId: options.clientId ?? env.HAUS_TUYA_CLIENT_ID,
       hausSchema: options.schema ?? env.HAUS_TUYA_SCHEMA,
-      devClientId: mode === 'development' ? (options.clientId ?? TUYA_CLIENT_ID) : undefined,
-      devSchema: mode === 'development' ? (options.schema ?? TUYA_SCHEMA) : undefined,
+      devClientId: mode === 'development' ? (options.clientId ?? env.HAUS_TUYA_DEV_CLIENT_ID ?? TUYA_CLIENT_ID) : undefined,
+      devSchema: mode === 'development' ? (options.schema ?? env.HAUS_TUYA_DEV_SCHEMA ?? TUYA_SCHEMA) : undefined,
     });
     this.enforceAuthorization = mode === 'production';
+    this.allowInsecureLoopback = options.allowInsecureLoopback ?? false;
     this.fetchFn = options.fetchFn ?? globalThis.fetch.bind(globalThis);
-    this.authBaseUrl = normalizeTuyaEndpoint(options.authBaseUrl ?? TUYA_DEFAULT_AUTH_BASE_URL);
+    this.authBaseUrl = normalizeTuyaEndpoint(options.authBaseUrl ?? TUYA_DEFAULT_AUTH_BASE_URL, {
+      allowLoopbackHttp: this.allowInsecureLoopback,
+    });
     this.clientId = this.authPolicy.clientId ?? options.clientId ?? TUYA_CLIENT_ID;
     this.schema = this.authPolicy.schema ?? options.schema ?? TUYA_SCHEMA;
     this.timeoutMs = options.timeoutMs ?? 15_000;
   }
 
-  /** Reports whether this Tuya client uses a HAUS-owned Client ID or needs commercial authorization. */
-  getAuthorizationPolicy(): TuyaAuthorizationPolicy {
-    return this.authPolicy;
+  /** Reports honest verification & commercial auth status for this Tuya client. */
+  getVerificationStatus(): CloudVerificationStatus {
+    return this.authPolicy.providerKind === 'haus_production' ? 'SIMULATED' : 'COMMERCIAL_AUTH_PENDING';
   }
+  getAuthorizationPolicy(): TuyaAuthorizationPolicy { return this.authPolicy; }
 
   /** Requests a fresh Tuya QR login token for the user's case-sensitive Smart Life user code. */
   async requestQrCode(userCode: string): Promise<TuyaQrCodeResult> {
@@ -131,23 +144,10 @@ export class TuyaClient {
     url.searchParams.set('schema', this.schema);
 
     try {
-      const res = await this.fetchFn(url.toString(), {
-        method: 'POST',
-        signal: AbortSignal.timeout(this.timeoutMs),
-      });
+      const res = await this.fetchFn(url.toString(), { method: 'POST', signal: AbortSignal.timeout(this.timeoutMs) });
       const payload = (await res.json()) as unknown;
-      if (!isRecord(payload)) {
-        return {
-          success: false,
-          code: res.status || 'invalid_response',
-          msg: 'Invalid Tuya response',
-        };
-      }
-      if (
-        payload.success === true &&
-        isRecord(payload.result) &&
-        typeof payload.result.qrcode === 'string'
-      ) {
+      if (!isRecord(payload)) return { success: false, code: res.status || 'invalid_response', msg: 'Invalid Tuya response' };
+      if (payload.success === true && isRecord(payload.result) && typeof payload.result.qrcode === 'string') {
         return { success: true, qrcode: payload.result.qrcode };
       }
       return {
@@ -213,7 +213,9 @@ export class TuyaClient {
         const expireTime = asNumber(result.expire_time) ?? 7200;
         const credentials: TuyaStoredCredentials = {
           user_code: userCode,
-          endpoint: normalizeTuyaEndpoint(asString(result.endpoint) ?? this.authBaseUrl),
+          endpoint: normalizeTuyaEndpoint(asString(result.endpoint) ?? this.authBaseUrl, {
+            allowLoopbackHttp: this.allowInsecureLoopback,
+          }),
           terminal_id: terminalId,
           uid,
           ...(asString(result.username) ? { username: asString(result.username) } : {}),
@@ -255,14 +257,16 @@ export class TuyaClient {
       this.timeoutMs,
       credentials,
       onTokenRefreshed,
+      this.allowInsecureLoopback,
     );
   }
 }
 
-/** Authenticated Tuya Sharing REST client handling AES-128-GCM payloads and token refresh. */
+/** Authenticated Tuya Sharing REST client handling AES-128-GCM payloads, Retry-After, and token refresh. */
 export class TuyaApiSession {
   private credentials: TuyaStoredCredentials;
   private refreshInFlight: Promise<void> | null = null;
+  private readonly quota = new ProviderQuotaTracker(10_000);
 
   constructor(
     private readonly fetchFn: typeof fetch,
@@ -270,6 +274,7 @@ export class TuyaApiSession {
     private readonly timeoutMs: number,
     initialCredentials: TuyaStoredCredentials,
     private readonly onTokenRefreshed?: (next: TuyaStoredCredentials) => Promise<void> | void,
+    private readonly allowInsecureLoopback = false,
   ) {
     this.credentials = initialCredentials;
   }
@@ -393,12 +398,23 @@ export class TuyaApiSession {
       await this.refreshAccessTokenIfNeeded();
     }
 
+    const gate = this.quota.canSend();
+    if (!gate.allowed) {
+      throw new Error(`tuya_rate_limited:${gate.retryAfterMs ?? 0}`);
+    }
+    this.quota.recordAttempt();
+
     const rid = randomUUID();
     const sid = '';
     const hashKey = computeTuyaHashKey(rid, this.credentials.token_info.refresh_token);
     const secret = generateTuyaAesSecret(rid, sid, hashKey);
 
-    const url = new URL(path, normalizeTuyaEndpoint(this.credentials.endpoint));
+    const url = new URL(
+      path,
+      normalizeTuyaEndpoint(this.credentials.endpoint, {
+        allowLoopbackHttp: this.allowInsecureLoopback,
+      }),
+    );
     let queryEncdata = '';
     if (params && Object.keys(params).length > 0) {
       queryEncdata = tuyaAesGcmEncrypt(JSON.stringify(params), secret);
@@ -433,9 +449,18 @@ export class TuyaApiSession {
       signal: AbortSignal.timeout(this.timeoutMs),
     });
 
+    if (res.status === 429) {
+      const waitMs = this.quota.recordRateLimit(res.headers.get('retry-after'));
+      throw new Error(`tuya_http_429:${waitMs}`);
+    }
+    if (res.status >= 500) {
+      this.quota.recordTransientFailure();
+      throw new Error(`tuya_http_${res.status}`);
+    }
     if (!res.ok) {
       throw new Error(`tuya_http_${res.status}`);
     }
+    this.quota.recordSuccess();
 
     const payload = (await res.json()) as unknown;
     if (!isRecord(payload)) {

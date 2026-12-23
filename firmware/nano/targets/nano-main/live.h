@@ -44,22 +44,36 @@ static void haus_live_flush(void *ctx) {
     xSemaphoreGive(s->ws_lock);
     xSemaphoreGive(s->lock);
     if (fd < 0) return;
+    if (httpd_ws_get_fd_info(s->server, fd) != HTTPD_WS_CLIENT_WEBSOCKET) {
+        // Still pre-101 or already closed: defer event as resync rather than emitting a frame pre-upgrade.
+        xSemaphoreTake(s->ws_lock, portMAX_DELAY);
+        if (c->fd == fd) { c->dirty = true; c->resync = true; }
+        xSemaphoreGive(s->ws_lock);
+        return;
+    }
     httpd_ws_frame_t frame = {.type = HTTPD_WS_TYPE_TEXT, .payload = (uint8_t *)data, .len = n};
     if (!n || httpd_ws_send_frame_async(s->server, fd, &frame) != ESP_OK)
         (void)httpd_sess_trigger_close(s->server, fd);
     else (void)httpd_sess_update_lru_counter(s->server, fd);
 }
 
-static void haus_live_schedule(haus_nano_http_t *s, haus_live_slot_t *c) {
-    if (c->dirty && !c->scheduled) {
-        c->scheduled = httpd_queue_work(s->server, haus_live_flush, c) == ESP_OK;
-        if (!c->scheduled) c->resync = true;
+static void haus_live_dispatch_work(haus_nano_http_t *s, haus_live_slot_t *const *todo, unsigned count) {
+    for (unsigned i = 0; i < count; ++i) {
+        haus_live_slot_t *c = todo[i];
+        if (httpd_queue_work(s->server, haus_live_flush, c) != ESP_OK) {
+            xSemaphoreTake(s->ws_lock, portMAX_DELAY);
+            c->scheduled = false;
+            c->resync = true;
+            xSemaphoreGive(s->ws_lock);
+        }
     }
 }
 
 static void haus_nano_live_broadcast(void *ctx, haus_live_event_kind_t kind, uint32_t id, const char *detail) {
     haus_nano_http_t *s = ctx;
     if (!s || !s->server) return;
+    haus_live_slot_t *todo[HAUS_NANO_MAX_WS_CLIENTS];
+    unsigned ntodo = 0U;
     xSemaphoreTake(s->ws_lock, portMAX_DELAY);
     for (unsigned i = 0; i < HAUS_NANO_MAX_WS_CLIENTS; ++i) {
         haus_live_slot_t *c = &s->clients[i];
@@ -69,9 +83,13 @@ static void haus_nano_live_broadcast(void *ctx, haus_live_event_kind_t kind, uin
         c->kind = kind;
         c->id = id;
         strlcpy(c->detail, detail ? detail : "", sizeof(c->detail));
-        haus_live_schedule(s, c);
+        if (!c->scheduled) {
+            c->scheduled = true;
+            todo[ntodo++] = c;
+        }
     }
     xSemaphoreGive(s->ws_lock);
+    haus_live_dispatch_work(s, todo, ntodo);
 }
 
 static void haus_live_keepalive(void *ctx) {
@@ -96,18 +114,34 @@ static void haus_live_keepalive(void *ctx) {
 
 static void haus_live_retry(haus_nano_http_t *s) {
     if (!s->server) return;
+    haus_live_slot_t *todo[HAUS_NANO_MAX_WS_CLIENTS];
+    haus_live_slot_t *ka_todo[HAUS_NANO_MAX_WS_CLIENTS];
+    unsigned ntodo = 0U, nka = 0U;
     xSemaphoreTake(s->ws_lock, portMAX_DELAY);
     for (unsigned i = 0; i < HAUS_NANO_MAX_WS_CLIENTS; ++i) {
         haus_live_slot_t *c = &s->clients[i];
-        haus_live_schedule(s, c);
+        if (c->dirty && !c->scheduled) {
+            c->scheduled = true;
+            todo[ntodo++] = c;
+        }
         if (c->fd >= 0 && !c->scheduled && !c->keepalive_queued) {
             if (++c->keepalive_tick >= 10U) {
                 c->keepalive_tick = 0U;
-                c->keepalive_queued = httpd_queue_work(s->server, haus_live_keepalive, c) == ESP_OK;
+                c->keepalive_queued = true;
+                ka_todo[nka++] = c;
             }
         }
     }
     xSemaphoreGive(s->ws_lock);
+    haus_live_dispatch_work(s, todo, ntodo);
+    for (unsigned i = 0; i < nka; ++i) {
+        haus_live_slot_t *c = ka_todo[i];
+        if (httpd_queue_work(s->server, haus_live_keepalive, c) != ESP_OK) {
+            xSemaphoreTake(s->ws_lock, portMAX_DELAY);
+            c->keepalive_queued = false;
+            xSemaphoreGive(s->ws_lock);
+        }
+    }
 }
 
 static esp_err_t haus_nano_ws_authorize(httpd_req_t *r) {

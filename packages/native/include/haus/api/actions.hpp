@@ -107,7 +107,7 @@ inline void handleDeviceCommandEx(haus_hub_t &hub, std::uint32_t devId, const ha
     } else if (cmdStr != nullptr && (std::strcmp(cmdStr, "set_color_hsv") == 0 || std::strcmp(cmdStr, "setColorHsv") == 0)) {
         cmdId = HAUS_CMD_SET_COLOR_HSV;
         std::int64_t hue = 0, sat = 0;
-        if (!body.hasInt("hue", hue) || !body.hasInt("saturation", sat) || hue < 0 || hue > 360 || sat < 0 || sat > 255) {
+        if (!body.hasInt("hue", hue) || !body.hasInt("saturation", sat) || hue < 0 || hue > 360 || sat < 0 || sat > 100) {
             writeError(res, 400U, "invalid_color_hsv");
             return;
         }

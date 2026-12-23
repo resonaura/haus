@@ -117,9 +117,9 @@ HAUS_API_NOINLINE void handleDevices(haus_hub_t &hub, std::string_view method, s
         if (advType) { ev.platforms = &advType; ev.platform_count = 1U; }
         if (svcType) { ev.service_types = &svcType; ev.service_type_count = 1U; }
         if (mDt) { ev.matter_device_types = &mDtVal; ev.matter_device_type_count = 1U; }
-        // A manual add cannot prove HAP or Matter identity, pairing or descriptors.
+        // A manual add cannot prove HAP, Matter, or ESPHome identity, pairing or descriptors.
         if (spec.proto == HAUS_PROTO_HAP_IP || spec.proto == HAUS_PROTO_MATTER_WIFI ||
-            spec.proto == HAUS_PROTO_MATTER_EXT_THREAD) {
+            spec.proto == HAUS_PROTO_MATTER_EXT_THREAD || spec.proto == HAUS_PROTO_ESPHOME) {
             if (haus_camera_refusal(hub.caps.design_mask, &ev))
                 writeError(res, 409U, "capability_unavailable", "capability", "camera.live");
             else writeError(res, 409U, "commissioning_required");

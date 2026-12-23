@@ -459,7 +459,7 @@ private:
             chip::app::CommandPathParams path{self->mEp, 0U, haus::matter::kClusterColorControl, kCmdMoveToHueAndSat,
                                               chip::app::CommandPathFlags::kEndpointIdValid};
             const uint8_t hue = static_cast<uint8_t>((((self->mArg >> 8) & 0x1FF) * 254) / 360);
-            const uint8_t sat = static_cast<uint8_t>(std::min<int32_t>(self->mArg & 0xFF, 254));
+            const uint8_t sat = static_cast<uint8_t>((std::min<int32_t>(self->mArg & 0xFF, 100) * 254 + 50) / 100);
             MoveToHueSatTlv pl(hue, sat);
             err = esp_matter::client::interaction::invoke::send_request(seqCtx, &proxy, path, pl, okCb, errCb,
                                                                         chip::NullOptional);

@@ -6,7 +6,7 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -77,64 +77,89 @@ function newestHeaderMtime(dir: string): number {
 
 export function ensureNanoTlsServerBinary(): string {
   mkdirSync(outDir, { recursive: true });
-  const cc = process.env.CC || 'cc';
-  const cxx = process.env.CXX || 'c++';
-  const cflags = pkgFlags('--cflags');
-  const libs = pkgFlags('--libs');
-  const objs: string[] = [];
-  let needLink = !existsSync(outBin);
-  const binMtime = needLink ? 0 : statSync(outBin).mtimeMs;
-  const hdrMtime = Math.max(
-    newestHeaderMtime(join(root, 'include')),
-    newestHeaderMtime(join(root, 'generated')),
-    statSync(join(root, 'tools/nano-tls-identity.hpp')).mtimeMs,
-  );
-
-  for (const rel of coreUnits) {
-    const src = join(root, rel);
-    const obj = join(outDir, `${rel.replaceAll('/', '_')}.o`);
-    objs.push(obj);
-    const srcMtime = Math.max(statSync(src).mtimeMs, hdrMtime);
-    const objStale = !existsSync(obj) || statSync(obj).mtimeMs < srcMtime;
-    if (objStale || statSync(obj).mtimeMs > binMtime) {
-      if (objStale) {
-        const isC = rel.endsWith('.c');
-        const args = [
-          isC ? '-std=c99' : '-std=c++23',
-          isC ? '-Os' : '-O2',
-          '-pthread',
-          '-DHAUS_DRV_ALL',
-          ...(compact ? ['-DHAUS_EMBEDDED_COMPACT'] : []),
-          `-I${join(root, 'include')}`,
-          `-I${join(root, 'generated')}`,
-          '-isystem',
-          join(root, 'vendor'),
-          '-isystem',
-          join(root, 'vendor/pqca'),
-          ...(isC ? [] : cflags),
-          '-c',
-          src,
-          '-o',
-          obj,
-        ];
-        const r = spawnSync(isC ? cc : cxx, args, { encoding: 'utf8' });
-        if (r.status !== 0) {
-          throw new Error(`Failed compiling ${rel}:\n${r.stderr}`);
-        }
+  const lockDir = join(outDir, '.build.lock');
+  const waitStart = Date.now();
+  let locked = false;
+  while (!locked) {
+    try {
+      mkdirSync(lockDir);
+      locked = true;
+    } catch {
+      if (Date.now() - waitStart > 120_000) {
+        rmSync(lockDir, { recursive: true, force: true });
+        continue;
       }
-      needLink = true;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
     }
   }
+  try {
+    const cc = process.env.CC || 'cc';
+    const cxx = process.env.CXX || 'c++';
+    const cflags = pkgFlags('--cflags');
+    const libs = pkgFlags('--libs');
+    const objs: string[] = [];
+    let needLink = !existsSync(outBin);
+    const binMtime = needLink ? 0 : statSync(outBin).mtimeMs;
+    const hdrMtime = Math.max(
+      newestHeaderMtime(join(root, 'include')),
+      newestHeaderMtime(join(root, 'generated')),
+      statSync(join(root, 'tools/nano-tls-identity.hpp')).mtimeMs,
+    );
 
-  if (needLink) {
-    const r = spawnSync(cxx, ['-std=c++23', '-pthread', ...objs, ...libs, '-o', outBin], {
-      encoding: 'utf8',
-    });
-    if (r.status !== 0) {
-      throw new Error(`Failed linking nano-tls-server:\n${r.stderr}`);
+    for (const rel of coreUnits) {
+      const src = join(root, rel);
+      const obj = join(outDir, `${rel.replaceAll('/', '_')}.o`);
+      objs.push(obj);
+      const srcMtime = Math.max(statSync(src).mtimeMs, hdrMtime);
+      const objStale = !existsSync(obj) || statSync(obj).mtimeMs < srcMtime;
+      if (objStale || statSync(obj).mtimeMs > binMtime) {
+        if (objStale) {
+          const isC = rel.endsWith('.c');
+          const objTmp = `${obj}.${process.pid}.tmp`;
+          const args = [
+            isC ? '-std=c99' : '-std=c++23',
+            isC ? '-Os' : '-O2',
+            '-pthread',
+            '-DHAUS_DRV_ALL',
+            ...(compact ? ['-DHAUS_EMBEDDED_COMPACT'] : []),
+            `-I${join(root, 'include')}`,
+            `-I${join(root, 'generated')}`,
+            '-isystem',
+            join(root, 'vendor'),
+            '-isystem',
+            join(root, 'vendor/pqca'),
+            ...(isC ? [] : cflags),
+            '-c',
+            src,
+            '-o',
+            objTmp,
+          ];
+          const r = spawnSync(isC ? cc : cxx, args, { encoding: 'utf8' });
+          if (r.status !== 0) {
+            rmSync(objTmp, { force: true });
+            throw new Error(`Failed compiling ${rel}:\n${r.stderr}`);
+          }
+          renameSync(objTmp, obj);
+        }
+        needLink = true;
+      }
     }
+
+    if (needLink) {
+      const binTmp = `${outBin}.${process.pid}.tmp`;
+      const r = spawnSync(cxx, ['-std=c++23', '-pthread', ...objs, ...libs, '-o', binTmp], {
+        encoding: 'utf8',
+      });
+      if (r.status !== 0) {
+        rmSync(binTmp, { force: true });
+        throw new Error(`Failed linking nano-tls-server:\n${r.stderr}`);
+      }
+      renameSync(binTmp, outBin);
+    }
+    return outBin;
+  } finally {
+    rmSync(lockDir, { recursive: true, force: true });
   }
-  return outBin;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

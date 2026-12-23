@@ -288,6 +288,14 @@ int main() {
     }
     const haus_net_addr_t movedAddr = haus_addr_ipv4(127, 0, 0, 1, srvMoved.port);
     t += 100U;
+    // Unauthenticated mDNS advert must stage pending_addr without tearing down the active verified session.
+    haus_hub_esphome_on_advert(hub, "AA:BB:CC:DD:EE:01", "living-foxy", &movedAddr, t);
+    assert(hub->esphome_peers[0].has_pending_addr && srvMoved.connections.load() == 0);
+    // Once the old session drops, the next advert/reconnect transitions cleanly to the moved peer.
+    srv.dropActive.store(true);
+    std::this_thread::sleep_for(std::chrono::milliseconds(40));
+    t += 500U;
+    (void)haus_hub_esphome_poll_events(hub, t);
     haus_hub_esphome_on_advert(hub, "AA:BB:CC:DD:EE:01", "living-foxy", &movedAddr, t);
     (void)haus_hub_esphome_poll_events(hub, t);
     assert(srvMoved.connections.load() >= 1);

@@ -175,7 +175,11 @@ inline std::uint32_t pumpEsphome(haus_hub_t &h, std::uint64_t nowMs, ApplyFn &&a
                 slot.backoff_ms = 2000U;
                 slot.next_ping_ms = nowMs + 30000U;
                 setEsphomePeerPushHealth(h, i, true);
-                if (slot.has_pending_addr) { slot.has_pending_addr = false; (void)persistEsphomePeerSlot(h, slot); }
+                if (slot.has_pending_addr) {
+                    slot.addr = slot.pending_addr;
+                    slot.has_pending_addr = false;
+                    (void)persistEsphomePeerSlot(h, slot);
+                }
             }
             continue;
         }
@@ -272,8 +276,12 @@ inline void onEsphomeAdvertImpl(haus_hub_t &h, const char *mac, const char *name
     auto &slot = h.esphome_peers[pidx];
     if (slot.addr.family == addr.family && slot.addr.port == addr.port &&
         std::memcmp(slot.addr.bytes, addr.bytes, 16U) == 0) return;
-    slot.addr = addr;
+    // Stage unauthenticated mDNS IP change; never tear down an active verified session before reconnect auth.
+    slot.pending_addr = addr;
     slot.has_pending_addr = true;
+    if (slot.session && slot.session->connected) return;
+    slot.addr = addr;
+    slot.has_pending_addr = false;
     slot.backoff_ms = 2000U;
     slot.next_retry_ms = nowMs;
     if (slot.io_busy) slot.close_after_io = true;
@@ -316,8 +324,13 @@ inline void finishEsphomeExecIo(haus_hub_t &h, const haus_hub_io_result_t &res, 
     if (!slot.in_use) return;
     slot.io_busy = false;
     if (res.esphome_session_opened && slot.session && slot.session->connected) {
-        slot.subscribed = true; slot.backoff_ms = 2000U; slot.next_ping_ms = nowMs + 30000U;
+        slot.subscribed = true; slot.last_ir_seq = 0U; slot.backoff_ms = 2000U; slot.next_ping_ms = nowMs + 30000U;
         setEsphomePeerPushHealth(h, res.esphome_peer_idx, true);
+        if (slot.has_pending_addr) {
+            slot.addr = slot.pending_addr;
+            slot.has_pending_addr = false;
+            (void)persistEsphomePeerSlot(h, slot);
+        }
     }
     if (slot.close_after_io || res.esphome_session_dropped) {
         closeEsphomeSlotSession(slot);

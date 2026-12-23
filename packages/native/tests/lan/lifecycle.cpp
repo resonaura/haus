@@ -295,7 +295,7 @@ void testAllTwelveDrivers() {
     // Extra light capabilities (brightness, CT, HSV) + HomeWizard P1 read-only power sensor
     assert(api(hub, "POST", ("/api/devices/" + std::to_string(idGov) + "/command").c_str(), "{\"command\":\"setLevel\",\"value\":200}", tok.c_str(), 3200ULL).status == 200U);
     assert(api(hub, "POST", ("/api/devices/" + std::to_string(idWiz) + "/command").c_str(), "{\"command\":\"setColorTemp\",\"value\":3200}", tok.c_str(), 3200ULL).status == 200U);
-    assert(api(hub, "POST", ("/api/devices/" + std::to_string(idLif) + "/command").c_str(), "{\"command\":\"setColorHsv\",\"hue\":180,\"saturation\":200}", tok.c_str(), 3200ULL).status == 200U);
+    assert(api(hub, "POST", ("/api/devices/" + std::to_string(idLif) + "/command").c_str(), "{\"command\":\"setColorHsv\",\"hue\":180,\"saturation\":80}", tok.c_str(), 3200ULL).status == 200U);
     assert(haus_hub_poll_device(&hub, idHwP, 3300ULL));
     // HomeWizard P1 (channel=0) is read-only sensor: command MUST fail permanently!
     assert(api(hub, "POST", ("/api/devices/" + std::to_string(idHwP) + "/command").c_str(), "{\"command\":\"turn_on\"}", tok.c_str(), 3300ULL).status == 502U);

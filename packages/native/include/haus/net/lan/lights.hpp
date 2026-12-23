@@ -82,7 +82,8 @@ inline haus_io_outcome_t execLightLanCommand(const haus_hub_io_target_t &t, std:
                        ? HAUS_IO_ACK : HAUS_IO_FAIL_BEFORE_SEND;
         if (cmdId == HAUS_CMD_SET_COLOR_HSV) {
             std::uint8_t r = 0U, g = 0U, b = 0U;
-            hsvToRgb(static_cast<std::uint16_t>((arg >> 8) & 0x1FF), static_cast<std::uint8_t>(arg & 0xFF), r, g, b);
+            const std::uint8_t sat255 = static_cast<std::uint8_t>(((arg & 0xFF) * 255U + 50U) / 100U);
+            hsvToRgb(static_cast<std::uint16_t>((arg >> 8) & 0x1FF), sat255, r, g, b);
             return haus_govee_lan_set_color(&t.policy, &t.addr, r, g, b, 0U) ? HAUS_IO_ACK : HAUS_IO_FAIL_BEFORE_SEND;
         }
         return HAUS_IO_FAIL_PERMANENT;
@@ -100,7 +101,8 @@ inline haus_io_outcome_t execLightLanCommand(const haus_hub_io_target_t &t, std:
             n = std::snprintf(tx, sizeof tx, "{\"method\":\"setPilot\",\"params\":{\"state\":true,\"temp\":%ld}}", static_cast<long>(arg));
         else if (cmdId == HAUS_CMD_SET_COLOR_HSV) {
             std::uint8_t r = 0U, g = 0U, b = 0U;
-            hsvToRgb(static_cast<std::uint16_t>((arg >> 8) & 0x1FF), static_cast<std::uint8_t>(arg & 0xFF), r, g, b);
+            const std::uint8_t sat255 = static_cast<std::uint8_t>(((arg & 0xFF) * 255U + 50U) / 100U);
+            hsvToRgb(static_cast<std::uint16_t>((arg >> 8) & 0x1FF), sat255, r, g, b);
             n = std::snprintf(tx, sizeof tx, "{\"method\":\"setPilot\",\"params\":{\"state\":true,\"r\":%u,\"g\":%u,\"b\":%u}}", r, g, b);
         } else return HAUS_IO_FAIL_PERMANENT;
         std::array<std::uint8_t, 255> rx{}; std::size_t rlen = 0U;
@@ -120,7 +122,7 @@ inline haus_io_outcome_t execLightLanCommand(const haus_hub_io_target_t &t, std:
             n = std::snprintf(tx, sizeof tx, "{\"id\":1,\"method\":\"set_ct_abx\",\"params\":[%ld,\"smooth\",300]}\r\n", static_cast<long>(arg));
         else if (cmdId == HAUS_CMD_SET_COLOR_HSV)
             n = std::snprintf(tx, sizeof tx, "{\"id\":1,\"method\":\"set_hsv\",\"params\":[%ld,%ld,\"smooth\",300]}\r\n",
-                              static_cast<long>((arg >> 8) & 0x1FF), static_cast<long>(((arg & 0xFF) * 100L) / 255L));
+                              static_cast<long>((arg >> 8) & 0x1FF), static_cast<long>(arg & 0xFF));
         else return HAUS_IO_FAIL_PERMANENT;
         std::size_t rlen = 0U;
         return (n > 0 && tcpExchangeLine(t.policy, t.addr, {tx, static_cast<std::size_t>(n)}, ioMs, rx, sizeof rx, rlen) &&
@@ -143,7 +145,7 @@ inline haus_io_outcome_t execLightLanCommand(const haus_hub_io_target_t &t, std:
             std::array<std::uint8_t, 49> pkt{};
             lifxFillHeader(pkt.data(), 49U, 102U, mac, hasMac, true, false);
             const std::uint16_t h16 = cmdId == HAUS_CMD_SET_COLOR_HSV ? static_cast<std::uint16_t>((((arg >> 8) & 0x1FF) * 65535UL) / 360UL) : 0U;
-            const std::uint16_t s16 = cmdId == HAUS_CMD_SET_COLOR_HSV ? static_cast<std::uint16_t>((arg & 0xFF) * 257U) : 0U;
+            const std::uint16_t s16 = cmdId == HAUS_CMD_SET_COLOR_HSV ? static_cast<std::uint16_t>(((arg & 0xFF) * 65535UL + 50UL) / 100UL) : 0U;
             const std::uint16_t b16 = cmdId == HAUS_CMD_SET_LEVEL ? static_cast<std::uint16_t>(level * 257U) : 65535U;
             const std::uint16_t k16 = cmdId == HAUS_CMD_SET_COLOR_TEMP ? static_cast<std::uint16_t>(arg) : 3500U;
             pkt[37] = static_cast<std::uint8_t>(h16 & 0xFFU); pkt[38] = static_cast<std::uint8_t>(h16 >> 8U);

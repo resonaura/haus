@@ -49,6 +49,7 @@ typedef struct {
     bool is_foxyir;
     bool has_pending_addr;
     haus_net_addr_t addr;
+    haus_net_addr_t pending_addr;
     char name[48];
     char mac[24];
     uint8_t psk[32];
