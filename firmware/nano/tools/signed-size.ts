@@ -68,7 +68,8 @@ export function computeSignedBudget(
   const tierCeiling = alignedUnsignedBytes - SBV2_FOOTER_BYTES;
   const maxContentGrowthBeforeJump = tierCeiling - contentEndBytes;
   const nextTierSignedBytes = alignedUnsignedBytes + MMU_PAGE_BYTES + SIG_SECTOR_BYTES;
-  const prevTierBytes = alignedUnsignedBytes > MMU_PAGE_BYTES ? alignedUnsignedBytes - MMU_PAGE_BYTES : 0;
+  const prevTierBytes =
+    alignedUnsignedBytes > MMU_PAGE_BYTES ? alignedUnsignedBytes - MMU_PAGE_BYTES : 0;
   const prevTierCeiling = prevTierBytes > SBV2_FOOTER_BYTES ? prevTierBytes - SBV2_FOOTER_BYTES : 0;
   const bytesAbovePrevTier = prevTierBytes > 0 ? Math.max(0, contentEndBytes - prevTierCeiling) : 0;
   return {
@@ -92,9 +93,15 @@ export function computeSignedBudget(
 }
 
 /** Parses an ESP32/S3 image binary and reports contentEndBytes vs any trailing SBv2 pad segment. */
-export function inspectBinary(buf: Uint8Array, slotBytes: number, evidence: EvidenceLabel = 'unsigned'): ImageReport {
+export function inspectBinary(
+  buf: Uint8Array,
+  slotBytes: number,
+  evidence: EvidenceLabel = 'unsigned',
+): ImageReport {
   if (buf.length < 24 || buf[0] !== 0xe9) {
-    throw new Error(`Not a valid ESP image (magic=0x${(buf[0] ?? 0).toString(16)}, len=${buf.length})`);
+    throw new Error(
+      `Not a valid ESP image (magic=0x${(buf[0] ?? 0).toString(16)}, len=${buf.length})`,
+    );
   }
   const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   const segCount = buf[1] ?? 0;
@@ -109,7 +116,9 @@ export function inspectBinary(buf: Uint8Array, slotBytes: number, evidence: Evid
     const addr = view.getUint32(off, true);
     const len = view.getUint32(off + 4, true);
     if (off + SEG_HEADER_BYTES + len > buf.length) {
-      throw new Error(`Truncated segment data ${i}/${segCount} at 0x${off.toString(16)} (len=${len})`);
+      throw new Error(
+        `Truncated segment data ${i}/${segCount} at 0x${off.toString(16)} (len=${len})`,
+      );
     }
     prevEnd = off;
     lastAddr = addr;
@@ -118,10 +127,19 @@ export function inspectBinary(buf: Uint8Array, slotBytes: number, evidence: Evid
   }
   // A trailing addr=0 segment on a 64 KiB-aligned image is the esptool `--secure-pad-v2` pad segment.
   const isTrailingPad =
-    segCount > 0 && lastAddr === 0 && (buf.length % MMU_PAGE_BYTES === 0 || buf.length % MMU_PAGE_BYTES === SIG_SECTOR_BYTES);
+    segCount > 0 &&
+    lastAddr === 0 &&
+    (buf.length % MMU_PAGE_BYTES === 0 || buf.length % MMU_PAGE_BYTES === SIG_SECTOR_BYTES);
   const contentEndBytes = isTrailingPad ? prevEnd : off;
   const padSegmentBytes = isTrailingPad ? lastLen : 0;
-  return computeSignedBudget(contentEndBytes, slotBytes, evidence, buf.length, segCount, padSegmentBytes);
+  return computeSignedBudget(
+    contentEndBytes,
+    slotBytes,
+    evidence,
+    buf.length,
+    segCount,
+    padSegmentBytes,
+  );
 }
 
 function parseSlotFromCsv(csvPath: string, name = 'ota_0'): number {
@@ -140,7 +158,8 @@ function parseSlotFromCsv(csvPath: string, name = 'ota_0'): number {
 }
 
 function assertEq(actual: unknown, expected: unknown, msg: string): void {
-  if (actual !== expected) throw new Error(`self-test FAILED (${msg}): got ${String(actual)}, want ${String(expected)}`);
+  if (actual !== expected)
+    throw new Error(`self-test FAILED (${msg}): got ${String(actual)}, want ${String(expected)}`);
 }
 
 function runSelfTest(): void {
@@ -185,7 +204,9 @@ function runSelfTest(): void {
   assertEq(wroom.maxContentGrowthBeforeJump, 26744, 'wroom growth before cliff');
   assertEq(wroom.bytesAbovePrevTier, 38792, 'wroom above 0x160000 tier');
 
-  console.log('signed-size self-test: PASS (0x160000/0x170000/0x180000 boundaries + WROOM geometry)');
+  console.log(
+    'signed-size self-test: PASS (0x160000/0x170000/0x180000 boundaries + WROOM geometry)',
+  );
 }
 
 function main(args: readonly string[]): void {
@@ -201,11 +222,17 @@ function main(args: readonly string[]): void {
   const partPath = flag('--partitions');
   const slotHex = flag('--slot-bytes');
   const evidenceRaw = flag('--evidence') ?? 'unsigned';
-  if (evidenceRaw !== 'unsigned' && evidenceRaw !== 'test-signed' && evidenceRaw !== 'production-signed') {
+  if (
+    evidenceRaw !== 'unsigned' &&
+    evidenceRaw !== 'test-signed' &&
+    evidenceRaw !== 'production-signed'
+  ) {
     throw new Error(`Invalid --evidence '${evidenceRaw}'`);
   }
   if (!binPath || (!partPath && !slotHex)) {
-    throw new Error('Usage: signed-size.ts --self-test | --bin <app.bin> (--partitions <csv> | --slot-bytes <n>) [--evidence unsigned|test-signed|production-signed]');
+    throw new Error(
+      'Usage: signed-size.ts --self-test | --bin <app.bin> (--partitions <csv> | --slot-bytes <n>) [--evidence unsigned|test-signed|production-signed]',
+    );
   }
   const slotBytes = slotHex ? Number(slotHex) : parseSlotFromCsv(partPath ?? '');
   const report = inspectBinary(readFileSync(binPath), slotBytes, evidenceRaw);

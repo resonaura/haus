@@ -128,13 +128,21 @@ export function resolveXiaomiRouteState(params: {
   readonly lanIp?: string;
   readonly hasLocalPort: boolean;
   readonly cloudAuthorized: boolean;
-  readonly authStatus: 'authenticated' | 'refreshing' | 'transient_backoff' | 'reauth_required' | 'authorization_required' | 'logged_out';
+  readonly authStatus:
+    | 'authenticated'
+    | 'refreshing'
+    | 'transient_backoff'
+    | 'reauth_required'
+    | 'authorization_required'
+    | 'logged_out';
   readonly marketAllowed: boolean;
 }): CloudRouteState {
   if (!params.marketAllowed) return 'permission_denied';
   if (params.lanIp && params.hasLocalPort) return 'local';
-  if (params.authStatus === 'reauth_required' || params.authStatus === 'logged_out') return 'reauth_required';
-  if (params.authStatus === 'authorization_required' || !params.cloudAuthorized) return 'unavailable';
+  if (params.authStatus === 'reauth_required' || params.authStatus === 'logged_out')
+    return 'reauth_required';
+  if (params.authStatus === 'authorization_required' || !params.cloudAuthorized)
+    return 'unavailable';
   return 'cloud';
 }
 
@@ -151,7 +159,13 @@ export async function executeXiaomiMiotWrite(
   const isIdempotent = target.idempotent !== false;
   if (target.lanIp && ports.local) {
     try {
-      const ok = await ports.local.setProperty(target.lanIp, target.did, prop.siid, prop.piid, prop.value);
+      const ok = await ports.local.setProperty(
+        target.lanIp,
+        target.did,
+        prop.siid,
+        prop.piid,
+        prop.value,
+      );
       if (ok) return { ok: true, outcome: 'confirmed', transport: 'local' };
       if (!isIdempotent) {
         return { ok: false, outcome: 'uncertain', transport: 'local', reason: 'lan_ack_uncertain' };
@@ -167,7 +181,12 @@ export async function executeXiaomiMiotWrite(
       if (ok) return { ok: true, outcome: 'accepted', transport: 'cloud' };
       return { ok: false, outcome: 'failed', transport: 'cloud', reason: 'cloud_rejected' };
     } catch {
-      return { ok: false, outcome: 'uncertain', transport: 'cloud', reason: 'cloud_transport_error' };
+      return {
+        ok: false,
+        outcome: 'uncertain',
+        transport: 'cloud',
+        reason: 'cloud_transport_error',
+      };
     }
   }
   return { ok: false, outcome: 'failed', reason: 'no_available_transport' };

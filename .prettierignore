@@ -24,3 +24,4 @@ apps/hub/test/**
 !apps/hub/tsconfig*.json
 apps/node/**
 apps/watch/vectors/
+packages/native/vendor/

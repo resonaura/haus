@@ -473,7 +473,14 @@ export function buildCases(root: string, cc: string, cxx: string): Case[] {
       return {
         name: compact ? 'hub-stress-compact' : 'hub-stress',
         compiler: cxx,
-        flags: ['-std=c++23', '-pthread', '-DHAUS_DRV_ALL', ...profile, ...openssl.cflags, ...ssl.cflags],
+        flags: [
+          '-std=c++23',
+          '-pthread',
+          '-DHAUS_DRV_ALL',
+          ...profile,
+          ...openssl.cflags,
+          ...ssl.cflags,
+        ],
         sources: ['tests/hub/stress.cpp'],
         units: makeHubUnits(profile),
         libs: [...ssl.libs, ...openssl.libs],
