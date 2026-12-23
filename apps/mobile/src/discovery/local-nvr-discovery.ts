@@ -6,6 +6,7 @@
  */
 
 import { AppState } from 'react-native';
+import { nitroAvailable } from '../platform/nitro';
 import { parseLocalHausNvrService, type LocalNvrCandidate } from './local-nvr-candidate';
 
 const HAUS_NVR_SERVICE = '_haus-nvr._tcp';
@@ -63,6 +64,10 @@ export function createLocalHausNvrDiscovery(): LocalNvrDiscoveryTask {
 
   void (async () => {
     try {
+      if (!nitroAvailable()) {
+        finish('unavailable');
+        return;
+      }
       const native = await import('@dawidzawada/bonjour-zeroconf');
       if (settled) return;
       if (!(await native.requestLocalNetworkPermission())) {

@@ -7,9 +7,9 @@
 
 import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
-import { createMMKV } from 'react-native-mmkv';
 import { toBase64 } from './base64';
 import { MobilePersistence, type SecureKeyValueStore } from './mobile-persistence';
+import { openMmkv } from './mmkv';
 
 const keychainOptions = {
   keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
@@ -29,7 +29,7 @@ export const secureStore: SecureKeyValueStore = {
 export const mobilePersistence = new MobilePersistence({
   secureStore,
   openEncryptedCache: (encryptionKey) =>
-    createMMKV({
+    openMmkv({
       id: 'haus-home-snapshots-v1',
       encryptionKey,
       encryptionType: 'AES-256',

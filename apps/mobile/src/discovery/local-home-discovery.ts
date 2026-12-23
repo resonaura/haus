@@ -2,6 +2,7 @@
 
 import { groupDiscoveredHomeTargets } from '@haus/core/pairing';
 import { AppState } from 'react-native';
+import { nitroAvailable } from '../platform/nitro';
 import {
   parseLocalHausHubService,
   parseLocalHomeAssistantService,
@@ -137,6 +138,10 @@ export function createLocalHomeDiscovery(options?: { explicitHa?: boolean }): Lo
 
   void (async () => {
     try {
+      if (!nitroAvailable()) {
+        finish('unavailable');
+        return;
+      }
       const native = await import('@dawidzawada/bonjour-zeroconf');
       if (settled) return;
       if (!(await native.requestLocalNetworkPermission())) {
