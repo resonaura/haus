@@ -13,6 +13,7 @@ import { mobilePersistence, secureStore } from '../storage/native-persistence';
 import { SavedHomes } from '../storage/saved-homes';
 import { assistDevice } from './assist';
 import { client, findHomes, openHaSession } from './entrance';
+import { surfaceDevice } from './surface';
 import { wristRadio } from './wrist';
 
 /** Keychain, encrypted storage, sockets and discovery of a real phone, tablet or TV. */
@@ -46,9 +47,11 @@ export function createNativePlatform(): MobilePlatform {
   });
 
   const wrist = wristRadio();
+  const surface = surfaceDevice();
   return {
     localLights,
     ...(wrist ? { wrist } : {}),
+    ...(surface ? { surface } : {}),
     // A hub without Wi-Fi belongs to no home yet, so nothing of a session is near it.
     provisionWifi: (...details) => managerFor(mobilePersistence).provisionWifi(...details),
     homes,

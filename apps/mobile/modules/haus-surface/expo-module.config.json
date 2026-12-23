@@ -1,0 +1,9 @@
+{
+  "platforms": ["ios", "android"],
+  "ios": {
+    "modules": ["HausSurfaceModule"],
+    "appDelegateSubscribers": ["HausSurfaceStart"],
+    "podspecPath": "ios/HausSurface.podspec"
+  },
+  "android": { "modules": ["app.haus.mobile.surface.HausSurfaceModule"] }
+}

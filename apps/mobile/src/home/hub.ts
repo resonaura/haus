@@ -42,10 +42,12 @@ function keysOf({ homeId, hubId, sessionId }: HubIdentity) {
     home: `haus.home.v1:${scope}`,
     assist: `haus.assist.v1:${scope}`,
     wrist: `haus.wrist.v1:${scope}`,
+    surface: `haus.surface.v1:${scope}`,
+    history: `haus.history.v1:${scope}`,
   };
 }
 
-interface HubIdentity {
+export interface HubIdentity {
   readonly homeId: string;
   readonly hubId: string;
   readonly sessionId: string;
@@ -66,6 +68,8 @@ export async function forgetHub(
     persistence.removeItem(keys.home),
     persistence.removeItem(keys.assist),
     persistence.removeItem(keys.wrist),
+    persistence.removeItem(keys.surface),
+    persistence.removeItem(keys.history),
   ]);
 }
 
@@ -118,6 +122,10 @@ export function openMobileHub(
     scope,
     describeError,
     capabilities,
+    history: persistence && {
+      read: async () => persistence.getItem(keys.history),
+      write: async (value) => persistence.setItem(keys.history, value),
+    },
     cache: persistence && {
       loadHomeCache: async () => {
         const saved = await persistence.getItem(keys.home);
@@ -181,6 +189,12 @@ export function openMobileHub(
     },
   });
 
+  const mark = homeMark(session.hubId);
+  // In the background nothing arrives by itself, so a watch or a widget would get an old picture.
+  const refresh = async () => {
+    if (!foreground || !live.isConnected) await home.refresh(false);
+  };
+
   return {
     kind: 'haus-hub',
     home,
@@ -192,11 +206,8 @@ export function openMobileHub(
     ...(pinned ? {} : { api: api.json, cameras }),
     ...(assist ? { assist } : {}),
     wrist: {
-      mark: homeMark(session.hubId),
-      // In the background nothing arrives by itself, so a watch would get an old picture.
-      refresh: async () => {
-        if (!foreground || !live.isConnected) await home.refresh(false);
-      },
+      mark,
+      refresh,
       memory: {
         read: async () => (await persistence?.getItem(keys.wrist)) ?? undefined,
         write: async (watch) => persistence?.setItem(keys.wrist, watch),
@@ -205,6 +216,14 @@ export function openMobileHub(
       ...(pinned
         ? {}
         : { door: { api: api.json, url: () => manager.bearer()?.url ?? bearer.url, role } }),
+    },
+    surface: {
+      mark,
+      refresh,
+      memory: {
+        read: async () => (await persistence?.getItem(keys.surface)) ?? undefined,
+        write: async (value) => persistence?.setItem(keys.surface, value),
+      },
     },
     async open() {
       await capabilities.restore().catch(() => undefined);

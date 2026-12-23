@@ -185,10 +185,11 @@ export function wristGlance(home: WristHome): Omit<WristGlance, 'source' | 'numb
     alerts: [...view.homeAttention]
       .sort((a, b) => Number(b.severity === 'critical') - Number(a.severity === 'critical'))
       .slice(0, WRIST_LIMITS.alerts)
-      .map(({ id, title, description }) => ({
+      .map(({ id, title, description, severity }) => ({
         id: short(id, 120),
         title: short(title, 60),
         text: short(description, 120),
+        ...(severity === 'critical' ? { critical: true as const } : {}),
       })),
     lightsOn: view.homeAccessories.filter(
       (item) => item.category === 'lights' && toSimpleDevice(item).active,

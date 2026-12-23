@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/haus_tile"
+  android:layout_width="match_parent"
+  android:layout_height="wrap_content"
+  android:gravity="center_vertical"
+  android:minHeight="40dp"
+  android:orientation="horizontal">
+
+  <ImageView
+    android:id="@+id/haus_tile_icon"
+    android:layout_width="20dp"
+    android:layout_height="20dp"
+    android:importantForAccessibility="no"
+    android:tint="?android:attr/textColorPrimary" />
+
+  <TextView
+    android:id="@+id/haus_tile_name"
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:layout_marginStart="12dp"
+    android:layout_weight="1"
+    android:ellipsize="end"
+    android:maxLines="1"
+    android:textColor="?android:attr/textColorPrimary"
+    android:textSize="14sp" />
+
+  <TextView
+    android:id="@+id/haus_tile_text"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_marginStart="8dp"
+    android:maxLines="1"
+    android:textColor="?android:attr/textColorSecondary"
+    android:textSize="12sp" />
+</LinearLayout>

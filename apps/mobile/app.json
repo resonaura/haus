@@ -8,6 +8,7 @@
     "platforms": ["ios", "android"],
     "userInterfaceStyle": "automatic",
     "plugins": [
+      "./modules/haus-surface/plugin/withoutPush.js",
       [
         "expo-router",
         {
@@ -15,6 +16,8 @@
         }
       ],
       "expo-secure-store",
+      "expo-notifications",
+      "expo-background-task",
       "./modules/haus-audio/plugin/withHausAudio.js",
       "@bacons/apple-targets"
     ],
@@ -24,6 +27,9 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "app.haus.mobile",
+      "entitlements": {
+        "com.apple.security.application-groups": ["group.app.haus.mobile"]
+      },
       "infoPlist": {
         "NSLocalNetworkUsageDescription": "Haus discovers Home Assistant and Haus servers on your local network.",
         "NSMicrophoneUsageDescription": "Haus uses your microphone when you press Talk for Intercom or Camera Talkback.",

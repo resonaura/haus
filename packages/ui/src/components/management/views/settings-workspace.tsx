@@ -22,6 +22,7 @@ import {
   HapticSettingsPanel,
   HelpersPanel,
   WatchPanel,
+  NotesPanel,
   HomesPanel,
   PeoplePanel,
   IconStylePanel,
@@ -29,6 +30,7 @@ import {
   SettingsPanel,
   type DeviceHomesPort,
   type HomeKitBridgeQrSvg,
+  type NotesPort,
   type SettingsDestination,
 } from '../../settings/index.js';
 
@@ -44,6 +46,8 @@ export interface HomeSessionStatusInfo extends HubSecuritySnapshot {
   readonly helpers?: AssistHelpersPort;
   /** The watch of this phone. */
   readonly watch?: WristPort;
+  /** Notifications of this phone. */
+  readonly notes?: NotesPort;
 }
 
 function makeDemoBridge(
@@ -274,6 +278,7 @@ export function ConnectedSettingsView({
               encodeQr={encodeQr}
             />
           )}
+          {!demo && sessionMeta?.notes && <NotesPanel port={sessionMeta.notes} />}
           {!demo && sessionMeta?.watch && <WatchPanel port={sessionMeta.watch} />}
           {!demo && sessionMeta?.helpers && <HelpersPanel port={sessionMeta.helpers} />}
           {shouldLoadBridges ? (

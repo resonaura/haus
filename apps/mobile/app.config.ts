@@ -27,13 +27,15 @@ export default ({ config }: { config: Partial<ExpoConfig> }): Partial<ExpoConfig
   return {
     ...config,
     experiments: undefined,
-    ios: { ...config.ios, supportsTablet: undefined, infoPlist },
+    // The group is for the widgets of the phone.
+    ios: { ...config.ios, supportsTablet: undefined, entitlements: undefined, infoPlist },
     android: {
       ...config.android,
       permissions: [],
       blockedPermissions: PHONE_PERMISSIONS,
     },
     plugins: [
+      './modules/haus-surface/plugin/withoutPush.js',
       'expo-secure-store',
       [
         '@react-native-tvos/config-tv',

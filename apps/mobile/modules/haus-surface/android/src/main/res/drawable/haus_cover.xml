@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="24dp"
+  android:height="24dp"
+  android:viewportWidth="24"
+  android:viewportHeight="24">
+  <path
+    android:fillColor="#FF757575"
+    android:fillType="evenOdd"
+    android:pathData="M3,3 L21,3 L21,5 L3,5 Z M4,7 L20,7 L20,9 L4,9 Z M4,11 L20,11 L20,13 L4,13 Z M4,15 L20,15 L20,17 L4,17 Z M11,18 L13,18 L13,22 L11,22 Z" />
+</vector>

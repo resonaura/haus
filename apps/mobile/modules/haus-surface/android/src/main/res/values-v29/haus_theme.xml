@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. -->
+<resources>
+  <!-- Light and dark with the phone, which older systems do not have. -->
+  <style name="HausWidget" parent="@android:style/Theme.DeviceDefault.DayNight" />
+</resources>

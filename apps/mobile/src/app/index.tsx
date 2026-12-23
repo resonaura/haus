@@ -4,15 +4,16 @@ import { useCallback, useEffect, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import type { HomeRoute } from '@haus/ui/components';
 import { MobileApp } from '../home/app';
-import { MobileRuntime } from '../home/runtime';
-import { createNativePlatform } from '../platform/native';
+import { holdRuntime } from '../home/alive';
+import { followNotes } from '../platform/surface/taps';
 
 /** The home. `?view=/room/kitchen` opens a page of it. */
 export default function Home() {
   const router = useRouter();
   const { view } = useLocalSearchParams<{ view?: string }>();
-  const [runtime] = useState(() => new MobileRuntime(createNativePlatform()));
-  useEffect(() => () => runtime.dispose(), [runtime]);
+  const [{ runtime, release }] = useState(() => holdRuntime());
+  useEffect(() => release, [release]);
+  useEffect(() => followNotes((link) => router.setParams({ view: link })), [router]);
   // The page someone went to by hand replaces the one a link asked for, so the same link works again.
   const onRouteChange = useCallback(
     (_route: HomeRoute) => {

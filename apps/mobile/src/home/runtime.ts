@@ -2,6 +2,7 @@
 
 import type { ClientLiveHomeRuntime, ClientLiveHomeState } from '@haus/client/home';
 import type { HomeController } from '@haus/client/session';
+import { PhoneSurface, type SurfaceDevice } from '@haus/client/surface';
 import { WristPhone, type WristRadio } from '@haus/client/wrist';
 import type { LocalPort } from '@haus/core/device';
 import { createRandomId } from '@haus/core/identity';
@@ -29,6 +30,8 @@ export interface MobilePlatform {
   readonly provisionWifi?: ClientLiveHomeRuntime['provisionWifi'];
   /** The way to the watch of this phone. */
   readonly wrist?: WristRadio;
+  /** Widgets, shortcuts of the icon and notifications. */
+  readonly surface?: SurfaceDevice;
 }
 
 const SIGNED_OUT: ClientLiveHomeState = {
@@ -51,6 +54,8 @@ export class MobileRuntime implements ClientLiveHomeRuntime {
   readonly provisionWifi?: ClientLiveHomeRuntime['provisionWifi'];
   /** The watch of this phone, with the home that is open. */
   readonly wrist?: WristPhone;
+  /** What this phone shows of the open home outside of the app. */
+  readonly surface?: PhoneSurface;
   private state = SIGNED_OUT;
   private current?: MobileHome;
   private stopHome?: () => void;
@@ -58,6 +63,8 @@ export class MobileRuntime implements ClientLiveHomeRuntime {
   private servers: readonly DiscoveredHomeServer[] = [];
   private active = true;
   private started?: Promise<void>;
+  /** The saved homes were read, and are not behind a locked screen. */
+  private found = false;
   private disposed = false;
   private readonly listeners = new Set<() => void>();
 
@@ -65,6 +72,7 @@ export class MobileRuntime implements ClientLiveHomeRuntime {
     this.localLights = platform.localLights;
     this.provisionWifi = platform.provisionWifi;
     this.wrist = platform.wrist && new WristPhone(platform.wrist, createRandomId);
+    this.surface = platform.surface && new PhoneSurface(platform.surface);
     platform.homes.onEnded = (name) => {
       this.leave()?.close();
       this.update({ error: `${name} does not let this device in any more.` });
@@ -120,8 +128,13 @@ export class MobileRuntime implements ClientLiveHomeRuntime {
     return this.current?.cameras;
   }
   report = (error: unknown): void => this.update({ error: describeError(error) });
-  readCameraSnapshot = async (id: string): Promise<CameraPreviewSnapshot | null> =>
-    (this.home?.connected && (await this.current?.cameras?.snapshot(id).catch(() => null))) || null;
+  readCameraSnapshot = async (id: string): Promise<CameraPreviewSnapshot | null> => {
+    const { current } = this;
+    if (!current?.home.connected) return null;
+    const picture = await current.cameras?.snapshot(id).catch(() => null);
+    // Another home may be open by now, and it must not show what was seen in this one.
+    return (this.current === current && picture) || null;
+  };
 
   private update(patch: Partial<ClientLiveHomeState>): void {
     if (this.disposed) return;
@@ -144,9 +157,11 @@ export class MobileRuntime implements ClientLiveHomeRuntime {
     this.started ??= this.perform(async () => {
       await this.listHomes();
       const saved = await this.platform.homes.open();
+      this.found = true;
       if (saved) await this.enter(saved);
       else {
         this.wrist?.setHome(undefined);
+        this.surface?.setHome(undefined);
         await this.listHomes();
       }
     }, 'The saved home could not be opened.');
@@ -165,6 +180,7 @@ export class MobileRuntime implements ClientLiveHomeRuntime {
     };
     this.stopHome = home.subscribe(follow);
     this.wrist?.setHome(next.wrist && { ...next.wrist, home, name: () => next.name });
+    this.surface?.setHome(next.surface && { ...next.surface, home, name: () => next.name });
     this.update({
       session: { url: next.url, name: next.name, ...(next.embedded ? { embedded: true } : {}) },
       sessionKind: next.kind,
@@ -272,6 +288,7 @@ export class MobileRuntime implements ClientLiveHomeRuntime {
     this.stopHome = undefined;
     this.current = undefined;
     this.wrist?.setHome(undefined);
+    this.surface?.setHome(undefined);
     const { homes, busy } = this.state;
     this.update({ ...SIGNED_OUT, busy, ...(homes ? { homes } : {}) });
     return current;
@@ -320,13 +337,26 @@ export class MobileRuntime implements ClientLiveHomeRuntime {
   /** The app came to the front or left it. Nothing runs in the background. */
   setActive(active: boolean): void {
     this.active = active;
+    // The system may have started the app while the phone was locked. Now somebody is here.
+    if (active && this.started && !this.found && !this.state.busy) {
+      this.started = undefined;
+      void this.start();
+    }
+    this.surface?.setActive(active);
     this.current?.setActive(active);
+  }
+
+  /** The system woke the app without a person. Looks at the home once and rests again. */
+  async look(): Promise<void> {
+    await this.start();
+    if (!this.active) await this.surface?.look();
   }
 
   dispose(): void {
     this.discovery?.cancel();
     this.stopHome?.();
     this.wrist?.dispose();
+    this.surface?.dispose();
     this.current?.close();
     this.disposed = true;
     this.listeners.clear();

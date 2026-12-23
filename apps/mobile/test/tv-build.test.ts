@@ -38,4 +38,17 @@ describe('the build for a TV', () => {
     expect(JSON.stringify((await load('')).plugins)).toContain('@bacons/apple-targets');
     expect(JSON.stringify((await load('1')).plugins)).not.toContain('@bacons/apple-targets');
   });
+
+  it.each(['', '1'])('asks Apple for no push notifications (EXPO_TV=%s)', async (tv) => {
+    // The first plugin has the last word about what an app is entitled to.
+    const [first] = (await load(tv)).plugins ?? [];
+    expect(first).toBe('./modules/haus-surface/plugin/withoutPush.js');
+    expect(existsSync(resolve(import.meta.dirname, '..', String(first)))).toBe(true);
+  });
+
+  it('has no widgets and says nothing to a room while it is closed', async () => {
+    const config = await load('1');
+    expect(config.ios?.entitlements).toBeUndefined();
+    expect(JSON.stringify(config.plugins)).not.toMatch(/notifications|background/);
+  });
 });

@@ -18,12 +18,15 @@ export interface MobileHaOptions {
     | 'saveHomeSnapshot'
     | 'loadHomePreferences'
     | 'saveHomePreferences'
+    | 'openKeyValuePersistence'
   >;
   readonly fetchFn: typeof fetch;
   readonly openTransport?: typeof openHaTransport;
 }
 
 const RETRY_MS = 5_000;
+/** The store belongs to one home, so the name needs nothing of the server. */
+const SURFACE_KEY = 'haus.surface.v1:ha';
 
 /** A Home Assistant server this device is signed in to itself. */
 export async function openMobileHa(
@@ -124,17 +127,30 @@ export async function openMobileHa(
     home.dispose();
   };
 
+  const mark = homeMark(session.url);
+  const refresh = async () => {
+    if (!foreground) await home.refresh(false);
+  };
+
   return {
     kind: 'home-assistant',
     home,
     url: session.url,
     name: 'Home Assistant',
     wrist: {
-      mark: homeMark(session.url),
-      refresh: async () => {
-        if (!foreground) await home.refresh(false);
-      },
+      mark,
+      refresh,
       memory: { read: async () => undefined, write: async () => undefined },
+    },
+    surface: {
+      mark,
+      refresh,
+      memory: {
+        read: async () =>
+          (await (await storage.openKeyValuePersistence()).getItem(SURFACE_KEY)) ?? undefined,
+        write: async (value) =>
+          (await storage.openKeyValuePersistence()).setItem(SURFACE_KEY, value),
+      },
     },
     async open() {
       await home.restore();
@@ -146,6 +162,8 @@ export async function openMobileHa(
     async signOut() {
       close();
       await auth.revoke().catch(() => undefined);
+      const kept = await storage.openKeyValuePersistence().catch(() => undefined);
+      await kept?.removeItem(SURFACE_KEY);
       await storage.clearSession();
     },
   };

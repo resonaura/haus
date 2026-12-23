@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. -->
+<resources>
+  <string name="haus_widget_name">Home</string>
+  <string name="haus_widget_text">Your favorites, lights that are on, and alerts.</string>
+  <string name="haus_open">Open Haus</string>
+  <string name="haus_lights_off">Lights off</string>
+  <string name="haus_as_of">As of %1$s</string>
+  <plurals name="haus_alerts">
+    <item quantity="one">%1$d alert</item>
+    <item quantity="other">%1$d alerts</item>
+  </plurals>
+  <plurals name="haus_lights">
+    <item quantity="one">%1$d light on</item>
+    <item quantity="other">%1$d lights on</item>
+  </plurals>
+</resources>

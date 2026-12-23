@@ -96,6 +96,8 @@ export interface ClientLiveHomeRuntime {
   readonly helpers?: HomeSessionStatusInfo['helpers'];
   /** The watch of this phone. */
   readonly wrist?: HomeSessionStatusInfo['watch'];
+  /** Notifications of this phone. */
+  readonly surface?: HomeSessionStatusInfo['notes'];
   openHome?(id: string): Promise<void>;
   forgetHome?(id: string): Promise<void>;
   controlDevice(target: DeviceTarget, intent: DeviceIntent, value?: unknown): Promise<void>;
@@ -362,6 +364,7 @@ export function ClientLiveHome({
       ...(homes ? { homes } : {}),
       ...(runtime.helpers ? { helpers: runtime.helpers } : {}),
       ...(runtime.wrist ? { watch: runtime.wrist } : {}),
+      ...(runtime.surface ? { notes: runtime.surface } : {}),
     };
 
     if (demoOverride) {

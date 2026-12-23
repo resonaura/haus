@@ -98,6 +98,26 @@ describe('the runtime of the phone', () => {
     expect(runtime.getSnapshot().snapshot?.states).toHaveLength(1);
   });
 
+  it('opens the home when somebody unlocks a phone that started the app in a pocket', async () => {
+    const saved = fakeHome('saved');
+    let locked = true;
+    const { runtime } = setup({
+      homes: {
+        open: async () => {
+          if (locked) throw new Error('locked');
+          return saved.mobile;
+        },
+      },
+    });
+    runtime.setActive(false);
+    await runtime.start();
+    expect(runtime.getSnapshot().session).toBeNull();
+    locked = false;
+    runtime.setActive(true);
+    await vi.waitFor(() => expect(runtime.getSnapshot().session).toMatchObject({ name: 'saved' }));
+    expect(runtime.getSnapshot().error).toBeNull();
+  });
+
   it('keeps a home that cannot be reached, and goes on trying', async () => {
     const away = fakeHome('away', async () => {
       throw new Error('Network request failed');

@@ -192,14 +192,17 @@ export class MobilePersistence {
       .catch(() => undefined)
       .then(async () => {
         const previous = await this.loadSession();
-        const generation = ++this.generation;
-        await this.dependencies.secureStore.remove(this.sessionKey);
-        if (!previous) return;
-        const scope = await this.scopeFor(previous);
-        const store = await this.openCache();
-        if (generation === this.generation) {
+        ++this.generation;
+        try {
+          if (!previous) return;
+          // The session is what names the pictures, so it goes last: an app that is killed here
+          // still finds them the next time.
+          const scope = await this.scopeFor(previous);
+          const store = await this.openCache();
           store.remove(`${CACHE_KEY_PREFIX}${scope}`);
           store.remove(`${LAYOUT_KEY_PREFIX}${scope}`);
+        } finally {
+          await this.dependencies.secureStore.remove(this.sessionKey);
         }
       });
     this.sessionWrite = write;

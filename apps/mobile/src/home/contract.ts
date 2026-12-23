@@ -2,6 +2,7 @@
 
 import type { AssistHelper } from '@haus/client/assist';
 import type { HomeController, HubApi } from '@haus/client/session';
+import type { SurfaceHome } from '@haus/client/surface';
 import type { WristPhoneHome } from '@haus/client/wrist';
 import type { MobileCameras } from './cameras.js';
 
@@ -27,4 +28,6 @@ export interface MobileHome {
   readonly assist?: AssistHelper;
   /** What a watch of this phone needs to know about the home. */
   readonly wrist?: Omit<WristPhoneHome, 'home' | 'name'>;
+  /** What widgets and notifications of this phone need to know about the home. */
+  readonly surface?: Omit<SurfaceHome, 'home' | 'name'>;
 }

@@ -85,6 +85,8 @@ export interface WristAlert {
   readonly id: string;
   readonly title: string;
   readonly text: string;
+  /** Somebody may be in danger: smoke, gas or water. Older watches skip this. */
+  readonly critical?: true;
 }
 
 export interface WristGlance {

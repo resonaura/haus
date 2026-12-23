@@ -11,3 +11,4 @@ export * from './icon-style-panel.js';
 
 export * from './haptics-panel.js';
 export * from './watch-panel.js';
+export * from './notes-panel.js';

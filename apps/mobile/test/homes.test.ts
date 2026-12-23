@@ -81,26 +81,45 @@ const store: SecureKeyValueStore = {
   remove: async (key) => void secure.delete(key),
 };
 
-/** The app as it starts: only what is on the device is left from before. */
-function start() {
+/**
+ * The app as it starts: only what is on the device is left from before. It may be killed by the
+ * system when it wants to write for the time after `writes`, and does nothing any more then.
+ */
+function start(writes = Number.POSITIVE_INFINITY) {
+  let end: () => void = () => undefined;
+  const death = new Promise<void>((resolve) => (end = resolve));
+  const life = { writes, killed: false, death };
+  const gone = () => new Promise<never>(() => undefined);
+  const mayWrite = () => {
+    if (life.writes === 0) {
+      life.killed = true;
+      end();
+    } else life.writes -= 1;
+    return !life.killed;
+  };
+  const device: SecureKeyValueStore = {
+    get: (key) => (life.killed ? gone() : store.get(key)),
+    set: (key, value) => (mayWrite() ? store.set(key, value) : gone()),
+    remove: (key) => (mayWrite() ? store.remove(key) : gone()),
+  };
   const first = new MobilePersistence({
-    secureStore: store,
+    secureStore: device,
     openEncryptedCache: () => ({
       getString: (key) => cache.get(key),
-      set: (key, value) => void cache.set(key, value),
-      remove: (key) => cache.delete(key),
+      set: (key, value) => void (mayWrite() && cache.set(key, value)),
+      remove: (key) => mayWrite() && cache.delete(key),
     }),
     sha256: async (value) => value,
     createEncryptionKey: async () => '0'.repeat(32),
   });
   const managers: MobileHubSessionManager[] = [];
   const homes = new DeviceHomes({
-    saved: new SavedHomes(store),
+    saved: new SavedHomes(device),
     storageFor: (id) => (id === 'first' ? first : first.forHome(id)),
     managerFor: (storage, ended) => {
       const manager = new MobileHubSessionManager({
         storage,
-        fetchFn,
+        fetchFn: (input, init) => (life.killed ? gone() : fetchFn(input, init)),
         now: () => 1_000,
         emit: ({ status, session }) => {
           if (status === 'reauth-required' && !session) ended();
@@ -134,12 +153,17 @@ function start() {
     },
   });
   const pair = async (address: string) => {
-    await expect(homes.pair(address)).rejects.toThrow('pairing_code_required');
+    // The runner waits for every `expect` that is on its way, and one in a killed app never ends.
+    const answer = await homes.pair(address).then(
+      () => 'let in',
+      (error: Error) => error.message,
+    );
+    expect(answer).toBe('pairing_code_required');
     const home = await homes.pair(address, 'ABCD-1234');
     await home.open();
     return home;
   };
-  return { homes, pair };
+  return { homes, pair, life };
 }
 
 const names = async (homes: DeviceHomes) => (await homes.list()).map(({ name }) => name);
@@ -215,6 +239,18 @@ describe('the homes of a phone', () => {
     expect(secrets()).toHaveLength(1);
   });
 
+  it('keeps every home when the phone was locked at the first look', async () => {
+    const before = start();
+    await before.pair('http://elm.test');
+    const { homes, pair } = start();
+    const locked = vi.spyOn(store, 'get').mockRejectedValue(new Error('locked'));
+    await expect(homes.list()).rejects.toThrow('locked');
+    locked.mockRestore();
+    expect(await names(homes)).toEqual(['Elm Street']);
+    await pair('http://lake.test');
+    expect(await names(start().homes)).toEqual(['Elm Street', 'Lake House']);
+  });
+
   it('opens a home whose hub is away from memory', async () => {
     await start().pair('http://elm.test');
     elm.away = true;
@@ -252,6 +288,69 @@ describe('the homes of a phone', () => {
     const { homes } = start();
     expect((await homes.open())?.url).toBe('http://elm.test');
     expect(await homes.list()).toEqual([expect.objectContaining({ id: 'first' })]);
+  });
+
+  describe('when the system kills the app in the middle of a write', () => {
+    /** Kills the app at its first write, at its second and so on, until it gets to the end. */
+    async function everyDeath(
+      work: (app: ReturnType<typeof start>) => Promise<unknown>,
+      after: (homes: DeviceHomes) => Promise<void>,
+    ) {
+      for (let writes = 0; ; writes += 1) {
+        for (const place of [network, secure, cache]) place.clear();
+        for (const { sessions } of [elm, lake]) sessions.clear();
+        network.set('http://elm.test', elm).set('http://lake.test', lake);
+        await start().pair('http://elm.test');
+        const app = start(writes);
+        await Promise.race([work(app), app.life.death]);
+        // What was still on its way when the app died gets nowhere.
+        await new Promise((resolve) => setTimeout(resolve));
+        const again = start();
+        await again.homes.open();
+        await after(again.homes);
+        // Nothing is left of a home that is not on the list.
+        const listed = (await again.homes.list()).length;
+        expect([writes, secrets().length, seen().length <= listed]).toEqual([writes, listed, true]);
+        if (!app.life.killed) return writes;
+      }
+    }
+
+    it('has the home from before, and the new one whole or not at all', async () => {
+      const deaths = await everyDeath(
+        ({ pair }) => pair('http://lake.test'),
+        async (homes) => {
+          expect(await names(homes)).toContain('Elm Street');
+          for (const { id, name } of await homes.list())
+            expect((await homes.open(id))?.name).toBe(name);
+        },
+      );
+      expect(deaths).toBeGreaterThan(3);
+    });
+
+    it('leaves a home whole, or can still leave it', async () => {
+      const deaths = await everyDeath(
+        async ({ pair }) => {
+          const open = await pair('http://lake.test');
+          await open.signOut();
+        },
+        async (homes) => expect(await names(homes)).toContain('Elm Street'),
+      );
+      expect(deaths).toBeGreaterThan(5);
+    });
+
+    it('forgets a home that is not open, or can still forget it', async () => {
+      await everyDeath(
+        async ({ homes, pair }) => {
+          await pair('http://lake.test');
+          const [first] = await homes.list();
+          await homes.forget(first!.id);
+        },
+        async (homes) => {
+          for (const { id } of await homes.list()) await homes.forget(id);
+          expect([secrets(), seen()]).toEqual([[], []]);
+        },
+      );
+    });
   });
 
   it('asks each hub for its own code', async () => {
