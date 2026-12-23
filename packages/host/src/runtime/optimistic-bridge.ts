@@ -9,6 +9,8 @@ import { loadHueSceneArtwork } from '@haus/ha/ui/hue-scenes';
 import type { OptimisticHomeBridge } from '@haus/ha/ui/optimistic-bridge';
 import { RegistryController } from '@haus/ha/ui/registry';
 import type { DiscoveryTask } from '../discovery.js';
+import type { HomeOrders } from '../home/orders.js';
+import { LOOK_ONLY } from '../home/rights.js';
 import type { HubConnection } from '../hub/connection.js';
 import type { NativeEvent, NativeSession } from '../types.js';
 import type { HostHomeState } from './state.js';
@@ -217,6 +219,7 @@ export async function dispatchHostDeviceActions(params: {
   readonly isConnected: () => boolean;
   readonly getGeneration: () => number;
   readonly optimistic: OptimisticHomeBridge;
+  readonly orders: HomeOrders;
   readonly ha?: HomeAssistantConnection;
   readonly hub: HubConnection;
   readonly commitServerSnapshot: (snapshot: Snapshot) => void;
@@ -233,10 +236,11 @@ export async function dispatchHostDeviceActions(params: {
   ) {
     return;
   }
+  if (!current.rights.control) return params.update({ error: LOOK_ONLY });
   if (current.error) params.update({ error: null });
   const generation = params.getGeneration();
   try {
-    await params.optimistic.executeBatch(params.actions);
+    await params.orders.start(params.actions).done;
     if (generation !== params.getGeneration() || params.state().offline || !params.isConnected()) {
       return;
     }

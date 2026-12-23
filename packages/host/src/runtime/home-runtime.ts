@@ -2,6 +2,7 @@
 
 import type { HostMediaManagementPort } from '@haus/core/media';
 import { defaults, type Preferences } from '@haus/core/preferences';
+import { OPTIMISTIC_TIMEOUT_NOTICE } from '@haus/core/optimistic';
 import type { AlertsTransport, CameraPreviewSnapshot } from '@haus/core/transport';
 import type { CredentialStore } from '@haus/ha/native-types';
 import { HomeAssistantConnection } from '@haus/ha/native/connection';
@@ -11,7 +12,6 @@ import type { RegistryController } from '@haus/ha/ui/registry';
 import {
   availableDeviceActions,
   lightAction,
-  updateFavorite,
   type DeviceIntent,
   type DeviceTarget,
 } from '@haus/ha/view/home/actions';
@@ -19,13 +19,14 @@ import type { HttpFetch } from '@haus/ipc/http';
 import { disposeSharedCameraSnapshotWorker } from '@haus/media/camera';
 import { createDiscoveryTask, type DiscoveryTask } from '../discovery.js';
 import type { HubConnectionStore } from '../hub/security/store.js';
+import { HomeOrders } from '../home/orders.js';
+import { FULL_RIGHTS, sameRights } from '../home/rights.js';
 import { HubConnection } from '../hub/connection.js';
 import { observeDesktopOperation } from '../logging/logger.js';
 import type { NativeEvent, NativeSession } from '../types.js';
 import { connectHome, reconnectHome } from './connect.js';
 import {
   createHostCameraHelper,
-  createHostPreferenceSession,
   createHostRuntimePorts,
   handleHaRuntimeEvent,
   readHostCameraSnapshot,
@@ -38,6 +39,7 @@ import {
   routeHostHubEvent,
   runHostServerScan,
 } from './optimistic-bridge.js';
+import { HostPreferences } from './preferences.js';
 import { createHostRuntimeSystem, type HostSystemPorts } from './servers-port.js';
 import {
   createHostScopedFetch,
@@ -48,13 +50,12 @@ import {
   type HostHomeState,
 } from './state.js';
 
-const PREFERENCES_MS = 15_000;
-
 /** A single composition root owns authenticated transport, confirmed facts, and optimistic intent. */
 export class HostHomeRuntime<TBrandIcons = undefined> {
   private readonly connection: HubConnection;
   private readonly ha?: HomeAssistantConnection;
   private readonly optimistic: OptimisticHomeBridge;
+  private readonly orders: HomeOrders;
   private readonly listeners = new Set<() => void>();
   private readonly lifetime = new AbortController();
   private generation = 0;
@@ -67,7 +68,7 @@ export class HostHomeRuntime<TBrandIcons = undefined> {
   private readonly systemAccess: ReturnType<typeof createHostRuntimeSystem>;
   private discovery?: DiscoveryTask;
   private boot?: Promise<void>;
-  private preferenceSync?: ReturnType<typeof createHostPreferenceSession>;
+  private readonly sharedPreferences: HostPreferences;
   private readonly hubLive?: ReturnType<typeof createHostRuntimePorts>['hubLive'];
   private readonly allowSnapshotWorker: boolean;
   private readonly runtimeLabel: string;
@@ -87,12 +88,28 @@ export class HostHomeRuntime<TBrandIcons = undefined> {
     const scopedFetch = createHostScopedFetch(fetchFn, this.lifetime.signal);
     this.localLights = { request: scopedFetch };
     this.optimistic = new OptimisticHomeBridge({
-      send: (action) => this.requestRpc({ type: 'call_service', ...action }),
+      send: (action) => this.orders.send(action),
       onProjectedSnapshot: (snapshot) => this.update({ snapshot }),
-      onNotice: (error) => this.update({ error }),
+      onNotice: (error) => {
+        if (error === OPTIMISTIC_TIMEOUT_NOTICE) this.orders.settle('timed-out');
+        this.update({ error });
+      },
+    });
+    this.orders = new HomeOrders({
+      optimistic: () => this.optimistic,
+      request: this.requestRpc,
+      snapshot: () => this.state.snapshot,
+      notice: (error) => this.update({ error }),
     });
     this.connection = new HubConnection(store, (event) => this.onHubEvent(event), scopedFetch);
     this.connection.capabilities.subscribe((capabilities) => this.update({ capabilities }));
+    this.sharedPreferences = new HostPreferences({
+      state: this.getSnapshot,
+      update: this.update,
+      perform: (failure, operation) => this.perform(failure, operation),
+      optimistic: this.optimistic,
+      connection: this.connection,
+    });
     const openExternal = options.openBrowser;
     if (hasHaCredentialStore(store) && openExternal) {
       this.ha = new HomeAssistantConnection(
@@ -128,7 +145,7 @@ export class HostHomeRuntime<TBrandIcons = undefined> {
       hubConnection: this.connection,
       haConnection: this.ha,
       liveEnabled: this.allowSnapshotWorker,
-      syncPreferences: () => void this.preferenceSync?.sync(),
+      syncPreferences: () => void this.sharedPreferences.sync(),
       onMediaMeters: options.onMediaMeters,
     });
     this.alertsTransport = ports.alertsTransport;
@@ -154,6 +171,10 @@ export class HostHomeRuntime<TBrandIcons = undefined> {
 
   getSnapshot = () => this.state;
   getConfirmedSnapshot = () => this.optimistic.confirmed;
+  /** How each command of this device ended. */
+  get commands() {
+    return this.orders.commands;
+  }
   requestRpc = <T = unknown>(message: Record<string, unknown>): Promise<T> =>
     observeDesktopOperation('haus:request', () =>
       this.state.sessionKind === 'home-assistant' && this.ha
@@ -240,7 +261,7 @@ export class HostHomeRuntime<TBrandIcons = undefined> {
             state: this.getSnapshot,
             update: this.update,
             cancelDiscovery: () => this.discovery?.cancel(),
-            stopPreferenceSync: () => this.stopPreferenceSync(),
+            stopPreferenceSync: () => this.sharedPreferences.stop(),
             loadHome: (session, kind) => this.loadHome(session, kind),
             hub: this.connection,
             ha: this.ha,
@@ -273,7 +294,7 @@ export class HostHomeRuntime<TBrandIcons = undefined> {
 
   disconnect(): Promise<void> {
     return this.perform('The saved session could not be removed.', async () => {
-      this.stopPreferenceSync();
+      this.sharedPreferences.stop();
       this.hubLive?.stop();
       this.optimistic.reset();
       this.update({ offline: true, preferenceStatus: 'offline' });
@@ -317,6 +338,7 @@ export class HostHomeRuntime<TBrandIcons = undefined> {
       isConnected: () => this.activeConnected,
       getGeneration: () => this.generation,
       optimistic: this.optimistic,
+      orders: this.orders,
       ha: this.ha,
       hub: this.connection,
       commitServerSnapshot: this.commitServerSnapshot,
@@ -338,29 +360,22 @@ export class HostHomeRuntime<TBrandIcons = undefined> {
     });
   }
   setLightGrouping = (autoGroupLights: boolean) =>
-    this.updateSharedPreferences({ autoGroupLights }, 'Could not update light grouping.');
+    this.sharedPreferences.save({ autoGroupLights }, 'Could not update light grouping.');
   savePreferences = (patch: Partial<Preferences>) =>
-    this.updateSharedPreferences(patch, 'Could not save desktop preferences.');
+    this.sharedPreferences.save(patch, 'Could not save desktop preferences.');
   resetSeparatedLightGroups = () =>
-    this.updateSharedPreferences(
+    this.sharedPreferences.save(
       { disabledLightGroups: [] },
       'Could not reset separated light groups.',
     );
-  setFavorite(id: string, favorite: boolean): Promise<void> {
-    return this.perform('Could not update favorites.', async () => {
-      const { snapshot, preferences } = this.state;
-      if (!snapshot || !this.canSyncPreferences()) return;
-      const next = updateFavorite(snapshot, preferences, id, favorite);
-      if (!next) return;
-      this.update({ preferences: next });
-      await this.preferenceSync?.sync();
-    });
-  }
+  setFavorite = (id: string, favorite: boolean): Promise<void> =>
+    this.sharedPreferences.setFavorite(id, favorite);
   dispose(): void {
     this.generation++;
+    this.commands.abandon();
     this.optimistic.dispose();
     this.discovery?.cancel();
-    this.stopPreferenceSync();
+    this.sharedPreferences.stop();
     this.hubLive?.stop();
     this.systemAccess.terminal.closeAll();
     this.connection.dispose();
@@ -369,21 +384,6 @@ export class HostHomeRuntime<TBrandIcons = undefined> {
     this.lifetime.abort();
     this.listeners.clear();
   }
-  private canSyncPreferences(): boolean {
-    const { offline, preferenceStatus, sessionKind } = this.state;
-    return (
-      !offline &&
-      (sessionKind !== 'haus-hub' || Boolean(preferenceStatus === 'synced' && this.preferenceSync))
-    );
-  }
-  private updateSharedPreferences(patch: Partial<Preferences>, failure: string): Promise<void> {
-    return this.perform(failure, async () => {
-      if (!this.canSyncPreferences()) return;
-      this.update({ preferences: { ...this.state.preferences, ...patch } });
-      await this.preferenceSync?.sync();
-    });
-  }
-
   private loadHome(session: NativeSession, kind: 'haus-hub' | 'home-assistant'): Promise<void> {
     return loadHostHomeSession({
       session,
@@ -392,7 +392,7 @@ export class HostHomeRuntime<TBrandIcons = undefined> {
       hub: this.connection,
       optimistic: this.optimistic,
       getPreferences: () => this.state.preferences,
-      syncPreferences: () => this.startPreferenceSync().sync(),
+      syncPreferences: () => this.sharedPreferences.start(),
       commitSnapshot: this.commitServerSnapshot,
       update: this.update,
       markOffline: this.markOffline,
@@ -415,7 +415,7 @@ export class HostHomeRuntime<TBrandIcons = undefined> {
       onPublishHome: this.publishHome,
       onSecurityUpdate: (hubSecurity) => this.update({ hubSecurity }),
       onProjected: (snapshot) => this.update({ snapshot, offline: false }),
-      onSyncPreferences: () => void this.preferenceSync?.sync(),
+      onSyncPreferences: () => void this.sharedPreferences.sync(),
     });
   }
 
@@ -438,7 +438,7 @@ export class HostHomeRuntime<TBrandIcons = undefined> {
     const snapshot = this.connection.currentHome();
     if (!snapshot) return;
     this.commitServerSnapshot(snapshot, { offline: false });
-    if (!this.preferenceSync) void this.startPreferenceSync().sync();
+    if (!this.sharedPreferences.running) void this.sharedPreferences.start();
   };
 
   private commitServerSnapshot = (snapshot: Snapshot, extra?: Partial<HostHomeState>): void => {
@@ -454,26 +454,6 @@ export class HostHomeRuntime<TBrandIcons = undefined> {
     this.update({ offline: true, snapshot: this.optimistic.reset(), ...(error ? { error } : {}) });
   };
 
-  private startPreferenceSync() {
-    if (this.preferenceSync) return this.preferenceSync;
-    this.preferenceSync = createHostPreferenceSession({
-      getPreferences: () => this.state.preferences,
-      applyPreferences: (preferences) => {
-        this.optimistic.hydrateLightMemory(this.state.session?.url, preferences);
-        const snapshot = this.optimistic.confirmed ? this.optimistic.project() : undefined;
-        this.update({ preferences, ...(snapshot !== undefined ? { snapshot } : {}) });
-      },
-      connection: this.connection,
-      onStatus: (preferenceStatus) => this.update({ preferenceStatus }),
-      intervalMs: PREFERENCES_MS,
-    });
-    return this.preferenceSync;
-  }
-
-  private stopPreferenceSync(): void {
-    this.preferenceSync?.stop();
-    this.preferenceSync = undefined;
-  }
   private async perform(message: string, operation: () => Promise<void>): Promise<void> {
     if (this.state.busy) return;
     this.update({ busy: true, error: null });
@@ -493,7 +473,13 @@ export class HostHomeRuntime<TBrandIcons = undefined> {
       this.generation++;
       this.optimistic.reset(patch.session === null);
     }
-    this.state = { ...this.state, ...patch };
+    // A role can change while a home is open. Home Assistant asks for none.
+    const hub = (patch.sessionKind ?? this.state.sessionKind) === 'haus-hub';
+    const rights =
+      hub && (patch.session ?? this.state.session) ? this.connection.rights : FULL_RIGHTS;
+    const kept = sameRights(rights, this.state.rights) ? this.state.rights : rights;
+    this.state = { ...this.state, ...patch, rights: kept };
+    if (patch.snapshot) this.orders.settle('confirmed');
     for (const listener of this.listeners) listener();
   };
 }

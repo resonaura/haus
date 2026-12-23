@@ -12,7 +12,7 @@ interface DeferredCommand {
   reject(error: unknown): void;
 }
 
-function createMockHubFetch() {
+function createMockHubFetch(role = 'admin') {
   const endpointStates: Record<string, Record<string, unknown>> = {
     'lamp-a-ep': { state: 'off', brightness: 100 },
     'lamp-b-ep': { state: 'off', brightness: 100 },
@@ -43,7 +43,7 @@ function createMockHubFetch() {
           homeId: 'home-1',
           clientId: 'gpui-test',
           clientName: 'Haus Desktop',
-          clientRole: 'admin',
+          clientRole: role,
           issuedAt: 1_000,
           expiresAt: Date.now() + 3_600_000,
           state: 'active',
@@ -260,6 +260,47 @@ describe('GPUIX native desktop optimistic device state', () => {
       ).toBe('off');
       expect(runtime.getSnapshot().offline).toBe(false);
       expect(runtime.getSnapshot().error).toMatch(/could not be confirmed/);
+    } finally {
+      runtime.dispose();
+    }
+  });
+
+  it('knows how a command ended, as the web and the phone do', async () => {
+    const { fetchFn, pendingCommands } = createMockHubFetch();
+    const runtime = new GpuiHomeRuntime(createSavedHubStore(), fetchFn);
+    const phases = () => runtime.commands.getSnapshot().map(({ phase }) => phase);
+    try {
+      await runtime.start();
+      const lampId = runtime.getSnapshot().snapshot!.states[0]!.entity_id;
+      const followed = runtime.controlDevice(lampId, 'toggle');
+      await vi.waitFor(() => expect(pendingCommands).toHaveLength(1));
+      expect(phases()).toEqual(['transmitted']);
+      pendingCommands[0]!.resolve();
+      await followed;
+      expect(phases()).toEqual(['confirmed']);
+
+      // The line broke after the request had left: the lamp may have turned, and nobody asks twice.
+      const lost = runtime.controlDevice(lampId, 'toggle');
+      await vi.waitFor(() => expect(pendingCommands).toHaveLength(2));
+      pendingCommands[1]!.reject(new TypeError('fetch failed'));
+      await lost;
+      expect(phases()).toEqual(['confirmed', 'uncertain']);
+      expect(pendingCommands).toHaveLength(2);
+    } finally {
+      runtime.dispose();
+    }
+  });
+
+  it('leaves the look of the home to those whom the hub lets change it', async () => {
+    const { fetchFn } = createMockHubFetch('member');
+    const runtime = new GpuiHomeRuntime(createSavedHubStore(), fetchFn);
+    try {
+      await runtime.start();
+      expect(runtime.getSnapshot().rights).toEqual({
+        control: true,
+        personalize: true,
+        administer: false,
+      });
     } finally {
       runtime.dispose();
     }

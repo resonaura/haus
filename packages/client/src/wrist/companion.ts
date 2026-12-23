@@ -15,7 +15,7 @@ import {
 } from '@haus/core/wrist';
 import { wristCommand, wristGlance, type WristHome } from '@haus/ha/view/home/wrist';
 import type { HomeController } from '../session/controller.js';
-import type { CommandPhase } from '../session/ledger.js';
+import type { CommandPhase } from '@haus/host/home/ledger';
 
 /** How the phone reaches its watches: WatchConnectivity or the Data Layer. */
 export interface WristLink {
