@@ -32,3 +32,6 @@ firmware/**/.esphome/
 # Owner working notes (may hold local network details)
 docs/1412.md
 docs/HAUS-KGX-CLIENT-MASTER.md
+
+# What SwiftPM builds of the watch app.
+.build/
