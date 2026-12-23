@@ -47,6 +47,10 @@ const checks: readonly (readonly [string, boolean])[] = [
   ['names the headsets', manifest.includes('quest2|questpro|quest3|quest3s|vrglasses')],
   ['is a panel and not a place', !manifest.includes('com.oculus.intent.category.VR')],
   ['says how large the panel is', /E: layout[\s\S]*?defaultWidth[^\n]*1024/.test(manifest)],
+  [
+    'is not looked through for faults',
+    /gwpAsanMode\([^)]*\)=(\(type 0x10\))?(0x)?0\b/.test(manifest),
+  ],
   ['needs nothing of Google Play', !/com\.google\.(android\.gms|firebase)/.test(manifest)],
 ];
 const faults = [

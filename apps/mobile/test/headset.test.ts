@@ -90,6 +90,7 @@ describe('the Android project for Horizon OS', () => {
     const [activity] = application?.activity ?? [];
     expect(manifest.$).toHaveProperty(['android:installLocation'], 'auto');
     expect(application).toMatchObject({
+      $: { 'android:gwpAsanMode': 'never' },
       'meta-data': [
         {
           $: {
