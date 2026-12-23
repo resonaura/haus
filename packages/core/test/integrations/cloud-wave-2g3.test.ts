@@ -123,11 +123,13 @@ describe('Wave 2G.3 shared cloud contracts, matrix, security & resilience', () =
     expect(quota.getStats().consecutiveFailures).toBe(0);
 
     const redacted = redactCloudSecrets(
-      'err access_token=tok_secret_12345 refresh_token: "ref_abc987" Authorization: Bearer xyz123456 user_code=MyCode99',
+      'err access_token=tok_secret_12345 {"refresh_token":"ref_abc987","Govee-API-Key":"gk_99"} Authorization: Bearer xyz123456 Authorization: Basic dXNlcjpwYXNz user_code=MyCode99',
     );
     expect(redacted).not.toContain('tok_secret_12345');
     expect(redacted).not.toContain('ref_abc987');
+    expect(redacted).not.toContain('gk_99');
     expect(redacted).not.toContain('xyz123456');
+    expect(redacted).not.toContain('dXNlcjpwYXNz');
     expect(redacted).not.toContain('MyCode99');
   });
 

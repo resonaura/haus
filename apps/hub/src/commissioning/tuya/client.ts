@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import {
   ProviderQuotaTracker,
   assertSecureCloudEndpoint,
+  redactCloudSecrets,
   resolveTuyaAuthProvider,
   type CloudVerificationStatus,
   type TuyaAuthMode,
@@ -58,11 +59,8 @@ export function normalizeTuyaEndpoint(
 ): string {
   const trimmed = (raw ?? '').trim().replace(/\/+$/, '');
   if (!trimmed) return TUYA_DEFAULT_AUTH_BASE_URL;
-  const candidate =
-    trimmed.startsWith('https://') || trimmed.startsWith('http://') ? trimmed : `https://${trimmed}`;
-  return assertSecureCloudEndpoint(candidate, {
-    allowLoopbackHttp: options?.allowLoopbackHttp,
-  });
+  const candidate = trimmed.includes('://') ? trimmed : `https://${trimmed}`;
+  return assertSecureCloudEndpoint(candidate, { allowLoopbackHttp: options?.allowLoopbackHttp });
 }
 
 function asString(value: unknown): string | undefined {
@@ -103,22 +101,21 @@ export class TuyaClient {
   constructor(options: TuyaClientOptions = {}) {
     const env = options.env ?? process.env;
     const isProd = env.NODE_ENV === 'production';
-    const mode: TuyaAuthMode =
-      options.authMode ?? (options.requireHausClientId || isProd ? 'production' : 'development');
+    const mode: TuyaAuthMode = options.authMode ?? (options.requireHausClientId || isProd ? 'production' : 'development');
     this.authPolicy = resolveTuyaAuthProvider({
       mode,
       hausClientId: options.clientId ?? env.HAUS_TUYA_CLIENT_ID,
       hausSchema: options.schema ?? env.HAUS_TUYA_SCHEMA,
-      devClientId: mode === 'development' ? (options.clientId ?? env.HAUS_TUYA_DEV_CLIENT_ID ?? TUYA_CLIENT_ID) : undefined,
+      devClientId: mode === 'development' ? (options.clientId ?? env.HAUS_TUYA_DEV_CLIENT_ID) : undefined,
       devSchema: mode === 'development' ? (options.schema ?? env.HAUS_TUYA_DEV_SCHEMA ?? TUYA_SCHEMA) : undefined,
     });
     this.enforceAuthorization = mode === 'production';
-    this.allowInsecureLoopback = options.allowInsecureLoopback ?? false;
+    this.allowInsecureLoopback = mode === 'development' && Boolean(options.allowInsecureLoopback);
     this.fetchFn = options.fetchFn ?? globalThis.fetch.bind(globalThis);
     this.authBaseUrl = normalizeTuyaEndpoint(options.authBaseUrl ?? TUYA_DEFAULT_AUTH_BASE_URL, {
       allowLoopbackHttp: this.allowInsecureLoopback,
     });
-    this.clientId = this.authPolicy.clientId ?? options.clientId ?? TUYA_CLIENT_ID;
+    this.clientId = this.authPolicy.clientId ?? '';
     this.schema = this.authPolicy.schema ?? options.schema ?? TUYA_SCHEMA;
     this.timeoutMs = options.timeoutMs ?? 15_000;
   }
@@ -144,7 +141,7 @@ export class TuyaClient {
     url.searchParams.set('schema', this.schema);
 
     try {
-      const res = await this.fetchFn(url.toString(), { method: 'POST', signal: AbortSignal.timeout(this.timeoutMs) });
+      const res = await this.fetchFn(url.toString(), { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(this.timeoutMs) });
       const payload = (await res.json()) as unknown;
       if (!isRecord(payload)) return { success: false, code: res.status || 'invalid_response', msg: 'Invalid Tuya response' };
       if (payload.success === true && isRecord(payload.result) && typeof payload.result.qrcode === 'string') {
@@ -156,13 +153,13 @@ export class TuyaClient {
           typeof payload.code === 'string' || typeof payload.code === 'number'
             ? payload.code
             : res.status,
-        msg: asString(payload.msg) ?? `HTTP ${res.status}`,
+        msg: redactCloudSecrets(asString(payload.msg) ?? `HTTP ${res.status}`),
       };
     } catch (err) {
       return {
         success: false,
         code: 'cannot_connect',
-        msg: err instanceof Error ? err.message : 'Network error',
+        msg: redactCloudSecrets(err instanceof Error ? err.message : 'Network error'),
       };
     }
   }
@@ -186,6 +183,7 @@ export class TuyaClient {
     try {
       const res = await this.fetchFn(url.toString(), {
         method: 'GET',
+        redirect: 'error',
         signal: AbortSignal.timeout(this.timeoutMs),
       });
       const payload = (await res.json()) as unknown;
@@ -251,6 +249,9 @@ export class TuyaClient {
     credentials: TuyaStoredCredentials,
     onTokenRefreshed?: (next: TuyaStoredCredentials) => Promise<void> | void,
   ): TuyaApiSession {
+    if (this.enforceAuthorization && !this.authPolicy.authorized) {
+      throw new Error('tuya_authorization_required');
+    }
     return new TuyaApiSession(
       this.fetchFn,
       this.clientId,
@@ -444,6 +445,7 @@ export class TuyaApiSession {
 
     const res = await this.fetchFn(url.toString(), {
       method,
+      redirect: 'error',
       headers,
       ...(serializedBody !== undefined ? { body: serializedBody } : {}),
       signal: AbortSignal.timeout(this.timeoutMs),
@@ -469,7 +471,7 @@ export class TuyaApiSession {
     if (payload.success !== true) {
       const code = payload.code ?? 'error';
       const msg = asString(payload.msg) ?? 'Unknown error';
-      throw new Error(`tuya_api_error:${code}:${msg}`);
+      throw new Error(`tuya_api_error:${code}:${redactCloudSecrets(msg)}`);
     }
 
     let decoded: unknown = payload.result;

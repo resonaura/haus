@@ -61,6 +61,15 @@ export interface XiaomiOAuthFlowSession {
   consumed: boolean;
 }
 
+function safeStringEqual(a: string, b: string): boolean {
+  const max = Math.max(a.length, b.length);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < max; i += 1) {
+    diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+  }
+  return diff === 0;
+}
+
 export function createXiaomiOAuthFlow(params: {
   readonly flowId: string;
   readonly state: string;
@@ -73,8 +82,15 @@ export function createXiaomiOAuthFlow(params: {
   if (!isXiaomiMarketAllowed(params.countryCode)) {
     throw new Error(`xiaomi_market_excluded:${params.countryCode}`);
   }
+  if (!XIAOMI_CLOUD_REGIONS.includes(params.region)) {
+    throw new Error(`xiaomi_invalid_region:${params.region}`);
+  }
   if (!params.state.trim() || !params.userId.trim()) {
     throw new Error('xiaomi_oauth_invalid_binding');
+  }
+  const ttlMs = params.ttlMs ?? 5 * 60_000;
+  if (!Number.isFinite(ttlMs) || ttlMs <= 0) {
+    throw new Error('xiaomi_oauth_invalid_ttl');
   }
   const now = params.nowMs ?? Date.now();
   return {
@@ -84,7 +100,7 @@ export function createXiaomiOAuthFlow(params: {
     region: params.region,
     ...(params.countryCode ? { countryCode: params.countryCode.trim().toUpperCase() } : {}),
     createdAtMs: now,
-    expiresAtMs: now + (params.ttlMs ?? 5 * 60_000),
+    expiresAtMs: now + ttlMs,
     cancelled: false,
     consumed: false,
   };
@@ -96,17 +112,21 @@ export function validateXiaomiOAuthCallback(
     readonly state: string;
     readonly userId: string;
     readonly region?: XiaomiCloudRegion;
+    readonly countryCode?: string;
     readonly nowMs?: number;
   },
 ): { readonly ok: true } | { readonly ok: false; readonly reason: string } {
   if (session.cancelled) return { ok: false, reason: 'flow_cancelled' };
   if (session.consumed) return { ok: false, reason: 'callback_replayed' };
   const now = callback.nowMs ?? Date.now();
-  if (now > session.expiresAtMs) return { ok: false, reason: 'flow_expired' };
+  if (now < session.createdAtMs || now > session.expiresAtMs) return { ok: false, reason: 'flow_expired' };
   if (callback.userId !== session.userId) return { ok: false, reason: 'user_mismatch' };
-  if (callback.state !== session.state) return { ok: false, reason: 'state_mismatch' };
+  if (!safeStringEqual(callback.state, session.state)) return { ok: false, reason: 'state_mismatch' };
   if (callback.region && callback.region !== session.region) {
     return { ok: false, reason: 'region_mismatch' };
+  }
+  if (!isXiaomiMarketAllowed(callback.countryCode)) {
+    return { ok: false, reason: 'market_excluded' };
   }
   session.consumed = true;
   return { ok: true };

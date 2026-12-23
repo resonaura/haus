@@ -82,50 +82,79 @@ describe('Wave 2G.3 Tuya security, QR lifecycle & rate-limit simulator', () => {
       flowId: 'f1',
       domain: 'tuya',
       source: 'user',
-      options: {},
+      options: { domain: 'tuya', homeId: 'h1', userId: 'user-1' },
     });
     expect(startStep?.stepId).toBe('user');
     const sessionBase = (step: NonNullable<typeof startStep>): IntegrationFlowSession => ({
       flowId: 'f1',
       handler: 'tuya',
       source: 'user',
+      homeId: 'h1',
+      userId: 'user-1',
       currentStep: step,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+      history: [],
+      context: {},
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
     });
 
     const scan1 = await handler.submit(sessionBase(startStep!), {
+      flowId: 'f1',
+      homeId: 'h1',
+      userId: 'user-1',
       stepId: 'user',
       values: { user_code: 'Code1' },
     });
     expect(scan1?.stepId).toBe('scan');
-    // Bind session to user-1 and verify cross-user submission is rejected.
-    flowStates.set('f1', { ...flowStates.get('f1')!, userId: 'user-1' });
+    // Verify cross-user submission (via authenticated submission.userId) is rejected AND invalidates flow.
     const crossUser = await handler.submit(sessionBase(scan1!), {
+      flowId: 'f1',
+      homeId: 'h1',
+      userId: 'user-2',
       stepId: 'scan',
-      values: { userId: 'user-2' },
+      values: {},
     });
     expect(crossUser?.descriptionPlaceholders?.code).toBe('user_mismatch');
+    expect(flowStates.has('f1')).toBe(false);
+
+    // Restart clean flow to verify regenerate, expiry, and cancel.
+    const scanFresh = await handler.submit(sessionBase(startStep!), {
+      flowId: 'f1',
+      homeId: 'h1',
+      userId: 'user-1',
+      stepId: 'user',
+      values: { user_code: 'Code1' },
+    });
+    expect(scanFresh?.stepId).toBe('scan');
 
     // Explicit regenerate refreshes QR without losing userCode.
-    const scan2 = await handler.submit(sessionBase(scan1!), {
+    const scan2 = await handler.submit(sessionBase(scanFresh!), {
+      flowId: 'f1',
+      homeId: 'h1',
+      userId: 'user-1',
       stepId: 'scan',
       values: { regenerate: true },
     });
     expect(scan2?.stepId).toBe('scan');
-    expect(qrSeq).toBe(2);
+    expect(qrSeq).toBe(3);
 
     // Expired QR forces refresh instead of polling stale token.
     flowStates.set('f1', { ...flowStates.get('f1')!, qrIssuedAt: Date.now() - 10 * 60_000 });
     const expired = await handler.submit(sessionBase(scan2!), {
+      flowId: 'f1',
+      homeId: 'h1',
+      userId: 'user-1',
       stepId: 'scan',
       values: {},
     });
     expect(expired?.descriptionPlaceholders?.code).toBe('qr_expired');
-    expect(qrSeq).toBe(3);
+    expect(qrSeq).toBe(4);
 
     // Explicit cancel deletes pending state.
     const cancelled = await handler.submit(sessionBase(expired!), {
+      flowId: 'f1',
+      homeId: 'h1',
+      userId: 'user-1',
       stepId: 'scan',
       values: { cancel: true },
     });

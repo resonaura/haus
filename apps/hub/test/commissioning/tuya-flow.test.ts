@@ -239,7 +239,10 @@ describe('Tuya live QR auth, encrypted token store, and cloud device sync', () =
     const home1 = new StandaloneHomeService(undefined, tx1);
     await home1.onModuleInit();
     const tuya1 = new HubTuyaService(home1, tx1);
-    tuya1.configureForTesting({ clientOptions: { fetchFn: fakeFetch }, cipherSecret: 'test-key-1' });
+    tuya1.configureForTesting({
+      clientOptions: { fetchFn: fakeFetch, authMode: 'development', clientId: TUYA_CLIENT_ID },
+      cipherSecret: 'test-key-1',
+    });
     const entries1 = new HubIntegrationEntryService(home1, tx1, undefined, tuya1);
     await entries1.onModuleInit();
     const comm1 = new CommissioningService(mockHomekit, undefined, undefined, entries1);
@@ -351,7 +354,10 @@ describe('Tuya live QR auth, encrypted token store, and cloud device sync', () =
     const home2 = new StandaloneHomeService(undefined, tx2);
     await home2.onModuleInit();
     const tuya2 = new HubTuyaService(home2, tx2);
-    tuya2.configureForTesting({ clientOptions: { fetchFn: fakeFetch }, cipherSecret: 'test-key-1' });
+    tuya2.configureForTesting({
+      clientOptions: { fetchFn: fakeFetch, authMode: 'development', clientId: TUYA_CLIENT_ID },
+      cipherSecret: 'test-key-1',
+    });
     const entries2 = new HubIntegrationEntryService(home2, tx2, undefined, tuya2);
     await entries2.onModuleInit();
     await tuya2.flushSyncs();
