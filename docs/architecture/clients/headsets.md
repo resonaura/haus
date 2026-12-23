@@ -18,17 +18,18 @@ The documentation was read on 2026-12-23. Read it again before an upload to a st
 What the finished app says, and where Meta asks for it. `apps/mobile/e2e/manifest.ts` reads it from
 the APK in CI, because libraries add permissions and services of their own.
 
-| In the app                                                | Why                                                             |
-| --------------------------------------------------------- | --------------------------------------------------------------- |
-| `minSdkVersion` 32, `targetSdkVersion` of Expo (36)       | [Release manifest][release]: 29–34, and 34–37 for a panel       |
-| `com.oculus.supportedDevices` with every current headset  | [Release manifest][release]. Others run it in a compatible mode |
-| `headtracking` with `required="false"`                    | [Release manifest][release]: a panel does not need it           |
-| `installLocation="auto"`, `excludeFromRecents="true"`     | [Release manifest][release]                                     |
-| `<layout>` 1024 × 640 dp, at least 360 × 500 dp           | [Panels][panels]. The pages are made for 360 dp and wider       |
-| No `com.oculus.intent.category.VR`                        | [Manifest][manifest]: with it, the app is a place and no panel  |
-| No Google Play services and no Firebase                   | [Porting][port]: Horizon OS has none                            |
-| No `SYSTEM_ALERT_WINDOW`                                  | [Prohibited][prohibited]: the upload fails                      |
-| No microphone, recording, notifications, storage, wake-up | [Asked about in the review][review], and of no use here         |
+| In the app                                                | Why                                                                                |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `minSdkVersion` 32, `targetSdkVersion` of Expo (36)       | [Release manifest][release]: 29–34, and 34–37 for a panel                          |
+| `com.oculus.supportedDevices` with every current headset  | [Release manifest][release]. Others run it in a compatible mode                    |
+| `headtracking` with `required="false"`                    | [Release manifest][release]: a panel does not need it                              |
+| `installLocation="auto"`, `excludeFromRecents="true"`     | [Release manifest][release]                                                        |
+| `<layout>` 1024 × 640 dp, at least 360 × 500 dp           | [Panels][panels]. The pages are made for 360 dp and wider                          |
+| No `com.oculus.intent.category.VR`                        | [Manifest][manifest]: with it, the app is a place and no panel                     |
+| No Google Play services and no Firebase                   | [Porting][port]: Horizon OS has none                                               |
+| No `SYSTEM_ALERT_WINDOW`                                  | [Prohibited][prohibited]: the upload fails                                         |
+| No `WAKE_LOCK`, which the video player would bring        | [Asked about in the review][review]. The player checks for it and plays without it |
+| No microphone, recording, notifications, storage, wake-up | [Asked about in the review][review], and of no use here                            |
 
 - **Left out:** widgets, the watch, notifications, background work and `haus-audio`. The app sends
   no voice yet, so a headset would be asked for a microphone that does nothing. It may come back

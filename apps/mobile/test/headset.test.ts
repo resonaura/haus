@@ -58,18 +58,20 @@ describe('the build for Meta Quest', () => {
     expect(plugins).not.toMatch(/notifications|background|apple-targets|haus-audio/);
   });
 
-  it('asks neither to listen, nor to record, nor to draw over others', async () => {
+  it('asks not to listen, to record, to draw over others or to stay awake', async () => {
     const { android: build } = await load({ EXPO_QUEST: '1' });
     expect(build?.permissions).toEqual([]);
     expect(build?.blockedPermissions).toEqual(
       expect.arrayContaining([
         ...app.expo.android.permissions,
         'android.permission.SYSTEM_ALERT_WINDOW',
+        'android.permission.WAKE_LOCK',
       ]),
     );
   });
 
-  it('takes `name.quest.ts` only for a headset', () => {
+  // The first of these to run loads all of Metro, which takes seconds from a slow disk.
+  it('takes `name.quest.ts` only for a headset', { timeout: 30_000 }, () => {
     expect(extensions({ EXPO_QUEST: '1' })[0]).toBe('quest.ts');
     expect(extensions({ EXPO_TV: '1' })).not.toContain('quest.ts');
     expect(extensions({}).filter((name) => /^(quest|tv)\./.test(name))).toEqual([]);

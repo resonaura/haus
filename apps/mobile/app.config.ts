@@ -14,14 +14,18 @@ const PHONE_PERMISSIONS = [
 ];
 
 /**
- * What a headset has no use for either. The template of Expo asks for the last three, and an app
- * that wants to draw over others is not let into the store of Meta.
+ * What a headset has no use for either. The template of Expo asks for the first three, and an app
+ * that wants to draw over others is not let into the store of Meta. Libraries ask for the last two:
+ * the headset itself decides when to sleep, and the video player asks before it takes the lock and
+ * plays without it; there is no Google Play to say where an app was installed from.
  */
 const HEADSET_PERMISSIONS = [
   ...PHONE_PERMISSIONS,
   'android.permission.SYSTEM_ALERT_WINDOW',
   'android.permission.READ_EXTERNAL_STORAGE',
   'android.permission.WRITE_EXTERNAL_STORAGE',
+  'android.permission.WAKE_LOCK',
+  'com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE',
 ];
 /** Plugins for widgets, watches, notifications and the sound of a phone. */
 const PHONE_PLUGINS = new Set([
