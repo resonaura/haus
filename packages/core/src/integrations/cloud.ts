@@ -36,10 +36,23 @@ export type CloudExecutionOwner = 'hub' | 'helper' | 'nano-lan';
 /** Country-level market exclusions (independent of cloud server regions and UI languages). */
 export const EXCLUDED_CLOUD_MARKETS: ReadonlySet<string> = new Set(['RU', 'KP']);
 
-/** Returns false only for explicitly excluded markets (RU, KP); preserves all other countries and UI languages. */
+const EXCLUDED_ALPHA3: ReadonlySet<string> = new Set(['RUS', 'PRK']);
+
+/**
+ * Returns false only for explicitly excluded markets (RU/RUS/ru-RU, KP/PRK/ko-KP);
+ * preserves all other countries and bare UI language codes (e.g., 'ru', 'ko').
+ */
 export function isCloudMarketAllowed(countryCode: string | undefined): boolean {
   if (!countryCode) return true;
-  return !EXCLUDED_CLOUD_MARKETS.has(countryCode.trim().toUpperCase());
+  const norm = countryCode.trim().toUpperCase().replace(/_/g, '-');
+  if (!norm) return true;
+  if (EXCLUDED_CLOUD_MARKETS.has(norm) || EXCLUDED_ALPHA3.has(norm)) return false;
+  const parts = norm.split('-');
+  if (parts.length >= 2) {
+    const regionPart = parts[parts.length - 1]!;
+    if (EXCLUDED_CLOUD_MARKETS.has(regionPart) || EXCLUDED_ALPHA3.has(regionPart)) return false;
+  }
+  return true;
 }
 
 /** Validates HTTPS cloud endpoints; plain HTTP is permitted only when loopback simulation is explicitly enabled. */
@@ -48,12 +61,22 @@ export function assertSecureCloudEndpoint(
   options: { readonly allowLoopbackHttp?: boolean } = {},
 ): string {
   const trimmed = rawUrl.trim().replace(/\/+$/, '');
+  if (trimmed.includes('\\')) {
+    throw new Error('insecure_cloud_endpoint:backslash_not_allowed');
+  }
   const parsed = new URL(trimmed);
-  if (parsed.protocol === 'https:') return trimmed;
+  if (parsed.username || parsed.password) {
+    throw new Error('insecure_cloud_endpoint:userinfo_not_allowed');
+  }
+  if (parsed.search || parsed.hash) {
+    throw new Error('insecure_cloud_endpoint:query_or_hash_not_allowed');
+  }
+  const cleanPath = parsed.pathname === '/' ? '' : parsed.pathname.replace(/\/+$/, '');
+  if (parsed.protocol === 'https:') return `${parsed.origin}${cleanPath}`;
   if (parsed.protocol === 'http:' && options.allowLoopbackHttp) {
     const host = parsed.hostname.toLowerCase();
     if (host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]') {
-      return trimmed;
+      return `${parsed.origin}${cleanPath}`;
     }
   }
   throw new Error(`insecure_cloud_endpoint:${parsed.protocol}//${parsed.hostname}`);
@@ -221,17 +244,21 @@ export class EchoDeduplicator {
 }
 
 const SECRET_PATTERNS: readonly RegExp[] = [
-  /(authorization\s*[:=]\s*["']?bearer\s+)[A-Za-z0-9._~+/=-]{4,}/gi,
-  /(bearer\s+)[A-Za-z0-9._~+/=-]{4,}/gi,
-  /(access_?token|refresh_?token|api[-_]?key|govee-api-key|authorization|user_?code|client_?secret|local_?key|password)(\s*[:=]\s*["']?)([A-Za-z0-9._~+/=-]{4,})/gi,
+  /((?:["']?authorization["']?)\s*[:=]\s*["']?(?:bearer|basic)\s+)[^"',\r\n}]+/gi,
+  /(bearer\s+|basic\s+)[^\s"',\r\n}]+/gi,
+  /(["']?(?:access_?token|refresh_?token|api[-_]?key|govee-api-key|authorization|user_?code|client_?secret|local_?key|password|x-token|x-sign|x-appkey|encdata|qrcode|ssecurity|servicetoken|passtoken|set-cookie|cookie|psk)["']?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,&"'}]+)/gi,
 ];
 
-/** Redacts cloud credentials, tokens, user codes, and API keys from logs/errors/UI diagnostics. */
+/** Redacts cloud credentials, tokens, user codes, auth headers, and API keys from logs/errors/UI diagnostics. */
 export function redactCloudSecrets(input: string): string {
   let out = input;
   out = out.replace(SECRET_PATTERNS[0]!, '$1[REDACTED]');
   out = out.replace(SECRET_PATTERNS[1]!, '$1[REDACTED]');
-  out = out.replace(SECRET_PATTERNS[2]!, '$1$2[REDACTED]');
+  out = out.replace(SECRET_PATTERNS[2]!, (_m, prefix: string, val: string) => {
+    if (val.startsWith('"') && val.endsWith('"')) return `${prefix}"[REDACTED]"`;
+    if (val.startsWith("'") && val.endsWith("'")) return `${prefix}'[REDACTED]'`;
+    return `${prefix}[REDACTED]`;
+  });
   return out;
 }
 

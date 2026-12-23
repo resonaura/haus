@@ -274,6 +274,7 @@ export class HausGoveeCore {
     this.quota.recordAttempt(nowMs);
     const res = await this.options.fetchFn(`${this.cloudBaseUrl}/router/api/v1/user/devices`, {
       method: 'GET',
+      redirect: 'error',
       headers: { 'Govee-API-Key': this.apiKey, Accept: 'application/json' },
     });
     if (res.status === 429) {
@@ -361,6 +362,7 @@ export class HausGoveeCore {
       try {
         const res = await this.options.fetchFn(`${this.cloudBaseUrl}/router/api/v1/device/control`, {
           method: 'POST',
+          redirect: 'error',
           headers: {
             'Govee-API-Key': this.apiKey,
             'Content-Type': 'application/json',

@@ -142,13 +142,14 @@ export function createTuyaFlowHandler(deps: {
           ? options.initialData.user_code.trim()
           : '';
       const targetEntryId = options.entryId ?? options.reauthEntryId;
+      const boundUserId = typeof options.userId === 'string' && options.userId.trim() ? options.userId.trim() : undefined;
 
       if (source === 'reauth') {
         if (prefill) {
           deps.flowStates.set(flowId, {
             mode: 'reauth',
             entryId: targetEntryId,
-            ...(options.userId ? { userId: options.userId } : {}),
+            ...(boundUserId ? { userId: boundUserId } : {}),
             userCode: prefill,
             updatedAt: Date.now(),
           });
@@ -168,6 +169,7 @@ export function createTuyaFlowHandler(deps: {
         deps.flowStates.set(flowId, {
           mode: 'reauth',
           entryId: targetEntryId,
+          ...(boundUserId ? { userId: boundUserId } : {}),
           updatedAt: Date.now(),
         });
         return buildUserStep(flowId, 'reauth_user_code');
@@ -176,6 +178,7 @@ export function createTuyaFlowHandler(deps: {
       deps.flowStates.set(flowId, {
         mode: source === 'reconfigure' ? 'reconfigure' : 'user',
         entryId: source === 'reconfigure' ? targetEntryId : undefined,
+        ...(boundUserId ? { userId: boundUserId } : {}),
         ...(prefill ? { userCode: prefill } : {}),
         updatedAt: Date.now(),
       });
@@ -262,11 +265,9 @@ export function createTuyaFlowHandler(deps: {
             descriptionPlaceholders: { code: 'cancelled', msg: 'QR login cancelled.' },
           });
         }
-        if (
-          state.userId &&
-          typeof submission.values.userId === 'string' &&
-          submission.values.userId !== state.userId
-        ) {
+        if (state.userId && submission.userId !== state.userId) {
+          deps.flowStates.delete(session.flowId);
+          deps.pendingCredentials.delete(session.flowId);
           return buildUserStep(session.flowId, 'user', {
             errors: { base: 'login_error' },
             descriptionPlaceholders: { code: 'user_mismatch', msg: 'Flow bound to another user.' },
@@ -287,15 +288,29 @@ export function createTuyaFlowHandler(deps: {
         }
         if (submission.values.regenerate === true || qrExpired) {
           const fresh = await client.requestQrCode(userCode);
-          if (fresh.success && fresh.qrcode) {
-            qrToken = fresh.qrcode;
+          if (!fresh.success || !fresh.qrcode) {
             deps.flowStates.set(session.flowId, {
               ...state,
-              qrToken,
-              qrIssuedAt: Date.now(),
+              qrToken: undefined,
+              qrIssuedAt: undefined,
               updatedAt: Date.now(),
             });
+            return buildUserStep(session.flowId, 'user', {
+              defaultCode: userCode,
+              errors: { base: 'login_error' },
+              descriptionPlaceholders: {
+                code: String(fresh.code ?? 'qr_expired'),
+                msg: fresh.msg ?? 'QR code expired and could not be refreshed.',
+              },
+            });
           }
+          qrToken = fresh.qrcode;
+          deps.flowStates.set(session.flowId, {
+            ...state,
+            qrToken,
+            qrIssuedAt: Date.now(),
+            updatedAt: Date.now(),
+          });
           return buildScanStep(
             session.flowId,
             qrToken,
@@ -314,15 +329,29 @@ export function createTuyaFlowHandler(deps: {
         const poll = await client.pollLoginResult(qrToken, userCode);
         if (!poll.success || !poll.credentials) {
           const refreshedQr = await client.requestQrCode(userCode);
-          if (refreshedQr.success && refreshedQr.qrcode) {
-            qrToken = refreshedQr.qrcode;
+          if (!refreshedQr.success || !refreshedQr.qrcode) {
             deps.flowStates.set(session.flowId, {
               ...state,
-              qrToken,
-              qrIssuedAt: Date.now(),
+              qrToken: undefined,
+              qrIssuedAt: undefined,
               updatedAt: Date.now(),
             });
+            return buildUserStep(session.flowId, 'user', {
+              defaultCode: userCode,
+              errors: { base: 'login_error' },
+              descriptionPlaceholders: {
+                code: String(poll.code ?? '0'),
+                msg: poll.msg ?? 'Unknown error',
+              },
+            });
           }
+          qrToken = refreshedQr.qrcode;
+          deps.flowStates.set(session.flowId, {
+            ...state,
+            qrToken,
+            qrIssuedAt: Date.now(),
+            updatedAt: Date.now(),
+          });
           return buildScanStep(session.flowId, qrToken, {
             errors: { base: 'login_error' },
             descriptionPlaceholders: {
