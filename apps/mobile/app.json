@@ -15,7 +15,8 @@
         }
       ],
       "expo-secure-store",
-      "./modules/haus-audio/plugin/withHausAudio.js"
+      "./modules/haus-audio/plugin/withHausAudio.js",
+      "@bacons/apple-targets"
     ],
     "experiments": {
       "typedRoutes": true

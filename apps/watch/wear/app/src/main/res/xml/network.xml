@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. -->
+<network-security-config>
+  <!-- A hub at home has an address and no name, which cannot be written here. `HubLink` lets plain
+       HTTP go only to addresses of the local network. -->
+  <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

@@ -33,4 +33,9 @@ describe('the build for a TV', () => {
     for (const file of files ?? [])
       expect(existsSync(resolve(import.meta.dirname, '..', file))).toBe(true);
   });
+
+  it('has no watch, which belongs to a person and their phone', async () => {
+    expect(JSON.stringify((await load('')).plugins)).toContain('@bacons/apple-targets');
+    expect(JSON.stringify((await load('1')).plugins)).not.toContain('@bacons/apple-targets');
+  });
 });

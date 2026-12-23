@@ -39,3 +39,7 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# what the plugin for the watch writes beside the sources
+/targets/*/Assets.xcassets
+/targets/HausWatchFace/Info.plist

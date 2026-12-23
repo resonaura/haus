@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. -->
+<resources>
+  <!-- By this the phone knows that Haus is on the watch. -->
+  <string-array name="android_wear_capabilities">
+    <item>haus_watch</item>
+  </string-array>
+</resources>

@@ -1,0 +1,63 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-feature android:name="android.hardware.type.watch" />
+  <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+  <!-- A session belongs to this watch alone, so nothing of the app goes into a backup. -->
+  <application
+    android:allowBackup="false"
+    android:icon="@drawable/haus"
+    android:label="Haus"
+    android:networkSecurityConfig="@xml/network"
+    android:theme="@android:style/Theme.DeviceDefault">
+    <meta-data android:name="com.google.android.wearable.standalone" android:value="true" />
+    <uses-library android:name="com.google.android.wearable" android:required="true" />
+
+    <activity
+      android:name=".MainActivity"
+      android:exported="true"
+      android:launchMode="singleTask"
+      android:taskAffinity="">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+
+    <service android:name=".PhoneService" android:exported="true">
+      <intent-filter>
+        <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+        <action android:name="com.google.android.gms.wearable.REQUEST_RECEIVED" />
+        <data android:scheme="wear" android:host="*" android:pathPrefix="/haus/" />
+      </intent-filter>
+    </service>
+
+    <service
+      android:name=".HomeTile"
+      android:exported="true"
+      android:label="Home"
+      android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+      <intent-filter>
+        <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+      </intent-filter>
+      <meta-data android:name="androidx.wear.tiles.PREVIEW" android:resource="@drawable/haus" />
+    </service>
+
+    <service
+      android:name=".LightsComplication"
+      android:exported="true"
+      android:icon="@drawable/light"
+      android:label="Lights that are on"
+      android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
+      <intent-filter>
+        <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
+      </intent-filter>
+      <meta-data
+        android:name="android.support.wearable.complications.SUPPORTED_TYPES"
+        android:value="SHORT_TEXT,LONG_TEXT" />
+      <!-- The app says when the number is another one. The system need not ask. -->
+      <meta-data android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS" android:value="0" />
+    </service>
+  </application>
+</manifest>
