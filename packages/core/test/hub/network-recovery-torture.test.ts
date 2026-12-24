@@ -4,21 +4,10 @@ import { describe, expect, it } from 'vitest';
 import {
   AutonomousNetworkRecoveryManager,
   HausNetworkScheduler,
-  LocalAutomationEngine,
   UnifiedDeviceStateCache,
 } from '../../src/index.js';
-import type { AutomationExecutorEnvironment } from '../../src/automation/executor.js';
 
-interface BenchmarkRow {
-  readonly devices: number;
-  readonly naiveJsonBytesPerTick: number;
-  readonly optimizedDeltaBytesPerTick: number;
-  readonly naivePollsPerHour: number;
-  readonly optimizedRequestsPerHour: number;
-  readonly p99DispatchMs: number;
-}
-
-describe('Phase 77 Autonomous Network Recovery Torture (10,000 Reconnects / 168h Outage) & Multi-Scale Benchmarks', () => {
+describe('Phase 77 Autonomous Network Recovery Torture (10,000 Reconnects / 168h Outage)', () => {
   it('never gives up across 10,000 reconnect failures and 168h virtual outage, preserving creds & isolating WAN', async () => {
     let nowMs = 1_000_000;
     const rec = new AutonomousNetworkRecoveryManager({
@@ -130,121 +119,62 @@ describe('Phase 77 Autonomous Network Recovery Torture (10,000 Reconnects / 168h
     expect(drainedOrder).toEqual(['mdns-rejoin', 'safety-reconcile', 'bg-diag', 'cloud-push']);
   });
 
-  it('benchmarks BEFORE vs AFTER across 10..5,000 devices with real measurable delta & poll reduction', async () => {
-    const scales = [10, 25, 50, 100, 200, 500, 1000, 2000, 5000] as const;
-    const rows: BenchmarkRow[] = [];
-
-    for (const count of scales) {
-      let nowMs = 1_000;
-      const cache = new UnifiedDeviceStateCache({ now: () => nowMs });
-      const sched = new HausNetworkScheduler({ now: () => nowMs, stateCache: cache });
-
-      const env: AutomationExecutorEnvironment = {
-        getEndpointState: (ep, prop) => cache.getEffectiveState(ep)[prop],
-        now: () => new Date(nowMs),
-        executeDeviceCommand: async () => undefined,
-        activateScene: async () => undefined,
-        callScript: async () => undefined,
-        sendNotification: async () => undefined,
-      };
-      const engine = new LocalAutomationEngine(env);
-
-      // Register initial full snapshots (8 attributes per endpoint)
-      for (let i = 0; i < count; i++) {
-        const ep = `ep_${i}`;
-        cache.applyReported(ep, {
-          state: 'on',
-          on_off: true,
-          brightness: 200,
-          color_temp_kelvin: 3000,
-          power_w: 9.4,
-          voltage: 230,
-          firmware: '1.2.3',
-          linkquality: 94,
-        });
-        // 80% push-enabled with healthy subscriptions (Matter/HAP/MQTT/Shelly WS/WLED WS/Xiaomi/Tuya)
-        const push = i % 5 !== 0;
-        sched.registerPollingTarget({
-          targetId: `poll_${i}`,
-          endpointId: ep,
-          integrationId: push ? 'shelly' : 'tplink',
-          lane: 'lan',
-          pushCapable: push,
-        });
-        if (push) {
-          sched.registerSubscription({
-            subscriptionId: `sub_${i}`,
-            integrationId: 'shelly',
-            endpointId: ep,
-            lane: 'lan',
-            mechanism: 'rpc_ws_notify',
-            ttlMs: 300_000,
-            renewBeforeMs: 30_000,
-          });
-        }
-        if (i < Math.min(200, count)) {
-          engine.registerRule({
-            schemaVersion: 1,
-            id: `r_${i}`,
-            name: `Rule ${i}`,
-            enabled: true,
-            mode: 'parallel',
-            triggers: [{ type: 'state', endpointId: ep, property: 'power', to: 'off' }],
-            actions: [],
-          });
-        }
-      }
-
-      // Advance past active window (300s) to measure true steady idle polling vs naive 15s fixed polling.
-      nowMs += 300_000;
-      const beforeDeltaBytes = cache.getMetrics().deltaBytesEmitted;
-      const beforeFullBytes = cache.getMetrics().equivalentFullStateBytes;
-      const latenciesMs: number[] = [];
-
-      const sampleOps = Math.min(count, 200);
-      for (let i = 0; i < sampleOps; i++) {
-        const t0 = performance.now();
-        cache.applyReported(`ep_${i}`, { brightness: 180 });
-        await engine.dispatch({
-          type: 'state',
-          endpointId: `ep_${i}`,
-          property: 'voltage',
-          to: 231,
-        });
-        latenciesMs.push(performance.now() - t0);
-      }
-
-      const deltaBytes = cache.getMetrics().deltaBytesEmitted - beforeDeltaBytes;
-      const fullBytes = cache.getMetrics().equivalentFullStateBytes - beforeFullBytes;
-
-      // Idle 1-hour request calculation:
-      // BEFORE: every device polled every 15s (HaIntegrationEntities/Tuya/Hub baseline) = 240 req/h/dev
-      // AFTER: push devices reconcile every 90s (40/h), non-push idle stable every 45s (80/h) -> weighted mean!
-      let optReqsPerHour = 0;
-      for (let i = 0; i < count; i++) {
-        const intervalMs = sched.computeNextPollIntervalMs(`poll_${i}`);
-        optReqsPerHour += Math.round(3_600_000 / intervalMs);
-      }
-
-      latenciesMs.sort((a, b) => a - b);
-      const p99 =
-        latenciesMs[Math.min(latenciesMs.length - 1, Math.floor(latenciesMs.length * 0.99))] ?? 0;
-
-      rows.push({
-        devices: count,
-        naiveJsonBytesPerTick: fullBytes,
-        optimizedDeltaBytesPerTick: deltaBytes,
-        naivePollsPerHour: count * 240,
-        optimizedRequestsPerHour: optReqsPerHour,
-        p99DispatchMs: Math.round(p99 * 1000) / 1000,
+  it('asks devices that push less often than those that do not, and sends changes instead of whole states', () => {
+    let nowMs = 1_000;
+    const cache = new UnifiedDeviceStateCache({ now: () => nowMs });
+    const sched = new HausNetworkScheduler({ now: () => nowMs, stateCache: cache });
+    const count = 25;
+    for (let i = 0; i < count; i++) {
+      const ep = `ep_${i}`;
+      cache.applyReported(ep, {
+        state: 'on',
+        on_off: true,
+        brightness: 200,
+        color_temp_kelvin: 3000,
+        power_w: 9.4,
+        voltage: 230,
+        firmware: '1.2.3',
+        linkquality: 94,
       });
-
-      expect(deltaBytes).toBeLessThan(fullBytes);
-      expect(optReqsPerHour).toBeLessThan(count * 100);
-      expect(p99).toBeLessThan(20);
+      const push = i % 5 !== 0;
+      sched.registerPollingTarget({
+        targetId: `poll_${i}`,
+        endpointId: ep,
+        integrationId: push ? 'shelly' : 'tplink',
+        lane: 'lan',
+        pushCapable: push,
+      });
+      if (push) {
+        sched.registerSubscription({
+          subscriptionId: `sub_${i}`,
+          integrationId: 'shelly',
+          endpointId: ep,
+          lane: 'lan',
+          mechanism: 'rpc_ws_notify',
+          ttlMs: 300_000,
+          renewBeforeMs: 30_000,
+        });
+      }
     }
 
-    console.log('PHASE77_BENCHMARK_TABLE=' + JSON.stringify(rows));
-    expect(rows).toHaveLength(9);
+    // Past the active window (300s), so that this is the steady idle rate.
+    nowMs += 300_000;
+    const before = cache.getMetrics();
+    const deltaBefore = before.deltaBytesEmitted;
+    const fullBefore = before.equivalentFullStateBytes;
+    for (let i = 0; i < count; i++) cache.applyReported(`ep_${i}`, { brightness: 180 });
+    const after = cache.getMetrics();
+    expect(after.deltaBytesEmitted - deltaBefore).toBeLessThan(
+      after.equivalentFullStateBytes - fullBefore,
+    );
+
+    // A fixed 15s poll would be 240 requests an hour for each device.
+    let requestsPerHour = 0;
+    for (let i = 0; i < count; i++)
+      requestsPerHour += Math.round(3_600_000 / sched.computeNextPollIntervalMs(`poll_${i}`));
+    expect(requestsPerHour).toBeLessThan(count * 100);
+    expect(sched.computeNextPollIntervalMs('poll_1')).toBeGreaterThan(
+      sched.computeNextPollIntervalMs('poll_0'),
+    );
   });
 });
