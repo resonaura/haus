@@ -270,8 +270,8 @@ int main() {
     assert(srv.connections.load() == connsBefore + 1); // STILL the exact same single encrypted Noise session!
 
     // Peer reboot -> drop socket -> automatic reconnect on tick!
-    srv.dropActive.store(true);
-    std::this_thread::sleep_for(std::chrono::milliseconds(40));
+    const bool dropped = srv.drop();
+    assert(dropped);
     t += 500U;
     (void)haus_hub_esphome_poll_events(hub, t); // detects EOF, schedules reconnect at t+1000
     t += 1500U;
@@ -293,13 +293,13 @@ int main() {
     haus_hub_esphome_on_advert(hub, "AA:BB:CC:DD:EE:01", "living-foxy", &movedAddr, t);
     assert(hub->esphome_peers[0].has_pending_addr && srvMoved.connections.load() == 0);
     // Once the old session drops, the next advert/reconnect transitions cleanly to the moved peer.
-    srv.dropActive.store(true);
-    std::this_thread::sleep_for(std::chrono::milliseconds(40));
+    const bool droppedAgain = srv.drop();
+    assert(droppedAgain);
     t += 500U;
     (void)haus_hub_esphome_poll_events(hub, t);
     haus_hub_esphome_on_advert(hub, "AA:BB:CC:DD:EE:01", "living-foxy", &movedAddr, t);
     (void)haus_hub_esphome_poll_events(hub, t);
-    assert(srvMoved.connections.load() >= 1);
+    assert(eventually([&] { return srvMoved.connections.load(); }) >= 1);
 
     // Reboot Hub from persistent flash -> all 11 devices, encrypted PSK, and learned button 1 survive!
     haus_hub_shutdown(hub);

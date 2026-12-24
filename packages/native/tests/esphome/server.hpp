@@ -7,6 +7,7 @@
 #pragma once
 
 #include "../net/accept.hpp"
+#include "../net/eventually.hpp"
 
 #include "haus/net/esphome.h"
 #include "haus/net/esphome.hpp"
@@ -68,6 +69,7 @@ struct LoopbackEsphomePeer {
     std::atomic<bool> stop{false};
     std::atomic<bool> dropActive{false};
     std::atomic<int> connections{0};
+    std::atomic<int> closed{0};
     std::atomic<int> switchCmds{0};
     std::atomic<int> lightCmds{0};
     std::atomic<int> coverCmds{0};
@@ -156,7 +158,15 @@ struct LoopbackEsphomePeer {
             ++connections;
             handleClient(fd);
             ::close(fd);
+            ++closed;
         }
+    }
+
+    /** Ends the session of the client that is connected, and waits until its socket is closed. */
+    [[nodiscard]] bool drop() {
+        const int before = closed.load();
+        dropActive.store(true);
+        return eventually([&] { return closed.load() > before; });
     }
 
     void handleClient(int fd) {

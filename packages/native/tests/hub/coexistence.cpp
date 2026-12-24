@@ -12,6 +12,8 @@
 #include "haus/crypto/pq.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <sys/resource.h>
 
 namespace {
@@ -329,6 +331,9 @@ void runPopulationSweep(const char *mode, size_t targetPop, bool withHap, bool w
                         pqDone.fetch_add(1U, std::memory_order_relaxed);
                 }
                 ++iter;
+                // A client waits for its answer to travel. Without a pause this thread takes the lock
+                // again at once, and on Linux it can keep the workers from it for seconds.
+                std::this_thread::sleep_for(std::chrono::microseconds(200));
             }
         });
     }
@@ -355,7 +360,12 @@ void runPopulationSweep(const char *mode, size_t targetPop, bool withHap, bool w
             if (ch.hub.exec->stats.peak_queue_depth > maxQueue) maxQueue = ch.hub.exec->stats.peak_queue_depth;
         }
         haus_action_t act{};
-        assert(ch.waitAction(aid, act));
+        if (!ch.waitAction(aid, act)) {
+            std::fprintf(stderr, "%s target=%zu: command %zu for device %u did not settle in %llu us (state=%u reason=%u)\n",
+                         mode, targetPop, i, devId, static_cast<unsigned long long>(nowUs() - t0),
+                         static_cast<unsigned>(act.state), static_cast<unsigned>(act.reason));
+            std::abort();
+        }
         cmdLatUs.push_back(nowUs() - t0);
     }
     const double cmdRate =
