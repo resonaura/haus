@@ -37,15 +37,17 @@ function same(what: string, found: unknown, wanted: unknown): void {
 
 const launch = (height: number, agent: string, before = ''): Promise<Screen> =>
   /phantomjs/.test(path)
-    ? Phantom.launch(path, 1920, height, agent)
+    ? Phantom.launch(path, 1920, height, agent, before)
     : Browser.launch(path, 1920, height, agent, before);
 
 /** Edge on an Xbox keeps a part of the screen for itself. */
 const begin = (platform: keyof typeof AGENTS, before = ''): Promise<Screen> =>
   launch(platform === 'xbox' ? 880 : 1080, AGENTS[platform], before);
 
+/** The folders for older TVs have a name of their own. */
+const suffix = page.replace(/^tv/, '');
 const packaged = (platform: string) =>
-  pathToFileURL(join(web, 'dist/screen', platform, 'index.html')).href;
+  pathToFileURL(join(web, 'dist/screen', platform + suffix, 'index.html')).href;
 
 /** From the package to the hub, up to its door, and back out of the app. */
 async function comingIn(platform: 'webos' | 'tizen'): Promise<void> {
@@ -54,8 +56,8 @@ async function comingIn(platform: 'webos' | 'tizen'): Promise<void> {
   const browser = await begin(
     platform,
     platform === 'tizen'
-      ? `if (location.protocol === 'file:') window.tizen = { application: { getCurrentApplication: () => ({ exit: () => { document.title = 'closed'; } }) } };`
-      : `window.close = () => { document.title = 'closed'; };`,
+      ? `if (location.protocol === 'file:') window.tizen = { application: { getCurrentApplication: function () { return { exit: function () { document.title = 'closed'; } }; } } };`
+      : `window.close = function () { document.title = 'closed'; };`,
   );
   try {
     const user = new User(browser, 'remote', platform === 'webos' ? 461 : 10009);
@@ -65,7 +67,7 @@ async function comingIn(platform: 'webos' | 'tizen'): Promise<void> {
     for (const sign of hub.address) await user.choose(`tv-key-${sign}`);
     await user.choose('tv-address-connect');
     await user.sees('Our home');
-    same('page', await browser.text('location.pathname'), '/tv/index.html');
+    same('page', await browser.text('location.pathname'), `/${page}/index.html`);
     await user.choose('tv-server-here');
     await user.sees('Let this TV into Our home');
     await writeFile(join(pictures, `${platform}-code.png`), await browser.picture());
@@ -95,29 +97,9 @@ async function comingIn(platform: 'webos' | 'tizen'): Promise<void> {
   }
 }
 
-/** The build for older TVs has no package, so it is opened in the browser of the TV. */
-async function atTheDoor(): Promise<void> {
-  const hub = await openStandIn(join(web, 'dist'));
-  const browser = await begin('webos');
-  try {
-    const user = new User(browser, 'remote', 461);
-    await browser.open(`${hub.origin}/${page}/index.html`);
-    await user.sees('Our home');
-    await user.choose('tv-server-here');
-    await user.sees('Let this TV into Our home');
-    await writeFile(join(pictures, 'code.png'), await browser.picture());
-    for (const sign of PHONE_CODE) await user.choose(`tv-key-${sign}`);
-    await user.sees('did not match');
-    same('complaints', await browser.complaints(), []);
-  } finally {
-    await browser.close();
-    hub.close();
-  }
-}
-
 /** Every page of the demo home, a lamp, a door that asks, and how much memory it all took. */
 async function atHome(hand: 'remote' | 'pad'): Promise<void> {
-  const fromPackage = hand === 'remote' && page === 'tv';
+  const fromPackage = hand === 'remote';
   const hub = await openStandIn(join(web, 'dist'));
   const browser = await begin(hand === 'pad' ? 'xbox' : 'webos', hand === 'pad' ? FAKE_PAD : '');
   try {
@@ -200,21 +182,18 @@ async function atHome(hand: 'remote' | 'pad'): Promise<void> {
   }
 }
 
-const OLD_WALKS: Readonly<Record<string, () => Promise<void>>> = {
-  'a remote comes to the door': atTheDoor,
-  'arrows alone use the whole home': () => atHome('remote'),
-};
-const NEW_WALKS: Readonly<Record<string, () => Promise<void>>> = {
+const WALKS: Readonly<Record<string, () => Promise<void>>> = {
   'an LG remote comes into a home and leaves': () => comingIn('webos'),
   'a Samsung remote comes into a home and leaves': () => comingIn('tizen'),
   'arrows alone use the whole home': () => atHome('remote'),
-  'a controller alone uses the whole home': () => atHome('pad'),
+  // Edge on a console is always new, and only that build is made for it.
+  ...(page === 'tv' ? { 'a controller alone uses the whole home': () => atHome('pad') } : {}),
 };
 const probe = await launch(1080, AGENTS.webos);
 console.log(probe.name);
 await probe.close();
 let failed = 0;
-const left = Object.entries(page === 'tv' ? NEW_WALKS : OLD_WALKS);
+const left = Object.entries(WALKS);
 /** Two at a time, which a small computer can still do without being slow to answer. */
 async function walkOn(): Promise<void> {
   for (let next = left.shift(); next; next = left.shift()) {

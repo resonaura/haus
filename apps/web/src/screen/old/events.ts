@@ -34,6 +34,14 @@ if (!('key' in KeyboardEvent.prototype)) {
   Object.assign(window, { KeyboardEvent: namedKeyEvent });
 }
 
+/** Before Chromium 60 the list of controllers cannot be walked through. */
+const pads: unknown = Reflect.get(navigator, 'getGamepads');
+if (typeof pads === 'function')
+  Object.defineProperty(navigator, 'getGamepads', {
+    configurable: true,
+    value: () => Array.from(pads.call(navigator)),
+  });
+
 /** Before Chromium 49 an object in the third place means "on the way down". */
 function readsOptions(): boolean {
   let read = false;

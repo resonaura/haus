@@ -101,8 +101,10 @@ export class Browser implements Screen {
         ...(process.env.CI ? ['--no-sandbox', '--disable-dev-shm-usage'] : []),
         'about:blank',
       ],
-      { stdio: 'ignore' },
+      { stdio: ['ignore', 'ignore', 'pipe'] },
     );
+    let says = '';
+    child.stderr.on('data', (part) => (says = (says + String(part)).slice(-1500)));
     const stop = async () => {
       const gone = new Promise((done) => child.once('exit', done));
       if (child.exitCode === null) {
@@ -136,14 +138,21 @@ export class Browser implements Screen {
       const socket = new WebSocket(String(Reflect.get(Object(page), 'webSocketDebuggerUrl')));
       await new Promise((done, fail) => {
         socket.addEventListener('open', done, { once: true });
-        socket.addEventListener('error', fail, { once: true });
+        socket.addEventListener(
+          'error',
+          (event) => fail(new Error(String(Reflect.get(event, 'message')))),
+          { once: true },
+        );
       });
       const browser = new Browser(socket, name, stop);
       await browser.send('Page.enable');
       await browser.send('Runtime.enable');
       browser.isOld = version < FIRST_HEADLESS;
       if (browser.isOld) await browser.may('Console.enable');
-      if (before) await browser.send('Page.addScriptToEvaluateOnNewDocument', { source: before });
+      if (before)
+        await browser
+          .send('Page.addScriptToEvaluateOnNewDocument', { source: before })
+          .catch(() => browser.send('Page.addScriptToEvaluateOnLoad', { scriptSource: before }));
       await browser.may('Emulation.setFocusEmulationEnabled', { enabled: true });
       if (version >= FIRST_HEADLESS)
         await browser.send('Emulation.setDeviceMetricsOverride', {
@@ -155,7 +164,8 @@ export class Browser implements Screen {
       return browser;
     } catch (error) {
       await stop();
-      throw error;
+      const what = error instanceof Error ? error.message : JSON.stringify(error);
+      throw new Error(`${what}\n${says}`, { cause: error });
     }
   }
 
@@ -176,13 +186,16 @@ export class Browser implements Screen {
     } else if (message.method === 'Console.messageAdded') {
       // The way of before Chromium 59. Later ones say the same again in the other way.
       const { level, text } = Object(message.params?.message);
-      if (level === 'error' && this.isOld) this.heard.push(String(text).slice(0, 600));
+      // The network and the policy are the hub's, and an old browser remarks on both.
+      const remark = /^(Failed to (load|set)|Unrecognized Content-Security)/.test(String(text));
+      if (level === 'error' && this.isOld && !remark) this.heard.push(String(text).slice(0, 600));
     } else if (message.method === 'Runtime.consoleAPICalled' && message.params?.type === 'error') {
       this.heard.push(JSON.stringify(message.params.args).slice(0, 600));
     }
   }
 
   send(method: string, params: Fields = {}): Promise<Fields> {
+    if (this.closed) return Promise.reject(new Error('The page is closed.'));
     const id = ++this.last;
     return new Promise((done, fail) => {
       this.asked.set(id, { done, fail });

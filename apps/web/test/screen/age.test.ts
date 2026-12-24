@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { newerSelectors, newerSyntax } from '../../scripts/screen/age.js';
-import { toEs5 } from '../../scripts/screen/es5.js';
+import { plainExpressions, toEs5 } from '../../scripts/screen/es5.js';
 import { lineEnds } from '../../src/screen/old/lines.js';
 
 describe('lines of a box without gap', () => {
@@ -24,6 +24,20 @@ describe('the build for older TVs', () => {
     expect(newerSelectors('"a:focus-visible { b: c }"')).toEqual([]);
     // The compiler leaves such things, and they are no selectors.
     expect(newerSelectors('switch(a){case 5:is(t);var r={}}')).toEqual([]);
+  });
+
+  it('writes regular expressions without the flag that old browsers refuse', () => {
+    expect(plainExpressions('a = /^x(лампа)$/iu; b = c / d / u;')).toBe(
+      'a = /^x(лампа)$/i; b = c / d / u;',
+    );
+    expect(() => plainExpressions('a = /\\p{Lu}/u')).toThrow('no old way');
+    const half = plainExpressions('/[\\uD800-\\uDFFF]/u').slice(1, -1);
+    for (const [text, found] of [
+      ['a💡b', false],
+      ['a\uD83D', true],
+      ['\uDCA1b', true],
+    ] as const)
+      expect(new RegExp(half).test(text)).toBe(found);
   });
 
   it('brings new syntax down, with letters of every language', async () => {

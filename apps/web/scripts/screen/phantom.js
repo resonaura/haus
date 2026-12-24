@@ -18,6 +18,10 @@ page.onResourceError = function (error) {
   complaints.push('load: ' + error.url + ' ' + error.errorString);
 };
 
+page.onInitialized = function () {
+  if (system.args[5]) page.evaluateJavaScript('function () { ' + system.args[5] + ' }');
+};
+
 function act(ask) {
   if (ask.act === 'open') page.open(ask.url);
   else if (ask.act === 'read')

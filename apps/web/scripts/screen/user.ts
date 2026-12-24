@@ -103,8 +103,11 @@ export class User {
       if ((await this.browser.text(`Boolean(${expression})`).catch(() => '')) === 'true') return;
       await wait(100);
     }
+    const state = await this.browser.text(
+      "document.readyState + ', ' + document.scripts.length + ' scripts, ' + typeof window.hausStyle + ', ' + document.documentElement.innerHTML.length",
+    );
     throw new Error(
-      `${what} did not come. Focus: ${await this.focused()}. Page: ${(await this.browser.text('document.body.innerText')).slice(0, 600)}`,
+      `${what} did not come (${state}). Focus: ${await this.focused()}. Page: ${(await this.browser.text('document.body.innerText')).slice(0, 600)}`,
     );
   }
 

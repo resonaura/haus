@@ -8,6 +8,13 @@ import { gzipSync } from 'node:zlib';
 /** What a TV may have to load and read. A slow TV reads about a megabyte of script in a second. */
 export const BUDGET = { scriptBytes: 3_000_000, scriptGzipBytes: 900_000, packageBytes: 6_000_000 };
 
+/** With all that older browsers lack, in the words of 2009. */
+export const OLD_BUDGET: typeof BUDGET = {
+  scriptBytes: 4_000_000,
+  scriptGzipBytes: 1_200_000,
+  packageBytes: 7_000_000,
+};
+
 type Fields = Readonly<Record<string, unknown>>;
 
 async function pngSize(path: string): Promise<string> {
@@ -63,7 +70,11 @@ export async function checkWebos(folder: string, version: string): Promise<strin
 }
 
 /** What a Samsung TV reads of config.xml. That it is good XML is checked by xmllint in CI. */
-export async function checkTizen(folder: string, version: string): Promise<string[]> {
+export async function checkTizen(
+  folder: string,
+  version: string,
+  first = '6.5',
+): Promise<string[]> {
   const xml = await readFile(join(folder, 'config.xml'), 'utf8');
   const read = (pattern: RegExp) => pattern.exec(xml)?.[1] ?? '';
   const errors: string[] = [];
@@ -75,7 +86,7 @@ export async function checkTizen(folder: string, version: string): Promise<strin
   need(/^[A-Za-z0-9]{10}$/.test(owner), `${owner} must be ten letters or digits`);
   need(app.startsWith(`${owner}.`), `${app} must begin with its package`);
   need(read(/ id="http[^>]* version="([^"]+)"/) === version, `version is not ${version}`);
-  need(read(/required_version="([^"]+)"/) === '6.5', 'Tizen 6.5 is the oldest with Chromium 85');
+  need(read(/required_version="([^"]+)"/) === first, `required_version must be ${first}`);
   need(read(/<tizen:profile name="([^"]+)"/) === 'tv-samsung', 'the profile must be tv-samsung');
   need(/<access origin="\*"/.test(xml), 'without access no hub can be asked');
   need(/<tizen:allow-navigation>/.test(xml), 'without allow-navigation no page of a hub opens');
@@ -89,7 +100,7 @@ export async function checkTizen(folder: string, version: string): Promise<strin
 }
 
 /** Sizes, and that nothing came along that does not belong there. */
-export async function checkSize(folder: string): Promise<string[]> {
+export async function checkSize(folder: string, budget = BUDGET): Promise<string[]> {
   const errors: string[] = [];
   let whole = 0;
   let script = 0;
@@ -108,8 +119,8 @@ export async function checkSize(folder: string): Promise<string[]> {
     console.log(`  ${name}: ${size} of ${most} bytes`);
     if (size > most) errors.push(`${name} is ${size} bytes, over ${most}`);
   };
-  over('script', script, BUDGET.scriptBytes);
-  over('script, gzip', packed, BUDGET.scriptGzipBytes);
-  over('package', whole, BUDGET.packageBytes);
+  over('script', script, budget.scriptBytes);
+  over('script, gzip', packed, budget.scriptGzipBytes);
+  over('package', whole, budget.packageBytes);
   return errors;
 }

@@ -4,8 +4,9 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { parse } from 'acorn';
+import { OLD_BUDGET } from './check.ts';
 
-const MOST_BYTES = 4_000_000;
+const MOST_BYTES = OLD_BUDGET.scriptBytes;
 
 /** What a browser that knows only ES5 cannot read, or nothing. One word of it stops the whole page. */
 export function newerSyntax(script: string): string | undefined {

@@ -45,7 +45,7 @@ jobs:
         run: |
           pnpm --filter @haus/web screen:pack
           sudo apt-get update && sudo apt-get install --yes --no-install-recommends libxml2-utils
-          xmllint --noout apps/web/dist/screen/tizen/config.xml
+          xmllint --noout apps/web/dist/screen/tizen/config.xml apps/web/dist/screen/tizen-old/config.xml
       - name: Fetch both browsers
         run: |
           pnpm exec playwright install --with-deps chromium
@@ -65,7 +65,7 @@ jobs:
           name: haus-screens-build
           path: |
             apps/web/dist
-            !apps/web/dist/screen
+            !apps/web/dist/screen/pictures
           retention-days: 3
       - uses: actions/upload-artifact@v7.0.2
         if: always()
@@ -84,21 +84,45 @@ jobs:
       matrix:
         # The number of a public build of Chromium, or a PhantomJS for the WebKit of before.
         include:
-          - { engine: chromium-79, build: 706915 }
-          - { engine: chromium-76, build: 665006 }
-          - { engine: chromium-69, build: 576753 }
-          - { engine: chromium-68, build: 561732 }
-          - { engine: chromium-63, build: 508578 }
-          - { engine: chromium-56, build: 433062 }
-          - { engine: chromium-53, build: 403380 }
-          - { engine: chromium-47, build: 352221 }
-          - { engine: chromium-38, build: 290041 }
-          - { engine: chromium-34, build: 251904 }
-          - { engine: chromium-26, build: 181866 }
+          - engine: chromium-79
+            build: 706915
+            sha256: 647c9f1a9be953a7bdbcb59ec52fece3ef192945a674443114572e98b56b7e59
+          - engine: chromium-76
+            build: 665006
+            sha256: a1ae2e0950828f991119825f62c24464ab3765aa219d150a94fb782a4c66a744
+          - engine: chromium-69
+            build: 576753
+            sha256: d5e70bff740347cdefec5a462632e007a6dfac4c82370d44d0ed51eb13d263c0
+          - engine: chromium-68
+            build: 561732
+            sha256: 6933d0afce6e17304b62029fbbd246cbe9e130eb0d90d7682d3765d3dbc8e1c8
+          - engine: chromium-63
+            build: 508578
+            sha256: da0bbeb0e28b4bc1a92af44f62c996deebcac7ee933d7e7c75582e4d889586b2
+          - engine: chromium-56
+            build: 433062
+            sha256: 5e2e38ffbed6ff9bef287026c8d2628b12b5a43b5bf7c235bfa182e7fd5d213f
+          - engine: chromium-53
+            build: 403380
+            sha256: 898c9414f2606725121165e023a990a7118ddba56eefa6038d108d8534882080
+          - engine: chromium-47
+            build: 352221
+            sha256: 1afa29e6d3632ac2ffc9e2c168001d9f4868375a3986887fdaf253d94284fd5a
+          - engine: chromium-38
+            build: 290041
+            sha256: 49ff617df988f350981ce59c5d0a892dc9aafac9fc1e3f4bee54b5f1bfd63d36
+          - engine: chromium-34
+            build: 251904
+            sha256: 5ae62a5cb869bf757c36921c75e9d1cc3a4cf4a11b64e6ec61315a9622acbc40
+          - engine: chromium-26
+            build: 181866
+            sha256: 839add9d224acaea480d59dbd88bd5befaf609d7e2acabd76cbcd7670c178a6c
           - engine: webkit-538
             url: https://github.com/Medium/phantomjs/releases/download/v2.1.1/phantomjs-2.1.1-linux-x86_64.tar.bz2
+            sha256: 86dd9a4bf4aee45f1a84c9f61cf1947c1d6dce9b9e8d2a907105da7852460d2f
     env:
       ENGINE: ${{ matrix.engine }}
+      SHA256: ${{ matrix.sha256 }}
       URL: ${{ matrix.url || format('https://storage.googleapis.com/chromium-browser-snapshots/Linux_x64/{0}/chrome-linux.zip', matrix.build) }}
     steps:
       - uses: actions/checkout@v7.0.1
@@ -112,12 +136,12 @@ jobs:
       - name: Fetch the browser and what it needs
         run: |
           curl --fail --location --silent --show-error --retry 3 --output "$RUNNER_TEMP/browser" "$URL"
+          echo "$SHA256  $RUNNER_TEMP/browser" | sha256sum --check
           mkdir "$RUNNER_TEMP/engine"
           case "$URL" in
             *.zip) unzip -q "$RUNNER_TEMP/browser" -d "$RUNNER_TEMP/engine" ;;
             *) tar -xjf "$RUNNER_TEMP/browser" -C "$RUNNER_TEMP/engine" ;;
           esac
-          sha256sum "$RUNNER_TEMP/browser"
           sudo apt-get update -qq
           sudo apt-get install --yes -qq --no-install-recommends xvfb fonts-liberation fontconfig \
             libgconf-2-4 libgtk2.0-0 libgtk-3-0 libnss3 libxss1 libxtst6 libasound2 libcups2 libatk-bridge2.0-0 libgbm1 >/dev/null

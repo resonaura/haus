@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { transform } from '@swc/core';
+import { parse } from 'acorn';
 import type { Plugin } from 'vite';
 
 /** All letters and digits as plain ranges, which is what `\p{L}\p{N}` means. */
@@ -22,18 +23,38 @@ function lettersAndDigits(): string {
   return ranges;
 }
 
-/**
- * A whole script in the language of 2009. The compiler has no old way to write classes of letters,
- * so the one that this app has is written out before.
- */
+/** The two that need more than their flag taken away: half a letter, and all but letters and digits. */
+const BY_HAND: Readonly<Record<string, () => string>> = {
+  '[\\uD800-\\uDFFF]': () =>
+    '[\\uD800-\\uDBFF](?![\\uDC00-\\uDFFF])|(?:[^\\uD800-\\uDBFF]|^)[\\uDC00-\\uDFFF]',
+  '[^\\p{L}\\p{N}]+': () => `[^${lettersAndDigits()}]+`,
+};
+
+/** Regular expressions without the flag `u`, which is of Chromium 50 and stops the script before it. */
+export function plainExpressions(script: string): string {
+  let plain = '';
+  let from = 0;
+  parse(script, {
+    ecmaVersion: 'latest',
+    onToken: ({ type, value, start, end }) => {
+      if (type.label !== 'regexp') return;
+      const { pattern, flags }: { pattern: string; flags: string } = Object(value);
+      if (!flags.includes('u')) return;
+      const known = BY_HAND[pattern];
+      if (!known && /\\[pP]\{|\\u\{/.test(pattern))
+        throw new Error(`/${pattern}/${flags} has no old way of writing yet.`);
+      plain += `${script.slice(from, start)}/${known ? known() : pattern}/${flags.replace('u', '')}`;
+      from = end;
+    },
+  });
+  return plain + script.slice(from);
+}
+
+/** A whole script in the language of 2009. */
 export async function toEs5(script: string): Promise<string> {
-  const ranges = lettersAndDigits();
-  const plain = script.replace(
-    /\/\[\^\\p\{L\}\\p\{N\}\]\+\/gu/g,
-    () => `new RegExp(${JSON.stringify(`[^${ranges}]+`)},"g")`,
-  );
   // `:focus-within` is of Chromium 60, and an unknown name costs the rule for `:focus` too.
-  const { code } = await transform(plain.replace(/, \*:focus-within/g, ''), {
+  const plain = plainExpressions(script).replace(/, \*:focus-within/g, '');
+  const { code } = await transform(plain, {
     configFile: false,
     swcrc: false,
     isModule: false,
