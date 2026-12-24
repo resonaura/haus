@@ -35,7 +35,7 @@ import {
   PrinterSuppliesPanel,
   type DeviceMetricPill,
 } from '@haus/ui/components';
-import { useSliderDraft } from '@haus/ui/controls';
+import { useSliderDraft } from '@kgx/ui';
 import { KgxSlider } from '@kgx/ui';
 import type { HomeDevice } from './model.js';
 

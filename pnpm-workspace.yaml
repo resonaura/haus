@@ -38,6 +38,11 @@ minimumReleaseAgeExclude:
   - '@napi-rs/canvas-win32-x64-msvc@1.2.1'
   - '@napi-rs/canvas@1.2.1'
 overrides:
+  '@kgx/glass': 'file:.kgx/kgx-glass-0.1.0-alpha.4.tgz'
+  '@kgx/host': 'file:.kgx/kgx-host-0.1.0-alpha.4.tgz'
+  '@kgx/ir': 'file:.kgx/kgx-ir-0.1.0-alpha.4.tgz'
+  '@kgx/renderer-mobile': 'file:.kgx/kgx-renderer-mobile-0.1.0-alpha.4.tgz'
+  '@kgx/ui': 'file:.kgx/kgx-ui-0.1.0-alpha.4.tgz'
   'ssh2>cpu-features': '-'
   'dbus-next>usocket': '-'
   tar: '^7.5.24'

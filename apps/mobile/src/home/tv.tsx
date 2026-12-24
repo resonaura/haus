@@ -9,7 +9,7 @@ import {
 } from '@haus/client/home';
 import { encodeQrPayload } from '@haus/client/qr';
 import { TvHome, TvOnboarding, TvScreen, useTvSettings } from '@haus/client/tv';
-import { registerGlass } from '../platform/glass';
+import { registerGlassPorts } from '@kgx/renderer-mobile/glass';
 import appManifest from '../../package.json';
 import { HubCameraVideo } from '../media/camera-video';
 import { createNativePlatform } from '../platform/native';
@@ -17,7 +17,7 @@ import { tvSettings } from '../storage/tv-settings';
 import { useDevice, useForeground, type Device } from './device';
 import { MobileRuntime } from './runtime';
 
-registerGlass();
+registerGlassPorts();
 
 function LiveTv({
   runtime,

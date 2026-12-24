@@ -9,7 +9,7 @@ import type { DeviceBrandIconInput } from '../../brand/types.js';
 import type { UiIconName } from '../../icons.js';
 import { AppleTvRemotePanel, MediaArtworkHero } from './apple-tv-remote.js';
 import { DeviceModalOrbStage, DeviceModalSurfaceCard, DevicePresetPills } from './surfaces.js';
-import { useSliderDraft } from '../../../controls/use-gesture-draft.js';
+import { useSliderDraft } from '@kgx/ui';
 
 export interface DeviceMetricPill {
   readonly label: string;
