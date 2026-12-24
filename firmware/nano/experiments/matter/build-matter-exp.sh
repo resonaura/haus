@@ -54,12 +54,14 @@ if [ "$combined" = 1 ]; then
   for dir in "$root"/packages/native/include/haus/*/; do
     case "$(basename "$dir")" in host) ;; *) cp -R "${dir%/}" main/haus/ ;; esac
   done
-  cp "$root"/packages/native/src/*/*.cpp "$root"/packages/native/platform/posix/*.cpp \
-     "$root"/packages/native/platform/mbedtls/*.cpp "$root"/packages/native/platform/sodium/*.cpp main/native/
+  cp "$root"/packages/native/src/*/*.cpp "$root"/packages/native/src/pq/*.c \
+     "$root"/packages/native/platform/posix/*.cpp "$root"/packages/native/platform/mbedtls/*.cpp \
+     "$root"/packages/native/platform/sodium/*.cpp main/native/
+  rm -rf main/pqca && cp -R "$root/packages/native/vendor/pqca" main/pqca
   cp "$nano/components/sha256.h" "$nano/components/clock.h" "$nano/components/storage.h" \
      "$nano/components/partition.h" "$nano/components/metrics.h" "$nano/components/capabilities.h" \
      "$nano/components/pool.h" "$nano/components/hbus.h" "$nano/components/protocols.h" \
-     "$nano/components/scheduler.h" "$nano/components/state_sync.h" \
+     "$nano/components/admission.h" "$nano/components/scheduler.h" "$nano/components/state_sync.h" \
      "$nano/components/automation.h" main/
   cp "$nano/components/net/policy.h" "$nano/components/net/mdns.h" "$nano/components/net/http.h" \
      "$nano/components/net/mqtt.h" \
@@ -69,10 +71,10 @@ if [ "$combined" = 1 ]; then
      "$nano/components/net/lan_drivers.h" "$nano/components/net/wifi_recovery.h" main/net/
   cp "$nano/components/kitsune/driver.h" main/kitsune/
   cat > main/CMakeLists.txt <<'EOF'
-file(GLOB haus_native "${CMAKE_CURRENT_LIST_DIR}/native/*.cpp")
+file(GLOB haus_native "${CMAKE_CURRENT_LIST_DIR}/native/*.cpp" "${CMAKE_CURRENT_LIST_DIR}/native/*.c")
 idf_component_register(
   SRCS "main.cpp" ${haus_native}
-  INCLUDE_DIRS "." "net" "kitsune"
+  INCLUDE_DIRS "." "net" "kitsune" "pqca"
 )
 target_compile_definitions(${COMPONENT_LIB} PRIVATE HAUS_DRV_ALL=1)
 target_compile_options(${COMPONENT_LIB} PRIVATE "-DCHIP_HAVE_CONFIG_H")
