@@ -89,9 +89,17 @@ const connections: HubConnection[] = [];
 afterEach(() => {
   for (const connection of connections.splice(0)) connection.dispose();
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 it('waits for a native hardware flow beyond the ordinary request deadline without resubmitting it', async () => {
+  vi.useFakeTimers();
+  // The platform's own deadlines do not follow the fake clock.
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+    const deadline = new AbortController();
+    setTimeout(() => deadline.abort(new DOMException('Timed out', 'TimeoutError')), ms);
+    return deadline.signal;
+  });
   const fixture = createFixture();
   connections.push(fixture.connection);
   const manager = new DesktopHubSessionManager({ store: fixture.store, emit: () => {} });
@@ -110,14 +118,16 @@ it('waits for a native hardware flow beyond the ordinary request deadline withou
         init?.signal?.addEventListener('abort', abort, { once: true });
       }),
   );
-  await expect(
+  const step = expect(
     requestHubApi(fetchFn, manager, '/api/commissioning/flows/native/step', {
       method: 'POST',
       body: { values: {} },
     }),
   ).resolves.toMatchObject({ type: 'create_entry' });
+  await vi.advanceTimersByTimeAsync(11_000);
+  await step;
   expect(fetchFn).toHaveBeenCalledTimes(1);
-}, 20_000);
+});
 
 describe('HubConnection camera snapshots', () => {
   it('retries a transient network failure for idempotent Hub reads', async () => {

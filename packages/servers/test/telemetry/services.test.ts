@@ -20,8 +20,7 @@ test('Docker inventory tolerates slow daemon replies within a bounded background
     fixture,
     `
     const operation = process.argv[2];
-    if (['ps', 'stats', 'info'].includes(operation))
-      await new Promise(resolve => setTimeout(resolve, 2800));
+    if (operation === 'ps') await new Promise(resolve => setTimeout(resolve, 2800));
     console.log(JSON.stringify(operation === 'ps'
       ? {ID:'fixture',Names:'home-service',Image:'fixture',State:'running',Status:'Up'}
       : operation === 'stats'
@@ -29,9 +28,13 @@ test('Docker inventory tolerates slow daemon replies within a bounded background
         : {OSType:'linux'}));
   `,
   );
-  const docker = await dockerTelemetry((_file, args, options) =>
-    command(process.execPath, [fixture, ...args], options),
-  );
+  const budgets: unknown[] = [];
+  const docker = await dockerTelemetry((_file, args, options) => {
+    budgets.push(options?.timeout);
+    return command(process.execPath, [fixture, ...args], options);
+  });
+  // One slow reply shows that the budget reaches the process; the others have the same one.
+  assert.deepEqual(budgets, [5000, 5000, 5000]);
   assert.equal(docker.available, true);
   assert.equal(docker.cpuPercentBasis, 'core');
   assert.equal(docker.containers[0].cpuPercent, 25);

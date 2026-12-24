@@ -1,12 +1,29 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { expect, it, vi } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import type { HaEntitySnapshot, HaFlowRuntime, HaRuntimeEntity } from '@haus/kitsune';
 import { HaIntegrationEntities } from '../../src/commissioning/ha-flow/entities.js';
 import { StandaloneHomeService } from '../../src/home/home.service.js';
 import { sanitizeEntryPayload } from '../../src/commissioning/entry-helpers.js';
 
+/** Lets the fake clock run, for as long as the poll may take, until the check holds. */
+async function polled(check: () => void): Promise<void> {
+  for (let waited = 0; waited < 4_000; waited += 100) {
+    await vi.advanceTimersByTimeAsync(100);
+    try {
+      return check();
+    } catch {
+      // Not yet: the next poll may bring it.
+    }
+  }
+  check();
+}
+
 it('projects observed integration entities and routes commands to the same entry', async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   const home = new StandaloneHomeService();
   const dispatched = vi.spyOn(home, 'dispatchAutomationEvent');
   const entity: HaRuntimeEntity = {
@@ -82,9 +99,7 @@ it('projects observed integration entities and routes commands to the same entry
     entities.sync(runtime, [
       { entryId: entity.entryId, domain: 'fixture', title: 'Fixture', data: {} },
     ]);
-    await vi.waitFor(() => expect(home.getDevice(device?.id ?? '')?.availability).toBe('online'), {
-      timeout: 4_000,
-    });
+    await polled(() => expect(home.getDevice(device?.id ?? '')?.availability).toBe('online'));
     expect(home.listDevices()).toHaveLength(1);
     dispatched.mockClear();
     runtime.entitySnapshot.mockResolvedValue({
@@ -92,10 +107,7 @@ it('projects observed integration entities and routes commands to the same entry
       events: [],
       sequence: 0,
     });
-    await vi.waitFor(
-      () => expect(home.getEndpointProperty(entity.entityId, 'on_off')).toBe(false),
-      { timeout: 4_000 },
-    );
+    await polled(() => expect(home.getEndpointProperty(entity.entityId, 'on_off')).toBe(false));
     expect(dispatched).toHaveBeenCalledExactlyOnceWith({
       type: 'state',
       endpointId: entity.entityId,
@@ -104,17 +116,13 @@ it('projects observed integration entities and routes commands to the same entry
       to: false,
     });
     runtime.entitySnapshot.mockRejectedValueOnce(Error('worker_disconnected'));
-    await vi.waitFor(() => expect(home.getDevice(device?.id ?? '')?.availability).toBe('offline'), {
-      timeout: 4_000,
-    });
-    await vi.waitFor(() => expect(home.getDevice(device?.id ?? '')?.availability).toBe('online'), {
-      timeout: 4_000,
-    });
+    await polled(() => expect(home.getDevice(device?.id ?? '')?.availability).toBe('offline'));
+    await polled(() => expect(home.getDevice(device?.id ?? '')?.availability).toBe('online'));
     expect(home.listDevices()).toHaveLength(1);
   } finally {
     await entities.close();
   }
-}, 15_000);
+});
 
 it('keeps imported BLE bind keys and encryption keys out of public entry data', () => {
   expect(
