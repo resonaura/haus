@@ -117,8 +117,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { target: phone, tv: '0', sdk: iphonesimulator, device: iPhone }
-          - { target: tv, tv: '1', sdk: appletvsimulator, device: Apple TV }
+          - { target: phone, tv: '0', sdk: iphonesimulator, platform: iOS, device: iPhone }
+          - { target: tv, tv: '1', sdk: appletvsimulator, platform: tvOS, device: Apple TV }
     env:
       EXPO_TV: ${{ matrix.tv }}
     steps:
@@ -130,11 +130,13 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: CI=1 pnpm --filter @haus/mobile exec expo prebuild --platform ios --clean
+      # A destination and no `-sdk`, which would build the watch app inside for the iPhone as well.
       - name: Build the release app without signing
         working-directory: apps/mobile/ios
         run: |
           xcodebuild -workspace Haus.xcworkspace -scheme Haus -configuration Release \
-            -sdk ${{ matrix.sdk }} -derivedDataPath build CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES build
+            -destination 'generic/platform=${{ matrix.platform }} Simulator' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO ARCHS=arm64 build
       - name: Keep the app for a Vision Pro
         if: matrix.target == 'phone'
         run: tar -C apps/mobile/ios/build/Build/Products/Release-iphonesimulator -czf "$RUNNER_TEMP/haus-ipad.tgz" Haus.app
