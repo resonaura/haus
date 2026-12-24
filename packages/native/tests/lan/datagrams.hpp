@@ -195,9 +195,9 @@ inline void fireOp(Random &rng, Udp &peer) {
 }
 
 inline std::string bytes(std::initializer_list<int> list, size_t size) {
-    std::string s(size, '\0');
-    size_t i = 0;
-    for (const int b : list) s[i++] = static_cast<char>(b);
+    std::string s;
+    for (const int b : list) s.push_back(static_cast<char>(b));
+    s.resize(size, '\0'); // shorter than the list for an answer that ends early
     return s;
 }
 
