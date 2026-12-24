@@ -204,3 +204,10 @@ the P4 map shows:
 The image fits the P4's OTA slot with wide margin (the hardware gate of `budget.ts` passes); only
 the CI regression budget is exceeded. The owner decides between raising that budget and the
 trade-offs above.
+
+**Update, 2026-12-24** ([report](2026-12-24-nano-size.md)). Two of these costs are gone without a
+change to the library: a unity build compiles the two curve units as one, with one copy of the
+field arithmetic, and `platform/sodium/scalar.cpp` replaces `sc25519_muladd`. The replacement
+computes `a * b + c` as an exact 512-bit integer with carries in bit logic and reduces it with
+`sc25519_reduce`, so on Xtensa the 398 carry branches of C1 in that function are gone too. It is
+authored code on a secret path and has had no independent review.

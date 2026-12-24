@@ -108,9 +108,11 @@ for (const path of tracked)
 for (const path of tracked)
   add('esphome config', path, (text) => word(includedBy.get(path) ?? path).test(text));
 
-// 5. Native host tests: listed in the runner (test.ts + cases.ts), and the runner runs in CI.
+// 5. Native host tests: listed in the runner (test.ts, cases.ts, migrated.ts), and the runner runs in CI.
 // A directory of shared helpers or nested tests counts when a listed test uses or lives in it.
-const runner = `${read('packages/native/tools/test.ts')}\n${read('packages/native/tools/cases.ts')}`;
+const runner = ['test', 'cases', 'migrated']
+  .map((name) => read(`packages/native/tools/${name}.ts`))
+  .join('\n');
 const nativeTests = readdirSync(resolve(root, 'packages/native/tests'));
 const listed = nativeTests.filter(
   (file) => /\.cpp?$/.test(file) && runner.includes(`tests/${file}`),

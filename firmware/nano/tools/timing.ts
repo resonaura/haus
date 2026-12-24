@@ -2,9 +2,9 @@
 
 /**
  * Machine-code check of the curve arithmetic that handles secrets in a Nano/Mini image
- * (libsodium's ref10, linked for HomeKit pairing). Constant-time C is not constant-time code
- * (§7.2): GCC turned fe25519_cswap's mask into branches on RISC-V until targets/sodium.cmake
- * stopped it, and it lowers every 64-bit add on Xtensa, which has no carry flag, to a branch.
+ * (libsodium's ref10 and its Haus multiply-add, linked for HomeKit pairing). Constant-time C is
+ * not constant-time code (§7.2): GCC turned fe25519_cswap's mask into branches on RISC-V until
+ * targets/sodium.cmake stopped it, and it lowers every 64-bit add on Xtensa, which has no carry flag, to a branch.
  *
  * Each straight-line helper below must hold no conditional branch, except the Xtensa carry
  * idiom `bgeu lo, addend, 1f; addi hi, hi, ±1; 1:`, which is counted and reported as the open
@@ -26,7 +26,10 @@ const required = [
   'fe25519_cswap',
   'fe25519_cmov',
   'ge25519_cmov8',
-  'sc25519_muladd',
+  // S = k * a + r of a signature, in place of sc25519_muladd (platform/sodium/scalar.cpp).
+  '__wrap_sc25519_muladd',
+  'haus_wide_row',
+  'haus_wide_column',
   'sc25519_reduce',
 ];
 const optional = [

@@ -110,6 +110,9 @@ and HomeKit pairing).
   image and fails if a conditional branch appears in libsodium's secret-path helpers, apart
   from the carry and borrow branches GCC emits for 64-bit arithmetic on Xtensa, which it counts
   ([audit](../../history/2026-12-15-crypto-audit.md), C1).
+- ESP-IDF images link `platform/sodium/scalar.cpp` in place of libsodium's `sc25519_muladd`. It
+  computes `a * b + c` exactly, without branches, and reduces it with libsodium's own
+  `sc25519_reduce`; `tests/crypto/scalar.cpp` compares it with the original.
 
 ### Compiler portability
 
