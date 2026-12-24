@@ -114,7 +114,9 @@ async function turnTo(label: RegExp, clicks: 1 | -1 = -1): Promise<Node> {
 try {
   adb(['install', '-r', apk]);
   shell('input keyevent KEYCODE_WAKEUP');
-  shell('svc power stayon true');
+  // On its charger a watch covers every app with how full it is.
+  shell('dumpsys battery unplug');
+  shell('settings put system screen_off_timeout 1800000');
   if (!/\bround\b/.test(shell('am get-config'))) throw new Error('This watch is not round.');
   await start();
   await find(/Open Haus on your phone/);
