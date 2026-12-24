@@ -15,6 +15,7 @@
 #include "haus/runtime/hub.h"
 #include "haus/sched/exec.h"
 #include "../hub/support.hpp"
+#include "../net/eventually.hpp"
 #include "server.hpp"
 
 #include <array>
@@ -228,9 +229,9 @@ int main() {
     srv.pushIrReceived(110U, 7U, "nec:0x4:0x8");
     srv.pushIrReceived(110U, 7U, "nec:0x4:0x8"); // Duplicate seq=7 -> must dedup!
     srv.pushIrReceived(110U, 6U, "nec:0x4:0x8"); // Stale seq=6 -> must dedup!
+    (void)eventually([&] { t += 1U; (void)haus_hub_tick(hub, t, 2U); return srv.switchCmds.load(); });
     std::this_thread::sleep_for(std::chrono::milliseconds(40));
-    t += 100U;
-    (void)haus_hub_tick(hub, t, 2U);
+    (void)haus_hub_tick(hub, t += 100U, 2U);
     std::this_thread::sleep_for(std::chrono::milliseconds(30));
     assert(srv.switchCmds.load() == 1); // Fired ONCE, not 3x!
 

@@ -5,7 +5,7 @@ headers for feature-test macros and compiles the native core's embedded profile 
 `-fno-exceptions`, `-fno-rtti`, `-Os`, warnings as errors: `enum class`, concepts, `consteval`,
 `if consteval`, `std::expected`, `std::span`, `std::array`, `std::atomic`, `std::byteswap`,
 `std::to_underlying`, `extern "C"`) for every compiler it finds. `--require` fails when a found
-toolchain misses the C++23 baseline; `build.yml` `nano-dev` runs it on Linux with every ESP-IDF
+toolchain misses the C++23 baseline; `build.yml` `nano-images` runs it on Linux with every ESP-IDF
 cross compiler the job bootstraps.
 
 ## Observed 2026-12-14
@@ -17,7 +17,7 @@ cross compiler the job bootstraps.
 | ESP32, ESP32-S3  | `xtensa-esp32{,s3}-elf-g++` 14.2.0 (esp-14.2.0_20260121)                  | libstdc++ 14 | c++20, c++23, c++2c  | ok               | yes | unmangled    |
 | ESP32-P4         | `riscv32-esp-elf-g++` 14.2.0, `rv32imafc_zicsr_zifencei_xesppie`/`ilp32f` | libstdc++ 14 | c++20, c++23, c++2c  | ok               | yes | unmangled    |
 | ESP32-C5, C6, H2 | `riscv32-esp-elf-g++` 14.2.0, `rv32imac_zicsr_zifencei`/`ilp32`           | libstdc++ 14 | c++20, c++23, c++2c  | ok               | yes | unmangled    |
-| Linux x64        | Ubuntu 24.04 GCC (CI `nano-dev`)                                          | libstdc++    | from the job summary | —                | —   | —            |
+| Linux x64        | Ubuntu 24.04 GCC (CI `nano-images`)                                       | libstdc++    | from the job summary | —                | —   | —            |
 
 Feature-test macros in C++23 mode, identical on every toolchain above unless noted:
 `__cpp_lib_expected` 202211, `__cpp_lib_span` 202002, `__cpp_concepts` 202002,

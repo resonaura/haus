@@ -1,6 +1,6 @@
 # Haus Mobile
 
-Haus Mobile (`@haus/mobile`) is the client for iOS, Android, Apple TV and Android TV in the Haus workspace. It uses Expo Router and shares domain, optimistic state, and presentation logic from `@haus/core`, `@haus/state`, and `@haus/ui`, keeping React Native dependencies separate from the Electron desktop app.
+Haus Mobile (`@haus/mobile`) is the client for iOS, Android, Apple TV, Android TV and Meta Quest in the Haus workspace. It uses Expo Router and shares domain, optimistic state, and presentation logic from `@haus/core`, `@haus/state`, and `@haus/ui`, keeping React Native dependencies separate from the Electron desktop app.
 
 Run from the repository root:
 
@@ -35,4 +35,19 @@ pnpm --filter @haus/mobile tv run:android   # or run:ios for an Apple TV
 - An Apple TV does not search the network yet, because the Bonjour library has no build for tvOS. The address of the hub is entered there.
 - Run `prebuild --clean` again without `EXPO_TV` before the next build for a phone.
 
-`e2e/` starts the finished apps on emulators and simulators and walks the demo home. `.github/workflows/mobile.yml` does that for phones and TVs.
+## Headsets
+
+`EXPO_QUEST=1` builds the app for Meta Quest: the pages of the phone and the tablet in a panel that a person can resize. Apple Vision Pro runs the app of the iPad, and needs no build of its own. Why, and what has been tried, is in [headsets.md](../../docs/architecture/clients/headsets.md).
+
+```sh
+pnpm --filter @haus/mobile quest prebuild --platform android --clean
+pnpm --filter @haus/mobile quest run:android
+```
+
+- `name.quest.ts` stands for `name.ts` in that build.
+- `plugins/horizon.js` writes what Horizon OS needs into the Android project, and leaves out the modules that need Google Play.
+- Run `prebuild --clean` again without `EXPO_QUEST` before the next build for a phone.
+
+## Checks on emulators
+
+`e2e/` starts the finished apps on emulators and simulators and walks the demo home. `.github/workflows/mobile.yml` does that for phones, TVs, a panel of the size of Horizon OS and a simulator of Apple Vision Pro.

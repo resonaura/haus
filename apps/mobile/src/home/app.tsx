@@ -22,6 +22,7 @@ import { Text } from '@kgx/ui';
 import appManifest from '../../package.json';
 import { HubCameraVideo } from '../media/camera-video';
 import { useMobileMediaWorkspaceProps } from '../media/session-bridge';
+import { backButton } from '../platform/back';
 import { mobileHaptics } from '../platform/haptics';
 import { useDevice, useForeground, type Device } from './device';
 import type { MobileRuntime } from './runtime';
@@ -29,6 +30,7 @@ import type { MobileRuntime } from './runtime';
 const platform: ClientPlatformPort = {
   haptics: mobileHaptics,
   windowControls: 'none',
+  backButton,
   openExternal: async (url) => {
     const { protocol } = new URL(url);
     if (protocol === 'https:' || protocol === 'http:') await Linking.openURL(url);

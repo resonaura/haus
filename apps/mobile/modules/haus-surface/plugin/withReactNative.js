@@ -13,9 +13,9 @@ const locate = (podfile) => (podfile.startsWith(LINE) ? podfile : LINE + podfile
  * podspec of `react-native-svg` looks for a folder called `react-native` next to it, finds none
  * and stops. The link in our own `node_modules` has that name.
  */
-module.exports = (config) =>
+const withReactNative = (config) =>
   withPodfile(config, (podfile) => {
     podfile.modResults.contents = locate(podfile.modResults.contents);
     return podfile;
   });
-module.exports.locate = locate;
+module.exports = Object.assign(withReactNative, { locate });

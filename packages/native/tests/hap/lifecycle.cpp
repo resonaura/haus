@@ -13,6 +13,7 @@
  */
 
 #include "accessory.hpp"
+#include "../net/eventually.hpp"
 
 #include "haus/api/router.h"
 #include "haus/net/hap/mapping.hpp"
@@ -300,7 +301,7 @@ void testSingleAccessoryPersistentSessionAndRecovery() {
     assert(devsBody.find("\"brightness\"") != std::string_view::npos);
 
     // Initial EVENT/1.0 sent by Accessory on ev:true subscription is pumped WITHOUT polling!
-    const uint32_t evCount = haus_hub_hap_poll_events(&th.hub, 2500ULL);
+    const auto evCount = eventually([&] { return haus_hub_hap_poll_events(&th.hub, 2500ULL); });
     assert(evCount >= 1U);
 
     // Register Matter target + automation triggered by HAP light turning ON

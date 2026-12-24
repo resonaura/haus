@@ -56,6 +56,8 @@ test('encrypted configuration snapshots preserve server names and room assignmen
       'node-laptop': { name: 'Black Laptop', areaId: 'narnia' },
     },
   });
+  const identity = '{"hubId":"hub-fixture","homeId":"home-fixture"}\n';
+  await writeFile(join(root, 'identity.json'), identity);
   const backup = (await backups.snapshot('haus'))!;
   const restoredDirectory = join(root, 'recovered');
   await mkdir(restoredDirectory);
@@ -69,6 +71,7 @@ test('encrypted configuration snapshots preserve server names and room assignmen
       /private-fixture/,
     );
   await assert.rejects(stat(join(restoredDirectory, 'kitsune', 'plugins')), { code: 'ENOENT' });
+  assert.equal(await readFile(join(restoredDirectory, 'identity.json'), 'utf8'), identity);
   const restoredDatabase = join(restoredDirectory, 'haus.sqlite');
   const restored = await openTestRecordingStore(restoredDatabase, join(root, 'media'));
   const restoredCatalog = await openTestCatalog(restoredDatabase);

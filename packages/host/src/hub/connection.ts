@@ -6,6 +6,7 @@ import { embeddedOperation, embeddedAddress } from '@haus/core/hub';
 import { DesktopHubSessionManager } from '../hub-session.js';
 import { createHubNativeSession, emitHubSessionEvent } from './security/session.js';
 import type { HomeCache } from '@haus/core/hub';
+import { rightsOf, type HomeRights } from '../home/rights.js';
 import { HubHome } from './home.js';
 import { discoverLocalHomeKitAccessories } from './homekit-scan.js';
 import { HubPairingClient } from './pairing/client.js';
@@ -95,6 +96,9 @@ export class HubConnection {
   }
   get isHub(): boolean {
     return true;
+  }
+  get rights(): HomeRights {
+    return rightsOf(this.home.role, !!this.manager.embedded);
   }
   get serverUrl(): string | undefined {
     return this.manager.bearer()?.url;

@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { libcrypto } from './crypto.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const cc = process.env.CC ?? 'cc';
 const cxx = process.env.CXX ?? 'c++';
 const ar = process.env.AR ?? 'ar';
 
@@ -29,7 +30,8 @@ if (archive === undefined) {
   console.error('usage: node packages/native/tools/lib.ts <archive.a> [--sanitize] [-D...]');
   process.exit(2);
 }
-const defines = args.filter((arg) => arg.startsWith('-D'));
+// The drivers of an image are chosen per board. The whole core has all of them.
+const defines = ['-DHAUS_DRV_ALL', ...args.filter((arg) => arg.startsWith('-D'))];
 const unknown = args.filter(
   (arg) => arg.startsWith('-') && arg !== '--sanitize' && !arg.startsWith('-D'),
 );
@@ -61,8 +63,13 @@ function adapters(): string[] {
   );
 }
 
-/** Flags a source needs beyond the profile: the library headers of a cryptography adapter. */
+/** The C sources that belong to a unit: the post-quantum code comes from C headers. */
+const C_SOURCES = ['pq_mldsa.c', 'pq_mlkem.c'].map((file) => join('src', 'pq', file));
+const vendored = ['vendor', 'vendor/pqca'].flatMap((dir) => ['-isystem', join(root, dir)]);
+
+/** Flags a source needs beyond the profile: the headers of a library that it wraps. */
 function extra(source: string): readonly string[] {
+  if (source.startsWith(join('src', 'pq'))) return vendored;
   return source.startsWith(join('platform', 'openssl')) ? libcrypto().cflags : [];
 }
 
@@ -76,13 +83,16 @@ function run(command: string, argv: readonly string[]): void {
 
 const work = mkdtempSync(join(tmpdir(), 'haus-native-lib-'));
 try {
-  const sources = [...units().map((unit) => join('src', unit, `${unit}.cpp`)), ...adapters()];
+  const sources = [
+    ...units().map((unit) => join('src', unit, `${unit}.cpp`)),
+    ...C_SOURCES,
+    ...adapters(),
+  ];
   const objects = sources.map((source) => {
     const object = join(work, `${source.replaceAll(/[\\/]/g, '-')}.o`);
-    run(cxx, [
-      '-std=c++23',
-      '-fno-exceptions',
-      '-fno-rtti',
+    const c = source.endsWith('.c');
+    run(c ? cc : cxx, [
+      ...(c ? ['-std=c99'] : ['-std=c++23', '-fno-exceptions', '-fno-rtti']),
       '-O2',
       '-Wall',
       '-Wextra',

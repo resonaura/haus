@@ -35,6 +35,22 @@ export function isCompactRoot(route: HomeRoute): boolean {
   return COMPACT_NAVIGATION.some((item) => item.id === route);
 }
 
+/**
+ * Whether the page shows a way back. A wide window has the sidebar and the system's own Back, unless
+ * the platform says that not everybody there has one.
+ */
+export function showsBack(at: {
+  readonly route: HomeRoute;
+  readonly compact: boolean;
+  readonly canGoBack: boolean;
+  /** The sidebar shows the pages of a server, with a way back of its own in a wide window. */
+  readonly nested: boolean;
+  readonly backButton?: boolean;
+}): boolean {
+  if (at.nested) return at.compact;
+  return at.canGoBack && !isCompactRoot(at.route) && (at.compact || at.backButton === true);
+}
+
 /** One step back, or nothing when this is where the person came in. */
 export function leaveRoute(trail: RouteTrail): RouteTrail | undefined {
   const route = trail.past.at(-1);

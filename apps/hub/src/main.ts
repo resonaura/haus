@@ -6,8 +6,10 @@
  */
 
 import { createHubService } from './runtime/application.js';
+import { assumeIdentity } from './platform/identity.js';
 import { createHubLogger } from './platform/logger.js';
 
+assumeIdentity(process.env);
 const log = createHubLogger('Hub');
 const service = createHubService({
   diagnostic: (code) => log.warn(`Runtime diagnostic: ${code}`),

@@ -83,6 +83,8 @@ export interface ClientPlatformPort {
   readonly showContextMenu?: ClientMenuPlatform['showContextMenu'];
   /** The system's Back. The listener answers whether the app had something to close or leave. */
   readonly subscribeBack?: (listener: () => boolean) => () => void;
+  /** Not everybody there has a Back of the system, so a wide window shows one as well. */
+  readonly backButton?: boolean;
 }
 
 export interface ClientHostBridgeContext {

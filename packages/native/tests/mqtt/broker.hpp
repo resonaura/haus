@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include "../net/accept.hpp"
+
 #include "haus/runtime/hub.h"
 
 #include <arpa/inet.h>
@@ -377,7 +379,7 @@ private:
         while (!stopFlag) {
             pollfd p{lfd_, POLLIN, 0};
             if (poll(&p, 1, 25) <= 0) continue;
-            const int cfd = accept(lfd_, nullptr, nullptr);
+            const int cfd = acceptAtOnce(lfd_);
             if (cfd >= 0) handleClient(cfd);
         }
     }

@@ -48,10 +48,22 @@ for (const name of firmwareTargets) {
 }
 
 // 2. Host fixtures compiled and run on the build machine.
+// `fixtures.ts` without a name runs every one it lists.
+const inTool = new Set(
+  [...read('firmware/nano/tools/fixtures.ts').matchAll(/\b(?:name|source): '([^']+)'/g)].map(
+    ([, name]) => name,
+  ),
+);
 for (const file of readdirSync(resolve(root, 'firmware/nano/fixtures')).filter((f) =>
   f.endsWith('.c'),
 ))
-  add('host fixture', file, (text) => text.includes(`firmware/nano/fixtures/${file}`));
+  add(
+    'host fixture',
+    file,
+    (text) =>
+      text.includes(`firmware/nano/fixtures/${file}`) ||
+      (/tools\/fixtures\.ts\s*$/m.test(text) && inTool.has(file.replace(/\.c$/, ''))),
+  );
 
 // 3. Experiment harness profiles, parsed from each script's usage line.
 function usage(script: string): string[][] {

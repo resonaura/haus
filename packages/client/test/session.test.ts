@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HomeCacheStore } from '@haus/core/hub';
 import { HomeController } from '../src/session/controller.js';
 import { hubSource } from '../src/session/hub.js';
-import { CommandLedger, failedPhase } from '../src/session/ledger.js';
-import { LOOK_ONLY, rightsOf, type HomeRights } from '../src/session/rights.js';
+import { CommandLedger, failedPhase } from '@haus/host/home/ledger';
+import { LOOK_ONLY, rightsOf, type HomeRights } from '@haus/host/home/rights';
 
 type Handler = (body: unknown) => unknown;
 

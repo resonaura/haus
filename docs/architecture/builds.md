@@ -13,7 +13,8 @@ repository is public, so these runners cost nothing; no paid capacity is used.
 
 `build.yml` `desktop` runs on all six host pairs (macOS arm64/x64, Windows x64/arm64, Linux
 x64/arm64): frozen `pnpm install`, `scripts/check-portability.ts` and the `packages/core` tests,
-then the Desktop package. `check` (Linux x64) runs the full `pnpm check`.
+then the Desktop package. `check` (Linux x64) runs the full `pnpm check` in
+parts, each on its own machine.
 
 `scripts/check-portability.ts` (part of `pnpm rules:check`) fails the build on tracked paths that
 collide on case-insensitive filesystems, Windows-reserved or invalid names, symlinks, paths over
@@ -31,7 +32,7 @@ and package scripts that need a POSIX shell.
 | Hub image                       | Linux x64 and arm64, native on each (CI `helper.yml`)                             | —                                                                                                                                 | Debian bookworm (glibc) containers; Raspberry Pi OS 64-bit uses the arm64 image | Hub suite on Linux x64 (CI `check`, `helper.yml`)                                   | —                                                                                        |
 | NVR image                       | Linux x64 and arm64 (CI `nvr.yml`)                                                | —                                                                                                                                 | Same                                                                            | Linux x64 and arm64 (CI `nvr.yml` `test`)                                           | —                                                                                        |
 | Mobile                          | JS bundles on Linux x64 (CI `mobile`)                                             | iOS native modules on `macos-26`, Android native on Ubuntu (CI `mobile-audio-native.yml`)                                         | iOS, Android                                                                    | Mobile unit tests in the workspace suite                                            | Simulator use is manual                                                                  |
-| Firmware (ESP-IDF)              | Linux x64 (CI `firmware.yml`, `build.yml` `nano-dev`); owner host                 | ESP32, S3, P4, C5, C6, H2 targets from those hosts                                                                                | ESP32 family                                                                    | C11 host fixtures: Linux x64 (CI `nano-dev`), owner host                            | `esp-emu`: macOS arm64 (owner host), Linux x64/arm64 (pinned download); QEMU via ESP-IDF |
+| Firmware (ESP-IDF)              | Linux x64 (CI `firmware.yml`, `build.yml` `nano-images`); owner host              | ESP32, S3, P4, C5, C6, H2 targets from those hosts                                                                                | ESP32 family                                                                    | C11 host fixtures: Linux x64 (CI `nano-dev`), owner host                            | `esp-emu`: macOS arm64 (owner host), Linux x64/arm64 (pinned download); QEMU via ESP-IDF |
 
 Alpine/musl: no Haus image or package targets musl today; the Hub image is glibc-based. Not
 claimed.
