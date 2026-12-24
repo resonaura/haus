@@ -5,19 +5,36 @@ import android.os.Build
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
-/** Bends the edge of what its child draws, as thick glass does. Android has no such material. */
+/** Glass, blur that grows, and lists that fade at their ends. Lengths are in density-independent pixels. */
 class HausGlassModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("HausGlass")
-    Constant("bends") { Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU }
+    Constant("blurs") { Build.VERSION.SDK_INT >= Build.VERSION_CODES.S }
 
-    View(HausLensView::class) {
-      Prop("cornerRadius") { view: HausLensView, value: Float -> view.lens.cornerRadius = value }
-      Prop("bevel") { view: HausLensView, value: Float -> view.lens.bevel = value }
-      Prop("refraction") { view: HausLensView, value: Float -> view.lens.refraction = value }
-      Prop("dispersion") { view: HausLensView, value: Float -> view.lens.dispersion = value }
-      Prop("saturation") { view: HausLensView, value: Float -> view.lens.saturation = value }
-      OnViewDidUpdateProps { view: HausLensView -> view.bend() }
+    View(HausSourceView::class) {}
+
+    View(HausBackdropView::class) {
+      Prop("sigma") { view: HausBackdropView, value: Float -> view.sigma = value }
+      Prop("cornerRadius") { view: HausBackdropView, value: Float -> view.cornerRadius = value }
+      Prop("bevel") { view: HausBackdropView, value: Float -> view.bevel = value }
+      Prop("refraction") { view: HausBackdropView, value: Float -> view.refraction = value }
+      Prop("dispersion") { view: HausBackdropView, value: Float -> view.dispersion = value }
+      Prop("saturation") { view: HausBackdropView, value: Float -> view.saturation = value }
+      OnViewDidUpdateProps { view: HausBackdropView -> view.invalidate() }
+    }
+
+    View(HausProgressiveView::class) {
+      Prop("sigma") { view: HausProgressiveView, value: Float -> view.sigma = value }
+      Prop("start") { view: HausProgressiveView, value: Float -> view.start = value }
+      Prop("fromTop") { view: HausProgressiveView, value: Boolean -> view.fromTop = value }
+      OnViewDidUpdateProps { view: HausProgressiveView -> view.invalidate() }
+    }
+
+    View(HausFadeView::class) {
+      Prop("size") { view: HausFadeView, value: Float -> view.size = value }
+      Prop("atStart") { view: HausFadeView, value: Boolean -> view.atStart = value }
+      Prop("atEnd") { view: HausFadeView, value: Boolean -> view.atEnd = value }
+      OnViewDidUpdateProps { view: HausFadeView -> view.fade() }
     }
   }
 }

@@ -7,3 +7,4 @@ group = 'app.haus'
 version = '0.1.0'
 expoModule { v2 true }
 android { namespace 'app.haus.mobile.glass' }
+dependencies { implementation 'com.facebook.react:react-android' }

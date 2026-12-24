@@ -1,25 +1,40 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { AppState, useColorScheme, useWindowDimensions } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { NativeAdaptiveSource, nativePortal, REACT_NATIVE_HOST } from '@kgx/renderer-mobile';
+import { AppState, Platform, useColorScheme, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets, type EdgeInsets } from 'react-native-safe-area-context';
+import { NativeAdaptiveSource, nativePortal } from '@kgx/renderer-mobile';
+import { MOBILE_HOST } from '../platform/glass';
+
+/** The bar of tabs may dip 12 points below the safe area, as on an iPhone. Android's own bar is there. */
+const BAR_DIP = 12;
+const GAP = 4;
+const deviceInsets = ({ top, right, bottom, left }: EdgeInsets) => ({
+  top,
+  right,
+  bottom: Platform.OS === 'android' && bottom > 0 ? bottom + BAR_DIP + GAP : bottom,
+  left,
+});
 
 /** What every screen needs from the device: size, safe areas, keyboard, text size, colours. */
 export function useDevice() {
   const { width, height } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
+  const safeArea = useSafeAreaInsets();
+  const insets = useMemo(() => deviceInsets(safeArea), [safeArea]);
   const [adaptive] = useState(() => {
     const source = new NativeAdaptiveSource();
     // Known from the start, so the first screen is not drawn under the status bar.
     source.setSafeArea(insets);
     return source;
   });
+  // It listens only while a screen does. A keyboard that closes between two screens would stay
+  // open for it, and the bar of tabs hidden.
+  useEffect(() => adaptive.subscribe(() => undefined), [adaptive]);
   const systemTheme = useColorScheme() === 'light' ? ('light' as const) : ('dark' as const);
   useLayoutEffect(() => adaptive.setSafeArea(insets), [adaptive, insets]);
   return useMemo(
     () => ({
-      host: REACT_NATIVE_HOST,
+      host: MOBILE_HOST,
       portal: nativePortal,
       adaptive,
       viewportSize: { width, height },

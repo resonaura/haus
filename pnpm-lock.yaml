@@ -411,6 +411,9 @@ importers:
       '@kgx/haptics':
         specifier: 0.1.0-alpha.4
         version: 0.1.0-alpha.4(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)
+      '@kgx/host':
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react@19.3.0)
       '@kgx/ir':
         specifier: 0.1.0-alpha.4
         version: 0.1.0-alpha.4
@@ -4722,11 +4725,6 @@ packages:
   accepts@2.0.0:
     resolution: {integrity: sha512-5cvg6CtKwfgdmVqY1WIiXKc3Q1bkRqGLi+2W/6ao+6Y7gu/RCwRuAhGEzh5B4KlszSuTLgZYuqFqo5bImjNKng==}
     engines: {node: '>= 0.6'}
-
-  acorn@8.19.0:
-    resolution: {integrity: sha512-oJlA3XiRm7Cyk6qFD2Jn8ak9B7jSy0qy00ADO3+8dpT0LSjFihQYv4C02LFCSYJV3Q37xYwwRy5m+IpIiUzqWw==}
-    engines: {node: '>=0.4.0'}
-    hasBin: true
 
   acorn@8.19.2:
     resolution: {integrity: sha512-UlXz1bm+5jr58+6wbIbp2doUeFW8j+aQzLQjdP5o3jymYJ4GzQcYgqEKrMXG+4GSaQ3UB6pF6TmtxQwLmLq6gA==}
@@ -13910,8 +13908,6 @@ snapshots:
       mime-types: 3.0.2
       negotiator: 1.1.0
 
-  acorn@8.19.0: {}
-
   acorn@8.19.2: {}
 
   aedes-packet@4.0.1(supports-color@8.1.1):
@@ -18786,7 +18782,7 @@ snapshots:
   terser@5.51.2:
     dependencies:
       '@jridgewell/source-map': 0.3.11
-      acorn: 8.19.0
+      acorn: 8.19.2
       commander: 2.20.3
       source-map-support: 0.5.21
 

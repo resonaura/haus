@@ -72,9 +72,9 @@ export function AttentionBanner({
           : undefined
       }
     >
-      <Text className="attention-icon">
+      <Box className="attention-icon" style={{ layout: { flexShrink: 0 } }}>
         <UiIcon name="bell" size={20} />
-      </Text>
+      </Box>
       <Box
         style={{
           layout: {
