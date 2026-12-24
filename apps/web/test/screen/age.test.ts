@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { newerSelectors, newerSyntax } from '../../scripts/screen/age.js';
 import { plainExpressions, toEs5 } from '../../scripts/screen/es5.js';
 import { lineEnds } from '../../src/screen/old/lines.js';
+import { hardShadows } from '../../src/screen/old/shadow.js';
 
 describe('lines of a box without gap', () => {
   it('leaves no space after the last part, so as many fit as with gap', () => {
@@ -48,5 +49,15 @@ describe('the build for older TVs', () => {
     const scope: { found?: string } = {};
     new Function('globalThis', script)(scope);
     expect(scope.found).toBe('Küche-2-Кухня-');
+  });
+});
+
+describe('the plain look', () => {
+  it('keeps the rings of the focus and gives up soft shadows', () => {
+    expect(
+      hardShadows('0 0 0 4px rgb(0, 0, 0), 0 0 0 9px #fff, 0px 12px 56px rgba(0, 0, 0, 0.5)'),
+    ).toBe('0 0 0 4px rgb(0, 0, 0), 0 0 0 9px #fff');
+    expect(hardShadows('rgba(0, 0, 0, 0.5) 0px 12px 56px 0px')).toBe('none');
+    expect(hardShadows('none')).toBe('none');
   });
 });

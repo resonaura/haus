@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import { hardShadows } from './shadow.js';
+
 /**
  * Sets styles in the words that the engine knows. It asks the engine for each of them, so one that
  * knows today's words gets exactly those. The build lets React set its styles through here.
@@ -22,7 +24,16 @@ function takes(name: 'display', value: string): boolean {
 }
 const FLEX = takes('display', 'flex') ? '' : '-webkit-';
 
+/**
+ * An engine without grids is older than March 2017, and the computer in such a TV is slow. It gets
+ * the same picture without what only decorates: nothing glides, and nothing has a soft shadow. The
+ * engine is asked and not the year, so a newer one keeps everything.
+ */
+const isPlain = !takes('display', 'grid');
+
 function valueOf(name: string, value: string): string {
+  if (isPlain && name === 'boxShadow' && value) return hardShadows(value);
+  if (isPlain && name.startsWith('transition')) return '';
   if (name === 'display' && /^(inline-)?flex$/.test(value)) return FLEX + value;
   // A list with one unknown name is dropped as a whole.
   if (name.startsWith('transition') && nameOf('transform') !== 'transform')
