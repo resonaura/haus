@@ -303,7 +303,7 @@ describe('shared CameraPreviewTile and Servers UI parity', () => {
     );
     expect(modalHtml).toContain('id="camera-view-live"');
     expect(modalHtml).toContain('height:40px;min-height:40px');
-    expect(modalHtml).toContain('font-size:14px');
+    expect(modalHtml).toContain('font-size:0.875rem');
     expect(modalHtml).toContain('min-height:54px');
     expect(modalHtml).toContain(
       'padding-top:2px;padding-right:8px;padding-bottom:2px;padding-left:8px',
