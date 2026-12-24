@@ -205,7 +205,8 @@ idf_component_register(SRCS "main.c" "matter.cpp" ${haus_native} INCLUDE_DIRS ".
 target_compile_options(${COMPONENT_LIB} PRIVATE -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-inline-small-functions $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>)
 EOF
   if [ "$matter" != 1 ]; then
-    # targets/nano-main/libc.cpp; the Matter SDK may format floats, so its image keeps newlib's.
+    # The Matter SDK may format floats and use any part of mbedTLS, so its images keep both whole.
+    cp "$nano/profiles/mbedtls.h" main/
     cat >> main/CMakeLists.txt <<'EOF'
 target_sources(${COMPONENT_LIB} PRIVATE "libc.cpp")
 target_link_libraries(${COMPONENT_LIB} INTERFACE "-u _printf_float" "-u _scanf_float")
