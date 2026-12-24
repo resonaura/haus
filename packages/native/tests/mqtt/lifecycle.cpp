@@ -420,7 +420,7 @@ void testQos1ComplianceAndReplayScoping() {
     brokerA.queuePublish("b/state", "{\"state\":\"OFF\",\"op_id\":\"op-4\"}", 1, false, false, 1); // wraparound -> 1
     std::this_thread::sleep_for(std::chrono::milliseconds(60));
     (void)haus_hub_tick(&mh.hub, 1100ULL, 4U);
-    assert(brokerA.pubacks.load() >= 6);
+    assert(brokerA.acknowledged(6));
     assert(mh.hub.mqtt_cfg.pub_delivered == 5U && mh.hub.mqtt_cfg.dropped_dup == 1U);
     assert(mh.hub.event_stats.triggers_fired == 2U); // ON@op-1 + ON@op-3
 
@@ -456,7 +456,7 @@ void testQos1ComplianceAndReplayScoping() {
         std::this_thread::sleep_for(std::chrono::milliseconds(15));
         (void)haus_hub_tick(&mh.hub, 3150ULL + static_cast<uint64_t>(i), 4U);
     }
-    assert(brokerB.pubacks.load() >= 1 && mh.hub.mqtt_cfg.pub_delivered == 9U);
+    assert(brokerB.acknowledged(1) && mh.hub.mqtt_cfg.pub_delivered == 9U);
 
     // 5. Malformed JSON carrying op_id MUST NOT poison op_ring or suppress valid retry.
     const uint32_t malBefore = mh.hub.mqtt_cfg.dropped_malformed;

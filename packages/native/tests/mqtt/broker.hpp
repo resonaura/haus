@@ -14,6 +14,7 @@
 #include <arpa/inet.h>
 #include <atomic>
 #include <cassert>
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <mutex>
@@ -193,6 +194,14 @@ public:
     std::string lastWillTopic, lastWillPayload;
     std::vector<std::string> subscribed, unsubscribed;
     std::vector<BrokerMsg> received, outbound;
+
+    /// Waits for the acknowledgements: the broker reads them in its own thread after they are sent.
+    bool acknowledged(int count) const {
+        for (int i = 0; i < 200 && pubacks.load() < count; ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        return pubacks.load() >= count;
+    }
 
     explicit LoopbackBroker(const EphemeralCert *cert = nullptr) {
         if (cert) {
