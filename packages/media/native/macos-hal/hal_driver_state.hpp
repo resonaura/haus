@@ -28,6 +28,7 @@ struct DriverState {
     std::atomic<bool> watch_active{false};
     dispatch_queue_t watch_queue{nullptr};
     dispatch_source_t latency_watch_timer{nullptr};
+    dispatch_group_t watching{nullptr};
 
     haus::hal::SharedAudioRing* active_ring() noexcept {
         auto* p = ring_ptr.load(std::memory_order_acquire);
@@ -77,6 +78,12 @@ inline void start_latency_watcher(DriverState& state) noexcept {
             notify_host_property(*st, kObjectID_Device, kAudioDevicePropertyLatency, kAudioObjectPropertyScopeOutput);
         }
     });
+    // The last thing a cancelled timer does. It is a function of the system, because the driver
+    // may be unloaded as soon as the group is empty.
+    if (!state.watching) state.watching = dispatch_group_create();
+    dispatch_group_enter(state.watching);
+    dispatch_set_context(timer, state.watching);
+    dispatch_source_set_cancel_handler_f(timer, reinterpret_cast<dispatch_function_t>(dispatch_group_leave));
     dispatch_resume(timer);
     state.latency_watch_timer = timer;
 }
@@ -85,10 +92,9 @@ inline void stop_latency_watcher(DriverState& state) noexcept {
     state.watch_active.store(false, std::memory_order_release);
     if (state.latency_watch_timer) {
         dispatch_source_cancel(state.latency_watch_timer);
+        dispatch_group_wait(state.watching, DISPATCH_TIME_FOREVER);
+        dispatch_release(state.latency_watch_timer);
         state.latency_watch_timer = nullptr;
-    }
-    if (state.watch_queue) {
-        dispatch_sync(state.watch_queue, ^{});
     }
 }
 
