@@ -18,6 +18,8 @@ assert(
   'GPUIX native test renderer is required for check-topbar-and-sticky-dock',
 );
 
+/** The page scrolls beneath the bar, and the dock stops where its buttons end. */
+const TOPBAR_HEIGHT = 61;
 const KEEP_SHOTS = process.env.HAUS_KEEP_SHOTS === '1';
 const SHOT_DIR = resolve('/tmp/haus-topbar-sticky-check');
 mkdirSync(SHOT_DIR, { recursive: true });
@@ -79,15 +81,13 @@ async function main(): Promise<void> {
     renderer.flush();
 
     const cameraBounds = boundsOf(renderer, `preview-${firstCameraId}`);
-    const sceneActivateBounds = boundsOf(renderer, `scene-${firstSceneId}`);
-    const sceneOuterX = sceneActivateBounds.x - 1;
-    const sceneOuterWidth = sceneActivateBounds.width + 2;
+    const sceneBounds = boundsOf(renderer, `scene-${firstSceneId}`);
     const deviceBounds = boundsOf(renderer, `device-${firstDeviceId}`);
     assert(
-      Math.abs(sceneOuterWidth - deviceBounds.width) <= 0.5 &&
-        Math.abs(sceneOuterWidth - cameraBounds.width) <= 0.5 &&
-        Math.abs(sceneOuterX - deviceBounds.x) <= 0.5,
-      `Expected scene card outer width/x to match device and camera cards at 1280px: sceneOuter={x:${sceneOuterX},width:${sceneOuterWidth}}, device=${JSON.stringify(deviceBounds)}, camera=${JSON.stringify(cameraBounds)}`,
+      Math.abs(sceneBounds.width - deviceBounds.width) <= 0.5 &&
+        Math.abs(sceneBounds.width - cameraBounds.width) <= 0.5 &&
+        Math.abs(sceneBounds.x - deviceBounds.x) <= 0.5,
+      `Expected scene card width/x to match device and camera cards at 1280px: scene=${JSON.stringify(sceneBounds)}, device=${JSON.stringify(deviceBounds)}, camera=${JSON.stringify(cameraBounds)}`,
     );
 
     // Sidebar fold button must be completely removed.
@@ -107,24 +107,23 @@ async function main(): Promise<void> {
     const dockTop = boundsOf(renderer, 'home-category-dock');
     const profileBounds = boundsOf(renderer, 'home-settings');
     assert(
-      Math.abs(scrollBounds.y - 61) <= 2,
-      `Expected main-scroll directly below 61px topbar, got y=${scrollBounds.y}`,
+      scrollBounds.y === 0 && scrollBounds.height === 840,
+      `Expected main-scroll to fill the window beneath the topbar, got ${JSON.stringify(scrollBounds)}`,
     );
     assert(
       Math.abs(profileBounds.width - 29) <= 1 && Math.abs(profileBounds.height - 29) <= 1,
       `Expected 29x29 circular profile button, got ${JSON.stringify(profileBounds)}`,
     );
     assert(
-      layerTop.y > scrollBounds.y + 60,
-      `Expected unscrolled category layer below page header, got layer.y=${layerTop.y} vs scroll.y=${scrollBounds.y}`,
+      layerTop.y > TOPBAR_HEIGHT + 60,
+      `Expected unscrolled category layer below page header, got layer.y=${layerTop.y}`,
     );
 
     const topShot = resolve(SHOT_DIR, 'gpui-home-top.png');
     renderer.captureScreenshot(topShot);
 
-    // Verify Liquid Glass HomeCategoryDock renders a single analytical rim (no shader-embedded
-    // outer rim doubling over <GlassRim />): the 1px outer border row stays subtle (`materialEdge`)
-    // while the single padding-box specular crest 1px inside is distinctly brighter on top & bottom.
+    // The dock has one rim: the light is on its outermost line and only fades from there. A second
+    // rim, of the shader or of a border, would make it brighter again further in.
     const meta = await sharp(topShot).metadata();
     const shotScale = (meta.width ?? 1280) / 1280;
     const sampleX = Math.round((dockTop.x + 80) * shotScale);
@@ -139,18 +138,21 @@ async function main(): Promise<void> {
           0.0722 * (raw.data[idx + 2] ?? 0),
       );
     };
-    const topBorderLuma = lumaAt(sampleX, topEdgeY);
-    const topRimCrestLuma = lumaAt(sampleX, topEdgeY + Math.round(shotScale));
-    const botBorderLuma = lumaAt(sampleX, botEdgeY);
-    const botRimCrestLuma = lumaAt(sampleX, botEdgeY - Math.round(shotScale));
-    assert(
-      topBorderLuma < 50 && topRimCrestLuma > topBorderLuma + 20,
-      `Expected single top GlassRim crest inside subtle border (no double rim), got border=${topBorderLuma}, crest=${topRimCrestLuma}`,
-    );
-    assert(
-      botBorderLuma < 50 && botRimCrestLuma > botBorderLuma + 20,
-      `Expected single bottom GlassRim crest inside subtle border (no double rim), got border=${botBorderLuma}, crest=${botRimCrestLuma}`,
-    );
+    for (const [side, edgeY, inwards] of [
+      ['top', topEdgeY, 1],
+      ['bottom', botEdgeY, -1],
+    ] as const) {
+      const lumas = Array.from({ length: 7 }, (_, line) => lumaAt(sampleX, edgeY + line * inwards));
+      const [rim = 0] = lumas;
+      assert(
+        rim > lumaAt(sampleX, edgeY - inwards) + 20 && rim > (lumas.at(-1) ?? 0) + 20,
+        `Expected a rim on the ${side} edge of the dock, got ${lumas.join(', ')}`,
+      );
+      assert(
+        lumas.every((luma, line) => line === 0 || luma <= (lumas[line - 1] ?? 0) + 2),
+        `Expected a single rim on the ${side} edge of the dock, got ${lumas.join(', ')}`,
+      );
+    }
 
     // Scroll down -320px natively with ZERO React commits and verify sticky pinning.
     const commitsBeforeScroll = commits;
@@ -170,12 +172,13 @@ async function main(): Promise<void> {
     const layerPinned = boundsOf(renderer, 'home-category-layer');
     const dockPinned = boundsOf(renderer, 'home-category-dock');
     assert(
-      Math.abs(layerPinned.y - scrollBounds.y) <= 2,
-      `Expected sticky category layer pinned flush at scrollport top (${scrollBounds.y}), got y=${layerPinned.y}`,
+      Math.abs(layerPinned.y - (TOPBAR_HEIGHT - 12)) <= 1,
+      `Expected sticky category layer pinned at ${TOPBAR_HEIGHT - 12}, got y=${layerPinned.y}`,
     );
     assert(
-      Math.abs(dockPinned.y - (scrollBounds.y + 12)) <= 2,
-      `Expected floating glass dock pinned at scrollport top + 12px (${scrollBounds.y + 12}), got y=${dockPinned.y}`,
+      Math.abs(dockPinned.y - (layerPinned.y + 4)) <= 1 &&
+        dockPinned.y >= profileBounds.y + profileBounds.height,
+      `Expected floating glass dock pinned below the controls of the topbar, got y=${dockPinned.y}, controls=${JSON.stringify(profileBounds)}`,
     );
 
     const scrolledShot = resolve(SHOT_DIR, 'gpui-home-scrolled.png');
@@ -214,8 +217,7 @@ async function main(): Promise<void> {
     );
   });
 
-  // 2. Narrow viewport (740x760): verify horizontal rail overflows and auto-scrolls to keep the
-  //    selected far-right category pill centered when chosen.
+  // 2. Narrow viewport (740x760): the scene card lines up with the device cards below it.
   globalThis.hausGpuiRoute = 'home';
   await withRoot({ width: 740, height: 760 }, async ({ renderer, render }) => {
     render(
@@ -232,20 +234,38 @@ async function main(): Promise<void> {
     await sleep(60);
     renderer.flush();
 
-    const narrowCamera = boundsOf(renderer, `preview-${firstCameraId}`);
-    const narrowSceneInner = boundsOf(renderer, `scene-${firstSceneId}`);
+    // The camera card is measured in camera/width.ts.
+    const narrowScene = boundsOf(renderer, `scene-${firstSceneId}`);
     const narrowDevice = boundsOf(renderer, `device-${firstDeviceId}`);
     assert(
-      Math.abs(narrowSceneInner.width + 2 - narrowDevice.width) <= 0.5 &&
-        Math.abs(narrowSceneInner.width + 2 - narrowCamera.width) <= 0.5 &&
-        Math.abs(narrowSceneInner.x - 1 - narrowDevice.x) <= 0.5,
-      `Expected scene card outer width/x to match device and camera cards at 740px: sceneOuterWidth=${narrowSceneInner.width + 2}, device=${JSON.stringify(narrowDevice)}, camera=${JSON.stringify(narrowCamera)}`,
+      Math.abs(narrowScene.width - narrowDevice.width) <= 0.5 &&
+        Math.abs(narrowScene.x - narrowDevice.x) <= 0.5,
+      `Expected scene card width/x to match the device card at 740px: scene=${JSON.stringify(narrowScene)}, device=${JSON.stringify(narrowDevice)}`,
     );
+  });
+
+  // 3. A narrow window that still has a sidebar (780x760; up to 760 px tabs replace it): the
+  //    horizontal rail overflows and scrolls to a far-right category chosen in the sidebar.
+  globalThis.hausGpuiRoute = 'home';
+  await withRoot({ width: 780, height: 760 }, async ({ renderer, render }) => {
+    render(
+      createElement(HomeWorkspace, {
+        snapshot,
+        preferences: prefs,
+        systemTheme: 'dark',
+        demo: true,
+        onControl: () => undefined,
+        onTheme: () => undefined,
+        onGrouping: () => undefined,
+      }),
+    );
+    await sleep(60);
+    renderer.flush();
 
     const railBefore = renderer.getScrollState('home-category-rail');
     assert(
       railBefore && railBefore.maxX > 20,
-      `Expected horizontal rail overflow at 740px width, got ${JSON.stringify(railBefore)}`,
+      `Expected horizontal rail overflow at 780px width, got ${JSON.stringify(railBefore)}`,
     );
 
     // Select a far-right category via sidebar -> HomeCategoryDock effect should scroll rail horizontally!
@@ -254,10 +274,12 @@ async function main(): Promise<void> {
     const sb = boundsOf(renderer, 'sidebar-servers');
     renderer.nativeSimulateClick(sb.x + sb.width / 2, sb.y + sb.height / 2, 0);
     renderer.dispatchNativeEvents();
-    await sleep(320);
-    renderer.flush();
-
-    const railAfter = renderer.getScrollState('home-category-rail');
+    let railAfter = renderer.getScrollState('home-category-rail');
+    for (let wait = 0; wait < 30 && !(railAfter && railAfter.offsetX < -20); wait += 1) {
+      await sleep(100);
+      renderer.flush();
+      railAfter = renderer.getScrollState('home-category-rail');
+    }
     assert(
       railAfter && railAfter.offsetX < -20,
       `Expected horizontal HomeCategoryDock to auto-scroll toward Servers pill, got ${JSON.stringify(railAfter)}`,

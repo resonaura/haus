@@ -6,6 +6,7 @@ export * from './brand/index.js';
 export * from './cameras/index.js';
 export * from './cards.js';
 export * from './category.js';
+export { HomeCategoryBadges } from './category/badges.js';
 export * from './chrome.js';
 export * from './dashboard.js';
 export * from './deferred.js';

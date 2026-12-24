@@ -274,6 +274,13 @@ jobs:
           echo "METAL=$metal" >> "$GITHUB_ENV"
       - if: matrix.platform == 'macos' && env.METAL == 'available'
         uses: ./.github/actions/headless
+      - if: matrix.platform == 'macos' && env.METAL == 'available'
+        name: Install FFmpeg and build the audio output for the camera checks
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: |
+          brew install ffmpeg
+          pnpm --filter @haus/desktop build:audio
       - if: matrix.platform == 'macos'
         name: Check the standalone executable and compositor on macOS
         timeout-minutes: 10

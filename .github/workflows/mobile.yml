@@ -131,12 +131,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: CI=1 pnpm --filter @haus/mobile exec expo prebuild --platform ios --clean
       # A destination and no `-sdk`, which would build the watch app inside for the iPhone as well.
-      - name: Build the release app without signing
+      # "-" signs for this machine only and needs no account. Without it the app has no keychain, and
+      # the first screen says that it cannot read the saved hub.
+      - name: Build the release app for a simulator
         working-directory: apps/mobile/ios
         run: |
           xcodebuild -workspace Haus.xcworkspace -scheme Haus -configuration Release \
             -destination 'generic/platform=${{ matrix.platform }} Simulator' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO ARCHS=arm64 build
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= ARCHS=arm64 build
       - name: Keep the app for a Vision Pro
         if: matrix.target == 'phone'
         run: tar -C apps/mobile/ios/build/Build/Products/Release-iphonesimulator -czf "$RUNNER_TEMP/haus-ipad.tgz" Haus.app

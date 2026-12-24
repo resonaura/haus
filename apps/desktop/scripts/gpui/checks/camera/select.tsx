@@ -91,7 +91,7 @@ try {
   await settle();
   const trigger = root.renderer.findByTestId('camera-talkback-mode');
   assert(trigger);
-  assert.equal(root.renderer.getElementBounds(trigger.id)?.height, 40);
+  assert.equal(root.renderer.getElementBounds(trigger.id)?.height, 24);
   await click('camera-talkback-mode');
   assert(
     root.renderer.findByTestId('camera-talkback-mode-popover'),

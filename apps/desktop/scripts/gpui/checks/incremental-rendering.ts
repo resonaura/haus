@@ -252,7 +252,7 @@ async function checkPortalSubtreeReplayAndBackdropCache(): Promise<void> {
     flushPresent();
 
     renderer.resetPerfMetrics();
-    renderer.advanceTime(550);
+    renderer.nativeSimulateKeystrokes(inputEl.id, 'left');
     renderer.presentFrame();
     const caretPerf = renderer.getPerfMetrics();
     // ViewportCache culls ~412 offscreen DashboardGrid elements into spacers, leaving ~539
@@ -261,11 +261,11 @@ async function checkPortalSubtreeReplayAndBackdropCache(): Promise<void> {
       caretPerf.replayedSubtrees >= 1 &&
         caretPerf.replayedElements >= 500 &&
         caretPerf.builtElements < 100,
-      `Expected background HomeWorkspace replay on modal caret blink, got ${JSON.stringify(caretPerf)}`,
+      `Expected background HomeWorkspace replay on a caret move in the modal, got ${JSON.stringify(caretPerf)}`,
     );
     assert(
       caretPerf.backdropPasses === 0 && caretPerf.backdropCacheHits >= 1,
-      `Expected 0 GPU backdrop blur passes on modal caret blink, got ${JSON.stringify(caretPerf)}`,
+      `Expected 0 GPU backdrop blur passes on a caret move in the modal, got ${JSON.stringify(caretPerf)}`,
     );
 
     const typeTimes: number[] = [];

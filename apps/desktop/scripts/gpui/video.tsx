@@ -16,12 +16,12 @@ import { HostCameraStreams } from '@haus/host/camera/streams';
 import { GpuiWindow } from '../../src/gpui/window.js';
 import { captureMovingFrames } from './capture.js';
 import { closeMacFixtureWindow } from './close.js';
-import { camera, openCameraFixture } from './fixture.js';
+import { camera, makeCameraVideo, openCameraFixture } from './fixture.js';
 
-const [input, output] = process.argv.slice(2);
-assert(input && output, 'Provide a local HLS fixture directory and a screenshot directory.');
+const [given, output] = process.argv.slice(2).filter((argument) => !argument.startsWith('--'));
+const input = given ?? (await makeCameraVideo());
 const recover = process.argv.includes('--recover');
-const directory = resolve(output);
+const directory = resolve(output ?? '/tmp/haus-camera-video-check');
 await mkdir(directory, { recursive: true });
 const fixture = await openCameraFixture(resolve(input), { stallFirst: recover });
 
@@ -105,6 +105,8 @@ try {
   await cameras.click();
   const video = app.getByTestId('fixture-video');
   await video.waitFor({ timeoutMs: 5000 });
+  // A window that is not on the screen has no bounds until it is drawn.
+  window.renderer.captureScreenshot(join(directory, 'opened.png'));
   const bounds = await video.bounds();
   assert(bounds.x > sidebarWidths.expanded && bounds.width > 0 && bounds.height > 0);
   await Promise.race([

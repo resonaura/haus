@@ -289,6 +289,7 @@ export const WorkspaceShellView = memo(function WorkspaceShellView(p: WorkspaceS
               categories={p.home.categories}
               route={p.route}
               activeCategory={p.category}
+              compact={p.compact}
               bleedX={p.inset}
               stickyTopPx={overlayTopbar ? barHeight - 12 : 0}
               liquidGlass={p.preferences.liquidGlass}

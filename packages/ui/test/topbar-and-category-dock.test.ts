@@ -11,6 +11,7 @@ import {
 } from '../src/components/category/filter.js';
 import {
   DesktopTopbar,
+  HomeCategoryBadges,
   HomeCategoryDock,
   resolvePersistentBarGlass,
   SidebarLayout,
@@ -81,6 +82,30 @@ describe('Unified DesktopTopbar, HomeCategoryDock, scrollTo, and sidebar without
     expect(html).toContain('Your home');
     expect(html).toContain('Servers');
     expect(html).toContain('aria-pressed="true"');
+  });
+
+  it('has a badge for every category on a phone, and nothing that sticks to the top', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(
+        KgxUiProvider,
+        { mode: 'light', viewportWidth: 390, viewportHeight: 840 },
+        React.createElement(HomeCategoryBadges, {
+          categories: [
+            { id: 'lights', name: 'Lights', summary: '3 on' },
+            { id: 'servers', name: 'Servers', summary: 'Storage & services' },
+          ],
+          selected: 'lights',
+          bleedX: 19,
+          onSelect: () => undefined,
+        }),
+      ),
+    );
+
+    expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
+    expect(html.match(/aria-pressed="false"/g)).toHaveLength(1);
+    expect(html).toContain('id="category-servers"');
+    expect(html).not.toContain('category-all');
+    expect(html).not.toContain('position:sticky');
   });
 
   it('renders SidebarLayout without the removed collapse/fold button', () => {

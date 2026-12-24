@@ -4,6 +4,7 @@ import type { Area } from '@haus/ha/types';
 import type { RegistryController } from '@haus/ha/ui/registry';
 import { sanitizeLiquidGlassSettings, type LiquidGlassSettings } from '@kgx/ir';
 import {
+  HomeCategoryBadges,
   HomeCategoryDock,
   HomeSwitcher,
   UiIcon,
@@ -151,6 +152,7 @@ export function WorkspaceCategoryRail({
   categories,
   route,
   activeCategory,
+  compact,
   bleedX,
   stickyTopPx,
   liquidGlass,
@@ -159,6 +161,8 @@ export function WorkspaceCategoryRail({
   readonly categories: HomeDashboard['categories'];
   readonly route: HomeRoute;
   readonly activeCategory?: HomeDashboard['categories'][number];
+  /** A phone has badges that leave with the page, as it has a bar at the bottom already. */
+  readonly compact: boolean;
   readonly bleedX: number;
   readonly stickyTopPx?: number;
   readonly liquidGlass?: Partial<LiquidGlassSettings>;
@@ -171,7 +175,18 @@ export function WorkspaceCategoryRail({
   ];
   const selected = route === 'servers' ? 'servers' : (activeCategory?.id ?? null);
   const glass = sanitizeLiquidGlassSettings(liquidGlass);
+  const select = (id: string | null) =>
+    onGo(id === 'servers' ? 'servers' : id ? `category:${id}` : 'home');
 
+  if (compact)
+    return (
+      <HomeCategoryBadges
+        categories={items}
+        selected={selected}
+        bleedX={bleedX}
+        onSelect={select}
+      />
+    );
   return (
     <HomeCategoryDock
       categories={items}
@@ -179,7 +194,7 @@ export function WorkspaceCategoryRail({
       bleedX={bleedX}
       stickyTopPx={stickyTopPx}
       liquidGlass={glass}
-      onSelect={(id) => onGo(id === 'servers' ? 'servers' : id ? `category:${id}` : 'home')}
+      onSelect={select}
     />
   );
 }

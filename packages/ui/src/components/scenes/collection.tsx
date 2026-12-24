@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { insets, pct, px } from '@kgx/ir';
 import { useKgxUi } from '@kgx/ui';
 import { Box } from '@kgx/ui';
@@ -16,8 +16,9 @@ export function resolveSceneCollectionColumns(viewportWidth: number, columns?: n
   return viewportWidth <= 760 ? 2 : viewportWidth <= 1180 ? 3 : 4;
 }
 
+/** For the first picture, until the rail is measured. A narrow window has no sidebar. */
 function estimateDashboardContentWidth(viewportWidth: number): number {
-  const sidebarWidth = viewportWidth > 760 && viewportWidth <= 1180 ? 215 : 232;
+  const sidebarWidth = viewportWidth <= 760 ? 0 : viewportWidth <= 1180 ? 215 : 232;
   const inset = viewportWidth <= 760 ? 19 : viewportWidth <= 1180 ? 25 : 32;
   return Math.max(240, Math.min(1420, viewportWidth - sidebarWidth) - inset * 2);
 }
@@ -71,24 +72,7 @@ export function SceneCardCollection({
 }) {
   const { viewport } = useKgxUi();
   const resolvedColumns = resolveSceneCollectionColumns(viewport.width, columns);
-  const containerRef = useRef<unknown>(null);
-  const [measuredWidth, setMeasuredWidth] = useState<number>(0);
-
-  useLayoutEffect(() => {
-    if (!horizontal) return undefined;
-    const node = containerRef.current;
-    if (typeof node !== 'object' || node === null || !('clientWidth' in node)) return undefined;
-    const el = node as HTMLElement;
-    const update = () => {
-      const next = el.clientWidth;
-      if (next > 0) setMeasuredWidth((prev) => (Math.abs(prev - next) > 0.25 ? next : prev));
-    };
-    update();
-    if (typeof ResizeObserver === 'undefined') return undefined;
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [horizontal]);
+  const [measuredWidth, setMeasuredWidth] = useState(0);
 
   if (horizontal) {
     const railWidth =
@@ -97,8 +81,8 @@ export function SceneCardCollection({
 
     return (
       <Box
-        boxRef={(node) => {
-          containerRef.current = node;
+        onLayout={({ width }) => {
+          if (width > 0 && Math.abs(measuredWidth - width) > 0.25) setMeasuredWidth(width);
         }}
         style={{ layout: { width: pct(100), minWidth: px(0) } }}
       >
