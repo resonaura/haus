@@ -7,6 +7,7 @@ import { plainExpressions, toEs5 } from '../../scripts/screen/es5.js';
 import { dropHiddenNames } from '../../scripts/screen/names.js';
 import { lineEnds } from '../../src/screen/old/lines.js';
 import { apart } from '../../src/screen/old/text.js';
+import { OldCollator, OldDateTimeFormat, OldNumberFormat } from '../../src/screen/old/intl.js';
 import { olderWords } from '../../src/screen/old/sheet.js';
 import { hardShadows } from '../../src/screen/old/shadow.js';
 
@@ -65,6 +66,47 @@ describe('the build for older TVs', () => {
     const scope: { found?: string } = {};
     new Function('globalThis', script)(scope);
     expect(scope.found).toBe('Küche-2-Кухня-');
+  });
+});
+
+describe('Intl for a WebKit without it', () => {
+  it('writes times, days and numbers as the engines of today do', () => {
+    const when = new Date(2026, 11, 3, 8, 5, 9);
+    for (const options of [
+      { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' },
+      { month: 'short', day: 'numeric' },
+      { month: 'short', day: 'numeric', year: 'numeric' },
+      { weekday: 'long', month: 'short', day: 'numeric' },
+    ] as const)
+      expect(new OldDateTimeFormat('en', options).format(when)).toBe(
+        new Intl.DateTimeFormat('en', options).format(when),
+      );
+    for (const value of [21.456, 1234567.5, -0.04, 7])
+      for (const options of [{ maximumFractionDigits: 1, useGrouping: false }, {}])
+        expect(Number(new OldNumberFormat('en', options).format(value).replace(/,/g, ''))).toBe(
+          // Theirs keeps the sign of a zero, which nobody wants to read.
+          Number(new Intl.NumberFormat('en', options).format(value).replace(/,/g, '')) + 0,
+        );
+    expect(new OldNumberFormat().format(1234567.5)).toBe('1,234,567.5');
+  });
+
+  it('sorts names as the engines of today do', () => {
+    const names = [
+      'Lamp 10',
+      'lamp 2',
+      'Küche',
+      'Kuche 1',
+      'Bath',
+      'attic',
+      'Lamp',
+      '10',
+      '9a',
+      '',
+    ];
+    const options = { numeric: true, sensitivity: 'base' } as const;
+    expect([...names].sort(new OldCollator('en', options).compare)).toEqual(
+      [...names].sort(new Intl.Collator('en', options).compare),
+    );
   });
 });
 

@@ -93,4 +93,18 @@ if (!readsOptions())
     if (isTarget(owner)) readOptions(owner);
   });
 
+/** Before Chromium 32 no key says that it is held. One that goes down twice without going up is. */
+if (!('repeat' in KeyboardEvent.prototype)) {
+  const held = new Set<number>();
+  const follow = (event: KeyboardEvent) => {
+    // An event that the page made says it itself.
+    if (Object.prototype.hasOwnProperty.call(event, 'repeat')) return;
+    Object.defineProperty(event, 'repeat', { value: held.has(event.keyCode) });
+    held.add(event.keyCode);
+  };
+  window.addEventListener('keydown', follow, true);
+  window.addEventListener('keyup', ({ keyCode }) => void held.delete(keyCode), true);
+  window.addEventListener('blur', () => held.clear());
+}
+
 export {};

@@ -8,6 +8,7 @@ import './abort.js';
 import 'whatwg-fetch';
 import './dom.js';
 import './text.js';
+import './intl.js';
 import './events.js';
 import './style.js';
 import './gap.js';

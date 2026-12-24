@@ -211,26 +211,28 @@ export class User {
     const off = await this.browser.text(`[].slice.call(document.querySelectorAll('button'))
       .map(function (button) {
         var own = getComputedStyle(button);
-        var way = own.justifyContent || own.webkitJustifyContent;
-        var row = (own.flexDirection || own.webkitFlexDirection) !== 'column';
+        var column = (own.flexDirection || own.webkitFlexDirection) === 'column';
+        var along = own.justifyContent || own.webkitJustifyContent;
+        var across = own.alignItems || own.webkitAlignItems;
         var box = button.getBoundingClientRect();
+        // A stretched part is in the middle even when its words are not, so the words count.
         var parts = [].slice.call(button.children).filter(function (part) {
           return getComputedStyle(part).position !== 'absolute';
         }).map(function (part) {
-          // A stretched part is in the middle even when its words are not.
           var words = document.createRange();
           words.selectNodeContents(part);
-          var inner = words.getBoundingClientRect(), outer = part.getBoundingClientRect();
-          return { left: outer.left, right: outer.right, bottom: outer.bottom, middle: (inner.top + inner.bottom) / 2 };
+          return words.getBoundingClientRect();
         });
         if (!parts.length || !box.width) return '';
-        var first = parts[0], last = parts[parts.length - 1], wrong = 0;
-        if (row && way === 'center') wrong = (first.left + last.right - box.left - box.right) / 2;
-        if (row && (own.alignItems || own.webkitAlignItems) === 'center')
-          wrong = Math.max(Math.abs(wrong), Math.abs(first.middle - (box.top + box.bottom) / 2));
-        if (!row && way === 'space-between')
-          wrong = box.bottom - parseFloat(own.paddingBottom) - last.bottom;
-        return Math.abs(wrong) > 4 ? button.id + ' by ' + Math.round(wrong) : '';
+        var first = parts[0], last = parts[parts.length - 1], wrong = [0];
+        if ((column ? across : along) === 'center')
+          wrong.push((first.left + (column ? first : last).right - box.left - box.right) / 2);
+        if ((column ? along : across) === 'center')
+          wrong.push((first.top + (column ? last : first).bottom - box.top - box.bottom) / 2);
+        if (column && along === 'space-between' && parts.length > 1)
+          wrong.push(box.bottom - parseFloat(own.paddingBottom) - last.bottom);
+        wrong = Math.max.apply(null, wrong.map(Math.abs));
+        return wrong > 4 ? button.id + ' by ' + Math.round(wrong) : '';
       })
       .filter(Boolean)`);
     if (off) throw new Error(`Not where it belongs in its button: ${off}`);

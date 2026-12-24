@@ -58,6 +58,9 @@ year, so Chromium 63 and later keep all of it.
 - `style.ts` sets styles by the names the engine knows, with `-webkit-` where only that is there.
 - `gap.ts` gives margins where flexible boxes have no `gap` (before Chromium 84). It also tells the
   parts of a button their room, which a button hid from them before Chromium 83.
+- `button.ts` places the parts of a button where a button is no flexible box, or only half of one:
+  before Chromium 38 and Safari 11.
+- `sheet.ts` rewrites the style sheets that parts of the app bring while it runs.
 - `events.ts` names the keys, which had only numbers before Chromium 51.
 
 It is 3.6 MB, against 2.7 MB for new TVs, and 1 MB compressed. The limits are 4 MB and 1.2 MB.
@@ -99,7 +102,9 @@ old browser can fulfil.
 
 - **Speed and memory are not known.** Script takes up to 21 MB in these browsers. Reading 3.6 MB of
   script may take several seconds on a TV of 2014.
-- **Live cameras** depend on the video that a TV can play and were not tried in any old browser.
+- **Live cameras** depend on the video that a TV can play and were not tried in any old browser. LG
+  lists `createObjectURL` as missing in all its versions up to 2019 ([chart]), so a way to show live
+  pictures that needs it cannot work there.
 - **Installing.** `screen:pack` makes `webos-old` and `tizen-old` beside the new ones. A store takes
   one package for each range of TVs, and both makers may refuse new apps for old models.
 - What [screens.md](screens.md) says about pairing after a night goes for these TVs too.
