@@ -274,6 +274,8 @@ export class Browser implements Screen {
   async picture(): Promise<Buffer> {
     // Chromium before 2015 cuts and squeezes its own pictures, so the display is asked.
     if (this.isOld && process.env.DISPLAY) {
+      // It draws slowly there, and a photo in the middle of it has half of a line.
+      await wait(700);
       const options = { encoding: 'buffer', maxBuffer: 64_000_000 } as const;
       const shot = promisify(execFile)('import', ['-window', 'root', 'png:-'], options);
       return (await shot).stdout;

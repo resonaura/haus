@@ -6,6 +6,7 @@ import { newerSelectors, newerSyntax } from '../../scripts/screen/age.js';
 import { plainExpressions, toEs5 } from '../../scripts/screen/es5.js';
 import { dropHiddenNames } from '../../scripts/screen/names.js';
 import { lineEnds } from '../../src/screen/old/lines.js';
+import { apart } from '../../src/screen/old/text.js';
 import { hardShadows } from '../../src/screen/old/shadow.js';
 
 describe('lines of a box without gap', () => {
@@ -63,6 +64,14 @@ describe('the build for older TVs', () => {
     const scope: { found?: string } = {};
     new Function('globalThis', script)(scope);
     expect(scope.found).toBe('Küche-2-Кухня-');
+  });
+});
+
+describe('letters with marks', () => {
+  it('come apart as the engines of today do it, once the marks are gone', () => {
+    const plain = (text: string) => text.replace(/[\u0300-\u036f]/g, '');
+    for (const name of ['Küche', 'Séjour', 'Łazienka', 'Вітальня їжа', 'Детский уголок', 'Őr'])
+      expect(plain(apart(name))).toBe(plain(name.normalize('NFKD')));
   });
 });
 

@@ -220,6 +220,8 @@ export class User {
         if (!parts.length || !box.width) return '';
         var first = parts[0], last = parts[parts.length - 1], wrong = 0;
         if (row && way === 'center') wrong = (first.left + last.right - box.left - box.right) / 2;
+        if (row && (own.alignItems || own.webkitAlignItems) === 'center')
+          wrong = Math.max(Math.abs(wrong), Math.abs(first.top + first.bottom - box.top - box.bottom) / 2);
         if (!row && way === 'space-between')
           wrong = box.bottom - parseFloat(own.paddingBottom) - last.bottom;
         return Math.abs(wrong) > 4 ? button.id + ' by ' + Math.round(wrong) : '';

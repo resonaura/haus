@@ -34,6 +34,22 @@ const bends = ((): boolean => {
   return away > 50;
 })();
 
+/** Moves a part up or down to the middle. A button does that itself, but not in every engine. */
+function level(button: HTMLElement, part: HTMLElement | SVGElement): void {
+  const [box, own] = [button.getBoundingClientRect(), part.getBoundingClientRect()];
+  // The button with the focus is drawn larger, and lengths in styles are not.
+  const drawn = box.height / button.offsetHeight || 1;
+  const away = (box.top + box.bottom - own.top - own.bottom) / 2 / drawn;
+  if (Math.abs(away) < 1) return;
+  // Never further than its button is high, or a part that cannot be moved would be moved forever.
+  const most = button.offsetHeight / 2;
+  const next = Math.round((parseFloat(part.style.top) || 0) + away);
+  const top = `${Math.max(-most, Math.min(most, next))}px`;
+  if (part.style.top === top) return;
+  part.style.position = 'relative';
+  part.style.top = top;
+}
+
 /** Puts the parts of a button where its styles say, in the two ways that the TV view has. */
 export function arrange(button: HTMLElement): void {
   if (bends) return;
@@ -65,4 +81,5 @@ export function arrange(button: HTMLElement): void {
     setStyle(part.style, 'display', flexible ? 'inline-flex' : 'inline-block');
     part.style.verticalAlign = 'middle';
   }
+  if (computed(button, 'alignItems') === 'center') for (const part of parts) level(button, part);
 }

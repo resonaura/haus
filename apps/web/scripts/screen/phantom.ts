@@ -124,7 +124,20 @@ export class Phantom implements Screen {
     })()`);
     await wait(600);
     const said = await this.ask({ act: 'said' });
-    return `went: ${await this.text('window.hausWent.join()')}. Said: ${said}`;
+    const work = await this.text(
+      `(function () {
+      var root = document.getElementById('root');
+      var name = Object.keys(root).filter(function (key) { return /^__reactContainer/.test(key); })[0];
+      if (!name) return 'React never got the page';
+      var state = root[name].stateNode;
+      var node = state.callbackNode;
+      var told = 'pending ' + state.pendingLanes + ', suspended ' + state.suspendedLanes + ', drawn ' + !!state.current.child;
+      if (!node || !node.callback) return told + ', and no work is planned';
+      try { node.callback(true); return told + ', work done by hand: ' + root.children.length; }
+      catch (error) { return told + ', ' + error + ' ' + String(error.stack).slice(0, 900); }
+    })()`,
+    ).catch(String);
+    return `went: ${await this.text('window.hausWent.join()')}. Said: ${said}. React: ${work}`;
   }
 
   async close(): Promise<void> {

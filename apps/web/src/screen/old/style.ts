@@ -34,6 +34,8 @@ const isPlain = !takes('display', 'grid');
 function valueOf(name: string, value: string): string {
   if (isPlain && name === 'boxShadow' && value) return hardShadows(value);
   if (isPlain && name.startsWith('transition')) return '';
+  // Some of these take the thin letters when there are none of exactly this weight.
+  if (isPlain && name === 'fontWeight' && Number(value) >= 600) return 'bold';
   if (name === 'display' && /^(inline-)?flex$/.test(value)) return FLEX + value;
   // A list with one unknown name is dropped as a whole.
   if (name.startsWith('transition') && nameOf('transform') !== 'transform')
