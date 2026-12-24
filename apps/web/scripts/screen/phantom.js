@@ -8,6 +8,8 @@ var said = [];
 
 page.viewportSize = { width: Number(system.args[2]), height: Number(system.args[3]) };
 page.settings.userAgent = system.args[4];
+/* The page of a package may reach the network on a TV, and here only with this. */
+page.settings.localToRemoteUrlAccessEnabled = true;
 page.onError = function (message, trace) {
   complaints.push(message + ' ' + (JSON.stringify(trace) || '').slice(0, 600));
 };

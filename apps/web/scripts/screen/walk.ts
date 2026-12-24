@@ -111,6 +111,14 @@ async function comingIn(platform: 'webos' | 'tizen'): Promise<void> {
     await user.until('the end of the app', "document.title === 'closed'");
     same('complaints', await browser.complaints(), []);
   } catch (error) {
+    // Temporary: what an old WebKit says about the way to the hub.
+    console.error(
+      await browser
+        .text(
+          `(function () { var ask = new XMLHttpRequest(); try { ask.open('GET', '${hub.origin}/health', false); ask.send(); return ask.status + ' ' + ask.responseText; } catch (error) { return String(error); } })()`,
+        )
+        .catch(String),
+    );
     await tell(browser, platform, error);
     throw error;
   } finally {

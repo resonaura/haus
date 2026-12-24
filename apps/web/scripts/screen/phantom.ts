@@ -83,7 +83,16 @@ export class Phantom implements Screen {
 
   async key({ code }: Key, down: boolean): Promise<void> {
     const qt = QT[code];
-    if (!qt) throw new Error(`PhantomJS has no key ${code}.`);
+    if (!qt) {
+      // Qt has no key with the number that a TV gives to Back, so the page gets the event itself.
+      await this.text(`(function () {
+        var event = document.createEvent('Event');
+        event.initEvent('${down ? 'keydown' : 'keyup'}', true, true);
+        event.keyCode = ${code};
+        (document.activeElement || document.body).dispatchEvent(event);
+      })()`);
+      return;
+    }
     await this.ask({ act: 'key', type: down ? 'keydown' : 'keyup', code: qt });
   }
 
