@@ -2,11 +2,16 @@
 
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { rmSync } from 'node:fs';
+import { mkdtemp, readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HausHelper } from '@haus/host/helper';
-import { desktopVideoStream } from '../../../../packages/media/test/support/desktop.js';
+import {
+  createDesktopVideoFixture,
+  desktopVideoStream,
+} from '../../../../packages/media/test/support/desktop.js';
 import { pipeline } from 'node:stream/promises';
 
 export const camera = 'camera.video_fixture';
@@ -27,6 +32,14 @@ function freezePlaylist(manifest: string): string {
     .slice(0, fifthSegment)
     .filter((line) => !line.startsWith('#EXT-X-PLAYLIST-TYPE:'))
     .join('\n')}\n`;
+}
+
+/** Moving 720p30 HLS in a directory of its own, removed when the check ends. */
+export async function makeCameraVideo(options?: { readonly audio: boolean }): Promise<string> {
+  const directory = await mkdtemp(join(tmpdir(), 'haus-camera-'));
+  process.once('exit', () => rmSync(directory, { recursive: true, force: true }));
+  await createDesktopVideoFixture(directory, options);
+  return directory;
 }
 
 export async function openCameraFixture(

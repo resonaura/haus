@@ -79,9 +79,8 @@ emulator with Android 14 without Google Play, in windows of the sizes that Horiz
 presses both ways back. It starts the app of the iPad on a simulator of Apple Vision Pro and looks
 whether it stays up.
 
-**The job for Apple Vision Pro has not run yet.** It waits for the build of the iPad app, and on
-2026-12-23 GitHub had no Mac for either: "The job was not acquired by Runner of type hosted even
-after multiple attempts". Until it has run once, that the app starts on visionOS is an assumption.
+The job for Apple Vision Pro passed first in run 51517053828 on 2026-12-23: the app of the iPad starts
+on the simulator of visionOS and stays up.
 
 An emulator is not Horizon OS. Still open, for a person with a headset:
 

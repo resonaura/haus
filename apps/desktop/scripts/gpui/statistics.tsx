@@ -12,8 +12,7 @@ import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
 import { KgxUiProvider } from '@kgx/ui';
 import { GpuiWindow } from '../../src/gpui/window.js';
 
-const output = process.argv[2];
-assert(output, 'Supply a screenshot path for the recorded statistics fixture.');
+const output = process.argv[2] ?? '/tmp/haus-statistics-check.png';
 const key = 'sensor.fixture_temperature';
 const requests: Record<string, unknown>[] = [];
 const request: StatisticsRequest = async (message) => {
