@@ -49,6 +49,13 @@ const suffix = page.replace(/^tv/, '');
 const packaged = (platform: string) =>
   pathToFileURL(join(web, 'dist/screen', platform + suffix, 'index.html')).href;
 
+/** What a failed walk leaves to look at. */
+async function tell(browser: Screen, name: string): Promise<void> {
+  const last = await browser.picture().catch(() => undefined);
+  if (last) await writeFile(join(pictures, `${name}-failed.png`), last);
+  console.error(`  complaints: ${(await browser.complaints().catch(() => [])).join('; ')}`);
+}
+
 /** From the package to the hub, up to its door, and back out of the app. */
 async function comingIn(platform: 'webos' | 'tizen'): Promise<void> {
   const hub = await openStandIn(join(web, 'dist'));
@@ -63,6 +70,7 @@ async function comingIn(platform: 'webos' | 'tizen'): Promise<void> {
     const user = new User(browser, 'remote', platform === 'webos' ? 461 : 10009);
     await browser.open(packaged(platform));
     await user.sees('Connect your home');
+    await user.looksRight();
     await user.choose('tv-address');
     for (const sign of hub.address) await user.choose(`tv-key-${sign}`);
     await user.choose('tv-address-connect');
@@ -70,6 +78,7 @@ async function comingIn(platform: 'webos' | 'tizen'): Promise<void> {
     same('page', await browser.text('location.pathname'), `/${page}/index.html`);
     await user.choose('tv-server-here');
     await user.sees('Let this TV into Our home');
+    await user.looksRight();
     await writeFile(join(pictures, `${platform}-code.png`), await browser.picture());
     for (const sign of PHONE_CODE) await user.choose(`tv-key-${sign}`);
     await user.sees('did not match');
@@ -91,6 +100,9 @@ async function comingIn(platform: 'webos' | 'tizen'): Promise<void> {
     await user.choose('tv-leave-exit');
     await user.until('the end of the app', "document.title === 'closed'");
     same('complaints', await browser.complaints(), []);
+  } catch (error) {
+    await tell(browser, platform);
+    throw error;
   } finally {
     await browser.close();
     hub.close();
@@ -111,8 +123,7 @@ async function atHome(hand: 'remote' | 'pad'): Promise<void> {
     await user.choose('tv-demo');
     await user.seesItem('tv-tab-home');
     await user.isSafe();
-    await user.isStyled();
-    await user.isInside();
+    await user.looksRight();
     const picture = async (of: string) =>
       writeFile(join(pictures, `${hand}-${of}.png`), await browser.picture());
     await wait(300);
@@ -135,8 +146,7 @@ async function atHome(hand: 'remote' | 'pad'): Promise<void> {
     await user.isSafe();
     await wait(300);
     await picture('lamp');
-    await user.isStyled();
-    await user.isInside();
+    await user.looksRight();
     await user.press('back');
     await user.hasFocus('tv-device-light.corner_lamp');
     await user.press('back');
@@ -147,6 +157,7 @@ async function atHome(hand: 'remote' | 'pad'): Promise<void> {
     await user.choose('tv-control-unlock');
     await user.sees('Unlock Front door lock?');
     await user.hasFocus('tv-guarded-cancel');
+    await user.looksRight();
     await picture('door');
     await user.press('back', 'back', 'back', 'back');
     await user.hasFocus('tv-tab-rooms');
@@ -157,6 +168,7 @@ async function atHome(hand: 'remote' | 'pad'): Promise<void> {
       await user.press('down');
       await user.isSafe();
       await wait(200);
+      await user.looksRight();
       await picture(tab);
       await user.press('back');
       await user.hasFocus(`tv-tab-${tab}`);
@@ -174,9 +186,7 @@ async function atHome(hand: 'remote' | 'pad'): Promise<void> {
       throw new Error('The page takes too much memory.');
     same('complaints', await browser.complaints(), []);
   } catch (error) {
-    const last = await browser.picture().catch(() => undefined);
-    if (last) await writeFile(join(pictures, `${hand}-failed.png`), last);
-    console.error(`  complaints: ${(await browser.complaints().catch(() => [])).join('; ')}`);
+    await tell(browser, hand);
     throw error;
   } finally {
     await browser.close();

@@ -157,6 +157,12 @@ export class User {
 
   /** No button has the looks of the browser, which an engine gives back when it drops a style. */
   async isStyled(): Promise<void> {
+    const behind = await this.browser.text(
+      `[document.documentElement, document.body, document.getElementById('root').firstElementChild]
+        .map(function (part) { return getComputedStyle(part).backgroundColor; })
+        .filter(function (color) { return !/^(transparent|rgba\\(.*, 0\\))$/.test(color); })`,
+    );
+    if (!behind || behind.includes('255')) throw new Error(`The page is not dark: ${behind}`);
     const plain = await this.browser.text(`[].slice.call(document.querySelectorAll('button'))
       .filter(function (button) {
         var style = getComputedStyle(button);
@@ -169,6 +175,11 @@ export class User {
       })
       .map(function (button) { return button.id; })`);
     if (plain) throw new Error(`These look as the browser made them: ${plain}`);
+  }
+
+  async looksRight(): Promise<void> {
+    await this.isStyled();
+    await this.isInside();
   }
 
   /** No words run out of their button. */
