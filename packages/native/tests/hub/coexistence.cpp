@@ -250,7 +250,7 @@ void runPopulationSweep(const char *mode, size_t targetPop, bool withHap, bool w
             acc->values[{a, 10U}] = "false";
             acc->values[{a, 11U}] = "50";
         }
-        acc->start(2);
+        acc->start(2, std::chrono::minutes(2)); // The first waits until all the others are paired.
         std::lock_guard<std::mutex> g(ch.mu);
         const auto cr = callApi(ch.hub, "POST", "/api/commissioning/hap",
                                 "{\"host\":\"127.0.0.1\",\"port\":" + std::to_string(acc->port()) +
@@ -331,9 +331,6 @@ void runPopulationSweep(const char *mode, size_t targetPop, bool withHap, bool w
                         pqDone.fetch_add(1U, std::memory_order_relaxed);
                 }
                 ++iter;
-                // A client waits for its answer to travel. Without a pause this thread takes the lock
-                // again at once, and on Linux it can keep the workers from it for seconds.
-                std::this_thread::sleep_for(std::chrono::microseconds(200));
             }
         });
     }
@@ -360,8 +357,8 @@ void runPopulationSweep(const char *mode, size_t targetPop, bool withHap, bool w
             if (ch.hub.exec->stats.peak_queue_depth > maxQueue) maxQueue = ch.hub.exec->stats.peak_queue_depth;
         }
         haus_action_t act{};
-        if (!ch.waitAction(aid, act)) {
-            std::fprintf(stderr, "%s target=%zu: command %zu for device %u did not settle in %llu us (state=%u reason=%u)\n",
+        if (!ch.waitAction(aid, act) || (act.state != HAUS_ACT_ACKNOWLEDGED && act.state != HAUS_ACT_CONFIRMED)) {
+            std::fprintf(stderr, "%s target=%zu: command %zu for device %u was not carried out in %llu us (state=%u reason=%u)\n",
                          mode, targetPop, i, devId, static_cast<unsigned long long>(nowUs() - t0),
                          static_cast<unsigned>(act.state), static_cast<unsigned>(act.reason));
             std::abort();
@@ -390,7 +387,7 @@ void runPopulationSweep(const char *mode, size_t targetPop, bool withHap, bool w
                 ru.ru_maxrss / 1024L);
 
     ch.stop();
-    for (auto &a : hapPeers) a->join();
+    for (auto &a : hapPeers) a->finish();
 }
 
 } // namespace
