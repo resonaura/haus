@@ -99,7 +99,32 @@ export class Phantom implements Screen {
   async complaints(): Promise<readonly string[]> {
     const said: string[] = JSON.parse(await this.ask({ act: 'complaints' }));
     const started = (await this.text('typeof window.hausStyle')) === 'function';
-    return started ? said : [...said, await this.ask({ act: 'why' }).catch(String)];
+    if (!started) return [...said, await this.ask({ act: 'why' }).catch(String)];
+    const drawn = await this.text("document.getElementById('root').children.length");
+    return drawn === '0' ? [...said, await this.clocks()] : said;
+  }
+
+  /** A page that stays empty in silence waits for something. This tells which clocks go. */
+  private async clocks(): Promise<string> {
+    await this.text(`(function () {
+      var went = (window.hausWent = []);
+      var go = function (name, start) {
+        try { start(function () { went.push(name); }); } catch (error) { went.push(name + ': ' + error); }
+      };
+      go('timeout', function (done) { setTimeout(done, 0); });
+      go('immediate', function (done) { setImmediate(done); });
+      go('frame', function (done) { requestAnimationFrame(done); });
+      go('promise', function (done) { Promise.resolve().then(done); });
+      go('microtask', function (done) { queueMicrotask(done); });
+      go('channel', function (done) {
+        var channel = new MessageChannel();
+        channel.port1.onmessage = done;
+        channel.port2.postMessage(null);
+      });
+    })()`);
+    await wait(600);
+    const said = await this.ask({ act: 'said' });
+    return `went: ${await this.text('window.hausWent.join()')}. Said: ${said}`;
   }
 
   async close(): Promise<void> {

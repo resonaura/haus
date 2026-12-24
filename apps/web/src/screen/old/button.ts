@@ -36,7 +36,9 @@ const bends = ((): boolean => {
 
 /** Puts the parts of a button where its styles say, in the two ways that the TV view has. */
 export function arrange(button: HTMLElement): void {
-  if (bends || !/flex/.test(getComputedStyle(button).display)) return;
+  if (bends) return;
+  const isLine = button.hasAttribute('data-line');
+  if (!isLine && !/flex/.test(getComputedStyle(button).display)) return;
   const parts = partsOf(button);
   const justify = computed(button, 'justifyContent');
   if (computed(button, 'flexDirection') === 'column') {
@@ -49,11 +51,16 @@ export function arrange(button: HTMLElement): void {
       if (part.style.marginTop !== space) part.style.marginTop = space;
     return;
   }
-  // The button itself centers a line of text from top to bottom, so its parts become one.
-  if (justify === 'center' && button.style.textAlign !== 'center')
-    button.style.textAlign = 'center';
+  // A button centers a line of text from top to bottom, so its parts become one. In a flexible box
+  // they could not, so it stops being that. This is done once: every style that is set, even to
+  // what it was, would call the observer again.
+  if (!isLine) {
+    button.setAttribute('data-line', '');
+    button.style.display = 'block';
+    if (justify === 'center') button.style.textAlign = 'center';
+  }
   for (const part of parts) {
-    if (/^(-webkit-)?inline/.test(getComputedStyle(part).display)) continue;
+    if (/inline/.test(part.style.display)) continue;
     const flexible = /flex/.test(getComputedStyle(part).display);
     setStyle(part.style, 'display', flexible ? 'inline-flex' : 'inline-block');
     part.style.verticalAlign = 'middle';

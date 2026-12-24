@@ -4,6 +4,7 @@
 var system = require('system');
 var page = require('webpage').create();
 var complaints = [];
+var said = [];
 
 page.viewportSize = { width: Number(system.args[2]), height: Number(system.args[3]) };
 page.settings.userAgent = system.args[4];
@@ -12,6 +13,7 @@ page.onError = function (message, trace) {
 };
 
 page.onConsoleMessage = function (message) {
+  said.push(message.slice(0, 600));
   if (/error|warn/i.test(message)) complaints.push('console: ' + message.slice(0, 600));
 };
 page.onResourceError = function (error) {
@@ -51,6 +53,7 @@ function act(ask) {
   else if (ask.act === 'picture') return page.renderBase64('PNG');
   else if (ask.act === 'complaints') return JSON.stringify(complaints);
   else if (ask.act === 'why') return why();
+  else if (ask.act === 'said') return said.join('\n');
   else if (ask.act === 'close') setTimeout(phantom.exit, 50);
   return '';
 }

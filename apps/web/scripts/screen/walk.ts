@@ -58,10 +58,12 @@ async function keep(browser: Screen, name: string): Promise<void> {
 }
 
 /** What a failed walk leaves to look at. */
-async function tell(browser: Screen, name: string): Promise<void> {
+async function tell(browser: Screen, name: string, error: unknown): Promise<void> {
   const last = await browser.picture().catch(() => undefined);
   if (last) await writeFile(join(pictures, `${name}-failed.png`), last);
-  console.error(`  complaints: ${(await browser.complaints().catch(() => [])).join('; ')}`);
+  const complaints = `complaints: ${(await browser.complaints().catch(() => [])).join('; ')}`;
+  console.error(`  ${complaints}`);
+  await writeFile(join(pictures, `${name}-failed.txt`), `${String(error)}\n${complaints}\n`);
 }
 
 /** From the package to the hub, up to its door, and back out of the app. */
@@ -109,7 +111,7 @@ async function comingIn(platform: 'webos' | 'tizen'): Promise<void> {
     await user.until('the end of the app', "document.title === 'closed'");
     same('complaints', await browser.complaints(), []);
   } catch (error) {
-    await tell(browser, platform);
+    await tell(browser, platform, error);
     throw error;
   } finally {
     await browser.close();
@@ -193,7 +195,7 @@ async function atHome(hand: 'remote' | 'pad'): Promise<void> {
       throw new Error('The page takes too much memory.');
     same('complaints', await browser.complaints(), []);
   } catch (error) {
-    await tell(browser, hand);
+    await tell(browser, hand, error);
     throw error;
   } finally {
     await browser.close();

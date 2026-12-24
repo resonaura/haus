@@ -15,7 +15,8 @@ const set = (
   side: 'marginTop' | 'marginLeft' | 'marginRight' | 'marginBottom' | 'maxWidth',
   size: number,
 ) => {
-  const next = size ? `${size}px` : '';
+  // Rounded, as an engine may keep fewer digits, and then it would never be the same.
+  const next = size ? `${Math.round(size * 100) / 100}px` : '';
   if (node.style[side] !== next) node.style[side] = next;
 };
 

@@ -179,7 +179,7 @@ export class User {
           style.borderTopStyle === 'outset' ||
           style.outlineStyle !== 'none' ||
           style.backgroundColor === 'rgb(239, 239, 239)' ||
-          (button.getAttribute('data-kgx-kind') && !/flex$/.test(style.display))
+          (button.getAttribute('data-kgx-kind') && !/flex$/.test(style.display) && !button.hasAttribute('data-line'))
         );
       })
       .map(function (button) { return button.id; })`);
