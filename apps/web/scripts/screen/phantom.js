@@ -32,11 +32,11 @@ function why() {
   return sources
     .map(function (source) {
       var text = require('fs').read(source.replace('file://', ''));
-      var told = page.evaluateJavaScript(
+      var run =
         'function () { try { Function(' +
-          JSON.stringify(text) +
-          ')(); return "ran"; } catch (e) { return [e, e.line, e.column, String(e.stack).slice(0, 600)].join(" | "); } }',
-      );
+        JSON.stringify(text) +
+        ')(); return "ran"; } catch (e) { return [e, e.line, e.column, String(e.stack).slice(0, 600)].join(" | "); } }';
+      var told = page.evaluateJavaScript(run);
       return text.length + ' characters: ' + told;
     })
     .join('; ');

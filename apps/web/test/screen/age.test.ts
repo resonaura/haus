@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { newerSelectors, newerSyntax } from '../../scripts/screen/age.js';
 import { plainExpressions, toEs5 } from '../../scripts/screen/es5.js';
@@ -25,6 +26,11 @@ describe('the build for older TVs', () => {
     expect(newerSelectors('"a:focus-visible { b: c }"')).toEqual([]);
     // The compiler leaves such things, and they are no selectors.
     expect(newerSelectors('switch(a){case 5:is(t);var r={}}')).toEqual([]);
+  });
+
+  it('can be driven by a script that PhantomJS reads', () => {
+    const driver = new URL('../../scripts/screen/phantom.js', import.meta.url);
+    expect(newerSyntax(readFileSync(driver, 'utf8'))).toBeUndefined();
   });
 
   it('writes regular expressions without the flag that old browsers refuse', () => {

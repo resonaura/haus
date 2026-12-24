@@ -19,7 +19,9 @@ function namedKeyEvent(type: string, init: KeyboardEventInit = {}): Event {
   event.initEvent(type, init.bubbles ?? false, init.cancelable ?? false);
   const { key = '', code = '', repeat = false, shiftKey = false, ctrlKey = false } = init;
   const parts = { key, code, repeat, shiftKey, ctrlKey, altKey: false, metaKey: false, keyCode: 0 };
-  for (const [name, value] of Object.entries(parts)) Object.defineProperty(event, name, { value });
+  // An old WebKit lets nobody define again what is as it should be.
+  for (const [name, value] of Object.entries(parts))
+    if (Reflect.get(event, name) !== value) Object.defineProperty(event, name, { value });
   return event;
 }
 
@@ -54,13 +56,22 @@ function readsOptions(): boolean {
   window.addEventListener('haus-options', () => undefined, options);
   return read;
 }
-if (!readsOptions()) {
-  const { addEventListener, removeEventListener } = EventTarget.prototype;
-  const down = (options: unknown): boolean =>
-    typeof options === 'object' && options !== null
-      ? Boolean(Reflect.get(options, 'capture'))
-      : Boolean(options);
-  EventTarget.prototype.addEventListener = function (type, listener, options) {
+/** What has the function itself: `EventTarget`, or each kind of thing where that is not known. */
+function ownerOf(start: object): object | undefined {
+  let owner: object | null = start;
+  while (owner && !Object.prototype.hasOwnProperty.call(owner, 'addEventListener'))
+    owner = Object.getPrototypeOf(owner);
+  return owner ?? undefined;
+}
+
+const down = (options: unknown): boolean =>
+  typeof options === 'object' && options !== null
+    ? Boolean(Reflect.get(options, 'capture'))
+    : Boolean(options);
+
+function readOptions(owner: Pick<EventTarget, 'addEventListener' | 'removeEventListener'>): void {
+  const { addEventListener, removeEventListener } = owner;
+  owner.addEventListener = function (type, listener, options) {
     const once = typeof options === 'object' && options.once;
     if (!once || typeof listener !== 'function')
       return addEventListener.call(this, type, listener, down(options));
@@ -70,9 +81,16 @@ if (!readsOptions()) {
     };
     return addEventListener.call(this, type, first, down(options));
   };
-  EventTarget.prototype.removeEventListener = function (type, listener, options) {
+  owner.removeEventListener = function (type, listener, options) {
     removeEventListener.call(this, type, listener, down(options));
   };
 }
+
+const isTarget = (value: object | undefined): value is EventTarget =>
+  value !== undefined && 'addEventListener' in value && 'removeEventListener' in value;
+if (!readsOptions())
+  new Set([window, Node.prototype, WebSocket.prototype].map(ownerOf)).forEach((owner) => {
+    if (isTarget(owner)) readOptions(owner);
+  });
 
 export {};

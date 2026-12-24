@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-/** Functions of the page that came to Chromium between 38 and 85 and that this app uses. */
+/** Functions of the page that came to Chromium between 26 and 85 and that this app uses. */
 function add(owner: object, name: string, value: unknown): void {
   if (name in owner) return;
   Object.defineProperty(owner, name, { value, writable: true, configurable: true });
@@ -26,6 +26,9 @@ for (const owner of [Element.prototype, Document.prototype, DocumentFragment.pro
   });
 }
 add(Element.prototype, 'matches', Reflect.get(Element.prototype, 'webkitMatchesSelector'));
+add(Element.prototype, 'remove', function (this: Element) {
+  this.parentNode?.removeChild(this);
+});
 add(Element.prototype, 'closest', function (this: Element, selector: string): Element | null {
   if (this.matches(selector)) return this;
   return this.parentElement ? this.parentElement.closest(selector) : null;
@@ -154,6 +157,20 @@ class OldResizeObserver {
   }
 }
 const missing = (name: string): boolean => !(name in window);
+
+/** Text as bytes, which came with Chromium 38. */
+class OldTextEncoder {
+  readonly encoding = 'utf-8';
+
+  encode(text = ''): Uint8Array {
+    const bytes = encodeURIComponent(text).match(/%..|./g) ?? [];
+    return Uint8Array.from(bytes, (byte) =>
+      byte.length > 1 ? parseInt(byte.slice(1), 16) : byte.charCodeAt(0),
+    );
+  }
+}
+if (missing('TextEncoder')) Object.assign(window, { TextEncoder: OldTextEncoder });
+
 if (missing('ResizeObserver')) {
   Object.assign(window, { ResizeObserver: OldResizeObserver });
   window.addEventListener('resize', OldResizeObserver.look);
