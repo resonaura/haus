@@ -1,0 +1,212 @@
+# SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov.
+name: TV and console web app
+
+# Builds the TV page, puts the folders for LG and Samsung together and uses them in two browsers with
+# arrows and with a controller. Nothing is signed or published, and no TV or console is reached.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: &paths
+      - 'apps/web/**'
+      - 'packages/client/**'
+      - 'packages/ui/**'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/screens.yml'
+  push:
+    branches: [main, 'feat/**']
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: screens-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screens:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '26'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter haus --filter @haus/web...
+      - run: pnpm exec turbo run build --filter=@haus/web
+      - run: pnpm --filter @haus/web typecheck
+      - run: pnpm exec vitest run apps/web/test packages/client/test/tv.test.tsx
+      - name: Put the packages together and check them
+        run: |
+          pnpm --filter @haus/web screen:pack
+          sudo apt-get update && sudo apt-get install --yes --no-install-recommends libxml2-utils
+          xmllint --noout apps/web/dist/screen/tizen/config.xml apps/web/dist/screen/tizen-old/config.xml
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: haus-screens-build
+          path: |
+            apps/web/dist
+            !apps/web/dist/screen/pictures
+          retention-days: 3
+
+  new:
+    needs: screens
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      # The last public build of Chromium 85, the browser of Samsung TVs of 2022.
+      OLDEST_CHROMIUM: '782790'
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '26'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter haus --filter @haus/web...
+      - uses: actions/download-artifact@v8.0.0
+        with:
+          name: haus-screens-build
+          path: apps/web/dist
+      - name: Fetch both browsers
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/oldest.zip" \
+            "https://storage.googleapis.com/chromium-browser-snapshots/Linux_x64/$OLDEST_CHROMIUM/chrome-linux.zip"
+          unzip -q "$RUNNER_TEMP/oldest.zip" -d "$RUNNER_TEMP/oldest"
+          "$RUNNER_TEMP/oldest/chrome-linux/chrome" --version | grep ' 85\.'
+      - name: Walk in both at once
+        run: |
+          today=$(node -e "console.log(require('@playwright/test').chromium.executablePath())")
+          node apps/web/scripts/screen/walk.ts "$RUNNER_TEMP/oldest/chrome-linux/chrome" oldest &
+          oldest=$!
+          failed=0
+          node apps/web/scripts/screen/walk.ts "$today" today || failed=1
+          wait "$oldest" || failed=1
+          exit "$failed"
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: haus-screens
+          path: apps/web/dist/screen
+          retention-days: 14
+
+  old:
+    name: ${{ matrix.engine }}
+    needs: screens
+    # The last one that still has the libraries of 2013.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        # The number of a public build of Chromium, or a PhantomJS for the WebKit of before.
+        include:
+          - engine: chromium-79
+            build: 706915
+            sha256: 647c9f1a9be953a7bdbcb59ec52fece3ef192945a674443114572e98b56b7e59
+          - engine: chromium-76
+            build: 665006
+            sha256: a1ae2e0950828f991119825f62c24464ab3765aa219d150a94fb782a4c66a744
+          - engine: chromium-69
+            build: 576753
+            sha256: d5e70bff740347cdefec5a462632e007a6dfac4c82370d44d0ed51eb13d263c0
+          - engine: chromium-68
+            build: 561732
+            sha256: 6933d0afce6e17304b62029fbbd246cbe9e130eb0d90d7682d3765d3dbc8e1c8
+          - engine: chromium-63
+            build: 508578
+            sha256: da0bbeb0e28b4bc1a92af44f62c996deebcac7ee933d7e7c75582e4d889586b2
+          - engine: chromium-56
+            build: 433062
+            sha256: 5e2e38ffbed6ff9bef287026c8d2628b12b5a43b5bf7c235bfa182e7fd5d213f
+            system: ubuntu:16.04
+          - engine: chromium-53
+            build: 403380
+            sha256: 898c9414f2606725121165e023a990a7118ddba56eefa6038d108d8534882080
+            system: ubuntu:16.04
+          - engine: chromium-47
+            build: 352221
+            sha256: 1afa29e6d3632ac2ffc9e2c168001d9f4868375a3986887fdaf253d94284fd5a
+          - engine: chromium-38
+            build: 290041
+            sha256: 49ff617df988f350981ce59c5d0a892dc9aafac9fc1e3f4bee54b5f1bfd63d36
+          - engine: chromium-34
+            build: 251904
+            sha256: 5ae62a5cb869bf757c36921c75e9d1cc3a4cf4a11b64e6ec61315a9622acbc40
+          - engine: chromium-26
+            build: 181866
+            sha256: 839add9d224acaea480d59dbd88bd5befaf609d7e2acabd76cbcd7670c178a6c
+          - engine: webkit-538
+            url: https://github.com/Medium/phantomjs/releases/download/v2.1.1/phantomjs-2.1.1-linux-x86_64.tar.bz2
+            sha256: 86dd9a4bf4aee45f1a84c9f61cf1947c1d6dce9b9e8d2a907105da7852460d2f
+    env:
+      ENGINE: ${{ matrix.engine }}
+      SHA256: ${{ matrix.sha256 }}
+      URL: ${{ matrix.url || format('https://storage.googleapis.com/chromium-browser-snapshots/Linux_x64/{0}/chrome-linux.zip', matrix.build) }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '26'
+      - uses: actions/download-artifact@v8.0.0
+        with:
+          name: haus-screens-build
+          path: apps/web/dist
+      - name: Fetch the browser and what it needs
+        run: |
+          curl --fail --location --silent --show-error --retry 3 --output "$RUNNER_TEMP/browser" "$URL"
+          echo "$SHA256  $RUNNER_TEMP/browser" | sha256sum --check
+          mkdir "$RUNNER_TEMP/engine"
+          case "$URL" in
+            *.zip) unzip -q "$RUNNER_TEMP/browser" -d "$RUNNER_TEMP/engine" ;;
+            *) tar -xjf "$RUNNER_TEMP/browser" -C "$RUNNER_TEMP/engine" ;;
+          esac
+          sudo apt-get update -qq
+          sudo apt-get install --yes -qq --no-install-recommends xvfb fonts-liberation fontconfig \
+            libgconf-2-4 libgtk2.0-0 libgtk-3-0 libnss3 libxss1 libxtst6 libasound2 libcups2 libatk-bridge2.0-0 libgbm1 openbox imagemagick >/dev/null
+          # The browsers before 2015 ask for libraries of then.
+          curl --fail --silent --show-error --retry 3 --output "$RUNNER_TEMP/gcrypt.deb" \
+            http://archive.ubuntu.com/ubuntu/pool/main/libg/libgcrypt11/libgcrypt11_1.5.3-2ubuntu4.6_amd64.deb
+          echo "39ab5032aa4597366d2c33f31e06ba91ba2ad79c8f68aff8ffcfab704b256a2c  $RUNNER_TEMP/gcrypt.deb" | sha256sum --check
+          dpkg-deb --extract "$RUNNER_TEMP/gcrypt.deb" "$RUNNER_TEMP/then"
+          ln -s /lib/x86_64-linux-gnu/libudev.so.1 "$RUNNER_TEMP/then/lib/x86_64-linux-gnu/libudev.so.0"
+          echo "LD_LIBRARY_PATH=$RUNNER_TEMP/then/lib/x86_64-linux-gnu" >> "$GITHUB_ENV"
+          bin=$(find "$RUNNER_TEMP/engine" -type f \( -name chrome -o -name phantomjs \) | head -1)
+          chmod +x "$bin"
+          LD_LIBRARY_PATH="$RUNNER_TEMP/then/lib/x86_64-linux-gnu" ldd "$bin" | grep 'not found' || true
+          echo "BIN=$bin" >> "$GITHUB_ENV"
+      # Chromium of 2016 falls over the libraries of 2022, so it gets a system of its time.
+      - name: Put the browser into its own system
+        if: matrix.system
+        env:
+          SYSTEM: ${{ matrix.system }}
+        run: |
+          docker build --quiet --tag then - <<END
+          FROM $SYSTEM
+          RUN apt-get update -qq && apt-get install --yes -qq --no-install-recommends fonts-liberation \
+            libgconf-2-4 libgtk2.0-0 libgtk-3-0 libnss3 libxss1 libxtst6 libasound2 libcups2 >/dev/null
+          END
+          cat > "$RUNNER_TEMP/browser.sh" <<END
+          #!/bin/sh
+          docker rm --force then >/dev/null 2>&1
+          exec docker run --rm --name then --init --network host --ipc host --user $(id -u) \
+            --env DISPLAY --env XAUTHORITY --env HOME=/tmp --volume /tmp:/tmp \
+            --volume "$RUNNER_TEMP:$RUNNER_TEMP" --volume "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" \
+            then "$BIN" "\$@"
+          END
+          chmod +x "$RUNNER_TEMP/browser.sh"
+          echo "BIN=$RUNNER_TEMP/browser.sh" >> "$GITHUB_ENV"
+      - name: Walk through the TV view
+        # The window manager gives the browser the whole screen and the keys, as a TV does.
+        run: |
+          xvfb-run -a -s '-screen 0 1920x1080x24' sh -c \
+            'openbox & exec node apps/web/scripts/screen/walk.ts "$BIN" "$ENGINE" tv-old'
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: haus-screens-${{ matrix.engine }}
+          path: apps/web/dist/screen
+          retention-days: 7

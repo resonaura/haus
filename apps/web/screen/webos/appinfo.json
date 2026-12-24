@@ -1,0 +1,14 @@
+{
+  "id": "com.haus.app.home",
+  "version": "0.0.0",
+  "vendor": "Haus",
+  "type": "web",
+  "main": "index.html",
+  "title": "Haus",
+  "appDescription": "Your home, from the hub in your own network",
+  "icon": "icon-80.png",
+  "largeIcon": "icon-130.png",
+  "iconColor": "#0e0e10",
+  "resolution": "1920x1080",
+  "disableBackHistoryAPI": true
+}
