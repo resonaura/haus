@@ -95,7 +95,7 @@ const sdk = (all) => [
   { type: 'property', key: 'android.minSdkVersion', value: MIN_SDK },
 ];
 
-module.exports = (config) => {
+const withHorizon = (config) => {
   const steps = [
     [withAndroidManifest, panel],
     [withGradleProperties, sdk],
@@ -113,7 +113,4 @@ module.exports = (config) => {
     });
   return config;
 };
-module.exports.panel = panel;
-module.exports.hover = hover;
-module.exports.leaveOut = leaveOut;
-module.exports.sdk = sdk;
+module.exports = Object.assign(withHorizon, { panel, hover, leaveOut, sdk });

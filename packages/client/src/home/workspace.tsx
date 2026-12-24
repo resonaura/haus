@@ -17,7 +17,7 @@ import { createAbilities } from './abilities.js';
 import { WorkspaceCamera } from './camera.js';
 import { resolveModalDevice } from './cards.js';
 import { buildWorkspaceSpotlightItems, type ActiveFallbackMenu } from './menus.js';
-import { useWorkspaceKeys } from './keys.js';
+import { pageKeys, useWorkspaceKeys } from './keys.js';
 import { collectDismissedLightIds, homeDashboard } from './model.js';
 import {
   routeForWidth,
@@ -315,15 +315,7 @@ export function ClientHomeWorkspace(props: ClientHomeWorkspaceProps) {
     >
       {props.renderHostBridge?.({ home, heading, route, go, openSearch })}
       <Box
-        onKeyDown={(event) =>
-          handleShortcut(
-            event.key,
-            Boolean(event.metaKey || event.ctrlKey),
-            Boolean(event.shiftKey),
-            Boolean(event.altKey),
-            () => event.preventDefault(),
-          )
-        }
+        onKeyDown={pageKeys(handleShortcut)}
         style={{ layout: { width: pct(100), height: pct(100) } }}
       >
         <WorkspaceShellView
