@@ -49,15 +49,20 @@ export const lacksGap = ((): boolean => {
 export const ACROSS = 'webkitColumnGap';
 export const DOWN = 'webkitColumnWidth';
 
+/** A plain assignment. The stand-in for `Reflect.set` would put a value over the engine's setter. */
+const assign = (style: object, name: string, value: string): void => {
+  (style as Record<string, string>)[name] = value;
+};
+
 function setStyle(style: CSSStyleDeclaration, name: string, value: string): void {
   if (lacksGap && (name === 'gap' || name === 'columnGap' || name === 'rowGap')) {
-    if (name !== 'rowGap') Reflect.set(style, ACROSS, value);
-    if (name !== 'columnGap') Reflect.set(style, DOWN, value);
+    if (name !== 'rowGap') assign(style, ACROSS, value);
+    if (name !== 'columnGap') assign(style, DOWN, value);
     // A grid had the same thing under another name since Chromium 57.
     if (name === 'gap') style.setProperty('grid-gap', value);
     return;
   }
-  Reflect.set(style, nameOf(name), valueOf(name, value));
+  assign(style, nameOf(name), valueOf(name, value));
 }
 
 Object.assign(window, { hausStyle: setStyle });

@@ -66,7 +66,7 @@ for (const [name, side] of [
 
 /** Before Chromium 83 a button lets its parts be as wide as their text. */
 const narrow = document.createElement('style');
-narrow.textContent = 'button > * { max-width: 100%; }';
+narrow.textContent = 'button > *, button span { max-width: 100%; }';
 document.head.appendChild(narrow);
 
 if (!('MutationObserver' in window))

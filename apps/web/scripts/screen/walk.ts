@@ -83,7 +83,7 @@ async function comingIn(platform: 'webos' | 'tizen'): Promise<void> {
     await user.seesItem('tv-server-here');
     await user.press('back');
     await user.sees('Leave Haus?');
-    same('focus of the question', await user.focused(), 'tv-leave-stay');
+    await user.hasFocus('tv-leave-stay');
     await user.press('select');
     await user.sees('Our home');
     await user.press('back');
@@ -112,6 +112,7 @@ async function atHome(hand: 'remote' | 'pad'): Promise<void> {
     await user.seesItem('tv-tab-home');
     await user.isSafe();
     await user.isStyled();
+    await user.isInside();
     const picture = async (of: string) =>
       writeFile(join(pictures, `${hand}-${of}.png`), await browser.picture());
     await wait(300);
@@ -135,19 +136,20 @@ async function atHome(hand: 'remote' | 'pad'): Promise<void> {
     await wait(300);
     await picture('lamp');
     await user.isStyled();
+    await user.isInside();
     await user.press('back');
-    same('focus after the lamp', await user.focused(), 'tv-device-light.corner_lamp');
+    await user.hasFocus('tv-device-light.corner_lamp');
     await user.press('back');
-    same('focus after the room', await user.focused(), 'tv-room-living_room');
+    await user.hasFocus('tv-room-living_room');
 
     await user.choose('tv-room-hallway');
     await user.choose('tv-device-lock.front_door');
     await user.choose('tv-control-unlock');
     await user.sees('Unlock Front door lock?');
-    same('answer about the door', await user.focused(), 'tv-guarded-cancel');
+    await user.hasFocus('tv-guarded-cancel');
     await picture('door');
     await user.press('back', 'back', 'back', 'back');
-    same('focus after everything', await user.focused(), 'tv-tab-rooms');
+    await user.hasFocus('tv-tab-rooms');
 
     for (const tab of ['scenes', 'cameras', 'settings']) {
       await user.walkTo(`tv-tab-${tab}`);
@@ -157,13 +159,13 @@ async function atHome(hand: 'remote' | 'pad'): Promise<void> {
       await wait(200);
       await picture(tab);
       await user.press('back');
-      same(`focus after ${tab}`, await user.focused(), `tv-tab-${tab}`);
+      await user.hasFocus(`tv-tab-${tab}`);
     }
     // On the tabs Back leaves the app. A console's browser has nothing behind the page.
     await user.press('back');
     await wait(300);
     if (fromPackage) await user.sees('Leave Haus?');
-    else same('focus after Back in a browser', await user.focused(), 'tv-tab-settings');
+    else await user.hasFocus('tv-tab-settings');
 
     const memory = await browser.memory();
     const megabytes = memory === undefined ? 'unknown' : Math.round(memory / 1024 / 1024);

@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DevToolsSocket } from './socket.ts';
 
 const OLD_PORT = 9333;
 
@@ -58,20 +59,20 @@ export class Browser implements Screen {
   private isOld = false;
   closed = false;
 
-  private readonly socket: WebSocket;
+  private readonly socket: DevToolsSocket;
   readonly name: string;
   private readonly stop: () => Promise<void>;
 
-  private constructor(socket: WebSocket, name: string, stop: () => Promise<void>) {
+  private constructor(socket: DevToolsSocket, name: string, stop: () => Promise<void>) {
     this.socket = socket;
     this.name = name;
     this.stop = stop;
-    socket.addEventListener('message', ({ data }) => this.hear(JSON.parse(String(data))));
-    socket.addEventListener('close', () => {
+    socket.onText = (text) => this.hear(JSON.parse(text));
+    socket.onClose = () => {
       this.closed = true;
       for (const { fail } of this.asked.values()) fail(new Error('The page is closed.'));
       this.asked.clear();
-    });
+    };
   }
 
   /** The page is as big as asked for, whatever bars a browser has, and has the focus as on a TV. */
@@ -107,7 +108,7 @@ export class Browser implements Screen {
     child.stderr.on('data', (part) => (says = (says + String(part)).slice(-1500)));
     const stop = async () => {
       const gone = new Promise((done) => child.once('exit', done));
-      if (child.exitCode === null) {
+      if (child.exitCode === null && child.signalCode === null) {
         child.kill('SIGKILL');
         await gone;
       }
@@ -115,7 +116,7 @@ export class Browser implements Screen {
     };
     try {
       let port = '';
-      for (let look = 0; look < 200 && !port; look++) {
+      for (let look = 0; look < 200 && !port && !child.signalCode; look++) {
         await wait(100);
         if (version < FIRST_HEADLESS) {
           const answer = await fetch(`http://127.0.0.1:${OLD_PORT}/json/list`).catch(() => null);
@@ -127,7 +128,7 @@ export class Browser implements Screen {
             '\n',
           )[0] ?? '';
       }
-      if (!port) throw new Error(`${path} did not start.`);
+      if (!port) throw new Error(`${path} did not start: ${child.signalCode ?? child.exitCode}.`);
       const ask = async (what: string): Promise<unknown> =>
         (await fetch(`http://127.0.0.1:${port}/json/${what}`)).json();
       const name = String(Reflect.get(Object(await ask('version')), 'Browser'));
@@ -135,15 +136,10 @@ export class Browser implements Screen {
       const page: unknown = Array.isArray(pages)
         ? pages.find((entry) => Reflect.get(Object(entry), 'type') === 'page')
         : undefined;
-      const socket = new WebSocket(String(Reflect.get(Object(page), 'webSocketDebuggerUrl')));
-      await new Promise((done, fail) => {
-        socket.addEventListener('open', done, { once: true });
-        socket.addEventListener(
-          'error',
-          (event) => fail(new Error(String(Reflect.get(event, 'message')))),
-          { once: true },
-        );
-      });
+      // The oldest say where the channel is without the host.
+      const channel = String(Reflect.get(Object(page), 'webSocketDebuggerUrl'));
+      const where = channel.replace(/^ws:\/\/[^/]*/, `ws://127.0.0.1:${port}`);
+      const socket = await DevToolsSocket.open(where);
       const browser = new Browser(socket, name, stop);
       await browser.send('Page.enable');
       await browser.send('Runtime.enable');
@@ -164,7 +160,7 @@ export class Browser implements Screen {
       return browser;
     } catch (error) {
       await stop();
-      const what = error instanceof Error ? error.message : JSON.stringify(error);
+      const what = `${error instanceof Error ? error.message : JSON.stringify(error)} ${child.signalCode ?? ''}`;
       throw new Error(`${what}\n${says}`, { cause: error });
     }
   }

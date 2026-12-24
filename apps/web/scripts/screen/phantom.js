@@ -8,7 +8,7 @@ var complaints = [];
 page.viewportSize = { width: Number(system.args[2]), height: Number(system.args[3]) };
 page.settings.userAgent = system.args[4];
 page.onError = function (message, trace) {
-  complaints.push(message + ' ' + JSON.stringify(trace).slice(0, 400));
+  complaints.push(message + ' ' + (JSON.stringify(trace) || '').slice(0, 600));
 };
 
 page.onConsoleMessage = function (message) {

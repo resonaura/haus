@@ -111,6 +111,9 @@ export class User {
     );
   }
 
+  /** The focus comes a moment after what it is on. */
+  hasFocus = (id: string) =>
+    this.until(`focus on ${id}`, `(${this.focus} || { id: '' }).id === ${JSON.stringify(id)}`);
   sees = (words: string) =>
     this.until(`"${words}"`, `document.body.innerText.indexOf(${JSON.stringify(words)}) >= 0`);
   seesItem = (id: string) => this.until(id, `document.getElementById(${JSON.stringify(id)})`);
@@ -166,6 +169,25 @@ export class User {
       })
       .map(function (button) { return button.id; })`);
     if (plain) throw new Error(`These look as the browser made them: ${plain}`);
+  }
+
+  /** No words run out of their button. */
+  async isInside(): Promise<void> {
+    const out = await this.browser.text(`[].slice.call(document.querySelectorAll('button span'))
+      .filter(function (words) {
+        var button = words.parentElement;
+        while (button.tagName !== 'BUTTON') button = button.parentElement;
+        var box = button.getBoundingClientRect();
+        var own = words.getBoundingClientRect();
+        return own.left < box.left - 1 || own.right > box.right + 1;
+      })
+      .map(function (words) {
+        var boxes = words.textContent;
+        for (var node = words; node.tagName !== 'BUTTON'; node = node.parentElement)
+          boxes += ' < ' + node.offsetWidth + ' ' + getComputedStyle(node).display;
+        return boxes;
+      })`);
+    if (out) throw new Error(`These run out of their button: ${out}`);
   }
 
   /** What has the focus is whole on a screen that cuts off its edges. */

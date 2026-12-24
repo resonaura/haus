@@ -75,6 +75,7 @@ jobs:
           retention-days: 14
 
   old:
+    name: ${{ matrix.engine }}
     needs: screens
     # The last one that still has the libraries of 2013.
     runs-on: ubuntu-22.04
