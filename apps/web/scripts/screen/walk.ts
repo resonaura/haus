@@ -8,7 +8,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { Browser, wait, type Screen } from './browser.ts';
+import { Browser, FIRST_HEADLESS, wait, type Screen } from './browser.ts';
 import { Phantom } from './phantom.ts';
 import { openStandIn, PHONE_CODE } from './hub.ts';
 import { FAKE_PAD, User } from './user.ts';
@@ -227,6 +227,7 @@ async function walkOn(): Promise<void> {
     }
   }
 }
-// The browsers before 59 all want the same display and port.
-await Promise.all(page === 'tv' ? [walkOn(), walkOn()] : [walkOn()]);
+// The browsers with a window all want the same display and port.
+const alone = !(Number(/^\w*Chrome\/(\d+)/.exec(probe.name)?.[1]) >= FIRST_HEADLESS);
+await Promise.all(alone ? [walkOn()] : [walkOn(), walkOn()]);
 process.exitCode = failed ? 1 : 0;

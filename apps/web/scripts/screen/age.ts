@@ -5,6 +5,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { parse } from 'acorn';
 import { OLD_BUDGET } from './check.ts';
+import { hiddenNames } from './names.ts';
 
 const MOST_BYTES = OLD_BUDGET.scriptBytes;
 
@@ -40,6 +41,8 @@ if (process.argv[1] === import.meta.filename) {
     if (script.length > MOST_BYTES) errors.push(`${name} is too big`);
     const syntax = newerSyntax(script);
     if (syntax) errors.push(`${name} is not ES5: ${syntax}`);
+    const hidden = hiddenNames(script).length;
+    if (hidden) errors.push(`${name} has ${hidden} functions that an old WebKit refuses`);
     for (const selector of newerSelectors(script)) errors.push(`${name} has ${selector}`);
   }
   for (const error of errors) console.error(error);

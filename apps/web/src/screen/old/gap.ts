@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import { arrange, computed, partsOf } from './button.js';
 import { lineEnds } from './lines.js';
-import { ACROSS, DOWN, lacksGap, nameOf } from './style.js';
+import { ACROSS, DOWN, lacksGap } from './style.js';
 
 /**
  * `gap` between the parts of a flexible box is of Chromium 84. Before it, this gives the parts
@@ -9,28 +10,14 @@ import { ACROSS, DOWN, lacksGap, nameOf } from './style.js';
  */
 const sizeIn = (counter: string): number => Number(/^gap (\d+)$/.exec(counter)?.[1] ?? 0) / 100;
 
-const computed = (node: Element, name: string): string =>
-  String(Reflect.get(getComputedStyle(node), nameOf(name)));
-
 const set = (
-  node: HTMLElement,
+  node: HTMLElement | SVGElement,
   side: 'marginTop' | 'marginLeft' | 'marginRight' | 'marginBottom' | 'maxWidth',
   size: number,
 ) => {
   const next = size ? `${size}px` : '';
   if (node.style[side] !== next) node.style[side] = next;
 };
-
-/** What is laid out in a box, and not over it. */
-function partsOf(box: HTMLElement): HTMLElement[] {
-  const parts: HTMLElement[] = [];
-  for (const part of Array.from(box.children)) {
-    if (!(part instanceof HTMLElement)) continue;
-    const { position, display } = getComputedStyle(part);
-    if (position !== 'absolute' && position !== 'fixed' && display !== 'none') parts.push(part);
-  }
-  return parts;
-}
 
 const roomIn = (box: HTMLElement, own: CSSStyleDeclaration): number =>
   box.clientWidth - parseFloat(own.paddingLeft) - parseFloat(own.paddingRight);
@@ -61,7 +48,7 @@ export function spread(box: HTMLElement): void {
     return;
   }
   const ends = lineEnds(
-    parts.map((part) => part.offsetWidth),
+    parts.map((part) => (part instanceof HTMLElement ? part.offsetWidth : 0)),
     roomIn(box, own),
     across,
   );
@@ -81,6 +68,9 @@ export function followGaps(page: Document): void {
     };
     for (const { type, target, addedNodes } of changes) {
       add(target);
+      // Other words in a button take other room.
+      const around = target instanceof Element ? target : target.parentElement;
+      add(around && around.closest('button'));
       if (type === 'attributes') add(target.parentNode);
       for (const node of Array.from(addedNodes)) {
         add(node);
@@ -90,11 +80,14 @@ export function followGaps(page: Document): void {
     }
     boxes.forEach((box) => {
       spread(box);
-      if (box.tagName === 'BUTTON') holdIn(box);
+      if (box.tagName !== 'BUTTON') return;
+      holdIn(box);
+      arrange(box);
     });
   }).observe(page, {
     subtree: true,
     childList: true,
+    characterData: true,
     attributes: true,
     attributeFilter: ['style'],
   });

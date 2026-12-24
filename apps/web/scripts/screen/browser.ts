@@ -1,10 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
 import { DevToolsSocket } from './socket.ts';
 
 const OLD_PORT = 9333;
@@ -37,7 +38,7 @@ export interface Screen {
 }
 
 /** Chromium without a window came with 59. An older one needs a display, which Xvfb gives in CI. */
-const FIRST_HEADLESS = 59;
+export const FIRST_HEADLESS = 59;
 
 const major = async (path: string): Promise<number> => {
   const child = spawn(path, ['--version', '--no-sandbox'], { stdio: ['ignore', 'pipe', 'ignore'] });
@@ -68,7 +69,8 @@ export class Browser implements Screen {
     this.socket = socket;
     this.name = name;
     this.stop = stop;
-    socket.onText = (text) => this.hear(JSON.parse(text));
+    // Chromium of 2013 sends an empty text now and then.
+    socket.onText = (text) => text && this.hear(JSON.parse(text));
     socket.onClose = () => {
       this.closed = true;
       for (const { fail } of this.asked.values()) fail(new Error('The page is closed.'));
@@ -270,6 +272,12 @@ export class Browser implements Screen {
     this.read(`String(${expression})`, (value) => typeof value === 'string');
 
   async picture(): Promise<Buffer> {
+    // Chromium before 2015 cuts and squeezes its own pictures, so the display is asked.
+    if (this.isOld && process.env.DISPLAY) {
+      const options = { encoding: 'buffer', maxBuffer: 64_000_000 } as const;
+      const shot = promisify(execFile)('import', ['-window', 'root', 'png:-'], options);
+      return (await shot).stdout;
+    }
     const { data } = await this.send('Page.captureScreenshot', { format: 'png' });
     return Buffer.from(String(data), 'base64');
   }

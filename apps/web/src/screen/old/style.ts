@@ -66,7 +66,7 @@ const assign = (style: object, name: string, value: string): void => {
   (style as Record<string, string>)[name] = value;
 };
 
-function setStyle(style: CSSStyleDeclaration, name: string, value: string): void {
+export function setStyle(style: CSSStyleDeclaration, name: string, value: string): void {
   if (lacksGap && (name === 'gap' || name === 'columnGap' || name === 'rowGap')) {
     if (name !== 'rowGap') assign(style, ACROSS, count(value));
     if (name !== 'columnGap') assign(style, DOWN, count(value));

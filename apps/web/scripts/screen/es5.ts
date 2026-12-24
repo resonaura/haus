@@ -3,6 +3,7 @@
 import { transform } from '@swc/core';
 import { parse } from 'acorn';
 import type { Plugin } from 'vite';
+import { dropHiddenNames } from './names.ts';
 
 /** All letters and digits as plain ranges, which is what `\p{L}\p{N}` means. */
 function lettersAndDigits(): string {
@@ -61,7 +62,7 @@ export async function toEs5(script: string): Promise<string> {
     minify: true,
     jsc: { parser: { syntax: 'ecmascript' }, target: 'es5' },
   });
-  return code;
+  return dropHiddenNames(code);
 }
 
 /** The last step, after everything that could write newer syntax. */

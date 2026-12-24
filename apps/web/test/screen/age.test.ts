@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { newerSelectors, newerSyntax } from '../../scripts/screen/age.js';
 import { plainExpressions, toEs5 } from '../../scripts/screen/es5.js';
+import { dropHiddenNames } from '../../scripts/screen/names.js';
 import { lineEnds } from '../../src/screen/old/lines.js';
 import { hardShadows } from '../../src/screen/old/shadow.js';
 
@@ -26,6 +27,13 @@ describe('the build for older TVs', () => {
     expect(newerSelectors('"a:focus-visible { b: c }"')).toEqual([]);
     // The compiler leaves such things, and they are no selectors.
     expect(newerSelectors('switch(a){case 5:is(t);var r={}}')).toEqual([]);
+  });
+
+  it('drops the names of functions that an old WebKit refuses, and no others', () => {
+    expect(dropHiddenNames('a(function n(n){return n});b(function n(m){return n(m)})')).toBe(
+      'a(function (n){return n});b(function n(m){return n(m)})',
+    );
+    expect(dropHiddenNames('function n(n){}')).toBe('function n(n){}');
   });
 
   it('can be driven by a script that PhantomJS reads', () => {

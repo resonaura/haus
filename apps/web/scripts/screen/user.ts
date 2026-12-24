@@ -190,6 +190,7 @@ export class User {
     await this.isStyled();
     await this.isInside();
     await this.isSeen();
+    await this.isArranged();
   }
 
   /** Nothing covers or cuts off what has the focus, which its place alone does not tell. */
@@ -203,6 +204,28 @@ export class User {
       return node.id + ' is under ' + (top ? top.tagName + ' ' + top.id : 'nothing');
     })()`);
     if (over) throw new Error(`Not to be seen: ${over}`);
+  }
+
+  /** What is in a button stands in its middle, or from edge to edge, as its styles say. */
+  private async isArranged(): Promise<void> {
+    const off = await this.browser.text(`[].slice.call(document.querySelectorAll('button'))
+      .map(function (button) {
+        var own = getComputedStyle(button);
+        var way = own.justifyContent || own.webkitJustifyContent;
+        var row = (own.flexDirection || own.webkitFlexDirection) !== 'column';
+        var box = button.getBoundingClientRect();
+        var parts = [].slice.call(button.children).filter(function (part) {
+          return getComputedStyle(part).position !== 'absolute';
+        }).map(function (part) { return part.getBoundingClientRect(); });
+        if (!parts.length || !box.width) return '';
+        var first = parts[0], last = parts[parts.length - 1], wrong = 0;
+        if (row && way === 'center') wrong = (first.left + last.right - box.left - box.right) / 2;
+        if (!row && way === 'space-between')
+          wrong = box.bottom - parseFloat(own.paddingBottom) - last.bottom;
+        return Math.abs(wrong) > 4 ? button.id + ' by ' + Math.round(wrong) : '';
+      })
+      .filter(Boolean)`);
+    if (off) throw new Error(`Not where it belongs in its button: ${off}`);
   }
 
   /** No words run out of their button. */
