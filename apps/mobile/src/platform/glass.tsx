@@ -144,8 +144,6 @@ function ProgressiveBlur({
 function withFade(props: HostScrollViewProps): HostScrollViewProps {
   const { shadowSizePx: size = 0, orientation = 'vertical', children } = props;
   if (!Fade || size <= 0) return props;
-  // Android draws a dark line where a list fades and has round corners as well.
-  const style = android ? { ...props.style, corners: undefined } : props.style;
   const { start, end } = resolveScrollShadowEdges(orientation, props.edges);
   const fade = (
     <Fade
@@ -158,10 +156,9 @@ function withFade(props: HostScrollViewProps): HostScrollViewProps {
   );
   // A list of one child is laid out in another way than a list of two, so the fade is not counted.
   if (Children.count(children) > 1)
-    return { ...props, style, children: [...Children.toArray(children), fade] };
+    return { ...props, children: [...Children.toArray(children), fade] };
   return {
     ...props,
-    style,
     children: (
       <>
         {children}

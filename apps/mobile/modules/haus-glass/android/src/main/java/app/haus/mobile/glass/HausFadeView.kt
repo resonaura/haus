@@ -3,6 +3,8 @@ package app.haus.mobile.glass
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.view.View
+import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import com.facebook.react.views.scroll.ReactHorizontalScrollView
 import com.facebook.react.views.scroll.ReactScrollView
@@ -34,6 +36,7 @@ class HausFadeView(context: Context, appContext: AppContext) :
         list.fadingEdgeLengthStart = start
         list.fadingEdgeLengthEnd = end
         list.isVerticalFadingEdgeEnabled = start > 0 || end > 0
+        separate(list, start > 0 || end > 0)
         list.setFadingEdgeLength(maxOf(start, end))
       }
       is ReactHorizontalScrollView -> {
@@ -45,10 +48,24 @@ class HausFadeView(context: Context, appContext: AppContext) :
         list.fadingEdgeLengthStart = start
         list.fadingEdgeLengthEnd = end
         list.isHorizontalFadingEdgeEnabled = start > 0 || end > 0
+        separate(list, start > 0 || end > 0)
         list.setFadingEdgeLength(maxOf(start, end))
       }
     }
   }
+
+  /**
+   * Fading inside the round corners of a parent leaves a dark line along them. A list with a layer
+   * of its own fades first and is cut after that. Glass has to see the page, so its list has none.
+   */
+  private fun separate(list: ViewGroup, fades: Boolean) {
+    val own = fades && !holdsGlass(list)
+    list.setLayerType(if (own) View.LAYER_TYPE_HARDWARE else View.LAYER_TYPE_NONE, null)
+  }
+
+  private fun holdsGlass(view: View): Boolean =
+    view is HausSheetView ||
+      (view is ViewGroup && (0 until view.childCount).any { holdsGlass(view.getChildAt(it)) })
 
   /** As long as in `computeScrollShadowTargets` of KGX: they grow over the first pixels. */
   private fun ends(offset: Int, beyond: Int, shown: Int): Pair<Int, Int> {
