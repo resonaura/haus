@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { useTouchBar } from '@kgx/touchbar/react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { colorToken, corners, insets, mixColor, pct, px, rgba, transparentColor } from '@kgx/ir';
 import { SolidMaterial } from '@kgx/ir';
 import { Box, KgxButton, KgxSlider, Row, Stack, Text } from '@kgx/ui';
@@ -192,7 +192,12 @@ export function LockModalPanel({
   const [confirming, setConfirming] = useState<'lock' | 'unlock' | null>(null);
   const nextIntent = locked ? 'unlock' : 'lock';
   const blocked = disabled || transitioning || !canToggle;
-  useEffect(() => setConfirming(null), [locked, canToggle]);
+  const [asked, setAsked] = useState({ locked, canToggle });
+  // While it renders and not in an effect, which would also drop a press made just before it ran.
+  if (asked.locked !== locked || asked.canToggle !== canToggle) {
+    setAsked({ locked, canToggle });
+    setConfirming(null);
+  }
   useTouchBar(
     {
       title: deviceName,
