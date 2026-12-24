@@ -42,10 +42,10 @@ the APK in CI, because libraries add permissions and services of their own.
 - **Hover:** Horizon OS sends it for controllers, hands and a mouse. React Native drops it unless
   `dispatchPointerEvents` is set, which the plugin does. With _Look and Pinch_ the system draws the
   hover itself and the app is told nothing, so nothing may appear only on hover.
-- **Targets:** Meta asks for [48 dp][design]. KGX gives 44.
+- **Targets:** Meta asks for [48 dp][design].
 
-Hover and 48 dp need a change in `@kgx/renderer-mobile`, which is on the branch `feat/headsets` of
-KGX. **Until Haus takes a version that has it, no hover is drawn on a Quest and targets are 44 dp.**
+`@kgx/renderer-mobile` draws the hover and gives Android 48 dp from 0.1.0-alpha.4 on. **With
+alpha.3, no hover is drawn on a Quest and targets are 44 dp.**
 
 We do not use `expo-horizon-core`. It adds two flavours to the Android project, also to that of the
 phone, while everything it would do here is the plugin above.
