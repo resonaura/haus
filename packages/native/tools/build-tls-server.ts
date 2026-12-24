@@ -9,6 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { compile } from './compile.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = resolve(root, '../..');
@@ -75,7 +76,7 @@ function newestHeaderMtime(dir: string): number {
   return latest;
 }
 
-export function ensureNanoTlsServerBinary(): string {
+export async function ensureNanoTlsServerBinary(): Promise<string> {
   mkdirSync(outDir, { recursive: true });
   const lockDir = join(outDir, '.build.lock');
   const waitStart = Date.now();
@@ -106,6 +107,7 @@ export function ensureNanoTlsServerBinary(): string {
       statSync(join(root, 'tools/nano-tls-identity.hpp')).mtimeMs,
     );
 
+    const compiling: Promise<void>[] = [];
     for (const rel of coreUnits) {
       const src = join(root, rel);
       const obj = join(outDir, `${rel.replaceAll('/', '_')}.o`);
@@ -134,16 +136,22 @@ export function ensureNanoTlsServerBinary(): string {
             '-o',
             objTmp,
           ];
-          const r = spawnSync(isC ? cc : cxx, args, { encoding: 'utf8' });
-          if (r.status !== 0) {
-            rmSync(objTmp, { force: true });
-            throw new Error(`Failed compiling ${rel}:\n${r.stderr}`);
-          }
-          renameSync(objTmp, obj);
+          compiling.push(
+            compile(isC ? cc : cxx, args).then((compiled) => {
+              if (compiled) return renameSync(objTmp, obj);
+              rmSync(objTmp, { force: true });
+              throw new Error(`Failed compiling ${rel}`);
+            }),
+          );
         }
         needLink = true;
       }
     }
+    // Every compiler has to end before the lock is let go, also when one of them failed.
+    const failed = (await Promise.allSettled(compiling)).find(
+      (result) => result.status === 'rejected',
+    );
+    if (failed) throw failed.reason;
 
     if (needLink) {
       const binTmp = `${outBin}.${process.pid}.tmp`;
@@ -163,5 +171,5 @@ export function ensureNanoTlsServerBinary(): string {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  console.log(ensureNanoTlsServerBinary());
+  console.log(await ensureNanoTlsServerBinary());
 }
