@@ -38,18 +38,20 @@ nobody answers.
 
 ## Which engines
 
-| Year | LG ([engine])              | Samsung ([tizen])          |
-| ---- | -------------------------- | -------------------------- |
-| 2026 | webOS 26, Chromium 132     | Tizen 10, 130              |
-| 2025 | webOS 25, 120              | Tizen 9, 120               |
-| 2024 | webOS 24, 108              | Tizen 8, 108               |
-| 2023 | webOS 23, 94               | Tizen 7, 94                |
-| 2022 | webOS 22, 87               | Tizen 6.5, **85**          |
-| 2021 | webOS 6, 79: not supported | Tizen 6, 76: not supported |
+TVs of 2014 to 2021 get a second build, which [older.md](older.md) describes. `/tv.html` opens the
+right one for any TV.
 
-**Chromium 85 is the oldest.** The TV view is laid out with `gap` in flexible boxes, which came with
-Chromium 84. On TVs of 2021 everything would stick together, and a second layout for them is not
-worth it. `screen.config.ts` builds for `chrome85`, and `polyfill.ts` adds the functions and the CSS
+| Year | LG ([engine])                | Samsung ([tizen])            |
+| ---- | ---------------------------- | ---------------------------- |
+| 2026 | webOS 26, Chromium 132       | Tizen 10, 130                |
+| 2025 | webOS 25, 120                | Tizen 9, 120                 |
+| 2024 | webOS 24, 108                | Tizen 8, 108                 |
+| 2023 | webOS 23, 94                 | Tizen 7, 94                  |
+| 2022 | webOS 22, 87                 | Tizen 6.5, **85**            |
+| 2021 | webOS 6, 79: the other build | Tizen 6, 76: the other build |
+
+**Chromium 85 is the oldest of this build.** The TV view is laid out with `gap` in flexible boxes, which came with
+Chromium 84. On TVs of 2021 everything would stick together. `screen.config.ts` builds for `chrome85`, and `polyfill.ts` adds the functions and the CSS
 `inset` that it lacks. KGX resets the browser's own looks with `:where()`, which is of Chromium 88,
 so `scripts/screen/css.ts` writes those rules the older way for this build. CI walks the page in that
 very engine and fails when a button looks as the browser made it.
