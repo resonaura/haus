@@ -153,7 +153,7 @@ and HomeKit pairing).
   and the `platform/posix`, `platform/mbedtls` and `platform/sodium` adapters into the IDF
   project;
   `main/CMakeLists.txt` globs the units, so a new unit needs no script edit.
-- Host C fixtures link `libhaus.a` from `tools/lib.ts`, units with the POSIX and OpenSSL adapters
+- Host C fixtures (`node firmware/nano/tools/fixtures.ts`) link `libhaus.a` from `tools/lib.ts`, units with the POSIX and OpenSSL adapters
   (plain, `--sanitize` for ASan/UBSan, or `-DHAUS_EMBEDDED_COMPACT` for the compact rule-engine
   layout). The units reference nothing from the C++ runtime, so `cc` links them; a fixture that
   calls Tuya or HAP also links `-lcrypto`.
