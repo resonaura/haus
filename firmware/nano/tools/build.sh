@@ -204,6 +204,13 @@ file(GLOB haus_native "${CMAKE_CURRENT_LIST_DIR}/native/*.cpp" "${CMAKE_CURRENT_
 idf_component_register(SRCS "main.c" "matter.cpp" ${haus_native} INCLUDE_DIRS "." "net" "kitsune" "pqca")
 target_compile_options(${COMPONENT_LIB} PRIVATE -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-inline-small-functions $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>)
 EOF
+  if [ "$matter" != 1 ]; then
+    # targets/nano-main/libc.cpp; the Matter SDK may format floats, so its image keeps newlib's.
+    cat >> main/CMakeLists.txt <<'EOF'
+target_sources(${COMPONENT_LIB} PRIVATE "libc.cpp")
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-u _printf_float" "-u _scanf_float")
+EOF
+  fi
   if [ "$trust" = protected ]; then
     echo 'target_compile_definitions(${COMPONENT_LIB} PRIVATE HAUS_PROD_BUILD=1)' >> main/CMakeLists.txt
   fi
@@ -350,6 +357,7 @@ if [ "$role" = main ] && [ "$matter" = 1 ]; then
 fi
 if [ "$role" = main ]; then
   node "$root/firmware/nano/tools/timing.ts" "build/$image.elf" "$(command -v "$prefix-objdump")"
+  if [ "$matter" != 1 ]; then node "$root/firmware/nano/tools/floats.ts" "build/$image.elf"; fi
 fi
 if [ "$role" = net ]; then
   "$prefix-nm" build/"$image.elf" > build/"$image.syms"
