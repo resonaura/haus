@@ -14,7 +14,7 @@ import { CameraSection } from '@haus/client/camera';
 import { ClientShell } from '@haus/client/home';
 import { HostCameraStreams } from '@haus/host/camera/streams';
 import { GpuiWindow } from '../../src/gpui/window.js';
-import { captureMovingFrames } from './capture.js';
+import { captureMovingFrames, painted } from './capture.js';
 import { closeMacFixtureWindow } from './close.js';
 import { camera, makeCameraVideo, openCameraFixture } from './fixture.js';
 
@@ -78,27 +78,17 @@ const app = new App(new InProcessBackend(liveRendererAsTest(window.renderer)));
 const video = app.getByTestId(`stream-${camera}`);
 const connecting = app.getByText('Connecting to the camera…');
 
-/** In a window that is not on the screen an element has no bounds until it is drawn. */
-async function painted(element: ReturnType<typeof app.getByTestId>) {
-  await element.waitFor({ timeoutMs: 5000 });
-  for (const deadline = performance.now() + 5000; ; await delay(50)) {
-    window.renderer.captureScreenshot(join(directory, 'opened.png'));
-    try {
-      return await element.bounds();
-    } catch (error) {
-      if (performance.now() > deadline) throw error;
-    }
-  }
-}
+const drawn = (element: ReturnType<typeof app.getByTestId>) =>
+  painted(window.renderer, element, join(directory, 'opened.png'));
 
 async function openCamera() {
   const cameras = app.getByTestId('sidebar-cameras');
-  await painted(cameras);
+  await drawn(cameras);
   await cameras.click();
   const tile = app.getByTestId(`camera-${camera}-details`);
-  await painted(tile);
+  await drawn(tile);
   await tile.click();
-  const bounds = await painted(video);
+  const bounds = await drawn(video);
   assert(bounds.x > sidebarWidths.expanded && bounds.width > 0 && bounds.height > 0);
 }
 

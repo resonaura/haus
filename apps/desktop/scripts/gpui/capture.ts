@@ -23,3 +23,23 @@ export async function captureMovingFrames(
   } while (performance.now() < deadline);
   assert.fail('Camera frames did not change within four seconds.');
 }
+
+/** In a window that is not on the screen an element has no bounds until it is drawn. */
+export async function painted<Bounds>(
+  renderer: { captureScreenshot(path: string): void },
+  element: {
+    waitFor(options: { timeoutMs: number }): Promise<unknown>;
+    bounds(): Promise<Bounds>;
+  },
+  picture: string,
+): Promise<Bounds> {
+  await element.waitFor({ timeoutMs: 5000 });
+  for (const deadline = performance.now() + 5000; ; await delay(50)) {
+    renderer.captureScreenshot(picture);
+    try {
+      return await element.bounds();
+    } catch (error) {
+      if (performance.now() > deadline) throw error;
+    }
+  }
+}

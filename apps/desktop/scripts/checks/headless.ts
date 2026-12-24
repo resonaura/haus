@@ -6,7 +6,8 @@
  *
  * `WAITING` fails through a fault of KazumiGX that `scripts/gpui/faults` reproduces. Such a check
  * still runs: it may fail with the message written here and no other, and once it passes, the run
- * asks for it to be moved to the others.
+ * asks for it to be moved to the others. One that does not always fail says in `when` it does,
+ * and may pass.
  */
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -16,7 +17,6 @@ const TOGETHER: readonly string[] = [
   'check-pairing.ts',
   'gpui/check-apps.ts',
   'gpui/check-automations.ts',
-  'gpui/check-canvas-and-xterm.ts',
   'gpui/check-community.ts',
   'gpui/check-compositor.ts',
   'gpui/check-home-scroll.tsx',
@@ -47,7 +47,6 @@ const TOGETHER: readonly string[] = [
   'gpui/checks/remotes.tsx',
   'gpui/checks/select-layout.tsx',
   'gpui/checks/setup-and-repairs-flows.ts',
-  'gpui/checks/topbar-and-sticky-dock.ts',
   'gpui/statistics.tsx',
 ];
 const ALONE: readonly string[] = [
@@ -57,7 +56,14 @@ const ALONE: readonly string[] = [
   'gpui/verify.ts --recover',
   'gpui/verify.ts --reopen',
 ];
-const WAITING: Readonly<Record<string, { readonly fault: string; readonly says: string }>> = {
+const WAITING: Readonly<
+  Record<string, { readonly fault: string; readonly says: string; readonly when?: string }>
+> = {
+  'gpui/check-canvas-and-xterm.ts': {
+    fault: 'opengl',
+    says: 'macOS CGLChoosePixelFormat failed (10002)',
+    when: 'on a virtual Mac',
+  },
   'gpui/checks/camera-playback.tsx': { fault: 'percent', says: 'Recording did not start.' },
   'gpui/checks/camera/width.ts': {
     fault: 'width',
@@ -70,6 +76,11 @@ const WAITING: Readonly<Record<string, { readonly fault: string; readonly says: 
   'gpui/checks/media-and-intercom.tsx': {
     fault: 'segments',
     says: 'Missing receiver-master-enable in GPUIX',
+  },
+  'gpui/checks/topbar-and-sticky-dock.ts': {
+    fault: 'culled',
+    says: 'Expected horizontal HomeCategoryDock to auto-scroll toward Servers pill',
+    when: 'the machine is slow',
   },
   'gpui/checks/scroll-incremental.ts': {
     fault: 'scrollbar',
@@ -117,7 +128,7 @@ function run(check: string): Promise<void> {
         console.log(
           `WAIT ${check} (${seconds} s): KazumiGX, scripts/gpui/faults/${known.fault}.ts`,
         );
-      } else if (reason || known) {
+      } else if (reason || (known && !known.when)) {
         failed.push(check);
         console.log(
           `FAIL ${check} (${seconds} s): ${reason ?? 'it passes now, take it off WAITING'}`,

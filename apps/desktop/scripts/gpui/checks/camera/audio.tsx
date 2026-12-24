@@ -220,7 +220,10 @@ try {
   );
   assert(liveP95Gap <= 55, `Live picture cadence was unstable (p95 ${liveP95Gap.toFixed(1)} ms)`);
   const liveClocks = telemetry.slice(firstClock).filter((event) => event.data.type === 'clock');
-  assert(liveClocks.length >= 50, 'Native output lost its clock updates');
+  assert(
+    liveClocks.length >= 50,
+    `Native output lost its clock updates: ${liveClocks.length} in 1.8 s`,
+  );
   assert(
     liveClocks.filter(
       (event) => typeof event.data.inputPeak === 'number' && event.data.inputPeak > 0.005,

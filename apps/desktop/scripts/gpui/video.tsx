@@ -14,7 +14,7 @@ import { useState } from 'react';
 import { ClientShell } from '@haus/client/home';
 import { HostCameraStreams } from '@haus/host/camera/streams';
 import { GpuiWindow } from '../../src/gpui/window.js';
-import { captureMovingFrames } from './capture.js';
+import { captureMovingFrames, painted } from './capture.js';
 import { closeMacFixtureWindow } from './close.js';
 import { camera, makeCameraVideo, openCameraFixture } from './fixture.js';
 
@@ -101,13 +101,11 @@ let exit = 0;
 try {
   const app = new App(new InProcessBackend(liveRendererAsTest(window.renderer)));
   const cameras = app.getByTestId('sidebar-cameras');
-  await cameras.waitFor({ timeoutMs: 5000 });
+  const opened = join(directory, 'opened.png');
+  await painted(window.renderer, cameras, opened);
   await cameras.click();
   const video = app.getByTestId('fixture-video');
-  await video.waitFor({ timeoutMs: 5000 });
-  // A window that is not on the screen has no bounds until it is drawn.
-  window.renderer.captureScreenshot(join(directory, 'opened.png'));
-  const bounds = await video.bounds();
+  const bounds = await painted(window.renderer, video, opened);
   assert(bounds.x > sidebarWidths.expanded && bounds.width > 0 && bounds.height > 0);
   await Promise.race([
     firstFrame.promise,

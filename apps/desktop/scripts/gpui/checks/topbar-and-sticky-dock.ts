@@ -138,11 +138,15 @@ async function main(): Promise<void> {
           0.0722 * (raw.data[idx + 2] ?? 0),
       );
     };
+    // Three points inwards on any screen: further in, the icons of the dock begin.
+    const lines = Math.round(3 * shotScale) + 1;
     for (const [side, edgeY, inwards] of [
       ['top', topEdgeY, 1],
       ['bottom', botEdgeY, -1],
     ] as const) {
-      const lumas = Array.from({ length: 7 }, (_, line) => lumaAt(sampleX, edgeY + line * inwards));
+      const lumas = Array.from({ length: lines }, (_, line) =>
+        lumaAt(sampleX, edgeY + line * inwards),
+      );
       const [rim = 0] = lumas;
       assert(
         rim > lumaAt(sampleX, edgeY - inwards) + 20 && rim > (lumas.at(-1) ?? 0) + 20,

@@ -224,7 +224,12 @@ async function checkHoverZoomAndRoundedCorners(): Promise<void> {
     root.renderer.dispatchNativeEvents();
     await advanceFrames(root.renderer, 24, 30);
 
-    const hovered = await capture(root.renderer, '05-hover-active');
+    let hovered = await capture(root.renderer, '05-hover-active');
+    // A busy machine has not finished the zoom by now.
+    for (let wait = 0; wait < 20 && findBarRightEdge(hovered) <= restEdge + 2; wait += 1) {
+      await advanceFrames(root.renderer, 6, 30);
+      hovered = await capture(root.renderer, '05-hover-active');
+    }
     const hoveredCorner = hovered.pixel(cardX + 2, cardY + 2);
     const hoveredEdge = findBarRightEdge(hovered);
     assert(
