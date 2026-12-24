@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import { mkdirSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createElement, useState } from 'react';
-import sharp from 'sharp';
 import { createTestRoot, hasNativeTestRenderer } from '@kgx/react/testing';
 import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
 import { defaults } from '@haus/ha/view/preferences';
@@ -13,6 +12,7 @@ import { corners, insets, px, rgba, SolidMaterial } from '@kgx/ir';
 import { Box, KgxDialog, KgxScrollArea, KgxUiProvider, Pressable, Stack, Text } from '@kgx/ui';
 import { requireGpuiBun } from '../../../src/gpui/bun.js';
 import { HomeWorkspace } from '../../../src/gpui/home/workspace.js';
+import { diffPngs } from './pixels.js';
 
 requireGpuiBun();
 assert(hasNativeTestRenderer, 'GPUIX native test renderer is required for incremental-rendering');
@@ -24,35 +24,6 @@ mkdirSync(SHOT_DIR, { recursive: true });
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const DARK_PREFS = { ...defaults, theme: 'dark' as const };
 const NOOP = (): void => undefined;
-
-interface PixelDiffResult {
-  readonly totalPixels: number;
-  readonly diffPixels: number;
-  readonly maxChannelDiff: number;
-}
-
-async function diffPngs(pathA: string, pathB: string): Promise<PixelDiffResult> {
-  const [rawA, rawB] = await Promise.all([
-    sharp(pathA).ensureAlpha().raw().toBuffer({ resolveWithObject: true }),
-    sharp(pathB).ensureAlpha().raw().toBuffer({ resolveWithObject: true }),
-  ]);
-  assert.equal(rawA.info.width, rawB.info.width, 'Screenshot widths must match');
-  assert.equal(rawA.info.height, rawB.info.height, 'Screenshot heights must match');
-  let diffPixels = 0;
-  let maxChannelDiff = 0;
-  for (let i = 0; i < rawA.data.length; i += 4) {
-    const d0 = Math.abs((rawA.data[i] ?? 0) - (rawB.data[i] ?? 0));
-    const d1 = Math.abs((rawA.data[i + 1] ?? 0) - (rawB.data[i + 1] ?? 0));
-    const d2 = Math.abs((rawA.data[i + 2] ?? 0) - (rawB.data[i + 2] ?? 0));
-    const d3 = Math.abs((rawA.data[i + 3] ?? 0) - (rawB.data[i + 3] ?? 0));
-    const localMax = Math.max(d0, d1, d2, d3);
-    if (localMax > 0) {
-      diffPixels += 1;
-      if (localMax > maxChannelDiff) maxChannelDiff = localMax;
-    }
-  }
-  return { totalPixels: rawA.info.width * rawA.info.height, diffPixels, maxChannelDiff };
-}
 
 function withRoot(
   size: { width: number; height: number },

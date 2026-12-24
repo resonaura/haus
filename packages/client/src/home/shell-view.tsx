@@ -4,7 +4,6 @@ import { memo } from 'react';
 import { buildCameraMovePreferencePatch } from '@haus/core/preferences';
 import type { HassEntity } from '@haus/ha/types';
 import { SCROLL_SHADOW_PRESETS } from '@kgx/host';
-import { sanitizeLiquidGlassSettings } from '@kgx/ir';
 import {
   compactNavigation,
   compactTab,
@@ -12,7 +11,7 @@ import {
   settingsLink,
   UiIcon,
 } from '@haus/ui/components';
-import { insets, pct, px } from '@kgx/ir';
+import { insets, pct, px, sanitizeLiquidGlassSettings } from '@kgx/ir';
 import {
   AdaptiveContainer,
   Box,
