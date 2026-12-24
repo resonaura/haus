@@ -54,11 +54,12 @@ export const lacksGap = ((): boolean => {
 })();
 
 /**
- * The number is kept in two properties of columns of text, which every engine reads and which do
- * nothing in a flexible box.
+ * The number is kept in two CSS counters that nothing shows. Every engine reads them, and they
+ * change no picture. The properties of columns look apter, but before 2015 they hide the box.
  */
-export const ACROSS = 'webkitColumnGap';
-export const DOWN = 'webkitColumnWidth';
+export const ACROSS = 'counterReset';
+export const DOWN = 'counterIncrement';
+const count = (size: string): string => size && `gap ${Math.round(parseFloat(size) * 100)}`;
 
 /** A plain assignment. The stand-in for `Reflect.set` would put a value over the engine's setter. */
 const assign = (style: object, name: string, value: string): void => {
@@ -67,8 +68,8 @@ const assign = (style: object, name: string, value: string): void => {
 
 function setStyle(style: CSSStyleDeclaration, name: string, value: string): void {
   if (lacksGap && (name === 'gap' || name === 'columnGap' || name === 'rowGap')) {
-    if (name !== 'rowGap') assign(style, ACROSS, value);
-    if (name !== 'columnGap') assign(style, DOWN, value);
+    if (name !== 'rowGap') assign(style, ACROSS, count(value));
+    if (name !== 'columnGap') assign(style, DOWN, count(value));
     // A grid had the same thing under another name since Chromium 57.
     if (name === 'gap') style.setProperty('grid-gap', value);
     return;

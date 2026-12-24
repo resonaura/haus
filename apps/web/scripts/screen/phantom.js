@@ -32,10 +32,12 @@ function why() {
   return sources
     .map(function (source) {
       var text = require('fs').read(source.replace('file://', ''));
-      var end =
-        "return 'ran'; } catch (e) { return [e, e.line, e.column, String(e.stack).slice(0, 600)].join(' | '); }";
-      var told = page.evaluateJavaScript('function () { try { ' + text + '\n' + end + ' }');
-      return text.length + ' characters: ' + (told || 'it cannot be read');
+      var told = page.evaluateJavaScript(
+        'function () { try { Function(' +
+          JSON.stringify(text) +
+          ')(); return "ran"; } catch (e) { return [e, e.line, e.column, String(e.stack).slice(0, 600)].join(" | "); } }',
+      );
+      return text.length + ' characters: ' + told;
     })
     .join('; ');
 }

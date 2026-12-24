@@ -171,7 +171,8 @@ jobs:
           END
           cat > "$RUNNER_TEMP/browser.sh" <<END
           #!/bin/sh
-          exec docker run --rm --init --network host --ipc host --user $(id -u) \
+          docker rm --force then >/dev/null 2>&1
+          exec docker run --rm --name then --init --network host --ipc host --user $(id -u) \
             --env DISPLAY --env XAUTHORITY --env HOME=/tmp --volume /tmp:/tmp \
             --volume "$RUNNER_TEMP:$RUNNER_TEMP" --volume "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" \
             then "$BIN" "\$@"

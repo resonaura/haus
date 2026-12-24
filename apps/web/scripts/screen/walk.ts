@@ -49,6 +49,14 @@ const suffix = page.replace(/^tv/, '');
 const packaged = (platform: string) =>
   pathToFileURL(join(web, 'dist/screen', platform + suffix, 'index.html')).href;
 
+/** A page that is there for a script and not for the eye makes a small picture. */
+async function keep(browser: Screen, name: string): Promise<void> {
+  const picture = await browser.picture();
+  await writeFile(join(pictures, `${name}.png`), picture);
+  if (picture.length < 30_000)
+    throw new Error(`There is little to see in ${name}.png: ${picture.length} bytes.`);
+}
+
 /** What a failed walk leaves to look at. */
 async function tell(browser: Screen, name: string): Promise<void> {
   const last = await browser.picture().catch(() => undefined);
@@ -79,7 +87,7 @@ async function comingIn(platform: 'webos' | 'tizen'): Promise<void> {
     await user.choose('tv-server-here');
     await user.sees('Let this TV into Our home');
     await user.looksRight();
-    await writeFile(join(pictures, `${platform}-code.png`), await browser.picture());
+    await keep(browser, `${platform}-code`);
     for (const sign of PHONE_CODE) await user.choose(`tv-key-${sign}`);
     await user.sees('did not match');
     const tv = platform === 'webos' ? 'Haus on an LG TV' : 'Haus on a Samsung TV';
@@ -124,8 +132,7 @@ async function atHome(hand: 'remote' | 'pad'): Promise<void> {
     await user.seesItem('tv-tab-home');
     await user.isSafe();
     await user.looksRight();
-    const picture = async (of: string) =>
-      writeFile(join(pictures, `${hand}-${of}.png`), await browser.picture());
+    const picture = (of: string) => keep(browser, `${hand}-${of}`);
     await wait(300);
     await picture('home');
 

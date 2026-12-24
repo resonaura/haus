@@ -7,7 +7,7 @@ import { ACROSS, DOWN, lacksGap, nameOf } from './style.js';
  * `gap` between the parts of a flexible box is of Chromium 84. Before it, this gives the parts
  * margins instead. `style.ts` keeps the number.
  */
-type Styles = CSSStyleDeclaration & { [ACROSS]: string; [DOWN]: string };
+const sizeIn = (counter: string): number => Number(/^gap (\d+)$/.exec(counter)?.[1] ?? 0) / 100;
 
 const computed = (node: Element, name: string): string =>
   String(Reflect.get(getComputedStyle(node), nameOf(name)));
@@ -47,9 +47,8 @@ function holdIn(button: HTMLElement): void {
 
 /** Gives the parts of one box their margins. Doing it twice changes nothing. */
 export function spread(box: HTMLElement): void {
-  const styles = box.style as Styles;
-  const across = parseFloat(styles[ACROSS]) || 0;
-  const down = parseFloat(styles[DOWN]) || 0;
+  const across = sizeIn(box.style[ACROSS]);
+  const down = sizeIn(box.style[DOWN]);
   if (!across && !down && !box.hasAttribute('data-gap')) return;
   const own = getComputedStyle(box);
   if (!/flex/.test(own.display)) return;

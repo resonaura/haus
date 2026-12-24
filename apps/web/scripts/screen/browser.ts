@@ -201,7 +201,17 @@ export class Browser implements Screen {
     if (this.closed) return Promise.reject(new Error('The page is closed.'));
     const id = ++this.last;
     return new Promise((done, fail) => {
-      this.asked.set(id, { done, fail });
+      const late = setTimeout(() => {
+        this.asked.delete(id);
+        fail(new Error(`${method} got no answer.`));
+      }, 20_000);
+      const heard =
+        <T>(tell: (value: T) => void) =>
+        (value: T) => {
+          clearTimeout(late);
+          tell(value);
+        };
+      this.asked.set(id, { done: heard(done), fail: heard(fail) });
       this.socket.send(JSON.stringify({ id, method, params }));
     });
   }

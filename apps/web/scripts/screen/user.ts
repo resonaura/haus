@@ -189,6 +189,20 @@ export class User {
   async looksRight(): Promise<void> {
     await this.isStyled();
     await this.isInside();
+    await this.isSeen();
+  }
+
+  /** Nothing covers or cuts off what has the focus, which its place alone does not tell. */
+  private async isSeen(): Promise<void> {
+    const over = await this.browser.text(`(function () {
+      var node = ${this.focus};
+      if (!node) return 'nothing has the focus';
+      var box = node.getBoundingClientRect();
+      var top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      if (top && node.contains(top)) return '';
+      return node.id + ' is under ' + (top ? top.tagName + ' ' + top.id : 'nothing');
+    })()`);
+    if (over) throw new Error(`Not to be seen: ${over}`);
   }
 
   /** No words run out of their button. */
