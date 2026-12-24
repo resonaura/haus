@@ -11,9 +11,9 @@ import { mobileHaptics } from '../platform/haptics';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { registerExpoPorts } from '@kgx/renderer-mobile/expo';
+import { registerGlass } from '../platform/glass';
 
-registerExpoPorts();
+registerGlass();
 
 export default function RootLayout() {
   useEffect(() => {
