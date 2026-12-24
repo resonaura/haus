@@ -77,6 +77,7 @@ export default ({ config }: { config: Partial<ExpoConfig> }): Partial<ExpoConfig
     plugins: [
       './modules/haus-surface/plugin/withoutPush.js',
       './modules/haus-surface/plugin/withReactNative.js',
+      './plugins/hermes.js',
       'expo-secure-store',
       [
         '@react-native-tvos/config-tv',

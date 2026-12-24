@@ -45,9 +45,6 @@ function panel(android) {
     { $: { 'android:name': tracking, 'android:required': 'false', 'android:version': '1' } },
   ];
   const application = AndroidConfig.Manifest.getMainApplicationOrThrow(android);
-  // Since Android 14 one start in about a hundred looks for faults of memory. It reads the stack of
-  // the thread to say where, and Hermes runs on a stack of its own: reading past its end is a crash.
-  application.$['android:gwpAsanMode'] = 'never';
   AndroidConfig.Manifest.addMetaDataItemToMainApplication(
     application,
     'com.oculus.supportedDevices',

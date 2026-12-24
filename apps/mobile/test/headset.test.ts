@@ -4,6 +4,7 @@
 import { createRequire } from 'node:module';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import app from '../app.json';
+import hermes from '../plugins/hermes.js';
 import horizon from '../plugins/horizon.js';
 
 const load = async (env: Readonly<Record<string, string>>) => {
@@ -42,6 +43,15 @@ const android = () => ({
       },
     ],
   },
+});
+
+it('no app for Android looks for faults of memory, which ends it on the stack of Hermes', async () => {
+  const phone = await load({});
+  const others = [await load({ EXPO_TV: '1' }), await load({ EXPO_QUEST: '1' })];
+  for (const { plugins } of [phone, ...others]) expect(plugins).toContain('./plugins/hermes.js');
+  expect(hermes.unsampled(android()).manifest.application).toMatchObject([
+    { $: { 'android:gwpAsanMode': 'never' } },
+  ]);
 });
 
 describe('the build for Meta Quest', () => {
@@ -90,7 +100,6 @@ describe('the Android project for Horizon OS', () => {
     const [activity] = application?.activity ?? [];
     expect(manifest.$).toHaveProperty(['android:installLocation'], 'auto');
     expect(application).toMatchObject({
-      $: { 'android:gwpAsanMode': 'never' },
       'meta-data': [
         {
           $: {

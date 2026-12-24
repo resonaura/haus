@@ -10,6 +10,7 @@
     "plugins": [
       "./modules/haus-surface/plugin/withoutPush.js",
       "./modules/haus-surface/plugin/withReactNative.js",
+      "./plugins/hermes.js",
       [
         "expo-router",
         {
