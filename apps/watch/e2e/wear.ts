@@ -52,9 +52,10 @@ function nodes(): readonly Node[] {
   });
 }
 
-function picture(name: string): void {
+function picture(name: string): Buffer {
   const image = execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26 });
   writeFileSync(resolve(out, `wear-${name}.png`), image);
+  return image;
 }
 
 async function find(label: RegExp, seconds = 30): Promise<Node> {
@@ -137,11 +138,14 @@ try {
   if (lamp.pressable) throw new Error('A lamp out of reach can be pressed.');
   tap(await find(/More about Reading lamp/));
   await find(/Brightness/);
-  await find(/40/);
+  // The value is the state of the dial, which a list of what is on the screen leaves out. A turn
+  // that changes nothing leaves the picture as it was.
+  await sleep(1_500);
+  const before = picture('3-dial');
   crown(3);
   await sleep(1_500);
-  await find(/40/, 5);
-  picture('3-dial');
+  if (!before.equals(picture('3-dial-turned')))
+    throw new Error('The dial of a lamp out of reach turns.');
   shell('input keyevent KEYCODE_BACK');
   await find(/^Reading lamp$/);
 
