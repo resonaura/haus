@@ -59,7 +59,7 @@ else()
 endif()
 
 if(BUILD_TESTING AND UNIX)
-  foreach(regression continuity writer sender pacer)
+  foreach(regression continuity writer sender pacer ticker)
     add_executable(haus-media-${regression}-test tests/${regression}.cpp)
     target_include_directories(haus-media-${regression}-test PRIVATE src)
     target_link_libraries(haus-media-${regression}-test PRIVATE pthread)

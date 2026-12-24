@@ -6,6 +6,8 @@
 #include "macos_process_tap.hpp"
 #include "pipe_mode.hpp"
 #include "shm_capture.hpp"
+#include "synthetic.hpp"
+#include "ticker.hpp"
 #include "broker_capture.hpp"
 #include <miniaudio.h>
 #include <algorithm>
@@ -21,6 +23,7 @@
 #include <iostream>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <string>
 #include <thread>
@@ -167,10 +170,8 @@ void drain_loopback(Output& state, std::ofstream& sink) {
     sink.flush();
 }
 
-void render(ma_device* device, void* output, const void*, ma_uint32 count) noexcept {
+void render(Output& state, float* samples, uint32_t count) noexcept {
     const auto t0 = std::chrono::steady_clock::now();
-    auto& state = *static_cast<Output*>(device->pUserData);
-    auto* samples = static_cast<float*>(output);
     std::fill_n(samples, static_cast<size_t>(count) * state.ch, 0.0f);
     if (!state.started.load(std::memory_order_acquire) || state.stopping) return;
 
@@ -236,6 +237,10 @@ void render(ma_device* device, void* output, const void*, ma_uint32 count) noexc
     while (elapsed_us > prev_max && !state.max_callback_us.compare_exchange_weak(prev_max, elapsed_us)) {}
 }
 
+void render_device(ma_device* device, void* output, const void*, ma_uint32 count) noexcept {
+    render(*static_cast<Output*>(device->pUserData), static_cast<float*>(output), count);
+}
+
 bool select_playback_device(ma_context& context, const std::string& selector, ma_device_id& out_id) {
     if (selector.empty()) return false;
     ma_device_info* playback = nullptr;
@@ -286,6 +291,50 @@ bool handle_control_command(Output& state, int command) {
     return false;
 }
 
+// Opens the sound card. Says why there is none, and then nothing is left open.
+const char* start_device(Output& state, const std::string& selector, ma_context& context, ma_device& device) {
+    const ma_backend backends[] = {
+#ifdef _WIN32
+        ma_backend_wasapi, ma_backend_dsound, ma_backend_winmm,
+#elif defined(__APPLE__)
+        ma_backend_coreaudio,
+#else
+        ma_backend_pulseaudio, ma_backend_alsa, ma_backend_jack,
+#endif
+    };
+    if (ma_context_init(backends, sizeof(backends) / sizeof(backends[0]), nullptr, &context) != MA_SUCCESS)
+        return "no_output_device";
+
+    auto config = ma_device_config_init(ma_device_type_playback);
+    config.playback.format = ma_format_f32;
+    config.playback.channels = state.ch;
+    config.sampleRate = state.rate;
+    config.periodSizeInMilliseconds = 10;
+    config.periods = 2;
+    config.performanceProfile = ma_performance_profile_low_latency;
+    config.dataCallback = render_device;
+    config.pUserData = &state;
+
+    ma_device_id selected_id{};
+    if (!selector.empty()) {
+        if (!select_playback_device(context, selector, selected_id)) {
+            ma_context_uninit(&context);
+            return "unknown_output_device";
+        }
+        config.playback.pDeviceID = &selected_id;
+    }
+    if (ma_device_init(&context, &config, &device) != MA_SUCCESS) {
+        ma_context_uninit(&context);
+        return "no_output_device";
+    }
+    if (ma_device_start(&device) != MA_SUCCESS) {
+        ma_device_uninit(&device);
+        ma_context_uninit(&context);
+        return "output_start_failed";
+    }
+    return nullptr;
+}
+
 int run_playback(const Options& opts) {
     Output state;
     state.rate = opts.sample_rate_hz;
@@ -305,53 +354,17 @@ int run_playback(const Options& opts) {
         state.loopback_buf.assign(static_cast<size_t>(state.loopback_cap_frames) * state.ch, 0.0f);
     }
 
-    const ma_backend backends[] = {
-#ifdef _WIN32
-        ma_backend_wasapi, ma_backend_dsound, ma_backend_winmm,
-#elif defined(__APPLE__)
-        ma_backend_coreaudio,
-#else
-        ma_backend_pulseaudio, ma_backend_alsa, ma_backend_jack,
-#endif
-    };
-    const ma_backend null_backend = ma_backend_null;
-    const bool use_null = opts.test_null || state.loopback_enabled;
+    const bool synthetic = opts.test_null || state.loopback_enabled;
+    std::optional<SyntheticDevice> silent;
     ma_context context;
-    const auto result = ma_context_init(
-        use_null ? &null_backend : backends,
-        use_null ? 1 : sizeof(backends) / sizeof(backends[0]),
-        nullptr,
-        &context
-    );
-    if (result != MA_SUCCESS) { report(state, "unavailable", "no_output_device"); return 3; }
-
-    auto config = ma_device_config_init(ma_device_type_playback);
-    config.playback.format = ma_format_f32;
-    config.playback.channels = state.ch;
-    config.sampleRate = state.rate;
-    config.periodSizeInMilliseconds = 10;
-    config.periods = 2;
-    config.performanceProfile = ma_performance_profile_low_latency;
-    config.dataCallback = render;
-    config.pUserData = &state;
-
-    ma_device_id selected_id{};
-    if (!use_null && !opts.device_selector.empty()) {
-        if (!select_playback_device(context, opts.device_selector, selected_id)) {
-            ma_context_uninit(&context);
-            report(state, "unavailable", "unknown_output_device");
-            return 3;
-        }
-        config.playback.pDeviceID = &selected_id;
-    }
-
     ma_device device;
-    if (ma_device_init(&context, &config, &device) != MA_SUCCESS) {
-        ma_context_uninit(&context); report(state, "unavailable", "no_output_device"); return 3;
-    }
-    if (ma_device_start(&device) != MA_SUCCESS) {
-        ma_device_uninit(&device); ma_context_uninit(&context);
-        report(state, "unavailable", "output_start_failed"); return 3;
+    if (synthetic) {
+        silent.emplace(state.rate, state.ch, [&state](float* samples, uint32_t count) {
+            render(state, samples, count);
+        });
+    } else if (const char* failure = start_device(state, opts.device_selector, context, device)) {
+        report(state, "unavailable", failure);
+        return 3;
     }
 
     const char* ready_reason =
@@ -361,8 +374,9 @@ int run_playback(const Options& opts) {
     std::thread input([&] { receive(state); });
     std::thread telemetry([&] {
         bool reported_end = false;
+        Ticker ticker(15ms);
         while (!state.stopping) {
-            std::this_thread::sleep_for(15ms);
+            ticker.wait();
             drain_loopback(state, loopback_file);
             if (state.started) report(state, "clock");
             if (!reported_end && state.ended.load(std::memory_order_acquire) && state.ring.size() == 0) {
@@ -385,8 +399,12 @@ int run_playback(const Options& opts) {
     state.stopping = true;
     input.join();
     telemetry.join();
-    ma_device_uninit(&device);
-    ma_context_uninit(&context);
+    if (synthetic) {
+        silent.reset();
+    } else {
+        ma_device_uninit(&device);
+        ma_context_uninit(&context);
+    }
     drain_loopback(state, loopback_file);
     return state.failed ? 4 : 0;
 }
