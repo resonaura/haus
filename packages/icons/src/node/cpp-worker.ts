@@ -6,6 +6,7 @@
  */
 
 import { spawn, type ChildProcessByStdio } from 'node:child_process';
+import type { Socket } from 'node:net';
 import type { Readable, Writable } from 'node:stream';
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -40,6 +41,18 @@ interface PendingCompositeRequest {
 
 type PendingRequest = PendingBaseRequest | PendingCompositeRequest;
 
+/** Node gives a child sockets; Bun gives it streams of its own, of which only the output holds. */
+function isHoldable(pipe: unknown): pipe is Pick<Socket, 'ref' | 'unref'> {
+  return (
+    typeof pipe === 'object' &&
+    pipe !== null &&
+    'ref' in pipe &&
+    typeof pipe.ref === 'function' &&
+    'unref' in pipe &&
+    typeof pipe.unref === 'function'
+  );
+}
+
 function defaultWorkerPaths(): string[] {
   const here = dirname(fileURLToPath(import.meta.url));
   return [
@@ -71,6 +84,8 @@ export class NativeIconWorkerPool {
   private readonly pending = new Map<number, PendingRequest>();
   private binaryPath: string | null;
   private disabled = false;
+  /** Whether the pipes of the process keep this program running; new ones do. */
+  private held = true;
 
   constructor(
     private readonly options: {
@@ -112,7 +127,25 @@ export class NativeIconWorkerPool {
       this.rejectAll(new Error('Native icon worker exited'));
     });
     this.proc = child;
+    this.held = true;
+    this.holdProcess();
     return child;
+  }
+
+  /**
+   * An idle worker must not keep its owner alive: `unref()` on the child leaves its pipes open, and
+   * a program that had drawn one icon never ended. While an icon is being drawn they do hold it.
+   * Bun counts the calls, so each change is told once.
+   */
+  private holdProcess(): void {
+    const hold = this.pending.size > 0;
+    if (hold === this.held) return;
+    this.held = hold;
+    for (const pipe of [this.proc?.stdin, this.proc?.stdout]) {
+      if (!isHoldable(pipe)) continue;
+      if (hold) pipe.ref();
+      else pipe.unref();
+    }
   }
 
   private drainResponses(): void {
@@ -127,6 +160,7 @@ export class NativeIconWorkerPool {
       const pending = this.pending.get(reqId);
       if (!pending) continue;
       this.pending.delete(reqId);
+      this.holdProcess();
 
       if (status !== 0) {
         pending.reject(new Error(`Native icon worker error code ${status}`));
@@ -215,6 +249,7 @@ export class NativeIconWorkerPool {
       try {
         return await new Promise<NativeBaseLayerResult>((resolve, reject) => {
           this.pending.set(reqId, { kind: 'base', targetSize, resolve, reject });
+          this.holdProcess();
           child.stdin.write(frame);
         });
       } catch {
@@ -265,6 +300,7 @@ export class NativeIconWorkerPool {
       try {
         return await new Promise<Uint8ClampedArray>((resolve, reject) => {
           this.pending.set(reqId, { kind: 'composite', resolve, reject });
+          this.holdProcess();
           child.stdin.write(frame);
         });
       } catch {
