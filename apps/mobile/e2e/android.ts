@@ -177,10 +177,10 @@ const visit = (link: string) =>
 /** A link opens a page of the home that is open. What is not a page changes nothing. */
 async function walkLinks(): Promise<void> {
   const before = shell(`pidof ${APP}`).trim();
-  const page = /^Automations$/;
+  const page = /^Remotes$/;
   if (nodes().some((node) => page.test(node.label)))
     throw new Error('The page of the link is on the screen before the link was opened.');
-  visit('haus://automations');
+  visit('haus://remotes');
   await find(page);
   picture('link');
   visit('haus://unlock/front_door');
