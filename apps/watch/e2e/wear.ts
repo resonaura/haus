@@ -68,16 +68,36 @@ async function find(label: RegExp, seconds = 30): Promise<Node> {
   }
   picture('missing');
   const labels = seen.map((node) => node.label).filter(Boolean);
-  throw new Error(`Nothing on the watch is called ${label}. There is: ${labels.join(' | ')}`);
+  throw new Error(
+    `Nothing on the watch is called ${label}. In front: ${front()}. There is: ${labels.join(' | ')}`,
+  );
 }
 
 const tap = ({ x, y }: Node) => shell(`input tap ${x} ${y}`);
 const crown = (clicks: number) => shell(`input rotaryencoder scroll --axis SCROLL,${clicks}`);
 
+/** The activity that the person sees. */
+const front = () =>
+  /ResumedActivity.*? (\S+\/\S+)/.exec(shell('dumpsys activity activities'))?.[1] ?? 'nothing';
+
+/**
+ * Starts the app and waits until it stays in front: a watch that has just booted puts its face
+ * over what was started before it was ready.
+ */
 async function start(): Promise<void> {
   shell(`am force-stop ${APP}`);
-  shell(`am start -W -n ${APP}/app.haus.watch.MainActivity`);
-  await sleep(2_000);
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    shell(`am start -W -n ${APP}/app.haus.watch.MainActivity`);
+    let seconds = 0;
+    while (seconds < 5 && front().startsWith(`${APP}/`)) {
+      await sleep(1_000);
+      seconds += 1;
+    }
+    if (seconds === 5) return;
+    console.log(`In front of the app was ${front()}, so it is started again.`);
+    await sleep(5_000);
+  }
+  throw new Error('The app does not stay in front.');
 }
 
 /** Turns the crown, down or up, until what is called so has come into view. */
