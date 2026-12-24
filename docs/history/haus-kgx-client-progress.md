@@ -15,11 +15,12 @@ Statuses: `TODO`, `IN_PROGRESS`, `IMPLEMENTED_UNVERIFIED` (written, never run on
 | HAUS       | `feat/universal-clients` | Merged into `main` on 2026-12-23 |
 | KGX        | `feat/adaptive-clients`  | Merged into `main` on 2026-12-23 |
 
-HAUS uses KGX `0.1.0-alpha.3`, which was published from `a17be20b` on 2026-12-23 with all 44 packages.
-It installs from the lockfile, without packed packages. The first CI of `main` found what a machine
-that has built everything before does not show: the phone imported `@haus/ha/native/*` from `dist`,
-the pods of `react-native-svg` did not find the fork of React Native, and the Gradle for Wear OS was
-older than its plugin asks for. All three are fixed.
+HAUS uses KGX `0.1.0-alpha.4`, which was published from `8530522` on 2026-12-24 with all 44 packages,
+after a green CI of `main`. It installs from the lockfile, without packed packages. It brings the
+fixes for a phone that alpha.3 lacked, hover and targets of 48 dp on Android, the mouse of filled
+children, text that follows the size a person has set in the browser, and pictures of a window.
+Checks that drive a window off the screen need an engine that is not published:
+`.github/actions/headless` builds it from the tag once for each version.
 
 ## Blockers outside of the work
 
@@ -175,10 +176,10 @@ Walked with `apps/mobile/e2e/android.ts` on Android 11, arm64: it starts, opens 
 reaches the devices. Faults that only the layout engine of a phone shows, and where they are fixed:
 
 - **Haus:** the start crashed (R8 took a constructor away); the welcome screen lay under the status bar.
-- **KGX, after alpha.3:** the rail of categories was 16 757 px high; both halves of the choice of a
+- **KGX, published with alpha.4:** the rail of categories was 16 757 px high; both halves of the choice of a
   hub took the whole width; camera tiles lay over each other; the picture of a scene did not cover
-  its card. The walk passes with these fixes put into the installed packages by hand. **With alpha.3 as
-  published it fails**, so `mobile.yml` stays red for Android until KGX has a next release.
+  its card. With alpha.3 the walk
+  failed; `mobile.yml` shows it with alpha.4.
 
 ## Failures that are not of this work
 
@@ -193,24 +194,17 @@ reaches the devices. Faults that only the layout engine of a phone shows, and wh
 
 ## Next
 
-In this order. The first three need nothing from outside.
+In this order.
 
-1. KGX `0.1.0-alpha.4`, which the owner has to approve. The fixes of 2026-12-23 for a phone are only
-   in the source of KGX, so the app for Android from the published `0.1.0-alpha.3` fails its walk in
-   `mobile.yml`. With them it passes on an emulator here.
-2. E14 on a clean machine: HAUS takes KGX `0.1.0-alpha.3` from the registry, and CI of `main` has to
-   show that a clean clone builds.
-3. Build the widgets, shortcuts and notifications of 07.4 for iOS, and see both halves on a phone.
-4. Journeys that are `PARTIAL`: E08 and E09. And a hub that is set up without `HAUS_HUB_ID` and
-   `HAUS_HOME_ID` is `hub-standalone-01` of `home-default`, as every other one: a phone cannot tell
-   two of them apart. A new hub needs an identity of its own, and an old one has to keep its own.
-5. Heavy scenes of the engine under a profiler (06.2, E13), newer commits of GPUI (06.1), pictures
-   and traces of the baseline (01.5), one home engine in the desktop as well (02.1).
-6. Known and small: KGX Native has no writing direction. Text in the browser follows a larger root
-   font size in KGX `75ca268`, which comes with the next release. "Connect to save" in the demo home
-   is right: nothing can be saved there.
-7. The preview of the desktop on macOS in `build.yml`: its checks ask the engine for pictures of the
-   window, and the published engine makes none on macOS and Windows (`captureScreenshot needs a
-test-support build`). Either the checks get an engine that can, or the published one learns it.
-8. With B3 gone: everything that is `IMPLEMENTED_UNVERIFIED` or `HIL_REQUIRED`. The apps for Wear OS
-   and watchOS compile, and neither has been started.
+1. Build the widgets, shortcuts and notifications of 07.4 for iOS, and see both halves on a phone.
+2. KGX `engine/upstream` after its CI: a frame of a long list no longer reads rows that are not
+   painted, KGX Native has a writing direction, more ports from GPUI (06.1), the compositor.
+3. The baseline has no pictures and traces from before the work (01.5), and cannot get them now.
+4. With B3 gone: everything that is `HIL_REQUIRED` needs a real phone, TV, watch or headset.
+5. Checks of the desktop in `apps/desktop/scripts/gpui` that no job runs: eleven of them describe an
+   older interface and fail.
+
+Done since the last list: alpha.4; a clean clone in CI (E14); a hub that is set up without
+`HAUS_HUB_ID` and `HAUS_HOME_ID` gets names of its own, and an old one keeps its own (`4141813a`); one
+home engine in the desktop as well (`4287f661`); pictures of the native desktop on macOS.
+"Connect to save" in the demo home is right: nothing can be saved there.
