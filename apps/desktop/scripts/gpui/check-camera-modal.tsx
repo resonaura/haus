@@ -18,11 +18,11 @@ import sharp from 'sharp';
 import { GpuiCameraModal } from '../../src/gpui/camera/modal.js';
 import { HostCameraStreams } from '@haus/host/camera/streams';
 import { GpuiWindow } from '../../src/gpui/window.js';
-import { camera, openCameraFixture } from './fixture.js';
+import { camera, makeCameraVideo, openCameraFixture } from './fixture.js';
 
-const [input, output] = process.argv.slice(2);
-assert(input && output, 'Supply an HLS fixture directory and an output directory.');
-const directory = resolve(output);
+const [given, output] = process.argv.slice(2).filter((argument) => !argument.startsWith('--'));
+const input = given ?? (await makeCameraVideo());
+const directory = resolve(output ?? '/tmp/haus-camera-modal-check');
 await mkdir(directory, { recursive: true });
 const native = process.argv.includes('--native');
 const staticHome = process.argv.includes('--static-home');
@@ -106,7 +106,7 @@ try {
   const app = new App(new InProcessBackend(liveRendererAsTest(window.renderer)));
   await app.getByTestId(`stream-${camera}`).waitFor({ timeoutMs: 5000 });
   const deadline = performance.now() + 12_000;
-  while (await app.getByText('CONNECTING').count()) {
+  while (presentedFrames === 0) {
     assert(performance.now() < deadline, 'Camera did not start while the Home snapshot updated.');
     await delay(50);
   }

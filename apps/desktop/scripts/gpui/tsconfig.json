@@ -15,12 +15,15 @@
     "statistics.tsx",
     "video.tsx",
     "verify.ts",
+    "faults/*.ts",
     "../checks/camera-dom.ts",
+    "../checks/headless.ts",
     "../checks/presentation.tsx",
     "../checks/select-dom.ts",
     "../checks/select-entry.tsx",
     "checks/camera-playback.tsx",
     "checks/select-layout.tsx",
+    "checks/camera/*.ts",
     "checks/camera/*.tsx"
   ]
 }

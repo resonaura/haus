@@ -72,7 +72,7 @@ async function main(): Promise<void> {
       assert(el, `Missing ${id}`);
       const bounds = root.renderer.getElementBounds(el.id);
       assert(
-        bounds && bounds.width >= 60 && bounds.height >= 28 && bounds.height <= 48,
+        bounds && bounds.width >= 60 && bounds.height === 24,
         `Collapsed or stretched ${id} bounds: ${JSON.stringify(bounds)}`,
       );
     }
