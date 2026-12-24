@@ -110,15 +110,15 @@ async function comingIn(platform: 'webos' | 'tizen'): Promise<void> {
     await user.choose('tv-leave-exit');
     await user.until('the end of the app', "document.title === 'closed'");
     same('complaints', await browser.complaints(), []);
+
+    // The next evening the hub is off. The app still knows it, and says what is wrong.
+    hub.close();
+    await browser.open(packaged(platform));
+    await user.sees('No hub answers');
+    await user.seesItem('tv-server-saved');
+    await user.looksRight();
+    await keep(browser, `${platform}-saved`);
   } catch (error) {
-    // Temporary: what an old WebKit says about the way to the hub.
-    console.error(
-      await browser
-        .text(
-          `(function () { var ask = new XMLHttpRequest(); try { ask.open('GET', '${hub.origin}/health', false); ask.send(); return ask.status + ' ' + ask.responseText; } catch (error) { return String(error); } })()`,
-        )
-        .catch(String),
-    );
     await tell(browser, platform, error);
     throw error;
   } finally {
@@ -193,8 +193,11 @@ async function atHome(hand: 'remote' | 'pad'): Promise<void> {
     // On the tabs Back leaves the app. A console's browser has nothing behind the page.
     await user.press('back');
     await wait(300);
-    if (fromPackage) await user.sees('Leave Haus?');
-    else await user.hasFocus('tv-tab-settings');
+    if (fromPackage) {
+      await user.sees('Leave Haus?');
+      await user.looksRight();
+      await picture('leave');
+    } else await user.hasFocus('tv-tab-settings');
 
     const memory = await browser.memory();
     const megabytes = memory === undefined ? 'unknown' : Math.round(memory / 1024 / 1024);

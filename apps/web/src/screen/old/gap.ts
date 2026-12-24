@@ -68,6 +68,9 @@ export function followGaps(page: Document): void {
       if (node instanceof HTMLElement) boxes.add(node);
     };
     for (const { type, target, addedNodes } of changes) {
+      // A sheet that comes later changes the sizes of what was already laid out.
+      if ([target, ...Array.from(addedNodes)].some(({ nodeName }) => nodeName === 'STYLE'))
+        Array.from(page.querySelectorAll('button, [data-gap]')).forEach(add);
       add(target);
       // Other words in a button take other room.
       const around = target instanceof Element ? target : target.parentElement;

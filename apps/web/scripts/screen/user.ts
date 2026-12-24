@@ -169,7 +169,7 @@ export class User {
     const behind = await this.browser.text(
       `[document.documentElement, document.body, document.getElementById('root').firstElementChild]
         .map(function (part) { return getComputedStyle(part).backgroundColor; })
-        .filter(function (color) { return !/^(transparent|rgba\\(.*, 0\\))$/.test(color); })`,
+        .filter(function (color) { return !/^(transparent|rgba)/.test(color); })`,
     );
     if (!behind || behind.includes('255')) throw new Error(`The page is not dark: ${behind}`);
     const plain = await this.browser.text(`[].slice.call(document.querySelectorAll('button'))

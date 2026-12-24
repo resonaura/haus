@@ -19,6 +19,8 @@ page.onConsoleMessage = function (message) {
   if (/error|warn/i.test(message)) complaints.push('console: ' + message.slice(0, 600));
 };
 page.onResourceError = function (error) {
+  /* The hub answers 401 to a wrong code, as it should. */
+  if (error.errorCode === 204) return;
   complaints.push('load: ' + error.url + ' ' + error.errorString);
 };
 

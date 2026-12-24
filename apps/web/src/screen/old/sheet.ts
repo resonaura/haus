@@ -9,11 +9,15 @@ export const olderWords = (sheet: string): string =>
       '$1-webkit-$2$3',
     );
 
+/** Before Chromium 49 and Safari 9.1 a style with `var()` is dropped, and not even its spare value is read. */
+export const spareValues = (sheet: string): string =>
+  sheet.replace(/var\(\s*--[\w-]+\s*,\s*((?:[^()]|\([^()]*\))*)\)/g, '$1');
+
 /** The parts of the app bring sheets of their own while it runs, so all that come are read. */
-export function followSheets(page: Document): void {
+export function followSheets(page: Document, older: (sheet: string) => string): void {
   const read = (node: Node | null) => {
     if (!(node instanceof HTMLStyleElement)) return;
-    const next = olderWords(node.textContent ?? '');
+    const next = older(node.textContent ?? '');
     if (next !== node.textContent) node.textContent = next;
   };
   for (const sheet of Array.from(page.querySelectorAll('style'))) read(sheet);

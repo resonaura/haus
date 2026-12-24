@@ -8,7 +8,7 @@ import { dropHiddenNames } from '../../scripts/screen/names.js';
 import { lineEnds } from '../../src/screen/old/lines.js';
 import { apart } from '../../src/screen/old/text.js';
 import { OldCollator, OldDateTimeFormat, OldNumberFormat } from '../../src/screen/old/intl.js';
-import { olderWords } from '../../src/screen/old/sheet.js';
+import { olderWords, spareValues } from '../../src/screen/old/sheet.js';
 import { hardShadows } from '../../src/screen/old/shadow.js';
 
 describe('lines of a box without gap', () => {
@@ -119,6 +119,13 @@ describe('sheets in the words of 2013', () => {
       '.a{display: -webkit-flex;-webkit-flex-direction: column} .flex{display:-webkit-inline-flex; -webkit-order:1; border:0}',
     );
     expect(olderWords(older)).toBe(older);
+  });
+
+  it('say the spare value where names are not known', () => {
+    expect(
+      spareValues('html{background:var(--kgx-bg,#0e0e10);color:var(--c, rgba(1, 2, 3, 0.5))}'),
+    ).toBe('html{background:#0e0e10;color:rgba(1, 2, 3, 0.5)}');
+    expect(spareValues('a{color:var(--c)}')).toBe('a{color:var(--c)}');
   });
 });
 

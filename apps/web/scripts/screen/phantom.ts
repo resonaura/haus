@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { spawn } from 'node:child_process';
+import { mkdtemp } from 'node:fs/promises';
 import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { wait, type Key, type Screen } from './browser.ts';
 
@@ -43,7 +45,11 @@ export class Phantom implements Screen {
   ): Promise<Screen> {
     const port = await freePort();
     const script = join(import.meta.dirname, 'phantom.js');
-    const args = [script, port, width, height, agent, before].map(String);
+    // All of them would otherwise share what a page keeps.
+    const store = await mkdtemp(join(tmpdir(), 'haus-phantom-'));
+    const args = [`--local-storage-path=${store}`, script, port, width, height, agent, before].map(
+      String,
+    );
     // PhantomJS 2 stops at the settings of a newer OpenSSL, which it does not know.
     const env = { ...process.env, OPENSSL_CONF: '/dev/null' };
     const child = spawn(path, args, { stdio: 'ignore', env });

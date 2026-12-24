@@ -72,6 +72,9 @@ export function arrange(button: HTMLElement): void {
   const across = computed(button, 'alignItems');
   if (isColumn && parts.length > 1) {
     if (spreads || along !== 'space-between') return;
+    // One that shrank would be measured as small as it is, and stay so.
+    for (const part of parts)
+      if (computed(part, 'flexShrink') !== '0') setStyle(part.style, 'flexShrink', '0');
     const own = getComputedStyle(button);
     let free = button.clientHeight - parseFloat(own.paddingTop) - parseFloat(own.paddingBottom);
     for (const part of parts) free -= part instanceof HTMLElement ? part.offsetHeight : 0;
