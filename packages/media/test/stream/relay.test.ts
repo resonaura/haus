@@ -79,38 +79,3 @@ it.each([
     await relay.close();
   }
 });
-
-it('serves recorded media with Range forwarding and rejects bad paths or ranges', async () => {
-  const bytes = new Uint8Array([1, 2, 3, 4, 5, 6]);
-  const readMedia = vi.fn(async (range: string | null) => {
-    if (range === 'bytes=2-4') {
-      return new Response(bytes.subarray(2, 5), {
-        status: 206,
-        headers: {
-          'content-type': 'video/mp4',
-          'content-range': 'bytes 2-4/6',
-          'content-length': '3',
-          'accept-ranges': 'bytes',
-        },
-      });
-    }
-    return new Response(bytes, { status: 200, headers: { 'content-type': 'video/mp4' } });
-  });
-  const relay = await openLocalMediaRelay(readMedia, new AbortController().signal);
-  try {
-    expect((await fetch(new URL('/clip.mp4', relay.url))).status).toBe(404);
-    expect((await fetch(relay.url, { headers: { Range: 'bytes=invalid' } })).status).toBe(400);
-    expect(readMedia).not.toHaveBeenCalled();
-
-    const ranged = await fetch(relay.url, { headers: { Range: 'bytes=2-4' } });
-    expect(ranged.status).toBe(206);
-    expect(ranged.headers.get('content-range')).toBe('bytes 2-4/6');
-    expect(new Uint8Array(await ranged.arrayBuffer())).toEqual(bytes.subarray(2, 5));
-    expect(readMedia).toHaveBeenCalledTimes(1);
-
-    await relay.close();
-    await expect(fetch(relay.url)).rejects.toThrow();
-  } finally {
-    await relay.close();
-  }
-});

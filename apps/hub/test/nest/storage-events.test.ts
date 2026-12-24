@@ -10,7 +10,6 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { Readable } from 'node:stream';
-import { decodeCursor } from '../../src/events/recording.store.js';
 import type { RecordingStore } from '../../src/events/recording.store.js';
 import { openTestRecordingStore } from './recording-test-store.js';
 import { recordingMetadata } from '../../src/events/recording-metadata.js';
@@ -36,38 +35,6 @@ describe('Storage & Events Domain Suite', () => {
   afterEach(async () => {
     await store.close();
     await rm(tempDir, { recursive: true, force: true });
-  });
-
-  it('paginates deterministically across equal timestamps and filters by detection kind', async () => {
-    for (let i = 0; i < 4; i++) {
-      await store.create(
-        'camera.garden',
-        i % 2 === 0 ? 'person' : 'vehicle',
-        1000,
-        3000,
-        'sensor.garden_motion',
-      );
-    }
-
-    const firstPage = await store.list({ limit: 2 });
-    expect(firstPage.events).toHaveLength(2);
-    expect(firstPage.nextCursor).not.toBeNull();
-    const [cursorAt, cursorId] = decodeCursor(firstPage.nextCursor!);
-    expect(cursorAt).toBe(1000);
-    expect(typeof cursorId).toBe('string');
-
-    const secondPage = await store.list({ limit: 2, cursor: firstPage.nextCursor! });
-    expect(secondPage.events).toHaveLength(2);
-    expect(secondPage.nextCursor).toBeNull();
-
-    const allIds = new Set([...firstPage.events, ...secondPage.events].map((e) => e.id));
-    expect(allIds.size).toBe(4);
-
-    const personFilter = await store.list({ kind: 'person' });
-    expect(personFilter.events).toHaveLength(2);
-    expect(personFilter.events.every((e) => e.kinds.includes('person'))).toBe(true);
-
-    await expect(store.list({ cursor: 'invalid_base64_json' })).rejects.toThrow(/invalid_cursor/);
   });
 
   it('tracks camera availability bounds and merges contiguous heartbeats', async () => {

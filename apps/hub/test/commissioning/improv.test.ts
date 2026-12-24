@@ -192,6 +192,7 @@ describe('ImprovBleAdapter', () => {
     expect(res.status).toBe('completed');
     expect(ctx.emitted.some((e) => e.startsWith('improv.authorization_required:SECURE_CHANNEL'))).toBe(true);
     expect(ctx.emitted.some((e) => e.startsWith('improv.authorized:SECURE_CHANNEL'))).toBe(true);
+    expect(ctx.emitted.some((e) => e.startsWith('network.provisioned:WAIT_FOR_IP'))).toBe(true);
   });
 
   it('maps invalid network credentials error when device fails to connect', async () => {

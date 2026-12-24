@@ -45,6 +45,11 @@ test('inference jobs obey quotas, isolate capabilities, bound event history and 
   t.onTestFinished(() => jobs.stop());
   assert.throws(() => jobs.start('http://another.test/private'), /invalid_detector_source/);
   const source = `http://helper.test:8099/cluster/source/${'a'.repeat(48)}/${'b'.repeat(24)}.m3u8`;
+  // The path alone is not enough: a foreign host with a well-formed path is refused too.
+  assert.throws(
+    () => jobs.start(source.replace('helper.test', 'another.test')),
+    /invalid_detector_source/,
+  );
   capacity.playbackBusy = true;
   assert.throws(() => jobs.start(source), /detector_busy/);
   capacity.playbackBusy = false;
@@ -61,6 +66,11 @@ test('inference jobs obey quotas, isolate capabilities, bound event history and 
   await jobs.prune();
   assert.equal(jobs.jobs.size, 0);
   assert.equal(stopped, 1);
+  const again = jobs.start(source, 'objects');
+  assert.equal(jobs.status().active, 1);
+  await jobs.remove(again.id);
+  assert.equal(jobs.status().active, 0);
+  assert.equal(stopped, 2);
   capacity.pressured = true;
   assert.throws(() => jobs.start(source), /detector_busy/);
 });
