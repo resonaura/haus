@@ -274,12 +274,28 @@ jobs:
           echo "METAL=$metal" >> "$GITHUB_ENV"
       - if: matrix.platform == 'macos' && env.METAL == 'available'
         uses: ./.github/actions/headless
+      # Homebrew has no built FFmpeg for Intel any more and compiles it for over an hour.
+      - if: matrix.platform == 'macos' && matrix.arch == 'x64' && env.METAL == 'available'
+        name: Get FFmpeg for an Intel Mac
+        uses: mamba-org/setup-micromamba@v3.2.1
+        with:
+          environment-name: ffmpeg
+          create-args: --override-channels --channel conda-forge ffmpeg=9.1.0
+          init-shell: none
       - if: matrix.platform == 'macos' && env.METAL == 'available'
         name: Install FFmpeg and build the audio output for the camera checks
         env:
           HOMEBREW_NO_AUTO_UPDATE: '1'
+          TARGET_ARCH: ${{ matrix.arch }}
         run: |
-          brew install ffmpeg
+          if [ "$TARGET_ARCH" = "x64" ]; then
+            tools="$MAMBA_ROOT_PREFIX/envs/ffmpeg/bin"
+            echo "HAUS_FFMPEG_BIN=$tools/ffmpeg" >> "$GITHUB_ENV"
+            echo "HAUS_FFPROBE_BIN=$tools/ffprobe" >> "$GITHUB_ENV"
+            "$tools/ffmpeg" -hide_banner -encoders | grep -E 'libx264|libopus'
+          else
+            brew install ffmpeg
+          fi
           pnpm --filter @haus/desktop build:audio
       - if: matrix.platform == 'macos'
         name: Check the standalone executable and compositor on macOS
