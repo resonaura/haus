@@ -92,13 +92,17 @@ abstract class HausSheetView(context: Context, appContext: AppContext) :
     try {
       val window = appContext.currentActivity?.window?.decorView?.background
       (window as? ColorDrawable)?.let { canvas.drawColor(it.color) }
-      val path = generateSequence<Any>(this) { (it as? View)?.parent }.filterIsInstance<View>()
-        .toList()
+      val path = upwards(this)
       val around = path.indexOfFirst { it is HausSourceView }
+      val page = if (around >= 0) path[around] else sources.last()
+      // The colour of the app lies on a view around the page.
+      upwards(page).drop(1).asReversed().forEach { view ->
+        view.background?.let { at(canvas, view, margin) { it.draw(canvas) } }
+      }
       if (around >= 0) below(canvas, path.subList(0, around + 1).asReversed(), margin)
-      else sources.last().let { page ->
-        at(canvas, page, margin) {
-          if (page.picture.hasDisplayList()) canvas.drawRenderNode(page.picture)
+      else sources.last().let {
+        at(canvas, it, margin) {
+          if (it.picture.hasDisplayList()) canvas.drawRenderNode(it.picture)
         }
       }
     } finally {
@@ -125,6 +129,9 @@ abstract class HausSheetView(context: Context, appContext: AppContext) :
       }
     }
   }
+
+  private fun upwards(from: View): List<View> =
+    generateSequence<Any>(from) { (it as? View)?.parent }.filterIsInstance<View>().toList()
 
   private inline fun at(canvas: Canvas, view: View, margin: Int, draw: () -> Unit) {
     view.getLocationOnScreen(there)
