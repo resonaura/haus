@@ -11,7 +11,7 @@ import {
   deviceTreeInstalledMemory,
   linuxInstalledMemory,
   parseDmiInstalledMemory,
-} from '@haus/servers';
+} from '../../src/node/host-memory.js';
 
 function memoryDevice(size: number, length = 32) {
   const raw = Buffer.alloc(length);
@@ -62,7 +62,7 @@ test('reads nominal memory from ARM device-tree banks when SMBIOS is absent', as
 });
 
 test('Raspberry Pi nominal RAM comes from the documented board revision, never usable MemTotal', async () => {
-  const { raspberryInstalledMemory } = await import('@haus/servers');
+  const { raspberryInstalledMemory } = await import('../../src/node/host-memory.js');
   assert.equal(raspberryInstalledMemory('Hardware : BCM2835\nRevision : c03112\n'), 4 * 1024 ** 3);
   assert.equal(
     raspberryInstalledMemory('Model : Raspberry Pi 5 Model B\nRevision : e04171\n'),
