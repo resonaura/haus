@@ -479,19 +479,24 @@ jobs:
           node firmware/nano/tools/cli.ts build recovery-esp32
           node firmware/nano/tools/cli.ts build recovery-esp32p4
           node firmware/nano/tools/cli.ts build recovery-esp32s3
-      - name: Enforce embedded performance budgets and generate per-image SBOM
+      # What follows a budget that is exceeded still runs, so that the job shows everything at once.
+      - name: Enforce embedded performance budgets
+        run: node firmware/nano/tools/budget.ts --require-all
+      - name: Check struct layouts and generate per-image SBOM
+        if: ${{ !cancelled() }}
         run: |
-          node firmware/nano/tools/budget.ts --require-all
           # Native core units and firmware sources must agree on every shared struct layout.
           node firmware/nano/tools/layout.ts
           node firmware/nano/tools/sbom.ts
       # Phase 78 §5.1: measure the C++23 baseline on the host GCC and every bootstrapped ESP-IDF
       # cross compiler instead of assuming it from version numbers.
       - name: Probe C++ toolchains
+        if: ${{ !cancelled() }}
         run: |
           node packages/native/tools/probe.ts --require > /tmp/toolchains.json
           node -e "for (const t of JSON.parse(require('fs').readFileSync('/tmp/toolchains.json','utf8'))) console.log(t.id, '|', t.version, '|', t.modes.join(' '), '| expected', t.features.__cpp_lib_expected ?? '-', '| 64-bit atomics lock-free', t.features.__GCC_ATOMIC_LLONG_LOCK_FREE ?? '-', '| embedded', t.embeddedProfile === 'ok' ? 'ok' : 'FAIL', '| lto', t.lto)" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Record image sizes in the job summary
+        if: ${{ !cancelled() }}
         run: |
           for report in .cache/nano/nano-*/size.txt; do
             echo "### $report" >> "$GITHUB_STEP_SUMMARY"
