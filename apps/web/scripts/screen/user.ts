@@ -35,7 +35,8 @@ export const FAKE_PAD = `(() => {
   const buttons = Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 }));
   const pad = { id: 'Haus test pad', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons, timestamp: 0 };
   window.hausPad = pad;
-  navigator.getGamepads = () => [pad, null, null, null];
+  window.hausLooks = 0;
+  navigator.getGamepads = () => (window.hausLooks++, [pad, null, null, null]);
 })()`;
 
 /** Somebody in front of the TV. They have a few buttons, and no pointer and no keyboard. */
@@ -85,7 +86,16 @@ export class User {
     this.hand === 'pad' ? this.pad(button, false) : this.key(button, false);
 
   private async pad(button: Button, pressed: boolean): Promise<void> {
+    const looks = async () => Number(await this.browser.text('window.hausLooks'));
     await this.browser.text(`(window.hausPad.buttons[${PAD[button]}].pressed = ${pressed})`);
+    // A page sees a controller once in a frame, and a busy computer may take long for one. People
+    // press for longer than that, so this waits until the page has looked: twice in each frame.
+    const before = await looks();
+    for (let look = 0; look < 100; look++) {
+      if ((await looks()) >= before + 3) return;
+      await wait(20);
+    }
+    throw new Error('The page does not look at the controller.');
   }
 
   private async key(button: Button, down: boolean, again = false): Promise<void> {
