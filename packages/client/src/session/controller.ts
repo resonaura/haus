@@ -23,13 +23,19 @@ import {
   type DeviceIntent,
   type DeviceTarget,
 } from '@haus/ha/view/home/actions';
+import { failedPhase, type CommandLedger } from '@haus/host/home/ledger';
+import { HomeOrders } from '@haus/host/home/orders';
+import {
+  FULL_RIGHTS,
+  LOOK_ONLY,
+  NOT_YOURS,
+  sameRights,
+  type HomeRights,
+} from '@haus/host/home/rights';
 import type { HubBrandIconsClient } from '@haus/host/hub/management/hub-brand-icons';
 import type { NativeEvent } from '@haus/host/types';
-import { CommandLedger, failedPhase } from './ledger.js';
 import { HistoryShelf, type HistoryStore } from './history.js';
 import type { LiveNotice } from './live.js';
-import { runNotice, runsIn } from './runs.js';
-import { FULL_RIGHTS, LOOK_ONLY, NOT_YOURS, sameRights, type HomeRights } from './rights.js';
 
 const PREFERENCES_POLL_MS = 15_000;
 /** Announcements that come without the data they are about. */
@@ -108,7 +114,7 @@ const initialState = (preferences: Preferences | undefined): HomeState => ({
  * credentials and storage come from the platform, so a browser and a phone behave the same.
  */
 export class HomeController {
-  readonly commands = new CommandLedger();
+  readonly commands: CommandLedger;
   readonly registry: RegistryController;
   readonly alertsTransport: AlertsTransport;
   readonly managementPort: HostMediaManagementPort;
@@ -119,6 +125,7 @@ export class HomeController {
   private readonly cache: HomeCache;
   private readonly history: HistoryShelf;
   private readonly optimistic: OptimisticHomeBridge;
+  private readonly orders: HomeOrders;
   private readonly listeners = new Set<() => void>();
   private readonly iconListeners = new Set<(revision?: string) => void>();
   private preferenceSync?: PreferenceSync;
@@ -141,11 +148,18 @@ export class HomeController {
     this.cache = new HomeCache(options.cache ?? {}, () => options.scope);
     this.home = options.source({ emit: (event) => this.onEvent(event), homeCache: this.cache });
     this.state = { ...this.state, rights: this.home.rights?.() ?? FULL_RIGHTS };
+    this.orders = new HomeOrders({
+      optimistic: () => this.optimistic,
+      request: this.requestRpc,
+      snapshot: () => this.state.snapshot,
+      notice: (error) => this.update({ error }),
+    });
+    this.commands = this.orders.commands;
     this.optimistic = new OptimisticHomeBridge({
-      send: (action) => this.send(action),
+      send: this.orders.send,
       onProjectedSnapshot: (snapshot) => this.show(snapshot),
       onNotice: (message) => {
-        if (message === OPTIMISTIC_TIMEOUT_NOTICE) this.settle('timed-out');
+        if (message === OPTIMISTIC_TIMEOUT_NOTICE) this.orders.settle('timed-out');
         this.update({ error: message });
       },
     });
@@ -217,11 +231,7 @@ export class HomeController {
 
   private show(snapshot: Snapshot | null): void {
     this.update({ snapshot });
-    this.settle('confirmed');
-  }
-
-  private settle(phase: 'confirmed' | 'timed-out'): void {
-    this.commands.observe(new Set(this.optimistic.project()?.pendingEntityIds), phase);
+    this.orders.settle('confirmed');
   }
 
   /** Shows the home as it was last seen, so there is something to look at before the hub answers. */
@@ -408,48 +418,23 @@ export class HomeController {
     return actions.length ? this.start(actions, 'Could not control that device.') : undefined;
   }
 
-  private async send(action: HausAction): Promise<unknown> {
-    const ids = this.commands.send(action.target.entity_id);
-    try {
-      const answer = await this.requestRpc({ type: 'call_service', ...action });
-      const runs = runsIn(answer);
-      for (const id of ids) this.commands.move(id, 'accepted', { runs });
-      const notice = this.state.snapshot && runNotice(runs, this.state.snapshot);
-      if (notice) this.update({ error: notice });
-      return answer;
-    } catch (error) {
-      for (const id of ids) this.commands.move(id, failedPhase(error));
-      throw error;
-    }
-  }
-
   private run(actions: readonly HausAction[], fallback: string): Promise<void> {
     return this.start(actions, fallback).done;
   }
 
   private start(actions: readonly HausAction[], fallback: string) {
-    const ids = actions.map((action) => this.commands.open(action));
-    return { ids, done: this.finish(actions, ids, fallback) };
+    const { ids, done } = this.orders.start(actions);
+    return { ids, done: done.catch((error: unknown) => this.notConfirmed(error, fallback)) };
   }
 
-  private async finish(
-    actions: readonly HausAction[],
-    ids: readonly number[],
-    fallback: string,
-  ): Promise<void> {
-    try {
-      await this.optimistic.executeBatch(actions);
-    } catch (error) {
-      // After a failure the rest of a group is not sent.
-      for (const id of ids) this.commands.cancel(id);
-      const failed = failedPhase(error);
-      this.update({
-        error:
-          failed === 'uncertain' || failed === 'timed-out'
-            ? 'The Hub did not confirm that command. Check the device before trying again.'
-            : this.options.describeError(error, fallback),
-      });
-    }
+  private notConfirmed(error: unknown, fallback: string): void {
+    const failed = failedPhase(error);
+    this.update({
+      error:
+        failed === 'uncertain' || failed === 'timed-out'
+          ? 'The Hub did not confirm that command. Check the device before trying again.'
+          : this.options.describeError(error, fallback),
+    });
   }
 
   setFavorite = (id: string, favorite: boolean): void => {

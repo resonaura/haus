@@ -37,7 +37,7 @@ import type {
   CameraStreamingContext,
 } from '../camera/ports.js';
 import { createCameraClientApi } from '../camera/transport.js';
-import { FULL_RIGHTS, LOOK_ONLY, type HomeRights } from '../session/rights.js';
+import { FULL_RIGHTS, LOOK_ONLY, type HomeRights } from '@haus/host/home/rights';
 import type { SidebarBackdropPort } from './shell.js';
 import type { ClientHomeWorkspaceProps } from './workspace-types.js';
 

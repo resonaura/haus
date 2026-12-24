@@ -8,6 +8,7 @@ import type { HomeAssistantConnection } from '@haus/ha/native/connection';
 import type { Snapshot } from '@haus/ha/types';
 import type { HttpFetch } from '@haus/ipc/http';
 import type { HubSessionManagerDependencies } from '../hub-session.js';
+import { FULL_RIGHTS, type HomeRights } from '../home/rights.js';
 import type { HubConnection } from '../hub/connection.js';
 import type { DiscoveredServer, NativeSession } from '../types.js';
 
@@ -43,6 +44,8 @@ export interface HostHomeState {
   readonly error: string | null;
   readonly hubSecurity?: HubSecuritySnapshot;
   readonly capabilities?: CapabilityManifest;
+  /** What the person may do here. The hub checks again, whatever this says. */
+  readonly rights: HomeRights;
 }
 
 export interface HostHomeAppearance {
@@ -76,6 +79,7 @@ export function createInitialHomeState(defaultTheme?: Preferences['theme']): Hos
     offline: false,
     pairingUrl: null,
     error: null,
+    rights: FULL_RIGHTS,
   };
 }
 

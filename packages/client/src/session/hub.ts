@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
+import { rightsOf } from '@haus/host/home/rights';
 import { HubHome, type HubApi, type HubHomePort } from '@haus/host/hub/home';
 import { HubBrandIconsClient } from '@haus/host/hub/management/hub-brand-icons';
 import type { HomeSource, HomeSourcePorts } from './controller.js';
-import { rightsOf } from './rights.js';
 import { createHubServersPort } from './servers.js';
 
 export type { HubApi };
