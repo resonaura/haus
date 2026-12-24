@@ -57,7 +57,7 @@ out=$cache/nano-$variant-$chip${region:+-$region}${matter_suffix}${diag_suffix}$
 src=$nano/targets/$image
 mkdir -p "$out/main"
 cd "$out"
-cp "$nano/targets/CMakeLists.txt" "$nano/targets/sodium.cmake" .
+cp "$nano/targets/CMakeLists.txt" "$nano/targets/sodium.cmake" "$nano/targets/align.cmake" .
 node "$root/packages/native/tools/health.ts" --check
 cp "$src/main.c" main/
 for extra_src in "$src"/*.h "$src"/*.hpp "$src"/*.cpp; do [ -f "$extra_src" ] && cp "$extra_src" main/; done
