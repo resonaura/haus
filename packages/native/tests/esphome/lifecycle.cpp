@@ -205,9 +205,10 @@ int main() {
     srv.pushLightState(102U, true, 0.5F, 250.0F); // bri~128, CT=4000K
     srv.pushSensorState(103U, 23.5F, false);
     srv.pushSensorState(103U, 99.9F, true); // missing_state -> ignored!
-    std::this_thread::sleep_for(std::chrono::milliseconds(40));
     t += 100U;
-    assert(haus_hub_esphome_poll_events(hub, t) >= 3U);
+    size_t taken = 0U;
+    const bool allTaken = eventually([&] { return (taken += haus_hub_esphome_poll_events(hub, t)) >= 3U; });
+    assert(allTaken);
 
     auto stRes = callApi(*hub, "GET", "/api/states", nullptr, tok.c_str(), t);
     assert(stRes.status == 200U);
@@ -263,7 +264,8 @@ int main() {
     assert(haus_hub_device_command(hub, climId, HAUS_CMD_SET_THERMOSTAT_TEMP, 2150, t + 70U) == HAUS_CMD_OK);
     assert(haus_hub_device_command(hub, lckId, HAUS_CMD_SET_LOCK, 1, t + 80U) == HAUS_CMD_OK);
     assert(haus_hub_device_command(hub, btnId, HAUS_CMD_BUTTON_PRESS, 1, t + 90U) == HAUS_CMD_OK);
-    std::this_thread::sleep_for(std::chrono::milliseconds(40));
+    (void)eventually([&] { return srv.irTxCmds.load() >= 3 && srv.buttonCmds.load() >= 1 && srv.lockCmds.load() >= 1; });
+    std::this_thread::sleep_for(std::chrono::milliseconds(40)); // for a command that is one too many
     assert(srv.irTxCmds.load() == 3);
     assert(srv.lightCmds.load() == 1 && srv.coverCmds.load() == 1 && srv.fanCmds.load() == 1);
     assert(srv.climateCmds.load() == 1 && srv.lockCmds.load() == 1 && srv.buttonCmds.load() == 1);
@@ -314,7 +316,8 @@ int main() {
     assert(hub->esphome_peers != nullptr && hub->esphome_peers[0].in_use && hub->esphome_peers[0].has_psk);
     assert(hub->ir_buttons != nullptr && hub->ir_buttons[0].in_use && hub->ir_buttons[0].button_id == 1U);
     assert(haus_hub_device_command(hub, irTxId, HAUS_CMD_IR_TRANSMIT, 1, t + 100U) == HAUS_CMD_OK);
-    std::this_thread::sleep_for(std::chrono::milliseconds(40));
+    (void)eventually([&] { return srvMoved.irTxCmds.load(); });
+    std::this_thread::sleep_for(std::chrono::milliseconds(40)); // for a command that is one too many
     assert(srvMoved.irTxCmds.load() == 1);
 
     // Clean removal of all entities frees peer slot + encrypted PSK + reverts capabilities!

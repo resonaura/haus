@@ -15,6 +15,8 @@
 
 #include <poll.h>
 
+#include <atomic>
+#include <chrono>
 #include <map>
 #include <thread>
 #include <utility>
@@ -56,9 +58,12 @@ public:
 
     std::uint16_t port() const { return listener_.port; }
 
-    /** Serves up to `connections` connections (concurrently via poll) on a thread; 3 s idle ends it. */
-    void start(int connections) {
-        thread_ = std::thread([this, connections] {
+    /**
+     * Serves up to `connections` connections (concurrently via poll) on a thread; `idle` ends it. A test
+     * that leaves an accessory alone while others pair gives it longer, and ends it with finish().
+     */
+    void start(int connections, std::chrono::milliseconds idle = std::chrono::seconds(3)) {
+        thread_ = std::thread([this, connections, idle] {
             struct Slot {
                 Conn conn;
                 haus_hap_srp_server_t srp{};
@@ -68,13 +73,20 @@ public:
             };
             std::vector<Slot> active;
             int accepted = 0;
-            while (accepted < connections || !active.empty()) {
+            auto heard = std::chrono::steady_clock::now();
+            while (!finish_.load() && (accepted < connections || !active.empty())) {
                 std::vector<pollfd> fds;
                 const bool listening = accepted < connections;
                 if (listening) fds.push_back({listener_.fd, POLLIN, 0});
                 for (const auto &s : active) fds.push_back({s.conn.fd, POLLIN, 0});
-                const int ready = poll(fds.data(), static_cast<nfds_t>(fds.size()), 3000);
-                if (ready <= 0) break;
+                const int ready = poll(fds.data(), static_cast<nfds_t>(fds.size()), 50);
+                if (ready < 0) break;
+                const auto now = std::chrono::steady_clock::now();
+                if (ready == 0) {
+                    if (now - heard >= idle) break;
+                    continue;
+                }
+                heard = now;
                 std::size_t idx = 0U;
                 if (listening) {
                     if ((fds[0].revents & POLLIN) != 0) {
@@ -111,6 +123,10 @@ public:
     }
     void join() {
         if (thread_.joinable()) thread_.join();
+    }
+    void finish() {
+        finish_.store(true);
+        join();
     }
 
     Options opt;
@@ -285,6 +301,7 @@ private:
     void pairingsRequest(Conn &c, const Request &r, const std::string &peerId);
 
     Listener listener_;
+    std::atomic<bool> finish_{false};
     std::thread thread_;
 };
 

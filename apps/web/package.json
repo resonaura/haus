@@ -10,7 +10,10 @@
   },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "vite build",
+    "build": "vite build && pnpm build:screen",
+    "build:screen": "vite build --config screen.config.ts && vite build --config screen.old.config.ts",
+    "screen:pack": "node scripts/screen/age.ts && node scripts/screen/pack.ts",
+    "screen:walk": "node scripts/screen/walk.ts",
     "preview": "vite preview --host 127.0.0.1",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
@@ -28,11 +31,15 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@swc/core": "^1.16.21",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
+    "acorn": "^8.19.2",
+    "core-js": "^3.52.0",
     "sass-embedded": "^1.105.2",
     "typescript": "^7.0.2",
-    "vite": "~8.3.8"
+    "vite": "~8.3.8",
+    "whatwg-fetch": "^3.6.20"
   }
 }
