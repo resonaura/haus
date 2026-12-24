@@ -60,7 +60,8 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "tv": "node scripts/tv.ts",
+    "tv": "node scripts/variant.ts EXPO_TV",
+    "quest": "node scripts/variant.ts EXPO_QUEST",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint --deny-warnings ."
   },
