@@ -2,11 +2,11 @@
 
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { chmod, copyFile, mkdtemp, rm, stat } from 'node:fs/promises';
+import { chmod, copyFile, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { launch } from '@kgx/react/automation';
+import { launch, type Locator } from '@kgx/react/automation';
 import { sidebarWidths } from '@haus/ui/components';
 import { demoLamp } from '../../src/gpui/preview.js';
 import { requireGpuiBun } from '../../src/gpui/bun.js';
@@ -50,6 +50,24 @@ try {
 
   if (screenshot) {
     const app = await launch({ command: binary, cwd: directory, env });
+    /** A layer that still opens is drawn beside where it says that it is, and a press misses it. */
+    const rest = async () => {
+      const picture = async (name: string) => {
+        await app.screenshot({ path: join(directory, name) });
+        return readFile(join(directory, name));
+      };
+      let before = await picture('rest.png');
+      await waitUntil(async () => {
+        const now = await picture('rest.png');
+        const same = now.equals(before);
+        before = now;
+        return same;
+      }, 'The window did not come to rest.');
+    };
+    const press = async (target: Locator) => {
+      await rest();
+      await target.click();
+    };
     let checking = 'the Home overview';
     try {
       await app.getByText('Welcome home.').waitFor({ timeoutMs: 10_000 });
@@ -57,26 +75,27 @@ try {
       await app.screenshot({ path: output });
       assert((await stat(output)).size > 0, 'The standalone window did not produce a screenshot.');
       checking = 'the camera preview tile (open)';
-      await app.getByTestId('preview-camera.front_door').click();
+      await press(app.getByTestId('preview-camera.front_door'));
       const picker = app.getByTestId('camera-modal-tabs');
       const camera = app.getByTestId('dialog-panel');
       checking = 'the camera modal tabs';
       await picker.waitFor({ timeoutMs: 5000 });
       await camera.getByTestId('camera-back-live').waitFor({ timeoutMs: 5000 });
       checking = 'the camera events tab';
-      await picker.getByTestId('camera-view-events').click();
+      await press(picker.getByTestId('camera-view-events'));
       await camera.getByText('Choose a recorded moment').waitFor({ timeoutMs: 5000 });
       checking = 'the shared camera calendar';
       const calendarToggle = camera.getByTestId('camera-calendar-toggle');
       const todayLabel = (await calendarToggle.textContent()).trim();
-      await camera.getByTestId('camera-day-prev').click();
+      await press(camera.getByTestId('camera-day-prev'));
       const prevLabel = (await calendarToggle.textContent()).trim();
       assert.notEqual(prevLabel, todayLabel);
-      await camera.getByTestId('camera-day-next').click();
+      await press(camera.getByTestId('camera-day-next'));
       assert.equal((await calendarToggle.textContent()).trim(), todayLabel);
-      await calendarToggle.click();
+      await press(calendarToggle);
       const popover = camera.getByTestId('camera-calendar-popover');
       await popover.getByText('Days with recordings').waitFor({ timeoutMs: 5000 });
+      await rest();
       const now = new Date();
       let pickDay: string;
       let expectedDay: Date;
@@ -84,7 +103,7 @@ try {
         pickDay = String(now.getDate() - 1);
         expectedDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
       } else {
-        await popover.getByText('‹').click();
+        await press(popover.getByText('‹'));
         pickDay = '15';
         expectedDay = new Date(now.getFullYear(), now.getMonth() - 1, 15);
       }
@@ -111,20 +130,20 @@ try {
         2000,
       );
       checking = 'the camera live tab';
-      await picker.getByTestId('camera-view-live').click();
+      await press(picker.getByTestId('camera-view-live'));
       await camera.getByTestId('camera-back-live').waitFor({ timeoutMs: 5000 });
       checking = 'the camera toolbar';
       for (const id of ['camera-fill-toggle', 'camera-mute-toggle', 'camera-fullscreen-toggle']) {
         const bounds = await camera.getByTestId(id).bounds();
         assert(bounds.width > 0 && bounds.height > 0, `Missing toolbar bounds for ${id}`);
       }
-      await camera.getByTestId('camera-fill-toggle').click();
-      await camera.getByTestId('camera-fill-toggle').click();
+      await press(camera.getByTestId('camera-fill-toggle'));
+      await press(camera.getByTestId('camera-fill-toggle'));
       checking = 'the shared camera settings';
-      await camera.getByTestId('camera-settings-toggle').click();
+      await press(camera.getByTestId('camera-settings-toggle'));
       await camera.getByText('Viewing & recording').waitFor({ timeoutMs: 5000 });
-      await camera.getByTestId('camera-settings-toggle').click();
-      await app.getByTestId('dialog-close').click();
+      await press(camera.getByTestId('camera-settings-toggle'));
+      await press(app.getByTestId('dialog-close'));
       await waitUntil(
         async () => (await app.getByTestId('dialog-panel').count()) === 0,
         'The camera dialog remained open after clicking close.',
@@ -134,42 +153,42 @@ try {
       checking = 'the Home scene';
       const away = app.getByTestId('scene-scene.away');
       await away.getByText('Away').waitFor({ timeoutMs: 5000 });
-      await away.click();
+      await press(away);
       checking = 'the demo lamp after applying Away';
-      await app.getByTestId('sidebar-category:lights').click();
+      await press(app.getByTestId('sidebar-category:lights'));
       const lamp = app.getByTestId(`device-${demoLamp}`);
       await lamp.getByText('Corner lamp').waitFor({ timeoutMs: 5000 });
       await lamp.getByText('Off').waitFor({ timeoutMs: 5000 });
       checking = 'the demo lamp quick control';
-      await app.getByTestId(`device-${demoLamp}-quick`).click();
+      await press(app.getByTestId(`device-${demoLamp}-quick`));
       await lamp.getByText('60% brightness').waitFor({ timeoutMs: 5000 });
       const sidebar = app.getByTestId('sidebar');
       const expanded = (await sidebar.bounds()).width;
       assert([215, sidebarWidths.expanded].includes(expanded));
       checking = 'sidebar navigation';
-      await app.getByTestId('sidebar-scenes').click();
+      await press(app.getByTestId('sidebar-scenes'));
       await app.getByTestId('desktop-page-title').getByText('Scenes').waitFor({ timeoutMs: 5000 });
       const movie = app
         .getByTestId('scene-group-living_room')
         .getByTestId('scene-scene.movie_time');
       await movie.getByText('Movie time').waitFor({ timeoutMs: 5000 });
-      await app.getByTestId('sidebar-home').click();
+      await press(app.getByTestId('sidebar-home'));
       await app.getByText('Welcome home.').waitFor({ timeoutMs: 5000 });
       assert.equal((await sidebar.bounds()).width, expanded);
       checking = 'appearance settings';
-      await app.getByTestId('home-settings').click();
+      await press(app.getByTestId('home-settings'));
       await app.getByTestId('theme-light').waitFor({ timeoutMs: 5000 });
-      await app.getByTestId('theme-light').click();
-      await app.getByTestId('theme-dark').click();
+      await press(app.getByTestId('theme-light'));
+      await press(app.getByTestId('theme-dark'));
       checking = 'the room list';
       await sidebar.wheel(0, -1200);
-      await app.getByTestId('sidebar-rooms').click();
+      await press(app.getByTestId('sidebar-rooms'));
       await app.getByTestId('create-room').waitFor({ timeoutMs: 5000 });
       checking = 'the room name editor';
-      await app.getByTestId('create-room').click();
+      await press(app.getByTestId('create-room'));
       await app.getByTestId('room-name').waitFor({ timeoutMs: 5000 });
       await app.getByTestId('room-name').fill('Fixture reading room');
-      await app.getByTestId('room-save').click();
+      await press(app.getByTestId('room-save'));
       await app
         .getByTestId('desktop-page-title')
         .getByText('Fixture reading room')
