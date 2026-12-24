@@ -8,6 +8,7 @@ import android.graphics.RenderNode
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import androidx.annotation.RequiresApi
 import expo.modules.kotlin.AppContext
@@ -40,6 +41,8 @@ class HausSourceView(context: Context, appContext: AppContext) : ExpoView(contex
   /** The system redraws only where the change is. Glass elsewhere shows the same change. */
   override fun onDescendantInvalidated(child: View, target: View) {
     super.onDescendantInvalidated(child, target)
+    // Glass that redraws in the page is the answer to a change, not a change.
+    if (target is HausSheetView) return
     sheets.forEach(View::invalidate)
   }
 
@@ -56,7 +59,7 @@ class HausSourceView(context: Context, appContext: AppContext) : ExpoView(contex
   }
 }
 
-/** Something in front of a page that draws what is behind it. */
+/** Something in front of a page, or above other things in it, that draws what is behind it. */
 @SuppressLint("ViewConstructor")
 abstract class HausSheetView(context: Context, appContext: AppContext) :
   ExpoView(context, appContext), ViewTreeObserver.OnPreDrawListener {
@@ -70,35 +73,65 @@ abstract class HausSheetView(context: Context, appContext: AppContext) :
   }
 
   @RequiresApi(Build.VERSION_CODES.S)
-  protected abstract fun paint(canvas: Canvas, page: HausSourceView)
+  protected abstract fun paint(canvas: Canvas)
 
   override fun onDraw(canvas: Canvas) {
     super.onDraw(canvas)
     if (!blurs || !canvas.isHardwareAccelerated || width == 0 || height == 0) return
-    val page = page() ?: return
+    if (sources.isEmpty()) return
     getLocationOnScreen(drawnAt)
-    paint(canvas, page)
+    paint(canvas)
   }
 
-  /** Records the page as it lies behind this view, with [margin] more on every side. */
+  /** Records what lies behind this view, with [margin] more on every side. */
   @RequiresApi(Build.VERSION_CODES.S)
-  protected fun record(node: RenderNode, page: HausSourceView, margin: Int) {
+  protected fun record(node: RenderNode, margin: Int) {
     getLocationOnScreen(here)
-    page.getLocationOnScreen(there)
     node.setPosition(-margin, -margin, width + margin, height + margin)
-    val recording = node.beginRecording()
-    val window = appContext.currentActivity?.window?.decorView?.background
-    (window as? ColorDrawable)?.let { recording.drawColor(it.color) }
-    recording.translate(
-      (margin + there[0] - here[0]).toFloat(), (margin + there[1] - here[1]).toFloat(),
-    )
-    if (page.picture.hasDisplayList()) recording.drawRenderNode(page.picture)
-    node.endRecording()
+    val canvas = node.beginRecording()
+    try {
+      val window = appContext.currentActivity?.window?.decorView?.background
+      (window as? ColorDrawable)?.let { canvas.drawColor(it.color) }
+      val path = generateSequence<Any>(this) { (it as? View)?.parent }.filterIsInstance<View>()
+        .toList()
+      val around = path.indexOfFirst { it is HausSourceView }
+      if (around >= 0) below(canvas, path.subList(0, around + 1).asReversed(), margin)
+      else sources.last().let { page ->
+        at(canvas, page, margin) {
+          if (page.picture.hasDisplayList()) canvas.drawRenderNode(page.picture)
+        }
+      }
+    } finally {
+      node.endRecording()
+    }
   }
 
-  /** A view cannot show a picture that it is part of. */
-  private fun page() = sources.lastOrNull { page ->
-    generateSequence(parent) { it.parent }.none { it === page }
+  /**
+   * A page cannot be drawn into itself. Glass in a page draws what the page paints before it: the
+   * views that lie lower beside each step of the [path] from the page down to the glass.
+   */
+  @RequiresApi(Build.VERSION_CODES.S)
+  private fun below(canvas: Canvas, path: List<View>, margin: Int) {
+    path.zipWithNext { group, next ->
+      if (group !is ViewGroup) return@zipWithNext
+      at(canvas, group, margin) {
+        group.background?.draw(canvas)
+        canvas.translate(-group.scrollX.toFloat(), -group.scrollY.toFloat())
+        for (position in 0 until group.childCount) {
+          val child = group.getChildAt(group.getChildDrawingOrder(position))
+          if (child === next) break
+          if (child.visibility == VISIBLE) drawChild(canvas, child, drawingTime)
+        }
+      }
+    }
+  }
+
+  private inline fun at(canvas: Canvas, view: View, margin: Int, draw: () -> Unit) {
+    view.getLocationOnScreen(there)
+    val saved = canvas.save()
+    canvas.translate((margin + there[0] - here[0]).toFloat(), (margin + there[1] - here[1]).toFloat())
+    draw()
+    canvas.restoreToCount(saved)
   }
 
   override fun onPreDraw(): Boolean {

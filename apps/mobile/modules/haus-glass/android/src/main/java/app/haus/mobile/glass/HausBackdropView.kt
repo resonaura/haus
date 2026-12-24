@@ -40,9 +40,9 @@ class HausBackdropView(context: Context, appContext: AppContext) :
   private val node by lazy { RenderNode("haus-glass") }
 
   @RequiresApi(Build.VERSION_CODES.S)
-  override fun paint(canvas: Canvas, page: HausSourceView) {
+  override fun paint(canvas: Canvas) {
     val margin = ceil(sigma * density * 3).toInt()
-    record(node, page, margin)
+    record(node, margin)
     val soft = blur(sigma * density)
     val bends = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && bevel > 0f
     node.setRenderEffect(if (bends) lens(margin, soft) else soft)
@@ -132,19 +132,26 @@ class HausProgressiveView(context: Context, appContext: AppContext) :
   private val mask = Paint()
 
   @get:RequiresApi(Build.VERSION_CODES.S)
+  private val behind by lazy { RenderNode("haus-behind") }
+
+  @get:RequiresApi(Build.VERSION_CODES.S)
   private val steps by lazy { List(STEPS) { RenderNode("haus-blur-$it") } }
 
   @RequiresApi(Build.VERSION_CODES.S)
-  override fun paint(canvas: Canvas, page: HausSourceView) {
+  override fun paint(canvas: Canvas) {
     val margin = ceil(sigma * density * 3).toInt()
     val (w, h) = width.toFloat() to height.toFloat()
     mask.blendMode = BlendMode.DST_IN
+    record(behind, margin)
+    behind.setPosition(0, 0, width + 2 * margin, height + 2 * margin)
     canvas.clipRect(0f, 0f, w, h)
     steps.forEachIndexed { index, node ->
       // Where the blur should be this wide, if it grows evenly from `start` to the edge.
       val full = 2f.pow(index + 1 - STEPS)
       val before = if (index == 0) 0f else full / 2
-      record(node, page, margin)
+      node.setPosition(-margin, -margin, width + margin, height + margin)
+      node.beginRecording().drawRenderNode(behind)
+      node.endRecording()
       node.setRenderEffect(blur(sigma * density * full))
       val layer = canvas.saveLayer(0f, 0f, w, h, null)
       canvas.drawRenderNode(node)

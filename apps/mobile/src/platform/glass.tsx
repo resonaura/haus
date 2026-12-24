@@ -12,6 +12,7 @@ import {
   use,
   useLayoutEffect,
   useSyncExternalStore,
+  type ReactElement,
   type ReactNode,
 } from 'react';
 import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
@@ -67,7 +68,36 @@ const Fade = module && requireNativeView<FadeProps>('HausGlass', 'HausFadeView')
 const Progressive =
   module && blurs ? requireNativeView<ProgressiveProps>('HausGlass', 'HausProgressiveView') : null;
 
-/** Android blurs a picture of the page, so there has to be one, and the blur has to be beside it. */
+const Sheet =
+  module && blurs && android
+    ? requireNativeView<BackdropProps>('HausGlass', 'HausBackdropView')
+    : null;
+
+/** Thick glass over all of the view it lies in. */
+function Glass({
+  radius,
+  cornerRadius,
+}: {
+  readonly radius: number;
+  readonly cornerRadius: number;
+}): ReactNode {
+  const { edgeWidth, refractionStrength, dispersion, saturation } = DEFAULT_LIQUID_GLASS_SETTINGS;
+  return (
+    Sheet && (
+      <Sheet
+        sigma={Math.min(LENS_BLUR_PX, radius)}
+        cornerRadius={cornerRadius}
+        bevel={edgeWidth}
+        refraction={refractionStrength}
+        dispersion={dispersion}
+        saturation={saturation}
+        style={StyleSheet.absoluteFill}
+      />
+    )
+  );
+}
+
+/** Android blurs a picture of the page, so there has to be one. KGX asks for none inside a page. */
 const InsidePage = createContext(false);
 let pages = 0;
 const listeners = new Set<() => void>();
@@ -90,9 +120,9 @@ function ProgressiveBlur({
 }): ReactNode {
   const inside = use(InsidePage);
   const found = useSyncExternalStore(subscribe, hasPage, hasPage);
-  if (!Progressive || !found || (android && inside) || context.viewport.reducedTransparency)
+  if (!Progressive || (!found && !inside) || context.viewport.reducedTransparency)
     return REACT_NATIVE_HOST.renderProgressiveBlur?.(props, context);
-  return REACT_NATIVE_HOST.renderBox?.(
+  return REACT_NATIVE_HOST.renderBox(
     {
       ariaHidden: true,
       style: { ...props.style, pointerEvents: 'none' },
@@ -114,6 +144,8 @@ function ProgressiveBlur({
 function withFade(props: HostScrollViewProps): HostScrollViewProps {
   const { shadowSizePx: size = 0, orientation = 'vertical', children } = props;
   if (!Fade || size <= 0) return props;
+  // Android draws a dark line where a list fades and has round corners as well.
+  const style = android ? { ...props.style, corners: undefined } : props.style;
   const { start, end } = resolveScrollShadowEdges(orientation, props.edges);
   const fade = (
     <Fade
@@ -126,9 +158,10 @@ function withFade(props: HostScrollViewProps): HostScrollViewProps {
   );
   // A list of one child is laid out in another way than a list of two, so the fade is not counted.
   if (Children.count(children) > 1)
-    return { ...props, children: [...Children.toArray(children), fade] };
+    return { ...props, style, children: [...Children.toArray(children), fade] };
   return {
     ...props,
+    style,
     children: (
       <>
         {children}
@@ -142,36 +175,52 @@ function withFade(props: HostScrollViewProps): HostScrollViewProps {
  * KGX colours glass behind what is blurred, where it only darkens the picture. In a browser the
  * colour lies on top. The glass of iOS has a colour of its own and needs no other.
  */
-function withTintOnTop(props: HostBoxProps, context: RenderContext): HostBoxProps {
+function glassOf(props: HostBoxProps, context: RenderContext) {
   const material = normalizeMaterialIR(props.style?.material);
   const [lens, ...others] = material?.kind === 'shader' ? material.passes : [];
-  if (Platform.isTV || context.viewport.reducedTransparency || !lens) return props;
-  if (material?.kind !== 'shader' || !material.backdrop?.blurRadius) return props;
+  if (Platform.isTV || context.viewport.reducedTransparency || !lens) return null;
+  if (material?.kind !== 'shader' || !material.backdrop?.blurRadius) return null;
   const { tintColor, tintOpacity } = lens.uniforms;
-  if (tintColor?.type !== 'color' || tintOpacity?.type !== 'f32') return props;
+  if (tintColor?.type !== 'color' || tintOpacity?.type !== 'f32') return null;
   const [r, g, b] = resolveColorToSrgb(tintColor.value, context.theme);
   const uniforms = { ...lens.uniforms, tintOpacity: { type: 'f32', value: 0 } as const };
-  const clear = { ...material, passes: [{ ...lens, uniforms }, ...others] };
-  const tint = { backgroundColor: `rgba(${r}, ${g}, ${b}, ${tintOpacity.value})` };
   return {
-    ...props,
-    style: { ...props.style, material: clear },
-    children: isLiquidGlassAvailable() ? (
-      props.children
-    ) : (
-      <>
-        <View style={[StyleSheet.absoluteFill, tint]} />
-        {props.children}
-      </>
-    ),
+    clear: { ...material, passes: [{ ...lens, uniforms }, ...others] },
+    radius: material.backdrop.blurRadius,
+    tint: `rgba(${r}, ${g}, ${b}, ${tintOpacity.value})`,
   };
+}
+
+/** A box calls this while it renders. It adds no component of its own, as an app has many boxes. */
+function renderBox(props: HostBoxProps, context: RenderContext): ReactElement {
+  const glass = glassOf(props, context);
+  if (!glass) return REACT_NATIVE_HOST.renderBox(props, context);
+  const inside = use(InsidePage);
+  const { corners, ...style } = props.style ?? {};
+  // KGX makes glass in a page solid on Android. Here it can show what the page has below it.
+  const own = inside && Sheet;
+  return REACT_NATIVE_HOST.renderBox(
+    {
+      ...props,
+      style: { ...style, corners, material: own ? undefined : glass.clear },
+      children: isLiquidGlassAvailable() ? (
+        props.children
+      ) : (
+        <>
+          {own && <Glass radius={glass.radius} cornerRadius={corners?.topLeft ?? 0} />}
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: glass.tint }]} />
+          {props.children}
+        </>
+      ),
+    },
+    context,
+  );
 }
 
 /** React Native as KGX draws on it, with what only an app with native code of its own can add. */
 export const MOBILE_HOST: typeof REACT_NATIVE_HOST = {
   ...REACT_NATIVE_HOST,
-  renderBox: (props, context) =>
-    REACT_NATIVE_HOST.renderBox?.(withTintOnTop(props, context), context),
+  renderBox,
   renderScrollView: (props, context) =>
     REACT_NATIVE_HOST.renderScrollView?.(withFade(props), context),
   renderProgressiveBlur: (props, context) => <ProgressiveBlur props={props} context={context} />,
@@ -182,8 +231,6 @@ export function registerGlass(): void {
   registerExpoPorts();
   if (!android || !blurs) return;
   const Page = requireNativeView<NativeBackdropSourceProps>('HausGlass', 'HausSourceView');
-  const Sheet = requireNativeView<BackdropProps>('HausGlass', 'HausBackdropView');
-  const { edgeWidth, refractionStrength, dispersion, saturation } = DEFAULT_LIQUID_GLASS_SETTINGS;
 
   function BackdropSource({ style, children }: NativeBackdropSourceProps): ReactNode {
     useLayoutEffect(() => {
@@ -198,18 +245,8 @@ export function registerGlass(): void {
   }
 
   function Backdrop({ radius, glass, cornerRadius, style }: NativeBackdropProps): ReactNode {
-    if (!glass) return <Sheet sigma={radius} style={style} />;
-    return (
-      <Sheet
-        sigma={Math.min(LENS_BLUR_PX, radius)}
-        cornerRadius={cornerRadius}
-        bevel={edgeWidth}
-        refraction={refractionStrength}
-        dispersion={dispersion}
-        saturation={saturation}
-        style={style}
-      />
-    );
+    if (glass) return <Glass radius={radius} cornerRadius={cornerRadius} />;
+    return Sheet && <Sheet sigma={radius} style={style} />;
   }
   registerReactNativePorts({ Backdrop, BackdropSource });
 }
