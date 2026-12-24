@@ -205,6 +205,8 @@ idf_component_register(SRCS "main.c" "matter.cpp" ${haus_native} INCLUDE_DIRS ".
 target_compile_options(${COMPONENT_LIB} PRIVATE -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-inline-small-functions $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>)
 EOF
   if [ "$matter" != 1 ]; then
+    # One log handler writes level, time and tag, which the strings and calls then leave out.
+    echo 'CONFIG_LOG_VERSION_2=y' >> sdkconfig.defaults
     # The Matter SDK may format floats and use any part of mbedTLS, so its images keep both whole.
     cp "$nano/profiles/mbedtls.h" main/
     cat >> main/CMakeLists.txt <<'EOF'
