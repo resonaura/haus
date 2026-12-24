@@ -207,6 +207,13 @@ EOF
   if [ "$matter" != 1 ]; then
     # One log handler writes level, time and tag, which the strings and calls then leave out.
     echo 'CONFIG_LOG_VERSION_2=y' >> sdkconfig.defaults
+    # As on ESP32: no revocation lists or ALPN are configured anywhere, and the peer's certificate
+    # is not needed once its chain is checked, so the heap does not keep a copy per connection.
+    cat >> sdkconfig.defaults <<'EOF'
+CONFIG_MBEDTLS_X509_CRL_PARSE_C=n
+CONFIG_MBEDTLS_SSL_ALPN=n
+CONFIG_MBEDTLS_SSL_KEEP_PEER_CERTIFICATE=n
+EOF
     # The Matter SDK may format floats and use any part of mbedTLS, so its images keep both whole.
     cp "$nano/profiles/mbedtls.h" main/
     cat >> main/CMakeLists.txt <<'EOF'
