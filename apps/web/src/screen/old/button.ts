@@ -16,23 +16,31 @@ export function partsOf(box: Element): (HTMLElement | SVGElement)[] {
 export const computed = (node: Element, name: string): string =>
   String(Reflect.get(getComputedStyle(node), nameOf(name)));
 
-/** A button became a flexible box in Chromium of 2014 and in Safari 11. The engine is tried. */
-const bends = ((): boolean => {
+/** How far the second of two parts, or the only one, is from the top of a button of 100 px. */
+function fall(styles: Readonly<Record<string, string>>, count: number): number {
   const button = document.createElement('button');
   button.style.cssText = 'position:absolute;height:100px;padding:0;border:0';
   setStyle(button.style, 'display', 'flex');
-  setStyle(button.style, 'flexDirection', 'column');
-  setStyle(button.style, 'justifyContent', 'space-between');
-  const parts = [document.createElement('div'), document.createElement('div')] as const;
-  for (const part of parts) {
-    part.style.height = '10px';
-    button.appendChild(part);
+  for (const name of Object.keys(styles)) setStyle(button.style, name, styles[name] ?? '');
+  let last: HTMLElement = button;
+  for (let index = 0; index < count; index++) {
+    last = button.appendChild(document.createElement('div'));
+    // The part may be stretched, and then only what is in it tells where it is seen.
+    last.appendChild(document.createElement('div')).style.height = '10px';
   }
   document.documentElement.appendChild(button);
-  const away = parts[1].getBoundingClientRect().top - parts[0].getBoundingClientRect().top;
+  const inner = last.firstElementChild ?? last;
+  const away = inner.getBoundingClientRect().top - button.getBoundingClientRect().top;
   document.documentElement.removeChild(button);
-  return away > 50;
-})();
+  return away;
+}
+
+/**
+ * A button became a flexible box in Chromium of 2014 and in Safari 11, and Chromium 34 has only
+ * the half of it: a column works, and a row is not centered. The engine is tried.
+ */
+const bendsColumn = fall({ flexDirection: 'column', justifyContent: 'space-between' }, 2) > 80;
+const bendsRow = Math.abs(fall({ alignItems: 'center' }, 1) - 45) < 2;
 
 /** Moves a part up or down to the middle. A button does that itself, but not in every engine. */
 function level(button: HTMLElement, part: HTMLElement | SVGElement): void {
@@ -52,13 +60,13 @@ function level(button: HTMLElement, part: HTMLElement | SVGElement): void {
 
 /** Puts the parts of a button where its styles say, in the two ways that the TV view has. */
 export function arrange(button: HTMLElement): void {
-  if (bends) return;
+  if (bendsColumn && bendsRow) return;
   const isLine = button.hasAttribute('data-line');
   if (!isLine && !/flex/.test(getComputedStyle(button).display)) return;
   const parts = partsOf(button);
   const justify = computed(button, 'justifyContent');
   if (computed(button, 'flexDirection') === 'column') {
-    if (justify !== 'space-between' || parts.length < 2) return;
+    if (bendsColumn || justify !== 'space-between' || parts.length < 2) return;
     const own = getComputedStyle(button);
     let free = button.clientHeight - parseFloat(own.paddingTop) - parseFloat(own.paddingBottom);
     for (const part of parts) free -= part instanceof HTMLElement ? part.offsetHeight : 0;
@@ -67,6 +75,7 @@ export function arrange(button: HTMLElement): void {
       if (part.style.marginTop !== space) part.style.marginTop = space;
     return;
   }
+  if (bendsRow) return;
   // A button centers a line of text from top to bottom, so its parts become one. In a flexible box
   // they could not, so it stops being that. This is done once: every style that is set, even to
   // what it was, would call the observer again.

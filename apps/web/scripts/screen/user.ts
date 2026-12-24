@@ -216,12 +216,18 @@ export class User {
         var box = button.getBoundingClientRect();
         var parts = [].slice.call(button.children).filter(function (part) {
           return getComputedStyle(part).position !== 'absolute';
-        }).map(function (part) { return part.getBoundingClientRect(); });
+        }).map(function (part) {
+          // A stretched part is in the middle even when its words are not.
+          var words = document.createRange();
+          words.selectNodeContents(part);
+          var inner = words.getBoundingClientRect(), outer = part.getBoundingClientRect();
+          return { left: outer.left, right: outer.right, bottom: outer.bottom, middle: (inner.top + inner.bottom) / 2 };
+        });
         if (!parts.length || !box.width) return '';
         var first = parts[0], last = parts[parts.length - 1], wrong = 0;
         if (row && way === 'center') wrong = (first.left + last.right - box.left - box.right) / 2;
         if (row && (own.alignItems || own.webkitAlignItems) === 'center')
-          wrong = Math.max(Math.abs(wrong), Math.abs(first.top + first.bottom - box.top - box.bottom) / 2);
+          wrong = Math.max(Math.abs(wrong), Math.abs(first.middle - (box.top + box.bottom) / 2));
         if (!row && way === 'space-between')
           wrong = box.bottom - parseFloat(own.paddingBottom) - last.bottom;
         return Math.abs(wrong) > 4 ? button.id + ' by ' + Math.round(wrong) : '';

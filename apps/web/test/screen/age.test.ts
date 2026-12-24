@@ -7,6 +7,7 @@ import { plainExpressions, toEs5 } from '../../scripts/screen/es5.js';
 import { dropHiddenNames } from '../../scripts/screen/names.js';
 import { lineEnds } from '../../src/screen/old/lines.js';
 import { apart } from '../../src/screen/old/text.js';
+import { olderWords } from '../../src/screen/old/sheet.js';
 import { hardShadows } from '../../src/screen/old/shadow.js';
 
 describe('lines of a box without gap', () => {
@@ -64,6 +65,18 @@ describe('the build for older TVs', () => {
     const scope: { found?: string } = {};
     new Function('globalThis', script)(scope);
     expect(scope.found).toBe('Küche-2-Кухня-');
+  });
+});
+
+describe('sheets in the words of 2013', () => {
+  it('have flexible boxes again, and nothing else is touched', () => {
+    const sheet =
+      '.a{display: flex;flex-direction: column} .flex{display:inline-flex; order:1; border:0}';
+    const older = olderWords(sheet);
+    expect(older).toBe(
+      '.a{display: -webkit-flex;-webkit-flex-direction: column} .flex{display:-webkit-inline-flex; -webkit-order:1; border:0}',
+    );
+    expect(olderWords(older)).toBe(older);
   });
 });
 

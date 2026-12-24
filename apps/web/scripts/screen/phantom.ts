@@ -137,7 +137,8 @@ export class Phantom implements Screen {
       catch (error) { return told + ', ' + error + ' ' + String(error.stack).slice(0, 900); }
     })()`,
     ).catch(String);
-    return `went: ${await this.text('window.hausWent.join()')}. Said: ${said}. React: ${work}`;
+    const again = await this.ask({ act: 'why' }).catch(String);
+    return `went: ${await this.text('window.hausWent.join()')}. Said: ${said}. React: ${work}. Again: ${again}`;
   }
 
   async close(): Promise<void> {

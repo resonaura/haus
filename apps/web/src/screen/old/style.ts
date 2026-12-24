@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { hardShadows } from './shadow.js';
+import { followSheets } from './sheet.js';
 
 /**
  * Sets styles in the words that the engine knows. It asks the engine for each of them, so one that
@@ -23,6 +24,7 @@ function takes(name: 'display', value: string): boolean {
   return sample[name] === value;
 }
 const FLEX = takes('display', 'flex') ? '' : '-webkit-';
+if (FLEX) followSheets(document);
 
 /**
  * An engine without grids is older than March 2017, and the computer in such a TV is slow. It gets
