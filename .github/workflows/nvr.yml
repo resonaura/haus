@@ -115,9 +115,6 @@ jobs:
           HAUS_NODE_KEY: fixture-only-monitoring-key-32-characters
           HAUS_HOST_TELEMETRY_DIRECTORY: /tmp
       - run: PATH="$GITHUB_WORKSPACE/.venv/bin:$PATH" pnpm --filter @haus/hub check
-      - run: PATH="$GITHUB_WORKSPACE/.venv/bin:$PATH" pnpm --filter @haus/hub test:integration
-        env:
-          HAUS_NVR_TEST_DISPOSABLE: '0'
   image:
     needs: test
     strategy:

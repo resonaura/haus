@@ -38,7 +38,7 @@ The Eufy adapter (`packages/kitsune`) follows the local Eufy Security WebSocket 
 
 ## Validation notes
 
-Unit and integration suites run via `pnpm check` and `pnpm check:apps` against synthetic loopback streams and audio/video fixtures (covering encrypted archive replication, multi-placement recording, scoped range playback, HomeKit/HKSV unsigned 32-bit SRTP SSRC delivery, authenticated recovery exports, concurrent warm-slot replacement, and relay cancellation). Physical camera/speaker behavior and multi-machine failover remain separately verified hardware checks.
+Unit and integration suites run via `pnpm check` against synthetic loopback streams and audio/video fixtures (covering encrypted archive replication, multi-placement recording, scoped range playback, HomeKit/HKSV unsigned 32-bit SRTP SSRC delivery, authenticated recovery exports, concurrent warm-slot replacement, and relay cancellation). Physical camera/speaker behavior and multi-machine failover remain separately verified hardware checks.
 
 Primary references: [media-clock callbacks](https://developer.mozilla.org/en-US/docs/Web/API/HTMLVideoElement/requestVideoFrameCallback), [rAF](https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame), [FFmpeg filters](https://ffmpeg.org/ffmpeg-filters.html).
 

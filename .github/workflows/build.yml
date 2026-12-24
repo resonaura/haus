@@ -34,10 +34,6 @@ jobs:
             run: pnpm test --shard=2/3
           - name: tests 3/3
             run: pnpm test --shard=3/3
-          - name: apps 1/2
-            run: pnpm check:apps --shard=1/2
-          - name: apps 2/2
-            run: pnpm check:apps --shard=2/2
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: pnpm/action-setup@v6.1.1

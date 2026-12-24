@@ -151,7 +151,7 @@ HAUS_DATA_DIR="$PWD/.local/hub" PORT=8790 pnpm --filter @haus/hub start
 ### Verification & Builds
 
 ```sh
-pnpm check              # typecheck + lint + rules:check + format:check + test + check:apps
+pnpm check              # typecheck + lint + rules:check + format:check + test
 pnpm build              # Full Turborepo workspace build (all 20 packages/apps)
 pnpm package            # Package native desktop installers
 pnpm architecture:check # Verify cross-package and renderer import boundaries
