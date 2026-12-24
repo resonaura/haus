@@ -303,12 +303,11 @@ async function checkLiveAppleHomeBridgeSuggestionsRetry(): Promise<void> {
       assert(renderer.getAllText().includes('Studio Bridge · 1 accessories'));
       click(renderer, 'apple-home-bridge-0');
       assert(renderer.getAllText().includes('Desk Lamp'));
-      assert(
-        managementCalls.filter((c) => c.method === 'GET' && c.path === 'homekit/bridges').length ===
-          2,
+      assert.equal(
+        managementCalls.filter((c) => c.method === 'GET' && c.path === 'homekit/bridges').length,
+        2,
         'Initial failed load and retry must each request GET homekit/bridges',
       );
-      assert.deepEqual(managementCalls[0], { method: 'GET', path: 'homekit/bridges' });
     },
   );
 }

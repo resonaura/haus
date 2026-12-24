@@ -1,0 +1,39 @@
+# Haus — A thoughtful home.
+# Copyright © 2026 Andrii Vynohradov. All rights reserved.
+# Licensed under the GNU General Public License v3.0 or later; see LICENSE.
+# SPDX-License-Identifier: GPL-3.0-or-later.
+
+name: Engine with windows off the screen
+description: >-
+  Builds the KazumiGX engine of the installed version with its test windows, which the published one
+  is without, and names it in KGX_TEST_ENGINE. It is built once for each version and kept.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        version="$(node -p "require('./apps/desktop/package.json').dependencies['@kgx/native']")"
+        echo "KGX_VERSION=$version" >> "$GITHUB_ENV"
+        echo "KGX_TEST_ENGINE=$RUNNER_TEMP/kgx-engine/engine.node" >> "$GITHUB_ENV"
+    - id: kept
+      uses: actions/cache@v4
+      with:
+        key: headless-engine-${{ runner.os }}-${{ runner.arch }}-${{ env.KGX_VERSION }}
+        path: ${{ runner.temp }}/kgx-engine
+    - if: steps.kept.outputs.cache-hit != 'true'
+      uses: actions/checkout@v7.0.1
+      with:
+        repository: resonaura/kgx
+        ref: v${{ env.KGX_VERSION }}
+        path: kgx
+    - if: steps.kept.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: kgx/crates/engine/packages/native
+      env:
+        # It is measured by nobody, and without this step it is there in half the time.
+        CARGO_PROFILE_RELEASE_LTO: 'off'
+        CARGO_TARGET_DIR: ${{ runner.temp }}/kgx-target
+      run: |
+        cargo build --release --lib --locked --features test-support
+        mkdir -p "$(dirname "$KGX_TEST_ENGINE")"
+        cp "$CARGO_TARGET_DIR/release/libkgx_native.dylib" "$KGX_TEST_ENGINE"

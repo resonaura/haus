@@ -272,18 +272,22 @@ jobs:
             file apps/desktop/out/gpui/haus-preview | grep -q "ARM aarch64"
           fi
       - if: matrix.platform == 'macos'
+        name: Look for Metal
+        run: |
+          metal="$(xcrun swift -e 'import Metal; print(MTLCreateSystemDefaultDevice() == nil ? "unavailable" : "available")')"
+          echo "METAL=$metal" >> "$GITHUB_ENV"
+      - if: matrix.platform == 'macos' && env.METAL == 'available'
+        uses: ./.github/actions/headless
+      - if: matrix.platform == 'macos'
         name: Check the standalone executable and compositor on macOS
-        timeout-minutes: 5
+        timeout-minutes: 10
         run: |
           executable="$GITHUB_WORKSPACE/apps/desktop/out/gpui/haus-preview"
-          metal="$(xcrun swift -e 'import Metal; print(MTLCreateSystemDefaultDevice() == nil ? "unavailable" : "available")')"
-          case "$metal" in
+          case "$METAL" in
             available)
               pnpm --filter @haus/desktop check:gpui:packed "$executable" "$RUNNER_TEMP/gpui-preview.png"
               GPUIX_BACKGROUND=1 pnpm --filter @haus/desktop check:gpui:sidebar
-              bun --conditions=development apps/desktop/scripts/gpui/check-compositor.ts
-              bun --conditions=development apps/desktop/scripts/gpui/check-scroll.ts
-              bun --conditions=development apps/desktop/scripts/gpui/check-community.ts
+              pnpm --filter @haus/desktop check:gpui:headless
               echo 'Standalone addon load, native Metal window, compositor, and AppKit sidebar checks passed.' >> "$GITHUB_STEP_SUMMARY"
               ;;
             unavailable)

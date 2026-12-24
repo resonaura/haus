@@ -95,44 +95,44 @@ importers:
         specifier: ^3.12.4
         version: 3.12.4
       '@kgx/charts':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3(36d1d8e63ce3ebc6a7c3ce132965f9f6)
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4(36d1d8e63ce3ebc6a7c3ce132965f9f6)
       '@kgx/haptics':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)
       '@kgx/host':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react@19.3.1)
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react@19.3.1)
       '@kgx/host-electron':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3(electron@44.11.5(supports-color@8.1.1))
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4(electron@44.11.5(supports-color@8.1.1))
       '@kgx/ir':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4
       '@kgx/native':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4
       '@kgx/platform-desktop':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3(@kgx/native@0.1.0-alpha.3)(@napi-rs/keyring@2.1.2)
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4(@kgx/native@0.1.0-alpha.4)(@napi-rs/keyring@2.1.2)
       '@kgx/platform-materials':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4
       '@kgx/react':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3(react@19.3.1)
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4(react@19.3.1)
       '@kgx/renderer-canvas':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3(36d1d8e63ce3ebc6a7c3ce132965f9f6)
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4(36d1d8e63ce3ebc6a7c3ce132965f9f6)
       '@kgx/terminal':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3(36d1d8e63ce3ebc6a7c3ce132965f9f6)
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4(36d1d8e63ce3ebc6a7c3ce132965f9f6)
       '@kgx/touchbar':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3(react@19.3.1)
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4(react@19.3.1)
       '@kgx/ui':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3(36d1d8e63ce3ebc6a7c3ce132965f9f6)
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4(36d1d8e63ce3ebc6a7c3ce132965f9f6)
       '@xterm/addon-fit':
         specifier: ^0.11.0
         version: 0.11.0
@@ -409,20 +409,20 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui
       '@kgx/haptics':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)
       '@kgx/ir':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4
       '@kgx/renderer-mobile':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3(expo-blur@58.0.7(expo@58.0.22)(react-native-tvos@0.88.1-0)(react@19.3.0))(expo-gl@58.0.4(expo@58.0.22)(react-dom@19.3.1(react@19.3.0))(react-native-reanimated@4.7.1(react-native-tvos@0.88.1-0)(react-native-worklets@0.13.0(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(react-native-tvos@0.88.1-0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0))(react-native-tvos@0.88.1-0)(react@19.3.0))(expo-glass-effect@58.0.6(expo@58.0.22)(react-native-tvos@0.88.1-0)(react@19.3.0))(expo-haptics@58.0.8(expo@58.0.22))(expo-video@58.0.14(expo@58.0.22)(react-native-tvos@0.88.1-0)(react@19.3.0))(expo@58.0.22)(react-native-svg@15.16.0(react-native-tvos@0.88.1-0)(react@19.3.0))(react-native-tvos@0.88.1-0)(react@19.3.0)
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4(expo-blur@58.0.7(expo@58.0.22)(react-native-tvos@0.88.1-0)(react@19.3.0))(expo-gl@58.0.4(expo@58.0.22)(react-dom@19.3.1(react@19.3.0))(react-native-reanimated@4.7.1(react-native-tvos@0.88.1-0)(react-native-worklets@0.13.0(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(react-native-tvos@0.88.1-0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0))(react-native-tvos@0.88.1-0)(react@19.3.0))(expo-glass-effect@58.0.6(expo@58.0.22)(react-native-tvos@0.88.1-0)(react@19.3.0))(expo-haptics@58.0.8(expo@58.0.22))(expo-video@58.0.14(expo@58.0.22)(react-native-tvos@0.88.1-0)(react@19.3.0))(expo@58.0.22)(react-native-svg@15.16.0(react-native-tvos@0.88.1-0)(react@19.3.0))(react-native-tvos@0.88.1-0)(react@19.3.0)
       '@kgx/ui':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3(@types/react@19.3.0)(expo-blur@58.0.7(expo@58.0.22)(react-native-tvos@0.88.1-0)(react@19.3.0))(expo-gl@58.0.4(expo@58.0.22)(react-dom@19.3.1(react@19.3.0))(react-native-reanimated@4.7.1(react-native-tvos@0.88.1-0)(react-native-worklets@0.13.0(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(react-native-tvos@0.88.1-0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0))(react-native-tvos@0.88.1-0)(react@19.3.0))(expo-glass-effect@58.0.6(expo@58.0.22)(react-native-tvos@0.88.1-0)(react@19.3.0))(expo-haptics@58.0.8(expo@58.0.22))(expo-video@58.0.14(expo@58.0.22)(react-native-tvos@0.88.1-0)(react@19.3.0))(expo@58.0.22)(react-dom@19.3.1(react@19.3.0))(react-native-svg@15.16.0(react-native-tvos@0.88.1-0)(react@19.3.0))(react-native-tvos@0.88.1-0)(react@19.3.0)
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4(@types/react@19.3.0)(expo-blur@58.0.7(expo@58.0.22)(react-native-tvos@0.88.1-0)(react@19.3.0))(expo-gl@58.0.4(expo@58.0.22)(react-dom@19.3.1(react@19.3.0))(react-native-reanimated@4.7.1(react-native-tvos@0.88.1-0)(react-native-worklets@0.13.0(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(react-native-tvos@0.88.1-0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0))(react-native-tvos@0.88.1-0)(react@19.3.0))(expo-glass-effect@58.0.6(expo@58.0.22)(react-native-tvos@0.88.1-0)(react@19.3.0))(expo-haptics@58.0.8(expo@58.0.22))(expo-video@58.0.14(expo@58.0.22)(react-native-tvos@0.88.1-0)(react@19.3.0))(expo@58.0.22)(react-dom@19.3.1(react@19.3.0))(react-native-svg@15.16.0(react-native-tvos@0.88.1-0)(react@19.3.0))(react-native-tvos@0.88.1-0)(react@19.3.0)
       '@kgx/watch':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4
       expo:
         specifier: ~58.0.22
         version: 58.0.22(@babel/core@7.29.7(supports-color@8.1.1))(@expo/dom-webview@58.0.2)(@expo/metro-runtime@58.0.16)(expo-router@58.0.29)(react-dom@19.3.1(react@19.3.0))(react-native-tvos@0.88.1-0)(react-native-worklets@0.13.0(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(react-native-tvos@0.88.1-0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1)(typescript@6.0.3)
@@ -536,8 +536,8 @@ importers:
   apps/watch:
     dependencies:
       '@kgx/watch':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4
 
   apps/web:
     dependencies:
@@ -560,11 +560,11 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui
       '@kgx/ir':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4
       '@kgx/ui':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3(36d1d8e63ce3ebc6a7c3ce132965f9f6)
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4(36d1d8e63ce3ebc6a7c3ce132965f9f6)
       hls.js:
         specifier: ^1.7.3
         version: 1.7.3
@@ -666,17 +666,17 @@ importers:
         specifier: workspace:*
         version: link:../ui
       '@kgx/haptics':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)
       '@kgx/host':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react@19.3.1)
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react@19.3.1)
       '@kgx/ir':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4
       '@kgx/ui':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3(36d1d8e63ce3ebc6a7c3ce132965f9f6)
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4(36d1d8e63ce3ebc6a7c3ce132965f9f6)
       qrcode:
         specifier: ^1.5.4
         version: 1.5.4
@@ -992,53 +992,53 @@ importers:
         specifier: workspace:*
         version: link:../icons
       '@kgx/canvas':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3(08ba0fb581a10c6539430d2646b45662)
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4(08ba0fb581a10c6539430d2646b45662)
       '@kgx/charts':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3(36d1d8e63ce3ebc6a7c3ce132965f9f6)
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4(36d1d8e63ce3ebc6a7c3ce132965f9f6)
       '@kgx/compiler':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4
       '@kgx/haptics':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)
       '@kgx/host':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react@19.3.1)
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react@19.3.1)
       '@kgx/ir':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4
       '@kgx/react':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3(react@19.3.1)
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4(react@19.3.1)
       '@kgx/renderer-canvas':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3(36d1d8e63ce3ebc6a7c3ce132965f9f6)
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4(36d1d8e63ce3ebc6a7c3ce132965f9f6)
       '@kgx/renderer-dom':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@kgx/renderer-mobile':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3(8c6654f851e6aa3aaa9dfcc8903f0b41)
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4(8c6654f851e6aa3aaa9dfcc8903f0b41)
       '@kgx/renderer-native':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3(f8c1dc91ee9802151c9151fb77ef4ead)
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4(f8c1dc91ee9802151c9151fb77ef4ead)
       '@kgx/shaders':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4
       '@kgx/terminal':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3(36d1d8e63ce3ebc6a7c3ce132965f9f6)
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4(36d1d8e63ce3ebc6a7c3ce132965f9f6)
       '@kgx/theme-mizu':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4
       '@kgx/touchbar':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3(react@19.3.1)
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4(react@19.3.1)
       '@kgx/ui':
-        specifier: 0.1.0-alpha.3
-        version: 0.1.0-alpha.3(36d1d8e63ce3ebc6a7c3ce132965f9f6)
+        specifier: 0.1.0-alpha.4
+        version: 0.1.0-alpha.4(36d1d8e63ce3ebc6a7c3ce132965f9f6)
       '@napi-rs/canvas':
         specifier: ^1.2.1
         version: 1.2.1
@@ -2343,8 +2343,8 @@ packages:
   '@keyv/serialize@1.1.1':
     resolution: {integrity: sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA==}
 
-  '@kgx/canvas@0.1.0-alpha.3':
-    resolution: {integrity: sha512-4HKfp6mPm2JtVuGPlNVkQd9GkiKAwhrsDs06sT+Y0M3m2t+Ssum3Uzl1FaUwn/hvBu/OmqAGHuAH0iiRoSDd9Q==}
+  '@kgx/canvas@0.1.0-alpha.4':
+    resolution: {integrity: sha512-EcNELowIQi7gueWCoxgB2VJoO+sJbe7KTNewspeUi0Qh1LwFMldhWflVXNKSJwLFpFHb74uhp6Be/opNKOifzA==}
     peerDependencies:
       react: '>=19'
       three: '>=0.187.0'
@@ -2352,22 +2352,22 @@ packages:
       three:
         optional: true
 
-  '@kgx/charts@0.1.0-alpha.3':
-    resolution: {integrity: sha512-srzpcKSJ8tvdPID8LJtV3TatBr8kcyIcGq1qlWCnhw6M6naAT7nwk/v0x2nM/5UYjjRlCvRwByNPt1Vf2TNoIQ==}
+  '@kgx/charts@0.1.0-alpha.4':
+    resolution: {integrity: sha512-R9oESJQqamlL6LpXjpEIMkHS68suE4+Q/PgY1sBu37rsS/PicbF+C8DFWDVb4/+zcvKr+YxQy521dyI73nsx/Q==}
     peerDependencies:
       react: '>=19'
 
-  '@kgx/compiler@0.1.0-alpha.3':
-    resolution: {integrity: sha512-Gn6tYbaVOpGSepRL2AnWaMs9+NQsbY4EgOhZ3lGiLXA178WBjIf64JNhQdHpEvSdnsNzLLhYNv2VBhTJkR5j4A==}
+  '@kgx/compiler@0.1.0-alpha.4':
+    resolution: {integrity: sha512-Bm6XOwYzV7Lzg8x3F9nMJ3LYNfDwHRdwgU7KBMDVJOgiZy/a83sZ7ou/idhVx1+mFEtqlDswT2Gk6M33uISq0A==}
 
-  '@kgx/contracts@0.1.0-alpha.3':
-    resolution: {integrity: sha512-/cgLDUckX21JmP9TX7/QhfzF57OWUPCskx5xPPZXo9oL10A1gvDJkA8Kd+ipk51m9ll/eXiWf+tYEJ5C8sPESQ==}
+  '@kgx/contracts@0.1.0-alpha.4':
+    resolution: {integrity: sha512-KydB9TE2iMzItbjLCpQlotfBSqAqRu5wEu6xKeC74CreEyw9+SBZmvIhRIiHl3qiencTfIrAploAdy1fZ5gP4A==}
 
-  '@kgx/effects@0.1.0-alpha.3':
-    resolution: {integrity: sha512-VTEwn7kVMIrUXkaK/k19SLJWhYKcTxR5UUL+QQ5ipK5o6f2YEkJi8pFd4eMvYuec0LkX+3dtnT7nE33Kl1OUxw==}
+  '@kgx/effects@0.1.0-alpha.4':
+    resolution: {integrity: sha512-ZxdDHjDN7FE1GvWku0hsq7BfQUGbCi0eFtnvFQx7kssQORc3VMJ78IWHUGWOe1d4oMfsh6bb+Hq6oxiTxUQCRA==}
 
-  '@kgx/haptics@0.1.0-alpha.3':
-    resolution: {integrity: sha512-TavUReDUyuMUSi2MOWi/IwhvEII5DwbhcKdokHewAf3SzW+ogPeqLo0lMObqwAx9YbLMLAPFC+TxDIwe7pAeRg==}
+  '@kgx/haptics@0.1.0-alpha.4':
+    resolution: {integrity: sha512-2kO8Z698aLDdE8HfRScJ4HVY+amAMqY9Ahjw7FZwH21xNkE16Y1/SaM6vE/UCNs8QH0F2PBRk8Y9yv4KCrXy/A==}
     peerDependencies:
       expo: ~58.0.22
       expo-haptics: ~58.0.8
@@ -2377,59 +2377,59 @@ packages:
       expo-haptics:
         optional: true
 
-  '@kgx/host-electron@0.1.0-alpha.3':
-    resolution: {integrity: sha512-Ig5tPHUpMsG2K96MmfvX2AGlAMXC+Z1TT5DVBU+za92aHDH/ChVBqMK2o5DWLDxGWC7g53CChWaVnR3y/c8ZWg==}
+  '@kgx/host-electron@0.1.0-alpha.4':
+    resolution: {integrity: sha512-5SBQkGQhTEDbh3MnFaH1ovzr94Z6XXOnEBbJIyTiKdWbgAjGuhcIrTlItuw8wzZ37c37Wuu6cHsWKpaKUQHX5Q==}
     peerDependencies:
       electron: ^44.11.5
 
-  '@kgx/host@0.1.0-alpha.3':
-    resolution: {integrity: sha512-7nW2re0Xjf2G7XDvwWPmM5/lFeTvDU0JLMVplntUJkv+gXAAe3onD3UTROBeMT1WF3I2IClFaF9Igxm5tV2TAQ==}
+  '@kgx/host@0.1.0-alpha.4':
+    resolution: {integrity: sha512-YfpDS1H/jrL0JDrT/lHMi9pYcK5G+GnpoWRQE6iBRfb4BoqY6KT0HglZVk5n41cdMJo84812UXuleABfTmZXhQ==}
     peerDependencies:
       react: '>=19'
 
-  '@kgx/ir@0.1.0-alpha.3':
-    resolution: {integrity: sha512-FAdWVGcMFXAnqNjwNAAa+trnIs1EZHx1yYQ/6v4foLyQOuYTWJV/+Z4SSbZU1wfMaepJjz3DHGwAnOXyLXwepQ==}
+  '@kgx/ir@0.1.0-alpha.4':
+    resolution: {integrity: sha512-sVmCfrwhn/zC1ORwrbcfMgM6Hhyf1k30ZheKgT9692DBbBHzif0dTW7ZxIUbMp1g3nEOwZZCT99BHYE71BxYfw==}
 
-  '@kgx/log@0.1.0-alpha.3':
-    resolution: {integrity: sha512-kRalLa79gfpDpniPMLlgaH3GdmXdluKc7ih0S8IluIzNb5bg5IY6z/P/aI1DTxvb+YHaefN2iRNCHBK1af6g6g==}
+  '@kgx/log@0.1.0-alpha.4':
+    resolution: {integrity: sha512-t4JegmvtvcSJb+i7LeBFQgOAxYfLyiY2cPkQh+HZ9mBgvIO7LX8vj+30AVEE+Vn4kzYIxqdd5BNr663ImnRkyg==}
 
-  '@kgx/native-darwin-arm64@0.1.0-alpha.3':
-    resolution: {integrity: sha512-aJaLrXjxvyKteTDUlU4z56sjFFBO5Ax2EgI923O6MHPnDP7xfARNfuxsuYRzVoxZ4rjVrK6kNbgABOksRHz57w==}
+  '@kgx/native-darwin-arm64@0.1.0-alpha.4':
+    resolution: {integrity: sha512-vbkTO8Lqw4FhfdhbL+maJ8Bi7VHsKphlH1EMu1IFPvdPlcqjYsjAiGMRaWPWIq5gmEfOtXOabZ8aGbymaqD/0A==}
     cpu: [arm64]
     os: [darwin]
 
-  '@kgx/native-darwin-x64@0.1.0-alpha.3':
-    resolution: {integrity: sha512-Pap2OYoZER1BniDFGpmgVqZR5M+5sfQv6odCBSw245wBD1/9YCKLyYL0IHXpAlpyJaWutQgluOKs/ORUsN9vpA==}
+  '@kgx/native-darwin-x64@0.1.0-alpha.4':
+    resolution: {integrity: sha512-MfE4S9e5adIU36FxGpz7MYL/lK6EFT0e9sUdcjETfRXV36f3AgSfDpLjVrFeIc7M82NnZt4Lmnp4pm+M4RcivA==}
     cpu: [x64]
     os: [darwin]
 
-  '@kgx/native-linux-arm64-gnu@0.1.0-alpha.3':
-    resolution: {integrity: sha512-qlNVy844fwvCN4RdISJ6YB//0unAPHz+sFMBhLQi0J+QY8bWZyoHDMz/LsVqU6sIktarOJDh4eJwG0uiqefJSg==}
+  '@kgx/native-linux-arm64-gnu@0.1.0-alpha.4':
+    resolution: {integrity: sha512-4xyUJ8NyiObwHLwlQwY1QrUGhwF3MFrzgPNDoaDHhHny+1RUOKTwm1DNH7zJcEKcyDA0z5aM8Jtz5uaQ4KfrPA==}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  '@kgx/native-linux-x64-gnu@0.1.0-alpha.3':
-    resolution: {integrity: sha512-2dlVhwJonDfQWNk79eQdBuXNpAwIZFEGNIXs7xHyLY6WoFhn3VTLL6SmQu2ycUOxy/5cvHPorWiuICNoQhM+4w==}
+  '@kgx/native-linux-x64-gnu@0.1.0-alpha.4':
+    resolution: {integrity: sha512-LP69kN0IDHLMadx08DnX6vrF9n4RMQ7ZCfykmepdOx1dH8L+RCi6+EipUXxpZqzXHcvGJzgRIoOZjXGTC030Iw==}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  '@kgx/native-win32-arm64-msvc@0.1.0-alpha.3':
-    resolution: {integrity: sha512-+JXZ/XbLKvgJ3QtaPwp4FSVetEcn3Ihy4hyynOyTUzjmOPSDY7qfBlx+HwdIHkpmUBsPBjlhcB7Qe4Qn8+8PLw==}
+  '@kgx/native-win32-arm64-msvc@0.1.0-alpha.4':
+    resolution: {integrity: sha512-orvsLkDPLHpLmm1YDiIaR9GeYFw5k1wurMINCWU6TUyIRzUVttT3P1qJaB1vkFZdGzFiug8ICYgDaqebw8Td8Q==}
     cpu: [arm64]
     os: [win32]
 
-  '@kgx/native-win32-x64-msvc@0.1.0-alpha.3':
-    resolution: {integrity: sha512-kjNUvOfjFy1njh7A8qo/EZDd2LvkKSU9QPLXQiv/nQiptwa1teDHjiAmn5Wq0meJEeFv2XaKfFWDKFypjeRlyg==}
+  '@kgx/native-win32-x64-msvc@0.1.0-alpha.4':
+    resolution: {integrity: sha512-jRTiSpOA0CgvwyYkUEtdvDkx5A8bOHzgTTxIF0HWOB9M7RILwEZaE3frrS8tRC3vuMiEmnS0E6MXMCnkvFHJQA==}
     cpu: [x64]
     os: [win32]
 
-  '@kgx/native@0.1.0-alpha.3':
-    resolution: {integrity: sha512-RkRpxWNamaOEE7idXlbP+s+fjeBCRK5VLM/MUPeiKzoJcLpzSHo3baJQ6kC58DhVc/fhAK/j0aX/hQuBKl7fkA==}
+  '@kgx/native@0.1.0-alpha.4':
+    resolution: {integrity: sha512-4V7r1T8xLSYe1du86NwyU5c+98sAgHD0YLbW5lod1Z/Sx+K6r75xgNJYjiDoc3gBYFKktrbbh1e9/Uu5G6j5Ww==}
 
-  '@kgx/platform-desktop@0.1.0-alpha.3':
-    resolution: {integrity: sha512-5fu9jkYdBW3tV8IEk+RmYCJTN/6jAr1vnw+r6E4H7iApRKi1rikXr2+MJazEOaBCVv8dDTtrIdmsKbM5YaMKbw==}
+  '@kgx/platform-desktop@0.1.0-alpha.4':
+    resolution: {integrity: sha512-tAR2ee54e9n31ufhbta4yjRv7qbjiM1YOWMfZAlRJKhsW1SXd1b16lt+CLi0V0+/F7Rv2dsADyTPZZUV0aYMzw==}
     peerDependencies:
       '@kgx/native': '*'
       '@napi-rs/keyring': 2.1.2
@@ -2439,27 +2439,27 @@ packages:
       '@napi-rs/keyring':
         optional: true
 
-  '@kgx/platform-materials@0.1.0-alpha.3':
-    resolution: {integrity: sha512-MOrGldCBcBWmCy+13V8boNc/mktWJROO9tKROZAfaNzX4caPx75x8qkXG9LAzJEkPXI28rkU/kjSyXis5fFh/Q==}
+  '@kgx/platform-materials@0.1.0-alpha.4':
+    resolution: {integrity: sha512-3MfvetLvo1kcq7kBx1cbtlFeKkB1JPhMbsSYwdICS1ZYFPKYaBFw2fQAPsyLbXG9BRZt45CWXkWQEcRByk5qrQ==}
 
-  '@kgx/react@0.1.0-alpha.3':
-    resolution: {integrity: sha512-BByFMRgvYEm2vGjpkIvSsj8Wxwwncch1mLtZe3XqqSSQe19Ktbs12h4C7ysMB6Or5pe/ezRHEwi+iTqnDd6w5A==}
+  '@kgx/react@0.1.0-alpha.4':
+    resolution: {integrity: sha512-M9G3THRrayXbRL8VgyOwA/gf9ghNMXa9Z3COEDuhih4qCAeDzKsVNSnlspZ0DJNdwJZsC+8HuPbR0seAx/TnWQ==}
     peerDependencies:
       react: ^19.2.0
 
-  '@kgx/renderer-canvas@0.1.0-alpha.3':
-    resolution: {integrity: sha512-mRvVBJWJH4/HThHACFJ5/lFyzE3j+A72z4gnERFsdPjTYjtqXOyWN+9RAilfi9OOYjIhlGbv4JHh2yBpQdc+9A==}
+  '@kgx/renderer-canvas@0.1.0-alpha.4':
+    resolution: {integrity: sha512-6dlxbOEeK9U2p/uyhgaV4eiXJuf1FUtsvRfkTR+e7Mvyyi6MkUXSh7KD+r2w3JUnFWy4MNnycFkQ60ZBgib1ZA==}
     peerDependencies:
       react: '>=19'
 
-  '@kgx/renderer-dom@0.1.0-alpha.3':
-    resolution: {integrity: sha512-uXLhZhnt0hkmXL4twlvRSoaDVZR2X2e5Htlpfz91PEX46dSlJt3Iaz3ymFmFrEEH5ArsHsl8b2MxHqDEyhdi2Q==}
+  '@kgx/renderer-dom@0.1.0-alpha.4':
+    resolution: {integrity: sha512-v9FJRGl2enX03SGfHxVeurmW4YJ8h+2BSE0OLLTmOeL8KhUdM9z1d9BURPSufnogtxlVow8QfE4OQmmW/WtYKQ==}
     peerDependencies:
       react: '>=19'
       react-dom: '>=19'
 
-  '@kgx/renderer-mobile@0.1.0-alpha.3':
-    resolution: {integrity: sha512-5FV2dSjWB45giytmpjsQMGJdVIeK8SWKs7JcUFzyBwOHWQvH33s7bxjgdvMbJvbc48ldAT1N9RUYO3Ag3CwLPw==}
+  '@kgx/renderer-mobile@0.1.0-alpha.4':
+    resolution: {integrity: sha512-khYIpIE4ZIlveK1n9b4HqdpnAmdJYjbfjs1MYhf2mNK22Ft6JyD5SjbQPcuoHgrq3tpeHEDJSEeT9bN8pQCWRQ==}
     peerDependencies:
       expo-blur: '>=58'
       expo-gl: '>=58'
@@ -2482,8 +2482,8 @@ packages:
       react-native-svg:
         optional: true
 
-  '@kgx/renderer-native@0.1.0-alpha.3':
-    resolution: {integrity: sha512-EJ9KoQCJuzGwje4dvA4/3ZqPJ4O1MAU6wxyidzon0XVEf9QUe3UhLQrR5ib77NiTR5Z0B2dIAmj7ipfnAdrP3A==}
+  '@kgx/renderer-native@0.1.0-alpha.4':
+    resolution: {integrity: sha512-0oHMVZhXWDf6+rjwXvo0613qFR2JK30UZlTZNQM23HbOH83EBl2WeMmscgRr5pyqegpVNdv2MYl+xvPKjrKq6Q==}
     peerDependencies:
       '@napi-rs/canvas': ^1.2.1
       react: '>=19'
@@ -2491,39 +2491,39 @@ packages:
       '@napi-rs/canvas':
         optional: true
 
-  '@kgx/shaders@0.1.0-alpha.3':
-    resolution: {integrity: sha512-Nx4CKu5bxa/LlT0lLS0QN2/fdAR6apDUGqCSniQ4tnb89i6WCMXCdHe86/jGCirH4m8GaYhmBigVIxCbsrF0PA==}
+  '@kgx/shaders@0.1.0-alpha.4':
+    resolution: {integrity: sha512-fF+xRTTNM3KjSQGNHhBTg7Pzqsx34WS/kEN948Opyhb0DOpXRT71dNfpGoMTR8vdRn7nP5HhKerShbYeRn0gXw==}
 
-  '@kgx/styles@0.1.0-alpha.3':
-    resolution: {integrity: sha512-bExLjO342MjuBJGkn092E4RPFRAy/O2s0QJiBYZKIgzVtBoD7NMahp7Q/OQH6VIdFQ+NBfkYgu2UWWL6hlv8iw==}
+  '@kgx/styles@0.1.0-alpha.4':
+    resolution: {integrity: sha512-T0UKWvINNlVbto1vF3xSIT0oaQVU7cwaWwjgnAZaeUr6b++u5Nbdw48X/oMziWpZljgf/WdlW1NnR5TZSG8F3g==}
 
-  '@kgx/terminal@0.1.0-alpha.3':
-    resolution: {integrity: sha512-qFsOIoRfeg4/RZFYNdfdtiUcRUWDsnNpWYbi4/wNlpL1X5z+D7aEi/1KdqE6RV0ip5rznR1BD5v4hV5VoWwhpA==}
+  '@kgx/terminal@0.1.0-alpha.4':
+    resolution: {integrity: sha512-XMKvwH8W7zy9QN5J2//4LwyhGXZKTAOVFr3TicqDHN+j9FmDgpTSqYf4RbFOjE224XcemhWd1f4UMOPrJbkjYg==}
     peerDependencies:
       react: '>=19'
 
-  '@kgx/theme-mizu@0.1.0-alpha.3':
-    resolution: {integrity: sha512-9DBX6N/+huJsBq18iPZYEVn6BX50c2BjCKXsOnTn7RJW20UXtn0YF3nBrbJ8qDRLqJl0Q0S4Wg4bEqgm5eD0ug==}
+  '@kgx/theme-mizu@0.1.0-alpha.4':
+    resolution: {integrity: sha512-ptspg7GWIximHuoLpStHDo/lvIBRDW3xa1ivkihQKKRDVjWXBcxEJDqv3D/17WKLO+oR0g6eQZj3DuTFPM5INA==}
 
-  '@kgx/theme@0.1.0-alpha.3':
-    resolution: {integrity: sha512-300sZb+8HKnWzeh8WNlzbzt2ZgfnB0r49NqT96nRqbvWAPfGJW7UXko40aTdzLZ1sqYEc5KHMhzKKkS7xd69YA==}
+  '@kgx/theme@0.1.0-alpha.4':
+    resolution: {integrity: sha512-WLoTl0cUQoNegVoW/S9RSyrg7lz9Vx8av2nUPZoH9JEjnv+8TO9OvjUQFOgWboQTeRz3oISiIMtz03yANxrweg==}
 
-  '@kgx/touchbar@0.1.0-alpha.3':
-    resolution: {integrity: sha512-iUhjvI0X0kD4pmoN+DYMFLbj2JfKmJjDi2ifuq3URu2l8+Zis5JyPdKT9aSzn73VEE8ozPbupH3Y37UuMAkK0Q==}
+  '@kgx/touchbar@0.1.0-alpha.4':
+    resolution: {integrity: sha512-Hya/wc/F0n7te7u/5M5gk8udXNU1yMMI1NwLkYmFvYJCqPrllEQeYo2EoWUccm0i1ulj9F/DTUrb+sIZ4ugGbA==}
     peerDependencies:
       react: '>=18'
     peerDependenciesMeta:
       react:
         optional: true
 
-  '@kgx/ui@0.1.0-alpha.3':
-    resolution: {integrity: sha512-TgE+0eoa4v0cfciohNuFpRJn3CRG04RGeK/Zr38c1diZVu3rZTaF07tSBBKsKv6CudtvCTF+i2tg5s8XZQXQew==}
+  '@kgx/ui@0.1.0-alpha.4':
+    resolution: {integrity: sha512-CA6dEBVLOlUodEsM6e8gqzmMRY0Ny2OiaJWzMlXI9xK/EGmr9dwPpKS+g59YDtStbDnnWbJdlKBD5nu6aAsePQ==}
     peerDependencies:
       react: '>=19'
       react-dom: '>=19'
 
-  '@kgx/watch@0.1.0-alpha.3':
-    resolution: {integrity: sha512-oYoS1hBV+VYHEzk20ZiaQAwX4+Eko/kMdYla3SMc388qGk1teNYJHENsw0rGTACNIbifDojO1cBm3paVbM2kUw==}
+  '@kgx/watch@0.1.0-alpha.4':
+    resolution: {integrity: sha512-in6+CI0QOG4CYOOhoaCckxNMUxXqVMYHuKavUk9M44eW4Q+8TVtanucHkr6YWmtNh9gPH3xCvpN45B+zWC9rIg==}
 
   '@koromix/koffi-android-arm64@3.3.3':
     resolution: {integrity: sha512-c8iDq/mPXkgQmrmZ6SpqWIVF3ZnJEpjVQswzKzbrCSdr68pmSY/cNj1t4qvv32T8nNjW71/hB+E8Rq1+vVpmQg==}
@@ -11396,11 +11396,11 @@ snapshots:
 
   '@keyv/serialize@1.1.1': {}
 
-  '@kgx/canvas@0.1.0-alpha.3(08ba0fb581a10c6539430d2646b45662)':
+  '@kgx/canvas@0.1.0-alpha.4(08ba0fb581a10c6539430d2646b45662)':
     dependencies:
-      '@kgx/host': 0.1.0-alpha.3(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react@19.3.1)
-      '@kgx/ir': 0.1.0-alpha.3
-      '@kgx/ui': 0.1.0-alpha.3(36d1d8e63ce3ebc6a7c3ce132965f9f6)
+      '@kgx/host': 0.1.0-alpha.4(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react@19.3.1)
+      '@kgx/ir': 0.1.0-alpha.4
+      '@kgx/ui': 0.1.0-alpha.4(36d1d8e63ce3ebc6a7c3ce132965f9f6)
       react: 19.3.1
     optionalDependencies:
       three: 0.187.0
@@ -11416,12 +11416,12 @@ snapshots:
       - react-native
       - react-native-svg
 
-  '@kgx/charts@0.1.0-alpha.3(36d1d8e63ce3ebc6a7c3ce132965f9f6)':
+  '@kgx/charts@0.1.0-alpha.4(36d1d8e63ce3ebc6a7c3ce132965f9f6)':
     dependencies:
-      '@kgx/host': 0.1.0-alpha.3(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react@19.3.1)
-      '@kgx/ir': 0.1.0-alpha.3
-      '@kgx/theme-mizu': 0.1.0-alpha.3
-      '@kgx/ui': 0.1.0-alpha.3(36d1d8e63ce3ebc6a7c3ce132965f9f6)
+      '@kgx/host': 0.1.0-alpha.4(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react@19.3.1)
+      '@kgx/ir': 0.1.0-alpha.4
+      '@kgx/theme-mizu': 0.1.0-alpha.4
+      '@kgx/ui': 0.1.0-alpha.4(36d1d8e63ce3ebc6a7c3ce132965f9f6)
       react: 19.3.1
     transitivePeerDependencies:
       - '@types/react'
@@ -11435,111 +11435,111 @@ snapshots:
       - react-native
       - react-native-svg
 
-  '@kgx/compiler@0.1.0-alpha.3':
+  '@kgx/compiler@0.1.0-alpha.4':
     dependencies:
-      '@kgx/ir': 0.1.0-alpha.3
+      '@kgx/ir': 0.1.0-alpha.4
       postcss: 8.5.34
       sass: 1.109.0
 
-  '@kgx/contracts@0.1.0-alpha.3': {}
+  '@kgx/contracts@0.1.0-alpha.4': {}
 
-  '@kgx/effects@0.1.0-alpha.3':
+  '@kgx/effects@0.1.0-alpha.4':
     dependencies:
-      '@kgx/ir': 0.1.0-alpha.3
-      '@kgx/shaders': 0.1.0-alpha.3
+      '@kgx/ir': 0.1.0-alpha.4
+      '@kgx/shaders': 0.1.0-alpha.4
 
-  '@kgx/haptics@0.1.0-alpha.3(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)':
+  '@kgx/haptics@0.1.0-alpha.4(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)':
     dependencies:
       koffi: 3.3.3
     optionalDependencies:
       expo: 58.0.22(@babel/core@7.29.7(supports-color@8.1.1))(@expo/dom-webview@58.0.2)(@expo/metro-runtime@58.0.16)(expo-router@58.0.29)(react-dom@19.3.1(react@19.3.1))(react-native-worklets@0.13.0(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native-community/cli@21.1.2(supports-color@8.1.1)(typescript@7.0.2))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.1)(supports-color@8.1.1))(react@19.3.1)(supports-color@8.1.1))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native-community/cli@21.1.2(supports-color@8.1.1)(typescript@7.0.2))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.1)(supports-color@8.1.1))(react@19.3.1)(supports-color@8.1.1)(typescript@7.0.2)
       expo-haptics: 58.0.8(expo@58.0.22)
 
-  '@kgx/host-electron@0.1.0-alpha.3(electron@44.11.5(supports-color@8.1.1))':
+  '@kgx/host-electron@0.1.0-alpha.4(electron@44.11.5(supports-color@8.1.1))':
     dependencies:
-      '@kgx/platform-materials': 0.1.0-alpha.3
+      '@kgx/platform-materials': 0.1.0-alpha.4
       electron: 44.11.5(supports-color@8.1.1)
 
-  '@kgx/host@0.1.0-alpha.3(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react@19.3.0)':
+  '@kgx/host@0.1.0-alpha.4(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react@19.3.0)':
     dependencies:
-      '@kgx/haptics': 0.1.0-alpha.3(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)
-      '@kgx/ir': 0.1.0-alpha.3
+      '@kgx/haptics': 0.1.0-alpha.4(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)
+      '@kgx/ir': 0.1.0-alpha.4
       react: 19.3.0
     transitivePeerDependencies:
       - expo
       - expo-haptics
 
-  '@kgx/host@0.1.0-alpha.3(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react@19.3.1)':
+  '@kgx/host@0.1.0-alpha.4(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react@19.3.1)':
     dependencies:
-      '@kgx/haptics': 0.1.0-alpha.3(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)
-      '@kgx/ir': 0.1.0-alpha.3
+      '@kgx/haptics': 0.1.0-alpha.4(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)
+      '@kgx/ir': 0.1.0-alpha.4
       react: 19.3.1
     transitivePeerDependencies:
       - expo
       - expo-haptics
 
-  '@kgx/ir@0.1.0-alpha.3':
+  '@kgx/ir@0.1.0-alpha.4':
     dependencies:
-      '@kgx/shaders': 0.1.0-alpha.3
+      '@kgx/shaders': 0.1.0-alpha.4
 
-  '@kgx/log@0.1.0-alpha.3': {}
+  '@kgx/log@0.1.0-alpha.4': {}
 
-  '@kgx/native-darwin-arm64@0.1.0-alpha.3':
+  '@kgx/native-darwin-arm64@0.1.0-alpha.4':
     optional: true
 
-  '@kgx/native-darwin-x64@0.1.0-alpha.3':
+  '@kgx/native-darwin-x64@0.1.0-alpha.4':
     optional: true
 
-  '@kgx/native-linux-arm64-gnu@0.1.0-alpha.3':
+  '@kgx/native-linux-arm64-gnu@0.1.0-alpha.4':
     optional: true
 
-  '@kgx/native-linux-x64-gnu@0.1.0-alpha.3':
+  '@kgx/native-linux-x64-gnu@0.1.0-alpha.4':
     optional: true
 
-  '@kgx/native-win32-arm64-msvc@0.1.0-alpha.3':
+  '@kgx/native-win32-arm64-msvc@0.1.0-alpha.4':
     optional: true
 
-  '@kgx/native-win32-x64-msvc@0.1.0-alpha.3':
+  '@kgx/native-win32-x64-msvc@0.1.0-alpha.4':
     optional: true
 
-  '@kgx/native@0.1.0-alpha.3':
+  '@kgx/native@0.1.0-alpha.4':
     dependencies:
-      '@kgx/log': 0.1.0-alpha.3
+      '@kgx/log': 0.1.0-alpha.4
       eventsource-parser: 4.1.3
       zod: 4.6.7
     optionalDependencies:
-      '@kgx/native-darwin-arm64': 0.1.0-alpha.3
-      '@kgx/native-darwin-x64': 0.1.0-alpha.3
-      '@kgx/native-linux-arm64-gnu': 0.1.0-alpha.3
-      '@kgx/native-linux-x64-gnu': 0.1.0-alpha.3
-      '@kgx/native-win32-arm64-msvc': 0.1.0-alpha.3
-      '@kgx/native-win32-x64-msvc': 0.1.0-alpha.3
+      '@kgx/native-darwin-arm64': 0.1.0-alpha.4
+      '@kgx/native-darwin-x64': 0.1.0-alpha.4
+      '@kgx/native-linux-arm64-gnu': 0.1.0-alpha.4
+      '@kgx/native-linux-x64-gnu': 0.1.0-alpha.4
+      '@kgx/native-win32-arm64-msvc': 0.1.0-alpha.4
+      '@kgx/native-win32-x64-msvc': 0.1.0-alpha.4
 
-  '@kgx/platform-desktop@0.1.0-alpha.3(@kgx/native@0.1.0-alpha.3)(@napi-rs/keyring@2.1.2)':
+  '@kgx/platform-desktop@0.1.0-alpha.4(@kgx/native@0.1.0-alpha.4)(@napi-rs/keyring@2.1.2)':
     dependencies:
-      '@kgx/platform-materials': 0.1.0-alpha.3
+      '@kgx/platform-materials': 0.1.0-alpha.4
       koffi: 3.3.3
     optionalDependencies:
-      '@kgx/native': 0.1.0-alpha.3
+      '@kgx/native': 0.1.0-alpha.4
       '@napi-rs/keyring': 2.1.2
 
-  '@kgx/platform-materials@0.1.0-alpha.3':
+  '@kgx/platform-materials@0.1.0-alpha.4':
     dependencies:
-      '@kgx/log': 0.1.0-alpha.3
+      '@kgx/log': 0.1.0-alpha.4
       koffi: 3.3.3
 
-  '@kgx/react@0.1.0-alpha.3(react@19.3.1)':
+  '@kgx/react@0.1.0-alpha.4(react@19.3.1)':
     dependencies:
-      '@kgx/log': 0.1.0-alpha.3
-      '@kgx/native': 0.1.0-alpha.3
+      '@kgx/log': 0.1.0-alpha.4
+      '@kgx/native': 0.1.0-alpha.4
       react: 19.3.1
       react-reconciler: 0.33.0(react@19.3.1)
 
-  '@kgx/renderer-canvas@0.1.0-alpha.3(36d1d8e63ce3ebc6a7c3ce132965f9f6)':
+  '@kgx/renderer-canvas@0.1.0-alpha.4(36d1d8e63ce3ebc6a7c3ce132965f9f6)':
     dependencies:
-      '@kgx/host': 0.1.0-alpha.3(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react@19.3.1)
-      '@kgx/react': 0.1.0-alpha.3(react@19.3.1)
-      '@kgx/renderer-native': 0.1.0-alpha.3(f8c1dc91ee9802151c9151fb77ef4ead)
+      '@kgx/host': 0.1.0-alpha.4(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react@19.3.1)
+      '@kgx/react': 0.1.0-alpha.4(react@19.3.1)
+      '@kgx/renderer-native': 0.1.0-alpha.4(f8c1dc91ee9802151c9151fb77ef4ead)
       '@napi-rs/canvas': 1.2.1
       koffi: 3.3.3
       react: 19.3.1
@@ -11555,32 +11555,32 @@ snapshots:
       - react-native
       - react-native-svg
 
-  '@kgx/renderer-dom@0.1.0-alpha.3(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react-dom@19.3.1(react@19.3.0))(react@19.3.0)':
+  '@kgx/renderer-dom@0.1.0-alpha.4(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react-dom@19.3.1(react@19.3.0))(react@19.3.0)':
     dependencies:
-      '@kgx/host': 0.1.0-alpha.3(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react@19.3.0)
-      '@kgx/ir': 0.1.0-alpha.3
-      '@kgx/shaders': 0.1.0-alpha.3
+      '@kgx/host': 0.1.0-alpha.4(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react@19.3.0)
+      '@kgx/ir': 0.1.0-alpha.4
+      '@kgx/shaders': 0.1.0-alpha.4
       react: 19.3.0
       react-dom: 19.3.1(react@19.3.0)
     transitivePeerDependencies:
       - expo
       - expo-haptics
 
-  '@kgx/renderer-dom@0.1.0-alpha.3(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@kgx/renderer-dom@0.1.0-alpha.4(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@kgx/host': 0.1.0-alpha.3(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react@19.3.1)
-      '@kgx/ir': 0.1.0-alpha.3
-      '@kgx/shaders': 0.1.0-alpha.3
+      '@kgx/host': 0.1.0-alpha.4(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react@19.3.1)
+      '@kgx/ir': 0.1.0-alpha.4
+      '@kgx/shaders': 0.1.0-alpha.4
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
     transitivePeerDependencies:
       - expo
       - expo-haptics
 
-  '@kgx/renderer-mobile@0.1.0-alpha.3(8c6654f851e6aa3aaa9dfcc8903f0b41)':
+  '@kgx/renderer-mobile@0.1.0-alpha.4(8c6654f851e6aa3aaa9dfcc8903f0b41)':
     dependencies:
-      '@kgx/host': 0.1.0-alpha.3(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react@19.3.1)
-      '@kgx/ir': 0.1.0-alpha.3
+      '@kgx/host': 0.1.0-alpha.4(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react@19.3.1)
+      '@kgx/ir': 0.1.0-alpha.4
       react: 19.3.1
     optionalDependencies:
       expo-blur: 58.0.7(expo@58.0.22)(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native-community/cli@21.1.2(supports-color@8.1.1)(typescript@7.0.2))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.1)(supports-color@8.1.1))(react@19.3.1)
@@ -11593,10 +11593,10 @@ snapshots:
       - expo
       - expo-haptics
 
-  '@kgx/renderer-mobile@0.1.0-alpha.3(expo-blur@58.0.7(expo@58.0.22)(react-native-tvos@0.88.1-0)(react@19.3.0))(expo-gl@58.0.4(expo@58.0.22)(react-dom@19.3.1(react@19.3.0))(react-native-reanimated@4.7.1(react-native-tvos@0.88.1-0)(react-native-worklets@0.13.0(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(react-native-tvos@0.88.1-0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0))(react-native-tvos@0.88.1-0)(react@19.3.0))(expo-glass-effect@58.0.6(expo@58.0.22)(react-native-tvos@0.88.1-0)(react@19.3.0))(expo-haptics@58.0.8(expo@58.0.22))(expo-video@58.0.14(expo@58.0.22)(react-native-tvos@0.88.1-0)(react@19.3.0))(expo@58.0.22)(react-native-svg@15.16.0(react-native-tvos@0.88.1-0)(react@19.3.0))(react-native-tvos@0.88.1-0)(react@19.3.0)':
+  '@kgx/renderer-mobile@0.1.0-alpha.4(expo-blur@58.0.7(expo@58.0.22)(react-native-tvos@0.88.1-0)(react@19.3.0))(expo-gl@58.0.4(expo@58.0.22)(react-dom@19.3.1(react@19.3.0))(react-native-reanimated@4.7.1(react-native-tvos@0.88.1-0)(react-native-worklets@0.13.0(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(react-native-tvos@0.88.1-0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0))(react-native-tvos@0.88.1-0)(react@19.3.0))(expo-glass-effect@58.0.6(expo@58.0.22)(react-native-tvos@0.88.1-0)(react@19.3.0))(expo-haptics@58.0.8(expo@58.0.22))(expo-video@58.0.14(expo@58.0.22)(react-native-tvos@0.88.1-0)(react@19.3.0))(expo@58.0.22)(react-native-svg@15.16.0(react-native-tvos@0.88.1-0)(react@19.3.0))(react-native-tvos@0.88.1-0)(react@19.3.0)':
     dependencies:
-      '@kgx/host': 0.1.0-alpha.3(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react@19.3.0)
-      '@kgx/ir': 0.1.0-alpha.3
+      '@kgx/host': 0.1.0-alpha.4(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react@19.3.0)
+      '@kgx/ir': 0.1.0-alpha.4
       react: 19.3.0
     optionalDependencies:
       expo-blur: 58.0.7(expo@58.0.22)(react-native-tvos@0.88.1-0)(react@19.3.0)
@@ -11609,16 +11609,16 @@ snapshots:
       - expo
       - expo-haptics
 
-  '@kgx/renderer-native@0.1.0-alpha.3(f8c1dc91ee9802151c9151fb77ef4ead)':
+  '@kgx/renderer-native@0.1.0-alpha.4(f8c1dc91ee9802151c9151fb77ef4ead)':
     dependencies:
-      '@kgx/host': 0.1.0-alpha.3(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react@19.3.1)
-      '@kgx/ir': 0.1.0-alpha.3
-      '@kgx/log': 0.1.0-alpha.3
-      '@kgx/react': 0.1.0-alpha.3(react@19.3.1)
-      '@kgx/renderer-dom': 0.1.0-alpha.3(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@kgx/renderer-mobile': 0.1.0-alpha.3(8c6654f851e6aa3aaa9dfcc8903f0b41)
-      '@kgx/shaders': 0.1.0-alpha.3
-      '@kgx/ui': 0.1.0-alpha.3(36d1d8e63ce3ebc6a7c3ce132965f9f6)
+      '@kgx/host': 0.1.0-alpha.4(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react@19.3.1)
+      '@kgx/ir': 0.1.0-alpha.4
+      '@kgx/log': 0.1.0-alpha.4
+      '@kgx/react': 0.1.0-alpha.4(react@19.3.1)
+      '@kgx/renderer-dom': 0.1.0-alpha.4(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@kgx/renderer-mobile': 0.1.0-alpha.4(8c6654f851e6aa3aaa9dfcc8903f0b41)
+      '@kgx/shaders': 0.1.0-alpha.4
+      '@kgx/ui': 0.1.0-alpha.4(36d1d8e63ce3ebc6a7c3ce132965f9f6)
       react: 19.3.1
     optionalDependencies:
       '@napi-rs/canvas': 1.2.1
@@ -11634,17 +11634,17 @@ snapshots:
       - react-native
       - react-native-svg
 
-  '@kgx/shaders@0.1.0-alpha.3': {}
+  '@kgx/shaders@0.1.0-alpha.4': {}
 
-  '@kgx/styles@0.1.0-alpha.3':
+  '@kgx/styles@0.1.0-alpha.4':
     dependencies:
-      '@kgx/ir': 0.1.0-alpha.3
+      '@kgx/ir': 0.1.0-alpha.4
 
-  '@kgx/terminal@0.1.0-alpha.3(36d1d8e63ce3ebc6a7c3ce132965f9f6)':
+  '@kgx/terminal@0.1.0-alpha.4(36d1d8e63ce3ebc6a7c3ce132965f9f6)':
     dependencies:
-      '@kgx/react': 0.1.0-alpha.3(react@19.3.1)
-      '@kgx/renderer-canvas': 0.1.0-alpha.3(36d1d8e63ce3ebc6a7c3ce132965f9f6)
-      '@kgx/ui': 0.1.0-alpha.3(36d1d8e63ce3ebc6a7c3ce132965f9f6)
+      '@kgx/react': 0.1.0-alpha.4(react@19.3.1)
+      '@kgx/renderer-canvas': 0.1.0-alpha.4(36d1d8e63ce3ebc6a7c3ce132965f9f6)
+      '@kgx/ui': 0.1.0-alpha.4(36d1d8e63ce3ebc6a7c3ce132965f9f6)
       '@napi-rs/canvas': 1.2.1
       '@xterm/headless': 6.0.0
       react: 19.3.1
@@ -11660,52 +11660,52 @@ snapshots:
       - react-native
       - react-native-svg
 
-  '@kgx/theme-mizu@0.1.0-alpha.3':
+  '@kgx/theme-mizu@0.1.0-alpha.4':
     dependencies:
-      '@kgx/contracts': 0.1.0-alpha.3
-      '@kgx/effects': 0.1.0-alpha.3
-      '@kgx/ir': 0.1.0-alpha.3
-      '@kgx/styles': 0.1.0-alpha.3
-      '@kgx/theme': 0.1.0-alpha.3
+      '@kgx/contracts': 0.1.0-alpha.4
+      '@kgx/effects': 0.1.0-alpha.4
+      '@kgx/ir': 0.1.0-alpha.4
+      '@kgx/styles': 0.1.0-alpha.4
+      '@kgx/theme': 0.1.0-alpha.4
 
-  '@kgx/theme@0.1.0-alpha.3':
+  '@kgx/theme@0.1.0-alpha.4':
     dependencies:
-      '@kgx/contracts': 0.1.0-alpha.3
-      '@kgx/effects': 0.1.0-alpha.3
-      '@kgx/ir': 0.1.0-alpha.3
-      '@kgx/styles': 0.1.0-alpha.3
+      '@kgx/contracts': 0.1.0-alpha.4
+      '@kgx/effects': 0.1.0-alpha.4
+      '@kgx/ir': 0.1.0-alpha.4
+      '@kgx/styles': 0.1.0-alpha.4
 
-  '@kgx/touchbar@0.1.0-alpha.3(react@19.3.0)':
+  '@kgx/touchbar@0.1.0-alpha.4(react@19.3.0)':
     dependencies:
-      '@kgx/log': 0.1.0-alpha.3
+      '@kgx/log': 0.1.0-alpha.4
       koffi: 3.3.3
     optionalDependencies:
       react: 19.3.0
 
-  '@kgx/touchbar@0.1.0-alpha.3(react@19.3.1)':
+  '@kgx/touchbar@0.1.0-alpha.4(react@19.3.1)':
     dependencies:
-      '@kgx/log': 0.1.0-alpha.3
+      '@kgx/log': 0.1.0-alpha.4
       koffi: 3.3.3
     optionalDependencies:
       react: 19.3.1
 
-  '@kgx/ui@0.1.0-alpha.3(36d1d8e63ce3ebc6a7c3ce132965f9f6)':
+  '@kgx/ui@0.1.0-alpha.4(36d1d8e63ce3ebc6a7c3ce132965f9f6)':
     dependencies:
       '@iconify-icons/heroicons': 2.0.1
       '@iconify-icons/material-symbols': 2.0.13
       '@iconify-icons/ph': 2.0.0
       '@iconify-icons/tabler': 2.0.17
-      '@kgx/contracts': 0.1.0-alpha.3
-      '@kgx/effects': 0.1.0-alpha.3
-      '@kgx/haptics': 0.1.0-alpha.3(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)
-      '@kgx/host': 0.1.0-alpha.3(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react@19.3.1)
-      '@kgx/ir': 0.1.0-alpha.3
-      '@kgx/renderer-dom': 0.1.0-alpha.3(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@kgx/renderer-mobile': 0.1.0-alpha.3(8c6654f851e6aa3aaa9dfcc8903f0b41)
-      '@kgx/shaders': 0.1.0-alpha.3
-      '@kgx/theme': 0.1.0-alpha.3
-      '@kgx/theme-mizu': 0.1.0-alpha.3
-      '@kgx/touchbar': 0.1.0-alpha.3(react@19.3.1)
+      '@kgx/contracts': 0.1.0-alpha.4
+      '@kgx/effects': 0.1.0-alpha.4
+      '@kgx/haptics': 0.1.0-alpha.4(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)
+      '@kgx/host': 0.1.0-alpha.4(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react@19.3.1)
+      '@kgx/ir': 0.1.0-alpha.4
+      '@kgx/renderer-dom': 0.1.0-alpha.4(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@kgx/renderer-mobile': 0.1.0-alpha.4(8c6654f851e6aa3aaa9dfcc8903f0b41)
+      '@kgx/shaders': 0.1.0-alpha.4
+      '@kgx/theme': 0.1.0-alpha.4
+      '@kgx/theme-mizu': 0.1.0-alpha.4
+      '@kgx/touchbar': 0.1.0-alpha.4(react@19.3.1)
       '@tanstack/react-virtual': 3.14.33(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       highlight.js: 11.13.0
       lucide-react: 1.95.0(@types/react@19.3.0)(react@19.3.1)
@@ -11722,23 +11722,23 @@ snapshots:
       - react-native
       - react-native-svg
 
-  '@kgx/ui@0.1.0-alpha.3(@types/react@19.3.0)(expo-blur@58.0.7(expo@58.0.22)(react-native-tvos@0.88.1-0)(react@19.3.0))(expo-gl@58.0.4(expo@58.0.22)(react-dom@19.3.1(react@19.3.0))(react-native-reanimated@4.7.1(react-native-tvos@0.88.1-0)(react-native-worklets@0.13.0(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(react-native-tvos@0.88.1-0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0))(react-native-tvos@0.88.1-0)(react@19.3.0))(expo-glass-effect@58.0.6(expo@58.0.22)(react-native-tvos@0.88.1-0)(react@19.3.0))(expo-haptics@58.0.8(expo@58.0.22))(expo-video@58.0.14(expo@58.0.22)(react-native-tvos@0.88.1-0)(react@19.3.0))(expo@58.0.22)(react-dom@19.3.1(react@19.3.0))(react-native-svg@15.16.0(react-native-tvos@0.88.1-0)(react@19.3.0))(react-native-tvos@0.88.1-0)(react@19.3.0)':
+  '@kgx/ui@0.1.0-alpha.4(@types/react@19.3.0)(expo-blur@58.0.7(expo@58.0.22)(react-native-tvos@0.88.1-0)(react@19.3.0))(expo-gl@58.0.4(expo@58.0.22)(react-dom@19.3.1(react@19.3.0))(react-native-reanimated@4.7.1(react-native-tvos@0.88.1-0)(react-native-worklets@0.13.0(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(react-native-tvos@0.88.1-0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0))(react-native-tvos@0.88.1-0)(react@19.3.0))(expo-glass-effect@58.0.6(expo@58.0.22)(react-native-tvos@0.88.1-0)(react@19.3.0))(expo-haptics@58.0.8(expo@58.0.22))(expo-video@58.0.14(expo@58.0.22)(react-native-tvos@0.88.1-0)(react@19.3.0))(expo@58.0.22)(react-dom@19.3.1(react@19.3.0))(react-native-svg@15.16.0(react-native-tvos@0.88.1-0)(react@19.3.0))(react-native-tvos@0.88.1-0)(react@19.3.0)':
     dependencies:
       '@iconify-icons/heroicons': 2.0.1
       '@iconify-icons/material-symbols': 2.0.13
       '@iconify-icons/ph': 2.0.0
       '@iconify-icons/tabler': 2.0.17
-      '@kgx/contracts': 0.1.0-alpha.3
-      '@kgx/effects': 0.1.0-alpha.3
-      '@kgx/haptics': 0.1.0-alpha.3(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)
-      '@kgx/host': 0.1.0-alpha.3(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react@19.3.0)
-      '@kgx/ir': 0.1.0-alpha.3
-      '@kgx/renderer-dom': 0.1.0-alpha.3(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react-dom@19.3.1(react@19.3.0))(react@19.3.0)
-      '@kgx/renderer-mobile': 0.1.0-alpha.3(expo-blur@58.0.7(expo@58.0.22)(react-native-tvos@0.88.1-0)(react@19.3.0))(expo-gl@58.0.4(expo@58.0.22)(react-dom@19.3.1(react@19.3.0))(react-native-reanimated@4.7.1(react-native-tvos@0.88.1-0)(react-native-worklets@0.13.0(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(react-native-tvos@0.88.1-0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0))(react-native-tvos@0.88.1-0)(react@19.3.0))(expo-glass-effect@58.0.6(expo@58.0.22)(react-native-tvos@0.88.1-0)(react@19.3.0))(expo-haptics@58.0.8(expo@58.0.22))(expo-video@58.0.14(expo@58.0.22)(react-native-tvos@0.88.1-0)(react@19.3.0))(expo@58.0.22)(react-native-svg@15.16.0(react-native-tvos@0.88.1-0)(react@19.3.0))(react-native-tvos@0.88.1-0)(react@19.3.0)
-      '@kgx/shaders': 0.1.0-alpha.3
-      '@kgx/theme': 0.1.0-alpha.3
-      '@kgx/theme-mizu': 0.1.0-alpha.3
-      '@kgx/touchbar': 0.1.0-alpha.3(react@19.3.0)
+      '@kgx/contracts': 0.1.0-alpha.4
+      '@kgx/effects': 0.1.0-alpha.4
+      '@kgx/haptics': 0.1.0-alpha.4(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)
+      '@kgx/host': 0.1.0-alpha.4(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react@19.3.0)
+      '@kgx/ir': 0.1.0-alpha.4
+      '@kgx/renderer-dom': 0.1.0-alpha.4(expo-haptics@58.0.8(expo@58.0.22))(expo@58.0.22)(react-dom@19.3.1(react@19.3.0))(react@19.3.0)
+      '@kgx/renderer-mobile': 0.1.0-alpha.4(expo-blur@58.0.7(expo@58.0.22)(react-native-tvos@0.88.1-0)(react@19.3.0))(expo-gl@58.0.4(expo@58.0.22)(react-dom@19.3.1(react@19.3.0))(react-native-reanimated@4.7.1(react-native-tvos@0.88.1-0)(react-native-worklets@0.13.0(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(react-native-tvos@0.88.1-0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0))(react-native-tvos@0.88.1-0)(react@19.3.0))(expo-glass-effect@58.0.6(expo@58.0.22)(react-native-tvos@0.88.1-0)(react@19.3.0))(expo-haptics@58.0.8(expo@58.0.22))(expo-video@58.0.14(expo@58.0.22)(react-native-tvos@0.88.1-0)(react@19.3.0))(expo@58.0.22)(react-native-svg@15.16.0(react-native-tvos@0.88.1-0)(react@19.3.0))(react-native-tvos@0.88.1-0)(react@19.3.0)
+      '@kgx/shaders': 0.1.0-alpha.4
+      '@kgx/theme': 0.1.0-alpha.4
+      '@kgx/theme-mizu': 0.1.0-alpha.4
+      '@kgx/touchbar': 0.1.0-alpha.4(react@19.3.0)
       '@tanstack/react-virtual': 3.14.33(react-dom@19.3.1(react@19.3.0))(react@19.3.0)
       highlight.js: 11.13.0
       lucide-react: 1.95.0(@types/react@19.3.0)(react@19.3.0)
@@ -11755,9 +11755,9 @@ snapshots:
       - react-native
       - react-native-svg
 
-  '@kgx/watch@0.1.0-alpha.3':
+  '@kgx/watch@0.1.0-alpha.4':
     dependencies:
-      '@kgx/theme': 0.1.0-alpha.3
+      '@kgx/theme': 0.1.0-alpha.4
 
   '@koromix/koffi-android-arm64@3.3.3':
     optional: true

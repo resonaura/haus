@@ -44,8 +44,7 @@ the APK in CI, because libraries add permissions and services of their own.
   hover itself and the app is told nothing, so nothing may appear only on hover.
 - **Targets:** Meta asks for [48 dp][design].
 
-`@kgx/renderer-mobile` draws the hover and gives Android 48 dp from 0.1.0-alpha.4 on. **With
-alpha.3, no hover is drawn on a Quest and targets are 44 dp.**
+`@kgx/renderer-mobile` draws the hover and gives Android 48 dp from 0.1.0-alpha.4 on.
 
 We do not use `expo-horizon-core`. It adds two flavours to the Android project, also to that of the
 phone, while everything it would do here is the plugin above.
