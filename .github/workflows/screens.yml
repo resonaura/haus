@@ -103,9 +103,11 @@ jobs:
           - engine: chromium-56
             build: 433062
             sha256: 5e2e38ffbed6ff9bef287026c8d2628b12b5a43b5bf7c235bfa182e7fd5d213f
+            system: ubuntu:16.04
           - engine: chromium-53
             build: 403380
             sha256: 898c9414f2606725121165e023a990a7118ddba56eefa6038d108d8534882080
+            system: ubuntu:16.04
           - engine: chromium-47
             build: 352221
             sha256: 1afa29e6d3632ac2ffc9e2c168001d9f4868375a3986887fdaf253d94284fd5a
@@ -145,7 +147,7 @@ jobs:
           esac
           sudo apt-get update -qq
           sudo apt-get install --yes -qq --no-install-recommends xvfb fonts-liberation fontconfig \
-            libgconf-2-4 libgtk2.0-0 libgtk-3-0 libnss3 libxss1 libxtst6 libasound2 libcups2 libatk-bridge2.0-0 libgbm1 >/dev/null
+            libgconf-2-4 libgtk2.0-0 libgtk-3-0 libnss3 libxss1 libxtst6 libasound2 libcups2 libatk-bridge2.0-0 libgbm1 openbox >/dev/null
           # The browsers before 2015 ask for libraries of then.
           curl --fail --silent --show-error --retry 3 --output "$RUNNER_TEMP/gcrypt.deb" \
             http://archive.ubuntu.com/ubuntu/pool/main/libg/libgcrypt11/libgcrypt11_1.5.3-2ubuntu4.6_amd64.deb
@@ -156,8 +158,31 @@ jobs:
           chmod +x "$bin"
           LD_LIBRARY_PATH="$RUNNER_TEMP/then/lib/x86_64-linux-gnu" ldd "$bin" | grep 'not found' || true
           echo "BIN=$bin" >> "$GITHUB_ENV"
+      # Chromium of 2016 falls over the libraries of 2022, so it gets a system of its time.
+      - name: Put the browser into its own system
+        if: matrix.system
+        env:
+          SYSTEM: ${{ matrix.system }}
+        run: |
+          docker build --quiet --tag then - <<END
+          FROM $SYSTEM
+          RUN apt-get update -qq && apt-get install --yes -qq --no-install-recommends fonts-liberation \
+            libgconf-2-4 libgtk2.0-0 libgtk-3-0 libnss3 libxss1 libxtst6 libasound2 libcups2 >/dev/null
+          END
+          cat > "$RUNNER_TEMP/browser.sh" <<END
+          #!/bin/sh
+          exec docker run --rm --init --network host --ipc host --user $(id -u) \
+            --env DISPLAY --env XAUTHORITY --env HOME=/tmp --volume /tmp:/tmp \
+            --volume "$RUNNER_TEMP:$RUNNER_TEMP" --volume "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" \
+            then "$BIN" "\$@"
+          END
+          chmod +x "$RUNNER_TEMP/browser.sh"
+          echo "BIN=$RUNNER_TEMP/browser.sh" >> "$GITHUB_ENV"
       - name: Walk through the TV view
-        run: xvfb-run -a -s '-screen 0 1920x1080x24' node apps/web/scripts/screen/walk.ts "$BIN" "$ENGINE" tv-old
+        # The window manager gives the browser the whole screen and the keys, as a TV does.
+        run: |
+          xvfb-run -a -s '-screen 0 1920x1080x24' sh -c \
+            'openbox & exec node apps/web/scripts/screen/walk.ts "$BIN" "$ENGINE" tv-old'
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:

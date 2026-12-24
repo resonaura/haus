@@ -14,7 +14,7 @@ const computed = (node: Element, name: string): string =>
 
 const set = (
   node: HTMLElement,
-  side: 'marginTop' | 'marginLeft' | 'marginRight' | 'marginBottom',
+  side: 'marginTop' | 'marginLeft' | 'marginRight' | 'marginBottom' | 'maxWidth',
   size: number,
 ) => {
   const next = size ? `${size}px` : '';
@@ -30,6 +30,19 @@ function partsOf(box: HTMLElement): HTMLElement[] {
     if (position !== 'absolute' && position !== 'fixed' && display !== 'none') parts.push(part);
   }
   return parts;
+}
+
+const roomIn = (box: HTMLElement, own: CSSStyleDeclaration): number =>
+  box.clientWidth - parseFloat(own.paddingLeft) - parseFloat(own.paddingRight);
+
+/**
+ * Before Chromium 83 the parts of a button are in a hidden box that is as wide as the longest text,
+ * and "100%" means that box. A button with a width of its own tells them its real room.
+ */
+function holdIn(button: HTMLElement): void {
+  if (!button.style.width) return;
+  const room = roomIn(button, getComputedStyle(button));
+  if (room > 0) for (const part of partsOf(button)) set(part, 'maxWidth', room);
 }
 
 /** Gives the parts of one box their margins. Doing it twice changes nothing. */
@@ -48,10 +61,9 @@ export function spread(box: HTMLElement): void {
     parts.forEach((part, index) => set(part, side, index ? size : 0));
     return;
   }
-  const room = box.clientWidth - parseFloat(own.paddingLeft) - parseFloat(own.paddingRight);
   const ends = lineEnds(
     parts.map((part) => part.offsetWidth),
-    room,
+    roomIn(box, own),
     across,
   );
   const lastLine = ends[ends.length - 2] ?? -1;
@@ -77,7 +89,10 @@ export function followGaps(page: Document): void {
           for (const inner of Array.from(node.querySelectorAll('*'))) add(inner);
       }
     }
-    boxes.forEach(spread);
+    boxes.forEach((box) => {
+      spread(box);
+      if (box.tagName === 'BUTTON') holdIn(box);
+    });
   }).observe(page, {
     subtree: true,
     childList: true,

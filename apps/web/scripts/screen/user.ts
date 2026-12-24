@@ -147,7 +147,16 @@ export class User {
       if ((await this.focused()) === here.id) break;
       await wait(120);
     }
-    throw new Error(`No way to ${id}: ${visited.join(' > ')}`);
+    throw new Error(`No way to ${id}: ${visited.join(' > ')}. ${await this.trace()}`);
+  }
+
+  /** What the page makes of a key, for a walk that got stuck. */
+  private async trace(): Promise<string> {
+    await this.browser.text(
+      `(function () { window.hausKeys = [document.hasFocus()]; ['keydown', 'keyup'].forEach(function (type) { window.addEventListener(type, function (event) { setTimeout(function () { window.hausKeys.push([type, event.key, event.keyCode, event.defaultPrevented, document.activeElement.id]); }, 0); }, true); }); })()`,
+    );
+    await this.press('down', 'right');
+    return this.browser.text('JSON.stringify(window.hausKeys)');
   }
 
   async choose(id: string): Promise<void> {

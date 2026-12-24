@@ -22,6 +22,24 @@ page.onInitialized = function () {
   if (system.args[5]) page.evaluateJavaScript('function () { ' + system.args[5] + ' }');
 };
 
+/* Runs the scripts of the page once more by hand, and says where they stop. */
+function why() {
+  var sources = page.evaluate(function () {
+    return [].map.call(document.scripts, function (script) {
+      return script.src;
+    });
+  });
+  return sources
+    .map(function (source) {
+      var text = require('fs').read(source.replace('file://', ''));
+      var end =
+        "return 'ran'; } catch (e) { return [e, e.line, e.column, String(e.stack).slice(0, 600)].join(' | '); }";
+      var told = page.evaluateJavaScript('function () { try { ' + text + '\n' + end + ' }');
+      return text.length + ' characters: ' + (told || 'it cannot be read');
+    })
+    .join('; ');
+}
+
 function act(ask) {
   if (ask.act === 'open') page.open(ask.url);
   else if (ask.act === 'read')
@@ -30,6 +48,7 @@ function act(ask) {
   else if (ask.act === 'click') page.sendEvent('click', ask.x, ask.y);
   else if (ask.act === 'picture') return page.renderBase64('PNG');
   else if (ask.act === 'complaints') return JSON.stringify(complaints);
+  else if (ask.act === 'why') return why();
   else if (ask.act === 'close') setTimeout(phantom.exit, 50);
   return '';
 }

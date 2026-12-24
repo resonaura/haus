@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { DevToolsSocket } from './socket.ts';
 
 const OLD_PORT = 9333;
@@ -85,6 +86,9 @@ export class Browser implements Screen {
   ): Promise<Browser> {
     const version = await major(path);
     const profile = await mkdtemp(join(tmpdir(), 'haus-screen-'));
+    // The oldest let no page but a file open a file, and the package is one.
+    const blank = join(profile, 'blank.html');
+    await writeFile(blank, '<!doctype html>');
     const child = spawn(
       path,
       [
@@ -100,7 +104,7 @@ export class Browser implements Screen {
         ...(agent ? [`--user-agent=${agent}`] : []),
         // The runners of CI allow no sandbox to an old browser. It opens only pages of this build.
         ...(process.env.CI ? ['--no-sandbox', '--disable-dev-shm-usage'] : []),
-        'about:blank',
+        version >= FIRST_HEADLESS ? 'about:blank' : pathToFileURL(blank).href,
       ],
       { stdio: ['ignore', 'ignore', 'pipe'] },
     );
@@ -109,8 +113,11 @@ export class Browser implements Screen {
     const stop = async () => {
       const gone = new Promise((done) => child.once('exit', done));
       if (child.exitCode === null && child.signalCode === null) {
-        child.kill('SIGKILL');
+        // A browser in a container ends only with a signal that is passed on.
+        child.kill('SIGTERM');
+        const late = setTimeout(() => child.kill('SIGKILL'), 5000);
         await gone;
+        clearTimeout(late);
       }
       await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     };

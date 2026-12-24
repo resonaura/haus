@@ -64,7 +64,7 @@ for (const [name, side] of [
       },
     });
 
-/** Before Chromium 83 a button lets its parts be as wide as their text. */
+/** Before Chromium 83 a button lets its parts be as wide as their text. `gap.ts` does the rest. */
 const narrow = document.createElement('style');
 narrow.textContent = 'button > *, button span { max-width: 100%; }';
 document.head.appendChild(narrow);

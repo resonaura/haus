@@ -97,7 +97,9 @@ export class Phantom implements Screen {
   picture = async (): Promise<Buffer> => Buffer.from(await this.ask({ act: 'picture' }), 'base64');
 
   async complaints(): Promise<readonly string[]> {
-    return JSON.parse(await this.ask({ act: 'complaints' }));
+    const said: string[] = JSON.parse(await this.ask({ act: 'complaints' }));
+    const started = (await this.text('typeof window.hausStyle')) === 'function';
+    return started ? said : [...said, await this.ask({ act: 'why' }).catch(String)];
   }
 
   async close(): Promise<void> {
