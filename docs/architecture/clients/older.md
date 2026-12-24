@@ -26,7 +26,18 @@ TVs of 2011 to 2013 (NetCast, Orsay) were dropped by a decision of the owner.
 | 2014 | webOS 1, WebKit 537.41     | not Tizen             | nothing: PhantomJS is the nearest |
 | 2014 | the browser of webOS 1, 26 |                       | Chromium 26                       |
 
-@@STATE@@
+In each of these engines the same walks pass, with arrow keys alone: from the package to the hub and up
+to its door, a wrong code, back out of the app, a hub that is off, and every page of the demo home with
+a held button, a lamp and a door that asks. They also check that the page is dark, that nothing runs
+out of its button and that nothing is off its place.
+
+**The oldest year is 2014 for LG and 2015 for Samsung.** For LG's apps of 2014 this is a conclusion and
+no proof. Their WebKit 537.41 is a little older than the 538 that passes, and no browser for computers
+with it can be had. Chromium 26 draws with
+an older member of the same family and passes, but it runs scripts with another engine.
+
+PhantomJS needs two helps that no TV needs. Qt has no key with a TV's number for Back, so the page gets
+that event from the test, and pages of a file may use the network only by a setting.
 
 These are browsers for computers with the engine of that year. A TV has its maker's own version of
 it, a slower computer, less memory and its own video, so a pass says that the page can work there and
@@ -60,8 +71,11 @@ year, so Chromium 63 and later keep all of it.
   parts of a button their room, which a button hid from them before Chromium 83.
 - `button.ts` places the parts of a button where a button is no flexible box, or only half of one:
   before Chromium 38 and Safari 11.
-- `sheet.ts` rewrites the style sheets that parts of the app bring while it runs.
-- `events.ts` names the keys, which had only numbers before Chromium 51.
+- `sheet.ts` rewrites the style sheets that parts of the app bring while it runs. It uses the old words
+  for flexible boxes, and the spare value of `var()`, which nothing before Chromium 49 reads. Without
+  that, pages lose their dark background.
+- `events.ts` names the keys, which had only numbers before Chromium 51, and tells a held key.
+- `intl.ts` writes times and sorts names, in English, for a WebKit without `Intl`.
 
 It is 3.6 MB, against 2.7 MB for new TVs, and 1 MB compressed. The limits are 4 MB and 1.2 MB.
 
@@ -100,7 +114,8 @@ old browser can fulfil.
 
 ## Limits
 
-- **Speed and memory are not known.** Script takes up to 21 MB in these browsers. Reading 3.6 MB of
+- **Speed and memory are not known.** Script takes 10 to 21 MB in Chromium 47 to 79, and
+  the older ones do not tell. Reading 3.6 MB of
   script may take several seconds on a TV of 2014.
 - **Live cameras** depend on the video that a TV can play and were not tried in any old browser. LG
   lists `createObjectURL` as missing in all its versions up to 2019 ([chart]), so a way to show live

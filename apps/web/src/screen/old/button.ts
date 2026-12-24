@@ -75,6 +75,9 @@ export function arrange(button: HTMLElement): void {
     // One that shrank would be measured as small as it is, and stay so.
     for (const part of parts)
       if (computed(part, 'flexShrink') !== '0') setStyle(part.style, 'flexShrink', '0');
+    // Without height the next margin would go through it, and out of the button.
+    const [first] = parts;
+    if (first instanceof HTMLElement && !first.offsetHeight) first.style.paddingTop = '1px';
     const own = getComputedStyle(button);
     let free = button.clientHeight - parseFloat(own.paddingTop) - parseFloat(own.paddingBottom);
     for (const part of parts) free -= part instanceof HTMLElement ? part.offsetHeight : 0;
