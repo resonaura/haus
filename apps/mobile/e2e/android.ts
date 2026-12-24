@@ -170,6 +170,27 @@ async function walkPanel(): Promise<void> {
   }
 }
 
+/** Opens an address as another app would. */
+const visit = (link: string) =>
+  shell(`am start -W -a android.intent.action.VIEW -d '${link}' ${APP}`);
+
+/** A link opens a page of the home that is open. What is not a page changes nothing. */
+async function walkLinks(): Promise<void> {
+  const before = shell(`pidof ${APP}`).trim();
+  const page = /^Automations$/;
+  if (nodes().some((node) => page.test(node.label)))
+    throw new Error('The page of the link is on the screen before the link was opened.');
+  visit('haus://automations');
+  await find(page);
+  picture('link');
+  visit('haus://unlock/front_door');
+  await sleep(2000);
+  await find(page, 5);
+  await key('BACK');
+  await find(/Welcome home/);
+  if (shell(`pidof ${APP}`).trim() !== before) throw new Error('The app started anew for a link.');
+}
+
 if (quest) {
   shell(`wm density ${160 * PANEL_DENSITY}`);
   await resize(1024, 640);
@@ -196,6 +217,7 @@ async function walk(): Promise<void> {
   }
   picture('devices');
 
+  if (target === 'phone') await walkLinks();
   if (tv) {
     const walked = [focus()];
     for (const step of ['DPAD_RIGHT', 'DPAD_DOWN', 'DPAD_LEFT', 'DPAD_UP']) {

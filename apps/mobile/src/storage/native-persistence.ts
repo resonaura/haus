@@ -20,10 +20,21 @@ async function createCacheEncryptionKey(): Promise<string> {
   return toBase64(await Crypto.getRandomBytesAsync(24));
 }
 
+/** People read this error on the first screen, where the words of the system say nothing to them. */
+async function secured<T>(access: Promise<T>): Promise<T> {
+  try {
+    return await access;
+  } catch (cause) {
+    throw new Error('This device did not open its secure storage. Unlock it and open Haus again.', {
+      cause,
+    });
+  }
+}
+
 export const secureStore: SecureKeyValueStore = {
-  get: (key) => SecureStore.getItemAsync(key, keychainOptions),
-  set: (key, value) => SecureStore.setItemAsync(key, value, keychainOptions),
-  remove: (key) => SecureStore.deleteItemAsync(key, keychainOptions),
+  get: (key) => secured(SecureStore.getItemAsync(key, keychainOptions)),
+  set: (key, value) => secured(SecureStore.setItemAsync(key, value, keychainOptions)),
+  remove: (key) => secured(SecureStore.deleteItemAsync(key, keychainOptions)),
 };
 
 export const mobilePersistence = new MobilePersistence({
