@@ -189,6 +189,10 @@ async function walkLinks(): Promise<void> {
   await key('BACK');
   await find(/Welcome home/);
   if (shell(`pidof ${APP}`).trim() !== before) throw new Error('The app started anew for a link.');
+  // A link may also be what starts the app.
+  shell(`am force-stop ${APP}`);
+  visit('haus://remotes');
+  await find(/Explore (a )?demo home/i, 60);
 }
 
 if (quest) {
