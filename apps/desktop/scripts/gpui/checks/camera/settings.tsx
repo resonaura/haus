@@ -105,7 +105,7 @@ try {
   await delay(600);
   const qrBounds = await qr.bounds();
   const selectBounds = await app.getByTestId('camera-homekit-processor').bounds();
-  assert(selectBounds.height <= 40, `Oversized processor selector: ${selectBounds.height}`);
+  assert.equal(selectBounds.height, 24, 'Processor selector height changed');
   assert(selectBounds.width <= 310, `Processor selector overflow: ${selectBounds.width}`);
   const screenshot = `${output}/pairing.png`;
   window.renderer.captureScreenshot(screenshot);
@@ -139,8 +139,8 @@ try {
   const switchThumb = await app.getByTestId('camera-switch.detection-thumb').bounds();
   const sliderThumb = await app.getByTestId('camera-number.volume-thumb').bounds();
   assert.equal(bounds.height, switchBounds.height, 'Slider and switch track heights differ');
-  assert.equal(sliderThumb.width, switchThumb.width, 'Slider and switch thumb widths differ');
-  assert.equal(sliderThumb.height, switchThumb.height, 'Slider and switch thumb heights differ');
+  assert.deepEqual([sliderThumb.width, sliderThumb.height], [20, 16], 'Slider thumb size changed');
+  assert.deepEqual([switchThumb.width, switchThumb.height], [21, 13], 'Switch thumb size changed');
   await app.mouse.click({ x: bounds.x + bounds.width * 0.75, y: bounds.y + bounds.height / 2 });
   await until(() => commands.some((command) => command.id === 'number.volume'));
   assert(

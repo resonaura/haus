@@ -26,6 +26,7 @@ mkdirSync(SHOT_DIR, { recursive: true });
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const DARK_PREFS = { ...defaults, theme: 'dark' as const };
+const PINNED_DOCK_Y = 53; // beneath the topbar, which floats over the page
 const NOOP = (): void => undefined;
 
 interface PixelDiffResult {
@@ -210,8 +211,8 @@ async function checkScrollSubtreeReplayAndStickyAndWorker(): Promise<void> {
       );
       if (-cumScrollY > initialDockBounds.y - mainBounds.y + 16) {
         assert(
-          dockBounds.y <= mainBounds.y + 24,
-          `Sticky home-category-dock failed to pin on step ${step}: y=${dockBounds.y} (main.y=${mainBounds.y})`,
+          Math.abs(dockBounds.y - PINNED_DOCK_Y) <= 1,
+          `Sticky home-category-dock failed to pin on step ${step}: y=${dockBounds.y} (expected ${PINNED_DOCK_Y})`,
         );
       }
       assert(
@@ -259,7 +260,9 @@ async function checkScrollSubtreeReplayAndStickyAndWorker(): Promise<void> {
       flushPresent();
       const dockAtOffset = renderer.getElementBounds(dockEl.id);
       assert(
-        dockAtOffset && dockAtOffset.y >= mainBounds.y - 1 && dockAtOffset.y <= mainBounds.y + 44,
+        dockAtOffset &&
+          Math.abs(dockAtOffset.y - Math.max(PINNED_DOCK_Y, initialDockBounds.y + targetY)) <= 1,
+        `Sticky dock is out of place at y=${targetY}: ${JSON.stringify(dockAtOffset)}`,
       );
       const incShot = resolve(SHOT_DIR, `scroll-y${Math.abs(targetY)}-inc.png`);
       const fullShot = resolve(SHOT_DIR, `scroll-y${Math.abs(targetY)}-full.png`);

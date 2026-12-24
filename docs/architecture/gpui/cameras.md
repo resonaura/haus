@@ -39,7 +39,7 @@ The GPU surface still receives CPU pixel buffers. This implementation is not a z
 
 `packages/media/test/pipeline/video.test.ts` exercises actual FFmpeg dimensions, cadence, orientation and cancellation plus bounded latest-frame delivery. `packages/media/test/stream/continuous.test.ts`, with `HAUS_CAMERA_MEDIA_BIN` set, tests the real native RTSP relay through MPEG-TS and original-size decoding. Hub tests cover signed access, owner rejection and revocation; desktop tests cover capability negotiation, fallback and release ordering.
 
-`check:gpui:camera-modal <fixture-directory> <capture-directory> --native` renders an isolated moving 1280×720/30 fps source while replacing Home snapshots every 140 ms. It measures steady uploads and inter-frame gaps before taking screenshots. Screenshot capture is synchronous and must not be counted as normal live frame pacing. Upload counts do not independently prove display presentation or end-to-end camera latency.
+`check:gpui:camera-modal [fixture-directory] [capture-directory] --native` renders an isolated moving 1280×720/30 fps source while replacing Home snapshots every 140 ms. It measures steady uploads and inter-frame gaps before taking screenshots. Screenshot capture is synchronous and must not be counted as normal live frame pacing. Upload counts do not independently prove display presentation or end-to-end camera latency.
 
 ## Shared camera presentation
 

@@ -299,7 +299,7 @@ export function UniversalMediaWorkspace(props: UniversalMediaWorkspaceProps) {
           size="lg"
           value={tab}
           onChange={(t) => setTab(t)}
-          items={TABS.map((t) => ({ label: t.label, value: t.id }))}
+          items={TABS.map((t) => ({ label: t.label, value: t.id, testId: `media-tab-${t.id}` }))}
         />
       </Row>
 

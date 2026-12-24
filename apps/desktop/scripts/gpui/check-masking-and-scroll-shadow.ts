@@ -308,11 +308,12 @@ async function checkSmoothScrollShadowLifecycle(): Promise<void> {
     // Frame 0 (unscrolled): top inner pixel full cyan, bottom inner pixel faded, border crisp white!
     const topAtStart = await sampleLogicalPixel(shotTop, 420, box.x + 180, box.y + 6);
     const botAtStart = await sampleLogicalPixel(shotTop, 420, box.x + 180, box.y + box.height - 6);
+    // The id is on what scrolls, and the 2px border is on the frame around it.
     const borderAtStart = await sampleLogicalPixel(
       shotTop,
       420,
       box.x + 180,
-      box.y + box.height - 1,
+      box.y + box.height + 1,
     );
     assert(
       topAtStart[2] > 230 && topAtStart[1] > 190,

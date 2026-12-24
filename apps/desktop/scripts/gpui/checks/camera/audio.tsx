@@ -20,9 +20,9 @@ import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
 import { pct, px } from '@kgx/ir';
 import { HostCameraStreams } from '@haus/host/camera/streams';
 import { GpuiWindow } from '../../../../src/gpui/window.js';
-import { camera, openCameraFixture } from '../../fixture.js';
+import { camera, makeCameraVideo, openCameraFixture } from '../../fixture.js';
 
-const input = process.argv[2] ?? '/tmp/haus-camera-p39-av';
+const input = process.argv[2] ?? (await makeCameraVideo({ audio: true }));
 const output = process.argv[3] ?? '/tmp/haus-camera-p39-native';
 await mkdir(output, { recursive: true });
 const eventId = '00000000-0000-0000-0000-000000000039';
