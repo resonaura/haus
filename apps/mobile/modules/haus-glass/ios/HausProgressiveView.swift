@@ -19,6 +19,17 @@ private final class SoftView: UIVisualEffectView {
     animator.pausesOnCompletion = true
     animator.fractionComplete = max(0.01, min(1, amount))
     self.animator = animator
+    clear()
+  }
+
+  /// A material adds a colour over its blur, a grey one on a black page. The blur is its first view.
+  private func clear() {
+    for colour in subviews.dropFirst() { colour.isHidden = true }
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    clear()
   }
 
   deinit { animator?.stopAnimation(true) }
