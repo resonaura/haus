@@ -25,7 +25,13 @@ import {
   type HostScrollViewProps,
   type RenderContext,
 } from '@kgx/host';
-import { DEFAULT_LIQUID_GLASS_SETTINGS, normalizeMaterialIR } from '@kgx/ir';
+import {
+  DEFAULT_LIQUID_GLASS_SETTINGS,
+  GradientMaterial,
+  normalizeMaterialIR,
+  rgba,
+  type GradientStop,
+} from '@kgx/ir';
 import {
   REACT_NATIVE_HOST,
   registerReactNativePorts,
@@ -188,10 +194,31 @@ function glassOf(props: HostBoxProps, context: RenderContext) {
   };
 }
 
+/**
+ * iOS takes a clear colour for a black one, and halfway to a light colour there is a grey band. So
+ * a clear stop has the colours beside it. KGX does this itself after 0.1.0-alpha.4.
+ */
+function evenOut(props: HostBoxProps, { theme }: RenderContext): HostBoxProps {
+  const ir = normalizeMaterialIR(props.style?.material);
+  if (android || ir?.kind !== 'gradient') return props;
+  const alpha = ({ color }: GradientStop) => resolveColorToSrgb(color, theme)[3];
+  if (ir.stops.every((stop) => alpha(stop) > 0)) return props;
+  const stops = ir.stops.flatMap((stop, index) => {
+    if (alpha(stop) > 0) return [stop];
+    return [ir.stops[index - 1], ir.stops[index + 1]].flatMap((beside) => {
+      if (!beside) return [];
+      const [r, g, b] = resolveColorToSrgb(beside.color, theme);
+      return [{ offset: stop.offset, color: rgba(r, g, b, 0) }];
+    });
+  });
+  const material = new GradientMaterial(stops, ir.angleDeg, ir.gradientType, ir.blur, ir.radial);
+  return { ...props, style: { ...props.style, material } };
+}
+
 /** A box calls this while it renders. It adds no component of its own, as an app has many boxes. */
 function renderBox(props: HostBoxProps, context: RenderContext): ReactElement {
   const glass = glassOf(props, context);
-  if (!glass) return REACT_NATIVE_HOST.renderBox(props, context);
+  if (!glass) return REACT_NATIVE_HOST.renderBox(evenOut(props, context), context);
   const inside = use(InsidePage);
   const { corners, ...style } = props.style ?? {};
   // KGX makes glass in a page solid on Android. Here it can show what the page has below it.
