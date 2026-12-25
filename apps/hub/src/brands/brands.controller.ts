@@ -22,8 +22,8 @@ import {
   resolveIconTintColor,
   type IconAppearance,
   type ResolvedIconVariation,
-} from '@haus/icons';
-import type { IconRenderServiceStatus } from '@haus/icons/node';
+} from '@kgx/icons';
+import type { IconRenderServiceStatus } from '@kgx/icons/node';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { BrandsService } from './brands.service.js';
 

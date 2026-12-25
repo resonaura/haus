@@ -12,7 +12,7 @@ import {
   premultipliedIconPixels,
   renderEnclosureTileToRgba,
   type ResolvedIconStyle,
-} from '@haus/icons';
+} from '@kgx/icons';
 import {
   computeBrandIconShadowLayout,
   registerBrandTileCacheClearHook,
@@ -278,7 +278,7 @@ export function applyBrandIconDropShadow(
 /**
  * Fallback local tile rasterizer backed directly by `@haus/icons` (`renderEnclosureTileToRgba`)
  * at full 256–320px resolution matching Electron's browser fallback 1:1.
- * Desktop GPUIX prefers `@haus/icons/node`'s `IconRenderService` + C++20 `haus-icon-worker`.
+ * Desktop GPUIX prefers `HausIconService` + C++20 `haus-icon-worker`.
  */
 export function renderLocalBrandTileNode(
   src: string,

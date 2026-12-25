@@ -17,7 +17,7 @@ import { SolidMaterial } from '@kgx/ir';
 import { useKgxUi } from '@kgx/ui';
 import { Box, VectorGraphic } from '@kgx/ui';
 import type { HostKeyEvent, HostSurfacePointerEvent } from '@kgx/host';
-import { useDragDraft } from '../../../controls/use-gesture-draft.js';
+import { useDragDraft } from '@kgx/ui';
 
 const SPECTRUM_FIELD_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 150" preserveAspectRatio="none">' +

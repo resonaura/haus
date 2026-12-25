@@ -12,7 +12,7 @@ import {
   resolveHostLocalBrandTile,
 } from '@haus/host/runtime/brand-icons';
 import type { HostHomeBrandIconsContext } from '@haus/host/runtime/state';
-import type { ResolvedIconStyle } from '@haus/icons';
+import type { ResolvedIconStyle } from '@kgx/icons';
 import type {
   BrandIconPort,
   BrandIconTileResult,

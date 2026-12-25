@@ -237,21 +237,37 @@ describe('deploy-hubs config & manifest safety', () => {
   it('computes deterministic native C++ source hashes while ignoring obj/ and build/', async () => {
     const root = await mkdtemp(join(tmpdir(), 'haus-native-hash-'));
     tempDirs.push(root);
-    await mkdir(join(root, 'packages/icons/native/src'), { recursive: true });
-    await mkdir(join(root, 'packages/icons/native/obj'), { recursive: true });
+    await mkdir(join(root, 'packages/icons/node_modules/@kgx/icons/native/src'), {
+      recursive: true,
+    });
+    await mkdir(join(root, 'packages/icons/node_modules/@kgx/icons/native/obj'), {
+      recursive: true,
+    });
     await writeFile(
-      join(root, 'packages/icons/native/CMakeLists.txt'),
+      join(root, 'packages/icons/node_modules/@kgx/icons/native/CMakeLists.txt'),
       'cmake_minimum_required(VERSION 3.16)\n',
     );
-    await writeFile(join(root, 'packages/icons/native/src/main.cpp'), 'int main() { return 0; }\n');
-    await writeFile(join(root, 'packages/icons/native/obj/main.o'), 'ignored-obj-1');
+    await writeFile(
+      join(root, 'packages/icons/node_modules/@kgx/icons/native/src/main.cpp'),
+      'int main() { return 0; }\n',
+    );
+    await writeFile(
+      join(root, 'packages/icons/node_modules/@kgx/icons/native/obj/main.o'),
+      'ignored-obj-1',
+    );
 
     const h1 = await computeNativeSourceHash(root, NATIVE_BINARY_SPECS['haus-icon-worker']);
-    await writeFile(join(root, 'packages/icons/native/obj/main.o'), 'ignored-obj-2');
+    await writeFile(
+      join(root, 'packages/icons/node_modules/@kgx/icons/native/obj/main.o'),
+      'ignored-obj-2',
+    );
     const h2 = await computeNativeSourceHash(root, NATIVE_BINARY_SPECS['haus-icon-worker']);
     assert.equal(h1, h2);
 
-    await writeFile(join(root, 'packages/icons/native/src/main.cpp'), 'int main() { return 1; }\n');
+    await writeFile(
+      join(root, 'packages/icons/node_modules/@kgx/icons/native/src/main.cpp'),
+      'int main() { return 1; }\n',
+    );
     const h3 = await computeNativeSourceHash(root, NATIVE_BINARY_SPECS['haus-icon-worker']);
     assert.notEqual(h1, h3);
   });

@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import type { Preferences } from '@haus/core/preferences';
 import { toDeviceBrandIconInput } from '@haus/ha/view/home/device-icon';
 import type { HausAccessory } from '@haus/ha/view/types';
-import { resolveIconStyle, sanitizeIconStyle } from '@haus/icons';
+import { resolveIconStyle, sanitizeIconStyle } from '@kgx/icons';
 import {
   resolveDeviceFallbackIconName,
   type BrandIconPort,

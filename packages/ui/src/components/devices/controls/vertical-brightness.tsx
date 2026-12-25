@@ -14,7 +14,7 @@ import { GlassRim } from '@kgx/ui';
 import { Box, Pressable, Stack, Text, TextInput } from '@kgx/ui';
 import { resolveColorToCss } from '@kgx/host';
 import type { HostKeyEvent, HostSurfacePointerEvent } from '@kgx/host';
-import { useDragDraft } from '../../../controls/use-gesture-draft.js';
+import { useDragDraft } from '@kgx/ui';
 import { UiIcon } from '../../icon.js';
 
 export type BrightnessTrackVariant = 'desktop' | 'quick' | 'compact';

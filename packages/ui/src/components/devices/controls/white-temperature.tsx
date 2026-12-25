@@ -18,7 +18,7 @@ import { SolidMaterial } from '@kgx/ir';
 import { useKgxUi } from '@kgx/ui';
 import { Box, Pressable, Row, Stack, Text, TextInput, VectorGraphic } from '@kgx/ui';
 import type { HostKeyEvent, HostSurfacePointerEvent } from '@kgx/host';
-import { useDragDraft } from '../../../controls/use-gesture-draft.js';
+import { useDragDraft } from '@kgx/ui';
 
 const TEMP_GRADIENT_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 28" preserveAspectRatio="none">' +

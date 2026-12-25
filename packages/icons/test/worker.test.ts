@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
-import { findIconWorkerBinary } from '../src/node/index.js';
+import { findHausIconWorker } from '../src/node/index.js';
 
 const run = promisify(execFile);
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -15,7 +15,7 @@ describe('the icon worker', () => {
     ['Node', process.execPath, []],
     ['Bun', 'bun', ['--conditions=development']],
   ])('lets a program of %s end that has drawn icons', async (_name, command, args) => {
-    const binary = findIconWorkerBinary();
+    const binary = findHausIconWorker();
     expect(binary, 'pnpm --filter @haus/icons build makes the worker').not.toBeNull();
     const { stdout } = await run(
       command,

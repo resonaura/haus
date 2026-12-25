@@ -26,7 +26,7 @@ Authentication and rotating credentials remain in OS-encrypted storage and Hub-o
 - **Standalone Haus Hub (`apps/hub`)**: single NestJS TypeScript server owning the home domain, TypeORM/SQLite persistence, native MQTT broker (with HA-compatible discovery and 7-day reboot/stale grace retention), Matter/Zigbee/Thread controllers, HomeKit/HKSV bridges, local NVR recording & encrypted backups, and multi-hub telemetry.
 - **Kitsune ecosystem compatibility (`packages/kitsune`)**: isolated runtime executing Home Assistant integrations (`ha-flow` headless config/options/entity worker), HACS repositories, Homebridge plugins, Scrypted camera plugins, and managed Docker Apps (`packages/apps`).
 - **Camera-first home & local NVR**: live WebRTC/HLS/RTSP playback, smoothly refreshed snapshots, canvas recording timeline with virtualized clip loading, local ONNX/C++ activity detection (`packages/ai`), and native HomeKit Secure Video (`packages/homekit`, `packages/media`).
-- **Thoughtful adaptive Liquid Glass UI**: native macOS Liquid Glass / vibrancy, Windows acrylic, and blur-aware Linux surfaces paired with analytical continuous-corner 9-slice rim lighting (`@haus/icons` C++20 worker) that adapts to active device colors and multi-color light effects.
+- **Thoughtful adaptive Liquid Glass UI**: native macOS Liquid Glass / vibrancy, Windows acrylic, and blur-aware Linux surfaces paired with analytical continuous-corner 9-slice rim lighting (the model of `@kgx/icons`) that adapts to active device colors and multi-color light effects.
 - **Radar-first device discovery & pairing**: unified Add Device flow surfacing discovered LAN/mDNS/protocol devices immediately alongside QR/PIN pairing (Matter, HomeKit, Improv, Wi-Fi), cameras, and integrations.
 - **Room-aware device & lighting controls**: optimistic updates with per-entity command serialization, light output color/temperature memory, multi-fixture light grouping, delayed "On Now" departure grace, and room-organized scenes/automations.
 
@@ -49,7 +49,7 @@ Haus uses a single pnpm + Turborepo ESM workspace across 3 applications and 17 s
 | `packages/core`    | Platform-neutral domain model, canonical identities, readable addresses (`type::area:device:entity`), commands, auth. |
 | `packages/state`   | Selector-based Zustand vanilla store with optimistic overlay and reconciliation.                                      |
 | `packages/ui`      | Shared design tokens, categories, formatters, controls, and time-series charts.                                       |
-| `packages/icons`   | 1:1 continuous-corner Liquid Glass enclosure/rim & brand icon renderer with persistent C++20 `haus-icon-worker`.      |
+| `packages/icons`   | Brand icon sources of the Hub and the hosts, drawn by `@kgx/icons`; builds its C++20 worker as `haus-icon-worker`.    |
 | `packages/ipc`     | Direct E2EE binary IPC transport, cryptography, and terminal/Docker stream runtimes.                                  |
 | `packages/apps`    | Neutral Apps manifest, deny-by-default permission policy, lifecycle orchestration, and least-privilege Docker driver. |
 | `packages/kitsune` | Isolated virtualization runtime for HA integrations (`ha-flow`), HACS, Homebridge, Scrypted, and vendor camera hubs.  |

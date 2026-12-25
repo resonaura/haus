@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { colorToken, corners, insets, mixColor, pct, px, rgba, transparentColor } from '@kgx/ir';
 import { SolidMaterial } from '@kgx/ir';
 import { Box, KgxButton, KgxSlider, Row, Stack, Text } from '@kgx/ui';
-import { useSliderDraft } from '../../../controls/use-gesture-draft.js';
+import { useSliderDraft } from '@kgx/ui';
 import { UiIcon } from '../../icon.js';
 import {
   DeviceModalHeroBanner,

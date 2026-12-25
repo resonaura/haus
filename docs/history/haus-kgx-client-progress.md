@@ -199,12 +199,9 @@ In this order.
 1. Real devices: everything that is `HIL_REQUIRED` (B3).
 2. The baseline has no pictures and traces from before the work (01.5), and cannot get them now.
 3. Five checks of the native desktop wait for KGX: `WAITING` in `apps/desktop/scripts/checks/headless.ts`.
-4. A release of KGX after alpha.4 for what is on its `main`: long lists, the writing direction of KGX
-   Native, ports from GPUI, the compositor. It should also take over what Haus draws by itself on phones
-   for now (`apps/mobile/modules/haus-glass`): lists that fade at their ends, blur that grows, the
-   lens on Android, the tint above the blur, and the place of the tab bar over Android's own bar.
 
-Done since the last list: alpha.4; TVs and consoles
+Done since the last list: alpha.4 and alpha.5, whose glass, drafts and icon engine replace what Haus had
+of its own; TVs and consoles
 ([screens.md](../architecture/clients/screens.md), [older.md](../architecture/clients/older.md)); a
 clean clone in CI (E14); a hub that is set up without `HAUS_HUB_ID` and `HAUS_HOME_ID` gets names of
 its own, and an old one keeps its own (`4141813a`); one home engine in the desktop as well

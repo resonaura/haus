@@ -63,12 +63,12 @@ apps/desktop/src/
 ## Styles and Liquid Glass materials
 
 - `styles/vendor.css` imports Tailwind v4 and HeroUI v3 outside Sass. All authored Haus styles live in global SCSS loaded in explicit order from `styles/index.scss`.
-- Analytical Liquid Glass 9-slice rim lighting (`components/ui/glass-rim-lighting.ts` + `styles/design/_glass-rim.scss`) shares the exact continuous-corner superellipse SDF model with `@haus/icons`. Active device tiles and controller modals apply the 9-slice rim as an alpha mask (`-webkit-mask-box-image` / `mask-border`) so specular contours adapt to `--device-color` and multi-color `[data-light-effect]` palettes.
+- Analytical Liquid Glass 9-slice rim lighting (`components/ui/glass-rim-lighting.ts` + `styles/design/_glass-rim.scss`) shares the exact continuous-corner superellipse SDF model with `@kgx/icons`. Active device tiles and controller modals apply the 9-slice rim as an alpha mask (`-webkit-mask-box-image` / `mask-border`) so specular contours adapt to `--device-color` and multi-color `[data-light-effect]` palettes.
 
 ## Shared workspace & server runtime
 
 - `apps/hub` (`@haus/hub`) is the unified NestJS server application built from a single [Dockerfile](../apps/hub/Dockerfile) (`hub` default target, `addon` explicit legacy HA appliance target). It owns local persistence via TypeORM (`better-sqlite3` with explicit migrations), the native MQTT broker, radio controllers, Kitsune isolated runtimes (`ha-flow`, HACS, Homebridge, Scrypted), HomeKit/HKSV publication, local NVR/recording/AI roles, and host telemetry.
-- `packages/icons` compiles both TypeScript ESM and the persistent C++20 `haus-icon-worker` (`dist/haus-icon-worker`).
+- The icon engine is `@kgx/icons`. `packages/icons` finds the sources of brand icons, decodes them, and compiles the C++20 worker of `@kgx/icons` to `dist/haus-icon-worker`.
 - `packages/media` owns all FFmpeg/ffprobe invocation, recording/streaming profiles, SRTP/HKSV, and the native C++ camera media engine; consumers inject `MediaRuntime` from composition roots.
 - `custom_components/haus` remains a thin, optional Python integration shim for HACS / external Home Assistant compatibility.
 

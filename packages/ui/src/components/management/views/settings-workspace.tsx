@@ -16,7 +16,7 @@ import {
   type HomeKitBridgesWorkspace,
   type ManagementPort,
 } from '@haus/core/transport';
-import { ICON_APPEARANCES, ICON_TINT_COLORS, ICON_VARIATIONS } from '@haus/icons';
+import { ICON_APPEARANCES, ICON_TINT_COLORS, ICON_VARIATIONS } from '@kgx/icons';
 import {
   BridgeSuggestionsPanel,
   HapticSettingsPanel,

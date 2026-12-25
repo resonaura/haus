@@ -17,7 +17,7 @@ import {
   countIntegrationFilters,
   groupIntegrationsByDomain,
 } from '@haus/core/transport';
-import { DEFAULT_ICON_STYLE, resolveIconStyle } from '@haus/icons';
+import { DEFAULT_ICON_STYLE, resolveIconStyle } from '@kgx/icons';
 import {
   AddDeviceModal,
   AppsWorkspaceView,

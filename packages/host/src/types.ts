@@ -7,7 +7,7 @@
 
 import type { ConnectionSecurity } from '@haus/core/protocol';
 import type { HubSecurityMigration, HubSecurityState } from '@haus/core/hub';
-import type { IconAppearance, ResolvedIconVariation } from '@haus/icons';
+import type { IconAppearance, ResolvedIconVariation } from '@kgx/icons';
 
 export interface BrandIconTileStyle {
   readonly appearance: IconAppearance;

@@ -4,23 +4,11 @@
   "license": "GPL-3.0-or-later",
   "private": true,
   "type": "module",
-  "description": "GNOME/macOS 1:1 app & brand icon rendering engine, versioned cache, and C++ worker runtime for Haus",
+  "description": "Brand icons of Haus: where they lie on disk, and the icon engine of KazumiGX set up for the Hub and the hosts",
   "engines": {
     "node": ">=24.11.0"
   },
   "exports": {
-    ".": {
-      "types": "./src/index.ts",
-      "react-native": "./src/index.ts",
-      "development": "./src/index.ts",
-      "default": "./dist/index.js"
-    },
-    "./appearance": {
-      "types": "./src/appearance.ts",
-      "react-native": "./src/appearance.ts",
-      "development": "./src/appearance.ts",
-      "default": "./dist/appearance.js"
-    },
     "./node": {
       "types": "./src/node/index.ts",
       "development": "./src/node/index.ts",
@@ -29,14 +17,16 @@
   },
   "files": [
     "dist",
-    "src",
-    "native"
+    "src"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && c++ -std=c++20 -O3 -pthread native/src/main.cpp native/src/outpaint.cpp native/src/preprocess.cpp native/src/segment.cpp native/src/render.cpp native/src/composite.cpp -Inative/src -o dist/haus-icon-worker",
+    "build": "tsc -p tsconfig.build.json && c++ -std=c++20 -O3 -pthread node_modules/@kgx/icons/native/src/*.cpp -Inode_modules/@kgx/icons/native/src -o dist/haus-icon-worker",
     "typecheck": "tsc --noEmit",
     "check": "tsc --noEmit",
     "test": "vitest run test"
+  },
+  "dependencies": {
+    "@kgx/icons": "0.1.0-alpha.5"
   },
   "devDependencies": {
     "@types/node": "^26.6.5",

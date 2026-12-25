@@ -2,7 +2,7 @@
 
 Haus Hub (`@haus/hub`) is the single standalone NestJS server application for Haus. It owns the local home domain, TypeORM/SQLite persistence, native MQTT broker (with HA-compatible discovery and 7-day reboot/stale grace retention), Matter/Zigbee/Thread radio orchestration, Apple Home / HomeKit Secure Video (`@haus/homekit`), Kitsune plugin & integration virtualization (`@haus/kitsune`), managed Docker Apps (`@haus/apps`), and optional NVR storage, streaming, recording, AI activity detection (`@haus/ai`), and host-monitoring (`@haus/servers`) roles.
 
-Home Assistant is strictly an optional external compatibility adapter (`@haus/ha`); the legacy HA appliance container target remains available as an explicit opt-in build target. Media process execution belongs to `@haus/media`, host probes to `@haus/servers`, and icon rendering to `@haus/icons`.
+Home Assistant is strictly an optional external compatibility adapter (`@haus/ha`); the legacy HA appliance container target remains available as an explicit opt-in build target. Media process execution belongs to `@haus/media`, host probes to `@haus/servers`, and icon rendering to `@haus/icons` over `@kgx/icons`.
 
 ## Source development
 

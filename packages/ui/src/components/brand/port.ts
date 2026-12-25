@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-import type { IconAppearance, ResolvedIconStyle, ResolvedIconVariation } from '@haus/icons';
+import type { IconAppearance, ResolvedIconStyle, ResolvedIconVariation } from '@kgx/icons';
 
 export type BrandIconKind =
   'integration' | 'addon' | 'app' | 'hacs' | 'homebridge' | 'scrypted' | 'plugin';
@@ -54,7 +54,7 @@ export interface DecoratedBrandTile {
  * app, add-on, and plugin brand icon tiles across Electron, GPUIX, and mobile.
  */
 export interface BrandIconPort {
-  /** Fast path: server/Hub-rendered or `@haus/icons/node` `IconRenderService`-rendered enclosure tile. */
+  /** Fast path: server/Hub-rendered or host-rendered enclosure tile. */
   resolveTile?(
     kind: BrandIconKind,
     id: string,

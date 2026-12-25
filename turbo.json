@@ -13,7 +13,6 @@
       "dependsOn": [
         "@haus/core#build",
         "@haus/ha#build",
-        "@haus/icons#build",
         "@haus/ui#build",
         "@haus/client#build",
         "@haus/host#build"
