@@ -29,5 +29,5 @@ if(CONFIG_IDF_TARGET_ARCH_RISCV)
   list(FILTER sources EXCLUDE REGEX "^/|\\$<")
   list(TRANSFORM sources PREPEND ${directory}/)
   set_property(SOURCE ${sources} TARGET_DIRECTORY mbedcrypto APPEND PROPERTY
-    COMPILE_OPTIONS "SHELL:-include ${header}")
+    COMPILE_OPTIONS -include ${header}) # SHELL: is only for options of a target
 endif()
