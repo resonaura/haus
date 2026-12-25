@@ -54,12 +54,14 @@ async function* frames(signal: AbortSignal, start = 0, end = Infinity): AsyncGen
     active--;
   }
 }
+/** The camera answers when the check says so, and not before it has seen the wait for it. */
+const answered = Promise.withResolvers<void>();
 class Streams extends HostCameraStreams {
   override hold() {
     return () => {};
   }
   override async *open(_hub: string, _id: string, signal: AbortSignal) {
-    await delay(400, undefined, { signal });
+    await answered.promise;
     yield* frames(signal);
   }
   override openRecording(
@@ -159,6 +161,7 @@ try {
     'Connecting did not retain a snapshot.',
   );
   assert(renderer.getAllText().includes('Connecting to your camera…'));
+  answered.resolve();
   await until(() => presented > 2, 'Live playback did not begin.');
   click('camera-view-events');
   await until(
@@ -215,6 +218,7 @@ try {
     'Shared native timeline: selection, pause retention, timestamp resume, auto-next, paused seek preview and back-to-live passed.',
   );
 } finally {
+  answered.resolve();
   unmount();
   // The renderer is gone by now: drawing would fail, and hide why the check did.
   await until(

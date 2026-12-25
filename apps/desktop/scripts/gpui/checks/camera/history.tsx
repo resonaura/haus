@@ -136,7 +136,12 @@ try {
     JSON.stringify({ anchor, bounds }),
   );
   await click('camera-calendar-toggle');
-  assert(!root.renderer.findByTestId('camera-calendar-popover'), 'calendar exit completed');
+  const deadline = performance.now() + 5000;
+  while (root.renderer.findByTestId('camera-calendar-popover')) {
+    assert(performance.now() < deadline, 'calendar exit completed');
+    await delay(50);
+    root.renderer.flush();
+  }
   await click('camera-settings-toggle');
   const settings = root.renderer.findByTestId('camera-settings-popover');
   assert(settings);

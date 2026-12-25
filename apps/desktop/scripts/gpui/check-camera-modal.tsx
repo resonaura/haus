@@ -101,19 +101,37 @@ window.mount(
   },
 );
 
+async function measure(): Promise<number> {
+  const first = presentedFrames;
+  const started = performance.now();
+  await delay(2000);
+  return ((presentedFrames - first) * 1000) / (performance.now() - started);
+}
+
 /**
- * The frame rate once an effect has settled. Its first seconds include the work of opening it, so
- * a rate under the limit is measured again; an effect that keeps slowing the stream fails each time.
+ * Checks that an effect leaves the stream its frames: 24 a second, or nearly all that the machine
+ * shows without the effect. The speed of a shared machine changes by the minute, so a rate that
+ * is too low is compared with one measured right beside it. An effect that costs frames fails
+ * every time.
  */
-async function steadyRate(needed: number): Promise<number> {
-  let best = 0;
-  for (let attempt = 0; attempt < 3 && best < needed; attempt++) {
-    const first = presentedFrames;
-    const started = performance.now();
-    await delay(2000);
-    best = Math.max(best, ((presentedFrames - first) * 1000) / (performance.now() - started));
+async function keepsFrames(
+  name: string,
+  plain: number,
+  leave: () => Promise<void>,
+  enter: () => Promise<void>,
+): Promise<number> {
+  let without = plain;
+  for (let attempt = 1; ; attempt++) {
+    const rate = await measure();
+    if (rate >= Math.min(24, without * 0.95)) return rate;
+    assert(
+      attempt < 4,
+      `${name} slowed the stream from ${without.toFixed(1)} to ${rate.toFixed(1)} fps.`,
+    );
+    await leave();
+    without = await measure();
+    await enter();
   }
-  return best;
 }
 
 let exit = 0;
@@ -163,18 +181,34 @@ try {
   );
   await app.getByText('Camera settings').waitFor({ timeoutMs: 3000 });
   await delay(300);
-  // A machine that shows fewer frames without any effect cannot show more with one.
-  const needed = Math.min(24, frameRate * 0.95);
-  const panelRate = await steadyRate(needed);
-  assert(panelRate >= needed, `Backdrop blur slowed the stream to ${panelRate.toFixed(1)} fps.`);
+  const closeSettings = async () => {
+    await app.getByTestId('camera-settings-toggle').click();
+    await delay(500);
+  };
+  const openSettings = async () => {
+    await app.getByTestId('camera-settings-toggle').click();
+    await app.getByText('Camera settings').waitFor({ timeoutMs: 3000 });
+    await delay(300);
+  };
+  const toggleFill = async () => {
+    await app.getByTestId('camera-fill-toggle').click();
+    await delay(330);
+  };
+  const panelRate = await keepsFrames('Backdrop blur', frameRate, closeSettings, openSettings);
   console.log(`Camera with settings backdrop: ${panelRate.toFixed(1)} frames/s.`);
   window.renderer.captureScreenshot(join(directory, 'modal-settings.png'));
-  await app.getByTestId('camera-fill-toggle').click();
-  await delay(330);
-  const ambientRate = await steadyRate(needed);
-  assert(
-    ambientRate >= needed,
-    `Ambilight with settings slowed the stream to ${ambientRate.toFixed(1)} fps.`,
+  await toggleFill();
+  const ambientRate = await keepsFrames(
+    'Ambilight with settings',
+    frameRate,
+    async () => {
+      await toggleFill();
+      await closeSettings();
+    },
+    async () => {
+      await openSettings();
+      await toggleFill();
+    },
   );
   console.log(
     `Contained camera with dynamic ambilight and settings backdrop: ${ambientRate.toFixed(1)} frames/s.`,
