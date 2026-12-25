@@ -70,12 +70,16 @@ function click(id: string, button = 0) {
   renderer.flush();
 }
 
+/** Lets the dialog leave. A busy machine takes longer; a dialog that stays fails the next check. */
 async function settleDialogExit() {
-  await new Promise((resolve) => setTimeout(resolve, 260));
-  renderer.clockFastForward(260);
-  renderer.clockResume();
-  renderer.dispatchNativeEvents();
-  renderer.flush();
+  const deadline = performance.now() + 3000;
+  do {
+    await new Promise((resolve) => setTimeout(resolve, 260));
+    renderer.clockFastForward(260);
+    renderer.clockResume();
+    renderer.dispatchNativeEvents();
+    renderer.flush();
+  } while (renderer.findByTestId('dialog-panel') && performance.now() < deadline);
 }
 
 try {

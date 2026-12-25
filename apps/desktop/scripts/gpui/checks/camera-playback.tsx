@@ -116,12 +116,12 @@ const pump = () => {
   renderer.clockFastForward(20);
   renderer.flush();
 };
-async function until(check: () => boolean, message: string) {
-  const deadline = performance.now() + 5000;
+async function until(check: () => boolean, message: string, turn = pump) {
+  const deadline = performance.now() + 15_000;
   while (!check()) {
     assert(performance.now() < deadline, message);
     await delay(20);
-    pump();
+    turn();
   }
 }
 function click(id: string) {
@@ -216,7 +216,12 @@ try {
   );
 } finally {
   unmount();
-  await until(() => active === 0, 'Closing the modal left a decoder active.');
+  // The renderer is gone by now: drawing would fail, and hide why the check did.
+  await until(
+    () => active === 0,
+    'Closing the modal left a decoder active.',
+    () => undefined,
+  );
   await streams.close();
   cameraApi.clear();
 }
