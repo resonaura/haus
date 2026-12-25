@@ -8,6 +8,7 @@ import {
   type PlaybackAudioOptions,
   type PlaybackAudioState,
 } from '../output.js';
+import { LiveDelay } from './delay.js';
 import { AudioTimestamps, readContinuousPcm } from './timing.js';
 
 const SAMPLE_BYTES = 8,
@@ -25,6 +26,7 @@ export class DecodedAudio {
   private reading: Promise<void> = Promise.resolve();
   private disposing?: Promise<void>;
   private pipe?: Readable;
+  private readonly delay = new LiveDelay();
   private readonly queue: PcmFrame[] = [];
   private queued = 0;
   private space?: () => void;
@@ -192,10 +194,18 @@ export class DecodedAudio {
   }
   private normalize(frame: PcmFrame, minimum: number): PcmFrame | undefined {
     if (this.origin === undefined) return undefined;
-    const time = frame.time - this.origin + this.seek;
+    const time = frame.time - this.origin + this.seek + this.delay.value;
     const trim = Math.max(0, Math.round((minimum - time) * RATE));
     if (trim >= frame.samples.byteLength / SAMPLE_BYTES) return undefined;
     return { time: time + trim / RATE, samples: frame.samples.subarray(trim * SAMPLE_BYTES) };
+  }
+
+  /** The time of the device now, and not of its last report. */
+  private deviceTime(output: PcmOutput): number {
+    const clock = output.clock;
+    if (!clock) return this.presented ?? this.seek;
+    if (!this.live) return clock.time;
+    return clock.time + Math.max(0, performance.now() - clock.updatedAt) / 1000;
   }
 
   /** Device initialization overlaps decoding; ordered recordings keep their initial audio. */
@@ -216,16 +226,17 @@ export class DecodedAudio {
     if (this.started || !this.output || this.failed || this.closing) return;
     this.started = true;
     const output = this.output;
+    const start = time + this.delay.value;
     this.starting = (async () => {
       try {
         // Prime a real first packet before starting the hardware clock; an initial audio gap stays silence.
         let first: PcmFrame | undefined;
         while (this.queue.length && !first) {
           const raw = this.shift();
-          if (raw) first = this.normalize(raw, time);
+          if (raw) first = this.normalize(raw, start);
         }
         if (first) await output.write(first);
-        const started = output.start(time);
+        const started = output.start(start);
         // The command and primed PCM may already be running while acknowledgement
         // is pending. Keep feeding that owner so it cannot starve its own clock.
         this.primed = true;
@@ -266,7 +277,13 @@ export class DecodedAudio {
         ) {
           const raw = this.shift();
           if (!raw) break;
-          const frame = this.normalize(raw, output.clock?.time ?? this.presented ?? this.seek);
+          const now = this.deviceTime(output);
+          if (this.live && this.origin !== undefined && output.clock)
+            this.delay.observe(
+              now - (raw.time - this.origin + this.delay.value),
+              performance.now(),
+            );
+          const frame = this.normalize(raw, now);
           if (frame) await output.write(frame);
         }
       } catch {
