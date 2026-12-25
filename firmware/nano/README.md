@@ -59,8 +59,7 @@ Each build preserves ELF, BIN, MAP, partition table, `flash_args`, resolved `sdk
 
 The smallest board sets the limit of every main image. An ESP32-WROOM-32 has 4 MiB of flash with two
 app slots of 1536 KiB (1,572,864 bytes), so that an update never overwrites the running image. Matter
-added about 430,000 bytes to the main image when both were last measured, and has to fit in the same
-slot. That leaves 1,140,000 bytes for a main image, which is `maxBinBytes`. `minOtaHeadroomPct` is
+adds 446,240 bytes to the main image (CI, 2026-12-24) and has to fit in the same slot. That leaves 1,126,000 bytes for a main image, which is `maxBinBytes`. `minOtaHeadroomPct` is
 the free part of the slot of each board at that size.
 
 ## Known limits
