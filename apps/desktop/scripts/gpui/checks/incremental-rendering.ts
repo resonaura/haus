@@ -13,6 +13,7 @@ import { Box, KgxDialog, KgxScrollArea, KgxUiProvider, Pressable, Stack, Text } 
 import { requireGpuiBun } from '../../../src/gpui/bun.js';
 import { HomeWorkspace } from '../../../src/gpui/home/workspace.js';
 import { diffPngs } from './pixels.js';
+import { makeStaticSnapshot, withRoot } from './scene.js';
 
 requireGpuiBun();
 assert(hasNativeTestRenderer, 'GPUIX native test renderer is required for incremental-rendering');
@@ -24,17 +25,6 @@ mkdirSync(SHOT_DIR, { recursive: true });
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const DARK_PREFS = { ...defaults, theme: 'dark' as const };
 const NOOP = (): void => undefined;
-
-function withRoot(
-  size: { width: number; height: number },
-  fn: (ctx: ReturnType<typeof createTestRoot>) => void | Promise<void>,
-): Promise<void> {
-  const root = createTestRoot(size);
-  return Promise.resolve(fn(root)).finally(() => {
-    root.renderer.setIncrementalRendering(null);
-    root.unmount();
-  });
-}
 
 function renderHome(snapshot: ReturnType<typeof createDemoSnapshot>) {
   return createElement(HomeWorkspace, {
@@ -91,19 +81,6 @@ async function checkNoopBatchSuppression(): Promise<void> {
       `[1/5] No-op batch suppression passed: noopBatchCount=${perf.noopBatchCount}, drawCount=${perf.drawCount}`,
     );
   });
-}
-
-function makeStaticSnapshot() {
-  const snap = createDemoSnapshot();
-  return {
-    ...snap,
-    states: snap.states.map((entity) => {
-      if (!entity.attributes || !('effect' in entity.attributes)) return entity;
-      const nextAttrs = { ...entity.attributes };
-      delete nextAttrs.effect;
-      return { ...entity, attributes: nextAttrs };
-    }),
-  };
 }
 
 function makeMutatedSnapshot(base: ReturnType<typeof makeStaticSnapshot>) {

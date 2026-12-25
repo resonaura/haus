@@ -6,8 +6,7 @@ import { createServer } from 'node:http';
 import { dirname, resolve } from 'node:path';
 import { createElement, useCallback, useState } from 'react';
 import sharp from 'sharp';
-import { createTestRoot, hasNativeTestRenderer } from '@kgx/react/testing';
-import { createDemoSnapshot } from '@haus/ha/view/demo/snapshot';
+import { hasNativeTestRenderer } from '@kgx/react/testing';
 import { defaults } from '@haus/ha/view/preferences';
 import { HAUS_CONTENT_HOST } from '@haus/ui/gpui';
 import { px } from '@kgx/ir';
@@ -17,6 +16,7 @@ import { homeDashboard } from '@haus/client/home';
 import { CameraSnapshotWorker } from '@haus/media/camera';
 import { HomeWorkspace } from '../../../src/gpui/home/workspace.js';
 import { diffPngs } from './pixels.js';
+import { makeStaticSnapshot, withRoot } from './scene.js';
 
 requireGpuiBun();
 assert(hasNativeTestRenderer, 'GPUIX native test renderer is required for scroll-incremental');
@@ -41,30 +41,6 @@ async function makeSolidPngBuffer(r: number, g: number, b: number): Promise<Buff
 async function makeSolidPngDataUrl(r: number, g: number, b: number): Promise<string> {
   const buf = await makeSolidPngBuffer(r, g, b);
   return `data:image/png;base64,${buf.toString('base64')}`;
-}
-
-function makeStaticSnapshot() {
-  const snap = createDemoSnapshot();
-  return {
-    ...snap,
-    states: snap.states.map((entity) => {
-      if (!entity.attributes || !('effect' in entity.attributes)) return entity;
-      const nextAttrs = { ...entity.attributes };
-      delete nextAttrs.effect;
-      return { ...entity, attributes: nextAttrs };
-    }),
-  };
-}
-
-function withRoot(
-  size: { width: number; height: number },
-  fn: (ctx: ReturnType<typeof createTestRoot>) => void | Promise<void>,
-): Promise<void> {
-  const root = createTestRoot(size);
-  return Promise.resolve(fn(root)).finally(() => {
-    root.renderer.setIncrementalRendering(null);
-    root.unmount();
-  });
 }
 
 async function checkScrollSubtreeReplayAndStickyAndWorker(): Promise<void> {
