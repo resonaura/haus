@@ -4,8 +4,8 @@
     "main-esp32": {
       "product": "nano",
       "chip": "esp32",
-      "maxBinBytes": 1140000,
-      "minOtaHeadroomPct": 27,
+      "maxBinBytes": 1126000,
+      "minOtaHeadroomPct": 28,
       "maxStaticDramBytes": 62000,
       "maxStaticIramBytes": 100000,
       "maxBssBytes": 42000,
@@ -31,8 +31,8 @@
     "main-esp32s3": {
       "product": "nano",
       "chip": "esp32s3",
-      "maxBinBytes": 1140000,
-      "minOtaHeadroomPct": 72,
+      "maxBinBytes": 1126000,
+      "minOtaHeadroomPct": 73,
       "maxStaticDiramBytes": 170000,
       "maxBssBytes": 68000,
       "runtimeTargets": {
@@ -57,8 +57,8 @@
     "main-esp32p4": {
       "product": "mini",
       "chip": "esp32p4",
-      "maxBinBytes": 1140000,
-      "minOtaHeadroomPct": 81,
+      "maxBinBytes": 1126000,
+      "minOtaHeadroomPct": 82,
       "maxStaticDiramBytes": 160000,
       "maxBssBytes": 66000,
       "runtimeTargets": {
@@ -75,8 +75,8 @@
     "main-c6-esp32p4": {
       "product": "mini",
       "chip": "esp32p4",
-      "maxBinBytes": 1140000,
-      "minOtaHeadroomPct": 81,
+      "maxBinBytes": 1126000,
+      "minOtaHeadroomPct": 82,
       "maxStaticDiramBytes": 160000,
       "maxBssBytes": 66000,
       "runtimeTargets": {
