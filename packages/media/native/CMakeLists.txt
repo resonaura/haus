@@ -21,6 +21,9 @@ FetchContent_Declare(miniaudio
   URL https://codeload.github.com/mackron/miniaudio/tar.gz/refs/tags/0.11.25
   URL_HASH SHA256=b900edcffe979816e2560a0580b9b1216d674b4f17fbadeca8f777a7f8ab0274
   DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+  # A connection that goes quiet is given up and tried again; without this it is waited for forever.
+  INACTIVITY_TIMEOUT 30
+  TIMEOUT 300
   SOURCE_SUBDIR haus-device-only
 )
 FetchContent_MakeAvailable(miniaudio)
@@ -135,6 +138,8 @@ set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(
   glaze
   URL https://github.com/stephenberry/glaze/archive/refs/tags/v4.4.2.tar.gz
+  INACTIVITY_TIMEOUT 30
+  TIMEOUT 300
   DOWNLOAD_EXTRACT_TIMESTAMP TRUE
 )
 FetchContent_Declare(

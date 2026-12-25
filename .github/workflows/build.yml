@@ -246,6 +246,7 @@ jobs:
             pkg-config libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
             libxcb1-dev libasound2-dev libfontconfig1-dev libssl-dev libvulkan-dev
       - name: Check native addon and compile the executable
+        timeout-minutes: 15
         env:
           EXPECTED_ARCH: ${{ matrix.arch }}
           EXPECTED_MACHO: ${{ matrix.macho }}
