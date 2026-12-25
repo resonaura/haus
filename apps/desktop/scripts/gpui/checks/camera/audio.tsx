@@ -246,7 +246,7 @@ async function recordingCadence() {
 }
 try {
   await until(() => model.ready && audible(0), 'Live audio did not reach the native output');
-  await steadily(3, liveCadence);
+  await steadily(6, liveCadence);
   const opened = players.length,
     cursor = telemetry.length;
   await app.getByTestId('camera-mute-toggle').click();
