@@ -29,6 +29,7 @@ const TOGETHER: readonly string[] = [
   'gpui/checks/audio-3d.tsx',
   'gpui/checks/brand-icon-stability.tsx',
   'gpui/checks/brand-integrations-discovery.ts',
+  'gpui/checks/camera-playback.tsx',
   'gpui/checks/camera/history.tsx',
   'gpui/checks/camera/live-recovery.tsx',
   'gpui/checks/camera/presentation.tsx',
@@ -37,16 +38,21 @@ const TOGETHER: readonly string[] = [
   'gpui/checks/camera/select.tsx',
   'gpui/checks/camera/settings.tsx',
   'gpui/checks/camera/thumbnail.tsx',
+  'gpui/checks/camera/width.ts',
   'gpui/checks/charts.tsx',
   'gpui/checks/config-flow-stability.tsx',
   'gpui/checks/feedback.tsx',
+  'gpui/checks/incremental-rendering.ts',
   'gpui/checks/light-control.tsx',
+  'gpui/checks/media-and-intercom.tsx',
   'gpui/checks/modal-backdrop-occlusion.ts',
   'gpui/checks/native-leaves.tsx',
   'gpui/checks/onboarding-flow.tsx',
   'gpui/checks/remotes.tsx',
+  'gpui/checks/scroll-incremental.ts',
   'gpui/checks/select-layout.tsx',
   'gpui/checks/setup-and-repairs-flows.ts',
+  'gpui/checks/topbar-and-sticky-dock.ts',
   'gpui/statistics.tsx',
 ];
 const ALONE: readonly string[] = [
@@ -63,28 +69,6 @@ const WAITING: Readonly<
     fault: 'opengl',
     says: 'macOS CGLChoosePixelFormat failed (10002)',
     when: 'on a virtual Mac',
-  },
-  'gpui/checks/camera-playback.tsx': { fault: 'percent', says: 'Recording did not start.' },
-  'gpui/checks/camera/width.ts': {
-    fault: 'width',
-    says: 'Expected the camera card to match the cards at 740px',
-  },
-  'gpui/checks/incremental-rendering.ts': {
-    fault: 'scrollbar',
-    says: 'Expected background HomeWorkspace replay on a caret move in the modal',
-  },
-  'gpui/checks/media-and-intercom.tsx': {
-    fault: 'segments',
-    says: 'Missing receiver-master-enable in GPUIX',
-  },
-  'gpui/checks/topbar-and-sticky-dock.ts': {
-    fault: 'culled',
-    says: 'Expected horizontal HomeCategoryDock to auto-scroll toward Servers pill',
-    when: 'the machine is slow',
-  },
-  'gpui/checks/scroll-incremental.ts': {
-    fault: 'scrollbar',
-    says: 'Expected 1 draw per wheel step',
   },
 };
 const LANES = 3;

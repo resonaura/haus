@@ -198,7 +198,8 @@ In this order.
 
 1. Real devices: everything that is `HIL_REQUIRED` (B3).
 2. The baseline has no pictures and traces from before the work (01.5), and cannot get them now.
-3. Five checks of the native desktop wait for KGX: `WAITING` in `apps/desktop/scripts/checks/headless.ts`.
+3. One check of the native desktop, WebGL on a virtual Mac, waits for KGX: `WAITING` in
+   `apps/desktop/scripts/checks/headless.ts`.
 
 Done since the last list: alpha.4 and alpha.5, whose glass, drafts and icon engine replace what Haus had
 of its own; TVs and consoles

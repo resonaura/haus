@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Copyright © 2026 Andrii Vynohradov. */
 
-/** KGX 0.1.0-alpha.4: WebGL asks macOS for a graphics card, and a virtual Mac has none for OpenGL. */
+/** KGX 0.1.0-alpha.5: WebGL asks macOS for a graphics card, and a virtual Mac has none for OpenGL. */
 import { createNativeCanvas } from '@kgx/renderer-canvas';
 
 let reason = '';
