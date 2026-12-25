@@ -4,7 +4,7 @@
 
 ## Waiting for KazumiGX
 
-These checks fail through a fault of KazumiGX 0.1.0-alpha.5. Each fault has a small program in `apps/desktop/scripts/gpui/faults` that exits with 1 while the fault is there: `bun --preload ./scripts/checks/engine.ts --conditions=development scripts/gpui/faults/<fault>.ts`. A waiting check still runs; any other failure, or a pass, fails the run.
+These checks fail through a fault of KazumiGX 0.1.0-alpha.6. Each fault has a small program in `apps/desktop/scripts/gpui/faults` that exits with 1 while the fault is there: `bun --preload ./scripts/checks/engine.ts --conditions=development scripts/gpui/faults/<fault>.ts`. A waiting check still runs; any other failure, or a pass, fails the run.
 
 | Fault    | What happens                                                                         | In Haus               | Waiting                                    |
 | -------- | ------------------------------------------------------------------------------------ | --------------------- | ------------------------------------------ |

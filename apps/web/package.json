@@ -23,8 +23,8 @@
     "@haus/ha": "workspace:*",
     "@haus/host": "workspace:*",
     "@haus/ui": "workspace:*",
-    "@kgx/ir": "0.1.0-alpha.5",
-    "@kgx/ui": "0.1.0-alpha.5",
+    "@kgx/ir": "0.1.0-alpha.6",
+    "@kgx/ui": "0.1.0-alpha.6",
     "hls.js": "^1.7.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

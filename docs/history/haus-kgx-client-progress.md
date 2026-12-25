@@ -15,10 +15,10 @@ Statuses: `TODO`, `IN_PROGRESS`, `IMPLEMENTED_UNVERIFIED` (written, never run on
 | HAUS       | `feat/universal-clients` | Merged into `main` on 2026-12-23 |
 | KGX        | `feat/adaptive-clients`  | Merged into `main` on 2026-12-23 |
 
-HAUS uses KGX `0.1.0-alpha.4`, which was published from `8530522` on 2026-12-24 with all 44 packages,
-after a green CI of `main`. It installs from the lockfile, without packed packages. It brings the
-fixes for a phone that alpha.3 lacked, hover and targets of 48 dp on Android, the mouse of filled
-children, text that follows the size a person has set in the browser, and pictures of a window.
+HAUS uses KGX `0.1.0-alpha.6`, which was published from `94d08b3b` on 2026-12-25. It installs from the
+lockfile, without packed packages. Its glass, drafts and icon engine replace what Haus had of its own,
+and it repairs every fault that checks of the native desktop waited for but one. Its engine can end the
+process with `invalid SlotMap key`: KGX `d5583c3b` repairs that, and no release has it yet.
 Checks that drive a window off the screen need an engine that is not published:
 `.github/actions/headless` builds it from the tag once for each version.
 
@@ -201,7 +201,7 @@ In this order.
 3. One check of the native desktop, WebGL on a virtual Mac, waits for KGX: `WAITING` in
    `apps/desktop/scripts/checks/headless.ts`.
 
-Done since the last list: alpha.4 and alpha.5, whose glass, drafts and icon engine replace what Haus had
+Done since the last list: alpha.4 and alpha.6, whose glass, drafts and icon engine replace what Haus had
 of its own; TVs and consoles
 ([screens.md](../architecture/clients/screens.md), [older.md](../architecture/clients/older.md)); a
 clean clone in CI (E14); a hub that is set up without `HAUS_HUB_ID` and `HAUS_HOME_ID` gets names of
