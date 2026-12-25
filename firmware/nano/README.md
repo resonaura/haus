@@ -22,6 +22,8 @@ Dev-only shared embedded firmware and tooling for Haus Nano (`wroom`, `s3`) and 
 | `components/{sha256,clock,storage,partition,automation,rules}` | Shared C11 streaming SHA-256 A/B snapshots bound to `state` partition, NVS safe init, monotonic/DST clock, compact/standard tagged-union automation       |
 | `components/{metrics,capabilities,pool,hbus,protocols}`        | Heap/stack/degradation telemetry, dynamic `haus.caps.v1` JSON, zero-malloc commissioning pool & streaming JSON, Mini HBus/watchdog, HAP/HTTP/Matter gates |
 | `targets/nano-{main,net,rcp,recovery}`                         | Main controller (ESP32/S3/P4), ESP-Hosted slave (C5/C6), H2 Spinel RCP, diagnostic recovery                                                               |
+| `targets/hosted.cmake`, `targets/nano-main/hosted.cpp`         | The ESP-Hosted messages an ESP32-P4 exchanges with its coprocessor, in place of the table of all of them (images without Matter)                          |
+| `targets/near/`                                                | Short calls from flash code to ROM and IRAM; `tools/near.ts` refuses an image whose IRAM code uses them (images without Matter)                           |
 | `targets/*.lock`                                               | Component registry digests for each target                                                                                                                |
 | `tools/`                                                       | CLI, build script, SDK bootstrap, performance budget gate, ESP32/S3 QEMU check, and 4-board simulated OTA smoke test                                      |
 

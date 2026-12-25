@@ -200,8 +200,11 @@ CONFIG_HTTPD_WS_PRE_HANDSHAKE_CB_SUPPORT=y
 CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024
 EOF
   cat > main/CMakeLists.txt <<'EOF'
+if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/near.lf")
+  set(haus_fragments LDFRAGMENTS near.lf)
+endif()
 file(GLOB haus_native "${CMAKE_CURRENT_LIST_DIR}/native/*.cpp" "${CMAKE_CURRENT_LIST_DIR}/native/*.c")
-idf_component_register(SRCS "main.c" "matter.cpp" ${haus_native} INCLUDE_DIRS "." "net" "kitsune" "pqca")
+idf_component_register(SRCS "main.c" "matter.cpp" ${haus_native} INCLUDE_DIRS "." "net" "kitsune" "pqca" ${haus_fragments})
 target_compile_options(${COMPONENT_LIB} PRIVATE -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-inline-small-functions $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>)
 EOF
   if [ "$matter" != 1 ]; then
@@ -216,10 +219,17 @@ CONFIG_MBEDTLS_SSL_KEEP_PEER_CERTIFICATE=n
 EOF
     # The Matter SDK may format floats and use any part of mbedTLS, so its images keep both whole.
     cp "$nano/profiles/mbedtls.h" main/
+    cp "$nano/targets/near/near.h" "$nano/targets/near/near.S" "$nano/targets/near/near.lf" main/
+    cp "$nano/targets/near/near.cmake" .
     cat >> main/CMakeLists.txt <<'EOF'
-target_sources(${COMPONENT_LIB} PRIVATE "libc.cpp")
+target_sources(${COMPONENT_LIB} PRIVATE "libc.cpp" "near.S")
 target_link_libraries(${COMPONENT_LIB} INTERFACE "-u _printf_float" "-u _scanf_float")
 EOF
+    if [ "$chip" = esp32p4 ]; then
+      # Target wake times are only negotiated on request, and nothing here asks for them.
+      echo 'CONFIG_ESP_HOSTED_HOST_FEAT_WIFI_EXT_ITWT=n' >> sdkconfig.defaults
+      cp "$nano/targets/hosted.cmake" .
+    fi
   fi
   if [ "$trust" = protected ]; then
     echo 'target_compile_definitions(${COMPONENT_LIB} PRIVATE HAUS_PROD_BUILD=1)' >> main/CMakeLists.txt
@@ -367,7 +377,10 @@ if [ "$role" = main ] && [ "$matter" = 1 ]; then
 fi
 if [ "$role" = main ]; then
   node "$root/firmware/nano/tools/timing.ts" "build/$image.elf" "$(command -v "$prefix-objdump")"
-  if [ "$matter" != 1 ]; then node "$root/firmware/nano/tools/floats.ts" "build/$image.elf"; fi
+  if [ "$matter" != 1 ]; then
+    node "$root/firmware/nano/tools/floats.ts" "build/$image.elf"
+    node "$root/firmware/nano/tools/near.ts" "build/$image.elf" "$(command -v "$prefix-objdump")"
+  fi
 fi
 if [ "$role" = net ]; then
   "$prefix-nm" build/"$image.elf" > build/"$image.syms"

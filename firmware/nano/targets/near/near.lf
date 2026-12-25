@@ -1,0 +1,8 @@
+# The linker puts functions without literals at the end of the text, past the 512 KB that a call
+# of Xtensa reaches from the start, where the rest of this code was. Its own place keeps it whole.
+if IDF_TARGET_ARCH_XTENSA = y:
+    [mapping:haus_main]
+    archive: libmain.a
+    entries:
+        * (default);
+            text->flash_text SURROUND(haus_main)
