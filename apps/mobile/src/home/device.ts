@@ -3,8 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { AppState, Platform, useColorScheme, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets, type EdgeInsets } from 'react-native-safe-area-context';
-import { NativeAdaptiveSource, nativePortal } from '@kgx/renderer-mobile';
-import { MOBILE_HOST } from '../platform/glass';
+import { NativeAdaptiveSource, nativePortal, REACT_NATIVE_HOST } from '@kgx/renderer-mobile';
 
 /** The bar of tabs may dip 12 points below the safe area, as on an iPhone. Android's own bar is there. */
 const BAR_DIP = 12;
@@ -27,14 +26,11 @@ export function useDevice() {
     source.setSafeArea(insets);
     return source;
   });
-  // It listens only while a screen does. A keyboard that closes between two screens would stay
-  // open for it, and the bar of tabs hidden.
-  useEffect(() => adaptive.subscribe(() => undefined), [adaptive]);
   const systemTheme = useColorScheme() === 'light' ? ('light' as const) : ('dark' as const);
   useLayoutEffect(() => adaptive.setSafeArea(insets), [adaptive, insets]);
   return useMemo(
     () => ({
-      host: MOBILE_HOST,
+      host: REACT_NATIVE_HOST,
       portal: nativePortal,
       adaptive,
       viewportSize: { width, height },

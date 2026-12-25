@@ -15,10 +15,10 @@ Statuses: `TODO`, `IN_PROGRESS`, `IMPLEMENTED_UNVERIFIED` (written, never run on
 | HAUS       | `feat/universal-clients` | Merged into `main` on 2026-12-23 |
 | KGX        | `feat/adaptive-clients`  | Merged into `main` on 2026-12-23 |
 
-HAUS uses KGX `0.1.0-alpha.4`, which was published from `8530522` on 2026-12-24 with all 44 packages,
-after a green CI of `main`. It installs from the lockfile, without packed packages. It brings the
-fixes for a phone that alpha.3 lacked, hover and targets of 48 dp on Android, the mouse of filled
-children, text that follows the size a person has set in the browser, and pictures of a window.
+HAUS uses KGX `0.1.0-alpha.6`, which was published from `94d08b3b` on 2026-12-25. It installs from the
+lockfile, without packed packages. Its glass, drafts and icon engine replace what Haus had of its own,
+and it repairs every fault that checks of the native desktop waited for. Its engine can end the
+process with `invalid SlotMap key`: KGX `d5583c3b` repairs that, and no release has it yet.
 Checks that drive a window off the screen need an engine that is not published:
 `.github/actions/headless` builds it from the tag once for each version.
 
@@ -198,13 +198,9 @@ In this order.
 
 1. Real devices: everything that is `HIL_REQUIRED` (B3).
 2. The baseline has no pictures and traces from before the work (01.5), and cannot get them now.
-3. Five checks of the native desktop wait for KGX: `WAITING` in `apps/desktop/scripts/checks/headless.ts`.
-4. A release of KGX after alpha.4 for what is on its `main`: long lists, the writing direction of KGX
-   Native, ports from GPUI, the compositor. It should also take over what Haus draws by itself on phones
-   for now (`apps/mobile/modules/haus-glass`): lists that fade at their ends, blur that grows, the
-   lens on Android, the tint above the blur, and the place of the tab bar over Android's own bar.
 
-Done since the last list: alpha.4; TVs and consoles
+Done since the last list: alpha.4 and alpha.6, whose glass, drafts and icon engine replace what Haus had
+of its own; TVs and consoles
 ([screens.md](../architecture/clients/screens.md), [older.md](../architecture/clients/older.md)); a
 clean clone in CI (E14); a hub that is set up without `HAUS_HUB_ID` and `HAUS_HOME_ID` gets names of
 its own, and an old one keeps its own (`4141813a`); one home engine in the desktop as well

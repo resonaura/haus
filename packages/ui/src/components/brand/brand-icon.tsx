@@ -11,7 +11,7 @@ import {
   DEFAULT_ICON_STYLE,
   resolveIconStyle,
   type ResolvedIconStyle,
-} from '@haus/icons';
+} from '@kgx/icons';
 import { pct, px } from '@kgx/ir';
 import { useKgxUi } from '@kgx/ui';
 import { Box } from '@kgx/ui';
@@ -232,7 +232,7 @@ function areBrandIconPropsEqual(prev: BrandIconProps, next: BrandIconProps): boo
  * Unified `@haus/icons` continuous-supercircle (`266.24/1024`, `tileFraction = 0.9`)
  * brand icon shared across Electron, GPUIX, and mobile.
  *
- * - Resolves Hub / `@haus/icons/node` (`IconRenderService` + C++20 `haus-icon-worker`)
+ * - Resolves Hub / `@haus/icons/node` (`HausIconService` + C++20 `haus-icon-worker`)
  *   rendered enclosure tiles through `HausUiProvider.brandIcons`.
  * - Preserves exact Electron CSS container sizing when `size` is omitted on DOM.
  * - Matches Electron's `.brand-icon-tile` alpha-following drop-shadow on both DOM

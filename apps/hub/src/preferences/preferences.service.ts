@@ -12,7 +12,7 @@ import {
   sanitizeSavedMediaRoutes,
 } from '@haus/core/media';
 import { sanitizeRemotes } from '@haus/core/remote';
-import { isIconAppearance, isIconTintColor, isIconVariation } from '@haus/icons';
+import { isIconAppearance, isIconTintColor, isIconVariation } from '@kgx/icons';
 import { CATALOG_TRANSACTIONS } from '../storage/storage.module.js';
 import { SharedConfigEntity } from '../storage/entities/domains.js';
 import type { Transactions } from '../storage/transactions.js';

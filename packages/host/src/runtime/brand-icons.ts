@@ -19,8 +19,9 @@ import {
   type IconAppearance,
   type ResolvedIconStyle,
   type ResolvedIconVariation,
-} from '@haus/icons';
-import { createNodeBrandLocalLookup, encodePngRgba, IconRenderService } from '@haus/icons/node';
+} from '@kgx/icons';
+import { encodePngRgba } from '@kgx/icons/node';
+import { createNodeBrandLocalLookup, HausIconService } from '@haus/icons/node';
 
 export interface HostBrandTileStyle {
   readonly appearance: IconAppearance;
@@ -72,18 +73,18 @@ export function resolveHostBrandCacheRoot(): string {
   return join(tmpdir(), 'haus-brand-icons');
 }
 
-let sharedRenderService: IconRenderService | null = null;
+let sharedRenderService: HausIconService | null = null;
 const sharedSourceCache = new BrandIconCache(1200);
 const sharedLocalLookup = createNodeBrandLocalLookup({});
 
 /**
- * Shared Node/Bun `@haus/icons/node` `IconRenderService` backed by the native C++20
+ * Shared Node/Bun `HausIconService` backed by the native C++20
  * `haus-icon-worker` (with automatic TS fallback) and persistent `VersionedIconCache`.
  */
-export function getHostIconRenderService(): IconRenderService {
+export function getHostIconRenderService(): HausIconService {
   if (!sharedRenderService) {
     const cpus = availableParallelism();
-    sharedRenderService = new IconRenderService({
+    sharedRenderService = new HausIconService({
       cacheRoot: resolveHostBrandCacheRoot(),
       tileSize: 256,
       concurrency: cpus <= 4 ? 2 : 6,

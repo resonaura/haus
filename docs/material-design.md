@@ -5,13 +5,13 @@ References: Apple HIG [Materials](https://developer.apple.com/design/human-inter
 ## Native window & analytical Liquid Glass surfaces
 
 - **Native shell materials:** macOS uses native `NSGlassEffectView` where supported (vibrancy fallback on earlier versions); Windows uses native acrylic/blur; Linux enables sidebar transparency only when the active desktop compositor reports blur enabled (GNOME YuzuOS / Blur my Shell, KDE KWin Blur, Hyprland).
-- **Analytical 9-slice rim lighting:** Cards, modals, dialogs, floating docks, popovers, tabs, and circular controls share the exact continuous-corner superellipse SDF specular crest and 8pt inner diffuse bloom from `@haus/icons` (`components/ui/glass-rim-lighting.ts` + `styles/design/_glass-rim.scss`). Rim overlays stay subtle and translucent (`0.48–0.76` resting opacity) so contours frame glass surfaces without harsh glare.
+- **Analytical 9-slice rim lighting:** Cards, modals, dialogs, floating docks, popovers, tabs, and circular controls share the exact continuous-corner superellipse SDF specular crest and 8pt inner diffuse bloom from `@kgx/icons` (`components/ui/glass-rim-lighting.ts` + `styles/design/_glass-rim.scss`). Rim overlays stay subtle and translucent (`0.48–0.76` resting opacity) so contours frame glass surfaces without harsh glare.
 - **Color- and effect-adaptive contours:** Active device tiles (`.accessory-tile.is-active`) and active device controller modals (`.haus-device-modal[data-active]`) apply the 9-slice `--glass-rim-card` / `--glass-rim-panel` texture as an alpha mask (`-webkit-mask-box-image` / `mask-border`). Its luminous fill adapts smoothly to `--device-color` (cross-fading via `@property --device-color`) and, when a light effect (`[data-light-effect]`) is active, blends `--effect-c1`, `--effect-c2`, and `--effect-c3` with synchronized zero-translation rim animations (`flicker`, `pulse`, `rainbow`, `aurora`, `wave`, `sparkle`, `beat`).
 - **Continuous geometry:** `styles/materials.scss` defines shared continuous-corner tokens (`corner-shape: superellipse(1.4)` with rounded-corner fallback), concentric inset radii, and accessibility overrides (`prefers-reduced-motion`, `prefers-reduced-transparency`, `prefers-contrast`, `forced-colors`).
 
 ## Brand & integration icons
 
-- `@haus/icons` renders unified squircle/superellipse brand tiles through a persistent C++20 worker (`haus-icon-worker`, transparent TypeScript fallback) with versioned cache invalidation across Hub and Desktop.
+- `@kgx/icons`, set up by `@haus/icons`, renders unified squircle/superellipse brand tiles through a persistent C++20 worker (`haus-icon-worker`, transparent TypeScript fallback) with versioned cache invalidation across Hub and Desktop.
 - Vector artwork stays vector; bitmap separation runs at bounded source resolution (`<= 1024 px`) with distinct plate, rim, and foreground silhouette lighting.
 
 ## Home layout, tiles and radar discovery

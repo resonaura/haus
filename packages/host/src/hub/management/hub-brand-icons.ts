@@ -11,7 +11,7 @@ import {
   validateBrandIconInput,
   type BrandIconHint,
 } from '@haus/core/brands';
-import { isIconAppearance, resolveIconTintColor } from '@haus/icons';
+import { isIconAppearance, resolveIconTintColor } from '@kgx/icons';
 import type { BrandIconTileResult, BrandIconTileStyle, NativeEvent } from '../../types.js';
 
 export type { BrandIconHint };

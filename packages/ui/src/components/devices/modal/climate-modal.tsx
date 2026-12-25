@@ -3,7 +3,7 @@
 import { colorToken, corners, insets, pct, px, rgba } from '@kgx/ir';
 import { SolidMaterial } from '@kgx/ir';
 import { Box, KgxSegmentedControl, KgxSlider, Pressable, Row, Select, Stack, Text } from '@kgx/ui';
-import { useSliderDraft } from '../../../controls/use-gesture-draft.js';
+import { useSliderDraft } from '@kgx/ui';
 import { UiIcon } from '../../icon.js';
 import { DeviceModalSurfaceCard, DevicePresetPills } from './surfaces.js';
 

@@ -250,7 +250,7 @@ async function verifyWorkspaceViews(mode: 'dark' | 'light'): Promise<void> {
       }),
     );
 
-    // Wait for @haus/icons/node IconRenderService (C++20 worker) + Skia shadow compositing.
+    // Wait for HausIconService (C++20 worker) + Skia shadow compositing.
     for (let i = 0; i < 6; i += 1) {
       await sleep(300);
       renderer.flush();

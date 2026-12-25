@@ -1,5 +1,0 @@
-{
-  "platforms": ["apple", "android"],
-  "apple": { "modules": ["HausGlassModule"], "podspecPath": "ios/HausGlass.podspec" },
-  "android": { "modules": ["app.haus.mobile.glass.HausGlassModule"] }
-}

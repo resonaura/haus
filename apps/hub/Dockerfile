@@ -12,7 +12,8 @@ RUN npm install --global pnpm@11.22.0 --ignore-scripts --no-audit --no-fund \
     && pnpm config set package-import-method copy --location=global
 WORKDIR /workspace
 # Copy workspace manifests first so pnpm install and native builds stay cached across source edits.
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+# .npmrc points @kgx/* at the KazumiGX registry.
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 COPY packages/homekit/package.json ./packages/homekit/
 COPY packages/icons/package.json ./packages/icons/
 COPY packages/ipc/package.json ./packages/ipc/
@@ -40,6 +41,8 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm-store \
     && pnpm --filter @haus/hub deploy --legacy --prod /prod/hub \
     && node --input-type=module -e "import { createRequire } from 'node:module'; const db = createRequire('/prod/hub/package.json')('better-sqlite3')(':memory:'); db.close();" \
     && pnpm install --frozen-lockfile --ignore-scripts --offline --prod=false --filter haus --filter @haus/hub...
+# The C++ icon worker comes with @kgx/icons; another stage compiles it.
+RUN cp -RL packages/icons/node_modules/@kgx/icons/native /icon-worker
 COPY packages/homekit ./packages/homekit
 COPY packages/icons ./packages/icons
 COPY packages/ipc ./packages/ipc
@@ -100,15 +103,15 @@ WORKDIR /src
 COPY packages/media/native ./native
 COPY packages/kitsune/src/vendors/native/tuya/cpp ./packages/kitsune/src/vendors/native/tuya/cpp
 COPY packages/ai/native ./packages/ai/native
-COPY packages/icons/native ./packages/icons/native
+COPY --from=shared-packages /icon-worker ./icon-worker
 RUN cmake -S native -B build -DCMAKE_BUILD_TYPE=Release -DOPENSSL_ROOT_DIR=/usr -DKITSUNE_NATIVE_DIR=/src/packages/kitsune/src/vendors/native/tuya/cpp \
     && cmake --build build --parallel 2 \
     && ctest --test-dir build -L haus --output-on-failure
 RUN HAUS_ORT_DIR=/opt/onnxruntime cmake -S packages/ai/native -B build-vision -DCMAKE_BUILD_TYPE=Release \
     && cmake --build build-vision --target haus-vision-worker haus-vision-test --parallel 2 \
     && ./build-vision/haus-vision-test
-RUN cmake -S packages/icons/native -B build-icons -DCMAKE_BUILD_TYPE=Release \
-    && cmake --build build-icons --target haus-icon-worker --parallel 2
+RUN cmake -S icon-worker -B build-icons -DCMAKE_BUILD_TYPE=Release \
+    && cmake --build build-icons --target kgx-icon-worker --parallel 2
 
 FROM shared-packages AS media-verification
 COPY --from=camera-media-builder /src/build/haus-camera-media /usr/local/bin/haus-camera-media
@@ -201,7 +204,7 @@ COPY --from=camera-media-builder /opt/onnxruntime/lib/libonnxruntime* /usr/local
 COPY --from=camera-media-builder /src/build/haus-camera-media /usr/local/bin/haus-camera-media
 COPY --from=camera-media-builder /src/build/haus-media-output /usr/local/bin/haus-media-output
 COPY --from=camera-media-builder /src/build-vision/haus-vision-worker /usr/local/bin/haus-vision-worker
-COPY --from=camera-media-builder /src/build-icons/haus-icon-worker /usr/local/bin/haus-icon-worker
+COPY --from=camera-media-builder /src/build-icons/kgx-icon-worker /usr/local/bin/haus-icon-worker
 RUN ldconfig && chmod 755 /usr/local/bin/haus-camera-media /usr/local/bin/haus-media-output /usr/local/bin/haus-vision-worker /usr/local/bin/haus-icon-worker /usr/local/bin/uv
 RUN node --input-type=module -e "import { NativeCoreBridge } from './dist/platform/native.js'; const snap = new NativeCoreBridge().snapshot(); if (!snap.loaded || snap.abiVersion !== 1 || !snap.addonPath?.startsWith('/app/')) throw new Error('haus_native.node missing from /app: ' + JSON.stringify(snap));" \
     && node dist/cli/catalog.js seed --out-dir /opt/ha-catalog-seed \

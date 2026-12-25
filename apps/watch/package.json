@@ -6,6 +6,6 @@
   "type": "module",
   "description": "The apps for a wrist: the shared core in Swift and the app for Wear OS. The app for Apple Watch is in apps/mobile/targets.",
   "dependencies": {
-    "@kgx/watch": "0.1.0-alpha.4"
+    "@kgx/watch": "0.1.0-alpha.6"
   }
 }

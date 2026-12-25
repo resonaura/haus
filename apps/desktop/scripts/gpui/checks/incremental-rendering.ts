@@ -13,6 +13,7 @@ import { Box, KgxDialog, KgxScrollArea, KgxUiProvider, Pressable, Stack, Text } 
 import { requireGpuiBun } from '../../../src/gpui/bun.js';
 import { HomeWorkspace } from '../../../src/gpui/home/workspace.js';
 import { diffPngs } from './pixels.js';
+import { makeStaticSnapshot, withRoot } from './scene.js';
 
 requireGpuiBun();
 assert(hasNativeTestRenderer, 'GPUIX native test renderer is required for incremental-rendering');
@@ -24,17 +25,6 @@ mkdirSync(SHOT_DIR, { recursive: true });
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const DARK_PREFS = { ...defaults, theme: 'dark' as const };
 const NOOP = (): void => undefined;
-
-function withRoot(
-  size: { width: number; height: number },
-  fn: (ctx: ReturnType<typeof createTestRoot>) => void | Promise<void>,
-): Promise<void> {
-  const root = createTestRoot(size);
-  return Promise.resolve(fn(root)).finally(() => {
-    root.renderer.setIncrementalRendering(null);
-    root.unmount();
-  });
-}
 
 function renderHome(snapshot: ReturnType<typeof createDemoSnapshot>) {
   return createElement(HomeWorkspace, {
@@ -52,6 +42,15 @@ const MODAL_BRANDS =
   'Home Assistant Core|HACS Community|Homebridge Hub|Hue Bridge Pro|Aqara Zigbee 3.0|Matter Thread Border|Scrypted NVR Camera|Lutron Caseta|Shelly Gen3 Local|UniFi Protect|ESPHome Native|MQTT Broker'.split(
     '|',
   );
+
+/** Waits until what React was just asked to show has reached the engine. */
+async function rendered({
+  renderer,
+}: Pick<ReturnType<typeof createTestRoot>, 'renderer'>): Promise<void> {
+  for (let pass = 0; pass < 400 && !renderer.getPerfMetrics().applyBatchCount; pass += 1) {
+    await sleep(5);
+  }
+}
 
 async function checkNoopBatchSuppression(): Promise<void> {
   await withRoot({ width: 960, height: 640 }, ({ renderer, render }) => {
@@ -82,19 +81,6 @@ async function checkNoopBatchSuppression(): Promise<void> {
       `[1/5] No-op batch suppression passed: noopBatchCount=${perf.noopBatchCount}, drawCount=${perf.drawCount}`,
     );
   });
-}
-
-function makeStaticSnapshot() {
-  const snap = createDemoSnapshot();
-  return {
-    ...snap,
-    states: snap.states.map((entity) => {
-      if (!entity.attributes || !('effect' in entity.attributes)) return entity;
-      const nextAttrs = { ...entity.attributes };
-      delete nextAttrs.effect;
-      return { ...entity, attributes: nextAttrs };
-    }),
-  };
 }
 
 function makeMutatedSnapshot(base: ReturnType<typeof makeStaticSnapshot>) {
@@ -245,7 +231,7 @@ async function checkPortalSubtreeReplayAndBackdropCache(): Promise<void> {
       renderer.resetPerfMetrics();
       const t0 = performance.now();
       setQueryExternal?.(nextQuery);
-      await sleep(5);
+      await rendered({ renderer });
       flushPresent();
       typeTimes.push(Number((performance.now() - t0).toFixed(2)));
       const searchPerf = renderer.getPerfMetrics();
@@ -266,6 +252,9 @@ async function checkPortalSubtreeReplayAndBackdropCache(): Promise<void> {
     assert(rowBounds, 'Missing modal-row-0 bounds');
     const rowCx = rowBounds.x + rowBounds.width / 2;
     const rowCy = rowBounds.y + rowBounds.height / 2;
+    // The last search left too little to scroll: its scroll bar goes before the pointer comes.
+    renderer.dispatchNativeEvents();
+    flushPresent();
     renderer.resetPerfMetrics();
     renderer.nativeSimulateMouseMove(rowCx, rowCy);
     renderer.dispatchNativeEvents();
@@ -309,7 +298,7 @@ async function checkPortalSubtreeReplayAndBackdropCache(): Promise<void> {
     flushPresent();
     renderer.resetPerfMetrics();
     setModeExternal?.('mutated');
-    await sleep(20);
+    await rendered({ renderer });
     flushPresent();
     const bgInvalidatedPerf = renderer.getPerfMetrics();
     assert(bgInvalidatedPerf.backdropPasses >= 1, 'Expected backdrop invalidation on bg mutation');
@@ -334,7 +323,7 @@ async function checkPortalSubtreeReplayAndBackdropCache(): Promise<void> {
     flushPresent();
     renderer.resetPerfMetrics();
     setQueryExternal?.('home');
-    await sleep(10);
+    await rendered({ renderer });
     flushPresent();
     const rehitPerf = renderer.getPerfMetrics();
     assert(
@@ -345,8 +334,9 @@ async function checkPortalSubtreeReplayAndBackdropCache(): Promise<void> {
     );
 
     renderer.clockPause();
+    renderer.resetPerfMetrics();
     setModeExternal?.('animated');
-    await sleep(60);
+    await rendered({ renderer });
     flushPresent();
     renderer.resetPerfMetrics();
     renderer.clockFastForward(48);
@@ -378,15 +368,15 @@ async function checkNonModalHoverPixelIdentity(): Promise<void> {
     renderer.flush();
     renderer.flush();
     const lights = renderer.findByTestId('category-lights');
-    const servers = renderer.findByTestId('category-servers');
-    assert(lights && servers, 'Missing category pills');
+    const media = renderer.findByTestId('category-media');
+    assert(lights && media, 'Missing category pills');
     const lb = renderer.getElementBounds(lights.id);
-    const sb = renderer.getElementBounds(servers.id);
-    assert(lb && sb, 'Missing category pill bounds');
+    const mb = renderer.getElementBounds(media.id);
+    assert(lb && mb, 'Missing category pill bounds');
     renderer.nativeSimulateMouseMove(lb.x + lb.width / 2, lb.y + lb.height / 2);
     renderer.dispatchNativeEvents();
     renderer.resetPerfMetrics();
-    renderer.nativeSimulateMouseMove(sb.x + sb.width / 2, sb.y + sb.height / 2);
+    renderer.nativeSimulateMouseMove(mb.x + mb.width / 2, mb.y + mb.height / 2);
     renderer.dispatchNativeEvents();
     const hoverPerf = renderer.getPerfMetrics();
     const incHoverShot = resolve(SHOT_DIR, 'non-modal-hover-inc.png');
@@ -406,7 +396,8 @@ async function checkNonModalHoverPixelIdentity(): Promise<void> {
 }
 
 async function checkDiagonalScrollArbitration(): Promise<void> {
-  await withRoot({ width: 740, height: 760 }, async ({ renderer, render }) => {
+  // Narrower pages have no bar of categories.
+  await withRoot({ width: 780, height: 760 }, async ({ renderer, render }) => {
     render(renderHome(createDemoSnapshot()));
     await sleep(60);
     renderer.flush();

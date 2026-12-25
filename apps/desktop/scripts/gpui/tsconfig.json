@@ -15,7 +15,6 @@
     "statistics.tsx",
     "video.tsx",
     "verify.ts",
-    "faults/*.ts",
     "../checks/camera-dom.ts",
     "../checks/headless.ts",
     "../checks/presentation.tsx",

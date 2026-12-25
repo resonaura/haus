@@ -12,7 +12,7 @@ import {
   ICON_CACHE_VERSION,
   type PlaceholderGlyphKind,
   type ResolvedIconStyle,
-} from '@haus/icons';
+} from '@kgx/icons';
 import type { BrandIconHint, BrandIconKind, BrandIconPort, RenderedBrandTile } from './types.js';
 
 export interface BrandIconShadowLayout {

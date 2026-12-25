@@ -81,12 +81,12 @@
     "@haus/core": "workspace:*",
     "@haus/ha": "workspace:*",
     "@haus/host": "workspace:*",
-    "@haus/icons": "workspace:*",
     "@haus/ui": "workspace:*",
-    "@kgx/haptics": "0.1.0-alpha.4",
-    "@kgx/host": "0.1.0-alpha.4",
-    "@kgx/ir": "0.1.0-alpha.4",
-    "@kgx/ui": "0.1.0-alpha.4",
+    "@kgx/haptics": "0.1.0-alpha.6",
+    "@kgx/host": "0.1.0-alpha.6",
+    "@kgx/icons": "0.1.0-alpha.6",
+    "@kgx/ir": "0.1.0-alpha.6",
+    "@kgx/ui": "0.1.0-alpha.6",
     "qrcode": "^1.5.4"
   },
   "peerDependencies": {

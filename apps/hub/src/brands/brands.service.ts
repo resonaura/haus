@@ -17,14 +17,9 @@ import {
   type BrandIconHint,
   type BrandIconKind,
 } from '@haus/core/brands';
-import { resolveIconTintColor, type IconAppearance, type ResolvedIconVariation } from '@haus/icons';
-import {
-  createNodeBrandLocalLookup,
-  IconRenderService,
-  type IconRenderServiceStatus,
-  type IconSourceJob,
-  type RenderedTileResult,
-} from '@haus/icons/node';
+import { resolveIconTintColor, type IconAppearance, type ResolvedIconVariation } from '@kgx/icons';
+import { createNodeBrandLocalLookup, HausIconService } from '@haus/icons/node';
+import type { IconRenderServiceStatus, IconSourceJob, RenderedTileResult } from '@kgx/icons/node';
 import {
   Inject,
   Injectable,
@@ -58,7 +53,7 @@ function resolveDataDir(): string {
 export class BrandsService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly cache = new BrandIconCache(1600);
   private readonly appCatalog = AppCatalog.createDefaultCatalog();
-  private renderService: IconRenderService | null = null;
+  private renderService: HausIconService | null = null;
   private warmupTimer: ReturnType<typeof setTimeout> | null = null;
   private fetchImpl?: typeof fetch;
   private localDirsOverride?: readonly string[];
@@ -111,11 +106,11 @@ export class BrandsService implements OnApplicationBootstrap, OnModuleDestroy {
     }
   }
 
-  private getRenderService(): IconRenderService {
+  private getRenderService(): HausIconService {
     if (!this.renderService) {
       const cacheRoot = this.cacheRootOverride ?? join(resolveDataDir(), 'cache', 'brand-icons');
       const cpus = availableParallelism();
-      this.renderService = new IconRenderService({
+      this.renderService = new HausIconService({
         cacheRoot,
         tileSize: 256,
         concurrency: cpus <= 4 ? 2 : 6,

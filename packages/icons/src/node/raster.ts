@@ -6,15 +6,13 @@
  */
 
 import { spawn, type ChildProcessByStdio } from 'node:child_process';
-import type { Readable, Writable } from 'node:stream';
 import { existsSync } from 'node:fs';
-import { decodePngRgba, straightToPremultipliedRgba } from './png.js';
-
-export interface DecodedPremulImage {
-  readonly width: number;
-  readonly height: number;
-  readonly rgba: Uint8Array;
-}
+import type { Readable, Writable } from 'node:stream';
+import {
+  straightToPremultipliedRgba,
+  type DecodedPremulImage,
+  type RasterDecoder,
+} from '@kgx/icons/node';
 
 const PIL_HELPER_SCRIPT = `
 import io, struct, sys
@@ -50,7 +48,7 @@ interface PendingDecode {
  * Persistent single-process Python/Pillow bridge for non-PNG raster sources
  * (JPEG / WebP / ICO). PNG sources bypass this completely via native zlib.
  */
-class PersistentRasterDecoder {
+export class PillowDecoder {
   private proc: ChildProcessByStdio<Writable, Readable, null> | null = null;
   private buffer: Buffer = Buffer.alloc(0);
   private readonly queue: PendingDecode[] = [];
@@ -124,7 +122,8 @@ class PersistentRasterDecoder {
     }
   }
 
-  decode(bytes: Uint8Array): Promise<DecodedPremulImage | null> {
+  readonly decode: RasterDecoder = (bytes, mime) => {
+    if (mime === 'image/svg+xml') return Promise.resolve(null); // The client draws these.
     const child = this.ensureProcess();
     if (!child) return Promise.resolve(null);
     return new Promise((resolve) => {
@@ -138,7 +137,7 @@ class PersistentRasterDecoder {
         this.failAll();
       }
     });
-  }
+  };
 
   dispose(): void {
     if (this.proc) {
@@ -151,66 +150,4 @@ class PersistentRasterDecoder {
     }
     this.failAll();
   }
-}
-
-const sharedDecoder = new PersistentRasterDecoder();
-
-export function disposeRasterDecoder(): void {
-  sharedDecoder.dispose();
-}
-
-export function parseImageDataUri(dataUri: string): { mime: string; bytes: Buffer } | null {
-  const b64Match = /^data:(image\/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=\s]+)$/.exec(dataUri);
-  if (b64Match) {
-    return { mime: b64Match[1]!.toLowerCase(), bytes: Buffer.from(b64Match[2]!, 'base64') };
-  }
-  const utf8Match = /^data:(image\/svg\+xml);charset=utf-8,(.+)$/i.exec(dataUri);
-  if (utf8Match) {
-    try {
-      return {
-        mime: 'image/svg+xml',
-        bytes: Buffer.from(decodeURIComponent(utf8Match[2]!), 'utf8'),
-      };
-    } catch {
-      return null;
-    }
-  }
-  return null;
-}
-
-function isPngMagic(bytes: Uint8Array): boolean {
-  return (
-    bytes.length >= 8 &&
-    bytes[0] === 0x89 &&
-    bytes[1] === 0x50 &&
-    bytes[2] === 0x4e &&
-    bytes[3] === 0x47
-  );
-}
-
-/**
- * Decodes raw image bytes (PNG fast-path via native zlib, JPEG/WebP via persistent Pillow worker)
- * into premultiplied RGBA ready for the icon engine. Returns null for SVG (handled on client or fallback).
- */
-export async function decodeSourceToPremulRgba(
-  bytes: Uint8Array,
-  mime?: string,
-): Promise<DecodedPremulImage | null> {
-  if (bytes.length === 0) return null;
-  if (mime === 'image/svg+xml') return null;
-
-  if (mime === 'image/png' || isPngMagic(bytes)) {
-    try {
-      const decoded = decodePngRgba(bytes);
-      return {
-        width: decoded.width,
-        height: decoded.height,
-        rgba: straightToPremultipliedRgba(decoded.rgba),
-      };
-    } catch {
-      // Fall through to Pillow if a malformed PNG needs lenient decoding.
-    }
-  }
-
-  return sharedDecoder.decode(bytes);
 }

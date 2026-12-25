@@ -38,7 +38,8 @@ export const NATIVE_BINARY_SPECS: Readonly<Record<NativeBinaryName, NativeBinary
   'haus-icon-worker': {
     name: 'haus-icon-worker',
     containerBinPath: '/usr/local/bin/haus-icon-worker',
-    sourceDirs: ['packages/icons/native'],
+    // From KazumiGX; run `pnpm install` before a deployment.
+    sourceDirs: ['packages/icons/node_modules/@kgx/icons/native'],
     requiresOrt: false,
   },
 };
@@ -290,10 +291,10 @@ function buildCommandsForSpec(spec: NativeBinarySpec): {
       return {
         buildCmd: [
           PARALLEL_JOBS_SH,
-          'cmake -S /src/packages/icons/native -B /build/icons -DCMAKE_BUILD_TYPE=Release',
-          'cmake --build /build/icons --target haus-icon-worker --parallel "$JOBS"',
+          'cmake -S /src/packages/icons/node_modules/@kgx/icons/native -B /build/kgx-icons -DCMAKE_BUILD_TYPE=Release',
+          'cmake --build /build/kgx-icons --target kgx-icon-worker --parallel "$JOBS"',
         ].join(' && '),
-        outRelPath: '/build/icons/haus-icon-worker',
+        outRelPath: '/build/kgx-icons/kgx-icon-worker',
       };
   }
 }

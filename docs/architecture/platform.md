@@ -19,7 +19,7 @@ Default client discovery advertises and scans for Haus Hubs (`_haus._tcp`). Disc
 | `packages/core`               | Platform-neutral domain model, canonical identities, readable addresses (`type::area:device:entity`), commands/receipts, sessions, auth, pairing, and ports. |
 | `packages/state`              | Selector-based Zustand vanilla store with optimistic reconciliation; consumes neutral contracts with no backend-specific imports.                            |
 | `packages/ui`                 | Shared UI tokens, categories, formatters, controls, and time-series chart components.                                                                        |
-| `packages/icons`              | Analytical continuous-corner Liquid Glass enclosure/rim & brand icon engine, versioned cache, and persistent C++20 `haus-icon-worker`.                       |
+| `packages/icons`              | Brand icons of the Hub and the hosts: local sources, decoding, and `@kgx/icons` (engine, cache) with its C++20 worker built as `haus-icon-worker`.           |
 | `packages/ipc`                | Direct E2EE binary IPC transport, cryptography, and terminal/Docker stream runtimes.                                                                         |
 | `packages/apps`               | Neutral Apps manifest, deny-by-default permission policy, container lifecycle orchestration, and least-privilege Docker driver.                              |
 | `packages/kitsune`            | Isolated compatibility runtime (`GPL-3.0-only`) for HA integrations (`ha-flow`), HACS, Homebridge, Scrypted, and native camera vendor bridges.               |

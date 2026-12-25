@@ -5,10 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later.
  */
 
-export * from './png.js';
-export * from './decode.js';
-export * from './cpp-worker.js';
-export * from './fingerprint.js';
-export * from './cache.js';
-export * from './service.js';
 export * from './brand-fs.js';
+export * from './raster.js';
+export * from './service.js';
+export * from './worker.js';
