@@ -200,16 +200,25 @@ let measuredFps = 0;
 let recordingFps = 0;
 let liveP95Gap = 0;
 let liveMinimumGap = 0;
-try {
-  await until(() => model.ready && audible(0), 'Live audio did not reach the native output');
+/** A shared machine can hold up one window; a fault of our own comes back in every one. */
+async function steadily(windows: number, measure: () => Promise<void>) {
+  for (let left = windows - 1; ; left--) {
+    try {
+      return await measure();
+    } catch (error) {
+      if (left === 0 || failure) throw error;
+      console.log(`Measuring again: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+}
+async function liveCadence() {
   const first = frames,
     firstPresentation = presentations.length,
     at = performance.now(),
     firstClock = telemetry.length;
   await delay(1800);
-  const fps = ((frames - first) * 1000) / (performance.now() - at);
-  measuredFps = fps;
-  assert(fps >= 24, `Synchronized 720p30 fell to ${fps.toFixed(1)} fps`);
+  measuredFps = ((frames - first) * 1000) / (performance.now() - at);
+  assert(measuredFps >= 24, `Synchronized 720p30 fell to ${measuredFps.toFixed(1)} fps`);
   const times = presentations.slice(firstPresentation);
   const gaps = times
     .slice(1)
@@ -223,19 +232,21 @@ try {
     `Live pictures arrived in a burst (${liveMinimumGap.toFixed(1)} ms)`,
   );
   assert(liveP95Gap <= 55, `Live picture cadence was unstable (p95 ${liveP95Gap.toFixed(1)} ms)`);
-  const liveClocks = telemetry.slice(firstClock).filter((event) => event.data.type === 'clock');
-  assert(
-    liveClocks.length >= 50,
-    `Native output lost its clock updates: ${liveClocks.length} in 1.8 s`,
-  );
-  // A shared machine can hold up the source once; gaps of our own come back in every window.
-  let sounding = share(liveClocks);
-  for (let attempt = 0; attempt < 2 && sounding <= 0.9; attempt++) {
-    const from = telemetry.length;
-    await delay(1800);
-    sounding = share(telemetry.slice(from).filter((event) => event.data.type === 'clock'));
-  }
+  const clocks = telemetry.slice(firstClock).filter((event) => event.data.type === 'clock');
+  assert(clocks.length >= 50, `Native output lost its clock updates: ${clocks.length} in 1.8 s`);
+  const sounding = share(clocks);
   assert(sounding > 0.9, `Live PCM had repeated gaps: sound in ${Math.round(sounding * 100)} %`);
+}
+async function recordingCadence() {
+  const first = frames,
+    at = performance.now();
+  await delay(1500);
+  recordingFps = ((frames - first) * 1000) / (performance.now() - at);
+  assert(recordingFps >= 24, `Recording audio reduced 720p30 to ${recordingFps.toFixed(1)} fps`);
+}
+try {
+  await until(() => model.ready && audible(0), 'Live audio did not reach the native output');
+  await steadily(3, liveCadence);
   const opened = players.length,
     cursor = telemetry.length;
   await app.getByTestId('camera-mute-toggle').click();
@@ -260,11 +271,7 @@ try {
     'Recording audio did not start',
   );
   assert.equal(active, 1, 'Live audio remained active beneath recording playback');
-  const recordingFirst = frames,
-    recordingAt = performance.now();
-  await delay(1500);
-  recordingFps = ((frames - recordingFirst) * 1000) / (performance.now() - recordingAt);
-  assert(recordingFps >= 24, `Recording audio reduced 720p30 to ${recordingFps.toFixed(1)} fps`);
+  await steadily(2, recordingCadence);
   window.renderer.captureScreenshot(join(output, 'recording.png'));
   await delay(250);
   await app.getByTestId('camera-toolbar-play').click();

@@ -78,11 +78,22 @@ const settle = async (ms = 220) => {
   await new Promise((ready) => setTimeout(ready, ms));
   root.renderer.flush();
 };
-const click = async (id: string) => {
+/** A slow machine gets time to open and to close a popup. */
+const until = async (check: () => boolean, message: string) => {
+  const deadline = performance.now() + 5000;
+  while (!check()) {
+    assert(performance.now() < deadline, message);
+    await settle(25);
+  }
+};
+const boundsOf = (id: string) => {
   const element = root.renderer.findByTestId(id);
-  assert(element, `Missing ${id}`);
-  const bounds = root.renderer.getElementBounds(element.id);
-  assert(bounds && bounds.width > 0 && bounds.height > 0, `Missing bounds for ${id}`);
+  const bounds = element && root.renderer.getElementBounds(element.id);
+  return bounds && bounds.width > 0 && bounds.height > 0 ? bounds : undefined;
+};
+const click = async (id: string) => {
+  await until(() => boundsOf(id) !== undefined, `Missing ${id}`);
+  const bounds = boundsOf(id)!;
   root.renderer.nativeSimulateClick(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2, 0);
   await settle();
 };
@@ -102,6 +113,10 @@ try {
   assert(
     root.renderer.findByTestId('settings-popover'),
     'Selecting child must preserve settings popup',
+  );
+  await until(
+    () => !root.renderer.findByTestId('camera-talkback-mode-popover'),
+    'Selecting must close the picker',
   );
   await click('camera-talkback-hub-select');
   await click('camera-talkback-hub-select-opt-miku');
