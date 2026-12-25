@@ -57,7 +57,7 @@ out=$cache/nano-$variant-$chip${region:+-$region}${matter_suffix}${diag_suffix}$
 src=$nano/targets/$image
 mkdir -p "$out/main"
 cd "$out"
-cp "$nano/targets/CMakeLists.txt" "$nano/targets/sodium.cmake" .
+cp "$nano/targets/CMakeLists.txt" "$nano/targets/sodium.cmake" "$nano/targets/align.cmake" .
 node "$root/packages/native/tools/health.ts" --check
 cp "$src/main.c" main/
 for extra_src in "$src"/*.h "$src"/*.hpp "$src"/*.cpp; do [ -f "$extra_src" ] && cp "$extra_src" main/; done
@@ -204,6 +204,23 @@ file(GLOB haus_native "${CMAKE_CURRENT_LIST_DIR}/native/*.cpp" "${CMAKE_CURRENT_
 idf_component_register(SRCS "main.c" "matter.cpp" ${haus_native} INCLUDE_DIRS "." "net" "kitsune" "pqca")
 target_compile_options(${COMPONENT_LIB} PRIVATE -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-inline-small-functions $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>)
 EOF
+  if [ "$matter" != 1 ]; then
+    # One log handler writes level, time and tag, which the strings and calls then leave out.
+    echo 'CONFIG_LOG_VERSION_2=y' >> sdkconfig.defaults
+    # As on ESP32: no revocation lists or ALPN are configured anywhere, and the peer's certificate
+    # is not needed once its chain is checked, so the heap does not keep a copy per connection.
+    cat >> sdkconfig.defaults <<'EOF'
+CONFIG_MBEDTLS_X509_CRL_PARSE_C=n
+CONFIG_MBEDTLS_SSL_ALPN=n
+CONFIG_MBEDTLS_SSL_KEEP_PEER_CERTIFICATE=n
+EOF
+    # The Matter SDK may format floats and use any part of mbedTLS, so its images keep both whole.
+    cp "$nano/profiles/mbedtls.h" main/
+    cat >> main/CMakeLists.txt <<'EOF'
+target_sources(${COMPONENT_LIB} PRIVATE "libc.cpp")
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-u _printf_float" "-u _scanf_float")
+EOF
+  fi
   if [ "$trust" = protected ]; then
     echo 'target_compile_definitions(${COMPONENT_LIB} PRIVATE HAUS_PROD_BUILD=1)' >> main/CMakeLists.txt
   fi
@@ -350,6 +367,7 @@ if [ "$role" = main ] && [ "$matter" = 1 ]; then
 fi
 if [ "$role" = main ]; then
   node "$root/firmware/nano/tools/timing.ts" "build/$image.elf" "$(command -v "$prefix-objdump")"
+  if [ "$matter" != 1 ]; then node "$root/firmware/nano/tools/floats.ts" "build/$image.elf"; fi
 fi
 if [ "$role" = net ]; then
   "$prefix-nm" build/"$image.elf" > build/"$image.syms"
