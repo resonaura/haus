@@ -237,7 +237,13 @@ try {
       'The live image disappeared while the modal remained open.',
     );
     frames.add(createHash('sha256').update(region).digest('hex'));
+    const next = presentedFrames + 3;
+    const deadline = performance.now() + 5000;
     await delay(110);
+    while (presentedFrames < next) {
+      assert(performance.now() < deadline, 'The stream stopped while the modal remained open.');
+      await delay(20);
+    }
   }
   if (!staticHome)
     assert(updates - firstUpdate >= 4, 'The fixture did not update Home during playback.');
