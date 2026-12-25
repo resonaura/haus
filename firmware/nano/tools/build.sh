@@ -220,6 +220,11 @@ EOF
 target_sources(${COMPONENT_LIB} PRIVATE "libc.cpp")
 target_link_libraries(${COMPONENT_LIB} INTERFACE "-u _printf_float" "-u _scanf_float")
 EOF
+    if [ "$chip" = esp32p4 ]; then
+      # Target wake times are only negotiated on request, and nothing here asks for them.
+      echo 'CONFIG_ESP_HOSTED_HOST_FEAT_WIFI_EXT_ITWT=n' >> sdkconfig.defaults
+      cp "$nano/targets/hosted.cmake" .
+    fi
   fi
   if [ "$trust" = protected ]; then
     echo 'target_compile_definitions(${COMPONENT_LIB} PRIVATE HAUS_PROD_BUILD=1)' >> main/CMakeLists.txt
