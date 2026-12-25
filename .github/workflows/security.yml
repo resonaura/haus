@@ -36,7 +36,8 @@ jobs:
       - uses: actions/setup-node@v7.2.0
         with:
           node-version: '26'
-          cache: pnpm
+          # No cache of packages here: a job that installs few of them would save a cache
+          # without the rest, and every other job would then download them.
       - uses: astral-sh/setup-uv@v10.4.2
       - name: Gated Node.js / pnpm lockfile audit (zero unexempted high/critical)
         run: node scripts/check-security-audit.ts --pnpm
