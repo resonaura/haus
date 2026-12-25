@@ -38,6 +38,18 @@ function defaultEfuse(chip: 'esp32' | 'esp32s3'): Buffer {
   return buf;
 }
 
+/**
+ * What the recovery image prints about a slot. Images without error names (sdkconfig.dev) print the
+ * same words for each result; ESP-IDF then leaves 0 bytes for an image that it refused, and the
+ * bootloader has checked the running one before it starts.
+ */
+function slotReport(slot: 0 | 1, running: boolean, bytes: number): RegExp {
+  const name = bytes > 0 ? 'ESP_OK' : 'ESP_ERR_IMAGE_INVALID';
+  return new RegExp(
+    `^ota_${slot} running=${running ? 1 : 0} image=(?:${name}|UNKNOWN ERROR) bytes=${bytes}$`,
+  );
+}
+
 function runUntil(
   binary: string,
   cwd: string,
@@ -215,15 +227,12 @@ async function runEsp32WroomSuite() {
     if (primary && !out.includes('OTA app partition slot 0 is not bootable'))
       throw new Error('Missing ESP32 bootloader rejection in fallback');
     const slots = out.split(/\r?\n/).filter((l) => /^ota_[01] running=/.test(l));
-    const activeLine = 'running=1 image=ESP_OK bytes=' + recBin.length;
-    const peerLine = corrupted
-      ? 'running=0 image=ESP_ERR_IMAGE_INVALID bytes=0'
-      : 'running=0 image=ESP_OK bytes=' + mainBin.length;
+    const peerBytes = corrupted ? 0 : mainBin.length;
     console.log('esp32 ' + name, slots);
     if (
       slots.length !== 2 ||
-      slots[0] !== 'ota_0 ' + (primary ? peerLine : activeLine) ||
-      slots[1] !== 'ota_1 ' + (primary ? activeLine : peerLine)
+      !slotReport(0, !primary, primary ? peerBytes : recBin.length).test(slots[0]) ||
+      !slotReport(1, primary, primary ? recBin.length : peerBytes).test(slots[1])
     )
       throw new Error('ESP32 QEMU did not confirm both slots for ' + name);
   }
@@ -305,15 +314,12 @@ async function runEsp32S3Suite() {
       throw new Error('Unexpected S3 bootloader decision');
     if (name === 'fallback' && !output.includes('OTA app partition slot 0 is not bootable'))
       throw new Error('Missing S3 bootloader rejection');
-    const active = 'running=1 image=ESP_OK bytes=' + recovery.length;
-    const peer = corrupted
-      ? 'running=0 image=ESP_ERR_IMAGE_INVALID bytes=0'
-      : 'running=0 image=ESP_OK bytes=' + image.length;
+    const peerBytes = corrupted ? 0 : image.length;
     console.log('s3 ' + name, slots);
     if (
       slots.length !== 2 ||
-      slots[0] !== 'ota_0 ' + (primary ? peer : active) ||
-      slots[1] !== 'ota_1 ' + (primary ? active : peer)
+      !slotReport(0, !primary, primary ? peerBytes : recovery.length).test(slots[0]) ||
+      !slotReport(1, primary, primary ? recovery.length : peerBytes).test(slots[1])
     )
       throw new Error('S3 QEMU did not confirm both partition results');
   }
