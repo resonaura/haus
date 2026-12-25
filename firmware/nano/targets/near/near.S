@@ -38,6 +38,7 @@ HAUS_NEAR(NEAR)
 /*
  * A second copy of libgcc's save-restore routines, which are in IRAM: the same frame layout and
  * registers (RV32, 16-byte stack alignment). They return through t0 and may change t1.
+ * tools/near.ts compares code and entries with libgcc's in the finished image.
  */
 .macro frames kind, from, to
   .altmacro
@@ -60,7 +61,7 @@ frames save, 12, 12
   li t1, 0
   sw s11, 12(sp)
   j 1f
-frames save, 10, 11
+frames save, 8, 11
   addi sp, sp, -64
   li t1, -16
 1:
@@ -69,7 +70,7 @@ frames save, 10, 11
   sw s8, 24(sp)
   sw s7, 28(sp)
   j 2f
-frames save, 4, 9
+frames save, 4, 7
   addi sp, sp, -64
   li t1, -32
 2:
@@ -94,13 +95,13 @@ frames save, 0, 3
 frames restore, 12, 12
   lw s11, 12(sp)
   addi sp, sp, 16
-frames restore, 10, 11
+frames restore, 8, 11
   lw s10, 0(sp)
   lw s9, 4(sp)
   lw s8, 8(sp)
   lw s7, 12(sp)
   addi sp, sp, 16
-frames restore, 4, 9
+frames restore, 4, 7
   lw s6, 0(sp)
   lw s5, 4(sp)
   lw s4, 8(sp)
