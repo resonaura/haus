@@ -17,7 +17,7 @@ Statuses: `TODO`, `IN_PROGRESS`, `IMPLEMENTED_UNVERIFIED` (written, never run on
 
 HAUS uses KGX `0.1.0-alpha.6`, which was published from `94d08b3b` on 2026-12-25. It installs from the
 lockfile, without packed packages. Its glass, drafts and icon engine replace what Haus had of its own,
-and it repairs every fault that checks of the native desktop waited for but one. Its engine can end the
+and it repairs every fault that checks of the native desktop waited for. Its engine can end the
 process with `invalid SlotMap key`: KGX `d5583c3b` repairs that, and no release has it yet.
 Checks that drive a window off the screen need an engine that is not published:
 `.github/actions/headless` builds it from the tag once for each version.
@@ -198,8 +198,6 @@ In this order.
 
 1. Real devices: everything that is `HIL_REQUIRED` (B3).
 2. The baseline has no pictures and traces from before the work (01.5), and cannot get them now.
-3. One check of the native desktop, WebGL on a virtual Mac, waits for KGX: `WAITING` in
-   `apps/desktop/scripts/checks/headless.ts`.
 
 Done since the last list: alpha.4 and alpha.6, whose glass, drafts and icon engine replace what Haus had
 of its own; TVs and consoles
