@@ -37,6 +37,16 @@ function inspect(port: string) {
   return inspectOutput(responses.join('\n'));
 }
 
+/** The end of a build log. Compiler commands run to several thousand characters, so lines are cut. */
+function logTail(log: string, lines = 80, width = 400): string {
+  return readFileSync(log, 'utf8')
+    .trimEnd()
+    .split('\n')
+    .slice(-lines)
+    .map((line) => (line.length > width ? line.slice(0, width) + ' …' : line))
+    .join('\n');
+}
+
 function build(name: string, lock: ReturnType<typeof sdk>) {
   const model = target(name);
   const log = resolve(cache, name + '.log');
@@ -48,6 +58,9 @@ function build(name: string, lock: ReturnType<typeof sdk>) {
       cwd: root,
       stdio: ['ignore', fd, fd],
     });
+  } catch (error) {
+    console.error(`${name} did not build; the end of ${log}:\n${logTail(log)}`);
+    throw error;
   } finally {
     closeSync(fd);
   }
