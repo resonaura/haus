@@ -68,7 +68,7 @@ jobs:
           # No cache of packages here: a job that installs few of them would save a cache
           # without the rest, and every other job would then download them.
       - run: pnpm install --frozen-lockfile --filter haus --filter @haus/web...
-      - uses: actions/download-artifact@v8.0.0
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: haus-screens-build
           path: apps/web/dist
@@ -153,7 +153,7 @@ jobs:
       - uses: actions/setup-node@v7.2.0
         with:
           node-version: '26'
-      - uses: actions/download-artifact@v8.0.0
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: haus-screens-build
           path: apps/web/dist
